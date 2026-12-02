@@ -33,15 +33,15 @@ What it does (idempotent, prints every path it touched):
      PreToolUse on SendMessage (hook_resume_guard.py: a subagent is resumed at most once),
      SessionStart repo map (a ~1k-token map of the
      current git repository, lib/repo_map.py, at startup, /clear and compaction) and SessionStart
-     self-update (hook_self_update.py: at most hourly, re-syncs to the release pinned in the installed
-     release_pin.json, hash-verified, and re-runs THIS installed installer on it);
+     self-update (hook_self_update.py: at most hourly, follows main's newer release pin (else re-syncs to
+     the installed pin), hash-verified, re-runs THIS installed installer on it and syncs the other installed skills);
   4. context economy for every project (kept out with --no-context): a marked block of reading
      rules in ~/.claude/CLAUDE.md (the rest of that file is never touched) and Read deny rules for
      tool caches (__pycache__, .pytest_cache, .mypy_cache, .ruff_cache, .git/objects) in
      ~/.claude/settings.json permissions.deny (not with --no-hook, which never touches settings.json).
      --uninstall removes exactly the block and these rules.
 The installer itself runs nothing from the network and writes only under ~/.claude. The self-update
-hook it registers re-syncs the skill to the commit pinned in the INSTALLED release_pin.json (fetched by SHA,
+hook it registers moves the skill to the commit pinned in main's release_pin.json when its seq is higher and the commit is on main, else to the INSTALLED pin (fetched by SHA,
 every byte verified; fetched code is never executed before verification, the pinned code runs later as the installed hooks) at most hourly ONLY after the owner opted in
 (COST_ROUTER_SELF_INSTALL=1 or ~/.claude/cost-router.auto-refresh; default OFF since 2026-10-22; the pin is
 unsigned, advancing it needs the owner, a lower seq is refused without --force); --no-hook installs without it. Every install holds
@@ -638,7 +638,7 @@ def verify(home: Path, source_root: Path | None = None) -> dict:
 def install(home: Path, with_hook: bool, force: bool, session_start: bool = False,
             with_context: bool = True, source_ref: str | None = None, self_update: bool = False,
             source_root: Path | None = None, pin_file: Path | None = None,
-            pin_roots: tuple[Path, ...] = ()) -> list[str]:
+            pin_roots: tuple[Path, ...] = (), expect_installed: str | None = None) -> list[str]:
     if source_root is not None:
         skill_src = source_root / ".claude" / "skills" / "cost-router"
         router_src = source_root / "03_IMPLEMENTATION" / "packages" / "routing" / "claude_model_router.py"
@@ -656,8 +656,9 @@ def install(home: Path, with_hook: bool, force: bool, session_start: bool = Fals
     if self_update and source_ref is not None:  # re-checked under the lock: an install made during the fetch wins
         vfile = skill_dir / "VERSION"
         current = vfile.read_text(encoding="utf-8").splitlines()[:1] if vfile.is_file() else []
-        if current != [source_ref]:
-            raise ValueError(f"installed copy is no longer the pinned release {source_ref} (changed during the update)")
+        expected = expect_installed or source_ref  # advancing to a newer release: the OLD release must still be installed
+        if current != [expected]:
+            raise ValueError(f"installed copy is no longer the pinned release {expected} (changed during the update)")
     pin_bytes = pin_data = None
     new_pin = pin_file or (skill_src / PIN_NAME if (skill_src / PIN_NAME).is_file() else None)
     if new_pin is not None:  # validate and read it once, before anything is copied or swapped
@@ -806,6 +807,8 @@ def main(argv=None) -> int:
     ap.add_argument("--release-pin", type=Path,
                     help="release_pin.json to record in the install (validated); a lower seq than the installed pin "
                          "is refused unless --force")
+    ap.add_argument("--expect-installed", help="with --self-update: the commit the installed copy must still be at "
+                                               "(default --source-ref; the follow-main hook passes the OLD release)")
     ap.add_argument("--source-ref", help="commit the files came from (written to VERSION; set by the self-update hook)")
     ap.add_argument("--session-start", action="store_true", help="quiet mode for the SessionStart hook: implies --no-hook, honours the disabled marker")
     ap.add_argument("--verify", action="store_true", help="read-only: compare the installed skill with this source; exit 1 on any difference")
@@ -875,7 +878,7 @@ def main(argv=None) -> int:
                 a.no_context = not _context_installed(a.home)
             touched = uninstall(a.home) if a.uninstall else install(
                 a.home, not a.no_hook, a.force, a.session_start, not a.no_context, a.source_ref, a.self_update,
-                a.source_root, a.release_pin, tuple(a.pin_root))
+                a.source_root, a.release_pin, tuple(a.pin_root), a.expect_installed)
     except LockBusy as exc:
         print(f"skipped: {exc}" if quiet else f"not installed: {exc}", file=sys.stdout if quiet else sys.stderr)
         return 0 if quiet else 1

@@ -142,12 +142,21 @@ This file describes what the hooks enforce; the hooks are the source of truth.
 <a id="pinned-release"></a>
 ### Pinned release (HIGH-2)
 
-The self-update hook never follows `main`. It re-syncs to the commit named by the INSTALLED `release_pin.json`
-(`lib/release_pin.py`): fetch by SHA, verify every byte against the pin, then run the installed `install.py
---self-update --source-root <staging> --release-pin <temp copy of the validated pin> --source-ref <pin commit>`. No
+The self-update hook follows `main` (owner decision 2026-12-02). It fetches main's history (fixed `REPO_URL`), reads
+`release_pin.json` AT the tip and accepts it only if it parses, its `seq` is higher than the installed one (equal =
+no-op, lower = refused) and its commit is the tip or an ancestor of it; a refused candidate falls back to the
+INSTALLED pin. With the chosen pin (`lib/release_pin.py`): fetch by SHA, verify every byte, then run the installed
+`install.py --self-update --source-root <staging> --release-pin <temp copy of the validated pin> --source-ref <pin
+commit> --expect-installed <currently installed commit>`. After that `lib/skill_sync.py` syncs the OTHER installed
+skills from the same tip (only skills already in ~/.claude/skills that exist in main under `.claude/skills` or
+`.agents/skills`; never cost-router, never new or deleted skills; names in `~/.claude/skill-sync.exclude` skipped;
+baseline `~/.claude/cost-router.skill-sync.json`; locally edited files kept and logged as conflicts, first run
+backs up to `~/.claude/backups/skill-sync-<UTC>/`; log `~/.claude/cost-router.skill-sync.log`). No
 installed pin -> `no-pin`; an install whose `VERSION` line 1 is not the pin commit (e.g. a plain checkout install) ->
 `not-pinned-install`; in both cases nothing happens.
-Residual: the pin is unsigned and the update only re-syncs to the installed pin; a lower `seq` is refused without `--force`.
+Residual: the pin is unsigned; anyone who can merge to the protected main (owner only; required checks boundaries +
+enforce, enforce_admins) controls what opted-in machines install, and the synced skills have no per-file pin (same
+anchor). A lower `seq` is refused without `--force`.
 Release procedure (owner): 1) commit the change; 2) `python .claude/skills/cost-router/lib/release_pin.py generate --repo . --commit <sha> --seq <n>`
 (`seq` above the previous pin; writes `.claude/skills/cost-router/release_pin.json`, which never lists itself);
 3) commit the pin in a later commit (that commit changes nothing else) and push both; 4) from that trusted checkout run

@@ -200,8 +200,9 @@ prompt says `#escalate`; normal work and explicit models are capped at the sessi
 
 ### Pinned release (HIGH-2)
 
-Self-update follows only the installed `release_pin.json`, never `main`; release = commit, generate pin,
-commit pin alone, install with `--source-ref`. (details: references/enforcement.md#pinned-release)
+Self-update follows main (owner, 2026-12-02): it accepts main's `release_pin.json` only if its `seq` is higher
+than the installed one and its commit is on main, then verifies every byte against that pin; it also syncs the other
+installed skills (`lib/skill_sync.py`). Release = commit, generate pin, commit pin alone, install with `--source-ref`. (details: references/enforcement.md#pinned-release)
 
 ## 4B. Install integrity (VERSION and --verify)
 
