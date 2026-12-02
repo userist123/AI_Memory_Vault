@@ -336,3 +336,5 @@ unrouted:
     reason: "test fixtures (sample notes the tests read); not knowledge, and 20_TESTS is exempt from domains (see EXEMPT_ROOTS)"
   - glob: "20_TESTS/OUTCOME_CLI_TEST_MARKER.md"
     reason: "one-line marker pointing at test_label_council_outcome.py; the plan next to it is routed (tests_docs)"
+  - glob: "03_IMPLEMENTATION/products/software_orchestrator/**"
+    reason: "standalone Claude Code project template (CLAUDE.md, agent definitions, docs skeletons) copied into new projects; a template, not vault memory notes, so nothing routes to it; read by path"

@@ -22,6 +22,13 @@ This file is the procedure. It is not legal advice; for a concrete legal questio
 | Directive 2013/40/EU Art. 3 | "access without right, to the whole or to any part of an information system, is punishable as a criminal offence where committed by infringing a security measure"; Art. 4 covers system interference | No probing, scanning or testing of servers, accounts or online services we do not own; owning a copy of the client gives no right to test the server |
 | Romanian Law 8/1996 (copyright); Romanian Criminal Code (illegal access to a computer system) | National transpositions of the texts above. Article numbers `UNVERIFIED` here | Cite the national text through `analist-juridic` when a case needs it |
 
+**Owner decision 2026-11-26 (overrides the Art. 6 gate below; AI App Studio slice RE):** "Decompilezi și faci
+reverse engineering la tot." Full decompilation runs by default on every lawfully owned target; `notes\ART6.md` is
+optional documentation, not a gate. Instead the owner accepts, once per case, a legal notice (Art. 6 limits
+decompilation to interoperability; patents, trade marks and trade secrets still apply), recorded in the case, the
+audit log and PROVENIENTA.md. Static parsing in a hardened container (`--network none`, read-only, cap-drop) is
+accepted instead of Windows Sandbox; dynamic runs stay in Windows Sandbox. The hard lines below are unchanged.
+
 Hard lines (no exceptions, no "just to see"):
 - Only copies the owner lawfully has (bought, free download from the official store, own account).
 - No circumvention of DRM, licence checks, encryption of code or assets, anti-cheat or console

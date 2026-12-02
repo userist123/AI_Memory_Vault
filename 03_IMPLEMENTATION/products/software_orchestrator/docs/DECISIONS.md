@@ -1,0 +1,9 @@
+# Decisions
+
+| ID | Date | Decision | Reason | Owner approval |
+|---|---|---|---|---|
+| D-001 | 2026-12-02 | The template lives in E:\claude-work\software-orchestrator with its own git repo (branch main). CLAUDE.md is NOT placed in C:\Users\Marius, because it would load into every project. | Isolation: orchestrator rules apply only to projects started from this template. | Owner (location decided) |
+| D-002 | 2026-12-02 | Hooks come from cost-router and are global (case A, already in ~/.claude/settings.json). No hook scripts were written and none are duplicated in .claude/settings.json. | Owner constraint "the hook must come from cost-router"; duplicating would fire each hook twice. | Owner constraint |
+| D-003 | 2026-12-02 | Agent frontmatter uses only name, description, tools, model (Claude Code 2.1.334). | Only fields confirmed from the installed setup; no invented fields. | main session |
+| D-004 | 2026-12-02 (revised after review) | product-analyst and software-architect get Write and Edit (no Bash) so they can create and revise their docs artifact; docs-only is enforced by their Boundaries, not by tools. software-architect also gets WebSearch and WebFetch to cite sources. security-engineer and code-reviewer have no Edit/Write/NotebookEdit but DO have Bash to run builds, tests and scanners; because Bash can write files, their read-only status is enforced by instructions, not by tools: their agent bodies forbid any file-writing shell command, and the main session checks `git status` after their run. Their findings are recorded by the main session. | Least privilege while still allowing artifacts and real verification; the residual (Bash can write) is stated, not hidden. | main session |
+| D-005 | 2026-12-02 | Gate waivers require explicit owner authorization recorded in this file. | Quality gates are blocking. | Owner |
