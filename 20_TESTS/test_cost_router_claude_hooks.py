@@ -938,6 +938,22 @@ def test_read_only_clamp_never_applies_to_review_or_risky_briefs_or_reviewer_rol
     assert out["updatedInput"]["model"] == "opus"
 
 
+@pytest.mark.parametrize("stype", ["security-engineer", "software-architect", "Security-Auditor", "solution-ARCHITECT"])
+def test_security_and_architect_types_are_never_below_opus_even_on_an_explore_brief(tmp_path, stype):
+    bare = tmp_path / "bare"
+    bare.mkdir(exist_ok=True)
+    assert _agent_model(tmp_path, bare, stype, "List every package") == "opus"
+    assert _agent_model(tmp_path, bare, stype, "List every package", model="haiku") == "opus"
+    proj = _agent_project(tmp_path, stype.lower(), " Read, Grep, Glob")  # read-only: the explore clamp must not apply
+    assert _agent_model(tmp_path, proj, stype.lower(), IMPL_BRIEF) == "opus"
+
+
+def test_plain_explore_with_the_same_inventory_brief_still_gets_haiku(tmp_path):
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert _agent_model(tmp_path, bare, "Explore", "List every package") == "haiku"
+
+
 def test_agent_allow_context_only_when_verbose_and_prompt_is_never_touched(tmp_path):
     ti = dict(description="d", prompt="find which files import memory_controller" + chr(10) + "  x",
               subagent_type="general-purpose", model="opus")
