@@ -139,6 +139,31 @@ python 30_SCRIPTS/skills/skill_ingestion.py promote --skill <skill-id> --verifie
 - Destructive or authority-sensitive actions: `validate -> dry-run -> diff -> approval -> apply -> verify -> audit`. Ask approval only for destructive/irreversible actions, production/authority/security-boundary changes or genuinely ambiguous product decisions; do not require hand-holding for routine reversible work that is already authorized.
 - Before merge, inspect the actual diff and verify relevant tests and CI. Do not auto-merge security/authority-sensitive work.
 
+## REGULA SFÂNTĂ — clean up after yourself (owner rule, 2026-12-03)
+
+Applies to every agent (Claude, Codex, Gemini/Antigravity, Ollama workers), every session and every
+subagent. Before a session, subagent or task ends, and at every milestone/checkpoint, the agent
+inventories ITS OWN leftovers and removes or closes what it no longer uses, without asking, then
+reports what it did.
+
+- **Processes:** stop every process it started and no longer needs: dev servers, watchers,
+  background shells, node/python/uvicorn, headless browsers and the pages/tabs it opened,
+  renderers (Blender, ffmpeg), test runners, background/monitor tasks.
+- **Files:** delete the temporary and collected files it created (scratch scripts, downloads,
+  extracted archives, screenshots, logs, build/test outputs, pytest basetemp, OS temp items)
+  directly. Keep only deliverables and what is committed.
+- **Old versions / residues:** remove superseded copies it produced (old builds, `*_old`,
+  `*_backup`, `*.bak`, duplicate installs), stale worktrees (`git worktree remove`), merged
+  throwaway branches, Docker containers/images/volumes and local models it pulled only for a test.
+- **Scheduled items:** delete one-shot scheduled tasks/wakeups it created once they are done.
+- **Never touch what is not yours:** other sessions' processes and files, the owner's applications,
+  shared services and daemons, running MCP servers, project sources and documents. When ownership
+  is unclear, leave the item and list it in the report.
+- **Deferred items** (still in use, must wait): record them in `.curatenie.json` in the task folder
+  (`keep` / `delete` with `olderThanDays`); the nightly `curatenie-temporare` runner executes it.
+- **Report line:** `Curățenie: oprit X procese, șters Y fișiere (Z MB), rămas: ... (motiv)`.
+- Every brief given to a subagent or another AI repeats this rule.
+
 ## 14. Default interpretation of owner commands
 
 - `continua` -> continue from the last verified point.
