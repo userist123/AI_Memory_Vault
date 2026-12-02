@@ -9,7 +9,9 @@ Sets the model of every subagent spawn from the policy route of its brief (descr
   - a model given              -> kept between the route's model and one tier above it (a one-notch
                                   escalation is allowed; a model cheaper than the route is raised);
   - risk detected in the brief -> never below the risk floor (Opus);
-  - a reviewer/verifier subagent_type ("review"/"verif" in it) -> never below Opus.
+  - a reviewer/verifier subagent_type ("review"/"verif" in it) -> never below Opus;
+  - a security/architecture subagent_type ("security"/"architect" in it, case-insensitive) -> never
+    below Opus either (the same floor, also on a read-only agent; it keeps its own role, not "reviewer").
 A brief that matches no task class and carries no risk is left alone (the subagent's own
 frontmatter model applies, except `inherit` / Fable which are forced to Opus) unless that default is
 above the session tier or UNKNOWN (a plugin `a:b` type, a type with no project/user agent file that
@@ -48,6 +50,13 @@ FABLE_CONSULTANT = "fable-consultant"
 FABLE_EXECUTOR = "fable-executor"  # M11: gated, default off (see _fable_executor_gate)
 HEAVY_CLASSES = ("implement", "design", "frontier")  # M12 condition (i): the owner prompt's route class, never the brief
 REVIEWER_MARKS = ("review", "verif")  # vault-reviewer, code-review, verifier: never below Opus
+OPUS_FLOOR_MARKS = ("security", "architect")  # security-engineer, software-architect: never below Opus
+
+
+def _opus_floor_type(stype: str) -> bool:
+    """A subagent type that must never run below Opus: reviewer/verifier, security or architecture."""
+    s = str(stype or "").lower()
+    return any(m in s for m in REVIEWER_MARKS + OPUS_FLOOR_MARKS)
 # vault-worker, implementer: routed as implement; on risky code the floor moves to the mandatory
 # Opus reviewer (policy rules.implementer_risk_floor), so the worker stays on Sonnet.
 WORKER_MARKS = ("worker", "implement")
@@ -873,8 +882,9 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
     """Return (target_alias_or_None, route_decision)."""
     brief = f"{tool_input.get('description') or ''} {str(tool_input.get('prompt') or '')[:2000]}"
     stype = str(tool_input.get("subagent_type") or "").strip().lower()
-    reviewer = any(m in stype for m in REVIEWER_MARKS)
-    role = "reviewer" if reviewer else ("implementer" if any(m in stype for m in WORKER_MARKS) else None)
+    reviewer = _opus_floor_type(stype)  # below: "this type needs the Opus floor" (needs_opus)
+    role = ("reviewer" if any(m in stype for m in REVIEWER_MARKS)
+            else ("implementer" if any(m in stype for m in WORKER_MARKS) else None))
     try:
         d = mod.route(policy, brief, for_subagent=True, role=role)
     except TypeError:  # a router copy older than the role parameter
@@ -898,7 +908,7 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
         if not needs_opus(d, reviewer) and d.task_class == "unclassified" and not risky:
             return None, d  # apply_session_policy caps it to the session tier (R2-2)
         explicit = None  # never kept: risky/review -> the floor, a classified brief -> the route model
-    if (role is None and not risky and d.task_class not in ("unclassified", "review", "design", "frontier")
+    if (role is None and not reviewer and not risky and d.task_class not in ("unclassified", "review", "design", "frontier")
             and os.environ.get("COST_ROUTER_READONLY_FLOOR", "").strip() != "1"
             and "explore" in policy.task_classes and _read_only_agent(stype, data)):
         # a strictly read-only agent (allowlisted tools, see _read_only_agent) cannot do the risky thing, but a
@@ -1313,7 +1323,7 @@ def _main() -> int:
         session, source = route_state.resolve_session_model_ex(sid, data, data.get("transcript_path"))
         if source not in ("payload", "transcript", "stored", "env"):
             session = None  # MED-C: a settings-file model is a guess -> unknown session, fail closed (R5)
-        reviewer = any(m in stype for m in REVIEWER_MARKS)
+        reviewer = _opus_floor_type(stype)
         target, deny, pnote = apply_session_policy(policy, d, reviewer, target, tool_input, session,
                                                    state.get("escalation_authorized") is True,
                                                    agent_default=_agent_default_model(stype, data),
