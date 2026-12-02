@@ -29,7 +29,8 @@
     {
       "name": "L00_standalone_products",
       "units": [
-        "products/ai_app_studio"
+        "products/ai_app_studio",
+        "products/software_orchestrator"
       ]
     },
     {
