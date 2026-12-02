@@ -528,7 +528,9 @@ def test_fetch_is_filtered_and_blobs_outside_sparse_are_never_requested(tmp_path
     monkeypatch.setattr(mod.subprocess, "run", spy)
     monkeypatch.setattr(mod._rp, "_read_blob", read)
     assert e.update(mod=mod) == "updated"
-    assert len(fetches) >= 2 and all("--filter=blob:none" in c for c in fetches)
+    # every fetch is filtered; the follow-main history probe uses tree:0 (commits only), which excludes blobs too
+    assert len(fetches) >= 2 and all("--filter=blob:none" in c or "--filter=tree:0" in c for c in fetches)
+    assert sum("--filter=tree:0" in c for c in fetches) == 1
     assert not any(big_oid in c for c in fetches)
     assert probes and probes[0] != 0, "a blob outside SPARSE reached the temp object store"
 

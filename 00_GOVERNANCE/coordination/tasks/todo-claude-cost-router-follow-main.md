@@ -19,4 +19,4 @@ BLOCKERS / OWNER QUESTIONS:
 KEY FILES:
 - .claude/skills/cost-router/{hook_self_update.py,install.py,release_pin.json,lib/skill_sync.py}
 - 20_TESTS/test_cost_router_follow_main.py
-VERIFICATION SO FAR: see PR description (all cost_router tests); CI not awaited.
+VERIFICATION SO FAR: pytest 20_TESTS -k cost_router: 1573 passed + 1 fixed (pinned_update tree:0 filter assertion); follow_main+pinned_update 75 passed; CI not awaited.
