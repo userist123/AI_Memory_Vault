@@ -18,8 +18,10 @@ Per file, with the CRLF-normalised sha256 of the local bytes compared to the bas
 Every write is temp file + os.replace; the manifest is rewritten atomically after each skill.
 
 Safety: a tree entry whose path is absolute, contains .. , backslash, a drive colon or a Windows-trimmed name makes
-the whole skill be skipped; symlinks/gitlinks in main and symlinks on the local side are never followed; files over
-MAX_BYTES and __pycache__/.pyc are skipped; a path that resolves outside the skill directory is refused.
+the whole skill be skipped; symlinks/gitlinks in main are never synced; files over MAX_BYTES and __pycache__/.pyc are
+skipped; a path that resolves outside the skill directory is refused. Local links: a symlink/junction ON the skill
+directory itself (~/.claude/skills/<name>, created by the owner) is allowed and sync writes into its resolved target;
+ANY symlink, junction or reparse point BELOW the skill directory (nested dir or file) skips the whole skill.
 Trust model (same anchor as the cost-router follow-main path): the fixed repository URL and its protected main.
 Unlike cost-router there is no per-file pin: whoever can merge to main controls these skills, and a skill is
 instructions/scripts Claude later runs. Residual accepted by the owner; the backups and the log are the audit trail.
@@ -32,6 +34,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import tempfile
 import time
@@ -148,16 +151,45 @@ def _inside(base: Path, target: Path) -> bool:
         return False
 
 
-def _local_ok(skill_dir: Path, rel: str) -> bool:
-    """No symlink on the local path (the skill dir itself or any component); the file resolves inside the skill."""
-    cur = skill_dir
-    if cur.is_symlink():
+def _is_link(p: Path) -> bool:
+    """Symlink, directory junction or any other Windows reparse point (lstat, never follows)."""
+    try:
+        if p.is_symlink():
+            return True
+        isj = getattr(p, "is_junction", None)
+        if isj is not None and isj():
+            return True
+        attrs = getattr(os.lstat(p), "st_file_attributes", 0)
+        return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
+    except FileNotFoundError:
         return False
+    except OSError:
+        return True  # cannot tell: treat as unsafe
+
+
+def _tree_has_link(root: Path) -> str | None:
+    """First link/junction/reparse point strictly below `root` (relative path) or None. Does not descend into links."""
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        for n in dirnames + filenames:
+            p = Path(dirpath) / n
+            if _is_link(p):
+                return str(p.relative_to(root)).replace("\\", "/")
+    return None
+
+
+def _local_ok(skill_dir: Path, rel: str) -> bool:
+    """The skill dir itself may be an owner-made link (resolved once); no component below it may be a link,
+    and the final resolved path must stay inside the resolved skill root."""
+    try:
+        root = skill_dir.resolve()
+    except OSError:
+        return False
+    cur = root
     for part in rel.split("/"):
         cur = cur / part
-        if cur.is_symlink():
+        if _is_link(cur):
             return False
-    return _inside(skill_dir, skill_dir / rel)
+    return _inside(root, root / rel)
 
 
 class _Run:
@@ -182,6 +214,10 @@ class _Run:
 def _sync_skill(run: _Run, repo: Path, tip: str, name: str, root: str, base_manifest: dict, deadline: float) -> dict:
     """Process one skill; returns its new baseline {rel: hash}. Raises SyncError to skip the whole skill."""
     skill_dir = run.claude / "skills" / name
+    if skill_dir.is_dir():
+        bad = _tree_has_link(skill_dir.resolve())
+        if bad:
+            raise SyncError(f"link/junction/reparse point inside the skill: {bad}")
     entries = _list_skill(repo, tip, root, max(1.0, deadline - time.monotonic()))
     if not entries:
         raise SyncError("empty or missing in main")
@@ -286,7 +322,7 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
         skills_dir = claude / "skills"
         excluded = _excluded(claude)
         installed = sorted(p.name for p in skills_dir.iterdir()
-                           if p.is_dir() and not p.is_symlink() and _NAME.fullmatch(p.name)) if skills_dir.is_dir() else []
+                           if p.is_dir() and _NAME.fullmatch(p.name)) if skills_dir.is_dir() else []
         manifest = _load_manifest(claude)
         for name in installed:
             if name == SELF or name in excluded:

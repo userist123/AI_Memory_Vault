@@ -71,6 +71,7 @@ _rp = _load_pin_module()
 _ss = _load_sync_module()
 SPARSE = _rp.SPARSE if _rp else ()  # the release file set lives in lib/release_pin.py
 REPO_URL = "https://github.com/userist123/AI_Memory_Vault.git"
+MIN_FALLBACK = 20.0  # below this much remaining time: no fallback re-sync and no skill sync
 TOTAL_BUDGET = 55.0  # seconds for everything; the hook is registered with a 60 s timeout
 LAST_FOLLOW = ""  # outcome of the follow-main step of the last update() (tests, diagnostics)
 LAST_SYNC: dict = {}  # counters of the last skill sync
@@ -137,9 +138,11 @@ def update(home: Path, now: float | None = None, url: str | None = None) -> str:
         if probe is None:
             LAST_FOLLOW = "fetch-failed"
         else:
-            candidate = _follow_candidate(probe[0], probe[1], pin)
+            candidate = _follow_candidate(probe[0], probe[1], pin, left)
         targets = ([candidate] if candidate else []) + [(pin_bytes, pin)]
         for i, (raw, target) in enumerate(targets):
+            if i > 0 and left() < MIN_FALLBACK:  # no time to re-sync the installed pin safely: leave it as it is
+                break
             try:
                 result = _install_pinned(home, skill, url, raw, target, installed_ref, tmp / f"t{i}", left)
             except subprocess.TimeoutExpired:
@@ -150,7 +153,7 @@ def update(home: Path, now: float | None = None, url: str | None = None) -> str:
                     break
             else:
                 break
-        if probe is not None and _ss is not None and left() > 3:
+        if probe is not None and _ss is not None and left() >= MIN_FALLBACK:
             try:
                 LAST_SYNC = _ss.sync(home, probe[0], probe[1], min(12.0, left() - 1), now)
             except Exception:
@@ -178,11 +181,13 @@ def _probe_main(url: str, repo: Path, timeout: float):
         return None
 
 
-def _follow_candidate(repo: Path, tip: str, installed_pin: dict):
+def _follow_candidate(repo: Path, tip: str, installed_pin: dict, left=lambda: 10.0):
     """(pin bytes, pin) of main's release if it is a newer release on main, else None; sets LAST_FOLLOW."""
     global LAST_FOLLOW
-    try:
-        raw = _rp._run(["-C", str(repo), "cat-file", "blob", f"{tip}:{_rp.PIN_REPO_PATH}"], 10)
+    try:  # every read is bounded by the shared deadline (release_pin._run floors a timeout at 1 s)
+        if left() < 2:
+            raise _rp.PinError("out of time")
+        raw = _rp._run(["-C", str(repo), "cat-file", "blob", f"{tip}:{_rp.PIN_REPO_PATH}"], min(10.0, left()))
         cand = _rp.parse_pin(raw)
     except _rp.PinError:
         LAST_FOLLOW = "pin-invalid"
@@ -194,7 +199,10 @@ def _follow_candidate(repo: Path, tip: str, installed_pin: dict):
         LAST_FOLLOW = "rollback-refused"
         return None
     try:  # the pinned commit must be in the history fetched from main; never fetch it implicitly here
-        _rp._run(["-C", str(repo), "merge-base", "--is-ancestor", cand["commit"], tip], 10, lazy_fetch=False)
+        if left() < 2:
+            raise _rp.PinError("out of time")
+        _rp._run(["-C", str(repo), "merge-base", "--is-ancestor", cand["commit"], tip], min(10.0, left()),
+                 lazy_fetch=False)
     except _rp.PinError:
         LAST_FOLLOW = "not-on-main"
         return None
@@ -205,8 +213,11 @@ def _install_pinned(home: Path, skill: Path, url: str, pin_bytes: bytes, pin: di
                     left) -> str:
     """The verified path: fetch pin['commit'] by SHA, check every byte, run the INSTALLED installer on it."""
     staging = work / "staging"
+    fetch_t = min(20.0, left() - 15)
+    if fetch_t < 1.0 or left() < 20.0:  # not enough time for fetch + installer inside the shared deadline
+        return "timeout"
     try:  # fetch <=20 s + installer <=15 s; the probe and the sync share the same 55 s deadline
-        _rp.fetch_verified(url, pin, staging, max(1.0, min(20.0, left() - 15)))
+        _rp.fetch_verified(url, pin, staging, fetch_t)
     except _rp.FetchError:
         return "fetch-failed"
     except _rp.PinError:
@@ -217,11 +228,13 @@ def _install_pinned(home: Path, skill: Path, url: str, pin_bytes: bytes, pin: di
     installer = skill / "install.py"
     if not installer.is_file():
         return "install-failed"
+    if left() < 5.0:
+        return "timeout"
     r = subprocess.run([sys.executable, str(installer), "--home", str(home), "--self-update",
                         "--source-ref", pin["commit"], "--expect-installed", installed_ref,
                         "--source-root", str(staging),
                         "--release-pin", str(pin_copy)],
-                       capture_output=True, text=True, timeout=max(5.0, min(15.0, left())), stdin=subprocess.DEVNULL)
+                       capture_output=True, text=True, timeout=min(15.0, left()), stdin=subprocess.DEVNULL)
     return "updated" if r.returncode == 0 else "install-failed"
 
 

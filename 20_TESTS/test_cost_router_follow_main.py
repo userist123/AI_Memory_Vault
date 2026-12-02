@@ -152,6 +152,67 @@ def test_a_higher_seq_on_main_updates(w):
     assert json.loads(w.installed("release_pin.json"))["seq"] == 2
 
 
+class _Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def monotonic(self):
+        return self.t
+
+    def __getattr__(self, name):  # everything else (time.time, sleep, ...) is the real module
+        return getattr(time, name)
+
+
+def test_a_slow_git_stays_inside_the_budget_and_skips_the_fallback(w, monkeypatch):
+    w.release(2)
+    mod = w.hook()
+    clock = _Clock()
+    monkeypatch.setattr(mod, "time", clock)
+    calls = []
+
+    def slow_run(args, timeout, cwd=None, lazy_fetch=True):  # every git call burns its whole timeout (floor 1 s)
+        calls.append((args[2] if args[0] == "-C" else args[0], timeout))
+        clock.t += max(1.0, timeout)
+        raise mod._rp.FetchError("git timed out")
+
+    def slow_probe(url, repo, timeout):
+        clock.t += timeout
+        return repo, "a" * 40
+
+    installs = []
+
+    def slow_install(*a, **k):
+        installs.append(clock.t)
+        clock.t += 30.0
+        return "install-failed"
+
+    monkeypatch.setattr(mod._rp, "_run", slow_run)
+    monkeypatch.setattr(mod, "_probe_main", slow_probe)
+    monkeypatch.setattr(mod, "_follow_candidate", lambda r, t, p, left: (b"{}", {"commit": "b" * 40, "seq": 99}))
+    monkeypatch.setattr(mod, "_install_pinned", slow_install)
+    synced = []
+    monkeypatch.setattr(mod, "_ss", type("S", (), {"sync": staticmethod(lambda *a, **k: synced.append(1))}))
+    mod.update(w.home, now=w.t + 7200, url=w.origin.as_uri())
+    assert len(installs) == 1, "fallback re-sync must be skipped when little time is left"
+    assert not synced, "skill sync must be skipped when little time is left"
+    assert clock.t <= 55.0
+
+
+def test_a_follow_candidate_reads_are_bounded_by_the_remaining_time(w, monkeypatch):
+    mod = w.hook()
+    seen = []
+
+    def fake_run(args, timeout, cwd=None, lazy_fetch=True):
+        seen.append(timeout)
+        raise mod._rp.FetchError("x")
+
+    monkeypatch.setattr(mod._rp, "_run", fake_run)
+    assert mod._follow_candidate(w.tmp, "a" * 40, {"seq": 1}, lambda: 4.0) is None
+    assert seen == [4.0]
+    assert mod._follow_candidate(w.tmp, "a" * 40, {"seq": 1}, lambda: 1.0) is None
+    assert seen == [4.0]  # under 2 s left: not even started
+
+
 def test_a_equal_seq_is_a_noop(w):
     w.release(1)
     res, mod = w.update()
@@ -311,6 +372,54 @@ def test_b_symlink_entry_in_main_is_not_followed(w):
     w.install_skill("foo", {"SKILL.md": "foo v1\n"})
     _, mod = w.update()
     assert not w.sk("foo", "link").exists() and "non-regular" in w.log()
+
+
+def _junction(link: Path, target: Path) -> None:
+    import _winapi  # Windows only
+    _winapi.CreateJunction(str(target), str(link))
+
+
+win_only = pytest.mark.skipif(os.name != "nt", reason="directory junctions are Windows only")
+
+
+@win_only
+def test_b_top_level_junction_skill_dir_is_synced_into_its_target(w):
+    target = w.tmp / "elsewhere" / "foo"
+    target.mkdir(parents=True)
+    (target / "SKILL.md").write_text("old\n", encoding="utf-8", newline="")
+    link = w.home / ".claude" / "skills" / "foo"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    _junction(link, target)
+    w.update()
+    assert (target / "SKILL.md").read_text(encoding="utf-8") == "foo v1\n"
+    assert (target / "sub" / "a.txt").read_text(encoding="utf-8") == "a v1\n"
+
+
+@win_only
+def test_b_nested_junction_inside_skill_skips_the_whole_skill(w):
+    w.install_skill("foo", {"SKILL.md": "mine\n"})
+    outside = w.tmp / "outside"
+    outside.mkdir()
+    (outside / "a.txt").write_text("outside\n", encoding="utf-8", newline="")
+    _junction(w.sk("foo", "sub"), outside)
+    w.update()
+    assert (outside / "a.txt").read_text(encoding="utf-8") == "outside\n"
+    assert sorted(p.name for p in outside.iterdir()) == ["a.txt"]
+    assert w.sk("foo", "SKILL.md").read_text(encoding="utf-8") == "mine\n"  # whole skill skipped
+    assert "error foo" in w.log() and "link" in w.log()
+
+
+def test_b_file_symlink_inside_skill_skips_the_whole_skill(w):
+    w.install_skill("foo", {"SKILL.md": "mine\n"})
+    victim = w.tmp / "victim.txt"
+    victim.write_text("victim\n", encoding="utf-8", newline="")
+    try:
+        os.symlink(victim, w.sk("foo", "extra.link"))
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks need privileges here")
+    w.update()
+    assert victim.read_text(encoding="utf-8") == "victim\n"
+    assert w.sk("foo", "SKILL.md").read_text(encoding="utf-8") == "mine\n"
 
 
 def test_b_network_failure_is_silent_exit_0(w, monkeypatch, capsys):
