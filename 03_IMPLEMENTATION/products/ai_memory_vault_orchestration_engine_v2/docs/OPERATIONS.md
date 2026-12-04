@@ -5,11 +5,11 @@
 1. Fetch latest `main` and capture its full commit SHA.
 2. Create a plan JSON with disjoint ownership scopes for independent tasks and explicit dependencies for shared interfaces.
 3. Register the plan in a local SQLite ledger.
-4. Workers claim tasks. Every claim in the plan returns the same immutable baseline SHA.
-5. Each worker provisions a worktree with `WorktreeManager.create(plan_id, task_id, baseline_sha)`.
-6. Workers heartbeat with `renew_lease`; on interruption, run `recover` and dispatch a replacement worker.
-7. Workers commit only in their own worktrees. No worker edits `main`.
-8. Integrator runs `WorktreeManager.audit` for each lane and obtains independent verification evidence.
+4. Configure one `AgentRuntimeAdapter` per worker runtime and an independent `IndependentVerifier`.
+5. Call `WorkerDispatcher.dispatch_one(worker_id, adapter, verifier)`. The dispatcher claims the task, provisions the worktree, and passes a heartbeat callback to the adapter.
+6. The adapter commits only inside its own worktree and calls the heartbeat callback during long-running work. No worker edits `main`.
+7. The dispatcher audits the clean worktree, invokes the independent verifier, and persists both evidence references.
+8. On interruption, run `recover` and inspect the preserved lane before retrying.
 9. Only when the barrier opens may integration proceed. Integration is performed through a PR and required CI checks.
 
 ## Recovery
