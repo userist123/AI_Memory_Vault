@@ -1,6 +1,7 @@
 # UNIVERSAL AGENT MEMORY PROTOCOL V1
 
-Status: ACTIVE POLICY
+Status: ACTIVE POLICY — EXECUTION MODEL OVERRIDDEN BY V2
+V2 authority: UNIVERSAL_AGENT_MEMORY_PROTOCOL_V2.md supersedes V1 §§10–12 for branch policy, execution topology, parallelism, and handoff.
 Scope: CODEX, ANTIGRAVITY, PERPLEXITY, LUNA and any future agent
 Purpose: every agent must leave persistent, portable, resumable execution memory in the Vault.
 
