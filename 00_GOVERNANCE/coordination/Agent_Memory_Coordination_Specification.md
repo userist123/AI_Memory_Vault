@@ -13,7 +13,8 @@ Universal persistent continuity layer for all agents.
 
 Read in this order:
 
-1. `UNIVERSAL_AGENT_MEMORY_PROTOCOL_V1.md`
+1. `UNIVERSAL_AGENT_MEMORY_PROTOCOL_V2.md` (active parallel-first execution policy)
+2. `UNIVERSAL_AGENT_MEMORY_PROTOCOL_V1.md` (remaining continuity/security requirements; §§10–12 superseded)
 2. `agents/<YOUR_AGENT>/CURRENT.md`
 3. `projects/<PROJECT_ID>/CURRENT.md`
 4. latest referenced task/session record
