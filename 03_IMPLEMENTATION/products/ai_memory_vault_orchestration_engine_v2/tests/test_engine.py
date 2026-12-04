@@ -7,6 +7,11 @@ def task(task_id, *, deps=(), paths=(), agent=None):
                     description=f"Implement {task_id}", dependencies=tuple(deps), owned_paths=tuple(paths))
 
 
+def audit_report(baseline_sha="a" * 40, head_sha="b" * 40, *, clean=True, ownership_valid=True, changed_files=()):
+    return {"baseline_sha": baseline_sha, "head_sha": head_sha, "clean": clean,
+            "ownership_valid": ownership_valid, "changed_files": list(changed_files)}
+
+
 def test_plan_rejects_dependency_cycles(tmp_path):
     engine = OrchestrationEngine(tmp_path / "ledger.db")
     with pytest.raises(ValueError, match="cycle"):
@@ -32,7 +37,7 @@ def test_dependencies_require_verified_completion(tmp_path):
     engine.register_plan("a" * 40, [task("a"), task("b", deps=("a",))])
     claimed = engine.claim("worker-a")
     engine.complete("a", "worker-a", verified_by="qa-agent", evidence_level="TEST_VERIFIED",
-                    evidence_ref="pytest:ok", integration_audit_ref="audit:ok", lease_token=claimed.lease_token)
+                    evidence_ref="pytest:ok", integration_audit_ref="worktree-audit:" + "b" * 40, integration_audit=audit_report(), lease_token=claimed.lease_token)
     assert engine.claim("worker-b").task_id == "b"
 
 
@@ -42,7 +47,7 @@ def test_completion_without_verification_is_not_a_barrier_pass(tmp_path):
     claimed = engine.claim("worker-a")
     with pytest.raises(ValueError, match="evidence"):
         engine.complete("a", "worker-a", verified_by="qa-agent", evidence_level="CLAIMED_ONLY",
-                        evidence_ref="", integration_audit_ref="", lease_token=claimed.lease_token)
+                        evidence_ref="", integration_audit_ref="", integration_audit=audit_report(), lease_token=claimed.lease_token)
 
 
 def test_claimed_task_requires_matching_owner_to_complete(tmp_path):
@@ -84,11 +89,11 @@ def test_barrier_opens_only_when_every_task_is_verified(tmp_path):
     assert engine.barrier_ready() is False
     first = engine.claim("worker-a")
     engine.complete(first.task_id, "worker-a", verified_by="qa-a", evidence_level="TEST_VERIFIED",
-                    evidence_ref="pytest:a", integration_audit_ref="audit:a", lease_token=first.lease_token)
+                    evidence_ref="pytest:a", integration_audit_ref="worktree-audit:" + "b" * 40, integration_audit=audit_report(), lease_token=first.lease_token)
     assert engine.barrier_ready() is False
     second = engine.claim("worker-b")
     engine.complete(second.task_id, "worker-b", verified_by="qa-b", evidence_level="CI_VERIFIED",
-                    evidence_ref="ci:run-2", integration_audit_ref="audit:b", lease_token=second.lease_token)
+                    evidence_ref="ci:run-2", integration_audit_ref="worktree-audit:" + "b" * 40, integration_audit=audit_report(), lease_token=second.lease_token)
     assert engine.barrier_ready() is True
 
 
@@ -127,3 +132,23 @@ def test_lease_can_be_renewed_only_by_current_worker(tmp_path):
     assert expiry > claimed.lease_expires_at
     with pytest.raises(PermissionError, match="mismatch"):
         engine.renew_lease("a", "worker-b", claimed.lease_token, extension_seconds=120)
+
+
+def test_completion_rejects_audit_report_from_wrong_baseline(tmp_path):
+    engine = OrchestrationEngine(tmp_path / "ledger.db")
+    engine.register_plan("a" * 40, [task("a")])
+    claimed = engine.claim("worker-a")
+    with pytest.raises(ValueError, match="audit report"):
+        engine.complete("a", "worker-a", verified_by="qa-agent", evidence_level="TEST_VERIFIED",
+                        evidence_ref="pytest:ok", integration_audit_ref="worktree-audit:" + "b" * 40,
+                        integration_audit=audit_report(baseline_sha="c" * 40), lease_token=claimed.lease_token)
+
+
+def test_completion_rejects_dirty_or_unowned_audit_report(tmp_path):
+    engine = OrchestrationEngine(tmp_path / "ledger.db")
+    engine.register_plan("a" * 40, [task("a")])
+    claimed = engine.claim("worker-a")
+    with pytest.raises(ValueError, match="audit report"):
+        engine.complete("a", "worker-a", verified_by="qa-agent", evidence_level="TEST_VERIFIED",
+                        evidence_ref="pytest:ok", integration_audit_ref="worktree-audit:" + "b" * 40,
+                        integration_audit=audit_report(clean=False), lease_token=claimed.lease_token)
