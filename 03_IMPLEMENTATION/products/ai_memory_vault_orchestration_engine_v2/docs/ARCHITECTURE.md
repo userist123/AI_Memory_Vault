@@ -48,7 +48,8 @@ Completion requires:
 - lease token matches the active claim and has not expired;
 - verifier identity differs from worker identity;
 - evidence level is one of `CODE_VERIFIED`, `TEST_VERIFIED`, `RUNTIME_VERIFIED`, `CI_VERIFIED`;
-- evidence reference and integration-audit reference are non-empty.
+- evidence reference and integration-audit reference are non-empty;
+- the complete audit report is persisted in the event ledger and matches the plan baseline, clean-state, ownership, and audited HEAD invariants.
 
 `CLAIMED_ONLY`, `UNVERIFIED`, and `DOCUMENT_VERIFIED` cannot open the code integration barrier.
 
