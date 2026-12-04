@@ -56,7 +56,7 @@ def test_claimed_task_requires_matching_owner_to_complete(tmp_path):
     claimed = engine.claim("worker-a")
     with pytest.raises(PermissionError):
         engine.complete("a", "worker-b", verified_by="qa-agent", evidence_level="TEST_VERIFIED",
-                        evidence_ref="pytest:ok", integration_audit_ref="audit:ok", lease_token=claimed.lease_token)
+                        evidence_ref="pytest:ok", integration_audit_ref="audit:ok", integration_audit=audit_report(), lease_token=claimed.lease_token)
 
 
 def test_recovery_releases_expired_lease_without_erasing_history(tmp_path):
@@ -80,7 +80,7 @@ def test_implementer_cannot_self_verify(tmp_path):
     claimed = engine.claim("worker-a")
     with pytest.raises(ValueError, match="independent verifier"):
         engine.complete("a", "worker-a", verified_by="worker-a", evidence_level="TEST_VERIFIED",
-                        evidence_ref="pytest:ok", integration_audit_ref="audit:ok", lease_token=claimed.lease_token)
+                        evidence_ref="pytest:ok", integration_audit_ref="audit:ok", integration_audit=audit_report(), lease_token=claimed.lease_token)
 
 
 def test_barrier_opens_only_when_every_task_is_verified(tmp_path):
