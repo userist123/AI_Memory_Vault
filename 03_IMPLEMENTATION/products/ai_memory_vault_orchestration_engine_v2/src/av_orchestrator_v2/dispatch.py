@@ -72,6 +72,7 @@ class WorkerDispatcher:
                                  evidence_level=verification.evidence_level,
                                  evidence_ref=verification.evidence_ref,
                                  integration_audit_ref=audit_ref,
+                                 integration_audit=audit,
                                  lease_token=claim.lease_token)
             return DispatchReport(claim.task_id, worktree, execution.commit_sha, TaskStatus.COMPLETE,
                                   verification.evidence_ref, audit_ref)
