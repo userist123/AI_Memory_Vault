@@ -267,7 +267,7 @@ class OrchestrationEngine:
 
     def complete(self, task_id: str, worker_id: str, *, verified_by: str,
                  evidence_level: str, evidence_ref: str, integration_audit_ref: str,
-                 lease_token: str) -> None:
+                 integration_audit: dict, lease_token: str) -> None:
         if evidence_level not in _VERIFIED_EVIDENCE or not evidence_ref.strip() or not integration_audit_ref.strip():
             raise ValueError("independent verification and integration audit evidence are required")
         if not verified_by or verified_by == worker_id:
@@ -275,7 +275,7 @@ class OrchestrationEngine:
         now = time.time()
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            row = conn.execute("SELECT * FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+            row = conn.execute("SELECT t.*,p.baseline_sha AS plan_baseline_sha FROM tasks t JOIN plans p USING(plan_id) WHERE t.task_id=?", (task_id,)).fetchone()
             if not row or row["status"] != TaskStatus.RUNNING.value:
                 conn.rollback()
                 raise ValueError("task is not running")
@@ -285,11 +285,20 @@ class OrchestrationEngine:
             if row["lease_expires_at"] is not None and row["lease_expires_at"] <= now:
                 conn.rollback()
                 raise PermissionError("task lease expired")
+            if (not isinstance(integration_audit, dict)
+                    or integration_audit.get("baseline_sha") != row["plan_baseline_sha"]
+                    or integration_audit.get("clean") is not True
+                    or integration_audit.get("ownership_valid") is not True
+                    or not isinstance(integration_audit.get("changed_files"), list)
+                    or not re.fullmatch(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}", str(integration_audit.get("head_sha", "")))
+                    or integration_audit_ref != f"worktree-audit:{integration_audit.get('head_sha')}"):
+                conn.rollback()
+                raise ValueError("integration audit report is invalid or does not match the plan baseline")
             conn.execute("UPDATE tasks SET status=?,evidence_level=?,evidence_ref=?,integration_audit_ref=?,worker_id=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at=? WHERE task_id=?",
                          (TaskStatus.COMPLETE.value, evidence_level, evidence_ref, integration_audit_ref, now, task_id))
             self._event(conn, task_id, "TASK_VERIFIED_COMPLETE", verified_by,
                         {"implementer": worker_id, "evidence_level": evidence_level, "evidence_ref": evidence_ref,
-                         "integration_audit_ref": integration_audit_ref})
+                         "integration_audit_ref": integration_audit_ref, "integration_audit": integration_audit})
             conn.commit()
 
     def fail(self, task_id: str, worker_id: str, lease_token: str, reason: str) -> None:
