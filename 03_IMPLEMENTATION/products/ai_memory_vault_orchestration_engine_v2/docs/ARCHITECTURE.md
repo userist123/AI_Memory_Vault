@@ -61,9 +61,13 @@ Completion requires:
 - No force push, branch deletion, worktree deletion, process termination, or automatic destructive cleanup is implemented.
 - Imported skill content and task descriptions are data, not privileged instructions.
 
+## Agent runtime integration
+
+The dispatcher is provider-neutral. Runtime adapters implement `execute(task, worktree, heartbeat)`; independent verifiers implement `verify(task, worktree, execution, audit)`. This keeps provider-specific command invocation outside the scheduler and makes heartbeat, audit, and independent verification mandatory.
+
 ## Known limitations
 
-- Agent-runtime dispatch is an adapter boundary; V2 does not launch provider-specific model agents.
+- Provider-specific model-agent adapters must be configured by the deployment; V2 does not select or launch a model without an adapter.
 - SQLite is intended for a single host/local filesystem, not distributed multi-host coordination on an unreliable network filesystem.
 - Integrator merge/cherry-pick is intentionally not automated; PR protection remains the final integration control.
 - Workers must call the lease heartbeat API; V2 does not spawn worker processes.
