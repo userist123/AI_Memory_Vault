@@ -341,6 +341,13 @@ class OrchestrationEngine:
             conn.commit()
             return recovered
 
+    def plan_id_for_task(self, task_id: str) -> str:
+        with self._connect() as conn:
+            row = conn.execute("SELECT plan_id FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+        if not row:
+            raise KeyError(task_id)
+        return row["plan_id"]
+
     def status(self, task_id: str) -> TaskSnapshot:
         with self._connect() as conn:
             row = conn.execute("SELECT t.*,p.baseline_sha FROM tasks t JOIN plans p USING(plan_id) WHERE task_id=?", (task_id,)).fetchone()
