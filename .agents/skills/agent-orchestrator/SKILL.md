@@ -24,6 +24,21 @@ tools:
 
 Meta-skill que orquestra todos os agentes do ecossistema. Scan automatico de skills, match por capacidades, coordenacao de workflows multi-skill e registry management.
 
+## Task Execution Engine V2 (Parallel-first)
+
+The skill matcher and `orchestrate.py` produce skill-routing plans; they do not provide isolated software-task execution. For implementation projects with multiple agents, use the dedicated V2 runtime at `03_IMPLEMENTATION/products/ai_memory_vault_orchestration_engine_v2/`.
+
+Required workflow:
+1. Pin the latest approved `main` commit SHA as the plan baseline.
+2. Define a DAG with unique task IDs, dependencies, exact owned paths, acceptance criteria, and verification commands.
+3. Register the plan with `av-orchestrator-v2`; workers atomically claim tasks and receive expiring lease tokens.
+4. Provision one `orchestrator/<plan>/<task>` worktree per task from the same baseline SHA.
+5. Do not run overlapping ownership scopes concurrently. Shared-interface work is serialized through dependency edges.
+6. Audit clean worktrees and owned-path diffs. An independent verifier records evidence and an audit reference before the integration barrier opens.
+7. Integrate only through a PR and required checks. Never write directly to `main`, force-push, or clean up resources owned by another worker.
+
+The V2 runtime is a scheduler/ledger/worktree safety layer; it does not itself launch model agents. Provider-specific dispatch adapters are separate integrations.
+
 ## When to Use This Skill
 
 - When you need specialized assistance with this domain
