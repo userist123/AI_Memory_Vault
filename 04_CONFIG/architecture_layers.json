@@ -30,7 +30,8 @@
       "name": "L00_standalone_products",
       "units": [
         "products/ai_app_studio",
-        "products/software_orchestrator"
+        "products/software_orchestrator",
+        "products/ai_memory_vault_orchestration_engine_v2"
       ]
     },
     {
