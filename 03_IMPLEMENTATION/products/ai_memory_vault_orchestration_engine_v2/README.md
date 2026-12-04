@@ -86,8 +86,8 @@ worktree = manager.create("release-1", claim.task_id, claim.baseline_sha)
 audit = manager.audit(worktree, claim.baseline_sha, claim.owned_paths)
 engine.complete(claim.task_id, "worker-01", verified_by="qa-01",
                 evidence_level="TEST_VERIFIED", evidence_ref="pytest:21 passed",
-                integration_audit_ref="worktree-audit:report-001",
-                lease_token=claim.lease_token)
+                integration_audit_ref=f"worktree-audit:{audit['head_sha']}",
+                integration_audit=audit, lease_token=claim.lease_token)
 ```
 
 ## Runtime adapter contract
