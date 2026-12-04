@@ -90,6 +90,10 @@ engine.complete(claim.task_id, "worker-01", verified_by="qa-01",
                 lease_token=claim.lease_token)
 ```
 
+## Runtime adapter contract
+
+Implement `AgentRuntimeAdapter.execute(task, worktree, heartbeat)` and `IndependentVerifier.verify(task, worktree, execution, audit)`. The adapter must call `heartbeat()` during long-running work. The verifier returns an allowed evidence level and stable evidence reference; its `verifier_id` must differ from the worker ID. `WorkerDispatcher.dispatch_one(worker_id, adapter, verifier)` runs one complete lane. It preserves worktrees on failure for recovery/inspection and never performs destructive cleanup.
+
 ## Integration barrier and merge policy
 
 1. Every lane must be `COMPLETE` with independent verification evidence and a worktree-audit reference.
