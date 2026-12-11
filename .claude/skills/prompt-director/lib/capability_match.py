@@ -1,0 +1,177 @@
+"""Fast capability matcher for the prompt-director intake hook (advisory only).
+
+Reads the generated capabilities.json (lib/build_capabilities.py) and returns the owner's own skills / MCP servers /
+agents that fit a prompt, at most five, best first, each with a score and the reason it matched. The result is INPUT
+to the prompt compiler (SKILL.md section 6); it grants nothing and invokes nothing. Rules:
+
+* the text is folded (lowercase, diacritics and cedilla forms removed, so 'ș', 's' and 'ş' are one letter) and
+  split into word tokens; matching is by whole word, never by substring ('clip' does not fire on 'eclipse',
+  'logo' does not fire on 'logout'); the raw form is matched too because folding is applied to both sides;
+* a trigger word matches a prompt word when equal, or when the prompt word is the trigger plus a Romanian or English
+  inflection suffix ('clip' -> clipuri, clipurile; 'lege' -> legea); a trailing '*' in a trigger is an explicit prefix;
+* phrase triggers (owner overrides) outrank single words; phrases lifted from SKILL.md frontmatter count less;
+* fenced code blocks, inline code and quoted lines (starting with '>') are ignored: pasted text is not the owner's
+  request, so it never triggers a capability by itself;
+* entries marked silent are scored (they may suppress a sibling) but never returned.
+Fail-open: any error means no candidates.
+"""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from pathlib import Path
+
+THRESHOLD = 2.0
+MAX_HINTS = 5
+MAX_PROMPT_CHARS = 6000
+MAX_BLOCK = 900
+GAP = 2  # a phrase may have up to this many other words between its words ('taie in clipuri')
+SUFFIXES = frozenset((
+    "", "e", "i", "a", "u", "ul", "ui", "uri", "urile", "urilor", "le", "lor", "ele", "elor", "ile", "ilor", "ii",
+    "ei", "ea", "ului", "lui", "ata", "atul", "ati", "at", "ul", "ilor", "s", "es", "ed", "er", "ers", "ing",
+))
+EXTERNAL_NOTE = "[external action: needs the owner's confirmation]"
+_CEDILLA = str.maketrans({"ş": "ș", "Ş": "Ș", "ţ": "ț", "Ţ": "Ț"})
+_FENCE = re.compile(r"(```|~~~).*?(\1|\Z)", re.S)
+_INLINE = re.compile(r"`[^`\n]*`")
+_TOKEN = re.compile(r"[a-z0-9]+\*?")
+
+
+def fold(text: str) -> str:
+    """Lowercase, diacritics stripped, format chars removed (the same idea as the registry's fold)."""
+    s = unicodedata.normalize("NFKC", str(text))
+    s = "".join(c for c in s if unicodedata.category(c) != "Cf")
+    s = unicodedata.normalize("NFKD", s.translate(_CEDILLA).casefold())
+    return "".join(c for c in s if not unicodedata.combining(c))
+
+
+def tokens(text: str) -> list[str]:
+    return _TOKEN.findall(fold(text))
+
+
+def owner_text(prompt: str) -> str:
+    """The owner's own words: no fenced code, no inline code, no quoted ('>') lines."""
+    text = _FENCE.sub(" ", str(prompt)[: MAX_PROMPT_CHARS * 3])
+    text = _INLINE.sub(" ", text)
+    kept = [ln for ln in text.splitlines() if not ln.lstrip().startswith(">")]
+    return "\n".join(kept)[:MAX_PROMPT_CHARS]
+
+
+def _tok_match(trig: str, word: str) -> bool:
+    if trig.endswith("*"):
+        return word.startswith(trig[:-1])
+    if word == trig:
+        return True
+    return len(trig) >= 4 and word.startswith(trig) and word[len(trig):] in SUFFIXES
+
+
+def _phrase_hits(phrase: list[str], words: list[str]) -> bool:
+    n = len(words)
+    first = phrase[0]
+    for i in range(n):
+        if not _tok_match(first, words[i]):
+            continue
+        pos = i
+        for t in phrase[1:]:
+            for j in range(pos + 1, min(n, pos + 2 + GAP)):
+                if _tok_match(t, words[j]):
+                    pos = j
+                    break
+            else:
+                break
+        else:
+            return True
+    return False
+
+
+def score_entry(entry: dict, words: list[str]) -> tuple[float, list[str]]:
+    """(score, matched triggers). A negative phrase zeroes the entry."""
+    for neg in entry.get("negative") or ():
+        if _phrase_hits(neg, words):
+            return 0.0, []
+    s, why = 0.0, []
+    for ph in entry.get("phrases") or ():
+        if _phrase_hits(ph, words):
+            s += 3.0
+            why.append(" ".join(ph))
+    for ph in entry.get("fm_phrases") or ():
+        if _phrase_hits(ph, words):
+            s += 1.5
+            why.append(" ".join(ph))
+    seen = set()
+    for w in entry.get("words") or ():
+        if w not in seen and any(_tok_match(w, x) for x in words):
+            seen.add(w)
+            s += 1.0
+            why.append(w)
+    return s, why
+
+
+_CACHE: dict = {}
+
+
+def load(path) -> dict:
+    p = Path(path)
+    key = str(p)
+    st = p.stat()
+    sig = (st.st_mtime_ns, st.st_size)
+    hit = _CACHE.get(key)
+    if hit and hit[0] == sig:
+        return hit[1]
+    data = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
+        raise ValueError("capabilities.json has no entries")
+    _CACHE[key] = (sig, data)
+    return data
+
+
+def match(prompt: str, data: dict, limit: int = MAX_HINTS) -> list[dict]:
+    """Top `limit` non-silent candidates above the threshold, best first: entry fields plus score and reason."""
+    words = tokens(owner_text(prompt))
+    if not words:
+        return []
+    scored = []
+    for e in data["entries"]:
+        s, why = score_entry(e, words)
+        if s >= THRESHOLD:
+            scored.append((s + 0.1 * float(e.get("priority") or 0), e["id"], e, s, why))
+    scored.sort(key=lambda t: (-t[0], t[1]))
+    hit_ids = {t[1] for t in scored}
+    out, seen = [], set()
+    for _rank, ident, e, s, why in scored:
+        if e.get("silent") or ident in seen:
+            continue
+        if any(x in hit_ids for x in e.get("suppressed_by") or ()):
+            continue
+        seen.add(ident)
+        out.append(dict(e, score=round(s, 1), reason=", ".join(why[:3])))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def format_block(cands: list[dict]) -> str:
+    """The compact candidate block appended to the intake context (English, fact-like, no commands)."""
+    parts = []
+    for e in cands:
+        part = f"{e['kind']} {e['name']} ({e['why']})"
+        if e.get("own_hook"):
+            part += " [own hook line also present]"
+        if e.get("risk") == "external-action":
+            part += " " + EXTERNAL_NOTE
+        if e.get("note"):
+            part += f" [{e['note']}]"
+        parts.append(part)
+    head = ("prompt-director (capabilities): candidates matched on the owner's own words - advisory input for the "
+            "compiler, which may drop or add entries from capabilities.json - ")
+    return (head + "; ".join(parts))[:MAX_BLOCK]
+
+
+def candidates_block(prompt: str, path) -> str:
+    """The block for `prompt`, or '' (no match, missing/bad registry, any error)."""
+    try:
+        found = match(prompt, load(path))
+        return format_block(found) if found else ""
+    except Exception:
+        return ""

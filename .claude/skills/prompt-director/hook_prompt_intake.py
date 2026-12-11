@@ -20,6 +20,7 @@ import json
 import re
 import sys
 import unicodedata
+from pathlib import Path
 
 MAX_CHARS = 20000  # classify at most this much text; long pastes do not change the verdict
 
@@ -142,6 +143,23 @@ def is_task(prompt) -> bool:
     return bool(REQUEST.search(text))
 
 
+def capability_block(prompt) -> str:
+    """Candidate block from the generated registry (lib/capability_match.py), or '' on any problem or no match.
+    Advisory input for the compiler only; typed text only (pastes are stripped, fenced code and quotes are skipped by
+    the matcher). A failure here never touches the intake line."""
+    try:
+        here = Path(__file__).resolve().parent
+        sys.path.insert(0, str(here / "lib"))
+        try:
+            import capability_match
+        finally:
+            sys.path.remove(str(here / "lib"))
+        typed, _had_paste = strip_pastes(normalize(str(prompt).strip()[:MAX_CHARS]))
+        return capability_match.candidates_block(typed, here / "capabilities.json")
+    except Exception:
+        return ""
+
+
 def main():
     try:
         raw = sys.stdin.buffer.read().decode("utf-8-sig", errors="replace")
@@ -154,7 +172,9 @@ def main():
             return
     except Exception:
         return
-    out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT}}
+    block = capability_block(prompt)
+    context = CONTEXT + " " + block if block else CONTEXT
+    out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
     sys.stdout.reconfigure(encoding="utf-8")
     print(json.dumps(out, ensure_ascii=False))
 
