@@ -388,6 +388,20 @@ def _model_files(d):
         raise RuntimeError(f"cache vechi fără .files în {d}: șterge folderul ca să se redescarce verificat")
 
 
+
+def _safe_model_path(d, rel):
+    """Join an API- or .files-supplied relative path under d; refuse anything that could leave d."""
+    if not isinstance(rel, str) or not rel or ":" in rel or "\\" in rel or rel.startswith("/"):
+        raise RuntimeError(f"cale de model refuzata: {rel!r}")
+    parts = rel.split("/")
+    if any(x in ("", ".", "..") for x in parts):
+        raise RuntimeError(f"cale de model refuzata: {rel!r}")
+    base = os.path.abspath(d)
+    dest = os.path.abspath(os.path.join(base, *parts))
+    if os.path.commonpath([base, dest]) != base or dest == base:
+        raise RuntimeError(f"cale de model refuzata: {rel!r}")
+    return dest
+
 def ensure_model(asset_id, res="1k"):
     """Model CC0 de pe Poly Haven (glTF + texturi), descărcat o singură dată în ASSETS/models/<id>/.
     Bune pentru reclame: lemon, food_lime_01, food_kiwi_01, food_apple_01, food_avocado_01, food_pomegranate_01,
@@ -400,14 +414,16 @@ def ensure_model(asset_id, res="1k"):
             g = _api_files(asset_id)["gltf"][res]["gltf"]
             return _attest(g if rel == os.path.basename(g["url"]) else g["include"][rel])
         for rel in _model_files(d):
-            pins.verify_file(f"model/{asset_id}/{res}/{rel}", os.path.join(d, rel.replace("/", os.sep)),
+            pins.verify_file(f"model/{asset_id}/{res}/{rel}", _safe_model_path(d, rel),
                              attest=lambda rel=rel: _entry(rel))
     else:
         g = _api_files(asset_id)["gltf"][res]["gltf"]
         files = {os.path.basename(g["url"]): g}
         files.update({rel: v for rel, v in g.get("include", {}).items()})
+        for rel in files:
+            _safe_model_path(d, rel)  # refuse the whole model before any download if one path is unsafe
         for rel, ent in files.items():
-            dest = os.path.join(d, rel.replace("/", os.sep))
+            dest = _safe_model_path(d, rel)
             pins.fetch_verified(f"model/{asset_id}/{res}/{rel}", ent["url"], dest, attest=_attest(ent))
         open(marker, "w").write("ok")
         open(os.path.join(d, ".files"), "w", encoding="utf-8").write(chr(10).join(sorted(files)))

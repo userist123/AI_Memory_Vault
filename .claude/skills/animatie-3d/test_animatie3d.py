@@ -551,6 +551,38 @@ class AssetPinRecordTests(unittest.TestCase):
         self.assertNotIn("record=pins.record_enabled()", src)
 
 
+
+class ModelPathContainmentTests(unittest.TestCase):
+    """Include keys come from the Poly Haven API (and .files); none may leave the model folder."""
+
+    @classmethod
+    def setUpClass(cls):
+        import ast
+        src = (SCRIPTS / "blender_template.py").read_text("utf-8")
+        node = next(n for n in ast.parse(src).body
+                    if isinstance(n, ast.FunctionDef) and n.name == "_safe_model_path")
+        ns = {"os": os}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "blender_template.py", "exec"), ns)
+        cls.fn = staticmethod(ns["_safe_model_path"])
+
+    def test_unsafe_paths_refused(self):
+        with tempfile.TemporaryDirectory() as td:
+            for rel in ("../x", "../../../evil.txt", "a/../../x", "C:/evil.txt", "C:evil", "/abs",
+                        "a\\..\\..\\x", "", ".", "a//b", "./x", None):
+                with self.assertRaises(RuntimeError, msg=repr(rel)):
+                    self.fn(td, rel)
+
+    def test_safe_paths_stay_inside(self):
+        with tempfile.TemporaryDirectory() as td:
+            for rel in ("lemon.gltf", "textures/lemon_diff_1k.jpg"):
+                dest = self.fn(td, rel)
+                self.assertEqual(os.path.commonpath([os.path.abspath(td), dest]), os.path.abspath(td))
+
+    def test_template_uses_containment_for_download_and_cache(self):
+        src = (SCRIPTS / "blender_template.py").read_text("utf-8")
+        self.assertNotIn('os.path.join(d, rel.replace("/", os.sep))', src)
+        self.assertGreaterEqual(src.count("_safe_model_path(d, rel)"), 3)
+
 class BlenderSmokeTests(unittest.TestCase):
     def test_check_only_and_one_preview_frame(self):
         with scratch_dir() as td:
