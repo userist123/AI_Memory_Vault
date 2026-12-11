@@ -1,5 +1,5 @@
 {
-  "commit": "47d1cff5d0a95e33ff515e541cbe3a9dce5211a7",
+  "commit": "a2b8cd509f769aba1b12012b148911661091c9c6",
   "files": {
     ".claude/agents/Explore.md": "071e47fdf97105de10d1169d392c97eb124377908e584234db891354998a5b19",
     ".claude/agents/check-runner.md": "65167c8e85c1d63cc5a08e69b90001eebc7e03ef7b872849fa4c4f5c33d5b74b",
@@ -26,7 +26,7 @@
     ".claude/skills/cost-router/lib/repo_map.py": "d87b7a783bdbe49a287cb8b652e7865934dd8780c66f6f9e1f5825731b999e1e",
     ".claude/skills/cost-router/lib/route.py": "e2ff101fe67a81e542f52bcce5cd5ea6efc8e8c0d8022d389022001b2ad3362b",
     ".claude/skills/cost-router/lib/route_state.py": "06b7f233a6b844543c35cee72936242babbd2b83bdcac90b8b119a09dcde22ae",
-    ".claude/skills/cost-router/lib/skill_sync.py": "bdcd21483c5c7594286fa3b4de679ff5c2281bc27e998a5b31e7cc699e29c866",
+    ".claude/skills/cost-router/lib/skill_sync.py": "87989a419f10936e005e40fe99804549a53d7f6a7d9fdb320aee9755a2358703",
     ".claude/skills/cost-router/lib/specialists.py": "f657ee867646c90b001c3087e6d9993744d2f6c89e52289642f61b1af5737b6e",
     ".claude/skills/cost-router/lib/transcript_usage.py": "154aa702b57ce9056e6da8d2e185bef2841341a61c979c74f4a7709f1dfbf925",
     ".claude/skills/cost-router/lib/vault_router.py": "ca018aff4491770bfa41ede438421429d4f18c1a9b3d160dee52af56ad55a22d",
@@ -57,7 +57,7 @@
     "03_IMPLEMENTATION/packages/routing/claude_model_router.py": "94981d08fd9ae0bc3ef849fc34632c842b2ba502753d1ea43e401def07b66609",
     "04_CONFIG/claude_model_routing.json": "84b1420b1438b2d55ed4092647e3d8740d600771ff4e3ef43c30bfe32d38a441"
   },
-  "files_sha256": "46a1272826c16f71a30fa8edc39ba7ce6ffcf768921ad27ac78f04090353888b",
+  "files_sha256": "533d7f60457bc7ba0f0a2c1f627e0d0025be0b0b9e462f3124a21ff9aff4c22c",
   "schema": 1,
   "seq": 26
 }
