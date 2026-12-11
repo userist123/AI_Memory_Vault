@@ -1,6 +1,6 @@
 ---
 name: clips-kitty
-description: Turn long videos and streams into short vertical clips with Clips Kitty, running locally on this computer (engine on 127.0.0.1:8766, MCP server clips-kitty). Use when someone wants clips, Shorts, Reels or TikToks made from a YouTube, Twitch or Kick link or a video file, or wants to read back, caption-check or export clips Clips Kitty already made, or asks whether a clip may be posted. Covers the full tool flow (status, queue, check back, list, export, verify), failure handling, the rights check, and publishing only when the owner explicitly asks.
+description: Turn long videos and streams into short vertical clips with Clips Kitty, running locally on this computer (engine on 127.0.0.1:8767, MCP server clips-kitty). Use when someone wants clips, Shorts, Reels or TikToks made from a YouTube, Twitch or Kick link or a video file, or wants to read back, caption-check or export clips Clips Kitty already made, or asks whether a clip may be posted. Covers the full tool flow (status, queue, check back, list, export, verify), failure handling, the rights check, and publishing only when the owner explicitly asks.
 when_to_use: Any request to make, find, list, read the captions of, export or post clips from a long video, stream or VOD; the /clip command defers here. Also when a clips-kitty tool returns an error, "Not queued", an empty clip list or a paused queue. Not for new 3D animation (animatie-3d) or AI-generated video (Higgsfield).
 ---
 
@@ -12,14 +12,14 @@ footage. Tool names below are the live MCP schemas checked on 2026-11-26.
 
 ## 0. Before anything: is the engine up?
 
-1. `engine_status`. If it says the engine is not answering on 127.0.0.1:8766, start it with
+1. `engine_status`. If it says the engine is not answering on 127.0.0.1:8767, start it with
    `powershell -File %USERPROFILE%\ClipsKitty-audit\start-clips-kitty-engine.ps1` (loopback only,
-   port 8766; it prints `OK: Clips Kitty <version>`), then call `engine_status` once more. Still
-   down: report BLOCKED with both logs, `%USERPROFILE%\ClipsKitty-audit\engine-8766.log` (stdout)
-   and `engine-8766.log.err` (stderr, same folder), and stop.
+   port 8767; it prints `OK: Clips Kitty <version>`), then call `engine_status` once more. Still
+   down: report BLOCKED with both logs, `%USERPROFILE%\ClipsKitty-audit\engine-8767.log` (stdout)
+   and `engine-8767.log.err` (stderr, same folder), and stop.
    Port 8765 belongs to agent-bridge; never point Clips Kitty there.
 2. `queue_status`: room left, running job, PAUSED or not. A paused queue looks like a broken app.
-   Resume (`POST http://127.0.0.1:8766/queue/resume`, verified in `server/api.py`) restarts the WHOLE
+   Resume (`POST http://127.0.0.1:8767/queue/resume`, verified in `server/api.py`) restarts the WHOLE
    queue, including older waiting jobs (which may carry a publish follow-up) and a queue the owner
    paused on purpose. So resume only when the job you just queued is the only one waiting; otherwise
    report the pause and the waiting jobs, and leave it paused.
@@ -104,7 +104,7 @@ mismatch is reported, never hidden.
 
 - Execute tools are denied in settings (`publish_plan_execute`, `schedule_clips_execute`,
   `uploadpost_publish`), and no Clips Kitty UI can execute a plan here: the desktop UI has port
-  8765 hard-coded (taken by agent-bridge, per the launcher script) and the engine on 8766 serves
+  8765 hard-coded (taken by agent-bridge, per the launcher script) and the engine on 8767 serves
   no UI. So posting from Clips Kitty is currently not possible. Never work around the deny (no
   raw HTTP, no `publish_when_done`). Show the plan, then tell the owner, without a question:
   "Planul e gata, dar Clips Kitty nu poate posta de aici: interfața aplicației e blocată pe portul
@@ -137,4 +137,4 @@ is the safest choice when unsure (UNVERIFIED: no official pixel safe zone found)
 5. TikTok integrity and authenticity (IP, unoriginal content): https://www.tiktok.com/community-guidelines/en/integrity-authenticity
 6. YouTube using content you don't own: https://support.google.com/youtube/answer/2797466
 7. Local checks: live MCP schemas; `clips-studio\server\mcp.py` (publish_when_done -> job "then: publish"), `server\api.py` (/queue/resume, local-file "already_processed" JSON), `server\jobs.py`
-   `_run_follow_up` (publishes every clip), launcher script (`engine-8766.log`, `.log.err`).
+   `_run_follow_up` (publishes every clip), launcher script (`engine-8767.log`, `.log.err`).

@@ -17,19 +17,22 @@ def run(payload) -> str:
 
 class Tests(unittest.TestCase):
     def test_denies_autopublish(self):
-        for v in (True, 1, "true", "yes"):
+        for v in (True, 1, "true", "yes", ["youtube"], ["tiktok", "instagram"], {"x": 1}, " TRUE ", 2.5):
             out = json.loads(run({"tool_name": "mcp__clips-kitty__queue_video",
                                   "tool_input": {"url": "https://x", "publish_when_done": v}}))
             self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_allows_normal_queue(self):
         for args in ({"url": "https://x"}, {"url": "https://x", "publish_when_done": False},
-                     {"url": "https://x", "publish_when_done": None}):
+                     {"url": "https://x", "publish_when_done": None},
+                     {"url": "https://x", "publish_when_done": []},
+                     {"url": "https://x", "publish_when_done": " False "}):
             self.assertEqual(run({"tool_name": "mcp__clips-kitty__queue_video", "tool_input": args}), "")
 
-    def test_bad_input_silent(self):
-        for raw in ("not json", "[]", '{"tool_input": 5}', ""):
-            self.assertEqual(run(raw), "")
+    def test_bad_input_fails_closed(self):
+        for raw in ("not json", "[]", '{"tool_input": 5}', "", "{}"):
+            out = json.loads(run(raw))
+            self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny", raw)
 
 
 if __name__ == "__main__":
