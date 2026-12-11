@@ -314,3 +314,29 @@ def test_usage_report_preserves_historical_fable_51_rates_and_current_fable_52_r
     assert rows["claude-fable-5-1"]["usd"] == pytest.approx(60.0)
     assert rows["claude-fable-5-2"]["alias"] == "fable"
     assert rows["claude-fable-5-2"]["usd"] == pytest.approx(48.0)
+
+
+# -- read-only leading verbs win over change keywords mentioned as nouns ------
+
+@pytest.mark.parametrize("goal,expected", [
+    ("find the files that implement the router", "explore"),
+    ("implement the router fix", "implement"),
+    ("review the implementation", "review"),
+    ("g\u0103se\u0219te fi\u0219ierele care implementeaz\u0103 routerul", "explore"),
+    ("implementeaz\u0103 repara\u021bia routerului", "implement"),
+    ("gaseste fisierele care implementeaza routerul", "explore"),
+    ("list the tests that fix the router", "explore"),
+    ("where is the update logic", "explore"),
+    ("unde e codul care actualizeaz\u0103 routerul", "explore"),
+    ("Please locate the files that create the config", "explore"),
+    ("find the bug and fix it", "implement"),
+    ("list the tests, then add a new one", "implement"),
+    ("cauta bug-ul si repara-l", "implement"),
+])
+def test_read_only_lead_verbs_take_precedence(goal, expected):
+    assert route(POLICY, goal).task_class == expected
+
+
+def test_read_only_lead_never_routes_to_a_writer():
+    d = route(POLICY, "find the files that implement the router")
+    assert d.subagent == "Explore" and d.model == "haiku"

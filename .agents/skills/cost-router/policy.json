@@ -302,6 +302,12 @@
     }
   },
   "rules": {
+    "read_only_lead": {
+      "target_class": "explore",
+      "overrides_classes": ["implement"],
+      "verbs": ["find", "locate", "list", "show", "inspect", "search", "grep", "which", "where is", "where are", "what files", "who calls", "who imports", "find out", "look for", "look up", "gaseste", "cauta", "unde e", "unde este", "unde sunt", "arata", "listeaza", "care fisiere", "care fisier", "inspecteaza", "afiseaza"],
+      "change_verbs": ["implement", "add", "write", "create", "fix", "repair", "refactor", "rename", "update", "migrate", "change", "modify", "edit", "delete", "remove", "build", "make", "patch", "apply", "install", "deploy", "commit", "push", "merge", "implementeaza", "adauga", "scrie", "creeaza", "repara", "corecteaza", "refactorizeaza", "redenumeste", "actualizeaza", "modifica", "schimba", "sterge", "elimina", "construieste", "fa", "aplica", "instaleaza"]
+    },
     "risk_floor": {
       "high": "opus",
       "critical": "opus"
