@@ -35,12 +35,14 @@ RISKS = ("read", "local-write", "external-action")
 _ENTRY_KEYS = {"why", "risk", "own_hook", "silent", "priority", "phrases", "words", "negative", "veto", "suppressed_by", "note"}
 _TOP_KEYS = {"schema", "comment", "exclude", "entries"}
 MAX_WHY, MAX_NOTE, MAX_FM_PHRASES = 72, 80, 10
+MAX_FM_BYTES = 65536
 _QUOTED = re.compile(r"[\"“]([^\"”<>\\/]{3,40})[\"”]")
 
 
 def parse_frontmatter(path: Path) -> dict:
     """name / description / when_to_use from a SKILL.md or agent .md; folded block scalars ('>-', '|') supported."""
-    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    with path.open("rb") as fh:  # frontmatter is untrusted data: read a bounded head only
+        lines = fh.read(MAX_FM_BYTES).decode("utf-8-sig").splitlines()
     out: dict[str, str] = {}
     if not lines or lines[0].strip() != "---":
         return out
@@ -147,24 +149,41 @@ def _canon(obj) -> str:
     return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
-def build(skills_dir: Path | None, agents_dir: Path | None, overrides: Path) -> bytes:
-    """capabilities.json bytes. Override entries are always present; frontmatter enriches or adds new skills/agents."""
+def gather(skills_dir: Path | None, agents_dir: Path | None, overrides: Path) -> tuple[dict, dict, list[str]]:
+    """(overrides, frontmatter per registry id, sorted ids): everything the registry is derived from."""
     ov = load_overrides(overrides)
     exclude = set(ov.get("exclude") or [])
     found = _discover(skills_dir, agents_dir, exclude)
     ov_entries = ov.get("entries") or {}
-    entries, fm_used = [], {}
+    fm_used, ids = {}, []
     for ident in sorted(set(found) | set(ov_entries)):
         kind, _, name = ident.partition(":")
         if name in exclude:
             continue
-        fm = {} if kind == "mcp" else found.get(ident, {})
-        fm_used[ident] = fm
-        entries.append(_entry(ident, ov_entries.get(ident), fm))
+        fm_used[ident] = {} if kind == "mcp" else found.get(ident, {})
+        ids.append(ident)
+    return ov, fm_used, ids
+
+
+def source_hash(ov: dict, fm_used: dict) -> str:
+    return hashlib.sha256(_canon({"overrides": ov, "frontmatter": fm_used}).encode("utf-8")).hexdigest()
+
+
+def installed_source_hash(skills_dir: Path | None, agents_dir: Path | None, overrides: Path) -> str:
+    """The source_hash a fresh build would carry (reads only frontmatter heads; no registry is built)."""
+    ov, fm_used, _ids = gather(skills_dir, agents_dir, overrides)
+    return source_hash(ov, fm_used)
+
+
+def build(skills_dir: Path | None, agents_dir: Path | None, overrides: Path) -> bytes:
+    """capabilities.json bytes. Override entries are always present; frontmatter enriches or adds new skills/agents."""
+    ov, fm_used, ids = gather(skills_dir, agents_dir, overrides)
+    ov_entries = ov.get("entries") or {}
+    entries = [_entry(ident, ov_entries.get(ident), fm_used[ident]) for ident in ids]
     doc = {
         "schema": SCHEMA,
         "overrides_hash": hashlib.sha256(_canon(ov).encode("utf-8")).hexdigest(),
-        "source_hash": hashlib.sha256(_canon({"overrides": ov, "frontmatter": fm_used}).encode("utf-8")).hexdigest(),
+        "source_hash": source_hash(ov, fm_used),
         "entries": entries,
     }
     return (_canon(doc) + "\n").encode("utf-8")

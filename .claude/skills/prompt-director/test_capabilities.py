@@ -21,6 +21,8 @@ SKILL = Path(__file__).resolve().parent
 HOOK = SKILL / "hook_prompt_intake.py"
 OVERRIDES = SKILL / "capabilities.overrides.json"
 REGISTRY = SKILL / "capabilities.json"
+IN_VAULT = (SKILL.parents[2] / "20_TESTS").is_dir() and (SKILL.parents[2] / ".git").exists()
+NOT_VAULT = "skill is not inside a vault checkout (no 20_TESTS sibling / .git ancestor): vault-only check"
 VAULT_AGENTS = SKILL.parent.parent / "agents"  # the agents cost-router installs and routes
 # the subagents cost-router installs and routes (cost-router/install.py); its line already names them, so they are
 # never capability candidates. The owner's own agents (hattrick-manager) are not routed and stay candidates.
@@ -256,12 +258,11 @@ class GeneratorTests(TmpDirCase):
     def test_generator_is_deterministic_and_checked(self):
         a = build_mod.build(SKILL.parent, VAULT_AGENTS, OVERRIDES)
         b = build_mod.build(SKILL.parent, VAULT_AGENTS, OVERRIDES)
-        self.assertTrue(a == b == REGISTRY.read_bytes())
+        self.assertEqual(a, b)
         self.assertTrue(a.endswith(b"\n") and b"\r" not in a)
         doc = json.loads(a)
         self.assertEqual(doc["entries"], sorted(doc["entries"], key=lambda e: e["id"]))
         self.assertTrue(len(doc["source_hash"]) == 64 and len(doc["overrides_hash"]) == 64)
-        self.assertEqual(build_mod.check(SKILL, strict=True), "")
         # generation order of the source directories does not matter
         sk = self.tmp / "skills"
         (sk / "prompt-director").mkdir(parents=True)
@@ -274,6 +275,11 @@ class GeneratorTests(TmpDirCase):
         y = build_mod.build(sk, self.tmp / "agents", OVERRIDES)
         self.assertEqual(x, y)
         self.assertLessEqual({"skill:alpha", "skill:zeta"}, {e["id"] for e in json.loads(x)["entries"]})
+
+    @unittest.skipUnless(IN_VAULT, NOT_VAULT)
+    def test_generator_output_equals_the_shipped_registry(self):
+        self.assertEqual(build_mod.build(SKILL.parent, VAULT_AGENTS, OVERRIDES), REGISTRY.read_bytes())
+        self.assertEqual(build_mod.check(SKILL, strict=True), "")
 
     def test_overrides_are_validated(self):
         bad = self.tmp / "o.json"
@@ -304,12 +310,134 @@ class GeneratorTests(TmpDirCase):
         (sd / "capabilities.json").write_text(
             json.dumps(doc, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
         self.assertEqual(build_mod.check(sd), "")  # non-strict accepts it ...
-        self.assertIn("differs", build_mod.check(sd, SKILL.parent, VAULT_AGENTS, strict=True))
+        self.assertIn("differs", build_mod.check(sd, self.tmp / "no-skills", self.tmp / "no-agents", strict=True))
 
+    @unittest.skipUnless(IN_VAULT, NOT_VAULT)
     def test_registry_in_the_vault_is_current(self):
         r = subprocess.run([sys.executable, "-I", str(SKILL / "lib" / "build_capabilities.py"), "--check", "--strict"],
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+# ---- local registry (installed sources differ from the vault build) ----
+local_mod = _load("local_registry") if (SKILL / "lib" / "local_registry.py").exists() else None
+EXTRA_PROMPT = "fă-mi un tablou cu zorzoane și un afis cu zorzoane"
+
+
+def _write_skill(skills: Path, name: str, desc: str) -> None:
+    (skills / name).mkdir(parents=True, exist_ok=True)
+    (skills / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {desc}\n---\nbody\n", encoding="utf-8")
+
+
+class LocalRegistryTests(TmpDirCase):
+    """Installed layout: <tmp>/skills/prompt-director (a copy) next to an extra skill; stale shipped registry."""
+
+    def setUp(self):
+        super().setUp()
+        self.skills = self.tmp / "skills"
+        self.skill = self.skills / "prompt-director"
+        shutil.copytree(SKILL, self.skill, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        self.cache = self.tmp / "home" / "prompt-director.capabilities.json"
+        self.agents = self.tmp / "agents"
+        self.env = {"PROMPT_DIRECTOR_LOCAL": "1", "PROMPT_DIRECTOR_CACHE": str(self.cache),
+                    "PROMPT_DIRECTOR_AGENTS_DIR": str(self.agents)}
+        # shipped registry = a build of exactly this skills dir, so it matches until a skill is added
+        (self.skill / "capabilities.json").write_bytes(
+            build_mod.build(self.skills, self.agents, self.skill / "capabilities.overrides.json"))
+        _write_skill(self.skills, "zorzoane-tool", 'Makes zorzoane. Use for "tablou cu zorzoane" and "afis cu zorzoane" requests.')
+
+    def _hook(self, prompt=EXTRA_PROMPT):
+        return _ctx(_run(self.skill / "hook_prompt_intake.py", prompt, env_extra=self.env)[0])
+
+    def test_stale_shipped_registry_extra_skill_is_selected_via_cache(self):
+        self.assertFalse(self.cache.exists())
+        self.assertIn("zorzoane-tool", self._hook())
+        self.assertTrue(self.cache.is_file())
+        doc = json.loads(self.cache.read_text(encoding="utf-8"))
+        self.assertIn("skill:zorzoane-tool", {e["id"] for e in doc["entries"]})
+        # second call: cache is valid, nothing is rebuilt (mtime unchanged)
+        before = self.cache.stat().st_mtime_ns
+        self.assertIn("zorzoane-tool", self._hook())
+        self.assertEqual(self.cache.stat().st_mtime_ns, before)
+
+    def test_matching_hash_uses_shipped_file_and_writes_no_cache(self):
+        shutil.rmtree(self.skills / "zorzoane-tool")
+        self.assertEqual(local_mod.registry_path(self.skill, self.skills, self.agents, self.cache),
+                         self.skill / "capabilities.json")
+        self._hook()
+        self.assertFalse(self.cache.exists())
+
+    def test_cache_is_rebuilt_when_its_hash_differs(self):
+        self.assertIn("zorzoane-tool", self._hook())
+        _write_skill(self.skills, "zorzoane-tool", 'Makes zorzoane and more. Use for "tablou cu zorzoane" and "afis cu zorzoane" requests.')
+        want = build_mod.installed_source_hash(self.skills, self.agents, self.skill / "capabilities.overrides.json")
+        self.assertNotEqual(json.loads(self.cache.read_text(encoding="utf-8"))["source_hash"], want)
+        self.assertIn("zorzoane-tool", self._hook())
+        self.assertEqual(json.loads(self.cache.read_text(encoding="utf-8"))["source_hash"], want)
+
+    def test_broken_frontmatter_falls_back_to_shipped_file(self):
+        (self.skills / "zorzoane-tool" / "SKILL.md").write_bytes(b"---\nname: x\ndescription: \xff\xfe\x00bad\n---\n")
+        got = local_mod.registry_path(self.skill, self.skills, self.agents, self.cache)
+        self.assertEqual(got, self.skill / "capabilities.json")
+        self.assertFalse(self.cache.exists())
+        self.assertNotIn("zorzoane-tool", self._hook())  # hook does not crash, shipped file has no such skill
+
+    def test_builder_exception_falls_back_to_shipped_file(self):
+        (self.skill / "lib" / "build_capabilities.py").write_text("raise RuntimeError('boom')", encoding="utf-8")
+        self.assertEqual(local_mod.registry_path(self.skill, self.skills, self.agents, self.cache),
+                         self.skill / "capabilities.json")
+        self.assertNotIn("zorzoane-tool", self._hook())
+        self.assertFalse(self.cache.exists())
+
+    def test_oversized_or_hostile_frontmatter_is_bounded(self):
+        _write_skill(self.skills, "zorzoane-tool", "Makes zorzoane. " + "x" * 200000)
+        reg = local_mod.registry_path(self.skill, self.skills, self.agents, self.cache)
+        entry = next(e for e in json.loads(reg.read_text(encoding="utf-8"))["entries"] if e["id"] == "skill:zorzoane-tool")
+        self.assertLessEqual(len(entry["why"]), build_mod.MAX_WHY)
+
+    def test_time_budget_falls_back_to_shipped_file(self):
+        (self.skill / "lib" / "build_capabilities.py").write_text(
+            (SKILL / "lib" / "build_capabilities.py").read_text(encoding="utf-8") +
+            "\n_orig = installed_source_hash\ndef installed_source_hash(*a):\n    import time; time.sleep(3)\n    return _orig(*a)\n",
+            encoding="utf-8")
+        t = time.perf_counter()
+        got = local_mod.registry_path(self.skill, self.skills, self.agents, self.cache, budget=0.3)
+        self.assertLess(time.perf_counter() - t, 2)
+        self.assertEqual(got, self.skill / "capabilities.json")
+
+    def test_cache_write_is_atomic(self):
+        self.assertIn("zorzoane-tool", self._hook())
+        self.assertEqual([p.name for p in self.cache.parent.iterdir()], [self.cache.name])  # no temp left behind
+        calls = []
+        real = os.replace
+        os.replace = lambda a, b: (calls.append((Path(a), Path(b))), real(a, b))[1]
+        try:
+            local_mod._write_atomic(self.cache, b"{}")
+        finally:
+            os.replace = real
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1], self.cache)
+        self.assertNotEqual(calls[0][0], self.cache)  # written to a temp name first, then replaced
+        # a failed write leaves the old cache intact and no temp file
+        def boom(a, b):
+            raise OSError("disk")
+        os.replace = boom
+        try:
+            with self.assertRaises(OSError):
+                local_mod._write_atomic(self.cache, b"new")
+        finally:
+            os.replace = real
+        self.assertEqual(self.cache.read_bytes(), b"{}")
+        self.assertEqual([p.name for p in self.cache.parent.iterdir()], [self.cache.name])
+
+    def test_veto_still_wins_in_the_cache_path(self):
+        ok = self._hook("fă-mi ceva în Chrome-ul meu logat pe hattrick, te rog")
+        self.assertIn("chrome-user", ok)
+        self.assertTrue(self.cache.is_file())  # served from the cache
+        vetoed = self._hook("fă-mi ceva în Chrome-ul meu logat pe claude.ai, te rog")
+        self.assertNotIn("chrome-user", vetoed)
+        pasted = self._hook('fă-mi ceva în Chrome-ul meu logat\n<pasted_content id="a">claude.ai</pasted_content id="a">')
+        self.assertNotIn("chrome-user", pasted)
 
 
 # ---- latency ----
@@ -331,8 +459,10 @@ class LatencyTests(TmpDirCase):
 
 
 # ---- the hook as a subprocess ----
-def _run(hook: Path, prompt: str, timeout: float = 20) -> tuple[str, float]:
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+def _run(hook: Path, prompt: str, timeout: float = 20, env_extra: dict | None = None) -> tuple[str, float]:
+    # local registry cache off by default so the older hook tests see only the shipped file
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PROMPT_DIRECTOR_LOCAL="0")
+    env.update(env_extra or {})
     t = time.perf_counter()
     r = subprocess.run([sys.executable, "-I", str(hook)], input=json.dumps({"prompt": prompt}), capture_output=True,
                        text=True, timeout=timeout, env=env, encoding="utf-8")
