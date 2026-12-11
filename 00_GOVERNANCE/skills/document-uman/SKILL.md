@@ -189,8 +189,11 @@ Always set:
 
 ## 7b. Complex documents (reports > 5 pages, models, dossiers)
 
-convocator, cenzor report, offers, proxy form, opis, merged dossier; `build_all.py`). The older
-`runda3\` set is the counter-example the blind review took apart.
+A dossier is a set of linked documents (convocator, cenzor report, offers, proxy form, opis, merged PDF)
+built by ONE script of your own from one data model, using the helper modules in this folder
+(`cifre_ro.py`, `docx_ro.py`, `docx_complex.py`, `xlsx_ro.py`, `pdf_ro.py`) and ending with
+`python -P -E <skill dir>\check_doc.py <file> [--word] [--date model.json]`. The first dossier set ("runda3") was the
+counter-example the blind review took apart; its scripts are not kept in this folder.
 
 Content rules learned the hard way (2026-11-22, blind review of runda3 - the tooling was fine, the
 numbers and the story were not):
@@ -254,7 +257,7 @@ a cell), `protejeaza` (no password, inputs unlocked), `tiparire` (A4, 1 page wid
 centred, header + "Pagina X din Y"), `ascunde_restul` (dashboard), `salveaza` (Excel recalculation,
 absPath strip, chart label format patch, scan for #REF!/EROARE), `constante_in_formule`.
 Rates and tolerances live in Parametri cells, never inside formulas. Check the cached values against
-the Python model the Word text uses (runda3/build_xlsx.py does it).
+the Python model the Word text uses (read them back with openpyxl `data_only=True` after `xlsx_ro.salveaza`).
 
 PDF - `pdf_ro.py` (C57-68): `word_la_pdf(docx, etichete=[(0,"Copertă","",1),(1,"","r",1),(n,"","D",1)])`
 (bookmarks from headings, tags, doc properties, /Lang ro-RO, DisplayDocTitle, opens on bookmarks;
