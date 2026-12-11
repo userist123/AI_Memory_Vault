@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional
@@ -271,6 +272,15 @@ def classify(policy: ClaudeModelPolicy, goal: str) -> tuple[Optional[TaskClass],
     return best, best_hits
 
 
+def classify_hits(tc: TaskClass, goal: str) -> tuple[str, ...]:
+    """Keywords of one class that match `goal` (the matching rule of classify())."""
+    text = " " + re.sub(r"\s+", " ", goal.lower()) + " "
+    return tuple(
+        kw for kw in tc.keywords
+        if (kw in text if (" " in kw or "-" in kw) else re.search(rf"\b{re.escape(kw)}\b", text))
+    )
+
+
 def _kw_hit(kw: str, text: str) -> bool:
     if " " in kw or "-" in kw:
         return kw in text
@@ -289,6 +299,91 @@ def detect_risk(policy: ClaudeModelPolicy, goal: str) -> tuple[str, tuple[str, .
         if found:
             best, hits = level, hits + found
     return best, hits
+
+
+# -- intent guard ------------------------------------------------------------
+# "find the files that implement the router" names an implement keyword but asks for a lookup.
+# Keyword detection (classify) is unchanged; route() downgrades implement -> explore only when ALL hold:
+#   1. the prompt starts with a read-only verb;
+#   2. EVERY implement-keyword match lies inside a relative clause (that/which/who/care/ce right after
+#      a noun phrase), within its first three words, and the clause ends at the next delimiter;
+#   3. no class other than explore/summarize matches a keyword.
+# Anything else keeps main's class, so a change request is never moved away from implement.
+_READ_ONLY_CLASSES = ("explore", "summarize")
+_READ_ONLY_START = re.compile(
+    r"^[\s\"'`(\[]*(?:find|locate|list|show|where is|which|search|grep|inspect|gaseste|cauta|"
+    r"unde e|unde este|arata|listeaza|care)(?![\w-])"
+)
+_REL_PRONOUNS = frozenset({"that", "which", "who", "whom", "care", "ce"})
+# a word before the pronoun that is not a noun phrase: the pronoun is then not a relative one
+_NOT_A_NOUN = frozenset({
+    "find", "locate", "list", "show", "search", "grep", "inspect", "is", "e", "este", "and", "or", "then", "to",
+    "please", "also", "i", "you", "we", "they", "it", "si", "sau", "apoi", "sa", "nu", "ca", "daca", "if", "so",
+    "but", "dar", "not", "now", "just", "can", "will", "should", "must", "do", "does", "unde", "where",
+})
+_CLAUSE_END = frozenset({
+    "and", "or", "then", "also", "but", "so", "plus", "please", "now", "after", "before", "afterwards",
+    "si", "sau", "apoi", "dar", "iar", "acum", "dupa",
+})
+_REL_WINDOW = 3  # an implement keyword must be one of the first words of its relative clause
+_REL_MAX_WORDS = 6
+
+
+def _fold(text: str) -> str:
+    """Lowercase and drop diacritics, so Romanian with and without diacritics is read identically."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+
+
+def _keyword_spans(kw: str, text: str) -> list[tuple[int, int]]:
+    """Character spans of `kw` in `text`, with the same boundary rules as classify()."""
+    if " " in kw or "-" in kw:
+        return [(m.start(), m.end()) for m in re.finditer(re.escape(kw), text)]
+    return [(m.start(), m.end()) for m in re.finditer(rf"\b{re.escape(kw)}\b", text)]
+
+
+def _relative_clause_spans(text: str) -> list[tuple[int, int]]:
+    """Character spans of the first words of each relative clause in folded `text`."""
+    words = [(m.group(), m.start(), m.end()) for m in re.finditer(r"[^\W_][\w'-]*|[^\w\s]", text)]
+    spans = []
+    for i, (w, _s, _e) in enumerate(words):
+        if w not in _REL_PRONOUNS or i == 0:
+            continue
+        prev = words[i - 1][0]
+        if not re.fullmatch(r"[^\W_][\w'-]*", prev) or prev in _NOT_A_NOUN or prev in _REL_PRONOUNS:
+            continue
+        # the pronoun must directly follow the noun phrase (only whitespace between)
+        if text[words[i - 1][2]:words[i][1]].strip():
+            continue
+        taken = []
+        for ww, ss, ee in words[i + 1:]:
+            if not re.fullmatch(r"[^\W_][\w'-]*", ww) or ww in _CLAUSE_END or len(taken) >= _REL_MAX_WORDS:
+                break
+            taken.append((ss, ee))
+        if taken:
+            spans.append((taken[0][0], taken[min(_REL_WINDOW, len(taken)) - 1][1]))
+    return spans
+
+
+def _read_only_relative_clause(policy: "ClaudeModelPolicy", goal: str, impl: TaskClass) -> Optional[TaskClass]:
+    """The explore class when `goal` is a lookup whose only implement keywords sit in relative clauses."""
+    explore = policy.task_classes.get("explore")
+    if explore is None or impl.name != "implement":
+        return None
+    text = " " + re.sub(r"\s+", " ", _fold(goal)).strip() + " "
+    if not _READ_ONLY_START.match(text.strip()):
+        return None
+    clauses = _relative_clause_spans(text)
+    matches = [sp for kw in impl.keywords for sp in _keyword_spans(_fold(kw), text)]
+    if not matches or not clauses:
+        return None
+    if not all(any(cs <= s and e <= ce for cs, ce in clauses) for s, e in matches):
+        return None
+    for tc in policy.task_classes.values():
+        if tc.name in _READ_ONLY_CLASSES or tc.name == impl.name:
+            continue
+        if any(_keyword_spans(_fold(kw), text) for kw in tc.keywords):
+            return None
+    return explore
 
 
 # -- routing ---------------------------------------------------------------
@@ -355,6 +450,12 @@ def route(
         rationale = "No task-class keyword matched; routed to the policy default rather than guessed cheaper."
         applied.append("unclassified->default")
     else:
+        if role != "implementer":
+            lookup = _read_only_relative_clause(policy, goal, tc)
+            if lookup is not None:
+                applied.append("intent:read_only_relative_clause(implement->explore)")
+                tc = lookup
+                hits = classify_hits(tc, goal)
         task_class, confidence = tc.name, "high" if len(hits) > 1 else "medium"
         model, effort, subagent, rationale = tc.model, tc.effort, tc.subagent, tc.rationale
 
