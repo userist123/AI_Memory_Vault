@@ -1,5 +1,5 @@
 {
-  "commit": "92a59255af7a9d4c8a0f6b45dca67bf2d0e119da",
+  "commit": "ad83145dce46a32beeabb0e35be3f0d843140a72",
   "files": {
     ".claude/agents/Explore.md": "071e47fdf97105de10d1169d392c97eb124377908e584234db891354998a5b19",
     ".claude/agents/check-runner.md": "65167c8e85c1d63cc5a08e69b90001eebc7e03ef7b872849fa4c4f5c33d5b74b",
@@ -13,12 +13,12 @@
     ".claude/skills/cost-router/chat/SKILL.md": "8a4775d1e44e567aadf8d0783b789158019e0d2cc0578b3ec472ca889dbcd312",
     ".claude/skills/cost-router/hook_agent_model.py": "fc5701b5f1fb38bec478dac050a8eb597e9a3b0c05a4cfea38c7f6a5a95bb63d",
     ".claude/skills/cost-router/hook_agent_usage.py": "8845a687a9ea96c7e358b98974dc975fe36b574a13c8df49145110d26c139cd8",
-    ".claude/skills/cost-router/hook_enforce_route.py": "f3f7845487f08a7fb4b921708a62f686af705d3fc0b9fb7cb8483eccefa556af",
+    ".claude/skills/cost-router/hook_enforce_route.py": "76a4a25fc75f9c1dc084e16bdce4a1e1586fdb1cca95eccc880cf05fef3906cb",
     ".claude/skills/cost-router/hook_prompt_route.py": "e7896e6b6a702336090e52f1fc11a08f769de9360f8208f85967f450ff67d6f5",
     ".claude/skills/cost-router/hook_repo_map.py": "150f66d0682b728f14f1d861dc0774646b795660488dd1a8dbe8c12d92d55e87",
     ".claude/skills/cost-router/hook_resume_guard.py": "6a65256804e943afe9fcda317863e6a449ca718212b8d2e596845a3f361a9309",
     ".claude/skills/cost-router/hook_self_update.py": "fa3edd7d315e2d22539f7abb15b0c382617eee8f1f9b9858a375d62f09f96275",
-    ".claude/skills/cost-router/install.py": "04aaabaa334bf810fffe8a94e7fd3f621aa6d11bad41b6c0db039c5d4ab4b68b",
+    ".claude/skills/cost-router/install.py": "0e7c3872f5f39cb850dc51a3e68f8ad3f88a14d68bec8967ecf23fe9938c1054",
     ".claude/skills/cost-router/lib/check.py": "887aab92a2d754d9f35880910cc7dd26e132bd9441be490251d52e706ae6d2c9",
     ".claude/skills/cost-router/lib/local_llm.py": "b5280a156f56ef6d8d70c52a2f4eb11bd2f604cfc258a093f29340823958bf75",
     ".claude/skills/cost-router/lib/registry_compile.py": "32e129005cfd196981c937b1599945ad9376a021261239c5b334846bb3bb8cfc",
@@ -26,14 +26,14 @@
     ".claude/skills/cost-router/lib/repo_map.py": "d87b7a783bdbe49a287cb8b652e7865934dd8780c66f6f9e1f5825731b999e1e",
     ".claude/skills/cost-router/lib/route.py": "cf72bed0229b1f4f95a797b399b1b8d4817688d38cc3a0c7e7bdb7e3b765880c",
     ".claude/skills/cost-router/lib/route_state.py": "06b7f233a6b844543c35cee72936242babbd2b83bdcac90b8b119a09dcde22ae",
-    ".claude/skills/cost-router/lib/skill_sync.py": "396c26c375c61b6658fa7db6108fa531cd4a3e1b33196dd992e1a1d21e24cf2c",
+    ".claude/skills/cost-router/lib/skill_sync.py": "fcb610948592f0c6650f47f4bbb6a650d9cab104b7c9d4b757e947c62559d540",
     ".claude/skills/cost-router/lib/specialists.py": "f657ee867646c90b001c3087e6d9993744d2f6c89e52289642f61b1af5737b6e",
     ".claude/skills/cost-router/lib/transcript_usage.py": "154aa702b57ce9056e6da8d2e185bef2841341a61c979c74f4a7709f1dfbf925",
     ".claude/skills/cost-router/lib/vault_router.py": "ca018aff4491770bfa41ede438421429d4f18c1a9b3d160dee52af56ad55a22d",
     ".claude/skills/cost-router/references/budgets-metrics.md": "adacedb68eae95e0d786a676ec6d497e7cfdbd9f1c6fea3f55e9a908815d408b",
     ".claude/skills/cost-router/references/checkpoint.md": "4b37eee7c7f5337c945036336f4c9f60f78742b7e68acf46fbef214b34d4a65c",
     ".claude/skills/cost-router/references/context.md": "cd196e2e8367bea2437b671f7dac40e8cde46a70cd17c4af1e75e98feb062f83",
-    ".claude/skills/cost-router/references/enforcement.md": "3c90d368d28e868b406c1663d0575f4f626911ede75e9cbe36ab4bfcdd5f7c3b",
+    ".claude/skills/cost-router/references/enforcement.md": "056ebbe8f6c391a2f9f127a2e9cddb8d85cb2b966facc1a76e7ed4f2ce92cac7",
     ".claude/skills/cost-router/references/escalation.md": "b28ad7da19a304e792fc5c662c426a106c0bcbb514504c0203dfb78e4a1ed37f",
     ".claude/skills/cost-router/references/fan-out.md": "a965af055a87c72355a4dc3709ff452cdf04eee7bb72f04408e3d214ccd2002e",
     ".claude/skills/cost-router/registry_src/skills/agent-bridge/route.meta.json": "1ac8a042e1908d30b67119f82b596297e712097c4b00ff0c19c1c25352cb0c5f",
@@ -57,7 +57,7 @@
     "03_IMPLEMENTATION/packages/routing/claude_model_router.py": "c0b7efaf70370624290688bdd0a1c1746614b6790224da94675891c958f6546f",
     "04_CONFIG/claude_model_routing.json": "c50d49e8d994199cbdc500c536d924463d67fcb4feca5abb19626c3db084438c"
   },
-  "files_sha256": "e4135dc440991f129dbf80b0b0b81c0bd358383e08ea639b44ba8af3ac60f134",
+  "files_sha256": "7cb98e98cdc22dcc8616bad30f652e57cb4a2149999d8e45c94a24b5bd85b56c",
   "schema": 1,
-  "seq": 21
+  "seq": 22
 }
