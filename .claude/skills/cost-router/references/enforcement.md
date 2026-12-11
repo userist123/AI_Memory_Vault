@@ -64,8 +64,14 @@ This file describes what the hooks enforce; the hooks are the source of truth.
 - **Overrides**: `#direct` in the prompt and `COST_ROUTER_ENFORCE=0` bypass the Vault
   router-first gate only. They do not disable the Fable model guard. The Agent hook blocks when its
   policy cannot be validated for a Fable-sensitive spawn, when the registered user-scope copy is
-  stale, or when the hook cannot execute (the Agent handler uses `onFailure: block`). Other
-  legacy hooks retain their existing fail-open behavior.
+  stale, or when the hook cannot execute (the Agent handler uses `onFailure: block`). The
+  enforce-route handler also uses `onFailure: block` and its launcher propagates the script's exit code
+  (`exit $?`), so a crash of `hook_enforce_route.py` blocks; the script itself is fail-open for plain route
+  hints and fail-closed (deny) for `fable-executor` on any internal error or unreadable payload. Its launcher
+  exits 0 when no Python is found: the hook covers Read/Grep/Bash/Edit/Write, so exit 2 would brick every
+  session on an install without Python. That is safe for `fable-executor`, which cannot be spawned without
+  Python because the `hook_agent_model.py` launcher exits 2 then. Other legacy hooks retain their existing
+  fail-open behavior. `install.py --verify --require-hooks` checks `onFailure: block` on both handlers.
 - **Kill switch**: `COST_ROUTER_OFF=1` (also `true`/`yes`/`on`) switches off the efficiency behaviour of every hook: exit 0,
   no stdout, no state writes (`route_state.disabled_by_env()`; used by the benchmark baseline arm so both arms load identical
   CLAUDE.md, project MCP and skills and differ only in the hook layer). It does NOT make the Fable guard inert: a

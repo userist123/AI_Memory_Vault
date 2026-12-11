@@ -1,0 +1,125 @@
+"""skill_sync.sync(): status semantics and failure isolation, with a fake git (no network, no real repository)."""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+SKILL = Path(__file__).resolve().parents[1] / ".claude" / "skills" / "cost-router"
+spec = importlib.util.spec_from_file_location("skill_sync_status_t", SKILL / "lib" / "skill_sync.py")
+ss = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ss)
+
+TIP = "c" * 40
+
+
+def _oid(data: bytes) -> str:
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+class FakeGit:
+    """Serves ls-tree / fetch / cat-file for skills {name: {rel: bytes}}; `broken` skills fail at cat-file."""
+
+    def __init__(self, skills, broken=()):
+        self.skills, self.broken, self.calls = skills, set(broken), []
+        self.blobs = {_oid(d): (n, d) for n, files in skills.items() for d in files.values()}
+
+    def __call__(self, repo, args, timeout, lazy=True):
+        self.calls.append((list(args), lazy))
+        cmd = [a for a in args if a in ("ls-tree", "fetch", "cat-file")][0]
+        if cmd == "ls-tree":
+            root = args[-1]
+            name = root.rsplit("/", 1)[-1]
+            if not root.startswith(".claude/skills/") or name not in self.skills:
+                return b""
+            return b"".join(f"100644 blob {_oid(d)}\t{root}/{rel}".encode() + b"\0"
+                            for rel, d in self.skills[name].items())
+        if cmd == "fetch":
+            return b""
+        oid = args[-1]
+        owner, data = self.blobs[oid]
+        if owner in self.broken:
+            raise ss.SyncError("git cat-file failed: bad file")
+        return data
+
+
+def _home(tmp_path, names):
+    for n in names:
+        d = tmp_path / ".claude" / "skills" / n
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("local " + n + "\n", encoding="utf-8")
+    return tmp_path
+
+
+def _manifest(home):
+    return json.loads((home / ".claude" / ss.MANIFEST).read_text(encoding="utf-8"))
+
+
+def _log(home):
+    return (home / ".claude" / ss.LOG).read_text(encoding="utf-8")
+
+
+def _skills(names):
+    return {n: {"SKILL.md": f"main {n}\n".encode()} for n in names}
+
+
+def test_all_ok_is_ok(tmp_path, monkeypatch):
+    home = _home(tmp_path, ["a", "b"])
+    monkeypatch.setattr(ss, "_git", FakeGit(_skills("ab")))
+    r = ss.sync(home, tmp_path / "repo", TIP)
+    assert r["status"] == "ok" and r["errors"] == 0 and r["failed"] == [] and r["skills"] == ["a", "b"]
+    assert "failed=" not in _log(home)
+
+
+def test_one_failed_skill_is_partial_not_ok(tmp_path, monkeypatch):
+    home = _home(tmp_path, ["a", "b"])
+    monkeypatch.setattr(ss, "_git", FakeGit(_skills("ab"), broken=["b"]))
+    r = ss.sync(home, tmp_path / "repo", TIP)
+    assert r["status"] == "partial" and r["errors"] == 1 and r["failed"] == ["b"] and r["skills"] == ["a"]
+    assert "status=partial" in _log(home) and "failed=b" in _log(home)
+    assert (home / ".claude/skills/a/SKILL.md").read_text(encoding="utf-8") == "main a\n"
+
+
+def test_all_failed_is_error(tmp_path, monkeypatch):
+    home = _home(tmp_path, ["a", "b"])
+    monkeypatch.setattr(ss, "_git", FakeGit(_skills("ab"), broken=["a", "b"]))
+    r = ss.sync(home, tmp_path / "repo", TIP)
+    assert r["status"] == "error" and r["errors"] == 2 and r["failed"] == ["a", "b"] and r["skills"] == []
+    assert "status=error" in _log(home)
+
+
+def test_failed_skill_leaves_manifest_entry_and_files_untouched(tmp_path, monkeypatch):
+    home = _home(tmp_path, ["a", "b"])
+    monkeypatch.setattr(ss, "_git", FakeGit(_skills("ab")))
+    ss.sync(home, tmp_path / "repo", TIP)  # first run writes both
+    before = _manifest(home)["skills"]["b"]
+    local_before = (home / ".claude/skills/b/SKILL.md").read_bytes()
+    newer = _skills("ab")
+    newer["b"]["SKILL.md"] = b"main b v2\n"
+    monkeypatch.setattr(ss, "_git", FakeGit(newer, broken=["b"]))
+    r = ss.sync(home, tmp_path / "repo", "d" * 40)
+    assert r["status"] == "partial" and r["failed"] == ["b"]
+    assert _manifest(home)["skills"]["b"] == before
+    assert (home / ".claude/skills/b/SKILL.md").read_bytes() == local_before
+
+
+def test_timeout_stays_timeout(tmp_path, monkeypatch):
+    home = _home(tmp_path, ["a"])
+    monkeypatch.setattr(ss, "_git", FakeGit(_skills("a")))
+    r = ss.sync(home, tmp_path / "repo", TIP, seconds=0.0)
+    assert r["status"] == "timeout" and r["skills"] == []
+
+
+def test_blob_fetch_uses_noop_negotiation_and_no_lazy_cat_file(tmp_path, monkeypatch):
+    """Regression for 'fatal: bad revision <oid>' / 'did not send all necessary objects' (reproduced against
+    GitHub): a bare-blob fetch with the default negotiation fails, the lazy-fetch form (noop negotiation) works."""
+    home = _home(tmp_path, ["a"])
+    fake = FakeGit(_skills("a"))
+    monkeypatch.setattr(ss, "_git", fake)
+    ss.sync(home, tmp_path / "repo", TIP)
+    fetch = [c for c, _ in fake.calls if "fetch" in c][0]
+    assert "fetch.negotiationAlgorithm=noop" in fetch and "--filter=blob:none" in fetch
+    assert all(lazy is False for c, lazy in fake.calls if "cat-file" in c)
