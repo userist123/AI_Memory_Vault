@@ -313,19 +313,26 @@ def _sync_skill(run: _Run, repo: Path, tip: str, name: str, root: str, base_mani
     return new
 
 
+MIN_WHOLE_BUDGET = 10.0  # below this a cut-off never marks a skill as failed (the hook may pass a short budget)
+
+
 def _order(installed: list[str], manifest: dict, tip: str) -> list[str]:
-    """Resumable order: skills not yet synced at `tip` (never synced or older tip) first, then those already at `tip`,
-    then those that failed at `tip` (so a broken skill cannot starve the rest). Name order inside each group, which
-    keeps successive time-limited runs converging on the full set."""
+    """Resumable order: a skill cut off by the time budget at `tip` in an earlier run first (it resumes with the
+    whole budget), then skills not yet synced at `tip` (never synced or older tip), then those already at `tip`,
+    then those that failed at `tip` (so a broken or oversized skill cannot starve the rest). Name order inside each
+    group, which keeps successive time-limited runs converging on the full set."""
     skills, failed, absent = manifest.get("skills", {}), manifest.get("failed", {}), manifest.get("absent", {})
+    cutoff = manifest.get("cutoff", {})
 
     def rank(name: str) -> int:
         ent = skills.get(name)
         if isinstance(failed, dict) and failed.get(name) == tip:
-            return 2
+            return 3
         if isinstance(absent, dict) and absent.get(name) == tip:
-            return 1
-        return 1 if isinstance(ent, dict) and ent.get("tip") == tip else 0
+            return 2
+        if isinstance(ent, dict) and ent.get("tip") == tip:
+            return 2
+        return -1 if isinstance(cutoff, dict) and cutoff.get(name) == tip else 0
 
     return sorted(installed, key=lambda n: (rank(n), n))
 
@@ -345,7 +352,7 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
         installed = sorted(p.name for p in skills_dir.iterdir()
                            if p.is_dir() and _NAME.fullmatch(p.name)) if skills_dir.is_dir() else []
         manifest = _load_manifest(claude)
-        marks = {k: manifest.setdefault(k, {}) for k in ("failed", "absent")}
+        marks = {k: manifest.setdefault(k, {}) for k in ("failed", "absent", "cutoff")}
         for k in marks:
             if not isinstance(marks[k], dict):
                 marks[k] = manifest[k] = {}
@@ -355,6 +362,7 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
             if time.monotonic() >= deadline:
                 status = "timeout"
                 break
+            started = time.monotonic()
             try:
                 root = next((f"{r}/{name}" for r in ROOTS
                              if _list_skill(repo, tip, f"{r}/{name}", max(1.0, deadline - time.monotonic()))), None)
@@ -366,14 +374,28 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
                 files = _sync_skill(run, repo, tip, name, root, prior if isinstance(prior, dict) else {}, deadline)
                 manifest["skills"][name] = {"files": files, "source": root, "tip": tip}
                 marks["failed"].pop(name, None)
+                marks["cutoff"].pop(name, None)
                 manifest["commit"] = tip
                 _save_manifest(claude, manifest)
                 done.append(name)
             except (SyncError, OSError) as exc:
-                if time.monotonic() >= deadline:  # cut off by the time budget, not a real failure: no failed mark
+                if time.monotonic() >= deadline:  # cut off by the time budget
                     status = "timeout"
+                    whole = seconds >= MIN_WHOLE_BUDGET and deadline - started >= 0.9 * seconds
+                    if not whole:  # it lacked the budget: resume it first next run, no failed mark
+                        if marks["failed"].get(name) != tip:  # an oversized skill stays last
+                            marks["cutoff"][name] = tip
+                        break
+                    # it had (nearly) the whole budget and still did not finish: oversized, so it goes last from now
+                    # on and cannot block the skills that sort after it
+                    marks["cutoff"].pop(name, None)
+                    marks["failed"][name] = tip
+                    failed.append(name)
+                    run.counts["errors"] += 1
+                    run.note(f"error {name}: does not fit in the {seconds:.0f} s budget")
                     break
                 run.counts["errors"] += 1
+                marks["cutoff"].pop(name, None)
                 failed.append(name)
                 marks["failed"][name] = tip
                 run.note(f"error {name}: {str(exc)[:160]}")

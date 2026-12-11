@@ -224,3 +224,61 @@ def test_budget_cut_off_fetch_is_not_a_failure_and_every_skill_reaches_the_tip(t
         if all(m.get(n, {}).get("tip") == TIP for n in names):
             break
     assert all(_manifest(home)["skills"][n]["tip"] == TIP for n in names)
+
+
+class _PerSkillCostGit(FakeGit):
+    """A fetch costs costs[owner] seconds (owner = skill of the fetched blobs); a smaller timeout burns and fails."""
+
+    def __init__(self, skills, clock, costs):
+        super().__init__(skills)
+        self.clock, self.costs = clock, costs
+
+    def __call__(self, repo, args, timeout, lazy=True):
+        if "fetch" in args:
+            owners = {self.blobs[a][0] for a in args if a in self.blobs}
+            cost = sum(self.costs.get(o, 1.0) for o in owners)
+            if timeout < cost:
+                self.clock.t += timeout
+                raise ss.SyncError("git fetch timed out")
+            self.clock.t += cost
+        return super().__call__(repo, args, timeout, lazy)
+
+
+def test_oversized_skill_does_not_block_the_skills_after_it(tmp_path, monkeypatch):
+    names = "abcde"
+    home = _home(tmp_path, list(names))
+    clock = _Clock()
+    monkeypatch.setattr(ss, "time", clock)
+    monkeypatch.setattr(ss, "_git", _PerSkillCostGit(_skills(names), clock, {"a": 15.0}))
+    for _ in range(3):
+        clock.t = 0.0
+        ss.sync(home, tmp_path / "repo", TIP, seconds=12.0)
+    m = _manifest(home)
+    assert all(m["skills"][n]["tip"] == TIP for n in "bcde")
+    assert m["failed"].get("a") == TIP and "a" not in m.get("cutoff", {})
+    assert "does not fit in the 12 s budget" in _log(home)
+
+
+def test_cut_off_skill_resumes_first_and_is_not_failed(tmp_path, monkeypatch):
+    names = "abcde"
+    home = _home(tmp_path, list(names))
+    clock = _Clock()
+    monkeypatch.setattr(ss, "time", clock)
+    monkeypatch.setattr(ss, "_git", _PerSkillCostGit(_skills(names), clock, {n: 4.0 for n in names}))
+    clock.t = 0.0
+    r = ss.sync(home, tmp_path / "repo", TIP, seconds=10.0)
+    assert r["status"] == "timeout" and r["failed"] == []
+    m = _manifest(home)
+    assert m["cutoff"] == {"c": TIP} and not m["failed"]
+    assert ss._order(list(names), m, TIP)[0] == "c"
+
+
+def test_short_budget_never_marks_failed(tmp_path, monkeypatch):
+    home = _home(tmp_path, ["a"])
+    clock = _Clock()
+    monkeypatch.setattr(ss, "time", clock)
+    monkeypatch.setattr(ss, "_git", _PerSkillCostGit(_skills("a"), clock, {"a": 6.0}))
+    clock.t = 0.0
+    r = ss.sync(home, tmp_path / "repo", TIP, seconds=5.0)
+    m = _manifest(home)
+    assert r["failed"] == [] and not m["failed"] and m["cutoff"] == {"a": TIP}
