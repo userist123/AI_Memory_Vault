@@ -242,33 +242,32 @@ def estimate_cost(
 
 _WORD = re.compile(r"[a-z][a-z\-]+")
 
-_CLAUSE_SPLIT = re.compile(r"[.;!?\n]+|,|\b(?:and then|and|then|also|but|si|apoi|dar|iar)\b")
-_FILLER = re.compile(r"^(?:(?:please|pls|kindly|just|hey|hi|can you|could you|would you|i need you to|i want you to|"
-                     r"te rog|poti sa|ai putea sa|vreau sa)\s+)+")
-
-
 def _fold(text: str) -> str:
     """Lower-case and strip diacritics so Romanian matches with or without them."""
     decomposed = unicodedata.normalize("NFKD", text.lower())
     return re.sub(r"[ \t\r\f\v]+", " ", "".join(c for c in decomposed if not unicodedata.combining(c))).strip()
 
 
-def _clause_starts(goal: str) -> list[str]:
-    clauses = []
-    for part in _CLAUSE_SPLIT.split(_fold(goal)):
-        part = _FILLER.sub("", (part or "").strip() + " ").strip()
-        if part:
-            clauses.append(part)
-    return clauses
+_FILLER = re.compile(r"^(?:(?:please|pls|kindly|just|hey|hi|can you|could you|would you|i need you to|i want you to|"
+                     r"te rog|poti sa|ai putea sa|vreau sa)\s+)+")
+_RELATIVE = ("that", "which", "who", "care", "ce", "cine")  # a verb right after these describes code, it is no request
 
 
-def _starts_with(clause: str, verbs) -> bool:
-    return any(re.match(rf"{re.escape(v)}(?![a-z0-9])", clause) for v in verbs)
+def _has_change_request(folded: str, change) -> bool:
+    """True when ANY change verb appears anywhere in the whole prompt, except directly after a relative pronoun
+    ("files THAT implement the router" describes the code; "... - fix it", "& fix", "so we can fix it" ask for work)."""
+    for v in change:
+        for m in re.finditer(rf"(?<![a-z0-9]){re.escape(v)}(?![a-z0-9])", folded):
+            prev = re.findall(r"[a-z0-9]+", folded[:m.start()])[-1:]
+            if not (prev and prev[0] in _RELATIVE):
+                return True
+    return False
 
 
 def read_only_lead(policy: "ClaudeModelPolicy", goal: str) -> Optional[TaskClass]:
     """The read-only class when the request OPENS with a read-only verb (find, locate, list, show, inspect,
-    where is, which, search, grep; Romanian equivalents) and no later clause opens with a change verb.
+    where is, which, search, grep; Romanian equivalents) and the prompt contains no change verb anywhere
+    (a change verb right after a relative pronoun does not count).
 
     A change verb that merely appears inside the sentence ("find the files that implement the router") is a
     noun-phrase mention, not a request. Ambiguity resolves to read-only, never to a silent write. Policy:
@@ -279,10 +278,10 @@ def read_only_lead(policy: "ClaudeModelPolicy", goal: str) -> Optional[TaskClass
         return None
     lead = [_fold(str(v)) for v in rule.get("verbs", ()) if v]
     change = [_fold(str(v)) for v in rule.get("change_verbs", ()) if v]
-    clauses = _clause_starts(goal)
-    if not clauses or not _starts_with(clauses[0], lead):
+    folded = _FILLER.sub("", _fold(goal) + " ").strip()
+    if not any(re.match(rf"{re.escape(v)}(?![a-z0-9])", folded) for v in lead):
         return None
-    if any(_starts_with(c, change) for c in clauses[1:]):
+    if _has_change_request(folded, change):  # conservative: any change verb in the whole prompt keeps normal routing
         return None
     return target
 

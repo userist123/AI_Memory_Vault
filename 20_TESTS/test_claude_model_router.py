@@ -340,3 +340,21 @@ def test_read_only_lead_verbs_take_precedence(goal, expected):
 def test_read_only_lead_never_routes_to_a_writer():
     d = route(POLICY, "find the files that implement the router")
     assert d.subagent == "Explore" and d.model == "haiku"
+
+
+@pytest.mark.parametrize("goal", [
+    "find the bug in the parser - fix it",
+    "find the bug & fix it",
+    "find the bug + fix it",
+    "find the bug => fix",
+    "find the bug so we can fix it",
+    "find the bug and resolve it",
+    "find the bug and correct it",
+    "find the bug and replace the call",
+    "find the bug and get it fixed",
+    "Find the null-deref bug in parse.py - fix it and run pytest",
+    "găsește bug-ul și repară-l",
+    "gaseste bug-ul si rezolva-l",
+])
+def test_read_only_lead_never_downgrades_a_change_request(goal):
+    assert route(POLICY, goal).task_class == "implement"
