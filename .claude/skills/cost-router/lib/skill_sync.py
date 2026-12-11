@@ -370,6 +370,9 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
                 _save_manifest(claude, manifest)
                 done.append(name)
             except (SyncError, OSError) as exc:
+                if time.monotonic() >= deadline:  # cut off by the time budget, not a real failure: no failed mark
+                    status = "timeout"
+                    break
                 run.counts["errors"] += 1
                 failed.append(name)
                 marks["failed"][name] = tip

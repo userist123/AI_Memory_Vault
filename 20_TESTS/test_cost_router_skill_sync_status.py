@@ -192,3 +192,35 @@ def test_failed_skill_does_not_starve_the_others_next_run(tmp_path, monkeypatch)
     (home / ".claude" / ss.MANIFEST).write_text(json.dumps(m), encoding="utf-8")
     r2 = ss.sync(home, tmp_path / "repo", TIP)
     assert r2["skills"][0] == "c"
+
+
+class _CutOffGit(FakeGit):
+    """A fetch needs `cost` seconds; with a smaller timeout it burns that timeout and fails (a real git cut-off)."""
+
+    def __init__(self, skills, clock, cost=4.0, **kw):
+        super().__init__(skills, **kw)
+        self.clock, self.cost = clock, cost
+
+    def __call__(self, repo, args, timeout, lazy=True):
+        if "fetch" in args:
+            if timeout < self.cost:
+                self.clock.t += timeout
+                raise ss.SyncError("git fetch timed out")
+            self.clock.t += self.cost
+        return super().__call__(repo, args, timeout, lazy)
+
+
+def test_budget_cut_off_fetch_is_not_a_failure_and_every_skill_reaches_the_tip(tmp_path, monkeypatch):
+    names = "abcde"
+    home = _home(tmp_path, list(names))
+    clock = _Clock()
+    monkeypatch.setattr(ss, "time", clock)
+    monkeypatch.setattr(ss, "_git", _CutOffGit(_skills(names), clock))
+    for _ in range(5):
+        clock.t = 0.0
+        r = ss.sync(home, tmp_path / "repo", TIP, seconds=10.0)
+        assert r["failed"] == [] and not _manifest(home).get("failed")
+        m = _manifest(home)["skills"]
+        if all(m.get(n, {}).get("tip") == TIP for n in names):
+            break
+    assert all(_manifest(home)["skills"][n]["tip"] == TIP for n in names)

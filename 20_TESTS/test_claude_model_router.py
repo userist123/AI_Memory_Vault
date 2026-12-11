@@ -341,3 +341,17 @@ def test_usage_report_preserves_historical_fable_51_rates_and_current_fable_52_r
     assert rows["claude-fable-5-1"]["usd"] == pytest.approx(60.0)
     assert rows["claude-fable-5-2"]["alias"] == "fable"
     assert rows["claude-fable-5-2"]["usd"] == pytest.approx(48.0)
+
+
+@pytest.mark.parametrize("goal,task_class,model", [
+    ("fa-mi un review la PR", "review", "opus"),
+    ("fă-mi un rezumat al documentului", "summarize", "haiku"),
+    ("fă-mi o recenzie a codului", "unclassified", "opus"),
+    ("fă-mi o aplicație de notițe", "implement", None),
+    ("fa-mi un joc de snake", "implement", None),
+])
+def test_bare_fa_mi_no_longer_forces_implement(goal, task_class, model):
+    d = route(POLICY, goal)
+    assert d.task_class == task_class, (d.task_class, d.matched_keywords)
+    if model:
+        assert d.model == model
