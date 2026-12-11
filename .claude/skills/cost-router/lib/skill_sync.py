@@ -236,7 +236,11 @@ def _sync_skill(run: _Run, repo: Path, tip: str, name: str, root: str, base_mani
             want[rel] = oid
     oids = sorted(set(want.values()))
     for i in range(0, len(oids), 100):
-        _git(repo, ["-c", "core.autocrlf=false", "fetch", "-q", "--no-tags", "--filter=blob:none", "origin",
+        # Root cause of the old "bad revision" / "did not send all necessary objects" (reproduced against GitHub,
+        # git 2.53): a fetch of bare blob oids with the default negotiation aborts. This is exactly the command git
+        # runs itself for a lazy promisor fetch, so the objects arrive through the same verified path.
+        _git(repo, ["-c", "core.autocrlf=false", "-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags",
+                    "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "origin",
                     *oids[i:i + 100]], max(1.0, min(15.0, deadline - time.monotonic())))
     data: dict[str, bytes] = {}
     for rel, oid in want.items():
@@ -317,7 +321,7 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
     claude = home / ".claude"
     stamp = _dt.datetime.fromtimestamp(time.time() if now is None else now, _dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run = _Run(claude, stamp)
-    status, done = "ok", []
+    status, done, failed = "ok", [], []
     try:
         skills_dir = claude / "skills"
         excluded = _excluded(claude)
@@ -343,11 +347,14 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
                 done.append(name)
             except (SyncError, OSError) as exc:
                 run.counts["errors"] += 1
+                failed.append(name)
                 run.note(f"error {name}: {str(exc)[:160]}")
     except (SyncError, OSError) as exc:
         status = "error"
         run.note(f"error: {str(exc)[:160]}")
-    result = dict(run.counts, status=status, skills=done, conflict_lines=[ln for ln in run.lines if ln.startswith("conflict")])
+    if status == "ok" and failed:  # a per-skill failure can never leave the run reported as ok
+        status = "partial" if done else "error"
+    result = dict(run.counts, status=status, skills=done, failed=failed, conflict_lines=[ln for ln in run.lines if ln.startswith("conflict")])
     try:
         _write_log(claude, tip, result, run.lines, now)
     except OSError:
@@ -359,7 +366,8 @@ def _write_log(claude: Path, tip: str, result: dict, lines: list[str], now: floa
     ts = _dt.datetime.fromtimestamp(time.time() if now is None else now, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     counts = " ".join(f"{k}={result[k]}" for k in ("updated", "added", "unchanged", "conflicts", "backed_up", "removed",
                                                      "skipped", "errors"))
-    body = [f"{ts} skill-sync commit={tip[:12]} status={result['status']} skills={len(result['skills'])} {counts}"]
+    body = [f"{ts} skill-sync commit={tip[:12]} status={result['status']} skills={len(result['skills'])} {counts}"
+            + (" failed=" + ",".join(result.get("failed", [])) if result.get("failed") else "")]
     body += [f"{ts}   {ln}" for ln in lines]
     path = claude / LOG
     try:
