@@ -35,6 +35,7 @@ ALLOWED_OUTSIDE = {
     ".claude/skills/analist-juridic/tests/test_scripts.py": _SKILL_SELF_TEST,
     ".claude/skills/animatie-3d/test_animatie3d.py": _SKILL_SELF_TEST,
     ".claude/skills/clips-kitty/test_hook_block_autopublish.py": _SKILL_SELF_TEST,
+    ".claude/skills/prompt-director/test_capabilities.py": _SKILL_SELF_TEST,
     ".claude/skills/prompt-director/test_hook_prompt_intake.py": _SKILL_SELF_TEST,
 }
 

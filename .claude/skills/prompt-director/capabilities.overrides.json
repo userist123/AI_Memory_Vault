@@ -1,5 +1,5 @@
 {
- "comment": "Hand-written owner rules for lib/build_capabilities.py (prompt-director). Candidates are ADVISORY input to the prompt compiler, never permissions. silent: in the registry for the compiler's own judgement but never emitted as a hook candidate (cost-router decides these subagents, or the entry is the compiler itself). own_hook: the skill/MCP also speaks through its own UserPromptSubmit hook line. Owner rules live here, not in code.",
+ "comment": "Hand-written owner rules for lib/build_capabilities.py (prompt-director). Candidates are ADVISORY input to the prompt compiler, never permissions. silent: in the registry for the compiler's own judgement but never emitted as a hook candidate (cost-router decides these subagents, or the entry is the compiler itself). own_hook: the skill/MCP also speaks through its own UserPromptSubmit hook line. Owner rules live here, not in code. Exception: agent:dfir-analyst is also a cost-router role but is deliberately NOT silent, so an evtx/forensics prompt is still matched; the compiler lists that one subagent once.",
  "entries": {
   "agent:Explore": {
    "phrases": [
@@ -227,7 +227,11 @@
     "animatie",
     "blender",
     "higgsfield",
-    "logo reveal"
+    "logo reveal",
+    "o clipă",
+    "o clipa",
+    "clipa",
+    "clipă"
    ],
    "note": "fără publicare automată; publish doar prin plan, la cerere",
    "phrases": [
@@ -528,7 +532,11 @@
     "animatie",
     "blender",
     "higgsfield",
-    "logo reveal"
+    "logo reveal",
+    "o clipă",
+    "o clipa",
+    "clipa",
+    "clipă"
    ],
    "note": "publicarea doar la cererea explicită a proprietarului",
    "phrases": [
@@ -595,8 +603,10 @@
     "pdf",
     "blender",
     "animație 3D",
-    "clip",
-    "video"
+    "editează video",
+    "montaj video",
+    "taie clipuri",
+    "clipuri din"
    ],
    "own_hook": true,
    "phrases": [

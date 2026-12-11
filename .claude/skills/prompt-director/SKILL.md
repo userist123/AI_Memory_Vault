@@ -71,8 +71,9 @@ of the others the task touches (rule 12 always for agent-bridge briefs).
    key files and the function/line where the change goes. Point to files instead of pasting them.
 4. **Steps** - numbered, in the owner's order, each with its acceptance check (the command and the
    expected result). Give each delegated agent a distinct slice so two agents never do the same search.
-5. **Tools and sources** - which tools/skills/MCP servers to use and in what order (broad first,
-   then narrow); which sources count (official docs, primary sources) and which do not.
+5. **Sources and order** - in what order to work (broad first, then narrow) and which sources count
+   (official docs, primary sources) and which do not. The tools, skills, MCP servers and agents go
+   only in item 9, never here.
 6. **Owner rules** - the two or three that decide this task, quoted short.
 7. **Output format** - exactly what comes back (sections, table columns, file path for long output).
 8. **Checkpoint instruction** - the file and when to write it (long tasks only).
@@ -103,6 +104,7 @@ Read the pair as the receiver would, knowing nothing else:
 - Is there a path for "nothing passed the decision rule" and for a blocked step?
 - Does the checkpoint rule survive an interrupted session (long tasks)?
 - Are the boundaries clear enough that a parallel agent will not duplicate or overlap the work?
+- Is the Capabilities block present, with no capability listed twice and the confirmation rule next to every external-action entry?
 - Did you delete generic lines, shouted rules and repeated verification instructions?
 
 If the owner asks only for "a prompt", still deliver the pair. If they ask only for "a meta-prompt",

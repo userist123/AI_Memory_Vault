@@ -25,7 +25,7 @@ from pathlib import Path
 THRESHOLD = 2.0
 MAX_HINTS = 5
 MAX_PROMPT_CHARS = 6000
-MAX_BLOCK = 900
+MAX_BLOCK = 1200
 GAP = 2  # a phrase may have up to this many other words between its words ('taie in clipuri')
 SUFFIXES = frozenset((
     "", "e", "i", "a", "u", "ul", "ui", "uri", "urile", "urilor", "le", "lor", "ele", "elor", "ile", "ilor", "ii",
@@ -165,7 +165,13 @@ def format_block(cands: list[dict]) -> str:
         parts.append(part)
     head = ("prompt-director (capabilities): candidates matched on the owner's own words - advisory input for the "
             "compiler, which may drop or add entries from capabilities.json - ")
-    return (head + "; ".join(parts))[:MAX_BLOCK]
+    out = head
+    for n, part in enumerate(parts):
+        trial = out + ("; " if n else "") + part
+        if len(trial) > MAX_BLOCK:
+            break  # whole entries only: never cut through an entry or lose its external-action marker
+        out = trial
+    return out if out != head else ""
 
 
 def candidates_block(prompt: str, path) -> str:

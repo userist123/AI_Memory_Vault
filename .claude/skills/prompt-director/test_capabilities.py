@@ -14,7 +14,33 @@ import sys
 import time
 from pathlib import Path
 
-import pytest
+
+def _run_under_pytest():
+    # Entry for 20_TESTS/test_user_skill_suites.py (python -I <file>, no user site, so no pytest here): re-run
+    # this file under pytest in a child and print the unittest-style "Ran N tests" line that runner checks for.
+    import re as _re
+    import subprocess as _sp
+    import tempfile as _tf
+    _t = time.perf_counter()
+    _base = _tf.mkdtemp(prefix="pd-cap-")
+    try:
+        _r = _sp.run([sys.executable, "-X", "utf8", "-B", "-m", "pytest", __file__, "-q", "-p", "no:cacheprovider",
+                      "--basetemp", os.path.join(_base, "bt")],
+                     capture_output=True, text=True, encoding="utf-8", errors="replace")
+    finally:
+        shutil.rmtree(_base, ignore_errors=True)
+    print(_r.stdout + _r.stderr)
+    _m = _re.search(r"(\d+) passed", _r.stdout)
+    if _r.returncode == 0 and _m:
+        print(f"Ran {_m.group(1)} tests in {time.perf_counter() - _t:.3f}s")
+        print()
+        print("OK")
+    sys.exit(_r.returncode)
+
+try:
+    import pytest
+except ImportError:  # the repo runner starts this file with -I (no user site); __main__ re-runs it under pytest
+    _run_under_pytest()
 
 SKILL = Path(__file__).resolve().parent
 HOOK = SKILL / "hook_prompt_intake.py"
@@ -427,3 +453,40 @@ def test_skill_md_task_template_has_the_capabilities_block():
     assert "capabilities.json" in s6 and "prompt-director (capabilities)" in s6
     assert "named" in s6 or "names the" in s6  # the Romanian summary names the chosen capabilities
     assert "build_capabilities.py" in s6
+
+
+# ---- round-2 fixes ----
+def _names(mm, prompt):
+    return {f"{e['kind']}:{e['name']}" for e in mm.match(prompt, mm.load(REGISTRY))}
+
+
+def test_designer_ui_survives_the_word_video(mm):
+    got = _names(mm, "Fă-mi un landing page pentru sala de sport cu un video în hero")
+    assert "skill:designer-ui" in got, got
+
+
+def test_a_moment_is_not_a_clip(mm):
+    got = _names(mm, "Asteapta o clipa, apoi porneste din nou serverul de stream local")
+    assert not any("clips-kitty" in g for g in got), got
+
+
+def test_dfir_agent_is_deliberately_not_silent(mm):
+    assert "agent:dfir-analyst" in _names(mm, "Analizează jurnalul de evenimente evtx")
+
+
+def test_block_never_cuts_an_entry_and_keeps_the_external_note(mm):
+    cands = [{"kind": "mcp", "name": f"x{i}", "why": "w" * 120, "risk": "external-action"} for i in range(5)]
+    block = mm.format_block(cands)
+    assert len(block) <= mm.MAX_BLOCK
+    assert block.count("mcp x") == block.count(mm.EXTERNAL_NOTE) >= 1
+    assert not block.endswith(("w", "w)"))
+
+
+def test_skill_md_section4_checks_capabilities_and_item5_has_no_tools():
+    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    s3 = text[text.index("## 3. The TASK PROMPT"):text.index("## 4.")]
+    item5 = s3[s3.index("5. **"):s3.index("6. **")]
+    assert "item 9" in item5 and "which tools/skills" not in item5
+    s4 = text[text.index("## 4."):text.index("## 5.")]
+    assert "Capabilities block" in s4
+
