@@ -10,6 +10,7 @@ Stdlib only; no network.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -61,6 +62,46 @@ def decide(goal: str, *, risk: str = "medium", for_subagent: bool = False):
     return mod.route(policy, goal, risk=risk, for_subagent=for_subagent)
 
 
+def policy_identity(path=None) -> dict:
+    """Version and sha256 of the policy file that is routing (the receipt fields)."""
+    p = Path(path) if path is not None else policy_path()
+    raw = p.read_bytes()
+    data = json.loads(raw.decode("utf-8"))
+    return {
+        "policy_version": f"{data.get('schema_version')}@{data.get('pricing_as_of')}",
+        "policy_sha256": hashlib.sha256(raw).hexdigest(),
+    }
+
+
+def native_catalogue() -> dict | None:
+    """The runtime's native model catalogue next to this skill (Codex/Gemini packages), else None."""
+    path = SKILL_DIR / "native_catalogue.json"
+    if not path.exists():
+        return None
+    cat = json.loads(path.read_text(encoding="utf-8"))
+    models = cat.get("native_models")
+    tiers = cat.get("tier_map")
+    if (not isinstance(cat.get("runtime"), str) or not isinstance(models, list) or not models
+            or not isinstance(tiers, dict) or any(m not in models for m in tiers.values())):
+        raise ValueError("native_catalogue.json is malformed: tier_map must name only native_models")
+    return cat
+
+
+def receipt(d) -> dict:
+    """The Claude decision unchanged (model, model_id, prices ...) plus the policy identity and, in a
+    Codex/Gemini package, native_model/native_runtime from that runtime's catalogue. Nothing is replaced."""
+    out = d.to_dict()
+    out.update(policy_identity())
+    cat = native_catalogue()
+    if cat is not None:
+        native = cat["tier_map"].get(d.model)
+        if native not in cat["native_models"]:
+            raise ValueError(f"no native model of {cat['runtime']} for tier '{d.model}'")
+        out["native_runtime"] = cat["runtime"]
+        out["native_model"] = native
+    return out
+
+
 def one_line(d) -> str:
     target = f"{d.subagent} subagent" if d.subagent else "main session"
     line = f"cost-router: class={d.task_class} ({d.confidence}) -> {target}, {d.model}/{d.effort}"
@@ -86,8 +127,16 @@ def main(argv=None) -> int:
         print(__doc__)
         return 2
     d = decide(goal, risk=risk, for_subagent=sub)
-    print(json.dumps(d.to_dict(), ensure_ascii=False, indent=2) if as_json else one_line(d)
-          + f"\n  est ${d.estimated_cost_usd:.4f} vs Fable ${d.cost_on_fable_usd:.4f}; why: {d.rationale}")
+    if as_json:
+        try:
+            text = json.dumps(receipt(d), ensure_ascii=False, indent=2)
+            sys.stdout.buffer.write((text + "\n").encode("utf-8"))  # JSON is UTF-8 whatever the console code page
+            sys.stdout.flush()
+        except (OSError, ValueError) as exc:  # fail closed: no receipt without a valid policy/catalogue
+            print(f"cost-router: {exc}", file=sys.stderr)
+            return 3
+        return 0
+    print(one_line(d) + f"\n  est ${d.estimated_cost_usd:.4f} vs Fable ${d.cost_on_fable_usd:.4f}; why: {d.rationale}")
     return 0
 
 

@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Build, install and verify the cost-router packages of the Codex and Gemini runtimes.
+
+One canonical policy (04_CONFIG/claude_model_routing.json) feeds every package. A package keeps the
+Claude routing exactly as the Claude adapter gives it (model, model_id, prices, risk floor) and ADDS
+native_model / native_runtime from the runtime's own catalogue (04_CONFIG/provider_native_catalogues.json).
+Every route receipt carries policy_version and the sha256 of the policy file.
+
+Commands (stdlib only, no network):
+  build   --out DIR [--runtime codex|gemini|all] [--codex-config PATH]
+  install --runtime R --dest SKILLS_DIR [--apply] [--force] [--allow-duplicate] [--discovery-dir D ...]
+  verify  --runtime R --dest SKILLS_DIR [--discovery-dir D ...]
+
+`install` writes nothing without --apply, never overwrites a file the user edited (all-or-nothing:
+exit 3 listing the conflicts; --force keeps a `.user-backup-<sha8>` copy), and refuses when another
+skill called cost-router is visible in the runtime's discovery dirs (--allow-duplicate overrides).
+This script never touches ~/.codex or ~/.gemini unless you pass them as --dest yourself.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+POLICY_PATH = ROOT / "04_CONFIG" / "claude_model_routing.json"
+CATALOGUE_PATH = ROOT / "04_CONFIG" / "provider_native_catalogues.json"
+ROUTER_SRC = ROOT / "03_IMPLEMENTATION" / "packages" / "routing" / "claude_model_router.py"
+ROUTE_SRC = ROOT / ".claude" / "skills" / "cost-router" / "lib" / "route.py"
+RUNTIMES = ("codex", "gemini")
+SKILL_NAME = "cost-router"
+MANIFEST = "package_manifest.json"
+SCHEMA = 1
+
+EXIT_OK, EXIT_PROBLEM, EXIT_USAGE, EXIT_CONFLICT = 0, 1, 2, 3
+
+
+class PackageError(ValueError):
+    pass
+
+
+def sha256_bytes(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    return sha256_bytes(Path(path).read_bytes())
+
+
+def policy_identity(policy_path: Path = POLICY_PATH) -> dict:
+    raw = Path(policy_path).read_bytes()
+    data = json.loads(raw.decode("utf-8"))
+    return {"policy_version": f"{data.get('schema_version')}@{data.get('pricing_as_of')}",
+            "policy_sha256": sha256_bytes(raw)}
+
+
+# -- catalogue ---------------------------------------------------------------
+
+def load_catalogue(path: Path = CATALOGUE_PATH, policy_path: Path = POLICY_PATH) -> dict:
+    cat = json.loads(Path(path).read_text(encoding="utf-8"))
+    policy = json.loads(Path(policy_path).read_text(encoding="utf-8"))
+    aliases = set(policy["models"])
+    runtimes = cat.get("runtimes")
+    if not isinstance(runtimes, dict) or set(runtimes) != set(RUNTIMES):
+        raise PackageError(f"catalogue must define exactly the runtimes {RUNTIMES}")
+    for name, entry in runtimes.items():
+        models = entry.get("native_models")
+        if not isinstance(models, list) or not models or not all(isinstance(m, str) and m for m in models):
+            raise PackageError(f"{name}: native_models must be a non-empty list of names")
+        if len(set(models)) != len(models):
+            raise PackageError(f"{name}: duplicate native model")
+        tiers = entry.get("tier_map")
+        if not isinstance(tiers, dict) or set(tiers) != aliases:
+            raise PackageError(f"{name}: tier_map must cover exactly the policy models {sorted(aliases)}")
+        for alias, native in tiers.items():
+            if native not in models:
+                raise PackageError(f"{name}: tier_map[{alias}]={native!r} is not in the native catalogue")
+        if not entry.get("discovery_dirs"):
+            raise PackageError(f"{name}: discovery_dirs is empty")
+    return cat
+
+
+def codex_config_models(config_path: Path) -> list[str]:
+    """The top-level `model` of a Codex config.toml and nothing else (no secrets are read or kept)."""
+    import tomllib
+    data = tomllib.loads(Path(config_path).read_text(encoding="utf-8"))
+    model = data.get("model")
+    return [model] if isinstance(model, str) and model else []
+
+
+# -- package ------------------------------------------------------------------
+
+def _skill_md(runtime: str, entry: dict, policy: dict) -> str:
+    rows = []
+    for name, tc in policy["task_classes"].items():
+        native = entry["tier_map"][tc["model"]]
+        rows.append(f"| `{name}` | {tc['model']} / `{tc['effort']}` | `{native}` |")
+    native_list = ", ".join(f"`{m}`" for m in entry["native_models"])
+    lines = [
+        "---",
+        f"name: {SKILL_NAME}",
+        "description: >-",
+        f"  Route {entry['display']} work to the cheapest sufficient model tier. Run lib/route.py before a",
+        "  non-trivial task or before spawning a subagent; the receipt carries the policy version and hash.",
+        "---",
+        "",
+        f"# Cost Router ({entry['display']} package, generated)",
+        "",
+        "Generated by `scripts/build_provider_skills.py` from the canonical policy. Do not edit: edit the",
+        "policy or the catalogue in the vault repository and rebuild. `verify` reports any local edit.",
+        "",
+        "## Route one task",
+        "",
+        "```bash",
+        f'python <skills-dir>/{SKILL_NAME}/lib/route.py "<one-line task>" [--risk high] [--subagent] --json',
+        "```",
+        "",
+        "The JSON keeps the Claude routing fields (`model`, `model_id`, `effort`, prices, `verifier_model`)",
+        "exactly as the Claude adapter gives them and adds `native_model` and `native_runtime` from this",
+        "runtime's catalogue, plus `policy_version` and `policy_sha256` (receipt).",
+        "",
+        "## Ladder",
+        "",
+        "| Class | Claude tier / effort | Native model |",
+        "|---|---|---|",
+        *rows,
+        "",
+        f"Native catalogue ({runtime}): {native_list}. `native_model` is never outside it.",
+        "Risk floor: security, audit and production work is routed to the `opus` tier whatever the class.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def build_package(runtime: str, out_dir: Path, *, catalogue: dict | None = None,
+                  extra_native_models: list[str] | None = None) -> dict:
+    """Write <out_dir>/<runtime>/cost-router/ from the canonical policy; return its manifest."""
+    if runtime not in RUNTIMES:
+        raise PackageError(f"unknown runtime {runtime!r}")
+    cat = catalogue if catalogue is not None else load_catalogue()
+    entry = json.loads(json.dumps(cat["runtimes"][runtime]))
+    for extra in extra_native_models or []:
+        if extra not in entry["native_models"]:
+            entry["native_models"].append(extra)
+    policy_raw = POLICY_PATH.read_bytes()
+    policy = json.loads(policy_raw.decode("utf-8"))
+    native_cat = {
+        "schema": SCHEMA,
+        "runtime": runtime,
+        "native_models": entry["native_models"],
+        "tier_map": entry["tier_map"],
+        "sources": entry.get("sources", []),
+        "discovery_dirs": entry["discovery_dirs"],
+    }
+    files = {
+        "SKILL.md": _skill_md(runtime, entry, policy).encode("utf-8"),
+        "policy.json": policy_raw,
+        "native_catalogue.json": (json.dumps(native_cat, indent=2, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"),
+        "lib/claude_model_router.py": ROUTER_SRC.read_bytes(),
+        "lib/route.py": ROUTE_SRC.read_bytes(),
+    }
+    manifest = {
+        "schema": SCHEMA,
+        "runtime": runtime,
+        "skill_name": SKILL_NAME,
+        **policy_identity(),
+        "native_catalogue_sha256": sha256_bytes(files["native_catalogue.json"]),
+        "files": {rel: sha256_bytes(raw) for rel, raw in sorted(files.items())},
+    }
+    pkg = Path(out_dir) / runtime / SKILL_NAME
+    if pkg.exists():
+        shutil.rmtree(pkg)
+    for rel, raw in files.items():
+        target = pkg / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+    (pkg / MANIFEST).write_bytes((json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+    return manifest
+
+
+# -- duplicate skill names ------------------------------------------------------
+
+_FRONT = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.S)
+_NAME = re.compile(r"^name:\s*['\"]?([^'\"\r\n]+?)['\"]?\s*$", re.M)
+
+
+def skill_name_of(skill_md: Path) -> str:
+    try:
+        text = skill_md.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return skill_md.parent.name
+    front = _FRONT.match(text)
+    m = _NAME.search(front.group(1)) if front else None
+    return m.group(1).strip() if m else skill_md.parent.name
+
+
+def scan_skill_names(discovery_dirs: list[Path]) -> dict[str, list[Path]]:
+    """Every SKILL.md up to two levels below each discovery dir, grouped by its declared name."""
+    found: dict[str, list[Path]] = {}
+    for base in discovery_dirs:
+        base = Path(base)
+        if not base.is_dir():
+            continue
+        for pattern in ("*/SKILL.md", "*/*/SKILL.md"):
+            for md in sorted(base.glob(pattern)):
+                found.setdefault(skill_name_of(md), []).append(md.parent.resolve())
+    return {n: sorted(set(p)) for n, p in found.items()}
+
+
+def duplicates(discovery_dirs: list[Path]) -> dict[str, list[Path]]:
+    return {n: p for n, p in scan_skill_names(discovery_dirs).items() if len(p) > 1}
+
+
+def default_discovery_dirs(runtime: str, cat: dict | None = None) -> list[Path]:
+    cat = cat or load_catalogue()
+    return [Path(os.path.expanduser(d)) for d in cat["runtimes"][runtime]["discovery_dirs"]]
+
+
+# -- install / verify -----------------------------------------------------------
+
+def _plan(pkg_dir: Path, target: Path) -> tuple[list, list]:
+    """(actions, conflicts) for copying the built package at pkg_dir into target."""
+    new = json.loads((pkg_dir / MANIFEST).read_text(encoding="utf-8"))
+    prev_files: dict = {}
+    if (target / MANIFEST).is_file():
+        try:
+            prev_files = json.loads((target / MANIFEST).read_text(encoding="utf-8")).get("files", {})
+        except (OSError, ValueError):
+            prev_files = {}
+    actions, conflicts = [], []
+    for rel, sha in sorted(new["files"].items()):
+        dest = target / rel
+        if not dest.exists():
+            actions.append(("create", rel))
+            continue
+        cur = sha256_file(dest)
+        if cur == sha:
+            actions.append(("unchanged", rel))
+        elif prev_files.get(rel) == cur:
+            actions.append(("upgrade", rel))  # untouched since our last install
+        else:
+            conflicts.append(rel)  # edited by the user, or not ours
+    return actions, conflicts
+
+
+def install(runtime: str, dest: Path, *, apply: bool = False, force: bool = False,
+            allow_duplicate: bool = False, discovery_dirs: list[Path] | None = None,
+            log=print) -> int:
+    cat = load_catalogue()
+    dirs = [Path(d) for d in (discovery_dirs or default_discovery_dirs(runtime, cat))]
+    target = Path(dest) / SKILL_NAME
+    others = [p for p in scan_skill_names(dirs + [Path(dest)]).get(SKILL_NAME, []) if p != target.resolve()]
+    if others and not allow_duplicate:
+        log(f"REFUSED: another skill named {SKILL_NAME!r} is visible to {runtime}:")
+        for p in others:
+            log(f"  {p}")
+        log("Remove or rename it (or pass --allow-duplicate) so the runtime does not load two copies.")
+        return EXIT_PROBLEM
+    with tempfile.TemporaryDirectory(prefix="cr-pkg-") as tmp:
+        manifest = build_package(runtime, Path(tmp), catalogue=cat)
+        pkg = Path(tmp) / runtime / SKILL_NAME
+        actions, conflicts = _plan(pkg, target)
+        for kind, rel in actions:
+            log(f"{kind:9} {rel}")
+        for rel in conflicts:
+            log(f"CONFLICT  {rel} (differs from this package and from the last install: edited by hand?)")
+        if conflicts and not force:
+            log(f"Nothing written: {len(conflicts)} file(s) were edited. Re-run with --force to keep a "
+                "`.user-backup-<sha8>` copy and overwrite.")
+            return EXIT_CONFLICT
+        if not apply:
+            log(f"Dry run for {target}. Add --apply to write.")
+            return EXIT_OK
+        for rel in [r for k, r in actions if k != "unchanged"] + conflicts:
+            src, dst = pkg / rel, target / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if rel in conflicts:
+                shutil.copy2(dst, dst.with_name(f"{dst.name}.user-backup-{sha256_file(dst)[:8]}"))
+            tmp_file = dst.with_name(dst.name + ".tmp-install")
+            shutil.copyfile(src, tmp_file)
+            os.replace(tmp_file, dst)
+        shutil.copyfile(pkg / MANIFEST, target / MANIFEST)
+        log(f"Installed {SKILL_NAME} ({runtime}) policy {manifest['policy_version']} "
+            f"sha256:{manifest['policy_sha256'][:12]} -> {target}")
+    return EXIT_OK
+
+
+def verify(runtime: str, dest: Path, *, discovery_dirs: list[Path] | None = None, log=print) -> int:
+    cat = load_catalogue()
+    dirs = [Path(d) for d in (discovery_dirs or default_discovery_dirs(runtime, cat))]
+    target = Path(dest) / SKILL_NAME
+    problems: list[str] = []
+    canon = policy_identity()
+    mpath = target / MANIFEST
+    if not mpath.is_file():
+        problems.append(f"no {MANIFEST} in {target}: not installed by this script (unknown or stale copy)")
+    else:
+        try:
+            manifest = json.loads(mpath.read_text(encoding="utf-8"))
+            if manifest.get("runtime") != runtime:
+                problems.append(f"manifest is for runtime {manifest.get('runtime')!r}, not {runtime!r}")
+            for rel, sha in sorted(manifest.get("files", {}).items()):
+                f = target / rel
+                if not f.is_file():
+                    problems.append(f"missing {rel}")
+                elif sha256_file(f) != sha:
+                    problems.append(f"modified {rel} (differs from the installed package)")
+            if manifest.get("policy_sha256") != canon["policy_sha256"]:
+                problems.append(f"stale policy: installed {str(manifest.get('policy_version'))} "
+                                f"sha256:{str(manifest.get('policy_sha256'))[:12]}, canonical "
+                                f"{canon['policy_version']} sha256:{canon['policy_sha256'][:12]}")
+            installed_policy = target / "policy.json"
+            if installed_policy.is_file() and sha256_file(installed_policy) != canon["policy_sha256"]:
+                problems.append("policy.json differs from the canonical policy file")
+            with tempfile.TemporaryDirectory(prefix="cr-pkg-") as tmp:
+                fresh = build_package(runtime, Path(tmp), catalogue=cat)
+            if manifest.get("native_catalogue_sha256") != fresh["native_catalogue_sha256"]:
+                problems.append("native catalogue differs from 04_CONFIG/provider_native_catalogues.json")
+        except (OSError, ValueError, KeyError) as exc:
+            problems.append(f"manifest unreadable: {exc}")
+    for name, paths in sorted(duplicates(dirs + [Path(dest)]).items()):
+        if name == SKILL_NAME:
+            problems.append(f"duplicate skill name {name!r}: " + "; ".join(str(p) for p in paths))
+        else:
+            log(f"note: duplicate skill name {name!r} (not ours): " + "; ".join(str(p) for p in paths))
+    for p in problems:
+        log(f"PROBLEM {p}")
+    log("verify: OK" if not problems else f"verify: {len(problems)} problem(s)")
+    return EXIT_OK if not problems else EXIT_PROBLEM
+
+
+# -- CLI ------------------------------------------------------------------------
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build")
+    b.add_argument("--out", required=True)
+    b.add_argument("--runtime", choices=(*RUNTIMES, "all"), default="all")
+    b.add_argument("--codex-config", help="read the top-level model of a Codex config.toml into the codex catalogue")
+    for name in ("install", "verify"):
+        s = sub.add_parser(name)
+        s.add_argument("--runtime", choices=RUNTIMES, required=True)
+        s.add_argument("--dest", required=True, help="the runtime skills directory that holds / will hold cost-router/")
+        s.add_argument("--discovery-dir", action="append", default=None)
+        if name == "install":
+            s.add_argument("--apply", action="store_true")
+            s.add_argument("--force", action="store_true")
+            s.add_argument("--allow-duplicate", action="store_true")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "build":
+            extra = codex_config_models(Path(a.codex_config)) if a.codex_config else []
+            for rt in (RUNTIMES if a.runtime == "all" else (a.runtime,)):
+                m = build_package(rt, Path(a.out), extra_native_models=extra if rt == "codex" else None)
+                print(f"built {rt}: policy {m['policy_version']} sha256:{m['policy_sha256'][:12]} -> {Path(a.out) / rt / SKILL_NAME}")
+            return EXIT_OK
+        dirs = [Path(d) for d in a.discovery_dir] if a.discovery_dir else None
+        if a.cmd == "install":
+            return install(a.runtime, Path(a.dest), apply=a.apply, force=a.force,
+                           allow_duplicate=a.allow_duplicate, discovery_dirs=dirs)
+        return verify(a.runtime, Path(a.dest), discovery_dirs=dirs)
+    except (PackageError, OSError, ValueError, KeyError) as exc:
+        print(f"build_provider_skills: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
