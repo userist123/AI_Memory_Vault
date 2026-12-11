@@ -170,6 +170,7 @@ Owner rules change in the overrides file, then rebuild and commit both. Matcher:
 (folded diacritics, whole-word, Romanian suffix stems, phrases outweigh words, fenced code and `>` quotes
 skipped, a negative trigger subtracts and masks its words, only a `veto` owner hard rule drops the entry, at most
 5 candidates).
+**Local registry cache.** The shipped `capabilities.json` is built in the vault, but the owner's PC has extra skills and agents. On every intake the hook (`lib/local_registry.py`) hashes the installed sources (the sibling skills dir and `~/.claude/agents`) and compares with the shipped `source_hash`: equal means the shipped file is used; different means `~/.claude/prompt-director.capabilities.json` (outside this folder, so skill sync never sees a conflict) is used, rebuilt atomically with the same builder and the same overrides when missing or stale. Vetoes therefore win there too. Budget about 1.5 s; any error or timeout falls back to the shipped file. `PROMPT_DIRECTOR_LOCAL=0` turns the cache off. Never edit the shipped `capabilities.json` on the PC.
 Tests: `python -I test_capabilities.py` (stdlib unittest; 60+ prompt corpus,
 latency, generator, hook output) and `python -I test_hook_prompt_intake.py` in this folder (positive and negative
 cases, output contract, bad input). A missed task or a false trigger becomes a new test case first,

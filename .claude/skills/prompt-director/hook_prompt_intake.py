@@ -152,12 +152,17 @@ def capability_block(prompt) -> str:
         sys.path.insert(0, str(here / "lib"))
         try:
             import capability_match
+            import local_registry
         finally:
             sys.path.remove(str(here / "lib"))
         full = normalize(str(prompt).strip()[:MAX_CHARS])
         typed, _had_paste = strip_pastes(full)
         # triggers come from typed text only; the veto also sees pasted text (a pasted claude.ai link must veto)
-        return capability_match.candidates_block(typed, here / "capabilities.json", veto_text=full)
+        try:  # installed skills differ from the vault build -> local cache; any problem -> shipped file
+            registry = local_registry.registry_path(here)
+        except Exception:
+            registry = here / "capabilities.json"
+        return capability_match.candidates_block(typed, registry, veto_text=full)
     except Exception:
         return ""
 
