@@ -370,7 +370,6 @@ class VariantsAndRegressionTests(unittest.TestCase):
                 reg.make_scene("MODE = 1\nMODE = 2\n", {"MODE": "3"}, dest)
 
 
-@unittest.skipUnless(BLENDER.exists(), "Blender not installed")
 class AssetPinTests(unittest.TestCase):
     """Downloads are verified against pinned SHA-256 values; fail closed. No network (fake fetch)."""
 
@@ -583,6 +582,7 @@ class ModelPathContainmentTests(unittest.TestCase):
         self.assertNotIn('os.path.join(d, rel.replace("/", os.sep))', src)
         self.assertGreaterEqual(src.count("_safe_model_path(d, rel)"), 3)
 
+@unittest.skipUnless(BLENDER.exists(), "Blender not installed")
 class BlenderSmokeTests(unittest.TestCase):
     def test_check_only_and_one_preview_frame(self):
         with scratch_dir() as td:
