@@ -22,6 +22,10 @@ HOOK = SKILL / "hook_prompt_intake.py"
 OVERRIDES = SKILL / "capabilities.overrides.json"
 REGISTRY = SKILL / "capabilities.json"
 VAULT_AGENTS = SKILL.parent.parent / "agents"  # the agents cost-router installs and routes
+# the subagents cost-router installs and routes (cost-router/install.py); its line already names them, so they are
+# never capability candidates. The owner's own agents (hattrick-manager) are not routed and stay candidates.
+COST_ROUTER_AGENTS = frozenset({"Explore", "check-runner", "dfir-analyst", "fable-consultant", "fable-executor",
+                                "test-author", "vault-reviewer", "vault-worker"})
 
 
 def _load(name: str):
@@ -505,8 +509,9 @@ class ReviewFixTests(unittest.TestCase):
 
     def test_agents_routed_by_cost_router_are_never_candidates(self):
         by = {e["id"]: e for e in data["entries"]}
-        routed = sorted(p.stem for p in VAULT_AGENTS.glob("*.md"))
-        self.assertIn("dfir-analyst", routed)
+        routed = COST_ROUTER_AGENTS
+        if (SKILL.parents[2] / "20_TESTS").is_dir():  # in the vault: the agents folder is exactly what cost-router ships
+            self.assertEqual({p.stem for p in VAULT_AGENTS.glob("*.md")}, routed)
         for name in routed:
             self.assertTrue(by[f"agent:{name}"]["silent"], name)
         for p in ("analizează evtx-ul ăsta", "fă o analiză criminalistică pe jurnalele Windows",
