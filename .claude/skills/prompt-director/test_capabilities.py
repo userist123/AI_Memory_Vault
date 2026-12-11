@@ -413,6 +413,12 @@ class HookTests(unittest.TestCase):
              "</pasted_content id=1>")
         self.assertEqual(_run(self.hook_copy, p)[0], legacy)
 
+    def test_hook_veto_also_sees_pasted_text(self):
+        p = ("deschide pagina în chrome-ul meu logat și citește-mi ce scrie\n"
+             "<pasted_content id=1>https://claude.ai/chat/abc</pasted_content id=1>")
+        ctx = _ctx(_run(self.hook_copy, p)[0])
+        self.assertNotIn("chrome-user", ctx)
+
     def test_hook_wall_time_under_150ms(self):
         prompt = "taie clipuri din streamul ăsta de pe youtube și fă-mi o cerere către primărie"
         _run(self.hook_copy, prompt)  # warm the file cache
@@ -450,7 +456,7 @@ def _names(prompt):
     return {f"{e['kind']}:{e['name']}" for e in mm.match(prompt, mm.load(REGISTRY))}
 
 
-class ReviewFixTests(unittest.TestCase):
+class ReviewFixTests(TmpDirCase):
     def test_designer_ui_survives_the_word_video(self):
         got = _names("Fă-mi un landing page pentru sala de sport cu un video în hero")
         self.assertIn("skill:designer-ui", got)
@@ -481,6 +487,48 @@ class ReviewFixTests(unittest.TestCase):
         self.assertGreaterEqual(mm.score_entry(dict(entry, veto=[]), words)[0], mm.THRESHOLD)
         self.assertEqual(mm.score_entry(entry, words), (0.0, []))
         self.assertNotIn("mcp:chrome-user", _names("în claude.ai din Chrome-ul meu logat deschide chatul"))
+
+    def test_veto_sees_code_quotes_and_fences_too(self):
+        # the veto reads the RAW prompt: text that match() ignores for triggers must still be able to veto
+        for p in ("deschide `https://claude.ai/chat/abc` în chrome-ul meu logat",
+                  "în chrome-ul meu logat\n> https://claude.ai/chat/abc\nciteste ce scrie",
+                  "în chrome-ul meu logat\n```\nhttps://claude.ai/chat/abc\n```\nciteste ce scrie",
+                  "deschide claudeai în chrome-ul meu logat"):
+            self.assertNotIn("mcp:chrome-user", _names(p), p)
+        self.assertIn("mcp:chrome-user", _names("deschide pagina în chrome-ul meu logat"))
+        # the caller may pass more raw text for the veto than the scored text
+        got = [e["id"] for e in mm.match("deschide pagina în chrome-ul meu logat", mm.load(REGISTRY),
+                                         veto_text="https://claude.ai/chat/abc")]
+        self.assertNotIn("mcp:chrome-user", got)
+
+    def test_malformed_veto_fails_closed(self):
+        words = mm.tokens("fa un clip din stream")
+        base = {"phrases": [["fa", "un", "clip"]], "words": ["clip", "stream"]}
+        self.assertGreaterEqual(mm.score_entry(base, words)[0], mm.THRESHOLD)
+        for bad in ([[]], [""], "claude", [["claude"], []], [None], 5):
+            self.assertEqual(mm.score_entry(dict(base, veto=bad), words), (0.0, []), bad)
+
+    def test_overrides_reject_veto_or_negative_without_tokens(self):
+        bad = self.tmp / "o2.json"
+        for key in ("veto", "negative"):
+            for val in (["..."], ["claude.ai", "!!"]):
+                entry = {"why": "w", "risk": "read", key: val}
+                bad.write_text(json.dumps({"schema": 1, "entries": {"mcp:x": entry}}), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    build_mod.load_overrides(bad)
+
+    def test_designer_ui_phrase_with_one_negative_still_shows(self):
+        # intended: one negative subtracts NEG_PENALTY from a phrase hit (3.0 - 1.0 = 2.0 = THRESHOLD): still shown
+        self.assertIn("skill:designer-ui", _names("Fă un landing page pentru firma de montaj video"))
+        self.assertIn("skill:designer-ui", _names("Fă-mi o pagină de prezentare pentru cabinet"))
+        e = next(x for x in data["entries"] if x["id"] == "skill:designer-ui")
+        s, _ = mm.score_entry(e, mm.tokens("Fă un landing page cu clipuri din evenimentul nostru"))
+        self.assertGreaterEqual(s, 3.0)
+
+    def test_format_block_strips_structural_characters_from_why_and_note(self):
+        cands = [{"kind": "skill", "name": "x", "why": "a [b] c; d (e)", "note": "n [1]; (2)", "risk": "read"}]
+        body = mm.format_block(cands).split(" - ", 2)[-1]
+        self.assertEqual(body, "skill x (a b c d e) [n 1 2]")
 
     def test_landing_page_with_clips_gives_designer_ui_and_clips_kitty(self):
         got = _names("Fă un landing page cu clipuri din evenimentul nostru")

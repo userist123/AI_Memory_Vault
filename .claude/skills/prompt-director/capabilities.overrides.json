@@ -217,6 +217,7 @@
    "why": "Chrome-ul real, logat al proprietarului (citire, Hattrick)",
    "veto": [
     "claude.ai",
+    "claudeai",
     "claude ai",
     "artifact",
     "chat claude"
@@ -607,15 +608,14 @@
     "blender",
     "animație 3D",
     "editează video",
-    "montaj video",
-    "taie clipuri",
-    "clipuri din"
+    "montaj video"
    ],
    "own_hook": true,
    "phrases": [
     "landing page",
     "pagină web",
     "site de prezentare",
+    "pagina de prezentare",
     "fă un site",
     "fă-mi un site",
     "dashboard",

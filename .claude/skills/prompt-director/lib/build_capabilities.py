@@ -101,6 +101,10 @@ def load_overrides(path: Path) -> dict:
         for k in ("phrases", "words", "negative", "veto", "suppressed_by"):
             if not isinstance(e.get(k, []), list) or not all(isinstance(x, str) and x for x in e.get(k, [])):
                 raise ValueError(f"{path.name}: {ident}: {k} must be a list of non-empty strings")
+        for k in ("veto", "negative"):  # an entry without word tokens ("...") would silently never fire
+            for x in e.get(k, []):
+                if not _toks(x):
+                    raise ValueError(f"{path.name}: {ident}: {k} entry {x!r} has no word tokens")
     return ov
 
 

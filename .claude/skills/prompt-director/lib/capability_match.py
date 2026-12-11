@@ -96,12 +96,23 @@ def _phrase_hits(phrase: list[str], words: list[str]) -> bool:
     return bool(_phrase_spans(phrase, words))
 
 
-def score_entry(entry: dict, words: list[str]) -> tuple[float, list[str]]:
-    """(score, matched triggers). A veto phrase drops the entry; each distinct negative phrase present subtracts
-    NEG_PENALTY and masks its words."""
-    for v in entry.get("veto") or ():
-        if v and _phrase_hits(v, words):
-            return 0.0, []
+def _veto_hit(veto, veto_words: list[str]) -> bool | None:
+    """True when a veto phrase occurs; None when the veto field is malformed (the caller fails closed)."""
+    if veto is None:
+        return False
+    if not isinstance(veto, (list, tuple)) or not all(isinstance(v, (list, tuple)) and v
+                                                      and all(isinstance(t, str) and t for t in v) for v in veto):
+        return None
+    return any(_phrase_hits(list(v), veto_words) for v in veto)
+
+
+def score_entry(entry: dict, words: list[str], veto_words: list[str] | None = None) -> tuple[float, list[str]]:
+    """(score, matched triggers). A veto phrase drops the entry (it is checked against `veto_words`, the tokens of
+    the RAW prompt, default `words`; a malformed veto field fails closed); each distinct negative phrase present
+    subtracts NEG_PENALTY and masks its words."""
+    hit = _veto_hit(entry.get("veto"), words if veto_words is None else veto_words)
+    if hit is None or hit:
+        return 0.0, []
     s, why = 0.0, []
     masked: set[int] = set()
     for neg in sorted({tuple(n) for n in entry.get("negative") or () if n}):
@@ -147,14 +158,20 @@ def load(path) -> dict:
     return data
 
 
-def match(prompt: str, data: dict, limit: int = MAX_HINTS) -> list[dict]:
-    """Top `limit` non-silent candidates above the threshold, best first: entry fields plus score and reason."""
+def match(prompt: str, data: dict, limit: int = MAX_HINTS, veto_text: str | None = None) -> list[dict]:
+    """Top `limit` non-silent candidates above the threshold, best first: entry fields plus score and reason.
+    Triggers are scored on the owner's own words; vetoes are checked on the raw prompt (code, fences, quotes and,
+    via `veto_text`, pasted text included) so a quoted or code-wrapped forbidden target still vetoes."""
     words = tokens(owner_text(prompt))
     if not words:
         return []
+    raw = str(prompt)[: MAX_PROMPT_CHARS * 3]
+    if veto_text:
+        raw += " " + str(veto_text)[: MAX_PROMPT_CHARS * 3]
+    veto_words = tokens(raw)
     scored = []
     for e in data["entries"]:
-        s, why = score_entry(e, words)
+        s, why = score_entry(e, words, veto_words)
         if s >= THRESHOLD:
             scored.append((s + 0.1 * float(e.get("priority") or 0), e["id"], e, s, why))
     scored.sort(key=lambda t: (-t[0], t[1]))
@@ -172,17 +189,25 @@ def match(prompt: str, data: dict, limit: int = MAX_HINTS) -> list[dict]:
     return out
 
 
+_STRUCT = str.maketrans({c: " " for c in "[];()"})
+
+
+def _plain(text) -> str:
+    """Text for the block with the block's own delimiters removed, so it cannot fake a second entry or note."""
+    return " ".join(str(text).translate(_STRUCT).split())
+
+
 def format_block(cands: list[dict]) -> str:
     """The compact candidate block appended to the intake context (English, fact-like, no commands)."""
     parts = []
     for e in cands:
-        part = f"{e['kind']} {e['name']} ({e['why']})"
+        part = f"{e['kind']} {e['name']} ({_plain(e['why'])})"
         if e.get("own_hook"):
             part += " [own hook line also present]"
         if e.get("risk") == "external-action":
             part += " " + EXTERNAL_NOTE
         if e.get("note"):
-            part += f" [{e['note']}]"
+            part += f" [{_plain(e['note'])}]"
         parts.append(part)
     head = ("prompt-director (capabilities): candidates matched on the owner's own words - advisory input for the "
             "compiler, which may drop or add entries from capabilities.json - ")
@@ -195,10 +220,10 @@ def format_block(cands: list[dict]) -> str:
     return out if out != head else ""
 
 
-def candidates_block(prompt: str, path) -> str:
+def candidates_block(prompt: str, path, veto_text: str | None = None) -> str:
     """The block for `prompt`, or '' (no match, missing/bad registry, any error)."""
     try:
-        found = match(prompt, load(path))
+        found = match(prompt, load(path), veto_text=veto_text)
         return format_block(found) if found else ""
     except Exception:
         return ""

@@ -154,8 +154,10 @@ def capability_block(prompt) -> str:
             import capability_match
         finally:
             sys.path.remove(str(here / "lib"))
-        typed, _had_paste = strip_pastes(normalize(str(prompt).strip()[:MAX_CHARS]))
-        return capability_match.candidates_block(typed, here / "capabilities.json")
+        full = normalize(str(prompt).strip()[:MAX_CHARS])
+        typed, _had_paste = strip_pastes(full)
+        # triggers come from typed text only; the veto also sees pasted text (a pasted claude.ai link must veto)
+        return capability_match.candidates_block(typed, here / "capabilities.json", veto_text=full)
     except Exception:
         return ""
 
