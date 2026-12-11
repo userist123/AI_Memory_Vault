@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "30_SCRIPTS"))
 import build_provider_skills as bps  # noqa: E402
 from test_router_intent import EXPECTED_DOWNGRADES  # noqa: E402
 
@@ -114,7 +114,7 @@ def test_native_model_never_leaves_the_catalogue_over_the_corpus(built, rt):
 
 def test_native_catalogue_covers_only_codex_and_gemini_without_local_llms():
     assert set(CATALOGUE) == {"codex", "gemini"}
-    text = bps.CATALOGUE_PATH.read_text(encoding="utf-8").lower() + (ROOT / "scripts" / "build_provider_skills.py").read_text(encoding="utf-8").lower()
+    text = bps.CATALOGUE_PATH.read_text(encoding="utf-8").lower() + (ROOT / "30_SCRIPTS" / "build_provider_skills.py").read_text(encoding="utf-8").lower()
     assert "qwen" not in text.replace("no local-llm", "") and "ollama" not in text
     assert CATALOGUE["gemini"]["native_models"] == [
         "gemini-3.8-flash-medium", "gemini-4-hydrogen-high", "gemini-4-neon-high", "gemini-4-argon-high"]
