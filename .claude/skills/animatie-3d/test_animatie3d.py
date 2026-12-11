@@ -370,12 +370,233 @@ class VariantsAndRegressionTests(unittest.TestCase):
                 reg.make_scene("MODE = 1\nMODE = 2\n", {"MODE": "3"}, dest)
 
 
+class AssetPinTests(unittest.TestCase):
+    """Downloads are verified against pinned SHA-256 values; fail closed. No network (fake fetch)."""
+
+    def setUp(self):
+        self.ap = load("asset_pins", SCRIPTS / "asset_pins.py")
+        self.tmp = scratch_dir()
+        self.dir = Path(self.tmp.name)
+        self.pins = self.dir / "pins.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_pins(self, d):
+        self.pins.write_text(json.dumps(d), encoding="utf-8")
+
+    def test_matching_hash_accepted(self):
+        import hashlib
+        self.write_pins({"hdri/a.hdr": hashlib.sha256(b"data").hexdigest()})
+        dest = self.dir / "a.hdr"
+        self.ap.fetch_verified("hdri/a.hdr", "https://x/a", dest, self.pins, fetch=lambda u: b"data")
+        self.assertEqual(dest.read_bytes(), b"data")
+
+    def test_mismatch_refused_and_nothing_written(self):
+        self.write_pins({"hdri/a.hdr": "0" * 64})
+        dest = self.dir / "a.hdr"
+        with self.assertRaises(self.ap.PinError) as e:
+            self.ap.fetch_verified("hdri/a.hdr", "https://x/a", dest, self.pins, fetch=lambda u: b"data")
+        self.assertIn("SHA-256", str(e.exception))
+        self.assertFalse(dest.exists())
+
+    def test_unpinned_refused_by_default(self):
+        self.write_pins({})
+        dest = self.dir / "a.hdr"
+        with self.assertRaises(self.ap.PinError) as e:
+            self.ap.fetch_verified("hdri/a.hdr", "https://x/a", dest, self.pins, fetch=lambda u: b"data")
+        self.assertIn("atestarea", str(e.exception))
+        self.assertFalse(dest.exists())
+
+    def test_missing_manifest_refused(self):
+        with self.assertRaises(self.ap.PinError):
+            self.ap.fetch_verified("k", "https://x/a", self.dir / "a", self.dir / "nope.json", fetch=lambda u: b"d")
+
+    def test_cached_file_with_wrong_hash_refused(self):
+        self.write_pins({"k": "1" * 64})
+        f = self.dir / "cached"
+        f.write_bytes(b"tampered")
+        with self.assertRaises(self.ap.PinError):
+            self.ap.verify_file("k", f, self.pins)
+
+    def test_shipped_manifest_is_valid_json_of_sha256(self):
+        pins = json.loads((SCRIPTS / "asset_pins.json").read_text("utf-8"))
+        for k, v in pins.items():
+            self.assertRegex(v, r"^[0-9a-f]{64}$", k)
+
+    def test_blender_template_uses_pins(self):
+        src = (SCRIPTS / "blender_template.py").read_text("utf-8")
+        self.assertIn("fetch_verified", src)
+        self.assertNotIn("open(dest, \"wb\").write(", src)
+
+
+class AssetPinRecordTests(unittest.TestCase):
+    """Trust on first use, attested by the source (size + md5 from the Poly Haven API). Stdlib only, no network."""
+
+    def setUp(self):
+        self.ap = load("asset_pins_rec", SCRIPTS / "asset_pins.py")
+        self.tmp = scratch_dir()
+        self.dir = Path(self.tmp.name)
+        self.pins = self.dir / "pins.json"
+        self.pins.write_text("{}", encoding="utf-8")
+        self.rec = Path(str(self.pins) + ".recorded")
+        self.dest = self.dir / "out" / "a.hdr"
+        self.data = b"hdri-bytes" * 10
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def attest(self, data=None):
+        import hashlib
+        data = self.data if data is None else data
+        return {"size": len(data), "md5": hashlib.md5(data).hexdigest()}
+
+    def fetch(self, body):
+        return lambda u: body
+
+    def run_fetch(self, body, attest, **kw):
+        return self.ap.fetch_verified("hdri/a.hdr", "https://x/a", self.dest, self.pins, fetch=self.fetch(body),
+                                      attest=attest, **kw)
+
+    def test_shipped_manifest_ships_user_level_path(self):
+        self.assertTrue(self.ap.USER_PINS_FILE.endswith(os.path.join(".claude", "animatie-3d.asset_pins.json")))
+        self.assertEqual(self.ap.recorded_path_for(str(SCRIPTS / "asset_pins.json")), self.ap.USER_PINS_FILE)
+
+    def test_unpinned_with_matching_size_and_md5_downloads_and_records(self):
+        import hashlib
+        self.run_fetch(self.data, self.attest())
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual(json.loads(self.rec.read_text("utf-8"))["hdri/a.hdr"], hashlib.sha256(self.data).hexdigest())
+        self.assertEqual(json.loads(self.pins.read_text("utf-8")), {})  # shipped file untouched
+        self.assertEqual(list(self.dest.parent.glob("*.part")), [])
+
+    def test_truncated_body_refused_nothing_written(self):
+        with self.assertRaises(self.ap.PinError):
+            self.run_fetch(self.data[:-3], self.attest())
+        self.assertFalse(self.dest.exists())
+        self.assertFalse(self.rec.exists())
+        self.assertEqual(list(self.dir.rglob("*.part")), [])
+
+    def test_md5_mismatch_refused_nothing_written(self):
+        bad = dict(self.attest(), md5="0" * 32)
+        with self.assertRaises(self.ap.PinError):
+            self.run_fetch(self.data, bad)
+        self.assertFalse(self.dest.exists())
+        self.assertFalse(self.rec.exists())
+
+    def test_unpinned_without_attestation_refused_even_in_manual_record_mode(self):
+        with self.assertRaises(self.ap.PinError):
+            self.run_fetch(self.data, None, record=True)
+        self.assertFalse(self.dest.exists())
+        self.assertFalse(self.rec.exists())
+
+    def test_recorded_pin_reused_next_time(self):
+        self.run_fetch(self.data, self.attest())
+        self.dest.unlink()
+        self.run_fetch(self.data, None)  # pinned now: SHA-256 alone is enough
+        self.assertTrue(self.dest.exists())
+        self.dest.unlink()
+        with self.assertRaises(self.ap.PinError):
+            self.run_fetch(b"tampered", self.attest(b"tampered"))  # valid md5 of other bytes, but pin differs
+        self.assertFalse(self.dest.exists())
+
+    def test_shipped_vs_recorded_conflict_refused(self):
+        self.pins.write_text(json.dumps({"hdri/a.hdr": "a" * 64}), encoding="utf-8")
+        self.rec.write_text(json.dumps({"hdri/a.hdr": "b" * 64}), encoding="utf-8")
+        with self.assertRaises(self.ap.PinError) as e:
+            self.run_fetch(self.data, self.attest())
+        self.assertIn("conflict", str(e.exception))
+        self.assertFalse(self.dest.exists())
+
+    def test_shipped_pin_wins_when_key_only_shipped_and_hex_is_normalised(self):
+        import hashlib
+        self.pins.write_text(json.dumps({"hdri/a.hdr": hashlib.sha256(self.data).hexdigest().upper()}), encoding="utf-8")
+        self.run_fetch(self.data, None)
+        self.assertTrue(self.dest.exists())
+
+    def test_record_write_is_atomic(self):
+        self.run_fetch(self.data, self.attest())
+        before = self.rec.read_text("utf-8")
+        calls = []
+        real = os.replace
+        def boom(src, dst):
+            calls.append((str(src), str(dst)))
+            raise OSError("disk")
+        self.ap.os.replace = boom
+        try:
+            with self.assertRaises(OSError):
+                self.ap.fetch_verified("hdri/b.hdr", "u", self.dir / "b.hdr", self.pins, fetch=self.fetch(b"zz"),
+                                       attest=self.attest(b"zz"))
+        finally:
+            self.ap.os.replace = real
+        self.assertEqual(calls[0][1], str(self.rec))
+        self.assertTrue(calls[0][0] != calls[0][1])
+        self.assertEqual(self.rec.read_text("utf-8"), before)  # old file intact
+        self.assertEqual(list(self.dir.glob("*.tmp")), [])
+        self.assertFalse((self.dir / "b.hdr").exists())
+
+    def test_cached_unpinned_file_verified_by_attestation_then_pinned(self):
+        f = self.dir / "cached.hdr"
+        f.write_bytes(self.data)
+        self.ap.verify_file("hdri/a.hdr", f, self.pins, attest=lambda: self.attest())
+        self.assertIn("hdri/a.hdr", json.loads(self.rec.read_text("utf-8")))
+        f.write_bytes(b"tampered")
+        with self.assertRaises(self.ap.PinError):
+            self.ap.verify_file("hdri/a.hdr", f, self.pins, attest=lambda: self.attest(b"tampered"))
+
+    def test_blender_template_passes_attestation(self):
+        src = (SCRIPTS / "blender_template.py").read_text("utf-8")
+        self.assertIn("attest=", src)
+        self.assertNotIn("record=pins.record_enabled()", src)
+
+
+
+class ModelPathContainmentTests(unittest.TestCase):
+    """Include keys come from the Poly Haven API (and .files); none may leave the model folder."""
+
+    @classmethod
+    def setUpClass(cls):
+        import ast
+        src = (SCRIPTS / "blender_template.py").read_text("utf-8")
+        node = next(n for n in ast.parse(src).body
+                    if isinstance(n, ast.FunctionDef) and n.name == "_safe_model_path")
+        ns = {"os": os}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "blender_template.py", "exec"), ns)
+        cls.fn = staticmethod(ns["_safe_model_path"])
+
+    def test_unsafe_paths_refused(self):
+        with tempfile.TemporaryDirectory() as td:
+            for rel in ("../x", "../../../evil.txt", "a/../../x", "C:/evil.txt", "C:evil", "/abs",
+                        "a\\..\\..\\x", "", ".", "a//b", "./x", None):
+                with self.assertRaises(RuntimeError, msg=repr(rel)):
+                    self.fn(td, rel)
+
+    def test_safe_paths_stay_inside(self):
+        with tempfile.TemporaryDirectory() as td:
+            for rel in ("lemon.gltf", "textures/lemon_diff_1k.jpg"):
+                dest = self.fn(td, rel)
+                self.assertEqual(os.path.commonpath([os.path.abspath(td), dest]), os.path.abspath(td))
+
+    def test_template_uses_containment_for_download_and_cache(self):
+        src = (SCRIPTS / "blender_template.py").read_text("utf-8")
+        self.assertNotIn('os.path.join(d, rel.replace("/", os.sep))', src)
+        self.assertGreaterEqual(src.count("_safe_model_path(d, rel)"), 3)
+
 @unittest.skipUnless(BLENDER.exists(), "Blender not installed")
 class BlenderSmokeTests(unittest.TestCase):
     def test_check_only_and_one_preview_frame(self):
         with scratch_dir() as td:
             td = Path(td)
             shutil.copy(SCRIPTS / "blender_template.py", td / "scena.py")
+            shutil.copy(SCRIPTS / "asset_pins.py", td / "asset_pins.py")
+            # cached HDRI is hash-checked now; use a throw-away manifest seeded from the cache, never the shipped one
+            import hashlib
+            assets = Path("E:/claude-work/animatie-3d/_assets")
+            seed = {f"hdri/{h.name}": hashlib.sha256(h.read_bytes()).hexdigest()
+                    for h in (assets.glob("*_2k.hdr") if assets.is_dir() else [])}
+            (td / "pins.json").write_text(json.dumps(seed), encoding="utf-8")
+            os.environ["ANIM3D_PINS_FILE"] = str(td / "pins.json")
+            self.addCleanup(os.environ.pop, "ANIM3D_PINS_FILE", None)
             base = [str(BLENDER), "-b", "--factory-startup", "--python-exit-code", "1", "-P", str(td / "scena.py"), "--"]
             r = subprocess.run(base + ["--out", str(td / "chk"), "--check-only"], capture_output=True, text=True,
                                encoding="utf-8", errors="replace", timeout=55)

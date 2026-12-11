@@ -335,41 +335,98 @@ def render(a):
 ASSETS = "E:/claude-work/animatie-3d/_assets" if os.path.isdir("E:/") else os.path.expanduser("~/Videos/animatie-3d/_assets")
 
 
+def _pins():
+    """Load asset_pins.py (SHA-256 pins; fail closed). scena.py is a copy living in the project folder, so look next to
+    it first, then in the installed skill (~/.claude/skills/animatie-3d/scripts); not found = refuse to download."""
+    import importlib.util as _iu
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (here, os.path.expanduser("~/.claude/skills/animatie-3d/scripts")):
+        f = os.path.join(d, "asset_pins.py")
+        if os.path.isfile(f):
+            spec = _iu.spec_from_file_location("asset_pins", f)
+            mod = _iu.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise RuntimeError("asset_pins.py nu a fost găsit: descărcările refuzate (fail closed)")
+
+
+def _api_files(asset_id):
+    import json as _j, urllib.request as _u
+    return _j.loads(_u.urlopen(_u.Request(f"https://api.polyhaven.com/files/{asset_id}",
+                                          headers={"User-Agent": "anim3d-skill/1.0"}), timeout=30).read())
+
+
+def _attest(entry):
+    """size + md5 the Poly Haven files API states for one file (HTTPS attestation for a first pin)."""
+    return {"size": entry.get("size"), "md5": entry.get("md5")}
+
+
 def ensure_hdri(asset_id="studio_small_09", res="2k"):
     """HDRI CC0 de pe Poly Haven, descărcat o singură dată în ASSETS (cache comun tuturor proiectelor).
     Alte HDRI-uri de studio bune: brown_photostudio_02, studio_small_08, photo_studio_loft_hall."""
-    import json as _j, urllib.request as _u
     os.makedirs(ASSETS, exist_ok=True)
     dest = os.path.join(ASSETS, f"{asset_id}_{res}.hdr")
-    if not os.path.exists(dest):
-        hdr = {"User-Agent": "anim3d-skill/1.0"}
-        meta = _j.loads(_u.urlopen(_u.Request(f"https://api.polyhaven.com/files/{asset_id}", headers=hdr), timeout=30).read())
-        data = _u.urlopen(_u.Request(meta["hdri"][res]["hdr"]["url"], headers=hdr), timeout=120).read()
-        open(dest, "wb").write(data)
+    pins = _pins()
+    key = f"hdri/{asset_id}_{res}.hdr"
+    if os.path.exists(dest):
+        # cache verified too; mismatch = refuse. Unpinned old cache: attested by the API (size+md5) before pinning
+        pins.verify_file(key, dest, attest=lambda: _attest(_api_files(asset_id)["hdri"][res]["hdr"]))
+    else:
+        meta = _api_files(asset_id)
+        h = meta["hdri"][res]["hdr"]
+        pins.fetch_verified(key, h["url"], dest, attest=_attest(h))
         with open(os.path.join(ASSETS, "LICENTE.txt"), "a", encoding="utf-8") as f:
             f.write(f"{asset_id}: Poly Haven, CC0 (https://polyhaven.com/a/{asset_id})" + chr(10))
     return dest
 
 
+def _model_files(d):
+    """Relative file names recorded at download time (.files); empty list for old caches -> they fail closed below."""
+    try:
+        return open(os.path.join(d, ".files"), encoding="utf-8").read().split(chr(10))
+    except OSError:
+        raise RuntimeError(f"cache vechi fără .files în {d}: șterge folderul ca să se redescarce verificat")
+
+
+
+def _safe_model_path(d, rel):
+    """Join an API- or .files-supplied relative path under d; refuse anything that could leave d."""
+    if not isinstance(rel, str) or not rel or ":" in rel or "\\" in rel or rel.startswith("/"):
+        raise RuntimeError(f"cale de model refuzata: {rel!r}")
+    parts = rel.split("/")
+    if any(x in ("", ".", "..") for x in parts):
+        raise RuntimeError(f"cale de model refuzata: {rel!r}")
+    base = os.path.abspath(d)
+    dest = os.path.abspath(os.path.join(base, *parts))
+    if os.path.commonpath([base, dest]) != base or dest == base:
+        raise RuntimeError(f"cale de model refuzata: {rel!r}")
+    return dest
+
 def ensure_model(asset_id, res="1k"):
     """Model CC0 de pe Poly Haven (glTF + texturi), descărcat o singură dată în ASSETS/models/<id>/.
     Bune pentru reclame: lemon, food_lime_01, food_kiwi_01, food_apple_01, food_avocado_01, food_pomegranate_01,
     food_ginger_01, food_lychee_01, food_pears_asian_01, bananas, croissant. Întoarce calea .gltf."""
-    import json as _j, urllib.request as _u
     d = os.path.join(ASSETS, "models", asset_id)
-    hdr = {"User-Agent": "anim3d-skill/1.0"}
     marker = os.path.join(d, ".complet")
-    if not os.path.exists(marker):
-        meta = _j.loads(_u.urlopen(_u.Request(f"https://api.polyhaven.com/files/{asset_id}", headers=hdr),
-                                   timeout=30).read())
-        g = meta["gltf"][res]["gltf"]
-        files = {os.path.basename(g["url"]): g["url"]}
-        files.update({rel: v["url"] for rel, v in g.get("include", {}).items()})
-        for rel, url in files.items():
-            dest = os.path.join(d, rel.replace("/", os.sep))
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            open(dest, "wb").write(_u.urlopen(_u.Request(url, headers=hdr), timeout=120).read())
+    pins = _pins()
+    if os.path.exists(marker):
+        def _entry(rel):
+            g = _api_files(asset_id)["gltf"][res]["gltf"]
+            return _attest(g if rel == os.path.basename(g["url"]) else g["include"][rel])
+        for rel in _model_files(d):
+            pins.verify_file(f"model/{asset_id}/{res}/{rel}", _safe_model_path(d, rel),
+                             attest=lambda rel=rel: _entry(rel))
+    else:
+        g = _api_files(asset_id)["gltf"][res]["gltf"]
+        files = {os.path.basename(g["url"]): g}
+        files.update({rel: v for rel, v in g.get("include", {}).items()})
+        for rel in files:
+            _safe_model_path(d, rel)  # refuse the whole model before any download if one path is unsafe
+        for rel, ent in files.items():
+            dest = _safe_model_path(d, rel)
+            pins.fetch_verified(f"model/{asset_id}/{res}/{rel}", ent["url"], dest, attest=_attest(ent))
         open(marker, "w").write("ok")
+        open(os.path.join(d, ".files"), "w", encoding="utf-8").write(chr(10).join(sorted(files)))
         with open(os.path.join(ASSETS, "LICENTE.txt"), "a", encoding="utf-8") as f:
             f.write(f"{asset_id} (model): Poly Haven, CC0 (https://polyhaven.com/a/{asset_id})" + chr(10))
     return next(os.path.join(d, f) for f in os.listdir(d) if f.endswith(".gltf"))

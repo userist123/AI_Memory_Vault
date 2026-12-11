@@ -28,6 +28,8 @@ sys.stdout.reconfigure(encoding="utf-8")
 UA = "analist-juridic/2.1 (+local legal research script)"
 MAX_BYTES = 25 * 1024 * 1024
 DEADLINE_S = 180
+MAX_HOPS = 5  # redirect hops; each target is validated BEFORE it is requested
+REDIRECT_CODES = (301, 302, 303, 307, 308)
 ALLOWLIST = frozenset({"legislatie.just.ro", "publications.europa.eu", "eur-lex.europa.eu", "www.ccr.ro", "ccr.ro",
                        "www.iccj.ro", "iccj.ro", "www.scj.ro", "scj.ro"})
 CELEX_RE = re.compile(r"[0-9A-Z]{5,20}(-[0-9]{8})?")
@@ -80,11 +82,36 @@ def headere_pentru(url):
     return h
 
 
-def descarca(url, opener=urllib.request.urlopen, max_bytes=MAX_BYTES, deadline_s=DEADLINE_S, ceas=time.monotonic):
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow redirects automatically: descarca() validates and follows each hop itself."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _deschide_fara_redirect(req, timeout):
+    return urllib.request.build_opener(NoRedirect).open(req, timeout=timeout)
+
+
+def descarca(url, opener=_deschide_fara_redirect, max_bytes=MAX_BYTES, deadline_s=DEADLINE_S, ceas=time.monotonic):
     """Fetch url with an overall deadline, a size cap (reads at most max_bytes + 1) and an HTML/XHTML-only filter."""
     start = ceas()
-    req = urllib.request.Request(url, headers=headere_pentru(url))
-    with opener(req, timeout=min(60, deadline_s)) as r:
+    r = None
+    for _hop in range(MAX_HOPS + 1):
+        if not gazda_oficiala(url):  # checked before every request, including the first
+            raise CapturaEroare(f"redirecționare către o gazdă neoficială sau ne-https: {url}")
+        req = urllib.request.Request(url, headers=headere_pentru(url))
+        try:
+            r = opener(req, timeout=min(60, deadline_s))
+            break
+        except urllib.error.HTTPError as e:
+            loc = e.headers.get("Location") if e.headers is not None else None
+            if e.code not in REDIRECT_CODES or not loc:
+                raise
+            url = urllib.parse.urljoin(url, loc)
+    else:
+        raise CapturaEroare(f"prea multe redirecționări (> {MAX_HOPS})")
+    with r:
         final = r.geturl() if hasattr(r, "geturl") else url
         if not gazda_oficiala(final):  # redirects must stay on the allowlist
             raise CapturaEroare(f"redirecționare către o gazdă neoficială sau ne-https: {final}")
