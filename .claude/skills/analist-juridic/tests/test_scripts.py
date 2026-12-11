@@ -294,6 +294,61 @@ class TestDescarca(unittest.TestCase):
         self.c.descarca("https://legislatie.just.ro/x", opener=opener)
         self.assertEqual(seen["ua"], self.c.UA)
 
+class TestRedirecturi(unittest.TestCase):
+    """Every redirect hop must be validated BEFORE it is requested (no network: stub opener)."""
+
+    def setUp(self):
+        import captura_act
+        self.c = captura_act
+
+    @staticmethod
+    def redir(url, loc, code=302):
+        import email.message, urllib.error
+        h = email.message.Message()
+        h["Location"] = loc
+        return urllib.error.HTTPError(url, code, "Found", h, None)
+
+    def run_chain(self, chain, start="https://legislatie.just.ro/a", **kw):
+        seen = []
+        def opener(req, timeout):
+            seen.append(req.full_url)
+            step = chain[len(seen) - 1]
+            if isinstance(step, Exception):
+                raise step
+            return step
+        try:
+            return self.c.descarca(start, opener=opener, **kw), seen
+        except self.c.CapturaEroare as e:
+            return e, seen
+
+    def test_offlist_hop_never_requested(self):
+        res, seen = self.run_chain([self.redir("https://legislatie.just.ro/a", "https://evil.example/x")])
+        self.assertIsInstance(res, self.c.CapturaEroare)
+        self.assertEqual(seen, ["https://legislatie.just.ro/a"])
+
+    def test_http_hop_never_requested(self):
+        res, seen = self.run_chain([self.redir("https://legislatie.just.ro/a", "http://legislatie.just.ro/b")])
+        self.assertIsInstance(res, self.c.CapturaEroare)
+        self.assertEqual(len(seen), 1)
+
+    def test_allowlisted_hop_followed_relative_too(self):
+        res, seen = self.run_chain([self.redir("https://legislatie.just.ro/a", "/b"), FakeResp(b"<html>ok</html>")])
+        self.assertEqual(res, b"<html>ok</html>")
+        self.assertEqual(seen, ["https://legislatie.just.ro/a", "https://legislatie.just.ro/b"])
+
+    def test_max_hops(self):
+        chain = [self.redir("https://legislatie.just.ro/a", "/a")] * 10
+        res, seen = self.run_chain(chain)
+        self.assertIsInstance(res, self.c.CapturaEroare)
+        self.assertLessEqual(len(seen), self.c.MAX_HOPS + 1)
+
+    def test_default_opener_does_not_follow_redirects(self):
+        import urllib.error, urllib.request
+        h = self.c.NoRedirect()
+        req = urllib.request.Request("https://legislatie.just.ro/a")
+        self.assertIsNone(h.redirect_request(req, None, 302, "Found", {}, "https://evil.example/x"))
+
+
 MEMO = """# Memo
 ## Răspuns scurt
 Termenul este de 45 de zile [C1] (grad A).

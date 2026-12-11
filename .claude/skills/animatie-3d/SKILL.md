@@ -55,7 +55,7 @@ sau caustice.
 | `FONT` | `segoe-black` (implicit), `arial-black`, `arial`, `impact`, `segoe`, `bahnschrift`, `georgia` (serif elegant), `trebuchet`, `verdana`, `calibri`. Toate au ȘȚĂÎÂ. Altă cale `.ttf` merge doar după verificarea de mai jos |
 | `BACKGROUND` | `negru` (implicit) sau `glow`: halo colorat difuz în spate, care dă adâncime și culoare de brand |
 | `BG_COLOR` | culoarea halo-ului, ex. `(0.15, 0.35, 1.0, 1)` albastru, `(0.6, 0.05, 0.5, 1)` magenta |
-| `HDRI_ID` | HDRI de studio Poly Haven (CC0), descărcat automat în `E:/claude-work/animatie-3d/_assets/` |
+| `HDRI_ID` | HDRI de studio Poly Haven (CC0), descărcat automat în `E:/claude-work/animatie-3d/_assets/`; fișierul e verificat cu SHA-256 din `scripts/asset_pins.json` (fail closed: hash diferit sau nepinuit = refuz). Pin nou: o singură rulare cu `ANIM3D_PIN_RECORD=1`, aprobată de proprietar, după ce verifici sursa; apoi comiți `asset_pins.json` |
 | `CARD_W`, `SWEEP_W`, `STRIPS` | puterea luminilor; `None` = valori calibrate pe material. Le schimbi doar dacă preview-ul o cere |
 
 ### Modurile speciale (detalii în `references/moduri.md`, citește secțiunea înainte de editare)

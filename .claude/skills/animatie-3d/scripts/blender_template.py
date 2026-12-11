@@ -335,20 +335,46 @@ def render(a):
 ASSETS = "E:/claude-work/animatie-3d/_assets" if os.path.isdir("E:/") else os.path.expanduser("~/Videos/animatie-3d/_assets")
 
 
+def _pins():
+    """Load asset_pins.py (SHA-256 pins; fail closed). scena.py is a copy living in the project folder, so look next to
+    it first, then in the installed skill (~/.claude/skills/animatie-3d/scripts); not found = refuse to download."""
+    import importlib.util as _iu
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (here, os.path.expanduser("~/.claude/skills/animatie-3d/scripts")):
+        f = os.path.join(d, "asset_pins.py")
+        if os.path.isfile(f):
+            spec = _iu.spec_from_file_location("asset_pins", f)
+            mod = _iu.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise RuntimeError("asset_pins.py nu a fost găsit: descărcările refuzate (fail closed)")
+
+
 def ensure_hdri(asset_id="studio_small_09", res="2k"):
     """HDRI CC0 de pe Poly Haven, descărcat o singură dată în ASSETS (cache comun tuturor proiectelor).
     Alte HDRI-uri de studio bune: brown_photostudio_02, studio_small_08, photo_studio_loft_hall."""
     import json as _j, urllib.request as _u
     os.makedirs(ASSETS, exist_ok=True)
     dest = os.path.join(ASSETS, f"{asset_id}_{res}.hdr")
-    if not os.path.exists(dest):
+    pins = _pins()
+    key = f"hdri/{asset_id}_{res}.hdr"
+    if os.path.exists(dest):
+        pins.verify_file(key, dest, record=pins.record_enabled())  # cache verified too; mismatch = refuse
+    else:
         hdr = {"User-Agent": "anim3d-skill/1.0"}
         meta = _j.loads(_u.urlopen(_u.Request(f"https://api.polyhaven.com/files/{asset_id}", headers=hdr), timeout=30).read())
-        data = _u.urlopen(_u.Request(meta["hdri"][res]["hdr"]["url"], headers=hdr), timeout=120).read()
-        open(dest, "wb").write(data)
+        pins.fetch_verified(key, meta["hdri"][res]["hdr"]["url"], dest)
         with open(os.path.join(ASSETS, "LICENTE.txt"), "a", encoding="utf-8") as f:
             f.write(f"{asset_id}: Poly Haven, CC0 (https://polyhaven.com/a/{asset_id})" + chr(10))
     return dest
+
+
+def _model_files(d):
+    """Relative file names recorded at download time (.files); empty list for old caches -> they fail closed below."""
+    try:
+        return open(os.path.join(d, ".files"), encoding="utf-8").read().split(chr(10))
+    except OSError:
+        raise RuntimeError(f"cache vechi fără .files în {d}: șterge folderul ca să se redescarce verificat")
 
 
 def ensure_model(asset_id, res="1k"):
@@ -359,7 +385,12 @@ def ensure_model(asset_id, res="1k"):
     d = os.path.join(ASSETS, "models", asset_id)
     hdr = {"User-Agent": "anim3d-skill/1.0"}
     marker = os.path.join(d, ".complet")
-    if not os.path.exists(marker):
+    pins = _pins()
+    if os.path.exists(marker):
+        for rel in _model_files(d):
+            pins.verify_file(f"model/{asset_id}/{res}/{rel}", os.path.join(d, rel.replace("/", os.sep)),
+                             record=pins.record_enabled())
+    else:
         meta = _j.loads(_u.urlopen(_u.Request(f"https://api.polyhaven.com/files/{asset_id}", headers=hdr),
                                    timeout=30).read())
         g = meta["gltf"][res]["gltf"]
@@ -367,9 +398,9 @@ def ensure_model(asset_id, res="1k"):
         files.update({rel: v["url"] for rel, v in g.get("include", {}).items()})
         for rel, url in files.items():
             dest = os.path.join(d, rel.replace("/", os.sep))
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            open(dest, "wb").write(_u.urlopen(_u.Request(url, headers=hdr), timeout=120).read())
+            pins.fetch_verified(f"model/{asset_id}/{res}/{rel}", url, dest)
         open(marker, "w").write("ok")
+        open(os.path.join(d, ".files"), "w", encoding="utf-8").write(chr(10).join(sorted(files)))
         with open(os.path.join(ASSETS, "LICENTE.txt"), "a", encoding="utf-8") as f:
             f.write(f"{asset_id} (model): Poly Haven, CC0 (https://polyhaven.com/a/{asset_id})" + chr(10))
     return next(os.path.join(d, f) for f in os.listdir(d) if f.endswith(".gltf"))

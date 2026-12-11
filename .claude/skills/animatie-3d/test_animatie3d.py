@@ -371,11 +371,88 @@ class VariantsAndRegressionTests(unittest.TestCase):
 
 
 @unittest.skipUnless(BLENDER.exists(), "Blender not installed")
+class AssetPinTests(unittest.TestCase):
+    """Downloads are verified against pinned SHA-256 values; fail closed. No network (fake fetch)."""
+
+    def setUp(self):
+        self.ap = load("asset_pins", SCRIPTS / "asset_pins.py")
+        self.tmp = scratch_dir()
+        self.dir = Path(self.tmp.name)
+        self.pins = self.dir / "pins.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_pins(self, d):
+        self.pins.write_text(json.dumps(d), encoding="utf-8")
+
+    def test_matching_hash_accepted(self):
+        import hashlib
+        self.write_pins({"hdri/a.hdr": hashlib.sha256(b"data").hexdigest()})
+        dest = self.dir / "a.hdr"
+        self.ap.fetch_verified("hdri/a.hdr", "https://x/a", dest, self.pins, fetch=lambda u: b"data")
+        self.assertEqual(dest.read_bytes(), b"data")
+
+    def test_mismatch_refused_and_nothing_written(self):
+        self.write_pins({"hdri/a.hdr": "0" * 64})
+        dest = self.dir / "a.hdr"
+        with self.assertRaises(self.ap.PinError) as e:
+            self.ap.fetch_verified("hdri/a.hdr", "https://x/a", dest, self.pins, fetch=lambda u: b"data")
+        self.assertIn("SHA-256", str(e.exception))
+        self.assertFalse(dest.exists())
+
+    def test_unpinned_refused_by_default(self):
+        self.write_pins({})
+        dest = self.dir / "a.hdr"
+        with self.assertRaises(self.ap.PinError) as e:
+            self.ap.fetch_verified("hdri/a.hdr", "https://x/a", dest, self.pins, fetch=lambda u: b"data")
+        self.assertIn("ANIM3D_PIN_RECORD", str(e.exception))
+        self.assertFalse(dest.exists())
+
+    def test_missing_manifest_refused(self):
+        with self.assertRaises(self.ap.PinError):
+            self.ap.fetch_verified("k", "https://x/a", self.dir / "a", self.dir / "nope.json", fetch=lambda u: b"d")
+
+    def test_record_mode_pins_first_download_then_enforces(self):
+        import hashlib
+        self.write_pins({})
+        dest = self.dir / "a.hdr"
+        self.ap.fetch_verified("hdri/a.hdr", "https://x/a", dest, self.pins, fetch=lambda u: b"data", record=True)
+        self.assertEqual(json.loads(self.pins.read_text("utf-8"))["hdri/a.hdr"], hashlib.sha256(b"data").hexdigest())
+        dest.unlink()
+        with self.assertRaises(self.ap.PinError):
+            self.ap.fetch_verified("hdri/a.hdr", "https://x/a", dest, self.pins, fetch=lambda u: b"other", record=True)
+
+    def test_cached_file_with_wrong_hash_refused(self):
+        self.write_pins({"k": "1" * 64})
+        f = self.dir / "cached"
+        f.write_bytes(b"tampered")
+        with self.assertRaises(self.ap.PinError):
+            self.ap.verify_file("k", f, self.pins)
+
+    def test_shipped_manifest_is_valid_json_of_sha256(self):
+        pins = json.loads((SCRIPTS / "asset_pins.json").read_text("utf-8"))
+        for k, v in pins.items():
+            self.assertRegex(v, r"^[0-9a-f]{64}$", k)
+
+    def test_blender_template_uses_pins(self):
+        src = (SCRIPTS / "blender_template.py").read_text("utf-8")
+        self.assertIn("fetch_verified", src)
+        self.assertNotIn("open(dest, \"wb\").write(", src)
+
+
 class BlenderSmokeTests(unittest.TestCase):
     def test_check_only_and_one_preview_frame(self):
         with scratch_dir() as td:
             td = Path(td)
             shutil.copy(SCRIPTS / "blender_template.py", td / "scena.py")
+            shutil.copy(SCRIPTS / "asset_pins.py", td / "asset_pins.py")
+            # cached HDRI is hash-checked now; use a throw-away manifest in record mode, never the shipped one
+            (td / "pins.json").write_text("{}", encoding="utf-8")
+            os.environ["ANIM3D_PINS_FILE"] = str(td / "pins.json")
+            os.environ["ANIM3D_PIN_RECORD"] = "1"
+            self.addCleanup(os.environ.pop, "ANIM3D_PINS_FILE", None)
+            self.addCleanup(os.environ.pop, "ANIM3D_PIN_RECORD", None)
             base = [str(BLENDER), "-b", "--factory-startup", "--python-exit-code", "1", "-P", str(td / "scena.py"), "--"]
             r = subprocess.run(base + ["--out", str(td / "chk"), "--check-only"], capture_output=True, text=True,
                                encoding="utf-8", errors="replace", timeout=55)
