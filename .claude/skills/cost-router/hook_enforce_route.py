@@ -18,7 +18,10 @@ gh pr view/checks/merge/edit, ...; no chain, pipe or redirect) and a short Edit/
 a memory/*.md note or a todo-*.md checkpoint. Never both paths closed: when hook_agent_model.py denied a spawn (marker delegation_denied, per prompt
 epoch) up to BREAKER_EXTRA_CALLS (6) calls past the free ones are allowed (the first with a one-line
 additionalContext), then denied.
-Any internal error: no output, exit 0 (allow).
+Any internal error: no output, exit 0 (allow) - a route hint must never brick an ordinary session. The ONE exception is
+the fable-executor tool guard: for that agent (or a payload that cannot be parsed but names it) a crash, a
+malformed payload or an unexpected exception DENIES. The registration carries onFailure=block and the launcher
+propagates this script's exit code (install.py hook_entry), so an unhandled failure also blocks.
 """
 from __future__ import annotations
 
@@ -763,6 +766,19 @@ def is_fable_executor(data: dict) -> bool:
     return role == FABLE_EXECUTOR_ROLE or role.endswith(":" + FABLE_EXECUTOR_ROLE)
 
 
+_EXECUTOR_TEXT = re.compile(r"""agent_type["'\s:=]*[^,}\n]{0,80}fable-executor""", re.I)
+
+
+def looks_like_executor(raw) -> bool:
+    """Best-effort, never raises: does an unparseable payload (or its repr) name agent_type fable-executor?
+    Used only to decide fail-closed (deny) versus fail-open (allow) when the structured check itself failed."""
+    try:
+        text = raw if isinstance(raw, str) else repr(raw)
+        return bool(_EXECUTOR_TEXT.search(text))
+    except Exception:
+        return False
+
+
 def executor_guard(data: dict):
     """A deny payload for a fable-executor tool call outside the allowlist, else None; other callers: None.
     Fails CLOSED: any internal error denies."""
@@ -770,7 +786,9 @@ def executor_guard(data: dict):
         if not isinstance(data, dict) or not is_fable_executor(data):
             return None
     except Exception:
-        return None
+        if not looks_like_executor(data):  # cannot tell who is calling: only an ordinary-looking payload is allowed
+            return None
+        return _deny(_ex_deny("X7", "internal guard error while identifying the caller, failing closed"))
     try:
         tool = data.get("tool_name")
         ti = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
@@ -852,13 +870,26 @@ def decide(data: dict):
                    " this work itself. Owner override: put #direct in the prompt.")
 
 
+def _fail_closed_for_executor(raw) -> int:
+    """Fail-open for everything except fable-executor: when the payload names that agent, deny."""
+    if looks_like_executor(raw):
+        try:
+            print(json.dumps(_deny(_ex_deny("X7", "hook failure or unreadable payload, failing closed"))))
+        except Exception:
+            return 2  # cannot even print: exit 2 is a blocking error for the tool call
+    return 0
+
+
 def main() -> int:
+    raw = ""
     try:
-        data = json.load(sys.stdin)
-    except Exception:
-        return 0
+        raw = sys.stdin.read()
+        _RAW_HOLDER[0] = raw
+        data = json.loads(raw)
+    except Exception:  # malformed JSON / unreadable stdin: unknown caller -> only the executor is denied
+        return _fail_closed_for_executor(raw)
     if not isinstance(data, dict):
-        return 0
+        return _fail_closed_for_executor(raw)
     ex = executor_guard(data)  # M12: before every switch (COST_ROUTER_OFF, ENFORCE=0, #direct, shadowing) - X7
     if ex:
         print(json.dumps(ex))
@@ -895,5 +926,17 @@ def main() -> int:
     return 0
 
 
+def _entry() -> int:
+    try:
+        return main()
+    except Exception:  # anything unexpected: ordinary sessions are allowed, the executor is denied
+        try:
+            return _fail_closed_for_executor(_RAW_HOLDER[0])
+        except Exception:
+            return 0
+
+
+_RAW_HOLDER = [""]
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(_entry())

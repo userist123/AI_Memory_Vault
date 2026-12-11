@@ -158,17 +158,27 @@ def auto_refresh_opted_in(home: Path) -> bool:
             or (home / ".claude" / OPT_IN_MARKER).exists())
 
 
+# Hooks that are enforcement, not hints: the launcher propagates the script's exit code, exits 2 (block) when no Python
+# is found, and the registration carries onFailure=block. hook_enforce_route.py hosts the fable-executor tool guard;
+# the script itself stays fail-open for plain route hints (see its docstring), so an ordinary session is not bricked
+# by a hint-only failure. The value is the stderr message when Python is missing.
+FAIL_CLOSED_HOOKS = {
+    "hook_agent_model.py": "cost-router: Python is required for Agent routing; blocking the spawn",
+    "hook_enforce_route.py": "cost-router: Python is required for the tool guard (fable-executor allowlist); blocking the call",
+}
+
+
 def hook_entry(skill_dir: Path, script: str = "hook_prompt_route.py", matcher=None) -> dict:
     target = (skill_dir / script).as_posix()
-    if script == "hook_agent_model.py":
+    if script in FAIL_CLOSED_HOOKS:
         cmd = (f'for py in python3 python; do if "$py" -c "import sys" >/dev/null 2>&1; then '
                f'"$py" -I "{target}"; exit $?; fi; done; '
-               'echo "cost-router: Python is required for Agent routing; blocking the spawn" >&2; exit 2')
+               f'echo "{FAIL_CLOSED_HOOKS[script]}" >&2; exit 2')
     else:
         cmd = (f'for py in python3 python; do if "$py" -c "import sys" >/dev/null 2>&1; then '
                f'"$py" -I "{target}"; exit 0; fi; done; exit 0')
     handler = {"type": "command", "command": cmd, "timeout": HOOK_TIMEOUT.get(script, 10)}
-    if script == "hook_agent_model.py":
+    if script in FAIL_CLOSED_HOOKS:
         handler["onFailure"] = "block"
     entry = {"hooks": [handler]}
     return {"matcher": matcher, **entry} if matcher else entry
@@ -508,7 +518,7 @@ def hook_status(home: Path) -> dict:
         hooks = None
     hooks = hooks if isinstance(hooks, dict) else {}
     found: dict[str, bool] = {}
-    on_failure_block = False
+    block: dict[str, bool] = {sc: False for sc in FAIL_CLOSED_HOOKS}
     installed = home / ".claude" / "skills" / "cost-router"
     for event, script, matcher in HOOK_SPECS:
         ok = False
@@ -519,11 +529,13 @@ def hook_status(home: Path) -> dict:
             for h in entry.get("hooks") or []:
                 if isinstance(h, dict) and h.get("command") == expected:
                     ok = True
-                    if script == "hook_agent_model.py" and h.get("onFailure") == "block":
-                        on_failure_block = True
+                    if script in FAIL_CLOSED_HOOKS and h.get("onFailure") == "block":
+                        block[script] = True
         found[script] = ok
     return {"hooks": found, "hooks_registered": all(found.values()),
-            "agent_hook_on_failure_block": on_failure_block}
+            "agent_hook_on_failure_block": block["hook_agent_model.py"],
+            "enforce_hook_on_failure_block": block["hook_enforce_route.py"],
+            "enforcement_hooks_on_failure_block": all(block.values())}
 
 
 def _json_dict(path: Path):
@@ -814,7 +826,7 @@ def main(argv=None) -> int:
     ap.add_argument("--verify", action="store_true", help="read-only: compare the installed skill with this source; exit 1 on any difference")
     ap.add_argument("--json", action="store_true", help="with --verify: print a JSON object")
     ap.add_argument("--require-hooks", action="store_true",
-                    help="with --verify: also exit 1 unless every hook is registered and the Agent hook has onFailure=block")
+                    help="with --verify: also exit 1 unless every hook is registered and the enforcement hooks (Agent model + enforce route) have onFailure=block")
     a = ap.parse_args(argv)
     if (a.session_start or a.self_update) and (os.environ.get("COST_ROUTER_NO_SELF_INSTALL", "").strip() == "1"
                             or os.environ.get("COST_ROUTER_OFF", "").strip().lower() in ("1", "true", "yes", "on")):
@@ -868,8 +880,9 @@ def main(argv=None) -> int:
             print("hooks registered in user settings: " + ("yes" if r["hooks_registered"] else
                   "NO (" + ", ".join(k for k, v in r["hooks"].items() if not v) + ")"))
             print("Agent hook onFailure=block: " + ("yes" if r["agent_hook_on_failure_block"] else "NO"))
+            print("Enforce-route hook onFailure=block: " + ("yes" if r["enforce_hook_on_failure_block"] else "NO"))
             print("OK: installed skill matches this source" if r["ok"] else "DIFFERENT: run install.py to refresh")
-        hooks_ok = r["hooks_registered"] and r["agent_hook_on_failure_block"]
+        hooks_ok = r["hooks_registered"] and r["enforcement_hooks_on_failure_block"]
         return 0 if r["ok"] and (hooks_ok or not a.require_hooks) else 1
     quiet = a.session_start or a.self_update  # hook-driven: never wait on another run, skip instead
     try:
