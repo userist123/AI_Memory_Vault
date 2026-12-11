@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional
@@ -242,58 +241,13 @@ def estimate_cost(
 
 _WORD = re.compile(r"[a-z][a-z\-]+")
 
-def _fold(text: str) -> str:
-    """Lower-case and strip diacritics so Romanian matches with or without them."""
-    decomposed = unicodedata.normalize("NFKD", text.lower())
-    return re.sub(r"[ \t\r\f\v]+", " ", "".join(c for c in decomposed if not unicodedata.combining(c))).strip()
-
-
-_FILLER = re.compile(r"^(?:(?:please|pls|kindly|just|hey|hi|can you|could you|would you|i need you to|i want you to|"
-                     r"te rog|poti sa|ai putea sa|vreau sa)\s+)+")
-_RELATIVE = ("that", "which", "who", "care", "ce", "cine")  # a verb right after these describes code, it is no request
-
-
-def _has_change_request(folded: str, change) -> bool:
-    """True when ANY change verb appears anywhere in the whole prompt, except directly after a relative pronoun
-    ("files THAT implement the router" describes the code; "... - fix it", "& fix", "so we can fix it" ask for work)."""
-    for v in change:
-        for m in re.finditer(rf"(?<![a-z0-9]){re.escape(v)}(?![a-z0-9])", folded):
-            prev = re.findall(r"[a-z0-9]+", folded[:m.start()])[-1:]
-            if not (prev and prev[0] in _RELATIVE):
-                return True
-    return False
-
-
-def read_only_lead(policy: "ClaudeModelPolicy", goal: str) -> Optional[TaskClass]:
-    """The read-only class when the request OPENS with a read-only verb (find, locate, list, show, inspect,
-    where is, which, search, grep; Romanian equivalents) and the prompt contains no change verb anywhere
-    (a change verb right after a relative pronoun does not count).
-
-    A change verb that merely appears inside the sentence ("find the files that implement the router") is a
-    noun-phrase mention, not a request. Ambiguity resolves to read-only, never to a silent write. Policy:
-    `rules.read_only_lead` = {"target_class", "verbs", "change_verbs"}; absent -> feature off."""
-    rule = policy.rules.get("read_only_lead") or {}
-    target = policy.task_classes.get(str(rule.get("target_class", "")))
-    if target is None:
-        return None
-    lead = [_fold(str(v)) for v in rule.get("verbs", ()) if v]
-    change = [_fold(str(v)) for v in rule.get("change_verbs", ()) if v]
-    folded = _FILLER.sub("", _fold(goal) + " ").strip()
-    if not any(re.match(rf"{re.escape(v)}(?![a-z0-9])", folded) for v in lead):
-        return None
-    if _has_change_request(folded, change):  # conservative: any change verb in the whole prompt keeps normal routing
-        return None
-    return target
-
-
 
 def classify(policy: ClaudeModelPolicy, goal: str) -> tuple[Optional[TaskClass], tuple[str, ...]]:
     """Return the best-matching task class and the keywords that matched.
 
     Scoring: each matched keyword counts once; multi-word keywords count double (they are
     more specific). Ties are broken toward the *more capable* model, so an ambiguous goal
-    never lands on a cheaper tier by accident. No match -> (None, ()). A request that opens with a
-    read-only verb and contains no change request is never routed to a writing class (see read_only_lead).
+    never lands on a cheaper tier by accident. No match -> (None, ()).
     """
     text = " " + re.sub(r"\s+", " ", goal.lower()) + " "
     best: Optional[TaskClass] = None
@@ -314,14 +268,6 @@ def classify(policy: ClaudeModelPolicy, goal: str) -> tuple[Optional[TaskClass],
             score == best_score and best is not None and policy.rank(tc.model) > policy.rank(best.model)
         ):
             best, best_score, best_hits = tc, score, tuple(hits)
-    # A request that opens with a read-only verb and asks for no change cannot be routed to a writing class
-    # just because a change word appears inside it ("find the files that implement the router").
-    if best is not None and best.name in (policy.rules.get("read_only_lead") or {}).get("overrides_classes", ()):
-        ro = read_only_lead(policy, goal)
-        if ro is not None:
-            ro_hits = tuple(k for k in ro.keywords if (k in text if (" " in k or "-" in k)
-                                                       else re.search(rf"{re.escape(k)}", text)))
-            return ro, ro_hits or ("read-only-lead",)
     return best, best_hits
 
 
