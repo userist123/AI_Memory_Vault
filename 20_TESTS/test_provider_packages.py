@@ -301,3 +301,21 @@ def test_codex_config_reads_the_model_name_only(tmp_path):
     cat = json.loads((tmp_path / "o" / "codex" / "cost-router" / "native_catalogue.json").read_text(encoding="utf-8"))
     assert "codex-extra-model" in cat["native_models"]
     assert all("SECRET" not in p.read_text(encoding="utf-8") for p in (tmp_path / "o").rglob("*") if p.is_file())
+
+
+@pytest.mark.parametrize("rt", bps.RUNTIMES)
+def test_unlisted_files_are_reported_and_moved_aside_on_force(tmp_path, rt):
+    """A hand-made lib/local_llm.py next to the package must not pass verify, and --force moves it aside."""
+    dest = tmp_path / "skills"
+    assert _install(rt, dest, dest, "--apply") == 0
+    pkg = dest / "cost-router"
+    stray = pkg / "lib" / "local_llm.py"
+    stray.write_text("# old local LLM helper\n", encoding="utf-8")
+    assert _verify(rt, dest, dest) == 1
+    assert _install(rt, dest, dest, "--apply") == 3  # refused without --force
+    assert stray.is_file()
+    assert _install(rt, dest, dest, "--apply", "--force") == 0
+    assert not stray.exists()
+    backups = list((pkg / "lib").glob("local_llm.py.user-backup-*"))
+    assert len(backups) == 1 and backups[0].read_text(encoding="utf-8") == "# old local LLM helper\n"
+    assert _verify(rt, dest, dest) == 0

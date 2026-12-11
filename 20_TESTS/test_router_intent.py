@@ -97,6 +97,14 @@ def test_worker_spawns_are_never_downgraded():
     "find the file that has the bug fix it",
     "find the bug that crashes the parser and fix it",
     "gaseste fisierele care implementeaza routerul si actualizeaza-le",
+    # round-1 review: change verbs that are not keywords, or a second imperative in run-on text
+    "găsește fișierul care implementează routerul, apoi modifică-l",
+    "arată funcția care scrie logul și modific-o",
+    "găsește clasa care implementează routerul. Schimb-o.",
+    "find the place that adds users fix it",
+    "list modules that add headers update the docs",
+    "show the files that implement the router; delete the old ones",
+    "găsește fișierul care implementează routerul, apoi șterge-l",
 ])
 def test_change_requests_stay_implement(goal):
     assert _cls(goal) == "implement"
@@ -122,3 +130,26 @@ def test_risk_floor_survives_the_downgrade():
         assert d.model == "opus", risky
     d = route(POLICY, "find the files that implement the router", risk="high")
     assert d.task_class == "explore" and d.model == "opus" and d.subagent is None
+
+
+@pytest.mark.parametrize("goal", [
+    "find the files that implement the router and list them",
+    "find the files that implement the router, then summarize them",
+    "găsește fișierele care implementează routerul și listează-le",
+    "find the files that implement the router.",
+    "find the files that implement the router?",
+])
+def test_read_only_continuations_still_explore(goal):
+    assert _cls(goal) == "explore"
+    assert _cls(_strip(goal)) == "explore"
+
+
+@pytest.mark.parametrize("goal", [
+    "find the class that implements auth, then change it to use OAuth",
+    "find the class that implements the router. Change it.",
+    "find the file that implements the router then edit it",
+    "find the function that writes the log and modify it",
+])
+def test_inflected_verb_prompts_are_left_to_main(goal):
+    """No implement keyword matches (main already routes these as explore); the guard must not fire."""
+    assert "intent:read_only_relative_clause" not in " ".join(route(POLICY, goal).applied_rules)

@@ -249,6 +249,24 @@ def _plan(pkg_dir: Path, target: Path) -> tuple[list, list]:
     return actions, conflicts
 
 
+def _unlisted(target: Path, listed) -> list[str]:
+    """Files under `target` that no manifest lists (hand-made helpers, old libs). Our own backups,
+    half-written installs and bytecode caches are not counted."""
+    if not target.is_dir():
+        return []
+    known = set(listed) | {MANIFEST}
+    out = []
+    for f in sorted(target.rglob("*")):
+        if not f.is_file() or "__pycache__" in f.parts or f.suffix == ".pyc":
+            continue
+        if ".user-backup-" in f.name or f.name.endswith(".tmp-install"):
+            continue
+        rel = f.relative_to(target).as_posix()
+        if rel not in known:
+            out.append(rel)
+    return out
+
+
 def install(runtime: str, dest: Path, *, apply: bool = False, force: bool = False,
             allow_duplicate: bool = False, discovery_dirs: list[Path] | None = None,
             log=print) -> int:
@@ -270,9 +288,13 @@ def install(runtime: str, dest: Path, *, apply: bool = False, force: bool = Fals
             log(f"{kind:9} {rel}")
         for rel in conflicts:
             log(f"CONFLICT  {rel} (differs from this package and from the last install: edited by hand?)")
-        if conflicts and not force:
-            log(f"Nothing written: {len(conflicts)} file(s) were edited. Re-run with --force to keep a "
-                "`.user-backup-<sha8>` copy and overwrite.")
+        new_files = json.loads((pkg / MANIFEST).read_text(encoding="utf-8"))["files"]
+        stray = _unlisted(target, new_files)
+        for rel in stray:
+            log(f"UNLISTED  {rel} (not part of this package: a hand-made or old file)")
+        if (conflicts or stray) and not force:
+            log(f"Nothing written: {len(conflicts)} file(s) were edited and {len(stray)} file(s) are not part of "
+                "the package. Re-run with --force to keep a `.user-backup-<sha8>` copy and overwrite or move aside.")
             return EXIT_CONFLICT
         if not apply:
             log(f"Dry run for {target}. Add --apply to write.")
@@ -285,6 +307,9 @@ def install(runtime: str, dest: Path, *, apply: bool = False, force: bool = Fals
             tmp_file = dst.with_name(dst.name + ".tmp-install")
             shutil.copyfile(src, tmp_file)
             os.replace(tmp_file, dst)
+        for rel in stray:  # --force: park unlisted files so the runtime no longer loads them
+            src = target / rel
+            os.replace(src, src.with_name(f"{src.name}.user-backup-{sha256_file(src)[:8]}"))
         shutil.copyfile(pkg / MANIFEST, target / MANIFEST)
         log(f"Installed {SKILL_NAME} ({runtime}) policy {manifest['policy_version']} "
             f"sha256:{manifest['policy_sha256'][:12]} -> {target}")
@@ -311,6 +336,9 @@ def verify(runtime: str, dest: Path, *, discovery_dirs: list[Path] | None = None
                     problems.append(f"missing {rel}")
                 elif sha256_file(f) != sha:
                     problems.append(f"modified {rel} (differs from the installed package)")
+            for rel in _unlisted(target, manifest.get("files", {})):
+                problems.append(f"unlisted file {rel} (not part of the package; re-run install --apply --force "
+                                "to move it aside)")
             if manifest.get("policy_sha256") != canon["policy_sha256"]:
                 problems.append(f"stale policy: installed {str(manifest.get('policy_version'))} "
                                 f"sha256:{str(manifest.get('policy_sha256'))[:12]}, canonical "

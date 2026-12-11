@@ -325,6 +325,22 @@ _CLAUSE_END = frozenset({
     "and", "or", "then", "also", "but", "so", "plus", "please", "now", "after", "before", "afterwards",
     "si", "sau", "apoi", "dar", "iar", "acum", "dupa",
 })
+# Words that can start a change request even when they are not implement keywords ("modify it",
+# "schimb-o", "delete the old ones"); folded, matched as a word prefix (stems) or exactly (short words).
+_CHANGE_STEMS = (
+    "fix", "repar", "modif", "schimb", "chang", "delet", "sterg", "remov", "edit", "updat", "actualiz",
+    "renam", "redenum", "rewrit", "rescri", "replac", "inlocu", "patch", "creat", "creez", "adaug", "writ",
+    "scri", "implement", "refactor", "migr", "apply", "aplic", "build", "construi", "insert", "elimin",
+    "corect", "optimi", "upgrad", "instal", "deploy", "move", "mut", "overwrit", "supraescri", "tweak",
+    "adjust", "ajust", "alter", "rotat", "reset", "resolv", "rezolv", "solv", "extend", "extind",
+)
+_CHANGE_WORDS = frozenset({"add", "make", "fa", "set", "put", "drop", "wipe", "kill", "push", "merge", "sterge"})
+# what may follow a relative clause without turning the prompt into a change request
+_READ_ONLY_TAIL = re.compile(
+    r"^[\s.,;:!?)\]\"'`-]*(?:(?:and|then|and then|si|apoi|si apoi)\s+)?"
+    r"(?:list|summari[sz]e|show|print|explain|describe|count|tell|give|report|arata|listeaza|rezuma|spune|"
+    r"explica|descrie|afiseaza|numara)(?![\w-])"
+)
 _REL_WINDOW = 3  # an implement keyword must be one of the first words of its relative clause
 _REL_MAX_WORDS = 6
 
@@ -341,8 +357,20 @@ def _keyword_spans(kw: str, text: str) -> list[tuple[int, int]]:
     return [(m.start(), m.end()) for m in re.finditer(rf"\b{re.escape(kw)}\b", text)]
 
 
-def _relative_clause_spans(text: str) -> list[tuple[int, int]]:
-    """Character spans of the first words of each relative clause in folded `text`."""
+def _is_change_word(word: str) -> bool:
+    return word in _CHANGE_WORDS or word.rstrip("s") in _CHANGE_WORDS or any(word.startswith(st) for st in _CHANGE_STEMS)
+
+
+def _words(fragment: str) -> list[str]:
+    return re.findall(r"[^\W_][\w'-]*", fragment)
+
+
+def _relative_clause_spans(text: str) -> list[tuple[int, int, str]]:
+    """(start, window end, text after the clause) of each relative clause in folded `text`.
+
+    The window covers the first words of the clause; the clause itself runs to the next delimiter,
+    a clause-ending word or the word cap, and the third item is everything after it.
+    """
     words = [(m.group(), m.start(), m.end()) for m in re.finditer(r"[^\W_][\w'-]*|[^\w\s]", text)]
     spans = []
     for i, (w, _s, _e) in enumerate(words):
@@ -360,7 +388,11 @@ def _relative_clause_spans(text: str) -> list[tuple[int, int]]:
                 break
             taken.append((ss, ee))
         if taken:
-            spans.append((taken[0][0], taken[min(_REL_WINDOW, len(taken)) - 1][1]))
+            clause = text[taken[0][0]:taken[-1][1]]
+            # a second change word inside the clause is a second imperative ("adds users fix it")
+            if sum(1 for cw in _words(clause) if _is_change_word(cw)) > 1:
+                continue
+            spans.append((taken[0][0], taken[min(_REL_WINDOW, len(taken)) - 1][1], text[taken[-1][1]:]))
     return spans
 
 
@@ -376,7 +408,15 @@ def _read_only_relative_clause(policy: "ClaudeModelPolicy", goal: str, impl: Tas
     matches = [sp for kw in impl.keywords for sp in _keyword_spans(_fold(kw), text)]
     if not matches or not clauses:
         return None
-    if not all(any(cs <= s and e <= ce for cs, ce in clauses) for s, e in matches):
+    if not all(any(cs <= s and e <= ce for cs, ce, _t in clauses) for s, e in matches):
+        return None
+    # nothing that could be a change request may follow the clause: only closing punctuation or an
+    # explicit read-only continuation ("and list them") that itself holds no change word
+    for _cs, _ce, tail in clauses:
+        if re.fullmatch(r"[\s.,;:!?)\]\"'`-]*", tail):
+            continue
+        if _READ_ONLY_TAIL.match(tail) and not any(_is_change_word(w) for w in _words(tail)):
+            continue
         return None
     for tc in policy.task_classes.values():
         if tc.name in _READ_ONLY_CLASSES or tc.name == impl.name:
