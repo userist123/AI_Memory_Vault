@@ -289,7 +289,14 @@ def install(runtime: str, dest: Path, *, apply: bool = False, force: bool = Fals
         for rel in conflicts:
             log(f"CONFLICT  {rel} (differs from this package and from the last install: edited by hand?)")
         new_files = json.loads((pkg / MANIFEST).read_text(encoding="utf-8"))["files"]
-        stray = _unlisted(target, new_files)
+        # files the previous installed manifest listed belonged to the old package: known, not stray
+        prev_listed: dict = {}
+        if (target / MANIFEST).is_file():
+            try:
+                prev_listed = json.loads((target / MANIFEST).read_text(encoding="utf-8")).get("files", {})
+            except (OSError, ValueError, AttributeError):
+                prev_listed = {}
+        stray = _unlisted(target, set(new_files) | set(prev_listed))
         for rel in stray:
             log(f"UNLISTED  {rel} (not part of this package: a hand-made or old file)")
         if (conflicts or stray) and not force:

@@ -135,13 +135,30 @@ def test_risk_floor_survives_the_downgrade():
 @pytest.mark.parametrize("goal", [
     "find the files that implement the router and list them",
     "find the files that implement the router, then summarize them",
+    "find the files that implement the router and show them",
+    "find the files that implement the router and explain them.",
     "găsește fișierele care implementează routerul și listează-le",
+    "găsește fișierele care implementează routerul și arată-le",
+    "gaseste fisierele care implementeaza routerul apoi rezumă-le",
     "find the files that implement the router.",
     "find the files that implement the router?",
 ])
 def test_read_only_continuations_still_explore(goal):
     assert _cls(goal) == "explore"
     assert _cls(_strip(goal)) == "explore"
+
+
+@pytest.mark.parametrize("goal", [
+    "find the files that implement the router and rewire them",
+    "find the files that implement the router and port them to rust",
+    "find the files that implement the router, then rewire them",
+    "find the files that implement the router and harmonize them",
+    "găsește fișierele care implementează routerul și portează-le în rust",
+])
+def test_unknown_tails_stay_implement(goal):
+    """The tail is an allowlist: an unknown verb after the clause keeps main's class."""
+    assert _cls(goal) == "implement"
+    assert _cls(_strip(goal)) == "implement"
 
 
 @pytest.mark.parametrize("goal", [

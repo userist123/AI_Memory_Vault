@@ -335,11 +335,12 @@ _CHANGE_STEMS = (
     "adjust", "ajust", "alter", "rotat", "reset", "resolv", "rezolv", "solv", "extend", "extind",
 )
 _CHANGE_WORDS = frozenset({"add", "make", "fa", "set", "put", "drop", "wipe", "kill", "push", "merge", "sterge"})
-# what may follow a relative clause without turning the prompt into a change request
+# ALLOWLIST of what may follow a relative clause: closing punctuation, or exactly one of these read-only
+# continuations (folded text, optional surrounding punctuation). Any other tail keeps main's class.
+_TAIL_PUNCT = r"[\s.,;:!?)\]\"'`-]*"
 _READ_ONLY_TAIL = re.compile(
-    r"^[\s.,;:!?)\]\"'`-]*(?:(?:and|then|and then|si|apoi|si apoi)\s+)?"
-    r"(?:list|summari[sz]e|show|print|explain|describe|count|tell|give|report|arata|listeaza|rezuma|spune|"
-    r"explica|descrie|afiseaza|numara)(?![\w-])"
+    rf"^{_TAIL_PUNCT}(?:and list them|and show them|(?:and )?then summari[sz]e them|and explain them|"
+    rf"si listeaza-le|si arata-le|(?:si )?apoi rezuma-le){_TAIL_PUNCT}$"
 )
 _REL_WINDOW = 3  # an implement keyword must be one of the first words of its relative clause
 _REL_MAX_WORDS = 6
@@ -410,12 +411,12 @@ def _read_only_relative_clause(policy: "ClaudeModelPolicy", goal: str, impl: Tas
         return None
     if not all(any(cs <= s and e <= ce for cs, ce, _t in clauses) for s, e in matches):
         return None
-    # nothing that could be a change request may follow the clause: only closing punctuation or an
-    # explicit read-only continuation ("and list them") that itself holds no change word
+    # nothing that could be a change request may follow the clause: only closing punctuation or one
+    # full match of the anchored read-only continuations (allowlist)
     for _cs, _ce, tail in clauses:
         if re.fullmatch(r"[\s.,;:!?)\]\"'`-]*", tail):
             continue
-        if _READ_ONLY_TAIL.match(tail) and not any(_is_change_word(w) for w in _words(tail)):
+        if _READ_ONLY_TAIL.fullmatch(tail):
             continue
         return None
     for tc in policy.task_classes.values():

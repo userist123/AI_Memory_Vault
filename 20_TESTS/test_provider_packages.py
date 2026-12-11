@@ -319,3 +319,21 @@ def test_unlisted_files_are_reported_and_moved_aside_on_force(tmp_path, rt):
     backups = list((pkg / "lib").glob("local_llm.py.user-backup-*"))
     assert len(backups) == 1 and backups[0].read_text(encoding="utf-8") == "# old local LLM helper\n"
     assert _verify(rt, dest, dest) == 0
+
+
+@pytest.mark.parametrize("rt", bps.RUNTIMES)
+def test_files_of_the_previous_manifest_are_known_on_upgrade(tmp_path, rt):
+    """A file listed by the previously installed manifest (dropped from the new package) is not flagged."""
+    dest = tmp_path / "skills"
+    assert _install(rt, dest, dest, "--apply") == 0
+    pkg = dest / "cost-router"
+    old = pkg / "lib" / "old_package_helper.py"
+    old.write_text("# belonged to the previous package\n", encoding="utf-8")
+    mpath = pkg / bps.MANIFEST
+    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    manifest["files"]["lib/old_package_helper.py"] = bps.sha256_file(old)
+    mpath.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    assert _install(rt, dest, dest, "--apply") == 0  # no UNLISTED conflict
+    stray = pkg / "lib" / "hand_made.py"
+    stray.write_text("# not ours\n", encoding="utf-8")
+    assert _install(rt, dest, dest, "--apply") == 3
