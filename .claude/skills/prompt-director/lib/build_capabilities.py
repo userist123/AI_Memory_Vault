@@ -18,6 +18,7 @@ with a fresh build, which only holds on the vault layout).
 from __future__ import annotations
 
 import argparse
+import codecs
 import hashlib
 import json
 import re
@@ -42,7 +43,8 @@ _QUOTED = re.compile(r"[\"“]([^\"”<>\\/]{3,40})[\"”]")
 def parse_frontmatter(path: Path) -> dict:
     """name / description / when_to_use from a SKILL.md or agent .md; folded block scalars ('>-', '|') supported."""
     with path.open("rb") as fh:  # frontmatter is untrusted data: read a bounded head only
-        lines = fh.read(MAX_FM_BYTES).decode("utf-8-sig").splitlines()
+        # incremental, non-final: a multibyte char cut by the read limit is not an error; invalid bytes still raise
+        lines = codecs.getincrementaldecoder("utf-8-sig")().decode(fh.read(MAX_FM_BYTES), final=False).splitlines()
     out: dict[str, str] = {}
     if not lines or lines[0].strip() != "---":
         return out

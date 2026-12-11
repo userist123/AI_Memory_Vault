@@ -1,12 +1,14 @@
 """Tests for hook_prompt_intake.py. Run: python -I test_hook_prompt_intake.py (from any directory)."""
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 
 HOOK = Path(__file__).with_name("hook_prompt_intake.py")
+ENV = dict(os.environ, PROMPT_DIRECTOR_LOCAL="0")  # never touch the real ~/.claude registry cache
 spec = importlib.util.spec_from_file_location("hook_prompt_intake", HOOK)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
@@ -95,7 +97,7 @@ class IntakeTests(unittest.TestCase):
     def test_process_output_contract(self):
         def run(prompt):
             r = subprocess.run([sys.executable, "-I", str(HOOK)], input=json.dumps({"prompt": prompt}),
-                               capture_output=True, text=True, encoding="utf-8", timeout=10)
+                               capture_output=True, text=True, encoding="utf-8", timeout=10, env=ENV)
             self.assertEqual(r.returncode, 0)
             return r.stdout.strip()
         out = json.loads(run(TASKS[2]))
@@ -106,13 +108,13 @@ class IntakeTests(unittest.TestCase):
     def test_bad_input_never_fails(self):
         for raw in ("not json", '{"prompt": 123}', '{"prompt": ["x"]}', "[]"):
             with self.subTest(raw=raw):
-                r = subprocess.run([sys.executable, "-I", str(HOOK)], input=raw, capture_output=True, text=True, timeout=10)
+                r = subprocess.run([sys.executable, "-I", str(HOOK)], input=raw, capture_output=True, text=True, timeout=10, env=ENV)
                 self.assertEqual(r.returncode, 0)
                 self.assertEqual(r.stdout.strip(), "")
 
     def test_bom_input_still_classified(self):
         raw = ("﻿" + json.dumps({"prompt": TASKS[2]})).encode("utf-8")
-        r = subprocess.run([sys.executable, "-I", str(HOOK)], input=raw, capture_output=True, timeout=10)
+        r = subprocess.run([sys.executable, "-I", str(HOOK)], input=raw, capture_output=True, timeout=10, env=ENV)
         self.assertEqual(r.returncode, 0)
         self.assertIn(b"prompt-director (intake)", r.stdout)
 

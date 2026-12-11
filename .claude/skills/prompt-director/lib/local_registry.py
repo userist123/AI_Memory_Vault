@@ -5,7 +5,7 @@ sources hash differently. This module computes the source hash of the INSTALLED 
 skill dir, agents dir = ../agents of that, or the env overrides below). Equal to the shipped hash -> shipped file.
 Otherwise a cache outside the skill folder (default ~/.claude/prompt-director.capabilities.json, so skill sync never
 sees a conflict) is used, rebuilt with the same builder and the same overrides when missing or when its source_hash
-differs. Written atomically (temp + os.replace). Hard time budget; on any error or timeout: the shipped file.
+differs or it was made by other builder code (builder_hash). Written atomically (temp + os.replace). Hard time budget; on any error or timeout: the shipped file.
 Never raises, never blocks the prompt. Vetoes live in the overrides and are copied into every build, so they win
 in the cache exactly as in the shipped file.
 
@@ -14,6 +14,7 @@ PROMPT_DIRECTOR_LOCAL=0 disables the local cache.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -31,14 +32,21 @@ def _shipped_hash(shipped: Path) -> str:
     return str(doc.get("source_hash", ""))
 
 
-def _cache_hash(cache: Path) -> str:
+def _builder_hash(builder: Path, schema: int) -> str:
+    """Identity of the builder code: a cache built by other builder code (e.g. before vetoes were copied) is stale."""
+    h = hashlib.sha256()
+    h.update(builder.read_bytes())
+    h.update(b"|schema=" + str(schema).encode("ascii"))
+    return h.hexdigest()  # overrides bytes are already part of source_hash
+
+
+def _cache_valid(cache: Path, want_source: str, want_builder: str, schema: int) -> bool:
     try:
         doc = json.loads(cache.read_text(encoding="utf-8"))
-        if isinstance(doc, dict) and doc.get("schema") == 1 and isinstance(doc.get("entries"), list):
-            return str(doc.get("source_hash", ""))
+        return (isinstance(doc, dict) and doc.get("schema") == schema and isinstance(doc.get("entries"), list)
+                and doc.get("source_hash") == want_source and doc.get("builder_hash") == want_builder)
     except Exception:
-        pass
-    return ""
+        return False
 
 
 def _write_atomic(target: Path, data: bytes) -> None:
@@ -74,11 +82,15 @@ def _resolve(skill_dir: Path, skills_dir, agents_dir, cache) -> Path:
     want = bc.installed_source_hash(skills_dir, agents_dir, overrides)
     if want == _shipped_hash(shipped):
         return shipped
-    if _cache_hash(cache) == want:
+    want_builder = _builder_hash(lib / "build_capabilities.py", bc.SCHEMA)
+    if _cache_valid(cache, want_source=want, want_builder=want_builder, schema=bc.SCHEMA):
         return cache
     data = bc.build(skills_dir, agents_dir, overrides)
-    if json.loads(data.decode("utf-8")).get("source_hash") != want:
+    doc = json.loads(data.decode("utf-8"))
+    if doc.get("source_hash") != want:
         return shipped  # sources changed while building; use the shipped file this time
+    doc["builder_hash"] = want_builder
+    data = (bc._canon(doc) + chr(10)).encode("utf-8")
     _write_atomic(cache, data)
     return cache
 

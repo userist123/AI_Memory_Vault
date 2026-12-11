@@ -439,6 +439,42 @@ class LocalRegistryTests(TmpDirCase):
         pasted = self._hook('fă-mi ceva în Chrome-ul meu logat\n<pasted_content id="a">claude.ai</pasted_content id="a">')
         self.assertNotIn("chrome-user", pasted)
 
+    def test_cache_from_an_older_builder_is_rebuilt(self):
+        self.assertIn("zorzoane-tool", self._hook())
+        doc = json.loads(self.cache.read_text(encoding="utf-8"))
+        self.assertTrue(doc.get("builder_hash"))
+        # simulate a cache built by an older builder: same source_hash, stale builder_hash, no vetoes
+        doc["builder_hash"] = "stale"
+        for e in doc["entries"]:
+            e["veto"] = []
+        self.cache.write_text(json.dumps(doc), encoding="utf-8")
+        vetoed = self._hook("fă-mi ceva în Chrome-ul meu logat pe claude.ai, te rog")
+        self.assertNotIn("chrome-user", vetoed)
+        fresh = json.loads(self.cache.read_text(encoding="utf-8"))
+        self.assertNotEqual(fresh["builder_hash"], "stale")
+
+    def test_cache_without_builder_hash_is_rebuilt(self):
+        self.assertIn("zorzoane-tool", self._hook())
+        doc = json.loads(self.cache.read_text(encoding="utf-8"))
+        del doc["builder_hash"]
+        self.cache.write_text(json.dumps(doc), encoding="utf-8")
+        self.assertIn("builder_hash", json.loads(local_mod.registry_path(
+            self.skill, self.skills, self.agents, self.cache).read_text(encoding="utf-8")))
+
+    def test_multibyte_char_straddling_the_read_cut_builds(self):
+        head = "---\nname: zorzoane-tool\ndescription: Makes zorzoane. "
+        pad = "x" * (build_mod.MAX_FM_BYTES - len(head) - 1)
+        raw = (head + pad + "ă tail\n---\nbody\n").encode("utf-8")
+        self.assertEqual(raw[build_mod.MAX_FM_BYTES - 1], 0xC4)  # first byte of the 2-byte char is the last byte read
+        (self.skills / "zorzoane-tool" / "SKILL.md").write_bytes(raw)
+        fm = build_mod.parse_frontmatter(self.skills / "zorzoane-tool" / "SKILL.md")
+        self.assertEqual(fm["name"], "zorzoane-tool")
+        reg = local_mod.registry_path(self.skill, self.skills, self.agents, self.cache)
+        self.assertEqual(reg, self.cache)
+
+    def test_schema_check_uses_the_builder_constant(self):
+        self.assertIn("bc.SCHEMA", (SKILL / "lib" / "local_registry.py").read_text(encoding="utf-8"))
+
 
 # ---- latency ----
 class LatencyTests(TmpDirCase):
