@@ -168,7 +168,9 @@ agents folder plus `capabilities.overrides.json` (owner rules, extra RO/EN trigg
 risk notes, the MCP servers); `--check [--strict]` verifies it exists, parses and matches its sources.
 Owner rules change in the overrides file, then rebuild and commit both. Matcher: `lib/capability_match.py`
 (folded diacritics, whole-word, Romanian suffix stems, phrases outweigh words, fenced code and `>` quotes
-skipped, at most 5 candidates). Tests: `python -m pytest test_capabilities.py` (60+ prompt corpus,
+skipped, a negative trigger subtracts and masks its words, only a `veto` owner hard rule drops the entry, at most
+5 candidates).
+Tests: `python -I test_capabilities.py` (stdlib unittest; 60+ prompt corpus,
 latency, generator, hook output) and `python -I test_hook_prompt_intake.py` in this folder (positive and negative
 cases, output contract, bad input). A missed task or a false trigger becomes a new test case first,
 then a regex change. The trigger list in the cost-router registry

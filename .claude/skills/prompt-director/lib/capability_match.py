@@ -12,6 +12,9 @@ to the prompt compiler (SKILL.md section 6); it grants nothing and invokes nothi
 * phrase triggers (owner overrides) outrank single words; phrases lifted from SKILL.md frontmatter count less;
 * fenced code blocks, inline code and quoted lines (starting with '>') are ignored: pasted text is not the owner's
   request, so it never triggers a capability by itself;
+* a negative phrase (owner override) never zeroes an entry: each distinct one that occurs subtracts NEG_PENALTY and
+  its words stop counting as positive evidence ('o clipă' is not a 'clip'), so a real trigger elsewhere still wins;
+  only a veto phrase (an owner hard rule from the overrides file) drops the entry outright;
 * entries marked silent are scored (they may suppress a sibling) but never returned.
 Fail-open: any error means no candidates.
 """
@@ -26,6 +29,7 @@ THRESHOLD = 2.0
 MAX_HINTS = 5
 MAX_PROMPT_CHARS = 6000
 MAX_BLOCK = 1200
+NEG_PENALTY = 1.0
 GAP = 2  # a phrase may have up to this many other words between its words ('taie in clipuri')
 SUFFIXES = frozenset((
     "", "e", "i", "a", "u", "ul", "ui", "uri", "urile", "urilor", "le", "lor", "ele", "elor", "ile", "ilor", "ii",
@@ -66,31 +70,48 @@ def _tok_match(trig: str, word: str) -> bool:
     return len(trig) >= 4 and word.startswith(trig) and word[len(trig):] in SUFFIXES
 
 
-def _phrase_hits(phrase: list[str], words: list[str]) -> bool:
+def _phrase_spans(phrase: list[str], words: list[str]) -> list[list[int]]:
+    """The word positions of every occurrence of `phrase` (one list of indices per occurrence)."""
     n = len(words)
     first = phrase[0]
+    spans = []
     for i in range(n):
         if not _tok_match(first, words[i]):
             continue
-        pos = i
+        pos, hit = i, [i]
         for t in phrase[1:]:
             for j in range(pos + 1, min(n, pos + 2 + GAP)):
                 if _tok_match(t, words[j]):
                     pos = j
+                    hit.append(j)
                     break
             else:
                 break
         else:
-            return True
-    return False
+            spans.append(hit)
+    return spans
+
+
+def _phrase_hits(phrase: list[str], words: list[str]) -> bool:
+    return bool(_phrase_spans(phrase, words))
 
 
 def score_entry(entry: dict, words: list[str]) -> tuple[float, list[str]]:
-    """(score, matched triggers). A negative phrase zeroes the entry."""
-    for neg in entry.get("negative") or ():
-        if _phrase_hits(neg, words):
+    """(score, matched triggers). A veto phrase drops the entry; each distinct negative phrase present subtracts
+    NEG_PENALTY and masks its words."""
+    for v in entry.get("veto") or ():
+        if v and _phrase_hits(v, words):
             return 0.0, []
     s, why = 0.0, []
+    masked: set[int] = set()
+    for neg in sorted({tuple(n) for n in entry.get("negative") or () if n}):
+        spans = _phrase_spans(list(neg), words)
+        if spans:
+            s -= NEG_PENALTY
+            for sp in spans:
+                masked.update(sp)
+    if masked:
+        words = ["" if i in masked else w for i, w in enumerate(words)]
     for ph in entry.get("phrases") or ():
         if _phrase_hits(ph, words):
             s += 3.0

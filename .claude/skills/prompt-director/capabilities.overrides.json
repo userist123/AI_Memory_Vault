@@ -46,6 +46,7 @@
    ],
    "priority": 2,
    "risk": "read",
+   "silent": true,
    "why": "analiză criminalistică Windows (EVTX, registry, prefetch), numai local"
   },
   "agent:fable-consultant": {
@@ -199,12 +200,6 @@
    "why": "Chrome izolat: consolă, rețea, Lighthouse, performanță"
   },
   "mcp:chrome-user": {
-   "negative": [
-    "claude.ai",
-    "claude ai",
-    "artifact",
-    "chat claude"
-   ],
    "note": "niciodată claude.ai sau parole; nu cheltui/trimite ordine",
    "phrases": [
     "hattrick",
@@ -219,7 +214,13 @@
    ],
    "priority": 1,
    "risk": "external-action",
-   "why": "Chrome-ul real, logat al proprietarului (citire, Hattrick)"
+   "why": "Chrome-ul real, logat al proprietarului (citire, Hattrick)",
+   "veto": [
+    "claude.ai",
+    "claude ai",
+    "artifact",
+    "chat claude"
+   ]
   },
   "mcp:clips-kitty": {
    "negative": [
@@ -242,6 +243,7 @@
     "taie din stream",
     "scoate clipuri",
     "fă clipuri",
+    "fă un clip",
     "clipuri de pe",
     "shorts din",
     "reels din",
@@ -547,6 +549,7 @@
     "taie din stream",
     "scoate clipuri",
     "fă clipuri",
+    "fă un clip",
     "clipuri de pe",
     "shorts din",
     "reels din",

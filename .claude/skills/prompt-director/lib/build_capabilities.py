@@ -7,7 +7,8 @@ Defaults: skill-dir = the folder above this file, skills-dir = its parent (.clau
 Inputs (nothing else is read, so the output is deterministic: same inputs, same bytes):
   * every <skills-dir>/<name>/SKILL.md frontmatter (name, description, when_to_use) and every <agents-dir>/<name>.md;
   * capabilities.overrides.json: hand-written owner rules (why-line, risk, triggers RO/EN, negative triggers,
-    own_hook, silent, suppressed_by, notes) and the MCP servers, which have no SKILL.md.
+    veto = owner hard rules that drop the entry, own_hook, silent, suppressed_by, notes) and the MCP servers,
+    which have no SKILL.md.
 Every override entry is always in the registry (a skill that lives only in user scope still needs its triggers); the
 frontmatter only adds weak phrases and supplies entries for skills/agents that have no override yet. Plugin and
 marketplace skills (synced/, anything listed in overrides "exclude") are never included. The committed file is built
@@ -31,7 +32,7 @@ CAP_NAME = "capabilities.json"
 OVERRIDES_NAME = "capabilities.overrides.json"
 KINDS = ("skill", "mcp", "agent")
 RISKS = ("read", "local-write", "external-action")
-_ENTRY_KEYS = {"why", "risk", "own_hook", "silent", "priority", "phrases", "words", "negative", "suppressed_by", "note"}
+_ENTRY_KEYS = {"why", "risk", "own_hook", "silent", "priority", "phrases", "words", "negative", "veto", "suppressed_by", "note"}
 _TOP_KEYS = {"schema", "comment", "exclude", "entries"}
 MAX_WHY, MAX_NOTE, MAX_FM_PHRASES = 72, 80, 10
 _QUOTED = re.compile(r"[\"“]([^\"”<>\\/]{3,40})[\"”]")
@@ -97,7 +98,7 @@ def load_overrides(path: Path) -> dict:
             raise ValueError(f"{path.name}: {ident}: 'note' over {MAX_NOTE} chars")
         if e.get("risk") not in RISKS:
             raise ValueError(f"{path.name}: {ident}: risk must be one of {RISKS}")
-        for k in ("phrases", "words", "negative", "suppressed_by"):
+        for k in ("phrases", "words", "negative", "veto", "suppressed_by"):
             if not isinstance(e.get(k, []), list) or not all(isinstance(x, str) and x for x in e.get(k, [])):
                 raise ValueError(f"{path.name}: {ident}: {k} must be a list of non-empty strings")
     return ov
@@ -117,6 +118,7 @@ def _entry(ident: str, ov: dict | None, fm: dict) -> dict:
         "words": sorted({w for w in (" ".join(_toks(x)) for x in ov.get("words", [])) if w and " " not in w}),
         "fm_phrases": _fm_phrases(fm),
         "negative": [t for t in (_toks(p) for p in ov.get("negative", [])) if t],
+        "veto": [t for t in (_toks(p) for p in ov.get("veto", [])) if t],
         "suppressed_by": sorted(ov.get("suppressed_by", [])),
         "note": ov.get("note", ""),
     }
