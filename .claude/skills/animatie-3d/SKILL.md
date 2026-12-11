@@ -55,7 +55,7 @@ sau caustice.
 | `FONT` | `segoe-black` (implicit), `arial-black`, `arial`, `impact`, `segoe`, `bahnschrift`, `georgia` (serif elegant), `trebuchet`, `verdana`, `calibri`. Toate au ȘȚĂÎÂ. Altă cale `.ttf` merge doar după verificarea de mai jos |
 | `BACKGROUND` | `negru` (implicit) sau `glow`: halo colorat difuz în spate, care dă adâncime și culoare de brand |
 | `BG_COLOR` | culoarea halo-ului, ex. `(0.15, 0.35, 1.0, 1)` albastru, `(0.6, 0.05, 0.5, 1)` magenta |
-| `HDRI_ID` | HDRI de studio Poly Haven (CC0), descărcat automat în `E:/claude-work/animatie-3d/_assets/`; fișierul e verificat cu SHA-256 din `scripts/asset_pins.json` (fail closed: hash diferit sau nepinuit = refuz). Pin nou: o singură rulare cu `ANIM3D_PIN_RECORD=1`, aprobată de proprietar, după ce verifici sursa; apoi comiți `asset_pins.json` |
+| `HDRI_ID` | HDRI de studio Poly Haven (CC0), descărcat automat în `E:/claude-work/animatie-3d/_assets/`; fișierul e verificat cu SHA-256 (fail closed: hash diferit = refuz). Prima descărcare a unei chei nepinuite: se acceptă doar dacă dimensiunea și md5 coincid cu cele din API-ul Poly Haven (HTTPS); abia atunci SHA-256 se salvează automat, atomic, în `%USERPROFILE%\.claudenimatie-3d.asset_pins.json` (în afara folderului sincronizat). `scripts/asset_pins.json` (livrat) are prioritate; livrat vs. salvat în conflict = refuz. Trunchiere sau md5 greșit = refuz, nimic scris |
 | `CARD_W`, `SWEEP_W`, `STRIPS` | puterea luminilor; `None` = valori calibrate pe material. Le schimbi doar dacă preview-ul o cere |
 
 ### Modurile speciale (detalii în `references/moduri.md`, citește secțiunea înainte de editare)
