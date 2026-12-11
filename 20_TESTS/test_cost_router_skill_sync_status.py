@@ -123,3 +123,72 @@ def test_blob_fetch_uses_noop_negotiation_and_no_lazy_cat_file(tmp_path, monkeyp
     fetch = [c for c, _ in fake.calls if "fetch" in c][0]
     assert "fetch.negotiationAlgorithm=noop" in fetch and "--filter=blob:none" in fetch
     assert all(lazy is False for c, lazy in fake.calls if "cat-file" in c)
+
+
+class _Clock:
+    """Stand-in for the `time` module inside skill_sync: git calls advance it, nothing really sleeps."""
+
+    def __init__(self):
+        self.t = 0.0
+
+    def monotonic(self):
+        return self.t
+
+    def __getattr__(self, name):
+        import time
+        return getattr(time, name)
+
+
+class SlowGit(FakeGit):
+    """Every blob fetch burns `cost` seconds of the fake clock (the observed 'status=timeout' situation)."""
+
+    def __init__(self, skills, clock, cost=4.0, **kw):
+        super().__init__(skills, **kw)
+        self.clock, self.cost = clock, cost
+
+    def __call__(self, repo, args, timeout, lazy=True):
+        if "fetch" in args:
+            self.clock.t += self.cost
+        return super().__call__(repo, args, timeout, lazy)
+
+
+def test_timeout_run_is_resumable_run_two_continues_where_run_one_stopped(tmp_path, monkeypatch):
+    home = _home(tmp_path, ["a", "b", "c", "d"])
+    clock = _Clock()
+    monkeypatch.setattr(ss, "time", clock)
+    monkeypatch.setattr(ss, "_git", SlowGit(_skills("abcd"), clock))
+    r1 = ss.sync(home, tmp_path / "repo", TIP, seconds=10.0)
+    assert r1["status"] == "timeout" and r1["skills"] == ["a", "b", "c"]
+    assert not (home / ".claude/skills/d/.x").exists()
+    assert (home / ".claude/skills/d/SKILL.md").read_text(encoding="utf-8") == "local d\n"
+    m = _manifest(home)["skills"]
+    assert [m[n].get("tip") for n in "abc"] == [TIP] * 3 and "d" not in m
+    clock.t = 0.0
+    r2 = ss.sync(home, tmp_path / "repo", TIP, seconds=10.0)
+    assert r2["skills"][0] == "d", "the skill that was never synced must go first"
+    assert (home / ".claude/skills/d/SKILL.md").read_text(encoding="utf-8") == "main d\n"
+    assert _manifest(home)["skills"]["d"]["tip"] == TIP
+
+
+def test_stale_tip_skills_go_before_current_ones(tmp_path, monkeypatch):
+    home = _home(tmp_path, ["a", "b", "c"])
+    monkeypatch.setattr(ss, "_git", FakeGit(_skills("abc")))
+    ss.sync(home, tmp_path / "repo", TIP)
+    m = _manifest(home)
+    m["skills"]["b"]["tip"] = "e" * 40  # b was last synced at an older tip
+    (home / ".claude" / ss.MANIFEST).write_text(json.dumps(m), encoding="utf-8")
+    r = ss.sync(home, tmp_path / "repo", TIP)
+    assert r["skills"] == ["b", "a", "c"]
+    assert _manifest(home)["skills"]["b"]["tip"] == TIP
+
+
+def test_failed_skill_does_not_starve_the_others_next_run(tmp_path, monkeypatch):
+    home = _home(tmp_path, ["a", "b", "c"])
+    monkeypatch.setattr(ss, "_git", FakeGit(_skills("abc"), broken=["a"]))
+    r1 = ss.sync(home, tmp_path / "repo", TIP)
+    assert r1["failed"] == ["a"] and r1["skills"] == ["b", "c"]
+    m = _manifest(home)
+    m["skills"]["c"]["tip"] = "e" * 40
+    (home / ".claude" / ss.MANIFEST).write_text(json.dumps(m), encoding="utf-8")
+    r2 = ss.sync(home, tmp_path / "repo", TIP)
+    assert r2["skills"][0] == "c"

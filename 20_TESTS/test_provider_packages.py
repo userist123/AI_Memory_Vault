@@ -83,6 +83,25 @@ def test_native_fields_are_added_never_replacing(built, rt):
         assert got["model"] in ("fable", "opus", "sonnet", "haiku") and got["model_id"].startswith("claude-")
 
 
+@pytest.mark.parametrize("rt", ("codex", "gemini"))
+def test_provider_contract_keeps_claude_fields_adds_native_and_skill_text_says_so(built, rt):
+    """Contract: a generated codex/gemini package answers with the SAME Claude fields as the Claude package, plus
+    native_model/native_runtime, and its SKILL.md tells the runtime to use native_model."""
+    for goal, risk in (("implement the router fix", "medium"), ("audit the auth flow", "high"),
+                       ("repară butonul de login", "medium")):
+        claude, got = _cli(built["claude"], goal, risk), _cli(built[rt], goal, risk)
+        for field in ("model", "model_id", "effort", "verifier_model", "task_class"):
+            assert got[field] == claude[field], (rt, goal, field)
+        assert got["model_id"].startswith("claude-")
+        assert got["native_runtime"] == rt and got["native_model"]
+        assert "native_model" not in claude and "native_runtime" not in claude
+    skill = (built[rt].parents[1] / "SKILL.md").read_text(encoding="utf-8")
+    assert "`model_id`" in skill and "`native_model`" in skill and "`native_runtime`" in skill
+    assert "Run the task on `native_model`" in skill
+    assert "native_model` is never outside it" in skill
+    assert "Native catalogue (" + rt + ")" in skill
+
+
 def test_claude_package_has_no_native_fields(built):
     got = _cli(built["claude"], "implement the router fix")
     assert "native_model" not in got and "native_runtime" not in got

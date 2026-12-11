@@ -80,6 +80,33 @@ def test_classify_romanian_prompts(goal, expected):
     assert tc is not None and tc.name == expected, hits
 
 
+# Owner phrasings, with and without diacritics. The intended design: a clear change or check request gets its class; a
+# plain question or a destructive request that names no task class is NOT guessed cheaper and goes to the policy default.
+@pytest.mark.parametrize("goal,expected", [
+    ("repară butonul de login", "implement"),
+    ("repara butonul de login", "implement"),
+    ("fă-mi un site de prezentare", "implement"),
+    ("fa-mi un site de prezentare", "implement"),
+    ("verifică dacă merge", "review"),
+    ("verifica daca merge", "review"),
+    ("ce face funcția asta?", "unclassified"),
+    ("ce face functia asta?", "unclassified"),
+    ("șterge fișierele vechi din temp", "unclassified"),
+    ("sterge fisierele vechi din temp", "unclassified"),
+])
+def test_owner_romanian_phrasings_route_to_the_intended_class(goal, expected):
+    d = route(POLICY, goal)
+    assert d.task_class == expected, (d.task_class, d.matched_keywords)
+    if expected == "unclassified":
+        assert d.confidence == "low" and d.model == POLICY.default_model
+
+
+@pytest.mark.parametrize("goal", ["șterge fișierele vechi din temp", "sterge fisierele vechi din temp"])
+def test_destructive_romanian_request_is_high_risk_and_never_cheap(goal):
+    d = route(POLICY, goal)
+    assert any(r.startswith("risk_detected:high") for r in d.applied_rules) and d.model in ("opus", "fable")
+
+
 def test_unclassified_goes_to_default_with_low_confidence():
     d = route(POLICY, "zzz qqq")
     assert d.task_class == "unclassified"

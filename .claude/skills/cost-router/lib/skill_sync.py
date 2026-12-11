@@ -313,6 +313,23 @@ def _sync_skill(run: _Run, repo: Path, tip: str, name: str, root: str, base_mani
     return new
 
 
+def _order(installed: list[str], manifest: dict, tip: str) -> list[str]:
+    """Resumable order: skills not yet synced at `tip` (never synced or older tip) first, then those already at `tip`,
+    then those that failed at `tip` (so a broken skill cannot starve the rest). Name order inside each group, which
+    keeps successive time-limited runs converging on the full set."""
+    skills, failed, absent = manifest.get("skills", {}), manifest.get("failed", {}), manifest.get("absent", {})
+
+    def rank(name: str) -> int:
+        ent = skills.get(name)
+        if isinstance(failed, dict) and failed.get(name) == tip:
+            return 2
+        if isinstance(absent, dict) and absent.get(name) == tip:
+            return 1
+        return 1 if isinstance(ent, dict) and ent.get("tip") == tip else 0
+
+    return sorted(installed, key=lambda n: (rank(n), n))
+
+
 def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | None = None) -> dict:
     """Sync every eligible installed skill to `tip` of `repo` (a clone of the canonical repository). Returns the
     counters plus 'skills' (names processed) and 'status'; writes one summary line to the log."""
@@ -328,7 +345,11 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
         installed = sorted(p.name for p in skills_dir.iterdir()
                            if p.is_dir() and _NAME.fullmatch(p.name)) if skills_dir.is_dir() else []
         manifest = _load_manifest(claude)
-        for name in installed:
+        marks = {k: manifest.setdefault(k, {}) for k in ("failed", "absent")}
+        for k in marks:
+            if not isinstance(marks[k], dict):
+                marks[k] = manifest[k] = {}
+        for name in _order(installed, manifest, tip):
             if name == SELF or name in excluded:
                 continue
             if time.monotonic() >= deadline:
@@ -338,20 +359,29 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
                 root = next((f"{r}/{name}" for r in ROOTS
                              if _list_skill(repo, tip, f"{r}/{name}", max(1.0, deadline - time.monotonic()))), None)
                 if root is None:
-                    continue  # not in main: nothing to follow
+                    marks["absent"][name] = tip  # not in main: nothing to follow; remembered so it costs no budget first
+                    continue
+                marks["absent"].pop(name, None)
                 prior = manifest["skills"].get(name, {})
                 files = _sync_skill(run, repo, tip, name, root, prior if isinstance(prior, dict) else {}, deadline)
-                manifest["skills"][name] = {"files": files, "source": root}
+                manifest["skills"][name] = {"files": files, "source": root, "tip": tip}
+                marks["failed"].pop(name, None)
                 manifest["commit"] = tip
                 _save_manifest(claude, manifest)
                 done.append(name)
             except (SyncError, OSError) as exc:
                 run.counts["errors"] += 1
                 failed.append(name)
+                marks["failed"][name] = tip
                 run.note(f"error {name}: {str(exc)[:160]}")
     except (SyncError, OSError) as exc:
         status = "error"
         run.note(f"error: {str(exc)[:160]}")
+    if failed or status == "timeout":
+        try:
+            _save_manifest(claude, manifest)  # failure marks: next run does not retry a failing skill first
+        except (OSError, UnboundLocalError):
+            pass
     if status == "ok" and failed:  # a per-skill failure can never leave the run reported as ok
         status = "partial" if done else "error"
     result = dict(run.counts, status=status, skills=done, failed=failed, conflict_lines=[ln for ln in run.lines if ln.startswith("conflict")])
