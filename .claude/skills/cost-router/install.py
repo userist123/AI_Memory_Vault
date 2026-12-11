@@ -158,13 +158,15 @@ def auto_refresh_opted_in(home: Path) -> bool:
             or (home / ".claude" / OPT_IN_MARKER).exists())
 
 
-# Hooks that are enforcement, not hints: the launcher propagates the script's exit code, exits 2 (block) when no Python
-# is found, and the registration carries onFailure=block. hook_enforce_route.py hosts the fable-executor tool guard;
-# the script itself stays fail-open for plain route hints (see its docstring), so an ordinary session is not bricked
-# by a hint-only failure. The value is the stderr message when Python is missing.
+# Hooks that are enforcement, not hints: the launcher propagates the script's exit code (`exit $?`) and the
+# registration carries onFailure=block, so a crash of the script blocks. hook_agent_model.py also exits 2 when no
+# Python is found: it only covers Agent|Task spawns. hook_enforce_route.py deliberately exits 0 when no Python is
+# found: it covers Read/Grep/Bash/Edit/Write, so exit 2 would brick EVERY session on an install without Python.
+# That is safe for fable-executor: it cannot be spawned without Python, because the hook_agent_model launcher exits 2
+# then. The script itself stays fail-open for plain route hints and fail-closed for fable-executor.
 FAIL_CLOSED_HOOKS = {
     "hook_agent_model.py": "cost-router: Python is required for Agent routing; blocking the spawn",
-    "hook_enforce_route.py": "cost-router: Python is required for the tool guard (fable-executor allowlist); blocking the call",
+    "hook_enforce_route.py": None,  # no Python -> exit 0 (see above)
 }
 
 
@@ -173,7 +175,7 @@ def hook_entry(skill_dir: Path, script: str = "hook_prompt_route.py", matcher=No
     if script in FAIL_CLOSED_HOOKS:
         cmd = (f'for py in python3 python; do if "$py" -c "import sys" >/dev/null 2>&1; then '
                f'"$py" -I "{target}"; exit $?; fi; done; '
-               f'echo "{FAIL_CLOSED_HOOKS[script]}" >&2; exit 2')
+               + (f'echo "{FAIL_CLOSED_HOOKS[script]}" >&2; exit 2' if FAIL_CLOSED_HOOKS[script] else "exit 0"))
     else:
         cmd = (f'for py in python3 python; do if "$py" -c "import sys" >/dev/null 2>&1; then '
                f'"$py" -I "{target}"; exit 0; fi; done; exit 0')
