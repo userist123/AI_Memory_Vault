@@ -285,8 +285,8 @@ def test_gemini_path_comes_from_config(vault, tmp_path, capsys):
     capsys.readouterr()
 
 
-@pytest.mark.parametrize("bad", ["../evil.txt", "/abs/evil.txt", "a/../../evil", "C:/evil.txt",
-                                 "C:\\evil.txt", "a\\b.txt", "", "a//b", "./x"])
+@pytest.mark.parametrize("bad", ["../evil.txt", "/abs/evil.txt", "a/../../evil", "C:/evil.txt",  # hygiene: intentional-absolute-path
+                                 "C:\\evil.txt", "a\\b.txt", "", "a//b", "./x"])  # hygiene: intentional-absolute-path
 def test_safe_relpath_refuses(bad):
     with pytest.raises(sm.ManifestError):
         sm.safe_relpath(bad)
