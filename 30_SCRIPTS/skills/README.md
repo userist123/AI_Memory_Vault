@@ -23,9 +23,16 @@ python -I 30_SCRIPTS/skills/skill_manifest.py repair ... --apply                
   provider-managed. Exit 0 = ok, 1 = drift or missing, 2 = error.
 - `repair` prints a plan by default. `--apply` writes the commit's files over drifted or missing ones,
   saving every replaced file under `<home>/.claude/backups/skill-manifest-<UTC>/<target>/<skill>/`.
-  It never deletes extra files, refuses junctions and symlinks (the skill dir or any folder inside it),
-  refuses manifest paths with `..`, absolute or drive paths, checks each blob against the manifest
-  sha256 before writing anything, and a second `--apply` is a no-op.
+  It never deletes extra files and a second `--apply` is a no-op. It refuses (and writes nothing for that
+  skill) when the skill dir, any folder inside it, the target root chain below the home dir (for example
+  `.claude/skills`) or the backup chain (`.claude/backups/...`) is a junction or symlink, or when a folder
+  sits where a file belongs. A skill is all-or-nothing: one refused file means none of its files are
+  written. The home dir itself is not link-checked. All destinations are checked before the first write;
+  if a write still fails (OSError) the exit code is 2 and the files already written and the backup dir
+  are printed. It refuses manifest paths with `..`, absolute or drive paths, and (in build, verify and
+  repair) Windows aliasing names: device names (CON, PRN, AUX, NUL, COM0-9, LPT0-9, any extension, any
+  case), components ending in `.` or a space, and names in one skill that differ only by case. It checks
+  each blob against the manifest sha256 before writing anything.
 - `skill_targets.json` says where each agent reads skills (`paths`, relative to the home dir) and which
   skills this PC installs there. The Gemini path is the live Antigravity/agy folder
   (`~/.gemini/config/skills`); change it in that file if it moves. A skill with `managed_by` (the Codex

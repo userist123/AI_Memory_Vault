@@ -401,3 +401,244 @@ def test_committed_targets_file_is_well_formed():
     t = json.loads((REPO / "30_SCRIPTS" / "skills" / "skill_targets.json").read_text(encoding="utf-8"))
     sm.validate_targets(t)
     assert t["paths"]["gemini"] == "{home}/.gemini/config/skills"
+
+
+# ------------------------------------------------------------ review round 1 (Windows aliases, OSError, links)
+
+def _commit_raw(repo, files, msg="c2"):
+    """Commit paths that a Windows checkout could not hold, straight into the index (no work tree)."""
+    env = {**os.environ, **_ENV}
+    base = ["git", "-C", str(repo), "-c", "core.autocrlf=false", "-c", "core.protectNTFS=false"]
+    for rel, data in files.items():
+        sha = subprocess.run([*base, "hash-object", "-w", "--stdin"], input=data, capture_output=True,
+                             env=env, check=True).stdout.decode().strip()
+        subprocess.run([*base, "update-index", "--add", "--cacheinfo", f"100644,{sha},{rel}"],
+                       capture_output=True, env=env, check=True)
+    subprocess.run([*base, "commit", "-q", "-m", msg], capture_output=True, env=env, check=True)
+    return git(repo, "rev-parse", "HEAD")
+
+
+_ALIAS_BAD = ["NUL", "nul", "CON", "PRN", "AUX", "COM1", "com9", "COM0", "LPT0", "lpt3", "NUL.txt",
+              "con.tar.gz", "a/AUX/b", "a/Com2.md", "SKILL.md.", "x ", "a./b", "a/b. "]
+
+
+@pytest.mark.parametrize("bad", _ALIAS_BAD)
+def test_safe_relpath_refuses_windows_aliases(bad):
+    with pytest.raises(sm.ManifestError):
+        sm.safe_relpath(bad)
+
+
+@pytest.mark.parametrize("ok", ["console.txt", "COM10", "comx.md", "NUL1", "lib/run.py", "a.b/c", "nullable"])
+def test_safe_relpath_accepts_lookalikes(ok):
+    assert sm.safe_relpath(ok) == ok
+
+
+@pytest.mark.parametrize("bad", ["NUL", "con", "Com3", "LPT1", "aux.d", "nul.txt", "foo."])
+def test_safe_name_refuses_windows_aliases(bad):
+    with pytest.raises(sm.ManifestError):
+        sm._safe_name(bad)
+
+
+@pytest.mark.parametrize("extra", [
+    {".claude/skills/alpha/SKILL.md.": b"alias blob\n"},
+    {".claude/skills/alpha/NUL": b"x"},
+    {".claude/skills/alpha/lib/com1.txt": b"x"},
+    {".claude/skills/alpha/skill.md": b"case twin\n"},
+    {".claude/skills/alpha/LIB/run.py": b"case twin dir\n"},
+    {".claude/skills/NUL/SKILL.md": b"reserved skill name\n"},
+    {".claude/skills/Alpha/SKILL.md": b"case-twin skill name\n"},
+])
+def test_build_refuses_aliasing_names(vault, tmp_path, extra, capsys):
+    repo, _, tfile = vault
+    sha = _commit_raw(repo, extra)
+    out = tmp_path / "bad.json"
+    rc = sm.main(["build", "--repo", str(repo), "--commit", sha, "--out", str(out), "--targets", str(tfile)])
+    assert rc == 2 and not out.exists()
+    assert "error:" in capsys.readouterr().err
+
+
+def _tamper(man, fn):
+    m = json.loads(man.read_text(encoding="utf-8"))
+    fn(m)
+    man.write_text(json.dumps(m), encoding="utf-8")
+
+
+def _alpha(m):
+    return next(s for s in m["skills"] if s["name"] == "alpha")
+
+
+def _add_file(m, path):
+    f = dict(_alpha(m)["files"][0])
+    f["path"] = path
+    _alpha(m)["files"].append(f)
+
+
+@pytest.mark.parametrize("path", ["SKILL.md.", "NUL", "lib/aux.py", "skill.md", "LIB/run.py"])
+def test_verify_and_repair_refuse_aliasing_manifest(vault, tmp_path, path, capsys):
+    man = _build(vault, tmp_path)
+    home = tmp_path / "home"
+    _install(man, vault[0], home)
+    before = (home / ".claude/skills/alpha/SKILL.md").read_bytes()
+    _tamper(man, lambda m: _add_file(m, path))
+    assert sm.main(["verify", "--manifest", str(man), "--home", str(home), "--target", "claude"]) == 2
+    assert sm.main(["repair", "--manifest", str(man), "--repo", str(vault[0]), "--home", str(home),
+                    "--target", "claude", "--apply"]) == 2
+    capsys.readouterr()
+    assert (home / ".claude/skills/alpha/SKILL.md").read_bytes() == before
+    assert not (home / ".claude/backups").exists()
+
+
+def test_manifest_with_reserved_skill_name_is_refused(vault, tmp_path):
+    man = _build(vault, tmp_path)
+    def ren(m):
+        a = _alpha(m)
+        a["name"], a["path"] = "NUL", ".claude/skills/NUL"
+    _tamper(man, ren)
+    assert sm.main(["verify", "--manifest", str(man), "--home", str(tmp_path), "--target", "claude"]) == 2
+
+
+def test_apply_oserror_exits_2_and_lists_done_files_and_backup(vault, tmp_path, capsys, monkeypatch):
+    man = _build(vault, tmp_path)
+    home = tmp_path / "home"
+    _install(man, vault[0], home)
+    root = home / ".claude/skills"
+    (root / "alpha/SKILL.md").write_bytes(b"changed a\n")
+    (root / "beta/SKILL.md").write_bytes(b"changed b\n")
+    real, calls = sm._atomic_write, []
+
+    def flaky(dst, data):
+        calls.append(dst)
+        if len(calls) == 4:  # 2 backups + 1 replace done, then the second replace fails
+            raise PermissionError("file in use")
+        return real(dst, data)
+
+    monkeypatch.setattr(sm, "_atomic_write", flaky)
+    rc = sm.main(["repair", "--manifest", str(man), "--repo", str(vault[0]), "--home", str(home),
+                  "--target", "claude", "--apply", "--stamp", "20261213T000000Z"])
+    cap = capsys.readouterr()
+    assert rc == 2
+    assert "Traceback" not in cap.err
+    assert "file in use" in cap.err
+    assert "claude/alpha/SKILL.md" in cap.out and "claude/beta/SKILL.md" not in cap.out.split("backup")[0]
+    assert "skill-manifest-20261213T000000Z" in cap.out + cap.err
+
+
+def test_destination_that_is_a_directory_is_refused_before_any_write(vault, tmp_path, capsys):
+    man = _build(vault, tmp_path)
+    home = tmp_path / "home"
+    _install(man, vault[0], home)
+    root = home / ".claude/skills"
+    (root / "alpha/SKILL.md").unlink()
+    (root / "alpha/SKILL.md").mkdir()  # a directory where the file belongs
+    (root / "beta/SKILL.md").write_bytes(b"changed b\n")
+    rc = sm.main(["repair", "--manifest", str(man), "--repo", str(vault[0]), "--home", str(home),
+                  "--target", "claude", "--apply", "--json"])
+    rep = json.loads(capsys.readouterr().out)
+    assert rc == 1
+    assert any(r["skill"] == "alpha" for r in rep["refused"])
+    assert (root / "alpha/SKILL.md").is_dir()
+    assert (root / "beta/SKILL.md").read_bytes().startswith(b"---")  # beta (unrelated) is repaired
+
+
+def test_parent_that_is_a_file_is_refused_without_traceback(vault, tmp_path, capsys):
+    man = _build(vault, tmp_path)
+    home = tmp_path / "home"
+    _install(man, vault[0], home)
+    root = home / ".claude/skills"
+    import shutil
+    shutil.rmtree(root / "alpha/lib")
+    (root / "alpha/lib").write_bytes(b"i am a file, not a folder")
+    rc = sm.main(["repair", "--manifest", str(man), "--repo", str(vault[0]), "--home", str(home),
+                  "--target", "claude", "--apply", "--json"])
+    cap = capsys.readouterr()
+    assert rc == 1 and "Traceback" not in cap.err
+    assert (root / "alpha/lib").read_bytes() == b"i am a file, not a folder"
+
+
+def test_backup_dir_junction_is_refused(vault, tmp_path, capsys):
+    man = _build(vault, tmp_path)
+    home = tmp_path / "home"
+    _install(man, vault[0], home)
+    (home / ".claude/skills/alpha/SKILL.md").write_bytes(b"changed\n")
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    if not _make_dir_link(home / ".claude/backups", outside):
+        pytest.skip("no symlink/junction support here")
+    rc = sm.main(["repair", "--manifest", str(man), "--repo", str(vault[0]), "--home", str(home),
+                  "--target", "claude", "--apply"])
+    capsys.readouterr()
+    assert rc == 2
+    assert list(outside.iterdir()) == []
+    assert (home / ".claude/skills/alpha/SKILL.md").read_bytes() == b"changed\n"
+
+
+def test_target_root_junction_is_refused(vault, tmp_path, capsys):
+    man = _build(vault, tmp_path)
+    home = tmp_path / "home"
+    real_home = tmp_path / "real_home"
+    _install(man, vault[0], real_home)
+    (home / ".claude").mkdir(parents=True)
+    if not _make_dir_link(home / ".claude/skills", real_home / ".claude/skills"):
+        pytest.skip("no symlink/junction support here")
+    (real_home / ".claude/skills/alpha/SKILL.md").write_bytes(b"changed\n")
+    rc = sm.main(["repair", "--manifest", str(man), "--repo", str(vault[0]), "--home", str(home),
+                  "--target", "claude", "--apply", "--json"])
+    rep = json.loads(capsys.readouterr().out)
+    assert rc == 1 and rep["plan"] == [] and rep["refused"]
+    assert (real_home / ".claude/skills/alpha/SKILL.md").read_bytes() == b"changed\n"
+    assert not (home / ".claude/backups").exists()
+
+
+def test_link_inside_skill_pointing_inside_same_root_is_refused(vault, tmp_path, capsys):
+    """realpath stays inside the target root, so only the is_link check can catch this."""
+    man = _build(vault, tmp_path)
+    home = tmp_path / "home"
+    _install(man, vault[0], home)
+    root = home / ".claude/skills"
+    import shutil
+    shutil.rmtree(root / "alpha/lib")
+    if not _make_dir_link(root / "alpha/lib", root / "beta"):
+        pytest.skip("no symlink/junction support here")
+    beta_before = sorted(p.name for p in (root / "beta").iterdir())
+    with pytest.raises(sm.ManifestError, match="link"):
+        sm._check_chain(root, ["alpha", "lib", "run.py"])
+    sm.main(["repair", "--manifest", str(man), "--repo", str(vault[0]), "--home", str(home),
+             "--target", "claude", "--apply"])
+    capsys.readouterr()
+    assert sorted(p.name for p in (root / "beta").iterdir()) == beta_before
+
+
+def test_refused_file_makes_whole_skill_all_or_nothing(vault, tmp_path, capsys):
+    man = _build(vault, tmp_path)
+    home = tmp_path / "home"
+    _install(man, vault[0], home)
+    root = home / ".claude/skills"
+    import shutil
+    shutil.rmtree(root / "alpha/lib")
+    if not _make_dir_link(root / "alpha/lib", root / "beta"):
+        pytest.skip("no symlink/junction support here")
+    (root / "alpha/SKILL.md").write_bytes(b"changed\n")
+    rc = sm.main(["repair", "--manifest", str(man), "--repo", str(vault[0]), "--home", str(home),
+                  "--target", "claude", "--apply", "--json"])
+    rep = json.loads(capsys.readouterr().out)
+    assert rc == 1
+    assert [p for p in rep["plan"] if p["skill"] == "alpha"] == []
+    assert any(r["skill"] == "alpha" for r in rep["refused"])
+    assert (root / "alpha/SKILL.md").read_bytes() == b"changed\n"
+    assert not (home / ".claude/backups").exists()
+
+
+def test_plan_repair_junction_skill_dir_refusal_reason(vault, tmp_path):
+    man = _build(vault, tmp_path)
+    home = tmp_path / "home"
+    _install(man, vault[0], home)
+    root = home / ".claude/skills"
+    import shutil
+    shutil.move(str(root / "alpha"), str(tmp_path / "alpha_real"))
+    if not _make_dir_link(root / "alpha", tmp_path / "alpha_real"):
+        pytest.skip("no symlink/junction support here")
+    (tmp_path / "alpha_real/SKILL.md").write_bytes(b"changed\n")
+    m = sm.load_manifest(man)
+    plan, refused, _ = sm.plan_repair(m, home, "claude")
+    assert [p for p in plan if p["skill"] == "alpha"] == []
+    assert [r["reason"] for r in refused if r["skill"] == "alpha"] == ["skill dir is a junction/symlink"]

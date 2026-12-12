@@ -15,7 +15,16 @@ Commands
   repair --manifest M --repo VAULT --home HOME [--target ...] [--apply] [--strict-eol] [--json]
          Prints the plan; with --apply copies the commit's files over drifted/missing ones after
          saving each replaced file under HOME/.claude/backups/skill-manifest-<UTC>/. Never deletes
-         anything, never follows a junction/symlink, idempotent.
+         anything, idempotent. Refuses (writes nothing for that skill) when: the skill dir is a
+         junction/symlink; any folder inside the skill, the target root chain below HOME
+         (e.g. .claude/skills) or the backup chain (.claude/backups/...) is a junction/symlink; a
+         folder sits where a file belongs or the reverse. A skill is all-or-nothing: one refused
+         file means none of that skill's files are written. Every destination is checked before the
+         first write. If a write still fails (OSError) the exit code is 2 and the files already
+         written plus the backup dir are printed. HOME itself is not link-checked (it is the owner's choice).
+  Names refused everywhere (build, verify, repair), for skills and for files: Windows device names
+  (CON PRN AUX NUL COM0-9 LPT0-9, any extension, any case), components ending in "." or " ", and two
+  names in one skill (or two skill names) that differ only by case.
 
 Statuses per skill: identical, eol-only (same bytes except CRLF vs LF; not drift unless --strict-eol),
 extra-local-file (manifest files all fine, extra local files exist; informational), drifted,
@@ -80,6 +89,36 @@ def is_portable(skill_md: str) -> bool:
     return _NON_PORTABLE.search(body) is None
 
 
+_RESERVED_STEMS = frozenset(
+    ["CON", "PRN", "AUX", "NUL"] + [f"COM{i}" for i in range(10)] + [f"LPT{i}" for i in range(10)]
+    + [f"COM{c}" for c in "¹²³"] + [f"LPT{c}" for c in "¹²³"]
+)
+
+
+def _alias_problem(component: str):
+    """Why a path component is unsafe on Windows (device name, trailing dot/space), or None."""
+    if component.endswith((".", " ")):
+        return "ends with '.' or ' ' (Windows drops it, so it aliases another name)"
+    if component.split(".", 1)[0].rstrip(" ").upper() in _RESERVED_STEMS:
+        return "is a reserved Windows device name"
+    return None
+
+
+def _check_no_collisions(paths, what):
+    """Refuse paths that collide when compared case-insensitively (NTFS), or a file that is also a folder."""
+    seen, folders = {}, set()
+    for p in paths:
+        key = p.casefold()
+        if key in seen:
+            raise ManifestError(f"{what}: {p!r} and {seen[key]!r} collide on a case-insensitive filesystem")
+        seen[key] = p
+        parts = key.split("/")
+        folders.update("/".join(parts[:i]) for i in range(1, len(parts)))
+    for key, p in seen.items():
+        if key in folders:
+            raise ManifestError(f"{what}: {p!r} is both a file and a folder on a case-insensitive filesystem")
+
+
 def safe_relpath(p) -> str:
     """Validate a manifest-supplied relative path (POSIX form). Raises ManifestError."""
     if not isinstance(p, str) or not p:
@@ -89,12 +128,19 @@ def safe_relpath(p) -> str:
     parts = p.split("/")
     if any(x in ("", ".", "..") for x in parts):
         raise ManifestError(f"unsafe path (empty, '.' or '..' component): {p!r}")
+    for x in parts:
+        why = _alias_problem(x)
+        if why:
+            raise ManifestError(f"unsafe path component {x!r} in {p!r}: {why}")
     return p
 
 
 def _safe_name(name) -> str:
     if not isinstance(name, str) or not _SKILL_NAME_RE.match(name) or name.endswith("."):
         raise ManifestError(f"unsafe skill name: {name!r}")
+    why = _alias_problem(name)
+    if why:
+        raise ManifestError(f"unsafe skill name {name!r}: {why}")
     return name
 
 
@@ -176,6 +222,22 @@ def _targets_config(path) -> dict:
 
 # ---------------------------------------------------------------- build
 
+def _group_paths(entries):
+    out = {}
+    for e in entries:
+        out.setdefault((e[0], e[1]), []).append(e[2])
+    return out
+
+
+def _check_skill_names(pairs):
+    """Two different skill names that differ only by case would share one folder on Windows."""
+    seen = {}
+    for _, name in sorted(pairs):
+        prev = seen.setdefault(name.casefold(), name)
+        if prev != name:
+            raise ManifestError(f"skill names {prev!r} and {name!r} collide on a case-insensitive filesystem")
+
+
 def build_manifest(repo, commit, targets_path) -> dict:
     cfg = _targets_config(targets_path)
     full = _git(repo, "rev-parse", "--verify", f"{commit}^{{commit}}").decode().strip()
@@ -195,10 +257,15 @@ def build_manifest(repo, commit, targets_path) -> dict:
             name, rel = parts[2], "/".join(parts[3:])
             if not rel:
                 continue  # a file directly in the root, not a skill dir
+            _safe_name(name)
+            safe_relpath(rel)
             if otype != "blob" or mode == "120000":
                 skipped.setdefault((src, name), []).append(rel)
                 continue
             entries.append((src, name, rel, sha, int(size)))
+    for (src, name), rels in _group_paths(entries).items():
+        _check_no_collisions(rels, f"skill {src}/{name}")
+    _check_skill_names({(e[0], e[1]) for e in entries})
     blobs = _read_blobs(repo, [e[3] for e in entries])
 
     trees = {}
@@ -254,6 +321,7 @@ def load_manifest(path) -> dict:
     if not isinstance(m, dict) or m.get("schema") != SCHEMA or not isinstance(m.get("skills"), list):
         raise ManifestError("manifest: wrong schema")
     validate_targets(m.get("targets_config"))
+    _check_skill_names({(s.get("source"), s.get("name")) for s in m["skills"] if isinstance(s.get("name"), str)})
     for s in m["skills"]:
         _safe_name(s.get("name"))
         _safe_source(s.get("source"))
@@ -264,6 +332,7 @@ def load_manifest(path) -> dict:
             for k in ("sha256", "sha256_lf"):
                 if not re.fullmatch(r"[0-9a-f]{64}", str(f.get(k, ""))):
                     raise ManifestError(f"manifest: bad {k} for {s['name']}/{f.get('path')}")
+        _check_no_collisions([f["path"] for f in s.get("files", [])], f"manifest skill {s['name']}")
     return m
 
 
@@ -375,22 +444,58 @@ def verify(m, home, target="all", strict_eol=False) -> dict:
 # ---------------------------------------------------------------- repair
 
 def _check_chain(root: Path, rel_parts):
-    """Raise ManifestError if any existing component below root is a link, or the path escapes root."""
+    """Raise ManifestError unless every existing component below root is a plain folder (a plain file
+    last), none is a link, and the path stays inside root."""
     cur = root
-    for part in rel_parts:
+    last = len(rel_parts) - 1
+    for i, part in enumerate(rel_parts):
         cur = cur / part
-        if os.path.lexists(cur) and is_link(cur):
+        if not os.path.lexists(cur):
+            continue
+        if is_link(cur):
             raise ManifestError(f"refusing to follow link: {cur}")
+        if i < last and not cur.is_dir():
+            raise ManifestError(f"not a folder where one is needed: {cur}")
+        if i == last and cur.is_dir():
+            raise ManifestError(f"a folder sits where a file belongs: {cur}")
     real_root, real_cur = os.path.realpath(root), os.path.realpath(cur)
     if os.path.commonpath([real_root, real_cur]) != real_root:
         raise ManifestError(f"path escapes target root: {cur}")
 
 
+def _check_links_below(base, parts):
+    """Raise ManifestError if any existing component of base/parts[0]/parts[1]... is a link or a non-folder.
+    `base` itself (the home dir) is not checked: the owner chooses it."""
+    cur = Path(base)
+    for part in parts:
+        cur = cur / part
+        if os.path.lexists(cur):
+            if is_link(cur):
+                raise ManifestError(f"refusing to use a link on the way to the target: {cur}")
+            if not cur.is_dir():
+                raise ManifestError(f"not a folder: {cur}")
+
+
+def _root_parts(root: Path, home):
+    return Path(root).relative_to(Path(home)).parts
+
+
+def _backup_dir(home, stamp) -> Path:
+    return Path(home) / ".claude" / "backups" / f"skill-manifest-{stamp}"
+
+
 def plan_repair(m, home, target, strict_eol=False):
+    """Return (plan, refused, skipped). A skill is all-or-nothing: if any file of it is refused,
+    none of its files are planned."""
     cfg = m["targets_config"]
     plan, refused, skipped = [], [], []
     for tg in _selected_targets(target):
         root = _target_root(cfg, tg, home)
+        try:
+            _check_links_below(home, _root_parts(root, home))
+            root_ok = None
+        except ManifestError as e:
+            root_ok = str(e)
         for name, spec in sorted(cfg["installs"].get(tg, {}).items()):
             skill = _find_skill(m, name, spec["source"])
             if spec.get("managed_by"):
@@ -399,19 +504,28 @@ def plan_repair(m, home, target, strict_eol=False):
             r = compare_skill(root, skill, strict_eol)
             if r["status"] in ("identical", "eol-only", "extra-local-file"):
                 continue
+            if root_ok:
+                refused.append({"target": tg, "skill": name, "reason": root_ok})
+                continue
             if r["junction"]:
                 refused.append({"target": tg, "skill": name, "reason": "skill dir is a junction/symlink"})
                 continue
             by_path = {f["path"]: f for f in skill["files"]}
+            items, bad = [], []
             for rel in sorted(set(r["changed"]) | set(r["missing_files"])):
                 try:
                     _check_chain(root, [name, *rel.split("/")])
                 except ManifestError as e:
-                    refused.append({"target": tg, "skill": name, "file": rel, "reason": str(e)})
+                    bad.append(f"{rel}: {e}")
                     continue
                 exists = os.path.lexists(root / name / rel)
-                plan.append({"target": tg, "skill": name, "source": skill["source"], "file": rel,
-                             "action": "replace" if exists else "create", "sha256": by_path[rel]["sha256"]})
+                items.append({"target": tg, "skill": name, "source": skill["source"], "file": rel,
+                              "action": "replace" if exists else "create", "sha256": by_path[rel]["sha256"]})
+            if bad:
+                refused.append({"target": tg, "skill": name,
+                                "reason": "skill left untouched, a file was refused: " + "; ".join(bad)})
+            else:
+                plan.extend(items)
     return plan, refused, skipped
 
 
@@ -428,6 +542,14 @@ def _atomic_write(dst: Path, data: bytes):
         raise
 
 
+class ApplyFailed(ManifestError):
+    """A write failed part-way; carries what was already written (exit code 2)."""
+
+    def __init__(self, msg, done, backup_dir):
+        super().__init__(msg)
+        self.done, self.backup_dir = done, backup_dir
+
+
 def apply_repair(m, repo, home, plan, stamp):
     cfg = m["targets_config"]
     _git(repo, "rev-parse", "--verify", f"{m['commit']}^{{commit}}")
@@ -439,17 +561,26 @@ def apply_repair(m, repo, home, plan, stamp):
         if sha256(data) != item["sha256"]:
             raise ManifestError(f"repo content of {skill['path']}/{item['file']} does not match the manifest")
         payload.append((item, data))
-    bdir = Path(home) / ".claude" / "backups" / f"skill-manifest-{stamp}"
-    done = []
-    for item, data in payload:
+    bdir = _backup_dir(home, stamp)
+    # check every destination and the backup chain BEFORE the first write
+    for item, _ in payload:
         root = _target_root(cfg, item["target"], home)
+        _check_links_below(home, _root_parts(root, home))
         _check_chain(root, [item["skill"], *item["file"].split("/")])
-        dst = root / item["skill"] / item["file"]
         if item["action"] == "replace":
-            bk = bdir / item["target"] / item["skill"] / item["file"]
-            _atomic_write(bk, dst.read_bytes())
-        _atomic_write(dst, data)
-        done.append(item)
+            _check_links_below(home, [".claude", "backups", bdir.name, item["target"], item["skill"],
+                                      *item["file"].split("/")])
+    done = []
+    try:
+        for item, data in payload:
+            root = _target_root(cfg, item["target"], home)
+            dst = root / item["skill"] / item["file"]
+            if item["action"] == "replace":
+                _atomic_write(bdir / item["target"] / item["skill"] / item["file"], dst.read_bytes())
+            _atomic_write(dst, data)
+            done.append(item)
+    except OSError as e:
+        raise ApplyFailed(f"write failed: {e}", done, str(bdir) if bdir.exists() else None) from e
     return done, (str(bdir) if any(i["action"] == "replace" for i in done) else None)
 
 
@@ -522,7 +653,14 @@ def main(argv=None) -> int:
             print(f"{len(plan)} change(s)" + ("" if args.apply else " planned, nothing written (use --apply)")
                   + (f"; backups in {rep['backup_dir']}" if rep["backup_dir"] else ""))
         return 1 if refused else 0
-    except ManifestError as e:
+    except ApplyFailed as e:
+        print(f"error: {e}", file=sys.stderr)
+        for it in e.done:
+            print(f"DONE {it['action']:7} {it['target']}/{it['skill']}/{it['file']}")
+        print(f"{len(e.done)} change(s) done before the failure"
+              + (f"; backups in {e.backup_dir}" if e.backup_dir else "; no backups written"))
+        return 2
+    except (ManifestError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 
