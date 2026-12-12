@@ -735,5 +735,139 @@ class ReviewFixTests(TmpDirCase):
         self.assertIn("agent:hattrick-manager", ids("ce face echipa mea pe hattrick"))  # not routed: still offered
 
 
+doctor_mod = _load("registry_doctor")
+catalog_mod = _load("build_catalog")
+
+
+class RegistryDoctorTests(unittest.TestCase):
+    """The doctor flags a missing entry, a duplicate id, an extra entry and a dead MCP entry; clean fixtures pass."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="pd-doctor-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root = self.tmp / "repo"
+        self.skill = self.root / ".claude" / "skills" / "prompt-director"
+        self.skill.mkdir(parents=True)
+        for n in ("alpha", "prompt-director", "hidden"):
+            self._skill_folder(self.root / ".claude" / "skills", n)
+        self.home = self.tmp / "home"
+        (self.home / ".claude" / "skills").mkdir(parents=True)
+        self._overrides({"skill:alpha": self._e(), "skill:prompt-director": self._e(), "mcp:srv": self._e()})
+
+    @staticmethod
+    def _e():
+        return {"why": "w", "risk": "read"}
+
+    @staticmethod
+    def _skill_folder(base: Path, name: str):
+        (base / name).mkdir(parents=True, exist_ok=True)
+        (base / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: >-\n  Skill {name}. More.\n---\n", encoding="utf-8")
+
+    def _overrides(self, entries: dict, exclude=("hidden",)):
+        (self.skill / "capabilities.overrides.json").write_text(
+            json.dumps({"schema": 1, "exclude": list(exclude), "entries": entries}), encoding="utf-8")
+        build_mod.write(self.skill, self.root / ".claude" / "skills", self.tmp / "no-agents")
+
+    def _run(self, **kw):
+        return doctor_mod.diagnose(self.skill, self.root, **kw)
+
+    def test_clean_fixture_has_no_errors(self):
+        errors, _w, _i = self._run()
+        self.assertEqual(errors, [])
+
+    def test_missing_entry_is_an_error(self):
+        self._skill_folder(self.root / ".claude" / "skills", "newcomer")
+        errors, _w, _i = self._run()
+        self.assertTrue(any("without a registry entry" in e and "newcomer" in e for e in errors), errors)
+
+    def test_duplicate_entry_is_an_error(self):
+        doc = json.loads((self.skill / "capabilities.json").read_text(encoding="utf-8"))
+        doc["entries"].append(dict(doc["entries"][0]))
+        (self.skill / "capabilities.json").write_text(json.dumps(doc), encoding="utf-8")
+        errors, _w, _i = self._run()
+        self.assertTrue(any(e.startswith("duplicate registry entry") for e in errors), errors)
+
+    def test_same_name_with_different_kind_is_not_a_duplicate(self):
+        self._overrides({"skill:alpha": self._e(), "skill:prompt-director": self._e(), "mcp:alpha": self._e()})
+        errors, _w, _i = self._run()
+        self.assertFalse(any("duplicate" in e for e in errors), errors)
+
+    def test_extra_skill_entry_needs_home_and_is_an_error(self):
+        self._overrides({"skill:alpha": self._e(), "skill:prompt-director": self._e(), "skill:ghost": self._e()})
+        self.assertEqual(self._run()[0], [])  # user-scope skills are invisible without --home
+        errors, _w, _i = self._run(home=self.home, mcp_names=set())
+        self.assertTrue(any("without a skill folder" in e and "skill:ghost" in e for e in errors), errors)
+
+    def test_home_skill_accepted_when_the_local_cache_lists_it(self):
+        self._skill_folder(self.home / ".claude" / "skills", "onlyhere")
+        errors, _w, _i = self._run(home=self.home, mcp_names={"srv"})
+        self.assertTrue(any("onlyhere" in e for e in errors), errors)
+        cache = {"entries": [{"id": "skill:onlyhere"}]}
+        (self.home / ".claude" / "prompt-director.capabilities.json").write_text(json.dumps(cache), encoding="utf-8")
+        errors, _w, _i = self._run(home=self.home, mcp_names={"srv"})
+        self.assertFalse(any("onlyhere" in e for e in errors), errors)
+
+    def test_excluded_and_listed_conflict(self):
+        doc = json.loads((self.skill / "capabilities.json").read_text(encoding="utf-8"))
+        doc["entries"].append({"id": "skill:hidden", "kind": "skill", "name": "hidden"})  # hand-edited registry
+        (self.skill / "capabilities.json").write_text(json.dumps(doc), encoding="utf-8")
+        errors, _w, _i = self._run()
+        self.assertTrue(any("both excluded and listed" in e for e in errors), errors)
+
+    def test_mcp_entry_must_be_configured_with_home(self):
+        errors, _w, _i = self._run(home=self.home, mcp_names={"other"})
+        self.assertTrue(any("mcp:srv" in e for e in errors), errors)
+        errors, _w, _i = self._run(home=self.home, mcp_names={"remote-srv"})  # connector-style name matches
+        self.assertEqual(errors, [])
+
+    def test_mcp_names_never_read_values(self):
+        (self.home / ".claude.json").write_text(json.dumps(
+            {"mcpServers": {"srv": {"command": "x", "headers": {"Authorization": "SECRET-VALUE"}}},
+             "claudeAiMcpEverConnected": ["claude.ai Figma"]}), encoding="utf-8")
+        names = doctor_mod.configured_mcp_names(None, self.home)
+        self.assertEqual(names, {"srv", "figma"})
+
+    def test_route_meta_warns_by_default_and_errors_when_strict(self):
+        errors, warns, _i = self._run()
+        self.assertEqual(errors, [])
+        self.assertTrue(any("alpha" in w and "route.meta.json" in w for w in warns), warns)
+        errors, _w, _i = self._run(strict_route_meta=True)
+        self.assertTrue(any("alpha" in e for e in errors), errors)
+
+    def test_orphan_sidecar_is_an_error_with_home(self):
+        d = self.root / ".claude" / "skills" / "cost-router" / "registry_src" / "skills" / "ghost"
+        d.mkdir(parents=True)
+        (d / "route.meta.json").write_text("{}", encoding="utf-8")
+        self.assertFalse(any("ghost" in e for e in self._run()[0]))  # may be a user-scope skill
+        errors, _w, _i = self._run(home=self.home, mcp_names={"srv"})
+        self.assertTrue(any("route.meta.json without a skill folder: ghost" in e for e in errors), errors)
+
+    @unittest.skipUnless(IN_VAULT, NOT_VAULT)
+    def test_the_shipped_vault_registry_is_clean(self):
+        errors, _w, _i = doctor_mod.diagnose(SKILL, SKILL.parents[2])
+        self.assertEqual(errors, [])
+
+    @unittest.skipUnless(IN_VAULT, NOT_VAULT)
+    def test_cost_router_is_accounted_for(self):
+        ov = json.loads(OVERRIDES.read_text(encoding="utf-8"))
+        listed = "skill:cost-router" in {e["id"] for e in data["entries"]}
+        self.assertTrue(listed or "cost-router" in ov["exclude"])  # excluded on purpose, never silently missing
+
+
+class CatalogTests(unittest.TestCase):
+    @unittest.skipUnless(IN_VAULT, NOT_VAULT)
+    def test_catalog_is_up_to_date(self):
+        want = catalog_mod.build(SKILL, SKILL.parents[2]).encode("utf-8")
+        self.assertEqual((SKILL / "CATALOG.md").read_bytes(), want,
+                         "CATALOG.md is stale: python -I lib/build_catalog.py")
+
+    @unittest.skipUnless(IN_VAULT, NOT_VAULT)
+    def test_catalog_lists_every_registry_entry_once(self):
+        text = (SKILL / "CATALOG.md").read_text(encoding="utf-8")
+        for e in data["entries"]:
+            self.assertEqual(sum(1 for ln in text.splitlines() if ln.startswith(f"| {e['name']} |")),
+                             sum(1 for x in data["entries"] if x["name"] == e["name"]), e["id"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
