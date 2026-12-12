@@ -297,9 +297,10 @@ class _DivergedGit(FakeGit):
         if "merge-base" in args:
             self.calls.append((list(args), lazy))
             raise ss.SyncError("git merge-base failed: ")
-        if "diff" in args:
+        if "diff-tree" in args:
             self.calls.append((list(args), lazy))
             assert "--quiet" in args and ".claude/skills" in args and ".agents/skills" in args
+            assert "--no-textconv" in args and "--no-ext-diff" in args
             if not self.same_trees:
                 raise ss.SyncError("git diff failed: ")
             return b""
@@ -341,3 +342,16 @@ def test_manifest_commit_not_an_ancestor_and_different_skill_trees_is_still_refu
     assert _manifest(home)["commit"] == "d" * 40
     assert (home / ".claude" / "skills" / "alpha" / "SKILL.md").read_text(encoding="utf-8") == "local alpha\n"
     assert "skills-rollback-refused" in _log(home) and "skills-rebased" not in _log(home)
+
+
+@pytest.mark.parametrize("bad", ["--output=pwned.txt", "HEAD", "main", "D" * 40, 12345, ["x"], {"a": 1}])
+def test_a_tampered_manifest_commit_is_refused_without_any_diff(tmp_path, monkeypatch, bad):
+    home = _home(tmp_path, ["alpha"])
+    (home / ".claude" / ss.MANIFEST).write_text(json.dumps({"schema": 1, "commit": bad, "skills": {}}), encoding="utf-8")
+    git = _DivergedGit(_skills(["alpha"]), same_trees=True)
+    monkeypatch.setattr(ss, "_git", git)
+    out = ss.sync(home, tmp_path / "repo", TIP, 20.0)
+    assert out["status"] == "rollback-refused" and out["skills"] == []
+    assert not any("diff-tree" in c[0] for c in git.calls)
+    assert not (tmp_path / "pwned.txt").exists()
+    assert "skills-rollback-refused" in _log(home)

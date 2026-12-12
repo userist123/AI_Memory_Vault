@@ -399,10 +399,17 @@ def _not_a_rollback(repo: Path, manifest: dict, tip: str) -> bool:
     return True
 
 
+_HEX40 = re.compile(r"[0-9a-f]{40}")
+
+
 def _same_skill_trees(repo: Path, prev: str, tip: str) -> bool:
-    """True when `prev` and `tip` have identical content under every skill root that this module syncs."""
+    """True when `prev` and `tip` have identical content under every skill root that this module syncs. Both must be
+    full hex commit ids (never an option, ref name or non-string from a tampered manifest); plain tree diff, no
+    textconv or external diff drivers from local config."""
+    if not all(isinstance(c, str) and _HEX40.fullmatch(c) for c in (prev, tip)):
+        return False
     try:
-        _git(repo, ["diff", "--quiet", tip, prev, "--", *ROOTS], 10, lazy=False)
+        _git(repo, ["diff-tree", "--quiet", "--no-textconv", "--no-ext-diff", tip, prev, "--", *ROOTS], 10, lazy=False)
     except SyncError:  # exit 1 (a difference) or an unknown object: not the same
         return False
     return True
