@@ -166,7 +166,9 @@ designer-ui, agent-bridge) is listed once, in the block.
 `python -I lib/build_capabilities.py` rebuilds it from the frontmatter of the sibling skills and the
 agents folder plus `capabilities.overrides.json` (owner rules, extra RO/EN triggers, negative triggers,
 risk notes, the MCP servers); `--check [--strict]` verifies it exists, parses and matches its sources.
-Owner rules change in the overrides file, then rebuild and commit both. Matcher: `lib/capability_match.py`
+Owner rules change in the overrides file, then rebuild and commit both.
+`python -I lib/registry_doctor.py [--home]` checks folders, entries, route sidecars and MCP config agree (exit 1 on a
+mismatch); `python -I lib/build_catalog.py` regenerates `CATALOG.md` (a test keeps it fresh). Matcher: `lib/capability_match.py`
 (folded diacritics, whole-word, Romanian suffix stems, phrases outweigh words, fenced code and `>` quotes
 skipped, a negative trigger subtracts and masks its words, only a `veto` owner hard rule drops the entry, at most
 5 candidates).
