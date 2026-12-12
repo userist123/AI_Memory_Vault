@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "_comment": "Where each agent reads skills (relative to the home dir) and which skills the owner's PC installs there. Source of truth for skill_manifest.py. The gemini path is the LIVE Antigravity/agy path (~/.gemini/config/skills); change it here if that moves. A skill with managed_by is installed by another tool: verify only checks it exists and repair never touches it.",
+  "paths": {
+    "claude": "{home}/.claude/skills",
+    "codex": "{home}/.codex/skills",
+    "gemini": "{home}/.gemini/config/skills"
+  },
+  "installs": {
+    "claude": {
+      "analist-juridic": {"source": ".claude/skills"},
+      "animatie-3d": {"source": ".claude/skills"},
+      "aplicatie-securizata": {"source": ".claude/skills"},
+      "clip": {"source": ".claude/skills"},
+      "clips-kitty": {"source": ".claude/skills"},
+      "cost-router": {"source": ".claude/skills"},
+      "designer-ui": {"source": ".claude/skills"},
+      "prompt-director": {"source": ".claude/skills"},
+      "surse-web": {"source": ".claude/skills"},
+      "unslop": {"source": ".claude/skills"}
+    },
+    "codex": {
+      "cost-router": {"source": ".claude/skills", "managed_by": "30_SCRIPTS/skills/build_provider_skills.py"}
+    },
+    "gemini": {
+      "cost-router": {"source": ".agents/skills"}
+    }
+  }
+}
