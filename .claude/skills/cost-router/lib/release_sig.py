@@ -35,7 +35,11 @@ PRINCIPAL = "cost-router-release"
 NAMESPACE = "git"
 MAX_ANCHOR_LINES = 3
 MAX_TAG_BYTES = 4096
-MIN_LEFT = 27.0  # the sig phase starts only with this much budget left (the install needs 20 s afterwards)
+# The sig phase starts only with this much budget left: about 7 s for the phase itself (fetch <= 5 s, verify <= 2 s,
+# the local git calls are capped by what remains) and the 20 s that _install_pinned() needs to start at all. The
+# local calls count against the deadline, but nothing reserves the 20 s: when the phase is slow the install step
+# reports "timeout" and the installed copy stays untouched.
+MIN_LEFT = 27.0
 FETCH_CAP = 5.0
 VERIFY_CAP = 2.0
 _HEX40 = re.compile(r"[0-9a-f]{40}")
@@ -58,27 +62,76 @@ def _under(path: Path, base: Path) -> bool:
 
 
 def git_exe() -> str | None:
-    """Absolute path of git from PATH, never one located under the current directory (CreateProcess and
-    shutil.which on Windows consult the current directory first). Same logic as release_pin.git_exe()."""
-    cwd = Path.cwd()
+    """Absolute path of git from PATH. Refused: PATH entries that are relative (including ".") or that ARE the
+    current directory (CreateProcess and shutil.which on Windows consult the current directory first, so a git.exe
+    planted in a project root would otherwise run); a result whose parent directory is the current directory is
+    refused too. Entries merely located under the current directory are fine (cwd may be a drive root). Same logic
+    in release_pin.py, release_sig.py and skill_sync.py (each module stays self-contained)."""
+    try:
+        cwd = os.path.normcase(str(Path.cwd().resolve()))
+    except OSError:
+        return None
     dirs = []
     for d in os.environ.get("PATH", "").split(os.pathsep):
-        if d and d != "." and not _under(Path(d), cwd):
+        if not d or not Path(d).is_absolute():
+            continue
+        try:
+            here = os.path.normcase(str(Path(d).resolve()))
+        except OSError:
+            continue
+        if here != cwd:
             dirs.append(d)
     found = shutil.which("git", path=os.pathsep.join(dirs)) if dirs else None
     if not found:
         return None
     p = Path(found)
-    return None if (not p.is_absolute() or _under(p, cwd)) else str(p)
+    if not p.is_absolute():
+        return None
+    try:
+        if os.path.normcase(str(p.resolve().parent)) == cwd:
+            return None
+    except OSError:
+        return None
+    return str(p)
+
+
+_GIT_ARCH_DIRS = ("mingw64", "mingw32", "clangarm64", "ucrt64", "clang64")
+
+
+def git_for_windows_root(git: str | None) -> Path | None:
+    r"""The Git for Windows root that `git` belongs to, or None. Only these layouts count (the root is computed, never
+    searched by walking up): <root>\cmd\git.exe, <root>\bin\git.exe, <root>\usr\bin\git.exe and
+    <root>\{mingw64,mingw32,clangarm64,ucrt64,clang64}\bin\git.exe. The root must contain cmd\git.exe (every
+    Git for Windows install has it) and must not be a drive root or a filesystem root."""
+    if not git:
+        return None
+    g = Path(git)
+    parent = g.parent
+    if parent.name.lower() == "cmd":
+        root = parent.parent
+    elif parent.name.lower() == "bin":
+        grand = parent.parent
+        root = grand.parent if grand.name.lower() in (*_GIT_ARCH_DIRS, "usr") else grand
+    else:
+        return None
+    if root == root.parent or str(root) == root.anchor:
+        return None  # never a drive root: C:\usr\bin is not a Git installation
+    try:
+        if not (root / "cmd" / "git.exe").is_file():
+            return None
+    except OSError:
+        return None
+    return root
 
 
 def ssh_keygen_exe(git: str | None = None) -> str | None:
-    """ssh-keygen by absolute path: Git for Windows usr\\bin first, then System32\\OpenSSH (then POSIX dirs)."""
+    r"""ssh-keygen by absolute path, from two places only: <GitRoot>\usr\bin\ssh-keygen.exe (see
+    git_for_windows_root; no walking up towards the drive root), then %SystemRoot%\System32\OpenSSH\ssh-keygen.exe
+    (then fixed POSIX dirs on non-Windows). Otherwise None, which the caller reports as sig-unsupported."""
     cands: list[Path] = []
-    if git:
-        g = Path(git)
-        for parent in list(g.parents)[:4]:
-            cands.append(parent / "usr" / "bin" / "ssh-keygen.exe")
+    root_git = git_for_windows_root(git)
+    if root_git is not None:
+        cands.append(root_git / "usr" / "bin" / "ssh-keygen.exe")
     root = os.environ.get("SystemRoot") or os.environ.get("windir")
     if root:
         cands.append(Path(root) / "System32" / "OpenSSH" / "ssh-keygen.exe")
@@ -217,6 +270,13 @@ def _verify(repo: Path, cand: dict, left, home: Path, fetch: bool) -> tuple[bool
     if git is None or ssh is None:
         return False, "sig-unsupported"
     tag = f"rel/{seq}"
+
+    def cap() -> float:  # the local git calls count against the deadline: min(5, what remains)
+        rem = left()
+        if rem <= 0:
+            raise subprocess.TimeoutExpired("git", 0)
+        return min(5.0, rem)
+
     if fetch:
         try:
             r = _git(repo, ["fetch", "-q", "--no-tags", "origin", f"+refs/tags/{tag}:refs/tags/{tag}"],
@@ -225,17 +285,17 @@ def _verify(repo: Path, cand: dict, left, home: Path, fetch: bool) -> tuple[bool
             return False, "sig-timeout"
         if r.returncode:
             return False, "sig-missing-tag"
-    r = _git(repo, ["rev-parse", "--verify", "-q", f"refs/tags/{tag}"], 5, git)
+    r = _git(repo, ["rev-parse", "--verify", "-q", f"refs/tags/{tag}"], cap(), git)
     oid = r.stdout.decode("ascii", "replace").strip()
     if r.returncode or not _HEX40.fullmatch(oid):
         return False, "sig-missing-tag"
-    kind = _git(repo, ["cat-file", "-t", oid], 5, git).stdout.decode("ascii", "replace").strip()
+    kind = _git(repo, ["cat-file", "-t", oid], cap(), git).stdout.decode("ascii", "replace").strip()
     if kind != "tag":
         return False, "sig-bad-tag"  # lightweight tag (commit) or anything else
-    size = _git(repo, ["cat-file", "-s", oid], 5, git).stdout.decode("ascii", "replace").strip()
+    size = _git(repo, ["cat-file", "-s", oid], cap(), git).stdout.decode("ascii", "replace").strip()
     if not size.isdigit() or int(size) > MAX_TAG_BYTES:
         return False, "sig-bad-tag"
-    r = _git(repo, ["cat-file", "tag", oid], 5, git)
+    r = _git(repo, ["cat-file", "tag", oid], cap(), git)
     if r.returncode:
         return False, "sig-bad-tag"
     parsed = _parse_tag(r.stdout, seq, cand)
@@ -330,7 +390,9 @@ def _read_pin(repo: Path, seq: int) -> dict:
     spec = importlib.util.spec_from_file_location("cost_router_release_pin_cli", Path(__file__).with_name("release_pin.py"))
     rp = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rp)
-    git = git_exe() or "git"
+    git = git_exe()
+    if git is None:
+        raise SystemExit("git not found on PATH (relative or current-directory entries are ignored)")
     raw = _git(repo, ["cat-file", "blob", f"HEAD:{rp.PIN_REPO_PATH}"], 10, git).stdout
     pin = rp.parse_pin(raw)
     if pin["seq"] != seq:

@@ -289,6 +289,94 @@ def test_git_exe_never_comes_from_the_current_directory(tmp_path, monkeypatch):
         assert Path(got).resolve() == Path(real).resolve()
 
 
+def test_git_exe_resolves_when_the_cwd_is_a_parent_of_the_path_dir(tmp_path, monkeypatch):
+    """A cwd that is a drive-root-like parent of the git directory must not hide git (only cwd itself is refused)."""
+    real = shutil.which("git")
+    name = Path(real).name
+    gdir = tmp_path / "Git" / "cmd"
+    gdir.mkdir(parents=True)
+    shutil.copy2(real, gdir / name)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", str(gdir))
+    for mod in (RS, _load("release_pin"), _load("skill_sync")):
+        got = mod.git_exe()
+        assert got is not None and Path(got).resolve() == (gdir / name).resolve(), mod.__name__
+
+
+def test_git_exe_rejects_a_git_planted_directly_in_the_cwd_and_relative_entries(tmp_path, monkeypatch):
+    name = "git.exe" if os.name == "nt" else "git"
+    (tmp_path / name).write_bytes(b"MZ not a program" if os.name == "nt" else b"#!/bin/sh\necho pwned\n")
+    if os.name != "nt":
+        (tmp_path / name).chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+    for path in (str(tmp_path), ".", "sub", os.pathsep.join(["", str(tmp_path)])):
+        monkeypatch.setenv("PATH", path)
+        for mod in (RS, _load("release_pin"), _load("skill_sync")):
+            assert mod.git_exe() is None, (mod.__name__, path)
+
+
+def _touch(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x")
+    return path
+
+
+def test_ssh_keygen_is_never_taken_from_a_drive_root_like_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(RS.os, "name", "nt", raising=False)
+    monkeypatch.delenv("SystemRoot", raising=False)
+    monkeypatch.delenv("windir", raising=False)
+    planted = _touch(tmp_path / "usr" / "bin" / "ssh-keygen.exe")  # the simulated drive root has a planted usr\bin
+    for rel in ("Git/cmd/git.exe", "Git/mingw64/bin/git.exe", "tools/Git/bin/git.exe", "bin/git.exe", "git.exe"):
+        git = _touch(tmp_path / rel)  # no Git root marker (cmd\git.exe) at the "root": never selected
+        assert RS.ssh_keygen_exe(str(git)) is None, rel
+    assert planted.is_file()
+
+
+def test_ssh_keygen_is_taken_from_the_git_root_usr_bin_and_system32(tmp_path, monkeypatch):
+    monkeypatch.setattr(RS.os, "name", "nt", raising=False)
+    root = tmp_path / "x" / "Git"
+    for rel in ("cmd/git.exe", "mingw64/bin/git.exe", "usr/bin/git.exe", "bin/git.exe"):
+        _touch(root / rel)
+    monkeypatch.delenv("SystemRoot", raising=False)
+    monkeypatch.delenv("windir", raising=False)
+    assert RS.ssh_keygen_exe(str(root / "cmd" / "git.exe")) is None
+    ssh = _touch(root / "usr" / "bin" / "ssh-keygen.exe")
+    for rel in ("cmd/git.exe", "mingw64/bin/git.exe", "usr/bin/git.exe", "bin/git.exe"):
+        assert RS.ssh_keygen_exe(str(root / rel)) == str(ssh), rel
+    sys32 = _touch(tmp_path / "Win" / "System32" / "OpenSSH" / "ssh-keygen.exe")
+    monkeypatch.setenv("SystemRoot", str(tmp_path / "Win"))
+    ssh.unlink()
+    assert RS.ssh_keygen_exe(str(root / "cmd" / "git.exe")) == str(sys32)
+
+
+def test_cli_verify_without_git_exits_with_a_message_and_never_runs_a_bare_git(u, monkeypatch):
+    repo = _release_clone(u)
+    monkeypatch.setattr(RS, "git_exe", lambda: None)
+    with pytest.raises(SystemExit) as exc:
+        RS._read_pin(repo, 28)
+    assert "git" in str(exc.value).lower() and exc.value.code != 0
+
+
+def test_local_git_calls_count_against_the_deadline(u, monkeypatch):
+    u.signed()
+    caps = []
+    real = RS._git
+
+    def spy(repo, args, timeout, git, lazy=False):
+        caps.append((args[0], timeout))
+        return real(repo, args, timeout, git, lazy)
+
+    monkeypatch.setattr(RS, "_git", spy)
+    assert u.verify(left=lambda: 27.0) == (True, "sig-ok")
+    assert [c for a, c in caps if a != "fetch"] and all(c <= 5.0 for a, c in caps if a != "fetch")
+    caps.clear()
+    def shrinking():  # plenty at the gate and for the fetch, nothing left once the local git calls begin
+        return 0.0 if any(a == "fetch" for a, c in caps) else 60.0
+
+    assert u.verify(left=shrinking) == (False, "sig-timeout")
+    assert not [1 for a, c in caps if a in ("cat-file", "rev-parse")]
+
+
 def _load(stem):
     import importlib.util
     spec = importlib.util.spec_from_file_location("t_" + stem, SKILL / "lib" / (stem + ".py"))

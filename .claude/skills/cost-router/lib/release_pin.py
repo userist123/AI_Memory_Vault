@@ -116,16 +116,37 @@ def _under(path: Path, base: Path) -> bool:
 
 
 def git_exe() -> str | None:
-    """Absolute path of git from PATH, never one located under the current directory (CreateProcess and
-    shutil.which on Windows consult the current directory first, so a git.exe planted in a project root would
-    otherwise run). Same logic in release_sig.py and skill_sync.py (each module stays self-contained)."""
-    cwd = Path.cwd()
-    dirs = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d and d != "." and not _under(Path(d), cwd)]
+    """Absolute path of git from PATH. Refused: PATH entries that are relative (including ".") or that ARE the
+    current directory (CreateProcess and shutil.which on Windows consult the current directory first, so a git.exe
+    planted in a project root would otherwise run); a result whose parent directory is the current directory is
+    refused too. Entries merely located under the current directory are fine (cwd may be a drive root). Same logic
+    in release_pin.py, release_sig.py and skill_sync.py (each module stays self-contained)."""
+    try:
+        cwd = os.path.normcase(str(Path.cwd().resolve()))
+    except OSError:
+        return None
+    dirs = []
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        if not d or not Path(d).is_absolute():
+            continue
+        try:
+            here = os.path.normcase(str(Path(d).resolve()))
+        except OSError:
+            continue
+        if here != cwd:
+            dirs.append(d)
     found = shutil.which("git", path=os.pathsep.join(dirs)) if dirs else None
     if not found:
         return None
     p = Path(found)
-    return None if (not p.is_absolute() or _under(p, cwd)) else str(p)
+    if not p.is_absolute():
+        return None
+    try:
+        if os.path.normcase(str(p.resolve().parent)) == cwd:
+            return None
+    except OSError:
+        return None
+    return str(p)
 
 
 def _run(args: list[str], timeout: float, cwd: Path | None = None, lazy_fetch: bool = True) -> bytes:

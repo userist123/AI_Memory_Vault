@@ -284,3 +284,60 @@ def test_short_budget_never_marks_failed(tmp_path, monkeypatch):
     r = ss.sync(home, tmp_path / "repo", TIP, seconds=5.0)
     m = _manifest(home)
     assert r["failed"] == [] and not m["failed"] and m["cutoff"] == {"a": TIP}
+
+
+class _DivergedGit(FakeGit):
+    """The manifest commit is NOT an ancestor of the tip; `same_trees` says whether the skill trees still match."""
+
+    def __init__(self, skills, same_trees):
+        super().__init__(skills)
+        self.same_trees = same_trees
+
+    def __call__(self, repo, args, timeout, lazy=True):
+        if "merge-base" in args:
+            self.calls.append((list(args), lazy))
+            raise ss.SyncError("git merge-base failed: ")
+        if "diff" in args:
+            self.calls.append((list(args), lazy))
+            assert "--quiet" in args and ".claude/skills" in args and ".agents/skills" in args
+            if not self.same_trees:
+                raise ss.SyncError("git diff failed: ")
+            return b""
+        return super().__call__(repo, args, timeout, lazy)
+
+
+def _diverged_home(tmp_path):
+    home = _home(tmp_path, ["alpha"])
+    (home / ".claude" / ss.MANIFEST).write_text(json.dumps({"schema": 1, "commit": "d" * 40, "skills": {}}),
+                                               encoding="utf-8")
+    return home
+
+
+def test_manifest_commit_not_an_ancestor_but_identical_skill_trees_is_rebased_and_synced(tmp_path, monkeypatch):
+    home = _diverged_home(tmp_path)
+    git = _DivergedGit(_skills(["alpha"]), same_trees=True)
+    monkeypatch.setattr(ss, "_git", git)
+    out = ss.sync(home, tmp_path / "repo", TIP, 20.0)
+    assert out["status"] == "ok" and out["skills"] == ["alpha"]
+    assert _manifest(home)["commit"] == TIP
+    assert "skills-rebased" in _log(home) and "skills-rollback-refused" not in _log(home)
+
+
+def test_rebase_records_the_new_commit_even_when_no_skill_is_installed(tmp_path, monkeypatch):
+    home = _diverged_home(tmp_path)
+    for p in (home / ".claude" / "skills" / "alpha").iterdir():
+        p.unlink()
+    (home / ".claude" / "skills" / "alpha").rmdir()
+    monkeypatch.setattr(ss, "_git", _DivergedGit(_skills(["alpha"]), same_trees=True))
+    out = ss.sync(home, tmp_path / "repo", TIP, 20.0)
+    assert out["status"] == "ok" and _manifest(home)["commit"] == TIP and "skills-rebased" in _log(home)
+
+
+def test_manifest_commit_not_an_ancestor_and_different_skill_trees_is_still_refused(tmp_path, monkeypatch):
+    home = _diverged_home(tmp_path)
+    monkeypatch.setattr(ss, "_git", _DivergedGit(_skills(["alpha"]), same_trees=False))
+    out = ss.sync(home, tmp_path / "repo", TIP, 20.0)
+    assert out["status"] == "rollback-refused" and out["skills"] == []
+    assert _manifest(home)["commit"] == "d" * 40
+    assert (home / ".claude" / "skills" / "alpha" / "SKILL.md").read_text(encoding="utf-8") == "local alpha\n"
+    assert "skills-rollback-refused" in _log(home) and "skills-rebased" not in _log(home)

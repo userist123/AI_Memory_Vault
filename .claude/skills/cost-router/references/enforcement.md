@@ -173,13 +173,21 @@ ssh-ed25519 <base64>`, anything else = `sig-no-trust`). The tag must be annotate
 broken `release_sig.py` = `sig-unsupported`. Optional `~/.claude/trust/min_seq` (integer): a candidate below it is
 refused. The other skills are synced from the verified release commit (the one just installed, else the installed pin
 commit), never from main's unsigned tip, and only if the last synced commit is an ancestor of it
-(`skills-rollback-refused` in the skill-sync log otherwise). So a skill edit reaches machines only with a signed release.
+(`skills-rollback-refused` in the skill-sync log otherwise; when it is not an ancestor but `git diff --quiet` shows the skill trees `.claude/skills` and `.agents/skills` identical, e.g. after a rollout where the old hook synced to a newer tip, the manifest commit is rebased to the release commit and `skills-rebased` is logged). So a skill edit reaches machines only with a signed release.
 Residual: the signature proves the release went through the local signing step, not that the content is benign; code
 review stays the real gate. A key on the same PC does not stop same-user malware (phase 2 would move it to another
 account). A lower `seq` is refused without `--force`.
 Setup on each opted-in machine BEFORE it reaches the first signed seq (otherwise it stops following, visibly): create
-`~/.claude/trust/allowed_signers` with the release public key line. Recovery of a frozen machine: re-run
-`install.py --release-pin` from a trusted checkout. Self-check before merging a pin:
+`~/.claude/trust/allowed_signers` with the release public key line. Exact file format: UTF-8 WITHOUT a BOM, LF or
+CRLF line endings, one line per key in exactly the form `cost-router-release namespaces="git" ssh-ed25519 <base64>`,
+no key comment after the base64 (a BOM, a comment, options or any other text makes the whole file `sig-no-trust`;
+`#` comment lines and blank lines are ignored). Kill switch: `~/.claude/trust/min_seq` (one integer) makes every
+candidate below it `sig-mismatch`; an unreadable or non-numeric file is `sig-no-trust`. Recovery of a frozen machine
+(stopped following, wrong anchor, key rotation): re-run `install.py --release-pin <pin>` from a trusted checkout.
+`ssh-keygen` is taken only from `<Git for Windows root>\usr\bin` (root derived from the resolved git path: `cmd`,
+`bin`, `usr\bin` or `mingw64|mingw32|clangarm64|ucrt64|clang64\bin` below it, the root must hold `cmd\git.exe` and
+is never a drive root) or from `%SystemRoot%\System32\OpenSSH`; otherwise `sig-unsupported`. `git` is resolved from
+absolute PATH entries other than the current directory itself. Self-check before merging a pin:
 `python lib/release_sig.py verify --repo <clone> --seq <n> --no-fetch`.
 Release procedure (owner): 1) commit the change; 2) `python .claude/skills/cost-router/lib/release_pin.py generate --repo . --commit <sha> --seq <n>`
 (`seq` above the previous pin; writes `.claude/skills/cost-router/release_pin.json`, which never lists itself);

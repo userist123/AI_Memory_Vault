@@ -66,14 +66,37 @@ def _under(path: Path, base: Path) -> bool:
 
 
 def git_exe() -> str | None:
-    """Absolute git from PATH, never one under the current directory (same logic as release_pin.git_exe)."""
-    cwd = Path.cwd()
-    dirs = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d and d != "." and not _under(Path(d), cwd)]
+    """Absolute path of git from PATH. Refused: PATH entries that are relative (including ".") or that ARE the
+    current directory (CreateProcess and shutil.which on Windows consult the current directory first, so a git.exe
+    planted in a project root would otherwise run); a result whose parent directory is the current directory is
+    refused too. Entries merely located under the current directory are fine (cwd may be a drive root). Same logic
+    in release_pin.py, release_sig.py and skill_sync.py (each module stays self-contained)."""
+    try:
+        cwd = os.path.normcase(str(Path.cwd().resolve()))
+    except OSError:
+        return None
+    dirs = []
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        if not d or not Path(d).is_absolute():
+            continue
+        try:
+            here = os.path.normcase(str(Path(d).resolve()))
+        except OSError:
+            continue
+        if here != cwd:
+            dirs.append(d)
     found = shutil.which("git", path=os.pathsep.join(dirs)) if dirs else None
     if not found:
         return None
     p = Path(found)
-    return None if (not p.is_absolute() or _under(p, cwd)) else str(p)
+    if not p.is_absolute():
+        return None
+    try:
+        if os.path.normcase(str(p.resolve().parent)) == cwd:
+            return None
+    except OSError:
+        return None
+    return str(p)
 
 
 def _git(repo: Path, args: list[str], timeout: float, lazy: bool = True) -> bytes:
@@ -376,6 +399,15 @@ def _not_a_rollback(repo: Path, manifest: dict, tip: str) -> bool:
     return True
 
 
+def _same_skill_trees(repo: Path, prev: str, tip: str) -> bool:
+    """True when `prev` and `tip` have identical content under every skill root that this module syncs."""
+    try:
+        _git(repo, ["diff", "--quiet", tip, prev, "--", *ROOTS], 10, lazy=False)
+    except SyncError:  # exit 1 (a difference) or an unknown object: not the same
+        return False
+    return True
+
+
 def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | None = None) -> dict:
     """Sync every eligible installed skill to `tip` of `repo` (a clone of the canonical repository). Returns the
     counters plus 'skills' (names processed) and 'status'; writes one summary line to the log."""
@@ -392,9 +424,18 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
                            if p.is_dir() and _NAME.fullmatch(p.name)) if skills_dir.is_dir() else []
         manifest = _load_manifest(claude)
         if not _not_a_rollback(repo, manifest, tip):
-            status = "rollback-refused"
-            run.note("skills-rollback-refused: the last synced commit is not an ancestor of the release commit")
-            installed = []  # nothing is read or written
+            prev = manifest.get("commit", "")
+            if _same_skill_trees(repo, prev, tip):
+                # e.g. right after a rollout the old hook synced the skills to a newer tip M while the signed release
+                # commit is older: the skill trees are identical, so nothing would be rolled back.
+                manifest["commit"] = tip
+                _save_manifest(claude, manifest)
+                run.note(f"skills-rebased: manifest commit {prev[:12]} is not an ancestor of {tip[:12]} but the "
+                         "skill trees are identical")
+            else:
+                status = "rollback-refused"
+                run.note("skills-rollback-refused: the last synced commit is not an ancestor of the release commit")
+                installed = []  # nothing is read or written
         marks = {k: manifest.setdefault(k, {}) for k in ("failed", "absent", "cutoff")}
         for k in marks:
             if not isinstance(marks[k], dict):
