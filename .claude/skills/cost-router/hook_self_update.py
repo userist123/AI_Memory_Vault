@@ -24,9 +24,12 @@ INSTALLED install.py with --source-root <staging> --release-pin <copy of the pin
 before verification (the pinned code runs later as the installed hooks). A refused or failed candidate falls back
 to re-syncing the installed pin. No pin installed -> "no-pin"; a checkout/dirty install is never touched
 ("not-pinned-install").
-Residual: the pin is not signed. Whoever can merge to the protected main of the fixed repository (owner only;
-required checks boundaries + enforce, enforce_admins) controls what every opted-in machine installs, and through
-lib/skill_sync.py (no per-file pin there) the other synced skills too. REPO_URL is fixed here (no environment
+Signature gate (lib/release_sig.py, fail closed): after the seq and ancestry checks the candidate must also have an
+annotated SSH-signed tag rel/<seq> that verifies against ~/.claude/trust/allowed_signers on this machine; any failure
+sets LAST_FOLLOW to the sig-* code and the installed pin is re-synced as before. A missing or broken release_sig.py is
+sig-unsupported, never a skipped check. The other skills sync from the VERIFIED release commit (the one just
+installed, else the installed pin commit), never from main's unsigned tip.
+Residual: the signature proves the release went through the local signing step, not that its content is benign. REPO_URL is fixed here (no environment
 override); tests pass another URL to update() directly. Migration: a copy installed before 2026-10-22 has no gate;
 re-run install.py once (or --uninstall) on every machine that registered this hook.
 """
@@ -67,8 +70,24 @@ def _load_sync_module():
         return None
 
 
+def _load_sig_module():
+    """lib/release_sig.py next to this file (stdlib only). None if absent or broken: that is NEVER a reason to skip
+    the signature check, the follow step then fails closed (sig-unsupported)."""
+    try:
+        import importlib.util
+        path = Path(__file__).resolve().parent / "lib" / "release_sig.py"
+        spec = importlib.util.spec_from_file_location("cost_router_release_sig", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
 _rp = _load_pin_module()
 _ss = _load_sync_module()
+_rs = _load_sig_module()
+_HOME: Path | None = None  # the home of the running update(): the trust anchor lives under it (tests inject it)
 SPARSE = _rp.SPARSE if _rp else ()  # the release file set lives in lib/release_pin.py
 REPO_URL = "https://github.com/userist123/AI_Memory_Vault.git"
 MIN_FALLBACK = 20.0  # below this much remaining time: no fallback re-sync and no skill sync
@@ -87,15 +106,19 @@ def _rm_readonly(func, path, _exc):
 
 
 def _git(args, timeout):
-    return subprocess.run(["git", *args], capture_output=True, text=True, timeout=timeout,
-                          stdin=subprocess.DEVNULL)
+    git = _rp.git_exe() if _rp else None  # absolute path, never a git.exe from the current directory
+    if git is None:
+        raise OSError("git not found")
+    return subprocess.run([git, *args], capture_output=True, text=True, timeout=timeout,
+                          stdin=subprocess.DEVNULL, cwd=tempfile.gettempdir())
 
 
 def update(home: Path, now: float | None = None, url: str | None = None) -> str:
     """Return what happened (for tests); never raises for an expected failure."""
-    global LAST_FOLLOW, LAST_SYNC
+    global LAST_FOLLOW, LAST_SYNC, _HOME
     url = url or REPO_URL
     LAST_FOLLOW, LAST_SYNC = "", {}
+    _HOME = home
     claude = home / ".claude"
     if (claude / DISABLED_MARKER).exists():
         return "disabled"
@@ -107,7 +130,7 @@ def update(home: Path, now: float | None = None, url: str | None = None) -> str:
             return "throttled"
     except (OSError, ValueError):
         pass
-    if shutil.which("git") is None:
+    if (_rp.git_exe() if _rp else shutil.which("git")) is None:
         return "no-git"
     skill = claude / "skills" / "cost-router"
     if _rp is None or not (skill / _rp.PIN_NAME).is_file():
@@ -132,6 +155,7 @@ def update(home: Path, now: float | None = None, url: str | None = None) -> str:
 
     tmp = Path(tempfile.mkdtemp(prefix="cost-router-update-"))
     result = "fetch-failed"
+    release_commit = pin["commit"]  # the commit the other skills follow: the installed (verified) release
     try:
         probe = _probe_main(url, tmp / "main", min(12.0, left()))
         candidate = None
@@ -150,12 +174,14 @@ def update(home: Path, now: float | None = None, url: str | None = None) -> str:
             if candidate is not None and i == 0:
                 LAST_FOLLOW = "followed" if result == "updated" else result
                 if result == "updated":
+                    release_commit = target["commit"]  # signed (follow_candidate) AND installed byte-for-byte
                     break
             else:
                 break
+        _log_follow(home, pin, candidate, now)
         if probe is not None and _ss is not None and left() >= MIN_FALLBACK:
-            try:
-                LAST_SYNC = _ss.sync(home, probe[0], probe[1], min(12.0, left() - 1), now)
+            try:  # never the unsigned tip (probe[1]): only a release commit that passed the signature gate
+                LAST_SYNC = _ss.sync(home, probe[0], release_commit, min(12.0, left() - 1), now)
             except Exception:
                 LAST_SYNC = {"status": "error"}
         return result
@@ -164,6 +190,27 @@ def update(home: Path, now: float | None = None, url: str | None = None) -> str:
             shutil.rmtree(tmp, onexc=_rm_readonly)
         else:
             shutil.rmtree(tmp, onerror=_rm_readonly)
+
+
+def _log_follow(home: Path, pin: dict, candidate, now: float) -> None:
+    """One line per refused signature check in ~/.claude/cost-router.update.log (200 KB cap); never stdout."""
+    if not LAST_FOLLOW.startswith("sig-"):
+        return
+    try:
+        import datetime as _dt
+        ts = _dt.datetime.fromtimestamp(now, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        path = home / ".claude" / "cost-router.update.log"
+        try:
+            prev = path.read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            prev = ""
+        text = prev + f"{ts} self-update installed={pin['seq']} follow={LAST_FOLLOW}\n"
+        if len(text) > 200_000:
+            text = text[-200_000:]
+            text = text[text.find("\n") + 1:]
+        path.write_text(text, encoding="utf-8")
+    except Exception:
+        pass
 
 
 def _probe_main(url: str, repo: Path, timeout: float):
@@ -181,7 +228,7 @@ def _probe_main(url: str, repo: Path, timeout: float):
         return None
 
 
-def _follow_candidate(repo: Path, tip: str, installed_pin: dict, left=lambda: 10.0):
+def _follow_candidate(repo: Path, tip: str, installed_pin: dict, left=lambda: 60.0):
     """(pin bytes, pin) of main's release if it is a newer release on main, else None; sets LAST_FOLLOW."""
     global LAST_FOLLOW
     try:  # every read is bounded by the shared deadline (release_pin._run floors a timeout at 1 s)
@@ -205,6 +252,16 @@ def _follow_candidate(repo: Path, tip: str, installed_pin: dict, left=lambda: 10
                  lazy_fetch=False)
     except _rp.PinError:
         LAST_FOLLOW = "not-on-main"
+        return None
+    if _rs is None:  # a missing or broken release_sig.py must never mean "no check": fail closed
+        LAST_FOLLOW = "sig-unsupported"
+        return None
+    try:
+        ok, code = _rs.verify_release(repo, cand, left, home=_HOME)
+    except Exception:
+        ok, code = False, "sig-unsupported"
+    if not ok:
+        LAST_FOLLOW = code  # no candidate: the installed pin is re-synced as before
         return None
     return raw, cand
 

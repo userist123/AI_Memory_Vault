@@ -22,9 +22,10 @@ the whole skill be skipped; symlinks/gitlinks in main are never synced; files ov
 skipped; a path that resolves outside the skill directory is refused. Local links: a symlink/junction ON the skill
 directory itself (~/.claude/skills/<name>, created by the owner) is allowed and sync writes into its resolved target;
 ANY symlink, junction or reparse point BELOW the skill directory (nested dir or file) skips the whole skill.
-Trust model (same anchor as the cost-router follow-main path): the fixed repository URL and its protected main.
-Unlike cost-router there is no per-file pin: whoever can merge to main controls these skills, and a skill is
-instructions/scripts Claude later runs. Residual accepted by the owner; the backups and the log are the audit trail.
+Trust model: `tip` is the VERIFIED release commit chosen by hook_self_update.py (signed rel/<seq> tag, or the
+installed pin commit), never the unsigned tip of main. Unlike cost-router there is no per-file pin, so the skill bytes
+are bound by tag -> commit -> tree only. The sync is skipped (log line `skills-rollback-refused`) unless the commit
+the manifest last synced is empty, equal to or an ancestor of `tip`. Backups and the log are the audit trail.
 One summary line per run goes to ~/.claude/cost-router.skill-sync.log, never to stdout.
 """
 from __future__ import annotations
@@ -34,6 +35,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -55,13 +57,58 @@ class SyncError(Exception):
     """One skill could not be processed (skipped, others continue)."""
 
 
+def _under(path: Path, base: Path) -> bool:
+    try:
+        p, b = path.resolve(), base.resolve()
+    except OSError:
+        return True
+    return p == b or b in p.parents
+
+
+def git_exe() -> str | None:
+    """Absolute path of git from PATH. Refused: PATH entries that are relative (including ".") or that ARE the
+    current directory (CreateProcess and shutil.which on Windows consult the current directory first, so a git.exe
+    planted in a project root would otherwise run); a result whose parent directory is the current directory is
+    refused too. Entries merely located under the current directory are fine (cwd may be a drive root). Same logic
+    in release_pin.py, release_sig.py and skill_sync.py (each module stays self-contained)."""
+    try:
+        cwd = os.path.normcase(str(Path.cwd().resolve()))
+    except OSError:
+        return None
+    dirs = []
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        if not d or not Path(d).is_absolute():
+            continue
+        try:
+            here = os.path.normcase(str(Path(d).resolve()))
+        except OSError:
+            continue
+        if here != cwd:
+            dirs.append(d)
+    found = shutil.which("git", path=os.pathsep.join(dirs)) if dirs else None
+    if not found:
+        return None
+    p = Path(found)
+    if not p.is_absolute():
+        return None
+    try:
+        if os.path.normcase(str(p.resolve().parent)) == cwd:
+            return None
+    except OSError:
+        return None
+    return str(p)
+
+
 def _git(repo: Path, args: list[str], timeout: float, lazy: bool = True) -> bytes:
+    git = git_exe()
+    if git is None:
+        raise SyncError("git not runnable")
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     if not lazy:
         env["GIT_NO_LAZY_FETCH"] = "1"
     try:
-        r = subprocess.run(["git", "-c", "protocol.ext.allow=never", "-C", str(repo), *args], capture_output=True,
-                           timeout=max(1.0, timeout), stdin=subprocess.DEVNULL, env=env)
+        r = subprocess.run([git, "-c", "protocol.ext.allow=never", "-C", str(repo), *args], cwd=str(repo),
+                           capture_output=True, timeout=max(1.0, timeout), stdin=subprocess.DEVNULL, env=env)
     except (subprocess.TimeoutExpired, OSError) as exc:
         raise SyncError(f"git {args[0]}: {type(exc).__name__}") from exc
     if r.returncode:
@@ -337,6 +384,37 @@ def _order(installed: list[str], manifest: dict, tip: str) -> list[str]:
     return sorted(installed, key=lambda n: (rank(n), n))
 
 
+def _not_a_rollback(repo: Path, manifest: dict, tip: str) -> bool:
+    """C2: sync only if the commit the manifest last synced is empty, equal to, or an ancestor of `tip` (the verified
+    release commit). Moving skills to an older or unrelated commit would write older bytes and delete newer files."""
+    prev = manifest.get("commit", "")
+    if not prev or prev == tip:
+        return True
+    if not isinstance(prev, str) or not re.fullmatch(r"[0-9a-f]{40}", prev):
+        return False
+    try:
+        _git(repo, ["merge-base", "--is-ancestor", prev, tip], 10, lazy=False)
+    except SyncError:  # exit 1 (not an ancestor) or an unknown object: refuse
+        return False
+    return True
+
+
+_HEX40 = re.compile(r"[0-9a-f]{40}")
+
+
+def _same_skill_trees(repo: Path, prev: str, tip: str) -> bool:
+    """True when `prev` and `tip` have identical content under every skill root that this module syncs. Both must be
+    full hex commit ids (never an option, ref name or non-string from a tampered manifest); plain tree diff, no
+    textconv or external diff drivers from local config."""
+    if not all(isinstance(c, str) and _HEX40.fullmatch(c) for c in (prev, tip)):
+        return False
+    try:
+        _git(repo, ["diff-tree", "--quiet", "--no-textconv", "--no-ext-diff", tip, prev, "--", *ROOTS], 10, lazy=False)
+    except SyncError:  # exit 1 (a difference) or an unknown object: not the same
+        return False
+    return True
+
+
 def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | None = None) -> dict:
     """Sync every eligible installed skill to `tip` of `repo` (a clone of the canonical repository). Returns the
     counters plus 'skills' (names processed) and 'status'; writes one summary line to the log."""
@@ -352,6 +430,19 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
         installed = sorted(p.name for p in skills_dir.iterdir()
                            if p.is_dir() and _NAME.fullmatch(p.name)) if skills_dir.is_dir() else []
         manifest = _load_manifest(claude)
+        if not _not_a_rollback(repo, manifest, tip):
+            prev = manifest.get("commit", "")
+            if _same_skill_trees(repo, prev, tip):
+                # e.g. right after a rollout the old hook synced the skills to a newer tip M while the signed release
+                # commit is older: the skill trees are identical, so nothing would be rolled back.
+                manifest["commit"] = tip
+                _save_manifest(claude, manifest)
+                run.note(f"skills-rebased: manifest commit {prev[:12]} is not an ancestor of {tip[:12]} but the "
+                         "skill trees are identical")
+            else:
+                status = "rollback-refused"
+                run.note("skills-rollback-refused: the last synced commit is not an ancestor of the release commit")
+                installed = []  # nothing is read or written
         marks = {k: manifest.setdefault(k, {}) for k in ("failed", "absent", "cutoff")}
         for k in marks:
             if not isinstance(marks[k], dict):
