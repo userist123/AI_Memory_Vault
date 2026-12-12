@@ -459,7 +459,14 @@
     "CCR",
     "CJUE"
    ],
-   "priority": 3
+   "priority": 3,
+   "negative": [
+    "redactează",
+    "fă un contract",
+    "adresă către",
+    "tabel Excel",
+    "document Word"
+   ]
   },
   "skill:animatie-3d": {
    "own_hook": true,
@@ -655,14 +662,13 @@
     "ce prevede legea",
     "ce zice legea",
     "webpage",
-    "layout",
     "landing page",
     "web design",
-    "legea",
-    "legii",
-    "juridic",
-    "ce spune",
-    "ce prevede"
+    "ce spune legea despre",
+    "legea despre",
+    "legea privind",
+    "ce prevede legea privind",
+    "e legal să"
    ],
    "phrases": [
     "fă-mi un document",
@@ -690,7 +696,8 @@
     "docx",
     "xlsx",
     "contract de",
-    "ofertă pentru"
+    "ofertă pentru",
+    "contract de prestări"
    ],
    "priority": 2,
    "risk": "local-write",
@@ -714,7 +721,10 @@
     "calendar",
     "ședință",
     "sedinta",
-    "invite link"
+    "invite link",
+    "excel",
+    "xlsx",
+    "foaie de calcul"
    ],
    "own_hook": true,
    "phrases": [

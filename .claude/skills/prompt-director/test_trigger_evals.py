@@ -149,6 +149,32 @@ class TriggerEvals(unittest.TestCase):
             self.assertGreaterEqual(cur[k] + EPS, base[k], f"overall {k}")
 
 
+DESC_LIMIT = 1024  # Claude Code truncates/rejects a skill description longer than this
+REPO = SKILL.parents[2]
+
+
+def _builder():
+    path = SKILL / "lib" / "build_capabilities.py"
+    spec = importlib.util.spec_from_file_location("pd_build_capabilities_evals", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class SkillDescriptionLimit(unittest.TestCase):
+    def test_repo_owned_skill_descriptions_fit_the_1024_char_limit(self):
+        build = _builder()
+        files = sorted(REPO.glob(".claude/skills/*/SKILL.md")) + sorted(REPO.glob("00_GOVERNANCE/skills/*/SKILL.md"))
+        self.assertTrue(files, "no repo-owned SKILL.md found")
+        over = []
+        for f in files:
+            desc = build.parse_frontmatter(f).get("description", "")
+            if len(desc) > DESC_LIMIT:
+                over.append(f"{f.parent.name}: {len(desc)} > {DESC_LIMIT}")
+        self.assertFalse(over, "description over the Claude Code limit:\n" + "\n".join(over))
+
+
 def main(argv: list[str]) -> int:
     if "--table" in argv:
         res = evaluate()
