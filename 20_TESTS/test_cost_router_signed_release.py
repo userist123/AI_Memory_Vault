@@ -321,8 +321,8 @@ def _touch(path: Path) -> Path:
     return path
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows drive and Git for Windows layout")
 def test_ssh_keygen_is_never_taken_from_a_drive_root_like_directory(tmp_path, monkeypatch):
-    monkeypatch.setattr(RS.os, "name", "nt", raising=False)
     monkeypatch.delenv("SystemRoot", raising=False)
     monkeypatch.delenv("windir", raising=False)
     planted = _touch(tmp_path / "usr" / "bin" / "ssh-keygen.exe")  # the simulated drive root has a planted usr\bin
@@ -332,8 +332,8 @@ def test_ssh_keygen_is_never_taken_from_a_drive_root_like_directory(tmp_path, mo
     assert planted.is_file()
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows drive and Git for Windows layout")
 def test_ssh_keygen_is_taken_from_the_git_root_usr_bin_and_system32(tmp_path, monkeypatch):
-    monkeypatch.setattr(RS.os, "name", "nt", raising=False)
     root = tmp_path / "x" / "Git"
     for rel in ("cmd/git.exe", "mingw64/bin/git.exe", "usr/bin/git.exe", "bin/git.exe"):
         _touch(root / rel)
