@@ -440,9 +440,14 @@
     "analyze the law",
     "legal analysis",
     "compliance with the law",
-    "ce zice legea"
+    "ce zice legea",
+    "what does the law say",
+    "what does the law require",
+    "labour code",
+    "labor law",
+    "romanian law",
+    "under the law"
    ],
-   "priority": 3,
    "risk": "read",
    "why": "analiză juridică RO/UE numai din texte oficiale deschise",
    "words": [
@@ -453,6 +458,13 @@
     "legal",
     "CCR",
     "CJUE"
+   ],
+   "priority": 3,
+   "negative": [
+    "redactează",
+    "fă un contract",
+    "adresă către",
+    "tabel Excel"
    ]
   },
   "skill:animatie-3d": {
@@ -635,7 +647,8 @@
    "words": [
     "ui",
     "ux"
-   ]
+   ],
+   "priority": 1
   },
   "skill:document-uman": {
    "negative": [
@@ -643,7 +656,18 @@
     "site",
     "pagină web",
     "pptx",
-    "prezentare"
+    "prezentare",
+    "ce spune legea",
+    "ce prevede legea",
+    "ce zice legea",
+    "webpage",
+    "landing page",
+    "web design",
+    "ce spune legea despre",
+    "legea despre",
+    "legea privind",
+    "ce prevede legea privind",
+    "e legal să"
    ],
    "phrases": [
     "fă-mi un document",
@@ -671,7 +695,8 @@
     "docx",
     "xlsx",
     "contract de",
-    "ofertă pentru"
+    "ofertă pentru",
+    "contract de prestări"
    ],
    "priority": 2,
    "risk": "local-write",
@@ -695,7 +720,10 @@
     "calendar",
     "ședință",
     "sedinta",
-    "invite link"
+    "invite link",
+    "excel",
+    "xlsx",
+    "foaie de calcul"
    ],
    "own_hook": true,
    "phrases": [
@@ -711,7 +739,12 @@
     "digital invitation"
    ],
    "risk": "local-write",
-   "why": "invitații digitale cinematice Invitatii Vii"
+   "why": "invitații digitale cinematice Invitatii Vii",
+   "words": [
+    "nuntă",
+    "botez",
+    "cununie"
+   ]
   },
   "skill:logo-design": {
    "negative": [
@@ -760,7 +793,9 @@
     "întreabă codex",
     "întreabă gemini",
     "ask codex",
-    "ask gemini"
+    "ask gemini",
+    "analiză juridică",
+    "legal analysis"
    ],
    "phrases": [
     "caută pe internet",

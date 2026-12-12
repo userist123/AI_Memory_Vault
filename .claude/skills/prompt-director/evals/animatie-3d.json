@@ -1,0 +1,33 @@
+{
+ "skill": "skill:animatie-3d",
+ "should": [
+  "Fă-mi un logo animat 3D pentru canalul meu, logo reveal în 5 secunde",
+  "animatie 3d cu un produs care se roteste, turntable randat in Blender",
+  "intro animat pentru videoclipuri, text 3D cu lumini",
+  "vreau un mockup telefon animat si vedere explodata a aplicatiei",
+  "randeaza in blender cifre animate si un lower third",
+  "make a 3D animation of my logo, logo reveal with three.js",
+  "exploded view of the device, turntable render",
+  "create a 3d logo intro and end screen for my YouTube channel",
+  "animatie 3d pentru reclama, text 3d si turntable"
+ ],
+ "should_not": [
+  "fa un landing page cu animatii la scroll pentru site",
+  "design logo nou, monograma, fara animatie",
+  "taie in clipuri verticale streamul",
+  "invitatie de nunta digitala cu sigiliu",
+  "fa un document Word cu rezultate",
+  "testeaza aplicatia ca un utilizator",
+  "scrie un contract de inchiriere"
+ ],
+ "ambiguous": [
+  {
+   "prompt": "logo animat pentru cafenea, sa arate premium",
+   "winner": "skill:animatie-3d"
+  },
+  {
+   "prompt": "Fa un clip scurt cu animatie 3d pentru reels",
+   "winner": "skill:animatie-3d"
+  }
+ ]
+}

@@ -37,6 +37,7 @@ ALLOWED_OUTSIDE = {
     ".claude/skills/clips-kitty/test_hook_block_autopublish.py": _SKILL_SELF_TEST,
     ".claude/skills/prompt-director/test_capabilities.py": _SKILL_SELF_TEST,
     ".claude/skills/prompt-director/test_hook_prompt_intake.py": _SKILL_SELF_TEST,
+    ".claude/skills/prompt-director/test_trigger_evals.py": _SKILL_SELF_TEST,
 }
 
 

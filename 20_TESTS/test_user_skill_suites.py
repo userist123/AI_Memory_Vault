@@ -27,6 +27,7 @@ SKILL_SUITES = (
     ".claude/skills/clips-kitty/test_hook_block_autopublish.py",
     ".claude/skills/prompt-director/test_capabilities.py",
     ".claude/skills/prompt-director/test_hook_prompt_intake.py",
+    ".claude/skills/prompt-director/test_trigger_evals.py",
 )
 
 

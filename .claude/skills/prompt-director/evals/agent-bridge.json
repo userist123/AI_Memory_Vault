@@ -1,0 +1,33 @@
+{
+ "skill": "skill:agent-bridge",
+ "should": [
+  "Întreabă Codex ce părere are despre arhitectura asta",
+  "intreaba gemini daca varianta B e mai buna",
+  "vreau o a doua opinie de la ChatGPT despre planul asta",
+  "review independent al codului de la Codex si Gemini, mai multe AI",
+  "ask Codex to review this diff",
+  "ask Gemini for a second opinion",
+  "second opinion from Codex on the migration plan",
+  "intreaba chatgpt cum ar rezolva problema",
+  "a doua opinie pe schema de baze de date"
+ ],
+ "should_not": [
+  "cauta pe internet ultimele noutati despre Claude",
+  "fa un site de prezentare",
+  "ce spune legea despre garantie",
+  "testeaza aplicatia ca utilizator",
+  "taie in clipuri streamul",
+  "scrie o cerere in Word",
+  "bridge de piatra peste rau, fa un desen 3d"
+ ],
+ "ambiguous": [
+  {
+   "prompt": "Intreaba Codex si cauta pe net sursele",
+   "winner": "skill:agent-bridge"
+  },
+  {
+   "prompt": "Vreau un review independent al aplicatiei securizate",
+   "winner": "skill:agent-bridge"
+  }
+ ]
+}
