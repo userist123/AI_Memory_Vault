@@ -202,7 +202,7 @@ prompt says `#escalate`; normal work and explicit models are capped at the sessi
 
 Self-update follows main (owner, 2026-12-02): it accepts main's `release_pin.json` only if its `seq` is higher
 than the installed one and its commit is on main, then verifies every byte against that pin; it also syncs the other
-installed skills (`lib/skill_sync.py`). Release = commit, generate pin, commit pin alone, install with `--source-ref`. (details: references/enforcement.md#pinned-release)
+installed skills (`lib/skill_sync.py`). The seq must also have a signed `rel/<seq>` tag (SSH, `lib/release_sig.py`; anchor `~/.claude/trust/allowed_signers`, fail closed; skills sync from the verified release commit only). Release = commit, generate pin, commit pin alone, `release_sig.py sign` + `verify`, push main and the tag, install with `--source-ref`. (details: references/enforcement.md#pinned-release)
 
 ## 4B. Install integrity (VERSION and --verify)
 

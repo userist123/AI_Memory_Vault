@@ -17,6 +17,9 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cost_router_signing as sg  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
 INSTALL = SKILL / "install.py"
@@ -43,6 +46,7 @@ def _load(name: str, path: Path):
 
 
 RP = _load("rp_follow", SKILL / "lib" / "release_pin.py")
+RS = sg.load_sig("rs_follow")
 
 
 class World:
@@ -75,6 +79,9 @@ class World:
                             "--source-ref", self.v1], env=self.env(), capture_output=True, text=True, timeout=90)
         assert r.returncode == 0, r.stderr
         self.t = 1_000_000.0
+        # signed release gate: a throwaway key, outside the origin clone and the skills tree, anchored in the home
+        self.key, pub = sg.make_key(tmp / "keys")
+        sg.write_anchor(self.home, sg.anchor_line(pub))
 
     def env(self):
         return dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
@@ -95,15 +102,21 @@ class World:
             pin["files_sha256"] = RP.files_digest(pin["files"])
         (self.origin / PIN_REL).write_text(json.dumps(pin, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    def release(self, seq: int, mutate=None) -> str:
-        """A change to the skill on main, then its pin (a separate commit, like the real procedure)."""
+    def release(self, seq: int, mutate=None, sign: bool = True) -> str:
+        """A change to the skill on main, then its pin (a separate commit, like the real procedure), then the signed
+        tag rel/<seq> built by the release helper (lib/release_sig.py sign)."""
         self.n += 1
         p = self.origin / ".claude/skills/cost-router/SKILL.md"
         p.write_bytes(p.read_bytes() + f"\n<!-- follow {self.n} -->\n".encode())
-        self.git(*GIT, "commit", "-q", "-am", f"release {self.n}")
+        # `-a` would drop index-only entries (the symlink test): stage exactly the two release files instead
+        self.git(*GIT, "add", ".claude/skills/cost-router/SKILL.md")
+        self.git(*GIT, "commit", "-q", "-m", f"release {self.n}")
         sha = self.git("rev-parse", "HEAD")
         self.write_pin(sha, seq, mutate)
-        self.git(*GIT, "commit", "-q", "-am", f"pin {seq}")
+        self.git(*GIT, "add", PIN_REL)
+        self.git(*GIT, "commit", "-q", "-m", f"pin {seq}")
+        if sign:
+            RS.sign_release(self.key, self.origin, seq)
         return sha
 
     def commit_files(self, msg="change"):
@@ -276,6 +289,7 @@ def test_b_unchanged_file_is_updated_to_main(w):
     w.update()
     w.put(".claude/skills/foo/SKILL.md", "foo v2\n")
     w.commit_files()
+    w.release(2)  # skills follow the signed release commit, not the tip
     w.update()
     assert w.sk("foo", "SKILL.md").read_text(encoding="utf-8") == "foo v2\n"
     assert "skill-sync" in w.log()
@@ -289,6 +303,7 @@ def test_b_locally_edited_file_is_kept_and_conflict_logged(w):
     w.sk("foo", "SKILL.md").write_text("my edit\n", encoding="utf-8")
     w.put(".claude/skills/foo/SKILL.md", "foo v2\n")
     w.commit_files()
+    w.release(2)
     _, mod = w.update()
     assert w.sk("foo", "SKILL.md").read_text(encoding="utf-8") == "my edit\n"
     assert "conflict foo/SKILL.md" in w.log()
@@ -327,11 +342,13 @@ def test_b_deleted_on_main_is_removed_only_when_unchanged(w):
     w.install_skill("foo", {"SKILL.md": "foo v1\n", "sub/a.txt": "a v1\n", "extra.txt": "x\n"})
     w.put(".claude/skills/foo/extra.txt", "x\n")
     w.commit_files()
+    w.release(2)
     w.update()
     w.sk("foo", "sub/a.txt").write_text("edited\n", encoding="utf-8")
     (w.origin / ".claude/skills/foo/sub/a.txt").unlink()
     (w.origin / ".claude/skills/foo/extra.txt").unlink()
     w.commit_files("delete")
+    w.release(3)
     w.update()
     assert not w.sk("foo", "extra.txt").exists()
     assert list((w.home / ".claude" / "backups").glob("skill-sync-*/foo/extra.txt"))
@@ -342,6 +359,7 @@ def test_b_pycache_and_oversize_are_skipped(w):
     w.put(".claude/skills/foo/__pycache__/x.pyc", b"\x00\x01")
     w.put(".claude/skills/foo/big.bin", b"\x00" * (5 * 1024 * 1024 + 1))
     w.commit_files()
+    w.release(2)
     w.install_skill("foo", {"SKILL.md": "foo v1\n"})
     w.update()
     assert not w.sk("foo", "__pycache__/x.pyc").exists() and not w.sk("foo", "big.bin").exists()
@@ -369,6 +387,7 @@ def test_b_symlink_entry_in_main_is_not_followed(w):
                           capture_output=True, check=True).stdout.decode().strip()
     w.git("update-index", "--add", "--cacheinfo", f"120000,{blob},.claude/skills/foo/link")
     w.git(*GIT, "commit", "-q", "-m", "symlink")
+    w.release(2)
     w.install_skill("foo", {"SKILL.md": "foo v1\n"})
     _, mod = w.update()
     assert not w.sk("foo", "link").exists() and "non-regular" in w.log()

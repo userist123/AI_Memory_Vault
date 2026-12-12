@@ -29,7 +29,9 @@ class FakeGit:
 
     def __call__(self, repo, args, timeout, lazy=True):
         self.calls.append((list(args), lazy))
-        cmd = [a for a in args if a in ("ls-tree", "fetch", "cat-file")][0]
+        cmd = [a for a in args if a in ("ls-tree", "fetch", "cat-file", "merge-base")][0]
+        if cmd == "merge-base":  # the C2 rollback guard (--is-ancestor): every earlier commit counts as an ancestor
+            return b""
         if cmd == "ls-tree":
             root = args[-1]
             name = root.rsplit("/", 1)[-1]
