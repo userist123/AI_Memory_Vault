@@ -1,0 +1,32 @@
+{
+ "skill": "skill:curatenie-temporare",
+ "should": [
+  "curăță temporarele de pe C:, e disc plin",
+  "elibereaza spatiu pe disc, sterge fisierele temporare",
+  "ce a sters curatenia aseara?",
+  "curatenie temporare la sfarsitul sesiunii, spatiu pe C",
+  "fisiere temporare vechi, curata-le acum",
+  "clean temp files and free space on the C drive",
+  "cleanup temp after the build, disk full",
+  "disc plin, fa curatenie in temporare"
+ ],
+ "should_not": [
+  "curata interfata, polish la ecran, interfata arata a AI",
+  "fa curat in codul asta, refactor la functia main",
+  "scrie un document Word cu oferta",
+  "taie in clipuri streamul",
+  "fa un landing page",
+  "intreaba codex despre functie",
+  "testeaza aplicatia ca utilizator"
+ ],
+ "ambiguous": [
+  {
+   "prompt": "sterge fisierele temporare si da-mi un raport in Excel cu ce s-a sters",
+   "winner": "skill:curatenie-temporare"
+  },
+  {
+   "prompt": "elibereaza spatiu pe disc si arata-mi ce a sters curatenia",
+   "winner": "skill:curatenie-temporare"
+  }
+ ]
+}

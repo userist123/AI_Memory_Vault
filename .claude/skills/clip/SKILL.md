@@ -1,6 +1,6 @@
 ---
 name: clip
-description: Short command for Clips Kitty. Use when the owner types /clip followed by a Twitch, YouTube or Kick link or a local video path, or asks to process a stream into vertical clips. Queues it through the clips-kitty MCP tools, reports the job, and later lists/exports the clips the owner picks. The full procedure lives in the clips-kitty skill.
+description: Slash alias /clip: queue a Twitch, YouTube or Kick link or a local video path in Clips Kitty. Not for general clip requests, caption checks, exports or posting questions (use clips-kitty). Queues it through the clips-kitty MCP tools, reports the job, and later lists/exports the clips the owner picks. The full procedure lives in the clips-kitty skill.
 argument-hint: <link or video path> [gta] [max N] [focus "..."]
 ---
 

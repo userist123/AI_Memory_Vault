@@ -1,0 +1,34 @@
+{
+ "skill": "skill:document-uman",
+ "should": [
+  "Fă-mi un document Word cu oferta pentru clientul de la Brașov",
+  "scrie o cerere catre ANAF pentru esalonarea datoriilor, sa para scrisa de om",
+  "redactează un memoriu tehnic pentru depunere la primărie",
+  "Fa un raport in Excel cu cheltuielile pe luna trecuta, tabel excel cu totaluri",
+  "fa un pdf cu contractul de prestari servicii, fara sa para scris de AI",
+  "write a document for the landlord, word document with a formal tone, not sounding like AI",
+  "make a PDF report with the quarterly numbers, natural wording",
+  "need an Excel table with the stock list and a docx cover letter",
+  "proces verbal de predare primire pentru echipamente",
+  "adresa catre administratia blocului despre scurgerea de la etajul 3"
+ ],
+ "should_not": [
+  "fa un landing page pentru firma mea",
+  "design pentru aplicatie, dashboard cu paleta de culori",
+  "fa o prezentare PowerPoint pentru sedinta de luni",
+  "taie in clipuri streamul de ieri",
+  "curata temporarele de pe C:",
+  "ce spune legea despre contractul de munca pe perioada determinata",
+  "make a pdf of this webpage layout with a site design"
+ ],
+ "ambiguous": [
+  {
+   "prompt": "Scrie un contract de inchiriere si verifica in lege ce clauze sunt obligatorii",
+   "winner": "skill:document-uman"
+  },
+  {
+   "prompt": "Fa un raport din surse web despre pretul chiriilor, in Word",
+   "winner": "skill:document-uman"
+  }
+ ]
+}

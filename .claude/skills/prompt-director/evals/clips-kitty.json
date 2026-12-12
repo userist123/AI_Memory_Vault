@@ -1,0 +1,33 @@
+{
+ "skill": "skill:clips-kitty",
+ "should": [
+  "Taie în clipuri streamul de aseară de pe Twitch",
+  "fa clipuri verticale din VOD-ul de ieri, momentele bune",
+  "scoate shorts din video-ul asta lung de 3 ore",
+  "pot posta clipul pe TikTok? exporta clipul",
+  "clips from this YouTube stream, make shorts for reels",
+  "vertical clips from my long video, long video to shorts",
+  "clip this stream and export clip number 3",
+  "fa un clip din stream-ul de pe Kick",
+  "reels din transmisiunea live de duminica"
+ ],
+ "should_not": [
+  "logo animat 3d cu logo reveal",
+  "animatie 3d in Blender cu turntable",
+  "fa un site de prezentare",
+  "o clipa te rog, ai timp sa verifici ceva?",
+  "invitatie digitala de nunta",
+  "fa un document Word cu oferta",
+  "ask Codex about this clip of code"
+ ],
+ "ambiguous": [
+  {
+   "prompt": "proceseaza streamul de aseara si fa clipuri",
+   "winner": "skill:clips-kitty"
+  },
+  {
+   "prompt": "Fa un clip scurt cu animatie 3d pentru reels",
+   "winner": "skill:animatie-3d"
+  }
+ ]
+}

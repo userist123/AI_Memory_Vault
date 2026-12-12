@@ -440,9 +440,14 @@
     "analyze the law",
     "legal analysis",
     "compliance with the law",
-    "ce zice legea"
+    "ce zice legea",
+    "what does the law say",
+    "what does the law require",
+    "labour code",
+    "labor law",
+    "romanian law",
+    "under the law"
    ],
-   "priority": 3,
    "risk": "read",
    "why": "analiză juridică RO/UE numai din texte oficiale deschise",
    "words": [
@@ -453,7 +458,8 @@
     "legal",
     "CCR",
     "CJUE"
-   ]
+   ],
+   "priority": 3
   },
   "skill:animatie-3d": {
    "own_hook": true,
@@ -635,7 +641,8 @@
    "words": [
     "ui",
     "ux"
-   ]
+   ],
+   "priority": 1
   },
   "skill:document-uman": {
    "negative": [
@@ -643,7 +650,19 @@
     "site",
     "pagină web",
     "pptx",
-    "prezentare"
+    "prezentare",
+    "ce spune legea",
+    "ce prevede legea",
+    "ce zice legea",
+    "webpage",
+    "layout",
+    "landing page",
+    "web design",
+    "legea",
+    "legii",
+    "juridic",
+    "ce spune",
+    "ce prevede"
    ],
    "phrases": [
     "fă-mi un document",
@@ -711,7 +730,12 @@
     "digital invitation"
    ],
    "risk": "local-write",
-   "why": "invitații digitale cinematice Invitatii Vii"
+   "why": "invitații digitale cinematice Invitatii Vii",
+   "words": [
+    "nuntă",
+    "botez",
+    "cununie"
+   ]
   },
   "skill:logo-design": {
    "negative": [
@@ -760,7 +784,9 @@
     "întreabă codex",
     "întreabă gemini",
     "ask codex",
-    "ask gemini"
+    "ask gemini",
+    "analiză juridică",
+    "legal analysis"
    ],
    "phrases": [
     "caută pe internet",

@@ -1,0 +1,33 @@
+{
+ "skill": "skill:testare-aplicatie",
+ "should": [
+  "testează aplicația ca un utilizator și dă-mi PASS/FAIL cu dovezi",
+  "verifica aplicatia: walk every menu si testeaza fiecare functie",
+  "fa un smoke test pe programul instalat pe PC",
+  "testeaza programul cu toate meniurile, sa vad ca merge totul",
+  "Testare aplicatie: vreau QA pe aplicatie inainte de livrare",
+  "run an acceptance test of the app like a real user and give me PASS/FAIL",
+  "test the app end to end, walk every menu and report screenshots",
+  "verifica ca merge totul in aplicatia noua de pe telefon",
+  "test ca utilizatorul pe aplicatia de contabilitate"
+ ],
+ "should_not": [
+  "fa mi o aplicatie noua de contabilitate, sa fie protejata",
+  "scrie un test unitar pentru functia parse_date",
+  "rulează testele din repo si spune-mi daca trec",
+  "make a landing page for my product",
+  "fa un document Word cu rezultatele",
+  "analizeaza aplicatia concurentei, cu ce e facuta",
+  "ce spune legea despre testarea produselor"
+ ],
+ "ambiguous": [
+  {
+   "prompt": "Testeaza aplicatia si apoi repara ce nu merge",
+   "winner": "skill:testare-aplicatie"
+  },
+  {
+   "prompt": "Verifica aplicatia mea de la zero, e securizata si merge tot?",
+   "winner": "skill:testare-aplicatie"
+  }
+ ]
+}
