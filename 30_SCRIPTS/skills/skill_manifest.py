@@ -15,9 +15,10 @@ Commands
   repair --manifest M --repo VAULT --home HOME [--target ...] [--apply] [--strict-eol] [--json]
          Prints the plan; with --apply copies the commit's files over drifted/missing ones after
          saving each replaced file under HOME/.claude/backups/skill-manifest-<UTC>/. Never deletes
-         anything, idempotent. Refuses (writes nothing for that skill) when: the skill dir is a
+         anything, idempotent. A link in the backup chain aborts the whole apply (exit 2) before
+         any write. Refuses (writes nothing for that skill) when: the skill dir is a
          junction/symlink; any folder inside the skill, the target root chain below HOME
-         (e.g. .claude/skills) or the backup chain (.claude/backups/...) is a junction/symlink; a
+         (e.g. .claude/skills) is a junction/symlink; a
          folder sits where a file belongs or the reverse. A skill is all-or-nothing: one refused
          file means none of that skill's files are written. Every destination is checked before the
          first write. If a write still fails (OSError) the exit code is 2 and the files already
@@ -92,7 +93,11 @@ def is_portable(skill_md: str) -> bool:
 _RESERVED_STEMS = frozenset(
     ["CON", "PRN", "AUX", "NUL"] + [f"COM{i}" for i in range(10)] + [f"LPT{i}" for i in range(10)]
     + [f"COM{c}" for c in "¹²³"] + [f"LPT{c}" for c in "¹²³"]
+    + ["CONIN$", "CONOUT$", "CLOCK$"]
 )
+# NTFS 8.3 short names (REFERE~1.MD) can alias a different long name on volumes with
+# short-name generation on, so any component with "~<digit>" is refused.
+_SHORT_NAME_RE = re.compile(r"~\d")
 
 
 def _alias_problem(component: str):
@@ -101,6 +106,8 @@ def _alias_problem(component: str):
         return "ends with '.' or ' ' (Windows drops it, so it aliases another name)"
     if component.split(".", 1)[0].rstrip(" ").upper() in _RESERVED_STEMS:
         return "is a reserved Windows device name"
+    if _SHORT_NAME_RE.search(component):
+        return "looks like an NTFS 8.3 short name ('~<digit>'), which can alias another name"
     return None
 
 
@@ -138,6 +145,8 @@ def safe_relpath(p) -> str:
 def _safe_name(name) -> str:
     if not isinstance(name, str) or not _SKILL_NAME_RE.match(name) or name.endswith("."):
         raise ManifestError(f"unsafe skill name: {name!r}")
+    if _SHORT_NAME_RE.search(name):
+        raise ManifestError(f"unsafe skill name (8.3 short-name form): {name!r}")
     why = _alias_problem(name)
     if why:
         raise ManifestError(f"unsafe skill name {name!r}: {why}")
@@ -321,8 +330,9 @@ def load_manifest(path) -> dict:
     if not isinstance(m, dict) or m.get("schema") != SCHEMA or not isinstance(m.get("skills"), list):
         raise ManifestError("manifest: wrong schema")
     validate_targets(m.get("targets_config"))
-    _check_skill_names({(s.get("source"), s.get("name")) for s in m["skills"] if isinstance(s.get("name"), str)})
     for s in m["skills"]:
+        if not isinstance(s, dict):
+            raise ManifestError("manifest: skill entry is not an object")
         _safe_name(s.get("name"))
         _safe_source(s.get("source"))
         if s.get("path") != f"{s['source']}/{s['name']}":
@@ -333,6 +343,8 @@ def load_manifest(path) -> dict:
                 if not re.fullmatch(r"[0-9a-f]{64}", str(f.get(k, ""))):
                     raise ManifestError(f"manifest: bad {k} for {s['name']}/{f.get('path')}")
         _check_no_collisions([f["path"] for f in s.get("files", [])], f"manifest skill {s['name']}")
+    # after the per-skill validation, so every source and name is a checked string here
+    _check_skill_names({(s["source"], s["name"]) for s in m["skills"]})
     return m
 
 

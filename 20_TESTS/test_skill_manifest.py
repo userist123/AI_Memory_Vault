@@ -419,7 +419,8 @@ def _commit_raw(repo, files, msg="c2"):
 
 
 _ALIAS_BAD = ["NUL", "nul", "CON", "PRN", "AUX", "COM1", "com9", "COM0", "LPT0", "lpt3", "NUL.txt",
-              "con.tar.gz", "a/AUX/b", "a/Com2.md", "SKILL.md.", "x ", "a./b", "a/b. "]
+              "con.tar.gz", "a/AUX/b", "a/Com2.md", "SKILL.md.", "x ", "a./b", "a/b. ",
+              "REFERE~1.MD", "lib/SKILLM~1.TXT", "PROGRA~12", "CONIN$", "conout$.txt", "CLOCK$"]
 
 
 @pytest.mark.parametrize("bad", _ALIAS_BAD)
@@ -447,6 +448,8 @@ def test_safe_name_refuses_windows_aliases(bad):
     {".claude/skills/alpha/LIB/run.py": b"case twin dir\n"},
     {".claude/skills/NUL/SKILL.md": b"reserved skill name\n"},
     {".claude/skills/Alpha/SKILL.md": b"case-twin skill name\n"},
+    {".claude/skills/alpha/REFERE~1.MD": b"8.3 short-name alias\n"},
+    {".claude/skills/ALPHA~1/SKILL.md": b"8.3 short-name skill\n"},
 ])
 def test_build_refuses_aliasing_names(vault, tmp_path, extra, capsys):
     repo, _, tfile = vault
@@ -495,6 +498,14 @@ def test_manifest_with_reserved_skill_name_is_refused(vault, tmp_path):
         a["name"], a["path"] = "NUL", ".claude/skills/NUL"
     _tamper(man, ren)
     assert sm.main(["verify", "--manifest", str(man), "--home", str(tmp_path), "--target", "claude"]) == 2
+
+
+@pytest.mark.parametrize("bad_source", [None, 5, ["x"]])
+def test_manifest_with_non_string_source_exits_2(vault, tmp_path, bad_source, capsys):
+    man = _build(vault, tmp_path)
+    _tamper(man, lambda m: _alpha(m).__setitem__("source", bad_source))
+    assert sm.main(["verify", "--manifest", str(man), "--home", str(tmp_path), "--target", "claude"]) == 2
+    assert "error:" in capsys.readouterr().err
 
 
 def test_apply_oserror_exits_2_and_lists_done_files_and_backup(vault, tmp_path, capsys, monkeypatch):
