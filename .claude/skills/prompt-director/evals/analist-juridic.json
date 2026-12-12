@@ -1,36 +1,38 @@
 {
- "skill": "skill:analist-juridic",
- "should": [
-  "Este legal să filmez angajații la birou? Verifică ce spune legea",
-  "ce prevede legea despre concedierea în perioada de probă",
-  "analizeaza legea 190/2018 si spune-mi daca ma obliga GDPR la camere video",
-  "Codul muncii: are dreptul angajatorul sa-mi retina din salariu fara acordul meu?",
-  "vreau o analiza juridica a contractului de inchiriere conform legii in vigoare",
-  "Is it legal in Romania to record a phone call with a client? legal analysis please",
-  "Can a Romanian employer fire me during my probation period without giving a reason? I need the legal basis.",
-  "check compliance with the law for our newsletter consent, GDPR and ePrivacy",
-  "gaseste decizia CCR privind pensiile speciale si forma in vigoare a legii",
-  "ce zice legea despre taxa pe lux la masini",
-  "Chiriasul nu a platit trei luni. Pot sa-l evacuez direct sau trebuie sa merg in instanta? Vreau o analiza bazata pe textul legii.",
-  "Am primit o somatie de la ANAF. Ce drepturi am si in cat timp pot contesta, conform legislatiei in vigoare?"
- ],
- "should_not": [
-  "fa-mi un raport despre vanzarile din noiembrie in Excel",
-  "cauta pe internet cel mai bun laptop de gaming sub 5000 lei",
-  "scrie o cerere catre primarie pentru un certificat de urbanism",
-  "make me a landing page for my law firm",
-  "testeaza aplicatia dupa ultima versiune si da-mi PASS/FAIL",
-  "legal pad style notebook design for the app, make the UI nicer",
-  "ask Codex for a second opinion on this function"
- ],
- "ambiguous": [
-  {
-   "prompt": "Ce spune legea despre garantia la produse si cauta pe internet articolul exact din OUG 140/2021",
-   "winner": "skill:analist-juridic"
-  },
-  {
-   "prompt": "Cerceteaza pe net ce prevede legea despre munca la negru",
-   "winner": "skill:analist-juridic"
-  }
- ]
+  "skill": "skill:analist-juridic",
+  "should": [
+    "Este legal să filmez angajații la birou? Verifică ce spune legea",
+    "ce prevede legea despre concedierea în perioada de probă",
+    "analizeaza legea 190/2018 si spune-mi daca ma obliga GDPR la camere video",
+    "Codul muncii: are dreptul angajatorul sa-mi retina din salariu fara acordul meu?",
+    "vreau o analiza juridica a contractului de inchiriere conform legii in vigoare",
+    "Is it legal in Romania to record a phone call with a client? legal analysis please",
+    "Can a Romanian employer fire me during my probation period without giving a reason? I need the legal basis.",
+    "check compliance with the law for our newsletter consent, GDPR and ePrivacy",
+    "gaseste decizia CCR privind pensiile speciale si forma in vigoare a legii",
+    "ce zice legea despre taxa pe lux la masini",
+    "Chiriasul nu a platit trei luni. Pot sa-l evacuez direct sau trebuie sa merg in instanta? Vreau o analiza bazata pe textul legii.",
+    "Am primit o somatie de la ANAF. Ce drepturi am si in cat timp pot contesta, conform legislatiei in vigoare?",
+    "Analizeaza juridic acest document Word si spune-mi daca clauza de neconcurenta e legala",
+    "Analizeaza juridic contractul din documentul Word atasat: e legal sa-mi taie salariul?"
+  ],
+  "should_not": [
+    "fa-mi un raport despre vanzarile din noiembrie in Excel",
+    "cauta pe internet cel mai bun laptop de gaming sub 5000 lei",
+    "scrie o cerere catre primarie pentru un certificat de urbanism",
+    "make me a landing page for my law firm",
+    "testeaza aplicatia dupa ultima versiune si da-mi PASS/FAIL",
+    "legal pad style notebook design for the app, make the UI nicer",
+    "ask Codex for a second opinion on this function"
+  ],
+  "ambiguous": [
+    {
+      "prompt": "Ce spune legea despre garantia la produse si cauta pe internet articolul exact din OUG 140/2021",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Cerceteaza pe net ce prevede legea despre munca la negru",
+      "winner": "skill:analist-juridic"
+    }
+  ]
 }

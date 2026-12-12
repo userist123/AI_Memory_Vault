@@ -1,5 +1,5 @@
 {
- "comment": "Recorded floor for test_trigger_evals.py: the scores of the committed goldens (evals/*.json) against the committed capabilities.json at the head of PR #440 (not a pre-change measurement). Includes held-out prompts and known misses; ratchet up with `python -I test_trigger_evals.py --update`.",
+ "comment": "Recorded floor for test_trigger_evals.py. Only ratchets up: run `python -I test_trigger_evals.py --update` after a real improvement.",
  "skills": {
   "skill:agent-bridge": {
    "precision": 1.0,
@@ -8,7 +8,7 @@
   },
   "skill:analist-juridic": {
    "precision": 1.0,
-   "recall": 0.75,
+   "recall": 0.7857,
    "ambiguous": 0.0
   },
   "skill:animatie-3d": {
@@ -64,7 +64,7 @@
  },
  "overall": {
   "precision": 1.0,
-  "recall": 0.9432,
+  "recall": 0.9462,
   "ambiguous": 0.8333
  }
 }
