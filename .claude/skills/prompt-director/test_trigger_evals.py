@@ -39,7 +39,7 @@ def _matcher():
 
 
 def golden_files() -> list[Path]:
-    return sorted(p for p in EVALS.glob("*.json") if p.name != BASELINE.name)
+    return sorted(p for p in EVALS.glob("*.json") if not p.name.endswith("baseline.json"))
 
 
 def load_golden() -> list[dict]:

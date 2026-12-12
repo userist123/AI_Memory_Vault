@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Calculator de credit</title>
+<style>
+  :root { color-scheme: light; --fg:#1d2433; --muted:#5a6478; --bg:#f6f7f9; --card:#fff; --line:#d9dde5; --accent:#1f5fd6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width:760px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.4rem; margin:8px 0 4px; }
+  h2 { font-size:1.05rem; margin:0 0 8px; }
+  p.lead { margin:0 0 16px; color:var(--muted); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:0 0 14px; }
+  .row { display:grid; grid-template-columns:1fr auto; gap:4px 12px; align-items:center; margin:0 0 14px; }
+  .row label { font-weight:600; }
+  .row output { font-variant-numeric:tabular-nums; color:var(--accent); font-weight:600; }
+  .row input[type=range] { grid-column:1 / -1; width:100%; min-height:44px; accent-color:var(--accent); }
+  .result { display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-top:1px solid var(--line); }
+  .result:first-of-type { border-top:0; }
+  .result output { font-size:1.2rem; font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }
+  code { background:#eef1f6; padding:2px 6px; border-radius:4px; overflow-wrap:anywhere; }
+  ul { margin:6px 0 0; padding-left:20px; }
+  table { width:100%; border-collapse:collapse; font-size:.95rem; }
+  th, td { text-align:left; padding:6px 4px; border-top:1px solid var(--line); }
+  button { min-height:44px; padding:0 14px; font:inherit; border:1px solid var(--accent); background:#fff; color:var(--accent); border-radius:8px; cursor:pointer; }
+  @media (min-width:640px) { main { padding:28px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p class="lead" id="intro"></p>
+  <section aria-labelledby="h-inputs"><h2 id="h-inputs">Date de intrare</h2><div id="inputs"></div></section>
+  <section aria-labelledby="h-outputs"><h2 id="h-outputs">Rezultate</h2><div id="outputs" aria-live="polite"></div></section>
+  <section aria-labelledby="h-formula"><h2 id="h-formula">Formula</h2><code id="formula"></code></section>
+  <section aria-labelledby="h-assume"><h2 id="h-assume">Ipoteze</h2><ul id="assumptions"></ul></section>
+  <section aria-labelledby="h-cases"><h2 id="h-cases">Cazuri de referință</h2><table><tbody id="cases"></tbody></table></section>
+</main>
+<script>
+"use strict";
+/* SLOT: PAGE - the agent replaces this object for each answer. Inputs become sliders, outputs are
+   computed by compute(). Keep compute() pure (no network, no storage). Texts are Romanian. */
+const PAGE = {
+  title: "Calculator de credit",
+  intro: "Mută cursoarele și vezi rata lunară și costul total al creditului.",
+  inputs: [
+    { id: "principal", label: "Suma împrumutată", min: 1000, max: 500000, step: 1000, value: 100000, unit: "lei" },
+    { id: "rate",      label: "Dobânda anuală",   min: 0,    max: 20,     step: 0.1,  value: 6,      unit: "%" },
+    { id: "years",     label: "Durata",           min: 1,    max: 35,     step: 1,    value: 10,     unit: "ani" }
+  ],
+  outputs: [
+    { id: "payment",  label: "Rata lunară",    unit: "lei", decimals: 2 },
+    { id: "total",    label: "Total plătit",   unit: "lei", decimals: 2 },
+    { id: "interest", label: "Dobândă totală", unit: "lei", decimals: 2 }
+  ],
+  formula: "rata = P · r / (1 − (1 + r)^−n), cu r = dobânda anuală / 12 și n = ani · 12; la dobândă 0, rata = P / n",
+  assumptions: [
+    "Rată fixă, plătită la sfârșitul fiecărei luni.",
+    "Dobânda se calculează lunar pe soldul rămas.",
+    "Fără comisioane, asigurări sau alte costuri."
+  ],
+  compute: function (v) {
+    var n = v.years * 12, r = v.rate / 100 / 12;
+    var payment = r === 0 ? v.principal / n : v.principal * r / (1 - Math.pow(1 + r, -n));
+    var total = payment * n;
+    return { payment: payment, total: total, interest: total - v.principal };
+  },
+  cases: [
+    { inputs: { principal: 100000, rate: 6,   years: 10 } },
+    { inputs: { principal: 250000, rate: 4.5, years: 30 } },
+    { inputs: { principal: 50000,  rate: 0,   years: 5  } }
+  ]
+};
+/* END SLOT */
+
+(function () {
+  var fmt = function (x, d) { return x.toLocaleString("ro-RO", { minimumFractionDigits: d, maximumFractionDigits: d }); };
+  var $ = function (id) { return document.getElementById(id); };
+  var el = function (tag, attrs, text) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  document.title = PAGE.title;
+  $("title").textContent = PAGE.title;
+  $("intro").textContent = PAGE.intro;
+  $("formula").textContent = PAGE.formula;
+  PAGE.assumptions.forEach(function (a) { $("assumptions").appendChild(el("li", {}, a)); });
+
+  PAGE.inputs.forEach(function (i) {
+    var row = el("div", { "class": "row" });
+    row.appendChild(el("label", { "for": i.id }, i.label));
+    row.appendChild(el("output", { id: "val-" + i.id, "for": i.id }));
+    row.appendChild(el("input", { type: "range", id: i.id, min: i.min, max: i.max, step: i.step, value: i.value }));
+    $("inputs").appendChild(row);
+  });
+  PAGE.outputs.forEach(function (o) {
+    var row = el("div", { "class": "result" });
+    row.appendChild(el("span", {}, o.label));
+    row.appendChild(el("output", { id: "out-" + o.id }));
+    $("outputs").appendChild(row);
+  });
+
+  function read() {
+    var v = {};
+    PAGE.inputs.forEach(function (i) { v[i.id] = Number($(i.id).value); });
+    return v;
+  }
+  function render() {
+    var v = read(), r = PAGE.compute(v);
+    PAGE.inputs.forEach(function (i) { $("val-" + i.id).textContent = fmt(v[i.id], i.step < 1 ? 1 : 0) + " " + i.unit; });
+    PAGE.outputs.forEach(function (o) {
+      var node = $("out-" + o.id), x = r[o.id];
+      node.setAttribute("data-value", String(x));
+      node.textContent = isFinite(x) ? fmt(x, o.decimals) + " " + o.unit : "—";
+    });
+  }
+  PAGE.inputs.forEach(function (i) { $(i.id).addEventListener("input", render); });
+
+  PAGE.cases.forEach(function (c, idx) {
+    var tr = el("tr");
+    tr.appendChild(el("td", {}, "Caz " + (idx + 1)));
+    tr.appendChild(el("td", {}, PAGE.inputs.map(function (i) { return i.label + ": " + fmt(c.inputs[i.id], i.step < 1 ? 1 : 0) + " " + i.unit; }).join("; ")));
+    var td = el("td"), b = el("button", { type: "button" }, "Încarcă");
+    b.addEventListener("click", function () {
+      PAGE.inputs.forEach(function (i) { $(i.id).value = c.inputs[i.id]; });
+      render();
+    });
+    td.appendChild(b); tr.appendChild(td);
+    $("cases").appendChild(tr);
+  });
+  render();
+})();
+</script>
+</body>
+</html>

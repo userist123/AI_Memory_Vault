@@ -76,6 +76,10 @@ of the others the task touches (rule 12 always for agent-bridge briefs).
    only in item 9, never here.
 6. **Owner rules** - the two or three that decide this task, quoted short.
 7. **Output format** - exactly what comes back (sections, table columns, file path for long output).
+   Text is the default answer form. When the answer is a relationship map, a what-if tool or an explicit
+   video request, pick another answer form with `references/answer-forms.md`. It names the form's
+   triggers, its executor and the checks the agent runs, so the owner verifies only 3 stated cases.
+   State the chosen form and the reason in one line.
 8. **Checkpoint instruction** - the file and when to write it (long tasks only).
 9. **Capabilities** (required in every compiled TASK PROMPT; in mode B it names what the receiver may use) -
    the skills, MCP servers and agents the task needs, one line each: `kind name - reason - model/effort`
