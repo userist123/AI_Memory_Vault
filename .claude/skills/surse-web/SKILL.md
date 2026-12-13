@@ -143,8 +143,8 @@ Pentru fiecare afirmație din document: `[n]` în text, iar în lista de surse:
   La final: `browser_close`, apoi ștergi direct, fără carantină, doar fișierele `page-*.yml` și
   `console-*.log` din acel folder mai noi decât începutul sesiunii tale; niciun alt fișier (acolo stă și
   `chatgpt_share.json`).
-- Opțional: `--output-dir` sub `E:\claude-work\tmp\` în configurarea Playwright MCP (NETESTAT).
-- Descărcări și pagini salvate pentru un task: într-un folder de lucru sub `E:\claude-work\<task>\`,
+- Opțional: `--output-dir` sub `$CLAUDE_WORK\tmp\` în configurarea Playwright MCP (NETESTAT).
+- Descărcări și pagini salvate pentru un task: într-un folder de lucru sub `$CLAUDE_WORK\<task>\`,
   cu `.curatenie.json` (skill `curatenie-temporare`): `keep` pentru document și note, `delete` pentru
   descărcări și pagini brute cu `olderThanDays: 3`.
 
@@ -168,3 +168,10 @@ Pentru fiecare afirmație din document: `[n]` în text, iar în lista de surse:
 - Teste proprii în sesiune: EUR-Lex prin Cellar cu `curl` (HTTP 200, „Article 5” găsit), legislatie.just.ro
   prin fetch din aceeași origine, refuzul `fetch` MCP pe ambele, refuzul `filename` în afara `%USERPROFILE%`.
 - Procedura vault-ului pentru unealta de citire (configurare, pin, garda care întreabă la fiecare apel): `10_DOCUMENTATION/procedures/Reading_Web_Sources_With_Fetch.md` din repo-ul `AI_Memory_Vault_CODEX_READY`; ea trimite înapoi la acest skill.
+
+## Path variables
+| Variable | Default | Used for |
+|---|---|---|
+| `CLAUDE_WORK` | `E:\claude-work` | per-task work folders and Playwright `--output-dir` (`$CLAUDE_WORK\tmp\`) |
+
+Convention for the agent following these instructions: variable unset = use the default.

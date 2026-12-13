@@ -94,11 +94,11 @@ contur cald/rece pe cifre, sweep și puls de bloom când se oprește ultima cifr
 ## Din poză, model 3D (local, TripoSR)
 
 Când proprietarul are doar o **poză** a produsului și nu are un model 3D. Totul rulează pe acest PC (GPU), iar
-poza nu pleacă nicăieri. Mediul e instalat în `E:/claude-work/animatie-3d/_tools/TripoSR` (Python 3.11 +
+poza nu pleacă nicăieri. Mediul e instalat în `$CLAUDE_WORK/animatie-3d/_tools/TripoSR` (implicit `E:/claude-work`) (Python 3.11 +
 PyTorch CUDA 12.8, model MIT ~1,7 GB, decupare `u2net` Apache 2.0). Rulezi din **PowerShell** (cu acordul
 proprietarului):
 ```
-& "E:\claude-work\animatie-3d\_tools\TripoSR\.venv\Scripts\python.exe" "<S>\img2model.py" "$P\assets\poza.jpg" "$P\assets\produs.glb" [--tilt 8] [--mc-res 320]
+& "$env:CLAUDE_WORK\animatie-3d\_tools\TripoSR\.venv\Scripts\python.exe" "<S>\img2model.py" "$P\assets\poza.jpg" "$P\assets\produs.glb" [--tilt 8] [--mc-res 320]
 ```
 - Ieșirea e `.glb` cu culori pe vârfuri, așezat pe podea, cu fața pozei spre cameră, înălțime 2. Merge direct în
   `MODE = "turntable"` cu `MODEL = ...produs.glb`. Scrie și `produs_input.png`, cu decuparea pe care a văzut-o

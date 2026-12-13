@@ -15,7 +15,7 @@ altă versiune majoră, rulează din nou testul de la final înainte să te baze
 | `join()` | unește TOT ce e selectat, inclusiv podeaua adăugată anterior | `select_all(action="DESELECT")` înainte de import/adăugare |
 | Animație de scale | o cheie `scale=(1,1,1)` anulează scalarea de normalizare a obiectului | normalizează în geometrie (`transform_apply`), apoi animă scale de la 1 |
 | Rotația obiectului importat | `hero.rotation_euler = (...)` în scenă suprascrie rotația pusă la import (logo-ul ajunge culcat) | păstrează `x=90°` pentru logo/text cu fața la camera de pe -Y |
-| Diacritice în text 3D | fontul implicit Blender nu are ș/ț | `t.data.font = bpy.data.fonts.load("C:/Windows/Fonts/arialbd.ttf")` |
+| Diacritice în text 3D | fontul implicit Blender nu are ș/ț | `t.data.font = bpy.data.fonts.load(_FONTS_DIR + "/arialbd.ttf")` |
 | Socket-uri Principled BSDF | indecșii numerici s-au schimbat între versiuni | după nume: `"Base Color"`, `"Metallic"`, `"Roughness"`, `"Emission Color"`, `"Emission Strength"` |
 | Buclă turntable | cheie finală la `end` -> ultimul cadru = primul -> sacadare | cheia de 360° la `end+1` (nerandat), interpolare `LINEAR` (helper `turntable()`) |
 | Python | `-P` rulează Python-ul intern al Blender (3.13), nu Python 3.14 din sistem | scripturile de orchestrare (ffmpeg, verificări) rulează separat cu `python -I` |

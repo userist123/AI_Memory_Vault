@@ -1,7 +1,7 @@
 """Dintr-o poză de produs -> model 3D (.glb cu culori pe vârfuri), LOCAL pe GPU (TripoSR, licență MIT).
 Poza nu pleacă de pe PC. Rulează cu Python-ul din mediul TripoSR, nu cu cel de sistem:
 
-  E:/claude-work/animatie-3d/_tools/TripoSR/.venv/Scripts/python.exe <S>/img2model.py <poza.png|jpg> <iesire.glb>
+  $CLAUDE_WORK/animatie-3d/_tools/TripoSR/.venv/Scripts/python.exe <S>/img2model.py <poza.png|jpg> <iesire.glb>
          [--mc-res 256] [--no-rembg] [--fg 0.85] [--smooth 50] [--roughness 0.35] [--despec 0] [--color-smooth 0]
 
 - Fundalul se scoate automat (rembg, local); cu --no-rembg poza trebuie să aibă deja fundal gri/alb uniform.
@@ -27,7 +27,7 @@ import os
 import sys
 import time
 
-TOOLS = "E:/claude-work/animatie-3d/_tools"
+TOOLS = (os.environ.get("CLAUDE_WORK") or "E:/claude-work").replace("\\", "/") + "/animatie-3d/_tools"
 # cache-urile pe E: (C: e aproape plin): modelul HF (~1,7 GB) și u2net pentru rembg (~170 MB)
 os.environ.setdefault("HF_HOME", TOOLS + "/.hf")
 os.environ.setdefault("U2NET_HOME", TOOLS + "/.u2net")
