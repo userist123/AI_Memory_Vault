@@ -171,6 +171,61 @@ class AnswerPage(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("slider x=min", failed_names(r))
 
+    def test_dash_with_a_finite_data_value_is_bad(self):
+        page = mini_page(out_expr="x").replace('isFinite(v) ? String(v) + " lei" : "—"', '"—"')
+        r = run_check(self.write_page(page))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("slider x=min", failed_names(r))
+
+    def test_output_text_2014_is_a_valid_value(self):
+        page = mini_page(out_expr="2014").replace('isFinite(v) ? String(v) + " lei" : "—"', 'String(v)')
+        r = run_check(self.write_page(page))
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_websocket_is_mocked_never_reaches_a_server_and_fails(self):
+        import socket
+        lsn = socket.socket()
+        lsn.bind(("127.0.0.1", 0))
+        lsn.listen(5)
+        lsn.settimeout(0.2)
+        self.addCleanup(lsn.close)
+        accepted = []
+        stop = threading.Event()
+
+        def accept_loop():
+            while not stop.is_set():
+                try:
+                    c, _ = lsn.accept()
+                    accepted.append(1)
+                    c.close()
+                except OSError:
+                    pass
+
+        t = threading.Thread(target=accept_loop, daemon=True)
+        t.start()
+        self.addCleanup(stop.set)
+        port = lsn.getsockname()[1]
+        page = mini_page(csp="", head_extra=f'<script>new WebSocket("ws://127.0.0.1:{port}/w");</script>')
+        r = run_check(self.write_page(page))
+        stop.set()
+        t.join(1)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(accepted, [], "the WebSocket reached the local listener")
+        self.assertIn("zero WebSocket connections", failed_names(r))
+
+    def test_csp_rejects_a_bare_host_source(self):
+        r = run_check(self.write_page(mini_page(csp=GOOD_CSP.replace("img-src data:", "img-src data: example.com"))))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("csp meta present", failed_names(r))
+
+    def test_page_that_navigates_away_still_gets_a_json_report(self):
+        page = mini_page(head_extra='<script>addEventListener("input", function () {'
+                                    ' location.href = "http://blocked.invalid/away"; });</script>')
+        r = run_check(self.write_page(page))
+        self.assertEqual(r.returncode, 1)
+        report = json.loads(r.stdout)
+        self.assertFalse(report["ok"])
+
     def test_csp_rejects_wildcard_and_remote_sources(self):
         for csp in (GOOD_CSP.replace("img-src data:", "img-src *"),
                     GOOD_CSP.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' https:"),

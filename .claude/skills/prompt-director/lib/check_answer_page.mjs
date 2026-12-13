@@ -44,7 +44,13 @@ const url = pathToFileURL(resolve(pagePath)).href;
 
 // Every request except the page itself is aborted before any DNS lookup or connection; the request event
 // still records it, so the "zero network requests" check fails for a page that tries to reach out.
-const blockForeign = (ctx) => ctx.route("**/*", (r) => (r.request().url() === url ? r.continue() : r.abort()));
+// context.route does not see WebSockets, so every WebSocket is answered by a local mock that records the
+// URL and closes; no connection to any server is made.
+const wsSeen = [];
+const blockForeign = async (ctx) => {
+  await ctx.route("**/*", (r) => (r.request().url() === url ? r.continue() : r.abort()));
+  await ctx.routeWebSocket(/.*/, (ws) => { wsSeen.push(ws.url()); ws.close(); });
+};
 
 // Strict CSP: default-src 'none', no wildcard or http(s) source, data: only in img-src, no eval,
 // base-uri 'none' and form-action 'none'. Returns a list of problems (empty when the policy is acceptable).
@@ -61,10 +67,12 @@ function cspProblems(csp) {
   for (const [name, vals] of d) {
     for (const v of vals) {
       const l = v.toLowerCase();
-      if (l === "*" || l.includes("*")) bad.push(`${name} has wildcard ${v}`);
-      else if (/^(https?|wss?|ftp):/.test(l) || l.includes("//")) bad.push(`${name} has remote source ${v}`);
-      else if (l === "data:" && name !== "img-src") bad.push(`${name} allows data:`);
-      else if (l === "'unsafe-eval'" || l === "blob:" || l === "filesystem:") bad.push(`${name} has ${v}`);
+      if (l === "data:") { if (name !== "img-src") bad.push(`${name} allows data:`); continue; }
+      if (l === "'unsafe-eval'" || l === "'unsafe-hashes'" || l === "'wasm-unsafe-eval'") { bad.push(`${name} has ${v}`); continue; }
+      // Only quoted keywords are allowed; any host, scheme, wildcard or path is a remote source.
+      if (!/^'(none|self|unsafe-inline|strict-dynamic|nonce-[A-Za-z0-9+/=_-]+|sha(256|384|512)-[A-Za-z0-9+/=_-]+)'$/.test(l)) {
+        bad.push(`${name} has non-keyword source ${v}`);
+      }
     }
   }
   return bad;
@@ -116,7 +124,7 @@ try {
     for (const [label, v] of [["min", r.min], ["mid", mid], ["max", r.max]]) {
       await setValue(r.id, v);
       const outs = await readOutputs();
-      const broken = outs.filter((o) => !o.text || bad.test(o.text) || o.text === "2014"
+      const broken = outs.filter((o) => !o.text || bad.test(o.text) || o.text === "—"
         || o.dv === null || o.dv.trim() === "" || !Number.isFinite(Number(o.dv)));
       add(`slider ${r.id}=${label}`, outs.length > 0 && broken.length === 0, broken.map((b) => `${b.id}:"${b.text}" data-value=${b.dv}`).join(", "));
     }
@@ -163,6 +171,11 @@ try {
 
   add("zero console errors", consoleErrors.length === 0, consoleErrors.slice(0, 3).join(" | "));
   add("zero network requests besides the file", foreign.length === 0, foreign.slice(0, 3).join(" | "));
+  add("zero WebSocket connections", wsSeen.length === 0, wsSeen.slice(0, 3).join(" | "));
+} catch (e) {
+  // Navigation away (form.submit, location change) or a crashed page: fail closed, but still report.
+  add("checker ran to the end", false, String(e && e.message || e).split(/\r?\n/)[0]);
+  add("zero WebSocket connections", wsSeen.length === 0, wsSeen.slice(0, 3).join(" | "));
 } finally {
   await browser.close();
 }
