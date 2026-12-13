@@ -441,8 +441,6 @@
     "legal analysis",
     "compliance with the law",
     "ce zice legea",
-    "ce spune legea despre",
-    "ce prevede legea despre",
     "legea despre",
     "legea privind",
     "what the law says about",
@@ -451,7 +449,15 @@
     "labour code",
     "labor law",
     "romanian law",
-    "under the law"
+    "under the law",
+    "ce scrie legea",
+    "am dreptul",
+    "am voie sa",
+    "legal sa",
+    "legislatia",
+    "legislatiei",
+    "ce prevede codul",
+    "ce spune codul"
    ],
    "risk": "read",
    "why": "analiză juridică RO/UE numai din texte oficiale deschise",
@@ -464,7 +470,7 @@
     "CCR",
     "CJUE"
    ],
-   "priority": 3,
+   "priority": 10,
    "negative": [
     "redactează",
     "fă un contract",

@@ -41,6 +41,34 @@
     {
       "prompt": "Cercetează pe net ce prevede legea despre munca la negru",
       "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Ce prevede Codul muncii despre preaviz? caută pe net textul",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Caută pe internet dacă e legal să subînchiriez apartamentul",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Am dreptul la concediu medical plătit? verifică pe net legislația",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Caută pe internet ce scrie legea privind protecția consumatorului la retur",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Am voie să filmez angajații la birou? Caută pe net ce zice legislația despre asta",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Poate proprietarul să-mi mărească chiria oricând? Verifică pe internet ce prevede legea.",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "what the law says about drones in Romania, search the web",
+      "winner": "skill:analist-juridic"
     }
   ]
 }

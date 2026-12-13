@@ -29,5 +29,27 @@ Total B = A (9 = 9), but task 2 has B (1) < A (2). The rule is not met, so SKILL
 `references/brief-style.md` ships as optional guidance only.
 
 ## Limits
-Two runs per cell, 5 small tasks, one model: the test cannot show a difference smaller than one run in ten.
-It shows no gain from B on these tasks (both styles were nearly saturated), not a loss either.
+- Two runs per cell, 5 small tasks, one model: the test cannot show a difference smaller than one run in ten.
+  It shows no gain from B on these tasks (both styles were nearly saturated), not a loss either.
+- The A and B briefs do not carry exactly the same content. B (written with `brief-style.md`) differs from A in these ways,
+  so a result difference is not purely a style effect:
+  - Tasks 1 and 2: B drops the "Verified state" section that the prompt-director TASK PROMPT template requires.
+  - Task 1: B adds a requirement, a third test with a mixed-case sentence, that A does not have.
+  - Task 3: B drops "Any tool may be used".
+  - Task 5: A says "level ERROR (as a separate word)", B says "contain the word ERROR"; the checker counts `ERROR`.
+  - Task 2: B adds a step to reply with a list of the functions changed and what was wrong (A asks for a short list).
+- The environment was not isolated. The owner's hooks stayed active (the cost-router hook blocked a write in task 5 A run 1, see
+  above), and 5 runs ran in parallel, so the wall times are not comparable and the task 5 A failure is interference. No run
+  without hooks was made, so we do not know whether A would have scored 10/10 without the block. Nothing was re-run in round 2.
+- Per-run data: the table above has pass/fail and seconds per run. The reply length per run was recorded only as the
+  range (A 185-1219 bytes, B 250-1410 bytes); the per-run byte counts and the raw replies were not saved, so they cannot
+  be reconstructed.
+
+## Reproducing the acceptance checks
+The original run directories were not saved. Round 2 added `taskN-fixture/` (inventory.py with 3 bugs, sales.csv with 7 rows,
+the Tiny Tool README, `logs_src/` with .log and non-.log files, copied to `logs/` by the script because .gitignore excludes `logs/`) rebuilt to satisfy the checkers, and `run_ab.py`.
+- `python -I run_ab.py` runs offline, no network and no model: each checker must FAIL on the unsolved fixture and PASS after a
+  reference solution (expected output ends with `SELFTEST_FAILURES=0`).
+- `python -I run_ab.py --live A|B --runs 2` runs the briefs through `claude -p` and prints a per-run table
+  (task, style, run, result, seconds, reply bytes). It needs the claude CLI and network and was not executed in round 2:
+  a live run on the rebuilt fixtures is a new run, not a replay of the table above.

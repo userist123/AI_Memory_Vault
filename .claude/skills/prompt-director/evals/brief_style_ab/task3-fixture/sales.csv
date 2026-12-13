@@ -1,0 +1,8 @@
+region,product,units,unit_price
+North,widget,5,5.0
+North,gadget,4,10.0
+South,widget,5,3.5
+South,gizmo,3,33.3
+East,widget,6,5.0
+East,gadget,3,10.0
+North,gizmo,6,33.3
