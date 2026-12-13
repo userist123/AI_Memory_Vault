@@ -47,3 +47,25 @@ python -I 30_SCRIPTS/skills/skill_manifest.py repair ... --apply                
   "not in manifest (ignored)", never changed.
 
 Tests: `20_TESTS/test_skill_manifest.py` (temp dirs and a throw-away git repo only).
+
+## usage_report.py - which skills, MCP servers and agent types are actually used?
+
+Read-only reporter, stdlib only, run with `python -I`. It streams Claude Code transcripts
+(`<home>/.claude/projects/**/*.jsonl`) and, best effort, Codex sessions (`<home>/.codex/sessions/**/*.jsonl`)
+and keeps, per assistant `tool_use` record, only the date, the tool name and: the skill name (Skill), the
+`subagent_type` (Agent/Task), or server and tool (`mcp__<server>__<tool>`). Prompt and response text, other
+tool inputs, paths and arguments are never read into the result. Malformed lines are skipped.
+
+```
+python -I 30_SCRIPTS/skills/usage_report.py [--home C:\Users\<user>] [--out <dir>] [--today YYYY-MM-DD]
+```
+
+- Output in `--out` (default `<home>/.claude/usage/`): `usage-<date>.json`, `report-<date>.md`, `report.md`.
+  Per skill, MCP server and agent type: count in the last 7/30/90 days and last used date, in a stable order.
+- It compares with installed skills (`~/.claude/skills`, `~/.codex/skills`, `~/.gemini/config/skills`) and
+  with configured MCP server names (keys of `mcpServers` in `~/.claude.json`, top level and per project;
+  values, env and headers are never read out) and lists "not used in 30 days" candidates. Report only: it
+  never disables anything.
+- Retention: it deletes its own `usage-*.json` / `report-*.md` older than 90 days in `--out`, nothing else.
+
+Tests: `20_TESTS/test_usage_report.py` (synthetic transcripts in tmp dirs, includes a privacy test).
