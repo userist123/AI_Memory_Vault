@@ -64,14 +64,8 @@ def simulate(principal, rate, years):
         lo, hi = (mid, hi) if bal > 0 else (lo, mid)
     return mid, mid * n, mid * n - principal
 
-
-@unittest.skipUnless(NODE, "node is not installed: answer-page checks skipped")
-class AnswerPage(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        probe = run_check(TEMPLATE)
-        if probe.returncode == 2:
-            raise unittest.SkipTest("playwright or a browser is unavailable: " + probe.stderr.strip()[:200])
+class StaticFiles(unittest.TestCase):
+    """Checks that need neither node nor a browser, so this suite never runs zero tests."""
 
     def test_reference_cases_match_an_independent_simulation(self):
         for c in json.loads(CASES.read_text(encoding="utf-8")):
@@ -81,6 +75,29 @@ class AnswerPage(unittest.TestCase):
             self.assertAlmostEqual(e["out-payment"], pay, delta=0.005)
             self.assertAlmostEqual(e["out-total"], total, delta=0.5)
             self.assertAlmostEqual(e["out-interest"], interest, delta=0.5)
+
+    def test_template_has_required_structure(self):
+        t = TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:", t)
+        self.assertIn('name="viewport"', t)
+        self.assertNotRegex(t, r"(?:src|href)=[\"']https?:")
+
+    def test_bad_page_uses_a_blocked_host(self):
+        self.assertIn("blocked.invalid", BAD.read_text(encoding="utf-8"))
+
+    def test_template_csp_has_base_uri_and_form_action(self):
+        t = TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("base-uri 'none'", t)
+        self.assertIn("form-action 'none'", t)
+
+
+@unittest.skipUnless(NODE, "node is not installed: answer-page checks skipped")
+class AnswerPage(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        probe = run_check(TEMPLATE)
+        if probe.returncode == 2:
+            raise unittest.SkipTest("playwright or a browser is unavailable: " + probe.stderr.strip()[:200])
 
     def test_template_passes_all_checks_and_writes_screenshots(self):
         out = Path(tempfile.mkdtemp(prefix="pb-shots-"))
@@ -114,12 +131,6 @@ class AnswerPage(unittest.TestCase):
     def test_usage_errors_exit_2(self):
         self.assertEqual(run_check(SKILL / "nope.html").returncode, 2)
         self.assertEqual(subprocess.run([NODE, str(CHECK)], capture_output=True).returncode, 2)
-
-    def test_template_has_required_structure(self):
-        t = TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:", t)
-        self.assertIn('name="viewport"', t)
-        self.assertNotRegex(t, r"(?:src|href)=[\"']https?:")
 
     def write_page(self, html):
         d = Path(tempfile.mkdtemp(prefix="pb-page-"))
@@ -156,9 +167,6 @@ class AnswerPage(unittest.TestCase):
         self.assertEqual(hits, [], "the foreign request reached the server instead of being aborted")
         self.assertIn("zero network requests besides the file", failed_names(r))
         self.assertIn("csp meta present", failed_names(r))
-
-    def test_bad_page_uses_a_blocked_host(self):
-        self.assertIn("blocked.invalid", BAD.read_text(encoding="utf-8"))
 
     def test_infinity_at_a_slider_edge_fails(self):
         r = run_check(self.write_page(mini_page(out_expr="1 / (10 - x)")))
@@ -242,11 +250,6 @@ class AnswerPage(unittest.TestCase):
             r = run_check(self.write_page(mini_page(csp=csp)))
             self.assertEqual(r.returncode, 1, csp)
             self.assertIn("csp meta present", failed_names(r), csp)
-
-    def test_template_csp_has_base_uri_and_form_action(self):
-        t = TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("base-uri 'none'", t)
-        self.assertIn("form-action 'none'", t)
 
 
 if __name__ == "__main__":
