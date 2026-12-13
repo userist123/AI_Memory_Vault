@@ -47,7 +47,7 @@ Total B = A (9 = 9), but task 2 has B (1) < A (2). The rule is not met, so SKILL
 
 ## Reproducing the acceptance checks
 The original run directories were not saved. Round 2 added `taskN-fixture/` (inventory.py with 3 bugs, sales.csv with 7 rows,
-the Tiny Tool README, `logs_src/` with .log and non-.log files, copied to `logs/` by the script because .gitignore excludes `logs/`) rebuilt to satisfy the checkers, and `run_ab.py`.
+the Tiny Tool README, `logs_src/` with 3 `*.log.src` files (4 ERROR lines in total) plus a non-log `notes.txt`; the script renames the folder to `logs/` and each file to `.log` because .gitignore excludes `logs/` and `*.log`; the self-test asserts at least 2 `.log` files and a total above 0) rebuilt to satisfy the checkers, and `run_ab.py`.
 - `python -I run_ab.py` runs offline, no network and no model: each checker must FAIL on the unsolved fixture and PASS after a
   reference solution (expected output ends with `SELFTEST_FAILURES=0`).
 - `python -I run_ab.py --live A|B --runs 2` runs the briefs through `claude -p` and prints a per-run table

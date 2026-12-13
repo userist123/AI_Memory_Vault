@@ -76,8 +76,10 @@ def _fresh(n: int, base: Path) -> Path:
     fx = HERE / f"task{n}-fixture"
     if fx.is_dir():
         shutil.copytree(fx, work, dirs_exist_ok=True)
-        if (work / "logs_src").is_dir():  # stored as logs_src because the repo .gitignore excludes logs/
+        if (work / "logs_src").is_dir():  # stored as logs_src/*.log.src because the repo .gitignore excludes logs/ and *.log
             (work / "logs_src").rename(work / "logs")
+            for f in sorted((work / "logs").glob("*.log.src")):
+                f.rename(f.with_suffix(""))  # app.log.src -> app.log
     return work
 
 
@@ -86,6 +88,14 @@ def selftest() -> int:
     with tempfile.TemporaryDirectory(prefix="brief_ab_") as tmp:
         for n in TASKS:
             work = _fresh(n, Path(tmp))
+            if n == 5:
+                import re as _re
+                logs = sorted((work / "logs").glob("*.log"))
+                total = sum(1 for f in logs for ln in f.read_text(encoding="utf-8").splitlines() if _re.search(r"\bERROR\b", ln))
+                if len(logs) < 2 or total <= 0:
+                    print(f"task5: fixture broken: {len(logs)} .log files, {total} ERROR lines")
+                    bad += 1
+                    continue
             before = _check(n, work)
             _solve(n, work)
             after = _check(n, work)
