@@ -170,6 +170,21 @@ def test_unrecognised_names_bucketed_never_verbatim(tmp_path):
     assert unrec["count_7"] == 1  # only the plain unknown name; secret-shaped values are dropped
 
 
+def test_plugin_prefix_dropped_when_suffix_installed(tmp_path):
+    home = _home(tmp_path)
+    d1 = TODAY - dt.timedelta(days=1)
+    _write_session(home, "c.jsonl", [_tu(d1, "Skill", {"skill": "hunter2passwordx:alpha"})])
+    out = tmp_path / "out"
+    assert ur.main(["--home", str(home), "--out", str(out), "--today", TODAY.isoformat()]) == 0
+    files = list(out.iterdir())
+    assert len(files) == 3
+    for f in files:
+        assert "hunter2passwordx" not in f.read_text(encoding="utf-8"), f.name
+    rep = ur.build(home, TODAY)
+    alpha = [r for r in rep["usage"]["skill"] if r["name"] == "alpha"][0]
+    assert alpha["count_7"] == 3  # 2 from the base fixture + 1 via the prefixed name
+
+
 def test_token_shaped_rejected_even_if_known(tmp_path):
     assert ur.extract("Skill", {"skill": "ghp_PLANTEDsecret1234567890"}) == [("tool", "Skill")]
     assert ur.extract("Skill", {"skill": "sk-abcdefghijklmnop"}) == [("tool", "Skill")]

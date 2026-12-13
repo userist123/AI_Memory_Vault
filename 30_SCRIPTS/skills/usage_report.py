@@ -162,7 +162,11 @@ def sanitize(counts: dict, skills: dict, servers: list, agents: set) -> dict:
 
     for (cat, key), days in counts.items():
         if cat == "skill":
-            ok = key in known_skill or (":" in key and key.split(":", 1)[1] in known_skill)
+            ok = key in known_skill
+            if not ok and ":" in key:
+                suffix = key.split(":", 1)[1]
+                if suffix in known_skill:  # plugin-qualified: count under the bare suffix, drop the prefix
+                    key, ok = suffix, True
         elif cat == "agent":
             ok = key in agents
         elif cat == "mcp_server":
