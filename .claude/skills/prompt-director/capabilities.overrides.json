@@ -451,7 +451,7 @@
     "romanian law",
     "under the law",
     "ce scrie legea",
-    "am dreptul",
+    "am dreptul la",
     "am voie sa",
     "legal sa",
     "legislatia",
@@ -470,7 +470,7 @@
     "CCR",
     "CJUE"
    ],
-   "priority": 10,
+   "priority": 7,
    "negative": [
     "redactează",
     "fă un contract",
