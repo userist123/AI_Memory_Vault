@@ -2,7 +2,7 @@
 plus one short Blender smoke test (skipped when Blender is not installed).
 
 Run: python -I test_animatie3d.py        (from any directory; ffmpeg/ffprobe must be in PATH)
-Scratch files go to E:/claude-work/animatie-3d/_tools/tmp when E: exists (C: is nearly full), else the system temp.
+Scratch files go to $CLAUDE_WORK/animatie-3d/_tools/tmp (default E:/claude-work) when that drive exists (C: is nearly full), else the system temp.
 """
 import importlib.util
 import json
@@ -19,8 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SCRIPTS = ROOT / "scripts"
 HOOK = ROOT / "hook_animatie3d.py"
-BLENDER = Path("C:/Program Files/Blender Foundation/Blender 5.2/blender.exe")
-SCRATCH = Path("E:/claude-work/animatie-3d/_tools/tmp")
+CLAUDE_WORK = os.environ.get("CLAUDE_WORK", "E:/claude-work")  # hygiene: intentional-absolute-path
+BLENDER = Path(os.environ.get("BLENDER_EXE", "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe"))  # hygiene: intentional-absolute-path
+SCRATCH = Path(CLAUDE_WORK) / "animatie-3d" / "_tools" / "tmp"
 HAVE_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
 
@@ -591,7 +592,7 @@ class BlenderSmokeTests(unittest.TestCase):
             shutil.copy(SCRIPTS / "asset_pins.py", td / "asset_pins.py")
             # cached HDRI is hash-checked now; use a throw-away manifest seeded from the cache, never the shipped one
             import hashlib
-            assets = Path("E:/claude-work/animatie-3d/_assets")
+            assets = Path(CLAUDE_WORK) / "animatie-3d" / "_assets"
             seed = {f"hdri/{h.name}": hashlib.sha256(h.read_bytes()).hexdigest()
                     for h in (assets.glob("*_2k.hdr") if assets.is_dir() else [])}
             (td / "pins.json").write_text(json.dumps(seed), encoding="utf-8")

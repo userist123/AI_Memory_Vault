@@ -178,7 +178,8 @@ def fit_camera(cam, obj, fill=0.6, height=0.35, target=None, frame=None):
     return tgt
 
 
-def text_3d(body, size=1.0, extrude=0.12, bevel=0.02, font="C:/Windows/Fonts/arialbd.ttf"):
+def text_3d(body, size=1.0, extrude=0.12, bevel=0.02, font=None):
+    font = font or (_FONTS_DIR + "/arialbd.ttf")
     """Text 3D cu diacritice (fontul Windows explicit; fontul implicit Blender nu are ș/ț)."""
     bpy.ops.object.select_all(action="DESELECT")
     bpy.ops.object.text_add()
@@ -332,7 +333,10 @@ def render(a):
 
 
 # ---------- PREMIUM: lumină de studio, post-procesare, atmosferă, animație pe litere ----------
-ASSETS = "E:/claude-work/animatie-3d/_assets" if os.path.isdir("E:/") else os.path.expanduser("~/Videos/animatie-3d/_assets")
+# env vars CLAUDE_WORK (default E:/claude-work) and ANIM3D_FONTS (default C:/Windows/Fonts); unset = old behaviour
+_CW = os.environ.get("CLAUDE_WORK", "E:/claude-work").replace("\\", "/")
+_FONTS_DIR = os.environ.get("ANIM3D_FONTS", "C:/Windows/Fonts").replace("\\", "/")
+ASSETS = _CW + "/animatie-3d/_assets" if os.path.isdir((os.path.splitdrive(_CW)[0] or "") + "/") else os.path.expanduser("~/Videos/animatie-3d/_assets")
 
 
 def _pins():
@@ -761,7 +765,7 @@ FONTS = {"segoe-black": "seguibl.ttf", "arial-black": "ariblk.ttf", "arial": "ar
 
 def font_path(name=None):
     name = name or FONT
-    p = name if os.path.isabs(name) else "C:/Windows/Fonts/" + FONTS.get(name, name)
+    p = name if os.path.isabs(name) else _FONTS_DIR + "/" + FONTS.get(name, name)
     if not os.path.exists(p):
         raise FileNotFoundError(f"font inexistent: {p}")
     return p
@@ -1888,7 +1892,8 @@ def _text_mesh(text, font):
     return me
 
 
-def brand_label(pivot, meshes, text, color=None, font="C:/Windows/Fonts/seguibl.ttf"):
+def brand_label(pivot, meshes, text, color=None, font=None):
+    font = font or (_FONTS_DIR + "/seguibl.ttf")
     """Pune numele brandului pe eticheta produsului (curbat pe bottle/jar/can, plat pe box).
     Intoarce obiectul text (mesh) parentat la pivot."""
     lab = next((m for m in meshes if m.get("is_label")), None)
