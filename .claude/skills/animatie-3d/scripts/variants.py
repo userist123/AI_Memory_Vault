@@ -19,7 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def blender_exe():
-    cands = ["C:/Program Files/Blender Foundation/Blender 5.2/blender.exe"] + \
+    env = os.environ.get("BLENDER_EXE")
+    cands = ([env] if env else []) + ["C:/Program Files/Blender Foundation/Blender 5.2/blender.exe"] + \
         sorted(glob.glob("C:/Program Files/Blender Foundation/*/blender.exe"), reverse=True)
     for c in cands:
         if os.path.exists(c):

@@ -53,7 +53,7 @@ The owner's request decides the job; one request can combine them.
 | B. Security check | Is it safe to use, what are its weaknesses? | the same metadata plus known CVEs of the found components, permissions, signatures, network behaviour observed in the sandbox, configuration and storage it writes | `SECURITY-REVIEW.md`: findings with severity, evidence, what was not tested |
 | C. Feature study | How does feature X behave, so we can build our own? | observe and test the running copy in the sandbox; decompile only an interoperability detail under Art. 6 | `SPEC-FUNCTIONALA.md` (clean-room spec, section 5) |
 
-Work folder: `E:\claude-work\analiza\<target>-<date>\` (inside the nightly cleanup's search roots),
+Work folder: `$CLAUDE_WORK\analiza\<target>-<date>\` (`CLAUDE_WORK`, default `E:\claude-work`) (inside the nightly cleanup's search roots),
 with `target\` (the untouched copy + its sha256), `extract\`, `notes\`, `report\`. When the job ends
 (or, for job C, when the spec is approved) `target\` and `extract\` are deleted directly. Add
 `.curatenie.json` there as a safety net: keep `report\` and `notes\`, delete `target\` and

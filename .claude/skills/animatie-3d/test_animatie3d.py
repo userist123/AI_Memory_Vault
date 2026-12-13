@@ -2,7 +2,7 @@
 plus one short Blender smoke test (skipped when Blender is not installed).
 
 Run: python -I test_animatie3d.py        (from any directory; ffmpeg/ffprobe must be in PATH)
-Scratch files go to E:/claude-work/animatie-3d/_tools/tmp when E: exists (C: is nearly full), else the system temp.
+Scratch files go to $CLAUDE_WORK/animatie-3d/_tools/tmp (default E:/claude-work) when that drive exists (C: is nearly full), else the system temp.
 """
 import importlib.util
 import json
@@ -19,8 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SCRIPTS = ROOT / "scripts"
 HOOK = ROOT / "hook_animatie3d.py"
-BLENDER = Path("C:/Program Files/Blender Foundation/Blender 5.2/blender.exe")
-SCRATCH = Path("E:/claude-work/animatie-3d/_tools/tmp")
+CLAUDE_WORK = os.environ.get("CLAUDE_WORK") or "E:/claude-work"  # hygiene: intentional-absolute-path
+BLENDER = Path(os.environ.get("BLENDER_EXE") or "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe")  # hygiene: intentional-absolute-path
+SCRATCH = Path(CLAUDE_WORK) / "animatie-3d" / "_tools" / "tmp"
 HAVE_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
 
@@ -591,7 +592,7 @@ class BlenderSmokeTests(unittest.TestCase):
             shutil.copy(SCRIPTS / "asset_pins.py", td / "asset_pins.py")
             # cached HDRI is hash-checked now; use a throw-away manifest seeded from the cache, never the shipped one
             import hashlib
-            assets = Path("E:/claude-work/animatie-3d/_assets")
+            assets = Path(CLAUDE_WORK) / "animatie-3d" / "_assets"
             seed = {f"hdri/{h.name}": hashlib.sha256(h.read_bytes()).hexdigest()
                     for h in (assets.glob("*_2k.hdr") if assets.is_dir() else [])}
             (td / "pins.json").write_text(json.dumps(seed), encoding="utf-8")
@@ -609,6 +610,31 @@ class BlenderSmokeTests(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout[-800:] + r.stderr[-800:])
             self.assertIn("ANIM3D_DONE", r.stdout)
             self.assertTrue(list((td / "pv").rglob("*.png")))
+
+
+class EmptyEnvFallbackTests(unittest.TestCase):
+    """An empty CLAUDE_WORK / BLENDER_EXE / ANIM3D_FONTS must fall back to the default, not to the drive root."""
+
+    def test_regression_empty_env_uses_defaults(self):
+        code = ("import importlib.util,sys;"
+                "s=importlib.util.spec_from_file_location('regression',sys.argv[1]);"
+                "m=importlib.util.module_from_spec(s);s.loader.exec_module(m);"
+                "print(m.CLAUDE_WORK);print(m.BLENDER);print(m.REFS)")
+        env = dict(os.environ, CLAUDE_WORK="", BLENDER_EXE="")
+        r = subprocess.run([sys.executable, "-I", "-c", code, str(SCRIPTS / "regression.py")],
+                           capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr[-600:])
+        cw, blender, refs = r.stdout.splitlines()[:3]
+        self.assertEqual(cw, "E:/claude-work")
+        self.assertTrue(blender.replace("\\", "/").startswith("C:/Program Files/Blender"), blender)
+        self.assertTrue(refs.replace("\\", "/").startswith("E:/claude-work/animatie-3d"), refs)
+
+    def test_every_env_default_in_scripts_survives_empty_value(self):
+        # static guard for the modules that cannot be imported without Blender/torch
+        pat = re.compile(r'os\.environ\.get\("(CLAUDE_WORK|BLENDER_EXE|ANIM3D_FONTS)",')
+        for f in [SCRIPTS / "blender_template.py", SCRIPTS / "img2model.py", SCRIPTS / "regression.py", Path(__file__)]:
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+                self.assertIsNone(pat.search(line), f"{f.name}:{n} uses a default that an empty variable bypasses")
 
 
 if __name__ == "__main__":

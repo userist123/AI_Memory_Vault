@@ -7,7 +7,7 @@ too old, or broken on this PC. Owner rule: do not ask, decide and report. Order 
 
 ## 1. Inventory (before deciding anything is missing)
 - Check what exists: `Get-Command <tool> -All`, `<tool> --version`, `winget list`, `choco list`,
-  `uv tool list`, `npm ls -g --depth 0`, and `references/unelte/<tool>.md` (an existing card).
+  `uv tool list`, `npm ls -g --depth 0`, and `references/unelte/<tool>.md` or `docs/tool-sheets/<tool>.md` (an existing card; the media tools ComfyUI, faster-whisper, Piper, the uv Python 3.12 venv, RIFE and Zonos3 have theirs in `docs/tool-sheets/`). The ledger `<X>:\tools\INSTALLED.json` is the authority when the card folders are not synced.
 - Known on this PC (2026-11-23): winget, choco, uv, node/npm, git, docker present; scoop, pipx absent.
 - If an installed tool or an existing alternative covers the job, use it. Install only real gaps.
 
@@ -119,7 +119,7 @@ Delegation: exercises by `vault-worker` (Sonnet) with this file in the brief; sm
 `check-runner` (Haiku); Opus reads the tool card before the tool enters the project.
 
 ## 6. Tool card (the learned knowledge, reused next time)
-Write `references/unelte/<name>.md` (English, at most 60 lines) with machine-checkable frontmatter:
+Before writing, look in both card folders (`references/unelte/` and `docs/tool-sheets/`) and update an existing card instead of adding a second one. Write `references/unelte/<name>.md` (English, at most 60 lines) with machine-checkable frontmatter:
 ```yaml
 ---
 name: <tool>
