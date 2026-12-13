@@ -33,6 +33,14 @@
     {
       "prompt": "Cerceteaza pe net ce prevede legea despre munca la negru",
       "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Ce spune legea despre garanția la produse? Caută pe internet articolul exact",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Cercetează pe net ce prevede legea despre munca la negru",
+      "winner": "skill:analist-juridic"
     }
   ]
 }

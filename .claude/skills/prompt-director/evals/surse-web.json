@@ -12,7 +12,10 @@
   "fa un raport din surse despre piata de imobiliare, cu linkuri verificabile",
   "cauta online ONRC firme radiate din Cluj",
   "Poti sa te uiti pe site-ul primariei si sa-mi spui care sunt taxele locale pe 2026? Pune si linkul.",
-  "Find out what changed in the latest Node.js LTS release and give me the links where you read it."
+  "Find out what changed in the latest Node.js LTS release and give me the links where you read it.",
+  "Caută pe internet ce procesoare au apărut în 2026 și dă-mi linkurile",
+  "Cercetează pe net care sunt cele mai bune magazine de biciclete din Cluj, cu surse",
+  "Verifică pe internet când se lansează următorul Raspberry Pi și citează pagina oficială"
  ],
  "should_not": [
   "intreaba codex ce parere are despre functia asta",
