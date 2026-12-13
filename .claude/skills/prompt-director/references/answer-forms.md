@@ -20,16 +20,19 @@ do not send both.
 
 Executor: Sonnet writes Mermaid source (flowchart, sequence or ER). Opus reviews only when the
 diagram carries a decision.
-Render path: a local Playwright page loads a Mermaid build that the agent places in a temp folder
-at use time, with no network after that. No Mermaid build is committed in this repo.
-Look for one in this order: `npm root -g` plus `mermaid`, `@mermaid-js/mermaid-cli`, a
-`mermaid.min.js` under E:\tools. When none exists, `npm pack mermaid` into the temp folder, take
-`dist/mermaid.min.js`, and delete the folder afterwards.
+Render path: `node lib/render_mermaid.mjs DIAGRAM.mmd --out DIR`. It loads the Mermaid library installed once
+under `MERMAID_HOME` (default `E:/tools/mermaid`, from `npm install --prefix E:/tools/mermaid mermaid`) into
+the already-installed global Playwright, from a file:// page, with every non-file request aborted. It writes
+`DIR/diagram.svg` and `DIR/report.json` (`parse_ok`, `node_count`, `labels`, `blocked_requests`) and prints the
+report. Exit 0 parsed and rendered, 1 parse or render error, 2 cannot run. No Mermaid build is committed in this repo.
+When `MERMAID_HOME` has no install, or playwright or a browser is missing (exit 2), deliver the Mermaid source
+only and say in one line that it was not rendered; do not download another browser.
 Agent-side checks, all before the owner sees it:
-1. The source parses (`mermaid.parse` returns without error).
-2. The node count is 15 or fewer; split the diagram when it is larger.
-3. The node labels equal the entity list written first, no extra and no missing label.
-4. Export a PNG, open it, and confirm no label is cut off. Send the PNG; keep the source as a file.
+1. `parse_ok` is true in the report.
+2. `node_count` is 15 or fewer; split the diagram when it is larger.
+3. `labels` equal the entity list written first, no extra and no missing label.
+4. `blocked_requests` is empty. Convert the SVG to a PNG if the owner needs one, open it, and confirm no
+   label is cut off. Send the file; keep the source as a file.
 Owner verifies: the 3 relations he knows best, listed in the reply as "X -> Y".
 
 ## 3. Interactive page
@@ -43,8 +46,10 @@ Agent-side checks:
    (zero, minimum or maximum).
 2. Save them as a cases file: `[{"name", "inputs": {id: value}, "expect": {"out-<id>": value, "tol": 0.01}}]`.
 3. Run `node lib/check_answer_page.mjs PAGE.html --cases CASES.json --out DIR`. It fails on any console
-   error, any request besides the file, a missing CSP meta tag, a broken output at min/mid/max of
-   each slider, a horizontal scroll on a 390 px phone, or a case that is off by more than `tol`.
+   error, any request besides the file (such requests are also aborted, never sent), a CSP meta tag that is
+   missing or loose (needs default-src 'none', base-uri 'none', form-action 'none'; no wildcard, http: or
+   https: source; data: only in img-src), an output at min/mid/max of each slider that shows "—", a non-finite
+   number or has no finite `data-value`, a horizontal scroll on a 390 px phone, or a case that is off by more than `tol`.
 4. Open `desktop.png` and `phone.png` from DIR and look at them. Delete DIR afterwards.
 Owner verifies: only the 3 stated reference cases. The reply lists each as "inputs -> expected
 outputs"; the page lists the same cases with a "Încarcă" button.

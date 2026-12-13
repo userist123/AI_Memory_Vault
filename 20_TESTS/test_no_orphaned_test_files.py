@@ -39,6 +39,7 @@ ALLOWED_OUTSIDE = {
     ".claude/skills/prompt-director/test_brief_lint.py": _SKILL_SELF_TEST,
     ".claude/skills/prompt-director/test_capabilities.py": _SKILL_SELF_TEST,
     ".claude/skills/prompt-director/test_hook_prompt_intake.py": _SKILL_SELF_TEST,
+    ".claude/skills/prompt-director/test_mermaid.py": _SKILL_SELF_TEST,
     ".claude/skills/prompt-director/test_trigger_evals.py": _SKILL_SELF_TEST,
 }
 

@@ -101,6 +101,12 @@ def _drop_quotes(s: str) -> str:
     return s
 
 
+def _drop_mentions(s: str) -> str:
+    """Words that are named, not used: single-quoted terms and slash-joined lists such as MUST/CRITICAL."""
+    s = re.sub(r"(?<!\w)'[^'\n]{1,60}'(?!\w)", "term", s)
+    return re.sub(r"\b[A-Za-z]{2,}(?:/[A-Za-z]{2,})+\b", "list", s)
+
+
 def _blank_non_prose(text: str) -> list[str]:
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     if lines and lines[0].strip() == "---":
@@ -189,7 +195,7 @@ def analyze_text(text: str, name: str = "<text>") -> dict:
     scored = clean = skipped_ro = skipped_short = 0
 
     for n, ln in enumerate(raw_lines, 1):
-        shout = [w for w in re.findall(r"\b[A-Z]{3,}\b", _drop_quotes(_clean_inline(ln))) if w in SHOUT_WORDS]
+        shout = [w for w in re.findall(r"\b[A-Z]{3,}\b", _drop_mentions(_drop_quotes(_clean_inline(ln)))) if w in SHOUT_WORDS]
         if len(shout) >= 2:
             hard.append({"type": "shouted", "line": n, "count": len(shout), "text": ln.strip()[:160]})
 

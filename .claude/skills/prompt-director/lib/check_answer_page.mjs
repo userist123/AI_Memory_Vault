@@ -41,12 +41,41 @@ async function launch() {
 }
 
 const url = pathToFileURL(resolve(pagePath)).href;
+
+// Every request except the page itself is aborted before any DNS lookup or connection; the request event
+// still records it, so the "zero network requests" check fails for a page that tries to reach out.
+const blockForeign = (ctx) => ctx.route("**/*", (r) => (r.request().url() === url ? r.continue() : r.abort()));
+
+// Strict CSP: default-src 'none', no wildcard or http(s) source, data: only in img-src, no eval,
+// base-uri 'none' and form-action 'none'. Returns a list of problems (empty when the policy is acceptable).
+function cspProblems(csp) {
+  if (!csp) return ["missing"];
+  const d = new Map();
+  for (const part of csp.split(";")) {
+    const t = part.trim().split(/\s+/).filter(Boolean);
+    if (t.length && !d.has(t[0].toLowerCase())) d.set(t[0].toLowerCase(), t.slice(1));
+  }
+  const bad = [];
+  const eq = (name, want) => { const v = d.get(name); if (!v || v.length !== 1 || v[0] !== want) bad.push(`${name} must be ${want}`); };
+  eq("default-src", "'none'"); eq("base-uri", "'none'"); eq("form-action", "'none'");
+  for (const [name, vals] of d) {
+    for (const v of vals) {
+      const l = v.toLowerCase();
+      if (l === "*" || l.includes("*")) bad.push(`${name} has wildcard ${v}`);
+      else if (/^(https?|wss?|ftp):/.test(l) || l.includes("//")) bad.push(`${name} has remote source ${v}`);
+      else if (l === "data:" && name !== "img-src") bad.push(`${name} allows data:`);
+      else if (l === "'unsafe-eval'" || l === "blob:" || l === "filesystem:") bad.push(`${name} has ${v}`);
+    }
+  }
+  return bad;
+}
 const checks = [];
 const add = (name, ok, detail = "") => checks.push({ name, ok: !!ok, detail });
 
 const browser = await launch();
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+  await blockForeign(context);
   const page = await context.newPage();
   const consoleErrors = [];
   const foreign = [];
@@ -64,7 +93,8 @@ try {
     const m = document.querySelector('meta[http-equiv="Content-Security-Policy" i]');
     return m ? m.getAttribute("content") : null;
   });
-  add("csp meta present", csp && csp.includes("default-src 'none'") && !csp.includes("unsafe-eval") && !/https?:/.test(csp), csp || "missing");
+  const cspBad = cspProblems(csp);
+  add("csp meta present", cspBad.length === 0, cspBad.length ? cspBad.join("; ") : csp);
 
   const setValue = (id, value) => page.evaluate(([i, v]) => {
     const e = document.getElementById(i);
@@ -75,7 +105,7 @@ try {
     return true;
   }, [id, value]);
   const readOutputs = () => page.evaluate(() => [...document.querySelectorAll("output[id^='out-']")]
-    .map((o) => ({ id: o.id, text: (o.textContent || "").trim() })));
+    .map((o) => ({ id: o.id, text: (o.textContent || "").trim(), dv: o.getAttribute("data-value") })));
 
   const ranges = await page.evaluate(() => [...document.querySelectorAll("input[type=range]")]
     .map((e) => ({ id: e.id, min: Number(e.min || 0), max: Number(e.max || 100), step: Number(e.step || 1) })));
@@ -86,8 +116,9 @@ try {
     for (const [label, v] of [["min", r.min], ["mid", mid], ["max", r.max]]) {
       await setValue(r.id, v);
       const outs = await readOutputs();
-      const broken = outs.filter((o) => !o.text || bad.test(o.text));
-      add(`slider ${r.id}=${label}`, outs.length > 0 && broken.length === 0, broken.map((b) => `${b.id}:"${b.text}"`).join(", "));
+      const broken = outs.filter((o) => !o.text || bad.test(o.text) || o.text === "2014"
+        || o.dv === null || o.dv.trim() === "" || !Number.isFinite(Number(o.dv)));
+      add(`slider ${r.id}=${label}`, outs.length > 0 && broken.length === 0, broken.map((b) => `${b.id}:"${b.text}" data-value=${b.dv}`).join(", "));
     }
   }
 
@@ -120,6 +151,7 @@ try {
     await page.screenshot({ path: join(outDir, "desktop.png"), fullPage: true });
   }
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, serviceWorkers: "block" });
+  await blockForeign(phone);
   const pp = await phone.newPage();
   pp.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   pp.on("pageerror", (e) => consoleErrors.push(String(e.message || e)));

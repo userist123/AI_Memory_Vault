@@ -111,6 +111,25 @@ class LintFixtures(unittest.TestCase):
         r = self.m.analyze_text("You MUST run it and NEVER skip it.")
         self.assertEqual([h["type"] for h in r["hard_fail"]], ["shouted"])
 
+    def test_shouted_words_in_mentions_are_ignored(self):
+        mentions = [
+            "Claude prompting best practices: be explicit, give the why, no shouted MUST/CRITICAL, positive",
+            "Avoid shouted words such as `MUST` and `NEVER` in a brief.",
+            "Avoid shouted words such as 'MUST' and 'NEVER' in a brief.",
+            "Lists like ALWAYS/NEVER/MUST/CRITICAL are mentioned here.",
+        ]
+        for line in mentions:
+            self.assertEqual(self.m.analyze_text(line)["hard_fail"], [], line)
+
+    def test_skill_md_line_about_shouting_is_not_a_hard_fail(self):
+        text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        line = next(ln for ln in text.splitlines() if "no shouted MUST/CRITICAL" in ln)
+        self.assertEqual(self.m.analyze_text(line)["hard_fail"], [])
+
+    def test_real_shouted_line_still_hard_fails(self):
+        r = self.m.analyze_text("You MUST run it, it is CRITICAL, and you NEVER skip it.")
+        self.assertEqual([h["type"] for h in r["hard_fail"]], ["shouted"])
+
     def test_advisory_passive_and_bare_pronoun(self):
         r = self.m.analyze_text("The file was deleted by the script.\n\nIt is slow in this case.")
         self.assertGreaterEqual(r["advisory"]["passive"], 1)

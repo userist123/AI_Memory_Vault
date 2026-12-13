@@ -29,6 +29,7 @@ SKILL_SUITES = (
     ".claude/skills/prompt-director/test_brief_lint.py",
     ".claude/skills/prompt-director/test_capabilities.py",
     ".claude/skills/prompt-director/test_hook_prompt_intake.py",
+    ".claude/skills/prompt-director/test_mermaid.py",
     ".claude/skills/prompt-director/test_trigger_evals.py",
 )
 

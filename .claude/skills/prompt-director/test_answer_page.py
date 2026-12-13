@@ -7,11 +7,13 @@ simulation, a different method from the closed-form formula inside the page.
 """
 from __future__ import annotations
 
+import http.server
 import json
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -21,6 +23,28 @@ TEMPLATE = SKILL / "templates" / "answer_page.html"
 CASES = SKILL / "evals" / "answer_page" / "loan_cases.json"
 BAD = SKILL / "evals" / "answer_page" / "bad_page.html"
 NODE = shutil.which("node")
+
+GOOD_CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; "
+            "base-uri 'none'; form-action 'none'")
+
+
+def mini_page(csp=GOOD_CSP, head_extra="", out_expr="String(x)"):
+    """A small valid page: one slider 0..10, one output whose data-value is computed by out_expr(x)."""
+    meta = f'<meta http-equiv="Content-Security-Policy" content="{csp}">' if csp else ""
+    return f"""<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{meta}<title>t</title>{head_extra}</head>
+<body><input type="range" id="x" min="0" max="10" step="1" value="5"><output id="out-y"></output>
+<script>
+var i = document.getElementById("x"), o = document.getElementById("out-y");
+function r() {{ var x = Number(i.value), v = {out_expr};
+  o.setAttribute("data-value", String(v)); o.textContent = isFinite(v) ? String(v) + " lei" : "—"; }}
+i.addEventListener("input", r); r();
+</script></body></html>"""
+
+
+def failed_names(result):
+    return {c["name"] for c in json.loads(result.stdout)["checks"] if not c["ok"]}
 
 
 def run_check(page, *extra):
@@ -96,6 +120,78 @@ class AnswerPage(unittest.TestCase):
         self.assertIn("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:", t)
         self.assertIn('name="viewport"', t)
         self.assertNotRegex(t, r"(?:src|href)=[\"']https?:")
+
+    def write_page(self, html):
+        d = Path(tempfile.mkdtemp(prefix="pb-page-"))
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        f = d / "page.html"
+        f.write_text(html, encoding="utf-8")
+        return f
+
+    def test_mini_page_with_strict_csp_passes(self):
+        r = run_check(self.write_page(mini_page()))
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr)
+
+    def test_foreign_script_without_csp_is_aborted_and_fails(self):
+        hits = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                hits.append(self.path)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/javascript")
+                self.end_headers()
+                self.wfile.write(b"document.title='LOADED';")
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        page = self.write_page(mini_page(csp="", head_extra=f'<script src="http://127.0.0.1:{srv.server_port}/x.js"></script>'))
+        r = run_check(page)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(hits, [], "the foreign request reached the server instead of being aborted")
+        self.assertIn("zero network requests besides the file", failed_names(r))
+        self.assertIn("csp meta present", failed_names(r))
+
+    def test_bad_page_uses_a_blocked_host(self):
+        self.assertIn("blocked.invalid", BAD.read_text(encoding="utf-8"))
+
+    def test_infinity_at_a_slider_edge_fails(self):
+        r = run_check(self.write_page(mini_page(out_expr="1 / (10 - x)")))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("slider x=max", failed_names(r))
+
+    def test_dash_without_data_value_is_bad(self):
+        page = mini_page(out_expr="x").replace('o.setAttribute("data-value", String(v)); ', "")
+        r = run_check(self.write_page(page))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("slider x=min", failed_names(r))
+
+    def test_csp_rejects_wildcard_and_remote_sources(self):
+        for csp in (GOOD_CSP.replace("img-src data:", "img-src *"),
+                    GOOD_CSP.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' https:"),
+                    GOOD_CSP.replace("style-src 'unsafe-inline'", "style-src 'unsafe-inline' http://cdn.example"),
+                    GOOD_CSP.replace("style-src 'unsafe-inline'", "style-src data: 'unsafe-inline'")):
+            r = run_check(self.write_page(mini_page(csp=csp)))
+            self.assertEqual(r.returncode, 1, csp)
+            self.assertIn("csp meta present", failed_names(r), csp)
+
+    def test_csp_requires_base_uri_and_form_action_none(self):
+        for csp in (GOOD_CSP.replace("; base-uri 'none'", ""),
+                    GOOD_CSP.replace("; form-action 'none'", ""),
+                    GOOD_CSP.replace("form-action 'none'", "form-action 'self'")):
+            r = run_check(self.write_page(mini_page(csp=csp)))
+            self.assertEqual(r.returncode, 1, csp)
+            self.assertIn("csp meta present", failed_names(r), csp)
+
+    def test_template_csp_has_base_uri_and_form_action(self):
+        t = TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("base-uri 'none'", t)
+        self.assertIn("form-action 'none'", t)
 
 
 if __name__ == "__main__":
