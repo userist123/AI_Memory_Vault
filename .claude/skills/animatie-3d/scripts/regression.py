@@ -21,8 +21,8 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-CLAUDE_WORK = os.environ.get("CLAUDE_WORK", "E:/claude-work")  # default = old hard-coded root
-BLENDER = os.environ.get("BLENDER_EXE", r"C:/Program Files/Blender Foundation/Blender 5.2/blender.exe")
+CLAUDE_WORK = os.environ.get("CLAUDE_WORK") or "E:/claude-work"  # default = old hard-coded root
+BLENDER = os.environ.get("BLENDER_EXE") or r"C:/Program Files/Blender Foundation/Blender 5.2/blender.exe"
 DEFAULT_TEMPLATE = Path(__file__).resolve().parent / "blender_template.py"
 REFS = Path(CLAUDE_WORK) / "animatie-3d" / "_tools" / "regression_refs"
 TMP = Path(CLAUDE_WORK) / "animatie-3d" / "_tools" / "regression_tmp"

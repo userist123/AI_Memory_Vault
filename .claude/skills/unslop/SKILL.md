@@ -32,7 +32,7 @@ Which visual styles tend to work, and which fail, is in [references/visuals.md](
 
 ## Run it
 
-1. **Look at the screen.** Find the files that render it. Run the app, or open the file in a browser, and take a screenshot. That shows you what people see, not only the code.
+1. **Look at the screen.** Find the files that render it. If you can run the app or open the file in a browser and take a screenshot, do it. That shows you what people see, not only the code.
    - Only a link to a live site, no code? Save the page with `node <skill folder>/scripts/snapshot.mjs <url> unslop/original.html` and work on a copy of that file. A local HTML file works in place of the URL. Add `--dark` or `--light` to match the theme the user sees. It also saves `original.live.png`, a screenshot of the live page, so render the saved copy and compare the two before you start. The script scrolls through the page first, so lazy-loaded sections and images are captured. Animated backgrounds drawn by scripts do not survive, so describe them in the audit from the live page.
    - Only a screenshot? Rebuild the screen as one static HTML file that matches it closely. Treat that file as the original.
    - In both cases the result is a redesigned page in code. The user can hand it to whoever owns the real site. Say so in the report.

@@ -113,6 +113,6 @@ Related: the memory `security-research-before-release` and the skills `agent-bri
 | Variable | Default | Used for |
 |---|---|---|
 | `CLAUDE_WORK` | `E:\claude-work` | work folders (`analiza\<target>-<date>\`) |
-| `TOOLS_HOME` | `E:\tools` | tool installs, `INSTALLED.json`, `_antrenament` (`<X>:\tools` in `references/unelte.md` means this) |
+| `TOOLS_HOME` | unset | optional override for the tool root: installs, `INSTALLED.json`, `_antrenament` |
 
-When a variable is unset, use the default.
+When `CLAUDE_WORK` is unset, use its default. When `TOOLS_HOME` is unset, the disk for `<X>:\tools` in `references/unelte.md` is chosen by free space (tool step 3). `E:\tools` is only the usual result today. When `TOOLS_HOME` is set, it replaces `<X>:\tools`.

@@ -179,8 +179,8 @@ def fit_camera(cam, obj, fill=0.6, height=0.35, target=None, frame=None):
 
 
 def text_3d(body, size=1.0, extrude=0.12, bevel=0.02, font=None):
-    font = font or (_FONTS_DIR + "/arialbd.ttf")
     """Text 3D cu diacritice (fontul Windows explicit; fontul implicit Blender nu are ș/ț)."""
+    font = font or (_FONTS_DIR + "/arialbd.ttf")
     bpy.ops.object.select_all(action="DESELECT")
     bpy.ops.object.text_add()
     t = bpy.context.object
@@ -334,8 +334,8 @@ def render(a):
 
 # ---------- PREMIUM: lumină de studio, post-procesare, atmosferă, animație pe litere ----------
 # env vars CLAUDE_WORK (default E:/claude-work) and ANIM3D_FONTS (default C:/Windows/Fonts); unset = old behaviour
-_CW = os.environ.get("CLAUDE_WORK", "E:/claude-work").replace("\\", "/")
-_FONTS_DIR = os.environ.get("ANIM3D_FONTS", "C:/Windows/Fonts").replace("\\", "/")
+_CW = (os.environ.get("CLAUDE_WORK") or "E:/claude-work").replace("\\", "/")
+_FONTS_DIR = (os.environ.get("ANIM3D_FONTS") or "C:/Windows/Fonts").replace("\\", "/")
 ASSETS = _CW + "/animatie-3d/_assets" if os.path.isdir((os.path.splitdrive(_CW)[0] or "") + "/") else os.path.expanduser("~/Videos/animatie-3d/_assets")
 
 
@@ -1893,9 +1893,9 @@ def _text_mesh(text, font):
 
 
 def brand_label(pivot, meshes, text, color=None, font=None):
-    font = font or (_FONTS_DIR + "/seguibl.ttf")
     """Pune numele brandului pe eticheta produsului (curbat pe bottle/jar/can, plat pe box).
     Intoarce obiectul text (mesh) parentat la pivot."""
+    font = font or (_FONTS_DIR + "/seguibl.ttf")
     lab = next((m for m in meshes if m.get("is_label")), None)
     if lab is None:
         raise ValueError("produsul nu are eticheta marcata (is_label)")

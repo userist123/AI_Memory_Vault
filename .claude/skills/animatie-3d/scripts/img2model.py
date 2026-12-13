@@ -27,7 +27,7 @@ import os
 import sys
 import time
 
-TOOLS = os.environ.get("CLAUDE_WORK", "E:/claude-work").replace("\\", "/") + "/animatie-3d/_tools"
+TOOLS = (os.environ.get("CLAUDE_WORK") or "E:/claude-work").replace("\\", "/") + "/animatie-3d/_tools"
 # cache-urile pe E: (C: e aproape plin): modelul HF (~1,7 GB) și u2net pentru rembg (~170 MB)
 os.environ.setdefault("HF_HOME", TOOLS + "/.hf")
 os.environ.setdefault("U2NET_HOME", TOOLS + "/.u2net")
