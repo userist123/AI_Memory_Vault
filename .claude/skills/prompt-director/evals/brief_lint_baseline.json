@@ -1,0 +1,135 @@
+{
+  "tool": "brief_lint",
+  "files": {
+    ".claude/skills/agent-integrity-guard/SKILL.md": {
+      "score": 0.8485,
+      "scored": 33,
+      "hard_fail": 0
+    },
+    ".claude/skills/analist-juridic/SKILL.md": {
+      "score": 1.0,
+      "scored": 0,
+      "hard_fail": 0
+    },
+    ".claude/skills/animatie-3d/SKILL.md": {
+      "score": 1.0,
+      "scored": 23,
+      "hard_fail": 0
+    },
+    ".claude/skills/aplicatie-securizata/SKILL.md": {
+      "score": 1.0,
+      "scored": 1,
+      "hard_fail": 0
+    },
+    ".claude/skills/clip/SKILL.md": {
+      "score": 0.875,
+      "scored": 8,
+      "hard_fail": 0
+    },
+    ".claude/skills/clips-kitty/SKILL.md": {
+      "score": 0.7681,
+      "scored": 69,
+      "hard_fail": 3
+    },
+    ".claude/skills/cost-router/SKILL.md": {
+      "score": 0.8288,
+      "scored": 146,
+      "hard_fail": 8
+    },
+    ".claude/skills/creative-web-director/SKILL.md": {
+      "score": 0.6,
+      "scored": 25,
+      "hard_fail": 2
+    },
+    ".claude/skills/critical-review/SKILL.md": {
+      "score": 0.7778,
+      "scored": 9,
+      "hard_fail": 1
+    },
+    ".claude/skills/designer-ui/SKILL.md": {
+      "score": 0.8718,
+      "scored": 39,
+      "hard_fail": 1
+    },
+    ".claude/skills/graph-orchestrator/SKILL.md": {
+      "score": 0.8621,
+      "scored": 29,
+      "hard_fail": 0
+    },
+    ".claude/skills/motion-director/SKILL.md": {
+      "score": 0.6667,
+      "scored": 36,
+      "hard_fail": 3
+    },
+    ".claude/skills/prompt-director/SKILL.md": {
+      "score": 0.7857,
+      "scored": 126,
+      "hard_fail": 7
+    },
+    ".claude/skills/security-lockdown/SKILL.md": {
+      "score": 0.7755,
+      "scored": 49,
+      "hard_fail": 1
+    },
+    ".claude/skills/surse-web/SKILL.md": {
+      "score": 1.0,
+      "scored": 4,
+      "hard_fail": 0
+    },
+    ".claude/skills/unslop/SKILL.md": {
+      "score": 0.8227,
+      "scored": 344,
+      "hard_fail": 0
+    },
+    ".claude/skills/vault-agent-contract/SKILL.md": {
+      "score": 0.9133,
+      "scored": 150,
+      "hard_fail": 1
+    },
+    "00_GOVERNANCE/skills/agent-orchestration/SKILL.md": {
+      "score": 1.0,
+      "scored": 15,
+      "hard_fail": 0
+    },
+    "00_GOVERNANCE/skills/agent-routing/SKILL.md": {
+      "score": 1.0,
+      "scored": 11,
+      "hard_fail": 0
+    },
+    "00_GOVERNANCE/skills/ai-memory-vault/SKILL.md": {
+      "score": 0.9697,
+      "scored": 33,
+      "hard_fail": 0
+    },
+    "00_GOVERNANCE/skills/document-uman/SKILL.md": {
+      "score": 0.8623,
+      "scored": 167,
+      "hard_fail": 10
+    },
+    "00_GOVERNANCE/skills/memory-sync/SKILL.md": {
+      "score": 1.0,
+      "scored": 8,
+      "hard_fail": 0
+    },
+    "00_GOVERNANCE/skills/memory-vault/SKILL.md": {
+      "score": 0.9375,
+      "scored": 16,
+      "hard_fail": 0
+    },
+    "00_GOVERNANCE/skills/obsidian-sync/SKILL.md": {
+      "score": 1.0,
+      "scored": 8,
+      "hard_fail": 0
+    },
+    "00_GOVERNANCE/skills/skill-discovery/SKILL.md": {
+      "score": 1.0,
+      "scored": 7,
+      "hard_fail": 0
+    },
+    "00_GOVERNANCE/skills/vault-navigation/SKILL.md": {
+      "score": 1.0,
+      "scored": 10,
+      "hard_fail": 0
+    }
+  }
+}
