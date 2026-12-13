@@ -9,7 +9,7 @@ stored. Stdlib only; run with `python -I`.
     python -I usage_report.py [--home DIR] [--out DIR] [--today YYYY-MM-DD]
 
 Writes usage-<date>.json, report-<date>.md and report.md into --out (default <home>/.claude/usage/)
-and deletes its own usage-*/report-* files older than 90 days there. It never disables anything.
+and deletes its own usage-<date>.json / report-<date>.md files older than 90 days there. It never disables anything.
 """
 from __future__ import annotations
 
@@ -23,17 +23,30 @@ from pathlib import Path
 
 WINDOWS = (7, 30, 90)
 RETENTION_DAYS = 90
-_NAME_OK = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-/ ]{0,99}$")
+_NAME_OK = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:\-/]{0,99}$")  # no spaces
+_TOKEN_PREFIX = re.compile(r"(?:^|[^A-Za-z0-9])(?:sk-|sk_|pk_|rk_|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[a-z]-|"
+                           r"AKIA|ASIA|AIza|eyJ|ya29\.|npm_|hf_|Bearer)", re.I)
+_LONG_RUN = re.compile(r"[A-Za-z0-9+/=_]{32,}")
+_HEX_RUN = re.compile(r"[0-9a-fA-F]{20,}")
+UNRECOGNISED = "(unrecognised)"
 _DATE_OK = re.compile(r"^\d{4}-\d{2}-\d{2}")
-_OWN_FILE = re.compile(r"^(?:usage|report)-(\d{4}-\d{2}-\d{2})\.(?:json|md)$")
+_OWN_FILE = re.compile(r"^(?:usage-(\d{4}-\d{2}-\d{2})\.json|report-(\d{4}-\d{2}-\d{2})\.md)$")
+BUILTIN_AGENTS = frozenset({"general-purpose", "Explore", "Plan", "statusline-setup", "claude-code-guide",
+                            "output-style-setup", "code-reviewer"})
 _CATEGORIES = ("skill", "mcp_server", "mcp_tool", "agent", "tool")
 
 
 def _clean(value):
     """Return value only if it is a short plain identifier, else None."""
-    if isinstance(value, str) and _NAME_OK.match(value):
-        return value.strip()
+    if isinstance(value, str) and _NAME_OK.match(value) and not _token_shaped(value):
+        return value
     return None
+
+
+def _token_shaped(value: str) -> bool:
+    if _TOKEN_PREFIX.search(value) or _HEX_RUN.search(value):
+        return True
+    return any(any(c.isdigit() for c in m) and any(c.isalpha() for c in m) for m in _LONG_RUN.findall(value))
 
 
 def _norm_server(name: str) -> str:
@@ -64,7 +77,7 @@ def extract(tool_name, tool_input):
 
 
 def _records(obj):
-    """Yield (tool_name, tool_input) for tool_use records of one decoded line."""
+    """Yield (tool_use_id, tool_name, tool_input) for tool_use records of one decoded line."""
     if not isinstance(obj, dict):
         return
     msg = obj.get("message")
@@ -73,11 +86,11 @@ def _records(obj):
         if isinstance(content, list):
             for part in content:
                 if isinstance(part, dict) and part.get("type") == "tool_use":
-                    yield part.get("name"), part.get("input")
+                    yield part.get("id"), part.get("name"), part.get("input")
         return
     payload = obj.get("payload")  # Codex sessions, best effort
     if isinstance(payload, dict) and payload.get("type") in ("function_call", "custom_tool_call"):
-        yield payload.get("name"), None
+        yield None, payload.get("name"), None
 
 
 def _line_date(obj, fallback):
@@ -90,14 +103,16 @@ def _line_date(obj, fallback):
     return fallback
 
 
-def scan_file(path: Path, today: dt.date, counts: dict) -> None:
-    """Stream one jsonl file; counts[(category, key)] -> {date: n}. Malformed lines are skipped."""
+def scan_file(path: Path, today: dt.date, seen: dict, noid: list) -> None:
+    """Stream one jsonl file. Records with a tool_use id go into seen[id] = (timestamp, day, pairs), keeping
+    the earliest timestamp across all files (resumed sessions copy history); records without id go to noid.
+    Malformed lines are skipped."""
     try:
         fallback = dt.date.fromtimestamp(path.stat().st_mtime)
         fh = open(path, "r", encoding="utf-8", errors="replace")
     except OSError:
         return
-    cutoff = today - dt.timedelta(days=max(WINDOWS))
+    cutoff = today - dt.timedelta(days=max(WINDOWS))  # a day counts only if cutoff < day <= today
     with fh:
         for line in fh:
             if '"tool_use"' not in line and '"function_call"' not in line and '"custom_tool_call"' not in line:
@@ -107,12 +122,63 @@ def scan_file(path: Path, today: dt.date, counts: dict) -> None:
             except ValueError:
                 continue
             day = _line_date(obj, fallback)
-            if day < cutoff or day > today:
+            if day <= cutoff or day > today:
                 continue
-            for tool_name, tool_input in _records(obj):
-                for cat, key in extract(tool_name, tool_input):
-                    counts.setdefault((cat, key), {}).setdefault(day, 0)
-                    counts[(cat, key)][day] += 1
+            ts = obj.get("timestamp") if isinstance(obj.get("timestamp"), str) else day.isoformat()
+            for tid, tool_name, tool_input in _records(obj):
+                pairs = extract(tool_name, tool_input)
+                if not pairs:
+                    continue
+                if isinstance(tid, str) and tid and len(tid) <= 200:
+                    prev = seen.get(tid)
+                    if prev is None or ts < prev[0]:
+                        seen[tid] = (ts, day, pairs)
+                else:
+                    noid.append((day, pairs))
+
+
+def tally(seen: dict, noid: list) -> dict:
+    """counts[(category, key)] -> {date: n}"""
+    counts: dict = {}
+    for _ts, day, pairs in list(seen.values()) + [(None, d, p) for d, p in noid]:
+        for cat, key in pairs:
+            counts.setdefault((cat, key), {}).setdefault(day, 0)
+            counts[(cat, key)][day] += 1
+    return counts
+
+
+def sanitize(counts: dict, skills: dict, servers: list, agents: set) -> dict:
+    """Names not installed/configured/known are merged under one UNRECOGNISED key, never kept verbatim."""
+    known_skill = set()
+    for v in skills.values():
+        known_skill.update(v)
+    known_srv = {_norm_server(n) for n in servers}
+    out: dict = {}
+
+    def add(cat, key, days):
+        slot = out.setdefault((cat, key), {})
+        for d, n in days.items():
+            slot[d] = slot.get(d, 0) + n
+
+    for (cat, key), days in counts.items():
+        if cat == "skill":
+            ok = key in known_skill or (":" in key and key.split(":", 1)[1] in known_skill)
+        elif cat == "agent":
+            ok = key in agents
+        elif cat == "mcp_server":
+            ok = key in known_srv
+        elif cat == "mcp_tool":
+            ok = key.split("/", 1)[0] in known_srv
+        else:  # plain tool name: short identifier without separators other than _ and :
+            ok = key.startswith("mcp__") is False and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,40}", key) is not None
+        if cat == "tool" and key.startswith("mcp__"):
+            parts = key.split("__", 2)
+            ok = len(parts) == 3 and parts[1] in known_srv
+            if not ok:
+                key = "mcp__" + UNRECOGNISED
+                ok = True
+        add(cat, key if ok else UNRECOGNISED, days)
+    return out
 
 
 def _jsonl_files(root: Path, today: dt.date):
@@ -198,14 +264,27 @@ def configured_mcp_servers(home: Path) -> list:
     return sorted(names)
 
 
+def known_agents(home: Path) -> set:
+    """Built-in agent types plus names of agent definition files under <home>/.claude/agents."""
+    names = set(BUILTIN_AGENTS)
+    root = home / ".claude" / "agents"
+    if root.is_dir():
+        for p in sorted(root.iterdir()):
+            if p.suffix == ".md" and p.is_file():
+                names.add(p.stem)
+    return names
+
+
 def build(home: Path, today: dt.date) -> dict:
-    counts: dict = {}
+    seen: dict = {}
+    noid: list = []
     for sub in (home / ".claude" / "projects", home / ".codex" / "sessions"):
         for f in _jsonl_files(sub, today):
-            scan_file(f, today, counts)
-    data = summarize(counts, today)
+            scan_file(f, today, seen, noid)
     skills = installed_skills(home)
     servers = configured_mcp_servers(home)
+    counts = sanitize(tally(seen, noid), skills, servers, known_agents(home))
+    data = summarize(counts, today)
 
     used30_skill = {r["name"] for r in data["skill"] if r["count_30"] > 0}
     used30_skill |= {n.split(":", 1)[1] for n in used30_skill if ":" in n}
@@ -261,7 +340,7 @@ def apply_retention(out: Path, today: dt.date) -> int:
         if not m or not p.is_file():
             continue
         try:
-            day = dt.date.fromisoformat(m.group(1))
+            day = dt.date.fromisoformat(m.group(1) or m.group(2))
         except ValueError:
             continue
         if (today - day).days > RETENTION_DAYS:

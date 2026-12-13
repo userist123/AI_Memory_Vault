@@ -19,8 +19,14 @@ TODAY = dt.date(2026, 12, 13)
 SECRET = "SECRET-sk-live-9f8e7d6c5b4a"
 
 
-def _tu(day, name, inp, extra_text=None):
-    content = [{"type": "tool_use", "id": "t1", "name": name, "input": inp}]
+_ID = [0]
+
+
+def _tu(day, name, inp, extra_text=None, tid=None):
+    if tid is None:
+        _ID[0] += 1
+        tid = "toolu_%04d" % _ID[0]
+    content = [{"type": "tool_use", "id": tid, "name": name, "input": inp}]
     if extra_text:
         content.insert(0, {"type": "text", "text": extra_text})
     return json.dumps({"type": "assistant", "timestamp": day.isoformat() + "T10:00:00Z",
@@ -54,7 +60,7 @@ def _home(tmp_path):
         (sk / n / "SKILL.md").write_text("---\nname: %s\ndescription: x\n---\nbody\n" % n, encoding="utf-8")
     (home / ".claude.json").write_text(json.dumps({
         "mcpServers": {"fetch": {"command": "x", "env": {"TOKEN": SECRET}}},
-        "projects": {"C:/x": {"mcpServers": {"claude.ai Figma": {"headers": {"Authorization": SECRET}}}}},
+        "projects": {"projA": {"mcpServers": {"claude.ai Figma": {"headers": {"Authorization": SECRET}}}}},
     }), encoding="utf-8")
     return home
 
@@ -129,3 +135,78 @@ def test_cli_runs_isolated(tmp_path):
                         "--today", TODAY.isoformat()], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert (out / "report.md").is_file()
+
+
+def _write_session(home, fname, lines):
+    proj = home / ".claude" / "projects" / "p1"
+    proj.mkdir(parents=True, exist_ok=True)
+    (proj / fname).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_unrecognised_names_bucketed_never_verbatim(tmp_path):
+    home = _home(tmp_path)
+    d1 = TODAY - dt.timedelta(days=1)
+    no_space = "ghp_PLANTEDsecret1234567890"
+    with_space = "my token is ghp_PLANTEDsecret1234567890"
+    plain_unknown = "totallyunknownskill"
+    _write_session(home, "b.jsonl", [
+        _tu(d1, "Skill", {"skill": no_space}),
+        _tu(d1, "Skill", {"skill": with_space}),
+        _tu(d1, "Skill", {"skill": plain_unknown}),
+        _tu(d1, "Agent", {"subagent_type": no_space}),
+        _tu(d1, "Agent", {"subagent_type": with_space}),
+        _tu(d1, "mcp__" + no_space + "__tool", {}),
+    ])
+    out = tmp_path / "out"
+    assert ur.main(["--home", str(home), "--out", str(out), "--today", TODAY.isoformat()]) == 0
+    for f in out.iterdir():
+        txt = f.read_text(encoding="utf-8")
+        for bad in ("PLANTED", plain_unknown, "ghp_"):
+            assert bad not in txt, (f.name, bad)
+    rep = ur.build(home, TODAY)
+    names = {r["name"] for r in rep["usage"]["skill"]}
+    assert "(unrecognised)" in names and "alpha" in names
+    unrec = [r for r in rep["usage"]["skill"] if r["name"] == "(unrecognised)"][0]
+    assert unrec["count_7"] == 1  # only the plain unknown name; secret-shaped values are dropped
+
+
+def test_token_shaped_rejected_even_if_known(tmp_path):
+    assert ur.extract("Skill", {"skill": "ghp_PLANTEDsecret1234567890"}) == [("tool", "Skill")]
+    assert ur.extract("Skill", {"skill": "sk-abcdefghijklmnop"}) == [("tool", "Skill")]
+    assert ur.extract("Skill", {"skill": "has space"}) == [("tool", "Skill")]
+    assert ur.extract("Skill", {"skill": "a" * 20 + "1" * 20}) == [("tool", "Skill")]
+    assert ur.extract("Skill", {"skill": "frontend-design:frontend-design"})[1] == ("skill", "frontend-design:frontend-design")
+
+
+def test_dedupe_tool_use_id_across_files(tmp_path):
+    home = _home(tmp_path)
+    d2, d5 = TODAY - dt.timedelta(days=2), TODAY - dt.timedelta(days=5)
+    _write_session(home, "c.jsonl", [_tu(d5, "Skill", {"skill": "delta"}, tid="dup1")])
+    _write_session(home, "d.jsonl", [_tu(d5, "Skill", {"skill": "delta"}, tid="dup1"),
+                                      _tu(d2, "Skill", {"skill": "delta"}, tid="dup1")])
+    rep = ur.build(home, TODAY)
+    delta = [r for r in rep["usage"]["skill"] if r["name"] == "delta"][0]
+    assert delta["count_90"] == 1
+    assert delta["last_used"] == d5.isoformat()  # first by timestamp is kept
+
+
+def test_ninety_day_boundary_consistent(tmp_path):
+    home = _home(tmp_path)
+    edge = TODAY - dt.timedelta(days=90)
+    inside = TODAY - dt.timedelta(days=89)
+    _write_session(home, "e.jsonl", [_tu(edge, "Skill", {"skill": "delta"}),
+                                      _tu(inside, "Skill", {"skill": "beta"})])
+    rep = ur.build(home, TODAY)
+    for r in rep["usage"]["skill"]:
+        assert r["count_90"] > 0, r  # no all-zero rows with a last_used date
+    assert "delta" not in {r["name"] for r in rep["usage"]["skill"]}
+
+
+def test_retention_pattern_exact_pairs(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    old = (TODAY - dt.timedelta(days=200)).isoformat()
+    for n in ("usage-%s.md" % old, "report-%s.json" % old, "usage-%s.json" % old, "report-%s.md" % old):
+        (out / n).write_text("x", encoding="utf-8")
+    ur.apply_retention(out, TODAY)
+    assert {p.name for p in out.iterdir()} == {"usage-%s.md" % old, "report-%s.json" % old}
