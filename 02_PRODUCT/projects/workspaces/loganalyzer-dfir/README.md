@@ -1,38 +1,46 @@
-# LogAnalyzer
+# LogAnalyzer DFIR 1.0.0
 
-Aplicație desktop WPF (.NET 10) pentru analiză DFIR locală pe Windows: achiziție și import de probe, parsere de artefacte, timeline, corelare, findings, rapoarte și export — cu SHA-256, chain of custody și raportarea explicită a golurilor de probă.
+Aplicație desktop WPF (.NET 10) pentru Windows: control de conformitate al stațiilor și analiză locală de probe digitale. Lucrează fără internet, calculează SHA-256, ține lanțul de custodie și declară explicit golurile de probă. Nu este certificată și nu este acreditată.
 
-Un singur cod, **trei executabile**, fiecare în folderul lui de ieșire. Postura stației este fixată la compilare (nu o alege operatorul, nici un fișier, nici o politică) și apare în titlul ferestrei și în rapoarte („Ediția: …”):
+Un singur cod, **trei module**, fiecare cu executabilul lui. Postura stației este fixată la compilare: nu o alege operatorul, un fișier sau o politică.
 
-| Ediție | Executabil | Postură | Ce conține |
+| Modul | Ediție (rapoarte) | Executabil | Ce conține |
 |---|---|---|---|
-| **Standalone** | `LogAnalyzer.Standalone.exe` | stație izolată, fără rețea și fără internet | Fără cod de rețea (nici socket, nici HTTP, nici LDAP, nici syslog, nici AI) |
-| **Rețea air-gap** | `LogAnalyzer.Retea.exe` | LAN izolat (controlere de domeniu, servere, domenii), fără internet | Standalone + conectori interni (AD în citire, syslog, SIEM intern, monitorizare live) și acțiuni CSIRT; fără AI și fără cod de internet |
-| **Internet** | `LogAnalyzer.Internet.exe` | stație conectată | Totul (modul AirGapped/Network vine dintr-o politică semnată, ca mai jos) |
+| **Insula — Stație izolată** | Standalone | `LogAnalyzer.Standalone.exe` | stație fără rețea; fără cod de rețea și fără AI |
+| **Arhipelag — Rețea izolată** | Rețea air-gap | `LogAnalyzer.Retea.exe` | Insula + conectori interni (Active Directory în citire, syslog, monitorizare în timp real) și acțiuni de răspuns; fără AI |
+| **Continent — Rețea conectată** | Internet | `LogAnalyzer.Internet.exe` | tot, plus explicații cu un model AI local opțional (numai pe loopback, neinclus) |
 
-Verificările de control se aplică după postură; ce nu se aplică apare ca „Nu se aplică” și nu se numără ca abatere. Tabelul și regulile: `docs/dfir/EDITIONS_AND_POSTURE.md`. Modul de lucru de mai jos descrie ediția **Internet**:
+Verificările de control se aplică după postură; ce nu se aplică apare ca „Nu se aplică”. Regulile: `docs/dfir/EDITIONS_AND_POSTURE.md`.
 
-| Mod | Când | Ce face |
+## Instalare, licență, utilizare
+
+| Pentru | Document |
+|---|---|
+| Instalare, verificarea pachetului, activare, probleme | `docs/utilizare/GHID_DE_INSTALARE_SI_ACTIVARE.md` |
+| Folosire zilnică | `docs/utilizare/GHID_DE_UTILIZARE.md` |
+| Ce include versiunea și limitele ei | `docs/utilizare/NOTE_DE_LANSARE.md` |
+| Cumpărător | `docs/vanzare/FISA_DE_PRODUS.md`, `docs/vanzare/LICENTA_UTILIZATOR_FINAL.md` (proiect, de revizuit de jurist) |
+| Furnizor: chei, licențe, livrare, poarta de lansare | `docs/vanzare/GHID_FURNIZOR_EMITERE_LICENTE_SI_LIVRARE.md` |
+
+Licența este semnată ECDSA P-256, legată de Hardware ID, de modul și de capabilități, cu dată de expirare. După expirare aplicația pornește numai în citire. Aplicația conține doar cheia publică; fără ea refuză orice licență.
+
+## Modul de rețea (Network / AirGapped)
+
+| Modul | Fără politică semnată | Cu politică semnată validă |
 |---|---|---|
-| **Network** | Windows raportează conexiune la Internet | Monitorizare live, fluxul SOC, audit Active Directory / domeniu, receptor Syslog, integrări online |
-| **AirGapped** | Fără Internet: doar rețea locală, nicio rețea sau stare nedeterminată | Analiză offline, audit local SAM & USB, conformitate pentru stații izolate. Orice funcție care ar deschide o conexiune este blocată (`NetworkPolicy`) |
+| Insula | mereu AirGapped | mereu AirGapped |
+| Arhipelag | Network (numai rețeaua internă) | politica îl poate restrânge la AirGapped |
+| Continent | AirGapped | modul cerut de politică (`connected` sau `airgapped`) |
 
-Cum se decide:
-- **Detectarea este pasivă.** Aplicația citește starea din Windows Network List Manager (rezultatul verificării pe care o face deja sistemul de operare) și nu trimite niciun pachet.
-- **La nesiguranță alege AirGapped.** Dacă starea nu poate fi determinată, se folosește modul sigur.
-- **Modul se poate forța:** `LogAnalyzer.Internet.exe --mode=airgapped|network|auto` sau fișierul `LogAnalyzer.mode` lângă executabil, care conține `airgapped`, `network` sau `auto`. Ordinea de prioritate: argumentul din linia de comandă, apoi fișierul, apoi detectarea.
-- **Modul nu se schimbă singur în timpul rulării.** Dacă o stație pornită în AirGapped primește conexiune, aplicația afișează avertizarea „STAȚIE IZOLATĂ CONECTATĂ LA REȚEA”, iar funcțiile de rețea rămân blocate.
-
-Aplicația este licențiată per stație (Hardware ID).
+În AirGapped funcțiile de rețea sunt blocate (`NetworkPolicy`). Argumentul `--mode=`, fișierul `LogAnalyzer.mode` și starea conexiunii nu aleg modul. Politica este `%ProgramData%\LogAnalyzer\LogAnalyzer.policy`, verificată cu o cheie publică încorporată la construire. Depozitul nu conține o astfel de cheie. Detalii: `docs/dfir/EDITIONS.md`.
 
 ## Funcționalități principale
 
-- **Deep Triage**: import EVTX/CSV, artefacte Prefetch / LNK / Shimcache / Registry
-- **Platforma DFIR** (`LogAnalyzer.Dfir.*`, în lucru): model de caz și probe cu statusuri explicite (SUCCESS / EMPTY / FAILED / NOT_AVAILABLE / PARTIAL / SKIPPED_BY_DESIGN), parsere reale validate pe un caz real: Prefetch MAM, SRUM (ESE), EVTX brut, PCAPNG (inclusiv Wi-Fi 802.11), DNS / TLS SNI / HTTP
-- **Detecție**: Sigma, YARA, anomalii (entropie Shannon)
-- **Raportare**: HTML și PDF (QuestPDF), export STIX 2.1 / MISP
-- **Criminalistică**: SHA-256 la intake, chain of custody append-only, probe brute read-only
-- **Securitate**: SQLCipher pentru date la rest, Windows DPAPI pentru secrete
+- Controlul stației, raport pentru proces-verbal, monitor de dispozitive, registre
+- Caz și probe cu statusuri explicite (SUCCESS / EMPTY / FAILED / NOT_AVAILABLE / PARTIAL / SKIPPED_BY_DESIGN); parsere: EVTX, registru, Prefetch, SRUM, LNK / Jump Lists, browsere, PCAPNG și altele
+- Detecție Sigma, YARA și anomalii
+- Rapoarte HTML și PDF, export STIX 2.1 / MISP
+- SQLCipher pentru date la rest, Windows DPAPI pentru secrete
 
 ## Roluri de stație și interfața simplă (WP18)
 
@@ -50,7 +58,7 @@ Pe lângă mod, fiecare PC are un **rol de stație**, stabilit tot de politica s
 
 ## Izolarea proceselor suspecte
 
-Fila **„Izolare procese suspecte”** (sau `LogAnalyzer.Internet.exe --tab=13`) funcționează în ambele moduri, fără să deschidă nicio conexiune:
+Fila **„Izolare procese suspecte”** (sau `LogAnalyzer.Internet.exe --tab=13`) există în modulele Arhipelag și Continent, funcționează în ambele moduri, fără să deschidă nicio conexiune:
 
 1. **Caută procese suspecte.** Încredere mare înseamnă un program nesemnat, care rulează dintr-o locație în care orice utilizator poate scrie (AppData, Temp, ProgramData, Downloads) și are conexiuni în Internet. Este tiparul din cazul VendorAgent.
 2. **Izolează și scanează.**
@@ -88,7 +96,7 @@ Fila **„Control stație”** (`LogAnalyzer.Internet.exe --tab=14`) pregăteșt
 - Pentru jurnalul Security și politica de audit, aplicația trebuie rulată ca administrator.
 ## Investigație în domeniu și e-mail
 
-Fila **„Investigație domeniu și e-mail”** (`LogAnalyzer.Internet.exe --tab=15`) are trei părți:
+Fila **„Investigație domeniu și e-mail”** (`LogAnalyzer.Internet.exe --tab=15`, în modulele Arhipelag și Continent) are trei părți:
 
 - **Domeniu.** Inventar LDAP doar în citire, făcut cu contul Windows curent. Verificările sunt implementate de noi, după modelul PingCastle:
   - conturi cu SPN (Kerberoasting) și conturi fără pre-autentificare (AS-REP roasting);
@@ -126,11 +134,12 @@ Fila **„Investigație completă (caz)”** (`LogAnalyzer.Internet.exe --tab=16
 4. **Lanțul incidentului (INCIDENT-CHAIN).** Constatările grave apropiate în timp sunt legate într-o poveste ordonată.
 5. **Raport PDF**, cu lanțurile la început, apoi constatările cu probe, starea colectării și golurile de probă.
 
-Validare pe cazul de laborator VendorAgent: 348.000 de evenimente procesate în circa 19 secunde. Lanțul din 19.09.2026, 14:53–15:21 UTC (`SETUP.EXE` SamFW → detecții Defender → comportament `VendorAgent32.exe` → `msiexec` cu `vendor_helper.cmd` → trafic `msbuild.exe`) este găsit automat. Testul de regresie `InvestigationTests` verifică acest rezultat.
+Regresia pe un caz de laborator real (`InvestigationTests`) rulează numai unde există corpusul local; CI o sare.
+
 ## Cerințe
 
-- Rulare: Windows 10/11 x64. Pachetul este self-contained și nu necesită .NET instalat.
-- Dezvoltare: .NET SDK 10.x, Visual Studio 2022+ sau VS Code.
+- Rulare: Windows x64, drepturi de administrator. Pachetul este self-contained; nu cere .NET instalat. Versiuni: `docs/dfir/SUPPORTED_WINDOWS.md` (matricea nu este testată integral).
+- Dezvoltare: .NET SDK din `global.json`.
 
 ## Build și testare
 
@@ -139,63 +148,36 @@ dotnet build LogAnalyzer.slnx -c Release
 dotnet test LogAnalyzer.slnx -c Release
 ```
 
-Testele pe corpusul real (`LogAnalyzer.Dfir.Tests`, `[CorpusFact]`) rulează doar dacă variabila `LADFIR_CORPUS` indică un corpus local. Altfel sunt sărite. Corpusul nu se pune niciodată în repository.
+Testele pe corpusul real (`[CorpusFact]`) rulează doar dacă `LADFIR_CORPUS` indică un corpus local. Corpusul nu se pune în repository.
 
 ## Publicare
 
 ```powershell
-dotnet publish LogAnalyzer.App.Classified/LogAnalyzer.App.Classified.csproj -c Release -p:PublishProfile=win-x64-singlefile   # Standalone
-dotnet publish LogAnalyzer.App.Network/LogAnalyzer.App.Network.csproj -c Release -p:PublishProfile=win-x64-singlefile        # Rețea air-gap
-dotnet publish LogAnalyzer.App/LogAnalyzer.App.csproj -c Release -p:PublishProfile=win-x64-singlefile                        # Internet
+dotnet publish LogAnalyzer.App.Classified/LogAnalyzer.App.Classified.csproj -c Release -p:PublishProfile=win-x64-singlefile   # Insula (Standalone)
+dotnet publish LogAnalyzer.App.Network/LogAnalyzer.App.Network.csproj -c Release -p:PublishProfile=win-x64-singlefile        # Arhipelag (Retea)
+dotnet publish LogAnalyzer.App/LogAnalyzer.App.csproj -c Release -p:PublishProfile=win-x64-singlefile                        # Continent (Internet)
 ```
 
-Rezultatul, câte un folder pe ediție: `publish\LogAnalyzer.Standalone\win-x64\` (`LogAnalyzer.Standalone.exe`), `publish\LogAnalyzer.Retea\win-x64\` (`LogAnalyzer.Retea.exe`) și `publish\LogAnalyzer.Internet\win-x64\` (`LogAnalyzer.Internet.exe`), fiecare ~150 MB, single-file, self-contained, plus `Categories\`, `Data\` și `LatoFont\`.
-CI-ul (`.github/workflows/loganalyzer-dfir-build.yml`, la rădăcina vault-ului) produce cele trei artefacte la PR-uri și la push pe `main`.
+Rezultatul: `publish\LogAnalyzer.<Standalone|Retea|Internet>\win-x64\`. CI-ul (`.github/workflows/loganalyzer-dfir-build.yml`, la rădăcina vault-ului) face pachetele.
 
-## Licențe
-
-Toate instrumentele folosesc aceeași logică, cea din `LogAnalyzer.Core/Services/LicenseService.cs`:
-
-- **Hardware ID** = primele 16 caractere hex din SHA-256(ProcessorId + serialul plăcii de bază);
-- **licența** are forma `LA1.<date>.<semnătură>`: datele (Hardware ID, data de expirare, id licență) sunt semnate ECDSA P-256 cu
-  **cheia privată de licență**, care există doar pe mediul offline al celui care emite licențele; aplicația conține numai cheia publică
-  (`LogAnalyzer.Core/Licensing/license-public-keys.txt`, compilată în aplicație; fără ea nicio licență nu este acceptată);
-- aplicația o verifică la activare și la fiecare pornire și o păstrează în `license.lic`, lângă executabil (`license.lic` nu se pune în git).
-- Cheile din schema veche (`CHEIE|YYYY-MM-DD`, hash cu „sare” în codul public) **nu mai sunt valabile**; fereastra de activare spune asta
-  și cere o licență nouă.
-
-Pregătire (o singură dată, pe mașina offline):
-
-1. `LogAnalyzer.KeyGen license-keygen <cheie-privată> <cheie-publică.txt>` (cheia privată e criptată DPAPI pentru utilizatorul curent,
-   sau cu `--passphrase`; nu se scrie într-un depozit git).
-2. Linia din `<cheie-publică.txt>` se pune în `LogAnalyzer.Core/Licensing/license-public-keys.txt` și se reconstruiește aplicația
-   (două linii permit o rotație a cheii).
-
-Emiterea unei licențe:
-
-1. Clientul pornește aplicația. Fereastra de activare afișează Hardware ID-ul stației.
-2. Pe mașina offline:
-   - **`LogAnalyzer.LicenseManager`** (interfață grafică): clientul, Hardware ID-ul, valabilitatea, fișierul cheii private (și parola, dacă are).
-     Licența este verificată automat cu logica aplicației și trecută în registrul `%APPDATA%\LogAnalyzer\LicenseManager\issued_licenses.csv`.
-   - `LogAnalyzer.KeyGen license-sign <cheie-privată> --hardware-id <HWID> --expires <YYYY-MM-DD> [--out license.lic]` (consolă).
-   - `Generate-LicenseKey.ps1 -PrivateKey <cheie-privată> -HardwareId <HWID> -ExpiryDate <YYYY-MM-DD>` (apelează KeyGen).
-3. Clientul lipește licența `LA1.…` în fereastra de activare sau pune `license.lic` lângă executabilul ediției.
+Un pachet publicat fără cheia publică de licență nu acceptă nicio licență (ghidul furnizorului, secțiunea 1).
 
 ## Structura
 
 | Cale | Rol |
 |---|---|
-| `LogAnalyzer.App/` | Aplicația WPF (Views, ViewModels, Services, Themes, Categories); modul AirGapped/Network se alege la pornire |
-| `LogAnalyzer.Core/` | Modele, interfețe, servicii de domeniu, licențiere, detectarea modului (`Services/Connectivity`) |
-| `LogAnalyzer.Infrastructure/` | Parsere, motoare de detecție, acces la date |
-| `LogAnalyzer.Dfir.Core/`, `LogAnalyzer.Dfir.Windows/` | Platforma DFIR: caz, probe, custodie, parsere reale, colectoare |
-| `LogAnalyzer.Dfir.Tests/`, `LogAnalyzer.UI.Tests/` | Teste (xUnit) |
-| `LogAnalyzer.LicenseManager/`, `LogAnalyzer.KeyGen/` | Emiterea licențelor (doar pentru stația de administrare; nu se livrează clienților) |
-| `docs/dfir/` | Audit de arhitectură DFIR |
-| `Documentation/` | Status faze, decizii, checklist de release, playbook |
+| `LogAnalyzer.App/`, `LogAnalyzer.App.Classified/`, `LogAnalyzer.App.Network/` | cele trei aplicații WPF |
+| `LogAnalyzer.Core/`, `LogAnalyzer.Infrastructure/` | modele, licențiere, parsere, motoare |
+| `LogAnalyzer.Dfir.Core/`, `LogAnalyzer.Dfir.Windows/` | platforma DFIR: caz, probe, custodie, audit, colectoare |
+| `LogAnalyzer.Connectors/`, `LogAnalyzer.Response/`, `LogAnalyzer.Ai/` | rețea internă, răspuns, AI local |
+| `*.Tests/` | teste (xUnit) |
+| `LogAnalyzer.LicenseManager/`, `LogAnalyzer.KeyGen/` | emiterea licențelor (nu se livrează clienților) |
+| `docs/`, `Documentation/`, `release-gate/`, `eng/` | documente, liste de lansare, poarta de lansare, SBOM |
 
-## Securitate și limitări
+## Stare
 
-- Controalele de integritate și trasabilitate sunt la nivel de aplicație. Nu constituie certificare ORNISS / ISO/IEC 27037 / Common Criteria.
-- Raportarea vulnerabilităților: `SECURITY.md`.
-- Înainte de orice distribuție: `Documentation/RELEASE-CHECKLIST.md`.
+- Versiunea 1.0.0. Modulele planului principal sunt implementate și testate (`docs/dfir/MASTER_PLAN_STATUS.md`).
+- Nu sunt făcute de CI: validarea pe corpus real și comparația de laborator (cer rulare sau derogare semnată de proprietar).
+- Semnarea Authenticode, licența QuestPDF și cheia de licență de producție sunt decizii ale proprietarului.
+- Nu este certificată ORNISS / ISO/IEC 27037 / Common Criteria.
+- Vulnerabilități: `SECURITY.md`. Înainte de distribuție: `Documentation/RELEASE-CHECKLIST.md`.

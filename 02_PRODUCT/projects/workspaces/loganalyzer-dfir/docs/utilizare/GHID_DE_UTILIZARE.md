@@ -4,7 +4,9 @@ Ghidul este pentru oamenii care fac controale pe stații și pentru cei care spr
 Textele în ghilimele „…” sunt exact cele de pe ecran. Codurile tehnice (evenimente Windows, chei de registru etc.) sunt explicate în
 [Anexa: verificările și codurile](ANEXA_VERIFICARI_SI_CODURI.md), generată din aceleași texte pe care le arată aplicația.
 
-> Stare: versiune de lucru, 2026-10-11. Capturile de ecran se adaugă după aprobarea designului de către proprietar.
+> Stare: ghid pentru versiunea 1.0.0, 2026-12-21. Fără capturi de ecran. Instalare și activare: [ghidul de instalare și activare](GHID_DE_INSTALARE_SI_ACTIVARE.md).
+
+Aplicația are trei module: „Insula — Stație izolată”, „Arhipelag — Rețea izolată” și „Continent — Rețea conectată”. Modulul apare în titlul ferestrei; în rapoarte apare ediția (Standalone, Rețea air-gap, Internet).
 
 ---
 
@@ -19,12 +21,12 @@ Pe ecran apare doar **numele stației** (de exemplu `1234DOC5143SV` sau `NETWS01
 
 ## 2. Înainte de a începe
 
-1. **Porniți aplicația ca administrator**: clic dreapta pe LogAnalyzer → „Executare ca administrator”.
+1. **Aplicația pornește numai cu drepturi de administrator**: Windows le cere la pornire (sau clic dreapta pe LogAnalyzer → „Executare ca administrator”).
    *De ce:* fără drepturi de administrator, Windows nu lasă citirea jurnalului Security și a politicii de audit, iar multe verificări ies NEDETERMINAT.
 2. **Prima pornire pe o stație.** Aplicația cere crearea administratorului principal al aplicației: nume și prenume, cont, parolă și „Confirmare parolă”. Țineți parola într-un loc sigur.
 3. **Autentificarea** se face cu cardul în slotul tastaturii: apăsați „Autentificare cu card” și introduceți PIN-ul în fereastra Windows / SafeNet (aplicația nu vede și nu păstrează PIN-ul). Administratorul principal se poate autentifica și cu cont și parolă.
    Înainte de autentificare citiți „Notificarea de utilizare” din stânga ferestrei și bifați „Am citit și accept condițiile de utilizare”; până atunci butoanele de autentificare sunt inactive. Acceptarea se înregistrează în jurnalul sigilat. Textul îl stabilește ofițerul de securitate în profilul procedural (câmpul „Notificarea de utilizare”); dacă nu este completat, se folosește textul implicit al aplicației. La deblocarea unei sesiuni deschise nu vi se cere din nou.
-4. **Licență expirată: mod doar citire.** Dacă licența stației a expirat, dar este în rest valabilă (semnătură corectă, modulul și stația potrivite), aplicația pornește tot, cu autentificare, și arată în partea de sus „Licență expirată — mod doar citire (data expirării …)”. Puteți deschide cazurile, citi rapoartele, verifica integritatea și vedea registrele. Nu puteți colecta, rula controlul stației, exporta „Raportul pentru proces-verbal”, salva registre sau profilul, schimba un caz ori izola: fiecare astfel de buton răspunde „Licență expirată — mod doar citire” și nu face nimic; refuzul se scrie în jurnalul sigilat. Singura excepție este ridicarea unei izolări puse de aplicație, ca stația să nu rămână tăiată de rețea. Dacă ceasul stației a fost dat înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație, nu față de ceas: licența expirată pornește tot în modul doar citire, cu mențiunea că ceasul este în urmă. Pentru orice altă problemă cu licența (semnătură greșită, alt modul sau altă stație, fișier lipsă sau deteriorat) aplicația nu pornește în modul doar citire: se deschide fereastra de activare. Cereți o licență nouă pentru Hardware ID-ul stației, înlocuiți `license.lic` și reporniți aplicația.
+4. **Licență expirată: mod doar citire.** Dacă licența stației a expirat, dar este în rest valabilă (semnătură corectă, modulul și stația potrivite), aplicația pornește tot, cu autentificare, și arată în partea de sus „Licență expirată — mod doar citire (data expirării …)”. Puteți deschide cazurile, citi rapoartele, verifica integritatea și vedea registrele. Nu puteți colecta, rula controlul stației, exporta „Raport pentru proces-verbal”, salva registre sau profilul, schimba un caz ori izola: fiecare astfel de buton răspunde „Licență expirată — mod doar citire” și nu face nimic; refuzul se scrie în jurnalul sigilat. Singura excepție este ridicarea unei izolări puse de aplicație, ca stația să nu rămână tăiată de rețea. Dacă ceasul stației a fost dat înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație, nu față de ceas: licența expirată pornește tot în modul doar citire, cu mențiunea că ceasul este în urmă. Pentru orice altă problemă cu licența (semnătură greșită, alt modul sau altă stație, fișier lipsă sau deteriorat) aplicația nu pornește în modul doar citire: se deschide fereastra de activare. Cereți o licență nouă pentru Hardware ID-ul stației, înlocuiți `license.lic` și reporniți aplicația. În modul doar citire puteți folosi și butonul „Reînnoiește licența” de sus.
 
 ## 3. Ecranul „Acasă”
 
@@ -44,13 +46,14 @@ Dacă o acțiune nu este disponibilă pe stația dumneavoastră, la clic aplica�
 
 ## 4. Controlul unei stații, pas cu pas
 
-### 4.1 Cei trei pași
+### 4.1 Pașii controlului
 
 Apăsați **„Verifică această stație”**. Pe ecran apare o singură întrebare odată; mergeți cu **„Înainte”**, reveniți cu **„Înapoi”** sau renunțați cu **„Oprește”**.
 
-1. **„Ce stație?”**: numele stației și ce înseamnă (de exemplu cod unitate, compartiment, număr de înregistrare). Bifați „Stația trebuie să fie izolată (fără rețea)” dacă este o stație izolată; atunci orice conectare la rețea iese NECONFORM.
-2. **„Ce perioadă?”**: „De la ultimul control”, „Ultimele 30 de zile”, „Ultimele 90 de zile” sau „Interval ales de mine”. Fără un control anterior, aplicația verifică 90 de zile și vă spune asta.
-3. **„Ce proceduri?”**: secțiunile profilului de proceduri după care se judecă stația. O secțiune nedefinită nu poate da CONFORM. Tot aici completați cine controlează, funcția, numărul de înregistrare și marcajul raportului.
+1. **„Ce stație?”**: numele stației, ce înseamnă (de exemplu cod unitate, compartiment, număr de înregistrare) și dacă rulează fără rețea. Regulile aplicate depind de ediție; nu se aleg aici.
+2. **„Procesul-verbal anterior (opțional)”**: scrieți codul de ancorare de pe procesul-verbal anterior. Puteți lăsa gol, de exemplu la primul control.
+3. **„Ce perioadă?”**: „De la ultimul control”, „Ultimele 30 de zile”, „Ultimele 90 de zile” sau „Interval ales de mine”. Fără un control anterior, aplicația verifică 90 de zile și vă spune asta.
+4. **„Ce proceduri?”**: secțiunile profilului de proceduri după care se judecă stația. O secțiune nedefinită nu poate da CONFORM. Tot aici completați cine controlează, funcția, numărul de înregistrare și marcajul raportului.
 
 La ultimul pas butonul devine **„Pornește controlul”**. Controlul durează de la câteva secunde la câteva minute.
 
@@ -130,7 +133,7 @@ Coloanele sunt: **Relevanță** (folder clasificat din profilul de proceduri, vo
 | **DE VERIFICAT** | Aplicația arată faptele, dar doar organizația poate spune dacă erau aprobate. | Comparați cu documentele: registre, aprobări, liste de software. |
 | **NEDETERMINAT** | Sursa necesară nu a putut fi citită. Nu înseamnă nici bine, nici rău. | Reporniți aplicația ca administrator și rulați din nou; dacă rămâne așa, notați că sursa lipsește. |
 
-**Important:** lipsa urmelor nu dovedește că un lucru nu s-a întâmplat. De aceea, de exemplu, „niciun stick USB găsit” apare DE VERIFICAT, nu CONFORM: jurnalele au o istorie limitată.
+**Important:** lipsa urmelor nu dovedește că un lucru nu s-a întâmplat. De aceea, de exemplu, faptul că nu s-a găsit niciun stick USB apare DE VERIFICAT, nu CONFORM: jurnalele au o istorie limitată.
 
 ### 5.1 Cum verifici tu o constatare
 
@@ -197,7 +200,7 @@ Ecranul **„Politici”** spune mereu, sus, **pasul următor** și de ce, cu un
 - **Ce face** setarea, fără termeni tehnici;
 - **De ce contează pe o stație izolată** care tratează informații clasificate;
 - **Valoarea recomandată**. Unde valoarea o hotărăște organizația (de exemplu durata blocării contului), scrie „valoarea cerută de procedura dumneavoastră (profilul de proceduri)”, iar dedesubt apare valoarea pe care o cere politica deschisă; unde există un reper Microsoft, acesta este menționat ca reper, nu ca obligație;
-- **Ce înseamnă valoarea de acum** a stației (de exemplu „0: contul nu se blochează niciodată”);
+- **Ce înseamnă valoarea de acum** a stației (de exemplu, pentru valoarea 0 a pragului de blocare: „contul nu se blochează niciodată, oricâte parole greșite se încearcă”);
 - **Unde se setează**: calea din editorul de politici de grup (în engleză, între ghilimele, cum apare în Windows) și, pentru IT, locul tehnic (cheia de registru, comanda auditpol sau „net accounts”).
 
 Butonul „Copiază explicația (pentru procesul-verbal)” pune tot textul în clipboard. Catalogul cuprinde politica de parole și de blocare a conturilor, toate categoriile auditului avansat, serviciile cunoscute și valorile de registru folosite de obicei pe o stație izolată (UAC, ecran, suporturi amovibile, instalarea dispozitivelor, AutoPlay, BitLocker, firewall, Defender, PowerShell, Recall, Copilot, cameră, microfon, ceas). O setare din afara catalogului este spusă cinstit: aplicația arată ce fel de setare este și unde se află, dar nu îi ghicește semnificația; titlul controlului din politică o descrie.
@@ -208,9 +211,10 @@ Elementele pe care aplicația nu le poate citi din politică sunt listate în fi
 
 | Ce vedeți | Ce înseamnă | Ce faceți |
 |---|---|---|
+| Aplicația nu pornește din cauza licenței | Vedeți mesajul din fereastra de activare. | [Tabelul mesajelor](GHID_DE_INSTALARE_SI_ACTIVARE.md). |
 | Multe verificări NEDETERMINAT | Aplicația nu are drepturi de administrator. | Închideți și porniți cu „Executare ca administrator”. |
 | „Nu s-a salvat nimic: … trebuie completat o dată scopul …” | Ați închis fereastra scopului fără să o completați. | Apăsați din nou butonul și completați fereastra. |
-| Un buton spune „Ca să … , întâi …” | Acțiunea are nevoie de un pas anterior. | Faceți pasul spus în mesaj. |
+| Un mesaj începe cu „Ca să faceți acest pas” | Acțiunea are nevoie de un pas anterior. | Faceți pasul spus în mesaj. |
 | O acțiune de pe „Acasă” spune că nu e disponibilă | Ediția sau modul stației nu o permit. | Motivul este scris în mesaj; nu este o eroare. |
 | Un cod din probe nu are explicație | Codul nu este încă în catalogul aplicației; nu i se inventează un sens. | Arătați înregistrarea unui specialist IT. |
 
