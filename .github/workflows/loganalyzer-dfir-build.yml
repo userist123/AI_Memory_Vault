@@ -133,6 +133,17 @@ jobs:
         shell: pwsh
         run: ./eng/tests/Test-Sbom.ps1
 
+      # The installer must work on a bare Windows 10/11 (Windows PowerShell 5.1) as well as on PowerShell 7.
+      - name: Installer self-test (PowerShell 7)
+        if: always()
+        shell: pwsh
+        run: ./eng/tests/Test-Installer.ps1
+
+      - name: Installer self-test (Windows PowerShell 5.1)
+        if: always()
+        shell: powershell
+        run: ./eng/tests/Test-Installer.ps1
+
       - name: Release gate self-test
         if: always()
         shell: pwsh
@@ -205,8 +216,66 @@ jobs:
         with:
           global-json-file: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/global.json
 
+      # Licence public key(s) (public, a repository variable): embedded at publish (LogAnalyzer.Core.csproj). Without one, the package
+      # refuses every licence, so a release build fails here.
+      - name: Licence public key
+        shell: pwsh
+        env:
+          LICENSE_KEYS: ${{ vars.LOGANALYZER_LICENSE_PUBLIC_KEYS }}
+          IS_RELEASE: ${{ (github.ref_type == 'tag' && startsWith(github.ref_name, 'loganalyzer-v')) || (github.event_name == 'workflow_dispatch' && inputs.enforce_gate) }}
+        run: |
+          $keys = @($env:LICENSE_KEYS -split '[\r\n;]+' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+          if ($keys.Count -eq 0) {
+            if ($env:IS_RELEASE -eq 'true') { Write-Host "::error::Variabila de repository LOGANALYZER_LICENSE_PUBLIC_KEYS lipsește: un pachet de vânzare ar refuza orice licență"; exit 1 }
+            Write-Host "::warning::LOGANALYZER_LICENSE_PUBLIC_KEYS nu este setată: pachetul acesta refuză orice licență"
+            exit 0
+          }
+          foreach ($key in $keys) {
+            try {
+              $der = [Convert]::FromBase64String($key)
+              $ecdsa = [Security.Cryptography.ECDsa]::Create()
+              $read = 0
+              $ecdsa.ImportSubjectPublicKeyInfo($der, [ref]$read)
+              $curve = $ecdsa.ExportParameters($false).Curve.Oid
+              if ($read -ne $der.Length -or ($curve.Value -ne '1.2.840.10045.3.1.7' -and $curve.FriendlyName -ne 'nistP256')) { throw 'nu este o cheie P-256' }
+            } catch { Write-Host "::error::LOGANALYZER_LICENSE_PUBLIC_KEYS conține o valoare care nu este o cheie publică ECDSA P-256 (SubjectPublicKeyInfo, base64)"; exit 1 }
+          }
+          New-Item -ItemType Directory -Force -Path LogAnalyzer.Core/Licensing | Out-Null
+          [IO.File]::WriteAllText((Join-Path $PWD 'LogAnalyzer.Core/Licensing/license-public-keys.txt'), (($keys -join "`n") + "`n"))
+          Write-Host "OK: $($keys.Count) cheie(i) publică(e) de licență"
+
+      # Optional Authenticode (owner decision pending): with both secrets the certificate is imported now, because its thumbprint is
+      # compiled into the executable (LaExpectedSignerThumbprints) before publish. Without them the package is unsigned.
+      - name: Signing certificate (optional)
+        id: signing
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          PFX_BASE64: ${{ secrets.LOGANALYZER_SIGN_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.LOGANALYZER_SIGN_PFX_PASSWORD }}
+          TIMESTAMP_URL: ${{ vars.LOGANALYZER_TIMESTAMP_URL }}
+        run: |
+          if (-not $env:PFX_BASE64 -and -not $env:PFX_PASSWORD) { Write-Host "::warning::Secretele de semnare lipsesc: pachetul este NESEMNAT"; exit 0 }
+          if (-not $env:PFX_BASE64 -or -not $env:PFX_PASSWORD) { Write-Host "::error::Semnare configurată incomplet: trebuie ambele secrete (PFX și parolă)"; exit 1 }
+          if (-not $env:TIMESTAMP_URL) { Write-Host "::error::Semnarea cere variabila LOGANALYZER_TIMESTAMP_URL (marcă temporală RFC 3161)"; exit 1 }
+          $pfx = Join-Path $env:RUNNER_TEMP 'la-sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))
+          $password = ConvertTo-SecureString -String $env:PFX_PASSWORD -AsPlainText -Force
+          $cert = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password | Where-Object { $_.HasPrivateKey })
+          Remove-Item -LiteralPath $pfx -Force
+          if ($cert.Count -ne 1) { Write-Host "::error::PFX-ul trebuie să conțină exact un certificat cu cheie privată"; exit 1 }
+          "thumbprint=$($cert[0].Thumbprint)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
       - name: Publish (win-x64 self-contained single-file)
-        run: dotnet publish ${{ matrix.project }} -c Release -p:PublishProfile=win-x64-singlefile
+        shell: pwsh
+        env:
+          PROJECT: ${{ matrix.project }}
+          SIGNER_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+        run: |
+          $publishArgs = @('publish', $env:PROJECT, '-c', 'Release', '-p:PublishProfile=win-x64-singlefile')
+          if ($env:SIGNER_THUMBPRINT) { $publishArgs += "-p:LaExpectedSignerThumbprints=$env:SIGNER_THUMBPRINT" }
+          dotnet @publishArgs
+          exit $LASTEXITCODE
 
       - name: Verify publish output
         shell: pwsh
@@ -221,38 +290,162 @@ jobs:
           if (-not (Test-Path "$out/native-libraries.sha256")) { Write-Host "::error::native-libraries.sha256 lipsește din $out"; exit 1 }
           if (-not (Test-Path "$out/e_sqlcipher.dll")) { Write-Host "::error::e_sqlcipher.dll nu este lângă executabil (auto-extragere activă?)"; exit 1 }
 
-      # Decision 14: the package must run on a bare PC. No .NET on PATH, DOTNET_ROOT unset, outbound traffic blocked for the exe.
-      - name: Smoke test of the published executable (no .NET, no network)
+      # Installer, licence text and documents go into the package BEFORE signing and SHA256SUMS. Scripts are written with CRLF
+      # (Authenticode verification of a script is unreliable with LF).
+      - name: Package layout (installer, notices, documents)
         shell: pwsh
         run: |
-          # Run it the way it is installed: from a folder only Administrators/SYSTEM can write (under Program Files, ACLs inherited),
-          # because the startup gate refuses to run elevated from a user-writable folder (security audit, native library check).
-          $out = Join-Path $env:ProgramFiles "LogAnalyzerSmoke\$env:EDITION"
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          Copy-Item -Path "publish/$env:EDITION/win-x64/*" -Destination $out -Recurse -Force
-          $exe = Join-Path $out "$env:EDITION.exe"
-          Get-ChildItem Env: | Where-Object { $_.Name -like 'DOTNET*' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
-          $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and $_ -notmatch 'dotnet' }) -join ';'
-          if (Get-Command dotnet -ErrorAction SilentlyContinue) { Write-Host "::error::dotnet is still on PATH"; exit 1 }
-          New-NetFirewallRule -DisplayName "block-$env:EDITION" -Direction Outbound -Action Block -Program $exe | Out-Null
-          $report = Join-Path $env:RUNNER_TEMP 'self-test.txt'
-          $p = Start-Process -FilePath $exe -ArgumentList '--self-test', "--self-test-out=$report" -Wait -PassThru
-          if (Test-Path $report) { Get-Content $report | ForEach-Object { Write-Host $_ } }
-          if ($p.ExitCode -ne 0) { Write-Host "::error::self-test exited with $($p.ExitCode)"; exit 1 }
+          $out = "publish/$env:EDITION/win-x64"
+          foreach ($file in Get-ChildItem eng/install -File) {
+            $text = [IO.File]::ReadAllText($file.FullName) -replace "`r?`n", "`r`n"
+            $bom = $file.Extension -ne '.cmd'
+            [IO.File]::WriteAllText((Join-Path (Resolve-Path $out) $file.Name), $text, [Text.UTF8Encoding]::new($bom))
+          }
+          $m = [regex]::Match((Get-Content -Raw LogAnalyzer.Dfir.Core/Model/CaseInfo.cs), 'public const string ApplicationVersion\s*=\s*"([^"]+)"')
+          if (-not $m.Success) { Write-Host "::error::DfirInfo.ApplicationVersion nu a fost găsit"; exit 1 }
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path $out) 'VERSIUNE.txt'), $m.Groups[1].Value + "`r`n")
+          Copy-Item -LiteralPath THIRD_PARTY_NOTICES.md -Destination $out -Force
+          if (Test-Path docs/vanzare/LICENTA_UTILIZATOR_FINAL.md) { Copy-Item docs/vanzare/LICENTA_UTILIZATOR_FINAL.md (Join-Path $out 'LICENTA.md') -Force }
+          else { Write-Host "::warning::Pachet fără LICENTA.md (lipsește docs/vanzare/LICENTA_UTILIZATOR_FINAL.md)" }
+          New-Item -ItemType Directory -Force -Path (Join-Path $out 'docs') | Out-Null
+          foreach ($name in 'GHID_DE_UTILIZARE.md', 'GHID_DE_INSTALARE_SI_ACTIVARE.md', 'NOTE_DE_LANSARE.md') {
+            if (Test-Path "docs/utilizare/$name") { Copy-Item "docs/utilizare/$name" (Join-Path $out 'docs') -Force }
+          }
+
+      - name: Sign executable and installer scripts
+        if: steps.signing.outputs.thumbprint != ''
+        shell: pwsh
+        env:
+          SIGNER_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+          TIMESTAMP_URL: ${{ vars.LOGANALYZER_TIMESTAMP_URL }}
+        run: |
+          $out = "publish/$env:EDITION/win-x64"
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          if (-not $signtool) { Write-Host "::error::signtool.exe nu a fost găsit"; exit 1 }
+          $files = @("$out/$env:EDITION.exe", "$out/Install-LogAnalyzer.ps1", "$out/Uninstall-LogAnalyzer.ps1", "$out/LogAnalyzer.Installer.psm1")
+          & $signtool.FullName sign /fd SHA256 /tr $env:TIMESTAMP_URL /td SHA256 /s My /sha1 $env:SIGNER_THUMBPRINT @files
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::signtool sign a eșuat"; exit 1 }
+          & $signtool.FullName verify /pa /all @files
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::signtool verify a eșuat"; exit 1 }
+          foreach ($file in $files) {
+            $s = Get-AuthenticodeSignature -LiteralPath $file
+            if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Thumbprint -ne $env:SIGNER_THUMBPRINT -or -not $s.TimeStamperCertificate) { Write-Host "::error::Semnătură invalidă sau fără marcă temporală: $file"; exit 1 }
+          }
 
       # Security audit #9 / accreditation SW-03: CycloneDX SBOM of the edition (tool pinned in .config/dotnet-tools.json): NuGet packages from the lock
       # files plus the .NET runtime packs and single-file host inside the executable, each with licence and hash, version = DfirInfo.ApplicationVersion,
       # reproducible (timestamp = commit time). Refused when a component lacks a licence or a hash. The SBOM and SHA256SUMS (every file) go into the
-      # package; written after the smoke test, which runs on a copy.
+      # package; written before the install test, which only reads the publish folder.
       - name: SBOM (CycloneDX) and SHA256SUMS
         shell: pwsh
         run: ./eng/New-EditionSbom.ps1 -Project '${{ matrix.project }}' -Edition $env:EDITION -OutputDirectory sbom -PackageDirectory "publish/$env:EDITION/win-x64"
+
+      # Decision 14: the package must run on a bare PC. The package is installed with its own installer under Windows PowerShell 5.1,
+      # then self-tested with no .NET on PATH, DOTNET_ROOT unset and outbound traffic blocked, upgraded and uninstalled.
+      - name: Install, self-test (no .NET, no network), upgrade, uninstall
+        shell: pwsh
+        env:
+          SIGNER_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+        run: |
+          function Fail([string] $message) { Write-Host "::error::$message"; exit 1 }
+          $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          # A path with spaces, parentheses and & (quoting of the .cmd wrapper).
+          $pkg = Join-Path $env:RUNNER_TEMP 'pachet (test) & co'
+          Copy-Item -Path "publish/$env:EDITION/win-x64" -Destination $pkg -Recurse
+          $root = Join-Path $env:ProgramFiles 'LogAnalyzer'
+          $target = Join-Path $root $env:EDITION
+          $key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$env:EDITION"
+          $link = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) ($env:EDITION.Replace('.', ' ') + '.lnk')
+          if (Test-Path $root) { Fail "$root există deja pe runner" }
+          function Install([string[]] $more) { & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkg 'Install-LogAnalyzer.ps1') @more | Out-Host; return $LASTEXITCODE }
+          function MustRefuse([string] $probe, [string[]] $more) {
+            if ((Install $more) -eq 0) { Fail "Instalatorul a acceptat: $probe" }
+            if (Test-Path (Join-Path $target "$env:EDITION.exe")) { Fail "Refuz cu fișiere instalate: $probe" }
+            Write-Host "OK, refuzat: $probe"
+          }
+
+          Push-Location $pkg
+          '' | cmd /d /c '.\Instaleaza.cmd -WhatIf'
+          if ($LASTEXITCODE -ne 0) { Fail "Instaleaza.cmd -WhatIf a eșuat ($LASTEXITCODE)" }
+          Pop-Location
+          if (Test-Path $root) { Fail "-WhatIf a modificat Program Files" }
+
+          Set-Content (Join-Path $pkg 'version.dll') 'x'
+          MustRefuse 'DLL adăugat în pachet' @()
+          Remove-Item (Join-Path $pkg 'version.dll')
+          MustRefuse 'semnătură cu alt certificat' @('-ExpectedThumbprint', ('AB' * 20))
+          $elsewhere = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'altundeva')
+          New-Item -ItemType Directory -Path $root | Out-Null
+          New-Item -ItemType Junction -Path $target -Target $elsewhere.FullName | Out-Null
+          MustRefuse 'folder țintă redirecționat (joncțiune)' @()
+          if (@(Get-ChildItem $elsewhere.FullName -Force).Count -ne 0) { Fail 'S-a scris prin joncțiune' }
+          [IO.Directory]::Delete($target)
+          icacls $root /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+          MustRefuse 'folder în care Users pot scrie' @()
+          [IO.Directory]::Delete($root)
+
+          $expected = @(); if ($env:SIGNER_THUMBPRINT) { $expected = @('-ExpectedThumbprint', $env:SIGNER_THUMBPRINT) }
+          if ((Install $expected) -ne 0) { Fail 'Instalarea a eșuat' }
+          $lines = @(Get-Content (Join-Path $pkg 'SHA256SUMS'))
+          foreach ($line in $lines) {
+            $hash, $rel = $line -split ' \*', 2
+            $file = Join-Path $target $rel
+            if (-not (Test-Path -LiteralPath $file) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) { Fail "Fișier instalat lipsă sau diferit: $rel" }
+          }
+          if (@(Get-ChildItem $target -Recurse -File -Force).Count -ne $lines.Count + 1) { Fail 'Folderul instalat are alte fișiere decât pachetul' }
+          $entry = Get-ItemProperty -LiteralPath $key
+          if ($entry.InstallLocation -ne $target -or $entry.DisplayVersion -ne (Get-Content (Join-Path $pkg 'VERSIUNE.txt')) -or $entry.UninstallString -notlike "*-File `"$target\Uninstall-LogAnalyzer.ps1`"*") { Fail 'Intrarea din registru este greșită' }
+          if (-not (Test-Path -LiteralPath $link)) { Fail 'Lipsește scurtătura din meniul Start' }
+
+          $exe = Join-Path $target "$env:EDITION.exe"
+          Get-ChildItem Env: | Where-Object { $_.Name -like 'DOTNET*' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and $_ -notmatch 'dotnet' }) -join ';'
+          if (Get-Command dotnet -ErrorAction SilentlyContinue) { Fail 'dotnet is still on PATH' }
+          New-NetFirewallRule -DisplayName "block-$env:EDITION" -Direction Outbound -Action Block -Program $exe | Out-Null
+          $report = Join-Path $env:RUNNER_TEMP 'self-test.txt'
+          $p = Start-Process -FilePath $exe -ArgumentList '--self-test', "--self-test-out=$report" -Wait -PassThru
+          if (Test-Path $report) { Get-Content $report | ForEach-Object { Write-Host $_ } }
+          if ($p.ExitCode -ne 0) { Fail "self-test exited with $($p.ExitCode)" }
+
+          $license = Join-Path $target 'license.lic'
+          Set-Content -LiteralPath $license -Value 'licenta-de-test'
+          $data = @("$env:ProgramData\LogAnalyzer\smoke-proba.txt", "$env:LOCALAPPDATA\LogAnalyzer\smoke-proba.txt")
+          foreach ($d in $data) { New-Item -ItemType Directory -Force -Path (Split-Path $d) | Out-Null; Set-Content -LiteralPath $d -Value 'proba' }
+          if ((Install $expected) -ne 0) { Fail 'Actualizarea a eșuat' }
+          if ((Get-Content -LiteralPath $license) -ne 'licenta-de-test') { Fail 'license.lic nu a supraviețuit actualizării' }
+
+          & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $target 'Uninstall-LogAnalyzer.ps1') -Edition $env:EDITION
+          if ($LASTEXITCODE -ne 0) { Fail 'Dezinstalarea a eșuat' }
+          if ((Test-Path $target) -or (Test-Path $key) -or (Test-Path $link)) { Fail 'Dezinstalarea a lăsat programul, intrarea din registru sau scurtătura' }
+          foreach ($d in $data) { if (-not (Test-Path $d)) { Fail "Dezinstalarea a șters date: $d" } }
+          $kept = @(Get-ChildItem (Join-Path $root "_Pastrate\$env:EDITION") -Recurse -Filter license.lic)
+          if ($kept.Count -ne 1 -or (Get-Content -LiteralPath $kept[0].FullName) -ne 'licenta-de-test') { Fail 'license.lic nu a fost păstrat la dezinstalare' }
+          exit 0
+
+      - name: Zip the package and its SHA-256
+        shell: pwsh
+        run: |
+          $out = (Resolve-Path "publish/$env:EDITION/win-x64").Path
+          $version = (Get-Content (Join-Path $out 'VERSIUNE.txt')).Trim()
+          $name = "LogAnalyzer-$($env:EDITION.Split('.')[1])-$version-win-x64.zip"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $zip = Join-Path (Resolve-Path dist).Path $name
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::CreateFromDirectory($out, $zip)
+          # The delivered archive, extracted, must still be exactly what SHA256SUMS says.
+          $check = Join-Path $env:RUNNER_TEMP 'zip-check'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip, $check)
+          Import-Module ./eng/install/LogAnalyzer.Installer.psm1
+          $p = Test-LaPackage -Source $check
+          if ($p.Edition -ne $env:EDITION) { Write-Host "::error::Arhiva conține altă ediție"; exit 1 }
+          [IO.File]::WriteAllText("$zip.sha256", "$((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()) *$name`n")
 
       - name: Upload package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact }}
-          path: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/publish/${{ matrix.edition }}/win-x64
+          path: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/dist/LogAnalyzer-*
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload SBOM
@@ -262,3 +455,13 @@ jobs:
           path: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/sbom/${{ matrix.edition }}.cdx.json
           if-no-files-found: error
           retention-days: 90
+
+      - name: Remove the signing certificate
+        if: always()
+        shell: pwsh
+        env:
+          SIGNER_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'la-sign.pfx'
+          if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx -Force }
+          if ($env:SIGNER_THUMBPRINT -and (Test-Path "Cert:\CurrentUser\My\$env:SIGNER_THUMBPRINT")) { Remove-Item "Cert:\CurrentUser\My\$env:SIGNER_THUMBPRINT" -DeleteKey -Force }
