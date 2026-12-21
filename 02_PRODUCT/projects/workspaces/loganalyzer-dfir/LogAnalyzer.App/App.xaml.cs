@@ -22,10 +22,36 @@ namespace LogAnalyzer.UI
         static App()
         {
             LogAnalyzer.Dfir.RegexDefaults.Apply();     // security audit #11: before the first regex of the process is built
+            VerifyReleaseSignatureOrExit();             // before any native library of the application is loaded and before any window
             // 2026-10-22 walkthrough: the dates of the pickers show as dd.MM.yyyy (ro-RO). This sets only the WPF language of the elements (what
             // DatePicker formats with); the thread culture is NOT changed, so evidence parsing and export keep their current formatting.
             FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage("ro-RO")));
             VerifyNativeLibrariesOrExit();
+        }
+
+        /// <summary>
+        /// Release signature self-check: when the build carries the thumbprints of the expected signers (LaExpectedSignerThumbprints), the
+        /// running executable must have a valid EMBEDDED Authenticode signature by one of them, otherwise the application does not start.
+        /// Limit: whoever can patch the executable can also patch this check out. It raises the bar and gives the installer, Windows and the
+        /// operator a signal that can be verified from outside; it is not DRM. No network: see Authenticode.VerifyOwnExecutable.
+        /// </summary>
+        private static void VerifyReleaseSignatureOrExit()
+        {
+            var expected = LogAnalyzer.Dfir.Integrity.ReleaseSignature.ExpectedFrom(typeof(App).Assembly);
+#pragma warning disable IL3000 // Location is empty exactly when running as a single-file bundle.
+            // The signature of the executable covers the application code only when that code is inside it (single-file publish).
+            bool codeInsideExecutable = string.IsNullOrEmpty(typeof(App).Assembly.Location);
+#pragma warning restore IL3000
+            var signature = LogAnalyzer.Dfir.Integrity.ReleaseSignature.Evaluate(expected, Environment.ProcessPath,
+                path => LogAnalyzer.Dfir.Windows.Native.Authenticode.VerifyOwnExecutable(path), codeInsideExecutable);
+            LogAnalyzer.Dfir.Integrity.ReleaseSignature.Current = signature;
+            if (signature.Verdict != LogAnalyzer.Dfir.Integrity.ReleaseSignatureVerdict.Refused) return;
+            // --self-test reports the refusal as a CHECK line and exits non-zero (OnStartup); every other start stops here.
+            bool headless = LogAnalyzer.Dfir.Windows.Investigation.SelfTest.IsRequested(Environment.GetCommandLineArgs());
+            var refusal = new LogAnalyzer.Dfir.IO.NativeStartupDecision(LogAnalyzer.Dfir.IO.NativeStartupVerdict.Refuse, signature.Message,
+                LogAnalyzer.Dfir.Integrity.ReleaseSignature.ExitCode, "LogAnalyzer – semnătura programului", "release-signature");
+            var (exit, _) = LogAnalyzer.Dfir.IO.StartupGate.Apply(refusal, headless, new MessageBoxNotifier());
+            if (!headless) Environment.Exit(exit);
         }
 
         /// <summary>
@@ -130,7 +156,15 @@ namespace LogAnalyzer.UI
         {
             // `--self-test`: prove the published executable runs on a bare machine, then exit without opening any window.
             if (LogAnalyzer.Dfir.Windows.Investigation.SelfTest.IsRequested(e.Args))
-                Environment.Exit(LogAnalyzer.Dfir.Windows.Investigation.SelfTest.Execute(e.Args, AppContext.BaseDirectory, HeadlessStartupLines, HeadlessStartupExit));
+            {
+                var signature = LogAnalyzer.Dfir.Integrity.ReleaseSignature.Current!;   // set by the static constructor
+                var refused = signature.Verdict == LogAnalyzer.Dfir.Integrity.ReleaseSignatureVerdict.Refused;
+                string[] lines = [LogAnalyzer.Dfir.Integrity.ReleaseSignature.CheckLine(signature), .. HeadlessStartupLines ?? []];
+                Environment.Exit(LogAnalyzer.Dfir.Windows.Investigation.SelfTest.Execute(e.Args, AppContext.BaseDirectory, lines,
+                    refused ? LogAnalyzer.Dfir.Integrity.ReleaseSignature.ExitCode : HeadlessStartupExit));
+            }
+            // A refusal recorded by a headless start (--self-test-out without --self-test) must not fall through to a normal start.
+            if (HeadlessStartupExit != 0) Environment.Exit(HeadlessStartupExit);
 
             // Security audit #15: per-user log folder, never the (shared) folder of the executable; null when it cannot be created (no log).
             var logDir = StartupLog.EnsureDirectory();
