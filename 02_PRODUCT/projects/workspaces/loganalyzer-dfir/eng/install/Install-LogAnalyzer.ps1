@@ -1,0 +1,51 @@
+﻿<#
+.SYNOPSIS
+  Instalează sau actualizează ediția LogAnalyzer din folderul în care se află acest script (pachetul livrat).
+
+.DESCRIPTION
+  Cere drepturi de administrator. Verifică fiecare fișier din pachet față de SHA256SUMS, raportează semnătura executabilului și copiază
+  în %ProgramFiles%\LogAnalyzer\<Ediție>. Nu folosește rețeaua și nu pornește nimic din pachet. Datele și probele nu sunt atinse;
+  license.lic existent se păstrează la actualizare.
+
+.PARAMETER ExpectedThumbprint
+  Amprenta certificatului de semnare primită de la furnizor pe alt canal. Fără o semnătură validă a lui, instalarea este refuzată.
+
+.EXAMPLE
+  .\Install-LogAnalyzer.ps1 -WhatIf
+#>
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [string] $ExpectedThumbprint,
+    [string] $Publisher = 'LogAnalyzer'
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+# Numai modulele din folderul PowerShell: un modul pus în profilul utilizatorului nu poate înlocui comenzile de sistem.
+$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
+
+try {
+    Import-Module ([IO.Path]::Combine($PSScriptRoot, 'LogAnalyzer.Installer.psm1')) -Force
+    if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { throw 'Rulați instalatorul în PowerShell pe 64 de biți.' }
+    $planOnly = -not $PSCmdlet.ShouldProcess('LogAnalyzer', 'Instalare în Program Files')
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $admin = (New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $admin -and -not $planOnly) { throw 'Instalarea cere drepturi de administrator: clic dreapta pe Instaleaza.cmd, apoi „Executare ca administrator”.' }
+    [Environment]::CurrentDirectory = [Environment]::SystemDirectory
+
+    $result = Invoke-LaInstall -Source $PSScriptRoot -ProgramFiles ([Environment]::GetFolderPath('ProgramFiles')) -Actions (Get-LaWindowsActions) `
+        -Publisher $Publisher -ExpectedThumbprint $ExpectedThumbprint -PlanOnly:$planOnly
+
+    if ($planOnly) {
+        Write-Host "Simulare ($($result.Mode)): $($result.Edition) $($result.Version) -> $($result.Target). Nu s-a modificat nimic."
+        foreach ($f in $result.Carry) { Write-Host "  se reia: $f" }
+        foreach ($f in $result.Preserve) { Write-Host "  se păstrează deoparte: $f" }
+    } else {
+        Write-Host "Instalare reușită: $($result.Edition) $($result.Version) în $($result.Target)."
+        if ($result.PreservedIn) { Write-Host "Fișierele modificate sau adăugate care nu se reiau au fost copiate în $($result.PreservedIn)." }
+    }
+    exit 0
+} catch {
+    Write-Host "EROARE: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}

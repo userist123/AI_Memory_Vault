@@ -17,6 +17,15 @@ Se parcurge în ordine, înainte de orice distribuție externă. Recuperat din L
 - [ ] Niciun `license.lic`, `.pdb` sau instrument de emitere a licențelor în pachet
 - [ ] Dimensiune rezonabilă pentru self-contained (~150 MB)
 
+### Pachet, instalator și semnare
+
+- [ ] Variabila de repository `LOGANALYZER_LICENSE_PUBLIC_KEYS` (chei publice ECDSA P-256, base64) este setată; fără ea un tag `loganalyzer-v*` eșuează, iar pachetul refuză orice licență
+- [ ] Semnare (opțională, decizie a proprietarului): secretele `LOGANALYZER_SIGN_PFX_BASE64` și `LOGANALYZER_SIGN_PFX_PASSWORD`, plus variabila `LOGANALYZER_TIMESTAMP_URL` (RFC 3161). Fără ele pachetul este nesemnat și `SHA256SUMS` dovedește doar integritatea
+- [ ] Se livrează `LogAnalyzer-<Ediție>-<versiune>-win-x64.zip` cu `.zip.sha256`; hash-ul se comunică clientului pe alt canal decât arhiva (la pachetul semnat, și amprenta certificatului)
+- [ ] Pe o stație curată: dezarhivare, `Instaleaza.cmd` ca administrator (verificare strictă: `-ExpectedThumbprint <amprentă>`), actualizare peste versiunea anterioară, `Dezinstaleaza.cmd`
+- [ ] Datele și probele rămân după dezinstalare; `license.lic` și fișierele care nu vin din pachet sunt în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`
+- [ ] Pachetul conține `LICENTA.md`, `THIRD_PARTY_NOTICES.md` și folderul `docs\`
+
 ## 3. Fluxuri funcționale (smoke test pe mașină curată)
 
 - [ ] Pe o stație cu Internet pornește în modul Network; pe o stație fără Internet (sau doar LAN) pornește în AirGapped
@@ -42,4 +51,4 @@ Se parcurge în ordine, înainte de orice distribuție externă. Recuperat din L
 - [ ] Versiunea confirmată în artefact
 - [ ] PR de release revizuit și integrat în `main`
 - [ ] Tag pe `main` și GitHub Release creat manual, cu artefactele din CI
-- [ ] (Post-MVP) Semnare Authenticode
+- [ ] Semnare Authenticode activată (vezi „Pachet, instalator și semnare”)
