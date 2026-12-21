@@ -189,7 +189,10 @@ public sealed record GpoBackup(string DisplayName, string Guid, byte[]? MachineP
     /// <summary>
     /// Reads a GPO backup zip within <paramref name="limits"/> (security audit #13): entry count, declared and actual uncompressed size per entry
     /// and in total, and compression ratio are checked before and while reading; two entries with the same name (case and slash direction ignored)
-    /// are refused. Every refusal is an <see cref="InvalidDataException"/> with a Romanian message naming the entry.
+    /// are refused. What is delivered must match the size and CRC-32 the central directory declares, so a header that lies about the size is refused
+    /// whether the runtime cuts the entry at the declared size (10.0.16) or delivers more. A header forged together with a matching CRC cannot be told
+    /// from a shorter honest entry: only the declared bytes reach the importer. Every refusal is an <see cref="InvalidDataException"/> with a Romanian
+    /// message naming the entry.
     /// </summary>
     public static GpoBackup FromZip(Stream zip, GpoZipLimits limits)
     {
@@ -200,8 +203,12 @@ public sealed record GpoBackup(string DisplayName, string Guid, byte[]? MachineP
         long declared = 0;
         foreach (var e in z.Entries)
         {
-            if (e.Length == 0) continue;                                     // folder entries and empty files carry nothing
             var name = e.FullName.Replace('\\', '/');
+            if (e.Length == 0)                                               // folder entries and empty files carry nothing
+            {
+                if (e.Crc32 != 0) throw LyingHeader(name);                   // declared empty, yet the CRC is of some content
+                continue;
+            }
             if (!files.TryAdd(name, e))
                 throw new InvalidDataException($"Arhiva GPO conține de două ori intrarea „{name}” (nume identice ignorând majusculele și sensul barei); nu se poate alege una. Nu a fost importată.");
             if (e.Length > limits.MaxEntryBytes)
@@ -216,6 +223,7 @@ public sealed record GpoBackup(string DisplayName, string Guid, byte[]? MachineP
         byte[] ReadAll(string name, ZipArchiveEntry e)
         {
             var data = ReadBounded(e.Open, name, limits.MaxEntryBytes);
+            if (data.LongLength != e.Length || System.IO.Hashing.Crc32.HashToUInt32(data) != e.Crc32) throw LyingHeader(name);
             readTotal += data.Length;
             if (readTotal > limits.MaxTotalBytes)
                 throw new InvalidDataException($"Arhiva GPO depășește mărimea totală necomprimată permisă ({limits.MaxTotalBytes:N0} octeți). Nu a fost importată.");
@@ -245,6 +253,9 @@ public sealed record GpoBackup(string DisplayName, string Guid, byte[]? MachineP
         byte[]? Read(Func<string, bool> pick) => files.FirstOrDefault(pick) is { } k ? ReadFile(k) : null;
         return Build(Read, files, ReadFile);
     }
+
+    private static InvalidDataException LyingHeader(string name) =>
+        new($"Intrarea „{name}” nu corespunde cu antetul arhivei (mărime sau CRC-32 diferite): arhiva este deteriorată sau modificată. Arhiva GPO nu a fost importată.");
 
     /// <summary>Reads at most <paramref name="max"/> bytes, counting what is actually read (a zip header can lie about the size).</summary>
     private static byte[] ReadBounded(Func<Stream> open, string name, long max)

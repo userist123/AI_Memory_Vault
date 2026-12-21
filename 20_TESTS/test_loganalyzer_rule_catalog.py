@@ -13,6 +13,9 @@ PRODUCERS = [
     *sorted((ROOT / "LogAnalyzer.Dfir.Core/Analysis").glob("Wp11Rules*.cs")),
     *sorted((ROOT / "LogAnalyzer.Dfir.Core/Analysis").glob("Wp14Rules*.cs")),
     *sorted((ROOT / "LogAnalyzer.Dfir.Core/Analysis").glob("SequenceRules*.cs")),
+    ROOT / "LogAnalyzer.Dfir.Core/Analysis/BitLockerAudit.cs",
+    ROOT / "LogAnalyzer.Dfir.Core/Analysis/WindowsUpdateAudit.cs",
+    ROOT / "LogAnalyzer.Dfir.Core/Analysis/HostsFileRules.cs",
     ROOT / "LogAnalyzer.Response/Containment/ProcessContainmentService.cs",
 ]
 CATALOG = ROOT / "LogAnalyzer.Dfir.Core/Analysis/RuleContracts.cs"
@@ -26,12 +29,18 @@ NOT_EVALUATED = re.compile(r'\bNotEvaluated\(c\.NextId\(\), "([A-Z][A-Z0-9]*(?:-
 RULE_ID_CONST = re.compile(r'\bconst string \w*RuleId = "([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)"')
 # WP14b builds its sequence findings through one shared helper, Build(c, "<RULE-ID>", ...), so the id is an argument as well.
 BUILD_CALL = re.compile(r'\bBuild\(c, "([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)"')
+# The single-rule audits name their id in `public const string Rule = "<ID>"` and build the finding with `RuleId = Rule`.
+SINGLE_RULE_CONST = re.compile(r'\bconst string Rule = "([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)"')
+SINGLE_RULE_USE = re.compile(r'\bRuleId = Rule\b')
 
 
 def emitted_rule_ids():
     ids = set()
     for p in PRODUCERS:
-        for line in p.read_text(encoding="utf-8").splitlines():
+        text = p.read_text(encoding="utf-8")
+        if SINGLE_RULE_USE.search(text):   # a constant that no finding uses does not count as emitted
+            ids.update(SINGLE_RULE_CONST.findall(text))
+        for line in text.splitlines():
             if "RuleId = " in line:
                 ids.update(ID.findall(line.split("RuleId = ", 1)[1]))
             if p.name.startswith("Wp14Rules"):
