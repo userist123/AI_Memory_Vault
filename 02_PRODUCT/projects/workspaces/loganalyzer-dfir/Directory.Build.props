@@ -4,6 +4,33 @@
   </PropertyGroup>
 
   <!--
+    Product version, one value for every project. DfirInfo.ApplicationVersion (Dfir.Core/Model/CaseInfo.cs) must say the same: the release
+    gate and the SBOM script read it from the source file; a test (ProductVersionTests) fails when the two disagree.
+    Company and Copyright are neutral defaults; override with -p:Company=... / -p:Copyright=... .
+  -->
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <InformationalVersion>1.0.0</InformationalVersion>
+    <Product>LogAnalyzer DFIR</Product>
+    <Company Condition="'$(Company)' == ''">LogAnalyzer</Company>
+    <Copyright Condition="'$(Copyright)' == ''">Copyright © $(Company)</Copyright>
+  </PropertyGroup>
+
+  <!--
+    Release signature self-check: the thumbprints (SHA-1, 40 hex, separated by ';') of the certificates allowed to sign the published
+    executable, compiled into the three application assemblies. Empty (default): the check is reported as not configured.
+    On the command line ';' must be written %3B (MSBuild splits -p: values on ';'); an environment variable needs no escaping.
+  -->
+  <ItemGroup Condition="'$(LaExpectedSignerThumbprints)' != '' And ('$(MSBuildProjectName)' == 'LogAnalyzer.App' Or '$(MSBuildProjectName)' == 'LogAnalyzer.App.Classified' Or '$(MSBuildProjectName)' == 'LogAnalyzer.App.Network')">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>LaExpectedSignerThumbprints</_Parameter1>
+      <_Parameter2>$(LaExpectedSignerThumbprints)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!--
     Supply chain (security audit #9): every project restores from its committed packages.lock.json (exact versions and content
     hashes, transitive packages included). CI and Release restore in locked mode: a dependency that is not in the lock file, or whose
     hash changed, fails the restore; a dependency change must be committed as a lock-file change (dotnet restore force-evaluate).

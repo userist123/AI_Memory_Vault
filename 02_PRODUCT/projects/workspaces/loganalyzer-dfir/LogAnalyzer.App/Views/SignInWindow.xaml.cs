@@ -75,13 +75,19 @@ namespace LogAnalyzer.UI.Views
         /// Plan 2026-11-04 (R3): the left column says what the person signs in to before anything else. Only facts the application knows at this point:
         /// the licence was verified before this window opens (App startup order), the level comes from the procedure profile ("nedefinit" otherwise).
         /// </summary>
-        internal static IReadOnlyList<IdentityRow> IdentityRows(string station, string stationLevelText, string version) =>
-        [
-            new("Stația", station),
-            new("Nivelul stației", stationLevelText),
-            new("Versiunea", version),
-            new("Licența", "verificată la pornire"),
-        ];
+        internal static IReadOnlyList<IdentityRow> IdentityRows(string station, string stationLevelText, string version, string? signatureText = null)
+        {
+            List<IdentityRow> rows =
+            [
+                new("Stația", station),
+                new("Nivelul stației", stationLevelText),
+                new("Versiunea", version),
+                new("Licența", "verificată la pornire"),
+            ];
+            // Only what the start-up self-check really established (ReleaseSignature.DisplayText); no result, no row.
+            if (signatureText is not null) rows.Add(new("Semnătura programului", signatureText));
+            return rows;
+        }
 
         private void ShowIdentity()
         {
@@ -96,7 +102,8 @@ namespace LogAnalyzer.UI.Views
             string level = LogAnalyzer.Dfir.Profile.StationLevelRules.UndefinedText;
             try { level = LogAnalyzer.Dfir.Profile.StationLevelRules.Describe(LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.Current?.StationLevel); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
-            IdentityList.ItemsSource = IdentityRows(Environment.MachineName, level, LogAnalyzer.Dfir.Model.DfirInfo.ApplicationVersion);
+            IdentityList.ItemsSource = IdentityRows(Environment.MachineName, level, LogAnalyzer.Dfir.Model.DfirInfo.ApplicationVersion,
+                LogAnalyzer.Dfir.Integrity.ReleaseSignature.Current?.DisplayText);
         }
 
         private void Configure()

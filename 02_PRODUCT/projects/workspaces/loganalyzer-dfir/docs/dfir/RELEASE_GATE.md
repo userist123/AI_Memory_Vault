@@ -165,6 +165,20 @@ pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 0.1.0-dfir -Waives real_corpus
 
 Limit: the private key is an unencrypted file; its protection is the owner's. A leaked key allows forged waivers (only of the two waivable items).
 
+### Version 1.0.0
+
+The product version is 1.0.0 (`DfirInfo.ApplicationVersion` and `Directory.Build.props`; a test keeps them equal). There is **no waiver
+for 1.0.0**: `waivers/0.1.0-dfir.json` belongs to the demonstration version and stays as history; it does not cover 1.0.0. Until the
+evidence exists or the owner signs, the gate reports `real_corpus` and `differential` as `NOT_RUN` and an enforce run fails. To waive
+them, the owner runs (private key kept outside the repository; `-Reason` in the owner's own words), then commits
+`release-gate/waivers/1.0.0.json`:
+
+```powershell
+pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.0.0 -Waives real_corpus,differential -Signer owner `
+     -Reason "<real explanation, at least 20 characters>" `
+     -PrivateKeyPath $HOME\.loganalyzer-waiver\waiver-signer-private-key.pkcs8.b64
+```
+
 ## 4. Findings register (`critical_findings`)
 
 `release-gate/findings-register.json`, owner-maintained (nothing creates it automatically):

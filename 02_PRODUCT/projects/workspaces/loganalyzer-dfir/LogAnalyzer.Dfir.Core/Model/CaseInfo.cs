@@ -96,5 +96,5 @@ public sealed class CaseScopeIncompleteException(IReadOnlyList<string> missing)
 public static class DfirInfo
 {
     public const string SchemaVersion = "1.0";
-    public const string ApplicationVersion = "0.1.0-dfir";
+    public const string ApplicationVersion = "1.0.0";
 }
