@@ -20,7 +20,8 @@ public class Wp14ContractTests
     private static List<TimelineEvent> Everything() =>
     [
         Usb("OK1", 0, letter: "E:"), Usb("AUTH1", 1), Usb("WD1", 2), Usb("REG1", 3), Usb("NOREG", 3.5), Usb("", 4, label: "Stick fără serie"),
-        Sec(4663, 5, ("ObjectName", @"E:\a.docx"), ("AccessMask", "0x2")),
+        // written before any other stick arrives: a later letterless stick would leave the trace without an owner (review Z1-H3)
+        Sec(4663, 0.5, ("ObjectName", @"E:\a.docx"), ("AccessMask", "0x2")),
         Ev("Application", 1, 6, "IMAPI2"),
         Ev("Microsoft-Windows-NetworkProfile/Operational", 10000, 7, "Microsoft-Windows-NetworkProfile", ("Name", "Rețea-X")),
         Ev("Microsoft-Windows-WLAN-AutoConfig/Operational", 8001, 8, "Microsoft-Windows-WLAN-AutoConfig", ("SSID", "Hotspot")),

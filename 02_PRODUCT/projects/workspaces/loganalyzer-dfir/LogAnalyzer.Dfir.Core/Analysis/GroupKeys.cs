@@ -42,13 +42,14 @@ internal static class GroupKeys
         catch (RegexMatchTimeoutException) { return text; }
     }
 
-    /// <summary>A GUID that is part of a URL or network path, or that names a COM class.</summary>
+    /// <summary>A GUID that is part of a URL or network path, or that names a COM class (CLSID form or "new:" moniker).</summary>
     private static bool NamesSomething(string text, Match m)
     {
         int start = m.Index;
         while (start > 0 && m.Index - start < 2048 && !IsBreak(text[start - 1])) start--;
         var before = text[start..m.Index];
         if (before.Contains("://", StringComparison.Ordinal) || before.StartsWith(@"\\", StringComparison.Ordinal)) return true;
+        if (before.EndsWith("new:", StringComparison.OrdinalIgnoreCase)) return true;   // a COM moniker: the GUID is the class
         int from = Math.Max(0, m.Index - 48);
         return text.AsSpan(from, m.Index - from).Contains("clsid", StringComparison.OrdinalIgnoreCase);
         static bool IsBreak(char c) => char.IsWhiteSpace(c) || c is '"' or '\'';

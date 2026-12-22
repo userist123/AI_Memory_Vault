@@ -24,7 +24,7 @@ public sealed record AccessRecord(string Kind, string Channel, int EventId, Date
 public sealed record ClassifiedRoot(string Path, IReadOnlyList<string>? Aliases = null, string Note = "");
 
 /// <summary>A removable medium seen connected at a time (serial from Partition/Diagnostic 1006, USBSTOR or 6416).</summary>
-public sealed record MediumSeen(DateTimeOffset TimeUtc, string Serial, string Label, string Letter = "");
+public sealed record MediumSeen(DateTimeOffset TimeUtc, string Serial, string Label, string Letter = "", DateTimeOffset? RemovedUtc = null);
 
 /// <summary>
 /// When and as whom the application itself read the classified files (to compute their SHA-256): its own reads must never be shown as someone's access.
@@ -441,7 +441,7 @@ public static class ClassifiedAccess
             var channel = rem ? ExitChannel.RemovableMedia : ExitChannel.MoveOrRename;
             var target = rem ? $"{path}" + (medium is null ? "" : $" (SN {medium.Serial})") : path;
             var detail = rem
-                ? $"Fișierul „{name}” a fost scris pe un suport amovibil ({path})."
+                ? $"Fișierul „{name}” a fost scris pe un suport amovibil ({path})." + (medium is null ? " Din probe nu se știe pe care suport." : "")
                 : $"Un fișier cu numele „{name}” a fost scris în afara folderelor clasificate ({path}).";
             AddExit(input, pending, fr, channel, r.TimeUtc, Who(r), target, detail, chain, [r.Origin], medium?.Serial ?? "", forceVerify: !rem && !Moved(r));
             bool Moved(AccessRecord w) => deletes.Any(d => FileName(d.Path).Equals(name, StringComparison.OrdinalIgnoreCase) && d.Rec.TimeUtc is { } td && w.TimeUtc is { } tw && Math.Abs((tw - td).TotalMinutes) <= 2);
@@ -607,15 +607,18 @@ public static class ClassifiedAccess
     private static string T(DateTimeOffset? t) => CaseSeconds.At(t);
 
     /// <summary>The stick a write on <paramref name="drive"/> can be said to have gone to: the last one that connected with that letter in the day before.
-    /// When no medium's letter is known, only a single medium in that day is named; two are never chosen between.</summary>
+    /// When no medium's letter is known, only a single medium in that day is named; two are never chosen between. Nothing is named when the medium was removed
+    /// before the write, or when a medium of unknown letter arrived after it.</summary>
     private static MediumSeen? MediumAt(ClassifiedInput input, DateTimeOffset? t, string drive)
     {
         if (t is not { } at) return null;
         var letter = drive.TrimEnd(':', '\\');
         var near = input.Media.Where(m => m.TimeUtc <= at && at - m.TimeUtc <= TimeSpan.FromDays(1)).OrderByDescending(m => m.TimeUtc).ToList();
-        if (letter.Length > 0 && near.FirstOrDefault(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)) is { } same) return same;
+        bool Removed(MediumSeen m) => m.RemovedUtc is { } r && r > m.TimeUtc && r.ToUnixTimeSeconds() <= at.ToUnixTimeSeconds();
+        if (letter.Length > 0 && near.FirstOrDefault(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)) is { } same)
+            return Removed(same) || near.Any(m => m.Letter.Length == 0 && m.TimeUtc > same.TimeUtc && !m.Serial.Equals(same.Serial, StringComparison.OrdinalIgnoreCase)) ? null : same;
         var other = near.Where(m => letter.Length == 0 || m.Letter.Length == 0).ToList();
-        return other.Select(m => m.Serial).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 ? other[0] : null;
+        return other.Select(m => m.Serial).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 && !Removed(other[0]) ? other[0] : null;
     }
 
     /// <summary>An exit whose verdict is decided at the end, in time order, so each register row is consumed by the earliest exits it covers.</summary>

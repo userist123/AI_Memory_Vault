@@ -327,7 +327,7 @@ public class PlainWhatRulesWave2Tests
         var story = Plain(def, "„Behavior:Win32/GenCodeInjected.H”", "„VendorAgent32.exe”");
         Assert.Equal("Pe 19 septembrie 2026, la ora 18:04, Microsoft Defender (antivirusul Windows) a detectat „Behavior:Win32/GenCodeInjected.H” în „VendorAgent32.exe”.", story);
         var script = One(all, "EXEC-SCRIPT-VIA-LOLBIN");
-        Plain(script, "„MSIEXEC.EXE”", "„VENDOR_HELPER.CMD”", "foldere în care orice utilizator poate scrie");
+        Plain(script, "„MSIEXEC.EXE”", "„VENDOR_HELPER.CMD”", "foldere în care se poate scrie fără drepturi de administrator");
         var net = One(all, "NET-LOLBIN-TRAFFIC");
         Plain(net, "„msbuild.exe”", "7,8 MB", "100,6 MB", "nu arată cu ce adrese");
         var corr = One(all, "EXEC-USERPATH-CORRELATED");
@@ -341,7 +341,7 @@ public class PlainWhatRulesWave2Tests
     public void EXEC_USERPATH_without_other_signals_is_one_summary_clause()
     {
         var f = One(Correlation.Run([E("Prefetch", "", 3, "EV-PF1", "pf", "TOOL.EXE", "", ("PrefetchHash", "C0F23475"), ("RunCount", "4"), ("ReferencedFiles", @"\VOLUME{x}\USERS\U\APPDATA\LOCAL\VENDORX\TOOL.EXE"))]), "EXEC-USERPATH");
-        var story = Plain(f, "un program", "care a rulat", "foldere în care orice utilizator poate scrie");
+        var story = Plain(f, "un program", "care a rulat", "foldere în care se poate scrie fără drepturi de administrator");
         Assert.StartsWith("Pe 19 septembrie 2026, la ora 17:53, a fost găsit un program care a rulat", story);
     }
 

@@ -229,15 +229,33 @@ public static class Correlation
     /// <summary>A Defender 5007 "new value" that weakens protection: an exclusion (a value under an ...\Exclusions\ key; Features\TPExclusions is a Tamper
     /// Protection flag Defender writes itself, not an exclusion), a protection-disabling switch (explicit list) set to 1, Tamper Protection off, cloud reporting off.</summary>
     private static readonly System.Text.RegularExpressions.Regex ExcludedPathInSetting = new(@"Exclusions\\Paths\\(?<p>[^=]+?)\s*(?:=|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
-    private static readonly System.Text.RegularExpressions.Regex ExcludedPathInCommand = new(@"-ExclusionPath\s*[: ]\s*(?:['""](?<p>[^'""]+)['""]|(?<p>[^\s,;]+))", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
 
     private static System.Text.RegularExpressions.Regex Rx(string pattern) => new(pattern,
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
 
     private static readonly System.Text.RegularExpressions.Regex ExcludedExtensionInSetting = Rx(@"Exclusions\\Extensions\\(?<p>[^=]+?)\s*(?:=|$)");
     private static readonly System.Text.RegularExpressions.Regex ExcludedProcessInSetting = Rx(@"Exclusions\\Processes\\(?<p>[^=]+?)\s*(?:=|$)");
-    private static readonly System.Text.RegularExpressions.Regex ExcludedExtensionInCommand = Rx(@"-ExclusionExtension\s*[: ]\s*(?:['""](?<p>[^'""]+)['""]|(?<p>[^\s,;]+))");
-    private static readonly System.Text.RegularExpressions.Regex ExcludedProcessInCommand = Rx(@"-ExclusionProcess\s*[: ]\s*(?:['""](?<p>[^'""]+)['""]|(?<p>[^\s,;]+))");
+
+    /// <summary>One item of a PowerShell list and what follows it: quoted or bare, then a comma when the list goes on.</summary>
+    private static readonly System.Text.RegularExpressions.Regex ListItem = Rx(@"\G\s*(?:\\?['""](?<p>[^'""]*?)\\?['""]|(?<p>[^\s,;|'""(){}][^\s,;|'""{}]*))(?<more>\s*,)?");
+    private static readonly System.Text.RegularExpressions.Regex ListStart = Rx(@"\G(?:\s*:)?\s*(?<open>@?\()?");
+
+    /// <summary>Every value given to a parameter of the Defender commands: each time it appears, the whole list ("a,b", "'a', 'b'", "@('a','b')").</summary>
+    private static IEnumerable<string> Listed(string command, string parameter)
+    {
+        for (int at = command.IndexOf(parameter, StringComparison.OrdinalIgnoreCase); at >= 0; at = command.IndexOf(parameter, at + parameter.Length, StringComparison.OrdinalIgnoreCase))
+        {
+            var start = ListStart.Match(command, at + parameter.Length);
+            for (var m = ListItem.Match(command, start.Index + start.Length); m.Success; m = ListItem.Match(command, m.Index + m.Length))
+            {
+                var value = m.Groups["p"].Value;
+                // the closing bracket of @( ) is not part of the last bare value
+                if (start.Groups["open"].Success) value = value.TrimEnd(')');
+                yield return value;
+                if (!m.Groups["more"].Success) break;
+            }
+        }
+    }
 
     /// <summary>"C:" for a whole drive ("C:", "C:\", "C:\*"), else empty.</summary>
     private static string DriveRoot(string path) =>
@@ -249,20 +267,20 @@ public static class Correlation
         // only the values that weaken: a stricter one (DisableAutoExclusions) is never told as an exclusion
         var settings = tamper.Where(e => e.EventId == "5007").Select(e => F(e, "New Value") + F(e, "NewValue")).Where(WeakensDefender).ToList();
         var typed = commands.Select(e => F(e, "CommandLine") + " " + F(e, "ScriptBlockText")).ToList();
-        List<string> Named(System.Text.RegularExpressions.Regex inSetting, System.Text.RegularExpressions.Regex inCommand) =>
-            settings.Select(v => inSetting.Match(v)).Concat(typed.Select(v => inCommand.Match(v)))
-                .Where(m => m.Success).Select(m => m.Groups["p"].Value.Trim()).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var paths = Named(ExcludedPathInSetting, ExcludedPathInCommand);
+        List<string> Named(System.Text.RegularExpressions.Regex inSetting, string parameter) =>
+            settings.Select(v => inSetting.Match(v)).Where(m => m.Success).Select(m => m.Groups["p"].Value).Concat(typed.SelectMany(v => Listed(v, parameter)))
+                .Select(p => p.Trim()).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var paths = Named(ExcludedPathInSetting, "-ExclusionPath");
         var drives = paths.Where(p => DriveRoot(p).Length > 0).Select(DriveRoot).Distinct().ToList();
         var folders = paths.Where(p => DriveRoot(p).Length == 0).ToList();
-        var extensions = Named(ExcludedExtensionInSetting, ExcludedExtensionInCommand);
-        var processes = Named(ExcludedProcessInSetting, ExcludedProcessInCommand);
+        var extensions = Named(ExcludedExtensionInSetting, "-ExclusionExtension");
+        var processes = Named(ExcludedProcessInSetting, "-ExclusionProcess");
         var skipped = new List<string>();
-        static string Listed(List<string> l) => PlainPhrases.List(l.Select(PlainPhrases.Q).ToList(), 4);
+        static string QuotedList(List<string> l) => PlainPhrases.List(l.Select(PlainPhrases.Q).ToList(), 4);
         if (drives.Count > 0) skipped.Add((drives.Count == 1 ? "discul " : "discurile ") + PlainPhrases.List(drives, 6) + " (un disc întreg, mai grav decât un folder)");
-        if (folders.Count > 0) skipped.Add((folders.Count == 1 ? "folderul " : "folderele ") + Listed(folders));
-        if (extensions.Count > 0) skipped.Add((extensions.Count == 1 ? "fișierele cu extensia " : "fișierele cu extensiile ") + Listed(extensions));
-        if (processes.Count > 0) skipped.Add((processes.Count == 1 ? "fișierele deschise de programul " : "fișierele deschise de programele ") + Listed(processes));
+        if (folders.Count > 0) skipped.Add((folders.Count == 1 ? "folderul " : "folderele ") + QuotedList(folders));
+        if (extensions.Count > 0) skipped.Add((extensions.Count == 1 ? "fișierele cu extensia " : "fișierele cu extensiile ") + QuotedList(extensions));
+        if (processes.Count > 0) skipped.Add((processes.Count == 1 ? "fișierele deschise de programul " : "fișierele deschise de programele ") + QuotedList(processes));
         bool off = tamper.Any(e => e.EventId is "5001" or "5010" or "5012");
         if (skipped.Count > 0)
             return "a slăbit antivirusul: l-a pus să nu mai verifice " + string.Join(", ", skipped) + (off ? "; protecția lui a fost oprită și ea" : "");
@@ -511,6 +529,7 @@ public static class Correlation
             var gaps = new List<string>();
             long missingTotal = 0;
             var refs = new List<EvidenceRef>();
+            var bounds = new List<DateTimeOffset>();   // the times of the records at both ends of every gap
             for (int i = 1; i < ordered.Count; i++)
             {
                 long diff = ordered[i].id - ordered[i - 1].id;
@@ -519,7 +538,11 @@ public static class Correlation
                 if (diff > 50)
                 {
                     gaps.Add($"RecordID {ordered[i - 1].id} ({LogAnalyzer.Dfir.Language.CaseClock.At(ordered[i - 1].e.Time.Utc)}) → {ordered[i].id} ({LogAnalyzer.Dfir.Language.CaseClock.At(ordered[i].e.Time.Utc)}): lipsesc {diff - 1}");
-                    refs.Add(Ref(ordered[i].e, $"după golul de {diff - 1} înregistrări"));
+                    var size = LogAnalyzer.Dfir.Language.RoText.CountFem(diff - 1, "înregistrare", "înregistrări");
+                    refs.Add(Ref(ordered[i - 1].e, $"înainte de golul de {size}"));
+                    refs.Add(Ref(ordered[i].e, $"după golul de {size}"));
+                    if (ordered[i - 1].e.Time.Utc is { } before) bounds.Add(before);
+                    if (ordered[i].e.Time.Utc is { } after) bounds.Add(after);
                     missingTotal += diff - 1;
                 }
             }
@@ -529,6 +552,7 @@ public static class Correlation
                     FindingId = Id(), RuleId = "LOG-GAP", Title = $"Goluri în numerotarea înregistrărilor din {g.First().Source[9..]}",
                     Severity = Severity.Medium, Category = "Defense Evasion", Classification = Classification.Candidate, Confidence = Confidence.Medium,
                     MitreTechniqueId = "T1070.001", Description = string.Join("; ", gaps.Take(10)),
+                    FirstSeenUtc = bounds.Count > 0 ? bounds.Min() : null, LastSeenUtc = bounds.Count > 0 ? bounds.Max() : null,
                     PlainWhat = $"Există în jurnalul {PlainPhrases.Q(g.First().Source[9..])} {LogAnalyzer.Dfir.Language.RoText.CountMasc(gaps.Count, "gol", "goluri")} în numerotarea înregistrărilor (lipsesc în total {LogAnalyzer.Dfir.Language.RoText.CountFem(missingTotal, "înregistrare", "înregistrări")}), ceea ce poate arăta o ștergere selectivă sau un fișier stricat",
                     ClassificationReason = "Într-un jurnal exportat, numerele de înregistrare sunt consecutive; golurile apar la ștergere selectivă sau la corupere.",
                     SupportingEvidence = refs.Take(20).ToList(),
@@ -546,7 +570,7 @@ public static class Correlation
                 FirstSeenUtc = e.Time.Utc, File = F(e, "ImagePath") + F(e, "ServiceFileName"), User = F(e, "AccountName"),
                 PlainWhat = (PlainPhrases.IsStationAccount(F(e, "SubjectUserName"), e.Host, F(e, "SubjectUserSid")) ? "A fost instalat" : $"Contul {PlainPhrases.Q(PlainPhrases.ShortAccount(F(e, "SubjectUserName")))} a instalat") +
                             $" serviciul {PlainPhrases.Q(F(e, "ServiceName"))}, care pornește programul {PlainPhrases.Q(PlainPhrases.Leaf(F(e, "ImagePath") + F(e, "ServiceFileName")))} " +
-                            (F(e, "StartType").Contains("auto", StringComparison.OrdinalIgnoreCase) ? "singur, la fiecare pornire a calculatorului, " : "") + "dintr-un folder în care orice utilizator poate scrie",
+                            (F(e, "StartType").Contains("auto", StringComparison.OrdinalIgnoreCase) ? "singur, la fiecare pornire a calculatorului, " : "") + "dintr-un folder în care se poate scrie fără drepturi de administrator",
                 Description = $"Serviciul {F(e, "ServiceName")} rulează {F(e, "ImagePath")}{F(e, "ServiceFileName")} ca {F(e, "AccountName")}{F(e, "ServiceAccount")}.",
                 ClassificationReason = "Eveniment de instalare a serviciului cu cale în ProgramData/AppData/Temp.",
                 SupportingEvidence = [Ref(e, "instalare serviciu")],
@@ -572,7 +596,7 @@ public static class Correlation
                 FindingId = Id(), RuleId = "PERSIST-TASK", Title = $"Activitate planificată care rulează un script sau pornește dintr-o locație în care utilizatorii pot scrie: {taskName}",
                 Severity = Severity.High, Category = "Persistence", Classification = Classification.Direct, Confidence = Confidence.Medium, MitreTechniqueId = "T1053.005",
                 FirstSeenUtc = created.Time.Utc, User = user,
-                PlainWhat = $"a programat în Windows activitatea {PlainPhrases.Q(PlainPhrases.Leaf(taskName))}, care rulează singură un script sau un program dintr-un folder în care orice utilizator poate scrie",
+                PlainWhat = $"a programat în Windows activitatea {PlainPhrases.Q(PlainPhrases.Leaf(taskName))}, care rulează singură un script sau un program dintr-un folder în care se poate scrie fără drepturi de administrator",
                 Description = $"Activitatea planificată {taskName} a fost creată {(user.Length > 0 ? "de " + user : "(creatorul nu apare în jurnal)")}" +
                               (ran?.Time.Utc is { } at ? $"; a rulat la {LogAnalyzer.Dfir.Language.CaseClock.At(at)}" : "") +
                               ". Acțiunea indică un script sau o cale în care utilizatorii pot scrie. Ce verificați: ce rulează activitatea planificată, cine a creat-o și dacă a pornit (TaskScheduler 200).",
@@ -605,7 +629,7 @@ public static class Correlation
                 // a per-user task name ends in the user's SID, which never reaches the sentence
                 PlainWhat = $"Există pe calculator activitatea programată {PlainPhrases.Q(TaskNameWithoutSid(PlainPhrases.Leaf(e.Task)))}{(hidden ? " (ascunsă)" : "")}" +
                             (e.User.Length > 0 && !LogAnalyzer.Dfir.Language.AccountResolver.IsSid(e.User) && !PlainPhrases.IsStationAccount(e.User) ? $", care rulează sub contul {PlainPhrases.Q(PlainPhrases.ShortAccount(e.User))}" : "") +
-                            $", care pornește singură programul {PlainPhrases.Q(PlainPhrases.Leaf(e.Path))}, dintr-un folder în care orice utilizator poate scrie",
+                            $", care pornește singură programul {PlainPhrases.Q(PlainPhrases.Leaf(e.Path))}, dintr-un folder în care se poate scrie fără drepturi de administrator",
                 Description = fromCache
                     ? $"{e.Task} rulează {F(e, "Command")} {F(e, "Arguments")}; autor {F(e, "Author")}; momentul înregistrării în cache {F(e, "CacheRegisteredUtc")}" +
                       (hidden ? "; intrarea din Tree nu are valoarea SD (activitatea nu apare în listările obișnuite)" : "") + "."
@@ -745,7 +769,7 @@ public static class Correlation
                 FindingId = Id(), RuleId = "PERSIST-SERVICE-CONFIG", Title = $"Serviciu configurat dintr-o locație în care utilizatorii pot scrie: {e.Service}",
                 Severity = Severity.High, Category = "Persistence", Classification = Classification.Direct, Confidence = Confidence.High,
                 MitreTechniqueId = "T1543.003", FirstSeenUtc = e.Time.Utc, File = file, User = e.User,
-                PlainWhat = $"Serviciul {PlainPhrases.Q(e.Service)} pornește programul {PlainPhrases.Q(PlainPhrases.Leaf(file))} dintr-un folder în care orice utilizator poate scrie" +
+                PlainWhat = $"Serviciul {PlainPhrases.Q(e.Service)} pornește programul {PlainPhrases.Q(PlainPhrases.Leaf(file))} dintr-un folder în care se poate scrie fără drepturi de administrator" +
                             (F(e, "StartMode").Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? " (serviciul este oprit definitiv, nu pornește singur)" : ""),
                 Description = $"{e.Service} ({F(e, "ServiceType")}, {F(e, "StartMode")}) rulează {F(e, "ImagePath")}" +
                               (F(e, "ServiceDll").Length > 0 ? $" cu ServiceDll {F(e, "ServiceDll")}" : "") + $" ca {e.User}.",
@@ -800,7 +824,7 @@ public static class Correlation
                 Severity = inbound ? Severity.High : Severity.Medium, Category = "DefenseEvasion", Classification = Classification.Direct, Confidence = Confidence.High,
                 MitreTechniqueId = "T1562.004", FirstSeenUtc = e.Time.Utc, LastSeenUtc = rules[^1].Time.Utc, File = g.Key, User = string.Join(", ", actors),
                 PlainWhat = (PlainPhrases.KnownActor(F(e, "ModifyingUser")) ? "a adăugat sau a modificat" : "S-a adăugat sau s-a modificat") +
-                            $" {(rules.Count > 1 ? $"{rules.Count} reguli ale" : "o regulă a")} firewall-ului care lasă programul {PlainPhrases.Q(PlainPhrases.Leaf(g.Key))} să {(inbound && outbound ? "primească conexiuni din rețea și să se conecteze la rețea" : inbound ? "primească conexiuni din rețea" : "se conecteze la rețea")}, deși se află într-un folder în care orice utilizator poate scrie",
+                            $" {(rules.Count > 1 ? $"{rules.Count} reguli ale" : "o regulă a")} firewall-ului care lasă programul {PlainPhrases.Q(PlainPhrases.Leaf(g.Key))} să {(inbound && outbound ? "primească conexiuni din rețea și să se conecteze la rețea" : inbound ? "primească conexiuni din rețea" : "se conecteze la rețea")}, deși se află într-un folder în care se poate scrie fără drepturi de administrator",
                 Description = $"{(rules.Count > 1 ? $"{rules.Count} reguli" : "Regula")} „{string.Join("”, „", names.Take(8))}”{(names.Count > 8 ? $" și încă {names.Count - 8}" : "")} ({(inbound && outbound ? "Inbound și Outbound" : inbound ? "Inbound" : "Outbound")}, Allow) pentru {g.Key}, adăugate/modificate de {string.Join(", ", rules.Select(r => F(r, "ModifyingApplication")).Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(5))}; " +
                               $"prima {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)}, ultima {LogAnalyzer.Dfir.Language.CaseClock.At(rules[^1].Time.Utc)}." +
                               (moreEv > 0 ? $" Primele 50 de evenimente sunt atașate ca probă; și încă {moreEv} sunt în cronologie." : ""),
@@ -867,7 +891,7 @@ public static class Correlation
                 Severity = oneDrive ? Severity.Low : Severity.Medium, Category = "Persistence", Classification = oneDrive ? Classification.Candidate : Classification.Direct,
                 Confidence = oneDrive ? Confidence.Low : Confidence.High,
                 MitreTechniqueId = "T1547.001", FirstSeenUtc = e.Time.Utc, File = e.Path, Process = e.Process,
-                PlainWhat = $"Programul {PlainPhrases.Q(PlainPhrases.Leaf(e.Path))} este pus să pornească singur la fiecare logare, dintr-un folder în care orice utilizator poate scrie" +
+                PlainWhat = $"Programul {PlainPhrases.Q(PlainPhrases.Leaf(e.Path))} este pus să pornească singur la fiecare autentificare, dintr-un folder în care se poate scrie fără drepturi de administrator" +
                             (oneDrive ? "; este calea implicită a OneDrive din Windows" : ""),
                 Description = $"{F(e, "Hive")}\\{F(e, "Key")}: {F(e, "ValueName")} = {F(e, "Command")}" + (oneDrive ? " " + KnownDefaults.OneDriveNote : ""),
                 ClassificationReason = "Valoarea din cheia Run/RunOnce indică o cale în care utilizatorii pot scrie. Ora este LastWriteTime al cheii." + (oneDrive ? " Calea este cea implicită a OneDrive." : ""),
@@ -927,7 +951,7 @@ public static class Correlation
                     FindingId = Id(), RuleId = "EXEC-SCRIPT-VIA-LOLBIN", Title = $"{e.Process} a lucrat cu scripturi din locații în care utilizatorii pot scrie",
                     Severity = Severity.High, Category = "Execution", Classification = Classification.Direct, Confidence = Confidence.Medium, MitreTechniqueId = "T1218",
                     LastSeenUtc = e.Time.Utc, Process = e.Process, File = string.Join("; ", scripts.Take(5)),
-                    PlainWhat = $"Programul {PlainPhrases.Q(e.Process)} (o unealtă Windows adesea folosită abuziv) a lucrat cu {LogAnalyzer.Dfir.Language.RoText.CountMasc(scripts.Count, "script", "scripturi")} din foldere în care orice utilizator poate scrie ({PlainPhrases.List(scripts.Select(x => PlainPhrases.Q(PlainPhrases.Leaf(x))).ToList(), 3, ("script", "scripturi"))})",
+                    PlainWhat = $"Programul {PlainPhrases.Q(e.Process)} (o unealtă Windows adesea folosită abuziv) a lucrat cu {LogAnalyzer.Dfir.Language.RoText.CountMasc(scripts.Count, "script", "scripturi")} din foldere în care se poate scrie fără drepturi de administrator ({PlainPhrases.List(scripts.Select(x => PlainPhrases.Q(PlainPhrases.Leaf(x))).ToList(), 3, ("script", "scripturi"))})",
                     Description = $"Prefetch-ul lui {e.Process} face referire la: {string.Join(", ", scripts.Take(10))}.",
                     ClassificationReason = "Fișiere referite în Prefetch în timpul execuției programului.",
                     SupportingEvidence = [Ref(e, "Prefetch ReferencedFiles")],
@@ -967,7 +991,7 @@ public static class Correlation
                     Severity = Severity.High, Category = "Command and Control / Exfiltration",
                     Classification = prefetch.Count > 0 ? Classification.Correlated : Classification.Candidate, Confidence = prefetch.Count > 0 ? Confidence.High : Confidence.Medium,
                     FirstSeenUtc = g.Min(e => e.Time.Utc), LastSeenUtc = g.Max(e => e.Time.Utc), Process = exe, File = g.Key,
-                    PlainWhat = $"Programul {PlainPhrases.Q(exe)} ({(Lolbins.Contains(exe) ? "o unealtă Windows adesea folosită abuziv" : "pornit dintr-un folder în care orice utilizator poate scrie")}) a trimis în rețea circa {BytesText(sent)} și a primit circa {BytesText(recv)}" +
+                    PlainWhat = $"Programul {PlainPhrases.Q(exe)} ({(Lolbins.Contains(exe) ? "o unealtă Windows adesea folosită abuziv" : "pornit dintr-un folder în care se poate scrie fără drepturi de administrator")}) a trimis în rețea circa {BytesText(sent)} și a primit circa {BytesText(recv)}" +
                                 (prefetch.Count > 0 ? "; faptul că a rulat este confirmat și de lista programelor pornite" : "") + "; probele nu arată cu ce adrese a comunicat",
                     Description = $"SRUM: {sent:N0} B trimiși, {recv:N0} B primiți, în {LogAnalyzer.Dfir.Language.RoText.Count(g.Count(), "interval orar", "intervale orare")}." +
                                   (prefetch.Count > 0 ? $" Prefetch confirmă execuția (ultima {LogAnalyzer.Dfir.Language.CaseClock.At(prefetch.Max(p => p.Time.Utc))})." : ""),
@@ -1365,7 +1389,7 @@ public static class Correlation
                                : $"Program prezent ({src}) în locație în care utilizatorii pot scrie, legat de alte constatări: {x.Process}",
                 Severity = Severity.High, Category = "Execution", Classification = Classification.Correlated, Confidence = Confidence.Medium,
                 FirstSeenUtc = span.Count > 0 ? span.Min() : null, LastSeenUtc = span.Count > 0 ? span.Max() : x.LastSeenUtc, File = x.File, Process = x.Process,
-                PlainWhat = $"Programul {PlainPhrases.Q(x.Process)} {(Ran(x) ? "a rulat" : "este prezent (fără dovadă că a rulat)")} dintr-un folder în care orice utilizator poate scrie, iar în același timp sau în același folder probele arată {LogAnalyzer.Dfir.Language.RoText.CountFem(touching.Count, "altă constatare gravă", "alte constatări grave")}",
+                PlainWhat = $"Programul {PlainPhrases.Q(x.Process)} {(Ran(x) ? "a rulat" : "este prezent (fără dovadă că a rulat)")} dintr-un folder în care se poate scrie fără drepturi de administrator, iar în același timp sau în același folder probele arată {LogAnalyzer.Dfir.Language.RoText.CountFem(touching.Count, "altă constatare gravă", "alte constatări grave")}",
                 Description = x.Description + " Legături: " + string.Join("; ", touching.Take(5).Select(s => s.Title)),
                 ClassificationReason = Ran(x)
                     ? $"Execuție dovedită ({src}) apropiată în timp sau în cale de alte constatări grave."
@@ -1389,7 +1413,7 @@ public static class Correlation
                 PlainWhat = (rest.Count == 1 ? "A fost găsit un program " : $"Au fost găsite {LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} ") +
                             (rest.Count == 1 ? (Ran(rest[0]) ? "care a rulat" : "care este doar prezent, fără dovadă că a rulat,")
                                 : rest.All(Ran) ? "care au rulat" : rest.Any(Ran) ? "care au rulat sau sunt doar prezente" : "doar prezente, fără dovadă că au rulat,") +
-                            " în foldere în care orice utilizator poate scrie, fără alte semne grave; asta se întâmplă adesea cu instalatoare și aplicații instalate pentru un singur utilizator",
+                            " în foldere în care se poate scrie fără drepturi de administrator, fără alte semne grave; asta se întâmplă adesea cu instalatoare și aplicații instalate pentru un singur utilizator",
                 Description = string.Join("; ", rest.GroupBy(x => x.Process, StringComparer.OrdinalIgnoreCase).Select(g => (Last: g.OrderByDescending(T).First(), N: g.Count())).OrderByDescending(g => T(g.Last)).Take(60)
                     .Select(g => $"{g.Last.Process} ({LogAnalyzer.Dfir.Language.CaseClock.At(T(g.Last))}{(Ran(g.Last) ? "" : $", doar prezent ({ExecSource(g.Last)})")}{(g.N > 1 ? $", {g.N} apariții" : "")})")),
                 ClassificationReason = string.Join("; ", new[]
@@ -1467,7 +1491,7 @@ public static class Correlation
                     SupportingEvidence = cluster.SelectMany(c => c.SupportingEvidence.Take(3)).ToList(),
                     RelatedFindingIds = cluster.Select(c => c.FindingId).ToList(),
                     AlternativeExplanations = ["Coincidență temporală a unor activități fără legătură; verificați fiecare pas."],
-                    RecommendedNextSteps = ["Reconstituiți fiecare pas din probele indicate.", "Stabiliți ce date au părăsit stația în fereastra lanțului."],
+                    RecommendedNextSteps = ["Reconstituiți fiecare pas din probele indicate.", "Stabiliți ce date au părăsit stația în intervalul acestor evenimente."],
                 });
             cluster.Clear();
         }

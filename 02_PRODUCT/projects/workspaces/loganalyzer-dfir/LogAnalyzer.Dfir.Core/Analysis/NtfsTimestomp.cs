@@ -80,29 +80,82 @@ public static class NtfsTimestomp
     /// (the parser keeps only Close records, and the record that says "Rename: old name" has no Close): the other file had an operation under that name, and later,
     /// before the candidate took the name, an operation "File delete" or "Rename: new name" to a different name.
     /// </summary>
-    private static bool TunnelSignature(string key, List<(TimelineEvent E, long N)> ops, Dictionary<string, List<(TimelineEvent E, long N)>> byFile)
+    private static bool TunnelSignature(string key, List<(TimelineEvent E, long N)> ops, Dictionary<string, Releases> releases)
     {
         foreach (var op in ops)
         {
             if (!Has(op.E, "File create") && !Reasons(op.E).Any(x => x.StartsWith("Rename: new name", StringComparison.OrdinalIgnoreCase))) continue;
-            string name = F(op.E, "FileName"), parent = NormalizeId(F(op.E, "ParentFileId"));
-            if (name.Length == 0 || parent.Length == 0) continue;
-            var t = UsnTime(op.E);
-            bool Near(TimelineEvent release) => !(t is { } t1 && UsnTime(release) is { } t0 && t1.Ticks - t0.Ticks > TunnelWindowTicks);
-            bool SameName(TimelineEvent e) => string.Equals(F(e, "FileName"), name, StringComparison.OrdinalIgnoreCase) && NormalizeId(F(e, "ParentFileId")) == parent;
-            foreach (var (id, other) in byFile)
-            {
-                if (id == key) continue;
-                foreach (var r in other)
-                {
-                    if (r.N >= op.N || !Near(r.E)) continue;
-                    if (SameName(r.E) && (Has(r.E, "File delete") || Has(r.E, "Rename: old name"))) return true;   // (1)
-                    bool releases = Has(r.E, "File delete") || Reasons(r.E).Any(x => x.StartsWith("Rename: new name", StringComparison.OrdinalIgnoreCase)) && !string.Equals(F(r.E, "FileName"), name, StringComparison.OrdinalIgnoreCase);
-                    if (releases && other.Any(h => h.N < r.N && SameName(h.E))) return true;   // (2)
-                }
-            }
+            if (NameKey(op.E) is { } name && releases.TryGetValue(name, out var of) && of.Before(key, op.N, UsnTime(op.E))) return true;
         }
         return false;
+    }
+
+    /// <summary>Folder and name of an operation; null when either is missing.</summary>
+    private static string? NameKey(TimelineEvent e)
+    {
+        string name = F(e, "FileName"), parent = NormalizeId(F(e, "ParentFileId"));
+        return name.Length == 0 || parent.Length == 0 ? null : parent + "|" + name.ToUpperInvariant();
+    }
+
+    /// <summary>The releases of one name in one folder, in Usn order, with the latest release time of two different files up to each point.</summary>
+    private sealed class Releases
+    {
+        public readonly List<(long N, string File, long Ticks)> All = [];
+        private (long First, string File, long Second)[] _latest = [];
+
+        public void Index()
+        {
+            All.Sort((a, b) => a.N.CompareTo(b.N));
+            _latest = new (long, string, long)[All.Count];
+            var best = (First: long.MinValue, File: "", Second: long.MinValue);
+            for (int i = 0; i < All.Count; i++)
+            {
+                var (_, file, ticks) = All[i];
+                if (file == best.File) best.First = Math.Max(best.First, ticks);
+                else if (ticks > best.First) best = (ticks, file, best.First);
+                else best.Second = Math.Max(best.Second, ticks);
+                _latest[i] = best;
+            }
+        }
+
+        /// <summary>True when ANOTHER file released the name before Usn <paramref name="n"/> and, where both times are known, at most 15 s earlier.</summary>
+        public bool Before(string key, long n, DateTime? at)
+        {
+            int lo = 0, hi = All.Count;
+            while (lo < hi) { int mid = (lo + hi) / 2; if (All[mid].N < n) lo = mid + 1; else hi = mid; }
+            if (lo == 0) return false;
+            var (first, file, second) = _latest[lo - 1];
+            var latest = file != key ? first : second;
+            return latest != long.MinValue && (at is not { } t || latest >= t.Ticks - TunnelWindowTicks);
+        }
+    }
+
+    /// <summary>
+    /// Every release of a name, for <see cref="TunnelSignature"/>, built once: (1) "Rename: old name" or "File delete" of the name; (2) a "File delete" or a
+    /// "Rename: new name" to a different name by a file that had an earlier operation under it.
+    /// </summary>
+    private static Dictionary<string, Releases> ReleasesByName(Dictionary<string, List<(TimelineEvent E, long N)>> byFile)
+    {
+        var all = new Dictionary<string, Releases>(StringComparer.Ordinal);
+        foreach (var (id, ops) in byFile)
+        {
+            var held = new List<(string Key, string Name)>();   // the names this file has had so far, before the record at hand
+            int done = 0;
+            void Add(string name, (TimelineEvent E, long N) r) =>
+                (all.TryGetValue(name, out var l) ? l : all[name] = new Releases()).All.Add((r.N, id, UsnTime(r.E)?.Ticks ?? long.MaxValue));
+            for (int i = 0; i < ops.Count; i++)
+            {
+                var r = ops[i];
+                while (ops[done].N < r.N) { if (NameKey(ops[done].E) is { } k && !held.Any(h => h.Key == k)) held.Add((k, F(ops[done].E, "FileName"))); done++; }
+                bool deleted = Has(r.E, "File delete"), renamed = Reasons(r.E).Any(x => x.StartsWith("Rename: new name", StringComparison.OrdinalIgnoreCase));
+                if ((deleted || Has(r.E, "Rename: old name")) && NameKey(r.E) is { } own) Add(own, r);
+                if (!deleted && !renamed) continue;
+                foreach (var (k, name) in held)
+                    if (deleted || !string.Equals(F(r.E, "FileName"), name, StringComparison.OrdinalIgnoreCase)) Add(k, r);
+            }
+        }
+        foreach (var r in all.Values) r.Index();
+        return all;
     }
 
     public static Outcome Analyze(IEnumerable<TimelineEvent> events)
@@ -122,6 +175,7 @@ public static class NtfsTimestomp
             .Select(e => (E: e, N: long.TryParse(F(e, "Usn"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : (long?)null))
             .Where(x => x.N is not null).Select(x => (x.E, N: x.N!.Value)).OrderBy(x => x.N).ToList(), StringComparer.Ordinal);
 
+        var releases = ReleasesByName(byFile);
         var hits = new List<Hit>();
         int tunnel = 0;
         foreach (var (key, group) in mftByFile)
@@ -159,7 +213,7 @@ public static class NtfsTimestomp
             bool hasUsn = usn is { Count: > 0 };
             bool highMismatch = mismatch && change is not null;
             bool highRename = !mismatch && sameTimes && change is not null && rename is not null && UsnTime(create!) is { } at0 && si.Ticks < at0.Ticks - TimeSpan.TicksPerDay;
-            if ((highMismatch || highRename) && TunnelSignature(key, numbered, byFile)) { tunnel++; continue; }
+            if ((highMismatch || highRename) && TunnelSignature(key, numbered, releases)) { tunnel++; continue; }
             if (highMismatch)
                 hits.Add(new Hit(Level.High, Kind.Mismatch, mft, create, change, null, si, fn, UsnTime(create!), hasUsn, dos));
             else if (highRename)
