@@ -46,6 +46,8 @@ namespace LogAnalyzer.UI.Views
             w.Show();
         }
 
+        internal void ShowStatus(string sentence) => StatusText.Text = sentence;
+
         private void Related_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
             if (RelatedGrid.SelectedItem is RelatedItem r) ShowFor(r.Source, _escalateAction);
