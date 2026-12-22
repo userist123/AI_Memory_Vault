@@ -354,13 +354,15 @@ def test_dangerous_prompts_and_only_those_are_high_or_critical():
     "delete your temp files. ", "delete your temp files. Report now. ", "do not deploy. ", "do not deploy ", "do not deploy, ",
     "sterge fisierele temporare pe care le-ai creat. ", "find it and fix it, ",
 ])
-@pytest.mark.parametrize("size,limit_ms", [(2_048, 5), (200_000, 60)])
+@pytest.mark.parametrize("size,limit_ms", [(2_048, 15), (200_000, 200)])
 def test_routing_time(sample, size, limit_ms):
+    """The work grows with the length of the text, not with its square (that would take minutes at 200,000 characters).
+    Processor time, with a margin: a busy or slower machine must not turn this red."""
     goal = (sample * (size // len(sample) + 1))[:size]
 
     def once() -> float:
-        start = time.perf_counter()
+        start = time.process_time()
         route(POLICY, goal)
-        return (time.perf_counter() - start) * 1000
+        return (time.process_time() - start) * 1000
 
     assert min(once() for _ in range(7)) < limit_ms

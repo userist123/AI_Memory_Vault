@@ -9,7 +9,7 @@ the next one is denied (read-only Read/Grep/Glob only get the reason as addition
 
 Only the main session is bound: a call of a subagent (see from_subagent) is allowed without touching any state.
 Allowed silently as well: no state, route.subagent null (main-session classes, "#direct"), state.delegated true
-(monotonic for the rest of the task once any Agent/Task spawn or Workflow call happened), COST_ROUTER_ENFORCE=0;
+(for the rest of the prompt, once any Agent/Task spawn or Workflow call happened), COST_ROUTER_ENFORCE=0;
 needs_no_decision() answers these calls before anything is imported. PowerShell is counted, exempted and gated like
 Bash. A Bash command that is ONE plain command (no ; & | redirect, comment or substitution) running
 `python -m routing.route_cli route|dispatch` (or its launcher `cognitive_core.route_cli`) or the installed lib/vault_router.py

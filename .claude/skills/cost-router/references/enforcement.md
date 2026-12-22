@@ -11,30 +11,41 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   class remains on Opus at xhigh effort. Fable 5.2 is not a route tier; it is a bounded, read-only
   second-opinion consultant available only through `fable-consultant` (requiring an `opus` session).
 - **Route state**: the prompt hook stores the route per session in
-  `~/.claude/cache/cost-router/route-<session_id>.json`. A short follow-up (`continua`, `ok`, under
-  4 words, a slash command) keeps it; only a new non-trivial prompt replaces it. `delegated` and
+  `~/.claude/cache/cost-router/route-<session_id>.json`. A trivial prompt (`continua`, `ok`) keeps it; a prompt of
+  2-3 words and the arguments of a slash command replace it only when they name a task class or a high risk. A kept
+  route still gets a new epoch and a new budget of direct calls. Text that the harness wraps in an envelope (an event,
+  another agent's message) is not the owner's and leaves the state untouched. `delegated` and
   `vault_routed` are marker files next to it, so a concurrent counter write never clears them; each
   holds the prompt's epoch nonce, so a marker that could not be deleted is void for the next
   prompt. Cache files older than 7 days are pruned on each new prompt.
 - **Main session dispatches**: when the route names a subagent, `hook_enforce_route.py`
   (PreToolUse on Edit/Write/NotebookEdit/Bash/Read/Grep/Glob) allows 3 direct tool calls, then
   denies until the work is delegated with the Agent tool (any Agent/Task spawn unlocks it for the
-  rest of the prompt). Not counted: one single read-only or one-shot git/gh command (`git status`,
-  `git log`, `gh pr view|checks|merge|edit`, ...; no chain, pipe or redirect) and a short edit of
-  `MEMORY.md`, a memory note or a `todo-*.md` checkpoint. A subagent's own calls (`agent_id`/`agent_type` set) are never counted.
+  rest of the prompt; Read/Grep/Glob get the reason once and go through, see "Token-lean defaults"). Not counted: one
+  single read-only or one-shot git/gh command (`git status`, `git log`, `gh pr view|checks|merge|edit`, ...; no chain,
+  pipe or redirect) and a short edit of `MEMORY.md`, a memory note or a `todo-*.md` checkpoint. A subagent's own calls
+  are never counted: a call with an `agent_id`, or whose transcript lies in a `subagents` directory. `agent_type` alone
+  proves nothing, because a main session started with `--agent` carries it too. The hook counts PowerShell like Bash and
+  takes a Workflow call as a delegation, but Claude Code sends it these two only where the matcher in the settings names
+  them; the shipped matcher does not.
   A reviewer/verifier `subagent_type` is never below Opus.
 - **Vault router in-hook**: inside the AI Memory Vault, an Agent spawn for an implement/review/design/
-  frontier route first runs `python -m routing.route_cli route --goal <first 300 chars>` itself (5 s
-  timeout, `PYTHONPATH=03_IMPLEMENTATION/packages`; the goal is never stored). ROUTED/PLANNED records the
-  receipt and allows (context line `vault-router: <status> -> <subagent_type>`, only with COST_ROUTER_VERBOSE_ROUTE=1); BLOCKED, a crash, a
-  timeout or unparsable output denies and sets `delegation_denied` (fallback text: run the router
+  frontier route first runs `routing.route_cli route --goal-stdin --subagent=<type> --host=claude_code` itself
+  (`python -I`, package path from the vault root pinned at install time, 5 s timeout). The whole brief goes to standard
+  input, uncut, because a risky step counts wherever it stands; it is in no process list and is not kept. The hook adds
+  `--risk=<level>` when it read the brief as high or critical, and `--local-only` when the brief asks to stay on this
+  machine. ROUTED/PLANNED records the receipt and allows (context line `vault-router: <status> -> <subagent_type>`, only
+  with COST_ROUTER_VERBOSE_ROUTE=1; the line `independent verifier required: <agent>` always, except for a reviewer);
+  BLOCKED, a crash, a timeout or unparsable output denies and sets `delegation_denied` (fallback text: run the router
   in Bash). A Bash call counts as a router receipt only when it is ONE plain command (no `;` `&` `|` redirect,
   backtick, `$(`, newline or comment) whose interpreter is a recognised launcher (python/python3/py [-3], `uv run python`,
-  behind `env`/`VAR=x`) and that runs `-m routing.route_cli route|dispatch` (module form only, never inside `-c`) or the
+  behind `env`/`VAR=x`) and that runs `-m routing.route_cli route|dispatch` or its launcher `-m cognitive_core.route_cli
+  route|dispatch` (module form only, never inside `-c`; `advise` is no receipt) or the
   INSTALLED absolute `lib/vault_router.py route`; a mention, a chain, a project copy of the script or a relative path does
   not count. It then marks the router as run, so no second run happens.
   The call is also recorded per session as a route receipt for the prompt's task class; a later
-  prompt of the same class reuses it instead of running the router again. Inside Claude Code
+  prompt of the same class reuses it instead of running the router again, but never for a higher risk than the router
+  judged, nor for a brief that asks to stay on this machine. Inside Claude Code
   (`CLAUDECODE=1`) the router offers `vault-worker`, `vault-reviewer` and `Explore` as runtimes
   (`execute_via: claude_code_agent_tool`); a security review with no vendor-independent verifier
   falls back to `vault-reviewer`, logged in the receipt, instead of BLOCKED.
@@ -58,11 +69,16 @@ This file describes what the hooks enforce; the hooks are the source of truth.
 - **Resume guard**: `hook_resume_guard.py` (PreToolUse on SendMessage) finds the target's
   transcript (`<session>/subagents/agent-<id>.jsonl`); a second resume of the same subagent is
   denied, a first one above 150k context tokens (`COST_ROUTER_RESUME_MAX_TOKENS`) gets a warning.
+  A message to an agent that is still working is not a resume.
   Teammates, other sessions and unknown names are left alone when the session's subagents directory exists;
   when the transcript cannot be resolved the resume is counted by the named agent id (no fail-open). The counter
   is a read-modify-write under a lock file (`route-<sid>.resumes.lock`), so concurrent hooks lose no increment.
-- **Overrides**: `#direct` in the prompt and `COST_ROUTER_ENFORCE=0` bypass the Vault
-  router-first gate only. They do not disable the Fable model guard. The Agent hook blocks when its
+- **Work that stays on this machine**: when the owner's prompt says so ("nu trimite nimic în cloud"; the readers are in
+  `lib/privacy_signals.py`), the route gets no subagent, the route line reads `local only`, and the Agent hook refuses
+  every agent, because each one runs on a cloud model. `#direct` does not lift this; `COST_ROUTER_ENFORCE=0` does.
+- **Overrides**: `#direct` and `COST_ROUTER_ENFORCE=0` lift the delegation rule and the Vault router-first gate. They do
+  not disable the Fable model guard. `#direct` and `#escalate` count only as the first or the last word of the FIRST line
+  of what the owner typed; anywhere else they are a mention, and the prompt hook says so. The Agent hook blocks when its
   policy cannot be validated for a Fable-sensitive spawn, when the registered user-scope copy is
   stale, or when the hook cannot execute (the Agent handler uses `onFailure: block`). The
   enforce-route handler also uses `onFailure: block` and its launcher propagates the script's exit code
@@ -105,10 +121,11 @@ This file describes what the hooks enforce; the hooks are the source of truth.
 <a id="4a2-context-size"></a>
 ## 4A.2. Context-size switches (environment)
 
-- `COST_ROUTER_REPO_MAP_MAX_CHARS` caps the SessionStart repo map (default 2500, about 600 tokens); the
+- `COST_ROUTER_REPO_MAP_MAX_CHARS` caps the SessionStart repo map (default 1500, about 400 tokens); the
   largest directories are kept, the rest is summarised as "N smaller directories omitted".
 - `COST_ROUTER_NO_REPO_MAP=1`: `hook_repo_map.py` prints nothing.
-- The per-prompt route line is compact by default (class, target, model; at most 120 chars). The long form
+- The per-prompt route line is compact by default (class, target, model, risk, specialist, pending review; at most 120
+  chars). The long form
   (effort, verifier, owner-language reminder, local-LLM hint, enforcement note) needs `COST_ROUTER_VERBOSE_ROUTE=1`.
 - Enforcement does not depend on the text: state is persisted either way. `COST_ROUTER_ENFORCE=0` still disables it.
 - The compact line ends with ` lang=<code>` when `~/.claude/settings.json` sets `language` (still at most 120 chars).
@@ -134,6 +151,12 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   prefix followed by `-`/`[`; same tier as the target keeps the given spelling. Anything else (`claude-opus-4-1`, `gpt-5`, `""`)
   is never passed through: unclassified -> session tier, classified -> route model, risky/review -> the floor; note
   `unrecognised model '<x>'; capped to <tier>`; `#escalate` does not apply to it.
+- A Workflow call, or an MCP tool that opens a session, starts agents that this hook never sees one by one. A Fable model
+  written in it (a `model` field, or `model:` in the script) is refused; otherwise one line asks the caller to name a
+  model for every agent, because an agent without one runs on the session's model. Claude Code sends these calls to the
+  hook only where the matcher names them; the shipped matcher is `Agent|Task`. Not seen, so a reviewer looks for them: a
+  model kept in a constant or put together at run time, an `agentType` of `fable-consultant` or `fable-executor` inside
+  a workflow, a saved workflow called by name, `claude -p --model` in a shell.
 - Unknown session model = cheapest tier (note: set ANTHROPIC_MODEL). The transcript's last model beats a stored one.
   A model known only from a settings file (`route_state.resolve_session_model_ex` source `settings`/`none`) is a guess and counts
   as unknown for escalation; payload, transcript, stored and env `ANTHROPIC_MODEL` are trusted.
@@ -218,25 +241,38 @@ tampering, not a same-user attacker with write access to `~/.claude`.
 ## 4D. Specialist registry (which agent or skill gets the task)
 
 Small metadata, never frontmatter: `route.meta.json` per skill (shipped under `registry_src/skills/<id>/`, installed next
-to the skills) and `roles/<id>.json` per agent. `lib/registry_compile.py` (stdlib, run by `install.py`, never in a hook)
+to the skills) and `roles/<id>.json` per agent. `lib/registry_compile.py` (stdlib, run by `install.py`; a hook only
+compiles the shipped sidecars in memory when `registry.json` is missing, corrupt or stale, and writes nothing)
 validates schema v1 (unknown key, duplicate id, a trigger that looks like a regex, tools or model that disagree with the
 agent file: all errors; `*.bak-*` dirs skipped) and writes `registry.json` (<= 16 KB, deterministic) plus
 `registry.hashes.json` (sha256 of every sidecar and artifact; `--verify` checks both).
+
+Matching data of a shipped sidecar besides `triggers`, at most 12 phrases each: `stems` (at least 6 letters, may go on
+with a short ending: "legislati" covers "legislatia"), `except` (phrases inside which a trigger does not count) and
+`weak` (triggers that are not enough while the thing they name is only being repaired). A trigger that the owner rules
+out ("fara animatie") does not count, except for the privacy check of `local_only` entries, which reads every mention. A
+skill or agent whose file is not on this machine is not named. `registry_src/not_routed.json` lists the skill folders
+without a sidecar, each with the reason. `20_TESTS/fixtures/specialist_golden.json` holds the prompts on which this
+registry, prompt-director's capability matcher and the design hook must agree.
 
 Trust split. TRUSTED: `registry_src/` and `roles/` (pinned with the release); any error there fails the install.
 UNTRUSTED: any other `~/.claude/skills/*/route.meta.json`. A malformed, unknown-key, duplicate-id, oversize (> 4 KB) or
 privileged-name sidecar is skipped and listed in the install output and in `--verify`; it never aborts an install or a
 self-update. A kept untrusted entry is hint-only and clamped: only id, triggers, task classes and run_in/subagent_type are
-used; tier max sonnet, authority none, privacy standard, priority capped at 10 (a trusted entry wins ties); its
+used (`stems`, `except` and `weak` are dropped); tier max sonnet, authority none, privacy standard, priority capped at 10
+(a trusted entry wins ties); its
 acceptance/summary/not_for text is never emitted into hook context; it cannot take a shipped id or name
 `fable-consultant`, `vault-reviewer` or any opus/fable agent. For all entries a trigger must be >= 4 characters after
 folding and not made only of common RO/EN stopwords (trusted: compile error; untrusted: the trigger is dropped).
 Accepted residual: the opt-in SessionStart self-update (off by default) runs `install.py`, which compiles the registry
 inside a hook. `--verify` recompiles it. `lib/specialists.py` picks at most one id (plus an overlay) for the prompt by
-folded literal trigger match, then task-class fit, then priority; the hook prints ` spec=<id>` and, in the long form,
-the specialist's acceptance check. The hint is advisory: prompt text can only select an id of the closed set, never
-changes the route state, tier, tools or authority, and a missing or corrupt registry means no hint (fail open, the Fable
-guard is separate). Not a gate: the route class and the hooks of section 4A stay binding.
+trigger match (folded text, whole words, Romanian endings), then task-class fit, then priority; the hook prints
+` spec=<id>` and, in the long form, the specialist's acceptance check. The hint is advisory: prompt text can only select
+an id of the closed set and never gives tools or authority. One thing may change: when the chosen specialist is a shipped
+skill, which only the main session can load, the route drops its subagent and takes the skill's minimum tier if that is
+higher (never lower, never Fable). There is no hint only when the shipped sidecars do not compile either (fail open, the
+Fable guard is separate); `specialists.load(<path>)` reads that file only and never falls back. Not a gate: the route
+class and the hooks of section 4A stay binding.
 
 Specialist roles (M10): `dfir-analyst` (Sonnet; Read, Grep, Glob, Bash; privacy local_only, network none, write none:
 every finding cites artifact path + sha256 + record id, a missing artifact is UNKNOWN, evidence is never executed) and
