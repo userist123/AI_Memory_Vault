@@ -325,8 +325,16 @@ public sealed partial class AuthService
             if (!Valid(session)) return AuthResult.Fail("not_signed_in", "nu există o sesiune autentificată activă");
             if (!session.IsPrimaryAdmin) return AuthResult.Fail("password_mode_not_allowed", "numai administratorul principal are parolă");
             var rec = ReadPassword();
+            var now = _clock();
+            if (rec?.LockedUntilUtc is { } until && now < until)
+            {
+                Audit("auth.password_changed", session.Account, session.Account, "refused", "locked_out", $"blocat încă {Math.Ceiling((until - now).TotalSeconds)} s");
+                return AuthResult.Fail("locked_out", $"schimbarea parolei este blocată temporar încă {FormatWait(until - now)} după prea multe încercări greșite. Blocarea expiră singură.");
+            }
             if (rec is null || !PasswordRules.Verify(rec, current ?? ""))
             {
+                if (rec is not null && CountWrongPassword(rec, session.Account, session.Account, now) is { } delay)
+                    return AuthResult.Fail("locked_out", $"prea multe încercări greșite: parola nu poate fi folosită {FormatWait(delay)}. Blocarea expiră singură.");
                 Audit("auth.password_changed", session.Account, session.Account, "refused", "wrong_current_password");
                 return AuthResult.Fail("wrong_current_password", "parola curentă este incorectă");
             }

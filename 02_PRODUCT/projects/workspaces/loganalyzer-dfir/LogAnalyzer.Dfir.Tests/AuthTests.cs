@@ -59,6 +59,19 @@ public sealed class AuthTests : IDisposable
         return (svc, admin, ion);
     }
 
+    [Fact]
+    public void Wrong_current_passwords_at_a_password_change_are_counted_and_lock_like_at_sign_in()
+    {
+        var svc = Svc(); svc.CreatePrimaryAdmin(Admin, "Admin", Pw);
+        var s = svc.SignInWithPassword(Admin, Pw).Session!;
+        for (int i = 0; i < 4; i++) Assert.Equal("wrong_current_password", svc.ChangePassword(s, "gresita-" + i + "-gresita-gresita", Pw + "-nou").Reason);
+        Assert.Equal("locked_out", svc.ChangePassword(s, "gresita-5-gresita-gresita", Pw + "-nou").Reason);
+        Assert.Equal("locked_out", svc.ChangePassword(s, Pw, Pw + "-nou").Reason);
+        Assert.Equal("locked_out", svc.SignInWithPassword(Admin, Pw).Reason);
+        _now = _now.AddSeconds(31);
+        Assert.True(svc.ChangePassword(s, Pw, Pw + "-nou").Ok);
+    }
+
     public sealed record X509Certificate2Holder(System.Security.Cryptography.X509Certificates.X509Certificate2 Cert);
 
     private string AuditText => File.ReadAllText(Path.Combine(_dir, AuthService.AuditFileName));
