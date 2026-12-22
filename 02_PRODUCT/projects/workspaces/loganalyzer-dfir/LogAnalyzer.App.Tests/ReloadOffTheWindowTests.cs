@@ -251,6 +251,20 @@ public sealed class ReloadOffTheWindowTests
         foreach (var question in new[] { "SecurityLogLoaded()", "DeviceSourceLoaded()", "RuleCatalogCoverage.Read(" }) Assert.DoesNotContain(question, code.Replace(background, ""));
     }
 
+    [Theory]
+    [InlineData("SecurityLogLoaded")]
+    [InlineData("DeviceSourceLoaded")]
+    public void A_question_of_the_tiles_that_the_database_cannot_answer_counts_as_not_read(string question)
+    {
+        bool Answer() => (bool)typeof(MainViewModel).GetMethod(question, Hidden)!.Invoke(_vm, null)!;
+        // a full disk reaches the tiles as an IOException with its own sentence; before that it was the error of SQLite
+        foreach (var error in new Exception[] { new Microsoft.Data.Sqlite.SqliteException("disk I/O error", 10), new IOException("nu mai este loc") })
+        {
+            _db.Failure = error;
+            Assert.False(Answer());
+        }
+    }
+
     /// <summary>Answers from memory and writes down which thread asked. A search given to <see cref="Block"/> waits until it is stopped or released.</summary>
     private sealed class RecordingDatabase : IDatabaseService
     {

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.UI.Views;
@@ -34,14 +36,14 @@ namespace LogAnalyzer.UI.ViewModels
         private bool SecurityLogLoaded()
         {
             try { return _databaseService.GetEvents(1, 0, "", null!, SecurityLogEventIds.ToList()).Any(); }
-            catch (Microsoft.Data.Sqlite.SqliteException) { return false; }   // unknown is shown as not read, never as zero
+            catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException) { return false; }   // unknown is shown as not read, never as zero
         }
 
         /// <summary>A log that shows devices was loaded: only then „0 USB” is something the application looked for.</summary>
         private bool DeviceSourceLoaded()
         {
             try { return _databaseService.GetEvents(5000, 0, "", null!, [6416, 20001, 20003, 400, 410, 2003, 2100, 2102, 20110]).Any(AdReportScope.IsDeviceEvent); }
-            catch (Microsoft.Data.Sqlite.SqliteException) { return false; }
+            catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException) { return false; }
         }
 
         /// <summary>Called after the analysis filled the counts.</summary>
