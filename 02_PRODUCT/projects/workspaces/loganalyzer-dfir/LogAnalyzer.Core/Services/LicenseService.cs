@@ -14,7 +14,7 @@ using LogAnalyzer.Core.Services.Edition;
 namespace LogAnalyzer.Core.Services
 {
     /// <summary>Outcome of a licence check. Only <see cref="Valid"/> activates the application.</summary>
-    public enum LicenseCheck { Valid, Malformed, LegacyScheme, NoTrustedKey, BadSignature, WrongHardware, Expired, WrongProduct, HardwareIdUnavailable, WrongModule, FeatureNotAllowed, LegacyModule }
+    public enum LicenseCheck { Valid, Malformed, LegacyScheme, NoTrustedKey, BadSignature, WrongHardware, Expired, WrongProduct, HardwareIdUnavailable, WrongModule, FeatureNotAllowed, LegacyModule, SaveFailed }
 
     /// <summary>
     /// The processor or base-board identity could not be read through WMI (independent review, finding 6). There is no fallback id: a constant
@@ -399,6 +399,7 @@ namespace LogAnalyzer.Core.Services
             LicenseCheck.LegacyModule =>
                 "Licența este în formatul vechi (LA1), care nu indică modulul și este acceptată numai de modulul Insula. " +
                 "Cereți vânzătorului o licență nouă pentru acest modul, pentru Hardware ID-ul afișat mai sus.",
+            LicenseCheck.SaveFailed => "Licența este validă, dar fișierul license.lic nu a putut fi salvat. Verificați drepturile de scriere în folderul aplicației.",
             _ => "Textul introdus nu este o licență: o licență începe cu „LA2.” (sau „LA1.”, pentru licențele vechi ale modulului Insula) și se copiază întreagă, exact cum a fost primită.",
         };
 
@@ -425,8 +426,39 @@ namespace LogAnalyzer.Core.Services
             result = Check(hw, fullInput, EffectiveNow(), out var claims);
             LastClaims = claims;
             if (result != LicenseCheck.Valid) return false;
-            try { File.WriteAllText(_licenseFilePath, fullInput.Trim()); _savedClaims = null; VerifiedClaims = claims; ExpiredClaims = null; return true; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { result = LicenseCheck.Malformed; return false; }
+            LastSaveError = null;
+            try { WriteReplacing(_licenseFilePath, fullInput.Trim()); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                result = LicenseCheck.SaveFailed;
+                LastSaveError = $"Licența este validă, dar fișierul nu a putut fi salvat în {_licenseFilePath}: {ex.Message}";
+                return false;
+            }
+            _savedClaims = null; VerifiedClaims = claims; ExpiredClaims = null;
+            return true;
+        }
+
+        /// <summary>Why the last valid licence could not be saved (path and the system's reason, never the licence); null otherwise.</summary>
+        public string? LastSaveError { get; private set; }
+
+        /// <summary>The message for the refusal of the last <see cref="ValidateAndSaveKey(string, out LicenseCheck)"/>.</summary>
+        public string ExplainRefusal(LicenseCheck result) =>
+            result == LicenseCheck.SaveFailed && LastSaveError is { } saveError ? saveError : Explain(result, LastClaims, CompiledPosture);
+
+        /// <summary>Writes a temporary file in the same folder and then replaces the target with it, so a failed write never loses the old licence.</summary>
+        private static void WriteReplacing(string path, string content)
+        {
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, content);
+                File.Move(temp, path, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a leftover temporary file must not hide the real error */ }
+            }
         }
 
         /// <summary>Checked at every start: license.lic exists and holds a licence valid for this PC now.</summary>

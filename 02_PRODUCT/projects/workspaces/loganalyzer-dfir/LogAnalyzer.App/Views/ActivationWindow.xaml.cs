@@ -115,7 +115,7 @@ namespace LogAnalyzer.UI.Views
             }
             else
             {
-                ShowError(LicenseService.Explain(result, _licenseService.LastClaims, _licenseService.CompiledPosture));
+                ShowError(_licenseService.ExplainRefusal(result));
             }
         }
 
