@@ -111,6 +111,11 @@ try {
     $n = New-TestBom; $n.components[0] | Add-Member -NotePropertyName scope -NotePropertyValue 'excluded'; $n.components[1].name = 'LogAnalyzer.Motor'
     Check ((Test-NoticesCoverSbom -Bom $n -Notices '').Count -eq 0) 'notices: build-only packages and the parts of the product itself need no row'
 
+    # The notices that are not for a component of the inventory, in the file that is really shipped.
+    $shipped = Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $PSScriptRoot '..\..\THIRD_PARTY_NOTICES.md')
+    Check ($shipped.Contains('The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.')) 'notices: the MITRE ATT&CK sentence'
+    Check ($shipped.Contains('Copyright (c) 2023 Quentin BRUSA')) 'notices: the MIT notice of the event list'
+
     # The engine and the Rust standard library inside it.
     Import-Module (Join-Path $PSScriptRoot '..\Motor.psm1') -Force
     $library = [pscustomobject]@{ Version = '1.97.0'; Sha256 = 'c' * 64; Url = 'https://x/std.tar.xz' }
