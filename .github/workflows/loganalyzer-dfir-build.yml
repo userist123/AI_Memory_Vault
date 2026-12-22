@@ -144,6 +144,11 @@ jobs:
         shell: powershell
         run: ./eng/tests/Test-Installer.ps1
 
+      - name: Self-test report check self-test
+        if: always()
+        shell: pwsh
+        run: ./eng/tests/Test-SelfTestReport.ps1
+
       - name: Release gate self-test
         if: always()
         shell: pwsh
