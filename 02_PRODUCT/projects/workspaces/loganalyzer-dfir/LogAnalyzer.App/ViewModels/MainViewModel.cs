@@ -1402,7 +1402,7 @@ namespace LogAnalyzer.UI.ViewModels
                 try
                 {
                     StatusMessage = "Se caută fișierele din folderul ales…";
-                    files = await Task.Run(() => FilesOf(dialog.FolderName, out _folderProblem));   // a whole disk takes long to go through
+                    (files, _folderProblem) = await Task.Run(() => (FilesOf(dialog.FolderName, out var problem), problem));   // a whole disk takes long to go through
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {

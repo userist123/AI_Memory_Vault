@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.IO;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Infrastructure;
@@ -51,9 +50,14 @@ public sealed class PartedLogTests
     [Fact]
     public void A_slow_reader_holds_nothing_back_and_changes_no_order()
     {
-        var log = new FakeLog(Log(200)) { Before = position => { if (position % 20 < Part) Thread.Sleep(1); } };   // every second part takes longer
+        // the reader of the first part stands still until another one has come to the fourth
+        using var later = new ManualResetEventSlim();
+        var log = new FakeLog(Log(200))
+        {
+            Before = position => { if (position >= 3 * Part) later.Set(); else if (position == 5) Assert.True(later.Wait(TimeSpan.FromSeconds(20)), "the others waited for the slow one"); },
+        };
         Assert.Equal(Log(200), Parted(log, 4).Records());
-        Assert.True(log.Threads.Count > 1, "one reader did all the work");
+        Assert.InRange(log.Opened, 2, 4);
     }
 
     [Fact]
@@ -169,11 +173,10 @@ public sealed class PartedLogTests
         Assert.Equal(0, EvtxParser.Announced([new EvtxChunkInfo(0, true, "", 100, 1)]));
     }
 
-    /// <summary>A log in memory. It counts what is read and by whom, and fails where it is told to.</summary>
+    /// <summary>A log in memory. It counts what is read, and fails where it is told to.</summary>
     private sealed class FakeLog(List<string> records)
     {
         public int Opened, Closed, Read;
-        public ConcurrentDictionary<int, bool> Threads { get; } = new();
         public HashSet<int> Unreadable { get; init; } = [];
         public Action<int> Before { get; init; } = _ => { };
         public Func<long, long> Seeking { get; init; } = position => position;
@@ -193,7 +196,6 @@ public sealed class PartedLogTests
             {
                 if (_at >= records.Count) return null;
                 Interlocked.Increment(ref log.Read);
-                log.Threads.TryAdd(Environment.CurrentManagedThreadId, true);
                 log.Before(_at);
                 var at = _at++;
                 return log.Unreadable.Contains(at) ? throw new UnreadableRecordException(new IOException("damaged")) : records[at];
