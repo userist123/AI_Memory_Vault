@@ -48,13 +48,13 @@
                             <DataTemplate>
                                 <Grid Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130"/>
+                                        <ColumnDefinition Width="170"/>
                                         <ColumnDefinition Width="28"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
 
                                     <!-- Monospace Timestamp -->
-                                    <TextBlock Grid.Column="0" Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss}'}" FontSize="12" FontWeight="Bold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                    <TextBlock Grid.Column="0" Text="{Binding Timestamp, Converter={x:Static sevc:EventTimeConverter.Instance}, ConverterParameter=UTC}" TextWrapping="Wrap" FontSize="12" FontWeight="Bold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
 
                                     <!-- Vertical Axis & Glowing Dot -->
                                     <Grid Grid.Column="1" HorizontalAlignment="Center">

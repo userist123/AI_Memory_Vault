@@ -976,8 +976,9 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (item != null)
             {
-                if (!CopyAudited("timestamp", item.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss.fff"))) return;
-                StatusMessage = "UTC Timestamp copied to clipboard.";
+                if (LogAnalyzer.UI.Views.DateDisplay.IsoUtc(item.TimeCreated) is not { } utc) { StatusMessage = "Evenimentul nu are marcaj de timp; nu s-a copiat nimic."; return; }
+                if (!CopyAudited("timestamp", utc)) return;
+                StatusMessage = $"Marcajul de timp UTC a fost copiat: {utc}";
             }
         }
 
