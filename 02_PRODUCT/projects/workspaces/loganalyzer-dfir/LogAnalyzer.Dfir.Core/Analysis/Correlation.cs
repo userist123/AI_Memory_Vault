@@ -565,7 +565,7 @@ public static class Correlation
         foreach (var e in services.Where(e => IsUserWritableCommand(F(e, "ImagePath") + F(e, "ServiceFileName"))))
             f.Add(new Finding
             {
-                FindingId = Id(), RuleId = "PERSIST-SERVICE-USERPATH", Title = $"Serviciu instalat dintr-o locație în care utilizatorii pot scrie: {F(e, "ServiceName")}",
+                FindingId = Id(), RuleId = "PERSIST-SERVICE-USERPATH", Title = $"Serviciu instalat dintr-o locație în care conturi fără drepturi de administrator pot scrie: {F(e, "ServiceName")}",
                 Severity = Severity.High, Category = "Persistence", Classification = Classification.Direct, Confidence = Confidence.High, MitreTechniqueId = "T1543.003",
                 FirstSeenUtc = e.Time.Utc, File = F(e, "ImagePath") + F(e, "ServiceFileName"), User = F(e, "AccountName"),
                 PlainWhat = (PlainPhrases.IsStationAccount(F(e, "SubjectUserName"), e.Host, F(e, "SubjectUserSid")) ? "A fost instalat" : $"Contul {PlainPhrases.Q(PlainPhrases.ShortAccount(F(e, "SubjectUserName")))} a instalat") +
@@ -593,14 +593,14 @@ public static class Correlation
             var ran = g.Where(e => Ev(e, TaskChannel, 200, 129)).OrderBy(e => e.Time.Utc).FirstOrDefault();
             f.Add(new Finding
             {
-                FindingId = Id(), RuleId = "PERSIST-TASK", Title = $"Activitate planificată care rulează un script sau pornește dintr-o locație în care utilizatorii pot scrie: {taskName}",
+                FindingId = Id(), RuleId = "PERSIST-TASK", Title = $"Activitate planificată care rulează un script sau pornește dintr-o locație în care conturi fără drepturi de administrator pot scrie: {taskName}",
                 Severity = Severity.High, Category = "Persistence", Classification = Classification.Direct, Confidence = Confidence.Medium, MitreTechniqueId = "T1053.005",
                 FirstSeenUtc = created.Time.Utc, User = user,
                 PlainWhat = $"a programat în Windows activitatea {PlainPhrases.Q(PlainPhrases.Leaf(taskName))}, care rulează singură un script sau un program dintr-un folder în care se poate scrie fără drepturi de administrator",
                 Description = $"Activitatea planificată {taskName} a fost creată {(user.Length > 0 ? "de " + user : "(creatorul nu apare în jurnal)")}" +
                               (ran?.Time.Utc is { } at ? $"; a rulat la {LogAnalyzer.Dfir.Language.CaseClock.At(at)}" : "") +
-                              ". Acțiunea indică un script sau o cale în care utilizatorii pot scrie. Ce verificați: ce rulează activitatea planificată, cine a creat-o și dacă a pornit (TaskScheduler 200).",
-                ClassificationReason = "Eveniment de creare a activității planificate (106 / 4698) și acțiunea lui (4698 TaskContent, 200, 129): indică un script sau o cale în care utilizatorii pot scrie.",
+                              ". Acțiunea indică un script sau o cale în care conturi fără drepturi de administrator pot scrie. Ce verificați: ce rulează activitatea planificată, cine a creat-o și dacă a pornit (TaskScheduler 200).",
+                ClassificationReason = "Eveniment de creare a activității planificate (106 / 4698) și acțiunea lui (4698 TaskContent, 200, 129): indică un script sau o cale în care conturi fără drepturi de administrator pot scrie.",
                 SupportingEvidence = g.Take(6).Select(e => Ref(e, $"eveniment {e.EventId} al activității planificate")).ToList(),
             });
         }
@@ -622,7 +622,7 @@ public static class Correlation
             bool hidden = fromCache ? F(e, "TreeHasSd") == "false" : F(e, "Hidden") == "true";
             f.Add(new Finding
             {
-                FindingId = Id(), RuleId = "PERSIST-TASK-CONFIG", Title = $"Activitate planificată{(hidden ? " ascunsă" : "")} care rulează dintr-o locație în care utilizatorii pot scrie: {TaskNameWithoutSid(e.Task)}",
+                FindingId = Id(), RuleId = "PERSIST-TASK-CONFIG", Title = $"Activitate planificată{(hidden ? " ascunsă" : "")} care rulează dintr-o locație în care conturi fără drepturi de administrator pot scrie: {TaskNameWithoutSid(e.Task)}",
                 Severity = hidden ? Severity.High : Severity.Medium, Category = "Persistence", Classification = Classification.Direct, Confidence = Confidence.High,
                 MitreTechniqueId = "T1053.005", FirstSeenUtc = e.Time.Utc, File = e.Path, Process = e.Process, User = e.User,
                 // the definition says what is configured, not who made it or that Windows owns it (lab WS02: a user's OneDrive task was told as „Windows are…”);
@@ -635,8 +635,8 @@ public static class Correlation
                       (hidden ? "; intrarea din Tree nu are valoarea SD (activitatea nu apare în listările obișnuite)" : "") + "."
                     : $"{e.Task} rulează {F(e, "Command")} {F(e, "Arguments")} ca {e.User} ({F(e, "RunLevel")}); declanșatori: {F(e, "Triggers")}; autor {F(e, "Author")}.",
                 ClassificationReason = fromCache
-                    ? "Definiția din cache-ul activităților planificate din registru (TaskCache) indică o cale în care utilizatorii pot scrie; în caz nu există XML al aceleiași activități cu aceeași comandă. Arată configurația, nu o rulare."
-                    : "Definiția activității planificate (XML din System32\\Tasks) indică o cale în care utilizatorii pot scrie. Arată configurația, nu o rulare.",
+                    ? "Definiția din cache-ul activităților planificate din registru (TaskCache) indică o cale în care conturi fără drepturi de administrator pot scrie; în caz nu există XML al aceleiași activități cu aceeași comandă. Arată configurația, nu o rulare."
+                    : "Definiția activității planificate (XML din System32\\Tasks) indică o cale în care conturi fără drepturi de administrator pot scrie. Arată configurația, nu o rulare.",
                 SupportingEvidence = [Ref(e, fromCache ? "definiția activității planificate din cache-ul din registru" : "definiția activității planificate")],
                 AlternativeExplanations = ["Actualizatoare legitime instalate per utilizator (AppData) creează astfel de activități planificate."],
                 MissingEvidence = ["Rulări ale activității planificate: TaskScheduler/Operational (200/201) sau Prefetch pentru executabil."],
@@ -766,14 +766,14 @@ public static class Correlation
             var file = IsUserWritable(F(e, "ServiceDll")) ? F(e, "ServiceDll") : e.Path;
             f.Add(new Finding
             {
-                FindingId = Id(), RuleId = "PERSIST-SERVICE-CONFIG", Title = $"Serviciu configurat dintr-o locație în care utilizatorii pot scrie: {e.Service}",
+                FindingId = Id(), RuleId = "PERSIST-SERVICE-CONFIG", Title = $"Serviciu configurat dintr-o locație în care conturi fără drepturi de administrator pot scrie: {e.Service}",
                 Severity = Severity.High, Category = "Persistence", Classification = Classification.Direct, Confidence = Confidence.High,
                 MitreTechniqueId = "T1543.003", FirstSeenUtc = e.Time.Utc, File = file, User = e.User,
                 PlainWhat = $"Serviciul {PlainPhrases.Q(e.Service)} pornește programul {PlainPhrases.Q(PlainPhrases.Leaf(file))} dintr-un folder în care se poate scrie fără drepturi de administrator" +
                             (F(e, "StartMode").Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? " (serviciul este oprit definitiv, nu pornește singur)" : ""),
                 Description = $"{e.Service} ({F(e, "ServiceType")}, {F(e, "StartMode")}) rulează {F(e, "ImagePath")}" +
                               (F(e, "ServiceDll").Length > 0 ? $" cu ServiceDll {F(e, "ServiceDll")}" : "") + $" ca {e.User}.",
-                ClassificationReason = "Configurația serviciului din hive-ul SYSTEM indică o cale în care utilizatorii pot scrie. Arată configurația, nu o rulare.",
+                ClassificationReason = "Configurația serviciului din hive-ul SYSTEM indică o cale în care conturi fără drepturi de administrator pot scrie. Arată configurația, nu o rulare.",
                 SupportingEvidence = [Ref(e, "configurație serviciu")],
                 AlternativeExplanations = ["Unele produse legitime își instalează serviciul în ProgramData."],
                 MissingEvidence = ["Instalarea (System 7045) și pornirile (7036), semnătura binarului."],
@@ -819,7 +819,7 @@ public static class Correlation
             f.Add(new Finding
             {
                 FindingId = Id(), RuleId = "FIREWALL-RULE-USERPATH",
-                Title = $"Regulă de firewall care permite {(inbound && outbound ? "intrarea și ieșirea" : inbound ? "intrarea" : "ieșirea")} pentru un program dintr-o locație în care utilizatorii pot scrie: {WinPath.GetFileName(g.Key)}" +
+                Title = $"Regulă de firewall care permite {(inbound && outbound ? "intrarea și ieșirea" : inbound ? "intrarea" : "ieșirea")} pentru un program dintr-o locație în care conturi fără drepturi de administrator pot scrie: {WinPath.GetFileName(g.Key)}" +
                         (rules.Count > 1 ? $" ({rules.Count} reguli)" : ""),
                 Severity = inbound ? Severity.High : Severity.Medium, Category = "DefenseEvasion", Classification = Classification.Direct, Confidence = Confidence.High,
                 MitreTechniqueId = "T1562.004", FirstSeenUtc = e.Time.Utc, LastSeenUtc = rules[^1].Time.Utc, File = g.Key, User = string.Join(", ", actors),
@@ -828,7 +828,7 @@ public static class Correlation
                 Description = $"{(rules.Count > 1 ? $"{rules.Count} reguli" : "Regula")} „{string.Join("”, „", names.Take(8))}”{(names.Count > 8 ? $" și încă {names.Count - 8}" : "")} ({(inbound && outbound ? "Inbound și Outbound" : inbound ? "Inbound" : "Outbound")}, Allow) pentru {g.Key}, adăugate/modificate de {string.Join(", ", rules.Select(r => F(r, "ModifyingApplication")).Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(5))}; " +
                               $"prima {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)}, ultima {LogAnalyzer.Dfir.Language.CaseClock.At(rules[^1].Time.Utc)}." +
                               (moreEv > 0 ? $" Primele 50 de evenimente sunt atașate ca probă; și încă {moreEv} sunt în cronologie." : ""),
-                ClassificationReason = "Evenimentul de firewall arată o regulă de tip Allow pentru o cale în care utilizatorii pot scrie. Evenimentul nu conține semnătura programului, deci severitatea urmează doar direcția (intrare = High, ieșire = Medium).",
+                ClassificationReason = "Evenimentul de firewall arată o regulă de tip Allow pentru o cale în care conturi fără drepturi de administrator pot scrie. Evenimentul nu conține semnătura programului, deci severitatea urmează doar direcția (intrare = High, ieșire = Medium).",
                 SupportingEvidence = rules.Take(50).Select(r => Ref(r, "regulă firewall")).ToList(),
                 AlternativeExplanations = ["Aplicații per utilizator (de ex. jocuri, clienți de chat) își adaugă reguli la instalare."],
                 MissingEvidence = ["Semnătura digitală a programului (nu este în evenimentul de firewall)."],
@@ -887,14 +887,14 @@ public static class Correlation
             bool oneDrive = KnownDefaults.IsDefaultOneDrivePath(F(e, "Command"));
             f.Add(new Finding
             {
-                FindingId = Id(), RuleId = "PERSIST-RUNKEY-USERPATH", Title = $"Pornire automată dintr-o locație în care utilizatorii pot scrie: {F(e, "ValueName")}",
+                FindingId = Id(), RuleId = "PERSIST-RUNKEY-USERPATH", Title = $"Pornire automată dintr-o locație în care conturi fără drepturi de administrator pot scrie: {F(e, "ValueName")}",
                 Severity = oneDrive ? Severity.Low : Severity.Medium, Category = "Persistence", Classification = oneDrive ? Classification.Candidate : Classification.Direct,
                 Confidence = oneDrive ? Confidence.Low : Confidence.High,
                 MitreTechniqueId = "T1547.001", FirstSeenUtc = e.Time.Utc, File = e.Path, Process = e.Process,
                 PlainWhat = $"Programul {PlainPhrases.Q(PlainPhrases.Leaf(e.Path))} este pus să pornească singur la fiecare autentificare, dintr-un folder în care se poate scrie fără drepturi de administrator" +
                             (oneDrive ? "; este calea implicită a OneDrive din Windows" : ""),
                 Description = $"{F(e, "Hive")}\\{F(e, "Key")}: {F(e, "ValueName")} = {F(e, "Command")}" + (oneDrive ? " " + KnownDefaults.OneDriveNote : ""),
-                ClassificationReason = "Valoarea din cheia Run/RunOnce indică o cale în care utilizatorii pot scrie. Ora este LastWriteTime al cheii." + (oneDrive ? " Calea este cea implicită a OneDrive." : ""),
+                ClassificationReason = "Valoarea din cheia Run/RunOnce indică o cale în care conturi fără drepturi de administrator pot scrie. Ora este LastWriteTime al cheii." + (oneDrive ? " Calea este cea implicită a OneDrive." : ""),
                 SupportingEvidence = [Ref(e, "valoare Run")],
                 AlternativeExplanations = [oneDrive ? KnownDefaults.OneDriveAlternative : "Multe aplicații per utilizator (actualizatoare, sincronizare) pornesc legitim din AppData."],
                 RecommendedNextSteps = oneDrive ? [KnownDefaults.OneDriveNextStep] : [],
@@ -934,7 +934,7 @@ public static class Correlation
             if (IsUserWritable(exePath))
                 userPathExec.Add(new Finding
                 {
-                    FindingId = "", RuleId = "EXEC-USERPATH", Title = $"Program rulat dintr-o locație în care utilizatorii pot scrie: {e.Process}",
+                    FindingId = "", RuleId = "EXEC-USERPATH", Title = $"Program rulat dintr-o locație în care conturi fără drepturi de administrator pot scrie: {e.Process}",
                     Severity = Severity.Medium, Category = "Execution", Classification = Classification.Direct, Confidence = Confidence.High,
                     LastSeenUtc = e.Time.Utc, File = exePath, Process = e.Process,
                     Description = $"{exePath} a rulat {(long.TryParse(F(e, "RunCount"), out var times) ? PlainPhrases.Times((int)Math.Min(times, int.MaxValue)) : "de un număr necunoscut de ori")}; ultima rulare {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)}.",
@@ -948,7 +948,7 @@ public static class Correlation
             if (scripts.Count > 0 && Lolbins.Contains(e.Process))
                 f.Add(new Finding
                 {
-                    FindingId = Id(), RuleId = "EXEC-SCRIPT-VIA-LOLBIN", Title = $"{e.Process} a lucrat cu scripturi din locații în care utilizatorii pot scrie",
+                    FindingId = Id(), RuleId = "EXEC-SCRIPT-VIA-LOLBIN", Title = $"{e.Process} a lucrat cu scripturi din locații în care conturi fără drepturi de administrator pot scrie",
                     Severity = Severity.High, Category = "Execution", Classification = Classification.Direct, Confidence = Confidence.Medium, MitreTechniqueId = "T1218",
                     LastSeenUtc = e.Time.Utc, Process = e.Process, File = string.Join("; ", scripts.Take(5)),
                     PlainWhat = $"Programul {PlainPhrases.Q(e.Process)} (o unealtă Windows adesea folosită abuziv) a lucrat cu {LogAnalyzer.Dfir.Language.RoText.CountMasc(scripts.Count, "script", "scripturi")} din foldere în care se poate scrie fără drepturi de administrator ({PlainPhrases.List(scripts.Select(x => PlainPhrases.Q(PlainPhrases.Leaf(x))).ToList(), 3, ("script", "scripturi"))})",
@@ -963,7 +963,7 @@ public static class Correlation
                                 .GroupBy(e => (e.Source, e.Path.ToLowerInvariant())).Select(g => g.OrderByDescending(x => x.Time.Utc).First()))
             userPathExec.Add(new Finding
             {
-                FindingId = "", RuleId = "EXEC-USERPATH", Title = $"{(e.Source == "BAM" ? "Program rulat" : "Program prezent")} dintr-o locație în care utilizatorii pot scrie: {e.Process}",
+                FindingId = "", RuleId = "EXEC-USERPATH", Title = $"{(e.Source == "BAM" ? "Program rulat" : "Program prezent")} dintr-o locație în care conturi fără drepturi de administrator pot scrie: {e.Process}",
                 Severity = Severity.Medium, Category = "Execution", Classification = Classification.Direct,
                 Confidence = e.Source == "BAM" ? Confidence.High : Confidence.Medium, LastSeenUtc = e.Time.Utc, File = e.Path, Process = e.Process, User = e.User,
                 Description = e.Source == "BAM"
@@ -987,7 +987,7 @@ public static class Correlation
                 f.Add(new Finding
                 {
                     FindingId = Id(), RuleId = Lolbins.Contains(exe) ? "NET-LOLBIN-TRAFFIC" : "NET-USERPATH-UPLOAD",
-                    Title = Lolbins.Contains(exe) ? $"{exe} (unealtă Windows abuzată frecvent) a transferat date în rețea" : $"{exe} (dintr-o locație în care utilizatorii pot scrie) a trimis {sent / 1_000_000.0:0.#} MB",
+                    Title = Lolbins.Contains(exe) ? $"{exe} (unealtă Windows abuzată frecvent) a transferat date în rețea" : $"{exe} (dintr-o locație în care conturi fără drepturi de administrator pot scrie) a trimis {sent / 1_000_000.0:0.#} MB",
                     Severity = Severity.High, Category = "Command and Control / Exfiltration",
                     Classification = prefetch.Count > 0 ? Classification.Correlated : Classification.Candidate, Confidence = prefetch.Count > 0 ? Confidence.High : Confidence.Medium,
                     FirstSeenUtc = g.Min(e => e.Time.Utc), LastSeenUtc = g.Max(e => e.Time.Utc), Process = exe, File = g.Key,
@@ -1385,8 +1385,8 @@ public static class Correlation
             f.Add(new Finding
             {
                 FindingId = Id(), RuleId = "EXEC-USERPATH-CORRELATED",
-                Title = Ran(x) ? $"Program rulat dintr-o locație în care utilizatorii pot scrie, legat de alte constatări: {x.Process}"
-                               : $"Program prezent ({src}) în locație în care utilizatorii pot scrie, legat de alte constatări: {x.Process}",
+                Title = Ran(x) ? $"Program rulat dintr-o locație în care conturi fără drepturi de administrator pot scrie, legat de alte constatări: {x.Process}"
+                               : $"Program prezent ({src}) în locație în care conturi fără drepturi de administrator pot scrie, legat de alte constatări: {x.Process}",
                 Severity = Severity.High, Category = "Execution", Classification = Classification.Correlated, Confidence = Confidence.Medium,
                 FirstSeenUtc = span.Count > 0 ? span.Min() : null, LastSeenUtc = span.Count > 0 ? span.Max() : x.LastSeenUtc, File = x.File, Process = x.Process,
                 PlainWhat = $"Programul {PlainPhrases.Q(x.Process)} {(Ran(x) ? "a rulat" : "este prezent (fără dovadă că a rulat)")} dintr-un folder în care se poate scrie fără drepturi de administrator, iar în același timp sau în același folder probele arată {LogAnalyzer.Dfir.Language.RoText.CountFem(touching.Count, "altă constatare gravă", "alte constatări grave")}",
@@ -1405,9 +1405,9 @@ public static class Correlation
             {
                 FindingId = Id(), RuleId = "EXEC-USERPATH",
                 SemanticType = rest.All(Ran) ? SemanticType.Execution : SemanticType.Presence,
-                Title = rest.All(Ran) ? $"{LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} au rulat din locații în care utilizatorii pot scrie (fără alte semnale)"
-                      : rest.Any(Ran) ? $"{LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} au rulat sau sunt doar prezente în locații în care utilizatorii pot scrie (fără alte semnale)"
-                      : $"{LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} prezente în locații în care utilizatorii pot scrie, fără dovadă de execuție (fără alte semnale)",
+                Title = rest.All(Ran) ? $"{LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} au rulat din locații în care conturi fără drepturi de administrator pot scrie (fără alte semnale)"
+                      : rest.Any(Ran) ? $"{LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} au rulat sau sunt doar prezente în locații în care conturi fără drepturi de administrator pot scrie (fără alte semnale)"
+                      : $"{LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} prezente în locații în care conturi fără drepturi de administrator pot scrie, fără dovadă de execuție (fără alte semnale)",
                 Severity = Severity.Info, Category = "Execution", Classification = Classification.Candidate, Confidence = Confidence.Low,
                 FirstSeenUtc = rest.Min(T), LastSeenUtc = rest.Max(T),
                 PlainWhat = (rest.Count == 1 ? "A fost găsit un program " : $"Au fost găsite {LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} ") +
