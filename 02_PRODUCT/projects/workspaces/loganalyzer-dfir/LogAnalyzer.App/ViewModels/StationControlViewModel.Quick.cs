@@ -108,8 +108,6 @@ namespace LogAnalyzer.UI.ViewModels
             OnPropertyChanged(nameof(AnchorLine));
         }
 
-        [RelayCommand] private Task RunQuick() => RunQuickAsync();
-
         partial void OnCustomDaysChanged(int value) => OnPropertyChanged(nameof(PlannedPeriod));
 
         private ControlPeriodPlan QuickPlan() => ControlPeriodStart.From(AuditLogPath(), PreviousAnchorCode, DateTimeOffset.UtcNow);
@@ -125,7 +123,6 @@ namespace LogAnalyzer.UI.ViewModels
         void IStationQuickControl.ExportSignedMediaHistory() => ExportMediaHistory();
 
         /// <summary>„Deschide raportul”: the report of this control, saved in the case the first time, then opened (no dialog).</summary>
-        [RelayCommand]
         private void OpenReport()
         {
             if (_report is null) { Status = "Rulați întâi controlul."; return; }

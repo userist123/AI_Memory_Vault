@@ -12,6 +12,7 @@
         <DockPanel LastChildFill="False">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Content="Testează regula" Command="{Binding TestWorkbenchRuleCommand}" Style="{StaticResource AccentButtonStyle}" Padding="14,6"/>
+                <Button Content="Oprește testul" Command="{Binding TestWorkbenchRuleCancelCommand}" Padding="14,6" Margin="8,0,0,0"/>
             </StackPanel>
             <StackPanel DockPanel.Dock="Left">
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Amenințări și detecții"/>

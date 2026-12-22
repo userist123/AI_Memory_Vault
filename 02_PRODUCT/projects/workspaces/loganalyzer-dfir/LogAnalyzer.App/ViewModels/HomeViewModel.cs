@@ -316,27 +316,8 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var c in _recent.Load()) RecentList.Add(c);
         }
 
-        // ---- the three intents ----
-
-        [RelayCommand]
-        private void CheckThisComputer()
-        {
-            _investigation.CollectFromThisStation = true;
-            _navigate(InvestigationTabIndex);
-            OpenStatus = "Verificare calculator: completați scopul cazului și porniți investigația (colectare de pe această stație și analiză).";
-        }
-
-        [RelayCommand]
-        private void AnalyzeEvidence()
-        {
-            _investigation.CollectFromThisStation = false;
-            _navigate(InvestigationTabIndex);
-            OpenStatus = "Analiză probe: adăugați fișierele sau folderul de probe, completați scopul cazului și porniți investigația.";
-        }
-
         /// <summary>Asks for a case folder and opens it (R9.1).</summary>
-        [RelayCommand]
-        private async Task OpenExistingCase()
+        internal async Task OpenExistingCase()
         {
             var folder = _pickFolder();
             if (string.IsNullOrWhiteSpace(folder)) { OpenStatus = "Deschiderea cazului a fost anulată."; return; }

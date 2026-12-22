@@ -51,7 +51,9 @@ public static class RuleLab
         return stem + Extension(kind);
     }
 
-    public static RuleLabRun Test(RuleLabKind kind, string name, string ruleText, IReadOnlyList<TimelineEvent> timeline, IReadOnlyList<EvidenceItem> files, Func<EvidenceItem, byte[]> read)
+    /// <exception cref="OperationCanceledException">The test was stopped: there is no result.</exception>
+    public static RuleLabRun Test(RuleLabKind kind, string name, string ruleText, IReadOnlyList<TimelineEvent> timeline, IReadOnlyList<EvidenceItem> files, Func<EvidenceItem, byte[]> read,
+        CancellationToken ct = default)
     {
         var file = SafeName(name, kind);
         var run = new RuleLabRun { CorpusEvents = timeline.Count, CorpusFiles = kind == RuleLabKind.Yara ? files.Count : 0 };
@@ -68,7 +70,7 @@ public static class RuleLab
             if (!run.Valid) return run;
             if (engine.Rules.Count == 0) { run.Errors.Add("fișierul nu conține nicio regulă"); return run; }
             int loadErrorsBefore = engine.LoadErrors.Count;
-            foreach (var d in engine.Run(timeline, kind == RuleLabKind.Yara ? files : [], read))
+            foreach (var d in engine.Run(timeline, kind == RuleLabKind.Yara ? files : [], read, ct: ct))
                 run.Matches.Add(new RuleLabMatch(d.RuleId, d.EvidenceId, d.Locator, d.TimeUtc, d.Match));
             // a regex timeout or a failure during the run is an error of the rule; a partial note (events without a field, a cap) is said, not a refusal
             foreach (var g in engine.LoadErrors.Skip(loadErrorsBefore)) (g.Status == EvidenceStatus.Partial ? run.Notes : run.Errors).Add(g.Reason);

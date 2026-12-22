@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -89,15 +90,15 @@ namespace LogAnalyzer.UI.ViewModels
         /// <param name="corpus">Which data was tested, said first on the page.</param>
         /// <param name="fromCase">False: rows of the session, without evidence files (YARA needs a case).</param>
         public static WorkbenchResult Run(RuleLabKind kind, string name, string text, IReadOnlyList<TimelineEvent> timeline, IReadOnlyList<EvidenceItem> files,
-            Func<EvidenceItem, byte[]> read, string corpus, bool fromCase)
+            Func<EvidenceItem, byte[]> read, string corpus, bool fromCase, CancellationToken ct = default)
         {
             if (Refuse(text) is { } why) return new("Refuzat: " + why + ".", "", true);
             if (!fromCase && kind == RuleLabKind.Yara) return new("YARA se testează pe fișierele probă: deschideți un caz.", "", true);
             if (timeline.Count == 0 && (kind != RuleLabKind.Yara || files.Count == 0)) return new("Nu există evenimente de testat: deschideți un caz sau importați jurnale.", "", true);
             RuleLabRun run;
-            try { run = RuleLab.Test(kind, name, text, timeline, files, read); }
+            try { run = RuleLab.Test(kind, name, text, timeline, files, read, ct); }
             // the text is untrusted: the parser can fail in ways the engine does not turn into a load error
-            catch (Exception ex) when (ex is not OutOfMemoryException) { return new($"Refuzat: regula nu a putut fi citită ({ex.GetType().Name}: {ex.Message}).", corpus, true); }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { return new($"Refuzat: regula nu a putut fi citită ({ex.GetType().Name}: {ex.Message}).", corpus, true); }
             if (!run.Valid) return new("Refuzat: " + run.Summary + ".", corpus, true);
 
             var status = "Test: " + run.Summary + ".";

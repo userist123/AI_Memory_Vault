@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -40,8 +41,8 @@ namespace LogAnalyzer.UI.ViewModels
             WorkbenchCompileResult = "";
         }
 
-        [RelayCommand]
-        private async Task TestWorkbenchRule()
+        [RelayCommand(IncludeCancelCommand = true)]
+        private async Task TestWorkbenchRule(CancellationToken ct)
         {
             var (name, text) = (WorkbenchRuleName, WorkbenchRuleContent);
             var kind = WorkbenchKindIndex switch { 1 => RuleLabKind.Yara, 2 => RuleLabKind.Ioc, _ => RuleLabKind.Sigma };
@@ -64,15 +65,16 @@ namespace LogAnalyzer.UI.ViewModels
                         }
                         var corpus = $"Date testate: cazul {ws.Info.CaseId}, {open.Timeline.Count:N0} evenimente din cronologie"
                             + (kind == RuleLabKind.Yara ? $", {files.Count} fișiere probă de cel mult 64 MB" : "") + "." + note;
-                        return RuleWorkbench.Run(kind, name, text, open.Timeline, files, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)), corpus, fromCase: true);
+                        return RuleWorkbench.Run(kind, name, text, open.Timeline, files, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)), corpus, fromCase: true, ct);
                     }
                     var timeline = RuleWorkbench.ToTimeline(_databaseService.GetEvents(RuleWorkbench.MaxEvents, 0, null, null, null));
                     int total = _databaseService.GetEventsCount(null, null, null);
                     var session = $"Date testate: {timeline.Count:N0} din {total:N0} evenimente din baza de lucru a aplicației (niciun caz deschis; cele mai recente, cel mult {RuleWorkbench.MaxEvents:N0}), "
                         + $"din care {timeline.Count(e => e.Source != "Import"):N0} au canal de jurnal, singurele pe care o regulă Sigma le poate citi.";
-                    return RuleWorkbench.Run(kind, name, text, timeline, [], _ => [], session, fromCase: false);
-                });
+                    return RuleWorkbench.Run(kind, name, text, timeline, [], _ => [], session, fromCase: false, ct);
+                }, ct);
             }
+            catch (OperationCanceledException) { result = new("Testul a fost oprit; nu există rezultat.", "", true); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { result = new($"Testul nu a putut fi făcut: {ex.Message}", "", true); }
             if (text != WorkbenchRuleContent) return;   // the text changed while the test ran
             WorkbenchStatusMessage = result.Status;

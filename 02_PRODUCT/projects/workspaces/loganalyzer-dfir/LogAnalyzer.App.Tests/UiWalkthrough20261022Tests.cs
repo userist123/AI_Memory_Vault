@@ -68,13 +68,13 @@ public sealed class UiWalkthrough20261022Tests
     }
 
     [Fact]
-    public void The_status_bar_shows_an_ai_label_only_where_the_edition_has_ai_and_no_summary_without_data()
+    public void The_status_bar_never_calls_the_rule_based_score_ai_and_gives_no_summary_without_data()
     {
         var vm = File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "MainViewModel.cs"));
         Assert.Contains("eventsForAnalysis.Count == 0", vm);
         Assert.Contains("\"Nicio analiză încă.\"", vm);
-        Assert.Contains("Edition.Has(LogAnalyzer.Core.Services.Edition.EditionFeature.AiAnalysis)", vm);
-        Assert.DoesNotContain("\"✅ Analiză AI finalizată: Risc", vm);
+        Assert.DoesNotContain("Analiză AI finalizată", vm);
+        Assert.DoesNotContain("AI_ANALYSIS_COMPLETED", vm);
     }
 
     [Fact]

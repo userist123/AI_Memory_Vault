@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Dfir.Detection;
@@ -27,16 +29,38 @@ namespace LogAnalyzer.UI.ViewModels
 
         private RuleLabKind RuleKind => RuleKindIndex switch { 1 => RuleLabKind.Yara, 2 => RuleLabKind.Ioc, _ => RuleLabKind.Sigma };
 
-        [RelayCommand]
-        private void TestRule()
+        /// <summary>Runs on a background thread: on a large case a rule takes minutes, and the page must stay usable and the test stoppable.</summary>
+        [RelayCommand(IncludeCancelCommand = true)]
+        private async Task TestRule(CancellationToken ct)
         {
-            if (_result is null) { RuleLabSummary = "Deschideți întâi un caz: regula se testează pe cronologia și probele lui."; return; }
-            var ws = _result.Case;
-            IReadOnlyList<LogAnalyzer.Dfir.Model.EvidenceItem> files = [];
-            try { files = ws.LoadEvidence().Where(e => ws.TryFullPath(e.StoredPath, out var p) && File.Exists(p) && new FileInfo(p).Length <= 64L * 1024 * 1024).ToList(); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
-            _ruleRun = RuleLab.Test(RuleKind, RuleName, RuleText, _result.Timeline, files, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)));
-            _ruleRunText = RuleText;
+            if (_result is not { } result) { RuleLabSummary = "Deschideți întâi un caz: regula se testează pe cronologia și probele lui."; return; }
+            var (kind, name, text) = (RuleKind, RuleName, RuleText);
+            RuleLabProblem = false;
+            RuleLabSummary = "Se testează regula pe acest caz…";
+            RuleLabLines.Clear();
+            RuleLabRun run;
+            try
+            {
+                run = await Task.Run(() =>
+                {
+                    var ws = result.Case;
+                    IReadOnlyList<LogAnalyzer.Dfir.Model.EvidenceItem> files = [];
+                    var unread = "";
+                    if (kind == RuleLabKind.Yara)
+                    {
+                        try { files = ws.LoadEvidence().Where(e => ws.TryFullPath(e.StoredPath, out var p) && File.Exists(p) && new FileInfo(p).Length <= 64L * 1024 * 1024).ToList(); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { unread = $"Probele cazului nu au putut fi citite ({ex.Message}); regula nu a fost testată pe fișiere."; }
+                    }
+                    var tested = RuleLab.Test(kind, name, text, result.Timeline, files, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)), ct);
+                    if (unread.Length > 0) tested.Notes.Add(unread);
+                    return tested;
+                }, ct);
+            }
+            catch (OperationCanceledException) { RuleLabSummary = "Testul a fost oprit; nu există rezultat."; return; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { RuleLabProblem = true; RuleLabSummary = "Testul nu a putut fi făcut: " + ex.Message; return; }
+            if (!ReferenceEquals(result, _result)) { RuleLabSummary = "Între timp s-a deschis alt caz: testați regula din nou."; return; }
+            _ruleRun = run;
+            _ruleRunText = text;
             RuleLabProblem = !_ruleRun.Valid;
             RuleLabSummary = (RuleLabProblem ? "Refuzat: " : "Test: ") + _ruleRun.Summary + ".";
             RuleLabLines.Clear();

@@ -77,6 +77,7 @@ public sealed class DeadControlsTests
                 body = code[(m.Index + m.Length)..(i - 1)];
             }
             defined[cmd] = body;
+            if (m.Value.StartsWith("[RelayCommand(IncludeCancelCommand = true)]", StringComparison.Ordinal)) defined[cmd[..^"Command".Length] + "CancelCommand"] = "<generated>";
         }
         foreach (Match m in Regex.Matches(code, @"(?:ICommand|RelayCommand|AsyncRelayCommand)\S*\s+(\w+Command)\s*\{")) defined.TryAdd(m.Groups[1].Value, "<explicit>");
 

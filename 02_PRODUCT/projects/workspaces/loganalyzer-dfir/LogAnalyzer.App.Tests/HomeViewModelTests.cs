@@ -69,18 +69,6 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
-    public void The_intents_lead_to_the_investigation_page_with_the_right_source_selected()
-    {
-        var nav = new List<int>();
-        var vm = New(out var inv, nav);
-        vm.AnalyzeEvidenceCommand.Execute(null);
-        Assert.False(inv.CollectFromThisStation);
-        vm.CheckThisComputerCommand.Execute(null);
-        Assert.True(inv.CollectFromThisStation);
-        Assert.Equal([HomeViewModel.InvestigationTabIndex, HomeViewModel.InvestigationTabIndex], nav);
-    }
-
-    [Fact]
     public async Task Role_intents_navigate_with_their_source_and_a_disabled_intent_only_explains_itself()
     {
         var nav = new List<int>();
@@ -131,7 +119,7 @@ public sealed class HomeViewModelTests : IDisposable
     {
         var root = MakeCase();
         var vm = New(out var inv, pick: () => root);
-        await vm.OpenExistingCaseCommand.ExecuteAsync(null);
+        await vm.OpenExistingCase();
         Assert.True(vm.HasCase);
         Assert.Contains("CASE-", vm.CaseTitle);
         Assert.NotNull(inv.Loaded);
@@ -147,7 +135,7 @@ public sealed class HomeViewModelTests : IDisposable
     {
         var empty = Path.Combine(_dir, "empty"); Directory.CreateDirectory(empty);
         var vm = New(out var inv, pick: () => empty);
-        await vm.OpenExistingCaseCommand.ExecuteAsync(null);
+        await vm.OpenExistingCase();
         Assert.False(vm.HasCase);
         Assert.Null(inv.Loaded);
         Assert.Contains("nu a fost deschis", vm.OpenStatus);
@@ -163,7 +151,7 @@ public sealed class HomeViewModelTests : IDisposable
         File.SetAttributes(raw, FileAttributes.Normal);
         File.AppendAllText(raw, "TAMPERED");
         var vm = New(out var inv, pick: () => root);
-        await vm.OpenExistingCaseCommand.ExecuteAsync(null);
+        await vm.OpenExistingCase();
         Assert.True(vm.HasCase);
         Assert.True(vm.IsReadOnly);
         Assert.True(inv.IsReadOnlyCase);
@@ -178,7 +166,7 @@ public sealed class HomeViewModelTests : IDisposable
     {
         var root = MakeCase();
         var vm = New(out _, pick: () => root);
-        await vm.OpenExistingCaseCommand.ExecuteAsync(null);
+        await vm.OpenExistingCase();
         foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
         Directory.Delete(root, true);
         vm.ReloadRecent();

@@ -24,16 +24,6 @@ public sealed class DeadCommandsTests
 
     private static readonly Regex Declaration = new(@"\[RelayCommand[^\]]*\]\s*(?:\[[^\]]*\]\s*)*(?:(?:public|private|internal|protected|async)\s+)*[\w<>?\[\]]+\s+(\w+)\s*\(");
 
-    /// <summary>Not bound today; each keeps a reason. The list only shrinks: an entry whose command got a binding must be removed.</summary>
-    private static readonly Dictionary<string, string> Unbound = new(StringComparer.Ordinal)
-    {
-        ["HomeViewModel.CheckThisComputer"] = "start-card action of the Home page, driven by HomeViewModelTests; the owner of the Home page decides",
-        ["HomeViewModel.AnalyzeEvidence"] = "start-card action of the Home page, driven by HomeViewModelTests; the owner of the Home page decides",
-        ["HomeViewModel.OpenExistingCase"] = "the method is called by the Home page's intent switch; only the generated command is unbound",
-        ["StationControlViewModel.RunQuick"] = "the Home page starts the quick control through IStationQuickControl (RunQuickAsync); only the generated command is unbound",
-        ["StationControlViewModel.OpenReport"] = "the method is called through IStationQuickControl from HomeViewModel.OpenControlReport; only the generated command is unbound",
-    };
-
     [Fact]
     public void Every_relay_command_of_a_view_model_is_referenced()
     {
@@ -46,10 +36,7 @@ public sealed class DeadCommandsTests
                 seen++;
                 var name = m.Groups[1].Value;
                 if (name.EndsWith("Async", StringComparison.Ordinal)) name = name[..^5];
-                var key = Path.GetFileName(f).Split('.')[0] + "." + name;
-                bool referenced = Regex.IsMatch(all, $@"\b{name}Command\b");
-                if (Unbound.ContainsKey(key)) Assert.False(referenced, key + " is referenced now: remove it from the allow-list");
-                else if (!referenced) dead.Add($"{Path.GetFileName(f)}: {m.Groups[1].Value}");
+                if (!Regex.IsMatch(all, $@"\b{name}Command\b")) dead.Add($"{Path.GetFileName(f)}: {m.Groups[1].Value}");
             }
         Assert.True(seen > 50, $"only {seen} commands found: the scan no longer matches the declarations");
         Assert.True(dead.Count == 0, "commands nothing binds or calls:\n" + string.Join("\n", dead));

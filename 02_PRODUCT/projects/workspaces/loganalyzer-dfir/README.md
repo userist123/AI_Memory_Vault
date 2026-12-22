@@ -7,7 +7,7 @@ Un singur cod, **trei module**, fiecare cu executabilul lui. Postura stației es
 | Modul | Ediție (rapoarte) | Executabil | Ce conține |
 |---|---|---|---|
 | **Insula — Stație izolată** | Standalone | `LogAnalyzer.Standalone.exe` | stație fără rețea; fără cod de rețea și fără AI |
-| **Arhipelag — Rețea izolată** | Rețea air-gap | `LogAnalyzer.Retea.exe` | Insula + conectori interni (Active Directory în citire, syslog, monitorizare în timp real) și acțiuni de răspuns; fără AI |
+| **Arhipelag — Rețea izolată** | Rețea air-gap | `LogAnalyzer.Retea.exe` | Insula + conectori interni (Active Directory în citire, monitorizare în timp real) și acțiuni de răspuns; fără AI |
 | **Continent — Rețea conectată** | Internet | `LogAnalyzer.Internet.exe` | tot, plus explicații cu un model AI local opțional (numai pe loopback, neinclus) |
 
 Verificările de control se aplică după postură; ce nu se aplică apare ca „Nu se aplică”. Regulile: `docs/dfir/EDITIONS_AND_POSTURE.md`.
