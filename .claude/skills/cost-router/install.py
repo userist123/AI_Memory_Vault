@@ -216,8 +216,9 @@ def hook_entry(skill_dir: Path, script: str = "hook_prompt_route.py", matcher=No
     if script == GATED_HOOK:
         # The program first. 1 (a system library is missing), 126 and 127: it did not start, the call is still unread and
         # Python takes it; the program itself never says 1. Then Python, without a trial start: that one costs a third of
-        # every tool call. What it prints is held back until its exit code shows that the hook ran, and only another code
-        # than 0 is worth a trial: a broken Python gives one as well. 49 is the Microsoft Store's stand-in for a missing one.
+        # every tool call. Its standard output is held back until its exit code shows that the hook ran (its error text is
+        # not), and only another code than 0 is worth a trial: a broken Python gives one as well. 49 is the Microsoft
+        # Store's stand-in for a missing one.
         gate = (skill_dir / NATIVE_PROGRAM).as_posix()
         cmd = (f'if [ -s "{gate}" ] && [ -x "{gate}" ]; then "{gate}" "{target}"; r=$?; '
                'case $r in 1|126|127) ;; *) exit $r;; esac; fi; '

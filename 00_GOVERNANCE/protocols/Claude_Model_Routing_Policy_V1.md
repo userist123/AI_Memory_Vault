@@ -22,7 +22,7 @@ It has a 1M-token context and 128K max output. Claude Code requires version 2.1.
 Fable 5.2 requires 30-day data retention and is unavailable under zero data retention unless
 Anthropic expressly authorizes it. Plan usage and usage-credit treatment depends on the account.
 All current models use adaptive thinking; effort controls depth where the model supports it.
-Fable 5.2 and Sonnet 5.5 default to high effort; Opus 5.5 and Haiku 5.5 to medium. The routing table may set a lower task-specific effort, such as Sonnet/medium for bounded implementation.
+Default effort in the policy file: Fable and Sonnet high, Opus and Haiku medium. The routing table may set a lower task-specific effort, such as Sonnet/medium for bounded implementation.
 
 ## 2. What the research says (claude-api skill, cost-optimization guide; Claude Code docs)
 
@@ -70,10 +70,10 @@ Rules applied after classification (`rules` in the policy; can only raise a tier
   cheaper-model subagents are not used) and names an independent verifier;
 - **risk stems, pairs and exempt phrases** (`rules.risk_stems`, `risk_pairs`, `risk_exempt_phrases`): a stem counts with any
   ending; an action near its object ("drop" + "table", "migrate" + "schema") counts as a live operation, `not_across` lists the
-  words that separate the two; an exempt phrase ("memory leak", "delete button") only sounds dangerous;
+  words that separate the two, `not_before` those that make the object part of another name ("token count"); an exempt phrase ("memory leak", "delete button") only sounds dangerous;
 - **orders** (`task_classes.<class>.orders`, `rules.intent`): a verb or question opening that starts a sentence or clause decides
   the class ("find the build script" builds nothing). Words of design, review or change elsewhere can only keep the answer or
-  raise it; a question whether to do something ("ar trebui sa ...?") orders nothing;
+  raise it; a question whether to do something ("ar trebui sa ...?") orders nothing and is never left to the read-only classes;
 - **the verifier is always `vault-reviewer` (Opus, fresh context)**, for every high/critical or
   security task that is not itself a review; Fable is never a verifier;
 - **escalation order on failure**: haiku → sonnet → opus, one notch, after the tests say the
@@ -257,7 +257,7 @@ and what the same tokens cost on Fable. `report` reads the local Claude Code tra
 model, with the counterfactual cost on every other model (equal-token assumption: an upper
 bound on savings).
 
-The project `.claude/settings.json` sets `"model": "opus"`, so the session starts on Opus 5.5
+The project `.claude/settings.json` sets `"model": "opus"`, so the session starts on Opus
 unless the owner explicitly overrides it. Opus remains the main Advisor and final authority;
 Fable is not selected for the main session or as a generic escalation. Opus may invoke
 `fable-consultant` for a bounded second opinion on a difficult, high-impact architecture decision.

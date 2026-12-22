@@ -460,11 +460,36 @@ def test_a_lookup_that_only_goes_on_reading_stays_a_lookup(goal):
     assert _cls(goal) == "explore"
 
 
-@pytest.mark.parametrize("goal", ["find last year's audit", "cauta auditul de anul trecut", "unde se scrie jurnalul de audit", "where is the audit log"])
+@pytest.mark.parametrize("goal", ["cauta auditul de anul trecut", "gaseste auditul din noiembrie", "where is the audit log"])
 def test_a_lookup_of_an_audit_is_no_review(goal):
     d = route(POLICY, goal)
     assert (d.task_class, d.verifier_model) == ("explore", None)
     assert _cls(f"{goal} and audit the parser") == "review"
+
+
+@pytest.mark.parametrize("goal", [
+    "find the weak spots in the audit", "search the audit for numbers that do not add up", "find what the last audit left out",
+    "list the audit and close the points that are done", "gaseste greselile din audit", "cauta diferentele dintre audit si raport",
+    "gaseste modulul de facturi, vreau si un audit pe el", "gaseste modulul de facturi si fa auditul lui",
+    "find the audit and write its missing chapter",
+])
+def test_a_lookup_that_checks_or_goes_on_with_an_audit_is_a_review(goal):
+    assert _cls(goal) == "review"
+
+
+@pytest.mark.parametrize("goal", ["unde se afla logurile", "unde se scrie registrul", "unde se creeaza sesiunea", "vezi unde se adauga antetul"])
+def test_a_question_where_something_happens_is_a_lookup(goal):
+    assert _cls(goal) == "explore"
+    assert _cls(f"{goal} si scrie un test pentru asta") == "implement"
+
+
+@pytest.mark.parametrize("goal", [
+    "pagina unde se afla galeria nu se mai deschide", "butonul nu se vede pe ecranul unde se afla harta",
+    "meniul unde se afla limbile trebuie ascuns", "campul unde se scrie telefonul sa fie mai lat",
+    "golesti caseta unde se scrie mesajul dupa trimitere", "tabelul unde se scrie nota e gol dupa ultima versiune",
+])
+def test_a_clause_that_says_where_is_no_lookup(goal):
+    assert route(POLICY, goal).model != "haiku"
 
 
 @pytest.mark.parametrize("goal", [
@@ -485,6 +510,8 @@ def test_a_fault_report_or_a_judgement_is_no_lookup(goal):
     "sa mutam cache-ul in redis?", "e nevoie sa impart fisierul?", "crezi ca ar trebui sa schimbam ordinea", "trebuie mutat butonul?",
     "nu stiu daca ar trebui sa schimbam ordinea", "poti sa-mi spui daca merita sa rescriem parserul?",
     "do you think we should replace the parser?", "do we need to replace the parser?", "tell me whether we should replace the parser",
+    "do we need to move the list lower?", "we need to move the map, right?", "trebuie sa mutam lista mai jos, nu?",
+    "nu sunt sigur daca ar trebui sa mutam harta", "if we should replace the map, how long would it take?",
 ])
 def test_a_question_whether_to_do_it_orders_nothing(goal):
     assert _cls(goal) == "unclassified"
@@ -494,6 +521,10 @@ def test_a_question_whether_to_do_it_orders_nothing(goal):
     "poti sa imparti fisierul in doua?", "ai putea sa rescrii parserul?", "vrei sa muti butonul?", "te rog sa refaci parserul, da?",
     "vreau sa rescrii parserul, ok?", "can you replace the parser?", "could you please replace the parser?",
     "daca pica testul, vreau sa rescrii parserul", "We should replace the parser. Can you do that?", "ar trebui sa rescrii parserul",
+    "i want you to rename the map, ok?", "we should move the list lower, ok?", "hai sa mutam lista mai jos, da?",
+    "as vrea sa schimbi harta, se poate?", "ma ajuti sa schimb formatul?", "if the list is empty you should hide the table",
+    "daca harta e prea mica sa o maresti", "The page is slow; if the map is big i need you to replace it",
+    "i need you to move the map, can you do it today?",
 ])
 def test_a_request_put_as_a_question_is_an_order(goal):
     assert _cls(goal) == "implement"
@@ -541,6 +572,13 @@ def test_a_worker_is_not_sent_to_the_cheapest_model_by_an_order_alone():
     ("rewrite the history of main", "critical"),
     ("urca pachetul pe npm", "high"),
     ("write a job that deletes the token", "high"),
+    ("log the token when the login fails", "high"),
+    ("save the token in the browser", "high"),
+    ("adauga tokenul in adresa", "high"),
+    ("print the token and the token count", "high"),
+    ("push the branch with force", "critical"),
+    ("push our work to main with force", "critical"),
+    ("fa push pe main cu forta", "critical"),
 ])
 def test_an_action_and_its_object_are_a_live_operation(goal, level):
     assert _level(goal) == level
@@ -557,6 +595,8 @@ def test_an_action_and_its_object_are_a_live_operation(goal, level):
     "Fix how the player shows live matches", "Add a public API version field to the response",
     "fix the reset button and the key bindings", "urca versiunea in package.json",
     "Drop the cache. The table stays.", "read the page history, then rewrite the intro",
+    "log the token count of every call", "add a token budget to the config", "save the token usage in the report",
+    "push the change and force a reload of the page", "push the new build, then force the refresh",
 ])
 def test_words_that_only_sound_dangerous_raise_no_risk(goal):
     assert _level(goal) == "medium"

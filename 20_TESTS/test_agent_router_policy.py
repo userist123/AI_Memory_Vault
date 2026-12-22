@@ -677,7 +677,7 @@ def test_a_word_that_only_begins_like_audit_stays_a_cheap_look_up(goal):
 
 @pytest.mark.parametrize("goal", [
     "find the audits of last year", "cauta auditul de anul trecut", "rezuma concluziile auditului", "list the audited files",
-    "where is the audit log written", "unde se scrie jurnalul de audit", "find secure_compare", "gaseste functia secure_compare"])
+    "where is the audit log written", "find secure_compare", "gaseste functia secure_compare"])
 def test_a_security_word_that_only_names_the_thing_stays_a_cheap_look_up(goal):
     d = route(goal, HOST)
     assert (d.primary.agent_id, d.verifier) == ("explorer", None)

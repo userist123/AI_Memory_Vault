@@ -119,9 +119,6 @@
         "gaseste",
         "unde este",
         "unde e",
-        "unde se scrie",
-        "unde se află",
-        "unde se afla",
         "care fișiere",
         "care fisiere",
         "listează",
@@ -429,6 +426,7 @@
         "rebuild",
         "remove",
         "move",
+        "hide",
         "improve",
         "optimize",
         "optimise",
@@ -659,6 +657,7 @@
         "asigura-te ca",
         "fa o recenzie",
         "fa un audit",
+        "fa auditul",
         "fa o verificare",
         "fa o analiza",
         "fa un review",
@@ -1028,7 +1027,6 @@
         "docstring"
       ],
       "review_nouns": [
-        "audit",
         "auditul"
       ],
       "diagnostic": [
@@ -1511,9 +1509,44 @@
           "forcing",
           "fortat*",
           "forteaza",
-          "fortezi"
+          "fortezi",
+          "forta"
         ],
         "max_words_between": 2
+      },
+      {
+        "level": "critical",
+        "actions": [
+          "push*"
+        ],
+        "objects": [
+          "force*",
+          "forcing",
+          "fortat*",
+          "forteaza",
+          "fortezi",
+          "forta"
+        ],
+        "max_words_between": 5,
+        "action_first": true,
+        "not_across": [
+          "and",
+          "then",
+          "before",
+          "after",
+          "when",
+          "while",
+          "if",
+          "that",
+          "which",
+          "si",
+          "apoi",
+          "inainte",
+          "dupa",
+          "cand",
+          "daca",
+          "care"
+        ]
       },
       {
         "level": "critical",
@@ -1646,7 +1679,26 @@
         "objects": [
           "token*"
         ],
-        "max_words_between": 4
+        "max_words_between": 4,
+        "not_before": [
+          "count",
+          "counts",
+          "counter",
+          "counters",
+          "usage",
+          "budget",
+          "budgets",
+          "limit",
+          "limits",
+          "cost",
+          "costs",
+          "total",
+          "totals",
+          "report",
+          "savings",
+          "window",
+          "consumption"
+        ]
       },
       {
         "level": "high",
@@ -1661,7 +1713,28 @@
           "stor*",
           "copy",
           "copi*",
-          "commit*"
+          "commit*",
+          "log",
+          "logs",
+          "logging",
+          "sav*",
+          "add",
+          "adds",
+          "adding",
+          "put",
+          "puts",
+          "putting",
+          "writ*",
+          "paste*",
+          "logheaz*",
+          "loghez*",
+          "salv*",
+          "adaug*",
+          "pune",
+          "pui",
+          "punem",
+          "scrie",
+          "scrii"
         ],
         "objects": [
           "token",
@@ -1669,7 +1742,26 @@
           "tokenului"
         ],
         "max_words_between": 2,
-        "action_first": true
+        "action_first": true,
+        "not_before": [
+          "count",
+          "counts",
+          "counter",
+          "counters",
+          "usage",
+          "budget",
+          "budgets",
+          "limit",
+          "limits",
+          "cost",
+          "costs",
+          "total",
+          "totals",
+          "report",
+          "savings",
+          "window",
+          "consumption"
+        ]
       },
       {
         "level": "high",
