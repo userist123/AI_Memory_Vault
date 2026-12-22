@@ -36,4 +36,31 @@
             <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
         </Style.Triggers>
     </Style>
+
+    <!-- the same sentence laid over an empty table: give it Tag="{Binding Rows.Count}"; it shows only for 0, under the column headers -->
+    <Style x:Key="EmptyTableHintStyle" TargetType="TextBlock" BasedOn="{StaticResource EmptyHintStyle}">
+        <Setter Property="Visibility" Value="Collapsed"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="MaxWidth" Value="520"/>
+        <Setter Property="Margin" Value="16,44,16,16"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- the hint laid over an empty input: give it Tag="{Binding Text, ElementName=...}". It is not the value of the box and never becomes it. -->
+    <Style x:Key="InputHintStyle" TargetType="TextBlock">
+        <Setter Property="Visibility" Value="Collapsed"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="12,0,8,0"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+        <Style.Triggers>
+            <Trigger Property="Tag" Value=""><Setter Property="Visibility" Value="Visible"/></Trigger>
+        </Style.Triggers>
+    </Style>
 </ResourceDictionary>

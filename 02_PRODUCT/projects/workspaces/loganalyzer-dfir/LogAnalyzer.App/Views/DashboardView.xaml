@@ -216,6 +216,8 @@
                                 <DataGridTextColumn Header="Tehnică" Binding="{Binding MitreTechniqueId}" Width="90" MinWidth="90"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding IssuesView.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                                   Text="Nicio alertă în listă. Alertele apar după analiza evenimentelor încărcate; o listă goală nu dovedește că nu a avut loc un atac."/>
                     </Grid>
                 </Border>
 

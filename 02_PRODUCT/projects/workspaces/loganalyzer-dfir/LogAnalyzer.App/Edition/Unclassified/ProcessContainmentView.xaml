@@ -94,7 +94,10 @@
                     </DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Button DockPanel.Dock="Right" Content="Izolează program…" Command="{Binding ContainManualCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="8,0,0,0"/>
-                        <TextBox Text="{Binding ManualProgramPath, UpdateSourceTrigger=PropertyChanged}" ToolTip="Calea unui program de izolat (sau lăsați gol și alegeți fișierul)"/>
+                        <Grid>
+                            <TextBox x:Name="ManualProgramBox" Text="{Binding ManualProgramPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Calea programului de izolat" ToolTip="Calea unui program de izolat (sau lăsați gol și alegeți fișierul)"/>
+                            <TextBlock Text="Calea programului (gol = alegeți fișierul)" Tag="{Binding Text, ElementName=ManualProgramBox}" Style="{StaticResource InputHintStyle}"/>
+                        </Grid>
                     </DockPanel>
                     <DataGrid ItemsSource="{Binding Incidents}" SelectedItem="{Binding SelectedIncident}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                         <DataGrid.Columns>

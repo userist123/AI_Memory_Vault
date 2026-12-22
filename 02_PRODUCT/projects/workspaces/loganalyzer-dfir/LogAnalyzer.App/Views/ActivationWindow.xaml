@@ -45,7 +45,8 @@
                 </StackPanel>
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel>
+                <!-- room for the scroll bar, so it does not lie over the right border of the cards -->
+                <StackPanel Margin="0,0,16,0">
                     <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="Pasul 1 — Cererea de licență" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
