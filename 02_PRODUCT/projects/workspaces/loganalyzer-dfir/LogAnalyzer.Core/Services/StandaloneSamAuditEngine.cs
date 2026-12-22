@@ -42,7 +42,7 @@ namespace LogAnalyzer.Core.Services
 
             // 1. Modificări BUILTIN\Administrators
             var adminEvents = list.Where(e => (e.EventId == 4732 || e.EventId == 4733) && e.Message != null && e.Message.Contains("Administrators", StringComparison.OrdinalIgnoreCase)).ToList();
-            foreach (var g in adminEvents.GroupBy(e => ExtractField(e.Message, "Member Name:") ?? ExtractField(e.Message, "Account Name:") ?? "User"))
+            foreach (var g in adminEvents.GroupBy(e => ExtractField(e.Message, "Member Name:") ?? ExtractField(e.Message, "Account Name:") ?? "necunoscut"))
             {
                 var first = g.Min(e => e.TimeCreated);
                 var last = g.Max(e => e.TimeCreated);
@@ -53,8 +53,8 @@ namespace LogAnalyzer.Core.Services
                     Severity = "Critical",
                     TargetAccountOrResource = $"BUILTIN\\Administrators ({g.Key})",
                     MitreTechniqueId = "T1078.003",
-                    SourceProcessOrDevice = g.FirstOrDefault()?.MachineName ?? "Localhost",
-                    Description = $"Înregistrate {g.Count()} modificări de apartenență pentru contul '{g.Key}' între {first:HH:mm:ss} și {last:HH:mm:ss}.",
+                    SourceProcessOrDevice = g.FirstOrDefault()?.MachineName ?? "necunoscut",
+                    Description = $"Înregistrate {g.Count()} modificări de apartenență pentru contul '{g.Key}' între {EventTimeText.Utc(first)} și {EventTimeText.Utc(last)}.",
                     RemediationActionRo = "Verificați dacă modificarea are ordin de serviciu aprobat; eliminați contul dacă este neautorizat.",
                     Timestamp = last
                 });
@@ -74,7 +74,7 @@ namespace LogAnalyzer.Core.Services
                     TargetAccountOrResource = "Audit Policy Subcategories",
                     MitreTechniqueId = "T1562.002",
                     SourceProcessOrDevice = "auditpol.exe / Local Security Authority",
-                    Description = $"Detectate {auditpolEvents.Count} modificări ale politicilor de auditare Windows pe stație (interval {first:yyyy-MM-dd HH:mm} - {last:yyyy-MM-dd HH:mm}).",
+                    Description = $"Detectate {auditpolEvents.Count} modificări ale politicilor de auditare Windows pe stație (interval {EventTimeText.Utc(first)} - {EventTimeText.Utc(last)}).",
                     RemediationActionRo = "Restaurați politica de audit aprobată pentru stație (configurația de bază din documentația de acreditare).",
                     Timestamp = last
                 });
@@ -92,8 +92,8 @@ namespace LogAnalyzer.Core.Services
                     TargetAccountOrResource = "Security.evtx",
                     MitreTechniqueId = "T1070.001",
                     SourceProcessOrDevice = "wevtutil.exe / EventLog Service",
-                    Description = "Jurnalul de securitate a fost golit complet. Indicator cert de activitate anti-forensică.",
-                    RemediationActionRo = "Izolați stația pentru investigație pe disc fizic și recuperare jurnale din VSS.",
+                    Description = "Jurnalul de securitate a fost golit (EID 1102). Poate fi mentenanță autorizată sau ștergere de urme; verificați.",
+                    RemediationActionRo = "Dacă golirea nu este explicată, izolați stația și încercați recuperarea jurnalelor din copiile VSS.",
                     Timestamp = e.TimeCreated
                 });
             }
@@ -112,7 +112,7 @@ namespace LogAnalyzer.Core.Services
                     TargetAccountOrResource = g.Key,
                     MitreTechniqueId = "T1052.001",
                     SourceProcessOrDevice = "USBSTOR.SYS / PnP Manager",
-                    Description = $"Dispozitiv USB detectat ({g.Count()} evenimente I/O). Primul acces: {first:yyyy-MM-dd HH:mm:ss}, Ultimul: {last:yyyy-MM-dd HH:mm:ss}.",
+                    Description = $"Dispozitiv USB detectat ({g.Count()} evenimente I/O). Primul acces: {EventTimeText.Utc(first)}, Ultimul: {EventTimeText.Utc(last)}.",
                     RemediationActionRo = "Verificați conformitatea cu Registrul de Medii de Stocare și seria fizică a stick-ului USB autorizat.",
                     Timestamp = last
                 });
@@ -135,7 +135,7 @@ namespace LogAnalyzer.Core.Services
                     TargetAccountOrResource = string.IsNullOrEmpty(g.Key) ? "LSASS / System Processes" : $"Cont Utilizator: {g.Key}",
                     MitreTechniqueId = "T1003.001",
                     SourceProcessOrDevice = "Local Logon Session",
-                    Description = $"Detectată solicitare SeDebugPrivilege de {g.Count()} ori (interval {first:HH:mm:ss} - {last:HH:mm:ss}). Permite acces direct în memoria proceselor de sistem (lsass.exe).",
+                    Description = $"Detectată solicitare SeDebugPrivilege de {g.Count()} ori (interval {EventTimeText.Utc(first)} - {EventTimeText.Utc(last)}). Permite acces direct în memoria proceselor de sistem (lsass.exe).",
                     RemediationActionRo = "Restricționați SeDebugPrivilege exclusiv pentru contul Local SYSTEM prin politica locală de securitate.",
                     Timestamp = last
                 });

@@ -392,6 +392,7 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly IConnectivityWatcher _connectivityWatcher;
         private readonly LiveSecurityMonitoringEngine _liveEngine = new();
         public ObservableCollection<ParsedEvent> LiveStreamingEvents { get; } = new();
+        public string LiveFeedLimitText => $"Se afișează cel mult cele mai noi {LiveStreamRows:N0} evenimente; contorul „Primite” le numără pe toate.";
         public ObservableCollection<DetectedIssue> LiveAlerts { get; } = new();
         [ObservableProperty] private bool _isLiveMonitoringActive;
         [ObservableProperty] private string _liveMonitoringStatusText = "Monitorizare oprită. Apăsați 'Pornește Monitorizare Live'.";
@@ -1364,14 +1365,14 @@ namespace LogAnalyzer.UI.ViewModels
 
             if (value.SuspicionLevel == "High" || value.SuspicionLevel == "Critical")
             {
-                SelectedEventThreatScenario = "Persistență în registry printr-o cheie de rulare automată nesemnificativă sau un serviciu nou.";
+                SelectedEventThreatScenario = "Valoare marcată de regulile aplicației ca posibil mijloc de persistență (rulare automată sau serviciu); verificați.";
                 SelectedEventMitreMapping = "Persistence - Boot or Logon Autostart Execution (T1547.001)";
                 SelectedEventMitigation = "1. Analizarea fișierului executabil indicat în calea cheii.\n2. Verificarea semnăturii digitale a executabilului.\n3. Ștergerea cheii dacă executabilul este nelegitim.";
             }
             else
             {
                 SelectedEventThreatScenario = "Modificare sau configurare registru Windows.";
-                SelectedEventMitreMapping = "Defense Evasion - Modify Registry (T1112)";
+                SelectedEventMitreMapping = string.Empty;
                 SelectedEventMitigation = "1. Verificați dacă modificarea provine de la un installer autorizat.\n2. Comparați cheia cu baseline-ul unui sistem curat.";
             }
         }
@@ -1397,7 +1398,7 @@ namespace LogAnalyzer.UI.ViewModels
             SelectedEventProperties.Add(new("Etichete MITRE", value.MitreTags ?? "-"));
             SelectedEventProperties.Add(new("Utilizator/Host", value.UserOrHost ?? "-"));
 
-            SelectedEventThreatScenario = $"Eveniment detectat în investigație: {value.Category}.";
+            SelectedEventThreatScenario = $"Intrare din cronologie, categoria: {value.Category}.";
             SelectedEventMitreMapping = value.MitreTags ?? "Eveniment Standard";
             SelectedEventMitigation = "1. Verificați evenimentele adiacente în timeline-ul din jurul acestei ore.\n2. Examinați detaliile hostului afectat.";
         }

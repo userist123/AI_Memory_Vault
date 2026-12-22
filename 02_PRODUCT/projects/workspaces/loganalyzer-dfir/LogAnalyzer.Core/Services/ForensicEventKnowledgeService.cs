@@ -65,10 +65,10 @@ namespace LogAnalyzer.Core.Services
 
                 case 4625:
                     assessment.TitleRo = "Tentativă Eșuată de Autentificare (Logon Failure)";
-                    assessment.ThreatScenarioRo = $"Autentificare respinsă pentru contul [{targetUser}] de la IP-ul [{ipAddress}]. Apariția frecventă a acestui eveniment semnalează atacuri automate de tip Brute Force, Password Spraying sau utilizarea de credențiale compromise.";
+                    assessment.ThreatScenarioRo = $"Autentificare respinsă pentru contul [{targetUser}] de la IP-ul [{ipAddress}]. Multe astfel de evenimente pot însemna ghicire de parole; una singură este de obicei o greșeală de tastare.";
                     assessment.MitreTtpRo = "Credential Access - Password Guessing / Spraying (T1110.001 / T1110.003)";
                     assessment.ForensicDetailsRo = $"Cont Țintă: {targetUser} | IP Atacator: {ipAddress} | Motiv Eșec: Cod status de autentificare invalid.";
-                    assessment.ContainmentPlaybookRo = "1. Blocați imediat IP-ul sursă în Firewall-ul perimetral.\n2. Verificați dacă contul vizat a fost blocat automat prin politica de lockout.\n3. Notificați posesorul contului și auditați jurnalele VPN/RDP.";
+                    assessment.ContainmentPlaybookRo = "1. Dacă IP-ul sursă nu este cunoscut, blocați-l în firewall.\n2. Verificați dacă contul vizat a fost blocat automat prin politica de lockout.\n3. Notificați posesorul contului și auditați jurnalele VPN/RDP.";
                     assessment.SeverityRo = "Ridicată";
                     assessment.RiskColor = "#ef4444";
                     break;
@@ -98,7 +98,7 @@ namespace LogAnalyzer.Core.Services
                     bool isSuspiciousCmd = msgLower.Contains("-enc") || msgLower.Contains("bypass") || msgLower.Contains("downloadstring") || msgLower.Contains("vssadmin") || msgLower.Contains("mimikatz") || msgLower.Contains("whoami") || msgLower.Contains("net user");
                     assessment.TitleRo = isSuspiciousCmd ? "Execuție Proces cu Argumente Suspecte (Threat Activity)" : "Proces Nou Inițiat în Sistem";
                     assessment.ThreatScenarioRo = isSuspiciousCmd 
-                        ? $"A fost lansat un proces cu o linie de comandă suspectă pe [{ev.MachineName}]: {commandLine}. Acest tipar este specific atacatorilor care încearcă recunoașterea rețelei, descărcarea de payload-uri sau bypass-ul securității."
+                        ? $"A fost lansat un proces cu o linie de comandă suspectă pe [{ev.MachineName}]: {commandLine}. Tiparul apare în atacuri, dar și în administrare legitimă; verificați cine a lansat comanda."
                         : $"Procesul [{processName}] a fost creat de către procesul părinte [{ExtractXmlField(xml, "ParentProcessName")}].";
                     assessment.MitreTtpRo = isSuspiciousCmd ? "Execution - Command and Scripting Interpreter (T1059.001)" : "Execution - Process Creation (T1204)";
                     assessment.ForensicDetailsRo = $"Executabil: {processName} | Linie Comandă: {commandLine} | Utilizator: {targetUser}";
@@ -124,7 +124,7 @@ namespace LogAnalyzer.Core.Services
                 case 7045:
                 case 4697:
                     assessment.TitleRo = "Serviciu de Sistem Nou Instalat (Persistence / PrivEsc)";
-                    assessment.ThreatScenarioRo = $"Un serviciu Windows nou a fost configurat pe [{ev.MachineName}]. Atacatorii instalează servicii malițioase pentru a obține persistență garantată la repornirea sistemului și pentru a rula cod cu privilegii de 'NT AUTHORITY\\SYSTEM'.";
+                    assessment.ThreatScenarioRo = $"Un serviciu Windows nou a fost configurat pe [{ev.MachineName}]. Un serviciu nou poate fi o instalare legitimă sau o metodă de persistență cu privilegii de 'NT AUTHORITY\\SYSTEM'.";
                     assessment.MitreTtpRo = "Persistence / Privilege Escalation - Windows Service (T1543.003)";
                     assessment.ForensicDetailsRo = $"Nume Serviciu: {ExtractXmlField(xml, "ServiceName")} | Cale Binar (ImagePath): {ExtractXmlField(xml, "ImagePath")} | Utilizator: {targetUser}";
                     assessment.ContainmentPlaybookRo = "1. Opriți imediat serviciul prin comanda: 'Stop-Service -Name [Nume] -Force'.\n2. Ștergeți serviciul: 'sc.exe delete [Nume]'.\n3. Trimiteți fișierul binar asociat la analiza antivirus/sandbox.";
@@ -134,7 +134,7 @@ namespace LogAnalyzer.Core.Services
 
                 case 4720:
                     assessment.TitleRo = "Cont Nou de Utilizator Creat (Account Creation)";
-                    assessment.ThreatScenarioRo = $"Un cont de utilizator nou [{targetUser}] a fost creat pe [{ev.MachineName}] de către [{ExtractXmlField(xml, "SubjectUserName")}]. Crearea neprogramată de conturi este o metodă clasică de backdoor utilizată de atacatori după compromiterea inițială.";
+                    assessment.ThreatScenarioRo = $"Un cont de utilizator nou [{targetUser}] a fost creat pe [{ev.MachineName}] de către [{ExtractXmlField(xml, "SubjectUserName")}]. Verificați dacă a fost cerută crearea contului; un cont necerut poate fi o cale de acces lăsată de un atacator.";
                     assessment.MitreTtpRo = "Persistence - Local Account Creation (T1136.001)";
                     assessment.ForensicDetailsRo = $"Cont Creat: {targetUser} | Creat de: {ExtractXmlField(xml, "SubjectUserName")} | Stație: {ev.MachineName}";
                     assessment.ContainmentPlaybookRo = "1. Verificați cu echipa de Helpdesk dacă crearea contului a fost autorizată prin tichet oficial.\n2. Dacă este neautorizat, dezactivați contul imediat: 'Disable-LocalUser -Name [Cont]'.\n3. Auditați dacă contul a fost adăugat în grupuri de administratori.";
@@ -157,10 +157,10 @@ namespace LogAnalyzer.Core.Services
                 case 1102:
                 case 104:
                     assessment.TitleRo = "Jurnal de Securitate Curățat Manual (Defense Evasion)";
-                    assessment.ThreatScenarioRo = $"Jurnalul de evenimente de securitate a fost șters pe [{ev.MachineName}] de către utilizatorul [{ExtractXmlField(xml, "SubjectUserName")}]. Aceasta este o acțiune extrem de critică, utilizată aproape exclusiv de intruși pentru a elimina dovezile activității rău-intenționate.";
+                    assessment.ThreatScenarioRo = $"Jurnalul de evenimente de securitate a fost șters pe [{ev.MachineName}] de către utilizatorul [{ExtractXmlField(xml, "SubjectUserName")}]. Golirea jurnalului șterge urme și trebuie explicată: poate fi o mentenanță autorizată sau o încercare de ascundere.";
                     assessment.MitreTtpRo = "Defense Evasion - Clear Windows Event Logs (T1070.001)";
                     assessment.ForensicDetailsRo = $"Jurnal Șters: Security/System | Inițiator Acțiune: {ExtractXmlField(xml, "SubjectUserName")} | Echipament: {ev.MachineName}";
-                    assessment.ContainmentPlaybookRo = "1. Tratați evenimentul ca pe un Incident de Securitate Confirmat de Severitate Maximă.\n2. Izolați imediat stația de la rețea pentru a preveni exfiltrarea.\n3. Recuperați logurile din backup sau din serverul centralizat SIEM/Syslog.";
+                    assessment.ContainmentPlaybookRo = "1. Întrebați contul care a golit jurnalul și verificați ordinul de mentenanță.\n2. Dacă nu există o explicație, tratați evenimentul ca posibil incident și izolați stația.\n3. Recuperați logurile din backup sau din serverul centralizat SIEM/Syslog.";
                     assessment.SeverityRo = "Critică";
                     assessment.RiskColor = "#ef4444";
                     break;
@@ -178,7 +178,7 @@ namespace LogAnalyzer.Core.Services
 
                 case 20102:
                     assessment.TitleRo = "Driver de Kernel Identificat (BYOVD / Rootkit Audit)";
-                    assessment.ThreatScenarioRo = $"Driver de nivel Ring 0 înregistrat în sistemul de operare pe [{ev.MachineName}]. Driverele nesemnate sau vulnerabile sunt exploatate de atacatori prin tehnici 'Bring Your Own Vulnerable Driver' (BYOVD) pentru a opri soluțiile EDR din nucleu.";
+                    assessment.ThreatScenarioRo = $"Driver de nivel Ring 0 înregistrat în sistemul de operare pe [{ev.MachineName}]. Verificați semnătura și originea driverului: driverele vulnerabile pot fi folosite prin tehnici 'Bring Your Own Vulnerable Driver' (BYOVD) pentru a opri soluțiile EDR din nucleu.";
                     assessment.MitreTtpRo = "Defense Evasion / PrivEsc - Exploitation for Privilege Escalation (T1068)";
                     assessment.ForensicDetailsRo = $"Fișier Driver: {ev.Message}";
                     assessment.ContainmentPlaybookRo = "1. Verificați hash-ul SHA-256 al driverului pe baza de date loldrivers.io.\n2. Dacă este un driver vulnerabil cunoscut, dezactivați încărcarea acestuia.\n3. Activați funcționalitatea 'Driver Blocklist' în Windows Defender.";
@@ -198,7 +198,7 @@ namespace LogAnalyzer.Core.Services
 
                 case 20105:
                     assessment.TitleRo = "Excludere Configurate în Antivirus Windows Defender";
-                    assessment.ThreatScenarioRo = $"O cale de folder sau un proces a fost exclus de la scanarea automată a Windows Defender pe [{ev.MachineName}]. Atacatorii configurează excluderi pentru a rula malware fără a fi detectat.";
+                    assessment.ThreatScenarioRo = $"O cale de folder sau un proces a fost exclus de la scanarea automată a Windows Defender pe [{ev.MachineName}]. O excludere necerută poate ascunde programe rău-intenționate; verificați cine a adăugat-o.";
                     assessment.MitreTtpRo = "Defense Evasion - Impair Defenses: Disable or Modify Tools (T1562.001)";
                     assessment.ForensicDetailsRo = $"Excludere: {ev.Message}";
                     assessment.ContainmentPlaybookRo = "1. Eliminați imediat excluderea din setările Defender: 'Remove-MpPreference -ExclusionPath [Cale]'.\n2. Lansați o scanare completă: 'Start-MpScan -ScanType FullScan'.\n3. Identificați contul care a modificat politica Defender.";

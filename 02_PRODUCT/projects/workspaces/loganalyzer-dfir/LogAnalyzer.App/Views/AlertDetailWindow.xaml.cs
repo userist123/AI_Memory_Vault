@@ -11,9 +11,12 @@ namespace LogAnalyzer.UI.Views
         {
             InitializeComponent();
             TitleBlock.Text = alert.Title;
-            SeverityText.Text = alert.Severity.ToUpper();
-            MitreBlock.Text = string.IsNullOrWhiteSpace(alert.MitreTechniqueId) ? "N/A / General" : alert.MitreTechniqueId;
-            ComplianceBlock.Text = string.IsNullOrWhiteSpace(alert.ComplianceTag) ? "N/A" : alert.ComplianceTag;
+            SeverityText.Text = alert.Severity.ToLowerInvariant() switch
+            {
+                "critical" => "Critică", "high" => "Ridicată", "medium" => "Medie", "low" => "Scăzută", "info" or "informational" => "Informativă", _ => alert.Severity,
+            };
+            MitreBlock.Text = string.IsNullOrWhiteSpace(alert.MitreTechniqueId) ? "necunoscută" : alert.MitreTechniqueId;
+            ComplianceBlock.Text = string.IsNullOrWhiteSpace(alert.ComplianceTag) ? "nespecificat" : alert.ComplianceTag;
             DetailsTextBox.Text = alert.Explanation;
 
             // Dynamically color severity badge

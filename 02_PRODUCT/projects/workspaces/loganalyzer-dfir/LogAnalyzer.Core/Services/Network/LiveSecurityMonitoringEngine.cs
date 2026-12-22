@@ -269,7 +269,7 @@ namespace LogAnalyzer.Core.Services.Network
                     Severity = "High",
                     MitreTechniqueId = "T1557.001",
                     MitreTacticName = "Credential Access",
-                    Explanation = $"Activitate malițioasă de broadcast/spoofing LLMNR/NBT-NS detectată în subrețea pe [{ev.MachineName}]. Un atacator interceptează hash-urile de autentificare NTLMv2.",
+                    Explanation = $"Textul unui eveniment de pe [{ev.MachineName}] numește o unealtă de tip Responder / Inveigh / ntlmrelayx. Aplicația nu a observat trafic de rețea; verificați dacă unealta a rulat.",
                     CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
@@ -300,7 +300,7 @@ namespace LogAnalyzer.Core.Services.Network
                     Severity = "High",
                     MitreTechniqueId = "T1114.003",
                     MitreTacticName = "Collection",
-                    Explanation = $"Regulă automată suspectă de copiere/redirecționare a mesajelor de email către o destinație externă neautorizată pe [{ev.MachineName}].",
+                    Explanation = $"Textul unui eveniment de pe [{ev.MachineName}] menționează o regulă de redirecționare a e-mailului sau un drept de citire a e-mailului. Aplicația nu știe destinația și nici dacă regula este autorizată.",
                     CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
