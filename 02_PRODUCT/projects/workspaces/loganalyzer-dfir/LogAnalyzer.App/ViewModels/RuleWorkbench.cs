@@ -103,7 +103,7 @@ namespace LogAnalyzer.UI.ViewModels
 
             var status = "Test: " + run.Summary + ".";
             // the engine's note on missing fields is written for a case
-            if (!fromCase) status = status.Replace("niciun eveniment al cazului", "niciun eveniment testat").Split("; un caz redeschis")[0];
+            if (!fromCase) status = status.Replace("(lipsește din caz)", "(lipsește din datele testate)").Replace("niciun eveniment al cazului", "niciun eveniment testat").Split("; un caz redeschis")[0];
             var details = new StringBuilder(corpus);
             foreach (var m in run.Matches.Take(MaxShown)) details.Append('\n').Append(m.TimeUtc is { } t ? $"{t.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC" : "fără oră").Append("  ").Append(m.EvidenceId).Append("  ").Append(m.Locator).Append("  ").Append(m.Match);
             if (run.Matches.Count > MaxShown) details.Append($"\n… încă {run.Matches.Count - MaxShown} potriviri, neafișate");

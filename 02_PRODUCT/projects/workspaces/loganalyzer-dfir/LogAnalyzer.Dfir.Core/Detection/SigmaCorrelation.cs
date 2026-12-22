@@ -219,6 +219,18 @@ public sealed class SigmaCorrelation
             set.Add(idx);
         }
 
+        // the same record present in two evidence copies (an export and the live log) is one event, not two
+        var copies = new Dictionary<(string, string, string, string, DateTimeOffset), TimelineEvent>();
+        foreach (var ev in perEvent.Keys.Where(e => e.Time.Utc is not null && e.Locator.StartsWith("EventRecordID=", StringComparison.Ordinal))
+                     .OrderBy(e => e.EvidenceId, StringComparer.Ordinal).ThenBy(e => e.Locator, StringComparer.Ordinal).ToList())
+        {
+            var key = (ev.Source.ToUpperInvariant(), ev.Host.ToUpperInvariant(), ev.Locator, ev.EventId, ev.Time.Utc!.Value);
+            if (!copies.TryGetValue(key, out var first)) { copies[key] = ev; continue; }
+            if (first.EvidenceId == ev.EvidenceId) continue;
+            perEvent[first].UnionWith(perEvent[ev]);
+            perEvent.Remove(ev);
+        }
+
         var unknownTime = perEvent.Keys.Count(e => e.Time.Utc is null);
         if (unknownTime > 0)
             run.Gaps.Add($"corelarea „{Title}”: {RoText.Count(unknownTime, "eveniment potrivit", "evenimente potrivite")} de regulile referite {(unknownTime == 1 ? "a fost exclus" : "au fost excluse")} din corelare, fiindcă ora lor este necunoscută; o corelare în timp nu le poate plasa într-o fereastră.");

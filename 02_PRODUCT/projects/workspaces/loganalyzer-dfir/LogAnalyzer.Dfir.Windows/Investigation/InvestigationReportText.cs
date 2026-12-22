@@ -357,6 +357,7 @@ public static class InvestigationReportText
             notChecked.Add($"{RoText.Count(gapNames.Count, "sursă lipsă sau incompletă", "surse lipsă sau incomplete")}: " + string.Join(", ", gapNames.Take(5).Select(RoText.CleanPathsInText)) + (gapNames.Count > 5 ? $" și încă {gapNames.Count - 5}" : "") + ".");
         int undetermined = r.AntiForensics.Count(a => a.Result == AntiForensicResult.Undetermined);
         if (undetermined > 0) notChecked.Add($"{RoText.Capitalize(RoText.CountFem(undetermined, "verificare", "verificări"))} de ascundere a urmelor {(undetermined == 1 ? "este nedeterminată" : "sunt nedeterminate")} (sursa lipsește sau nu a putut fi citită).");
+        if (r.DetectionsNotKept.Length > 0) notChecked.Add(r.DetectionsNotKept);
         if (integrity.HasNotices) notChecked.Add("Unele elemente de probă sunt goale sau de format neașteptat și nu au fost interpretate.");
         if (notChecked.Count == 0) notChecked.Add("Nicio sursă lipsă raportată pentru această analiză.");
 
@@ -380,8 +381,38 @@ public static class InvestigationReportText
 
     // ---- Headline counters ----
 
-    public static string DetectionsNoneText(int rulesApplied) =>
-        $"Nicio potrivire din {RoText.Count(rulesApplied, "regulă aplicată", "reguli aplicate")}. Aceasta nu înseamnă „curat”: regulile caută doar tipare cunoscute.";
+    /// <param name="rulesLoaded">Rules loaded for the run.</param>
+    /// <param name="notCheckable">Of those, how many had nothing to check.</param>
+    public static string DetectionsNoneText(int rulesLoaded, int notCheckable = 0)
+    {
+        if (rulesLoaded == 0) return "Nicio regulă de detecție nu a fost aplicată în această analiză: lipsa potrivirilor nu spune nimic.";
+        if (notCheckable >= rulesLoaded)
+            return $"Niciuna dintre cele {rulesLoaded} reguli încărcate nu a avut ce verifica (jurnalele sau fișierele lor lipsesc din caz): lipsa potrivirilor nu spune nimic.";
+        return $"Nicio potrivire din {RoText.Count(rulesLoaded - notCheckable, "regulă aplicată", "reguli aplicate")}"
+             + (notCheckable > 0 ? $"; alte {notCheckable} nu au avut ce verifica" : "")
+             + ". Aceasta nu înseamnă „curat”: regulile caută doar tipare cunoscute.";
+    }
+
+    public const int MaxReportedRules = 25, MaxReportedHits = 3;
+
+    /// <summary>What the detections section says before the matches: nothing kept, nothing found, or what was not looked at.</summary>
+    public static List<string> DetectionStatusLines(InvestigationResult r)
+    {
+        if (r.DetectionsNotKept.Length > 0) return [r.DetectionsNotKept];
+        var lines = new List<string>();
+        var blind = r.RulesNotCheckable;
+        if (r.Detections.Count == 0) lines.Add(DetectionsNoneText(r.RulesUsed.Count, blind?.Count ?? 0));
+        if (blind is { Count: > 0 })
+            lines.Add($"Reguli fără ce verifica: {blind.Count} din {r.RulesUsed.Count}. Lipsește: {LogAnalyzer.Dfir.Detection.UncheckedRules.Describe(blind)}.");
+        else if (blind is null && r.RulesUsed.Count > 0) lines.Add("Cazul nu păstrează câte dintre reguli au avut ce verifica.");
+        return lines;
+    }
+
+    /// <summary>What the report leaves out, said where it is left out; null when every matched rule is printed.</summary>
+    public static string? OmittedRulesText(IReadOnlyList<int> matchesPerRule) =>
+        matchesPerRule.Count <= MaxReportedRules ? null
+        : $"Încă {RoText.Count(matchesPerRule.Count - MaxReportedRules, "regulă cu potriviri nu este afișată", "reguli cu potriviri nu sunt afișate")} aici "
+          + $"({RoText.Count(matchesPerRule.Skip(MaxReportedRules).Sum(), "potrivire", "potriviri")}); lista completă: Analysis/detections.json din dosarul cazului.";
 
     // ---- Section numbering ----
 

@@ -1,4 +1,7 @@
 using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
@@ -97,6 +100,8 @@ public sealed class EvtxParser : EvidenceParserBase
         long previous = -1;
         DateTime? previousTime = null;
         var steps = new List<string>();
+        var records = new RecordProblems();
+        long ordinal = 0;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -111,7 +116,19 @@ public sealed class EvtxParser : EvidenceParserBase
             if (rec is null) break;
             using (rec)
             {
-                var e = ToEvent(item, rec);
+                ordinal++;
+                TimelineEvent e;
+                XmlOutcome xml;
+                // one record that cannot be converted never ends the reading of the log
+                try { (e, xml) = ToEvent(item, rec); }
+                catch (Exception ex) when (IsRecordError(ex))
+                {
+                    records.Lost.Add(NameOf(rec, ordinal));
+                    result.MalformedRecords++;
+                    continue;
+                }
+                if (xml == XmlOutcome.Cleaned) records.Cleaned.Add(NameOf(rec, ordinal));
+                else if (xml == XmlOutcome.Unreadable) records.NoData.Add(NameOf(rec, ordinal));
                 if (rec.RecordId is long id)
                 {
                     if (id <= previous)
@@ -125,6 +142,7 @@ public sealed class EvtxParser : EvidenceParserBase
                 result.Records++;
             }
         }
+        if (records.Gap(Path.GetFileName(fullPath)) is { } problems) result.Gaps.Add(problems);
         if (steps.Count > 0)
             result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial,
                 $"{LogAnalyzer.Dfir.Analysis.AntiForensics.RecordIdReuseMarker}: {seen.Count(kv => kv.Value > 1)} ID-uri apar de mai multe ori; " + string.Join("; ", steps.Take(10)),
@@ -139,11 +157,95 @@ public sealed class EvtxParser : EvidenceParserBase
         Classification = e.Classification, Confidence = e.Confidence, Locator = locator, Fields = e.Fields,
     };
 
-    private TimelineEvent ToEvent(EvidenceItem item, EventRecord rec)
+    internal enum XmlOutcome { Clean, Cleaned, Unreadable }
+
+    /// <summary>What happened to individual records, for the gap of the log: names of the records, never a silent loss.</summary>
+    internal sealed class RecordProblems
+    {
+        public List<string> Cleaned { get; } = [];
+        public List<string> NoData { get; } = [];
+        public List<string> Lost { get; } = [];
+
+        public EvidenceGap? Gap(string artifact)
+        {
+            var parts = new List<string>();
+            void Say(List<string> list, string what)
+            {
+                if (list.Count > 0) parts.Add($"{what}: {list.Count} ({string.Join(", ", list.Take(20))}{(list.Count > 20 ? $" și încă {list.Count - 20}" : "")})");
+            }
+            Say(Lost, "înregistrări care nu au putut fi citite");
+            Say(NoData, "înregistrări păstrate fără datele evenimentului (XML necitibil)");
+            Say(Cleaned, "înregistrări păstrate în care caracterele nepermise în XML au fost înlocuite cu „\uFFFD”");
+            return parts.Count == 0 ? null : new EvidenceGap(artifact, EvidenceStatus.Partial, string.Join("; ", parts),
+                Lost.Count + NoData.Count > 0 ? "Aceste înregistrări lipsesc din cronologie sau nu au câmpurile lor: regulile nu le-au putut verifica"
+                                              : "Textul acestor înregistrări diferă de original numai la caracterele înlocuite",
+                "Jurnalul original, deschis cu Event Viewer", "Da");
+        }
+    }
+
+    private static string NameOf(EventRecord rec, long ordinal)
+    {
+        try { if (rec.RecordId is long id) return $"record {id}"; }
+        catch (Exception ex) when (IsRecordError(ex)) { }
+        return $"a {ordinal}-a înregistrare citită";
+    }
+
+    private static bool IsRecordError(Exception ex) =>
+        ex is EventLogException or XmlException or InvalidDataException or ArgumentException or InvalidOperationException or FormatException or OverflowException;
+
+    /// <summary>The fields of one record. A character XML does not allow (an ANSI escape in a script block) is replaced, not allowed to end the parsing.</summary>
+    internal static XmlOutcome ReadFields(Func<string> toXml, Dictionary<string, string> fields)
+    {
+        try
+        {
+            var xml = toXml();
+            var clean = WithoutForbiddenCharacters(xml);
+            ExtractFields(clean, fields);
+            return ReferenceEquals(clean, xml) ? XmlOutcome.Clean : XmlOutcome.Cleaned;
+        }
+        catch (Exception ex) when (IsRecordError(ex))
+        {
+            fields.Clear();
+            fields["_xml"] = "unavailable";
+            return XmlOutcome.Unreadable;
+        }
+    }
+
+    private static readonly Regex CharacterReference = new("&#(x[0-9A-Fa-f]{1,8}|[0-9]{1,10});", RegexOptions.NonBacktracking);
+
+    /// <summary>Raw characters and character references XML 1.0 does not allow become U+FFFD; the same string when there is none.</summary>
+    internal static string WithoutForbiddenCharacters(string xml)
+    {
+        static bool Allowed(long c) => c is 9 or 10 or 13 or >= 0x20 and <= 0xD7FF or >= 0xE000 and <= 0xFFFD or >= 0x10000 and <= 0x10FFFF;
+        if (xml.Contains("&#", StringComparison.Ordinal))
+        {
+            bool replaced = false;
+            var result = CharacterReference.Replace(xml, m =>
+            {
+                var t = m.Groups[1].Value;
+                bool ok = t[0] == 'x' ? long.TryParse(t.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var n)
+                                      : long.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out n);
+                if (ok && Allowed(n)) return m.Value;
+                replaced = true;
+                return "\uFFFD";
+            });
+            if (replaced) xml = result;
+        }
+        char[]? chars = null;
+        for (int i = 0; i < xml.Length; i++)
+        {
+            if (char.IsHighSurrogate(xml[i]) && i + 1 < xml.Length && char.IsLowSurrogate(xml[i + 1])) { i++; continue; }
+            if (Allowed(xml[i])) continue;
+            chars ??= xml.ToCharArray();
+            chars[i] = '\uFFFD';
+        }
+        return chars is null ? xml : new string(chars);
+    }
+
+    private (TimelineEvent Event, XmlOutcome Xml) ToEvent(EvidenceItem item, EventRecord rec)
     {
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        try { ExtractFields(rec.ToXml(), fields); }
-        catch (EventLogException) { fields["_xml"] = "unavailable"; }
+        var outcome = ReadFields(rec.ToXml, fields);
 
         string provider = rec.ProviderName ?? "";
         string message = "";
@@ -167,7 +269,7 @@ public sealed class EvtxParser : EvidenceParserBase
             : $"{provider} {rec.Id}: {Truncate(string.Join("; ", fields.Where(kv => !kv.Key.StartsWith('_')).Take(6).Select(kv => $"{kv.Key}={kv.Value}")), 300)}";
         if (message.Length > 0) fields["_message"] = Truncate(message, 4000);
 
-        return new TimelineEvent
+        var built = new TimelineEvent
         {
             Time = time,
             Source = "EventLog:" + (rec.LogName ?? item.Source),
@@ -187,6 +289,7 @@ public sealed class EvtxParser : EvidenceParserBase
             Locator = $"EventRecordID={rec.RecordId}",
             Fields = fields,
         };
+        return (built, outcome);
     }
 
     /// <summary>EVTX = 4096-byte header + whole 64 KiB chunks; the header's chunk count (offset 42) must fit in the file.</summary>

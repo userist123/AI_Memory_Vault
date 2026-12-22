@@ -44,7 +44,7 @@ public sealed class SigmaLite
     private static readonly HashSet<string> HeaderFieldsNotKept = new(StringComparer.OrdinalIgnoreCase)
         { "Keywords", "Opcode", "Task", "ThreadID", "Qualifiers", "ActivityID", "RelatedActivityID" };
 
-    private sealed record FieldTest(string Field, bool All, Func<string?, bool>[] Values);   // arrays: walked once per event, without an enumerator object   // a null argument: the field is absent
+    private sealed record FieldTest(string Field, bool All, Func<string?, bool>[] Values, string[]? EventIds = null);   // arrays: walked once per event, without an enumerator object   // a null argument: the field is absent
     private sealed record Selection(string Name, FieldTest[][] Alternatives)    // OR of ANDs
     {
         public bool Holds(TimelineEvent e)
@@ -61,7 +61,15 @@ public sealed class SigmaLite
     }
 
     /// <summary>A compiled rule: the condition is a tree built once at load.</summary>
-    internal sealed record CompiledRule(SigmaRule Rule, Func<TimelineEvent, bool> Condition, bool HasRegex);
+    /// <param name="EventIds">The event ids without one of which the condition cannot hold; null = any event of the channel may match.</param>
+    internal sealed record CompiledRule(SigmaRule Rule, Func<TimelineEvent, bool> Condition, bool HasRegex, IReadOnlySet<string>? EventIds = null);
+
+    private readonly record struct Node(Func<TimelineEvent, bool> Holds, HashSet<string>? Ids);
+
+    /// <summary>One document of a multi-document file that did not load, while the others did.</summary>
+    public sealed record RefusedDocument(string File, string Document, string Reason);
+    private readonly List<RefusedDocument> _refused = [];
+    public IReadOnlyList<RefusedDocument> Refused => _refused;
 
     public sealed record SigmaRule(string Title, string Id, string Level, string Channel, string Condition,
                                    IReadOnlyList<string> Tags, DetectionRule Identity, string Description, string Name = "")
@@ -119,7 +127,7 @@ public sealed class SigmaLite
             if (DocSeparator.IsMatch(line.TrimEnd('\r'))) Flush(); else cur.Add(line.TrimEnd('\r'));
         }
         Flush();
-        return segments.Count == 1 ? [yaml] : segments;
+        return segments;
     }
 
     private void Add(string name, string yaml)
@@ -127,7 +135,24 @@ public sealed class SigmaLite
         if (yaml.Length > SafeYamlLimits.Rule.MaxChars) throw new FormatException($"{name}: fișierul depășește limita de {SafeYamlLimits.Rule.MaxChars:N0} de caractere.");
         var segments = SplitDocuments(yaml);
         if (segments.Count == 0) throw new FormatException($"{name}: nu este o regulă Sigma.");
-        foreach (var seg in segments) AddDocument(name, seg);
+        // one document: the hash stays the hash of the file, and a "---" at its start or end does not make it a second document
+        if (segments.Count == 1) { AddDocument(name, segments[0], yaml); return; }
+        // "action: global / repeat / reset" spreads parts of one document over the others: loading them one by one would change what they mean
+        if (segments.Any(x => Regex.IsMatch(x, @"^action[ \t]*:", RegexOptions.Multiline)))
+            throw new FormatException($"{name}: documentele cu „action” (colecții Sigma) nu sunt acceptate.");
+        var refused = new List<RefusedDocument>();
+        for (int i = 0; i < segments.Count; i++)
+        {
+            try { AddDocument(name, segments[i], segments[i]); }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
+            {
+                var title = Regex.Match(segments[i], @"^title:[ \t]*(.{1,120}?)[ \t]*\r?$", RegexOptions.Multiline);
+                refused.Add(new RefusedDocument(name, title.Success ? $"„{title.Groups[1].Value}”" : $"documentul {i + 1}",
+                    ex is FormatException or InvalidDataException ? ex.Message : $"documentul nu a putut fi prelucrat ({ex.GetType().Name})"));
+            }
+        }
+        if (refused.Count == segments.Count) throw new FormatException(string.Join("; ", refused.Select(r => r.Reason)));
+        _refused.AddRange(refused);
     }
 
     internal static string Value(TimelineEvent e, string field) => Present(e, field) ?? "";
@@ -163,7 +188,7 @@ public sealed class SigmaLite
         };
     }
 
-    private void AddDocument(string name, string yaml)
+    private void AddDocument(string name, string yaml, string hashed)
     {
         if (SafeYaml.Load(yaml, SafeYamlLimits.Rule, name) is not YamlMappingNode root) throw new FormatException($"{name}: nu este o regulă Sigma.");
         string S(YamlMappingNode m, string k) => SafeYaml.Text(m, k, name) is var text && m.Children.TryGetValue(new YamlScalarNode(k), out var n) && IsNull(n) ? "" : text ?? "";
@@ -207,13 +232,14 @@ public sealed class SigmaLite
             throw new FormatException($"{name}: condiția conține caractere neacceptate („{extra[..1]}”).");
         var falsePositives = string.Join("; ", TextList(root, "falsepositives", name));
         var tags = TextList(root, "tags", name);
-        var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(yaml)));
+        var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hashed)));
         var mitre = tags.FirstOrDefault(x => Regex.IsMatch(x, @"^attack\.t\d{4}", RegexOptions.IgnoreCase))?[7..].ToUpperInvariant() ?? "";
         var rule = new SigmaRule(title, S(root, "id"), S(root, "level"), channel, condition, tags,
             new DetectionRule($"SIGMA:{(S(root, "id") is { Length: > 0 } id ? id : name)}", S(root, "modified") is { Length: > 0 } mod ? mod : S(root, "date") is { Length: > 0 } d ? d : sha[..12],
                 DetectionKind.Sigma, title, sha, name, mitre, S(root, "level"), falsePositives), S(root, "description"), S(root, "name"))
             { Fields = fields.Distinct(StringComparer.OrdinalIgnoreCase).ToList() };
-        _rules.Add(new CompiledRule(rule, Compile(title, condition, selections), hasRegex));
+        var compiled = Compile(title, condition, selections);
+        _rules.Add(new CompiledRule(rule, compiled.Holds, hasRegex, compiled.Ids is { Count: > 0 } ? compiled.Ids : null));
         foreach (var f in rule.Fields.Where(HeaderFieldsNotKept.Contains))
             _notes.Add($"{name}: „{title}”: câmpul {f} nu există în evenimentele citite de aplicație (ține de antetul evenimentului, care nu este păstrat): condiția pe el nu poate fi îndeplinită, deci regula nu poate potrivi prin ea, în afară de cazul în care evenimentul are în date un câmp cu același nume.");
     }
@@ -266,7 +292,13 @@ public sealed class SigmaLite
                 values.Add(Matcher(rule, field, modifier, expected));
             }
             if (!nodes.Any(IsNull)) fields.Add(field);
-            tests.Add(new FieldTest(field, mods.Contains("all"), values.ToArray()));
+            string[]? ids = null;
+            if (field.Equals("EventID", StringComparison.OrdinalIgnoreCase) && mods.Count == 0 && !nodes.Any(IsNull))
+            {
+                var texts = nodes.Select(n => SafeYaml.Item(n, field, rule)).ToArray();
+                if (!texts.Any(t => t.IndexOfAny(['*', '?', '\\']) >= 0)) ids = texts;
+            }
+            tests.Add(new FieldTest(field, mods.Contains("all"), values.ToArray(), ids));
         }
         return tests.ToArray();
     }
@@ -343,14 +375,33 @@ public sealed class SigmaLite
 
     private static bool Test(TimelineEvent e, FieldTest t)
     {
-        var actual = Present(e, t.Field);
+        var unnamed = UnnamedData(e, t.Field);
+        var actual = unnamed is null ? Present(e, t.Field) : null;
         foreach (var value in t.Values)
-            if (value(actual) != t.All) return !t.All;
+            if ((unnamed is null ? value(actual) : unnamed.Exists(x => value(x))) != t.All) return !t.All;
         return t.All;
     }
 
+    /// <summary>
+    /// "Data" in a rule means the values of EventData that have no name (classic logs); the parser names them Data0, Data1…
+    /// Null when the field is not "Data", the event has a field of that very name, or it has no unnamed value.
+    /// </summary>
+    private static List<string>? UnnamedData(TimelineEvent e, string field)
+    {
+        if (!field.Equals("Data", StringComparison.OrdinalIgnoreCase) || e.Fields.ContainsKey(field)) return null;
+        var values = e.Fields.Where(kv => kv.Value.Length > 0 && kv.Key.Length > 4 && kv.Key.StartsWith("Data", StringComparison.OrdinalIgnoreCase) && kv.Key.AsSpan(4).IndexOfAnyExceptInRange('0', '9') < 0)
+            .Select(kv => kv.Value).ToList();
+        return values.Count > 0 ? values : null;
+    }
+
+    internal static bool HasField(TimelineEvent e, string field) => Present(e, field) is not null || UnnamedData(e, field) is not null;
+
+    /// <summary>The events of the rule's channel it could match at all (its event ids); empty = the rule has nothing to check.</summary>
+    internal static IEnumerable<TimelineEvent> Checkable(IReadOnlyList<TimelineEvent> channel, CompiledRule r) =>
+        r.EventIds is null ? channel : channel.Where(e => r.EventIds.Contains(e.EventId));
+
     /// <summary>Parses the condition once into a tree of delegates; every error is a load error.</summary>
-    private static Func<TimelineEvent, bool> Compile(string title, string condition, Dictionary<string, Selection> selections)
+    private static Node Compile(string title, string condition, Dictionary<string, Selection> selections)
     {
         var tokens = Regex.Matches(condition, ConditionToken).Select(m => m.Value).ToList();
         int p = 0, depth = 0;
@@ -360,39 +411,54 @@ public sealed class SigmaLite
         }
         string Peek() => p < tokens.Count ? tokens[p] : "";
         string Next() => p < tokens.Count ? tokens[p++] : throw new FormatException($"{title}: condiție incompletă.");
-        Func<TimelineEvent, bool> Sel(string name) =>
-            selections.TryGetValue(name, out var s) ? s.Holds : throw new FormatException($"{title}: selecția „{name}” nu există.");
-        static Func<TimelineEvent, bool> Any(List<Func<TimelineEvent, bool>> parts) => parts.Count == 1 ? parts[0] : e =>
+        Node Sel(string name) =>
+            selections.TryGetValue(name, out var s) ? new Node(s.Holds, IdsOf(s)) : throw new FormatException($"{title}: selecția „{name}” nu există.");
+        static Node Any(List<Node> nodes)
         {
-            foreach (var part in parts) if (part(e)) return true;
-            return false;
-        };
-        static Func<TimelineEvent, bool> Every(List<Func<TimelineEvent, bool>> parts) => parts.Count == 1 ? parts[0] : e =>
+            if (nodes.Count == 1) return nodes[0];
+            var parts = nodes.Select(n => n.Holds).ToList();
+            var ids = nodes.All(n => n.Ids is not null) ? Union(nodes.Select(n => n.Ids!)) : null;
+            return new Node(e =>
+            {
+                foreach (var part in parts) if (part(e)) return true;
+                return false;
+            }, ids);
+        }
+        static Node Every(List<Node> nodes)
         {
-            foreach (var part in parts) if (!part(e)) return false;
-            return true;
-        };
-        Func<TimelineEvent, bool> Or()
+            if (nodes.Count == 1) return nodes[0];
+            var parts = nodes.Select(n => n.Holds).ToList();
+            HashSet<string>? ids = null;
+            foreach (var n in nodes.Where(n => n.Ids is not null))
+                if (ids is null) ids = new(n.Ids!, StringComparer.OrdinalIgnoreCase); else ids.IntersectWith(n.Ids!);
+            return new Node(e =>
+            {
+                foreach (var part in parts) if (!part(e)) return false;
+                return true;
+            }, ids);
+        }
+        Node Or()
         {
-            var parts = new List<Func<TimelineEvent, bool>> { And() };
+            var parts = new List<Node> { And() };
             while (Peek() == "or") { Next(); parts.Add(And()); }
             return Any(parts);
         }
-        Func<TimelineEvent, bool> And()
+        Node And()
         {
-            var parts = new List<Func<TimelineEvent, bool>> { Not() };
+            var parts = new List<Node> { Not() };
             while (Peek() == "and") { Next(); parts.Add(Not()); }
             return Every(parts);
         }
-        Func<TimelineEvent, bool> Not()
+        Node Not()
         {
             if (Peek() != "not") return Primary();
             Next(); Deeper();
             var inner = Not();
             depth--;
-            return e => !inner(e);
+            var negated = inner.Holds;
+            return new Node(e => !negated(e), null);
         }
-        Func<TimelineEvent, bool> Primary()
+        Node Primary()
         {
             var t = Next();
             if (t == "(") { Deeper(); var v = Or(); depth--; if (Next() != ")") throw new FormatException($"{title}: paranteză neînchisă."); return v; }
@@ -413,5 +479,24 @@ public sealed class SigmaLite
         var result = Or();
         if (p != tokens.Count) throw new FormatException($"{title}: text în plus în condiție („{tokens[p]}”).");
         return result;
+    }
+
+    private static HashSet<string> Union(IEnumerable<HashSet<string>> sets)
+    {
+        var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in sets) all.UnionWith(s);
+        return all;
+    }
+
+    /// <summary>The event ids a selection requires; null when one of its alternatives accepts any id.</summary>
+    private static HashSet<string>? IdsOf(Selection s)
+    {
+        var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var and in s.Alternatives)
+        {
+            if (and.FirstOrDefault(t => t.EventIds is not null) is not { EventIds: { } ids }) return null;
+            all.UnionWith(ids);
+        }
+        return all;
     }
 }

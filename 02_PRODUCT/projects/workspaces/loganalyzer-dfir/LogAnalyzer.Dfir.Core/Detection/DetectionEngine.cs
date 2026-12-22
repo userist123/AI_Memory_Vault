@@ -25,6 +25,9 @@ public sealed class DetectionEngine
     public List<EvidenceGap> LoadErrors { get; } = [];
     /// <summary>Rule evaluations that hit a regex match timeout in <see cref="Run"/>. Each is also in <see cref="LoadErrors"/> as a FAILED gap.</summary>
     public List<RuleTimeout> Timeouts { get; } = [];
+    /// <summary>Rules of the last <see cref="Run"/> that had nothing to check: the case has no event of their log (or event ids), or no file to scan.
+    /// Their silence is not a result.</summary>
+    public List<UncheckedRule> NotCheckable { get; } = [];
     private readonly Dictionary<string, (string Sha, string File)> _ids = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<DetectionRule> Rules =>
@@ -35,8 +38,7 @@ public sealed class DetectionEngine
             .Concat(_sigma.SelectMany(s => s.Rules.Select(r => r.Identity)))
             .Concat(_correlations.Select(c => c.Identity)).ToList();
 
-    /// <summary>Fields the loaded Sigma rules need to find in an event.</summary>
-    internal IEnumerable<string> SigmaFields => _sigma.SelectMany(s => s.Rules).SelectMany(r => r.Fields).Distinct(StringComparer.OrdinalIgnoreCase);
+    internal IEnumerable<SigmaLite.CompiledRule> SigmaRules => _sigma.SelectMany(s => s.Compiled);
 
     public static DetectionEngine Load(params string[] ruleRoots) => Load(null, ruleRoots);
 
@@ -47,7 +49,15 @@ public sealed class DetectionEngine
         var e = new DetectionEngine();
         foreach (var root in ruleRoots.Where(Directory.Exists))
         {
-            foreach (var f in e.Capped(Files(root, "ioc", "*.csv"))) e.Try(f, () => e._iocs.Add(IocMatcher.LoadCsv(f)));
+            foreach (var f in e.Capped(Files(root, "ioc", "*.csv"))) e.Try(f, () =>
+            {
+                var ioc = IocMatcher.LoadCsv(f);
+                e._iocs.Add(ioc);
+                if (ioc.Refused.Count > 0)
+                    e.LoadErrors.Add(new EvidenceGap($"Regulă {Path.GetFileName(f)}", EvidenceStatus.Partial,
+                        $"{RoText.Count(ioc.Refused.Values.Sum(), "indicator nu este folosit", "indicatori nu sunt folosiți")} din listă: {ioc.RefusedText}",
+                        "Acești indicatori nu au fost căutați în probe", "Folosiți un tip acceptat (docs/dfir/DETECTION.md) și o valoare validă", "Da"));
+            });
             foreach (var f in e.Capped(Files(root, "yara", "*.yar"))) e.Try(f, () =>
             {
                 var yara = YaraLite.Parse(SafeYaml.ReadFile(f, SafeYamlLimits.Rule), f, matchTimeout);
@@ -60,6 +70,9 @@ public sealed class DetectionEngine
                     var sigma = SigmaLite.Load(matchTimeout ?? SigmaLite.DefaultMatchTimeout, (Path.GetFileName(f), SafeYaml.ReadFile(f, SafeYamlLimits.Rule)));
                     e._sigma.Add(sigma);
                     foreach (var r in sigma.Rules) e.CheckId(r.Identity, f);
+                    foreach (var bad in sigma.Refused)
+                        e.LoadErrors.Add(new EvidenceGap($"Regulă {Path.GetFileName(f)}", EvidenceStatus.Failed, $"regulă refuzată, {bad.Document}: {bad.Reason} (celelalte documente din fișier sunt aplicate)",
+                            "Regula nu a fost aplicată", "Corectați fișierul regulii", "Da"));
                     foreach (var note in sigma.Notes)
                         e.LoadErrors.Add(new EvidenceGap($"Regulă {Path.GetFileName(f)}", EvidenceStatus.Partial, note, "O parte din condițiile regulii nu poate fi îndeplinită", "Corectați fișierul regulii", "Da"));
                 });
@@ -128,13 +141,22 @@ public sealed class DetectionEngine
         var incomplete = new HashSet<string>(StringComparer.Ordinal);      // referenced rules whose matches did not all reach the correlations
         int capped = 0;                                                    // Sigma and IOC matches in the result
 
+        NotCheckable.Clear();
         var byChannel = SigmaLite.ByChannel(timeline);
+        var unchecked_ = new HashSet<string>(StringComparer.Ordinal);
         foreach (var s in _sigma)
             foreach (var rule in s.Compiled)
             {
                 var identity = rule.Rule.Identity;
                 var key = identity.RuleId + "|" + identity.Sha256;
                 var events = SigmaLite.Of(byChannel, rule);
+                if (!SigmaLite.Checkable(events, rule).Any())
+                {
+                    unchecked_.Add(key);
+                    NotCheckable.Add(new UncheckedRule(identity.RuleId, rule.Rule.Title,
+                        events.Count == 0 ? $"jurnalul {rule.Rule.Channel} (lipsește din caz)"
+                                          : $"evenimentele {string.Join(", ", rule.EventIds!.Order(StringComparer.Ordinal))} din jurnalul {rule.Rule.Channel}"));
+                }
                 var meter = new RuleMeter(budget, start, ct);
                 int hits = 0, kept = 0;
                 foreach (var e in s.Matches(rule, events, timedOut, meter))
@@ -159,6 +181,10 @@ public sealed class DetectionEngine
 
         foreach (var c in _correlations)
         {
+            var blind = c.Referenced.Count(r => unchecked_.Contains(r.RuleId + "|" + r.Sha256));
+            // a temporal correlation needs every referenced rule; a counting one only needs some event of any of them
+            if (blind > 0 && (blind == c.Referenced.Count || c.Type is SigmaCorrelationType.Temporal or SigmaCorrelationType.TemporalOrdered))
+                NotCheckable.Add(new UncheckedRule(c.Identity.RuleId, c.Title, "evenimentele regulilor referite"));
             var meter = new RuleMeter(budget, start, ct);
             if (meter.Expired())
             {
@@ -235,6 +261,8 @@ public sealed class DetectionEngine
                         Classification.Direct, m.Rule.Meta.GetValueOrDefault("severity") is "high" or "critical" ? Confidence.High : Confidence.Medium,
                         $"Fișierul îndeplinește regula YARA {m.Rule.Name}: {m.Rule.Identity.Title}"));
         }
+        if (files == 0)
+            NotCheckable.AddRange(meters.Keys.Select(r => new UncheckedRule(r.Identity.RuleId, r.Identity.Title, "fișiere probă de scanat cu YARA (niciunul)")));
         foreach (var (rule, meter) in meters)
             if (meter.Stopped is { } why) Stopped(rule.Identity.Title, rule.Identity.RuleId, why, meter.Evaluated, files, "fișier", "fișiere");
     }

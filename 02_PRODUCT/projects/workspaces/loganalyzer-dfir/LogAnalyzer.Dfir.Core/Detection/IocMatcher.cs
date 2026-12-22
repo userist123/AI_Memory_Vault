@@ -32,8 +32,38 @@ public sealed class IocMatcher
 {
     public IReadOnlyList<Ioc> Indicators { get; }
     public DetectionRule RuleSet { get; }
+    /// <summary>Rows that are NOT compared with anything (unknown type, or a value that cannot match): label → number.</summary>
+    public IReadOnlyDictionary<string, int> Refused { get; }
+    public string RefusedText => string.Join(", ", Refused.OrderBy(r => r.Key, StringComparer.Ordinal).Take(20).Select(r => $"{r.Key} ({r.Value})"))
+        + (Refused.Count > 20 ? $", … încă {Refused.Count - 20} tipuri" : "");
 
-    private IocMatcher(IReadOnlyList<Ioc> iocs, DetectionRule ruleSet) => (Indicators, RuleSet) = (iocs, ruleSet);
+    private IocMatcher(IReadOnlyList<Ioc> iocs, DetectionRule ruleSet, IReadOnlyDictionary<string, int> refused) => (Indicators, RuleSet, Refused) = (iocs, ruleSet, refused);
+
+    private static readonly Dictionary<string, string> TypeNames = new(StringComparer.Ordinal)
+    {
+        ["ip"] = "ip", ["ipv4"] = "ip", ["ipv6"] = "ip", ["ip-address"] = "ip", ["ipv4-addr"] = "ip", ["ipv6-addr"] = "ip", ["ip-src"] = "ip", ["ip-dst"] = "ip",
+        ["domain"] = "domain", ["domain-name"] = "domain", ["hostname"] = "domain", ["host"] = "domain", ["fqdn"] = "domain",
+        ["sha256"] = "sha256", ["sha-256"] = "sha256", ["sha1"] = "sha1", ["sha-1"] = "sha1", ["md5"] = "md5", ["hash"] = "hash", ["file-hash"] = "hash", ["filehash"] = "hash",
+        ["path"] = "path", ["filepath"] = "path", ["file-path"] = "path", ["filename"] = "filename", ["file-name"] = "filename",
+        ["task"] = "task", ["scheduled-task"] = "task", ["registry"] = "registry", ["regkey"] = "registry", ["registry-key"] = "registry", ["ja3"] = "ja3",
+    };
+
+    private static string NormalIp(string s) => !IPAddress.TryParse(s, out var a) ? s : (a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a).ToString();
+
+    /// <summary>The canonical type and value of a row, or why it cannot be compared with anything.</summary>
+    private static (string Type, string Value, string? Refused) Canonical(string type, string value)
+    {
+        if (!TypeNames.TryGetValue(type.Replace('_', '-').Replace(' ', '-'), out var t)) return (type, value, $"tip necunoscut „{(type.Length > 40 ? type[..40] + "…" : type)}”");
+        if (t == "hash") t = value.Length switch { 64 => "sha256", 40 => "sha1", 32 => "md5", _ => "hash" };
+        if (t == "hash") return (t, value, "hash cu o lungime care nu este MD5, SHA-1 sau SHA-256");
+        if (t == "ip") return IPAddress.TryParse(value, out _) ? (t, NormalIp(value), null) : (t, value, "ip cu valoare care nu este o adresă");
+        if (t == "domain")
+        {
+            var host = (value.StartsWith("*.", StringComparison.Ordinal) ? value[2..] : value).TrimEnd('.');
+            return host.Length > 0 && host.IndexOfAny(['/', ':', '*', '?', ' ']) < 0 ? (t, host, null) : (t, value, "domain cu valoare care nu este un nume de gazdă");
+        }
+        return (t, value, null);
+    }
 
     public const long MaxListBytes = 32L * 1024 * 1024;
     public const int MaxPathChars = 1024;
@@ -50,17 +80,22 @@ public sealed class IocMatcher
         int iContext = Math.Max(header.IndexOf("context"), header.IndexOf("description"));
         int iConf = header.IndexOf("confidence"), iSource = header.IndexOf("source");
         var list = new List<Ioc>();
+        var refused = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var r in rows.Skip(1))
         {
             string Col(int i) => i >= 0 && i < r.Length ? r[i].Trim() : "";
             var type = Col(iType).ToLowerInvariant();
             if (type.Length == 0 || Col(iValue).Length == 0) continue;
             var conf = Col(iConf).ToUpperInvariant() switch { "HIGH" => Confidence.High, "LOW" => Confidence.Low, _ => Confidence.Medium };
-            if (type == "path" && Col(iValue).Length > MaxPathChars) throw new InvalidDataException($"Lista de IOC are o cale de peste {MaxPathChars} de caractere.");
-            list.Add(new Ioc(type, Col(iValue), Col(iContext), conf, Col(iSource)));
+            var (canonical, value, why) = Canonical(type, Col(iValue));
+            if (why is not null) { refused[why] = refused.GetValueOrDefault(why) + 1; continue; }
+            if (canonical == "path" && value.Length > MaxPathChars) throw new InvalidDataException($"Lista de IOC are o cale de peste {MaxPathChars} de caractere.");
+            list.Add(new Ioc(canonical, value, Col(iContext), conf, Col(iSource)));
         }
         var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-        return new IocMatcher(list, new DetectionRule($"IOC:{Path.GetFileName(path)}", sha[..12], DetectionKind.Ioc, $"Listă IOC {Path.GetFileName(path)} ({list.Count} indicatori)", sha, path));
+        var matcher = new IocMatcher(list, new DetectionRule($"IOC:{Path.GetFileName(path)}", sha[..12], DetectionKind.Ioc, $"Listă IOC {Path.GetFileName(path)} ({list.Count} indicatori)", sha, path), refused);
+        if (list.Count == 0 && refused.Count > 0) throw new InvalidDataException($"Niciun indicator din listă nu poate fi folosit: {matcher.RefusedText}.");
+        return matcher;
     }
 
     /// <summary>Hash indicators against acquired evidence files (their SHA-256 recorded at acquisition).</summary>
@@ -90,13 +125,16 @@ public sealed class IocMatcher
             {
                 if (seen.Add(ioc)) yield return Result(ioc, e.EvidenceId, e.Locator, e.SourceSha256, what, e.Time.Utc, DetectionKind.Ioc);
             }
-            foreach (var h in new[] { e.Hash, e.Fields.GetValueOrDefault("SHA1", ""), e.Fields.GetValueOrDefault("SHA256", ""), e.Fields.GetValueOrDefault("Sha256", "") }.Where(h => h.Length >= 32))
+            // Sysmon writes "Hashes" as "MD5=…,SHA256=…,IMPHASH=…"; an import hash is not a file hash
+            var listed = e.Fields.GetValueOrDefault("Hashes", "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(p => p.Split('=', 2)).Where(p => p.Length == 2 && p[0] is "MD5" or "SHA1" or "SHA256").Select(p => p[1]);
+            foreach (var h in new[] { e.Hash, e.Fields.GetValueOrDefault("SHA1", ""), e.Fields.GetValueOrDefault("SHA256", ""), e.Fields.GetValueOrDefault("Sha256", "") }.Concat(listed).Where(h => h.Length >= 32))
                 foreach (var ioc in hashes[h.ToUpperInvariant()]) foreach (var r in Hit(ioc, $"hash {h}")) yield return r;
-            foreach (var ip in new[] { e.RemoteIp, e.Fields.GetValueOrDefault("ServerIP", ""), e.Fields.GetValueOrDefault("IpAddress", "") }.Where(x => x.Length > 0))
-                foreach (var ioc in ips[ip]) foreach (var r in Hit(ioc, $"IP {ip}")) yield return r;
-            if (e.Dns.Length > 0)
-                foreach (var ioc in domains.Where(d => e.Dns.Equals(d.Value, StringComparison.OrdinalIgnoreCase) || e.Dns.EndsWith("." + d.Value, StringComparison.OrdinalIgnoreCase)))
-                    foreach (var r in Hit(ioc, $"domeniu {e.Dns}")) yield return r;
+            foreach (var ip in new[] { e.RemoteIp, e.Fields.GetValueOrDefault("ServerIP", ""), e.Fields.GetValueOrDefault("IpAddress", ""), e.Fields.GetValueOrDefault("DestinationIp", "") }.Where(x => x.Length > 0))
+                foreach (var ioc in ips[NormalIp(ip)]) foreach (var r in Hit(ioc, $"IP {ip}")) yield return r;
+            foreach (var name in new[] { e.Dns, e.Fields.GetValueOrDefault("QueryName", "") }.Select(n => n.TrimEnd('.')).Where(n => n.Length > 0))
+                foreach (var ioc in domains.Where(d => name.Equals(d.Value, StringComparison.OrdinalIgnoreCase) || name.EndsWith("." + d.Value, StringComparison.OrdinalIgnoreCase)))
+                    foreach (var r in Hit(ioc, $"domeniu {name}")) yield return r;
             var candidatePaths = PathsOf(e).ToList();
             foreach (var (ioc, pattern) in paths)
                 if (candidatePaths.FirstOrDefault(p => pattern.IsMatch(Correlation.Normalize(p))) is { } p)

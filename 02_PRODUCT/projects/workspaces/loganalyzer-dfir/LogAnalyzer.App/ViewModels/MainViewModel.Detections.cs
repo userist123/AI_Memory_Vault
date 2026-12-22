@@ -24,6 +24,8 @@ namespace LogAnalyzer.UI.ViewModels
             EvtxTotalPages = 1;
             Events.Clear();
             Events.AddRange(events);
+            // the next reload of the list (search, paging, profile) writes the database count back
+            EvtxRowsText = $"{GridPaging.RowsText(1, events.Count, events.Count)} (numai evenimentele alertelor alese)";
             SelectedTabIndex = 1;
         }
     }
