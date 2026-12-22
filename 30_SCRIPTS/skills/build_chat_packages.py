@@ -43,24 +43,24 @@ GUIDE_REL = Path("10_DOCUMENTATION", "procedures", "INSTALL_FOR_CHAT.md")
 RULES_REL = Path("10_DOCUMENTATION", "portable", "AI_CORE_RULES.md")
 OWNER_REL = Path(".claude", "skills")
 
-# The strictest limit of the four apps, from their help pages, read on 2026-12-22 (links in INSTALL_FOR_CHAT.md).
+# The strictest limit of the four apps, from their help pages, read on 2026-12-22 (links in INSTALL_FOR_CHAT.md and here).
 MAX_DESCRIPTION = 1024          # claude.ai, ChatGPT, Perplexity
-MAX_QUALIFIED_NAME = 64         # ChatGPT: "plugin:skill"
-MAX_SKILL_FILES = 100           # Perplexity, one skill
+MAX_QUALIFIED_NAME = 64         # ChatGPT, "plugin:skill": developers.openai.com/plugins/deploy/submission-errors
+MAX_SKILL_FILES = 100           # Perplexity, one skill: its help page 13914413, how to use Computer skills
 MAX_PLUGIN_SKILLS = 32          # Perplexity
 MAX_PLUGIN_FILES = 1000         # Perplexity
 MAX_BYTES = 20 * 1024 * 1024    # Perplexity, unpacked
 MAX_INSTRUCTIONS = 8000         # Perplexity project instructions
-FILE_TYPES = frozenset(         # Gemini: any other type is refused
+FILE_TYPES = frozenset(         # the types packed here; Gemini accepts all of them and refuses types it does not list
     ".md .txt .csv .json .py .js .css .html .yaml .yml .docx .xlsx .pptx .pdf .png .jpg .jpeg .webp".split())
 
 EXIT_OK, EXIT_PROBLEM, EXIT_USAGE = 0, 1, 2
 
 NOTE = (
-    "**Chat edition.** This skill was written for Claude Code on its owner's computer; you are in a chat app, where "
-    "there are no hooks, helper agents, local folders or vault tools. Where the text asks for one, do that step "
-    "yourself in this conversation or say plainly that it was not done; never report it as done. \"The owner\" is "
-    "the person you are talking to: answer in their language.",
+    "**Chat edition.** This skill was written for Claude Code on its owner's computer and may now run in a chat app "
+    "without hooks, helper agents, local folders or vault tools. Where the text asks for something you do not have, do "
+    "that step yourself in this conversation or say plainly that it was not done; never report it as done. \"The "
+    "owner\" is the person you are talking to: answer in their language.",
 )
 
 INSTRUCTIONS = """\
@@ -109,10 +109,10 @@ def _missing(source: Path, taken: set[str], text: str) -> list[str]:
     return sorted(c for c in {*left, *folders} if _named(c, text))
 
 
-def _header(name: str, front: str) -> tuple[list[str], str]:
+def _header(name: str, front: str, entry: dict) -> tuple[list[str], str]:
     """(header lines, description) with the fields of the skill format only: anything else fails an upload."""
-    description = pointers.field_of(front, "description")
-    extra = pointers.field_of(front, "when_to_use")
+    description = entry.get("description") or pointers.field_of(front, "description")
+    extra = "" if entry.get("description") else pointers.field_of(front, "when_to_use")
     if extra:
         description = pointers.shorten(f"{description} {extra}", MAX_DESCRIPTION)
     lines = ["---", f"name: {name}", f"description: {json.dumps(description, ensure_ascii=False)}"]
@@ -150,7 +150,7 @@ def pack(root: Path, name: str, entry: dict) -> tuple[dict[str, bytes], str, lis
     front = bps._FRONT.match(text)
     if not front or pointers.field_of(front.group(1), "name") != name:
         raise PackageError(f"{name}: SKILL.md has no header with this name")
-    header, description = _header(name, front.group(1))
+    header, description = _header(name, front.group(1), entry)
     body = text[front.end():].lstrip("\n")
     files["SKILL.md"] = ("\n".join(header) + "\n" + note_of(entry) + body).encode("utf-8")
 
@@ -178,16 +178,15 @@ def problems_of(name: str, plugin: str, description: str, files: dict[str, bytes
 
 
 def one_file(name: str, description: str, entry: dict, files: dict[str, bytes]) -> str:
-    """The skill as a single text for an app without skills."""
+    """The skill as a single text for an app without skills. What it leaves out is said before the text asks for it."""
     body = bps._FRONT.sub("", files["SKILL.md"].decode("utf-8"), count=1).strip()
-    parts = [f"# Skill: {name}\n\nUse when: {description}\n\n{body}\n"]
+    rest = sorted(set(files) - {"SKILL.md", *entry["one_file"]})
+    left = (f"> **Not in this text:** {', '.join(rest)}. Work from what is here. Only if one of them is really needed, ask the "
+            f"person for it: they are in `claude-chatgpt/{name}.zip` of the packages.\n\n") if rest else ""
+    parts = [f"# Skill: {name}\n\nUse when: {description}\n\n{left}{body}\n"]
     for rel in entry["one_file"]:
         text = bps._FRONT.sub("", files[rel].decode("utf-8"), count=1).strip()
         parts.append(f"\n---\n\n# File `{rel}` of this skill\n\n{text}\n")
-    rest = sorted(set(files) - {"SKILL.md", *entry["one_file"]})
-    if rest:
-        parts.append("\n---\n\nThis skill also has files that are not in this text: " + ", ".join(rest)
-                     + ". If you need one, say which and ask for it.\n")
     return "".join(parts)
 
 
@@ -330,4 +329,6 @@ def main(argv=None, log=print) -> int:
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):  # redirected on Windows they refuse a folder such as "Ștefan"
+        stream.reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())

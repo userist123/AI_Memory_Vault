@@ -6,11 +6,13 @@
   install_skills.py codex --apply    carry the plan out, check it and say what is left for you
 
 Programs: claude, codex, gemini, antigravity. The work is done by skill_manifest.py (the skills as they are in
-the last commit) and build_provider_skills.py (cost-router with that program's own model names). Only that
-program's skills folder is written; a file it replaces is kept under ~/.claude/backups, nothing is deleted and
-no setting is changed: commands that change settings are printed for you.
+the last commit: an edit that is not committed is not installed) and build_provider_skills.py (cost-router with that
+program's own model names, from the files as they are now). Only that program's skills folder is written, never
+through a link; a file it replaces is kept under ~/.claude/backups, nothing is deleted and no setting is changed:
+commands that change settings are printed for you.
 
-Exit codes: 0 in order, 1 something is refused or still not in place, 2 wrong usage or no Git history.
+Exit codes: 0 in order, 1 something is refused or still not in place, 2 wrong usage, no Git history or a write
+that failed (what was written before it, and where the old files are, is printed).
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GUIDE = "10_DOCUMENTATION/procedures/INSTALL_FOR_AGENTS.md"
 SERVER = "03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py"
 OWN_INSTALLER = ".claude/skills/cost-router/install.py"
+PACKAGER = "30_SCRIPTS/skills/build_provider_skills.py"
 OWN = "cost-router"  # Claude Code: its own installer; the others: a package of build_provider_skills.py
 IN_PLACE = ("identical", "eol-only", "extra-local-file", "junction")
 
@@ -53,7 +56,7 @@ GLOBAL_FILE = {"codex": "~/.codex/AGENTS.md", "gemini": "~/.gemini/GEMINI.md", "
 
 def quoted(path) -> str:
     text = str(path).replace("\\", "/")
-    return f'"{text}"' if " " in text else text
+    return f'"{text}"' if re.search(r"[^\w/.:-]", text) else text
 
 
 def interpreter() -> str:
@@ -90,10 +93,10 @@ def look(manifest: dict, program: str) -> tuple[list[str], dict[str, str]]:
     for row in sm.verify(manifest, Path.home(), program)["results"]:
         name, status = row["skill"], row["status"]
         if name == OWN and program == "claude":
-            if status == "missing":
-                bad[name] = "missing"
-            else:  # it follows its own release, not the last commit
+            if (folder_of(program) / OWN / "SKILL.md").is_file():  # it follows its own release, not the last commit
                 good.append(name)
+            else:
+                bad[name] = "missing"
         elif name == OWN and status != "missing":
             lines: list[str] = []
             if bps.verify(PROGRAMS[program][1], folder_of(program), log=lines.append) == bps.EXIT_OK:
@@ -128,8 +131,14 @@ def work(manifest: dict, program: str, apply: bool, log) -> bool:
             log(f"  the replaced files are kept in {backup}")
     if not runtime:
         return not refused
+    folder = folder_of(program)
+    try:  # the other skills were checked the same way: nothing is written through a link or in place of a file
+        sm._check_links_below(home, [*sm._root_parts(folder, home), OWN])
+    except sm.ManifestError as exc:
+        log(f"  {OWN}: REFUSED, {exc}")
+        return False
     lines: list[str] = []
-    code = bps.install(runtime, folder_of(program), apply=apply, log=lines.append)
+    code = bps.install(runtime, folder, apply=apply, log=lines.append)
     writes = sum(line.startswith(("create ", "upgrade ")) for line in lines)
     if code == bps.EXIT_OK:
         if writes:
@@ -138,6 +147,9 @@ def work(manifest: dict, program: str, apply: bool, log) -> bool:
     for line in lines:
         if not line.startswith(("create ", "upgrade ", "unchanged ")):
             log(f"  {OWN}: {line.strip()}")
+    if any("--force" in line for line in lines):
+        log(f"  {OWN}: only if the owner agrees to replace the edited files: {interpreter()} {quoted(ROOT / PACKAGER)}"
+            f" install --runtime {runtime} --dest {quoted(folder)} --apply --force")
     return False
 
 
@@ -200,10 +212,17 @@ def main(argv=None, log=print) -> int:
         left_for_you(a.program, log)
         waits_for_owner = {OWN} if a.program == "claude" else set()
         return 0 if fine and not set(bad) - waits_for_owner else 1
+    except sm.ApplyFailed as exc:
+        log(f"install_skills: {exc}")
+        log(f"{len(exc.done)} file(s) were written before that; run it again to finish."
+            + (f" The replaced ones are kept in {exc.backup_dir}" if exc.backup_dir else ""))
+        return 2
     except (sm.ManifestError, bps.PackageError, OSError, ValueError, KeyError) as exc:
         log(f"install_skills: {exc}")
         return 2
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):  # redirected on Windows they refuse a folder such as "Ștefan"
+        stream.reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())

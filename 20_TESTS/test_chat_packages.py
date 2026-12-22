@@ -8,7 +8,9 @@ from __future__ import annotations
 import copy
 import io
 import json
+import os
 import re
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -78,6 +80,22 @@ def test_the_body_is_the_owners_text_below_a_note_about_chat(built, name):
         assert all(item in note for item in CONFIG["skills"][name]["here"])
 
 
+def test_a_skill_that_asks_for_every_task_has_a_narrower_description_in_a_chat(built):
+    """prompt-director compiles every task on the computer; in a chat it would hand over prompts instead of the work."""
+    for name in SKILLS:
+        said = _header(_zip(built[f"gemini-perplexity/{name}.zip"])["SKILL.md"])["description"]
+        assert "every task" not in said and "message is a task" not in said, name
+        assert "description" not in CONFIG["skills"][name] or said == CONFIG["skills"][name]["description"]
+    ordinary = {"designer-ui": "landing", "creative-web-director": "belongs to `designer-ui`"}
+    for name, words in ordinary.items():  # both build sites: only one of them takes an ordinary page
+        assert words in _header(_zip(built[f"gemini-perplexity/{name}.zip"])["SKILL.md"])["description"]
+
+
+def test_the_chat_edition_of_the_router_works_with_other_models(built):
+    text = _zip(built["gemini-perplexity/cost-router.zip"])["SKILL.md"].decode("utf-8")
+    assert "claude.ai" not in text and "name only models that the app's own selector shows" in text
+
+
 def test_the_plugin_is_one_folder_with_every_skill(built):
     files = _zip(built["vault-skills.zip"])
     assert {name.split("/")[0] for name in files} == {"vault-skills"}
@@ -103,7 +121,12 @@ def test_the_one_file_edition_holds_what_it_promises(built, name):
     for rel in entry["one_file"]:
         assert f"# File `{rel}` of this skill" in text
     rest = set(packed) - {"SKILL.md", *entry["one_file"]}
-    assert all(rel in text for rel in rest) and ("files that are not in this text" in text) == bool(rest)
+    left = re.findall(r"^> \*\*Not in this text:\*\* (.*)$", text, re.M)
+    assert len(left) == bool(rest)
+    if rest:  # said before the skill's own text asks for one of them, with the place where they are
+        named, advice = left[0].split(". Work from what is here.")
+        assert set(named.split(", ")) == rest and f"claude-chatgpt/{name}.zip" in advice
+        assert text.index("Not in this text") < text.index("\n# ", 10)
 
 
 def test_the_project_instructions_name_every_skill_and_fit_everywhere(built):
@@ -202,6 +225,14 @@ def test_out_writes_the_packages_only_to_an_empty_folder_outside_the_repository(
     assert code == 2 and "not an empty folder" in text
     code, text = _run("--out", str(ROOT / "chat-packages"))
     assert code == 2 and "outside the repository" in text and not (ROOT / "chat-packages").exists()
+
+
+def test_a_romanian_folder_works_when_the_output_is_redirected_on_windows(tmp_path):
+    target = tmp_path / "\u0218tefan"
+    done = subprocess.run([sys.executable, str(ROOT / "30_SCRIPTS/skills/build_chat_packages.py"), "--out", str(target),
+                           "--version", "1.0.0"], capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252"}, timeout=60)
+    assert done.returncode == 0 and str(target) in done.stdout.decode("utf-8"), done.stderr
+    assert (target / "vault-skills.zip").is_file()
 
 
 def test_a_problem_writes_nothing(tmp_path, monkeypatch):

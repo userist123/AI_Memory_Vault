@@ -1,8 +1,9 @@
 """install_skills.py: one command per AI program puts the owner's skills in place.
 
-It installs what is in this repository's last commit into a temporary home; the real home is never read. What must
-hold: looking and planning write nothing, a second run changes nothing, whatever it replaces is kept, a file it may
-not replace is reported and left alone, and the commands it prints name things that exist."""
+It installs into a temporary home what is in this repository's last commit (cost-router: the files as they are now);
+the real home is never read. What must hold: looking and planning write nothing, a second run changes nothing, nothing
+is written through a link, whatever it replaces is kept, a file it may not replace is reported and left alone, and the
+commands it prints name things that exist."""
 from __future__ import annotations
 
 import os
@@ -133,6 +134,12 @@ def test_claude_codes_cost_router_is_left_to_its_own_installer(run):
     assert code == 0 and mine.read_text(encoding="utf-8") == "another release" and "missing" not in text
 
 
+def test_a_folder_of_claude_codes_cost_router_without_a_skill_is_not_in_place(run):
+    (ins.folder_of("claude") / ins.OWN).mkdir(parents=True)
+    code, text = run("claude", "--apply")
+    assert code == 0 and "missing: cost-router" in text and "14 of 15 skills in place." in text
+
+
 def test_an_edited_skill_file_is_replaced_and_kept(run):
     run("codex", "--apply")
     page = ins.folder_of("codex") / "designer-ui" / "SKILL.md"
@@ -157,22 +164,103 @@ def test_an_edited_cost_router_package_is_reported_and_left_alone(run, program):
     assert re.search(r"^  cost-router: \S", text, re.M)
     good, bad = ins.look(ins.sm.build_manifest(), program)
     assert set(bad) == {ins.OWN} and "SKILL.md" in bad[ins.OWN] and ins.OWN not in good
+    # what the owner may run after reading that: it works as printed, and keeps the edited file
+    line = next(line for line in text.splitlines() if line.startswith("  cost-router: only if the owner agrees"))
+    words = shlex.split(line.split("edited files: ")[1])
+    assert Path(words[1]).resolve() == Path(ins.bps.__file__).resolve() and "--force" in words
+    assert ins.bps.main(words[2:]) == 0
+    assert run(program, "--apply")[0] == 0 and edited in [p.read_bytes() for p in page.parent.glob("SKILL.md.user-backup-*")]
+
+
+def _link(place: Path, target: Path) -> None:
+    place.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        place.symlink_to(target, target_is_directory=True)
+    except OSError:
+        pytest.skip("links need more rights on this system")
 
 
 def test_a_skill_folder_that_is_a_link_is_not_written_through(run, tmp_path):
     other = tmp_path / "other"
     other.mkdir()
-    folder = ins.folder_of("codex")
-    folder.mkdir(parents=True)
-    try:
-        (folder / "designer-ui").symlink_to(other, target_is_directory=True)
-    except OSError:
-        pytest.skip("links need more rights on this system")
+    _link(ins.folder_of("codex") / "designer-ui", other)
+    code, text = run("codex", "--apply")
+    assert code == 1 and list(other.iterdir()) == []
+    assert re.search(r"^  designer-ui: REFUSED, .*link", text, re.M) and "13 of 14 skills in place." in text
+
+
+@pytest.mark.parametrize("program", PACKAGED)
+@pytest.mark.parametrize("level", [0, 1])  # the skills folder itself, or the folder above it
+def test_no_skill_is_written_through_a_linked_skills_folder(run, program, level):
+    """Two programs that share one folder: cost-router has another text for each of them."""
+    folder = ins.folder_of(program)
+    other = run.home / "shared"
+    other.mkdir()
+    _link([folder, folder.parent][level], other)
+    for argv in ((program,), (program, "--apply")):
+        code, text = run(*argv)
+        assert code == 1 and list(other.rglob("*")) == []
+        assert len(re.findall(r"^  \S+: REFUSED, .*link", text, re.M)) == 14 and not re.search(r"^  \S+: \d+ file", text, re.M)
+    assert "0 of 14 skills in place." in text
+
+
+def test_a_file_in_the_place_of_cost_router_is_named_by_the_plan_too(run):
+    mine = ins.folder_of("codex") / ins.OWN
+    mine.parent.mkdir(parents=True)
+    mine.write_text("mine", encoding="utf-8")
+    code, text = run("codex")
+    assert code == 1 and "cost-router: REFUSED, not a folder" in text
+    code, text = run("codex", "--apply")
+    assert code == 1 and "13 of 14 skills in place." in text and "Left for you:" in text
+    assert mine.read_text(encoding="utf-8") == "mine"
+
+
+def test_a_write_that_fails_names_the_folder_with_the_old_files(run, monkeypatch):
     run("codex", "--apply")
-    assert list(other.iterdir()) == []
+    for skill in ("analist-juridic", "unslop"):
+        page = ins.folder_of("codex") / skill / "SKILL.md"
+        page.write_bytes(page.read_bytes() + b"\nmine\n")
+    real = ins.sm._atomic_write
+
+    def locked(path, data):
+        if Path(path).parts[-2:] == ("unslop", "SKILL.md") and ".codex" in Path(path).parts:
+            raise PermissionError("locked")
+        real(path, data)
+
+    monkeypatch.setattr(ins.sm, "_atomic_write", locked)
+    code, text = run("codex", "--apply")
+    kept = Path(re.search(r"kept in (.+)", text).group(1))
+    assert code == 2 and "locked" in text and "1 file(s) were written" in text
+    assert (kept / "codex" / "analist-juridic" / "SKILL.md").read_bytes().endswith(b"mine\n")
 
 
 # -- what it prints for a person -----------------------------------------------------------------
+
+def _principal_here(program: str) -> str:
+    """Who this program is for the memory server, by this repository's own configuration of it."""
+    file = {"codex": ".codex/config.toml", "gemini": ".gemini/settings.json", "antigravity": ".agents/mcp_config.json"}.get(program)
+    if not file:
+        return "cloud_cli.claude_code"
+    return re.search(r'"--principal",\s*"([\w.]+)"', (ROOT / file).read_text(encoding="utf-8")).group(1)
+
+
+@pytest.mark.parametrize("codepage", ["cp1252", "cp1250"])
+def test_a_romanian_home_folder_works_when_the_output_is_redirected_on_windows(tmp_path, codepage):
+    home = tmp_path / "\u0218tefan B\u0103lan"
+    home.mkdir()
+    env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "PYTHONIOENCODING": codepage}
+    done = subprocess.run([sys.executable, str(ROOT / "30_SCRIPTS/skills/install_skills.py"), "codex"],
+                          capture_output=True, env=env, timeout=60)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert str(ins.folder_of("codex").relative_to(Path.home())) in done.stdout.decode("utf-8")
+    assert "\u0218tefan B\u0103lan" in done.stdout.decode("utf-8")
+
+
+@pytest.mark.parametrize("path, as_is", [("/a/b-c/x.py", True), ("C:\\w\\x.py", True), ("/v\u0103/\u0219/x.py", True), ("/a b/x", False),
+                                         ("/vault(1)/x", False), ("/o'neil/x", False), ("/a&b/x", False), ("/a;b/x", False)])
+def test_a_path_stays_one_word_for_a_shell(path, as_is):
+    text = ins.quoted(path)
+    assert shlex.split(text) == [path.replace("\\", "/")] and (text[0] != '"') == as_is
 
 @pytest.mark.parametrize("program", PROGRAMS)
 def test_the_printed_commands_name_things_that_exist(run, program):
@@ -182,6 +270,7 @@ def test_the_printed_commands_name_things_that_exist(run, program):
     words = shlex.split(connect)
     assert words[0] == ins.PROGRAMS[program][2] and "vault-memory" in words
     principal = words[words.index("--principal") + 1]
+    assert principal == _principal_here(program)
     assert principal in yaml.safe_load((ROOT / "04_CONFIG/access_policy.yaml").read_text(encoding="utf-8"))["principals"]
     paths = [word for c in commands for word in shlex.split(c) if "/" in word]
     assert ROOT.as_posix() + "/" + ins.SERVER in paths

@@ -1,15 +1,18 @@
 ---
 name: cost-router
-description: Spend fewer tokens without losing quality in claude.ai chat. Use at the start of every non-trivial request to pick the cheapest model that can do it and keep the conversation short.
+description: Spend fewer tokens without losing quality in a chat app. Use at the start of every non-trivial request to pick the cheapest model that can do it and keep the conversation short.
 ---
 
-# cost-router for claude.ai chat
+# cost-router for chat apps
 
 Chat has no hooks and cannot switch its own model, so this skill advises and keeps the conversation lean;
 the owner picks the model in the model selector. (Installing it: `INSTALL_FOR_CHAT.md` in the repository.)
 
 The table below follows the owner's repository policy (`04_CONFIG/claude_model_routing.json`). That file
 cannot be opened from chat and is not needed here; for current prices see the provider's price page.
+
+The names are those of Claude. In another app read Haiku as its smallest model, Sonnet as its default one and Opus
+as its strongest one, skip the paragraph about Fable, and name only models that the app's own selector shows.
 
 ## 1. Classify the request first (one line, silently unless the model is wrong)
 
@@ -28,8 +31,8 @@ Risk raises the floor to Opus whatever the class: production, credentials, secre
 money, legal, medical, git history.
 
 If the chat runs on a model at least two tiers above what the request needs, say so in one line at the
-top of the answer, for example: "Haiku would be enough for this; switch in the model selector to save
-tokens." Say it once per conversation, never argue, then answer anyway. If the model is below the
+top of the answer, for example in Claude: "Haiku would be enough for this; switch in the model selector to
+save tokens." Say it once per conversation, never argue, then answer anyway. If the model is below the
 floor (risky work on Haiku or Sonnet), say that first.
 
 ## 2. Keep the conversation cheap

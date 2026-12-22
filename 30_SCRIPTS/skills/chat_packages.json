@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "_comment": "Which owner skills go to chat apps, read by build_chat_packages.py. `files`: what the package carries (patterns, relative to the skill). `add`: package path -> repository file. `here`: what is different in a chat. `absent`: files the text names that the package leaves out (patterns); the script stops when this list is not right. `one_file`: what the single-file edition holds after SKILL.md. `short`: the line for apps without skills. `not_in_chat`: why a skill stays on the computer. A new owner skill must be entered in one of the two lists.",
+  "_comment": "Which owner skills go to chat apps, read by build_chat_packages.py. `files`: what the package carries (patterns, relative to the skill). `add`: package path -> repository file. `description`: replaces the header's description and when_to_use where they ask for more than a chat should start the skill for. `here`: what is different in a chat. `absent`: files the text names that the package leaves out (patterns); the script stops when this list is not right. `one_file`: what the single-file edition holds after SKILL.md. `short`: the line for apps without skills. `not_in_chat`: why a skill stays on the computer. A new owner skill must be entered in one of the two lists.",
   "plugin": {
     "name": "vault-skills",
     "displayName": "Vault skills",
@@ -33,6 +33,7 @@
       "short": "at the start of any longer piece of work: which model is enough and how to keep the chat short"
     },
     "creative-web-director": {
+      "description": "Immersive, scroll-driven or 3D websites with their own character: art direction, one signature element, motion tied to the scroll, canvas or WebGL scenes, with a static fallback. Use for \"site cinematic\", \"site imersiv\", \"animație la derulare\", \"site 3D\", \"scrollytelling\", \"immersive website\", \"scroll-driven site\", \"award-level site\". An ordinary site, landing page, shop, dashboard or app screen belongs to `designer-ui`; a page that looks made by AI belongs to `unslop`.",
       "files": ["SKILL.md"],
       "absent": [],
       "here": [
@@ -71,17 +72,19 @@
       "absent": ["render_doc.py", "vba.md", "vba_ro.py", "vba_templates/"],
       "here": [
         "Microsoft Word is not here: skip `finalizeaza_in_word()` and every step that opens Word or Excel, and ask the person to press Ctrl+A, F9 once in Word when the document has a table of contents.",
-        "If you can run Python, build with the scripts in this skill, run `check_doc.py` on the file and fix every FAIL. If you cannot, deliver the finished text and say that the checker was not run.",
+        "If you can run Python, build with the scripts in this skill, run `check_doc.py` on the file and fix every FAIL but one: `TOC field has no entries` is expected here, leave the table of contents as it is. If you cannot run Python, deliver the finished text and say that the checker was not run.",
+        "Three functions need Office: instead of `xlsx_ro.salveaza()` use `wb.save(path)` and say that Excel computes the values when it opens the file; `word_la_pdf()` and `excel_la_pdf()` have no replacement here, so deliver the Word or Excel file.",
         "Section 9 (macros) needs Office on the computer; in a chat write no macro from it."
       ],
       "one_file": ["genuri.md"],
       "short": "Word, Excel and PDF documents that read as if a careful person wrote them (cerere, adresă, raport, contract, ofertă, tabel)"
     },
     "prompt-director": {
+      "description": "Write a prompt, brief, handoff or system prompt that another assistant, agent or model will read: how it should work (evidence, limits, output) plus the task with numbered steps and checks, ready to paste. Use only when the person asks for such a text - \"scrie-mi un prompt\", \"fă-mi un prompt pentru Codex\", \"prompt de continuare\", \"prompt de sistem\", \"mesaj de predare\", \"meta prompt\", \"write a prompt\", \"improve this prompt\", \"write a brief for an agent\", \"handoff\". Not for doing a task yourself and not for ordinary questions.",
       "files": ["SKILL.md", "references/*.md"],
       "absent": ["CATALOG.md", "capabilities*.json", "evals/*", "hook_*.py", "lib/*", "templates/*", "test_*.py"],
       "here": [
-        "You usually need mode A: the pair of prompts in two code blocks and one line that says where each goes.",
+        "Use mode A only, and only when the person asks for a prompt, brief, handoff or system prompt: the pair in two code blocks and one line that says where each goes. If they give you a task, do the task.",
         "The intake hook, the capability registry and its maintenance (section 6) are for Claude Code. In `Capabilities` name only what the receiver really has."
       ],
       "one_file": ["references/brief-style.md"],
