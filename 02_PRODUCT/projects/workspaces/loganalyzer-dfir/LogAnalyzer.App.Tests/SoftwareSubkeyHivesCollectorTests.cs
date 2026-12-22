@@ -220,4 +220,15 @@ public sealed class SoftwareSubkeyHivesCollectorTests : IDisposable
         Assert.DoesNotContain(bad.Evidence, e => e.SourceType == SoftwareSubkeyHivesCollector.VersionSourceType);
         Assert.Contains(bad.Errors, e => e.Contains("CFG-OS-EOL"));
     }
+
+    [Fact]
+    public void The_Windows_version_json_carries_the_installation_type_and_the_analysis_reads_it()
+    {
+        var (fn, _) = Fake(_ => 0);
+        var o = Collect(fn, version: n => n switch { "CurrentBuild" => "19045", "EditionID" => "Professional", "ProductName" => "Windows 10 Pro", "InstallationType" => "Client", _ => null });
+        var item = Assert.Single(o.Evidence, e => e.SourceType == SoftwareSubkeyHivesCollector.VersionSourceType);
+        Assert.Contains("\"InstallationType\":\"Client\"", File.ReadAllText(_ws!.FullPath(item.StoredPath)));
+        var f = Assert.Single(InvestigationPipeline.ConfigurationFindings(_ws!, () => "F-1").Findings, x => x.RuleId == ConfigurationAudit.RuleOsEol);
+        Assert.Contains(f.SupportingEvidence, e => e.EvidenceId == item.EvidenceId && e.Quote == "InstallationType = Client");
+    }
 }

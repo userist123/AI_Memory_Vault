@@ -31,10 +31,10 @@ public sealed class SoftwareSubkeyHivesCollector : ICollector
     public const string WinlogonSubkey = @"Microsoft\Windows NT\CurrentVersion\Winlogon";
     public const string WinlogonSourceType = "winlogon_autologon_json";
 
-    /// <summary>Planner #14 E4: the Windows version (ProductName, EditionID, DisplayVersion, CurrentBuild, UBR) for CFG-OS-EOL. The whole CurrentVersion key is NOT saved (it is big and holds more than the audit needs): the five values are read, read-only, into a small JSON.</summary>
+    /// <summary>Planner #14 E4: the Windows version (ProductName, EditionID, DisplayVersion, CurrentBuild, UBR, InstallationType) for CFG-OS-EOL. The whole CurrentVersion key is NOT saved (it is big and holds more than the audit needs): the six values are read, read-only, into a small JSON.</summary>
     public const string VersionSubkey = @"Microsoft\Windows NT\CurrentVersion";
     public const string VersionSourceType = "windows_version_json";
-    public static readonly string[] VersionValues = ["ProductName", "EditionID", "DisplayVersion", "CurrentBuild", "UBR"];
+    public static readonly string[] VersionValues = ["ProductName", "EditionID", "DisplayVersion", "CurrentBuild", "UBR", "InstallationType"];
 
     private readonly ToolRunFunc _run;
     private readonly Func<string, bool> _keyExists;
@@ -141,7 +141,7 @@ public sealed class SoftwareSubkeyHivesCollector : ICollector
             payload["checkedUtc"] = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
             File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(payload, new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), new System.Text.UTF8Encoding(false));
             o.Evidence.Add(ctx.Case.RegisterStored(path, key, @"Registry:SOFTWARE\" + VersionSubkey, VersionSourceType, TemporalType.CurrentSnapshot, Name, Version,
-                notes: "Citire doar-citire a valorilor ProductName, EditionID, DisplayVersion, CurrentBuild și UBR; cheia CurrentVersion nu este salvată cu reg save."));
+                notes: "Citire doar-citire a valorilor ProductName, EditionID, DisplayVersion, CurrentBuild, UBR și InstallationType; cheia CurrentVersion nu este salvată cu reg save."));
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
