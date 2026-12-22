@@ -22,6 +22,11 @@ public sealed record CoverageRow(string FamilyId, string Family, CoverageState S
 {
     public string StateName => CoverageNames.Spec(State);
     public string StateLabel => CoverageNames.Label(State);
+    /// <summary>The parser's validation state in words (the report uses the same ones).</summary>
+    public string ParserStatusLabel => ParserStatus switch
+    {
+        "VALIDATED" => "validat pe date reale", "TESTED" => "testat doar pe date sintetice", "EXPERIMENTAL" => "experimental", _ => ParserStatus,
+    };
     /// <summary>WP6a (R18): the plain-language phrase of the family when the glossary has one (BAM, Amcache, EVTX, Prefetch); otherwise the label unchanged. <see cref="Family"/> stays the technical label.</summary>
     public string HumanFamily => LogAnalyzer.Dfir.Language.Glossary.Find(FamilyId) is { } t ? t.Romanian : Family;
     /// <summary>Tooltip for <see cref="HumanFamily"/>: the technical name and the explanation; the label alone when there is no glossary entry.</summary>
@@ -96,7 +101,7 @@ public sealed class CoverageMatrix
         new("usn", "Jurnal USN", ["UsnJournalParser"], [], [], []),
         new("lnk_jumplist", "LNK și Jump Lists", ["LnkParser", "JumpListParser"], [], [], []),
         new("usb", "Istoric dispozitive USB", ["UsbDevicesParser"], [], [], []),
-        new("network_profiles", "Profiluri de rețea", [], [], [], [], "niciun parser de familie: profilurile și semnăturile NetworkList se citesc din faptele stației (AirGapFacts) și se folosesc la constatările de conectare"),
+        new("network_profiles", "Profiluri de rețea", [], [], [], [], "aplicația nu citește această sursă ca familie separată; rețelele salvate de Windows sunt citite odată cu starea stației și folosite la constatările despre conectare"),
         new("firewall_log", "Jurnalul firewall-ului (pfirewall.log)", ["FirewallLogParser"], ["FirewallLogCollector"], [], [], "există doar dacă jurnalizarea firewall-ului este pornită"),
         new("network_capture", "Captură de rețea (pcapng)", ["PcapngParser"], [], [], []),
         new("browser", "Istoric browser (Chromium, Firefox)", ["BrowserHistoryParser", "FirefoxHistoryParser"], ["UserHistoryCollector"], [], [], "colectat live pentru Chrome, Edge, Brave și Firefox din fiecare profil; descărcările alimentează regulile existente (descărcare urmată de rulare), vizitele apar doar în cronologie"),
@@ -119,10 +124,12 @@ public sealed class CoverageMatrix
         int collected = supported.Count(r => r.State == CoverageState.Collected);
         int partial = supported.Count(r => r.State == CoverageState.Partial);
         double score = (collected + 0.5 * partial) / supported.Count;
-        string counts = $"{collected} colectate, {partial} parțiale, {supported.Count(r => r.State == CoverageState.Unavailable)} indisponibile, " +
-                        $"{supported.Count(r => r.State == CoverageState.NotCollected)} necolectate din {supported.Count} familii suportate";
+        static string N(int n, string one, string many) => LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);
+        string counts = $"din {N(supported.Count, "familie de surse pe care aplicația o citește", "familii de surse pe care aplicația le citește")}: " +
+                        $"{N(collected, "colectată", "colectate")}, {N(partial, "parțială", "parțiale")}, {N(supported.Count(r => r.State == CoverageState.Unavailable), "indisponibilă", "indisponibile")}, " +
+                        $"{N(supported.Count(r => r.State == CoverageState.NotCollected), "necolectată", "necolectate")}";
         int unsupported = rows.Count - supported.Count;
-        string tail = unsupported > 0 ? $"; {unsupported} familii nesuportate de aplicație" : "";
+        string tail = unsupported > 0 ? $"; {N(unsupported, "familie pe care aplicația nu o citește", "familii pe care aplicația nu le citește")}" : "";
         if (collected == supported.Count) return new CoverageMatrix(rows, OverallCoverage.Full, "toate familiile suportate sunt colectate (" + counts + ")" + tail);
         if (score < MinimalBelow) return new CoverageMatrix(rows, OverallCoverage.Minimal, counts + tail);
         return new CoverageMatrix(rows, OverallCoverage.Partial, counts + tail);
@@ -148,15 +155,15 @@ public sealed class CoverageMatrix
         {
             var bad = runs.Where(c => c.Status is EvidenceStatus.Failed or EvidenceStatus.NotAvailable).ToList();
             if (bad.Count > 0)
-                return R(CoverageState.Unavailable, string.Join("; ", bad.Select(c => $"{c.Collector}: {c.Status.ToSpec()}" + (c.Errors.Length > 0 ? $" ({Trim(c.Errors)})" : ""))));
+                return R(CoverageState.Unavailable, "colectarea nu a reușit: " + string.Join("; ", bad.Select(Said)));
             if (runs.Count > 0)
-                return R(CoverageState.Unavailable, $"colectorul {runs[0].Collector} a rulat, dar nu a produs această sursă (lipsa sursei nu înseamnă că activitatea nu a avut loc)");
+                return R(CoverageState.Unavailable, $"colectarea ({LogAnalyzer.Dfir.Language.SourceNames.Of(runs[0].Collector)}) a rulat, dar nu a produs această sursă (lipsa sursei nu înseamnă că activitatea nu a avut loc)");
             return R(CoverageState.NotCollected, "sursa nu a fost colectată sau importată în acest caz");
         }
 
         CoverageRow Result;
         if (ownAnalyzer && registered.Count == 0)
-            Result = R(CoverageState.Collected, $"{ev.Count} fotografii ale stării live, citite de analizorul propriu");
+            Result = R(CoverageState.Collected, $"{LogAnalyzer.Dfir.Language.RoText.Count(ev.Count, "fotografie", "fotografii")} ale stării de acum a stației, {(ev.Count == 1 ? "citită" : "citite")} de analizorul propriu");
         else if (prs.Count == 0)
             Result = R(CoverageState.Partial, $"{LogAnalyzer.Dfir.Language.RoText.Count(ev.Count, "probă prezentă", "probe prezente")}, dar fără niciun rezultat de parser (neparsate)");
         else
@@ -191,10 +198,14 @@ public sealed class CoverageMatrix
                 return R(CoverageState.Partial, "sursa este colectată, dar auditul a fost incomplet: " + string.Join("; ", famGaps.Take(3).Select(g => g.Artifact)));
             var badRun = runs.FirstOrDefault(c => c.Status is EvidenceStatus.Partial or EvidenceStatus.Failed or EvidenceStatus.NotAvailable);
             if (badRun is not null)
-                return R(CoverageState.Partial, $"colectorul {badRun.Collector}: {badRun.Status.ToSpec()}" + (badRun.Errors.Length > 0 ? $" ({Trim(badRun.Errors)})" : ""));
+                return R(CoverageState.Partial, "colectare incompletă: " + Said(badRun));
         }
         return Result;
     }
+
+    private static string Said(CollectorRun c) =>
+        $"{LogAnalyzer.Dfir.Language.SourceNames.Of(c.Collector)}: {c.Status switch { EvidenceStatus.Failed => "a eșuat", EvidenceStatus.Partial => "doar în parte", _ => "indisponibilă" }}"
+        + (c.Errors.Length > 0 ? $" ({Trim(c.Errors)})" : "");
 
     private static string Trim(string s) => s.Length <= 140 ? s : s[..140] + "…";
 

@@ -117,7 +117,7 @@ public static class HomeAggregator
         if (!i.CaseOpen) found = "Nimic de arătat: nu este deschis niciun caz.";
         else
         {
-            var bySev = Enum.GetValues<Severity>().Reverse().Where(s => N(s) > 0).Select(s => $"{N(s)} {SeverityWord(s).ToLowerInvariant()}").ToList();
+            var bySev = Enum.GetValues<Severity>().Reverse().Where(s => N(s) > 0).Select(s => SeverityCount(s, N(s))).ToList();
             found = total == 0 ? $"{NothingDetected}." : $"{LogAnalyzer.Dfir.Language.RoText.Count(total, "constatare", "constatări")} ({string.Join(", ", bySev)}).";
             found += i.VerificationCounts is { } vc ? " " + LogAnalyzer.Dfir.Home.HomeAggregator.VerificationLine(vc) : " Verificare automată: nerulată sau indisponibilă (nedeterminat).";
             if (i.TopFindings.Count > 0) found += " Primele: " + string.Join("; ", i.TopFindings.Take(3)) + ".";
@@ -136,7 +136,8 @@ public static class HomeAggregator
         int solid = Get(StandardState.Verified) + Get(StandardState.Supported);
         int weak = Get(StandardState.Unproven) + Get(StandardState.Unknown) + Get(StandardState.NotAssessed);
         int bad = Get(StandardState.Contradicted) + Get(StandardState.Rejected);
-        return $"Verificare automată (nu externă): {solid} susținute, {weak} nedovedite sau neevaluate, {bad} contrazise sau respinse.";
+        static string C(int n, string one, string many) => LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);
+        return $"Verificare automată (nu externă): {C(solid, "susținută", "susținute")}, {C(weak, "nedovedită sau neevaluată", "nedovedite sau neevaluate")}, {C(bad, "contrazisă sau respinsă", "contrazise sau respinse")}.";
     }
 
     private static (TrustState, string) TrustOf(HomeInputs i)
@@ -163,13 +164,15 @@ public static class HomeAggregator
         if (i.AnalysisState == OperationState.NotStarted) steps.Add("Rulați analiza pe probele cazului.");
         else if (i.AnalysisState is OperationState.Failed or OperationState.Cancelled or OperationState.Blocked) steps.Add("Analiza nu s-a finalizat: reluați-o după ce remediați cauza.");
         if (level >= AttentionLevel.High) steps.Add($"Revizuiți constatările de severitate ridicată sau critică ({i.FindingsBySeverity.GetValueOrDefault(Severity.Critical) + i.FindingsBySeverity.GetValueOrDefault(Severity.High)}).");
-        else if (level is AttentionLevel.Medium or AttentionLevel.Low) steps.Add($"Revizuiți cele {LogAnalyzer.Dfir.Language.RoText.Count(total, "constatare", "constatări")}.");
+        else if (level is AttentionLevel.Medium or AttentionLevel.Low) steps.Add(total == 1 ? "Revizuiți constatarea." : $"Revizuiți cele {LogAnalyzer.Dfir.Language.RoText.Count(total, "constatare", "constatări")}.");
         if (i.VerificationCounts is { } vc)
         {
             int bad = vc.GetValueOrDefault(StandardState.Contradicted.ToSpec()) + vc.GetValueOrDefault(StandardState.Rejected.ToSpec());
             int weak = vc.GetValueOrDefault(StandardState.Unproven.ToSpec());
-            if (bad > 0) steps.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(bad, "constatare", "constatări")} sunt contrazise sau respinse: nu le prezentați ca fapte.");
-            else if (weak > 0) steps.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(weak, "constatare", "constatări")} sunt nedovedite: căutați probe suplimentare.");
+            if (bad > 0) steps.Add(bad == 1 ? "O constatare este contrazisă sau respinsă: nu o prezentați ca fapt."
+                : $"{LogAnalyzer.Dfir.Language.RoText.Count(bad, "constatare", "constatări")} sunt contrazise sau respinse: nu le prezentați ca fapte.");
+            else if (weak > 0) steps.Add(weak == 1 ? "O constatare este nedovedită: căutați probe suplimentare."
+                : $"{LogAnalyzer.Dfir.Language.RoText.Count(weak, "constatare", "constatări")} sunt nedovedite: căutați probe suplimentare.");
         }
         var holes = i.Coverage.Gaps;
         if (holes.Count > 0) steps.Add("Completați sursele lipsă sau parțiale: " + string.Join(", ", holes.Take(4).Select(h => h.Family)) + (holes.Count > 4 ? $" și încă {holes.Count - 4}" : "") + ".");
@@ -183,6 +186,16 @@ public static class HomeAggregator
     {
         Severity.Critical => "Critică", Severity.High => "Ridicată", Severity.Medium => "Medie", Severity.Low => "Scăzută", _ => "Informativă",
     };
+
+    private static string SeverityCount(Severity s, int n)
+    {
+        var (one, many) = s switch
+        {
+            Severity.Critical => ("critică", "critice"), Severity.High => ("ridicată", "ridicate"), Severity.Medium => ("medie", "medii"),
+            Severity.Low => ("scăzută", "scăzute"), _ => ("informativă", "informative"),
+        };
+        return LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);
+    }
 
     private static string StateWord(OperationState s) => s switch
     {
