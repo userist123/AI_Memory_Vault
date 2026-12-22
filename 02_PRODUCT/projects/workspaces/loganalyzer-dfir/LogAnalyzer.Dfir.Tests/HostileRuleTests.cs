@@ -12,7 +12,11 @@ namespace LogAnalyzer.Dfir.Tests;
 public sealed class HostileRuleTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("hostile-").FullName;
-    public void Dispose() => Directory.Delete(_dir, true);
+    public void Dispose()
+    {
+        foreach (var f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);   // the files of a case are read-only
+        Directory.Delete(_dir, true);
+    }
 
     private static string Sigma(string condition, string field = "EventID: '1'") =>
         $"title: t\nname: base\nlogsource:\n  product: windows\n  service: system\ndetection:\n  sel:\n    {field}\n  condition: '{condition}'\n";
