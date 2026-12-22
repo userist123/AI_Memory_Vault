@@ -42,7 +42,7 @@ public static class ConfigurationHiveReader
     public static ConfigHive ReadSoftwareSubkeys(IReadOnlyList<(EvidenceItem Item, string FullPath)> subkeyHives, IReadOnlyList<(EvidenceItem Item, string FullPath)>? absentMarkers = null, (EvidenceItem Item, string FullPath)? winlogon = null, (EvidenceItem Item, string FullPath)? windowsVersion = null)
     {
         var first = subkeyHives.Count > 0 ? subkeyHives[0].Item : absentMarkers is { Count: > 0 } ? absentMarkers[0].Item : winlogon?.Item ?? windowsVersion!.Value.Item;
-        string origin = subkeyHives.All(x => x.Item.TemporalType == TemporalType.CurrentSnapshot) ? "" : (first.OriginalPath.Length > 0 ? first.OriginalPath : first.Source);
+        string origin = subkeyHives.All(x => x.Item.TemporalType == TemporalType.CurrentSnapshot) ? "" : OriginOf(first);
         var h = new ConfigHive { Hive = "SOFTWARE", EvidenceId = first.EvidenceId, Sha256 = first.Sha256, Origin = origin };
         // a subkey PROVEN absent (hashed marker, exists=false) has absent values: the rules'' default semantics, not a gap
         foreach (var (item, path) in absentMarkers ?? [])
@@ -134,10 +134,18 @@ public static class ConfigurationHiveReader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return false; }
     }
 
+    /// <summary>
+    /// How a finding names a copy that is not the current state. An imported file is named by its original name and evidence code: its path is a folder on the
+    /// investigator's computer. Any other copy (VSS, Windows.old, a remote package) keeps the path on the audited station.
+    /// </summary>
+    private static string OriginOf(EvidenceItem item) =>
+        item.AcquisitionMethod == "imported" ? $"fișierul {item.OriginalName}, proba {item.EvidenceId}"
+        : item.OriginalPath.Length > 0 ? item.OriginalPath : item.Source;
+
     public static ConfigHive Read(EvidenceItem item, string fullPath)
     {
         var label = HiveOf(item) ?? throw new ArgumentException("not a SOFTWARE or SYSTEM hive", nameof(item));
-        string origin = item.TemporalType == TemporalType.CurrentSnapshot ? "" : (item.OriginalPath.Length > 0 ? item.OriginalPath : item.Source);
+        string origin = item.TemporalType == TemporalType.CurrentSnapshot ? "" : OriginOf(item);
         try
         {
             using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
