@@ -227,6 +227,50 @@ public sealed class DatabaseConversionTests : IDisposable
     }
 
     [Fact]
+    public void The_room_of_the_old_rows_is_given_back_when_all_are_taken_over_and_never_keeps_an_import_waiting()
+    {
+        _old.SaveEvents(Enumerable.Range(0, 2 * AtOnce - 100).Select(i => new ParsedEvent { EventId = i, TimeCreated = DateTime.UtcNow, Message = "rândul " + i, XmlData = new string('x', 20_000) }));
+        var size = new FileInfo(DbPath).Length;
+        Assert.True(size > 64 * 1024 * 1024, $"too small to be compacted: {size}");
+        using var compacting = new ManualResetEventSlim();
+        using var stop = new CancellationTokenSource();
+        var commits = 0;
+        DatabaseService db = null!;
+        db = new DatabaseService(_dir, Key)
+        {
+            Opened = connection =>
+            {
+                raw.sqlite3_commit_hook(connection.Handle, _ => { if (Interlocked.Increment(ref commits) == 2) stop.Cancel(); return 0; }, null);
+                raw.sqlite3_trace(connection.Handle, (_, sql) =>
+                {
+                    if (sql != "VACUUM" || compacting.IsSet) return;
+                    compacting.Set();
+                    SpinWait.SpinUntil(() => db.Writing.Wanted, TimeSpan.FromSeconds(20));
+                }, null);
+            },
+        };
+        // more than half of the file is empty, but the rest of the old rows would be copied only to be taken over after that
+        Assert.ThrowsAny<OperationCanceledException>(() => db.GetEventsCount(null!, null!, null!, stop.Token));
+        Assert.Equal(0, db.CompactIfWasteful());
+        Assert.False(compacting.IsSet);
+
+        Assert.Equal(2 * AtOnce - 100, db.GetEventsCount(null!, null!, null!));
+        var compaction = Task.Factory.StartNew(db.CompactIfWasteful, TaskCreationOptions.LongRunning);
+        Assert.True(compacting.Wait(TimeSpan.FromSeconds(20)));
+        db.SaveEvents([new ParsedEvent { EventId = -1, TimeCreated = DateTime.UtcNow, Message = "un import" }]);
+        Assert.Equal(0, compaction.Result);                           // it ended for the import; the next start tries again
+        Assert.Equal(size, new FileInfo(DbPath).Length, 1024 * 1024d);
+
+        Assert.InRange(db.CompactIfWasteful(), size * 9 / 10, size);
+        Assert.InRange(new FileInfo(DbPath).Length, 1, 2_000_000);
+        var rows = db.GetEvents(10_000, 0, null!, null!, null!).ToDictionary(e => e.EventId);
+        Assert.Equal(2 * AtOnce - 99, rows.Count);
+        Assert.All(Enumerable.Range(0, 2 * AtOnce - 100), i => Assert.Equal(("rândul " + i, 20_000), (rows[i].Message, rows[i].XmlData!.Length)));
+        Assert.Equal("un import", rows[-1].Message);
+        Assert.Equal(0, db.CompactIfWasteful());
+    }
+
+    [Fact]
     public void The_database_of_a_newer_version_is_refused_with_the_reason_and_stays_as_it_was()
     {
         var newer = new DatabaseService(_dir, Key);

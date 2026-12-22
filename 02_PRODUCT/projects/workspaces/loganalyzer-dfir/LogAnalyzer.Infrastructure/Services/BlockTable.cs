@@ -368,7 +368,8 @@ namespace LogAnalyzer.Infrastructure.Services
             finally { Interlocked.Exchange(ref _older, 0); }
         }
 
-        private long OlderRowsLeft(SqliteConnection connection)
+        /// <summary>How many rows of the older layout the database still holds.</summary>
+        public long OlderRowsLeft(SqliteConnection connection)
         {
             using var command = connection.CreateCommand();
             command.CommandText = $"SELECT (SELECT max(Id) FROM {columns.Table}) - (SELECT min(Id) FROM {columns.Table}) + 1";   // no gaps: they are saved in one go and taken over from the first on

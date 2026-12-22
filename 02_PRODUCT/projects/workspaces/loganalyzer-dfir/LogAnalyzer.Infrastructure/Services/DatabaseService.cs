@@ -170,8 +170,8 @@ namespace LogAnalyzer.Infrastructure.Services
                 if (File.Exists(path)) File.Move(path, path + suffix);
         }
 
-        // sqlite3.h: SQLITE_ERROR (a table that is not there), SQLITE_INTERRUPT, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
-        private const int SqliteError = 1, SqliteInterrupt = 9, SqliteCorrupt = 11, SqliteFull = 13, SqliteNotADatabase = 26;
+        // sqlite3.h: SQLITE_ERROR (a table that is not there), SQLITE_BUSY, SQLITE_INTERRUPT, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
+        private const int SqliteError = 1, SqliteBusy = 5, SqliteInterrupt = 9, SqliteCorrupt = 11, SqliteFull = 13, SqliteNotADatabase = 26;
 
         internal WriteTurn Writing { get; } = new();
         private int _emptied;   // goes up when the database begins to be emptied and when that is done: odd = a reader may find no tables
@@ -202,16 +202,26 @@ namespace LogAnalyzer.Infrastructure.Services
         });
 
         /// <summary>
-        /// Compacts the database when more than half of it is empty pages and it is larger than 64 MB. Meant to run in the background after start-up;
-        /// returns the bytes given back to the disk (0 when nothing was done).
+        /// Compacts the database when more than half of it is empty pages and it is larger than 64 MB, which is so once: after the rows of an older version were all taken over. Meant for
+        /// the background, after the pages have what they show. They can be read meanwhile, and an import or a case that wants to write ends it (the next start tries again).
+        /// Returns the bytes given back to the disk (0 when nothing was done).
         /// </summary>
         public long CompactIfWasteful()
         {
             using var connection = OpenConnection();
             long pages = Number(connection, "PRAGMA page_count"), free = Number(connection, "PRAGMA freelist_count"), size = Number(connection, "PRAGMA page_size");
-            if (pages == 0 || free * 2 < pages || pages * size < 64L * 1024 * 1024) return 0;
-            Execute(connection, "VACUUM");
-            return free * size;
+            if (pages == 0 || free * 2 < pages || pages * size < 64L * 1024 * 1024 || _events.OlderRowsLeft(connection) + _timeline.OlderRowsLeft(connection) > 0) return 0;
+            Execute(connection, "PRAGMA busy_timeout = 0");   // another window writes: not now, instead of keeping the turn while it does
+            raw.sqlite3_progress_handler(connection.Handle, 20, _ => Writing.Wanted ? 1 : 0, null);   // a few steps move a whole block of rows
+            using var compact = connection.CreateCommand();
+            (compact.CommandText, compact.CommandTimeout) = ("VACUUM", 1);
+            long given = 0;
+            Writing.WriteInBetween(() =>
+            {
+                try { compact.ExecuteNonQuery(); given = free * size; }
+                catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteInterrupt or SqliteBusy) { }
+            });
+            return given;
         }
 
         public void SaveEvents(IEnumerable<ParsedEvent> events)
