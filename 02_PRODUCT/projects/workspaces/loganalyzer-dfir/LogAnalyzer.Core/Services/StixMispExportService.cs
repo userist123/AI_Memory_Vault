@@ -92,7 +92,7 @@ namespace LogAnalyzer.Core.Services
                         created = DateTime.UtcNow.ToString("o"),
                         modified = DateTime.UtcNow.ToString("o"),
                         @abstract = issue.Title,
-                        content = (string.IsNullOrWhiteSpace(issue.Explanation) ? "Alertă fără text explicativ." : issue.Explanation) + (string.IsNullOrWhiteSpace(issue.MitreTechniqueId) ? "" : $" (MITRE ATT&CK {issue.MitreTechniqueId})"),
+                        content = (string.IsNullOrWhiteSpace(issue.Explanation) ? "Alertă fără text explicativ." : issue.Explanation) + (string.IsNullOrWhiteSpace(issue.MitreTechniqueId) ? "" : $" (MITRE ATT&CK {issue.MitreTechniqueId})") + " " + ExportText.Facts(issue),
                         object_refs = new[] { incidentId }
                     });
                 }
@@ -161,14 +161,20 @@ namespace LogAnalyzer.Core.Services
             {
                 foreach (var issue in issues)
                 {
-                    attributes.Add(new
+                    var attribute = new Dictionary<string, object?>
                     {
-                        type = "text",
-                        category = "Other",
-                        value = $"{issue.Title} ({issue.Severity})",
-                        comment = issue.Explanation,
-                        to_ids = false
-                    });
+                        ["type"] = "text",
+                        ["category"] = "Other",
+                        ["value"] = $"{issue.Title} ({ExportText.Severity(issue.Severity)})",
+                        ["comment"] = $"{issue.Explanation} {ExportText.Facts(issue)}".Trim(),
+                        ["to_ids"] = false
+                    };
+                    if (ExportText.Times(issue) is { } seen)
+                    {
+                        attribute["first_seen"] = ExportText.Iso(seen.First);
+                        attribute["last_seen"] = ExportText.Iso(seen.Last);
+                    }
+                    attributes.Add(attribute);
                 }
             }
 

@@ -94,7 +94,8 @@ namespace LogAnalyzer.Core.Services
                             {
                                 table.ColumnsDefinition(columns =>
                                 {
-                                    columns.ConstantColumn(65);
+                                    columns.ConstantColumn(55);
+                                    columns.ConstantColumn(62);
                                     columns.RelativeColumn(3);
                                     columns.ConstantColumn(75);
                                     columns.ConstantColumn(85);
@@ -104,6 +105,7 @@ namespace LogAnalyzer.Core.Services
                                 table.Header(header =>
                                 {
                                     header.Cell().Background("#0f172a").Padding(5).Text("Severitate").Bold().FontColor(Colors.White).FontSize(8);
+                                    header.Cell().Background("#0f172a").Padding(5).Text("Ora evenimentului (UTC)").Bold().FontColor(Colors.White).FontSize(8);
                                     header.Cell().Background("#0f172a").Padding(5).Text("Titlu Alertă").Bold().FontColor(Colors.White).FontSize(8);
                                     header.Cell().Background("#0f172a").Padding(5).Text("MITRE ATT&CK").Bold().FontColor(Colors.White).FontSize(8);
                                     header.Cell().Background("#0f172a").Padding(5).Text("Normativ").Bold().FontColor(Colors.White).FontSize(8);
@@ -114,7 +116,8 @@ namespace LogAnalyzer.Core.Services
                                 foreach (var issue in issueList)
                                 {
                                     string bg = idx++ % 2 == 0 ? "#ffffff" : "#f8fafc";
-                                    table.Cell().Background(bg).Padding(4).Text(issue.Severity).Bold().FontColor(GetSeverityColor(issue.Severity)).FontSize(7.5f);
+                                    table.Cell().Background(bg).Padding(4).Text(ExportText.Severity(issue.Severity)).Bold().FontColor(GetSeverityColor(issue.Severity)).FontSize(7.5f);
+                                    table.Cell().Background(bg).Padding(4).Text(TimeCell(issue)).FontFamily("Consolas").FontSize(7f);
                                     table.Cell().Background(bg).Padding(4).Text(issue.Title).Bold().FontSize(7.5f);
                                     table.Cell().Background(bg).Padding(4).Text(issue.MitreTechniqueId).FontSize(7.5f);
                                     table.Cell().Background(bg).Padding(4).Text(issue.ComplianceTag).FontSize(7.5f);
@@ -187,6 +190,12 @@ namespace LogAnalyzer.Core.Services
 
             doc.GeneratePdf(exportPath);
         }
+
+        /// <summary>The time column of the alert table: the first event, and the last one when the alert covers more than one moment.</summary>
+        public static string TimeCell(DetectedIssue issue) =>
+            ExportText.Times(issue) is not { } t ? EventTimeText.Unknown
+            : t.First == t.Last ? t.First.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+            : $"{t.First:yyyy-MM-dd HH:mm:ss}\n până la\n{t.Last:yyyy-MM-dd HH:mm:ss}";
 
         private static void AddKpiTextCard(RowDescriptor row, string title, string value, string colorHex, string subtitle)
         {

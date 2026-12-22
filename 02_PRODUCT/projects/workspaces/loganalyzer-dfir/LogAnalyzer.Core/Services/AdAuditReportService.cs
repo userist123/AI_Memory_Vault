@@ -16,7 +16,7 @@ namespace LogAnalyzer.Core.Services
             var kerberos = findings?.ToList() ?? new List<KerberosAdFinding>();
             var logons = ubaAnomalies?.ToList() ?? new List<UbaAnomalyItem>();
             var local = samFindings?.ToList() ?? new List<StandaloneSamFinding>();
-            string Count(int n) => n > 0 || read.SecurityLoaded ? n.ToString() : "neevaluat";
+            string Count(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read.Evaluated(n, from) ? n.ToString() : "neevaluat";
             string Nothing(string what) => read.SecurityLoaded ? $"Regulile aplicației nu au găsit {what} în evenimentele citite. Aceasta nu dovedește că nu a existat un atac." : AdReportScope.NotLoaded;
 
             var sb = new StringBuilder();
@@ -31,14 +31,14 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine($"Blocări de conturi,{Count(summary.AccountLockouts)}");
             sb.AppendLine($"Modificări grupuri privilegiate,{Count(summary.PrivilegedGroupChanges)}");
             sb.AppendLine($"Modificări de politici (GPO),{Count(summary.GpoPolicyChanges)}");
-            sb.AppendLine($"Indicii Kerberos/AD,{Count(summary.KerberosAttacksDetected)}");
+            sb.AppendLine($"Indicii Kerberos/AD,{Count(summary.KerberosAttacksDetected, AdReportScope.Source.Kerberos)}");
             if (samSummary is not null)
             {
                 sb.AppendLine($"Conturi locale create,{Count(samSummary.LocalAccountsCreated)}");
                 sb.AppendLine($"Conturi locale șterse,{Count(samSummary.LocalAccountsDeleted)}");
                 sb.AppendLine($"Modificări ale grupului local Administrators,{Count(samSummary.LocalAdminGroupModifications)}");
                 sb.AppendLine($"Modificări ale politicii de audit și ștergeri de jurnal,{Count(samSummary.AuditPolicyTamperingCount)}");
-                sb.AppendLine($"Dispozitive de stocare USB văzute în evenimente,{Count(samSummary.UsbStorageEventsCount)}");
+                sb.AppendLine($"Dispozitive de stocare USB văzute în evenimente,{Count(samSummary.UsbStorageEventsCount, AdReportScope.Source.Devices)}");
                 sb.AppendLine($"Atribuiri de privilegii sensibile,{Count(samSummary.HighPrivilegeAssignmentsCount)}");
             }
             sb.AppendLine();
@@ -47,14 +47,14 @@ namespace LogAnalyzer.Core.Services
             if (read is { SecurityLoaded: true, KerberosEvents: 0 }) sb.AppendLine($"\"{Escape(AdReportScope.NoKerberos)}\"");
             sb.AppendLine("Categorie,Tip Atac,Severitate,Cont țintă,MITRE ID,Sursă IP,Sumar Analiza,Recomandare Containment,Data evenimentului (UTC)");
             foreach (var f in kerberos)
-                sb.AppendLine($"\"{Escape(f.Category)}\",\"{Escape(f.AttackType)}\",\"{f.Severity}\",\"{Escape(f.TargetAccount)}\",\"{f.MitreTechniqueId}\",\"{Escape(f.ClientIp)}\",\"{Escape(f.Description)}\",\"{Escape(f.ContainmentActionRo)}\",\"{EventTimeText.Utc(f.DetectedAt)}\"");
+                sb.AppendLine($"\"{Escape(f.Category)}\",\"{Escape(f.AttackType)}\",\"{ExportText.Severity(f.Severity)}\",\"{Escape(f.TargetAccount)}\",\"{f.MitreTechniqueId}\",\"{Escape(f.ClientIp)}\",\"{Escape(f.Description)}\",\"{Escape(f.ContainmentActionRo)}\",\"{EventTimeText.Utc(f.DetectedAt)}\"");
             if (kerberos.Count == 0) sb.AppendLine($"\"{Escape(Nothing("indicii"))}\"");
             sb.AppendLine();
 
             sb.AppendLine("=== CONECTĂRI DE VERIFICAT ===");
             sb.AppendLine("Utilizator,Tip,Severitate,Stație,Descriere,Data evenimentului (UTC)");
             foreach (var u in logons)
-                sb.AppendLine($"\"{Escape(u.Username)}\",\"{Escape(u.AnomalyType)}\",\"{u.Severity}\",\"{Escape(u.Workstation)}\",\"{Escape(u.Description)}\",\"{EventTimeText.Utc(u.Timestamp)}\"");
+                sb.AppendLine($"\"{Escape(u.Username)}\",\"{Escape(u.AnomalyType)}\",\"{ExportText.Severity(u.Severity)}\",\"{Escape(u.Workstation)}\",\"{Escape(u.Description)}\",\"{EventTimeText.Utc(u.Timestamp)}\"");
             if (logons.Count == 0) sb.AppendLine($"\"{Escape(Nothing("conectări de semnalat"))}\"");
 
             if (samFindings is not null)
@@ -63,7 +63,7 @@ namespace LogAnalyzer.Core.Services
                 sb.AppendLine("=== CONTURI LOCALE, POLITICA DE AUDIT ȘI USB ===");
                 sb.AppendLine("Categorie,Tip,Severitate,Cont sau resursă,MITRE ID,Descriere,Recomandare,Data evenimentului (UTC)");
                 foreach (var f in local)
-                    sb.AppendLine($"\"{Escape(f.Category)}\",\"{Escape(f.FindingType)}\",\"{f.Severity}\",\"{Escape(f.TargetAccountOrResource)}\",\"{f.MitreTechniqueId}\",\"{Escape(f.Description)}\",\"{Escape(f.RemediationActionRo)}\",\"{EventTimeText.Utc(f.Timestamp)}\"");
+                    sb.AppendLine($"\"{Escape(f.Category)}\",\"{Escape(f.FindingType)}\",\"{ExportText.Severity(f.Severity)}\",\"{Escape(f.TargetAccountOrResource)}\",\"{f.MitreTechniqueId}\",\"{Escape(f.Description)}\",\"{Escape(f.RemediationActionRo)}\",\"{EventTimeText.Utc(f.Timestamp)}\"");
                 if (local.Count == 0) sb.AppendLine($"\"{Escape(Nothing("constatări"))}\"");
             }
 
