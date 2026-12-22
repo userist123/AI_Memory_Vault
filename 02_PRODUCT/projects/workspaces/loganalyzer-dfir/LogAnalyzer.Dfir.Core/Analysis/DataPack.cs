@@ -83,6 +83,8 @@ public static class DataPack
     /// <summary>Imports a pack ZIP. Nothing is changed unless every check passes.</summary>
     public static DataPackResult Import(string zipPath)
     {
+        // the pack replaces the lists the detections use: an administrator's right, checked here and not only on the button
+        if (!LogAnalyzer.Dfir.Auth.OperatorIdentity.MayEditAdministration) return new(false, LogAnalyzer.Dfir.Auth.OperatorIdentity.AdministratorOnlyMessage);
         try
         {
             using var zip = ZipFile.OpenRead(zipPath);

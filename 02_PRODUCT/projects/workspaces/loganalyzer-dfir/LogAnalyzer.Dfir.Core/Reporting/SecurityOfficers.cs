@@ -85,7 +85,34 @@ public sealed class OfficerStore(string? path = null)
         catch (JsonException) { return new(); }
     }
 
-    public void Save(OfficerStoreData data) => LogAnalyzer.Dfir.IO.Json.Write(Path, data);
+    /// <summary><see cref="Load"/> that also says when the list is there but cannot be read: an unreadable list is not an empty one.</summary>
+    public OfficerStoreData TryLoad(out string? problem)
+    {
+        problem = null;
+        try
+        {
+            var d = JsonSerializer.Deserialize<OfficerStoreData>(File.ReadAllText(Path), LogAnalyzer.Dfir.IO.Json.Options);
+            if (d is null) { problem = LogAnalyzer.Dfir.Profile.ReadFailure.Damaged; return new(); }
+            d.Officers ??= []; d.Pending ??= [];
+            return d;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+        catch (JsonException) { problem = LogAnalyzer.Dfir.Profile.ReadFailure.Damaged; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem = LogAnalyzer.Dfir.Profile.ReadFailure.Reason(ex); }
+        return new();
+    }
+
+    /// <summary>
+    /// The officer list is the station's signing trust: only an administrator writes it. A list that cannot be read is never written over (it would be replaced
+    /// by what was added to an empty one, and its first officer by another).
+    /// </summary>
+    public void Save(OfficerStoreData data)
+    {
+        LogAnalyzer.Dfir.Auth.OperatorIdentity.RequireAdministration();
+        TryLoad(out var problem);
+        if (problem is not null) throw new InvalidOperationException($"Lista ofițerilor de securitate nu a putut fi citită ({problem}); nu se scrie peste ea.");
+        LogAnalyzer.Dfir.IO.Json.Write(Path, data);
+    }
 }
 
 /// <summary>

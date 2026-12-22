@@ -97,8 +97,8 @@ public static class RegisterStore
     public static RegisterImportResult<T> Load<T>(string? path = null) where T : class, IRegisterData, new()
     {
         path ??= DefaultPath<T>();
-        if (!File.Exists(path)) return new RegisterImportResult<T>();
         try { return RegisterImport.FromJson<T>(File.ReadAllText(path)); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return new RegisterImportResult<T>(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { return new RegisterImportResult<T> { Issues = [new RegisterIssue(new T().Title, 0, $"registrul nu poate fi citit: {ex.Message}")] }; }
     }

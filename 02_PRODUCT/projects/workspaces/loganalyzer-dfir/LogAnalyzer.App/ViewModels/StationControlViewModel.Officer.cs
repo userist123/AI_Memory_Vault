@@ -32,6 +32,13 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _verifyFingerprint = "";
         [ObservableProperty] private string _verifyResult = "";
 
+        /// <summary>Trust anchors, revocation lists and the officer list are changed only by an administrator (checked again in the core methods).</summary>
+        public bool MayChangeTrust => OperatorIdentity.MayEditAdministration;
+        public string TrustRightNotice => MayChangeTrust ? ""
+            : "Ofițerii de securitate, certificatele autorității de certificare și listele de revocare pot fi schimbate doar de un administrator autentificat în aplicație.";
+
+        internal void RefreshTrustRight() { OnPropertyChanged(nameof(MayChangeTrust)); OnPropertyChanged(nameof(TrustRightNotice)); }
+
         /// <summary>The report generated last in this session (the one "Semnează ca ofițer de securitate" signs).</summary>
         private string? _lastReportPdf;
 
@@ -108,7 +115,9 @@ namespace LogAnalyzer.UI.ViewModels
             _report.Anchor = w?.Anchor;
             _report.AnchoredState = w?.Stored;
             if (w?.Error is { } err) Status = err;
-            _report.RegisteredOfficers = OfficerFlows.Trusted(OfficerStore.Shared.Load());
+            var officers = OfficerStore.Shared.TryLoad(out var officersProblem);
+            if (officersProblem is not null) UnreadControlInputs.Record(_report.Facts, [new UnreadInput(UnreadControlInputs.Officers, officersProblem)]);
+            _report.RegisteredOfficers = OfficerFlows.Trusted(officers);
             OfficerStatus = ControlReportPdf.OfficialLabel + ". Ofițerul de securitate semnează cu cardul: „Semnează ca ofițer de securitate”.";
             OnPropertyChanged(nameof(AnchorLine)); OnPropertyChanged(nameof(HasAnchor));
         }
@@ -186,7 +195,9 @@ namespace LogAnalyzer.UI.ViewModels
             if (pdf is null) return;
             var cert = PickCardCertificate("Semnează ca ofițer de securitate");
             if (cert is null) return;
-            var trusted = OfficerFlows.Trusted(OfficerStore.Shared.Load());
+            var officers = OfficerStore.Shared.TryLoad(out var officersProblem);
+            if (officersProblem is not null) { Status = "Raportul NU a fost semnat. " + UnreadControlInputs.Sentence(UnreadControlInputs.Officers, officersProblem); return; }
+            var trusted = OfficerFlows.Trusted(officers);
             try
             {
                 var (signedPath, v) = OfficerFlows.SignReport(pdf, cert, trusted, OfficerFlows.GeneratedReportHashes(AuditLogPath()), Trust(), Environment.MachineName, DateTimeOffset.UtcNow);
@@ -225,10 +236,12 @@ namespace LogAnalyzer.UI.ViewModels
             LogAnalyzer.Dfir.Language.FolderMemory.Shared.Remember(LogAnalyzer.Dfir.Language.FolderMemory.SignedReport, dlg.FileName);
             if (VerifyFingerprint.Trim().Length > 0 && OfficerFingerprint.Normalize(VerifyFingerprint).Length == 0)
             { VerifyResult = "Amprenta scrisă nu are forma corectă: 64 de caractere 0-9 și A-F (de regulă 16 grupe de 4), exact ca pe procesul-verbal."; return; }
+            var officers = OfficerStore.Shared.TryLoad(out var officersProblem);
+            if (officersProblem is not null) { VerifyResult = UnreadControlInputs.Sentence(UnreadControlInputs.Officers, officersProblem) + " Verificarea nu s-a făcut."; return; }
             try
             {
                 var v = OfficialReportVerifier.Verify(File.ReadAllBytes(dlg.FileName), SignedCmsVerifier.Instance, OfficerFlows.GeneratedReportHashes(AuditLogPath()),
-                                                      OfficerFlows.Trusted(OfficerStore.Shared.Load()), VerifyFingerprint, Trust());
+                                                      OfficerFlows.Trusted(officers), VerifyFingerprint, Trust());
                 _anchorAfterSigning = "";
                 AfterVerification(Path.GetFileName(dlg.FileName), v);
                 VerifyResult = v.ToPlainText() + (AnchorAfterSigningText() is { Length: > 0 } t ? Environment.NewLine + t : "");
@@ -240,6 +253,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void ImportOfficerTrust()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (!MayChangeTrust) { Status = TrustRightNotice; return; }
             var dlg = new OpenFileDialog { Title = "Certificatele autorității de certificare calificate (CA) și listele de revocare (CRL)", Multiselect = true,
                                            Filter = "Certificate și CRL (*.cer;*.crt;*.der;*.pem;*.crl)|*.cer;*.crt;*.der;*.pem;*.crl|Toate fișierele|*.*" };
             if (dlg.ShowDialog() != true) return;
@@ -267,8 +281,10 @@ namespace LogAnalyzer.UI.ViewModels
         private void ManageOfficers()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (!MayChangeTrust) { Status = TrustRightNotice; return; }
             var store = OfficerStore.Shared;
-            var data = store.Load();   // always re-read before changing
+            var data = store.TryLoad(out var storeProblem);   // always re-read before changing
+            if (storeProblem is not null) { Status = UnreadControlInputs.Sentence(UnreadControlInputs.Officers, storeProblem) + " Nu s-a schimbat nimic."; return; }
             try
             {
                 X509Certificate2? cert = null;

@@ -382,7 +382,8 @@ public static class ControlReportPdf
                     : "Registrul de medii semnat: niciunul în vigoare (" + sm.Problem + ")") +
                   ". Treceți versiunea și amprenta pe procesul-verbal; o stație care nu are ultima versiune se vede doar comparând procesele-verbale ale stațiilor.");
         l.Add(OfficialLabel + ". Ofițerul de securitate semnează fișierul cu certificatul calificat de pe cardul său („Semnează ca ofițer de securitate” în aplicație, sau în Adobe); semnătura se verifică cu „Verifică raport semnat”, comparând amprenta certificatului cu cea de pe procesul-verbal.");
-        if (r.RegisteredOfficers.Count == 0) l.Add("Ofițeri de securitate declarați pe stație: niciunul.");
+        if (UnreadControlInputs.Reason(r.Facts, UnreadControlInputs.Officers) is { } officersUnread) l.Add(UnreadControlInputs.Sentence(UnreadControlInputs.Officers, officersUnread));
+        else if (r.RegisteredOfficers.Count == 0) l.Add("Ofițeri de securitate declarați pe stație: niciunul.");
         foreach (var o in r.RegisteredOfficers)
             l.Add($"Ofițer de securitate declarat pe stație (neconfirmat): {o.Name}, amprenta certificatului {o.Fingerprint} ({o.Basis}). Se confirmă doar prin amprenta de pe procesul-verbal semnat.");
         return l;
@@ -498,7 +499,10 @@ public static class ControlReportPdf
         var l = new List<(string, bool, string)>();
         if (r.Classified is not { } c)
         {
-            l.Add(("Profilul de proceduri nu definește foldere clasificate (sau nu a fost transmis controlului): accesul la documentele clasificate și ieșirile lor nu au putut fi urmărite.", false, "#b45309"));
+            l.Add(((UnreadControlInputs.Reason(r.Facts, UnreadControlInputs.Profile) is { } unread
+                    ? UnreadControlInputs.Sentence(UnreadControlInputs.Profile, unread)[..^1] + ": nu se știe ce foldere sunt clasificate, deci"
+                    : "Profilul de proceduri nu definește foldere clasificate (sau nu a fost transmis controlului):") +
+                   " accesul la documentele clasificate și ieșirile lor nu au putut fi urmărite.", false, "#b45309"));
             AddUserActivity(r, l);
             return l;
         }

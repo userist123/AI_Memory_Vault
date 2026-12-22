@@ -16,9 +16,29 @@ public sealed class ProfileProvider(string? path = null)
 
     public string Path { get; } = path ?? ProfileStore.DefaultPath;
 
-    private ProfileImportResult Loaded { get { lock (_gate) return _loaded ??= ProfileStore.Load(Path); } }   // (re-entrant: Monitor locks are)
+    private ProfileImportResult Loaded { get { lock (_gate) return Load(); } }   // (re-entrant: Monitor locks are)
 
-    /// <summary>The profile in force; null when there is no profile file (or it cannot be read - see <see cref="Issues"/>).</summary>
+    // A failed load is never kept: it is tried again at the next use. The first failure also waits a moment, for a lock that is about to be released.
+    private ProfileImportResult Load()
+    {
+        if (_loaded is { Unreadable: null } ok) return ok;
+        bool failedBefore = _loaded is not null;
+        var r = ProfileStore.Load(Path);
+        for (int i = 0; i < 2 && !failedBefore && r.Unreadable is not null and not ReadFailure.Damaged; i++)
+        {
+            Thread.Sleep(150);
+            r = ProfileStore.Load(Path);
+        }
+        if (failedBefore && r.Unreadable is null) _revision++;
+        return _loaded = r;
+    }
+
+    /// <summary>One consistent read: the profile, why it could not be read and its issues all belong to the same load.</summary>
+    public ProfileImportResult Snapshot() => Loaded;
+    /// <summary>Why a profile file that is there could not be read; null = read, or there is no profile file.</summary>
+    public string? Unreadable => Loaded.Unreadable;
+
+    /// <summary>The profile in force; null when there is no profile file (or it cannot be read - see <see cref="Unreadable"/>).</summary>
     public ProcedureProfile? Current => Loaded.Profile;
     public IReadOnlyList<ProfileIssue> Issues => Loaded.Issues;
     public int Revision { get { lock (_gate) return _revision; } }
@@ -40,8 +60,9 @@ public sealed class ProfileProvider(string? path = null)
         lock (_gate)
         {
             if (_memo is { } m && m.Revision == _revision && m.FirstDay == first && m.LastDay == last) return m.Policy;   // live events arrive one by one on the same day
-            var policy = ProfileSnapshot.MaintenancePolicyFor(Current, [new DateTimeOffset(first, TimeSpan.Zero), new DateTimeOffset(last, TimeSpan.Zero).AddDays(1)], TimeZoneInfo.Local.Id);
-            _memo = (_revision, first, last, policy);
+            var loaded = Loaded;
+            var policy = ProfileSnapshot.MaintenancePolicyFor(loaded.Profile, [new DateTimeOffset(first, TimeSpan.Zero), new DateTimeOffset(last, TimeSpan.Zero).AddDays(1)], TimeZoneInfo.Local.Id);
+            if (loaded.Unreadable is null) _memo = (_revision, first, last, policy);
             return policy;
         }
     }

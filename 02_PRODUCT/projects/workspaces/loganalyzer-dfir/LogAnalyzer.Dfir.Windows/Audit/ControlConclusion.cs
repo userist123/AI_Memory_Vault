@@ -76,6 +76,7 @@ public sealed record ControlConclusion(string Verdict, IReadOnlyList<string> Ser
         if (ControlTrust.Clears(f) is { } clears) notChecked.Add(Ro.Capitalize(clears) + " în perioada controlată; ce conțineau nu a putut fi verificat.");
         var unreadable = f.Coverage.Where(c => !c.Readable).Select(c => c.Channel).ToList();
         if (unreadable.Count > 0) notChecked.Add($"Surse necitite: {string.Join(", ", unreadable)}.");
+        notChecked.AddRange(UnreadControlInputs.Sentences(f));   // an unread profile or register is said on page 1
         var undetermined = r.Checks.Where(c => c.Status == ControlStatus.Nedeterminat).ToList();
         notChecked.AddRange(undetermined.Take(MaxNotCheckedLines).Select(c => $"{c.Id} {c.Title}: {c.Detail}"));
         if (undetermined.Count > MaxNotCheckedLines)

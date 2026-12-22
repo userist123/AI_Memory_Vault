@@ -78,6 +78,7 @@ public sealed class VolatilityToolProfile
 
     public static void Save(VolatilityToolProfile v, string? dir)
     {
+        LogAnalyzer.Dfir.Auth.OperatorIdentity.RequireAdministration();   // decides which program the application runs
         var d = dir ?? DefaultDir;
         Directory.CreateDirectory(d);
         File.WriteAllText(Path.Combine(d, FileName), JsonSerializer.Serialize(new Root { Volatility = v }, new JsonSerializerOptions { WriteIndented = true }));

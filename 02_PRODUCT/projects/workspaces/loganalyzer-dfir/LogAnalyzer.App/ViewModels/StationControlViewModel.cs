@@ -32,7 +32,12 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private int _periodDays = 90;
         /// <summary>Fixed at compile time by the edition (never chosen by the operator).</summary>
         public LogAnalyzer.Core.Services.Edition.StationPosture Posture { get; } = LogAnalyzer.Core.Services.Edition.StationPostureContext.Current;
-        public string PostureLine => "Ediția: " + LogAnalyzer.Core.Services.Edition.StationPostures.EditionLabel(Posture) + " — regulile de control se aplică după postura ediției.";
+        public string PostureLine => "Modulul " + LogAnalyzer.Core.Services.Edition.ModuleCatalog.ModuleName(Posture) + ": se verifică regulile pentru " + Posture switch
+        {
+            LogAnalyzer.Core.Services.Edition.StationPosture.Standalone => "o stație izolată.",
+            LogAnalyzer.Core.Services.Edition.StationPosture.IsolatedNetwork => "o stație dintr-o rețea izolată.",
+            _ => "o stație conectată la internet.",
+        };
         /// <summary>Simplu: the same fact in plain words (display only; Expert keeps <see cref="PostureLine"/>).</summary>
         public string PostureLineSimple => PlainPostureLine(Posture);
         public static string PlainPostureLine(LogAnalyzer.Core.Services.Edition.StationPosture p) => p switch
@@ -44,10 +49,11 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The application's naming format the station name is compared with, said once for the tooltip.</summary>
         public const string NamingRuleHelp = "Formatul de denumire cunoscut de aplicație: stație izolată = cod de unitate (cifre) + compartiment (litere) + număr de înregistrare (cifre) + clasificare (1–3 litere), de exemplu 1234DOC5143SV; stație în rețea = prefixul rețelei + WS + număr, de exemplu NETWS01. Doar informativ: nu schimbă controlul.";
         public static string PlainStationDescription(LogAnalyzer.Dfir.Registers.StationName n) =>
-            n.Kind == LogAnalyzer.Dfir.Registers.StationNameKind.Unknown ? "Numele stației nu are formatul cunoscut de aplicație (nicio regulă a unității nu este definită)" : n.Describe();
-        /// <summary>Expert: the same fact with the format spoken of as the application's own; no unit ever defined a rule.</summary>
-        public static string ExpertStationDescription(LogAnalyzer.Dfir.Registers.StationName n) =>
-            n.Kind == LogAnalyzer.Dfir.Registers.StationNameKind.Unknown ? "Nume în afara formatului de denumire al aplicației (nicio regulă a unității definită)" : n.Describe();
+            n.Kind == LogAnalyzer.Dfir.Registers.StationNameKind.Unknown ? "" : n.Describe();
+        /// <summary>Expert: the same. A name outside the application's format is not mentioned: no unit ever defined a naming rule.</summary>
+        public static string ExpertStationDescription(LogAnalyzer.Dfir.Registers.StationName n) => PlainStationDescription(n);
+        private static string StationText(string description) =>
+            Environment.MachineName + (description.Length == 0 ? "" : " · " + description) + " · " + (AppModeContext.IsAirGapped ? "fără rețea (izolată)" : "conectată");
         [ObservableProperty] private string _inspector = LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified;
         [ObservableProperty] private string _notes = "";
         [ObservableProperty] private bool _isBusy;
@@ -134,13 +140,13 @@ namespace LogAnalyzer.UI.ViewModels
                 new FlowStep("procedures", "Ce proceduri?", "Acestea sunt procedurile după care se judecă stația. O secțiune nedefinită nu poate da CONFORM."),
             ]);
             PeriodOptions = Enum.GetValues<ControlPeriodChoice>().Select(c => new PeriodOption(c, ControlPeriods.Label(c))).ToList();
-            StationLine = $"{Environment.MachineName} · {ExpertStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName))} · " +
-                          (AppModeContext.IsAirGapped ? "fără rețea (izolată)" : "conectată");
-            StationLineSimple = $"{Environment.MachineName} · {PlainStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName))} · " +
-                                (AppModeContext.IsAirGapped ? "fără rețea (izolată)" : "conectată");
+            StationLine = StationText(ExpertStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName)));
+            StationLineSimple = StationText(PlainStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName)));
             LoadPreviousControls();
             InspectorFunction = _headerProfile.InspectorFunction;
             RaiseFlow();
+            // the page lives as long as the application: another account may sign in after this view model was made
+            LogAnalyzer.UI.Services.AuthApp.SessionChanged += RefreshTrustRight;
         }
 
         public IReadOnlyList<PeriodOption> PeriodOptions { get; }
@@ -276,49 +282,41 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>
-        /// What the control reads from the organisation's own data: the classified folders of the procedure profile (their audit rules are checked)
-        /// and the register of offline updates (compared with the installed updates). Missing data gives empty lists, which the checks report as
-        /// "not filled in", never as compliant.
+        /// What the control reads from the organisation's own data: the classified folders of the procedure profile (their audit rules are checked),
+        /// the register of offline updates (compared with the installed updates) and the transfer register. Missing data gives empty lists, which the checks
+        /// report as "not filled in", never as compliant. A file that is there but cannot be read is listed in <c>Unread</c>, never taken as empty.
         /// </summary>
-        internal static (System.Collections.Generic.List<string> Folders, System.Collections.Generic.List<LogAnalyzer.Dfir.Registers.UpdateRow> Updates, LogAnalyzer.Dfir.Registers.TransferRegister? Transfers) ControlInputs()
+        internal static (System.Collections.Generic.List<string> Folders, System.Collections.Generic.List<LogAnalyzer.Dfir.Registers.UpdateRow> Updates, LogAnalyzer.Dfir.Registers.TransferRegister? Transfers,
+                         System.Collections.Generic.List<UnreadInput> Unread, ProcedureProfile? Profile) ControlInputs(ProfileProvider? provider = null, string? updatesPath = null, string? transfersPath = null)
         {
-            ProcedureProfile? p = null;
-            try { p = ProfileProvider.Shared.Current; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+            var unread = new System.Collections.Generic.List<UnreadInput>();
+            // one read of the profile for the whole control: every value taken from it below belongs to the same state of the file
+            var snapshot = (provider ?? ProfileProvider.Shared).Snapshot();
+            var p = snapshot.Profile;
+            if (snapshot.Unreadable is { } why) unread.Add(new UnreadInput(UnreadControlInputs.Profile, why));
             var folders = p?.ClassifiedFolders.Select(x => x.Path.Trim()).Where(x => x.Length > 0).ToList() ?? [];
-            var updates = new System.Collections.Generic.List<LogAnalyzer.Dfir.Registers.UpdateRow>();
-            try { updates = LogAnalyzer.Dfir.Registers.RegisterStore.Load<LogAnalyzer.Dfir.Registers.UpdateRegister>().Register?.Rows ?? updates; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
-            // the transfer register: the classified exits (A15) are compared with it; an unreadable register is "not defined", never "approved"
-            LogAnalyzer.Dfir.Registers.TransferRegister? transfers = null;
-            try { transfers = LogAnalyzer.Dfir.Registers.TransferStore.Load(null, out _); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
-            return (folders, updates, transfers);
+            var updates = ReadRegister<LogAnalyzer.Dfir.Registers.UpdateRegister>(updatesPath, UnreadControlInputs.Updates, unread)?.Rows ?? [];
+            // the transfer register: the classified exits (A15) are compared with it; an unreadable register is "unread", never "nothing approved"
+            var transfers = ReadRegister<LogAnalyzer.Dfir.Registers.TransferRegister>(transfersPath, UnreadControlInputs.Transfers, unread);
+            return (folders, updates, transfers, unread, p);
         }
 
-        /// <summary>The media of the profile's approved transfer channels; null when the profile is unreadable or defines none (check P14).</summary>
-        internal static List<string>? CurrentTransferMedia()
+        private static T? ReadRegister<T>(string? path, string name, System.Collections.Generic.List<UnreadInput> unread) where T : class, LogAnalyzer.Dfir.Registers.IRegisterData, new()
         {
             try
             {
-                var ch = ProfileProvider.Shared.Current?.TransferChannels;
-                return ch is { Count: > 0 } ? ch.Select(c => $"{c.Name} {c.Medium}".Trim()).ToList() : null;
+                var r = LogAnalyzer.Dfir.Registers.RegisterStore.Load<T>(path);
+                if (r.Register is null && r.HasErrors) unread.Add(new UnreadInput(name, UnreadWhy(r.Issues.First(i => i.IsError).Message)));
+                return r.Register;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { unread.Add(new UnreadInput(name, ReadFailure.Reason(ex))); return null; }
         }
 
-        /// <summary>The approved-software rows of the procedure profile (S07 hashes their files); an unreadable profile is an empty list (S07 NEDETERMINAT).</summary>
-        internal static IReadOnlyList<ApprovedSoftwareRow> CurrentApprovedSoftware()
-        {
-            try { return ProfileProvider.Shared.Current?.ApprovedSoftware ?? []; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return []; }
-        }
+        private static string UnreadWhy(string problem) => problem.TrimEnd('.', ' ');
 
-        /// <summary>The station level written in the procedure profile ("" = nedefinit or the profile is unreadable).</summary>
-        internal static string CurrentStationLevel()
-        {
-            try { return ProfileProvider.Shared.Current?.StationLevel ?? ""; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return ""; }
-        }
+        /// <summary>The media of the profile's approved transfer channels; null when there is no profile or it defines none (check P14).</summary>
+        internal static List<string>? TransferMedia(ProcedureProfile? p) =>
+            p?.TransferChannels is { Count: > 0 } ch ? ch.Select(c => $"{c.Name} {c.Medium}".Trim()).ToList() : null;
 
         /// <summary>
         /// The register of hardware / software interventions for check S08. A missing file is "not in use" (null, no problem), an unreadable or invalid one is reported as a problem
@@ -350,13 +348,6 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return (null, ex.Message); }
         }
 
-        /// <summary>The two backup age limits of the procedure profile (0 = the default; an unreadable profile gives 0, 0).</summary>
-        internal static (int BackupMaxAgeDays, int RestoreTestMaxAgeDays) CurrentBackupLimits()
-        {
-            try { var p = ProfileProvider.Shared.Current; return (p?.BackupMaxAgeDays ?? 0, p?.BackupRestoreTestMaxAgeDays ?? 0); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return (0, 0); }
-        }
-
         /// <summary>
         /// The users register for check U07. A missing file is "not in use" (null, no problem), an unreadable or invalid one is reported as a problem (null + text); both make U07
         /// NEDETERMINAT. Never treated as an empty register.
@@ -370,13 +361,6 @@ namespace LogAnalyzer.UI.ViewModels
                 return (r.Register, "");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return (null, ex.Message); }
-        }
-
-        /// <summary>The training age limit of the procedure profile (0 = the default; an unreadable profile gives 0).</summary>
-        internal static int CurrentTrainingLimit()
-        {
-            try { return ProfileProvider.Shared.Current?.TrainingMaxAgeDays ?? 0; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return 0; }
         }
 
         private BackupRegisterViewModel? _backupRegister;
@@ -394,9 +378,14 @@ namespace LogAnalyzer.UI.ViewModels
         private void LoadProfileSections()
         {
             ProfileSections.Clear();
-            ProcedureProfile? p = null;
-            try { p = ProfileProvider.Shared.Current; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
-            foreach (var sct in ProfileSummary.Sections(p)) ProfileSections.Add(sct);
+            var loaded = ProfileProvider.Shared.Snapshot();
+            if (loaded.Unreadable is { } why)
+            {
+                // nothing is known about the sections: none is listed as "undefined"
+                ProfileLine = UnreadControlInputs.Sentence(UnreadControlInputs.Profile, why);
+                return;
+            }
+            foreach (var sct in ProfileSummary.Sections(loaded.Profile)) ProfileSections.Add(sct);
             ProfileLine = ProfileSummary.Line(ProfileSections.ToList());
         }
 
@@ -410,7 +399,7 @@ namespace LogAnalyzer.UI.ViewModels
                 Status = "Scopul cazului nu a fost completat; veți fi întrebat din nou la salvarea raportului.";
             if (!_flow.Next()) { RaiseFlow(); return; }
             SetFlowHint();
-            if (_flow.StepIndex == 3 && !wasLast) LoadProfileSections();
+            if (_flow.StepIndex == 3) LoadProfileSections();   // read again before the run: a passing lock may be gone
             RaiseFlow();
             if (wasLast && _flow.Completed)
             {
@@ -441,14 +430,18 @@ namespace LogAnalyzer.UI.ViewModels
         private void BuildResult()
         {
             if (_report is null) return;
-            if (ProfileSections.Count == 0) LoadProfileSections();
+            // what was unread at the run stays said, even if the file can be read by now
+            if (UnreadControlInputs.Reason(_report.Facts, UnreadControlInputs.Profile) is not null) ProfileSections.Clear();
+            else if (ProfileSections.Count == 0) LoadProfileSections();
             if (Comparison is null && PreviousControls.Count > 0 && PeriodChoice == ControlPeriodChoice.SinceLastControl)
             {
                 Comparison = ControlComparison.Compare(PreviousControls[0], _report.Checks);
                 ComparisonChanges.Clear();
                 foreach (var ch in Comparison.Worse.Concat(Comparison.Better).Concat(Comparison.New).Concat(Comparison.Removed).Concat(Comparison.ApplicabilityChanged)) ComparisonChanges.Add(ch);
             }
-            Result = ControlResultScreen.Build(_report, ProfileSections.ToList(), Comparison);
+            var screen = ControlResultScreen.Build(_report, ProfileSections.ToList(), Comparison);
+            var unreadLines = UnreadControlInputs.Sentences(_report.Facts).Select(x => x + " Reparați sau eliberați fișierul și repetați controlul.").ToList();
+            Result = unreadLines.Count == 0 ? screen : screen with { NextSteps = [.. unreadLines, .. screen.NextSteps] };
         }
 
         /// <summary>Why the clock is confirmed as corrected (written to the chained audit with the confirmation).</summary>
@@ -473,7 +466,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var start = DateTimeOffset.UtcNow.AddDays(-PeriodDays);
                 var posture = Posture;
                 SavedReportInfo = "";
-                var (folders, updates, transfers) = ControlInputs();
+                var (folders, updates, transfers, unread, profile) = ControlInputs();
                 // one id per control run: the start, the hashing window and the end carry it, so a hashing window is accepted only inside its own control
                 var runId = Guid.NewGuid().ToString("N");
                 var previousAnchor = PreviousAnchorCode;
@@ -506,14 +499,19 @@ namespace LogAnalyzer.UI.ViewModels
                     var backups = CurrentBackups();
                     var facts = StationFactCollector.Collect(start, posture, classifiedFolders: folders, offlineUpdates: updates, dcProbe: dcProbe, transfers: transfers,
                                                              auditPath: auditPath, auditChainValid: deviceChainValid, auditBytes: deviceAuditBytes,
-                                                             approvedSoftware: CurrentApprovedSoftware(), interventions: interventions.Rows, interventionsProblem: interventions.Problem,
+                                                             // an unread profile gives no approved list (S07 NEDETERMINAT), no level and no channels
+                                                             approvedSoftware: unread.Any(u => u.Name == UnreadControlInputs.Profile) ? null : profile?.ApprovedSoftware ?? [], interventions: interventions.Rows, interventionsProblem: interventions.Problem,
                                                              backups: backups.Rows, backupsProblem: backups.Problem);
-                    (facts.BackupMaxAgeDays, facts.BackupRestoreTestMaxAgeDays) = CurrentBackupLimits();
+                    (facts.BackupMaxAgeDays, facts.BackupRestoreTestMaxAgeDays) = (profile?.BackupMaxAgeDays ?? 0, profile?.BackupRestoreTestMaxAgeDays ?? 0);
                     (facts.UsersRegister, facts.UsersRegisterProblem) = CurrentUsers();
-                    facts.TrainingMaxAgeDays = CurrentTrainingLimit();
+                    facts.TrainingMaxAgeDays = profile?.TrainingMaxAgeDays ?? 0;
                     // the station's level comes only from the procedure profile; without it the level-dependent checks (A18, N14) stay NEDETERMINAT
-                    facts.StationLevel = CurrentStationLevel();
-        facts.ApprovedTransferMedia = CurrentTransferMedia();
+                    facts.StationLevel = profile?.StationLevel ?? "";
+                    facts.ApprovedTransferMedia = TransferMedia(profile);
+                    if (interventions.Problem.Length > 0) unread.Add(new UnreadInput(UnreadControlInputs.Interventions, UnreadWhy(interventions.Problem)));
+                    if (backups.Problem.Length > 0) unread.Add(new UnreadInput(UnreadControlInputs.Backups, UnreadWhy(backups.Problem)));
+                    if (facts.UsersRegisterProblem.Length > 0) unread.Add(new UnreadInput(UnreadControlInputs.Users, UnreadWhy(facts.UsersRegisterProblem)));
+                    UnreadControlInputs.Record(facts, unread);
                     // Time memory (S05): the latest time the application recorded, read BEFORE this report adds its own "clock.seen" entry.
                     // D04 and the transfer register: the officer-signed media register in force (re-verified; compared with the last install in the sealed audit)
                     // owner decision 2026-10-16: with the register switched off (MediaRegisterFeature) it is not read; D04 is "Nu se aplică" and the transfer
@@ -553,7 +551,9 @@ namespace LogAnalyzer.UI.ViewModels
                         // The warning (and with it the confidence of timed findings) follows the chain at every report, not only the start.
                         try { LogAnalyzer.Dfir.Case.ClockMemory.Reevaluate(auditPath, facts.CollectedUtc, StationFactCollector.ReadInstallDate()); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                     }
-                    return ControlEvaluator.Evaluate(facts);
+                    var report = ControlEvaluator.Evaluate(facts);
+                    UnreadControlInputs.Apply(report);
+                    return report;
                 });
                 // the hashing window of this control goes to the sealed audit: the next controls recognise its records in the folders' audit
                 bool auditedHashing = _report.Facts.SelfWindow is not { } own
@@ -626,7 +626,9 @@ namespace LogAnalyzer.UI.ViewModels
             var c = report?.Classified;
             if (c is null)
             {
-                ClassifiedSummary = "Profilul de proceduri nu definește foldere clasificate: completați tabelul «Foldere clasificate» ca să vedeți cine a accesat documentele și dacă au ieșit de pe stație.";
+                ClassifiedSummary = report is not null && UnreadControlInputs.Reason(report.Facts, UnreadControlInputs.Profile) is { } why
+                    ? UnreadControlInputs.Sentence(UnreadControlInputs.Profile, why) + " Nu se știe ce foldere sunt clasificate, deci accesele și ieșirile nu au fost urmărite."
+                    : "Profilul de proceduri nu definește foldere clasificate: completați tabelul «Foldere clasificate» ca să vedeți cine a accesat documentele și dacă au ieșit de pe stație.";
                 SelectedClassifiedFile = null;
                 return;
             }
