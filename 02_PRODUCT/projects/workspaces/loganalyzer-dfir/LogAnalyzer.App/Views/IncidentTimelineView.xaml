@@ -21,7 +21,7 @@
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Cronologia evenimentelor" VerticalAlignment="Center"/>
                 <Border Margin="12,0,0,0" BorderBrush="{StaticResource PrimaryAccentBrush}" Background="{StaticResource Surface3Brush}" BorderThickness="1" CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
-                    <TextBlock Text="Din jurnale" FontSize="10" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                    <TextBlock Text="{Binding TimelineBadge}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                 </Border>
             </StackPanel>
         </DockPanel>
@@ -95,22 +95,22 @@
                     <TextBlock Text="Rezumatul paginii" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,14"/>
 
                     <TextBlock Text="Evenimente afișate" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBlock Text="{Binding TimelinePageSummary.Count, FallbackValue=0}" FontSize="18" FontWeight="SemiBold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}" Margin="0,0,0,14"/>
+                    <TextBlock Text="{Binding ShownTimelineSummary.Count, FallbackValue=0}" FontSize="18" FontWeight="SemiBold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}" Margin="0,0,0,14"/>
 
                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,14"/>
 
                     <TextBlock Text="Primul eveniment" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBlock Text="{Binding TimelinePageSummary.First}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                    <TextBlock Text="{Binding ShownTimelineSummary.First}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
 
                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,14"/>
 
                     <TextBlock Text="Ultimul eveniment" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBlock Text="{Binding TimelinePageSummary.Last}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                    <TextBlock Text="{Binding ShownTimelineSummary.Last}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
 
                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,14"/>
 
                     <TextBlock Text="Cea mai mare severitate" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBlock Text="{Binding TimelinePageSummary.Peak}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <TextBlock Text="{Binding ShownTimelineSummary.Peak}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16"/>
 
                     <TextBlock Text="{Binding TimelineFilterNote}" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock Text="Valorile sunt calculate din evenimentele afișate pe această pagină a cronologiei." FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>

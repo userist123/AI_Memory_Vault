@@ -455,7 +455,7 @@ public sealed class Wp5CaseHomeTests : IDisposable
             foreach (var d in Parsers.Where(d => d.Accepts(e))) pr.Add(Pr(e.EvidenceId, d.ParserId, EvidenceStatus.Success, 3));
         var m = Cov(ev, pr);
         Assert.Equal(OverallCoverage.Full, m.Overall);
-        Assert.Contains("nesuportate", m.OverallReason);
+        Assert.Contains("aplicația nu", m.OverallReason);
         Assert.NotEmpty(m.NotSupported);
         Assert.Empty(m.Gaps);
     }
@@ -582,8 +582,8 @@ public sealed class Wp5CaseHomeTests : IDisposable
         Assert.Contains("nedeterminat", HomeAggregator.Build(Inputs(new() { [Severity.High] = 1 })).Found);
         var counts = VerificationReport.CountVerdicts([StandardState.Supported, StandardState.Unproven, StandardState.Contradicted]);
         var h = HomeAggregator.Build(Inputs(new() { [Severity.High] = 3 }, verification: counts));
-        Assert.Contains("1 susținute, 1 nedovedite sau neevaluate, 1 contrazise sau respinse", h.Found);
-        Assert.Contains(h.NextSteps, s => s.Contains("contrazise"));
+        Assert.Contains("1 susținută, 1 nedovedită sau neevaluată, 1 contrazisă sau respinsă", h.Found);
+        Assert.Contains(h.NextSteps, s => s.Contains("O constatare este contrazisă sau respinsă"));
     }
 
     [Fact]
@@ -617,7 +617,7 @@ public sealed class Wp5CaseHomeTests : IDisposable
         Assert.Equal(TrustState.Intact, h.TrustState);
         Assert.Contains("2 constatări", h.Found);
         Assert.Contains("titlu F-0001", h.Found);
-        Assert.Contains("1 susținute, 1 nedovedite", h.Found);
+        Assert.Contains("1 susținută, 1 nedovedită", h.Found);
         Assert.Contains("Acoperire: Minimă", h.CoverageLine);
     }
 }

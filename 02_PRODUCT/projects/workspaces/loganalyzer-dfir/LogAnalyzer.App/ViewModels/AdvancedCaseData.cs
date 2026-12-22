@@ -6,6 +6,7 @@ using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Infrastructure.Services;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -50,6 +51,57 @@ namespace LogAnalyzer.UI.ViewModels
             PlainLine(e) is { } plain ? plain + Environment.NewLine + (e.Message ?? "-") : e.Message ?? "-";
 
         private static string Short(string text) => text.Length <= 300 ? text : text[..300] + "…";
+
+        // ---------------------------------------------------------------- the case timeline, when no log file gave events
+
+        /// <summary>In the place of an event's XML, for a record taken from the case timeline: the analysis engines do not count such records.</summary>
+        public const string CaseTimelineMarker = "<FromCaseTimeline/>";
+
+        private const string SeverityNotSet = "nestabilită";
+
+        /// <summary>The summary next to the timeline: a row without a time is not „01.01.0001”, and rows without a severity are not „Informativ”.</summary>
+        public static TimelineSummary PageSummary(IReadOnlyList<TimelineItem> items)
+        {
+            static TimelineItem Utc(TimelineItem i) => new() { Timestamp = StoredTime.ToUtc(i.Timestamp), Severity = i.Severity };
+            var all = TimelineSummary.From(items.Select(Utc));
+            if (items.Count == 0) return all;
+            var timed = TimelineSummary.From(items.Where(i => i.Timestamp.Ticks != 0).Select(Utc));
+            var noTime = timed.Count == 0 ? "ora necunoscută" : null;
+            return all with
+            {
+                First = noTime ?? timed.First, Last = noTime ?? timed.Last,
+                Peak = items.All(i => i.Severity == SeverityNotSet) ? "nestabilită (cronologia cazului nu dă severitate rândurilor)" : all.Peak,
+            };
+        }
+
+        /// <summary>One row of the case timeline as the page „Cronologia evenimentelor” shows it. The timeline has no severity, so none is claimed.</summary>
+        public static TimelineItem TimelineRow(TimelineEvent e) => new()
+        {
+            Timestamp = e.Time.Utc?.UtcDateTime ?? default,
+            Source = e.Source,
+            Title = e.Source.StartsWith("EventLog:", StringComparison.Ordinal) ? "Jurnal Windows: " + e.Source["EventLog:".Length..] : Meaning(e.Source),
+            Category = int.TryParse(e.EventId, out var id) ? $"EID {id}" : Meaning(e.Source),
+            Severity = SeverityNotSet,
+            Description = e.Summary + (TimeMeaning(e.TimeSemantics) is { Length: > 0 } m ? $" (ora este {m})" : ""),
+            UserOrHost = e.User.Length > 0 ? e.User : e.Host.Length > 0 ? e.Host : "-",
+        };
+
+        /// <summary>The row as a Windows log record when it is one; null otherwise. It carries what the timeline has, not the whole event.</summary>
+        public static ParsedEvent? EventRecord(TimelineEvent e) =>
+            e.Source.StartsWith("EventLog:", StringComparison.Ordinal) && int.TryParse(e.EventId, out var id)
+                ? new ParsedEvent
+                {
+                    EventId = id, TimeCreated = e.Time.Utc?.UtcDateTime ?? default, ProviderName = e.Provider.Length > 0 ? e.Provider : e.Source["EventLog:".Length..],
+                    MachineName = e.Host.Length > 0 ? e.Host : null, Message = e.Summary, XmlData = CaseTimelineMarker,
+                }
+                : null;
+
+        /// <summary>What „Analiza riscului” says when no score is shown for the open case.</summary>
+        public static (string Level, string Summary) NoCaseScore(int eventsRead) => eventsRead > 0
+            ? ("NEDETERMINAT (scorul nu s-a calculat)",
+               "Scorul de risc nu se calculează singur la deschiderea unui caz. Constatările cazului, cu gravitatea fiecăreia, sunt în „Investigație completă”, secțiunea „Constatări”, și în raport. Butonul de analiză calculează scorul din evenimentele încărcate.")
+            : ("NEDETERMINAT (cazul nu are jurnale Windows citite)",
+               "Scorul de risc se calculează din evenimente citite din fișiere de jurnal Windows (.evtx), iar cazul deschis nu are niciunul citit: nu s-a calculat. Constatările cazului sunt în „Investigație completă”, secțiunea „Constatări”, și în raport.");
 
         // ---------------------------------------------------------------- the registry records of a case
 

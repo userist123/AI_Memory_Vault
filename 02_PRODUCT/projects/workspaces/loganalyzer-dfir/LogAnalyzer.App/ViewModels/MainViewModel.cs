@@ -618,7 +618,7 @@ namespace LogAnalyzer.UI.ViewModels
             // (a test host; production always registers it) the module base set applies.
             _licenseRights = RightsFrom(license);
             // the timeline side panel is recomputed from the events shown whenever they change (never fixed sample text)
-            TimelineItems.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(TimelineSummary)); OnPropertyChanged(nameof(TimelinePageSummary)); };
+            TimelineItems.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(TimelineSummary)); OnPropertyChanged(nameof(TimelinePageSummary)); OnPropertyChanged(nameof(ShownTimelineSummary)); };
             // a failure to write the sealed audit is never silent: banner (AuditHealth) and the status line (weak: the health object lives for the process)
             System.ComponentModel.PropertyChangedEventManager.AddHandler(AuditHealth, (_, e) => { if (AuditHealth.HasWarning) StatusMessage = AuditHealth.Warning; },
                 nameof(LogAnalyzer.UI.Services.AuditHealth.Warning));
@@ -797,7 +797,7 @@ namespace LogAnalyzer.UI.ViewModels
                 TimelineRowsText = GridPaging.RowsText(TimelineCurrentPage, PageSize, count);
                 TimelineFilterNote = TimelineNoteNow();
                 TimelineEmptyText = filteredSearch.Length > 0 ? "Niciun eveniment nu trece căutarea și filtrele de pe pagina „Jurnale Windows”."
-                    : _workspaceCaseId.Length > 0 ? $"Din jurnalele EVTX ale cazului {_workspaceCaseId} nu este niciun eveniment aici (cazul nu are fișiere EVTX sau ele nu au putut fi citite). Cronologia din toate sursele este în „Investigație completă”, secțiunea „Cronologie”."
+                    : _workspaceCaseId.Length > 0 ? $"Cazul {_workspaceCaseId} nu are niciun eveniment în cronologie și nici citit din copii EVTX. Ce nu s-a putut citi este în „Investigație completă”, secțiunea „Surse lipsă sau incomplete”."
                     : "Nu este niciun eveniment în listă. Cronologia se completează din jurnalele încărcate în paginile avansate („Încarcă jurnale Windows” sau „Încarcă un folder de probe”, jos în bara din stânga).";
                 
                 var list = _databaseService.GetTimeline(PageSize, (TimelineCurrentPage - 1) * PageSize, filteredSearch);
@@ -819,7 +819,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 TotalEventsCount = _databaseService.GetEventsCount(null, null, null);
                 TotalRegistryCount = _databaseService.GetRegistryArtifactsCount(null);
-                TotalHostsCount = _databaseService.GetUniqueHostsCount();
+                TotalHostsCount = _timelineHosts ?? _databaseService.GetUniqueHostsCount();
                 var distribution = SeverityDistribution.Count(DetectedIssues);
                 TotalAlertsCount = distribution.Total;
                 CriticalAlertsCount = distribution.Critical;
@@ -1860,6 +1860,7 @@ namespace LogAnalyzer.UI.ViewModels
             StatusMessage = "Inițializare sesiune de investigație...";
 
             _workspaceCaseId = ""; WorkspaceSourceLine = NoCaseSourceLine;
+            _timelineHosts = null; ShowSourceCaptions(caseOpen: false, 0);
             Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
             _databaseService.ClearDatabase();
 
@@ -2348,7 +2349,9 @@ namespace LogAnalyzer.UI.ViewModels
                 var caseFindings = Investigation.CurrentResult?.Case is null ? null : DetectedIssues.ToList();
                 var bg = await Task.Run(() =>
                 {
-                    var ev = _databaseService.GetEvents(50000, 0, null, null, null).ToList();
+                    var stored = _databaseService.GetEvents(50000, 0, null, null, null).ToList();
+                    // records taken from a case timeline are shown, not counted: they are not whole events
+                    var ev = stored.Where(e => e.XmlData != AdvancedCaseData.CaseTimelineMarker).ToList();
                     var anomalies = ae.AnomalyEngine.DetectAnomalies(ev);
                     var yara = ae.CountTextRuleMatches(ev);
                     var fresh = caseFindings is null ? ev : CaseOverlap.NotInAFinding(ev, caseFindings);
@@ -2359,7 +2362,7 @@ namespace LogAnalyzer.UI.ViewModels
                     var samSummary = _samAuditEngine.GetSummary(ev);
                     return new
                     {
-                        Total = _databaseService.GetEventsCount(null, null, null), Events = ev, Anomalies = anomalies, Yara = yara, FreshAnomalies = freshAnomalies, FreshYara = freshYara, InFindings = ev.Count - fresh.Count, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
+                        Total = ev.Count == 0 && stored.Count > 0 ? 0 : _databaseService.GetEventsCount(null, null, null), Events = ev, Anomalies = anomalies, Yara = yara, FreshAnomalies = freshAnomalies, FreshYara = freshYara, InFindings = ev.Count - fresh.Count, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
                         SamSummary = samSummary, Sam = _samAuditEngine.Analyze(ev), Dns = _dnsAuditEngine.Analyze(ev),
                         Compliance = _complianceAuditEngine.Evaluate(ev, ad, samSummary, yara.Events, anomalies.Count),
                         Deltas = _adDeltaEngine.ExtractDeltas(ev), Files = _fileServerEngine.Analyze(ev),
@@ -2390,9 +2393,12 @@ namespace LogAnalyzer.UI.ViewModels
                 AiRiskScore = evidence ? explainableRisk.TotalScore : 0;
                 AiRiskLevel = evidence ? explainableRisk.Level : eventsForAnalysis.Count > 0 ? "NEDETERMINAT (analiza nu a fost rulată în această sesiune)" : "NEDETERMINAT (nu există date analizate)";
                 AiRiskColor = evidence ? explainableRisk.LevelColor : NeutralRiskColor;
+                var noScore = !evidence && _workspaceCaseId.Length > 0 ? AdvancedCaseData.NoCaseScore(eventsForAnalysis.Count) : default;
+                if (noScore.Level is not null) AiRiskLevel = noScore.Level;
                 AiExecutiveSummary = evidence ? explainableRisk.ExecutiveSummaryRo + (caseFindings is null ? "" : CaseOverlap.Sources(caseFindings.Count, bg.InFindings))
                         + (yaraMatches.NotEvaluated.Count > 0 ? $" Reguli YARA neevaluate: {yaraMatches.NotEvaluated.Count}; lipsa unei potriviri pentru ele nu înseamnă că evenimentele sunt curate." : "")
                     : eventsForAnalysis.Count > 0 ? "Nicio analiză în această sesiune: importați sau colectați jurnale ori apăsați butonul de analiză." : NoDataSummary;
+                if (noScore.Summary is not null) AiExecutiveSummary = noScore.Summary;   // an open case without a score says why, not „importați jurnale”
 
                 ExplainableRiskFactors.Clear();
                 foreach (var factor in explainableRisk.Factors.Where(_ => evidence))
@@ -2404,6 +2410,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var adSummary = bg.Ad;
                 AdAnalysisScopeText = bg.Total > eventsForAnalysis.Count
                     ? $"Analizate cele mai noi {eventsForAnalysis.Count:N0} din {bg.Total:N0} evenimente; restul nu intră în tabelele și cifrele de mai jos."
+                    : eventsForAnalysis.Count == 0 && _workspaceCaseId.Length > 0 ? "Cazul deschis nu are evenimente citite din fișiere de jurnal Windows (.evtx): cifrele de aici se numără din jurnale și nu s-a numărat nimic."
                     : $"Analizate {eventsForAnalysis.Count:N0} evenimente.";
                 AdEventsAnalyzedCount = adSummary.TotalAdEventsAnalyzed;
                 AdAccountsCreatedCount = adSummary.UserAccountsCreated;

@@ -199,17 +199,23 @@
                 <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasCase}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
                 <StackPanel>
                     <TextBlock Text="Acoperirea surselor" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <TextBlock Text="{Binding CoverageLine}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,8"/>
-                    <DataGrid AutomationProperties.Name="Acoperirea surselor pe familii de artefacte" ItemsSource="{Binding CoverageRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="420">
+                    <!-- „Simplu”: sentences; „Expert”: the line and the table -->
+                    <ItemsControl ItemsSource="{Binding CoverageSentences}" Margin="0,4,0,0" AutomationProperties.Name="Ce s-a citit și ce lipsește" Visibility="{Binding ShowCoverageSentences, Converter={StaticResource BoolToVis}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0"/></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding CoverageLine}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,8" Visibility="{Binding ShowCoverageTable, Converter={StaticResource BoolToVis}}"/>
+                    <DataGrid AutomationProperties.Name="Acoperirea surselor pe familii de artefacte" ItemsSource="{Binding CoverageRows}" Visibility="{Binding ShowCoverageTable, Converter={StaticResource BoolToVis}}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="420">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Familie de artefacte" Width="2*" MinWidth="180">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate><TextBlock Text="{Binding HumanFamily}" ToolTip="{Binding FamilyTooltip}" TextWrapping="Wrap"/></DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Stare" Binding="{Binding StateName}" Width="130" MinWidth="130"/>
+                            <DataGridTextColumn Header="Stare" Binding="{Binding StateLabel}" Width="130" MinWidth="130"/>
                             <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="3*" MinWidth="70"/>
-                            <DataGridTextColumn Header="Parser" Binding="{Binding ParserStatus}" Width="110" MinWidth="110"/>
+                            <DataGridTextColumn Header="Cititorul sursei" Binding="{Binding ParserStatusLabel}" Width="130" MinWidth="130"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </StackPanel>

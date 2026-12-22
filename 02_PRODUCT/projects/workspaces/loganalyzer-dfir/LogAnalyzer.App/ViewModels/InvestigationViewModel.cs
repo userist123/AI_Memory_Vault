@@ -262,7 +262,7 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private bool _collectFromThisStation = true;
         // Case scope (owner decision 23): mandatory; the case is not created while a field is missing. Nothing is pre-filled on the operator's behalf.
         public string[] LegalBases { get; } = { "Incident", "Audit", "Control" };
-        public string[] NetworkCategories { get; } = { "Rețea air-gapped", "PC standalone", "Conectat" };
+        public string[] NetworkCategories { get; } = { "Rețea izolată (fără legătură în afară)", "PC standalone", "Conectat" };
         public string[] ClassificationLevels { get; } = { "Clasificat", "Neclasificat" };
         [ObservableProperty] private string _scopePurpose = "";
         [ObservableProperty] private string _scopeApprover = "";
@@ -610,7 +610,7 @@ namespace LogAnalyzer.UI.ViewModels
             Chains = chains.Count == 0 ? "Niciun lanț de incident (constatări grave grupate în timp)." :
                 string.Join(Environment.NewLine + Environment.NewLine, chains.Select(c => $"{c.Title} [{LogAnalyzer.Dfir.Language.RoLabels.Severity(c.Severity).ToLower(Ro)}]{Environment.NewLine}" +
                     string.Join(Environment.NewLine, c.Description.Split(" → ").Select(s => "  → " + s))));
-            GapsText = _result.Gaps.Count == 0 ? "Nicio sursă lipsă sau incompletă nu a fost înregistrată în acest caz." : string.Join(Environment.NewLine, _result.Gaps.Select(g => $"{g.Artifact}: {g.Status.ToSpec()} — {g.Reason}"));
+            GapsText = _result.Gaps.Count == 0 ? "Nicio sursă lipsă sau incompletă nu a fost înregistrată în acest caz." : string.Join(Environment.NewLine, _result.Gaps.Select(InvestigationCasePage.GapLine));
             AntiForensics.Clear();
             foreach (var a in _result.AntiForensics.OrderBy(a => a.Result).ThenBy(a => a.Id)) AntiForensics.Add(a);
             AntiForensicsEmpty = AntiForensics.Count > 0 ? "" : _result.AntiForensicsNotKept.Length > 0 ? _result.AntiForensicsNotKept

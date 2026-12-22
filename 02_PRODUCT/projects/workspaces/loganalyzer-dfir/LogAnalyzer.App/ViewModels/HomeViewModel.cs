@@ -108,6 +108,10 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<string> NextSteps { get; } = new();
         /// <summary>The coverage matrix (U21): one row per artifact family.</summary>
         public ObservableCollection<CoverageRow> CoverageRows { get; } = new();
+        /// <summary>„Simplu”: the same matrix as a few sentences (what was read, what is missing, what that means).</summary>
+        public ObservableCollection<string> CoverageSentences { get; } = new();
+        public bool ShowCoverageTable => LogAnalyzer.Dfir.Language.LanguageLevelContext.IsExpert;
+        public bool ShowCoverageSentences => !ShowCoverageTable;
         /// <summary>Cases opened before; a folder that no longer exists is listed as missing.</summary>
         public ObservableCollection<RecentCaseView> RecentList { get; } = new();
 
@@ -142,6 +146,7 @@ namespace LogAnalyzer.UI.ViewModels
             var simple = !LogAnalyzer.Dfir.Language.LanguageLevelContext.IsExpert;
             var moreWanted = MoreIntents.Where(i => !(simple && HiddenInSimple(i.Availability, Profile.Navigation))).ToList();
             if (ShowRows(ShownMoreIntents, moreWanted)) OnPropertyChanged(nameof(HasShownMoreIntents));
+            OnPropertyChanged(nameof(ShowCoverageTable)); OnPropertyChanged(nameof(ShowCoverageSentences));
             bool dropControlCard = simple && ShowQuickControl;
             var wanted = PrimaryIntents.Where(i => !(dropControlCard && i.Key == "check_station")).ToList();
             ShowRows(ShownPrimaryIntents, wanted);
@@ -269,6 +274,7 @@ namespace LogAnalyzer.UI.ViewModels
             CoverageLine = h.CoverageLine;
             NextSteps.Clear(); foreach (var s in h.NextSteps) NextSteps.Add(s);
             CoverageRows.Clear(); foreach (var row in h.Coverage.Rows) CoverageRows.Add(row);
+            CoverageSentences.Clear(); foreach (var line in CoverageStory.Lines(h.Coverage)) CoverageSentences.Add(line);
         }
 
         /// <summary>

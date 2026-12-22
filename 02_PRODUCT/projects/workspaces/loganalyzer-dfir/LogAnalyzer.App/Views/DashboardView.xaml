@@ -39,7 +39,7 @@
                             <TextBlock DockPanel.Dock="Left" Text="Evenimente încărcate" Foreground="{StaticResource TextMutedBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
                         <TextBlock Text="{Binding TotalEventsCount, FallbackValue=0, StringFormat={}{0:N0}}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="28" FontWeight="SemiBold"/>
-                        <TextBlock Text="Total înregistrări din cazul curent" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding EventsCaption}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
 
@@ -50,7 +50,7 @@
                             <TextBlock DockPanel.Dock="Left" Text="Alerte corelate" Foreground="{StaticResource TextMutedBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
                         <TextBlock Text="{Binding TotalAlertsCount, FallbackValue=0, StringFormat={}{0:N0}}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="28" FontWeight="SemiBold"/>
-                        <TextBlock Text="Alerte generate din evenimentele încărcate" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding AlertsCaption}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
 
@@ -72,7 +72,7 @@
                             <TextBlock DockPanel.Dock="Left" Text="Stații în analiză" Foreground="{StaticResource TextMutedBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
                         <TextBlock Text="{Binding TotalHostsCount, FallbackValue=0, StringFormat={}{0:N0}}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="28" FontWeight="SemiBold"/>
-                        <TextBlock Text="Stații distincte din evenimentele încărcate" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding HostsCaption}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
             </UniformGrid>

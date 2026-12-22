@@ -113,7 +113,7 @@ public sealed class SoftwareHiveCollectorTests : IDisposable
         var parsers = (IReadOnlyList<ParserDescriptor>)[new SoftwareHiveParser().Descriptor, new UserHiveParser().Descriptor];
         var inp = new CoverageInputs([], [], [new CollectorRun("SoftwareHiveCollector", EvidenceStatus.Failed, 0, "reg save SOFTWARE: exit 1")], [], parsers);
         var row = CoverageMatrix.Build(inp).Rows.Single(r => r.FamilyId == "registry");
-        Assert.Contains("SoftwareHiveCollector", row.Reason);   // the failed run is reported, no longer "not collected"
+        Assert.Contains("registrul programelor instalate", row.Reason);   // the failed run is reported, no longer "not collected"
         Assert.Equal(CoverageState.Unavailable, row.State);
         Assert.Contains(ParserCapabilities.For("SoftwareHiveParser")!.Limitations, l => l.Contains("Standard și Complet") && !l.Contains("nu este colectat"));
     }
