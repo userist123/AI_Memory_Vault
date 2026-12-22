@@ -38,8 +38,8 @@ ore de lucru. Peste limită: problemă cu codul 4. Procesul: sub 256 MB pentru o
 `rust-toolchain.toml` fixează versiunea de Rust. Comanda se dă **din acest folder**, altfel cargo nu citește `.cargo/config.toml`; variabila `RUSTFLAGS` l-ar înlocui.
 Rezultatul este `target/release/loganalyzer-motor.exe` (rustc nu acceptă un punct în numele unui program); pachetul îl instalează ca `LogAnalyzer.Motor.exe`.
 
-Pentru Windows: biblioteca C este în program, Control Flow Guard, CET, ASLR pe 64 de biți, DLL-uri numai din System32 (`/DEPENDENTLOADFLAG:0x800`), același fișier la fiecare
-compilare (`/Brepro`). `build.rs` scrie de mână resursa cu versiunea și manifestul (`asInvoker`, căi lungi). Căile mașinii de construire nu ajung în fișier: cargo îi dă
+Pentru Windows: biblioteca C este în program, Control Flow Guard, CET, ASLR pe 64 de biți, DLL-uri numai din System32 (`/DEPENDENTLOADFLAG:0x800`), fără data
+compilării în fișier (`/Brepro`). `build.rs` scrie de mână resursa cu versiunea și manifestul (`asInvoker`, căi lungi). Căile mașinii de construire nu ajung în fișier: cargo îi dă
 lui rustc căi relative, `strip` scoate restul, iar `check/Test-Engine.ps1` caută în fișierul gata făcut (`--remap-path-prefix` ar cere o cale scrisă fix în configurație).
 
 ## Verificare
@@ -73,6 +73,8 @@ lui rustc căi relative, `strip` scoate restul, iar `check/Test-Engine.ps1` caut
 
 Identice la caracter cu `EvtRender` de pe Windows Server 2025 (26100): 783 de înregistrări publicate de proiectul `evtx` (27 de jurnale și un jurnal cu fiecare tip de valoare:
 numere, virgulă mobilă, date imposibile, texte cu caractere interzise, liste), nepreluate în acest depozit. Windows nu poate reda listele de SID; motorul le redă.
+Textele ANSI: fiecare octet devine caracterul cu același număr (ISO 8859-1), oricare ar fi pagina de cod a stației. Un text se oprește la primul NUL, iar un caracter pe care XML
+îl interzice devine `_`. Așa face Windows.
 
 Presupuneri, până le confirmă comparația pe Windows:
 

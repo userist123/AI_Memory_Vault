@@ -41,10 +41,11 @@ jobs:
       - name: Toolchain of rust-toolchain.toml
         shell: pwsh
         run: |
-          rustup toolchain install
+          $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "([0-9.]+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $channel --profile minimal --target x86_64-pc-windows-msvc --no-self-update
           if ($LASTEXITCODE -ne 0) { exit 1 }
           rustc --version --verbose
-          if ((rustc --version) -notmatch '^rustc 1\.97\.0 ') { Write-Error 'not the pinned toolchain'; exit 1 }
+          if (-not "$(rustc --version)".StartsWith("rustc $channel ")) { Write-Error "not the pinned toolchain $channel"; exit 1 }
           if ($env:RUSTFLAGS) { Write-Error 'RUSTFLAGS would replace the flags of .cargo/config.toml'; exit 1 }
           if (@(Select-String -Path Cargo.lock -Pattern '^\[\[package\]\]').Count -ne 1) { Write-Error 'the engine has a dependency'; exit 1 }
 

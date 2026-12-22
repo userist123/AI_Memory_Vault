@@ -26,9 +26,9 @@ function Fault([string]$text) { $faults.Add($text); Say "  GREȘIT: $text" }
 $source = Join-Path $PSScriptRoot 'MotorCheck.cs'
 $reader = [System.Diagnostics.Eventing.Reader.EventLogReader].Assembly.Location
 if ($PSVersionTable.PSVersion.Major -ge 6) {
-    Add-Type -Path $source -ReferencedAssemblies (@(Get-ChildItem -Path (Join-Path $PSHOME 'ref') -Filter '*.dll' | ForEach-Object { $_.FullName }) + $reader)
+    Add-Type -IgnoreWarnings -Path $source -ReferencedAssemblies (@(Get-ChildItem -Path (Join-Path $PSHOME 'ref') -Filter '*.dll' | ForEach-Object { $_.FullName }) + $reader)
 } else {
-    Add-Type -Path $source -ReferencedAssemblies $reader, 'System.Xml'
+    Add-Type -IgnoreWarnings -Path $source -ReferencedAssemblies $reader, 'System.Xml'
 }
 
 # Prin cmd motorul primește ca intrare chiar fișierul deschis, cum i-l dă aplicația; PowerShell i-ar da o conductă.
