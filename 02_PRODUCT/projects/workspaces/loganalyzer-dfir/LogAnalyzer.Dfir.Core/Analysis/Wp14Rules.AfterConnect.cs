@@ -74,7 +74,8 @@ public static class AfterConnect
         int excluded = 0;
         foreach (var e in events)
         {
-            if (T(e) is not { } t || t < connectUtc - Before || t > connectUtc + After) continue;
+            // a shortcut's event time is the target's write time: the window is judged by when it was used; unknown use = not „after the connection”
+            if (Wp14Rules.UsedAt(e) is not { } t || t < connectUtc - Before || t > connectUtc + After) continue;
             var (kind, what, source) = Classify(e);
             if (kind is null || what.Length == 0) continue;
             var user = Bare(e.User.Length > 0 ? e.User : F(e, "SubjectUserName", "TargetUserName", "User", "UserName"));
@@ -148,9 +149,11 @@ public static partial class Wp14Rules
         if (programs.Count > 0) parts.Add($"a pornit {(programs.Count == 1 ? "programul" : "programele")} {PlainPhrases.List(programs)}");
         if (files.Count > 0) parts.Add($"a deschis {(files.Count == 1 ? "fișierul" : "fișierele")} {PlainPhrases.List(files)}");
         if (downloads.Count > 0) parts.Add($"a descărcat {PlainPhrases.List(downloads)}");
-        var after = $"după ce a fost conectat stick-ul {PlainPhrases.Q(stick)}";
+        var moment = windows.Count == 0 ? "" : windows.Count == 1 ? $" ({PlainMoment(windows[0].ConnectUtc)})"
+            : $" (prima dintre conectările urmate de activitate: {PlainMoment(windows[0].ConnectUtc)}, ultima: {PlainMoment(windows[^1].ConnectUtc)})";
+        var after = $"după ce a fost conectat stick-ul {PlainPhrases.Q(stick)}{moment}";
         // nothing of the user: a whole clause of its own (capital letter, no account needed); otherwise the account's actions come first and need the subject
-        return parts.Count == 0 ? $"După ce a fost conectat stick-ul {PlainPhrases.Q(stick)}, pe calculator au mai fost doar activități ale Windows; nimic al utilizatorului nu a putut fi legat de stick"
+        return parts.Count == 0 ? $"După ce a fost conectat stick-ul {PlainPhrases.Q(stick)}{moment}, pe calculator au mai fost doar activități ale Windows; nimic al utilizatorului nu a putut fi legat de stick"
             : PlainPhrases.List(parts) + " " + after + "; legătura este doar în timp și nu dovedește că aceste lucruri au de-a face cu stick-ul";
     }
 
@@ -173,6 +176,11 @@ public static partial class Wp14Rules
                            w.Heading + " " + string.Join("; ", w.Items.Take(10).Select(i => i.Text)) + (w.Items.Count > 10 ? $"; și încă {w.Items.Count - 10}." : "."))) +
                        (windows.Count > 6 ? $" (și încă {LogAnalyzer.Dfir.Language.RoText.Count(windows.Count - 6, "conectare", "conectări")}, vezi pagina suportului)." : "") +
                        " Scorul crește pentru căi de pe litera suportului, pentru evenimentele din primele 15 minute și pentru utilizatorul sesiunii; scade pentru cele dinaintea conectării.";
+            var untimed = c.Events.Count(e => e.Source is "LNK" or "JumpList" && UsedAt(e) is null && e.Path.StartsWith(letterPrefix, StringComparison.OrdinalIgnoreCase));
+            if (untimed > 0) desc += $" Ora folosirii nu este cunoscută pentru {LogAnalyzer.Dfir.Language.RoText.Count(untimed, "urmă", "urme")} de fișier de pe litera suportului (Jump List personalizată): nu {(untimed == 1 ? "este" : "sunt")} în această listă.";
+            var shownItems = windows.SelectMany(w => w.Items).OrderByDescending(i => i.Score).Take(15).ToList();
+            var seen = shownItems.Select(i => T(i.Event)).Where(t => t is not null).Select(t => t!.Value)
+                .Concat(windows.SelectMany(w => w.Items).Select(i => i.WhenUtc)).Append(windows[0].ConnectUtc).OrderBy(t => t).ToList();
             var id = c.NextId();
             var distinct = windows.SelectMany(w => w.CandidateEvents).Distinct(ReferenceEqualityComparer.Instance).Count();
             var title = $"Ce a urmat după conectarea suportului {m.Serial}: {LogAnalyzer.Dfir.Language.RoText.Count(distinct, "eveniment asociat în timp", "evenimente asociate în timp")}";
@@ -189,14 +197,14 @@ public static partial class Wp14Rules
                 Title = title,
                 Severity = execFromMedium ? Sev(c, Severity.Medium) : Severity.Low,
                 Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Low,
-                FirstSeenUtc = windows[0].ConnectUtc, LastSeenUtc = windows[^1].Items.Max(i => i.WhenUtc),
+                FirstSeenUtc = seen[0], LastSeenUtc = seen[^1],
                 User = string.Join(", ", windows.Select(w => w.SessionUser).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)),
                 PlainWhat = AfterConnectStory(PlainName(Kind(m)), windows),
                 Description = desc,
                 ClassificationReason = "Asociere în timp între ora conectării (Partition/Diagnostic 1006 sau registrul USB) și execuțiile, fișierele deschise și descărcările din fereastră.",
                 SemanticType = SemanticType.Observation,
                 RelatedFindingIds = related.Select(f => f.FindingId).ToList(),
-                SupportingEvidence = windows.SelectMany(w => w.Items).OrderByDescending(i => i.Score).Take(15).Select(i => Ref(i.Event, i.Text)).ToList(),
+                SupportingEvidence = shownItems.Select(i => Ref(i.Event, i.Text)).ToList(),
                 AlternativeExplanations =
                 [
                     "Apropierea în timp nu dovedește legătura: activitatea putea avea loc și fără suport.",

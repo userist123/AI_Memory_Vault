@@ -34,6 +34,21 @@ public static partial class Wp14Rules
     /// <summary>Sources that log one arrival within this time of each other (1006, 6416, PnP, the registry) are one connection.</summary>
     private static readonly TimeSpan OneArrival = TimeSpan.FromMinutes(1);
 
+    private static bool IsInstall(TimelineEvent e) => e.TimeSemantics.Contains("first install", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The driver installations (0064) that are told on their own and not counted as a connection: there are arrivals with a record of their own (0066,
+    /// Partition/Diagnostic 1006) and none at that moment. The installation still opens a stay for the attribution of files.
+    /// </summary>
+    internal static List<DateTimeOffset> InstallsApart(Observed m)
+    {
+        var timed = m.Events.Where(e => T(e) is not null && !IsInstall(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
+            && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102)).ToList();
+        if (!timed.Any(e => e.TimeSemantics.Contains("last arrival", StringComparison.OrdinalIgnoreCase) || Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006))) return [];
+        return m.Events.Where(e => T(e) is not null && IsInstall(e)).Select(e => T(e)!.Value)
+            .Where(t => timed.All(o => (T(o)!.Value - t).Duration() > OneArrival)).Distinct().OrderBy(t => t).ToList();
+    }
+
     /// <summary>The removals Windows dated (DEVPKEY 0067). Driver framework operations are not taken: they are also written at an arrival.</summary>
     internal static List<DateTimeOffset> RemovalTimes(Observed m) =>
         m.Events.Where(e => T(e) is not null && e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)).Select(e => T(e)!.Value).Distinct().OrderBy(t => t).ToList();
@@ -64,13 +79,18 @@ public static partial class Wp14Rules
     {
         bool Proves(TimelineEvent e) => T(e) is not null && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
             && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102);
-        var starts = m.Events.Any(Proves) ? Connections(m).Select(c => c.ConnectUtc).ToList() : [];
+        var apartAll = InstallsApart(m);
+        var starts = m.Events.Any(Proves) ? Connections(m).Select(c => c.ConnectUtc).Where(t => !apartAll.Contains(t)).ToList() : [];
         var removals = RemovalTimes(m);
         var parts = new List<string>();
+        var installs = m.Events.Where(e => T(e) is not null && IsInstall(e)).Select(e => T(e)!.Value).OrderBy(t => t).ToList();
         if (starts.Count > 0)
         {
-            var install = m.Events.Any(e => T(e) is { } t && t == starts[0] && e.TimeSemantics.Contains("first install", StringComparison.OrdinalIgnoreCase));
-            parts.Add($"prima urmă, {(install ? "instalarea driverului" : "o conectare consemnată")}, {PlainMoment(starts[0])}");
+            // an installation that is not one of the counted connections is said on its own, and is then the first trace
+            var apart = apartAll.Select(t => (DateTimeOffset?)t).FirstOrDefault();
+            if (apart is { } a) parts.Add($"instalarea driverului, {PlainMoment(a)}");
+            var install = installs.Any(t => (t - starts[0]).Duration() <= OneArrival);
+            parts.Add($"{(apart < starts[0] ? "" : "prima urmă, ")}{(install ? "instalarea driverului" : "o conectare consemnată")}, {PlainMoment(starts[0])}");
             parts.AddRange(starts.Skip(1).SkipLast(1).Take(4).Select(t => $"conectare {PlainMoment(t)}"));
             if (starts.Count > 6) parts.Add($"și încă {LogAnalyzer.Dfir.Language.RoText.Count(starts.Count - 6, "conectare", "conectări")}");
             if (starts.Count > 1) parts.Add($"ultima conectare {PlainMoment(starts[^1])}");

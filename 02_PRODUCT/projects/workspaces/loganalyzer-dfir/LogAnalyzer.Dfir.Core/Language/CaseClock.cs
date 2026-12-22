@@ -10,8 +10,16 @@ public static class CaseClock
 {
     private static readonly AsyncLocal<TimeZoneInfo?> InUse = new();
 
-    /// <summary>The zone of the case this call works on; this computer's zone when nobody set one.</summary>
-    public static TimeZoneInfo Zone => InUse.Value ?? TimeZoneInfo.Local;
+    private static volatile TimeZoneInfo? _shown;
+
+    /// <summary>The zone of the case this call works on, else of the case open on the screen (<see cref="ShowCase"/>), else this computer's zone.</summary>
+    public static TimeZoneInfo Zone => InUse.Value ?? _shown ?? TimeZoneInfo.Local;
+
+    /// <summary>
+    /// Called by the screen that opens a case (and with null when it closes it), so every page tells times in the zone of that case, not of this computer.
+    /// A case with no zone recorded, or an unknown one, leaves this computer's zone.
+    /// </summary>
+    public static void ShowCase(CaseInfo? info) => _shown = info is not null && Of(info) is (var zone, true) ? zone : null;
 
     /// <summary>The zone recorded in the case. When the case records none, or one this computer does not know, it is this computer's zone and <c>Known</c> is false, so the reader can be told.</summary>
     public static (TimeZoneInfo Zone, bool Known) Of(CaseInfo info)
