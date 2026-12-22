@@ -16,6 +16,13 @@ namespace LogAnalyzer.Core.Interfaces
         void ClearDatabase();
         /// <summary>Compacts the database when it is mostly empty pages; returns the bytes given back (0 when nothing was done).</summary>
         long CompactIfWasteful() => 0;
+        /// <summary>
+        /// Where the rows come from and what is missing of them, kept in the database with the rows, so a later start still says it. Written before the first row of an import (then it says that
+        /// the import did not end) and put right after the last one; gone with <see cref="ClearDatabase"/>. Null = the database does not know (empty, or filled by an older version).
+        /// Known without reading the database, from <see cref="InitializeDatabase"/> on.
+        /// </summary>
+        DataOrigin? Origin => null;
+        void KeepOrigin(DataOrigin origin) { }
         void SaveEvents(IEnumerable<ParsedEvent> events);
         void SaveRegistryArtifacts(IEnumerable<RegistryArtifact> artifacts);
         void SaveTimeline(IEnumerable<TimelineItem> timelineItems);
@@ -57,6 +64,11 @@ namespace LogAnalyzer.Core.Interfaces
         /// now, and what this version had stored is gone.</summary>
         bool OlderVersionReplacedTheData() => false;
     }
+
+    /// <summary>The source of the rows of the working database.</summary>
+    /// <param name="CaseId">The case they were taken from; "" = files loaded with the import.</param>
+    /// <param name="Missing">What is missing of them, a sentence for the person who reads them; "" = nothing.</param>
+    public sealed record DataOrigin(string CaseId, string Missing);
 
     /// <summary>How many events, registry values and distinct stations the working database holds.</summary>
     public sealed record DatabaseTotals(int Events, int RegistryValues, int Hosts);

@@ -22,7 +22,8 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Says which data the advanced pages show; printed on them so the operator never mistakes one data set for another.</summary>
         [ObservableProperty] private string _workspaceSourceLine = NoCaseSourceLine;
 
-        public const string NoCaseSourceLine = "Paginile avansate arată fișierele încărcate cu „Încarcă jurnale” (niciun caz deschis).";
+        internal const string LoadedFiles = "Paginile avansate arată fișierele încărcate cu „Încarcă jurnale”";
+        public const string NoCaseSourceLine = LoadedFiles + " (niciun caz deschis).";
 
         /// <summary>Above the registry table: that its rows come from the open case ("" = they do not).</summary>
         [ObservableProperty] private string _registrySourceLine = "";
@@ -46,8 +47,9 @@ namespace LogAnalyzer.UI.ViewModels
             StandaloneSessionsHint = noEvtx ? TableHintNoEvtx : SessionsHintFromEvents;
         }
 
+        private const string LoadedEvents = "Total înregistrări din fișierele încărcate";
         // What the cards say under their numbers, by where the numbers come from.
-        [ObservableProperty] private string _eventsCaption = "Total înregistrări din cazul curent";
+        [ObservableProperty] private string _eventsCaption = LoadedEvents;
         [ObservableProperty] private string _alertsCaption = "Alerte generate din evenimentele încărcate";
         [ObservableProperty] private string _hostsCaption = "Stații distincte din evenimentele încărcate";
         [ObservableProperty] private string _timelineBadge = "Din jurnale";
@@ -59,7 +61,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void ShowSourceCaptions(bool caseOpen, int timelineRows, bool noEvtx = false)
         {
             ShowStandaloneHints(noEvtx);
-            EventsCaption = timelineRows > 0 ? $"Înregistrări de jurnal Windows din cronologia cazului (care are {LogAnalyzer.Dfir.Language.RoText.Count(timelineRows, "rând", "rânduri")})" : "Total înregistrări din cazul curent";
+            EventsCaption = timelineRows > 0 ? $"Înregistrări de jurnal Windows din cronologia cazului (care are {LogAnalyzer.Dfir.Language.RoText.Count(timelineRows, "rând", "rânduri")})" : caseOpen ? "Total înregistrări din cazul curent" : LoadedEvents;
             AlertsCaption = caseOpen ? "Constatările cazului deschis" : "Alerte generate din evenimentele încărcate";
             HostsCaption = timelineRows > 0 ? "Stații numite în cronologia cazului" : "Stații distincte din evenimentele încărcate";
             TimelineBadge = timelineRows > 0 ? "Din cronologia cazului" : "Din jurnale";
@@ -170,6 +172,7 @@ namespace LogAnalyzer.UI.ViewModels
                 int saved = await Task.Run(() =>
                 {
                     _databaseService.ClearDatabase();
+                    KeepOrigin(ws.Info.CaseId, CaseNotWhole);   // until the last row of the case is stored
                     int n = 0;
                     // the registry records the case already has (its parsers read the hives): the page „Analiza registrului” shows them, nothing is parsed again
                     var records = AdvancedCaseData.RegistryRecords(r.Timeline).ToList();
@@ -196,6 +199,7 @@ namespace LogAnalyzer.UI.ViewModels
                         if (timelineRows > 0)
                             _timelineHosts = r.Timeline.Select(e => e.Host).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count();
                     }
+                    KeepOrigin(ws.Info.CaseId, errors.Count == 0 ? "" : LogAnalyzer.Dfir.Language.RoText.Count(errors.Count, "fișier EVTX al lui nu a putut fi citit complet.", "fișiere EVTX ale lui nu au putut fi citite complet."));
                     return n;
                 }, cts.Token);
                 if (cts.IsCancellationRequested) return;

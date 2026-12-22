@@ -73,6 +73,7 @@ namespace LogAnalyzer.Infrastructure.Services
                 using var connection = OpenEncryptedConnection(_dbPath);
                 _ = LayoutOf(connection);
                 if (Number(connection, "SELECT count(*) FROM sqlite_master") == 0) MakeTables(connection);
+                Volatile.Write(ref _origin, StoredOrigin(connection));
             }
             catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
         }
@@ -142,6 +143,7 @@ namespace LogAnalyzer.Infrastructure.Services
             InTransaction(connection, () => replaced = MakeTablesUnlessCurrent(connection));
             if (!replaced) return;
             lock (_totalsLock) _totals = null;                   // they are not those of the database any more
+            Volatile.Write(ref _origin, null);                   // that of the rows that are gone
             Interlocked.Exchange(ref _olderVersionReplaced, 1);
         }
 
@@ -193,12 +195,48 @@ namespace LogAnalyzer.Infrastructure.Services
                 );
                 DROP INDEX IF EXISTS idx_events_eid;   -- the mark of version 1.0.0 (IsCurrent): it goes when the blocks are made anew, not before
                 " + _events.CreateSql + _timeline.CreateSql + WatchOlderTables(schemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)) + $@"
+                DROP TABLE IF EXISTS DataOrigin;
+                " + MakeOrigin + $@"
                 DROP TABLE IF EXISTS DataSet;
                 CREATE TABLE DataSet (Id INTEGER NOT NULL);
                 INSERT INTO DataSet VALUES ({BitConverter.ToInt64(RandomNumberGenerator.GetBytes(8))});
                 PRAGMA user_version = {Layout};
                 PRAGMA schema_version = {schemaVersion};");
             return replaced;
+        }
+
+        // ───────────── where the rows come from ─────────────
+
+        private const string MakeOrigin = "CREATE TABLE DataOrigin (CaseId TEXT NOT NULL, Missing TEXT NOT NULL);";
+        private DataOrigin? _origin;
+
+        /// <inheritdoc/>
+        public DataOrigin? Origin => Volatile.Read(ref _origin);
+
+        /// <inheritdoc/>
+        public void KeepOrigin(DataOrigin origin) => Write(() =>
+        {
+            using var connection = OpenConnection();
+            InTransaction(connection, () =>
+            {
+                // made by a build of this layout that did not keep the origin yet: one table more counts schema_version up, as an older version does (IsCurrent)
+                if (!Exists(connection, "DataOrigin")) Execute(connection, MakeOrigin + " UPDATE OlderTables SET SchemaVersion = " + SchemaVersionNow);
+                using var command = connection.CreateCommand();
+                command.CommandText = "DELETE FROM DataOrigin; INSERT INTO DataOrigin VALUES ($case, $missing)";
+                command.Parameters.AddWithValue("$case", origin.CaseId);
+                command.Parameters.AddWithValue("$missing", origin.Missing);
+                command.ExecuteNonQuery();
+            });
+            Volatile.Write(ref _origin, origin);
+        });
+
+        private static DataOrigin? StoredOrigin(SqliteConnection connection)
+        {
+            if (!Exists(connection, "DataOrigin")) return null;
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT CaseId, Missing FROM DataOrigin";
+            using var reader = command.ExecuteReader();
+            return reader.Read() ? new DataOrigin(reader.GetString(0), reader.GetString(1)) : null;
         }
 
         /// <summary>
@@ -309,6 +347,7 @@ namespace LogAnalyzer.Infrastructure.Services
                 raw.sqlite3_db_config(connection.Handle, raw.SQLITE_DBCONFIG_RESET_DATABASE, 1, out _);
                 try { Execute(connection, "VACUUM"); }
                 finally { raw.sqlite3_db_config(connection.Handle, raw.SQLITE_DBCONFIG_RESET_DATABASE, 0, out _); }
+                Volatile.Write(ref _origin, null);
                 MakeTables(connection);
             }
             finally { Interlocked.Increment(ref _emptied); }

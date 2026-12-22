@@ -460,7 +460,7 @@
                     <TextBlock Text="{Binding LoadingSubDetail}" Foreground="{StaticResource PrimaryAccentBrush}" FontSize="11" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
                     <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10" TextAlignment="Center" TextWrapping="Wrap"/>
                     <Button Content="Oprește importul" Command="{Binding StopImportCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Center" Padding="14,6" Margin="0,12,0,0"
-                            ToolTip="Ce s-a citit până acum rămâne în pagini. În etapele 3 și 4 fișierele sunt deja citite și nu mai este nimic de oprit."/>
+                            ToolTip="Ce s-a citit până acum rămâne în pagini. La pașii 3 și 4 fișierele sunt deja citite și nu mai este nimic de oprit."/>
                 </StackPanel>
             </Border>
         </Grid>

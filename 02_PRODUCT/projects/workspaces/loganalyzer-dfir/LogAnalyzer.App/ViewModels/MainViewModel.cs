@@ -76,7 +76,7 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private bool _isLoading;
         [ObservableProperty] private string _statusMessage = "Sistem pregătit pentru investigație offline...";
         [ObservableProperty] private double _loadingProgress = 0;
-        [ObservableProperty] private string _loadingStepTitle = "Etapa 1/4: Scanare & Validare Fișiere";
+        [ObservableProperty] private string _loadingStepTitle = StepFiles;
         [ObservableProperty] private string _loadingSubDetail = string.Empty;
         [ObservableProperty] private bool _hideVerifiedAlerts;
 
@@ -659,6 +659,7 @@ namespace LogAnalyzer.UI.ViewModels
             _databaseService = databaseService;
             _collectionService = collectionService;
             _evidenceIntake = evidenceIntake;
+            SayWhereTheStoredRowsComeFrom();
 
             SelectedProfile = Profiles.First();
 
@@ -1700,6 +1701,7 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task ProcessFilesAsync(string[] allFiles)
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
+            if (!MayReplaceTheCase()) return;
             _caseWorkspaceCts?.Cancel();
             await _workspaceGate.WaitAsync();
             try { await ProcessFilesCoreAsync(allFiles); }
@@ -1711,12 +1713,11 @@ namespace LogAnalyzer.UI.ViewModels
         {
             IsLoading = true;
             LoadingProgress = 0;
-            LoadingStepTitle = "Etapa 1/4: Scanare & Validare Fișiere";
-            LoadingSubDetail = "Filtrare artefacte forenzice relevante...";
-            StatusMessage = "Inițializare sesiune de investigație...";
+            LoadingStepTitle = StepFiles;
+            LoadingSubDetail = "Se aleg fișierele pe care programul le poate citi…";
+            StatusMessage = "Se încarcă fișierele alese…";
 
-            _workspaceCaseId = ""; WorkspaceSourceLine = NoCaseSourceLine;
-            _timelineHosts = null; ShowSourceCaptions(caseOpen: false, 0);
+            PagesShowLoadedFiles();
             Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
 
             var acceptedFiles = new List<string>();
@@ -1729,17 +1730,18 @@ namespace LogAnalyzer.UI.ViewModels
                 if (CanStopImport) LoadingSubDetail = line;   // after a click on „Oprește importul” the line says that it stops
             }));
             ImportCanBeStopped(run);
+            var missing = "";       // of what was chosen, in the pages and in the reports
 
             await Task.Run(async () =>
             {
                 _databaseService.ClearDatabase();   // here: emptying the database of a large log takes long enough to stop the window
+                KeepOrigin("", ImportRun.NotEnded(""));   // from here until the last record is stored: a start after a closed window or a power cut says it
 
                 // ==========================================
                 // ETAPA 1/4: Scanare & Filtrare Rapidă (0% - 15%)
                 // ==========================================
                 Application.Current.Dispatcher.Invoke(() =>
                 {
-                    LoadingStepTitle = "Etapa 1/4: Scanare & Verificare Integritate";
                     LoadingProgress = 5;
                 });
 
@@ -1765,156 +1767,68 @@ namespace LogAnalyzer.UI.ViewModels
                         Application.Current.Dispatcher.Invoke(() =>
                         {
                             LoadingProgress = pct;
-                            LoadingSubDetail = $"Verificare hash: {Path.GetFileName(file)} ({scannedCount}/{targetFiles.Count})";
+                            LoadingSubDetail = $"Se calculează amprenta SHA-256: {Path.GetFileName(file)} ({scannedCount} din {targetFiles.Count})";
                         });
 
                         var received = _evidenceIntake.Import(file, LogAnalyzer.Dfir.Auth.OperatorIdentity.Who);
-                        acceptedFiles.Add(file);
+                        var copyOf = run.CopyOf(file, received.Sha256, received.Length);
+                        if (copyOf is null) acceptedFiles.Add(file);
                         // the hash of the chain of custody: the file is read once for it, and the report names the same one
-                        hashesSb.AppendLine($"[SHA-256] {received.Sha256}  |  {Path.GetFileName(file)} ({received.Length:N0} bytes)");
+                        hashesSb.AppendLine($"[SHA-256] {received.Sha256}  |  {Path.GetFileName(file)} ({received.Length:N0} bytes{(copyOf is null ? "" : $", copie a fișierului „{copyOf}”, citită o singură dată")})");
                     }
                     catch (Exception ex)
                     {
-                        rejectedFiles.Add($"{Path.GetFileName(file)}: {ex.Message}");
+                        run.Refuses(file);
+                        rejectedFiles.Add($"{Path.GetFileName(file)}: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}");
                     }
                 }
                 _currentSessionHashes = hashesSb.ToString();
 
                 // ==========================================
-                // ETAPA 2/4: Ingestie Streaming Date (15% - 60%)
+                // ETAPA 2/4: Citirea fișierelor (15% - 60%)
                 // ==========================================
                 Application.Current.Dispatcher.Invoke(() =>
                 {
-                    LoadingStepTitle = "Etapa 2/4: Ingestie Evenimente & Registru în Baza de Date";
+                    LoadingStepTitle = StepRead;
                     LoadingProgress = 15;
                 });
 
-                var evtxFiles = acceptedFiles.Where(f => f.EndsWith(".evtx", StringComparison.OrdinalIgnoreCase)).ToArray();
-                var regFiles = acceptedFiles.Where(f => f.EndsWith(".reg", StringComparison.OrdinalIgnoreCase)).ToArray();
-                var datFiles = acceptedFiles.Where(f => f.EndsWith(".dat", StringComparison.OrdinalIgnoreCase) || f.EndsWith("ntuser", StringComparison.OrdinalIgnoreCase)).ToArray();
-                var csvFiles = acceptedFiles.Where(f => f.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)).ToArray();
+                string[] Of(ImportRun.Kind kind) => acceptedFiles.Where(f => ImportRun.KindOf(f) == kind).ToArray();
+                var (evtxFiles, regFiles, datFiles, csvFiles) = (Of(ImportRun.Kind.Evtx), Of(ImportRun.Kind.Reg), Of(ImportRun.Kind.Hive), Of(ImportRun.Kind.Csv));
 
                 run.Reads([.. evtxFiles, .. regFiles, .. datFiles, .. csvFiles]);
+                // the file that is being read is named in the database before its first record
+                void Opens(string file) { KeepOrigin("", ImportRun.NotEnded(file)); run.Opens(file); }
 
-                // 2.1 Parsare EVTX
                 foreach (var file in evtxFiles)
                 {
                     if (run.LeavesOut(file)) continue;
-                    run.Opens(file);
+                    Opens(file);
                     IngestEvtxFile(file, importErrors, run: run);
                 }
-
-                // 2.2 Parsare Registru .REG
-                int totalRegProcessed = 0;
                 foreach (var file in regFiles)
                 {
                     if (run.LeavesOut(file)) continue;
-                    run.Opens(file);
-
-                    try 
-                    {
-                        var batch = new List<RegistryArtifact>();
-                        foreach (var reg in _registryParser.ParseRegFile(file)) 
-                        {
-                            if (run.EndsHere()) break;
-                            batch.Add(reg);
-                            if (batch.Count >= 5000)
-                            {
-                                _databaseService.SaveRegistryArtifacts(batch);
-                                totalRegProcessed += batch.Count;
-                                batch.Clear();
-                            }
-                        }
-                        if (batch.Count > 0)
-                        {
-                            _databaseService.SaveRegistryArtifacts(batch);
-                            totalRegProcessed += batch.Count;
-                        }
-                    } 
-                    catch (Exception ex)
-                    {
-                        // Never skip a file silently: the operator must know what is missing from the analysis.
-                        importErrors.Add($"{Path.GetFileName(file)} (registru .reg): {ex.Message}");
-                    }
+                    Opens(file);
+                    IngestRegistryFile(file, "registru .reg", _registryParser.ParseRegFile, importErrors, run);
                 }
-
-                // 2.3 Parsare NTUSER.DAT
                 foreach (var file in datFiles)
                 {
                     if (run.LeavesOut(file)) continue;
-                    run.Opens(file);
-
-                    try 
-                    {
-                        var batch = new List<RegistryArtifact>();
-                        foreach (var reg in _registryParser.ParseNtUserDat(file)) 
-                        {
-                            if (run.EndsHere()) break;
-                            batch.Add(reg);
-                            if (batch.Count >= 5000)
-                            {
-                                _databaseService.SaveRegistryArtifacts(batch);
-                                totalRegProcessed += batch.Count;
-                                batch.Clear();
-                            }
-                        }
-                        if (batch.Count > 0)
-                        {
-                            _databaseService.SaveRegistryArtifacts(batch);
-                            totalRegProcessed += batch.Count;
-                        }
-                    } 
-                    catch (Exception ex)
-                    {
-                        // Never skip a file silently: the operator must know what is missing from the analysis.
-                        importErrors.Add($"{Path.GetFileName(file)} (hive): {ex.Message}");
-                    }
+                    Opens(file);
+                    IngestRegistryFile(file, "fișier de registru", _registryParser.ParseNtUserDat, importErrors, run);
                 }
-
-                // 2.4 Parsare CSV Triage
                 foreach (var file in csvFiles)
                 {
                     if (run.LeavesOut(file)) continue;
-                    run.Opens(file);
-
-                    try
-                    {
-                        var batch = new List<ParsedEvent>();
-                        var timelineBatch = new List<TimelineItem>();
-                        await foreach (var ev in _triageCsvParser.ParseArtifactAsync(file, System.Threading.CancellationToken.None))
-                        {
-                            if (run.EndsHere()) break;
-                            batch.Add(ev);
-                            timelineBatch.Add(new TimelineItem
-                            {
-                                Timestamp = ev.TimeCreated,
-                                Source = "TRIAGE",
-                                Category = ev.ProviderName ?? "Triage",
-                                Severity = TimelineSeverity(ev.Level),
-                                Description = ev.Message ?? "-",
-                                UserOrHost = ev.MachineName ?? "-"
-                            });
-
-                            if (batch.Count >= 2000)
-                            {
-                                _databaseService.SaveEvents(batch);
-                                _databaseService.SaveTimeline(timelineBatch);
-                                batch.Clear();
-                                timelineBatch.Clear();
-                            }
-                        }
-                        if (batch.Count > 0)
-                        {
-                            _databaseService.SaveEvents(batch);
-                            _databaseService.SaveTimeline(timelineBatch);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        // Never skip a file silently: the operator must know what is missing from the analysis.
-                        importErrors.Add($"{Path.GetFileName(file)} (CSV triere): {ex.Message}");
-                    }
+                    Opens(file);
+                    await IngestCsvFileAsync(file, importErrors, run);
                 }
+
+                // everything is stored: what is missing now is missing for good, and a later start says the same
+                var stored = _databaseService.KnownTotals;
+                missing = $"{run.Partial(stored?.Events ?? _databaseService.GetEventsCount(null!, null!, null!), stored?.RegistryValues ?? _databaseService.GetRegistryArtifactsCount(null!))} {run.Copies}".Trim();
+                KeepOrigin("", missing);
 
                 // ==========================================
                 // ETAPA 3/4: Corelare Euristică & Reguli Sigma (60% - 85%)
@@ -1922,9 +1836,9 @@ namespace LogAnalyzer.UI.ViewModels
                 Application.Current.Dispatcher.Invoke(() =>
                 {
                     ImportCanBeStopped(null);
-                    LoadingStepTitle = "Etapa 3/4: Evaluare Reguli Sigma & Matrice MITRE ATT&CK";
+                    LoadingStepTitle = StepRules;
                     LoadingProgress = 65;
-                    LoadingSubDetail = "Corelare indici de compromitere și tehnici de atac...";
+                    LoadingSubDetail = "Regulile caută semne de atac în ce s-a citit…";
                 });
 
                 var (eventsForAnalysis, registryForAnalysis) = SessionAnalysisInput();
@@ -1969,9 +1883,9 @@ namespace LogAnalyzer.UI.ViewModels
                 // ==========================================
                 Application.Current.Dispatcher.Invoke(() =>
                 {
-                    LoadingStepTitle = "Etapa 4/4: Finalizare Graf Incident & Dashboard";
+                    LoadingStepTitle = StepPages;
                     LoadingProgress = 90;
-                    LoadingSubDetail = "Reîmprospătare statistici și afișare investigație...";
+                    LoadingSubDetail = "Se calculează totalurile și se umplu paginile…";
                 });
             });
 
@@ -1989,19 +1903,18 @@ namespace LogAnalyzer.UI.ViewModels
             LoadingProgress = 100;
             SelectedTabIndex = 0; 
             IsLoading = false;
-            var partial = run.Partial(TotalEventsCount, TotalRegistryCount);
-            WorkspaceSourceLine = ImportSourceLine(partial);   // the status line is soon taken by the analysis
+            WorkspaceSourceLine = ImportSourceLine(missing, OpenCaseId);   // the status line is soon taken by the analysis
             // say exactly what was NOT read (senior review C3): accepted types this importer does not parse, and the analysis caps
-            var unparsed = acceptedFiles.Where(f => !(f.EndsWith(".evtx", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".reg", StringComparison.OrdinalIgnoreCase) ||
-                                                      f.EndsWith(".dat", StringComparison.OrdinalIgnoreCase) || f.EndsWith("ntuser", StringComparison.OrdinalIgnoreCase) ||
-                                                      f.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))).ToList();
-            StatusMessage = (partial.Length > 0 ? partial : $"Import terminat: {TotalEventsCount:N0} evenimente și {TotalRegistryCount:N0} artefacte de registru salvate.")
-                + (rejectedFiles.Count > 0 ? $" {rejectedFiles.Count} fișiere respinse." : "")
-                + (unparsed.Count > 0 ? $" {unparsed.Count} fișiere NU au fost citite de acest import (tipuri {string.Join(", ", unparsed.Select(f => Path.GetExtension(f).ToLowerInvariant()).Distinct())}): folosiți „Investigație completă (caz)”, care le citește." : "")
+            var unparsed = acceptedFiles.Where(f => ImportRun.KindOf(f) == ImportRun.Kind.None).ToList();
+            StatusMessage = (run.Partial(TotalEventsCount, TotalRegistryCount) is { Length: > 0 } partial ? partial
+                    : $"Import terminat: {LogAnalyzer.Dfir.Language.RoText.Count(TotalEventsCount, "eveniment", "evenimente")} și {LogAnalyzer.Dfir.Language.RoText.Count(TotalRegistryCount, "artefact", "artefacte")} de registru salvate.")
+                + (run.Copies.Length > 0 ? " " + run.Copies : "")
+                + (unparsed.Count > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Count(unparsed.Count, "fișier NU a fost citit", "fișiere NU au fost citite")} de acest import (tipuri {string.Join(", ", unparsed.Select(f => Path.GetExtension(f).ToLowerInvariant()).Distinct())}): folosiți „Investigație completă (caz)”, care le citește." : "")
                 + _sessionAnalysisScope;
+            importErrors.AddRange(rejectedFiles);
             if (importErrors.Count > 0)
             {
-                StatusMessage += $" ATENȚIE: {importErrors.Count} probleme la import.";
+                StatusMessage += $" ATENȚIE: {LogAnalyzer.Dfir.Language.RoText.Count(importErrors.Count, "problemă", "probleme")} la import.";
                 _auditService.LogAction("IMPORT_ERRORS", string.Join(" | ", importErrors));
                 MessageBox.Show("Unele fișiere nu au fost importate complet:\n\n" + string.Join("\n", importErrors.Take(30)) +
                                 (importErrors.Count > 30 ? $"\n… și încă {importErrors.Count - 30}" : "") +
@@ -2016,12 +1929,22 @@ namespace LogAnalyzer.UI.ViewModels
         private int IngestEvtxFile(string file, List<string> importErrors, System.Threading.CancellationToken ct = default, ImportRun? run = null)
         {
             int n = 0;
+            Exception? broke = null;
             try 
             {
                 var batch = new List<ParsedEvent>();
                 var timelineBatch = new List<TimelineItem>();
+                void SaveBatch()
+                {
+                    if (batch.Count == 0) return;
+                    _databaseService.SaveEvents(batch);
+                    _databaseService.SaveTimeline(timelineBatch);
+                    n += batch.Count;
+                    batch.Clear();
+                    timelineBatch.Clear();
+                }
                 
-                foreach (var ev in _eventParser.ParseEvtxFile(file)) 
+                foreach (var ev in UpToTheBreak(_eventParser.ParseEvtxFile(file), ex => broke = ex)) 
                 {
                     if (run?.EndsHere(n + batch.Count, (_eventParser as EvtxParser)?.LastAnnouncedRecords ?? 0) == true) break;
                     // The knowledge base names Security-log events only. The explanation on screen stays the one of the parser.
@@ -2042,30 +1965,19 @@ namespace LogAnalyzer.UI.ViewModels
                     if (batch.Count >= 5000)
                     {
                         ct.ThrowIfCancellationRequested();   // review 2026-11-05: a newer case load or import must not wait for, or mix with, this file
-                        _databaseService.SaveEvents(batch);
-                        _databaseService.SaveTimeline(timelineBatch);
-                        n += batch.Count;
-                        batch.Clear();
-                        timelineBatch.Clear();
+                        SaveBatch();
                     }
                 }
-                if (batch.Count > 0)
-                {
-                    _databaseService.SaveEvents(batch);
-                    _databaseService.SaveTimeline(timelineBatch);
-                    n += batch.Count;
-                }
+                SaveBatch();
                 if (_eventParser is EvtxParser repairedBy && repairedBy.LastRepairNote.Length > 0)
                     importErrors.Add($"{Path.GetFileName(file)} (EVTX): {repairedBy.LastRepairNote}.");
                 if (_eventParser is EvtxParser legacy && legacy.LastMalformedRecords > 0)
-                    importErrors.Add($"{Path.GetFileName(file)} (EVTX): {legacy.LastMalformedRecords} înregistrări ilizibile au fost sărite" + (run?.StopAsked == true ? "." : "; restul fișierului a fost importat."));
+                    importErrors.Add($"{Path.GetFileName(file)} (EVTX): {LogAnalyzer.Dfir.Language.RoText.Count(legacy.LastMalformedRecords, "înregistrare ilizibilă a fost sărită", "înregistrări ilizibile au fost sărite")}" + (run?.StopAsked == true || broke is not null ? "." : "; restul fișierului a fost importat."));
             } 
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex)
-            {
-                // Never skip a file silently: the operator must know what is missing from the analysis.
-                importErrors.Add($"{Path.GetFileName(file)} (EVTX): {ex.Message}");
-            }
+            catch (Exception ex) { broke = ex; }   // the database took no more
+            // Never skip a file silently: the operator must know what is missing from the analysis.
+            if (broke is not null) importErrors.Add(BrokenOff(file, "EVTX", broke, n, run));
             return n;
         }
 
@@ -2359,7 +2271,7 @@ namespace LogAnalyzer.UI.ViewModels
                 // 2026-10-22 round 2: nor right after sign-in, when only the data of an earlier session was re-read (announce = false)
                 StatusMessage = eventsForAnalysis.Count == 0 || !announce
                     ? NoAnalysisLine(LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity, LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls, Home?.RecentList.Count ?? 0, SelectedTabIndex == HomeViewModel.HomeTabIndex)
-                    : $"Analiză finalizată: Risc {AiRiskScore}/100 | {kerbFindings.Count} Kerberos | {lolbas.Count} LOLBAS | {multiCorrelations.Count} scenarii din mai multe evenimente";
+                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, kerbFindings.Count, lolbas.Count, multiCorrelations.Count);
                 UpdateStorylineAndAptAttribution();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
