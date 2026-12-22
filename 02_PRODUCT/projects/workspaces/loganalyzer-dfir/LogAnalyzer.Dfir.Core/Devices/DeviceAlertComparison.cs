@@ -28,7 +28,7 @@ public sealed record DeviceAlertComparison(bool AuditUsable, IReadOnlyList<Devic
 
     /// <summary>The sentence about the informational alerts that only the journal holds ("" = none): they are counted, their text is not repeated.</summary>
     public string UnconfirmedInfoText => !AuditUsable || UnconfirmedInfo == 0 ? ""
-        : $"Alerte informative neconfirmate: {UnconfirmedInfo}. Apar în jurnalul monitorului (un fișier pe care îl poate modifica orice cont), dar nu au înregistrare în jurnalul sigilat la ora lor: " +
+        : $"Alerte informative neconfirmate: {UnconfirmedInfo}. Apar în jurnalul monitorului (un fișier nesigilat, pe care îl pot modifica Administratorii și SYSTEM, iar dacă a fost scris de o versiune mai veche a aplicației îl putea modifica orice cont), dar nu au înregistrare în jurnalul sigilat la ora lor: " +
           "scrierea a fost refuzată sau întârziată, ori rândurile au fost adăugate în fișier. Nu sunt luate ca dovadă și textul lor nu se listează.";
 
     /// <param name="period">The summary of the same journal for the same period (its alerts are the ones compared).</param>

@@ -65,7 +65,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
             {
-                ActiveLine = "Depozitul pachetelor nu a putut fi citit: " + ex.Message;
+                ActiveLine = "Pachetele nu au putut fi verificate: " + ex.Message;
             }
         }
 

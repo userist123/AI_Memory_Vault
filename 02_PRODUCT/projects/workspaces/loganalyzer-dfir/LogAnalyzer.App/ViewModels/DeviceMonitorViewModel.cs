@@ -259,7 +259,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (ignored > 0)
             {
                 _unsealed.Add(new PendingSeal { Id = Guid.NewGuid().ToString("N"), Event = PendingSealStore.JournalIgnoredEvent, Detail = PendingSealStore.JournalIgnoredDetail(ignored) });
-                loadProblem = (loadProblem + $" Jurnalul monitorului conținea {ignored} înregistrări „în așteptare”: nu au fost trecute în jurnalul de audit (fișierul poate fi modificat de orice cont).").Trim();
+                loadProblem = (loadProblem + $" Jurnalul monitorului conținea {ignored} înregistrări „în așteptare”: nu au fost trecute în jurnalul de audit (fișierul nu este sigilat: îl pot modifica Administratorii și SYSTEM, iar înainte de actualizare îl putea modifica orice cont).").Trim();
                 _pendingDirty = true;
             }
             _journal.PendingSeals = _unsealed.Select(Mirror).ToList();
@@ -494,7 +494,7 @@ namespace LogAnalyzer.UI.ViewModels
                 return;
             }
             var now = _clock();
-            // „from” of what is observed on resume goes into the sealed audit: it comes from the sealed runs, not from the journal (any account may edit it)
+            // „from” of what is observed on resume goes into the sealed audit: it comes from the sealed runs, not from the journal (a plain file, not sealed)
             var runs = _journal.Runs;
             if (_auditReader is not null) runs = SealedAudit() is { ChainValid: true } sealedRuns ? [.. sealedRuns.Runs] : [];
             _resumeFrom = runs.Count > 0 ? runs.Max(r => r.EndUtc ?? r.LastBeatUtc) : null;

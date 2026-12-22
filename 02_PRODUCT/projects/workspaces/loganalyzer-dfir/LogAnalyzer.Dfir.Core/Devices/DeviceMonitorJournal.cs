@@ -219,7 +219,7 @@ public static class DeviceJournalStore
     public static DeviceJournal Load(string path, out string problem)
     {
         var j = Load(path, out problem, out _);
-        // the journal's own pending records are not a record of anything (any account can write them): the station's readers get the protected ones
+        // the journal's own pending records are not a record of anything (the file is not sealed): the station's readers get the protected ones
         j.PendingSeals = [];
         if (OperatingSystem.IsWindows() && Path.GetFullPath(path).Equals(Path.GetFullPath(DefaultPath), StringComparison.OrdinalIgnoreCase))
         {
