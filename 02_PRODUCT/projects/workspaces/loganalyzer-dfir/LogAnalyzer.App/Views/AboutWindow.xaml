@@ -36,6 +36,11 @@
                         <TextBlock Text="{Binding Version}" FontSize="13" AutomationProperties.Name="{Binding Version}"/>
                         <TextBlock Text="Semnătura fișierului programului" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextMutedBrush}"/>
                         <TextBlock Text="{Binding SignatureState}" FontSize="13" TextWrapping="Wrap" AutomationProperties.Name="{Binding SignatureState}"/>
+                        <StackPanel Visibility="{Binding HasSupportContact, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock Text="Contact de suport" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextMutedBrush}"/>
+                            <TextBox Text="{Binding SupportContact, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+                                     Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" AutomationProperties.Name="Contact de suport"/>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

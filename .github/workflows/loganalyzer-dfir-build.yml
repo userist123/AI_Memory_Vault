@@ -249,6 +249,34 @@ jobs:
           [IO.File]::WriteAllText((Join-Path $PWD 'LogAnalyzer.Core/Licensing/license-public-keys.txt'), (($keys -join "`n") + "`n"))
           Write-Host "OK: $($keys.Count) cheie(i) publică(e) de licență"
 
+      # Public key of the station policy (a repository variable), embedded at publish by the Retea and Internet projects only. Standalone never
+      # gets one. Without it those packages cannot accept any signed station policy: a warning, not an error (a valid, safe product).
+      - name: Station policy public key (Retea, Internet)
+        if: matrix.edition != 'LogAnalyzer.Standalone'
+        shell: pwsh
+        env:
+          POLICY_KEY: ${{ vars.LOGANALYZER_EDITION_POLICY_PUBLIC_KEY }}
+        run: |
+          $file = 'LogAnalyzer.App/Edition/Unclassified/edition-policy-public-key.b64'
+          $key = "$env:POLICY_KEY".Trim()
+          if (-not $key) {
+            if (Test-Path -LiteralPath $file) { Write-Host "OK: se folosește cheia comisă în $file"; exit 0 }
+            $limit = if ($env:EDITION -eq 'LogAnalyzer.Internet') { 'rămâne în modul izolat (nu poate primi modul de rețea)' } else { 'nu poate fi restrâns la modul izolat și nu poate primi rolul CSIRT' }
+            Write-Host "::warning::LOGANALYZER_EDITION_POLICY_PUBLIC_KEY nu este setată: pachetul $env:EDITION nu acceptă nicio politică de stație semnată, deci $limit"
+            exit 0
+          }
+          try {
+            if ($key -match '\s') { throw 'mai multe linii' }
+            $der = [Convert]::FromBase64String($key)
+            $ecdsa = [Security.Cryptography.ECDsa]::Create()
+            $read = 0
+            $ecdsa.ImportSubjectPublicKeyInfo($der, [ref]$read)
+            $curve = $ecdsa.ExportParameters($false).Curve.Oid
+            if ($read -ne $der.Length -or ($curve.Value -ne '1.2.840.10045.3.1.7' -and $curve.FriendlyName -ne 'nistP256')) { throw 'nu este o cheie P-256' }
+          } catch { Write-Host "::error::LOGANALYZER_EDITION_POLICY_PUBLIC_KEY nu este o singură linie cu o cheie publică ECDSA P-256 (SubjectPublicKeyInfo, base64)"; exit 1 }
+          [IO.File]::WriteAllText((Join-Path $PWD $file), $key)
+          Write-Host "OK: cheia publică a politicii de stație este încorporată"
+
       # Optional Authenticode (owner decision pending): with both secrets the certificate is imported now, because its thumbprint is
       # compiled into the executable (LaExpectedSignerThumbprints) before publish. Without them the package is unsigned.
       - name: Signing certificate (optional)
@@ -276,8 +304,15 @@ jobs:
         env:
           PROJECT: ${{ matrix.project }}
           SIGNER_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+          SUPPORT_CONTACT: ${{ vars.LOGANALYZER_SUPPORT_CONTACT }}
         run: |
           $publishArgs = @('publish', $env:PROJECT, '-c', 'Release', '-p:PublishProfile=win-x64-singlefile')
+          # Support contact shown in „Despre și licență”: free text, passed as an environment property (never on the command line).
+          $contact = "$env:SUPPORT_CONTACT".Trim()
+          if ($contact) {
+            if ($contact.Length -gt 200 -or $contact -match '\p{C}|\p{Zl}|\p{Zp}') { Write-Host "::error::LOGANALYZER_SUPPORT_CONTACT: cel mult 200 de caractere, pe o singură linie, fără caractere de control"; exit 1 }
+            $env:LaSupportContact = $contact.Replace('%', '%25')   # MSBuild unescapes %XX in property values
+          } else { Write-Host "::warning::LOGANALYZER_SUPPORT_CONTACT nu este setată: pachetul nu are contactul de suport" }
           if ($env:SIGNER_THUMBPRINT) { $publishArgs += "-p:LaExpectedSignerThumbprints=$env:SIGNER_THUMBPRINT" }
           dotnet @publishArgs
           exit $LASTEXITCODE

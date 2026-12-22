@@ -50,6 +50,23 @@ public sealed class AboutViewModelTests : IDisposable
         Assert.Equal("1.0.0", vm.Version);
     }
 
+    [Fact]
+    public void The_support_contact_of_the_build_is_shown_only_when_there_is_one()
+    {
+        var none = Model(Service(), DateTime.UtcNow);
+        Assert.False(none.HasSupportContact);      // the test build has no contact: no row, nothing invented
+        Assert.Null(none.SupportContact);
+        var some = new AboutViewModel(Service(), null, null, DateTime.UtcNow, _dir, () => Hwid, "  suport@exemplu.invalid; tel. 000  ");
+        Assert.True(some.HasSupportContact);
+        Assert.Equal("suport@exemplu.invalid; tel. 000", some.SupportContact);
+
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "Directory.Build.props"))) root = Path.GetDirectoryName(root.TrimEnd(Path.DirectorySeparatorChar))!;
+        var props = File.ReadAllText(Path.Combine(root, "Directory.Build.props"));
+        Assert.Contains($"<_Parameter1>{AboutViewModel.SupportContactKey}</_Parameter1>", props);
+        Assert.Contains($"$([MSBuild]::Escape($({AboutViewModel.SupportContactKey})))", props);   // the value of the variable is text, never MSBuild syntax
+    }
+
     [Theory]
     [InlineData(31, false)]
     [InlineData(30, true)]

@@ -31,6 +31,17 @@
   </ItemGroup>
 
   <!--
+    Support contact of the vendor (free text, at most 200 characters), shown in „Despre și licență” of the three applications. Empty (default):
+    no row. Set it as the environment variable LaSupportContact (no MSBuild escaping needed); the value is escaped here, so it stays text.
+  -->
+  <ItemGroup Condition="'$(LaSupportContact)' != '' And ('$(MSBuildProjectName)' == 'LogAnalyzer.App' Or '$(MSBuildProjectName)' == 'LogAnalyzer.App.Classified' Or '$(MSBuildProjectName)' == 'LogAnalyzer.App.Network')">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>LaSupportContact</_Parameter1>
+      <_Parameter2>$([MSBuild]::Escape($(LaSupportContact)))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!--
     Supply chain (security audit #9): every project restores from its committed packages.lock.json (exact versions and content
     hashes, transitive packages included). CI and Release restore in locked mode: a dependency that is not in the lock file, or whose
     hash changed, fails the restore; a dependency change must be committed as a lock-file change (dotnet restore force-evaluate).
