@@ -19,11 +19,14 @@ public sealed record PersonStory(string Heading, PersonStoryKind Kind, IReadOnly
     {
         get
         {
-            var n = Lines.Count + Omitted;
+            var n = Lines.Count + Omitted + Merged;
             var serious = Serious == 0 ? "" : Serious == 1 ? ", dintre care una gravă" : $", dintre care {RoText.Count(Serious, "gravă", "grave")}";
             return $"{Heading}: {RoText.Count(n, "constatare", "constatări")}{serious}";
         }
     }
+
+    /// <summary>Findings told by one line together with another one (same words): counted, and named in that line.</summary>
+    public int Merged { get; init; }
 
     /// <summary>„… și încă 3 constatări, nelistate aici.”, or "" when every one is listed.</summary>
     public string OmittedLine => Omitted == 0 ? "" : $"… și încă {RoText.CountFem(Omitted, "constatare", "constatări")}, {(Omitted == 1 ? "nelistată" : "nelistate")} aici.";
@@ -113,12 +116,29 @@ public static class PeopleStory
             {
                 var heading = repeated.Contains(h.Heading) && h.g.Qualifier.Length > 0 ? $"{h.Heading} — {h.g.Qualifier}" : h.Heading;
                 var ordered = h.g.Items.OrderBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue).ThenByDescending(f => f.Severity).ThenBy(f => f.FindingId, StringComparer.Ordinal).ToList();
-                var lines = ordered.Take(Math.Max(1, maxLines)).Select(f => new PersonStoryLine(f.FirstSeenUtc, tell(f), f.Severity, f.FindingId)).ToList();
-                return new PersonStory(heading, h.g.Kind, lines, ordered.Count(f => f.Severity >= Severity.High), ordered.Count - lines.Count);
+                // findings that say the same words are one line: how many, the first and the last time, and their codes, under which the evidence of each stays
+                var alike = ordered.GroupBy(f => SameWords(f), StringComparer.Ordinal).Select(x => x.ToList()).ToList();
+                var shown = alike.Take(Math.Max(1, maxLines)).ToList();
+                var lines = shown.Select(x => new PersonStoryLine(x[0].FirstSeenUtc, x.Count == 1 ? tell(x[0]) : tell(x[0]) + " " + Together(x), x[0].Severity, x[0].FindingId)).ToList();
+                var told = shown.Sum(x => x.Count);
+                return new PersonStory(heading, h.g.Kind, lines, ordered.Count(f => f.Severity >= Severity.High), ordered.Count - told) { Merged = told - lines.Count };
             })
             .OrderBy(s => s.Kind)
-            .ThenByDescending(s => s.Serious).ThenByDescending(s => s.Lines.Count + s.Omitted).ThenBy(s => s.Heading, StringComparer.CurrentCulture)
+            .ThenByDescending(s => s.Serious).ThenByDescending(s => s.Lines.Count + s.Omitted + s.Merged).ThenBy(s => s.Heading, StringComparer.CurrentCulture)
             .ToList();
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex RunCount = new(@"; același script a rulat (?:o dată|(?:de )?\d[\d.]* (?:de )?ori)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>What a finding says apart from how often: equal for two findings whose sentences differ only in their times. A finding with no sentence of its own stays alone.</summary>
+    private static string SameWords(Finding f) => f.PlainWhat.Length == 0 || !f.RuleId.StartsWith("PS-", StringComparison.Ordinal) ? "id:" + f.FindingId : $"{f.RuleId}|{f.Severity}|{f.Host}|{RunCount.Replace(f.PlainWhat, "")}";
+
+    private static string Together(List<Finding> same)
+    {
+        var codes = string.Join(", ", same.Take(8).Select(f => f.FindingId)) + (same.Count > 8 ? $" și încă {same.Count - 8}" : "");
+        var what = same[0].RuleId == "PS-SUSPICIOUS" ? RoText.Count(same.Count, "script diferit", "scripturi diferite") : RoText.Count(same.Count, "constatare de acest fel", "constatări de acest fel");
+        var span = CaseClock.Span(same.Min(f => f.FirstSeenUtc), same.Max(f => f.LastSeenUtc ?? f.FirstSeenUtc));
+        return $"La fel în {what}, între prima și ultima: {span} ({codes}).";
     }
 
     /// <summary>One account under several names is one paragraph, headed by the present name; the users register still wins.</summary>

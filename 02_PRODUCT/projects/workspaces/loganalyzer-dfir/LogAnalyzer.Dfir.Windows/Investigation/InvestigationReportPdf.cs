@@ -206,8 +206,9 @@ public static class InvestigationReportPdf
                 {
                     if (members.Count < 2) return;
                     P(col, $"Celelalte constatări de același fel ({members.Count - 1}), cu ce diferă:").FontSize(7.5f).Bold();
-                    Table(col, [5, 0.9f, 1.6f, 1.2f, 2.6f], ["Ce diferă", "Cod", "Când", "Cont", "Probă și loc"],
-                        members.Skip(1).Select(m => InvestigationReportText.MemberRowOf(members[0], m, zone)).Select(x => new[] { x.What, x.Code, x.When, x.Who, x.Evidence }));
+                    // the evidence is long (paths, registry keys): under what differs, in the widest column, never squeezed into one of its own
+                    Table(col, [8, 1, 1.8f, 1.4f], ["Ce diferă, apoi proba și locul", "Cod", "Când", "Cont"],
+                        members.Skip(1).Select(m => InvestigationReportText.MemberRowOf(members[0], m, zone)).Select(x => new[] { $"{x.What} · probă și loc: {x.Evidence}", x.Code, x.When, x.Who }));
                 }
                 void FindingCard(FindingGroup g, ColumnDescriptor? into = null)
                 {

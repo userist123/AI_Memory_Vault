@@ -1130,7 +1130,9 @@ public static class Correlation
                 AlternativeExplanations = psAlt,
                 RecommendedNextSteps = ["Citiți scriptul complet și identificați contul și procesul care l-au lansat."],
             };
-            if (cim) cimModules.Add((first.User, first.Host, CimClassName(text), runs, last, first, make));
+            // a generated module is never a .ps1 file and never runs from a folder any user can write: such a block is not one of the group
+            if (cim && paths.Any(x => x.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) || IsUserWritable(x))) psFindings.Add((0, true, first.Time.Utc, Ref(first, "4104"), make));
+            else if (cim) cimModules.Add((first.User, first.Host, CimClassName(text), runs, last, first, make));
             else psFindings.Add((score, cim, first.Time.Utc, Ref(first, "4104"), make));
         }
         foreach (var g in cimModules.GroupBy(m => (m.User.ToLowerInvariant(), m.Host.ToLowerInvariant())))

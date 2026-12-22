@@ -18,6 +18,18 @@ public static partial class Wp14Rules
         var hits = NtfsTimestomp.Detect(c.Events);
         if (hits.Count == 0) return;
         var (bursts, single) = NtfsTimestomp.Bursts(hits);
+        // a file that is not like the rest of its burst is not explained by the burst: it is told on its own, and first, so the cap never drops it
+        var apart = new List<NtfsTimestomp.Hit>();
+        for (int i = bursts.Count - 1; i >= 0; i--)
+        {
+            var outliers = BurstOutliers(bursts[i].Hits, c.Events, o);
+            if (outliers.Count == 0) continue;
+            apart.AddRange(outliers);
+            var others = bursts[i].Hits.Except(outliers).ToList();
+            if (others.Count == 0) bursts.RemoveAt(i);
+            else bursts[i] = new NtfsTimestomp.Burst(bursts[i].Folder, others);
+        }
+        single = [.. apart.OrderBy(h => h.Path, StringComparer.Ordinal), .. single];
         foreach (var h in single.Take(TimestompFindingCap)) o.Add(TimestompFinding(c, h));
         foreach (var b in bursts) o.Add(TimestompBurstFinding(c, b));
         hits = single;
@@ -39,6 +51,24 @@ public static partial class Wp14Rules
     }
 
     private static readonly string[] ProgramExtensions = [".exe", ".dll", ".sys", ".scr", ".com", ".cpl", ".ps1", ".bat", ".cmd", ".vbs", ".js", ".hta", ".msi", ".lnk", ".jar"];
+
+    /// <summary>
+    /// The members of a burst that the burst does not explain: a program or script among files that are mostly something else; a file with a trace that it
+    /// ran; a file another finding already names.
+    /// </summary>
+    internal static List<NtfsTimestomp.Hit> BurstOutliers(IReadOnlyList<NtfsTimestomp.Hit> hits, IReadOnlyList<TimelineEvent> events, IReadOnlyList<Finding> found)
+    {
+        static bool IsProgram(string path) => ProgramExtensions.Any(x => path.EndsWith(x, StringComparison.OrdinalIgnoreCase));
+        // the last folder and the name: sources write the volume differently (a letter, a volume id, nothing)
+        static string Tail(string path) => string.Join('\\', path.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries).TakeLast(2));
+        bool fewPrograms = hits.Count(h => IsProgram(h.Path)) * 4 < hits.Count;
+        var programs = hits.Where(h => IsProgram(h.Path)).Select(h => Tail(h.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ran = programs.Count == 0 ? [] : events
+            .Where(e => e.Source is "Prefetch" or "BAM" or "UserAssist" || e.EventId is "4688" || e.EventId == "1" && e.Provider.Contains("Sysmon", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(e => new[] { e.Path, e.Process }).Where(x => x.Length > 0).Select(Tail).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var named = found.Where(f => f.File.Length > 0).Select(f => Tail(f.File)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return hits.Where(h => IsProgram(h.Path) && (fewPrograms || ran.Contains(Tail(h.Path))) || named.Contains(Tail(h.Path))).ToList();
+    }
 
     /// <summary>"Dintre ele, unul este program sau script." / "Dintre ele, 188 de programe sau scripturi."</summary>
     internal static string ProgramsAmong(int programs) => programs == 1

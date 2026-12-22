@@ -113,6 +113,44 @@ public class Y8SentenceTests
         Assert.Contains(alternative.Length == 0 ? "nu există pe această stație" : "nu a putut fi citită", gap.Impact);
     }
 
+    private static NtfsTimestomp.Hit Hit(string path) => new(NtfsTimestomp.Level.Medium, NtfsTimestomp.Kind.Mismatch,
+        new TimelineEvent { Time = Timestamp.FromUtc(T.UtcDateTime, "t", "test"), Source = "MFT", EventId = "", EvidenceId = "EV", Summary = "s", Path = path },
+        null, null, null, T.UtcDateTime.AddYears(-1), T.UtcDateTime, null, false);
+
+    [Fact]
+    public void A_program_planted_among_the_data_files_of_a_burst_stays_its_own_finding()
+    {
+        var hits = Enumerable.Range(0, 30).Select(i => Hit($@"\Program Files\Kit\{i}.xml")).Append(Hit(@"\Program Files\Kit\evil.exe")).ToList();
+        Assert.Equal(@"\Program Files\Kit\evil.exe", Assert.Single(Wp14Rules.BurstOutliers(hits, [], [])).Path);
+    }
+
+    [Fact]
+    public void In_a_burst_of_programs_only_the_one_that_ran_or_has_another_finding_leaves()
+    {
+        var hits = Enumerable.Range(0, 30).Select(i => Hit($@"\Program Files\Kit\{i}.exe")).ToList();
+        Assert.Empty(Wp14Rules.BurstOutliers(hits, [], []));
+        var ran = new TimelineEvent { Time = Timestamp.FromUtc(T.UtcDateTime, "t", "test"), Source = "Prefetch", EventId = "", EvidenceId = "EV", Summary = "s", Path = @"\VOLUME{1}\PROGRAM FILES\KIT\7.EXE" };
+        Assert.Equal(@"\Program Files\Kit\7.exe", Assert.Single(Wp14Rules.BurstOutliers(hits, [ran], [])).Path);
+        var other = new Finding { FindingId = "F-9", RuleId = "PERSIST-TASK", Title = "x", Severity = Severity.High, Classification = Classification.Direct, Confidence = Confidence.High, Description = "", Category = "x", File = @"C:\Program Files\Kit\3.exe" };
+        Assert.Equal(@"\Program Files\Kit\3.exe", Assert.Single(Wp14Rules.BurstOutliers(hits, [], [other])).Path);
+    }
+
+    [Fact]
+    public void Scripts_told_with_the_same_words_are_one_line_with_their_number_and_codes()
+    {
+        Finding S(string id, int times) => new()
+        {
+            FindingId = id, RuleId = "PS-SUSPICIOUS", Title = "t", Severity = Severity.Medium, Classification = Classification.Candidate, Confidence = Confidence.Medium, Description = "", Category = "x",
+            User = "packer", Host = "LAB-PC", FirstSeenUtc = T.AddMinutes(times), PlainWhat = $"a rulat un script PowerShell marcat ca suspect; același script a rulat de {times} de ori",
+        };
+        using var clock = CaseClock.Use(Bucharest);
+        var story = Assert.Single(PeopleStory.Build([S("F-1", 40), S("F-2", 55)], null, f => PlainStory.Tell(f, null, Bucharest)));
+        var line = Assert.Single(story.Lines);
+        Assert.Contains("2 scripturi diferite", line.Sentence);
+        Assert.Contains("F-1, F-2", line.Sentence);
+        Assert.Contains("2 constatări", story.Title);
+    }
+
     [Fact]
     public void One_omitted_finding_is_told_in_the_singular() =>
         Assert.Equal("… și încă o constatare, nelistată aici.", new PersonStory("x", PersonStoryKind.Person, [], 0, 1).OmittedLine);
