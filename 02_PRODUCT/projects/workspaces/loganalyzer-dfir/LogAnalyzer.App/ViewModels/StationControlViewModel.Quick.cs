@@ -130,7 +130,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void OpenReport()
         {
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
-            var pdf = _lastReportPdf is { } p && File.Exists(p) ? p : GenerateReport();
+            var pdf = SavedReport();
             if (pdf is not null) OpenFile(pdf);
         }
 
@@ -172,15 +172,15 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
-            const string Title = "Alegeți unde se pune exportul pentru ofițerul de securitate (de exemplu stick-ul înrolat sau folderul de ars pe CD-R)";
-            var root = FolderMemory.Shared.Get(FolderMemory.OfficerExport) ?? PickFolder(Title, FolderMemory.OfficerExport);
+            var root = OfficerExportRoot(false);
             if (root is null) return;
-            var pdf = _lastReportPdf is { } p && File.Exists(p) ? p : GenerateReport();
+            var pdf = SavedReport();
             if (pdf is null) return;
             var now = DateTimeOffset.UtcNow;
             var log = AuditLogPath();
             var signedReports = SignedReportsOf(pdf);
-            var planned = new System.Collections.Generic.List<string> { Path.GetFileName(pdf) + " — raportul de control" };
+            var planned = new System.Collections.Generic.List<string> { Path.GetFileName(pdf) + " — raportul de control" + (signedReports.Count == 0 ? ", încă nesemnat de ofițer" : "") };
+            if (File.Exists(LogAnalyzer.Dfir.Reporting.ReportSignature.SigPath(pdf))) planned.Add(Path.GetFileName(LogAnalyzer.Dfir.Reporting.ReportSignature.SigPath(pdf)) + " — semnătura fișierului de mai sus, făcută cu cheia de semnare configurată în aplicație");
             planned.AddRange(signedReports.Select(f => Path.GetFileName(f) + " — raportul semnat de ofițer"));
             var stigFile = StigChecklist.FileName(_report.Facts.Host, now);
             planned.Add(stigFile + " — lista de verificare STIG (Windows 11 V2R3) pentru STIG Viewer");
@@ -191,7 +191,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var answer = ConfirmExportDestination(Path.Combine(root, OfficerExport.FolderName(_report.Facts.Host, now)), planned);
                 if (answer == ExportDestinationAnswer.Cancel) { Status = "Exportul pentru ofițer a fost anulat; nu s-a scris nimic."; return; }
                 if (answer == ExportDestinationAnswer.Export) break;
-                root = PickFolder(Title, FolderMemory.OfficerExport);
+                root = OfficerExportRoot(true);
                 if (root is null) { Status = "Exportul pentru ofițer a fost anulat; nu s-a scris nimic."; return; }
             }
             var dest = Path.Combine(root, OfficerExport.FolderName(_report.Facts.Host, now));
@@ -211,16 +211,22 @@ namespace LogAnalyzer.UI.ViewModels
                     File.WriteAllText(Path.Combine(dest, OfficerExport.ReadmeFile), OfficerExport.Readme(facts.Host, now, planned, anchorLine), new System.Text.UTF8Encoding(false));
                     return Directory.GetFiles(dest, "*", SearchOption.AllDirectories);   // a new folder: everything in it is this export
                 });
-                if (refused is not null) { Status = "Exportul pentru ofițer nu s-a făcut: " + refused; return; }
+                if (refused is not null) { Status = "Pentru ofițer nu s-a scris nimic. " + refused; return; }
                 if (anchorCopy is { } x) AuthApp.Record(OperationAudit.AnchorExported, OperationAudit.AnchorExportedDetail(x.Anchor.Seq, x.Anchor.Code, x.LogSha256, x.Folder));
                 OfficerInfo = $"Exportul pentru ofițer este în {dest}:{Environment.NewLine}" + string.Join(Environment.NewLine, planned.Select(f => "• " + f));
                 Status = $"Export pentru ofițer făcut în {dest} (trecut în jurnalul de audit, cu amprenta fiecărui fișier).";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                Status = "Exportul pentru ofițer s-a oprit: " + ex.Message;
+                Status = "Exportul pentru ofițer s-a oprit: " + ex.Message
+                    + (Directory.Exists(dest) ? $" Folderul {dest} este incomplet: nu îl predați ofițerului; ștergeți-l și repetați exportul." : " Nu s-a scris nimic.");
             }
         }
+
+        /// <summary>The folder the export goes under: the one used last time, or (none yet, or another one asked for) a new choice; null = given up. Replaceable by tests.</summary>
+        internal Func<bool, string?> OfficerExportRoot { get; set; } = another =>
+            (another ? null : FolderMemory.Shared.Get(FolderMemory.OfficerExport))
+            ?? PickFolder("Alegeți unde se pune exportul pentru ofițerul de securitate (de exemplu stick-ul înrolat sau folderul de ars pe CD-R)", FolderMemory.OfficerExport);
 
         /// <summary>„Alege alt folder”: forgets the folder of the officer export and asks for a new one now.</summary>
         [RelayCommand]

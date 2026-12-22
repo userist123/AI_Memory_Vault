@@ -172,6 +172,7 @@ public sealed class ControlSavedIsSignedTests : IDisposable
 
         vm.RegistrationNumber = "15/2026";
         vm.MarkingLevel = "SECRET DE SERVICIU";
+        vm.AskAboutTyped = () => StationControlViewModel.TypedAnswer.Clear;   // typed after the last save: the page asks (ControlTypedAnswersTests)
         vm.FlowRestartCommand.Execute(null);   // „Control nou”
         Assert.Null(Saved(vm));
         Assert.Equal(("", "", ""), (vm.RegistrationNumber, vm.MarkingLevel, vm.Notes));

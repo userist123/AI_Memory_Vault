@@ -221,6 +221,30 @@ public sealed partial class OfficerQualifiedSignatureTests : IDisposable
         Assert.Equal("Ofiter Test", v.SignerName);
     }
 
+    /// <summary>The signature is on disk when the check that follows it cannot be made: the caller gets its path, never „not signed”.</summary>
+    [Fact]
+    public void A_check_that_cannot_be_made_after_the_signature_names_the_signed_file()
+    {
+        using var pki = Pki.Create();
+        using var officer = pki.Issue("Ofiter Test", nonRepudiation: true);
+        var original = Report();
+        var pdf = Path.Combine(_k.Dir, "Raport_control_ST-1.pdf"); File.WriteAllBytes(pdf, original);
+        var trusted = OfficerFlows.Trusted(FirstOfficer(officer));
+        var trust = new QualifiedSignatureTrust([pki.Ca], [pki.Crl()]);
+        var ex = Assert.Throws<SignedButNotVerifiedException>(() => OfficerFlows.SignReport(pdf, officer, trusted, new UnreadableHashes(), trust, "ST-1", Now));
+        Assert.Equal("jurnalul nu poate fi citit", ex.Message);
+        var signed = File.ReadAllBytes(ex.SignedPath);
+        Assert.Equal(OfficialVerdict.ValidNeoficial, OfficialReportVerifier.Verify(signed, SignedCmsVerifier.Instance, [Sha(original)], trusted, null, trust).Verdict);
+        Assert.Empty(Directory.GetFiles(_k.Dir, "*.tmp"));
+    }
+
+    private sealed class UnreadableHashes : IReadOnlyCollection<string>
+    {
+        public int Count => 1;
+        public IEnumerator<string> GetEnumerator() => throw new IOException("jurnalul nu poate fi citit");
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     [Fact]
     public void A_second_officer_is_trusted_only_through_a_request_signed_by_a_registered_officer()
     {

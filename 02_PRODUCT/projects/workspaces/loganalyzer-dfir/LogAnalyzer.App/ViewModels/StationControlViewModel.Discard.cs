@@ -17,22 +17,91 @@ namespace LogAnalyzer.UI.ViewModels
         private const string AnswersDroppedNote =
             " Răspunsurile de la verificările manuale, observațiile, numărul de înregistrare și marcajul ale controlului anterior nu au fost preluate; completați-le pentru acest control.";
 
-        private bool _answersDropped;
+        /// <summary>Said after the next control when they were kept because no saved report holds them (a control that was only run, or changed after its last save).</summary>
+        private const string AnswersKeptNote =
+            " Răspunsurile de la verificările manuale, observațiile, măsurile, numărul de înregistrare și marcajul completate înainte au rămas, pentru că nu erau într-un raport salvat; verificați că sunt valabile și pentru acest control.";
+
+        private bool _answersDropped, _answersKept;
+
+        /// <summary>What a person typed (manual answers, notes, measures, registration number, marking) is not in a saved report: it is never thrown away without a question.</summary>
+        private bool _typedUnsaved;
+
+        /// <summary>The measures of a control no saved report holds, by check: put back on the rows of the repeated control, whose plan starts again from the previous one.</summary>
+        private readonly Dictionary<string, CorrectiveAction> _unsavedMeasures = new(StringComparer.Ordinal);
+
+        private IEnumerable<CorrectiveAction> TypedMeasures => CorrectiveActionItems.Where(a => a.State == CorrectiveState.Deschisa && (a.Measure.Length > 0 || a.Responsible.Length > 0 || a.Deadline.Length > 0));
+
+        private bool AnythingTyped => Notes.Length > 0 || RegistrationNumber.Length > 0 || MarkingLevel.Length > 0
+            || ManualItems.Any(m => m.Answer != ManualAnswer.NotAnswered || m.Note.Length > 0) || TypedMeasures.Any();
+
+        /// <summary>After the rows of a repeated control were made: what was typed for the same checks, and is in no report, is on them again.</summary>
+        private void RestoreUnsavedMeasures()
+        {
+            foreach (var a in CorrectiveActionItems.Where(a => a.State == CorrectiveState.Deschisa).ToList())
+                if (_unsavedMeasures.Remove(a.CheckId, out var typed))
+                    (a.Measure, a.Proposed, a.Responsible, a.Deadline) = (typed.Measure, typed.Proposed, typed.Responsible, typed.Deadline);
+            _unsavedMeasures.Clear();   // the check is no longer NECONFORM: there is nothing to correct
+        }
+
+        /// <summary>One of the fields above changed: it is printed, so a saved report no longer matches, and it exists only on the screen until the next save.</summary>
+        private void TypedChanged()
+        {
+            _typedUnsaved = true;
+            InvalidateSavedReport();
+        }
+
+        /// <summary>The answer to the question of „Control nou” about what was typed and is not in a saved report.</summary>
+        internal enum TypedAnswer { Keep, Clear, Cancel }
+
+        /// <summary>Asks before „Control nou” leaves behind what no saved report holds. Replaceable by tests.</summary>
+        internal Func<TypedAnswer> AskAboutTyped { get; set; } = () =>
+            System.Windows.MessageBox.Show(
+                $"Răspunsurile de la verificările manuale, observațiile, măsurile, numărul de înregistrare sau marcajul acestui control nu sunt într-un raport salvat.{Environment.NewLine}{Environment.NewLine}" +
+                $"Le păstrați pentru controlul nou?{Environment.NewLine}{Environment.NewLine}Da = rămân completate · Nu = se șterg · Anulare = rămâneți la controlul de pe ecran",
+                "Control nou", System.Windows.MessageBoxButton.YesNoCancel, System.Windows.MessageBoxImage.Question) switch
+            {
+                System.Windows.MessageBoxResult.Yes => TypedAnswer.Keep,
+                System.Windows.MessageBoxResult.No => TypedAnswer.Clear,
+                _ => TypedAnswer.Cancel,
+            };
+
+        /// <summary>„Control nou”: false when the person chose to stay with the control on the screen (nothing changed).</summary>
+        private bool StartNewControl()
+        {
+            if (_report is not null && _typedUnsaved && AnythingTyped)
+                switch (AskAboutTyped())
+                {
+                    case TypedAnswer.Cancel: Status = "Controlul de pe ecran a rămas neschimbat."; return false;
+                    case TypedAnswer.Clear: _typedUnsaved = false; break;   // chosen: it goes with the control
+                }
+            _flow.Restart();
+            DiscardControl();
+            _answersDropped = _answersKept = false;   // the person has just decided, nothing is news after the next run
+            return true;
+        }
 
         /// <summary>
-        /// Leaves nothing of the previous control. What a person typed for a FINISHED control (manual answers, notes, registration number, marking) goes with it, however
-        /// the next one is started („Control nou”, Ctrl+Enter, „Rulează controlul”); what was typed before the first run of a control stays.
+        /// Leaves nothing of the previous control. What a person typed for a control whose report was SAVED (manual answers, notes, measures, registration number, marking) goes with
+        /// it, however the next one is started („Control nou”, Ctrl+Enter, „Rulează controlul”). What no saved report holds stays: a control that was only run is
+        /// repeated after a file is repaired, and an hour of answers must not be lost with it (review R11B, M3).
         /// </summary>
         private void DiscardControl()
         {
             _lastReportPdf = null;   // first: emptying the fields below is not a change of a saved report
             if (_report is not null)
             {
-                _answersDropped = Notes.Length > 0 || RegistrationNumber.Length > 0 || MarkingLevel.Length > 0 || ManualItems.Any(m => m.Answer != ManualAnswer.NotAnswered || m.Note.Length > 0);
-                foreach (var m in ManualItems) { m.Answer = ManualAnswer.NotAnswered; m.Note = ""; }
-                Notes = "";
-                RegistrationNumber = "";
-                MarkingLevel = "";
+                bool typed = AnythingTyped;
+                _answersDropped = typed && !_typedUnsaved;
+                _answersKept = typed && _typedUnsaved;
+                if (_answersKept) foreach (var a in TypedMeasures) _unsavedMeasures[a.CheckId] = a;   // the rows themselves are emptied below
+                if (_answersDropped)
+                {
+                    foreach (var m in ManualItems) { m.Answer = ManualAnswer.NotAnswered; m.Note = ""; }
+                    Notes = "";
+                    RegistrationNumber = "";
+                    MarkingLevel = "";
+                    _typedUnsaved = false;   // emptied here, not typed
+                }
             }
             _report = null;
             _anchorAfterSigning = "";

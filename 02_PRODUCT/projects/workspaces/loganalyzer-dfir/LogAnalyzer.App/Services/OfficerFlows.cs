@@ -9,6 +9,12 @@ using LogAnalyzer.Dfir.Reporting;
 
 namespace LogAnalyzer.UI.Services
 {
+    /// <summary>The signed report is on disk at <see cref="SignedPath"/>, but the check that follows the signing could not be made. The message is the reason.</summary>
+    public sealed class SignedButNotVerifiedException(string signedPath, Exception why) : InvalidOperationException(why.Message, why)
+    {
+        public string SignedPath { get; } = signedPath;
+    }
+
     /// <summary>
     /// The security officer's operations without UI (the view model asks for files and choices and calls these): sign a generated report with the qualified
     /// certificate (PAdES B-B, one incremental update), verify a signed report (ours or Adobe's), read the hashes of generated reports from the sealed audit,
@@ -32,7 +38,8 @@ namespace LogAnalyzer.UI.Services
 
         /// <summary>
         /// Signs <paramref name="pdfPath"/> (a report generated here) with <paramref name="cert"/> as a new file next to it, then runs the same verification as for an
-        /// Adobe-signed file. Refuses a certificate that is not a trusted registered officer. The original file is not changed.
+        /// Adobe-signed file. Refuses a certificate that is not a trusted registered officer. The original file is not changed. Once the signed file is written, a check
+        /// that cannot be made is a <see cref="SignedButNotVerifiedException"/>: the signature exists, only its verdict is missing.
         /// </summary>
         public static (string SignedPath, OfficialVerification Verification) SignReport(string pdfPath, X509Certificate2 cert, IReadOnlyList<SecurityOfficerRow> trusted,
             IReadOnlyCollection<string> reportHashes, QualifiedSignatureTrust trust, string location, DateTimeOffset nowUtc)
@@ -42,8 +49,17 @@ namespace LogAnalyzer.UI.Services
                 throw new InvalidOperationException($"Certificatul „{OfficerFingerprint.CommonName(cert)}” (amprenta {fp}) nu aparține unui ofițer de securitate înregistrat. Înregistrați-l întâi.");
             var signed = Sign(File.ReadAllBytes(pdfPath), cert, location, "Raport de control semnat de ofiterul de securitate", nowUtc);
             var outPath = SignedPathFor(pdfPath, nowUtc);
-            File.WriteAllBytes(outPath, signed);
-            return (outPath, OfficialReportVerifier.Verify(signed, SignedCmsVerifier.Instance, reportHashes, trusted, null, trust));
+            // the signed file gets its name only when it is complete: a cut one would go to the officer as the signed report
+            var part = outPath + ".tmp";
+            try { File.WriteAllBytes(part, signed); File.Move(part, outPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                try { File.Delete(part); } catch (Exception again) when (again is IOException or UnauthorizedAccessException) { }
+                throw;
+            }
+            try { return (outPath, OfficialReportVerifier.Verify(signed, SignedCmsVerifier.Instance, reportHashes, trusted, null, trust)); }
+            catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
+            { throw new SignedButNotVerifiedException(outPath, ex); }
         }
 
         public static byte[] Sign(byte[] pdf, X509Certificate2 cert, string location, string reason, DateTimeOffset nowUtc) =>

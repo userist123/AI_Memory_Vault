@@ -37,6 +37,34 @@ public sealed class ControlPolicyOverrideTests
     public void P07_firewall_follows_the_policy(string localPublic, string policyPublic, ControlStatus expected) =>
         Assert.Equal(expected, Run("P07", ("Firewall.Domain", "activ"), ("Firewall.Private", "activ"), ("Firewall.Public", localPublic), ("Firewall.Policy.Public", policyPublic)).Status);
 
+    /// <summary>The policy of the private profile may stand in two keys: off in either is off, and the evidence names the one that decided (review R11B, H3).</summary>
+    [Theory]
+    [InlineData("0", "lipsă", "activ", ControlStatus.Neconform, "PrivateProfile")]         // the key of Windows Defender Firewall
+    [InlineData("lipsă", "0", "activ", ControlStatus.Neconform, "StandardProfile")]        // the key of the old administrative template
+    [InlineData("1", "0", "activ", ControlStatus.Neconform, "StandardProfile")]            // off hidden behind the other key
+    [InlineData("0", "1", "activ", ControlStatus.Neconform, "PrivateProfile")]
+    [InlineData("0", "0", "activ", ControlStatus.Neconform, "PrivateProfile, StandardProfile")]
+    [InlineData("0", "", "activ", ControlStatus.Neconform, "PrivateProfile")]
+    [InlineData("1", "lipsă", "inactiv", ControlStatus.Conform, "PrivateProfile")]
+    [InlineData("1", "1", "inactiv", ControlStatus.Conform, "PrivateProfile, StandardProfile")]
+    [InlineData("lipsă", "1", "activ", ControlStatus.Conform, "StandardProfile")]
+    [InlineData("", "1", "activ", ControlStatus.Nedeterminat, "PrivateProfile")]           // the unread key may be the one that switches it off
+    [InlineData("1", "", "activ", ControlStatus.Nedeterminat, "StandardProfile")]
+    [InlineData("lipsă", "1", "inactiv", ControlStatus.Nedeterminat, "")]                  // „on” in the old key alone does not hide a local „off”
+    [InlineData("lipsă", "1", "", ControlStatus.Nedeterminat, "")]
+    [InlineData("lipsă", "lipsă", "inactiv", ControlStatus.Neconform, "")]
+    public void P07_reads_both_policy_keys_of_the_private_profile(string privateKey, string oldKey, string local, ControlStatus expected, string decided)
+    {
+        var c = Run("P07", ("Firewall.Domain", "activ"), ("Firewall.Public", "activ"), ("Firewall.Private", local), ("Firewall.Policy.Private", privateKey), ("Firewall.Policy.Standard", oldKey));
+        Assert.Equal(expected, c.Status);
+        var named = c.Evidence.Where(e => e.Contains("are prioritate") || e.Contains("a hotărât")).Select(e => e.Split(" → ")[0].Split('\\')[^1]);
+        Assert.Equal(decided, string.Join(", ", named));
+        // every value read is shown as it was read
+        foreach (var (key, value) in new[] { ("PrivateProfile", privateKey), ("StandardProfile", oldKey) })
+            Assert.Equal(value != "lipsă", c.Evidence.Any(e => e.Contains($@"WindowsFirewall\{key} → EnableFirewall = {(value.Length == 0 ? "necitit" : value)} (politică")));
+        if (decided.Length == 0) Assert.Contains(c.Evidence, e => e.Contains("setarea locală a firewall-ului, profilul privat: " + (local.Length == 0 ? "necitită" : local)));
+    }
+
     [Fact]
     public void A02_the_policy_size_of_the_Security_log_wins()
     {
@@ -60,6 +88,35 @@ public sealed class ControlPolicyOverrideTests
         Assert.Equal(ControlStatus.Nedeterminat, Run("P19", [.. blocked, ("Privacy.PolicyMicrophone", "")]).Status);
     }
 
+    /// <summary>The evidence shows the values as they were read, never the result of the choice as if it had been read (review R11B, L2).</summary>
+    [Fact]
+    public void P19_prints_the_raw_values_and_the_source_that_decided()
+    {
+        (string, string)[] blocked = [("Privacy.Webcam", "Deny"), ("Privacy.Microphone", "Deny")];
+        var forced = Run("P19", [.. blocked, ("Privacy.PolicyCamera", "1")]);
+        Assert.Contains(forced.Evidence, e => e.EndsWith(@"ConsentStore\webcam → Value = Deny"));
+        Assert.Contains(forced.Evidence, e => e.Contains("LetAppsAccessCamera = 1"));
+        Assert.Contains("Camera: a hotărât politica (LetAppsAccessCamera = 1)", forced.Evidence);
+        Assert.Contains(forced.Evidence, e => e.StartsWith("Microfonul: a hotărât setarea din ConsentStore"));
+        Assert.DoesNotContain(forced.Evidence, e => e.Contains("Allow"));
+        Assert.Contains("Acces la cameră: permis prin politică; acces la microfon: blocat.", forced.Detail);
+
+        var unread = Run("P19", [.. blocked, ("Privacy.PolicyMicrophone", "")]);
+        Assert.Contains(unread.Evidence, e => e.EndsWith(@"ConsentStore\microphone → Value = Deny"));
+        Assert.Contains(unread.Evidence, e => e.Contains("LetAppsAccessMicrophone = necitit"));
+        Assert.Contains("nu s-a putut citi: politica pentru microfon.", unread.Detail);
+        Assert.Contains("nu s-a putut citi: setarea pentru cameră.", Run("P19", ("Privacy.Microphone", "Deny")).Detail);
+    }
+
+    [Fact]
+    public void P31_an_unread_access_setting_is_neither_blocked_nor_allowed()
+    {
+        var c = Run("P31", ("Hardware.Cameras", "1"), ("Hardware.Microphones", "0"), ("Hardware.Speakers", "0"), ("Privacy.Webcam", "Deny"), ("Privacy.Microphone", "Deny"), ("Privacy.PolicyCamera", ""));
+        Assert.Equal(ControlStatus.DeVerificat, c.Status);
+        Assert.Contains("cameră necitită", c.Detail);
+        Assert.Contains("nu se știe dacă aplicațiile au acces", c.Detail);
+    }
+
     [Fact]
     public void The_collector_reads_the_exact_policy_keys()
     {
@@ -70,12 +127,15 @@ public sealed class ControlPolicyOverrideTests
                  {
                      @"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services!fDenyTSConnections",
                      @"SOFTWARE\Policies\Microsoft\WindowsFirewall\DomainProfile!EnableFirewall",
-                     @"SOFTWARE\Policies\Microsoft\WindowsFirewall\StandardProfile!EnableFirewall",
+                     @"SOFTWARE\Policies\Microsoft\WindowsFirewall\PrivateProfile!EnableFirewall",    // the policy of the private profile
+                     @"SOFTWARE\Policies\Microsoft\WindowsFirewall\StandardProfile!EnableFirewall",   // the old administrative template
                      @"SOFTWARE\Policies\Microsoft\WindowsFirewall\PublicProfile!EnableFirewall",
                      @"SOFTWARE\Policies\Microsoft\Windows\EventLog\Security!MaxSize",
                      @"SOFTWARE\Policies\Microsoft\W32Time\Parameters!Type",
                      @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy!LetAppsAccessCamera",
                  })
             Assert.Contains(expected, read);
+        Assert.Contains("Firewall.Policy.Private", s.Keys);
+        Assert.Contains("Firewall.Policy.Standard", s.Keys);
     }
 }

@@ -1,7 +1,10 @@
+using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using LogAnalyzer.UI.ViewModels;
+using LogAnalyzer.UI.Views.Controls;
 
 namespace LogAnalyzer.UI.Views
 {
@@ -16,6 +19,19 @@ namespace LogAnalyzer.UI.Views
             // „Completează măsurile” (here or on Home): the page may be built only after the request, so it is also honoured when the page loads
             DataContextChanged += (_, _) => Hook();
             Loaded += (_, _) => { Hook(); ShowMeasuresWhenAsked(); };
+            LayoutUpdated += (_, _) => FitWithoutResult();
+        }
+
+        /// <summary>
+        /// Before the first control the tabs are hidden, so <see cref="PageFill"/> has no area to keep and the page had exactly the height of the window: on a
+        /// 1366×768 screen, and worse with a larger text (115 %, 130 %), the last sections were cut off and nothing scrolled. The page now asks for the height of
+        /// its own rows (an automatic row keeps its whole height also when it does not fit) and its host (<see cref="LazyPage"/>) scrolls over it.
+        /// </summary>
+        private void FitWithoutResult()
+        {
+            if (!IsVisible || PageFill.GetMinHeight(ResultTabs) > 0) return;   // with a result PageFill does it
+            double need = PageRows.Margin.Top + PageRows.Margin.Bottom + PageRows.RowDefinitions.Where(r => r.Height.IsAuto).Sum(r => r.ActualHeight);
+            if (Math.Abs(MinHeight - need) > 0.5) MinHeight = need;
         }
 
         private void Hook()

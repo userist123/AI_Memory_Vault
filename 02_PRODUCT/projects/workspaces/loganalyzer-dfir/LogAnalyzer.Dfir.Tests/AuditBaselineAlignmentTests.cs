@@ -8,7 +8,7 @@ namespace LogAnalyzer.Dfir.Tests;
 
 /// <summary>
 /// Research 2026-11-07 („Acoperirea auditului pe stații izolate”), plan P1: the station control follows the published baselines where they are stricter than
-/// the application was. DISA STIG WN11-AU-000085/-000090 ask Removable Storage on success AND failure; CIS Windows 11 v5.0.1 asks a Security log of at least
+/// the application was. DISA STIG WN11-AU-000085/-000090 ask Removable Storage on success AND failure; the Microsoft security baseline asks a Security log of at least
 /// 196,608 KB. The capability texts say what 4663 and 6416 really prove.
 /// </summary>
 public sealed class AuditBaselineAlignmentTests
@@ -42,11 +42,11 @@ public sealed class AuditBaselineAlignmentTests
     }
 
     [Theory]
-    [InlineData("128", ControlStatus.Neconform)]   // the old threshold, below CIS
+    [InlineData("128", ControlStatus.Neconform)]   // the old threshold, below the Microsoft baseline
     [InlineData("191", ControlStatus.Neconform)]
     [InlineData("192", ControlStatus.Conform)]
     [InlineData("4096", ControlStatus.Conform)]
-    public void The_Security_log_must_hold_at_least_the_CIS_minimum(string mb, ControlStatus expected)
+    public void The_Security_log_must_hold_at_least_the_Microsoft_baseline_minimum(string mb, ControlStatus expected)
     {
         var a02 = Check(Station(logMb: mb), "A02");
         Assert.Equal(expected, a02.Status);

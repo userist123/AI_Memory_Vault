@@ -44,7 +44,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void OnMeasureChanged(object? sender, PropertyChangedEventArgs e)
         {
-            InvalidateSavedReport();
+            TypedChanged();
             RefreshCorrectiveActionsMissing();
         }
 
@@ -66,11 +66,11 @@ namespace LogAnalyzer.UI.ViewModels
             OfficerInfo = "";
         }
 
-        partial void OnNotesChanged(string value) => InvalidateSavedReport();
+        partial void OnNotesChanged(string value) => TypedChanged();
         partial void OnInspectorChanged(string value) => InvalidateSavedReport();
         partial void OnInspectorFunctionChanged(string value) => InvalidateSavedReport();
-        partial void OnRegistrationNumberChanged(string value) => InvalidateSavedReport();
-        partial void OnMarkingLevelChanged(string value) => InvalidateSavedReport();
+        partial void OnRegistrationNumberChanged(string value) => TypedChanged();
+        partial void OnMarkingLevelChanged(string value) => TypedChanged();
 
         private void RaiseMeasures()
         {
