@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -12,6 +13,15 @@ namespace LogAnalyzer.Dfir.Windows.Containment;
 public static class IncidentPdfReport
 {
     private const string Ink = "#0f172a", Muted = "#64748b", Line = "#cbd5e1", Danger = "#b91c1c", Ok = "#15803d";
+
+    /// <summary>Section 2 says once that passwords are hidden, when one is hidden anywhere in the report.</summary>
+    internal static string? PasswordNotice(ProcessIncident i) =>
+        SecretMask.AnyHidden(Texts(i).Select(SecretMask.Apply)) ? SecretMask.Notice : null;
+
+    private static IEnumerable<string> Texts(ProcessIncident i) =>
+        new[] { i.Trigger, i.Scan?.Process.CommandLine ?? "" }.Concat(i.Scan?.SuspicionReasons ?? []).Concat(i.Scan?.Persistence.Select(p => p.Value) ?? []).Concat(i.Scan?.Iocs.Select(x => x.Value) ?? [])
+            .Concat(i.Findings.SelectMany(f => new[] { f.Title, f.Description, f.ClassificationReason }.Concat(f.SupportingEvidence.Select(e => e.Description))))
+            .Concat(i.Actions.SelectMany(a => new[] { a.Target, a.Detail }));
 
     public static void Write(ProcessIncident i, string outputPath, string caseName, string host, string? marking = null)
     {
@@ -50,12 +60,12 @@ public static class IncidentPdfReport
                 Section(col, "1. Rezumat");
                 col.Item().Text(t =>
                 {
-                    t.Span("Declanșator: ").Bold(); t.Span(LogAnalyzer.Dfir.Language.ReportText.Clean(i.Trigger) + ". ");
+                    t.Span("Declanșator: ").Bold(); t.Span(LogAnalyzer.Dfir.Language.ReportText.Clean(SecretMask.Apply(i.Trigger)) + ". ");
                     t.Span("Izolat la: ").Bold(); t.Span(Local(i.CreatedUtc) + ". ");
                     t.Span("Proces suspendat: ").Bold(); t.Span(i.ProcessSuspended ? "da" : "nu");
                 });
                 if (s is { SuspicionReasons.Count: > 0 })
-                    foreach (var reason in s.SuspicionReasons) col.Item().Text("• " + reason).FontColor(Danger);
+                    foreach (var reason in s.SuspicionReasons) col.Item().Text("• " + SecretMask.Apply(reason)).FontColor(Danger);
                 else col.Item().Text("Scanarea nu a găsit motive de suspiciune.").FontColor(Ok);
 
                 Section(col, "2. Identitatea programului");
@@ -63,7 +73,7 @@ public static class IncidentPdfReport
                 {
                     ("Cale", i.ProgramPath),
                     ("PID / proces", s is null ? "—" : $"{s.Process.Pid?.ToString() ?? "—"} / {s.Process.Name}"),
-                    ("Linie de comandă", s?.Process.CommandLine is { Length: > 0 } cl ? cl : "—"),
+                    ("Linie de comandă", s?.Process.CommandLine is { Length: > 0 } cl ? SecretMask.Apply(cl) : "—"),
                     ("Proces părinte", s is null ? "—" : $"{s.Process.ParentPid?.ToString() ?? "—"} {s.Process.ParentName} {s.Process.ParentPath}"),
                     ("Utilizator", s?.Process.User is { Length: > 0 } u ? u : "—"),
                     ("Pornit la", Local(s?.Process.StartedUtc)),
@@ -78,6 +88,8 @@ public static class IncidentPdfReport
                     ("Microsoft Defender", s?.Defender is { } d ? DefenderText(d) : "nescanat"),
                 });
 
+                if (PasswordNotice(i) is { } notice) col.Item().Text(notice).FontSize(8).FontColor(Muted);
+
                 Section(col, "3. Unde a mers / unde a încercat să meargă");
                 var intents = i.AllNetworkIntents.ToList();
                 if (intents.Count == 0)
@@ -91,7 +103,7 @@ public static class IncidentPdfReport
                 if (s is { Iocs.Count: > 0 })
                 {
                     col.Item().Text("Adrese, domenii și URL-uri găsite în conținutul fișierului (intenții, nu conexiuni dovedite):").Bold();
-                    Table(col, new[] { "Tip", "Valoare" }, s.Iocs.Where(x => x.Type is "url" or "domain" or "ipv4" or "ipv6").Take(150).Select(x => new[] { x.Type, x.Value }));
+                    Table(col, new[] { "Tip", "Valoare" }, s.Iocs.Where(x => x.Type is "url" or "domain" or "ipv4" or "ipv6").Take(150).Select(x => new[] { x.Type, SecretMask.Apply(x.Value) }));
                 }
                 if (s is { NetworkApiReferences.Count: > 0 })
                     col.Item().Text("Funcții de rețea referite: " + string.Join(", ", s.NetworkApiReferences));
@@ -102,7 +114,7 @@ public static class IncidentPdfReport
                 else
                 {
                     if (s.Persistence.Count > 0)
-                        Table(col, new[] { "Mecanism", "Locație", "Valoare" }, s.Persistence.Select(p => new[] { p.Mechanism, p.Location, p.Value }));
+                        Table(col, new[] { "Mecanism", "Locație", "Valoare" }, s.Persistence.Select(p => new[] { p.Mechanism, p.Location, SecretMask.Apply(p.Value) }));
                     foreach (var pf in s.Prefetch)
                         col.Item().Text($"Prefetch {Path.GetFileName(pf.PrefetchFile)}: {pf.RunCount} rulări; ultimele: {string.Join(", ", pf.RunTimesUtc.Take(8).Select(t => Local(t)))}");
                 }
@@ -114,7 +126,7 @@ public static class IncidentPdfReport
 
                 Section(col, "5. Constatări");
                 if (i.Findings.Count == 0) col.Item().Text("Nicio constatare.").FontColor(Muted);
-                foreach (var f in i.Findings)
+                foreach (var f in i.Findings.Select(SecretMask.Of))
                     col.Item().Border(0.6f).BorderColor(Line).Padding(6).Column(c =>
                     {
                         c.Item().Text($"{f.Title}").Bold();
@@ -128,7 +140,7 @@ public static class IncidentPdfReport
 
                 Section(col, "6. Acțiuni de izolare (jurnal)");
                 Table(col, new[] { "Ora", "Acțiune", "Țintă", "Rezultat", "Detaliu", "Operator" },
-                    i.Actions.Select(a => new[] { Local(a.TimeUtc), a.Action, a.Target, ContainmentText.Action(a.Success), a.Detail, a.Operator }));
+                    i.Actions.Select(a => new[] { Local(a.TimeUtc), a.Action, SecretMask.Apply(a.Target), ContainmentText.Action(a.Success), SecretMask.Apply(a.Detail), a.Operator }));
                 foreach (var line in ContainmentText.Verification("Re-verificarea izolării", i.Verification)) col.Item().Text(line).FontSize(8);
                 if (i.ReleaseVerification is not null || i.State == ContainmentState.Released)
                     foreach (var line in ContainmentText.Verification("Re-verificarea ridicării", i.ReleaseVerification)) col.Item().Text(line).FontSize(8);

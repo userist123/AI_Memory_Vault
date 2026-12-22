@@ -466,7 +466,7 @@ public sealed class PiiMasker
     {
         if (string.IsNullOrWhiteSpace(text)) return text;
         if (WholeNames(text) is { } names) return names;
-        var s = text;
+        var s = SecretMask.Apply(text);   // the password in a command leaves in no output, masked or not
         foreach (var (id, masked) in _caseIds) s = s.Replace(id, masked, StringComparison.OrdinalIgnoreCase);
         if (s.Contains('…')) s = CutWord.Replace(s, m => MaskCut(m.Value));
         // most texts hold few of the signs an identifier needs: a pattern whose sign is missing is not run

@@ -239,7 +239,7 @@ namespace LogAnalyzer.Core.Services.Details
                     break;
                 case 4688:
                     if (D("NewProcessName").Length > 0) into.Add($"A rulat: {D("NewProcessName")}");
-                    if (D("CommandLine").Length > 0) into.Add($"Linie de comandă: {D("CommandLine")}");
+                    if (D("CommandLine").Length > 0) into.Add($"Linie de comandă: {SecretMask.Apply(D("CommandLine"))}");
                     if (D("ParentProcessName").Length > 0) into.Add($"Pornit de: {D("ParentProcessName")}");
                     if (ElevationTypes.TryGetValue(D("TokenElevationType"), out var el)) into.Add($"Elevare: {el}.");
                     break;
@@ -254,7 +254,7 @@ namespace LogAnalyzer.Core.Services.Details
                     into.Add($"Aplicație: {D("Application")}; destinație {D("DestAddress")}:{D("DestPort")}; protocol {D("Protocol")}.");
                     break;
                 case 7045:
-                    into.Add($"Serviciu: {D("ServiceName")}; executabil: {D("ImagePath")}; cont: {D("AccountName")}; pornire: {D("StartType")}.");
+                    into.Add($"Serviciu: {D("ServiceName")}; executabil: {SecretMask.Apply(D("ImagePath"))}; cont: {D("AccountName")}; pornire: {D("StartType")}.");
                     break;
             }
         }

@@ -163,7 +163,7 @@ namespace LogAnalyzer.UI.Tests
         [InlineData("git clone git@example.com:a/b.git")]
         [InlineData("docker pull a/b:1.2@sha256:0123456789abcdef")]
         [InlineData("cont:ana@firma.local")]
-        [InlineData("http://192.0.2.7:8080/a?m=ana@firma.ro")]
+        [InlineData("http://192.0.2.7:8080/a?m=user@example.com")]
         [InlineData("Rulați „net user Guest” (sau numele tradus al contului) și verificați linia „Account active”.")]
         [InlineData("PowerShell: net user \"ana\" → linia „Account active”")]
         [InlineData("comanda de creare a unui cont nou („net user … /add”); rezultatul nu se vede")]

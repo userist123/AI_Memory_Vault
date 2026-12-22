@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 
 namespace LogAnalyzer.Dfir.Memory;
 
@@ -68,7 +69,7 @@ public static class VaultExport
                 [new EvidenceRef(e.EvidenceId, e.StoredPath, "fișierul probei", e.Sha256)], "DIRECT", "HIGH", $"achiziție {e.AcquisitionMethod}");
         }
 
-        foreach (var f in findings)
+        foreach (var f in findings.Select(SecretMask.Of))
         {
             var verification = verdicts is null ? f.Verification : verdicts.GetValueOrDefault(f.FindingId) ?? FindingVerification.NotAssessed("Verificatorul a rulat, dar nu a dat un verdict pentru această constatare.");
             var contract = new FindingMeta(f.SemanticType.ToSpec(), f.Status.ToSpec(), verification.State.ToSpec(), verification.Reason, f.Limitations)
@@ -100,9 +101,9 @@ public static class VaultExport
 
         foreach (var a in antiForensics.Where(a => a.Result == AntiForensicResult.Detected))
         {
-            var refs = a.Evidence.Select(r => r with { Sha256 = r.Sha256.Length > 0 ? r.Sha256 : byId.GetValueOrDefault(r.EvidenceId)?.Sha256 ?? "" }).ToList();
+            var refs = a.Evidence.Select(SecretMask.Of).Select(r => r with { Sha256 = r.Sha256.Length > 0 ? r.Sha256 : byId.GetValueOrDefault(r.EvidenceId)?.Sha256 ?? "" }).ToList();
             if (refs.Count == 0 || refs.Any(r => r.Sha256.Length != 64)) { refused.Add(new("Observation", a.Id, "urma nu are probe cu SHA-256")); continue; }
-            Add(VaultObjectKind.Observation, a.Id, $"{a.Id} {a.Technique}: DETECTED", a.Reason + (a.Attack.Length > 0 ? $"\nATT&CK: {a.Attack}" : ""),
+            Add(VaultObjectKind.Observation, a.Id, $"{a.Id} {a.Technique}: DETECTED", SecretMask.Apply(a.Reason) + (a.Attack.Length > 0 ? $"\nATT&CK: {a.Attack}" : ""),
                 refs, "DIRECT", "MEDIUM", "AntiForensics 1.0");
         }
 

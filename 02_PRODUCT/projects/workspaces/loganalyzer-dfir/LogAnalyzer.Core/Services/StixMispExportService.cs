@@ -13,7 +13,7 @@ namespace LogAnalyzer.Core.Services
         /// <summary>STIX 2.1 pattern per IOC type (audit 2026-10-11: every IOC used to be exported as a SHA-256 file hash).</summary>
         public static string StixPattern(IocItem ioc)
         {
-            var v = (ioc.Value ?? "").Trim().Replace("\\", "\\\\").Replace("'", "\\'");
+            var v = Value(ioc).Trim().Replace("\\", "\\\\").Replace("'", "\\'");
             return ioc.Type switch
             {
                 IocType.IPv4 => $"[ipv4-addr:value = '{v}']",
@@ -39,14 +39,14 @@ namespace LogAnalyzer.Core.Services
         /// <summary>Said of every exported indicator: the application read it in the text of an alert and checked it against nothing.</summary>
         public const string ExtractedOnly = "Extras automat din textul alertelor; neverificat și neconfirmat ca malițios.";
 
-        /// <summary>The first and the last time of an alert: those of its events, and the later last time its source knows.</summary>
-        private static (DateTime First, DateTime Last)? Seen(DetectedIssue issue) =>
-            ExportText.Times(issue) is not { } t ? null : (t.First, issue.LastSeenUtc is { } last && last > t.Last ? last : t.Last);
+        /// <summary>An address can hold a name and a password (https://name:password@…).</summary>
+        private static string Value(IocItem ioc) => ioc.Type is IocType.URL ? SecretMask.Apply(ioc.Value ?? "") : ioc.Value ?? "";
 
-        /// <summary><see cref="ExportText.Facts"/>, with the times of <see cref="Seen"/>.</summary>
-        private static string Facts(DetectedIssue issue) =>
-            Seen(issue) is not { } t || t == ExportText.Times(issue) ? ExportText.Facts(issue)
-                : $"Severitate: {ExportText.Severity(issue.Severity)}. Primul eveniment (UTC): {ExportText.Iso(t.First)}; ultimul: {ExportText.Iso(t.Last)}.";
+        /// <summary>The texts of an alert as they leave: no password of a command in them. The scope of the export then says it once.</summary>
+        private static (string Title, string Explanation) Shown(DetectedIssue issue) => (SecretMask.Apply(issue.Title ?? ""), SecretMask.Apply(issue.Explanation ?? ""));
+
+        private static string PasswordNotice(IEnumerable<DetectedIssue>? issues) =>
+            LogAnalyzer.Dfir.Privacy.SecretMask.AnyHidden((issues ?? []).Select(Shown).SelectMany(t => new[] { t.Title, t.Explanation })) ? " " + LogAnalyzer.Dfir.Privacy.SecretMask.Notice : "";
 
         // no byte-order mark: JSON parsers of other products reject it
         private static readonly UTF8Encoding Json = new(encoderShouldEmitUTF8Identifier: false);
@@ -81,7 +81,7 @@ namespace LogAnalyzer.Core.Services
                     created = DateTime.UtcNow.ToString("o"),
                     modified = DateTime.UtcNow.ToString("o"),
                     name = "Sesiune de analiză LogAnalyzer",
-                    description = "Alerte și valori extrase automat dintr-o sesiune de analiză; neverificate." + (coverage is null ? "" : " Conținut: " + coverage + ".") + (scope is null ? "" : " " + string.Join(" ", scope))
+                    description = "Alerte și valori extrase automat dintr-o sesiune de analiză; neverificate." + (coverage is null ? "" : " Conținut: " + coverage + ".") + (scope is null ? "" : " " + string.Join(" ", scope)) + PasswordNotice(issues)
                 }
             };
 
@@ -91,6 +91,7 @@ namespace LogAnalyzer.Core.Services
             {
                 foreach (var issue in issues)
                 {
+                    var shown = Shown(issue);
                     // An alert is not an indicator: it is exported as a note on the incident, with its ATT&CK technique as a reference
                     // (audit 2026-10-11: it used to be an indicator with the pattern "process:name = <technique id>", which matches nothing).
                     objects.Add(new
@@ -100,8 +101,8 @@ namespace LogAnalyzer.Core.Services
                         id = $"note--{Guid.NewGuid()}",
                         created = DateTime.UtcNow.ToString("o"),
                         modified = DateTime.UtcNow.ToString("o"),
-                        @abstract = issue.Title,
-                        content = (string.IsNullOrWhiteSpace(issue.Explanation) ? "Alertă fără text explicativ." : issue.Explanation) + (string.IsNullOrWhiteSpace(issue.MitreTechniqueId) ? "" : $" (MITRE ATT&CK {issue.MitreTechniqueId})") + " " + Facts(issue),
+                        @abstract = shown.Title,
+                        content = (string.IsNullOrWhiteSpace(shown.Explanation) ? "Alertă fără text explicativ." : shown.Explanation) + (string.IsNullOrWhiteSpace(issue.MitreTechniqueId) ? "" : $" (MITRE ATT&CK {issue.MitreTechniqueId})") + " " + ExportText.Facts(issue),
                         object_refs = new[] { incidentId }
                     });
                 }
@@ -120,7 +121,7 @@ namespace LogAnalyzer.Core.Services
                         id = indId,
                         created = DateTime.UtcNow.ToString("o"),
                         modified = DateTime.UtcNow.ToString("o"),
-                        name = $"{ioc.Type switch { IocType.Domain => "Domeniu", IocType.Hash => "Amprentă (hash)", IocType.URL => "Adresă web", _ => "Adresă IP" }}: {ioc.Value}",
+                        name = $"{ioc.Type switch { IocType.Domain => "Domeniu", IocType.Hash => "Amprentă (hash)", IocType.URL => "Adresă web", _ => "Adresă IP" }}: {Value(ioc)}",
                         description = ExtractedOnly,
                         indicator_types = new[] { "anomalous-activity" },
                         valid_from = DateTime.UtcNow.ToString("o"),
@@ -165,20 +166,23 @@ namespace LogAnalyzer.Core.Services
             var attributes = new List<object>();
             if (scope is not null)
                 attributes.Add(new { type = "comment", category = "Other", value = string.Join(" ", scope), comment = "Ce acoperă acest eveniment.", to_ids = false });
+            if (PasswordNotice(issues) is { Length: > 0 } hidden)
+                attributes.Add(new { type = "comment", category = "Other", value = hidden.Trim(), comment = "Ce nu se arată în acest eveniment.", to_ids = false });
 
             if (issues != null)
             {
                 foreach (var issue in issues)
                 {
+                    var shown = Shown(issue);
                     var attribute = new Dictionary<string, object?>
                     {
                         ["type"] = "text",
                         ["category"] = "Other",
-                        ["value"] = $"{issue.Title} ({ExportText.Severity(issue.Severity)})",
-                        ["comment"] = $"{issue.Explanation} {Facts(issue)}".Trim(),
+                        ["value"] = $"{shown.Title} ({ExportText.Severity(issue.Severity)})",
+                        ["comment"] = $"{shown.Explanation} {ExportText.Facts(issue)}".Trim(),
                         ["to_ids"] = false
                     };
-                    if (Seen(issue) is { } seen)
+                    if (ExportText.Times(issue) is { } seen)
                     {
                         attribute["first_seen"] = ExportText.Iso(seen.First);
                         attribute["last_seen"] = ExportText.Iso(seen.Last);
@@ -195,7 +199,7 @@ namespace LogAnalyzer.Core.Services
                     {
                         type = MispType(ioc),
                         category = ioc.Type is IocType.Hash ? "Payload delivery" : "Network activity",
-                        value = ioc.Value,
+                        value = Value(ioc),
                         comment = ExtractedOnly,
                         to_ids = false
                     });
