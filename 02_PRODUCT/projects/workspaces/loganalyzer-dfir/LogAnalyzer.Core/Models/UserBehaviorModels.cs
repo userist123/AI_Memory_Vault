@@ -8,11 +8,12 @@ namespace LogAnalyzer.Core.Models
     public class UbaAnomalyItem
     {
         public string Username { get; set; } = string.Empty;
-        public string Workstation { get; set; } = "Workstation";
+        public string Workstation { get; set; } = string.Empty;
         public string AnomalyType { get; set; } = string.Empty;
         public string Severity { get; set; } = "Medium";
         public string Description { get; set; } = string.Empty;
-        public double RiskWeight { get; set; } = 50.0;
+        /// <summary>Always 0: the application gives a logon no score, and no page or report shows one.</summary>
+        public double RiskWeight { get; set; }
         public DateTime Timestamp { get; set; } = DateTime.UtcNow;
     }
 
