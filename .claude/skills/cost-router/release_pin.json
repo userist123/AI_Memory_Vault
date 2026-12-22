@@ -1,5 +1,5 @@
 {
-  "commit": "bf1a525ca6802a009697d7d7bd7a0e5116ad5620",
+  "commit": "a1d36cab27a0034fd715969a58ff70024899aef7",
   "files": {
     ".claude/agents/Explore.md": "071e47fdf97105de10d1169d392c97eb124377908e584234db891354998a5b19",
     ".claude/agents/check-runner.md": "65167c8e85c1d63cc5a08e69b90001eebc7e03ef7b872849fa4c4f5c33d5b74b",
@@ -11,7 +11,7 @@
     ".claude/agents/vault-worker.md": "5896ba5545d342081e83100afa6e28bb801a91d61112e25d2720529ae7af9432",
     ".claude/skills/cost-router/SKILL.md": "42ca94564eca6b8a650196075cee21ae65bc447d60ce50ebfc49ffd9df714579",
     ".claude/skills/cost-router/chat/SKILL.md": "5077899795d5cb82602df7ae3c3b4ed16cf636751ba810a9c2eb83d80c7885f4",
-    ".claude/skills/cost-router/hook_agent_model.py": "17ef3daeca0b7af518b029368a25a7c1aed60eab29acb75cdafe94419bf46310",
+    ".claude/skills/cost-router/hook_agent_model.py": "1e61da9ee50e466c4fae8049686168cf58cadf98212e2b9e397c110b77cbf376",
     ".claude/skills/cost-router/hook_agent_usage.py": "8845a687a9ea96c7e358b98974dc975fe36b574a13c8df49145110d26c139cd8",
     ".claude/skills/cost-router/hook_enforce_route.py": "655e36794c96077f5912c2d271eeddbb16960554b2edae9b71104e4732eda07f",
     ".claude/skills/cost-router/hook_prompt_route.py": "2b2cbc2e45d88bd1a3bd1ea3dbc48def77570455b89b4779c312e41b7f11ba45",
@@ -70,7 +70,7 @@
     "03_IMPLEMENTATION/packages/routing/claude_model_router.py": "d229f0df6b2b0e13a287aeb59aee7e2caab96039c5e550651d787b5c1db25274",
     "04_CONFIG/claude_model_routing.json": "a7fdb9a1e2759644bd99360dca5a6875316c0e3b0bc60e31dcc0ed31c6324fe0"
   },
-  "files_sha256": "2eb98326455629c4fd1546677c70734c1fd2991eb5c6b9297695aa1dc7c95cb4",
+  "files_sha256": "0482b2b10a5184aeadaf52c7a112c1abb87c97b934ca0b1f0483223fe10a97cb",
   "schema": 1,
-  "seq": 37
+  "seq": 38
 }
