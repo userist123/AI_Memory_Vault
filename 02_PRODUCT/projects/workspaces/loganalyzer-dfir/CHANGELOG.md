@@ -14,10 +14,15 @@ Prima versiune destinată vânzării.
 - Încărcarea fișierelor locale în toate modulele; paginare la evenimente, cronologie și registru.
 - Notele analistului se salvează în cazul deschis.
 - Runtime .NET 10.0.16 inclus în pachet; YamlDotNet 18.1.2.
+- `LogAnalyzer.Motor.exe`: cititor de jurnale Windows pentru investigație, într-un proces separat, cu drepturi reduse.
+- Listele PCA din Windows 11 (programe pornite din interfață) și ultima folosire a camerei și a microfonului.
+- Meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură.
+- Nivelurile „Simplu” și „Expert”.
+- Măsurat pe Windows Server 2025 cu 4 procesoare: importul a 150.000 de evenimente a scăzut de la 49 de secunde la sub 15; fereastra nu mai îngheață la căutare (înainte: 3,8 secunde); un jurnal Security cu 15.579 de înregistrări este citit de motor în 0,04 secunde, față de 0,79 cu cititorul Windows.
 
 ### Reparat
 - Rapoartele sesiunii nu mai afirmă integritate, caracter oficial sau liste complete când nu le au.
-- Orele evenimentelor sunt UTC și marcate ca atare.
+- Orele au fusul scris: în investigație, ora cazului cu UTC în paranteză; în unele tabele, UTC.
 - Orele lucrate se calculează numai din perechi reale de evenimente.
 - Matricea MITRE pornește din detecțiile reale, iar acoperirea din regulile încărcate.
 - Testarea regulilor folosește motorul real.
@@ -31,6 +36,13 @@ Prima versiune destinată vânzării.
 - O bază de lucru care nu mai poate fi citită (parolă Windows resetată, fișier deteriorat) nu mai oprește pornirea: aplicația întreabă, o pune deoparte și face una nouă.
 - O listă de conturi deteriorată sau ținută de alt program nu mai este luată drept prima pornire, care ar fi scris peste ea.
 - Acoperirea din matricea MITRE numără și regulile investigației complete.
+- O constatare este „coroborată” numai când două surse independente arată același fapt despre același obiect.
+- Exportul mascat ascunde identificatori care rămâneau la vedere (adrese urmate de punct, stații cu nume scurt, nume din fișiere).
+- Parolele scrise în comenzi nu se mai arată în constatări și rapoarte.
+- Politica firewall-ului privat se citește din cheile corecte.
+- O versiune mai veche pornită pe același cont nu mai pierde rândurile din baza de lucru.
+- La „Control nou”, ce ați scris și nu este într-un raport salvat nu se mai pierde fără întrebare.
+- Au fost eliminate parsere și servicii pe care nu le apela nimic, inclusiv trimiterea către SIEM.
 
 ### Securitate
 - `LA1` (fără modul) este acceptată numai de Insula; instrumentele emit numai `LA2`.
@@ -56,4 +68,5 @@ Prima versiune destinată vânzării.
 - Nu există SIEM, recepție syslog în interfață, actualizare automată, retragere de la distanță a licenței, notificări NIS2, CASE/UCO, Plaso sau conversie KQL/SPL.
 - `intel.online` și `update.online` sunt rezervate, fără funcție.
 - Semnătura Authenticode există numai dacă furnizorul a configurat-o.
+- La mascare, un nume real scris ca un pseudonim (de exemplu o stație `STATIE-01`) rămâne la vedere. Citiți fișierul mascat înainte de predare.
 - Lista completă: `docs/utilizare/NOTE_DE_LANSARE.md`.

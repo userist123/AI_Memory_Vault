@@ -24,6 +24,19 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Tr
 Funcțiile de rețea merg doar când modul stației le permite. Într-un mod izolat sunt blocate. În Arhipelag modul de rețea este implicit. În Continent stația rămâne în mod izolat până primește o politică semnată (`LogAnalyzer.policy`), iar pachetul trebuie construit cu cheia publică a politicii.
 Unele pagini cer un drept în licență; drepturile licenței dumneavoastră apar în „Despre și licență”. Capabilitățile `intel.online` și `update.online` sunt rezervate, fără funcție în 1.0.
 
+## Ce primiți în 1.0.0 față de versiunile de dezvoltare
+
+- Un cititor propriu de jurnale Windows (`LogAnalyzer.Motor.exe`) pentru investigație, într-un proces separat, cu drepturi reduse.
+- Citirea listelor PCA din Windows 11 și a ultimei folosiri a camerei și a microfonului.
+- Meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură.
+- Reparații: „coroborată” cere același fapt despre același obiect; parolele din comenzi nu se arată; exportul mascat ascunde mai mulți identificatori; textele tastate la controlul stației nu se mai pierd fără întrebare.
+
+### Ce s-a măsurat
+Pe Windows Server 2025 cu 4 procesoare (mașină virtuală); pe alt calculator timpii pot fi alții.
+- Importul a 150.000 de evenimente: de la 49 de secunde la sub 15.
+- Căutare: fereastra nu mai îngheață (înainte: 3,8 secunde).
+- Un jurnal Security cu 15.579 de înregistrări: 0,04 secunde cu motorul, față de 0,79 cu cititorul Windows.
+
 ## 2. Ce s-a verificat și cum
 
 - **Teste automate** pe Windows, la construirea fiecărei versiuni.
@@ -78,6 +91,14 @@ Fără ele, aplicația nu poate arăta faptele și raportează NEDETERMINAT sau 
 - Un administrator poate pune la loc o stare mai veche, completă și sigilată, a depozitului de pachete de informații.
 - Două reguli Sigma de bază fără `id` în același fișier primesc același identificator de regulă.
 - La mascare, un câmp și rezumatul aceluiași rând pot ajunge mascate diferit. Verificați exportul mascat înainte de predare.
+
+### De știut înainte de a preda un document
+- La mascare, un nume real scris ca un pseudonim (de exemplu o stație `STATIE-01` sau un cont `utilizator-5`) rămâne la vedere.
+- Parolele din comenzi sunt recunoscute în formele obișnuite, nu în orice formă.
+- Un jurnal copiat de pe un sistem pornit poate fi semnalat ca având un bloc corupt, deși este întreg. Verificați înainte de a scrie că jurnalul a fost alterat.
+- Un text de comandă foarte lung (zeci de mii de caractere) poate încetini mult sau opri analiza unui caz.
+- Dacă o politică de stocare optică nu a putut fi citită, titlul constatării spune totuși „fără blocare”; citiți descrierea.
+- Motorul de citire rulează cu drepturi reduse, dar poate citi fișierele pe care le poate citi contul. O parte din înregistrări sunt citite de componenta Windows, în aplicație.
 
 ### Componentă terță cu condiție de licență
 Rapoartele PDF folosesc QuestPDF. Licența gratuită „Community” nu este permisă entităților publice și nici organizațiilor peste pragul de venit din termenii ei. Licența potrivită o obține furnizorul (contract, 5.2). Vedeți fișierul `THIRD_PARTY_NOTICES.md` din pachet.
