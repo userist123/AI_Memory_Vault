@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -19,7 +20,7 @@ REPO = Path(__file__).resolve().parents[1]
 CONFIGS = ("claude_model_routing.json", "agent_router.json", "provider_native_catalogues.json")
 KEYS = {
     "schema", "status", "reason", "task_class", "risk", "tier", "claude_model", "native_model", "runtime", "run_in",
-    "role", "verify", "skill", "vault_agent", "applied_rules", "policy_version", "policy_sha256",
+    "role", "agent", "verify", "skill", "vault_agent", "applied_rules", "policy_version", "policy_sha256",
 }
 GOALS = {
     "explore": "find which files import the router",
@@ -168,11 +169,54 @@ def test_every_runtime_is_told_the_same_specialist(runtime):
 
 def test_a_helper_agent_is_named_only_to_a_runtime_that_has_it():
     goal = "repara testul care pica in test_route.py"
-    assert unified_route(goal, runtime="claude_code")["skill"] == {"id": "vault-worker", "path": ".claude/agents/vault-worker.md"}
-    for runtime in ("codex", "gemini_cli"):
-        assert unified_route(goal, runtime=runtime)["skill"] == {"id": "vault-worker", "path": HELPERS[runtime].format("vault-worker")}
+    for runtime in ("claude_code", "codex", "gemini_cli"):
+        got = unified_route(goal, runtime=runtime)
+        assert (got["run_in"], got["agent"], got["skill"]) == ("subagent", "vault-worker", None), runtime
     for runtime in ("antigravity", "chatgpt", "unknown"):
-        assert unified_route(goal, runtime=runtime)["skill"] is None, runtime
+        got = unified_route(goal, runtime=runtime)
+        assert got["skill"] is None and got["agent"] is None and got["verify"]["agent"] is None, runtime
+
+
+@pytest.mark.parametrize("runtime,explore", [("claude_code", "Explore"), ("codex", "explore"), ("gemini_cli", "explore")])
+def test_the_route_names_the_helper_file_of_the_calling_runtime(runtime, explore):
+    found = unified_route("find which files import the router", runtime=runtime)
+    assert (found["role"], found["agent"]) == ("explorer", explore)
+    review = unified_route("review the diff of the parser before merge", runtime=runtime)
+    assert (review["role"], review["agent"]) == ("reviewer", "vault-reviewer")
+    assert review["verify"]["agent"] is None  # no separate verifier asked for
+    risky = unified_route("deploy the release to production and migrate the database", runtime=runtime)
+    assert (risky["verify"]["role"], risky["verify"]["agent"]) == ("reviewer", "vault-reviewer")
+    assert f"role={explore}" in render_line(found).split()
+    assert "role=vault-reviewer" in render_line(review).split()
+
+
+def test_local_work_names_no_helper():
+    got = unified_route("implement a parser for the export file, with tests", runtime="codex", local_only=True)
+    assert (got["role"], got["agent"], got["verify"]["agent"]) == ("worker", None, None)
+    assert "role=worker" in render_line(got).split()
+
+
+def test_a_role_without_a_file_is_never_named(root):
+    for goal in ("find which files import the router", "implement a parser for the export file, with tests",
+                 "review the diff of the parser before merge"):
+        got = unified_route(goal, runtime="codex", repo_root=root)
+        assert got["run_in"] == "subagent" and got["agent"] is None and got["verify"]["agent"] is None, goal
+        assert f"role={got['role']}" in render_line(got).split()
+
+
+def test_the_line_never_cuts_a_name_in_half():
+    base = {"status": "ok", "task_class": "implement", "risk": "critical", "tier": "standard", "run_in": "subagent",
+            "role": "worker", "runtime": "codex", "native_model": "m" * 32, "verify": {"required": True},
+            "vault_agent": {"status": "PLANNED", "primary": "p" * 24, "runtime": "other_runtime"}}
+    for size in (12, 30, 40, 41, 90):
+        name, skill = "a" * size, "s" * size
+        line = render_line({**base, "agent": name, "skill": {"id": skill}})
+        assert len(line) <= MAX_LINE
+        words = dict(w.split("=", 1) for w in line.split()[1:] if "=" in w)
+        assert words["role"] == (name if size <= 40 else "worker")
+        assert words.get("skill", skill) == skill and words["verify"] == "yes"
+    blocked = render_line({**base, "status": "blocked", "reason": "r" * 40, "agent": "a" * 40, "skill": {"id": "s" * 40}})
+    assert len(blocked) <= MAX_LINE and f"BLOCKED({'r' * 40})" in blocked.split()
 
 
 DOERS = ("claude_code", "codex", "gemini_cli", "antigravity")
@@ -242,3 +286,20 @@ def test_nothing_is_written_and_the_answer_is_quick(root):
         unified_route(goal, repo_root=root)
         assert time.perf_counter() - start < 2.0, goal[:20]
     assert sorted(p.relative_to(root) for p in root.rglob("*")) == before
+
+
+def test_work_of_the_main_session_keeps_the_skill_and_names_no_helper(monkeypatch):
+    module = sys.modules[unified_route.__module__]
+    monkeypatch.setattr(module, "_specialist", lambda *a: {"id": "x", "path": "p", "agent": "vault-worker"})
+    got = unified_route("implement a parser for the export file, with tests", runtime="chatgpt")
+    assert (got["run_in"], got["agent"], got["skill"]) == ("main", None, {"id": "x", "path": "p"})
+
+
+def test_risky_local_work_names_no_hosted_reviewer():
+    got = unified_route("deploy the release to production and migrate the database", runtime="codex", local_only=True)
+    assert got["verify"]["required"] is True and got["verify"]["agent"] is None
+
+
+def test_claude_code_is_told_its_own_spelling_of_explore():
+    helper = sys.modules[unified_route.__module__]._helper
+    assert helper(REPO, "claude_code", "explore") == "Explore" and helper(REPO, "codex", "explore") == "explore"

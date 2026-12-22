@@ -350,3 +350,97 @@ def test_preflight_covers_what_a_runtime_may_lack_and_names_no_absolute_path():
     for need in (".agents/skills/replica-", "chrome-devtools", "memory_search", "recall_cli", "subagent", "BLOCKED"):
         assert need in section, need
     assert not re.search(r"(?<![\w.])(?:[A-Za-z]:\\|/home/|/Users/|~/)", GRAPH)  # hygiene: intentional-absolute-path
+
+
+# -- the short skill list of Antigravity ----------------------------------------------------------
+
+def _imported(vault: Path, name: str) -> None:
+    (vault / ".agents" / "skills" / name).mkdir(parents=True)
+    (vault / ".agents" / "skills" / name / "SKILL.md").write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
+
+
+def _manifest(vault: Path) -> dict:
+    return json.loads((vault / ".agents" / "skills.json").read_text(encoding="utf-8"))
+
+
+def test_the_imported_folders_are_excluded_and_ours_are_not(vault):
+    for name in ("zeta", "beta", "written-here"):
+        _imported(vault, name)
+    (vault / ".agents" / "skills" / "no-skill-here").mkdir()
+    (vault / "04_CONFIG").mkdir()
+    (vault / "04_CONFIG" / "vault_domains.yaml").write_text(
+        'domains:\n  skills.reviewed:\n    # reviewed\n    roots:\n'
+        '      - ".agents/skills/written-here/SKILL.md"\n    trust: verified\n  other:\n'
+        '    roots:\n      - ".agents/skills/beta/SKILL.md"\n', encoding="utf-8")
+    rc, out = _gen(vault, "--check")
+    assert rc == 1 and "skills.json" in out and not (vault / ".agents" / "skills.json").exists()
+    assert _gen(vault)[0] == 0
+    assert _manifest(vault) == {"exclude": ["beta", "zeta"]}
+    assert _gen(vault, "--check")[0] == 0
+    _imported(vault, "newcomer")
+    rc, out = _gen(vault, "--check")
+    assert rc == 1 and "stale .agents/skills.json" in out
+    assert _gen(vault)[0] == 0 and _manifest(vault)["exclude"] == ["beta", "newcomer", "zeta"]
+
+
+@pytest.mark.parametrize("content", ['{"entries": [{"path": "x"}]}', "not json", "[]"])
+def test_a_manifest_somebody_else_wrote_is_not_overwritten(vault, content):
+    _imported(vault, "beta")
+    (vault / ".agents" / "skills.json").write_text(content, encoding="utf-8")
+    rc, out = _gen(vault)
+    assert rc == 3 and "skills.json" in out
+    assert (vault / ".agents" / "skills.json").read_text(encoding="utf-8") == content
+    assert not (vault / ".agents" / "skills" / "alpha").exists()
+
+
+def test_the_committed_manifest_hides_the_library_and_no_skill_of_ours():
+    excluded = json.loads((ROOT / ".agents" / "skills.json").read_text(encoding="utf-8"))["exclude"]
+    assert excluded == sorted(set(excluded)) and len(excluded) > 2000
+    ours = set(TARGETS["pointers"]) | set(TARGETS["no_pointer"]) | _as_yaml(DOMAINS)
+    assert "vault-operations" in ours and not ours & set(excluded)
+    assert all((AGENTS / name).is_dir() for name in excluded)
+
+
+ENTRY = '      - ".agents/skills/vault-operations/SKILL.md"\n'
+DOMAINS = (ROOT / "04_CONFIG" / "vault_domains.yaml").read_text(encoding="utf-8")
+
+
+def _reviewed_from(tmp_path: Path, text: str) -> set[str]:
+    (tmp_path / "04_CONFIG").mkdir(exist_ok=True)
+    (tmp_path / "04_CONFIG" / "vault_domains.yaml").write_text(text, encoding="utf-8")
+    return gen.reviewed_skills(tmp_path)
+
+
+def _as_yaml(text: str) -> set[str]:
+    return {Path(p).parent.name for p in yaml.safe_load(text)["domains"]["skills.reviewed"]["roots"]}
+
+
+def test_the_reviewed_skills_are_the_ones_yaml_sees():
+    assert gen.reviewed_skills(ROOT) == _as_yaml(DOMAINS) and "vault-operations" in _as_yaml(DOMAINS)
+
+
+@pytest.mark.parametrize("new", [ENTRY, "  # a note\n" + ENTRY, "# a note\n\n" + ENTRY,
+                                 ENTRY.rstrip("\n") + "  # a note\n"])
+def test_a_comment_in_the_reviewed_list_hides_nothing(tmp_path, new):
+    text = DOMAINS.replace(ENTRY, new)
+    assert _reviewed_from(tmp_path, text) == _as_yaml(DOMAINS)
+
+
+@pytest.mark.parametrize("old,new", [
+    (ENTRY, ENTRY.replace('"', "")),
+    (ENTRY, ENTRY.replace('"', "'")),
+    (ENTRY, "      -\n        " + ENTRY.strip()[2:] + "\n"),
+    (ENTRY, "  " + ENTRY.strip() + "\n"),
+    ("    roots:\n      - \".agents/skills/cost-router", "    roots: []\n    was:\n      - \".agents/skills/cost-router"),
+    ("  skills.reviewed:\n", "  skills.checked:\n"),
+])
+def test_a_reviewed_list_in_another_form_stops_the_generator(tmp_path, old, new):
+    assert old in DOMAINS
+    with pytest.raises(gen.PointerError):
+        _reviewed_from(tmp_path, DOMAINS.replace(old, new))
+
+
+def test_without_the_domain_file_nothing_is_excluded(vault):
+    _imported(vault, "beta")
+    rc, out = _gen(vault)
+    assert rc == 2 and "vault_domains.yaml" in out and not (vault / ".agents" / "skills.json").exists()

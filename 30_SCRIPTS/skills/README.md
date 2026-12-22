@@ -113,9 +113,13 @@ file to open, what Claude's tool names mean there and what is missing. Run it af
 `no_pointer` with the reason).
 
 ```
-python 30_SCRIPTS/skills/build_skill_pointers.py            # write missing and stale pointers
+python 30_SCRIPTS/skills/build_skill_pointers.py            # write missing and stale pointers and .agents/skills.json
 python 30_SCRIPTS/skills/build_skill_pointers.py --check    # write nothing; exit 1 when one is missing or stale
 ```
+
+It also writes `.agents/skills.json`, the `exclude` list of Antigravity: every skill folder of `.agents/skills` that is
+in no list of `skill_targets.json` and not in the domain `skills.reviewed` of `04_CONFIG/vault_domains.yaml`. Run it
+after adding a skill folder.
 
 `cost-router` is the exception: each runtime gets a package with its own model names. `install` prints the
 plan and writes only with `--apply`.

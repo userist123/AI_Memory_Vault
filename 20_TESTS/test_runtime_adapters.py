@@ -710,7 +710,7 @@ def context_of(runtime, answer):
     if answer is None:
         return ""
     if runtime == "antigravity":
-        return answer["injectSteps"][0]["ephemeralMessage"]
+        return answer["injectSteps"][0]["systemMessage"]["systemMessage"]
     return answer["hookSpecificOutput"]["additionalContext"]
 
 
@@ -822,6 +822,8 @@ def test_the_exact_commands_work_with_either_python_name(runtime, pythons, tmp_p
         payload = PAYLOADS[kind] if kind != "tool" else shell(runtime, "npm publish")
         for cwd in folders:
             payload = {**payload, "workspacePaths": [str(REPO)], "cwd": str(cwd)}
+            if kind == "prompt":  # Antigravity routes one prompt of a session once
+                payload["session_id"] = f"s{folders.index(cwd)}"
             done = run(["bash", "-c", entry["command"]], json.dumps(payload).encode(), cwd=cwd, env=env)
             assert done.returncode == 0, (entry["command"], cwd, done.stderr)
             answer = json.loads(done.stdout)
@@ -1008,3 +1010,27 @@ shared = _module("hook_shared_under_test", REPO / ".agents/skills/cost-router/li
 ])
 def test_only_what_the_owner_typed_is_a_prompt(prompt, text, plain):
     assert shared.owner_text(prompt) == (text, plain)
+
+
+# -- helpers of Codex, Antigravity's current tool names ------------------------
+
+def test_only_codex_is_told_how_to_start_a_helper():
+    text = {runtime: context_of(runtime, vh.answer_for(runtime, "SessionStart", {})) for runtime in RUNTIMES}
+    for word in ("spawn_agent", "agent_type", 'fork_turns = "none"', "one wait_agent call", "timeout_ms = 600000"):
+        assert word in text["codex"], word
+        assert word not in text["gemini"] + text["antigravity"], word
+
+
+@pytest.mark.parametrize("new,new_args,old,old_args", [
+    ("read_file", {"Path": "a.txt"}, "view_file", {"AbsolutePath": "a.txt"}),
+    ("write_file", {"Path": "a.txt", "Content": "x"}, "write_to_file", {"TargetFile": "a.txt", "CodeContent": "x"}),
+])
+def test_antigravitys_current_tool_is_judged_like_the_retired_one(new, new_args, old, old_args):
+    assert ask_hook("antigravity", tool("antigravity", new, new_args)) == ask_hook(
+        "antigravity", tool("antigravity", old, old_args))
+
+
+@pytest.mark.parametrize("name,kind", [("read_file", "read"), ("write_file", "write")])
+def test_antigravitys_current_tools_are_known(name, kind):
+    call = vh.parse("antigravity", "PreToolUse", tool("antigravity", name, {"Path": "a.txt", "Content": "x"}))
+    assert call.kind == kind and call.paths == ("a.txt",)

@@ -97,6 +97,10 @@ DIALECTS = {
         "allow": None,
         # guard controls whose question Codex puts itself, when `_codex_asks` sees that it does
         "asks_itself": ("C2", "C4"),
+        "helpers": (" Start a helper with spawn_agent: agent_type = the role of the route (role= in its line; vault-reviewer for verify=yes), "
+                    'fork_turns = "none", and a brief that stands alone; by default it would receive your whole history '
+                    "at its own model's price. Then wait with one wait_agent call, timeout_ms = 600000; it returns as "
+                    "soon as a helper reports or the owner writes."),
     },
     "gemini": {
         "name": "Gemini CLI", "router_name": "gemini_cli", "vault_tools": "mcp_vault-memory_<tool>",
@@ -123,8 +127,8 @@ DIALECTS = {
         "events": {"SessionStart": "session", "PreInvocation": "prompt", "PreToolUse": "tool"},
         "tools": {
             "shell": ("run_command", "send_command_input"),
-            "write": ("write_to_file", "replace_file_content", "multi_replace_file_content", "edit_file"),
-            "read": ("view_file", "view_file_outline", "view_code_item", "view_content_chunk", "list_dir",
+            "write": ("write_file", "write_to_file", "replace_file_content", "multi_replace_file_content", "edit_file"),
+            "read": ("read_file", "view_file", "view_file_outline", "view_code_item", "view_content_chunk", "list_dir",
                      "find_by_name", "grep_search", "codebase_search", "command_status", "task_boundary",
                      "notify_user"),
             "fetch": ("read_url_content", "open_browser_url"),
@@ -133,7 +137,7 @@ DIALECTS = {
         },
         "deny": lambda event, d: {"decision": DENY, "reason": d.reason},
         "ask": lambda event, d: {"decision": ASK, "reason": d.reason},
-        "context": lambda event, d: {"injectSteps": [{"ephemeralMessage": d.context}]},
+        "context": lambda event, d: {"injectSteps": [{"systemMessage": {"systemMessage": d.context}}]},
         "allow": lambda event, d: {"decision": ALLOW},
         "asks_itself": (),
     },
@@ -991,7 +995,7 @@ def session_context(runtime: str) -> str:
     return ("AI Memory Vault: follow AGENTS.md. Before substantial work ask for a route: tool vault_route of the MCP "
             f"server vault-memory ({dialect['vault_tools']}), or `{ROUTER_COMMAND}` from the repository root. The same "
             "server finds and reads vault notes (vault_resolve, vault_read, memory_search). Open the one skill you "
-            "need by its path, .agents/skills/<name>/SKILL.md; do not read the list of skills.")
+            "need by its path, .agents/skills/<name>/SKILL.md; do not read the list of skills.") + dialect.get("helpers", "")
 
 
 def prompt_context(runtime: str, call: Call) -> str:

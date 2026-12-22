@@ -45,6 +45,9 @@ _CATALOGUE_BY_RUNTIME = {"codex": "codex", "gemini": "gemini_cli", "gemini_cli":
 _AGENT_FILES = {"claude_code": ".claude/agents/{}.md", "codex": ".codex/agents/{}.toml",
                 "gemini": ".gemini/agents/{}.md", "gemini_cli": ".gemini/agents/{}.md"}
 _ROLE_BY_CLASS = {"explore": "explorer", "summarize": "explorer", "implement": "worker", "review": "reviewer"}
+# The helper file of each role; `Explore` is the spelling of Claude Code.
+_HELPER_BY_ROLE = {"explorer": "explore", "worker": "vault-worker", "reviewer": "vault-reviewer"}
+MAX_NAME = 40  # a longer name is left out of the line rather than cut
 _RUNTIME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 
 
@@ -141,8 +144,18 @@ def _specialist_file(root: Path, entry: dict, runtime: str) -> Optional[str]:
     return next((rel for rel in places if (root / os.path.expanduser(rel)).is_file()), None)
 
 
-def _specialist(root: Path, goal: str, task_class: str, runtime: str, local: bool) -> Optional[dict[str, str]]:
-    """{id, path} of the matching specialist, or None."""
+def _helper(root: Path, runtime: str, name: Optional[str]) -> Optional[str]:
+    """The name under which the calling runtime can start this helper, or None when this checkout has no file for it."""
+    if not name or runtime not in _AGENT_FILES:
+        return None
+    if runtime == "claude_code" and name == "explore":
+        name = "Explore"
+    return name if (root / _AGENT_FILES[runtime].format(name)).is_file() else None
+
+
+def _specialist(root: Path, goal: str, task_class: str, runtime: str,
+                local: bool) -> Optional[dict[str, str]]:
+    """{id, path} of the matching specialist, with `agent` when it is a helper agent itself, or None."""
     try:
         module = _specialists_module()
         # a checkout holds no compiled registry: without a path the selector compiles the shipped entries itself
@@ -153,7 +166,12 @@ def _specialist(root: Path, goal: str, task_class: str, runtime: str, local: boo
             entries = {i: e for i, e in entries.items()
                        if not e.get("subagent_type") and not (e.get("authority") or {}).get("network")}
         chosen = module.select(goal, task_class, entries) if entries else None
-        return {"id": chosen["id"], "path": files[chosen["id"]]} if chosen else None
+        if not chosen:
+            return None
+        path, agent = files[chosen["id"]], entries[chosen["id"]].get("subagent_type")
+        if agent:  # the file that was found names the helper; Claude Code is addressed by its registry spelling
+            agent = _helper(root, runtime, agent if runtime == "claude_code" else Path(path).stem)
+        return {"id": chosen["id"], "path": path, **({"agent": agent} if agent else {})}
     except Exception:  # noqa: BLE001 - a specialist is optional; the route does not depend on it
         return None
 
@@ -204,8 +222,8 @@ def _vault_agent(registry: RouteRegistry, policy: ClaudeModelPolicy, goal: str, 
 def _answer(runtime: str, **values: Any) -> dict[str, Any]:
     out: dict[str, Any] = {
         "schema": SCHEMA, "status": "error", "reason": None, "task_class": None, "risk": None, "tier": None,
-        "claude_model": None, "native_model": None, "runtime": runtime, "run_in": None, "role": None,
-        "verify": {"required": False, "role": None, "reason": None}, "skill": None, "vault_agent": None,
+        "claude_model": None, "native_model": None, "runtime": runtime, "run_in": None, "role": None, "agent": None,
+        "verify": {"required": False, "role": None, "agent": None, "reason": None}, "skill": None, "vault_agent": None,
         "applied_rules": [], "policy_version": None, "policy_sha256": None,
     }
     out.update(values)
@@ -275,13 +293,22 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
     if decision.verifier_model or RISK_LEVELS.index(risk) >= RISK_LEVELS.index("high"):
         why = f"risk:{risk}" if RISK_LEVELS.index(risk) >= RISK_LEVELS.index("high") else "security work"
         why += "; independent review in a fresh context"
+    skill = _specialist(root, goal, decision.task_class, name, local)
+    specialist_agent = skill.pop("agent", None) if skill else None
+    agent = None
+    if run_in == "subagent" and not local:  # a hosted helper is not local work
+        if specialist_agent:
+            agent, skill = specialist_agent, None
+        else:
+            agent = _helper(root, name, _HELPER_BY_ROLE.get(role))
+    verifier = _helper(root, name, _HELPER_BY_ROLE["reviewer"]) if why and not local else None
     return _answer(
         name, status="blocked" if blocked else "ok", reason=blocked,
         task_class=decision.task_class, risk=risk, tier=tier_word(policy, decision.model),
         claude_model=None if local else decision.model, native_model=native,
-        run_in="local" if local else run_in, role=role,
-        verify={"required": why is not None, "role": "reviewer" if why else None, "reason": why},
-        skill=_specialist(root, goal, decision.task_class, name, local), vault_agent=vault_agent,
+        run_in="local" if local else run_in, role=role, agent=agent,
+        verify={"required": why is not None, "role": "reviewer" if why else None, "agent": verifier, "reason": why},
+        skill=skill, vault_agent=vault_agent,
         applied_rules=rules, **identity)
 
 
@@ -300,11 +327,16 @@ def render_line(d: Any) -> str:
     verify = d.get("verify") if isinstance(d.get("verify"), dict) else {}
     agent = d.get("vault_agent") if isinstance(d.get("vault_agent"), dict) else {}
     skill = d.get("skill") if isinstance(d.get("skill"), dict) else {}
+    name = d.get("agent")
+    named = isinstance(name, str) and 0 < len(name) <= MAX_NAME
     parts = [f"class={_token(d.get('task_class'), 16)}", f"risk={_token(d.get('risk'), 8)}",
-             f"tier={_token(d.get('tier'), 8)}", f"run_in={_token(d.get('run_in'), 8)}", f"role={_token(d.get('role'), 8)}"]
+             f"tier={_token(d.get('tier'), 8)}", f"run_in={_token(d.get('run_in'), 8)}",
+             f"role={_token(name, MAX_NAME) if named else _token(d.get('role'), 8)}"]
+    optional = []  # left out whole, the first one first, when the line would be too long
     model = d.get("native_model") or (d.get("claude_model") if str(d.get("runtime")).startswith("claude") else None)
     if model:  # another runtime without a catalogue has only the tier: "sonnet" is no model it could start
         parts.append(f"model={_token(model)}")
+        optional.insert(0, parts[-1])
     parts.append(f"verify={'yes' if verify.get('required') else 'no'}")
     if d["status"] == "blocked":
         parts.append(f"BLOCKED({_token(d.get('reason'), 40)})")
@@ -313,6 +345,10 @@ def render_line(d: Any) -> str:
         where = agent.get("runtime")
         where = f"@{_token(where)}" if where and where != d.get("runtime") else ""
         parts.append(f"vault={_token(agent.get('status'), 8)}:{_token(agent.get('primary'), 24)}{where}")
-    if skill:
-        parts.append(f"skill={_token(skill.get('id'), 40)}")
+        optional.insert(0, parts[-1])
+    if skill and len(str(skill.get("id"))) <= MAX_NAME:
+        parts.append(f"skill={_token(skill.get('id'), MAX_NAME)}")
+        optional.insert(0, parts[-1])
+    while optional and len("vault-route: " + " ".join(parts)) > MAX_LINE:
+        parts.remove(optional.pop(0))
     return ("vault-route: " + " ".join(parts))[:MAX_LINE]

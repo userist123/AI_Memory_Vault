@@ -274,3 +274,9 @@ def test_an_incompatible_mcp_package_gives_one_line_with_the_remedy(tmp_path, fi
     assert out.returncode == 1 and out.stdout == ""
     lines = out.stderr.strip().splitlines()
     assert len(lines) == 1 and "python -m pip install -r requirements.txt" in lines[0]
+
+
+def test_the_tool_text_says_whose_helper_an_agent_is():
+    from interfaces import memory_mcp_server
+    text = " ".join(memory_mcp_server.vault_route.__doc__.split())
+    assert "`agent` is a helper of the vault's own checkout" in text and "general helper" in text

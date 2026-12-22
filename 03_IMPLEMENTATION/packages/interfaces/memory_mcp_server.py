@@ -346,6 +346,7 @@ def vault_route(goal: str, local_only: bool = False, ctx: Context = None) -> Dic
 
     Advice for the calling runtime only: nothing is executed, dispatched or stored, and no vault content
     is returned. Pass local_only=true for private work: that always excludes every cloud model and runtime.
+    `agent` is a helper of the vault's own checkout; in another project use the program's general helper.
     A goal that only says so in words is recognised on a best-effort basis. status is "ok", "blocked"
     (no route satisfies the policy; see `reason`) or "error". `line` is the one-line form.
     """

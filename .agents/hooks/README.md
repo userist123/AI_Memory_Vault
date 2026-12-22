@@ -10,6 +10,13 @@
 
 At session start each one names the router (`vault_route`, or `python -m cognitive_core.route_cli advise --goal "<task>"`).
 
+## Antigravity: route once per prompt, short skill list
+
+The route and the long-session warning are injected once per prompt, as a system message; a helper's conversation gets
+none. `.agents/skills.json`, written by `30_SCRIPTS/skills/build_skill_pointers.py`, excludes the imported skill folders
+from Antigravity's skill list (also a personal skill with the same folder name). An excluded skill still opens by its
+path. The file was not tried in the program itself: the owner sees the effect in `/context`, row Skills.
+
 ## What the guard's answer becomes
 
 | Guard's answer | Codex | Gemini CLI | Antigravity |

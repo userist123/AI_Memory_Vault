@@ -62,6 +62,10 @@ def _run_hook(event: str, payload: dict, hook: Path = HOOK_PATH) -> dict:
     return json.loads(raw) if raw else {}
 
 
+def _said(out: dict) -> str:
+    return out["injectSteps"][0]["systemMessage"]["systemMessage"]
+
+
 def test_hook_session_start(tmp_path):
     assert _run_hook("SessionStart", {"workspacePaths": [str(tmp_path)]}) == {}, "nothing to map in an empty folder"
     repo = tmp_path / "repo"
@@ -71,7 +75,7 @@ def test_hook_session_start(tmp_path):
         subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
     out = _run_hook("SessionStart", {"workspacePaths": [str(repo)]})
     text = out["injectSteps"][0]["systemMessage"]["systemMessage"]
-    assert "pkg" in text and "view_file" in text
+    assert "pkg" in text and "read_file" in text
 
 
 def test_hook_pre_invocation_ephemeral_route():
@@ -81,9 +85,9 @@ def test_hook_pre_invocation_ephemeral_route():
     }
     out = _run_hook("PreInvocation", payload)
     assert "injectSteps" in out
-    ephemeral = out["injectSteps"][0].get("ephemeralMessage", "")
-    assert "[cost-router:antigravity]" in ephemeral
-    assert "subagent_model=" in ephemeral
+    injected = _said(out)
+    assert "[cost-router:antigravity]" in injected
+    assert "subagent_model=" in injected and "read_file" in injected and "view_file" not in injected
 
 
 def test_hook_pre_tool_use_invoke_subagent_forces_flash():
@@ -726,7 +730,7 @@ def denied():
                                       "prompt": "Implement the parser for the logs in module x"})
     refused = _run_hook("PreToolUse", _spawn())
     assert refused["decision"] == "deny"
-    return out["injectSteps"][0]["ephemeralMessage"], refused["reason"]
+    return _said(out), refused["reason"]
 
 
 def test_the_command_in_every_message_works_and_opens_the_gate(denied):
@@ -807,6 +811,36 @@ def test_a_router_call_in_another_folder_does_not_count(denied, tmp_path):
     assert _run_hook("PreToolUse", _spawn())["decision"] == "allow"
 
 
+def _tool(name, args):
+    return {"conversationId": "gate", "toolCall": {"name": name, "args": args}}
+
+
+@pytest.mark.parametrize("call", [
+    _tool("mcp_vault-memory_vault_route", {"goal": "implement x"}),
+    _tool("mcp_vault-memory_vault_route", {"goal": "implement x", "local_only": True}),
+    # the documentation names call_mcp_tool but not its arguments
+    _tool("call_mcp_tool", {"ServerName": "vault-memory", "ToolName": "vault_route", "Arguments": {"goal": "implement x"}}),
+    _tool("call_mcp_tool", {"server": "vault-memory", "tool": "vault_route", "arguments": '{"goal": "implement x"}'}),
+])
+def test_the_router_tool_opens_the_gate_like_its_command(call, denied):
+    assert _run_hook("PreToolUse", call) == {"decision": "allow"}
+    assert _run_hook("PreToolUse", _spawn()) == {"decision": "allow"}
+
+
+@pytest.mark.parametrize("call", [
+    _tool("mcp_vault-memory_vault_route", {}), _tool("mcp_vault-memory_vault_route", {"goal": "  "}),
+    _tool("mcp_vault-memory_vault_route", {"goal": "<task>"}), _tool("mcp_vault-memory_vault_route", {"goal": ["x"]}),
+    _tool("mcp_other_vault_route", {"goal": "implement x"}), _tool("vault_route", {"goal": "implement x"}),
+    _tool("mcp_vault-memory_memory_search", {"goal": "vault_route"}),
+    _tool("call_mcp_tool", {"ServerName": "other", "ToolName": "vault_route", "Arguments": {"goal": "implement x"}}),
+    _tool("call_mcp_tool", {"ServerName": "vault-memory", "ToolName": "memory_search", "Arguments": {"goal": "vault_route"}}),
+    _tool("call_mcp_tool", {"ServerName": "vault-memory", "ToolName": "vault_route", "Arguments": '{"goal": "impl'}),
+])
+def test_another_tool_or_a_call_without_a_task_does_not(call, denied):
+    _run_hook("PreToolUse", call)
+    assert _run_hook("PreToolUse", _spawn())["decision"] == "deny"
+
+
 # -- the subagent model -------------------------------------------------------
 
 def _model_after(model, prompt="Find all callers of symbol Q", hook=HOOK_PATH):
@@ -866,7 +900,7 @@ def test_a_machine_made_turn_leaves_the_route_alone(prompt, own_home_and_modules
 def test_the_owners_text_behind_a_reminder_is_routed_without_its_markers(own_home_and_modules):
     prompt = "<system-reminder>x</system-reminder>\n#direct implement the parser for the logs"
     out = _run_hook("PreInvocation", {"conversationId": "gate", "prompt": prompt})
-    assert "class=implement" in out["injectSteps"][0]["ephemeralMessage"]
+    assert "class=implement" in _said(out)
     state = own_home_and_modules / ".gemini" / "config" / "cache" / "cost-router" / "route-gate.json"
     assert json.loads(state.read_text(encoding="utf-8"))["direct"] is False
 
@@ -918,3 +952,147 @@ def test_a_checkout_without_the_adapter_only_reads_and_a_copy_elsewhere_only_rou
     refused = _run_hook("PreToolUse", _command("python x.py"), hook)
     assert refused["decision"] == "deny" and "guard cannot be asked" in refused["reason"]
     assert _run_hook("PreToolUse", {"toolCall": {"name": "view_file", "args": {}}}, hook) == {"decision": "allow"}
+    assert _run_hook("PreToolUse", {"toolCall": {"name": "read_file", "args": {}}}, hook) == {"decision": "allow"}
+    assert _run_hook("PreToolUse", {"toolCall": {"name": "write_file", "args": {}}}, hook)["decision"] == "deny"
+
+
+# -- once per prompt ----------------------------------------------------------
+
+PROMPT = "Implement the parser for the logs in module x"
+
+
+def _invoke(**payload) -> dict:
+    return _run_hook("PreInvocation", {"conversationId": "gate", "workspacePaths": [str(REPO)], **payload})
+
+
+def _state(home: Path) -> Path:
+    return home / ".gemini" / "config" / "cache" / "cost-router" / "route-gate.json"
+
+
+def _long(tmp_path: Path) -> str:
+    log = tmp_path / "transcript.jsonl"
+    log.write_text(json.dumps({"type": "PLANNER_RESPONSE", "input_tokens": 900_000}) + "\n", encoding="utf-8")
+    return str(log)
+
+
+def test_the_last_user_input_is_routed(own_home_and_modules):
+    assert "class=implement" in _said(_invoke(lastUserInput=PROMPT))
+
+
+def test_a_prompt_is_routed_once_and_keeps_what_was_noted(own_home_and_modules):
+    assert _invoke(lastUserInput=PROMPT)
+    from lib import route_state
+    assert route_state.mark("gate", "delegated")
+    before = _state(own_home_and_modules).read_bytes()
+    assert _invoke(lastUserInput=PROMPT) == {}
+    assert _state(own_home_and_modules).read_bytes() == before and route_state.load("gate")["delegated"]
+    assert _invoke(lastUserInput="Design the storage layer of the new module")
+    assert not route_state.load("gate")["delegated"]
+
+
+def test_a_prompt_seen_before_another_one_is_new_again(own_home_and_modules):
+    assert _invoke(lastUserInput=PROMPT)
+    from lib import route_state
+    assert _invoke(lastUserInput="continua") == {}
+    assert route_state.load("gate")["task_class"] == "implement"
+    assert route_state.mark("gate", "vault_routed")
+    assert _invoke(lastUserInput=PROMPT)
+    assert not route_state.load("gate")["vault_routed"]
+
+
+@pytest.mark.parametrize("prompt", [PROMPT, "continua", "/usage", "#direct ok"])
+def test_the_long_session_warning_comes_once_per_prompt(prompt, tmp_path, own_home_and_modules):
+    path = _long(tmp_path)
+    assert "context tokens" in _said(_invoke(lastUserInput=prompt, transcriptPath=path))
+    assert _invoke(lastUserInput=prompt, transcriptPath=path) == {}
+
+
+def test_a_helpers_conversation_gets_nothing_and_changes_nothing(tmp_path, own_home_and_modules):
+    assert _invoke(lastUserInput=PROMPT, rootConversationId="gate")
+    before = _state(own_home_and_modules).read_bytes()
+    got = _run_hook("PreInvocation", {"conversationId": "helper", "rootConversationId": "gate",
+                                      "lastUserInput": PROMPT, "transcriptPath": _long(tmp_path)})
+    assert got == {} and not _state(own_home_and_modules).with_name("route-helper.json").exists()
+    assert _state(own_home_and_modules).read_bytes() == before
+
+
+@pytest.mark.parametrize("value", [None, 7, ["implement the parser for the logs"], {"a": "b c d e"}, ""])
+def test_an_odd_field_gives_no_route_and_no_error(value, own_home_and_modules):
+    assert _invoke(lastUserInput=value, prompt=value, rootConversationId=value) == {}
+    assert not _state(own_home_and_modules).exists()
+
+
+def test_a_huge_prompt_is_handled_and_its_text_never_injected(own_home_and_modules):
+    out = _invoke(lastUserInput="implement the parser for the logs of zebracrossing " + "x " * 2_000_000)
+    assert "class=implement" in _said(out) and "zebracrossing" not in _said(out)
+
+
+# -- a helper's conversation is gated by its own prompt, without a state ------
+
+def _helper_call(call: dict, **payload) -> dict:
+    return {**call, "conversationId": "helper", "rootConversationId": "root", **payload}
+
+
+@pytest.mark.parametrize("source", ["prompt", "lastUserInput", "transcriptPath"])
+def test_a_helpers_own_spawn_stays_gated(source, tmp_path, own_home_and_modules):
+    value = PROMPT
+    if source == "transcriptPath":
+        log = tmp_path / "helper.jsonl"
+        log.write_text(json.dumps({"type": "USER_INPUT", "content": PROMPT}) + "\n", encoding="utf-8")
+        value = str(log)
+    call = _helper_call(_spawn(), **{source: value})
+    refused = _run_hook("PreToolUse", call)
+    assert refused["decision"] == "deny" and "implement" in refused["reason"]
+    assert not _state(own_home_and_modules).with_name("route-helper.json").exists()
+    # the router, run by the helper, opens its gate and nobody else's
+    assert _run_hook("PreToolUse", _helper_call(_command(f'{CLI} advise --goal "implement x"'),
+                                                **{source: value})) == {"decision": "allow"}
+    assert _run_hook("PreToolUse", call) == {"decision": "allow"}
+    assert _run_hook("PreToolUse", {**call, "conversationId": "second"})["decision"] == "deny"
+
+
+@pytest.mark.parametrize("prompt", ["#direct implement the parser for the logs", "continua", "/usage", ""])
+def test_a_helper_without_a_gated_prompt_is_not_gated(prompt):
+    assert _run_hook("PreToolUse", _helper_call(_spawn(), lastUserInput=prompt)) == {"decision": "allow"}
+
+
+# -- the warning during a prompt, and a state that cannot be written ----------
+
+def _grown(tmp_path: Path, tokens: int) -> str:
+    log = tmp_path / "grown.jsonl"
+    log.write_text(json.dumps({"type": "PLANNER_RESPONSE", "input_tokens": tokens}) + "\n", encoding="utf-8")
+    return str(log)
+
+
+@pytest.mark.parametrize("prompt", [PROMPT, "continua", "#direct ok"])
+def test_the_warning_comes_when_the_limit_is_crossed_during_a_prompt(prompt, tmp_path, own_home_and_modules):
+    def call(tokens):
+        return _invoke(lastUserInput=prompt, transcriptPath=_grown(tmp_path, tokens))
+
+    first = call(10_000)
+    assert "context tokens" not in json.dumps(first) and call(120_000) == {}
+    from lib import route_state
+    assert route_state.mark("gate", "vault_routed")
+    assert "context tokens" in _said(call(260_000)) and call(900_000) == {}
+    assert route_state.load("gate")["vault_routed"]
+    # the next prompt is warned again
+    assert "context tokens" in _said(_invoke(lastUserInput="mergi", transcriptPath=_grown(tmp_path, 900_000)))
+
+
+@pytest.mark.parametrize("payload", [{}, {"conversationId": "a/b"}, {"conversationId": ""}])
+@pytest.mark.parametrize("blocked", [False, True])
+def test_without_a_usable_state_only_the_first_call_is_told(payload, blocked, tmp_path, own_home_and_modules):
+    if blocked:
+        cache = own_home_and_modules / ".gemini" / "config" / "cache"
+        cache.mkdir(parents=True)
+        (cache / "cost-router").write_text("not a folder", encoding="utf-8")
+        payload = payload or {"conversationId": "gate"}
+    elif not payload:
+        payload = {"conversationId": None}
+
+    def call(number):
+        return _invoke(**{"conversationId": "gate", **payload}, lastUserInput=PROMPT,
+                       transcriptPath=_long(tmp_path), invocationNum=number)
+
+    assert "class=implement" in _said(call(0))
+    assert call(1) == {} and call(49) == {}

@@ -6,8 +6,11 @@ truth, what Claude's tool names mean elsewhere and what is missing there. `skill
 the projected skills (`pointers`, each with what it needs) and the others (`no_pointer`, with a reason).
 
 Commands (stdlib only, no network):
-  build_skill_pointers.py            write missing and stale pointers
-  build_skill_pointers.py --check    write nothing; exit 1 if a pointer is missing, stale or left over
+  build_skill_pointers.py            write missing and stale pointers and `.agents/skills.json`
+  build_skill_pointers.py --check    write nothing; exit 1 if one is missing, stale or left over
+
+`.agents/skills.json` hides from Antigravity every skill folder that is not the owner's: not in a list of
+`skill_targets.json` and not named as reviewed in `04_CONFIG/vault_domains.yaml`.
 
 Only owner skills are projected. A destination this script did not write (other files, an import, a
 link) or another skill with the name of an owner skill, projected or not, stops the whole run before
@@ -29,6 +32,8 @@ import build_provider_skills as bps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGETS_REL = Path("30_SCRIPTS", "skills", "skill_targets.json")
+DOMAINS_REL = Path("04_CONFIG", "vault_domains.yaml")
+MANIFEST_REL = Path(".agents", "skills.json")
 MARKER = "generated-by: 30_SCRIPTS/skills/build_skill_pointers.py"
 MAX_DESCRIPTION = 1024  # the limit of the shared skill format; longer ones are dropped by some clients
 _NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -135,6 +140,66 @@ def render(name: str, source: Path, needs: list[str]) -> str:
     return "\n".join(lines)
 
 
+def reviewed_skills(root: Path) -> set[str]:
+    """Folders of the skills written in this vault (domain `skills.reviewed`), read without a YAML library.
+
+    Only the form the file has is read (one double-quoted path per line). Anything else stops the run: a path
+    that is not understood would hide the owner's skill."""
+    rel = DOMAINS_REL.as_posix()
+    if not (root / DOMAINS_REL).is_file():
+        raise PointerError(f"{rel}: missing, so the reviewed skills are unknown")
+    lines = [line.rstrip() for line in (root / DOMAINS_REL).read_text(encoding="utf-8").splitlines()]
+    lines = [line for line in lines if line and not line.lstrip().startswith("#")]
+    if "  skills.reviewed:" not in lines:
+        raise PointerError(f"{rel}: no domain skills.reviewed")
+    block = lines[lines.index("  skills.reviewed:") + 1:]
+    end = next((i for i, line in enumerate(block) if not line.startswith("    ")), len(block))
+    block, rest = block[:end], block[end:]
+    if (rest and not re.match(r"(?: {2})?[\w.]+:", rest[0])) or "    roots:" not in block:
+        raise PointerError(f"{rel}: skills.reviewed is not in the expected form")
+    found = set()
+    for line in block[block.index("    roots:") + 1:]:
+        if re.match(r" {4}\w+:", line):
+            break  # the next key of the domain
+        item = re.fullmatch(r' {4,}- "\.agents/skills/([^/"]+)/SKILL\.md"(?: +#.*)?', line)
+        if not item:
+            raise PointerError(f"{rel}: skills.reviewed holds a line this script cannot read: {line.strip()!r}")
+        found.add(item.group(1))
+    if not found:
+        raise PointerError(f"{rel}: skills.reviewed names no skill")
+    return found
+
+
+def _plan_manifest(root: Path, keep: set[str], write: dict, stale: list, conflicts: list) -> None:
+    """The exclude list of `.agents/skills.json`; a file with anything else in it is somebody else's."""
+    agents, target, rel = root / ".agents" / "skills", root / MANIFEST_REL, MANIFEST_REL.as_posix()
+    linked = [p for p in (root / ".agents", agents, target) if bps.is_link(p)]
+    if linked:
+        conflicts.append(f"{rel}: {linked[0].name} is a link; nothing is written through a link")
+        return
+    current = target.read_bytes().replace(b"\r\n", b"\n") if target.exists() else None
+    if current is not None:
+        try:
+            old = json.loads(current)
+        except ValueError:
+            old = None
+        if not isinstance(old, dict) or set(old) != {"exclude"}:
+            conflicts.append(f"{rel}: holds something this script did not write")
+            return
+    if conflicts:  # nothing is written; the conflict is the thing to report
+        return
+    others = [p.name for p in agents.glob("*") if p.name not in keep
+              and ((p / "SKILL.md").is_file() or any(p.glob("*/SKILL.md")))]
+    # the domain file is needed only where there is something that could be hidden
+    excluded = sorted(set(others) - reviewed_skills(root)) if others else []
+    if current is None and not excluded:
+        return
+    wanted = (json.dumps({"exclude": excluded}, indent=1) + "\n").encode("utf-8")
+    if current != wanted:
+        stale.append(f"{'missing' if current is None else 'stale'} {rel}")
+        write[target] = wanted
+
+
 def _plan(root: Path) -> tuple[dict[Path, bytes], list[str], list[str]]:
     """(files to write, what --check reports, conflicts that stop the run)."""
     config = json.loads((root / TARGETS_REL).read_text(encoding="utf-8"))
@@ -193,6 +258,8 @@ def _plan(root: Path) -> tuple[dict[Path, bytes], list[str], list[str]]:
     for md in sorted(agents.glob("*/SKILL.md")):
         if md.parent.name not in pointers and MARKER.encode() in md.read_bytes():
             stale.append(f"left over .agents/skills/{md.parent.name}/SKILL.md (no longer projected: remove it by hand)")
+    ours = {*pointers, *unprojected, *(n for names in config.get("installs", {}).values() for n in names)}
+    _plan_manifest(root, ours, write, stale, conflicts)
     return write, stale, conflicts
 
 

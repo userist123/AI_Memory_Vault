@@ -64,8 +64,9 @@ ROUTER_OPTIONS = {
     "--risk": ("low", "medium", "high", "critical"), "--min-quality": ("light", "standard", "heavy", "frontier"),
 }
 ADVISE_OPTIONS = {"--goal": (), "--host": (), "--local-only": None}
+ROUTE_TOOL = ("vault-memory", "vault_route")  # MCP server and tool
 MAX_LOG_BYTES = 1_000_000
-READ_TOOLS = frozenset({"view_file", "list_dir", "grep_search", "find_by_name"})
+READ_TOOLS = frozenset({"read_file", "view_file", "list_dir", "grep_search", "find_by_name"})
 
 
 def _workspace_cwd(payload: dict) -> str:
@@ -89,15 +90,33 @@ def _direct_requested(prompt: str) -> bool:
     return bool(re.search(r"(?<![\w#])#direct\b", text.splitlines()[0] if text else "", re.IGNORECASE))
 
 
-def _persist(session_id: str, prompt: str, d=None, direct: bool = False) -> None:
+def _digest(prompt: str) -> str:
+    return hashlib.sha256(prompt.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _persist(session_id: str, prompt: str, d=None, direct: bool = False) -> bool:
+    """True when the state of the new prompt is on disk."""
     if not session_id:
-        return
-    digest = hashlib.sha256(prompt.encode("utf-8", "replace")).hexdigest()[:16]
+        return False
+    digest = _digest(prompt)
     if d is None:
         state = route_state.new_state("direct" if direct else "unrouted", None, None, digest, direct=direct)
     else:
         state = route_state.new_state(d.task_class, d.model, d.subagent, digest, direct=direct)
-    route_state.reset(session_id, state)
+    return route_state.reset(session_id, state)
+
+
+def _note(session_id: str, state: dict | None, prompt: str) -> bool:
+    """Remember a prompt that gets no route of its own; the route and what was noted under it stay."""
+    if not state:
+        return _persist(session_id, prompt)
+    kept = {k: v for k, v in state.items() if k != "warned"}  # the warning belongs to the prompt
+    return route_state.save(session_id, {**kept, "prompt_hash": _digest(prompt)})
+
+
+def _inject(text: str) -> dict | None:
+    """One system message for the conversation (it stays in the history), or None."""
+    return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]} if text else None
 
 
 def handle_session_start(payload: dict) -> dict | None:
@@ -105,71 +124,99 @@ def handle_session_start(payload: dict) -> dict | None:
     text = repo_map.get_map(Path(cwd))
     if not text:
         return None
-    return {
-        "injectSteps": [
-            {
-                "systemMessage": {
-                    "systemMessage": (
-                        text
-                        + "\nUse this map to jump to exact files (`view_file` with `StartLine`/`EndLine`); "
-                        "do not scan the tree to rediscover layout."
-                    )
-                }
-            }
-        ]
-    }
+    return _inject(text + "\nUse this map to jump to exact files (`read_file` with `StartLine`/`EndLine`); "
+                   "do not scan the tree to rediscover layout.")
+
+
+def _is_helper(payload: dict) -> bool:
+    """True for a conversation that names another one as its root."""
+    session_id, root = _session_id(payload), payload.get("rootConversationId")
+    return bool(session_id) and isinstance(root, str) and root.strip() not in ("", session_id)
+
+
+def _prompt_of(payload: dict) -> tuple[str, bool]:
+    """(the prompt of this conversation, whether it was typed). "" for a turn nobody typed: it keeps the current
+    route, and wrapped text never carries the owner's markers."""
+    tpath = _transcript_path(payload)
+    given = (payload.get("prompt"), payload.get("lastUserInput"))
+    prompt = next((v.strip() for v in given if isinstance(v, str) and v.strip()), "")
+    if not prompt and tpath:
+        prompt = transcript_usage.last_user_prompt(tpath)
+    return hook_shared.owner_text(prompt)
+
+
+def _gets_no_route(prompt: str) -> bool:
+    return prompt.startswith("/") or len(prompt.split()) < 4 or prompt.lower().rstrip(".!") in TRIVIAL
+
+
+def _long_session_warning(payload: dict) -> str:
+    tpath = _transcript_path(payload)
+    tok = transcript_usage.context_tokens(tpath) if tpath else None
+    if tok is None or tok < MAIN_CONTEXT_WARN_TOKENS:
+        return ""
+    return (
+        f"cost-router: this main transcript carries ~{tok // 1000}k context tokens "
+        f"(>= {MAIN_CONTEXT_WARN_TOKENS // 1000}k). At the next milestone write the checkpoint "
+        "`00_GOVERNANCE/coordination/tasks/todo-antigravity-<task>.md` and recommend `/compact`."
+    )
+
+
+def _flag_warned(session_id: str) -> bool:
+    state = route_state.load(session_id) if session_id else None
+    return bool(state) and route_state.save(session_id, {**state, "warned": True})
 
 
 def handle_pre_invocation(payload: dict) -> dict | None:
+    """Runs before every model call: the route and the warning are injected once per prompt of the owner.
+    Where that cannot be remembered, only the first call (`invocationNum` 0) is told."""
     session_id = _session_id(payload)
-    tpath = _transcript_path(payload)
-    prompt = str(payload.get("prompt") or "").strip()
-    if not prompt and tpath:
-        prompt = transcript_usage.last_user_prompt(tpath)
-    # "" for a turn nobody typed: it keeps the current route, and wrapped text never carries the owner's markers
-    prompt, typed = hook_shared.owner_text(prompt)
+    if _is_helper(payload):
+        return None
+    prompt, typed = _prompt_of(payload)
+    if not prompt:
+        return None
+    first = payload.get("invocationNum") in (None, 0)
+    state = route_state.load(session_id) if session_id else None
+    if state and state.get("prompt_hash") == _digest(prompt):  # known: only the limit may be new
+        warning = "" if state.get("warned") else _long_session_warning(payload)
+        return _inject(warning) if warning and (_flag_warned(session_id) or first) else None
+
     direct = typed and _direct_requested(prompt)
-    words = prompt.split()
+    warning = _long_session_warning(payload)
 
-    tok = transcript_usage.context_tokens(tpath) if tpath else None
-    warning = ""
-    if tok is not None and tok >= MAIN_CONTEXT_WARN_TOKENS:
-        warning = (
-            f"cost-router: this main transcript carries ~{tok // 1000}k context tokens "
-            f"(>= {MAIN_CONTEXT_WARN_TOKENS // 1000}k). At the next milestone write the checkpoint "
-            "`00_GOVERNANCE/coordination/tasks/todo-antigravity-<task>.md` and recommend `/compact`."
-        )
+    def tell(text: str, saved: bool) -> dict | None:
+        if saved and warning:
+            _flag_warned(session_id)
+        return _inject(text) if saved or first else None
 
-    if direct and len(words) < 4:
-        _persist(session_id, prompt, None, direct=True)
-        return {"injectSteps": [{"ephemeralMessage": warning}]} if warning else None
+    if direct and len(prompt.split()) < 4:
+        return tell(warning, _persist(session_id, prompt, None, direct=True))
 
-    if not prompt or prompt.startswith("/") or len(words) < 4 or prompt.lower().rstrip(".!") in TRIVIAL:
-        return {"injectSteps": [{"ephemeralMessage": warning}]} if warning else None
+    if _gets_no_route(prompt):
+        return tell(warning, _note(session_id, state, prompt))
 
     try:
         d = route.decide(prompt)
     except Exception:
-        _persist(session_id, prompt)
-        return {"injectSteps": [{"ephemeralMessage": warning}]} if warning else None
+        return tell(warning, _persist(session_id, prompt))
 
-    _persist(session_id, prompt, d, direct=direct)
+    saved = _persist(session_id, prompt, d, direct=direct)
     sub_model = SUBAGENT_MODEL_BY_CLASS.get(d.task_class, "flash")
     msg = (
         f"[cost-router:antigravity] {route.one_line(d)} (subagent_model={sub_model}, distinct from main chat). "
         "Subagents MUST NOT use Model='inherit' or the main chat model; use 'flash' or 'flash_lite'. "
         "Write to the owner in Romanian: replies, commit messages, PR titles, descriptions and comments. "
         "Keep file contents and internal text in English: code, skills, prompts, .md files, subagent briefs. "
-        "Apply cost-router: view_file with StartLine/EndLine (excerpts not whole files), prove before DONE."
+        "Apply cost-router: read_file with StartLine/EndLine (excerpts not whole files), prove before DONE."
     )
     if d.verifier_model:
         msg += " The sign-off stays in the main session: a reviewer subagent runs on the light tier."
     if not direct and d.task_class in route_state.VAULT_GATED_CLASSES and route_state.in_vault(payload):
-        msg += (f" Before a subagent other than `research`, run `{ROUTER_COMMAND}` on its own, from the repository"
-                " root, with the task filled in.")
+        msg += (f" Before a subagent other than `research`, call the tool vault_route or run `{ROUTER_COMMAND}` on its own,"
+                " from the repository root, with the task filled in.")
     if warning:
         msg += " " + warning
-    return {"injectSteps": [{"ephemeralMessage": msg}]}
+    return tell(msg, saved)
 
 
 def _classify_subagent_entry(entry: dict, parent_state: dict | None) -> tuple[str, str]:
@@ -220,11 +267,27 @@ def _is_main_chat_model(value) -> bool:
     return not words & {"flash", "lite"} or bool(words & {"pro", "ultra", "inherit"})
 
 
+def _gate_state(payload: dict) -> dict | None:
+    """The state a tool call is judged by. A helper's conversation has none on disk, so it is made from the
+    helper's own prompt, for this call only."""
+    session_id = _session_id(payload)
+    state = route_state.load(session_id) if session_id else None
+    if state or not _is_helper(payload):
+        return state
+    prompt, typed = _prompt_of(payload)
+    if not prompt or _gets_no_route(prompt) or (typed and _direct_requested(prompt)):
+        return None
+    try:
+        return {"task_class": route.decide(prompt).task_class}
+    except Exception:
+        return None
+
+
 def _handle_invoke_subagent(payload: dict, tool_args: dict) -> dict | None:
     if route_state.enforcement_disabled():
         return {"decision": "allow"}
     session_id = _session_id(payload)
-    state = route_state.load(session_id) if session_id else None
+    state = _gate_state(payload)
 
     # Support both native Antigravity single-subagent args and batch subagent lists
     subagents = tool_args.get("Subagents")
@@ -252,9 +315,10 @@ def _handle_invoke_subagent(payload: dict, tool_args: dict) -> dict | None:
             return {
                 "decision": "deny",
                 "reason": (
-                    f"cost-router: task class '{t_cls}' in AI_Memory_Vault needs the Vault router first. Run "
-                    f"`{ROUTER_COMMAND}` as a command of its own, from the repository root, with the task filled in; "
-                    "then spawn the subagent again. A read-only `research` subagent needs no route."
+                    f"cost-router: task class '{t_cls}' in AI_Memory_Vault needs the Vault router first. Call the tool "
+                    f"vault_route of the MCP server vault-memory, or run `{ROUTER_COMMAND}` as a command of its own, from "
+                    "the repository root, with the task filled in; then spawn the subagent again. A read-only `research` "
+                    "subagent needs no route."
                 ),
             }
 
@@ -385,6 +449,10 @@ def _is_goal(options: list[str], known: dict) -> bool:
         if allowed and value not in allowed:
             return False
         goal = value.strip() if name == "--goal" else goal
+    return _is_task(goal)
+
+
+def _is_task(goal: str) -> bool:
     return bool(goal) and not re.fullmatch(r"<[^<>]*>", goal)
 
 
@@ -396,14 +464,40 @@ def _runs_in_vault_root(payload: dict, tool_args: dict) -> bool:
     return (root / folder.strip()).resolve() == root.resolve()
 
 
-def _handle_run_command(payload: dict, tool_args: dict) -> dict | None:
+def _is_route_tool(name: str, args: dict) -> bool:
+    """True for a call of the router tool of the server vault-memory with a real goal: a loaded tool carries the server
+    in its name, `call_mcp_tool` carries both as values, under argument names that are not documented."""
+    values, goal, rest = set(), "", [("", args)]
+    while rest:
+        key, value = rest.pop()
+        if isinstance(value, str) and value.lstrip().startswith("{"):
+            try:
+                value = json.loads(value)
+            except (ValueError, RecursionError):
+                continue
+        if isinstance(value, dict):
+            rest.extend(value.items())
+        elif isinstance(value, str) and key == "goal":
+            goal = value.strip()
+        elif isinstance(value, str):
+            values.add(value)
+    named = values.issuperset(ROUTE_TOOL) if name == "call_mcp_tool" else name == "mcp_{}_{}".format(*ROUTE_TOOL)
+    return named and _is_task(goal)
+
+
+def _open_gate(payload: dict) -> None:
     session_id = _session_id(payload)
-    cmd = str(tool_args.get("CommandLine") or tool_args.get("command") or "").strip()
-    if session_id and _is_router_call(cmd) and _runs_in_vault_root(payload, tool_args):
+    if session_id:
         route_state.mark(session_id, "vault_routed")
-        state = route_state.load(session_id)
+        state = _gate_state(payload)
         if state and state.get("task_class"):
             route_state.add_routed_class(session_id, str(state["task_class"]))
+
+
+def _handle_run_command(payload: dict, tool_args: dict) -> dict | None:
+    cmd = str(tool_args.get("CommandLine") or tool_args.get("command") or "").strip()
+    if _is_router_call(cmd) and _runs_in_vault_root(payload, tool_args):
+        _open_gate(payload)
     return {"decision": "allow"}
 
 
@@ -441,6 +535,8 @@ def handle_pre_tool_use(payload: dict) -> dict | None:
         return _handle_send_message(payload, tool_args)
     if tool_name == "run_command":
         return _handle_run_command(payload, tool_args)
+    if _is_route_tool(tool_name, tool_args):
+        _open_gate(payload)
     return {"decision": "allow"}
 
 
