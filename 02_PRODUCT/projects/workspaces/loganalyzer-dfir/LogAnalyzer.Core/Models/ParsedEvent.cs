@@ -20,6 +20,6 @@ namespace LogAnalyzer.Core.Models
         public string? PotentialCriticality { get; set; }
 
         /// <summary>A grid row's name for UI Automation: time, event id, source and host, never the type name.</summary>
-        public override string ToString() => $"{TimeCreated:yyyy-MM-dd HH:mm:ss} · {EventId} · {ProviderName} · {MachineName}";
+        public override string ToString() => $"{EventTimeText.Utc(TimeCreated)} · {EventId} · {ProviderName} · {MachineName}";
     }
 }

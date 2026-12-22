@@ -153,7 +153,7 @@ namespace LogAnalyzer.Core.Services
                                 foreach (var item in shownRows)
                                 {
                                     string bg = idx++ % 2 == 0 ? "#ffffff" : "#f8fafc";
-                                    table.Cell().Background(bg).Padding(3).Text(item.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")).FontFamily("Consolas").FontSize(7f);
+                                    table.Cell().Background(bg).Padding(3).Text(EventTimeText.Utc(item.Timestamp)).FontFamily("Consolas").FontSize(7f);
                                     table.Cell().Background(bg).Padding(3).Text(item.Source).Bold().FontSize(7f);
                                     table.Cell().Background(bg).Padding(3).Text(item.UserOrHost).FontSize(7f);
                                     table.Cell().Background(bg).Padding(3).Text(item.Description).FontSize(7f);
