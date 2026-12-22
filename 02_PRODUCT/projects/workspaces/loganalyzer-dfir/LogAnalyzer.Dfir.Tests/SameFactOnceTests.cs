@@ -185,4 +185,66 @@ public class SameFactOnceTests
         var slow = Enumerable.Range(0, 30).Select(i => Mft(i, $@"\ProgramData\Kit\f{i}.dll", Install.AddMinutes(i * 5))).ToList();
         Assert.Equal(30, Timestomp(slow).Count);
     }
+
+    private static Finding Seen(string id, string rule, string title, Severity severity, string file, string locator = "row") => new()
+    {
+        FindingId = id, RuleId = rule, Title = title + ": " + (rule.Contains("TASK") ? @"\primer" : "nginx"), Severity = severity, File = file, Description = "d",
+        SupportingEvidence = [new EvidenceRef("EV-" + id, locator, "d")],
+    };
+
+    private const string Nssm = @"C:\ProgramData\Chocolatey\lib\NSSM\tools\nssm.exe";
+
+    private static TimelineEvent Row4698(string command) => new()
+    {
+        Time = Timestamp.FromUtc(T0, "", "test"), Source = "EventLog:Security", EventId = "4698", EvidenceId = "EV-F-0003", Locator = "row", Summary = "t", Host = "LAB-PC",
+        Fields = new Dictionary<string, string> { ["TaskContent"] = $"<Task><Actions><Exec><Command>{command}</Command></Exec></Actions></Task>" },
+    };
+
+    [Fact]
+    public void A_service_and_a_task_seen_by_several_views_are_one_finding_each_with_the_highest_severity_and_every_reference()
+    {
+        var all = new List<Finding>
+        {
+            Seen("F-0001", "PERSIST-SERVICE-CONFIG", "Serviciu configurat dintr-o locație în care utilizatorii pot scrie", Severity.High, Nssm),
+            Seen("F-0002", "LIVE-SERVICE-USERPATH", "Serviciu configurat dintr-o locație în care utilizatorii pot scrie", Severity.High, Nssm.ToLowerInvariant(), "Services[nginx]"),
+            Seen("F-0003", "PERSIST-TASK", "Activitate planificată care pornește dintr-o locație în care utilizatorii pot scrie", Severity.High, ""),
+            Seen("F-0004", "PERSIST-TASK-CONFIG", "Activitate planificată care rulează dintr-o locație în care utilizatorii pot scrie", Severity.Medium, @"C:\ProgramData\Primer\primer.exe"),
+            Seen("F-0005", "LIVE-TASK-USERPATH", "Activitate planificată care rulează dintr-o locație în care utilizatorii pot scrie", Severity.High, @"C:\ProgramData\Primer\primer.exe", @"Tasks[\primer]"),
+        };
+        all.Add(new Finding { FindingId = "F-0009", RuleId = "INCIDENT-CHAIN", Title = "c", Description = "d", RelatedFindingIds = ["F-0001", "F-0002", "F-0003", "F-0004"] });
+        var merged = SameObjectMerge.Merge(all, [Row4698(@"%ProgramData%\Primer\primer.exe")]).Findings;
+        Assert.Equal(["F-0001", "F-0003", "F-0009"], merged.Select(f => f.FindingId));
+        Assert.All(merged.Take(2), f => Assert.Equal(Severity.High, f.Severity));
+        Assert.Equal(2, merged[0].SupportingEvidence.Count);
+        Assert.Equal(3, merged[1].SupportingEvidence.Count);
+        Assert.Contains(merged[0].Limitations, l => l.Contains("nu sunt surse independente"));
+        Assert.Equal(["F-0001", "F-0003"], merged[2].RelatedFindingIds);
+    }
+
+    [Fact]
+    public void Another_program_behind_the_same_name_stays_a_second_finding_and_both_say_so()
+    {
+        var all = new[]
+        {
+            Seen("F-0001", "PERSIST-SERVICE-CONFIG", "Serviciu configurat dintr-o locație în care utilizatorii pot scrie", Severity.High, Nssm),
+            Seen("F-0002", "LIVE-SERVICE-USERPATH", "Serviciu configurat dintr-o locație în care utilizatorii pot scrie", Severity.High, @"C:\ProgramData\evil.exe", "Services[nginx]"),
+        };
+        var merged = SameObjectMerge.Merge(all, []).Findings;
+        Assert.Equal(2, merged.Count);
+        Assert.All(merged, f => Assert.Single(f.Limitations, l => l.StartsWith("Vederile diferă", StringComparison.Ordinal)));
+        SameObjectMerge.Merge(merged, []);   // the pipeline runs the step again: the sentence is not doubled
+        Assert.All(merged, f => Assert.Single(f.Limitations));
+    }
+
+    [Fact]
+    public void A_stored_Medium_task_seen_High_in_the_snapshot_stays_High()
+    {
+        const string T = "Activitate planificată care rulează dintr-o locație în care utilizatorii pot scrie";
+        var merged = Assert.Single(SameObjectMerge.Merge(
+        [
+            Seen("F-0004", "PERSIST-TASK-CONFIG", T, Severity.Medium, @"C:\ProgramData\p.exe"),
+            Seen("F-0005", "LIVE-TASK-USERPATH", T, Severity.High, @"""C:\ProgramData\p.exe""", @"Tasks[\primer]"),
+        ], []).Findings);
+        Assert.Equal(("F-0004", Severity.High), (merged.FindingId, merged.Severity));
+    }
 }

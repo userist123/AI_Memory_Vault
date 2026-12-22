@@ -1441,6 +1441,9 @@ public static class Correlation
             });
         }
 
+        // one service / task seen by an event and by a stored definition is one fact, so the chain tells it once (the pipeline runs this again after the live snapshot)
+        f = SameObjectMerge.Merge(f, events).Findings;
+
         // 9. Incident chain: serious findings close in time are presented as one ordered story.
         var timed = f.Where(x => x.Severity >= Severity.High && T(x) is not null && x.RuleId != "DEF-TAMPER").OrderBy(T).ToList();
         var cluster = new List<Finding>();

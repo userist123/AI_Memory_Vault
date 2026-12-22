@@ -66,7 +66,7 @@ public class F2DefenderGroupingTests
         Assert.Contains("3 locații", f.Title);
         Assert.Contains(Threat, f.Description);
         Assert.Contains("Wacatac", f.Description);
-        Assert.Contains("Wacatac.H!ml (1 detecții", f.Description);
+        Assert.Contains("Wacatac.H!ml (1 detecție", f.Description);
     }
 
     [Fact]

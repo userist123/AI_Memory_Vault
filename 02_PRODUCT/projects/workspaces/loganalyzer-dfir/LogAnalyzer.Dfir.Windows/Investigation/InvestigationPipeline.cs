@@ -719,6 +719,10 @@ public sealed class InvestigationPipeline
             }
             found.AddRange(LiveStateAnalyzer.Analyze(live, liveFull, LiveStateAnalyzer.MaxFindingNo(found)).ToList());   // evaluation 2026-11-05: found.Count collided with a reserved id (F-0305 twice -> EvidenceGraph crash)
         }
+        // the same service / task from the registry, the events and the live snapshot is one finding with the highest severity (before LiveFindingMerger, which keeps the stored copy)
+        var sameObject = LogAnalyzer.Dfir.Analysis.SameObjectMerge.Merge(found, r.Timeline);
+        if (sameObject.Merged > 0) ws.Audit("finding.same_object_merged", $"{sameObject.Merged} constatări despre același serviciu sau aceeași activitate planificată unite (același program)");
+        found = sameObject.Findings;
         // Planner #12 B2: one finding per task / Run value / Startup entry seen both live and in a stored copy (before sequences and the rest point at finding ids)
         var merged = LiveFindingMerger.Merge(found);
         if (merged.Merged > 0) { found = merged.Findings; ws.Audit("finding.live_merged", $"{merged.Merged} constatări din starea live unite cu copia stocată a aceluiași obiect"); }
