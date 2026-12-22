@@ -1,0 +1,621 @@
+"""native/gate.rs, the optional compiled fast path in front of hook_enforce_route.py.
+
+The program may only do two things: stay silent where the Python hook certainly stays silent, or hand the call over
+unchanged. The tests compile it with the local rustc and compare it with the hook. A small stand-in for `python3`
+shows whether a call was handed over, and with which bytes.
+
+Threat model: the payload, the opened project and its environment are untrusted, and no denial of the hook may be
+lost. Probed: payloads two parsers could read differently, role names in odd forms, session ids with path characters,
+half-written state files, a program built for another hook, a project directory with its own python3.
+"""
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import importlib.util
+import inspect
+import io
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cost_router_isolation as isolation  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+SKILL = ROOT / ".claude" / "skills" / "cost-router"
+HOOK = SKILL / "hook_enforce_route.py"
+SOURCE = SKILL / "native" / "gate.rs"
+EXE = ".exe" if os.name == "nt" else ""
+SID = "3f2b8c1e-5d47-4a90-b6e1-0c9d7a8f2e34"  # the form real sessions have: a shorter one would hide a lost character
+OTHER_SIDS = ("A.b_C-9", "x" * 128)
+RUSTC = shutil.which("rustc")
+needs_rustc = pytest.mark.skipif(RUSTC is None, reason="rustc is not installed: the native gate is not compiled here")
+
+# `python3` for these tests: it answers the launcher's probe, else records its input and answers what it is told to.
+STAND_IN = r'''
+use std::{env, fs, io::{self, Read}, process::exit};
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let code = |name: &str| env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    if args[0] == "-c" { exit(code("STAND_IN_PROBE")); }
+    let mut input = Vec::new();
+    io::stdin().read_to_end(&mut input).unwrap();
+    let log = env::var("STAND_IN_LOG").unwrap();
+    fs::write(&log, &input).unwrap();
+    fs::write(log + ".args", args.join("\n")).unwrap();
+    print!("answer");
+    eprint!("note");
+    exit(code("STAND_IN_CODE"));
+}
+'''
+
+
+def _compile(source: str, target: Path, *options: str, **env: str) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    code = target.parent / (target.stem + ".rs")
+    code.write_text(source, encoding="utf-8")
+    r = subprocess.run([RUSTC, "--edition", "2021", *options, "-o", str(target), str(code)], capture_output=True,
+                       text=True, encoding="utf-8", cwd=target.parent, env={**os.environ, **env})
+    assert r.returncode == 0, r.stderr
+    return target
+
+
+def _compile_gate(source: str, target: Path, *options: str) -> Path:
+    digest = hashlib.sha256(HOOK.read_bytes()).hexdigest()
+    return _compile(source, target, *options, COST_ROUTER_HOOK_SHA256=digest)
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    d = tmp_path_factory.mktemp("native")
+    _compile(STAND_IN, d / "path" / f"python3{EXE}")
+    return SimpleNamespace(gate=_compile_gate(SOURCE.read_text(encoding="utf-8"), d / f"gate{EXE}", "-O", "-D", "warnings"),
+                           path=d / "path")
+
+
+@pytest.fixture(scope="module")
+def enf():
+    saved = list(sys.path), set(sys.modules)
+    spec = importlib.util.spec_from_file_location("cr_enforce_native", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    isolation.purge()
+    spec.loader.exec_module(mod)
+    yield mod
+    sys.path[:] = saved[0]
+    for name in set(sys.modules) - saved[1]:
+        sys.modules.pop(name, None)
+
+
+# ---- one call -------------------------------------------------------------------------------------------------------
+
+def _payload(**over) -> dict:
+    """What Claude Code sends before a tool call; None removes a field."""
+    call = {"session_id": SID, "transcript_path": f"/h/.claude/projects/p/{SID}.jsonl", "cwd": "/w",
+            "permission_mode": "default", "hook_event_name": "PreToolUse", "tool_name": "Edit",
+            "tool_input": {"file_path": "/w/a.py", "old_string": "a", "new_string": "ă \u201d \U0001f600"},
+            "tool_use_id": "toolu_01", **over}
+    return {k: v for k, v in call.items() if v is not None}
+
+
+def _state(**over) -> dict:
+    return {"task_class": "implement", "model": "sonnet", "subagent": "vault-worker", "prompt_hash": "ab",
+            "delegated": False, "main_calls": 5, "vault_routed": False, "direct": False, "epoch": "e1", "format": 1, **over}
+
+
+def _raw(value) -> bytes:
+    return value if isinstance(value, bytes) else json.dumps(value).encode("utf-8")
+
+
+def _cache(home: Path) -> Path:
+    return home / ".claude" / "cache" / "cost-router"
+
+
+def _prepare(home: Path, state=None, marker=None, call=None) -> None:
+    """State and marker belong to SID, or to the session of the call when that is one of OTHER_SIDS."""
+    sid = call["session_id"] if isinstance(call, dict) and call.get("session_id") in OTHER_SIDS else SID
+    shutil.rmtree(home, ignore_errors=True)
+    _cache(home).mkdir(parents=True)
+    if state is not None:
+        (_cache(home) / f"route-{sid}.json").write_bytes(_raw(state))
+    if marker is not None:
+        (_cache(home) / f"route-{sid}.delegated").write_bytes(_raw(marker))
+
+
+def _env(home: Path, path=None, **extra: str) -> dict:
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("COST_ROUTER")}
+    env.update({"HOME": str(home), "USERPROFILE": str(home), "PYTHONDONTWRITEBYTECODE": "1"}, **extra)
+    if path is not None:
+        env["PATH"] = str(path)
+    return env
+
+
+def _snapshot(home: Path) -> dict:
+    return {p.relative_to(home).as_posix(): p.read_bytes() for p in home.rglob("*") if p.is_file()}
+
+
+def _alone(gate: Path, built, home: Path, raw: bytes, hook: Path = HOOK, **extra: str) -> bool:
+    """True when the program answered on its own. When it handed over, everything must have passed unchanged."""
+    log = home.parent / "handed-over"
+    for f in (log, Path(f"{log}.args")):
+        f.unlink(missing_ok=True)
+    before = _snapshot(home)
+    r = subprocess.run([str(gate), str(hook)], input=raw, capture_output=True, timeout=30,
+                       env=_env(home, built.path, STAND_IN_LOG=str(log), **extra))
+    assert _snapshot(home) == before
+    if not log.exists():
+        assert (r.returncode, r.stdout, r.stderr) == (0, b"", b"")
+        return True
+    assert (r.returncode, r.stdout, r.stderr) == (0, b"answer", b"note")
+    assert log.read_bytes() == raw and Path(f"{log}.args").read_text(encoding="utf-8") == f"-I\n{hook}"
+    return False
+
+
+def _hook_in_process(enf, home: Path, raw: bytes, monkeypatch, extra: dict):
+    """(exit code, output, state unchanged) of the hook's own entry point; a process per case would take minutes."""
+    out, before = io.StringIO(), _snapshot(home)
+    with monkeypatch.context() as m:
+        for name in ("COST_ROUTER_OFF", "COST_ROUTER_ENFORCE", "COST_ROUTER_DENY_READS"):
+            m.delenv(name, raising=False)
+        for name, value in {"HOME": str(home), "USERPROFILE": str(home), **extra}.items():
+            m.setenv(name, value)
+        m.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(raw)))
+        with contextlib.redirect_stdout(out):
+            code = enf._entry()
+    return code, out.getvalue(), _snapshot(home) == before
+
+
+# ---- the cases by name ----------------------------------------------------------------------------------------------
+
+ROUTE = "python -m routing.route_cli route --goal x"
+QUIET = {  # name: (payload, state, marker, environment)
+    "no state": (_payload(), None, None, {}),
+    "no session id": (_payload(session_id=None), _state(), None, {}),
+    "a session id with path characters": (_payload(session_id="../../evil"), _state(), None, {}),
+    "a session id that is a directory": (_payload(session_id=".."), _state(), None, {}),
+    "a session id that is too long": (_payload(session_id="a" * 129), _state(), None, {}),
+    "a call of a subagent": (_payload(agent_id="a1", agent_type="vault-worker"), _state(), None, {}),
+    "a subagent known by its transcript": (
+        _payload(transcript_path="C:\\h\\s1\\subagents\\agent-a.jsonl"), _state(), None, {}),
+    "switched off": (_payload(), _state(), None, {"COST_ROUTER_OFF": " True "}),
+    "not enforced": (_payload(), _state(), None, {"COST_ROUTER_ENFORCE": "0"}),
+    "a route for the main session": (_payload(), _state(subagent=None), None, {}),
+    "a shell command": (_payload(tool_name="Bash", tool_input={"command": "ls"}), _state(subagent=None), None, {}),
+    "delegated in the state": (_payload(), _state(delegated=True), None, {}),
+    "delegated by marker": (_payload(), _state(), b" e1\n", {}),
+    "a state without a format": (_payload(), {"subagent": None}, None, {}),
+    "a session id between spaces": (_payload(session_id=f" {SID} "), _state(subagent=None), None, {}),
+}
+
+
+def _text(call: dict, old: str, new: str) -> bytes:
+    raw = json.dumps(call)
+    assert old in raw
+    return raw.replace(old, new, 1).encode("utf-8")
+
+
+HANDED_OVER = {
+    "a call to count": (_payload(), _state(), None, {}),
+    **{f"a call to count in session {sid[:8]}": (_payload(session_id=sid), _state(), None, {}) for sid in OTHER_SIDS},
+    "fable-executor": (_payload(agent_type="fable-executor", agent_id="a1"), None, None, {}),
+    "fable-executor, switched off": (_payload(agent_type="fable-executor"), None, None, {"COST_ROUTER_OFF": "1"}),
+    "fable-executor of a plugin": (_payload(agent_type="p:Fable-Executor ", agent_id="a1"), None, None, {}),
+    "dfir-analyst": (_payload(agent_type=" DFIR-Analyst", agent_id="a1"), None, None, {}),
+    "test-author": (_payload(agent_type="test-author", agent_id="a1"), None, None, {}),
+    "a role that is no text": (_payload(agent_type=["fable-executor"], agent_id="a1"), None, None, {}),
+    "a role in look-alike letters": (_payload(agent_type="f\u0430ble-executor", agent_id="a1"), None, None, {}),
+    "an agent id Python strips to nothing": (_payload(agent_id="\u2003"), _state(), None, {}),
+    "an agent id that is no text": (_payload(agent_id=0), _state(), None, {}),
+    "a session id Python strips": (_payload(session_id=f"\x1c{SID}\u00a0"), _state(), None, {}),
+    "a session id that is no text": (_payload(session_id=7), None, None, {}),
+    "a file named subagents": (_payload(transcript_path="/h/p/subagents"), _state(), None, {}),
+    **{f"a transcript in {name}": (_payload(transcript_path=f"/h/{name}/a.jsonl"), _state(), None, {})
+       for name in ("Subagents", "subagents-x", "x-subagents")},
+    **{f"COST_ROUTER_OFF is {word}": (_payload(), _state(), None, {"COST_ROUTER_OFF": word}) for word in ("off", "no", "false")},
+    "switched off with another word": (_payload(), _state(), None, {"COST_ROUTER_OFF": "0", "COST_ROUTER_ENFORCE": "1"}),
+    "a router receipt": (_payload(tool_name="Bash", tool_input={"command": ROUTE}), _state(subagent=None), None, {}),
+    "a quoted router receipt": (
+        _payload(tool_name="PowerShell", tool_input={"command": "py -m routing.'rou'te_cli \"ro\"ute"}),
+        _state(delegated=True), None, {}),
+    "a command that is no text": (_payload(tool_name="Bash", tool_input={"command": [ROUTE]}), _state(subagent=None), None, {}),
+    "a shell call without its input": (_payload(tool_name="Bash", tool_input=ROUTE), _state(subagent=None), None, {}),
+    "another format": (_payload(), _state(subagent=None, format=2), None, {}),
+    "a format that is no number": (_payload(), _state(subagent=None, format=True), None, {}),
+    "a state that is no object": (_payload(), [], None, {}),
+    "a state with a byte order mark": (_payload(), b"\xef\xbb\xbf" + _raw(_state(subagent=None)), None, {}),
+    "a state above the size limit": (_payload(), _raw(_state(subagent=None)) + b" " * (1 << 20), None, {}),
+    "a subagent that is no text": (_payload(), _state(subagent=["vault-worker"]), None, {}),
+    "the marker of another prompt": (_payload(), _state(epoch="e2"), b"e1", {}),
+    "an epoch Python strips from the marker": (_payload(), _state(epoch="\u00a0e1"), "\u00a0e1".encode(), {}),
+    "an empty marker and no epoch": (_payload(), _state(epoch=""), b"", {}),
+    "an empty payload": (b"", None, None, {}),
+    "a payload that is no object": (b"[1]", None, None, {}),
+    "a byte order mark": (b"\xef\xbb\xbf" + _raw(_payload()), None, None, {}),
+    "invalid UTF-8": (_raw(_payload(cwd="@")).replace(b"@", b"\xff"), None, None, {}),
+    "text after the payload": (_raw(_payload(agent_id="a1")) + b' "agent_type": "fable-executor"', None, None, {}),
+    "a key twice": (_text(_payload(agent_id="a1"), '"tool_name"', '"agent_id": "", "tool_name"'), _state(), None, {}),
+    "a key twice, once escaped": (
+        _text(_payload(agent_id="a1"), '"tool_name"', '"agent\\u005fid": "", "tool_name"'), _state(), None, {}),
+    "a key twice inside": (_text(_payload(), '"old_string"', '"file_path": "/", "old_string"'), None, None, {}),
+    "a lone surrogate": (_text(_payload(cwd="@"), "@", "\\ud83d"), None, None, {}),
+    "a low surrogate first": (_text(_payload(cwd="@"), "@", "\\ude00\\ud83d"), None, None, {}),
+    "a raw control character": (_text(_payload(cwd="@"), "@", "\n"), None, None, {}),
+    "an unknown escape": (_text(_payload(cwd="@"), "@", "\\x41"), None, None, {}),
+    "NaN": (_text(_payload(cwd="@"), '"@"', "NaN"), None, None, {}),
+    "a number with a leading zero": (_text(_payload(cwd="@"), '"@"', "01"), None, None, {}),
+    "a number Python refuses": (_text(_payload(cwd="@"), '"@"', "9" * 5000), None, None, {}),
+    "a trailing comma": (_text(_payload(), '"toolu_01"}', '"toolu_01",}'), None, None, {}),
+    "deep nesting": (_text(_payload(cwd="@"), '"@"', "[" * 70 + "]" * 70), None, None, {}),
+}
+
+
+@needs_rustc
+@pytest.mark.parametrize("name", QUIET)
+def test_the_common_calls_are_answered_without_python(tmp_path, built, enf, monkeypatch, name):
+    call, state, marker, extra = QUIET[name]
+    home = tmp_path / "home"
+    _prepare(home, state, marker, call)
+    assert _alone(built.gate, built, home, _raw(call), **extra)
+    assert _hook_in_process(enf, home, _raw(call), monkeypatch, extra) == (0, "", True)
+
+
+@needs_rustc
+@pytest.mark.parametrize("name", HANDED_OVER)
+def test_every_other_call_is_handed_over_unchanged(tmp_path, built, name):
+    call, state, marker, extra = HANDED_OVER[name]
+    home = tmp_path / "home"
+    _prepare(home, state, marker, call)
+    assert not _alone(built.gate, built, home, _raw(call), **extra)
+
+
+@needs_rustc
+def test_a_half_written_state_file_is_left_to_python(tmp_path, built):
+    home, whole = tmp_path / "home", _raw(_state(subagent=None))
+    for n in range(0, len(whole), 3):
+        _prepare(home, whole[:n])
+        assert not _alone(built.gate, built, home, _raw(_payload())), whole[:n]
+
+
+@needs_rustc
+def test_a_state_path_that_cannot_be_read_is_left_to_python(tmp_path, built):
+    home = tmp_path / "home"
+    _prepare(home)
+    (_cache(home) / f"route-{SID}.json").mkdir()
+    assert not _alone(built.gate, built, home, _raw(_payload()))
+
+
+@needs_rustc
+def test_a_home_that_python_would_look_up_elsewhere_is_left_to_python(tmp_path, built):
+    home = tmp_path / "home"
+    _prepare(home)
+    for value in ("", "relative"):
+        assert not _alone(built.gate, built, home, _raw(_payload()), HOME=value, USERPROFILE=value)
+
+
+@needs_rustc
+def test_a_state_replaced_at_the_same_moment_never_mixes_two_prompts(tmp_path, built):
+    """The marker belongs to the first prompt. Whenever the state names the second one, Python has to count."""
+    home = tmp_path / "home"
+    _prepare(home, _state(epoch="e2"), b"e1")
+    target, stop = _cache(home) / f"route-{SID}.json", threading.Event()
+
+    def writer():
+        while not stop.is_set():
+            tmp = target.with_suffix(".tmp")
+            tmp.write_bytes(_raw(_state(epoch="e2", main_calls=random.randrange(10 ** 6))))
+            with contextlib.suppress(PermissionError):  # Windows, while the program has the file open
+                os.replace(tmp, target)
+
+    thread = threading.Thread(target=writer)
+    thread.start()
+    log = tmp_path / "handed-over"
+    try:
+        for _ in range(100):
+            log.unlink(missing_ok=True)
+            subprocess.run([str(built.gate), str(HOOK)], input=_raw(_payload()), capture_output=True, timeout=30,
+                           env=_env(home, built.path, STAND_IN_LOG=str(log)))
+            assert log.exists()
+    finally:
+        stop.set()
+        thread.join()
+
+
+# ---- the hook the program belongs to --------------------------------------------------------------------------------
+
+@needs_rustc
+def test_a_program_built_for_another_hook_never_answers_alone(tmp_path, built):
+    home, other = tmp_path / "home", tmp_path / "hook_enforce_route.py"
+    _prepare(home)
+    assert not _alone(built.gate, built, home, _raw(_payload()), hook=tmp_path / "missing.py")
+    other.write_bytes(HOOK.read_bytes())
+    assert _alone(built.gate, built, home, _raw(_payload()), hook=other)
+    other.write_bytes(HOOK.read_bytes() + b"\n")
+    assert not _alone(built.gate, built, home, _raw(_payload()), hook=other)
+    unbound = _compile(SOURCE.read_text(encoding="utf-8"), tmp_path / "unbound" / f"gate{EXE}")
+    assert not _alone(unbound, built, home, _raw(_payload()))
+    for gate, hook, code in ((built.gate, HOOK, 0), (built.gate, other, 1), (unbound, HOOK, 1)):
+        r = subprocess.run([str(gate), "--check", str(hook)], capture_output=True, timeout=30)
+        assert r.returncode == code and (r.stdout.strip() == b"ready") is (code == 0)
+
+
+def _mirrored_digest(enf) -> str:
+    parts = [inspect.getsource(f) for f in (enf._read_stdin, enf.is_fable_executor, enf.from_subagent,
+                                            enf.needs_no_decision, enf.main)]
+    parts += [repr(x) for x in (enf.FABLE_EXECUTOR_ROLE, enf.GUARDED_ROLES, enf._OFF, enf.SHELL_TOOLS)]
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+
+
+def test_the_source_names_the_python_rules_it_mirrors(enf):
+    """Fails when the quiet cases change in the hook. Compare needs_no_decision() and main() with is_quiet() in
+    native/gate.rs, adapt it where it would now be too generous, then write the new value on its `Mirrors:` line."""
+    named = re.search(r"^//! Mirrors: ([0-9a-f]{64})$", SOURCE.read_text(encoding="utf-8"), re.M)
+    assert named and named.group(1) == _mirrored_digest(enf)
+
+
+# ---- handing over ---------------------------------------------------------------------------------------------------
+
+@needs_rustc
+@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (2, 2), (126, 1), (127, 1)])
+def test_the_answer_of_the_hook_is_passed_on(tmp_path, built, code, expected):
+    """126 and 127 are what a shell reports for a program it could not start, so they never leave this one."""
+    home = tmp_path / "home"
+    _prepare(home, _state())
+    r = subprocess.run([str(built.gate), str(HOOK)], input=_raw(_payload()), capture_output=True, timeout=30,
+                       env=_env(home, built.path, STAND_IN_LOG=str(tmp_path / "log"), STAND_IN_CODE=str(code)))
+    assert (r.returncode, r.stdout, r.stderr) == (expected, b"answer", b"note")
+
+
+def _exit_code_when_nobody_reads(gate: Path, built, home: Path) -> int:
+    _prepare(home, _state())
+    reading, writing = os.pipe()
+    os.close(reading)
+    try:
+        return subprocess.run([str(gate), str(HOOK)], input=_raw(_payload()), stdout=writing, stderr=subprocess.DEVNULL,
+                              timeout=30, env=_env(home, built.path, STAND_IN_LOG=str(home.parent / "log"))).returncode
+    finally:
+        os.close(writing)
+
+
+@needs_rustc
+def test_an_answer_that_cannot_be_written_blocks_the_call(tmp_path, built):
+    """It may have been a denial, and exit code 0 without output would allow the call."""
+    assert _exit_code_when_nobody_reads(built.gate, built, tmp_path / "home") == 2
+
+
+@needs_rustc
+def test_a_python_that_does_not_work_counts_as_absent(tmp_path, built):
+    """The Windows Store stub and a version manager without a version print a message and fail, also when asked
+    whether they work: the next name is tried and the message is not shown."""
+    home, both = tmp_path / "home", tmp_path / "both"
+    _prepare(home, _state())
+    both.mkdir()
+    shutil.copy2(built.path / f"python3{EXE}", both / f"python3{EXE}")
+    env = _env(home, both, STAND_IN_LOG=str(tmp_path / "log"), STAND_IN_CODE="49", STAND_IN_PROBE="49")
+    r = subprocess.run([str(built.gate), str(HOOK)], input=_raw(_payload()), capture_output=True, timeout=30, env=env)
+    assert (r.returncode, r.stdout) == (0, b"")
+    _compile('fn main() { print!("second"); }', both / f"python{EXE}")
+    r = subprocess.run([str(built.gate), str(HOOK)], input=_raw(_payload()), capture_output=True, timeout=30, env=env)
+    assert (r.returncode, r.stdout, r.stderr) == (0, b"second", b"")
+
+
+@needs_rustc
+def test_without_any_python_the_call_is_allowed_like_today(tmp_path, built):
+    home, nothing = tmp_path / "home", tmp_path / "nothing"
+    _prepare(home, _state())
+    nothing.mkdir()
+    r = subprocess.run([str(built.gate), str(HOOK)], input=_raw(_payload()), capture_output=True, timeout=30,
+                       env=_env(home, nothing))
+    assert (r.returncode, r.stdout, r.stderr) == (0, b"", b"")
+
+
+@needs_rustc
+def test_programs_of_the_project_directory_are_never_started(tmp_path, built):
+    home, project = tmp_path / "home", tmp_path / "project"
+    _prepare(home, _state())
+    planted = _compile('fn main() { std::fs::write("started", "x").unwrap(); }', project / f"python3{EXE}")
+    (project / "native" / "bin").mkdir(parents=True)
+    for name in ("python", "sh", "native/bin/gate"):
+        shutil.copy2(planted, project / f"{name}{EXE}")
+    log = tmp_path / "log"
+    r = subprocess.run([str(built.gate), str(HOOK)], input=_raw(_payload()), capture_output=True, timeout=30,
+                       cwd=project, env=_env(home, built.path, STAND_IN_LOG=str(log)))
+    assert r.stdout == b"answer" and log.exists() and not (project / "started").exists()
+
+
+@needs_rustc
+def test_a_very_large_call_arrives_complete(tmp_path, built):
+    home = tmp_path / "home"
+    _prepare(home)
+    assert _alone(built.gate, built, home, _raw(_payload(tool_input={"content": "x" * (4 << 20)})))
+    assert not _alone(built.gate, built, home, _raw(_payload(tool_input={"content": "x" * (17 << 20)})))
+
+
+# ---- the program against the hook, on many calls --------------------------------------------------------------------
+
+ODD = ("", " ", "\x1c", "\u00a0", "\u2003", "\ufeff", "a1", " a1 ", "0", "\x00", "\U0001f600", None, 0, 1, False, True, [],
+       {}, ["x"], 0.0)
+FIELDS = {
+    "agent_type": (*ODD, "vault-worker", "fable-executor", "FABLE-EXECUTOR", "p:fable-executor", "fable-executor:p",
+                   "\u00a0fable-executor", "dfir-analyst", "\x1cdfir-analyst\x1f", "Test-Author", "p:test-author",
+                   "te\u017ft-author"),
+    "agent_id": ODD,
+    "session_id": (*ODD, SID, SID, SID, f" {SID}\t", f"{SID}\u2028", ".", "..", "a/b", "a\\b", "x" * 128, "x" * 129),
+    "transcript_path": (*ODD, "/h/subagents/a.jsonl", "/h/subagents", "subagents/a", "C:\\h\\subagents\\a", "/h/Subagents/a"),
+    "tool_name": (*ODD, "Bash", "Bash", "PowerShell", "bash", "Read", "Grep", "Write", "Workflow", "NotebookEdit"),
+    "tool_input": (*ODD, *({"command": c} for c in (*ODD, "ls", ROUTE, "git status", "python -m 'routing.rou'te_cli route",
+                                                    "ROUTE", "cat x > y", "curl http://x"))),
+}
+STATE_FIELDS = {
+    "subagent": (*ODD, "vault-worker", "Explore"), "delegated": ODD, "epoch": (*ODD, "e1", "e1", "e2", " e1", "\u0103"),
+    "format": (*ODD, 1, 1, 2, "1", 1.0, -1), "main_calls": (0, 2, 3, 9, "x", None),
+}
+MARKERS = (None, None, None, b"e1", b"e1", b"e1\r\n", b"e2", b"", b"\xff", b"\xc2\xa0e1", b"0", b"True")
+ENVIRONMENTS = (*({},) * 8, {"COST_ROUTER_OFF": "1"}, {"COST_ROUTER_OFF": "yes "}, {"COST_ROUTER_OFF": "0"},
+                {"COST_ROUTER_OFF": "\u00a01"}, {"COST_ROUTER_ENFORCE": "0"}, {"COST_ROUTER_ENFORCE": " 0\t"},
+                {"COST_ROUTER_ENFORCE": "00"}, {"COST_ROUTER_DENY_READS": "1"})
+PIECES = (b'"', b"\\", b",", b":", b"{", b"}", b"[", b"]", b"0", b"-", b"e", b".", b" ", b"\n", b"\x00", b"\xff", b"\xef\xbb\xbf",
+          b"\\u0000", b"\\ud800", b"\\ud83d\\ude00", b"NaN", b"null", b"1e999", b'"agent_id":"a1",', b'"agent_type":"fable-executor",')
+
+
+def _vary(rng: random.Random, value: dict, fields: dict) -> dict:
+    value = dict(value)
+    for name in rng.sample(sorted(fields), rng.choice((0, 1, 1, 2, 3))):
+        value[name] = rng.choice(fields[name])
+        if rng.random() < 0.1:
+            del value[name]
+    return value
+
+
+def _damage(rng: random.Random, raw: bytes) -> bytes:
+    for _ in range(rng.choice((1, 1, 2, 3))):
+        i = rng.randrange(len(raw) + 1)
+        j = min(len(raw), i + rng.choice((0, 0, 1, 2, 8)))
+        raw = raw[:i] + rng.choice((b"", *PIECES)) + raw[j:]
+    return raw
+
+
+def _random_case(rng: random.Random):
+    call = json.dumps(_vary(rng, _payload(), FIELDS), ensure_ascii=rng.random() < 0.7).encode("utf-8", "surrogatepass")
+    base = _state(**rng.choice(({}, {}, {"subagent": None}, {"delegated": True})))
+    state = None if rng.random() < 0.15 else _raw(_vary(rng, base, STATE_FIELDS))
+    if rng.random() < 0.3:
+        call = _damage(rng, call)
+    if state and rng.random() < 0.2:
+        state = _damage(rng, state)
+    return call, state, rng.choice(MARKERS), rng.choice(ENVIRONMENTS)
+
+
+@needs_rustc
+@pytest.mark.parametrize("seed", range(4))
+def test_the_program_is_silent_only_where_the_hook_is(tmp_path, built, enf, monkeypatch, seed):
+    """4 x 1000 combinations of payload, state, marker and environment, a part of them damaged at random."""
+    rng, home, alone, quiet = random.Random(seed), tmp_path / "home", 0, 0
+    for _ in range(1000):
+        call, state, marker, extra = _random_case(rng)
+        _prepare(home, state, marker)
+        answered = _alone(built.gate, built, home, call, **extra)
+        hook = _hook_in_process(enf, home, call, monkeypatch, extra)
+        assert not answered or hook == (0, "", True), (call, state, marker, extra, hook)
+        alone, quiet = alone + answered, quiet + (hook == (0, "", True))
+    assert alone >= 200 and quiet - alone >= 50, "the generator has to reach both answers"
+
+
+@needs_rustc
+def test_calls_handed_over_get_the_answer_of_a_direct_call(tmp_path, built):
+    """The same call with the real hook, directly and through the program: same output, exit code and state."""
+    rng, home = random.Random(99), tmp_path / "home"
+    lost_if_wrong = [case for name, case in HANDED_OVER.items()
+                     if name.startswith(("a call to count", "a transcript in", "COST_ROUTER_OFF is", "an epoch Python strips"))]
+    named = lost_if_wrong + [HANDED_OVER[n] for n in (
+        "fable-executor", "fable-executor, switched off", "fable-executor of a plugin", "text after the payload",
+        "a router receipt", "a key twice")]
+    denied = 0
+    for i, (call, state, marker, extra) in enumerate(named + [_random_case(rng) for _ in range(60)]):
+        results = []
+        for command in ([sys.executable, "-I", str(HOOK)], [str(built.gate), str(HOOK)]):
+            _prepare(home, state, marker, call)
+            r = subprocess.run(command, input=_raw(call), capture_output=True, timeout=60, env=_env(home, **extra))
+            results.append((r.returncode, r.stdout, r.stderr, _snapshot(home)))
+        assert results[0] == results[1], (call, state, marker, extra)
+        denial = b'"deny"' in results[0][1]
+        assert denial or i >= len(lost_if_wrong), "the hook has to deny these, or they show nothing"
+        denied += denial
+    assert denied >= len(lost_if_wrong) + 3
+
+
+# ---- every condition is needed --------------------------------------------------------------------------------------
+
+# Condition: (text in the source, text without the condition or with a wider one). Only changes that would let the program
+# answer too often belong here. A new condition in is_quiet needs a row, and usually a case in HANDED_OVER.
+REMOVALS = {
+    "guarded roles": ("if GUARDED_ROLES.iter().any(|name| role.contains(name)) {", "if false {"),
+    "guarded roles before the switches": ('let off = plain_env("COST_ROUTER_OFF")?', 'let off = String::from("1")'),
+    "fable-executor is guarded": ('["fable-executor", "dfir', '["dfir-analyst", "dfir'),
+    "dfir-analyst is guarded": ('["fable-executor", "dfir-analyst",', '["fable-executor", "fable-executor",'),
+    "test-author is guarded": ('"dfir-analyst", "test-author"]', '"dfir-analyst", "dfir-analyst"]'),
+    "roles with a prefix": ("role.contains(name)", "role == *name"),
+    "roles in any case": ('plain(text(&call, "agent_type")?)?.to_ascii_lowercase()', 'plain(text(&call, "agent_type")?)?.to_owned()'),
+    "plain text only": ("value.bytes().all(|c| (0x20..0x7f).contains(&c)).then(", "true.then("),
+    "text fields only": ('        Some(Value::Text(value)) => Some(value),\n        _ => None,',
+                         '        Some(Value::Text(value)) => Some(value),\n        _ => Some(""),'),
+    **{f"switched off by the listed words, not by {word}": ('["1", "true", "yes", "on"]', f'["1", "true", "yes", "on", "{word}"]')
+       for word in ("0", "off", "no", "false")},
+    "not enforced only by 0": ('plain_env("COST_ROUTER_ENFORCE")? == "0"', 'plain_env("COST_ROUTER_ENFORCE")? != ""'),
+    "an agent id": ('!plain(text(&call, "agent_id")?)?.is_empty() ||', "true ||"),
+    "a directory of that exact name": ('part == "subagents"', 'part.eq_ignore_ascii_case("subagents")'),
+    "a directory name to its end": ('part == "subagents"', 'part.starts_with("subagents")'),
+    "a directory name from its start": ('part == "subagents"', 'part.ends_with("subagents")'),
+    "a session id with a dash": ('b"_.-"', 'b"_."'),
+    "a session id with a dot": ('b"_.-"', 'b"_-"'),
+    "a session id with an underscore": ('b"_.-"', 'b".-"'),
+    "a session id with letters": ("c.is_ascii_alphanumeric() || b\"", "c.is_ascii_digit() || b\""),
+    "a session id with digits": ("c.is_ascii_alphanumeric() || b\"", "c.is_ascii_alphabetic() || b\""),
+    "a session id of full length": ("(1..=128)", "(1..=127)"),
+    "the file is no directory": ("parts.next_back();", ""),
+    "a session with a state": ("ErrorKind::NotFound => return Some(()),", "ErrorKind::NotFound || true => return Some(()),"),
+    "the state format": ("        _ => return None,\n    }\n    if [", "        _ => {}\n    }\n    if ["),
+    "a router receipt": ('.contains("route") {', '.contains("\\0") {'),
+    "quotes in a command": ("""replace(['"', '\\''], "")""", """replace(['\\0'], "")"""),
+    "PowerShell": ('["Bash", "PowerShell"]', '["Bash", "Bash"]'),
+    "a shell call has an input object": ("get(&call, \"tool_input\") else { return None };",
+                                         "get(&call, \"tool_input\") else { return Some(()) };"),
+    "an active route": ('if !is_true(get(&state, "subagent"))? ||', 'if true ||'),
+    "a truth value that is certain": ("Some(Value::Text(value)) => Some(!value.is_empty()),\n        _ => None,",
+                                      "Some(Value::Text(value)) => Some(!value.is_empty()),\n        _ => Some(false),"),
+    "an epoch": ("epoch.is_empty() ||", ""),
+    "an epoch in plain characters": (" || !epoch.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')", ""),
+    "a marker": ('read_file(&with_suffix(&base, ".delegated")).ok()?', 'read_file(&with_suffix(&base, ".delegated")).unwrap_or(epoch.into())'),
+    "the marker of this prompt": ("(marker.trim_ascii() == epoch.as_bytes()).then_some(())", "Some(marker).map(|_| ())"),
+    "an absolute home": ("dir.is_absolute().then_some(dir)", "Some(dir)"),
+    "a state of sane size": ("if data.len() as u64 > MAX_FILE {", "if false {"),
+    "valid UTF-8": ("std::str::from_utf8(raw).ok()?", "unsafe { std::str::from_utf8_unchecked(raw) }"),
+    "no leading zero": ("if self.take(b'0').is_none() {", "{"),
+    "known escapes": ("            _ => return None,\n        })", "            _ => c as char,\n        })"),
+    "keys once": ("if !seen.insert(key.clone()) {", "if !seen.insert(key.clone()) && false {"),
+    "nothing after the payload": ("(parser.at == parser.text.len()).then_some(value)", "Some(value)"),
+    "nesting": ("if depth > MAX_DEPTH {", "if false {"),
+    "long numbers": ("(self.at - start <= MAX_NUMBER).then(", "true.then("),
+    "control characters": ("""b'"' | b'\\\\' | 0..=0x1f)""", """b'"' | b'\\\\')"""),
+    "surrogate pairs": ("if !(0xdc00..0xe000).contains(&second) {\n                    return None;",
+                        "if !(0xdc00..0xe000).contains(&second) {\n                    return Some('?');"),
+    "lone surrogates": ("self.take(b'\\\\')?;\n                self.take(b'u')?;",
+                        "if self.take(b'\\\\').is_none() { return Some('?'); }\n                self.take(b'u')?;"),
+    "an answer nobody received": ("return 2; //", "return 0; //"),
+    "the hook it was built for": ("&& is_built_for(&hook)", ""),
+}
+
+
+@needs_rustc
+@pytest.mark.parametrize("name", REMOVALS)
+def test_without_the_condition_a_call_would_be_lost(tmp_path, built, name):
+    old, new = REMOVALS[name]
+    source = SOURCE.read_text(encoding="utf-8")
+    assert source.count(old) == 1, "the condition is written differently now: adapt this table"
+    gate = _compile_gate(source.replace(old, new), tmp_path / "changed" / f"gate{EXE}", "-A", "warnings")
+    home = tmp_path / "home"
+    if name == "the hook it was built for":
+        _prepare(home)
+        assert _alone(gate, built, home, _raw(_payload()), hook=tmp_path / "missing.py")
+        return
+    if name == "an answer nobody received":
+        assert _exit_code_when_nobody_reads(gate, built, home) == 0
+        return
+    if name == "an absolute home":
+        _prepare(home)
+        assert _alone(gate, built, home, _raw(_payload()), HOME="relative", USERPROFILE="relative")
+        return
+    cases = {**HANDED_OVER, "a low surrogate missing": (_text(_payload(cwd="@"), "@", "\\ud83d\\u0041"), None, None, {})}
+    for call, state, marker, extra in cases.values():
+        _prepare(home, state, marker, call)
+        if _alone(gate, built, home, _raw(call), **extra):
+            return
+    pytest.fail(f"no case notices that the condition is gone: {name}")
