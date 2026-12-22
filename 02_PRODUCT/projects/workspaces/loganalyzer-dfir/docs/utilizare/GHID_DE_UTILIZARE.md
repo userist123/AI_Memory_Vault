@@ -10,6 +10,56 @@ Aplicația are trei module: „Insula — Stație izolată”, „Arhipelag — 
 
 ---
 
+## Primii pași în 10 minute
+
+Aveți nevoie de aplicația instalată și activată ([ghidul de instalare](GHID_DE_INSTALARE_SI_ACTIVARE.md)) și de contul de administrator creat la prima pornire. Durata colectării și a analizei depinde de stație și de volumul probelor.
+
+1. **Porniți** LogAnalyzer, acceptați notificarea de utilizare și autentificați-vă.
+2. **Deschideți investigația.** Pe „Acasă”: „Analizează probe aduse de pe altă stație” (poate fi sub „Alte acțiuni”). Sau, cu nivelul „Expert” (în antet): „Avansat (toate paginile)” → „Investigație completă (caz)”.
+3. **Alegeți probele:** „Această stație (colectez acum de aici)” sau „Un folder adus de la stația afectată” → „Alege folderul…”. Apăsați „Înainte”.
+4. **Citiți ce s-a găsit**: ce conține folderul, ce lipsește și ce nu este probă. Apăsați „Înainte”.
+5. **Completați scopul cazului** (toate câmpurile, în afară de numele cazului) și apăsați „Pornește analiza”. Cazul se creează și probele se importă cu amprentă SHA-256.
+6. **Citiți constatările:** fila „Constatări”. La clic pe o constatare vedeți de ce a apărut, dovezile și ce aveți de făcut. Fila „Lanțul incidentului” le leagă în timp. Orele sunt UTC.
+7. **Exportați raportul:** „Raport de incident (PDF)”. Acest raport reverifică amprentele probelor din caz.
+8. **Predați cazul:** „Exportă arhiva cazului…”.
+
+Lipsa unei constatări nu dovedește că un fapt nu a avut loc. Verificați ce s-a găsit înainte de orice decizie.
+
+## Paginile: ce arată și ce limite au
+
+| Pagina | Ce arată | Limite |
+|---|---|---|
+| „Acasă” | acțiunile principale | depind de rolul și modul stației |
+| „Panou general” | numărători despre datele încărcate | numai ce s-a încărcat în aplicație |
+| „Jurnale Windows (EVTX)” | evenimentele încărcate, cu filtre | 100 pe pagină; sortarea ordonează doar pagina afișată |
+| „Analiza registrului Windows” | chei din fișierele de registru încărcate | 100 pe pagină |
+| „Cronologia evenimentelor” | evenimentele în ordinea timpului | 100 pe pagină; rezumatul este al paginii |
+| „Amenințări și detecții” | alerte și testarea regulilor Sigma, YARA, IOC cu motorul real | testează pe cazul deschis; fără caz, pe jurnalele importate. Numai subsetul din laboratorul de reguli |
+| „Analiza riscului” | scor euristic | nu este o dovadă |
+| „Firul atacului” | etape posibile, cu dată și oră UTC | corelare automată, nevalidată |
+| „Tehnici de atac (MITRE ATT&CK)” | alerte pe tehnică | acoperire numai din regulile încărcate; zero nu dovedește că tehnica nu a fost folosită |
+| „Conturi locale și USB” (mod izolat) / „Active Directory” (mod rețea) | evenimente și conturi din datele încărcate | matricea de conformitate este orientativă, neatestată |
+| „Investigație completă (caz)” | caz, probe, cronologie, constatări, flux de lucru, acoperire în timp, laborator de reguli | o sursă necitită apare ca lacună |
+| „Colectare date” | scriptul de audit și raportul de suprascriere | scriptul nu este disponibil în Insula |
+| „Istoricul probelor” | lanțul de custodie al cazului deschis | numai cazul deschis |
+| „Control stație” | verificările stației | secțiunile 4 și 5 |
+| „Monitor dispozitive” | medii de stocare și dispozitive | vede numai cât timp aplicația rulează; nu blochează |
+| „Registru utilizatori”, „Registrul de transferuri” | registrele | ce s-a scris în ele |
+| „Politici”, „Profil de proceduri” | politicile importate și procedurile unității | aplicarea unei politici: numai în Arhipelag și Continent |
+| „Autentificare și conturi” | conturi, carduri, certificate, liste de revocare | |
+| „Informații despre amenințări” (Arhipelag, Continent) | suprapunerea tehnicilor cu profile publice; export STIX 2.1 și MISP | nu este atribuire |
+| „Monitorizare în timp real” (Arhipelag, Continent) | evenimente citite pe măsură ce apar | cere modul de rețea |
+| „Izolare procese suspecte” (Arhipelag, Continent) | izolarea unui program prin Windows Firewall | cere drepturi de administrator |
+| „Investigație domeniu și e-mail” (Arhipelag, Continent) | inventar de domeniu în citire, analiza exporturilor de e-mail | cere modul de rețea; scripturile de e-mail le rulează administratorul de e-mail |
+
+**Rapoartele sesiunii** (PDF din „Firul atacului”, CSV, STIX, MISP) sunt rapoarte de lucru. Amprentele din ele sunt cele calculate la import și **nu sunt reverificate**. Raportul de caz din „Investigație completă (caz)” reverifică.
+
+**Notele analistului** se salvează în cazul deschis. Ele nu sunt tipărite în raportul de caz. Fără un caz deschis, nota nu se salvează și textul rămâne în casetă.
+
+**Orele de lucru** se calculează numai din perechi reale de conectare și deconectare; altfel apar ca necunoscute.
+
+---
+
 ## 1. Ce face aplicația, pe scurt
 
 - **Citește** stația: conturi, setări de securitate, jurnalele Windows. Controlul **nu modifică nimic** pe stație.
@@ -26,7 +76,7 @@ Pe ecran apare doar **numele stației** (de exemplu `1234DOC5143SV` sau `NETWS01
 2. **Prima pornire pe o stație.** Aplicația cere crearea administratorului principal al aplicației: nume și prenume, cont, parolă și „Confirmare parolă”. Țineți parola într-un loc sigur.
 3. **Autentificarea** se face cu cardul în slotul tastaturii: apăsați „Autentificare cu card” și introduceți PIN-ul în fereastra Windows / SafeNet (aplicația nu vede și nu păstrează PIN-ul). Administratorul principal se poate autentifica și cu cont și parolă.
    Înainte de autentificare citiți „Notificarea de utilizare” din stânga ferestrei și bifați „Am citit și accept condițiile de utilizare”; până atunci butoanele de autentificare sunt inactive. Acceptarea se înregistrează în jurnalul sigilat. Textul îl stabilește ofițerul de securitate în profilul procedural (câmpul „Notificarea de utilizare”); dacă nu este completat, se folosește textul implicit al aplicației. La deblocarea unei sesiuni deschise nu vi se cere din nou.
-4. **Licență expirată: mod doar citire.** Dacă licența stației a expirat, dar este în rest valabilă (semnătură corectă, modulul și stația potrivite), aplicația pornește tot, cu autentificare, și arată în partea de sus „Licență expirată — mod doar citire (data expirării …)”. Puteți deschide cazurile, citi rapoartele, verifica integritatea și vedea registrele. Nu puteți colecta, rula controlul stației, exporta „Raport pentru proces-verbal”, salva registre sau profilul, schimba un caz ori izola: fiecare astfel de buton răspunde „Licență expirată — mod doar citire” și nu face nimic; refuzul se scrie în jurnalul sigilat. Singura excepție este ridicarea unei izolări puse de aplicație, ca stația să nu rămână tăiată de rețea. Dacă ceasul stației a fost dat înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație, nu față de ceas: licența expirată pornește tot în modul doar citire, cu mențiunea că ceasul este în urmă. Pentru orice altă problemă cu licența (semnătură greșită, alt modul sau altă stație, fișier lipsă sau deteriorat) aplicația nu pornește în modul doar citire: se deschide fereastra de activare. Cereți o licență nouă pentru Hardware ID-ul stației, înlocuiți `license.lic` și reporniți aplicația. În modul doar citire puteți folosi și butonul „Reînnoiește licența” de sus.
+4. **Licență expirată: mod doar citire.** Dacă licența stației a expirat, dar este în rest valabilă (semnătură corectă, modulul și stația potrivite), aplicația pornește tot, cu autentificare, și arată în partea de sus „Licență expirată — mod doar citire (data expirării …)”. Puteți deschide cazurile, citi rapoartele, verifica integritatea și vedea registrele. Nu puteți colecta, rula controlul stației, exporta „Raport pentru proces-verbal”, salva registre sau profilul, schimba un caz ori izola: fiecare astfel de buton răspunde „Licență expirată — mod doar citire” și nu face nimic; refuzul se scrie în jurnalul sigilat. Excepțiile: ridicarea unei izolări puse de aplicație (ca stația să nu rămână tăiată de rețea), dezactivarea unui cont sau a unui card și importul unei liste de revocare. Dacă ceasul stației a fost dat înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație, nu față de ceas: licența expirată pornește tot în modul doar citire, cu mențiunea că ceasul este în urmă. Pentru orice altă problemă cu licența (semnătură greșită, alt modul sau altă stație, fișier lipsă sau deteriorat) aplicația nu pornește în modul doar citire: se deschide fereastra de activare. Cereți o licență nouă pentru Hardware ID-ul stației, înlocuiți `license.lic` și reporniți aplicația. În modul doar citire puteți folosi butonul „Reînnoiește licența” de sus; reînnoirea se poate face oricând și din „Despre și licență” (bara de stare).
 
 ## 3. Ecranul „Acasă”
 
