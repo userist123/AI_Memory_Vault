@@ -119,6 +119,39 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         Assert.True(hits.Count == 0, string.Join("\n", hits));
     }
 
+    /// <summary>The buyer sees every file of the package: none may name a folder or the computer of whoever made it.</summary>
+    [Fact]
+    public void No_file_of_the_package_names_the_machine_that_made_it()
+    {
+        var forbidden = new[] { demo.Folder, Path.GetTempPath().TrimEnd('/', '\\'), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + Path.DirectorySeparatorChar, Environment.MachineName }  // the separator: „/root" alone is also the PDF word „/Root"
+            .Where(x => x.Length > 3).ToList();
+        var hits = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(demo.Folder, "*", SearchOption.AllDirectories))
+        {
+            var bytes = File.ReadAllBytes(file);
+            var name = Path.GetRelativePath(demo.Folder, file);
+            foreach (var text in new[] { Encoding.UTF8.GetString(bytes), Encoding.Unicode.GetString(bytes) })
+                foreach (var x in forbidden)
+                    if (text.Replace(@"\\", @"\").IndexOf(x, StringComparison.OrdinalIgnoreCase) is var at and >= 0)
+                        hits.Add($"{name} [{x}]: {text.Substring(Math.Max(0, at - 80), Math.Min(160, text.Length - Math.Max(0, at - 80)))}");
+        }
+        foreach (var x in forbidden) Assert.DoesNotContain(x, demo.PdfText, StringComparison.OrdinalIgnoreCase);
+        Assert.True(hits.Count == 0, string.Join("\n", hits.Distinct().Take(15)));
+    }
+
+    /// <summary>The page „Jurnale Windows” shows the summary: who, which program and with what command line, as a real record would say.</summary>
+    [Fact]
+    public void A_log_row_says_who_did_what()
+    {
+        var rows = demo.Result.Timeline.Where(e => e.Source.StartsWith("EventLog:", StringComparison.Ordinal)).ToList();
+        Assert.Equal(DemoEvents.Files().Sum(f => System.Text.Json.JsonSerializer.Deserialize<List<DemoEvent>>(f.Value)!.Count), rows.Count);
+        foreach (var e in rows) output.WriteLine(e.Summary);
+        var program = Assert.Single(rows, e => e.EventId == "4688" && e.Path == S.Program);
+        Assert.Contains($@"{S.Station}\{S.User}", program.Summary);
+        Assert.Contains("linia de comandă: \"" + S.Program + "\"", program.Summary);
+        Assert.All(rows, e => Assert.Contains("date sintetice", e.Summary));
+    }
+
     [Fact]
     public void Custody_names_the_demonstration_operator()
     {

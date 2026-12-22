@@ -61,6 +61,19 @@ internal static class DemoCase
         }
     }
 
+    /// <summary>
+    /// What the import does, with one difference: the case records where the file lies inside the package, never the folder of the computer that made the
+    /// package (custody, notes and titles would otherwise show it to a buyer).
+    /// </summary>
+    private static void Register(CaseWorkspace ws, string file, string packagePath, string source, string type, string notes)
+    {
+        var stored = Path.Combine(ws.RawDir(source), Path.GetFileName(file));
+        File.Copy(file, stored);
+        File.SetLastWriteTimeUtc(stored, File.GetLastWriteTimeUtc(file));
+        ws.RegisterStored(stored, packagePath, source, type, TemporalType.Historical, "Import", DfirInfo.ApplicationVersion, action: "imported",
+            notes: notes + "Importat de operator din: " + packagePath, timezone: Zone);
+    }
+
     /// <summary>Writes <c>folder/probe</c> (what the application imports) and <c>folder/caz/&lt;id&gt;</c> (the finished case).</summary>
     public static InvestigationResult Write(string folder)
     {
@@ -73,15 +86,18 @@ internal static class DemoCase
             Investigator = S.Marking, Os = S.Marking, Architecture = "X64", Timezone = Zone, CollectionMode = "investigation", Scope = Scope,
         });
         ws.SetCollectionContext(new CollectionContext(S.Marking, S.Station, S.Station, ""));
-        var files = Directory.GetFiles(evidence, "*", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal).ToList();
-        InvestigationPipeline.Import(ws, files, files.ToDictionary(f => f, _ => Zone));
+        foreach (var file in Directory.GetFiles(evidence, "*", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal))
+        {
+            var type = InvestigationPipeline.ImportType(file);
+            Register(ws, file, "probe/" + Path.GetRelativePath(evidence, file).Replace('\\', '/'), "Import:" + type, type, notes: "");
+        }
         var events = Path.Combine(folder, "evenimente-date-sintetice");
         Directory.CreateDirectory(events);
         foreach (var (name, bytes) in DemoEvents.Files())
         {
             var path = Path.Combine(events, name);
             File.WriteAllBytes(path, bytes);
-            ws.ImportFile(path, "DATE SINTETICE", DemoEvents.SourceType, TemporalType.Historical, "Import", DfirInfo.ApplicationVersion, notes: S.Marking, timezone: Zone);
+            Register(ws, path, "evenimente-date-sintetice/" + name, "DATE SINTETICE", DemoEvents.SourceType, S.Marking + ". ");
         }
         // empty registers: the media register page is switched off in the application, so the case shows only what a buyer can reproduce
         var result = new InvestigationPipeline(Registry()).Run(ws, CollectionProfile.Standard, collect: false,

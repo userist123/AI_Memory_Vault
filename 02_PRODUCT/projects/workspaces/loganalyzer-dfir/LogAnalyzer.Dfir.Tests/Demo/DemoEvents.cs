@@ -63,6 +63,24 @@ internal static class DemoEvents
         yield return E(7045, "Service Control Manager", S.Update.AddMinutes(3), F(("ServiceName", "DemoPrintHelper"), ("ImagePath", @"C:\Program Files\DemoPrint\helper.exe"), ("StartType", "demand start"), ("AccountName", "LocalSystem")));
     }
 
+    /// <summary>What a record of this id says, in the order a reader asks: what happened, to whom or by whom, which program, with what command line.</summary>
+    internal static string Sentence(DemoEvent d)
+    {
+        string V(string name) => d.Fields.GetValueOrDefault(name) ?? "";
+        string Account(string prefix) => V(prefix + "DomainName") + "\\" + V(prefix + "UserName");
+        return d.Id switch
+        {
+            4624 => $"Autentificare reușită: contul {Account("Target")}, tip {V("LogonType")}, pe stația {V("WorkstationName")}",
+            4625 => $"Autentificare eșuată: contul {Account("Target")}, tip {V("LogonType")}, cod {V("SubStatus")} (parolă greșită)",
+            4688 => $"Program pornit de {Account("Subject")}: {V("NewProcessName")}; pornit din: {V("ParentProcessName")}; linia de comandă: {V("CommandLine")}",
+            4698 => $"Activitate planificată creată de {Account("Subject")}: {V("TaskName")}",
+            6416 => $"Dispozitiv extern recunoscut pentru {Account("Subject")}: {V("DeviceDescription")}, {V("DeviceId")}",
+            7045 => $"Serviciu instalat: {V("ServiceName")}; fișier: {V("ImagePath")}; cont: {V("AccountName")}",
+            19 => $"Actualizare instalată: {V("updateTitle")}",
+            _ => throw new InvalidOperationException("Eveniment demonstrativ fără descriere: " + d.Id),
+        };
+    }
+
     /// <summary>The events of one synthetic file, shaped like the rows of the real event log parser.</summary>
     public static IEnumerable<TimelineEvent> Rows(IEnumerable<DemoEvent> events, string evidenceId) => events.Select(d =>
     {
@@ -72,7 +90,7 @@ internal static class DemoEvents
         {
             Time = Timestamp.FromUtc(d.TimeUtc, "", "event record"), Source = "EventLog:" + d.Channel, EvidenceId = evidenceId, EventId = d.Id.ToString(), Provider = d.Provider,
             Host = S.Station, User = user, Path = path, Process = path.Length > 0 ? path[(path.LastIndexOf('\\') + 1)..] : "",
-            Summary = $"Date sintetice — {d.Provider} {d.Id}: " + string.Join("; ", d.Fields.Take(4).Select(kv => $"{kv.Key}={kv.Value}")),
+            Summary = $"{d.Provider} {d.Id}: {Sentence(d)} (date sintetice)",
             TimeSemantics = "event recorded", TemporalType = TemporalType.Historical, Classification = Classification.Direct, Confidence = Confidence.High,
             Locator = $"EventRecordID={d.Record}", Fields = new Dictionary<string, string>(d.Fields, StringComparer.OrdinalIgnoreCase),
         };
