@@ -1839,12 +1839,11 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         [RelayCommand]
-        private void PivotMitreTechnique(MitreTechnique? tech)
+        private void PivotMitreTechnique(MitreTechniqueCell? tech)
         {
             if (tech == null) return;
-            SearchEventsText = tech.TechId;
-            StatusMessage = $"Filtrare investigație pe Tehnica MITRE ATT&CK: {tech.Name} ({tech.TechId})";
-            SelectedTabIndex = 1;
+            if (tech.Issues.Count == 0) { PivotNote = StatusMessage = $"Nu există alerte pentru tehnica {tech.TechniqueId} în datele analizate."; return; }
+            ShowDetectionEvents(tech.Issues, $"tehnica {tech.TechniqueId}");
         }
 
         [RelayCommand]
@@ -2055,17 +2054,10 @@ namespace LogAnalyzer.UI.ViewModels
 
         private static int SeverityRank(string? s) => s?.ToLowerInvariant() switch { "critical" => 4, "high" => 3, "medium" => 2, "low" => 1, _ => 0 };
 
-        // The live MITRE matrix: highlight by the base technique, so "T1059.001" lights "T1059.001" and composite ids never miss (senior review L15).
+        // The live MITRE matrix is rebuilt from the alerts, live ones included.
         private void HighlightTechnique(DetectedIssue alert)
         {
-            var id = (alert.MitreTechniqueId ?? "").Split([' ', '/', ','], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-            if (string.IsNullOrEmpty(id)) return;
-            var tech = AttackTechniques.FirstOrDefault(t => t.TechId.Equals(id, StringComparison.OrdinalIgnoreCase))
-                       ?? AttackTechniques.FirstOrDefault(t => t.TechId.Equals(id.Split('.')[0], StringComparison.OrdinalIgnoreCase));
-            if (tech is null) return;
-            tech.DetectionColor = ThemeColors.BadgeCriticalBg;
-            tech.BorderColor = ThemeColors.Critical;
-            tech.Severity = alert.Severity;
+            if (!string.IsNullOrWhiteSpace(alert.MitreTechniqueId)) PopulateMitreMatrix();
         }
 
         [RelayCommand]
@@ -2653,111 +2645,15 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void PopulateMitreMatrix()
         {
-            AttackTechniques.Clear();
-            var techniques = new List<MitreTechnique>
-            {
-                // 1. ACCES INIȚIAL
-                new MitreTechnique { Tactic = "InitialAccess", TechId = "T1190", Name = "Exploit Public-Facing Application", HasDot = false },
-                new MitreTechnique { Tactic = "InitialAccess", TechId = "T1566.001", Name = "Spearphishing Attachment", HasDot = false },
-                new MitreTechnique { Tactic = "InitialAccess", TechId = "T1566.002", Name = "Spearphishing Link", HasDot = false },
-                new MitreTechnique { Tactic = "InitialAccess", TechId = "T1078", Name = "Valid Accounts", HasDot = false },
-                new MitreTechnique { Tactic = "InitialAccess", TechId = "T1052.001", Name = "Exfiltration: BadUSB / HID", HasDot = false },
-                new MitreTechnique { Tactic = "InitialAccess", TechId = "T1189", Name = "Drive-by Compromise", HasDot = false },
-                new MitreTechnique { Tactic = "InitialAccess", TechId = "T1195", Name = "Supply Chain Compromise", HasDot = false },
-                new MitreTechnique { Tactic = "InitialAccess", TechId = "T1133", Name = "External Remote Services", HasDot = false },
-
-                // 2. EXECUȚIE
-                new MitreTechnique { Tactic = "Execution", TechId = "T1059.001", Name = "PowerShell ScriptBlock", HasDot = false },
-                new MitreTechnique { Tactic = "Execution", TechId = "T1059.003", Name = "Windows Command Shell", HasDot = false },
-                new MitreTechnique { Tactic = "Execution", TechId = "T1059.005", Name = "Visual Basic Scripts (VBS)", HasDot = false },
-                new MitreTechnique { Tactic = "Execution", TechId = "T1047", Name = "WMI Execution", HasDot = false },
-                new MitreTechnique { Tactic = "Execution", TechId = "T1053.005", Name = "Scheduled Task Exec", HasDot = false },
-                new MitreTechnique { Tactic = "Execution", TechId = "T1204.002", Name = "Malicious File Execution", HasDot = false },
-                new MitreTechnique { Tactic = "Execution", TechId = "T1106", Name = "Native API Execution", HasDot = false },
-                new MitreTechnique { Tactic = "Execution", TechId = "T1569.002", Name = "Service Exec (PsExec)", HasDot = false },
-
-                // 3. PERSISTENȚĂ
-                new MitreTechnique { Tactic = "Persistence", TechId = "T1547.001", Name = "Registry Run Keys / Startup", HasDot = false },
-                new MitreTechnique { Tactic = "Persistence", TechId = "T1543.003", Name = "Windows Service Creation", HasDot = false },
-                new MitreTechnique { Tactic = "Persistence", TechId = "T1053.002", Name = "At/Cron Persistent Task", HasDot = false },
-                new MitreTechnique { Tactic = "Persistence", TechId = "T1574.002", Name = "DLL Side-Loading", HasDot = false },
-                new MitreTechnique { Tactic = "Persistence", TechId = "T1546.015", Name = "COM Object Hijacking", HasDot = false },
-                new MitreTechnique { Tactic = "Persistence", TechId = "T1137", Name = "Office App Startup", HasDot = false },
-                new MitreTechnique { Tactic = "Persistence", TechId = "T1542.001", Name = "Firmware / UEFI", HasDot = false },
-                new MitreTechnique { Tactic = "Persistence", TechId = "T1505.003", Name = "Web Shell Persistence", HasDot = false },
-
-                // 4. ESCALADARE PRIVILEGII
-                new MitreTechnique { Tactic = "PrivEsc", TechId = "T1134.001", Name = "Token Impersonation (Potato)", HasDot = false },
-                new MitreTechnique { Tactic = "PrivEsc", TechId = "T1068", Name = "Kernel Exploitation (BYOVD)", HasDot = false },
-                new MitreTechnique { Tactic = "PrivEsc", TechId = "T1055.012", Name = "Process Hollowing RAM", HasDot = false },
-                new MitreTechnique { Tactic = "PrivEsc", TechId = "T1548.002", Name = "Bypass UAC", HasDot = false },
-                new MitreTechnique { Tactic = "PrivEsc", TechId = "T1055.001", Name = "DLL Injection", HasDot = false },
-                new MitreTechnique { Tactic = "PrivEsc", TechId = "T1078.002", Name = "Domain Admin Compromise", HasDot = false },
-                new MitreTechnique { Tactic = "PrivEsc", TechId = "T1484.001", Name = "Group Policy Mod", HasDot = false },
-                new MitreTechnique { Tactic = "PrivEsc", TechId = "T1546.008", Name = "Accessibility Features Abuse", HasDot = false },
-
-                // 5. EVAZIUNE APĂRARE
-                new MitreTechnique { Tactic = "DefenseEvasion", TechId = "T1027", Name = "Obfuscated Files / Info", HasDot = false },
-                new MitreTechnique { Tactic = "DefenseEvasion", TechId = "T1562.001", Name = "Disable Security Tools (EDR)", HasDot = false },
-                new MitreTechnique { Tactic = "DefenseEvasion", TechId = "T1070.001", Name = "Clear Windows Event Logs", HasDot = false },
-                new MitreTechnique { Tactic = "DefenseEvasion", TechId = "T1218.011", Name = "Proxy Binary: Rundll32", HasDot = false },
-                new MitreTechnique { Tactic = "DefenseEvasion", TechId = "T1140", Name = "Deobfuscate/Decode", HasDot = false },
-                new MitreTechnique { Tactic = "DefenseEvasion", TechId = "T1036.005", Name = "Masquerading Legitimate", HasDot = false },
-                new MitreTechnique { Tactic = "DefenseEvasion", TechId = "T1202", Name = "Indirect Command Exec", HasDot = false },
-                new MitreTechnique { Tactic = "DefenseEvasion", TechId = "T1055.004", Name = "Async Procedure Call", HasDot = false },
-
-                // 6. ACCES CREDENȚIALE
-                new MitreTechnique { Tactic = "CredentialAccess", TechId = "T1003.001", Name = "LSASS Memory Dumping", HasDot = false },
-                new MitreTechnique { Tactic = "CredentialAccess", TechId = "T1003.002", Name = "SAM Registry Hive", HasDot = false },
-                new MitreTechnique { Tactic = "CredentialAccess", TechId = "T1557.001", Name = "LLMNR / NBT-NS Poisoning", HasDot = false },
-                new MitreTechnique { Tactic = "CredentialAccess", TechId = "T1539", Name = "Steal Web MFA Cookies", HasDot = false },
-                new MitreTechnique { Tactic = "CredentialAccess", TechId = "T1110.001", Name = "Password Guessing", HasDot = false },
-                new MitreTechnique { Tactic = "CredentialAccess", TechId = "T1558.003", Name = "Kerberoasting (TGS)", HasDot = false },
-                new MitreTechnique { Tactic = "CredentialAccess", TechId = "T1555.003", Name = "Browser Credentials", HasDot = false },
-                new MitreTechnique { Tactic = "CredentialAccess", TechId = "T1040", Name = "Network Sniffing", HasDot = false },
-
-                // 7. IMPACT
-                new MitreTechnique { Tactic = "Impact", TechId = "T1486", Name = "Data Encrypted (Ransom)", HasDot = false },
-                new MitreTechnique { Tactic = "Impact", TechId = "T1489", Name = "Service Stop & Disruption", HasDot = false },
-                new MitreTechnique { Tactic = "Impact", TechId = "T1490", Name = "Inhibit Recovery (VSS)", HasDot = false },
-                new MitreTechnique { Tactic = "Impact", TechId = "T1485", Name = "Data Destruction", HasDot = false },
-                new MitreTechnique { Tactic = "Impact", TechId = "T1529", Name = "System Shutdown / Reboot", HasDot = false },
-                new MitreTechnique { Tactic = "Impact", TechId = "T1499", Name = "Endpoint Denial of Service", HasDot = false },
-                new MitreTechnique { Tactic = "Impact", TechId = "T1498", Name = "Network Denial of Service", HasDot = false },
-                new MitreTechnique { Tactic = "Impact", TechId = "T1565", Name = "Data Manipulation", HasDot = false }
-            };
-
-            foreach (var tech in techniques)
-            {
-                AttackTechniques.Add(tech);
-            }
-            OnPropertyChanged(nameof(MitreInitialAccessTechniques));
-            OnPropertyChanged(nameof(MitreExecutionTechniques));
-            OnPropertyChanged(nameof(MitrePersistenceTechniques));
-            OnPropertyChanged(nameof(MitrePrivEscTechniques));
-            OnPropertyChanged(nameof(MitreDefenseEvasionTechniques));
-            OnPropertyChanged(nameof(MitreCredentialAccessTechniques));
-            OnPropertyChanged(nameof(MitreImpactTechniques));
-            OnPropertyChanged(nameof(AccessExecTechniques));
-            OnPropertyChanged(nameof(PersistencePrivEscTechniques));
-            OnPropertyChanged(nameof(DefenseEvasionTechniques));
-            OnPropertyChanged(nameof(CredentialAccessTechniques));
-            OnPropertyChanged(nameof(ImpactTechniques));
+            var roots = new List<string> { Path.Combine(AppContext.BaseDirectory, "Rules") };
+            if (Investigation.CurrentResult?.Case is { } open) roots.Add(Path.Combine(open.Root, "Rules"));
+            var builtIn = _analysisEngine is AnalysisEngine ae ? ae.SigmaEngine.Rules.Select(r => r.MitreTechnique).ToList() : [];
+            var catalog = RuleCatalogCoverage.Read(roots, builtIn);
+            MitreHeatmap = _mitreMatrixEngine.GenerateHeatmap(DetectedIssues, catalog?.Techniques);
+            MitreTacticColumns.Clear();
+            foreach (var col in MitreHeatmap.Columns) MitreTacticColumns.Add(col);
+            MitreCoverageText = RuleCatalogCoverage.Describe(catalog, MitreHeatmap);
         }
-
-        public IEnumerable<MitreTechnique> MitreInitialAccessTechniques => AttackTechniques.Where(t => t.Tactic == "InitialAccess");
-        public IEnumerable<MitreTechnique> MitreExecutionTechniques => AttackTechniques.Where(t => t.Tactic == "Execution");
-        public IEnumerable<MitreTechnique> MitrePersistenceTechniques => AttackTechniques.Where(t => t.Tactic == "Persistence");
-        public IEnumerable<MitreTechnique> MitrePrivEscTechniques => AttackTechniques.Where(t => t.Tactic == "PrivEsc");
-        public IEnumerable<MitreTechnique> MitreDefenseEvasionTechniques => AttackTechniques.Where(t => t.Tactic == "DefenseEvasion");
-        public IEnumerable<MitreTechnique> MitreCredentialAccessTechniques => AttackTechniques.Where(t => t.Tactic == "CredentialAccess");
-        public IEnumerable<MitreTechnique> MitreImpactTechniques => AttackTechniques.Where(t => t.Tactic == "Impact");
-
-        public IEnumerable<MitreTechnique> AccessExecTechniques => AttackTechniques.Where(t => t.TechId == "T1133" || t.TechId == "T1059.001" || t.TechId == "T1047");
-        public IEnumerable<MitreTechnique> PersistencePrivEscTechniques => AttackTechniques.Where(t => t.TechId == "T1547.001" || t.TechId == "T1136.001" || t.TechId == "T1098" || t.TechId == "T1543.003" || t.TechId == "T1548.002");
-        public IEnumerable<MitreTechnique> DefenseEvasionTechniques => AttackTechniques.Where(t => t.TechId == "T1070.001" || t.TechId == "T1562.001" || t.TechId == "T1027");
-        public IEnumerable<MitreTechnique> CredentialAccessTechniques => AttackTechniques.Where(t => t.TechId == "T1110" || t.TechId == "T1003.001");
-        public IEnumerable<MitreTechnique> ImpactTechniques => AttackTechniques.Where(t => t.TechId == "T1490");
 
         private void UpdateDatabaseSize()
         {
@@ -3033,14 +2929,9 @@ namespace LogAnalyzer.UI.ViewModels
                     MultiEventCorrelations.Add(mc);
                 }
 
-                // Generare Matrice & Heatmap MITRE ATT&CK (DeTT&CT Coverage)
-                var heatmap = _mitreMatrixEngine.GenerateHeatmap(DetectedIssues);
-                MitreHeatmap = heatmap;
-                MitreTacticColumns.Clear();
-                foreach (var col in heatmap.Columns)
-                {
-                    MitreTacticColumns.Add(col);
-                }
+                // Matricea MITRE ATT&CK: detecțiile reale și acoperirea regulilor încărcate
+                PopulateMitreMatrix();
+                var heatmap = MitreHeatmap;
 
                 // Înregistrare în Provenance Ledger (Hash-Chained)
                 _provenanceLedger.AppendEntry("AI_ANALYSIS_COMPLETED", "SQLite Event Store", "-", $"Evaluare risc explicabil finalizată: Scor {AiRiskScore}/100, {kerbFindings.Count} Kerberos, {lolbas.Count} LOLBAS, {multiCorrelations.Count} Scenarii Corelate, {heatmap.TotalObservedTechniques} Tehnici MITRE.");

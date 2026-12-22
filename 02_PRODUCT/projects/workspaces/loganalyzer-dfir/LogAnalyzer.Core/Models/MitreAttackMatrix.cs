@@ -11,9 +11,14 @@ namespace LogAnalyzer.Core.Models
         public string TechniqueName { get; set; } = string.Empty;
         public int DetectedCount { get; set; } = 0;
         public bool IsDetected => DetectedCount > 0;
-        public bool IsCoveredByRules { get; set; } = true;
-        public string StatusColor => IsDetected ? "#A3201C" /* Registru theme token Critical */ : IsCoveredByRules ? "#E1E7EF" /* Registru theme token Surface3 */ : "#FFFFFF" /* Registru theme token Surface2 */;
-        public string TooltipText => $"{TechniqueId}: {TechniqueName}\nDetecții în sesiune: {DetectedCount}\nAcoperire Sigma/YARA: {(IsCoveredByRules ? "Da" : "Nu")}";
+        /// <summary>Null when the rule catalog is not available.</summary>
+        public bool? IsCoveredByRules { get; set; }
+        /// <summary>The alerts counted in this cell.</summary>
+        public List<DetectedIssue> Issues { get; set; } = new();
+        public string CountText => DetectedCount == 0 ? "" : DetectedCount == 1 ? "1 alertă" : $"{DetectedCount} alerte";
+        public string CoverageText => IsCoveredByRules switch { true => "are regulă încărcată", false => "fără regulă încărcată", _ => "acoperire necunoscută" };
+        public string TooltipText => $"{TechniqueId}: {TechniqueName}\nAlerte: {DetectedCount}\n{CoverageText}";
+        public override string ToString() => $"{TechniqueId} {TechniqueName} · {TacticName}" + (IsDetected ? $" · {CountText}" : "");
     }
 
     public class MitreTacticColumn
@@ -22,7 +27,7 @@ namespace LogAnalyzer.Core.Models
         public string TacticName { get; set; } = string.Empty;
         public int TotalTechniques { get; set; }
         public int DetectedTechniquesCount { get; set; }
-        public double CoveragePercentage { get; set; } = 85.0;
+        public double? CoveragePercentage { get; set; }
         public List<MitreTechniqueCell> Techniques { get; set; } = new();
     }
 
@@ -30,6 +35,9 @@ namespace LogAnalyzer.Core.Models
     {
         public List<MitreTacticColumn> Columns { get; set; } = new();
         public int TotalObservedTechniques { get; set; }
-        public double OverallVisibilityCoverage { get; set; } = 78.5; // DeTT&CT Model
+        public int MatrixTechniques { get; set; }
+        public int? CoveredTechniques { get; set; }
+        /// <summary>Share of the matrix techniques with at least one loaded rule; null when the catalog is not available.</summary>
+        public double? OverallVisibilityCoverage { get; set; }
     }
 }

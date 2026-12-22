@@ -8,6 +8,8 @@ namespace LogAnalyzer.UI.ViewModels
     {
         /// <summary>What the last click on a technique or a stage showed, or why it could not.</summary>
         [ObservableProperty] private string _pivotNote = "";
+        /// <summary>Where the coverage on the matrix page comes from, or why there is none.</summary>
+        [ObservableProperty] private string _mitreCoverageText = "";
 
         /// <summary>Filters the event list to the events attached to these alerts; without attached events it says so and stays on the page.</summary>
         private void ShowDetectionEvents(IReadOnlyList<DetectedIssue> alerts, string what)
