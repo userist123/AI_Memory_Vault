@@ -31,6 +31,12 @@ public sealed class SigmaLite
     /// <summary>Per-pattern match timeout of <c>|re</c> field tests (a field value is short; this is generous for a sane pattern).</summary>
     public static readonly TimeSpan DefaultMatchTimeout = TimeSpan.FromSeconds(2);
 
+    /// <summary>Caps of the condition text, checked when the rule is loaded: the condition parser is recursive, and a stack overflow cannot be caught.</summary>
+    public const int MaxConditionChars = 4096;
+    public const int MaxConditionDepth = 32;
+    public const int MaxPatternChars = 2048;
+    private const string ConditionToken = @"\(|\)|[A-Za-z0-9_\*]+";
+
     private sealed record FieldTest(string Field, string Modifier, bool All, IReadOnlyList<string> Values, IReadOnlyList<Regex> Patterns);
     private sealed record Selection(string Name, IReadOnlyList<IReadOnlyList<FieldTest>> Alternatives);   // OR of ANDs
 
@@ -135,6 +141,9 @@ public sealed class SigmaLite
             });
         }
         if (condition.Length == 0) throw new FormatException($"{name}: lipsește condition.");
+        if (condition.Length > MaxConditionChars) throw new FormatException($"{name}: condiția depășește {MaxConditionChars} de caractere.");
+        if (Regex.Replace(condition, ConditionToken, "").Trim() is { Length: > 0 } extra)
+            throw new FormatException($"{name}: condiția conține caractere neacceptate („{extra[..1]}”).");
         var falsePositives = root.Children.TryGetValue(new YamlScalarNode("falsepositives"), out var fpNode)
             ? fpNode switch { YamlSequenceNode fs => string.Join("; ", fs.Children.Select(x => SafeYaml.Item(x, "falsepositives", name)).Where(x => x.Length > 0)), YamlScalarNode fv => fv.Value ?? "", _ => throw new FormatException($"{name}: falsepositives trebuie să fie un text sau o listă.") } : "";
         var tags = !root.Children.TryGetValue(new YamlScalarNode("tags"), out var t) ? []
@@ -163,6 +172,8 @@ public sealed class SigmaLite
             _ => throw new FormatException($"{rule}: valoare neacceptată pentru {parts[0]} (un text sau o listă de texte, cu cel puțin un element)."),
         };
         var modifier = mods.FirstOrDefault(x => x != "all") ?? "equals";
+        if (modifier == "re" && values.Any(v => v.Length > MaxPatternChars))
+            throw new FormatException($"{rule}: expresia regulată din câmpul {parts[0]} depășește {MaxPatternChars} de caractere.");
         var patterns = modifier == "re" ? values.Select(v => RuleRegex.Create(rule, $"câmpul {parts[0]}", v, RegexOptions.None, _matchTimeout)).ToList() : [];
         return new FieldTest(parts[0], modifier, mods.Contains("all"), values, patterns);
     }).ToList();
@@ -226,8 +237,12 @@ public sealed class SigmaLite
     /// <summary>With a null event only the condition syntax is checked.</summary>
     private static bool Evaluate((SigmaRule Rule, Dictionary<string, Selection> Selections) r, TimelineEvent? e)
     {
-        var tokens = Regex.Matches(r.Rule.Condition, @"\(|\)|[A-Za-z0-9_\*]+").Select(m => m.Value).ToList();
-        int p = 0;
+        var tokens = Regex.Matches(r.Rule.Condition, ConditionToken).Select(m => m.Value).ToList();
+        int p = 0, depth = 0;
+        void Deeper()
+        {
+            if (++depth > MaxConditionDepth) throw new FormatException($"{r.Rule.Title}: condiția are peste {MaxConditionDepth} niveluri de paranteze sau „not”.");
+        }
         string Peek() => p < tokens.Count ? tokens[p] : "";
         string Next() => p < tokens.Count ? tokens[p++] : throw new FormatException($"{r.Rule.Title}: condiție incompletă.");
         bool Sel(string name)
@@ -237,11 +252,11 @@ public sealed class SigmaLite
         }
         bool Or() { var v = And(); while (Peek() == "or") { Next(); var x = And(); v = v || x; } return v; }
         bool And() { var v = Not(); while (Peek() == "and") { Next(); var x = Not(); v = v && x; } return v; }
-        bool Not() { if (Peek() == "not") { Next(); return !Not(); } return Primary(); }
+        bool Not() { if (Peek() == "not") { Next(); Deeper(); var v = !Not(); depth--; return v; } return Primary(); }
         bool Primary()
         {
             var t = Next();
-            if (t == "(") { var v = Or(); if (Next() != ")") throw new FormatException($"{r.Rule.Title}: paranteză neînchisă."); return v; }
+            if (t == "(") { Deeper(); var v = Or(); depth--; if (Next() != ")") throw new FormatException($"{r.Rule.Title}: paranteză neînchisă."); return v; }
             if (t is "1" or "all" && Peek() == "of")
             {
                 Next();

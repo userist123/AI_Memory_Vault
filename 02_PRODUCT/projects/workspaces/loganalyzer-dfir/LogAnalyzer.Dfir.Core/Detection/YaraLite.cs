@@ -24,12 +24,31 @@ public sealed class YaraLite
     /// <summary>Per-pattern match timeout. Longer than for Sigma: a pattern is run over the whole content of a file (up to 256 MB).</summary>
     public static readonly TimeSpan DefaultMatchTimeout = TimeSpan.FromSeconds(10);
 
+    /// <summary>Caps of an untrusted rule text, checked when it is loaded (the condition parser is recursive; a stack overflow cannot be caught).</summary>
+    public const int MaxTextChars = 1024 * 1024;
+    public const int MaxConditionChars = 4096;
+    public const int MaxConditionDepth = 32;
+    public const int MaxStringChars = 8192;
+    public const int MaxRegexChars = 2048;
+    private const string ConditionToken = @"\(\s*\$[A-Za-z0-9_]*\*?\s*(?:,\s*\$[A-Za-z0-9_]*\*?\s*)*\)|#[A-Za-z0-9_]+|\$[A-Za-z0-9_]*|\d+(?:KB|MB)?|>=|<=|==|!=|[<>()]|[A-Za-z_]+";
+
     public IReadOnlyList<YaraRule> Rules { get; }
     public string Source { get; }
 
     private YaraLite(IReadOnlyList<YaraRule> rules, string source) => (Rules, Source) = (rules, source);
 
+    /// <summary>Parses a rule file. Every refusal is a <see cref="FormatException"/>.</summary>
     public static YaraLite Parse(string text, string source = "inline", TimeSpan? matchTimeout = null)
+    {
+        var name = Path.GetFileName(source);
+        if (text.Length > MaxTextChars) throw new FormatException($"{name}: fișierul depășește limita de {MaxTextChars:N0} de caractere.");
+        try { return ParseText(text, source, matchTimeout); }
+        catch (RegexMatchTimeoutException ex) { throw new FormatException($"{name}: textul regulii nu a putut fi analizat în timpul permis.", ex); }
+        catch (OverflowException ex) { throw new FormatException($"{name}: un număr din condiție este prea mare.", ex); }
+        catch (ArgumentException ex) { throw new FormatException($"{name}: textul regulii nu este valid.", ex); }
+    }
+
+    private static YaraLite ParseText(string text, string source, TimeSpan? matchTimeout)
     {
         var timeout = matchTimeout ?? DefaultMatchTimeout;
         var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
@@ -76,6 +95,9 @@ public sealed class YaraLite
                     break;
             }
         if (condition.Length == 0) throw new FormatException($"Regula {name} nu are condiție.");
+        if (condition.Length > MaxConditionChars) throw new FormatException($"Regula {name}: condiția depășește {MaxConditionChars} de caractere.");
+        if (Regex.Replace(condition, ConditionToken, "").Trim() is { Length: > 0 } extra)
+            throw new FormatException($"Regula {name}: condiția conține caractere neacceptate („{extra[..1]}”).");
         var version = meta.GetValueOrDefault("version", fileSha[..12]);
         var identity = new DetectionRule($"YARA:{name}", version, DetectionKind.Yara, meta.GetValueOrDefault("description", name), fileSha, source,
             meta.GetValueOrDefault("mitre", ""), meta.GetValueOrDefault("severity", ""));
@@ -151,6 +173,8 @@ public sealed class YaraLite
         if (!m.Success) throw new FormatException($"Regula {rule}: șir invalid „{line}”.");
         var id = m.Groups[1].Value;
         var def = m.Groups[2].Value.Trim();
+        var cap = def.StartsWith('/') ? MaxRegexChars : MaxStringChars;
+        if (def.Length > cap) throw new FormatException($"Regula {rule}: șirul {id} depășește {cap} de caractere.");
         if (def.StartsWith('"'))
         {
             int end = def.IndexOf('"', 1);
@@ -211,9 +235,11 @@ public sealed class YaraLite
             {
                 foreach (var s in rule.Strings)
                 {
-                    var ms = s.Pattern.Matches(text);
-                    counts[s.Id] = ms.Count;
-                    if (ms.Count > 0) first[s.Id] = ms[0].Index;
+                    // counted without building a match object per hit: a one-byte pattern on a large file must not fill the memory
+                    int hits = 0;
+                    foreach (var hit in s.Pattern.EnumerateMatches(text))
+                        if (hits++ == 0) first[s.Id] = hit.Index;
+                    counts[s.Id] = hits;
                 }
             }
             catch (RegexMatchTimeoutException ex)
@@ -233,15 +259,19 @@ public sealed class YaraLite
 
     private static bool Evaluate(YaraRule rule, IReadOnlyDictionary<string, int> counts, long filesize)
     {
-        var tokens = Regex.Matches(rule.Condition, @"\(\s*\$[A-Za-z0-9_]*\*?\s*(?:,\s*\$[A-Za-z0-9_]*\*?\s*)*\)|#[A-Za-z0-9_]+|\$[A-Za-z0-9_]*|\d+(?:KB|MB)?|>=|<=|==|!=|[<>()]|[A-Za-z_]+")
+        var tokens = Regex.Matches(rule.Condition, ConditionToken)
             .Select(t => t.Value).ToList();
-        int p = 0;
+        int p = 0, depth = 0;
+        void Deeper()
+        {
+            if (++depth > MaxConditionDepth) throw new FormatException($"Regula {rule.Name}: condiția are peste {MaxConditionDepth} niveluri de paranteze sau „not”.");
+        }
         string Peek() => p < tokens.Count ? tokens[p] : "";
         string Next() => p < tokens.Count ? tokens[p++] : throw new FormatException($"Regula {rule.Name}: condiție incompletă.");
         int Count(string id) => counts.TryGetValue(id, out var c) ? c
             : rule.Strings.Any(s => s.Id == id) ? 0 : throw new FormatException($"Regula {rule.Name}: șirul {id} nu este definit.");
-        long Number(string t) => t.EndsWith("KB") ? long.Parse(t[..^2], CultureInfo.InvariantCulture) * 1024
-                               : t.EndsWith("MB") ? long.Parse(t[..^2], CultureInfo.InvariantCulture) * 1024 * 1024
+        long Number(string t) => t.EndsWith("KB") ? checked(long.Parse(t[..^2], CultureInfo.InvariantCulture) * 1024)
+                               : t.EndsWith("MB") ? checked(long.Parse(t[..^2], CultureInfo.InvariantCulture) * 1024 * 1024)
                                : long.Parse(t, CultureInfo.InvariantCulture);
         bool Compare(long a, string op, long b) => op switch
         {
@@ -262,13 +292,13 @@ public sealed class YaraLite
         }
         bool Not()
         {
-            if (Peek() == "not") { Next(); return !Not(); }
+            if (Peek() == "not") { Next(); Deeper(); var v = !Not(); depth--; return v; }
             return Primary();
         }
         bool Primary()
         {
             var t = Next();
-            if (t == "(") { var v = Or(); if (Next() != ")") throw new FormatException($"Regula {rule.Name}: paranteză neînchisă."); return v; }
+            if (t == "(") { Deeper(); var v = Or(); depth--; if (Next() != ")") throw new FormatException($"Regula {rule.Name}: paranteză neînchisă."); return v; }
             if (t.StartsWith('$')) return Count(t) > 0;
             if (t.StartsWith('#')) { var op = Next(); return Compare(Count("$" + t[1..]), op, Number(Next())); }
             if (t == "filesize") { var op = Next(); return Compare(filesize, op, Number(Next())); }
@@ -280,6 +310,8 @@ public sealed class YaraLite
                         : set.Trim('(', ')').Split(',').Select(x => x.Trim())
                              .SelectMany(x => x.EndsWith('*') ? rule.Strings.Where(s => s.Id.StartsWith(x[..^1], StringComparison.Ordinal)).Select(s => s.Id) : [x]).ToList();
                 if (ids.Count == 0) throw new FormatException($"Regula {rule.Name}: mulțime goală în „{set}”.");
+                if (t is not ("any" or "all") && int.Parse(t, CultureInfo.InvariantCulture) == 0)
+                    throw new FormatException($"Regula {rule.Name}: „0 of” s-ar potrivi cu orice fișier și nu este acceptat.");
                 int hit = ids.Count(id => Count(id) > 0);
                 return t == "any" ? hit > 0 : t == "all" ? hit == ids.Count : hit >= int.Parse(t, CultureInfo.InvariantCulture);
             }

@@ -136,7 +136,7 @@ public sealed class SigmaCorrelation
             };
 
         var tsText = Scalar(c, "timespan") ?? throw new FormatException($"{who}: lipsește correlation.timespan.");
-        var tm = Regex.Match(tsText.Trim(), @"^(\d{1,7})([smhd])$");
+        var tm = Regex.Match(tsText.Trim(), @"^([0-9]{1,7})([smhd])$");
         if (!tm.Success || long.Parse(tm.Groups[1].Value, CultureInfo.InvariantCulture) == 0) throw new FormatException($"{who}: timespan „{tsText}” nu este acceptat (număr pozitiv urmat de s, m, h sau d).");
         var n = long.Parse(tm.Groups[1].Value, CultureInfo.InvariantCulture);
         var seconds = tm.Groups[2].Value switch { "s" => n, "m" => n * 60, "h" => n * 3600, _ => n * 86400 };
@@ -169,6 +169,10 @@ public sealed class SigmaCorrelation
                 if (k is not ("gt" or "gte" or "eq")) throw new FormatException($"{who}: operatorul „{k}” din condition nu este acceptat (gt, gte, eq).");
                 if (!long.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var num)) throw new FormatException($"{who}: condition.{k} trebuie să fie un număr întreg nenegativ.");
                 if (k == "eq" && num == 0) throw new FormatException($"{who}: condition.eq 0 nu este acceptat: absența evenimentelor nu este dovadă pe un caz care poate fi incomplet.");
+                if (k == "gte" && num == 0) throw new FormatException($"{who}: condition.gte 0 este îndeplinit mereu și nu este acceptat.");
+                // a group is cut at MaxEventsPerGroup events: a higher threshold could never be reached, and the rule would look clean
+                if (k == "gt" ? num >= MaxEventsPerGroup : num > MaxEventsPerGroup)
+                    throw new FormatException($"{who}: condition.{k} {num} nu poate fi atins: se evaluează cel mult {MaxEventsPerGroup:N0} de evenimente într-un grup.");
                 if (k == "gt") gt = num; else if (k == "gte") gte = num; else eq = num;
             }
             if (gt is null && gte is null && eq is null) throw new FormatException($"{who}: condition trebuie să aibă gt, gte sau eq.");
