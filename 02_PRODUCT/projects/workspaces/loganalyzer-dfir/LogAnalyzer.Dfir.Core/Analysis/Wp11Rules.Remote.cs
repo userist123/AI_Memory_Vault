@@ -58,7 +58,7 @@ public static partial class Wp11Rules
         var ordered = hits.Select(h => T(h.Event)).Where(t => t is not null).OrderBy(t => t).ToList();
         o.Add(new Finding
         {
-            FindingId = c.NextId(), RuleId = "REMOTE-RDP-INTERNAL", Title = $"Sesiuni RDP din rețeaua internă ({groups.Count} cont/sursă)",
+            FindingId = c.NextId(), RuleId = "REMOTE-RDP-INTERNAL", Title = $"Sesiuni RDP din rețeaua internă ({LogAnalyzer.Dfir.Language.RoText.Count(groups.Count, "pereche cont și sursă", "perechi cont și sursă")})",
             Severity = Severity.Low, Category = "Lateral Movement", Classification = correlated ? Classification.Correlated : Classification.Direct,
             Confidence = Confidence.High, MitreTechniqueId = "T1021.001", FirstSeenUtc = ordered.FirstOrDefault(), LastSeenUtc = ordered.LastOrDefault(),
             User = groups[0].First().User, Ip = groups[0].Key.Ip,
@@ -177,7 +177,7 @@ public static partial class Wp11Rules
                 PlainWhat = $"S-a instalat pe calculator serviciul {PlainPhrases.Q(name)} ({(psexesvc ? "partea de pe calculator a uneltei PsExec, care rulează comenzi de la distanță" : fromAdminShare ? "un serviciu cu fișierul adus prin partajarea administrativă a calculatorului" : "un serviciu cu nume întâmplător și fișierul direct în folderul Windows")})" +
                             (pair is not null ? $"; cu puțin timp înainte, fișierul {PlainPhrases.Q(PlainPhrases.Leaf(F(pair, "RelativeTargetName")))} fusese copiat pe calculator prin partajarea administrativă" + (F(pair, "IpAddress") is { Length: > 0 } pip && pip != "-" ? $", de la adresa {pip}" : "") : "") +
                             (approved is not null ? "; PsExec este software aprobat în profil" : "") + "; instalarea serviciului nu arată ce s-a rulat prin el",
-                Description = $"System 7045: {what} ({name}), ImagePath {image}, cont {F(e, "AccountName")}, {Time(T(e))}. " +
+                Description = $"System 7045: {what}{(name.Length > 0 ? $" ({name})" : "")}, ImagePath {image}, cont {F(e, "AccountName")}, {Time(T(e))}. " +
                               (pair is not null ? $"Security 5145: {F(pair, "RelativeTargetName")} accesat pe ADMIN$ de {Account(F(pair, "SubjectUserName"), F(pair, "SubjectDomainName"))} din {F(pair, "IpAddress")}, {Time(T(pair))}. " : "Nu există în caz un 5145 pe ADMIN$ pentru același fișier. ") +
                               (starts.Count > 0 ? $"Proces PSEXESVC.exe pornit: {LogAnalyzer.Dfir.Language.RoText.Count(starts.Count, "eveniment", "evenimente")}. " : "") +
                               (approved is not null ? $"PsExec este software aprobat în profil ({approved.Name}). " : "") +
@@ -217,7 +217,7 @@ public static partial class Wp11Rules
                 Category = "Lateral Movement", Classification = Classification.Direct, Confidence = Confidence.Medium, MitreTechniqueId = "T1569.002",
                 FirstSeenUtc = starts.Select(T).Min(), LastSeenUtc = starts.Select(T).Max(),
                 PlainWhat = "S-a pornit programul „PSEXESVC.exe” (partea de pe calculator a uneltei PsExec, care rulează comenzi de la distanță), fără ca în probe să apară instalarea serviciului lui; pornirea nu arată de unde a venit comanda",
-                Description = $"{starts.Count} dovezi de execuție pentru PSEXESVC.exe (4688 / Sysmon 1 / Prefetch); nu există 7045 în dovezile colectate. Pornirea nu arată de unde a venit comanda.",
+                Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(starts.Count, "dovadă", "dovezi")} de execuție pentru PSEXESVC.exe (4688 / Sysmon 1 / Prefetch); nu există 7045 în dovezile colectate. Pornirea nu arată de unde a venit comanda.",
                 ClassificationReason = "Proces PSEXESVC.exe înregistrat; instalarea serviciului lipsește din jurnalul colectat.",
                 SemanticType = SemanticType.Execution,
                 SupportingEvidence = starts.Take(6).Select(s => Ref(s, "PSEXESVC pornit")).ToList(),

@@ -74,13 +74,13 @@ public static class EvtxCompleteness
                 long diff = ordered[i].id - ordered[i - 1].id;
                 if (diff <= 1) continue;
                 incomplete = true;
-                missing.Add($"RecordID {ordered[i - 1].id + 1}–{ordered[i].id - 1} ({diff - 1} înregistrări) {LogAnalyzer.Dfir.Language.CaseClock.Between(ordered[i - 1].e.Time.Utc, ordered[i].e.Time.Utc)}");
+                missing.Add($"RecordID {ordered[i - 1].id + 1}–{ordered[i].id - 1} ({LogAnalyzer.Dfir.Language.RoText.Count(diff - 1, "înregistrare", "înregistrări")}) {LogAnalyzer.Dfir.Language.CaseClock.Between(ordered[i - 1].e.Time.Utc, ordered[i].e.Time.Utc)}");
             }
         }
         if (numbered == 0)
             return new(channel, null, $"sursă lipsă: numerele EventRecordID ale jurnalului {channel}, de ce lipsește: rândurile din caz nu poartă numărul înregistrării (export fără număr), " +
                                       "cum se pornește: colectarea fișierului .evtx original cu aplicația (EvtExportLog)", []);
-        if (missing.Count > 0) reasons.Add($"{missing.Count} goluri în numerotarea înregistrărilor (înregistrări șterse sau pierdute)");
+        if (missing.Count > 0) reasons.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(missing.Count, "gol", "goluri")} în numerotarea înregistrărilor (înregistrări șterse sau pierdute)");
 
         // 2. Clearing of this log, judged only at or after the period start (without a period: listed, the verdict stays neevaluat).
         bool security = channel.Equals("Security", StringComparison.OrdinalIgnoreCase);
@@ -95,7 +95,7 @@ public static class EvtxCompleteness
             missing.Add($"tot ce era în jurnal înainte de golirea din {Time(c.Time.Utc)} ({(c.EventId == "1102" ? "Security 1102" : "System 104")})");
         }
         if (relevantClears.Count > 0) reasons.Add($"jurnalul a fost golit de {relevantClears.Count} {(relevantClears.Count == 1 ? "dată" : "ori")}{(periodFromUtc is null ? "" : " în perioada controlată")}");
-        if (clears.Count > relevantClears.Count) reasons.Add($"{clears.Count - relevantClears.Count} goliri înainte de perioada controlată (nu afectează perioada)");
+        if (clears.Count > relevantClears.Count) reasons.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(clears.Count - relevantClears.Count, "golire", "goliri")} înainte de perioada controlată (nu afectează perioada)");
 
         // 3. Event-log service shut down (Security 1100): listed, not judged.
         var stops = security ? evs.Count(e => e.EventId == "1100") : 0;

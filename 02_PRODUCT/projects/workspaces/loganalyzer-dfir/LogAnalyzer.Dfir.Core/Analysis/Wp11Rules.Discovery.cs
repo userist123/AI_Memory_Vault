@@ -109,7 +109,7 @@ public static partial class Wp11Rules
                     MitreTechniqueId = domain ? "T1087.002" : "T1082", SemanticType = SemanticType.Observation,
                     FirstSeenUtc = T(first.Event), LastSeenUtc = T(last.Event), User = who,
                     PlainWhat = $"a rulat rapid {LogAnalyzer.Dfir.Language.RoText.Count(burst.Count, "comandă", "comenzi")} prin care a aflat cine este, ce drepturi are și ce calculatoare sunt în rețea ({Join(burst.Select(x => PlainPhrases.Cut(x.Start.CommandLine.Length > 0 ? x.Start.CommandLine : WinPath.GetFileName(x.Start.Image), 40)), 4)})",
-                    Description = $"{keys.Count} comenzi de recunoaștere diferite rulate de {who} {LogAnalyzer.Dfir.Language.CaseClock.Between(T(first.Event), T(last.Event))}" +
+                    Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(keys.Count, "comandă de recunoaștere diferită rulată", "comenzi de recunoaștere diferite rulate")} de {who} {LogAnalyzer.Dfir.Language.CaseClock.Between(T(first.Event), T(last.Event))}" +
                                   (domain ? ", inclusiv enumerarea domeniului (grupuri, controlere, stații)" : "") +
                                   $": {Join(burst.Select(x => Trunc(x.Start.CommandLine.Length > 0 ? x.Start.CommandLine : WinPath.GetFileName(x.Start.Image), 120)), 8)}. " +
                                   "Ce s-a întâmplat: cineva a aflat rapid cine este, ce drepturi are și ce mai este în rețea. De ce contează: este pasul obișnuit de după o compromitere, înainte de mișcarea laterală. " +
@@ -126,10 +126,10 @@ public static partial class Wp11Rules
             var rest = ordered.Except(listed).ToList();
             o.Add(new Finding
             {
-                FindingId = c.NextId(), RuleId = "DISCOVERY-BURST", Title = $"Alte {rest.Count} serii de comenzi de recunoaștere nu au fost listate individual",
+                FindingId = c.NextId(), RuleId = "DISCOVERY-BURST", Title = rest.Count == 1 ? "O altă serie de comenzi de recunoaștere nu a fost listată individual" : $"Alte {LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "serie", "serii")} de comenzi de recunoaștere nu au fost listate individual",
                 Severity = Severity.Low, Category = "Discovery", Classification = Classification.Candidate, Confidence = Confidence.Low, MitreTechniqueId = "T1082", SemanticType = SemanticType.Observation,
                 FirstSeenUtc = T(rest[0].Items[0].Start.Event), LastSeenUtc = T(rest[^1].Items[^1].Start.Event), User = Join(rest.Select(b => b.Who), 5),
-                Description = $"Primele {DiscoveryMaxFindings} serii sunt listate una câte una; alte {rest.Count} serii ale conturilor {Join(rest.Select(b => b.Who), 5)} sunt în cronologie. " +
+                Description = $"Primele {DiscoveryMaxFindings} serii sunt listate una câte una; alte {LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "serie", "serii")} ale conturilor {Join(rest.Select(b => b.Who), 5)} sunt în cronologie. " +
                               "Multe serii repetate la intervale regulate arată de obicei un script de inventar programat.",
                 ClassificationReason = "Limită de afișare, nu o concluzie.",
                 SupportingEvidence = rest.Take(20).Select(b => Ref(b.Items[0].Start.Event, b.Items[0].Key)).ToList(),

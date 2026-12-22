@@ -255,7 +255,7 @@ public class PlainWhatRulesWave2Tests
         var f = W11.One(W11.Run([Ns(0, "10.0.0.1"), Ns(60, "8.8.8.8")]), "DNS-SERVER-CHANGED");
         var story = Plain(f, "8.8.8.8", "10.0.0.1", "adresă publică");
         Assert.DoesNotContain("A1B2C3D4", story);
-        Assert.Contains("calculatorul folosește acum serverele DNS", story);
+        Assert.Contains("în setările colectate, serverele DNS", story);
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public class PlainWhatRulesWave2Tests
     {
         var f = W11.One(W11.Run([W11.Sec(4688, 0, ("NewProcessName", @"C:\Windows\System32\vssadmin.exe"), ("CommandLine", $"vss{Destructive.Cut}admin.exe delete sha{Destructive.Cut}dows /all /quiet"), ("SubjectUserName", "ion.popescu"), ("SubjectDomainName", "LAB"))]), "VSS-SNAPSHOT-DELETED");
         var story = Plain(f, "copiile de rezervă", "nu că ștergerea a reușit");
-        Assert.Equal("Pe 1 octombrie 2026, la ora 13:00, utilizatorul cu contul „ion.popescu” a lansat o comandă care șterge copiile de rezervă ale discului (copiile shadow, din care se pot recupera fișierele); jurnalul arată că a fost lansată, nu că ștergerea a reușit.", story);
+        Assert.Equal("Pe 1 octombrie 2026, la ora 13:00, utilizatorul cu contul „ion.popescu” a lansat o comandă care șterge copiile de rezervă ale discului (copiile de umbră, din care se pot recupera fișierele); jurnalul arată că a fost lansată, nu că ștergerea a reușit.", story);
         var resize = W11.One(W11.Run([W11.Sec(4688, 0, ("NewProcessName", @"C:\Windows\System32\vssadmin.exe"), ("CommandLine", $"vssadmin resize shadow{Destructive.Cut}storage /for=C: /on=C: /maxsize=401MB"), ("SubjectUserName", "ion.popescu"))]), "VSS-SNAPSHOT-DELETED");
         Plain(resize, "reduce spațiul");
         var volsnap = W11.One(W11.Run([W11.Sys(33, 0, "volsnap")]), "VSS-SNAPSHOT-DELETED");

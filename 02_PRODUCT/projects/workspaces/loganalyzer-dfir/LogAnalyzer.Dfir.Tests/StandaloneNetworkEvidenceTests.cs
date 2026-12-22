@@ -70,7 +70,7 @@ public sealed class StandaloneNetworkEvidenceTests : IDisposable
         var f = Run([NetUp(10), NetUp(60)], install: Install, basis: "primul rând înlănțuit");
         var after = Assert.Single(f, x => x.RuleId == "AIRGAP-NETWORK-CONNECTED");
         Assert.StartsWith("NECONFORM", after.Title);
-        Assert.Contains("NECONFORM: în postura Standalone", after.Description);
+        Assert.Contains("NECONFORM: în postura de stație izolată", after.Description);
         Assert.DoesNotContain("necesită explicație", after.Description);
         Assert.Empty(after.AlternativeExplanations);
         Assert.Equal(AirGapAuthorization.NotAuthorized, after.AirGap!.Authorized);
@@ -145,9 +145,9 @@ public sealed class StandaloneNetworkEvidenceTests : IDisposable
         Assert.Contains("93.184.216.34", x.Description);                        // firewall 5156
         Assert.Contains("50.0 MB primiți", x.Description);                      // SRUM volume
         Assert.Contains("NCSI a raportat acces la internet", x.Description);    // NCSI 4042 (rendered text value)
-        Assert.Contains("20 min din 1 conectări", x.Description);               // 10001 duration
+        Assert.Contains("20 min din 1 conectare", x.Description);               // 10001 duration
         Assert.Contains("SRUM Network Connectivity: 20 min", x.Description);    // SRUM duration
-        Assert.Contains("Aprobare: în postura Standalone nu există nicio conectare aprobată", x.Description);
+        Assert.Contains("Aprobare: în postura de stație izolată nu există nicio conectare aprobată", x.Description);
         Assert.Contains(x.SupportingEvidence, r => r.EvidenceId == "EV-SRUM");
         // Only what really cannot be had stays: the firewall text log was not in the case, and packet content never is.
         Assert.All(x.MissingEvidence, m => Assert.StartsWith("sursă lipsă:", m));
@@ -164,7 +164,7 @@ public sealed class StandaloneNetworkEvidenceTests : IDisposable
         foreach (var src in new[] { "WLAN-AutoConfig", "Dhcp-Client", "NetworkList", "SRUM", "NCSI", "pfirewall.log", "momentul deconectării" })
             Assert.Contains(x.MissingEvidence, m => m.Contains(src));
         var wfp = Assert.Single(x.MissingEvidence, m => m.Contains("Security 5156/5157"));
-        Assert.Contains("NECONFORM în postura Standalone", wfp);
+        Assert.Contains("NECONFORM în postura de stație izolată", wfp);
         Assert.Contains("„Filtering Platform Connection” (succes și eșec)", wfp);
         Assert.DoesNotContain("/failure:enable", wfp);   // the Standalone build holds no ready command that changes the audit policy
         // The old blanket items are gone.

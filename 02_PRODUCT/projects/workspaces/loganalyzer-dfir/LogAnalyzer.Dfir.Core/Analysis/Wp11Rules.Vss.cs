@@ -56,29 +56,29 @@ public static partial class Wp11Rules
             bool devScript = scriptHits.Any(h => Correlation.IsDevOrBuildScriptPath(F(h.Event, "Path")));
             var scriptNote = scriptHits.Count == 0 ? "" : scriptHits.Count == hits.Count
                 ? " Windows a văzut acest text într-un bloc de script PowerShell; nu dovedește că acțiunea s-a executat."
-                : $" {scriptHits.Count} din {hits.Count} înregistrări sunt text văzut de Windows într-un bloc de script PowerShell; textul nu dovedește că acțiunea s-a executat.";
+                : $" {scriptHits.Count} din {LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "înregistrare", "înregistrări")} sunt text văzut de Windows într-un bloc de script PowerShell; textul nu dovedește că acțiunea s-a executat.";
             var vssUser = F(ordered[0].Event, "SubjectUserName", "User");
-            var vssAct = anyDelete ? vssOnly ? "o comandă care șterge copiile de rezervă ale discului (copiile shadow, din care se pot recupera fișierele)" : "o comandă care șterge copiile de rezervă sau dezactivează recuperarea sistemului"
-                                   : "o comandă care reduce spațiul copiilor de rezervă ale discului (copiile shadow)";
+            var vssAct = anyDelete ? vssOnly ? "o comandă care șterge copiile de rezervă ale discului (copiile de umbră, din care se pot recupera fișierele)" : "o comandă care șterge copiile de rezervă sau dezactivează recuperarea sistemului"
+                                   : "o comandă care reduce spațiul copiilor de rezervă ale discului (copiile de umbră)";
             var vssPlain = (PlainPhrases.KnownActor(vssUser) ? "a lansat " : "S-a lansat ") + vssAct + (hits.Count > 1 ? $" ({LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "comandă", "comenzi")} de acest fel)" : "") +
                            "; jurnalul arată că a fost lansată, nu că ștergerea a reușit" + (impact.Count > 0 ? "; în aceeași perioadă probele arată și alte semne de distrugere sau de criptare a datelor" : "");
             o.Add(new Finding
             {
                 PlainWhat = vssPlain,
                 FindingId = c.NextId(), RuleId = "VSS-SNAPSHOT-DELETED",
-                Title = anyDelete ? vssOnly ? "Comandă de ștergere a copiilor shadow (VSS) înregistrată" : "Comandă de ștergere a copiilor de rezervă sau de dezactivare a recuperării sistemului înregistrată" : "Comandă de reducere a spațiului copiilor shadow (VSS) înregistrată",
+                Title = anyDelete ? vssOnly ? "Comandă de ștergere a copiilor de umbră (VSS) înregistrată" : "Comandă de ștergere a copiilor de rezervă sau de dezactivare a recuperării sistemului înregistrată" : "Comandă de reducere a spațiului copiilor de umbră (VSS) înregistrată",
                 Severity = sev, Category = "Impact", Classification = impact.Count > 0 ? Classification.Correlated : Classification.Direct,
                 Confidence = impact.Count > 0 ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1490",
                 FirstSeenUtc = first, LastSeenUtc = last, User = F(ordered[0].Event, "SubjectUserName", "User"), Process = ordered[0].Event.Process,
-                Description = $"{hits.Count} comenzi ({string.Join(", ", hits.Select(h => $"{h.Pattern.Tool} {h.Pattern.Kind}").Distinct())}): {Join(hits.Select(h => h.Command.ReplaceLineEndings(" ").Length > 160 ? h.Command.ReplaceLineEndings(" ")[..160] + "…" : h.Command.ReplaceLineEndings(" ")), 3)}. " +
+                Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "comandă", "comenzi")} ({string.Join(", ", hits.Select(h => $"{h.Pattern.Tool} {h.Pattern.Kind}").Distinct())}): {Join(hits.Select(h => h.Command.ReplaceLineEndings(" ").Length > 160 ? h.Command.ReplaceLineEndings(" ")[..160] + "…" : h.Command.ReplaceLineEndings(" ")), 3)}. " +
                               "Înregistrarea arată că a fost lansată comanda; nu arată că ștergerea a reușit sau ce copii existau." + scriptNote +
                               (near.Count > 0 ? $" Evenimente de sistem VSS/volsnap în ±{c.Options.ImpactWindow.TotalHours:0} h: {Join(near.Select(e => $"{e.Provider} {e.EventId}"), 6)} (volsnap 33 = cea mai veche copie ștearsă pentru limita de spațiu; 8193/8194 = erori VSS)." : "") +
                               (impact.Count > 0 ? $" Dovezi de impact deja în caz: {Join(impact.Select(f => f.Title), 3)}." : ""),
-                ClassificationReason = impact.Count > 0 ? "Comandă de ștergere a copiilor shadow și, în ±24 h, o constatare de impact existentă (nu un detector nou)." : "Linie de comandă de ștergere a copiilor shadow în 4688 / Sysmon 1 / PowerShell 4104.",
+                ClassificationReason = impact.Count > 0 ? "Comandă de ștergere a copiilor de umbră și, în ±24 h, o constatare de impact existentă (nu un detector nou)." : "Linie de comandă de ștergere a copiilor de umbră în 4688 / Sysmon 1 / PowerShell 4104.",
                 SemanticType = processStart ? SemanticType.Execution : SemanticType.Observation,
                 SupportingEvidence = ordered.Take(12).Select(h => Ref(h.Event, $"{h.Event.EventId} {h.Pattern.Tool} {h.Pattern.Kind}")).Concat(near.Take(8).Select(e => Ref(e, $"{e.Provider} {e.EventId}"))).ToList(),
                 RelatedFindingIds = impact.Select(f => f.FindingId).ToList(),
-                AlternativeExplanations = ["Administratorii șterg sau redimensionează copiile shadow pentru a elibera spațiu sau înainte de o reconfigurare.", "Software de backup poate folosi aceste comenzi.",
+                AlternativeExplanations = ["Administratorii șterg sau redimensionează copiile de umbră pentru a elibera spațiu sau înainte de o reconfigurare.", "Software de backup poate folosi aceste comenzi.",
                     .. (devScript ? new[] { "Script de dezvoltare/compilare sau de test (calea scriptului este într-un folder de dezvoltare), care conține doar textul comenzii." } : [])],
             });
             return;
@@ -89,8 +89,8 @@ public static partial class Wp11Rules
         bool aborted = vol.Any(e => e.EventId == "25");
         o.Add(new Finding
         {
-            PlainWhat = (aborted ? "Windows a abandonat copiile de rezervă ale discului (copiile shadow) pentru că spațiul rezervat lor nu a putut crește"
-                                 : "Windows a șters cea mai veche copie de rezervă a discului (copie shadow) ca să respecte limita de spațiu") +
+            PlainWhat = (aborted ? "Windows a abandonat copiile de rezervă ale discului (copiile de umbră) pentru că spațiul rezervat lor nu a putut crește"
+                                 : "Windows a șters cea mai veche copie de rezervă a discului (copie de umbră) ca să respecte limita de spațiu") +
                         "; sunt efecte ale limitei de spațiu, iar în probe nu apare nicio comandă de ștergere dată de cineva",
             FindingId = c.NextId(), RuleId = "VSS-SNAPSHOT-DELETED",
             Title = aborted ? "Copii umbră (VSS) abandonate de sistem: spațiul de stocare nu a putut crește" : "Cea mai veche copie umbră (VSS) ștearsă de sistem pentru limita de spațiu",
@@ -98,10 +98,10 @@ public static partial class Wp11Rules
             FirstSeenUtc = T(vol[0]), LastSeenUtc = T(vol[^1]),
             Description = $"volsnap: {Join(vol.Select(e => e.EventId))} ({LogAnalyzer.Dfir.Language.RoText.Count(vol.Count, "eveniment", "evenimente")}). 33 = cea mai veche copie a fost ștearsă pentru a respecta limita de spațiu setată; 25 = copii abandonate pentru că spațiul nu a putut crește peste limită. " +
                           "Sunt efecte ale limitei de spațiu, nu dovada unei ștergeri făcute de un utilizator; nu există în caz o comandă de ștergere.",
-            ClassificationReason = "Evenimente volsnap 25/33 în jurnalul System; nicio linie de comandă de ștergere a copiilor shadow în caz.",
+            ClassificationReason = "Evenimente volsnap 25/33 în jurnalul System; nicio linie de comandă de ștergere a copiilor de umbră în caz.",
             SemanticType = SemanticType.Observation,
             SupportingEvidence = vol.Take(12).Select(e => Ref(e, $"volsnap {e.EventId}")).ToList(),
-            AlternativeExplanations = ["Limita de spațiu pentru copiile shadow a fost atinsă (cauza obișnuită).", "O eroare de I/O pe volum."],
+            AlternativeExplanations = ["Limita de spațiu pentru copiile de umbră a fost atinsă (cauza obișnuită).", "O eroare de I/O pe volum."],
         });
     }
 

@@ -151,7 +151,7 @@ public static partial class Wp14Rules
         var after = $"după ce a fost conectat stick-ul {PlainPhrases.Q(stick)}";
         // nothing of the user: a whole clause of its own (capital letter, no account needed); otherwise the account's actions come first and need the subject
         return parts.Count == 0 ? $"După ce a fost conectat stick-ul {PlainPhrases.Q(stick)}, pe calculator au mai fost doar activități ale Windows; nimic al utilizatorului nu a putut fi legat de stick"
-            : string.Join(" și ", parts) + " " + after + "; legătura este doar în timp și nu dovedește că aceste lucruri au de-a face cu stick-ul";
+            : PlainPhrases.List(parts) + " " + after + "; legătura este doar în timp și nu dovedește că aceste lucruri au de-a face cu stick-ul";
     }
 
     internal static IEnumerable<AfterConnectWindow> AfterConnectWindows(IReadOnlyList<TimelineEvent> events, Observed m)
@@ -171,7 +171,7 @@ public static partial class Wp14Rules
             bool execFromMedium = windows.SelectMany(w => w.Items).Any(i => i.Kind == AfterConnectKind.Execution && i.What.StartsWith(letterPrefix, StringComparison.OrdinalIgnoreCase));
             var desc = $"Ce a urmat după conectarea suportului {m.Serial}: " + string.Join(" ", windows.Take(6).Select(w =>
                            w.Heading + " " + string.Join("; ", w.Items.Take(10).Select(i => i.Text)) + (w.Items.Count > 10 ? $"; și încă {w.Items.Count - 10}." : "."))) +
-                       (windows.Count > 6 ? $" (și încă {windows.Count - 6} conectări, vezi pagina suportului)." : "") +
+                       (windows.Count > 6 ? $" (și încă {LogAnalyzer.Dfir.Language.RoText.Count(windows.Count - 6, "conectare", "conectări")}, vezi pagina suportului)." : "") +
                        " Scorul crește pentru căi de pe litera suportului, pentru evenimentele din primele 15 minute și pentru utilizatorul sesiunii; scade pentru cele dinaintea conectării.";
             var id = c.NextId();
             var distinct = windows.SelectMany(w => w.CandidateEvents).Distinct(ReferenceEqualityComparer.Instance).Count();

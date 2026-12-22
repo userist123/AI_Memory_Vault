@@ -154,12 +154,12 @@ public static partial class Wp11Rules
             Severity = services.Count >= KerberoastHighServices ? Severity.High : Severity.Medium, Category = "Credential Access", Classification = Classification.Correlated, Confidence = Confidence.Medium,
             MitreTechniqueId = "T1558.003", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(first), LastSeenUtc = T(last), User = user, Host = first.Host,
-            PlainWhat = $"a cerut, în câteva minute, tichete Kerberos slab criptate (RC4) pentru {RoT(services.Count, "serviciu", "servicii")} diferite ({Join(services, 4)}), cum se adună datele care apoi se sparg offline",
+            PlainWhat = $"a cerut, în câteva minute, tichete Kerberos slab criptate (RC4) pentru {RoT(services.Count, "serviciu", "servicii")} diferite ({Join(services, 4)}), un tipar folosit pentru ghicirea parolelor de servicii",
             Description = $"Contul {user} a primit tichete de serviciu cu criptare RC4 pentru {RoT(services.Count, "serviciu", "servicii")} diferite ({Join(services, 8)}) {LogAnalyzer.Dfir.Language.CaseClock.Between(T(first), T(last))}, de la adresa {(ips.Length > 0 ? ips : "necunoscută")}. " +
                           "Ce s-a întâmplat: un cont a cerut tichete pentru mai multe servicii, toate cu criptarea veche RC4. " +
-                          "De ce contează: tichetele RC4 se pot sparge offline pentru a afla parola contului de serviciu (Kerberoasting). " +
+                          "De ce contează: tichetele RC4 se pot sparge fără legătură cu serverul pentru a afla parola contului de serviciu (Kerberoasting). " +
                           "Ce verificați: dacă adresa sursă este o stație obișnuită a contului și dacă parolele conturilor de serviciu vizate sunt lungi sau au fost schimbate.",
-            ClassificationReason = $"Cel puțin {KerberoastMinServices} servicii distincte (nu conturi de mașină, nu krbtgt) cu tichet RC4 reușit (4769, stare 0x0) pentru același cont în {KerberoastWindow.TotalMinutes:0} minute. 5 sau mai multe servicii: High; 3-4: Medium (RC4 este încă implicit pentru conturile de serviciu de utilizator fără msDS-SupportedEncryptionTypes).",
+            ClassificationReason = $"Cel puțin {KerberoastMinServices} servicii distincte (nu conturi de mașină, nu krbtgt) cu tichet RC4 reușit (4769, stare 0x0) pentru același cont în {KerberoastWindow.TotalMinutes:0} minute. 5 sau mai multe servicii: gravitate ridicată; 3-4: medie (RC4 este încă implicit pentru conturile de serviciu de utilizator fără msDS-SupportedEncryptionTypes).",
             SupportingEvidence = win.Take(15).Select(w => Ref(w.E, $"{w.Svc} de la {(CleanIp(F(w.E, "IpAddress")) is { Length: > 0 } ip ? ip : "adresă necunoscută")}")).ToList(),
             AlternativeExplanations = ["Conturi de serviciu vechi, fără chei AES, care cer tichete RC4 în funcționare normală.", "Un scanner de vulnerabilități sau o unealtă de audit Active Directory."],
             MissingEvidence = ["Dacă hash-urile au fost sparte (nu se vede în jurnale).", "Auditul „Kerberos Service Ticket Operations” trebuie activat pe controlerul de domeniu; fără el regula nu vede nimic."],
@@ -199,9 +199,9 @@ public static partial class Wp11Rules
             FirstSeenUtc = T(evs[0]), LastSeenUtc = T(evs[^1]), User = user, Host = evs[0].Host,
             PlainWhat = $"Contul {PlainPhrases.Q(user)} nu cere pre-autentificare Kerberos și i s-a dat un tichet ({RoTextCount(evs.Count)}){(rc4 ? ", cu criptare slabă RC4" : "")}",
             Description = $"Contul {user} a primit un tichet Kerberos (TGT) fără pre-autentificare, {RoTextCount(evs.Count)}, {LogAnalyzer.Dfir.Language.CaseClock.Between(T(evs[0]), T(evs[^1]))}" +
-                          (ips.Length > 0 ? $", de la {ips}" : "") + (rc4 ? "; tichetul a folosit criptarea RC4, cea mai ușor de spart offline" : "") + ". " +
+                          (ips.Length > 0 ? $", de la {ips}" : "") + (rc4 ? "; tichetul a folosit criptarea RC4, cea mai ușor de spart fără legătură cu serverul" : "") + ". " +
                           "Ce s-a întâmplat: contul are setat „Nu cere pre-autentificare Kerberos” și oricine a putut cere un tichet pentru el fără să-i știe parola. " +
-                          "De ce contează: partea criptată a răspunsului se poate sparge offline pentru a afla parola (AS-REP roasting). " +
+                          "De ce contează: partea criptată a răspunsului se poate sparge fără legătură cu serverul pentru a afla parola (AS-REP roasting). " +
                           "Ce verificați: dacă setarea este intenționată (aplicații vechi) și de unde au venit cererile.",
             ClassificationReason = "Eveniment 4768 reușit (stare 0x0) cu tipul de pre-autentificare 0." + (rc4 ? " Tichetul are criptare RC4 (0x17 / 0x18): severitate ridicată." : ""),
             SupportingEvidence = evs.Take(15).Select(e => Ref(e, $"4768 de la {(CleanIp(F(e, "IpAddress")) is { Length: > 0 } ip ? ip : "adresă necunoscută")}")).ToList(),
@@ -436,7 +436,7 @@ public static partial class Wp11Rules
             Severity = Severity.High, Category = "Defense Evasion", Classification = Classification.Correlated, Confidence = Confidence.Medium,
             MitreTechniqueId = "T1562.001", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(win[0]), LastSeenUtc = T(win[^1]), Host = win[0].Host, Process = app,
-            PlainWhat = $"Conexiunile agentului de securitate {app} au fost blocate (cel puțin {win.Count} în {Math.Max(1, (int)Math.Ceiling((T(win[^1])!.Value - T(win[0])!.Value).TotalMinutes))} min)",
+            PlainWhat = $"Conexiunile agentului de securitate {app} au fost blocate (cel puțin {win.Count} în {LogAnalyzer.Dfir.Language.RoText.Minutes(Math.Max(1, (int)Math.Ceiling((T(win[^1])!.Value - T(win[0])!.Value).TotalMinutes)))})",
             Description = $"Pe {host}, Windows a blocat {LogAnalyzer.Dfir.Language.RoText.Count(win.Count, "conexiune", "conexiuni")} ale {app} (5157) {LogAnalyzer.Dfir.Language.CaseClock.Between(T(win[0]), T(win[^1]))}" + (dests.Length > 0 ? $", spre {dests}" : "") + ". " +
                           "Ce s-a întâmplat: un program de securitate cunoscut a fost oprit repetat din a ieși în rețea. " +
                           "De ce contează: blocările repetate pot însemna că agentul nu mai ajunge la consola lui; dacă alertele au mai ajuns se vede doar în consola EDR. " +

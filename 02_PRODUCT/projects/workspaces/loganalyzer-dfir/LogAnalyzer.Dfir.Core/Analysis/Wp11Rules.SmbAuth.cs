@@ -86,7 +86,7 @@ public static partial class Wp11Rules
             var ipKey = w[0].Ip ?? "";
             var corroborating = ipKey.Length == 0 ? [] : c.Existing.Where(x => x.RuleId == "CRED-BRUTEFORCE" && x.Ip.Trim() == ipKey &&
                                                                        x.FirstSeenUtc is { } fs && fs <= last && (x.LastSeenUtc ?? fs) >= first).ToList();
-            var desc = $"Serverul SMB al acestei stații a refuzat {w.Count} deschideri de sesiune de la {label}, {LogAnalyzer.Dfir.Language.CaseClock.Between(first, last)} " +
+            var desc = $"Serverul SMB al acestei stații a refuzat {LogAnalyzer.Dfir.Language.RoText.Count(w.Count, "deschidere", "deschideri")} de sesiune de la {label}, {LogAnalyzer.Dfir.Language.CaseClock.Between(first, last)} " +
                        $"(cel puțin {Correlation.CredentialThreshold} în {Correlation.CredentialWindow.TotalMinutes:0} minute). Stări: {string.Join("; ", statuses)}. " +
                        (names.Count > 0 ? $"Nume declarat de client: {Join(names, 3)}. " : "") +
                        (ports.Count > 0 ? $"Porturi sursă: {Join(ports.Select(p => p.ToString(CultureInfo.InvariantCulture)), 5)}. " : "") +
@@ -151,12 +151,12 @@ public static partial class Wp11Rules
             var first = T(w[0].E)!.Value; var last = T(w[^1].E)!.Value;
             o.Add(new Finding
             {
-                FindingId = c.NextId(), RuleId = "SMB-CLIENT-SHARE-DENIED", Title = $"încercări de acces la partajări administrative pe {servers.Count} servere",
+                FindingId = c.NextId(), RuleId = "SMB-CLIENT-SHARE-DENIED", Title = $"Încercări de acces la partajări administrative pe {LogAnalyzer.Dfir.Language.RoText.Count(servers.Count, "server", "servere")}",
                 Severity = Severity.Medium, Category = "Discovery", Classification = Classification.Direct, Confidence = Confidence.Medium, MitreTechniqueId = "T1135",
                 FirstSeenUtc = first, LastSeenUtc = last, Host = w[0].E.Host,
-                Description = $"Această stație a fost refuzată la partajări administrative pe {servers.Count} servere diferite ({Join(servers, 8)}) {LogAnalyzer.Dfir.Language.CaseClock.Between(first, last)} " +
+                Description = $"Această stație a fost refuzată la partajări administrative pe {LogAnalyzer.Dfir.Language.RoText.Count(servers.Count, "server diferit", "servere diferite")} ({Join(servers, 8)}) {LogAnalyzer.Dfir.Language.CaseClock.Between(first, last)} " +
                               $"(cel puțin {ShareScanServers} servere în {ShareScanWindow.TotalHours:0} ore). Evenimentul nu înregistrează contul folosit și nu arată intenția.",
-                PlainWhat = $"Acest calculator a încercat să deschidă partajările administrative a {servers.Count} alte calculatoare și accesul i-a fost refuzat de fiecare dată",
+                PlainWhat = $"Acest calculator a încercat să deschidă partajările administrative a {LogAnalyzer.Dfir.Language.RoText.Count(servers.Count, "alt calculator", "alte calculatoare")} și accesul i-a fost refuzat de fiecare dată",
                 ClassificationReason = "Evenimente SmbClient/Security 31010 pentru partajări administrative refuzate pe cel puțin pragul de servere diferite într-o fereastră scurtă.",
                 SemanticType = SemanticType.Observation,
                 SupportingEvidence = w.Take(20).Select(x => Ref(x.E, $@"31010 \\{x.Server}\{x.Share} {StatusText(x.Status)}")).ToList(),
