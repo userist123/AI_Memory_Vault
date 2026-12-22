@@ -9,7 +9,7 @@ namespace LogAnalyzer.Core.Services
     /// </summary>
     public static class SessionReportText
     {
-        public const string Title = "RAPORT DE LUCRU AL SESIUNII DE ANALIZĂ (DFIR)";
+        public const string Title = "Raport de lucru al sesiunii de analiză (DFIR)";
 
         public const string Scope =
             "Raport de lucru al sesiunii curente de analiză. Nu este raportul cazului din pagina Investigație, care reverifică probele.";
