@@ -318,7 +318,7 @@ def test_agent_bridge_is_still_unwired_as_the_card_says(state_text):
 def test_the_card_names_every_tool_of_the_mcp_server(state_text):
     row = _row(state_text, "MCP server `vault-memory`")
     source = (REPO / _MCP_SERVER).read_text(encoding="utf-8")
-    tools = set(re.findall(r"^@mcp\.tool\(\)\ndef (\w+)\(", source, re.M))
+    tools = set(re.findall(r"^@mcp\.tool\([^\n]*\)\ndef (\w+)\(", source, re.M))
     assert len(tools) >= 10 and set(re.findall(r"`((?:memory|vault)_\w+)`", row)) == tools
 
 
