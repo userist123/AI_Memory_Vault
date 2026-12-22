@@ -845,7 +845,7 @@ public sealed class InvestigationPipeline
             if (pre.CanParse) scannable.Add(e);
             else r.Gaps.Add(new EvidenceGap(e.OriginalName, EvidenceStatus.Failed, $"{pre.Code}: {pre.Detail}", "Fișierul nu a fost scanat cu YARA", "Reachiziție", "Doar prin reachiziție"));
         }
-        r.Detections.AddRange(engine.Run(r.Timeline, scannable, e => File.ReadAllBytes(ws.FullPath(e.StoredPath))));
+        r.Detections.AddRange(engine.Run(r.Timeline, scannable, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)), ct: ct));
         r.RulesUsed.AddRange(engine.Rules);
         r.Gaps.AddRange(engine.LoadErrors);
         // written after detection, so a refused or unevaluated rule is still listed when the case is reopened

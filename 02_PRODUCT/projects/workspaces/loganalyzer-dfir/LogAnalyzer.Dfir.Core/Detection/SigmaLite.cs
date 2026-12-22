@@ -44,8 +44,8 @@ public sealed class SigmaLite
     private static readonly HashSet<string> HeaderFieldsNotKept = new(StringComparer.OrdinalIgnoreCase)
         { "Keywords", "Opcode", "Task", "ThreadID", "Qualifiers", "ActivityID", "RelatedActivityID" };
 
-    private sealed record FieldTest(string Field, bool All, IReadOnlyList<Func<string?, bool>> Values);   // a null argument: the field is absent
-    private sealed record Selection(string Name, IReadOnlyList<IReadOnlyList<FieldTest>> Alternatives)    // OR of ANDs
+    private sealed record FieldTest(string Field, bool All, Func<string?, bool>[] Values);   // arrays: walked once per event, without an enumerator object   // a null argument: the field is absent
+    private sealed record Selection(string Name, FieldTest[][] Alternatives)    // OR of ANDs
     {
         public bool Holds(TimelineEvent e)
         {
@@ -196,7 +196,7 @@ public sealed class SigmaLite
             if (v is YamlMappingNode { Children.Count: 0 } or YamlSequenceNode { Children.Count: 0 }) throw new FormatException($"{name}: selecția {key} este goală.");
             selections[key] = new Selection(key, v switch
             {
-                YamlMappingNode m => [Fields(name, m, fields, ref hasRegex)],
+                YamlMappingNode m => new[] { Fields(name, m, fields, ref hasRegex) },
                 YamlSequenceNode seq => Maps(name, key, seq, fields, ref hasRegex),
                 _ => throw new FormatException($"{name}: selecția {key} are o formă neacceptată (o hartă cu câmpuri sau o listă de hărți; căutarea după cuvinte-cheie nu este acceptată)."),
             });
@@ -218,16 +218,16 @@ public sealed class SigmaLite
             _notes.Add($"{name}: „{title}”: câmpul {f} nu există în evenimentele citite de aplicație (ține de antetul evenimentului, care nu este păstrat): regula nu poate potrivi pe baza lui, în afară de cazul în care evenimentul are în date un câmp cu același nume.");
     }
 
-    private List<IReadOnlyList<FieldTest>> Maps(string rule, string key, YamlSequenceNode seq, List<string> fields, ref bool hasRegex)
+    private FieldTest[][] Maps(string rule, string key, YamlSequenceNode seq, List<string> fields, ref bool hasRegex)
     {
-        var maps = new List<IReadOnlyList<FieldTest>>();
+        var maps = new List<FieldTest[]>();
         foreach (var x in seq.Children)
             maps.Add(x is YamlMappingNode { Children.Count: > 0 } mm ? Fields(rule, mm, fields, ref hasRegex)
                 : throw new FormatException($"{rule}: selecția {key} conține un element care nu este o hartă cu câmpuri (căutarea după cuvinte-cheie nu este acceptată)."));
-        return maps;
+        return maps.ToArray();
     }
 
-    private List<FieldTest> Fields(string rule, YamlMappingNode m, List<string> fields, ref bool hasRegex)
+    private FieldTest[] Fields(string rule, YamlMappingNode m, List<string> fields, ref bool hasRegex)
     {
         var tests = new List<FieldTest>();
         foreach (var kv in m.Children)
@@ -266,9 +266,9 @@ public sealed class SigmaLite
                 values.Add(Matcher(rule, field, modifier, expected));
             }
             fields.Add(field);
-            tests.Add(new FieldTest(field, mods.Contains("all"), values));
+            tests.Add(new FieldTest(field, mods.Contains("all"), values.ToArray()));
         }
-        return tests;
+        return tests.ToArray();
     }
 
     private static Func<string?, bool> Matcher(string rule, string field, string modifier, string value)

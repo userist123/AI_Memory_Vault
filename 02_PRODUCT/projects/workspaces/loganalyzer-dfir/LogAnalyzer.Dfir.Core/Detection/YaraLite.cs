@@ -223,7 +223,10 @@ public sealed class YaraLite
     /// <param name="data">The content to scan.</param>
     /// <param name="timeouts">Receives a <see cref="RuleTimeout"/> for each rule that did not finish. When null, a timeout throws
     /// <see cref="RuleEvaluationTimeoutException"/> instead of being dropped.</param>
-    public IReadOnlyList<YaraMatch> Scan(byte[] data, ICollection<RuleTimeout>? timeouts = null, string evidenceId = "")
+    public IReadOnlyList<YaraMatch> Scan(byte[] data, ICollection<RuleTimeout>? timeouts = null, string evidenceId = "") => Scan(data, timeouts, evidenceId, null);
+
+    /// <param name="meterOf">The time of each rule inside a run; a rule that is out of time is left out, and its meter says so.</param>
+    internal IReadOnlyList<YaraMatch> Scan(byte[] data, ICollection<RuleTimeout>? timeouts, string evidenceId, Func<YaraRule, RuleMeter>? meterOf)
     {
         var text = Latin1(data);
         var result = new List<YaraMatch>();
@@ -231,16 +234,28 @@ public sealed class YaraLite
         {
             var counts = new Dictionary<string, int>();
             var first = new Dictionary<string, long>();
+            var meter = meterOf?.Invoke(rule);
+            meter?.Resume();
+            if (meter?.Expired() == true) continue;
             try
             {
+                bool expired = false;
                 foreach (var s in rule.Strings)
                 {
+                    if (meter?.Expired() == true) { expired = true; break; }
                     // counted without building a match object per hit: a one-byte pattern on a large file must not fill the memory
                     int hits = 0;
                     foreach (var hit in s.Pattern.EnumerateMatches(text))
+                    {
                         if (hits++ == 0) first[s.Id] = hit.Index;
+                        if (meter is not null && hits % 4096 == 0 && meter.Expired()) { expired = true; break; }
+                    }
                     counts[s.Id] = hits;
+                    if (expired) break;
                 }
+                meter?.Pause();
+                // counts cut short must not decide the condition; the file counts as not evaluated
+                if (expired) continue;
             }
             catch (RegexMatchTimeoutException ex)
             {
@@ -248,8 +263,10 @@ public sealed class YaraLite
                     $"un șir al regulii {rule.Name} a depășit {ex.MatchTimeout.TotalSeconds:0.##} s pe {data.LongLength:N0} octeți; regula nu a fost evaluată pe acest conținut", evidenceId, "file");
                 if (timeouts is null) throw new RuleEvaluationTimeoutException(timeout, ex);
                 timeouts.Add(timeout);
+                meter?.Pause();
                 continue;                                                  // neither a match nor a clean result for this rule
             }
+            if (meter is not null) meter.Evaluated++;
             if (Evaluate(rule, counts, data.LongLength)) result.Add(new YaraMatch(rule, counts, first));
         }
         return result;
