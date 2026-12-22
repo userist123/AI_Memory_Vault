@@ -54,6 +54,7 @@ $script:signature = [pscustomobject]@{ Status = 'NotSigned'; Thumbprint = ''; Su
 $script:insecure = @()
 $script:selfTest = 'pass'
 $script:probe = $null
+$script:testKeys = @()
 $script:createdData = @()
 $actions = @{
     GetAcl          = { param($path)
@@ -181,6 +182,7 @@ try {
         $oids = New-Object Security.Cryptography.OidCollection
         [void]$oids.Add((New-Object Security.Cryptography.Oid $usage))
         $request.CertificateExtensions.Add((New-Object Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension ($oids, $false)))
+        if ($PSVersionTable.PSEdition -eq 'Desktop') { $script:testKeys += $key }
         return $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddDays(30))
     }
     function New-Cms([byte[]] $data, $certificates, [bool] $detached = $true, $include = 'EndCertOnly') {
@@ -253,8 +255,9 @@ try {
         $unstamped = New-Package 'marcă refuzată' '1.0' 'm'
         Refuses { & $tool -PackageDirectory $unstamped -Certificate $publisher -TimestampUrl 'http://tsa.invalid' -TimestampTransport { param($q) [byte[]](1, 2, 3) } } '.' 'New-PackageSignature: răspuns de marcă temporală greșit'
         Check (-not [IO.File]::Exists((P $unstamped 'SHA256SUMS.p7s'))) 'New-PackageSignature: la eșec nu scrie p7s'
+        # Numai în afara Windows: openssl de pe un Windows oarecare nu are mereu configurația lui; în CI marca reală o cere semnarea.
         $openssl = Get-Command openssl -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($openssl) {
+        if ($openssl -and -not $windows) {
             # Un serviciu de marcă temporală local, cu openssl: răspunsul real este verificat de New-PackageSignature.
             $tsa = P $root 'tsa'; [void][IO.Directory]::CreateDirectory($tsa)
             & $openssl.Source req -x509 -newkey rsa:2048 -nodes -keyout (P $tsa 'k.pem') -out (P $tsa 'c.pem') -days 2 -subj '/CN=TSA' -addext 'extendedKeyUsage=critical,timeStamping' 2>$null | Out-Null
@@ -484,6 +487,7 @@ try {
         Check ($text.Contains('"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile') -and $text.Contains('-File "%LA_DIR%') -and $text.Contains('set "LA_DIR=%~dp0"')) "$cmd : cale completă, -NoProfile, ghilimele"
     }
 } finally {
+    foreach ($key in $script:testKeys) { try { $key.PersistKeyInCsp = $false; $key.Clear() } catch { Write-Host 'cheie de test rămasă în CSP' } }
     foreach ($link in $links) { try { if ([IO.Directory]::Exists($link)) { [IO.Directory]::Delete($link) } } catch { Write-Host "legătură rămasă: $link" } }
     [IO.Directory]::Delete($root, $true)
 }
