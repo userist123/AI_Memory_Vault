@@ -72,21 +72,43 @@ public sealed class LicenseGateCommandTests : IDisposable
     [InlineData("ViewModels/TransferViewModel.cs", "private void Report()", "ReportPv")]
     [InlineData("Edition/Unclassified/ContainmentViewModel.cs", "private void ExportPdf()", "ResponseHost")]
     [InlineData("Edition/Unclassified/ContainmentViewModel.cs", "private async Task RefreshBlocked()", "ResponseHost")]
-    [InlineData("ViewModels/AuthViewModel.cs", "private void ToggleAccountDisabled()", "RequireWritable")]
-    [InlineData("ViewModels/AuthViewModel.cs", "private void ToggleCardDisabled()", "RequireWritable")]
-    [InlineData("ViewModels/AuthViewModel.cs", "private void ImportCrl()", "RequireWritable")]
+    [InlineData("ViewModels/AuthViewModel.cs", "private void ImportCa()", "RequireWritable")]
     [InlineData("ViewModels/AuthViewModel.cs", "private void AcceptIntegrity()", "RequireWritable")]
+    [InlineData("ViewModels/MainViewModel.cs", "private void ExportAdAuditReport()", "ReportPv")]
+    [InlineData("ViewModels/MainViewModel.cs", "private void ExportAdAuditHtmlReport()", "ReportPv")]
+    [InlineData("ViewModels/MainViewModel.cs", "private void ExportAdAuditPdfReport()", "ReportPv")]
     [InlineData("ViewModels/PolicyViewModel.cs", "private async Task Assess(string? mapping)", "RequireWritable")]
     [InlineData("ViewModels/PolicyViewModel.cs", "private void WithPolicy(", "RequireWritable")]
     [InlineData("Views/GenericDetailWindow.xaml.cs", "private void ExportPdf_Click(", "RequireWritable")]
     public void The_gate_is_the_first_statement(string file, string method, string gate)
     {
-        var root = AppContext.BaseDirectory;
-        while (root is not null && !File.Exists(Path.Combine(root, "LogAnalyzer.slnx"))) root = Path.GetDirectoryName(root);
-        var code = File.ReadAllText(Path.Combine(root!, "LogAnalyzer.App", file));
-        var body = code[(code.IndexOf('{', code.IndexOf(method, StringComparison.Ordinal)) + 1)..].TrimStart();
-        var first = body.Split('\n')[0];
+        var first = Body(file, method).Split('\n')[0];
         Assert.StartsWith("if (!LogAnalyzer.Core.Services.LicenseGate.", first);
         Assert.Contains(gate, first);
+    }
+
+    /// <summary>An expired licence must never keep a lost card or a former colleague's account active, nor stop a revocation list: only giving access back is gated.</summary>
+    [Fact]
+    public void Protective_account_actions_are_never_stopped_by_the_licence()
+    {
+        foreach (var method in new[] { "private void ToggleAccountDisabled()", "private void ToggleCardDisabled()" })
+        {
+            var body = Body("ViewModels/AuthViewModel.cs", method);
+            body = body[..body.IndexOf("[RelayCommand]", StringComparison.Ordinal)];
+            Assert.Contains("if (!disable && !LogAnalyzer.Core.Services.LicenseGate.RequireWritable(", body);
+            Assert.Equal(1, body.Split("LicenseGate.").Length - 1);
+        }
+        var crl = Body("ViewModels/AuthViewModel.cs", "private void ImportCrl()");
+        Assert.DoesNotContain("LicenseGate", crl[..crl.IndexOf("[RelayCommand]", StringComparison.Ordinal)]);
+    }
+
+    private static string Body(string file, string method)
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "LogAnalyzer.slnx"))) root = Path.GetDirectoryName(root);
+        var code = File.ReadAllText(Path.Combine(root!, "LogAnalyzer.App", file)).Replace("\r\n", "\n");
+        var at = code.IndexOf(method, StringComparison.Ordinal);
+        Assert.True(at >= 0, $"{method} nu mai există în {file}");
+        return code[(code.IndexOf('{', at) + 1)..].TrimStart();
     }
 }

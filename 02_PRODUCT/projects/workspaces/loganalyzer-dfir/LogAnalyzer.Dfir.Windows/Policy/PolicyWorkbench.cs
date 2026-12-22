@@ -54,7 +54,7 @@ public sealed class PolicyWorkbench
             var p = PolicyLoader.LoadFile(path);
             return new OpenedPolicy(p, path, [], []);
         }
-        var bytes = File.ReadAllBytes(path);
+        var bytes = ReadCapped(path);
         var id = "IMPORT-" + Convert.ToHexString(SHA256.HashData(bytes))[..12];
         ImportReport r = ext switch
         {
@@ -67,6 +67,28 @@ public sealed class PolicyWorkbench
         };
         return Keep(r);
     }
+
+    /// <summary>Largest policy file taken in (Registry.pol, .inf, audit.csv, LGPO text, a zipped GPO backup); real ones are far below it.</summary>
+    public const int MaxImportBytes = 64 * 1024 * 1024;
+
+    /// <summary>The whole file, read through one handle with the limit checked while reading (the length of a file on a stick or a share can change).</summary>
+    internal static byte[] ReadCapped(string path, int max = MaxImportBytes)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length > max) throw TooLarge(path, max);
+        using var copy = new MemoryStream((int)stream.Length);
+        var buffer = new byte[81920];
+        int n;
+        while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (copy.Length + n > max) throw TooLarge(path, max);
+            copy.Write(buffer, 0, n);
+        }
+        return copy.ToArray();
+    }
+
+    private static FormatException TooLarge(string path, int max) =>
+        new($"„{Path.GetFileName(path)}” este mai mare decât limita de {max / (1024 * 1024)} MB pentru un fișier de politică; nu a fost citit.");
 
     /// <summary>Writes an imported policy to the library. An existing file with other text is never overwritten.</summary>
     private OpenedPolicy Keep(ImportReport r)
@@ -119,7 +141,7 @@ public sealed class PolicyWorkbench
     /// <summary>Reads the policy on this station and assesses it against an owner benchmark mapping (or the policy itself as baseline).</summary>
     public (Compliance.ComplianceAssessment Assessment, string AssessmentPath, string OscalPath) Assess(PolicyDocument p, string? benchmarkMappingPath = null)
     {
-        var b = benchmarkMappingPath is null ? Compliance.BenchmarkLoader.FromPolicy(p) : Compliance.BenchmarkLoader.Parse(File.ReadAllText(benchmarkMappingPath), p);
+        var b = benchmarkMappingPath is null ? Compliance.BenchmarkLoader.FromPolicy(p) : Compliance.BenchmarkLoader.LoadFile(benchmarkMappingPath, p);
         var a = Compliance.ComplianceAssessment.Assess(b, p, Executor.Plan(p));
         var (ap, op) = a.Save(ComplianceDir);
         return (a, ap, op);

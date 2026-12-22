@@ -1156,6 +1156,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportAdAuditReport()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere CSV (*.csv)|*.csv",
@@ -1194,6 +1195,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportAdAuditHtmlReport()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere HTML (*.html)|*.html",
@@ -1250,6 +1252,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportAdAuditPdfReport()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere PDF (*.pdf)|*.pdf",

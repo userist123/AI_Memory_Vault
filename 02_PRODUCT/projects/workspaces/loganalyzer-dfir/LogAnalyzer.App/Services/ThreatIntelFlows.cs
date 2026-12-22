@@ -18,8 +18,8 @@ namespace LogAnalyzer.UI.Services
 
         /// <summary>
         /// Why the store must not be used ("" = it may): its folder is writable by accounts other than Administrators and SYSTEM, or not owned by
-        /// them, after an attempt to restrict it (review 2026-11-08: the ACL was applied only to a new folder and never checked again, and the seal
-        /// key lives in that folder).
+        /// them (review 2026-11-08: the ACL was applied only to a new folder and never checked again, and the seal key lives in that folder;
+        /// 2026-12-22: a folder that was already there is refused, never repaired).
         /// </summary>
         public static string StoreProblem { get; private set; } = "";
 
@@ -31,15 +31,17 @@ namespace LogAnalyzer.UI.Services
         public static ThreatIntelStore Store(string? root = null)
         {
             var dir = root ?? DefaultRoot;
+            var isNew = !Directory.Exists(dir);
             Directory.CreateDirectory(dir);
             if (!OperatingSystem.IsWindows()) { StoreProblem = ""; return new(dir); }
             var acl = LogAnalyzer.Dfir.Auth.AuthStoreProtection.CheckDirectory(dir);
-            if (!acl.Protected && IsElevated())
+            // only a folder this call created is restricted: restricting one that was already there would make files planted by a standard user trusted
+            if (!acl.Protected && isNew && IsElevated())
             {
                 var why = LogAnalyzer.Dfir.HashSets.HashSetLibrary.ApplyRestrictedAcl(dir);
                 acl = why.Length == 0 ? LogAnalyzer.Dfir.Auth.AuthStoreProtection.CheckDirectory(dir) : new LogAnalyzer.Dfir.Auth.StoreAclResult(false, [why]);
             }
-            StoreProblem = acl.Protected ? "" : "depozitul pachetelor are drepturi nesigure (" + string.Join("; ", acl.Problems) + "); nu se folosește. Porniți aplicația ca administrator ca să fie restricționat";
+            StoreProblem = acl.Protected ? "" : "depozitul pachetelor are drepturi nesigure (" + string.Join("; ", acl.Problems) + "); nu se folosește. Un administrator trebuie să verifice conținutul, să șteargă folderul și să importe din nou pachetele";
             byte[]? key = null;
             if (acl.Protected)
                 try { key = LogAnalyzer.Dfir.Auth.AuthStoreSecurity.Windows().ChainKey(dir).Key; }
