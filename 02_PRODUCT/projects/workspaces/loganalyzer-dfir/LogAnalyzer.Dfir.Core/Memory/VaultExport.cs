@@ -38,6 +38,8 @@ public sealed record FindingMeta(string SemanticType, string Status, string Veri
 /// </summary>
 public static class VaultExport
 {
+    private static readonly System.Text.RegularExpressions.Regex WindowsAccount = new(@"\([^()]*\\[^()]*\)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     public const int MaxTitle = 200, MaxBody = 20000, MaxSourceRef = 300;
     /// <summary>Case observations are experiences, not durable architecture knowledge.</summary>
     public const string ProposalType = "experience";
@@ -52,6 +54,8 @@ public static class VaultExport
         string caseId, IReadOnlyList<EvidenceItem> evidence, IReadOnlyList<Finding> findings, IReadOnlyList<AntiForensicCheck> antiForensics,
         IReadOnlyList<EvidenceGap> gaps, string createdBy, IReadOnlyDictionary<string, FindingVerification>? verdicts = null)
     {
+        // the account of whoever builds the package (DOMAIN\user) is personal data of the examiner's machine, not part of the case
+        createdBy = WindowsAccount.Replace(createdBy, "(operator)");
         var byId = evidence.ToDictionary(e => e.EvidenceId);
         var proposals = new List<VaultProposal>();
         var refused = new List<VaultRefusal>();

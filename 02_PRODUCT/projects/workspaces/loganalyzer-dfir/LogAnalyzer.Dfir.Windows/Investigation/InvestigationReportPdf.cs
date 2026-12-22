@@ -304,6 +304,9 @@ public static class InvestigationReportPdf
                             P(cc, $"{Plain(c)}  [{RoLabels.Severity(c.Severity)} · {RoLabels.Classification(c.Classification)} · {c.FindingId}]").Bold();
                             foreach (var step in c.Description.Split(" → ")) P(cc, "→ " + LogAnalyzer.Dfir.Language.PlainStory.WithoutTechnicalTerms(RoText.StripVolumes(step))).FontSize(7.5f);
                             P(cc, "Atenție: " + string.Join(" ", c.AlternativeExplanations)).FontSize(7).Italic().FontColor(Muted);
+                            foreach (var m in c.MissingEvidence) P(cc, "Lipsește: " + m).FontSize(7).Italic().FontColor(Muted);
+                            foreach (var x in c.ContradictingEvidence) P(cc, "Contrazice: " + x).FontSize(7).Italic().FontColor("#92400e");
+                            foreach (var l in InvestigationReportText.SpecificLimitations(c).Specific) P(cc, "Limită: " + l).FontSize(7).Italic().FontColor(Muted);
                         });
                 }
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.Gaps))
