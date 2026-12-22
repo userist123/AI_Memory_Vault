@@ -37,7 +37,8 @@ namespace LogAnalyzer.Core.Services.Edition
         /// never on the Internet (lab 2026-11-07: „Mod: conectat” on a closed network read as Internet access).
         /// </summary>
         public static string ModeBadge(StationPosture p, bool airGapped) =>
-            airGapped || p == StationPosture.Standalone ? "Mod: izolat (fără rețea)" : p == StationPosture.IsolatedNetwork ? "Mod: rețea locală, fără Internet" : "Mod: conectat";
+            p == StationPosture.Internet ? airGapped ? "Mod: funcțiile de rețea sunt oprite" : "Mod: conectat"
+            : airGapped || p == StationPosture.Standalone ? "Mod: izolat (fără rețea)" : "Mod: rețea locală, fără Internet";
 
         /// <summary>One sentence: what the module is for (sign-in screen).</summary>
         public static string Purpose(StationPosture p) => p switch
