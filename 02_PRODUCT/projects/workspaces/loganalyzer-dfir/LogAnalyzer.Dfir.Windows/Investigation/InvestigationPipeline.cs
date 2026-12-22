@@ -353,7 +353,8 @@ public sealed class InvestigationPipeline
         MediaRegister? mediaRegister = null, UsersRegister? usersRegister = null, string systemZone = "", LogAnalyzer.Dfir.HashSets.HashSetLibrary? hashSets = null)
     {
         var r = new InvestigationResult { Case = ws, State = OperationState.Running, StateReason = "Analiza rulează." };
-        try { return RunCore(r, ws, profile, collect, progress, ct, procedureProfile, mediaRegister, usersRegister, systemZone, hashSets); }
+        var times = progress is null ? null : new PhaseTimes(progress);
+        try { var done = RunCore(r, ws, profile, collect, times, ct, procedureProfile, mediaRegister, usersRegister, systemZone, hashSets); times?.Finish(); return done; }
         catch (OperationCanceledException) { MarkEnded(r, ws, OperationState.Cancelled, "Oprit de operator; rezultatele parțiale nu sunt complete."); throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { MarkEnded(r, ws, OperationState.Failed, ex.Message); throw; }
         // evaluation 2026-11-05: a defect (ArgumentException in the evidence graph) left the case without run_state.json, read later as
@@ -365,6 +366,13 @@ public sealed class InvestigationPipeline
     /// <summary>Whether a rules folder still holds at least one rule file (ioc, yara or sigma).</summary>
     internal static bool HasRuleFiles(string root) =>
         new[] { "ioc", "yara", "sigma" }.Select(d => Path.Combine(root, d)).Any(d => Directory.Exists(d) && Directory.EnumerateFiles(d).Any());
+
+    /// <summary>
+    /// The custody line of one parser over one evidence item. The timeline is written after all of them, so no hash is recorded here (its own output line has
+    /// it): hashing it per parser read the previous run's whole file again for every item, and recorded that old file.
+    /// </summary>
+    private static void RecordParsed(CaseWorkspace ws, string evidenceId, string parser, string version, string description) =>
+        ws.Custody(new CustodyEntry(DateTimeOffset.UtcNow, LogAnalyzer.Dfir.Auth.OperatorIdentity.Who, "parsed", evidenceId, "", "Analysis/timeline.csv", "", parser, version, parser, description));
 
     private static bool IsAdministrator()
     {
@@ -566,6 +574,7 @@ public sealed class InvestigationPipeline
         var analysisDir = Path.Combine(ws.Root, "Analysis");
         Directory.CreateDirectory(analysisDir);
         var sink = new ListSink();
+        progress?.Report("Pregătire: jurnalele de tranzacții ale registrului");
         // Planner #13 C1: dirty hives with their transaction logs in the case are replayed onto a derived copy; the parsers read the copy, never the original
         var replayed = HiveLogReplay.Apply(ws, r, out var rejectedCopies);
         File.WriteAllText(Path.Combine(analysisDir, "parsers.json"), JsonSerializer.Serialize(_registry.Descriptors, new JsonSerializerOptions { WriteIndented = true }));
@@ -660,7 +669,7 @@ public sealed class InvestigationPipeline
                 else
                     ProvenanceBinder.BindEvents(sink.Events.Skip(mark), ev, parser.Descriptor.ParserId, parser.Descriptor.Version);
                 r.Parsing.Add(pr);
-                ws.RecordTransformation(ev.EvidenceId, parser.Descriptor.ParserId, parser.Descriptor.Version, "Analysis/timeline.csv", $"{LogAnalyzer.Dfir.Language.RoText.Count(pr.Records, "înregistrare", "înregistrări")}, stare {LogAnalyzer.Dfir.Language.RoLabels.Source(pr.Status)} ({pr.Status.ToSpec()})");
+                RecordParsed(ws, ev.EvidenceId, parser.Descriptor.ParserId, parser.Descriptor.Version, $"{LogAnalyzer.Dfir.Language.RoText.Count(pr.Records, "înregistrare", "înregistrări")}, stare {LogAnalyzer.Dfir.Language.RoLabels.Source(pr.Status)} ({pr.Status.ToSpec()})");
                 r.Gaps.AddRange(pr.Gaps);
                 if (pr.Status is EvidenceStatus.Failed or EvidenceStatus.Partial)
                     r.Gaps.Add(new EvidenceGap(Path.GetFileName(ev.StoredPath), pr.Status, pr.Error.Length > 0 ? pr.Error : $"{LogAnalyzer.Dfir.Language.RoText.Count(pr.MalformedRecords, "înregistrare", "înregistrări")} corupte",
@@ -699,6 +708,7 @@ public sealed class InvestigationPipeline
         r.FactsRemovableLetters.AddRange(airGapFacts?.RemovableLetters ?? []);
         var wp14 = Wp14Analysis.Run(ws, r.Timeline, () => $"F-{++wp14No:D4}", mediaRegister, usersRegister, procedureProfile, systemZone, facts: airGapFacts);
         found.AddRange(wp14.Findings);
+        progress?.Report("Constatări din configurație, conturi, BitLocker, actualizări și starea live");
         // Planner #11 A5: configuration findings (UAC, SMB1, WDigest, LSA, Defender, RDP/NLA) read from the STORED SOFTWARE / SYSTEM hives, so the evidence is a hashed copy in the case
         int cfgNo = LiveStateAnalyzer.MaxFindingNo(found);
         var cfg = ConfigurationFindings(ws, () => $"F-{++cfgNo:D4}");
@@ -762,6 +772,7 @@ public sealed class InvestigationPipeline
         int sequenceNo = LiveStateAnalyzer.MaxFindingNo(found);
         var sequences = SequenceRules.Run(r.Timeline, found, () => $"F-{++sequenceNo:D4}", new SequenceInput { Scope = ws.Info.Scope });
         found.AddRange(sequences);
+        progress?.Report("Potrivire cu seturile de amprente, memoria și rețeaua");
         // R7a: fingerprint sets imported by the operator. Known-bad -> high finding; known-good -> label only (Analysis/known_hashes.json), the item stays in the case.
         var hashSetList = (hashSets ?? new LogAnalyzer.Dfir.HashSets.HashSetLibrary()).Load(out var hashSetProblems);
         foreach (var hp in hashSetProblems) { r.Gaps.Add(new EvidenceGap("Set de amprente", EvidenceStatus.Failed, hp, "Setul nu a fost folosit la potrivire", "Reimportați setul", "Da")); ws.Audit("hashset.problem", hp); }
@@ -787,6 +798,7 @@ public sealed class InvestigationPipeline
         ws.RecordOutput(LogAnalyzer.Dfir.Network.NetworkHeuristicsResult.LinksRelPath, "NetworkHeuristics", "1", net.Links.Select(l => l.NetworkEvidenceId).Concat(net.Links.Select(l => l.EndpointEvidenceId)).Distinct());
         if (collect)
         {
+            progress?.Report("Verificarea semnăturilor fișierelor din constatări");
             // evaluation 2026-11-05: a signed per-user program is checked on this station before it is reported as high (see SignatureCalibration)
             // review 2026-11-05: only findings whose every piece of evidence was collected live on this host (not imported, not remote)
             var liveHere = ws.LoadEvidence().Where(e => e.Collector is { Length: > 0 } c && c != "Import" && !c.Contains("remote package", StringComparison.OrdinalIgnoreCase)
@@ -799,6 +811,7 @@ public sealed class InvestigationPipeline
             if (lowered > 0) ws.Audit("finding.severity_calibrated", $"{lowered} constatări din locații în care utilizatorii pot scrie coborâte cu un nivel: fișier semnat valid, verificat pe stație, probe colectate pe stație");
             found = calibrated;
         }
+        progress?.Report("Legarea constatărilor de probe");
         var (kept, rejected) = ProvenanceBinder.BindFindings(found, ws.LoadEvidence().ToDictionary(e => e.EvidenceId, StringComparer.Ordinal), r.Timeline);
         LogAnalyzer.Dfir.Case.ClockMemory.Refresh();
         TimeReliability.Apply(kept, r.Timeline, LogAnalyzer.Dfir.Case.ClockMemory.StartupWarning.Length > 0);
@@ -978,6 +991,7 @@ public sealed class InvestigationPipeline
         ws.WriteManifest("Exports/export_manifest.json", ["Exports/vault_proposals.jsonl", "Exports/vault_refused.json", "Analysis/dependencies.json"], Producer, DfirInfo.ApplicationVersion);
         var (state, stateReason) = OperationStates.Summarize(r.Collection.Select(c => c.Status).ToList(), r.Parsing);
         MarkEnded(r, ws, state, stateReason);
+        progress?.Report("Fișa rulării analizei și ancora de custodie");
         // Master plan 6.16: the immutable run record (manifest, finding snapshot, diff with the previous run), BEFORE the anchor below so the anchor's
         // chain heads cover it (review 2026-11-08, P4). A failure of any kind is a gap, never a failed run (review P2: a duplicate rule id threw).
         try
