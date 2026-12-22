@@ -100,7 +100,8 @@ namespace LogAnalyzer.UI.Tests
             string jsonCert = certGen.GenerateJsonCertificate(data);
 
             Assert.NotNull(textCert);
-            Assert.Contains("CERTIFICAT OFICIAL DE SANITIZARE A DATELOR", textCert);
+            Assert.Contains("Raport de suprascriere a datelor", textCert);
+            Assert.DoesNotContain("OFICIAL", textCert);
             Assert.Contains("4C53000123456789", textCert); // P16 Serial
             Assert.Contains("OP-ANALYST-01", textCert);
             Assert.Contains("SEC-OFFICER-ALEX", textCert); // 4-Eyes

@@ -63,7 +63,7 @@ namespace LogAnalyzer.UI.Tests
             var names = z.Entries.Select(e => e.FullName).ToList();
             Assert.Contains("SuperTimeline_Plaso_MACB.csv", names);
             Assert.Contains("MANIFEST.json", names);
-            Assert.Contains("CERTIFICATE_OF_AUTHENTICITY.txt", names);
+            Assert.Contains("SHA256_FILE_LIST.txt", names);
             using var m = JsonDocument.Parse(z.GetEntry("MANIFEST.json")!.Open());
             foreach (var f in m.RootElement.GetProperty("Files").EnumerateArray())
             {
