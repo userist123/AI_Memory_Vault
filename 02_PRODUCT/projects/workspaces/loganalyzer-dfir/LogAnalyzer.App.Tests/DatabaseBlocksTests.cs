@@ -173,6 +173,37 @@ public sealed class DatabaseBlocksTests : IDisposable
     }
 
     [Fact]
+    public void Work_is_shared_among_threads_of_its_own()
+    {
+        // a collection or an import may hold every thread of the pool, and Parallel.For ends only when the pool has come to each of its parts: a page would wait for that
+        var done = new int[1000];
+        var shared = 0;
+        void Work(int i, int thread)
+        {
+            Interlocked.Increment(ref done[i]);
+            if (Thread.CurrentThread.IsThreadPoolThread) Interlocked.Increment(ref shared);
+        }
+        Task.Factory.StartNew(() => BlockTable.Share(done.Length, 3, Work), TaskCreationOptions.LongRunning).Wait();
+        Assert.All(done, times => Assert.Equal(1, times));
+        Assert.Equal(0, shared);
+        BlockTable.Share(0, 3, Work);
+        BlockTable.Share(1, 1, Work);
+        Assert.Equal(2, done[0]);
+
+        // the first failure ends it and comes out as it was, when no thread works any more
+        int working = 0, begun = 0;
+        var error = Assert.Throws<InvalidDataException>(() => BlockTable.Share(1_000_000, 3, (i, thread) =>
+        {
+            Interlocked.Increment(ref working);
+            Interlocked.Increment(ref begun);
+            try { if (i == 10) throw new InvalidDataException("rândul 10"); Thread.Sleep(1); }
+            finally { Interlocked.Decrement(ref working); }
+        }));
+        Assert.Equal(("rândul 10", 0), (error.Message, working));
+        Assert.True(begun < 1000, $"{begun} parts were begun after the failure");
+    }
+
+    [Fact]
     public void A_search_of_the_events_that_is_not_wanted_any_more_ends_with_the_block_it_is_in()
     {
         _db.SaveEvents(Enumerable.Range(0, 40 * 255).Select(i => Event(i, "rândul " + i)));

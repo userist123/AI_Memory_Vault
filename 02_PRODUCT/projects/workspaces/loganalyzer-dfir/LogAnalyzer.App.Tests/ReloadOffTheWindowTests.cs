@@ -287,7 +287,7 @@ public sealed class ReloadOffTheWindowTests
             if (_blockOn is not null && search == _blockOn && !_go.IsSet)
             {
                 Blocked.Set();
-                Stopped |= WaitHandle.WaitAny([stop.WaitHandle, _go.WaitHandle], TimeSpan.FromSeconds(20)) == 0;
+                Stopped |= WaitHandle.WaitAny([stop.WaitHandle, _go.WaitHandle], TimeSpan.FromMinutes(2)) == 0;   // longer than the window waits for anything
                 stop.ThrowIfCancellationRequested();
             }
             return answer();

@@ -232,35 +232,57 @@ namespace LogAnalyzer.Infrastructure.Services
         private static readonly int Threads = Math.Clamp(Environment.ProcessorCount - 1, 1, 8);
 
         /// <summary>
-        /// Does the work for every block, each thread with its own connection; the first failure ends it and is thrown as it was. The first connection to the file makes the index of
-        /// its -wal and the last one removes it, and each keeps every other out for that moment: the threads open one after another and all is closed after the last has finished,
-        /// so they never wait for each other.
+        /// Does the work for every block, each thread with its own connection. The first connection to the file makes the index of its -wal and the last one removes it, and each keeps
+        /// every other out for that moment: the threads open one after another and all is closed after the last has finished, so they never wait for each other.
         /// </summary>
         private void ForEach(BlockSet set, int count, CancellationToken stop, Action<int, Parts> work)
         {
-            var next = -1;
             var opening = new object();
-            var threads = Math.Clamp(count / 4, 1, Threads);
-            var parts = Enumerable.Range(0, threads).Select(_ => new Parts(() => { lock (opening) return open(); }, set.DataSet)).ToArray();
+            var parts = new Parts[Math.Clamp(count / 4, 1, Threads)];
+            for (var thread = 0; thread < parts.Length; thread++) parts[thread] = new Parts(() => { lock (opening) return open(); }, set.DataSet);
+            try
+            {
+                Share(count, parts.Length, (i, thread) =>
+                {
+                    stop.ThrowIfCancellationRequested();
+                    work(i, parts[thread]);
+                });
+            }
+            finally { foreach (var part in parts) part.Dispose(); }
+        }
+
+        /// <summary>
+        /// Does <paramref name="work"/> (which number, which thread) for every number below <paramref name="count"/>, on this thread and on others made for it: the shared ones may all be
+        /// held by a collection or an import, and Parallel.For would wait for them. The first failure ends it and is thrown as it was, after the last thread has finished.
+        /// </summary>
+        internal static void Share(int count, int threads, Action<int, int> work)
+        {
+            var next = -1;
+            Exception? failure = null;
             void Run(int thread)
             {
                 try
                 {
-                    for (int i; (i = Interlocked.Increment(ref next)) < count;)
-                    {
-                        stop.ThrowIfCancellationRequested();
-                        work(i, parts[thread]);
-                    }
+                    for (int i; (i = Interlocked.Increment(ref next)) < count;) work(i, thread);
                 }
-                catch { Volatile.Write(ref next, count); throw; }
+                catch (Exception ex)
+                {
+                    Interlocked.CompareExchange(ref failure, ex, null);
+                    Volatile.Write(ref next, count);
+                }
             }
+            var others = new List<Task>();
             try
             {
-                if (threads == 1) Run(0);
-                else Parallel.For(0, threads, new ParallelOptions { MaxDegreeOfParallelism = threads }, Run);
+                for (var thread = 1; thread < threads; thread++)
+                {
+                    var number = thread;
+                    others.Add(Task.Factory.StartNew(() => Run(number), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+                }
+                Run(0);
             }
-            catch (AggregateException ex) { ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw(); }
-            finally { foreach (var part in parts) part.Dispose(); }
+            finally { Task.WaitAll([.. others]); }
+            if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
         /// <summary>What one thread reads: the parts of blocks, in one state of the database, from its first read on.</summary>
@@ -326,8 +348,7 @@ namespace LogAnalyzer.Infrastructure.Services
         {
             var blocks = RowBlocks.Split(rows).ToArray();   // on the thread of the caller, whose rows may be made while they are read
             var packed = new PackedBlock[blocks.Length];
-            if (blocks.Length < 2) { for (var i = 0; i < blocks.Length; i++) packed[i] = RowBlocks.Pack(blocks[i]); }
-            else Parallel.For(0, blocks.Length, new ParallelOptions { MaxDegreeOfParallelism = Threads }, i => packed[i] = RowBlocks.Pack(blocks[i]));
+            Share(blocks.Length, Math.Min(blocks.Length, Threads), (i, _) => packed[i] = RowBlocks.Pack(blocks[i]));
             return packed;
         }
 

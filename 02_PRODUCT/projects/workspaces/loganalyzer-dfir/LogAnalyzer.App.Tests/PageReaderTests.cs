@@ -132,6 +132,23 @@ public sealed class PageReaderTests
     }
 
     [Fact]
+    public void A_page_does_not_wait_for_the_shared_threads_that_other_work_may_hold()
+    {
+        // a collection or an import can hold every thread of the pool, and while the processors are busy the runtime adds one only every few seconds
+        using var go = new ManualResetEventSlim();
+        var shared = new ConcurrentQueue<string>();
+        void Note(string what) { if (Thread.CurrentThread.IsThreadPoolThread) shared.Enqueue(what); }
+        var slow = 0;
+        new PageReader(action => { Note("posted"); _window.Add(action); }, _ => 0, TimeSpan.FromMilliseconds(20))
+            .Read("events", _ => { Note("read"); return go.Wait(TimeSpan.FromSeconds(60)); }, _ => _shown.Add("rows"), _ => { }, () => slow++);
+        Handle();
+        Assert.Equal((1, 0), (slow, _shown.Count));
+        go.Set();
+        while (_shown.Count == 0) Handle();
+        Assert.Empty(shared);
+    }
+
+    [Fact]
     public void Reads_run_one_at_a_time_and_the_page_in_view_goes_first()
     {
         using var started = new ManualResetEventSlim();

@@ -56,7 +56,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (_running is { } other && urgency(page) > urgency(other.Page)) other.Run!.Cancel();
                 Next();
             }
-            if (slow is not null) _ = SayItIsSlow(request, slow);
+            if (slow is not null) OnItsOwnThread(() => SayItIsSlow(request, slow));
         }
 
         /// <summary>What is being read for this page is not wanted any more: it stops and nothing of it is shown.</summary>
@@ -75,8 +75,11 @@ namespace LogAnalyzer.UI.ViewModels
             if (next is null) return;
             _running = next;
             next.Run = CancellationTokenSource.CreateLinkedTokenSource(next.Over.Token);
-            _ = Task.Run(() => RunOne(next, next.Run.Token));
+            OnItsOwnThread(() => RunOne(next, next.Run.Token));
         }
+
+        /// <summary>A collection or an import may hold every shared thread, and while the processors are busy the runtime adds one only every few seconds: a page does not wait for that.</summary>
+        private static void OnItsOwnThread(Action work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
         private void RunOne(Request request, CancellationToken stop)
         {
@@ -106,17 +109,11 @@ namespace LogAnalyzer.UI.ViewModels
             give();
         }
 
-        private async Task SayItIsSlow(Request request, Action slow)
+        private void SayItIsSlow(Request request, Action slow)
         {
-            try
-            {
-                for (var wait = slowAfter; ; wait = AgainEvery)
-                {
-                    await Task.Delay(wait, request.Over.Token).ConfigureAwait(false);
-                    post(() => { if (IsNewest(request)) slow(); });
-                }
-            }
-            catch (OperationCanceledException) { }
+            var over = request.Over.Token.WaitHandle;
+            for (var wait = slowAfter; !over.WaitOne(wait); wait = AgainEvery)
+                post(() => { if (IsNewest(request)) slow(); });
         }
     }
 }
