@@ -204,7 +204,7 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <summary>
         /// Compacts the database when more than half of it is empty pages and it is larger than 64 MB, which is so once: after the rows of an older version were all taken over. Meant for
         /// the background, after the pages have what they show. They can be read meanwhile, and an import or a case that wants to write ends it (the next start tries again).
-        /// Returns the bytes given back to the disk (0 when nothing was done).
+        /// Returns the bytes given back to the disk; 0 when none were.
         /// </summary>
         public long CompactIfWasteful()
         {
@@ -218,10 +218,23 @@ namespace LogAnalyzer.Infrastructure.Services
             long given = 0;
             Writing.WriteInBetween(() =>
             {
-                try { compact.ExecuteNonQuery(); given = free * size; }
-                catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteInterrupt or SqliteBusy) { }
+                try { compact.ExecuteNonQuery(); }
+                catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteInterrupt or SqliteBusy) { return; }
+                // what was being read when it ended still uses the file as it was: the file gets smaller when that is over
+                bool smaller;
+                for (var tries = 0; !(smaller = WrittenBack(connection)) && tries < 200 && !Writing.Wanted; tries++) Thread.Sleep(50);
+                if (smaller) given = (pages - Number(connection, "PRAGMA page_count")) * size;
             });
             return given;
+        }
+
+        /// <summary>Brings what SQLite wrote first beside the file (-wal) into the file, as far as nobody reads what it replaces; true when that was everything.</summary>
+        private static bool WrittenBack(SqliteConnection connection)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(PASSIVE)";
+            using var reader = command.ExecuteReader();
+            return reader.Read() && reader.GetInt64(0) == 0 && reader.GetInt64(1) == reader.GetInt64(2);   // busy, pages beside the file, pages of them in the file
         }
 
         public void SaveEvents(IEnumerable<ParsedEvent> events)

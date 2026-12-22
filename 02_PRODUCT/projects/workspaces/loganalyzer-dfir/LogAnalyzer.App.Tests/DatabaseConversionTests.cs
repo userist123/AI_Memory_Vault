@@ -261,8 +261,18 @@ public sealed class DatabaseConversionTests : IDisposable
         Assert.Equal(0, compaction.Result);                           // it ended for the import; the next start tries again
         Assert.Equal(size, new FileInfo(DbPath).Length, 1024 * 1024d);
 
-        Assert.InRange(db.CompactIfWasteful(), size * 9 / 10, size);
-        Assert.InRange(new FileInfo(DbPath).Length, 1, 2_000_000);
+        // a page that is being read when the compaction ends still uses the file as it was: the room counts as given back when the file is smaller
+        using (var reading = Open(_dir))
+        {
+            Number(reading, "BEGIN");
+            Number(reading, "SELECT count(*) FROM DataSet");
+            var last = Task.Factory.StartNew(() => (Given: db.CompactIfWasteful(), new FileInfo(DbPath).Length), TaskCreationOptions.LongRunning);
+            Assert.False(last.Wait(1500));
+            Assert.Equal(size, new FileInfo(DbPath).Length, 1024 * 1024d);
+            Number(reading, "COMMIT");
+            Assert.InRange(last.Result.Given, size * 9 / 10, size);
+            Assert.InRange(last.Result.Length, 1, 2_000_000);
+        }
         var rows = db.GetEvents(10_000, 0, null!, null!, null!).ToDictionary(e => e.EventId);
         Assert.Equal(2 * AtOnce - 99, rows.Count);
         Assert.All(Enumerable.Range(0, 2 * AtOnce - 100), i => Assert.Equal(("rândul " + i, 20_000), (rows[i].Message, rows[i].XmlData!.Length)));
