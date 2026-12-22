@@ -192,44 +192,66 @@ public static class LaLog
 
     public static int Records;
 
-    /// <summary>What the reader of Windows needs for the file: the records alone, with their XML, with their XML and their description, and the same in four parts at once.</summary>
+    /// <summary>What the reader of Windows needs for the file: the records alone, and with their XML.</summary>
     public static string Cost(string path)
     {
         var said = new StringBuilder();
-        for (int how = 0; how < 3; how++)
+        for (int how = 0; how < 2; how++)
         {
-            Stopwatch clock = Stopwatch.StartNew(); int records = 0; long characters = 0;
+            Stopwatch clock = Stopwatch.StartNew(); int records = 0;
             using (var reader = new EventLogReader(path, PathType.FilePath))
                 for (EventRecord record; (record = reader.ReadEvent()) != null; records++)
-                    using (record)
-                    {
-                        if (how > 0) characters += record.ToXml().Length;
-                        if (how > 1) characters += (record.FormatDescription() ?? "").Length;
-                    }
+                    using (record) if (how > 0) record.ToXml();
             Records = records;
-            said.AppendFormat("{0}{1} {2:0.0} s", how == 0 ? records + " înregistrări: " : ", ", how == 0 ? "numai citite" : how == 1 ? "cu XML" : "cu XML și descriere", clock.Elapsed.TotalSeconds);
+            said.AppendFormat("{0} {1:0.0} s", how == 0 ? records + " înregistrări: numai citite" : ", cu XML", clock.Elapsed.TotalSeconds);
         }
-        Stopwatch whole = Stopwatch.StartNew(); int inParts = 0;
-        var parts = new System.Threading.Thread[4];
-        for (int t = 0; t < parts.Length; t++)
-        {
-            int part = t;
-            parts[t] = new System.Threading.Thread(delegate()
-            {
-                int first = (int)((long)Records * part / parts.Length), end = (int)((long)Records * (part + 1) / parts.Length), read = 0;
-                using (var reader = new EventLogReader(new EventLogQuery(path, PathType.FilePath)))
-                {
-                    reader.Seek(System.IO.SeekOrigin.Begin, first);
-                    for (EventRecord record; read < end - first && (record = reader.ReadEvent()) != null; read++)
-                        using (record) { record.ToXml(); record.FormatDescription(); }
-                }
-                System.Threading.Interlocked.Add(ref inParts, read);
-            });
-            parts[t].Start();
-        }
-        foreach (var part in parts) part.Join();
-        said.AppendFormat(", la fel în patru părți deodată {0:0.0} s ({1} înregistrări)", whole.Elapsed.TotalSeconds, inParts);
         return said.ToString();
+    }
+
+    /// <summary>
+    /// The file read the way the import reads it (PartedLog, EventDescriptions): parts of 1,000 records taken in turn by the readers, every record with its XML and its description;
+    /// once Windows has none for a kind of event, the next events of that kind do not ask again. A measurement that reaches the time limit stops there and says how far it came.
+    /// </summary>
+    public static string Readers(string path, int count, int seconds)
+    {
+        const int Part = 1000;
+        var none = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
+        int parts = (Records + Part - 1) / Part, next = -1, read = 0, asked = 0, described = 0;
+        Exception wrong = null;
+        Stopwatch clock = Stopwatch.StartNew();
+        var readers = new System.Threading.Thread[count];
+        for (int t = 0; t < count; t++)
+        {
+            readers[t] = new System.Threading.Thread(delegate()
+            {
+                try
+                {
+                    using (var reader = new EventLogReader(new EventLogQuery(path, PathType.FilePath)))
+                        for (int part; clock.Elapsed.TotalSeconds < seconds && (part = System.Threading.Interlocked.Increment(ref next)) < parts; )
+                        {
+                            reader.Seek(System.IO.SeekOrigin.Begin, (long)part * Part);
+                            EventRecord record;
+                            for (int here = 0; here < Part && (record = reader.ReadEvent()) != null; here++)
+                                using (record)
+                                {
+                                    record.ToXml();
+                                    System.Threading.Interlocked.Increment(ref read);
+                                    string kind = record.ProviderName + "|" + record.Id + "|" + record.Version + "|" + record.Qualifiers, text = null;
+                                    if (none.ContainsKey(kind)) continue;
+                                    System.Threading.Interlocked.Increment(ref asked);
+                                    try { text = record.FormatDescription(); } catch (EventLogNotFoundException) { } catch (EventLogProviderDisabledException) { }
+                                    if (text == null) none[kind] = true; else System.Threading.Interlocked.Increment(ref described);
+                                }
+                        }
+                }
+                catch (Exception e) { wrong = e; }
+            });
+            readers[t].Start();
+        }
+        foreach (var reader in readers) reader.Join();
+        double time = clock.Elapsed.TotalSeconds;
+        return string.Format("{0} {1}: {2:0.0} s, {3} înregistrări{4}, {5:0} pe secundă, {6} cu descriere, {7} întrebări puse{8}", count, count == 1 ? "cititor" : "cititori", time, read,
+            read < Records && wrong == null ? " din " + Records + " (oprit la limita de timp)" : "", read / Math.Max(time, 0.001), described, asked, wrong == null ? "" : ", EROARE: " + wrong.Message);
     }
 }
 '@
@@ -516,9 +538,11 @@ function Set-Expert($Main, [bool] $On) {
     if ($On) { Open-Expander $Main 'Avansat: toate paginile aplicației' }
 }
 
-# A log with many events, written through Windows, exported to a file and removed again.
+# A log with many events, written through Windows and exported to a file; the readers are timed while its source is registered (Windows has the descriptions) and after its
+# removal (it has none). The log and its source are gone when this returns, also after an error; at most 6 x 25 s of measuring, so that the whole step stays under 6 minutes.
 function New-LargeLog([string] $Path, [int] $Events) {
     $log = 'LogAnalyzerProba'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     New-EventLog -LogName $log -Source $log
     try {
         & "$env:SystemRoot\System32\wevtutil.exe" sl $log /ms:1073741824      # through the service: a size written in the registry counts only later, and the log would keep its last megabyte
@@ -526,7 +550,52 @@ function New-LargeLog([string] $Path, [int] $Events) {
         [LaLog]::Fill($log, $Events, 4)
         & "$env:SystemRoot\System32\wevtutil.exe" epl $log $Path /ow:true
         if ($LASTEXITCODE -ne 0) { throw "wevtutil s-a oprit cu codul $LASTEXITCODE" }
+        Write-Host ('  LARGE-LOG {0} evenimente, {1:0} MB, scris în {2:0} s, {3} procesoare' -f $Events, ((Get-Item -LiteralPath $Path).Length / 1MB), $clock.Elapsed.TotalSeconds, [Environment]::ProcessorCount)
+        Write-Host "  LARGE-LOG $([LaLog]::Cost($Path))"
+        Measure-Readers $Path 'sursă înregistrată'
     } finally { Remove-EventLog -LogName $log }
+    Measure-Readers $Path 'sursă ștearsă'
+}
+
+# Gives the log to the application and answers when its import begins.
+function Open-LargeLog($Main, [string] $Path) {
+    Invoke-Click (Find-Element $Main 'Încarcă jurnale Windows' $Type::Button)
+    $pick = Wait-Dialog 20 'alegerea jurnalelor'
+    if (-not [LaDesk]::Type($pick.Handle, $Path)) { Save-Picture $pick 'alege-jurnalul'; throw 'fereastra de alegere a fișierelor nu are o casetă de text' }
+    [LaDesk]::Accept($pick.Handle)
+}
+
+# Waits until the import is over; answers how many seconds it took.
+function Wait-LargeLog($Main, [int] $Minutes, [string] $What) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    Wait-Idle $Main {
+        Assert-NoMessage $What
+        if ($clock.Elapsed.TotalSeconds -lt 3) { return 'se importă' }
+        $busy = (Get-Root $Main).FindFirst($Below, (New-Condition 'Încărcare și analiză probe' $Type::Text))
+        return (-not $busy -or $busy.Current.IsOffscreen)
+    } $Minutes $What
+    return $clock.Elapsed.TotalSeconds
+}
+
+# An import stopped on the way: what was read stays, and the page says that the rest is missing.
+function Stop-LargeLog($Main, [string] $Path) {
+    Open-LargeLog $Main $Path
+    $until = (Get-Date).AddSeconds(60)
+    while (-not (Get-Texts $Main 2000 | Where-Object { $_ -like 'Se citește*din circa*' }) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }
+    try { Invoke-Click (Find-Element $Main 'Oprește importul' $Type::Button 5) } catch { Add-Problem "jurnalul mare, „Oprește importul”: $($_.Exception.Message)" }
+    $took = Wait-LargeLog $Main 10 'oprirea importului'
+    $said = Get-Texts $Main | Where-Object { $_ -like '*Importul a fost oprit de operator*' } | Select-Object -First 1
+    Save-Picture $Main 'jurnal-mare-oprit'
+    Write-Host ('  LARGE-LOG import oprit, gata în {0:0.0} s: {1}' -f $took, $said)
+    if (-not $said) { Add-Problem 'jurnalul mare: după „Oprește importul” pagina nu spune că importul a fost oprit' }
+}
+
+function Measure-Readers([string] $Path, [string] $Source) {
+    foreach ($count in 1, 2, 4) {
+        $said = [LaLog]::Readers($Path, $count, 25)
+        Write-Host "  LARGE-LOG $Source, $said"
+        if ($said -like '*EROARE*') { Add-Problem "jurnalul mare, $Source, $said" }
+    }
 }
 
 # The text of an element found by its AutomationId (a text block has its text as its name).
@@ -748,30 +817,20 @@ if ($ready) {
     }
 
     if ($LargeLogEvents -gt 0) {
+        $file = Join-Path $env:TEMP 'jurnal-mare.evtx'
         [void](Step 'Un jurnal foarte mare' {
-            $file = Join-Path $env:TEMP 'jurnal-mare.evtx'
             $clock = [Diagnostics.Stopwatch]::StartNew()
             New-LargeLog $file $LargeLogEvents
-            Write-Host ('  jurnalul: {0} evenimente, {1:0} MB, scris în {2:0} s' -f $LargeLogEvents, ((Get-Item -LiteralPath $file).Length / 1MB), $clock.Elapsed.TotalSeconds)
-            Write-Host "  cititorul Windows, $([LaLog]::Cost($file))"
             if ([LaLog]::Records -lt $LargeLogEvents) { Add-Problem "jurnalul mare are numai $([LaLog]::Records) din cele $LargeLogEvents evenimente cerute" }
             Set-Expert $main $true
             Invoke-Click (Find-Element $main 'Jurnale Windows (EVTX)' $Type::RadioButton)
             # the buttons under the menu wait hidden while the long list of pages is open
             (Find-Element $main 'Avansat: toate paginile aplicației').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
             Start-Sleep -Seconds 1
-            Invoke-Click (Find-Element $main 'Încarcă jurnale Windows' $Type::Button)
-            $pick = Wait-Dialog 20 'alegerea jurnalelor'
-            if (-not [LaDesk]::Type($pick.Handle, $file)) { Save-Picture $pick 'alege-jurnalul'; throw 'fereastra de alegere a fișierelor nu are o casetă de text' }
-            [LaDesk]::Accept($pick.Handle)
-            $clock.Restart()
-            Wait-Idle $main {
-                Assert-NoMessage 'importul jurnalului mare'
-                if ($clock.Elapsed.TotalSeconds -lt 3) { return 'se importă' }
-                $busy = (Get-Root $main).FindFirst($Below, (New-Condition 'Încărcare și analiză probe' $Type::Text))
-                return (-not $busy -or $busy.Current.IsOffscreen)
-            } 20 'importul jurnalului mare'
-            Write-Host ('  importat în {0:0.0} s' -f $clock.Elapsed.TotalSeconds)
+            Stop-LargeLog $main $file
+            Open-LargeLog $main $file
+            Write-Host ('  LARGE-LOG importat de aplicație în {0:0.0} s' -f (Wait-LargeLog $main 20 'importul jurnalului mare'))
+            if (Get-Texts $main | Where-Object { $_ -like '*Importul a fost oprit de operator*' }) { Add-Problem 'jurnalul mare: pagina spune că importul a fost oprit și după importul întreg' }
             $clock.Restart()
             Set-Expert $main $true
             Invoke-Click (Find-Element $main 'Jurnale Windows (EVTX)' $Type::RadioButton); Start-Sleep -Seconds 1
@@ -795,8 +854,8 @@ if ($ready) {
             }
             Save-Picture $main 'jurnal-mare-cautare'
             Set-Expert $main $false
-            Remove-Item -LiteralPath $file
         })
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
     }
 
     [void](Step 'A doua pornire' {
