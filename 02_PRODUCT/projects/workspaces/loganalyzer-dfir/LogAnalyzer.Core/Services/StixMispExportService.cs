@@ -39,6 +39,15 @@ namespace LogAnalyzer.Core.Services
         /// <summary>Said of every exported indicator: the application read it in the text of an alert and checked it against nothing.</summary>
         public const string ExtractedOnly = "Extras automat din textul alertelor; neverificat și neconfirmat ca malițios.";
 
+        /// <summary>The first and the last time of an alert: those of its events, and the later last time its source knows.</summary>
+        private static (DateTime First, DateTime Last)? Seen(DetectedIssue issue) =>
+            ExportText.Times(issue) is not { } t ? null : (t.First, issue.LastSeenUtc is { } last && last > t.Last ? last : t.Last);
+
+        /// <summary><see cref="ExportText.Facts"/>, with the times of <see cref="Seen"/>.</summary>
+        private static string Facts(DetectedIssue issue) =>
+            Seen(issue) is not { } t || t == ExportText.Times(issue) ? ExportText.Facts(issue)
+                : $"Severitate: {ExportText.Severity(issue.Severity)}. Primul eveniment (UTC): {ExportText.Iso(t.First)}; ultimul: {ExportText.Iso(t.Last)}.";
+
         // no byte-order mark: JSON parsers of other products reject it
         private static readonly UTF8Encoding Json = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -92,7 +101,7 @@ namespace LogAnalyzer.Core.Services
                         created = DateTime.UtcNow.ToString("o"),
                         modified = DateTime.UtcNow.ToString("o"),
                         @abstract = issue.Title,
-                        content = (string.IsNullOrWhiteSpace(issue.Explanation) ? "Alertă fără text explicativ." : issue.Explanation) + (string.IsNullOrWhiteSpace(issue.MitreTechniqueId) ? "" : $" (MITRE ATT&CK {issue.MitreTechniqueId})") + " " + ExportText.Facts(issue),
+                        content = (string.IsNullOrWhiteSpace(issue.Explanation) ? "Alertă fără text explicativ." : issue.Explanation) + (string.IsNullOrWhiteSpace(issue.MitreTechniqueId) ? "" : $" (MITRE ATT&CK {issue.MitreTechniqueId})") + " " + Facts(issue),
                         object_refs = new[] { incidentId }
                     });
                 }
@@ -166,10 +175,10 @@ namespace LogAnalyzer.Core.Services
                         ["type"] = "text",
                         ["category"] = "Other",
                         ["value"] = $"{issue.Title} ({ExportText.Severity(issue.Severity)})",
-                        ["comment"] = $"{issue.Explanation} {ExportText.Facts(issue)}".Trim(),
+                        ["comment"] = $"{issue.Explanation} {Facts(issue)}".Trim(),
                         ["to_ids"] = false
                     };
-                    if (ExportText.Times(issue) is { } seen)
+                    if (Seen(issue) is { } seen)
                     {
                         attribute["first_seen"] = ExportText.Iso(seen.First);
                         attribute["last_seen"] = ExportText.Iso(seen.Last);
