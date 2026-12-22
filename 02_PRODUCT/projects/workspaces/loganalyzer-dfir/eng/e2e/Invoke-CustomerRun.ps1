@@ -68,6 +68,7 @@ public static class LaDesk
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int mode, ref DEVMODE value);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref DEVMODE value, uint flags);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, UIntPtr w, IntPtr l);
 
     public static string Screen { get { return GetSystemMetrics(0) + "x" + GetSystemMetrics(1); } }
 
@@ -126,6 +127,10 @@ public static class LaDesk
 
     public static void Front(IntPtr window) { SetForegroundWindow(window); }
 
+    /// <summary>The default answer of a native dialog (OK, Save), and the request to close any window.</summary>
+    public static void Accept(IntPtr dialog) { PostMessageW(dialog, 0x0111, new UIntPtr(1), IntPtr.Zero); }
+    public static void Close(IntPtr window) { PostMessageW(window, 0x0010, UIntPtr.Zero, IntPtr.Zero); }
+
     public static void Click(int x, int y)
     {
         SetCursorPos(x, y); System.Threading.Thread.Sleep(60);
@@ -169,11 +174,11 @@ function Wait-Window([string] $Title, [int] $Seconds = 60) {
     throw "fereastra '$Title' nu a apărut în $Seconds s; ferestre deschise: $((Get-AppWindows | ForEach-Object { "[$($_.Class)] $($_.Title)" }) -join ' | ')"
 }
 
-# The splash window has the same title as the main window; the main one is wide.
+# 'LogAnalyzer DFIR · <the module>'; the sign-in window has a hyphen there and the splash window its own title.
 function Wait-Main([int] $Seconds = 120) {
     $until = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $until) {
-        $w = Get-AppWindows | Where-Object { $_.Title -eq 'LogAnalyzer' -and $_.Bounds.Width -ge 900 } | Select-Object -First 1
+        $w = Get-AppWindows | Where-Object { $_.Title -like 'LogAnalyzer DFIR ·*' -and $_.Bounds.Width -ge 900 } | Select-Object -First 1
         if ($w) { return $w }
         if ($script:App.HasExited) { throw "aplicația s-a închis singură (cod $($script:App.ExitCode)) înainte de fereastra principală" }
         Start-Sleep -Milliseconds 300
@@ -230,6 +235,16 @@ function Invoke-Click($Element) {
 }
 
 function Set-Value($Element, [string] $Value) { $Element.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Value) }
+# Picks an item of a drop-down list by its text.
+function Set-Choice($Window, [string] $Name, [string] $Item) {
+    $combo = Find-Element $Window $Name $Type::ComboBox
+    $list = $combo.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $list.Expand(); Start-Sleep -Milliseconds 300
+    $choice = $combo.FindFirst($Below, (New-Condition $Item $Type::ListItem))
+    if (-not $choice) { $list.Collapse(); throw "lista '$Name' nu are alegerea '$Item'" }
+    $choice.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 150
+    $list.Collapse()
+}
 function Get-Value($Element) { return $Element.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value }
 
 # ---- report -------------------------------------------------------------------------------------------------------------------------
@@ -262,6 +277,13 @@ function Write-Picture($Bitmap, [string] $Name) {
     } finally { $small.Dispose(); $stream.Dispose() }
 }
 
+function Write-Report([string] $Path) {
+    Copy-Item -LiteralPath $Path -Destination $OutputDirectory -ErrorAction SilentlyContinue
+    if ($env:E2E_PRINT_PICTURES -ne 'true') { return }
+    $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes($Path))
+    for ($i = 0; $i -lt $text.Length; $i += 3000) { Write-Host ('FILE|{0}|{1}' -f [IO.Path]::GetFileName($Path), $text.Substring($i, [Math]::Min(3000, $text.Length - $i))) }
+}
+
 function Add-Problem([string] $Text) { [void]$script:Problems.Add($Text); Write-Host "::error::$Text" }
 
 function Step([string] $Name, [scriptblock] $Body) {
@@ -277,6 +299,8 @@ function Step([string] $Name, [scriptblock] $Body) {
             Save-Picture $w "esec-$Name"
             try { Get-Texts $w 60 | ForEach-Object { Write-Host "    | $_" } } catch { }
         }
+        # a window left open over the main one would stop the later steps too
+        foreach ($w in @(Get-AppWindows | Where-Object { $_.Title -notlike 'LogAnalyzer DFIR*' })) { [LaDesk]::Close($w.Handle); Start-Sleep -Milliseconds 400 }
     }
     Write-Host '::endgroup::'
     Write-Host ('{0} {1} ({2:0.0} s)' -f $(if ($ok) { 'OK    ' } else { 'EȘEC  ' }), $Name, $clock.Elapsed.TotalSeconds)
@@ -330,6 +354,54 @@ function Wait-Idle($Window, [scriptblock] $Done, [int] $Minutes, [string] $What)
         Start-Sleep -Milliseconds 700
     }
     throw "$What nu s-a terminat în $Minutes minute; ultima stare: $last"
+}
+
+# The scope of the case: every field of it is the operator's, nothing is filled in by the application except the name of the station.
+function Complete-Scope($Dialog) {
+    Set-Value (Find-Element $Dialog 'Scopul cazului' $Type::Edit) 'Probă automată a produsului pe un Windows curat'
+    Set-Value (Find-Element $Dialog 'Aprobator' $Type::Edit) 'Probă Automată'
+    # the dates in the form every culture reads
+    Set-Value (Find-Element $Dialog 'Perioada de la') (Get-Date).ToUniversalTime().AddDays(-90).ToString('yyyy-MM-dd')
+    Set-Value (Find-Element $Dialog 'Perioada până la') (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+    Set-Choice $Dialog 'Temei legal' 'Control'
+    Set-Choice $Dialog 'Categoria sistemului' 'PC standalone'
+    Set-Choice $Dialog 'Nivel de clasificare' 'Neclasificat'
+    Save-Picture $Dialog 'scopul-cazului'
+    Invoke-Click (Find-Element $Dialog 'Confirmă scopul' $Type::Button); Start-Sleep -Seconds 1
+    if (Get-AppWindows | Where-Object { $_.Title -eq 'Scopul cazului stației' }) { throw "scopul nu a fost acceptat: $((Get-Texts $Dialog | Where-Object { $_ -like 'Câmpuri*' }) -join ' ')" }
+}
+
+# Opens every page once and says which one is empty, slow, or shows something it must not.
+function Visit-Pages($Main, [string] $Prefix) {
+    $radio = New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $Type::RadioButton)
+    $names = @((Get-Root $Main).FindAll($Below, $radio) | Where-Object { $_.Current.BoundingRectangle.X -lt ($Main.Bounds.X + 260) -and $_.Current.Name -notmatch '^Limbaj' } |
+        ForEach-Object { [pscustomobject]@{ Name = $_.Current.Name; Enabled = $_.Current.IsEnabled } })
+    Write-Host "  $($names.Count) intrări în meniu: $(($names | ForEach-Object { $_.Name + $(if (-not $_.Enabled) { ' (indisponibilă)' }) }) -join '; ')"
+    if ($names.Count -lt 12) { Add-Problem "meniul are numai $($names.Count) pagini" }
+    $seen = @{}
+    foreach ($page in $names) {
+        if ($seen[$page.Name] -or -not $page.Enabled) { continue }
+        $seen[$page.Name] = $true
+        try {
+            Invoke-Click (Find-Element $Main $page.Name $Type::RadioButton)
+            Start-Sleep -Milliseconds 1200
+            $hung = [Diagnostics.Stopwatch]::StartNew()
+            while (-not [LaDesk]::Responds($Main.Handle, 1000) -and $hung.Elapsed.TotalSeconds -lt 60) { }
+            if ($hung.Elapsed.TotalSeconds -gt 3) { Add-Problem ('pagina {0} blochează fereastra {1:0} s la deschidere' -f $page.Name, $hung.Elapsed.TotalSeconds) }
+            Assert-NoMessage $page.Name
+            $texts = @(Read-Page $page.Name $Main)
+            if ($texts.Count -lt 8) { Add-Problem "pagina '$($page.Name)' este aproape goală ($($texts.Count) texte)" }
+            Save-Picture $Main "$Prefix-$($page.Name)"
+        } catch { Add-Problem "pagina '$($page.Name)': $($_.Exception.Message)" }
+        if ($script:App.HasExited) { throw "aplicația s-a închis la pagina '$($page.Name)'" }
+    }
+}
+
+function Set-Expert($Main, [bool] $On) {
+    Invoke-Click (Find-Element $Main $(if ($On) { 'Limbaj expert' } else { 'Limbaj simplu' }) $Type::RadioButton); Start-Sleep -Milliseconds 600
+    if (-not $On) { return }
+    $pattern = (Find-Element $Main 'Avansat: toate paginile aplicației').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($pattern.Current.ExpandCollapseState -ne 'Expanded') { $pattern.Expand(); Start-Sleep -Milliseconds 600 }
 }
 
 function Get-NewFiles([datetime] $Since, [string] $Filter) {
@@ -403,9 +475,7 @@ if ($ready) {
         $guide = Wait-Window 'Ghid de început' 15
         Save-Picture $guide 'ghid-1'
         for ($i = 0; $i -lt 6 -and (Get-AppWindows | Where-Object { $_.Title -eq 'Ghid de început' }); $i++) {
-            $next = Find-Element $guide 'Înainte' $Type::Button 1 -Optional
-            if (-not $next) { $next = Find-Element $guide 'Am înțeles' $Type::Button 2 }
-            Invoke-Click $next; Start-Sleep -Milliseconds 400
+            Invoke-Click (Find-Element $guide 'Înainte sau Am înțeles' $Type::Button 5); Start-Sleep -Milliseconds 400
         }
         if (-not (Wait-NoWindow 'Ghid de început' 5)) { throw 'ghidul nu s-a închis' }
     })
@@ -416,45 +486,16 @@ if ($ready) {
     })
 
     [void](Step 'Toate paginile' {
-        Invoke-Click (Find-Element $main 'Limbaj expert' $Type::RadioButton); Start-Sleep -Milliseconds 600
-        $advanced = Find-Element $main 'Avansat: toate paginile aplicației'
-        $pattern = $advanced.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
-        if ($pattern.Current.ExpandCollapseState -ne 'Expanded') { $pattern.Expand(); Start-Sleep -Milliseconds 600 }
-        $radio = New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $Type::RadioButton)
-        $names = @((Get-Root $main).FindAll($Below, $radio) | Where-Object { $_.Current.BoundingRectangle.X -lt ($main.Bounds.X + 260) -and $_.Current.Name -notmatch '^Limbaj' } |
-            ForEach-Object { [pscustomobject]@{ Name = $_.Current.Name; Enabled = $_.Current.IsEnabled } })
-        Write-Host "  $($names.Count) intrări în meniu: $(($names | ForEach-Object { $_.Name + $(if (-not $_.Enabled) { ' (indisponibilă)' }) }) -join '; ')"
-        if ($names.Count -lt 12) { Add-Problem "meniul are numai $($names.Count) pagini" }
-        $seen = @{}
-        foreach ($page in $names) {
-            if ($seen[$page.Name] -or -not $page.Enabled) { continue }
-            $seen[$page.Name] = $true
-            try {
-                Invoke-Click (Find-Element $main $page.Name $Type::RadioButton)
-                Start-Sleep -Milliseconds 1200
-                $hung = [Diagnostics.Stopwatch]::StartNew()
-                while (-not [LaDesk]::Responds($main.Handle, 1000) -and $hung.Elapsed.TotalSeconds -lt 60) { }
-                if ($hung.Elapsed.TotalSeconds -gt 3) { Add-Problem ('pagina {0} blochează fereastra {1:0} s la deschidere' -f $page.Name, $hung.Elapsed.TotalSeconds) }
-                Assert-NoMessage $page.Name
-                $texts = @(Read-Page $page.Name $main)
-                if ($texts.Count -lt 8) { Add-Problem "pagina '$($page.Name)' este aproape goală ($($texts.Count) texte)" }
-                Save-Picture $main "pagina-$($page.Name)"
-            } catch { Add-Problem "pagina '$($page.Name)': $($_.Exception.Message)" }
-            if ($script:App.HasExited) { throw "aplicația s-a închis la pagina '$($page.Name)'" }
-        }
-        Invoke-Click (Find-Element $main 'Limbaj simplu' $Type::RadioButton); Start-Sleep -Milliseconds 400
+        Set-Expert $main $true
+        Visit-Pages $main 'pagina'
+        Set-Expert $main $false
     })
 
     [void](Step 'Controlul stației' {
         $since = Get-Date
         Invoke-Click (Find-Element $main 'Acasă' $Type::RadioButton); Start-Sleep -Seconds 1
         Invoke-Click (Find-Element $main 'Fă controlul stației' $Type::Button)
-        $scope = Wait-Window 'Scopul cazului stației' 20
-        Set-Value (Find-Element $scope 'Scopul cazului' $Type::Edit) 'Probă automată a produsului pe un Windows curat'
-        Set-Value (Find-Element $scope 'Aprobator' $Type::Edit) 'Probă Automată'
-        Save-Picture $scope 'scopul-cazului'
-        Invoke-Click (Find-Element $scope 'Confirmă scopul' $Type::Button); Start-Sleep -Seconds 1
-        if (Get-AppWindows | Where-Object { $_.Title -eq 'Scopul cazului stației' }) { throw "scopul nu a fost acceptat: $((Get-Texts $scope | Where-Object { $_ -like 'Câmpuri*' }) -join ' ')" }
+        Complete-Scope (Wait-Window 'Scopul cazului stației' 20)
         Wait-Idle $main {
             Assert-NoMessage 'control'
             $r = (Get-Root $main).FindFirst($Below, (New-Condition 'Rezultatele controlului' $null))
@@ -470,20 +511,20 @@ if ($ready) {
         $until = (Get-Date).AddSeconds(90); $pdf = @()
         while ((Get-Date) -lt $until -and $pdf.Count -eq 0) { Start-Sleep -Seconds 1; Assert-NoMessage 'raportul controlului'; $pdf = @(Get-NewFiles $since '*.pdf') }
         if ($pdf.Count -eq 0) { throw 'raportul PDF al controlului nu a apărut în 90 s' }
-        foreach ($p in $pdf) { Write-Host "  raport: $($p.Name), $([int]($p.Length / 1KB)) KB"; Copy-Item -LiteralPath $p.FullName -Destination $OutputDirectory -ErrorAction SilentlyContinue }
+        Start-Sleep -Seconds 2
+        foreach ($p in $pdf) { Write-Host "  raport: $($p.Name), $([int]((Get-Item -LiteralPath $p.FullName).Length / 1KB)) KB"; Write-Report $p.FullName }
         Save-Picture $main 'control-raport'
     })
 
     [void](Step 'Investigația acestei stații' {
-        Invoke-Click (Find-Element $main 'Investigație' $Type::RadioButton); Start-Sleep -Seconds 2
+        $since = Get-Date
+        Invoke-Click (Find-Element $main 'Investigație completă (caz)' $Type::RadioButton); Start-Sleep -Seconds 2
         Invoke-Click (Find-Element $main 'Probele se colectează de pe această stație' $Type::RadioButton)
         $next = Find-Element $main 'Înainte sau Pornește analiza' $Type::Button
         Invoke-Click $next; Start-Sleep -Seconds 2
-        Save-Picture $main 'investigatie-pasul-2'
-        Invoke-Click $next; Start-Sleep -Seconds 1
-        Set-Value (Find-Element $main 'Scopul cazului' $Type::Edit) 'Probă automată a produsului pe un Windows curat'
-        Set-Value (Find-Element $main 'Aprobator' $Type::Edit) 'Probă Automată'
-        Save-Picture $main 'investigatie-pasul-3'
+        $scope = Get-AppWindows | Where-Object { $_.Title -eq 'Scopul cazului stației' } | Select-Object -First 1      # only when the control did not ask it
+        if ($scope) { Complete-Scope $scope }
+        Save-Picture $main 'investigatie-scopul'
         Invoke-Click $next
         $log = Find-Element $main 'Jurnalul investigației (progres)' $null 30
         $started = Get-Date
@@ -497,6 +538,24 @@ if ($ready) {
         (Get-Value $log) -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 60 | ForEach-Object { Write-Host "    | $_" }
         Save-Picture $main 'investigatie-gata'
         Read-Page 'Investigație, după analiză' $main | Select-Object -First 200 | ForEach-Object { Write-Host "    | $_" }
+        Invoke-Click (Find-Element $main 'Raport de incident (PDF)' $Type::Button)
+        $until = (Get-Date).AddSeconds(20); $save = $null
+        while ((Get-Date) -lt $until -and -not $save) { Start-Sleep -Milliseconds 500; $save = Get-AppWindows | Where-Object { $_.Class -eq '#32770' } | Select-Object -First 1 }
+        if (-not $save) { throw 'fereastra de salvare a raportului nu a apărut' }
+        [LaDesk]::Accept($save.Handle)
+        $until = (Get-Date).AddMinutes(4); $pdf = @()
+        while ((Get-Date) -lt $until -and $pdf.Count -eq 0) { Start-Sleep -Seconds 2; $pdf = @(Get-NewFiles $since 'Raport_*.pdf' | Where-Object { $_.Length -gt 0 }) }
+        if ($pdf.Count -eq 0) { throw 'raportul investigației nu a apărut în 4 minute' }
+        Start-Sleep -Seconds 5
+        Assert-NoMessage 'raportul investigației'
+        foreach ($p in $pdf) { Write-Host "  raport: $($p.Name), $([int]((Get-Item -LiteralPath $p.FullName).Length / 1KB)) KB"; Write-Report $p.FullName }
+        Save-Picture $main 'investigatie-raport'
+    })
+
+    [void](Step 'Paginile, cu datele stației' {
+        Set-Expert $main $true
+        Visit-Pages $main 'date'
+        Set-Expert $main $false
     })
 
     [void](Step 'A doua pornire' {
