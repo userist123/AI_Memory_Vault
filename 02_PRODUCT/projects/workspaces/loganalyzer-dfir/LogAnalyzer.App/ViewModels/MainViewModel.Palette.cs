@@ -32,9 +32,10 @@ namespace LogAnalyzer.UI.ViewModels
             if (value) { PaletteQuery = string.Empty; OnPropertyChanged(nameof(PaletteMatches)); }
         }
 
-        /// <summary>Every page the sidebar can open: the role's enabled main pages, then the „Avansat” pages, one entry per tab.</summary>
+        /// <summary>Every page the sidebar can open: „Acasă” (its fixed first entry), the role's enabled main pages, then the „Avansat” pages, one entry per tab.</summary>
         private IEnumerable<NavigationEntry> PalettePages() =>
-            RoleNavigation.Where(n => n.Enabled)
+            new[] { new NavigationEntry("Acasă", HomeViewModel.HomeTabIndex, true, "") }
+                .Concat(RoleNavigation.Where(n => n.Enabled))
                 .Concat(AdvancedMenu.SelectMany(s => s.Pages).Select(p => new NavigationEntry(p.Title, p.Tab, true, "")))
                 .GroupBy(n => n.Tab).Select(g => g.First());
 
@@ -59,7 +60,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             IsCommandPaletteVisible = false;
             // the level changes only for a page that will open (review round 2: a refused page left Expert switched on and saved)
-            if (CanOpenTab(tab) && !RoleNavigation.Any(n => n.Tab == tab)) { IsExpertLevel = true; AdvancedPagesOpen = true; }
+            if (tab != HomeViewModel.HomeTabIndex && CanOpenTab(tab) && !RoleNavigation.Any(n => n.Tab == tab)) { IsExpertLevel = true; AdvancedPagesOpen = true; }
             OpenTab(tab);
         }
 
