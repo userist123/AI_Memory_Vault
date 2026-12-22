@@ -141,7 +141,7 @@
                                 <DataGridTextColumn Header="Ultimul eveniment (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="140" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBlock Grid.Row="1" Tag="{Binding LocalAccountFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate."/>
+                        <TextBlock Grid.Row="1" Tag="{Binding LocalAccountFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="{Binding StandaloneTableHint}"/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -171,7 +171,7 @@
                                 <DataGridTextColumn Header="Ultimul eveniment (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="145" MinWidth="145"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBlock Grid.Row="1" Tag="{Binding StorageMediaFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând: în evenimentele citite nu apare niciun mediu de stocare. Windows scrie evenimentul 6416 numai dacă auditul Plug and Play este pornit; lipsa rândurilor nu dovedește că nu s-a conectat nimic."/>
+                        <TextBlock Grid.Row="1" Tag="{Binding StorageMediaFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="{Binding StandaloneMediaHint}"/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -193,7 +193,7 @@
                         </DockPanel>
                         <StackPanel Grid.Row="1" Margin="0,0,0,8">
                             <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Text="Sursa: numai evenimentele din jurnalul Security importat. Durata se calculează doar între autentificare (4624) și deconectare (4634/4647) sau între deblocare (4801) și blocare (4800); altfel apare „necunoscut”. Durata sesiunii nu este timp de lucru efectiv. Ore locale ale acestui calculator, cu diferența față de UTC. Se analizează cel mult cele mai recente 50 000 de evenimente."/>
-                            <TextBlock TextWrapping="Wrap" FontSize="11.5" FontWeight="SemiBold" Margin="0,6,0,0" Foreground="{StaticResource TextPrimaryBrush}" Text="Niciun rând: analiza nu a fost rulată sau datele analizate nu conțin evenimente 4624, 4634, 4647, 4800 ori 4801 ale unui cont de utilizator (interactiv).">
+                            <TextBlock TextWrapping="Wrap" FontSize="11.5" FontWeight="SemiBold" Margin="0,6,0,0" Foreground="{StaticResource TextPrimaryBrush}" Text="{Binding StandaloneSessionsHint}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -247,7 +247,7 @@
                                 <DataGridTextColumn Header="Linie de comandă executată" Binding="{Binding CommandLine}" Width="*" MinWidth="220"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBlock Grid.Row="1" Tag="{Binding LolbasFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate."/>
+                        <TextBlock Grid.Row="1" Tag="{Binding LolbasFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="{Binding StandaloneTableHint}"/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -276,7 +276,7 @@
                                 <DataGridTextColumn Header="Acțiune sugerată" Binding="{Binding RequiredAction}" Width="260" MinWidth="260"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBlock Grid.Row="1" Tag="{Binding ComplianceResults.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate."/>
+                        <TextBlock Grid.Row="1" Tag="{Binding ComplianceResults.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="{Binding StandaloneTableHint}"/>
                     </Grid>
                 </Border>
             </TabItem>

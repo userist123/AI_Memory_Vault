@@ -510,7 +510,7 @@
                             <DataTemplate>
                                 <DataGrid AutomationProperties.Name="Colectorii colectării" ItemsSource="{Binding Collectors}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="24,4,4,8" CanUserAddRows="False">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Colector" Binding="{Binding Name}" Width="1.5*" MinWidth="90"/>
+                                        <DataGridTextColumn Header="Colector" Binding="{Binding Title, Mode=OneWay}" Width="1.5*" MinWidth="90"/>
                                         <DataGridTextColumn Header="Versiune" Binding="{Binding Version}" Width="90" MinWidth="90"/>
                                         <DataGridTextColumn Header="Stare" Binding="{Binding StatusText}" Width="90" MinWidth="90"/>
                                         <DataGridTextColumn Header="Fișiere" Binding="{Binding ItemCount}" Width="80" MinWidth="80"/>

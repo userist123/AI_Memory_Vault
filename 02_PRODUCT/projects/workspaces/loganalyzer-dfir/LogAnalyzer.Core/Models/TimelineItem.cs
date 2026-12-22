@@ -18,7 +18,7 @@ namespace LogAnalyzer.Core.Models
         {
             "critic" or "critical" or "high" => "#A3201C" /* Registru theme token Critical */,
             "avertizare" or "warning" or "medium" => "#7A5D00" /* Registru theme token Medium */,
-            _ => "#2E6638" /* Registru theme token Success */
+            _ => "#61676E" /* Registru theme token TextMuted */   // no severity, or an informational one, is not „in order”
         };
         public string DotColor => SeverityColor;
     }
