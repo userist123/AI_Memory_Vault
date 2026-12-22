@@ -11,12 +11,11 @@
         <StackPanel Grid.Row="0">
         <DockPanel LastChildFill="False">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="Compilează și evaluează regulile" Command="{Binding CompileAndEvaluateWorkbenchCommand}" Style="{StaticResource AccentButtonStyle}" Padding="14,6" Margin="0,0,8,0"/>
-                <Button Content="Convertește în KQL/SPL" Command="{Binding TranspileWorkbenchRuleCommand}" Padding="14,6"/>
+                <Button Content="Testează regula" Command="{Binding TestWorkbenchRuleCommand}" Style="{StaticResource AccentButtonStyle}" Padding="14,6"/>
             </StackPanel>
             <StackPanel DockPanel.Dock="Left">
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Amenințări și detecții"/>
-                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Alerte corelate și compilator interactiv de reguli Sigma / YARA"/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Alerte corelate și testarea regulilor Sigma, YARA și IOC pe datele analizate"/>
             </StackPanel>
         </DockPanel>
             <Border Style="{StaticResource PageRuleStyle}"/>
@@ -68,13 +67,13 @@
                     </Grid.RowDefinitions>
                     <!-- design pass 2026-11-11: the title and the rule picker stack (side by side the picker shrank to an empty square at 1024 px) -->
                     <StackPanel Grid.Row="0" Margin="0,0,0,10">
-                        <TextBlock Text="Editor de reguli Sigma / YARA" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock Text="Editor de reguli Sigma / YARA / IOC" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <!-- the rule picker: a label and a hint that shows while no rule is chosen, so the box is never an empty unlabelled field -->
                         <DockPanel LastChildFill="True">
                             <TextBlock DockPanel.Dock="Left" Text="Regulă de pornire:" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <Grid>
-                                <ComboBox x:Name="RulePicker" ItemsSource="{Binding SigmaRules}" SelectedItem="{Binding SelectedSigmaRule}" DisplayMemberPath="Title" MinWidth="180"
-                                          AutomationProperties.Name="Regulă de pornire" ToolTip="Alegeți o regulă deja încărcată ca punct de plecare; sursa ei apare în caseta de mai jos și o puteți modifica."/>
+                                <ComboBox x:Name="RulePicker" ItemsSource="{Binding WorkbenchRules}" SelectedItem="{Binding SelectedWorkbenchRule}" DisplayMemberPath="RuleName" MinWidth="180"
+                                          AutomationProperties.Name="Regulă de pornire" ToolTip="Alegeți o regulă din catalogul aplicației; sursa ei apare în caseta de mai jos și o puteți modifica."/>
                                 <TextBlock Text="Alegeți o regulă…" Margin="8,0,28,0" VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{StaticResource TextMutedBrush}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
@@ -89,17 +88,23 @@
                                 </TextBlock>
                             </Grid>
                         </DockPanel>
+                        <DockPanel LastChildFill="True" Margin="0,6,0,0">
+                            <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding WorkbenchRuleKinds}" SelectedIndex="{Binding WorkbenchKindIndex}" MinWidth="130" Margin="0,0,8,0" AutomationProperties.Name="Tipul regulii"/>
+                            <TextBlock DockPanel.Dock="Left" Text="Numele regulii:" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding WorkbenchRuleName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Numele regulii"/>
+                        </DockPanel>
                     </StackPanel>
 
-                    <TextBlock Grid.Row="1" Text="Sursa regulii (Sigma în YAML sau YARA); alegeți o regulă de mai sus sau scrieți una nouă aici:" TextWrapping="Wrap" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Grid.Row="1" Text="Sursa regulii (Sigma în YAML, YARA sau IOC în CSV, cel mult 64 KB); alegeți o regulă de mai sus sau scrieți una nouă aici:" TextWrapping="Wrap" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                     
-                    <TextBox Grid.Row="2" Text="{Binding WorkbenchRuleContent, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFontFamily}" FontSize="12" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource CodeTextBrush}" BorderBrush="{StaticResource BorderBrush}" Padding="10"/>
+                    <TextBox Grid.Row="2" MaxLength="65536" Text="{Binding WorkbenchRuleContent, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFontFamily}" FontSize="12" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource CodeTextBrush}" BorderBrush="{StaticResource BorderBrush}" Padding="10"/>
 
                     <!-- Compile Output Console -->
                     <Border Grid.Row="3" Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,10,0,0">
                         <StackPanel>
-                            <TextBlock Text="Starea compilării și potriviri de test:" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                            <TextBlock Text="{Binding WorkbenchStatusMessage, FallbackValue='Regula nu a fost încă compilată sau evaluată.'}" Foreground="{StaticResource SuccessBrush}" FontFamily="{StaticResource CodeFontFamily}" FontSize="11" TextWrapping="Wrap"/>
+                            <TextBlock Text="Rezultatul testului:" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                            <TextBlock Text="{Binding WorkbenchStatusMessage}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="11.5" TextWrapping="Wrap"/>
+                            <TextBox Text="{Binding WorkbenchCompileResult, Mode=OneWay}" IsReadOnly="True" MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" FontFamily="{StaticResource CodeFontFamily}" FontSize="11" AutomationProperties.Name="Potrivirile testului"/>
                         </StackPanel>
                     </Border>
                 </Grid>

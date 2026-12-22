@@ -284,12 +284,8 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly ProcessLineageCorrelator _processLineageCorrelator = new();
 
         // Live Rule Workbench (Sigma & YARA)
-        [ObservableProperty] private string _workbenchRuleContent = "title: Execuție PowerShell Codificat\nlogsource:\n  category: process_creation\ndetection:\n  selection:\n    CommandLine|contains:\n      - '-enc'\n      - 'bypass'\n      - 'downloadstring'\n  condition: selection";
         // Command Palette & Global Search
         [ObservableProperty] private bool _isCommandPaletteVisible = false;
-        [ObservableProperty] private string _workbenchStatusMessage = "Gata de compilare: regulile se evaluează pe evenimentele încărcate.";
-        [ObservableProperty] private string _workbenchCompileResult = "Introduceți o regulă Sigma YAML sau YARA și apăsați 'Compilează & Evaluează'.";
-        [ObservableProperty] private int _workbenchMatchCount = 0;
 
         [RelayCommand] private void ToggleCommandPalette() => IsCommandPaletteVisible = !IsCommandPaletteVisible;
         [RelayCommand] private void CloseCommandPalette() => IsCommandPaletteVisible = false;
@@ -3191,119 +3187,6 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var prof in aptProfiles)
             {
                 AptAttributionProfiles.Add(prof);
-            }
-        }
-
-        [RelayCommand]
-        private void CompileAndEvaluateWorkbench()
-        {
-            if (string.IsNullOrWhiteSpace(WorkbenchRuleContent))
-            {
-                WorkbenchCompileResult = "Eroare: Regula este goală.";
-                return;
-            }
-
-            try
-            {
-                var events = _databaseService.GetEvents(50000, 0, null, null, null).ToList();
-                int matchCount = 0;
-                
-                var keywords = new List<string>();
-                var lines = WorkbenchRuleContent.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var line in lines)
-                {
-                    string trimmed = line.Trim();
-                    if (trimmed.StartsWith("-") && trimmed.Length > 2)
-                    {
-                        string kw = trimmed.TrimStart('-', ' ', '\'', '"').TrimEnd('\'', '"');
-                        if (!string.IsNullOrWhiteSpace(kw)) keywords.Add(kw);
-                    }
-                    else if (trimmed.Contains("strings:") || trimmed.Contains("$"))
-                    {
-                        var parts = trimmed.Split('=');
-                        if (parts.Length == 2)
-                        {
-                            string kw = parts[1].Trim().Trim('"', '\'');
-                            if (!string.IsNullOrWhiteSpace(kw)) keywords.Add(kw);
-                        }
-                    }
-                }
-
-                if (keywords.Count == 0)
-                {
-                    keywords.Add("powershell");
-                }
-
-                foreach (var ev in events)
-                {
-                    string msg = ev.Message?.ToLowerInvariant() ?? string.Empty;
-                    if (keywords.Any(k => msg.Contains(k.ToLowerInvariant())))
-                    {
-                        matchCount++;
-                    }
-                }
-
-                WorkbenchMatchCount = matchCount;
-                WorkbenchCompileResult = $"Regula a fost compilată cu succes! S-au identificat {matchCount} potriviri în jurnale.";
-                StatusMessage = $"Workbench: Regula a returnat {matchCount} potriviri.";
-            }
-            catch (Exception ex)
-            {
-                WorkbenchCompileResult = $"Eroare compilare regulă: {ex.Message}";
-            }
-        }
-
-        [RelayCommand]
-        private void TranspileWorkbenchRule()
-        {
-            try
-            {
-                if (string.IsNullOrWhiteSpace(WorkbenchRuleContent))
-                {
-                    WorkbenchCompileResult = "Introduceți conținutul unei reguli Sigma în editor înainte de transpilare.";
-                    return;
-                }
-
-                var transpiler = new SigmaTranspilerService();
-                string title = "Regulă Workbench Custom";
-                string eventId = "4688";
-                string image = "";
-                string cmd = "";
-
-                var lines = WorkbenchRuleContent.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var line in lines)
-                {
-                    if (line.StartsWith("title:", StringComparison.OrdinalIgnoreCase)) title = line.Substring(6).Trim();
-                    if (line.Contains("EventID:") || line.Contains("EventCode:")) eventId = line.Split(':')[1].Trim();
-                    if (line.Contains("Image|") || line.Contains("Image:")) image = line.Split(':')[1].Trim().Trim('\'', '"');
-                    if (line.Contains("CommandLine|") || line.Contains("CommandLine:")) cmd = line.Split(':')[1].Trim().Trim('\'', '"');
-                }
-
-                if (string.IsNullOrEmpty(cmd) && lines.Length > 0)
-                {
-                    cmd = lines.FirstOrDefault(l => l.Trim().StartsWith("-"))?.TrimStart('-', ' ', '\'', '"') ?? "powershell";
-                }
-
-                var targets = transpiler.Transpile(title, eventId, image, cmd);
-
-                var sb = new StringBuilder();
-                sb.AppendLine($"[Transpilare Sigma fără rețea]: {targets.RuleTitle}");
-                sb.AppendLine("--------------------------------------------------");
-                sb.AppendLine("SPLUNK SPL:");
-                sb.AppendLine(targets.SplunkSpl);
-                sb.AppendLine();
-                sb.AppendLine("SENTINEL KQL:");
-                sb.AppendLine(targets.SentinelKql);
-                sb.AppendLine();
-                sb.AppendLine("Script PowerShell de vânătoare:");
-                sb.AppendLine(targets.PowerShellHunting);
-
-                WorkbenchCompileResult = sb.ToString();
-                StatusMessage = "Regula Sigma a fost transpilată cu succes în SPL, KQL și PowerShell!";
-            }
-            catch (Exception ex)
-            {
-                WorkbenchCompileResult = $"Eroare transpilare regulă: {ex.Message}";
             }
         }
 
