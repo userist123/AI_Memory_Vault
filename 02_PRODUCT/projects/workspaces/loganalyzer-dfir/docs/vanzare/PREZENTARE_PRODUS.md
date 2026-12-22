@@ -48,7 +48,7 @@ Colectarea de probe din pagina „Investigație completă (caz)” merge în toa
 | Lucru fără internet | Activarea și analiza nu cer internet. Insula nu conține cod de rețea. |
 
 ## Date personale și asistență
-- Raportul și cronologia unei investigații se pot exporta cu utilizatorii, stațiile, adresele și seriile înlocuite cu pseudonime.
+- Raportul și cronologia unei investigații se pot exporta cu utilizatorii, stațiile, adresele și seriile înlocuite cu pseudonime. Fișierul mascat se citește înainte de predare: un nume scris într-un text liber poate rămâne la vedere.
 - Pachetul pentru asistență se citește pe ecran înainte de salvare. Nu conține nume, numere de serie sau date din cazuri, iar programul nu îl trimite nicăieri.
 - Corecțiile și anunțurile de securitate se dau până la data scrisă în Anexa de comandă (contract, clauza 11).
 

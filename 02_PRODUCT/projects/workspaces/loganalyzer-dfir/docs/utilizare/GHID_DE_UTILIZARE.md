@@ -228,7 +228,7 @@ Sus apare fișa rezultatului, cu patru răspunsuri: „Există o problemă?”, 
 - **„Raport pentru proces-verbal (PDF)”**;
 - **„Compară cu controlul anterior”**: ce s-a schimbat de la ultimul control;
 - **„Deschide folderul rapoartelor”**;
-- **„Control nou”**: golește pagina pentru controlul următor (vedeți mai jos ce se pierde).
+- **„Control nou”**: golește pagina pentru controlul următor (vedeți mai jos ce rămâne completat).
 
 **„Sunt probele de încredere?”** spune doar ce s-a verificat: fie „Sursele citite acoperă toată perioada controlului (… zile).”, fie „Probe parțiale:” urmat de cel mult trei motive, cel mai important primul (fără drepturi de administrator, surse necitite, jurnale care acoperă doar o parte din perioadă, jurnale șterse, verificări nefăcute). La NEDETERMINAT aplicația spune și cauza: regula instituției necompletată în Profilul de proceduri, registru lipsă, sursă care nu a putut fi citită, control anterior făcut cu un cod mai vechi sau cauză necunoscută.
 
