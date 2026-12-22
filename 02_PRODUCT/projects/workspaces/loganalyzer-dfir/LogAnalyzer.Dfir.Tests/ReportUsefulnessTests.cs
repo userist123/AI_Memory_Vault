@@ -246,7 +246,7 @@ public sealed class ReportUsefulnessTests : IDisposable
         Assert.Contains("Fișele colectării", text);
         Assert.Contains(rec.RunId[..8] + ":", text);
         Assert.Contains("verificată: 1 fișier cu aceeași amprentă (verificare din ", text);
-        Assert.Contains("EventLogCollector 1: parțial", text);
+        Assert.Contains("Jurnalele Windows [EventLogCollector] 1: parțial", text);
         Assert.DoesNotContain("Nicio fișă de colectare", text);
         var lines = text.Split('\n');
         Assert.All(lines.Where(l => l.Contains("INJECTAT")), l => Assert.Contains("amprentă listă", l));   // injected text stays inside its own collector line
@@ -401,23 +401,23 @@ public sealed class ReportUsefulnessTests : IDisposable
     {
         var one = Fixture("v1");
         var v1 = InvestigationReportText.Summarize(one, ReportIntegrity.Check(one)).Verdict;
-        Assert.StartsWith("Există o constatare de severitate ridicată sau critică: niciuna confirmată de verificarea automată și una doar indicativă (de confirmat).", v1);
+        Assert.StartsWith("Există o constatare de severitate ridicată sau critică: niciuna susținută de probele verificate și una doar indicativă (de confirmat).", v1);
         Assert.DoesNotContain("Sunt 1", v1);
 
         var three = Fixture("v3");
         three.Findings.Clear();
         three.Findings.AddRange(FindingContract.Enrich([Grave("F-1", Classification.Candidate), Grave("F-2", Classification.Candidate), Grave("F-3", Classification.Candidate)]));
         var v3 = InvestigationReportText.Summarize(three, ReportIntegrity.Check(three)).Verdict;
-        Assert.StartsWith("Există 3 constatări de severitate ridicată sau critică: niciuna confirmată de verificarea automată și 3 doar indicative (de confirmat).", v3);
+        Assert.StartsWith("Există 3 constatări de severitate ridicată sau critică: niciuna susținută de probele verificate și 3 doar indicative (de confirmat).", v3);
     }
 
     [Fact]
     public void Headline_boxes_agree_with_the_count_and_the_legend_text_is_feminine()
     {
         var (text, _) = Render(Fixture("box"), ReportAudience.Everything);
-        Assert.Contains("0 confirmate · 1 doar indicativă", text.Replace("\n", " "));
-        Assert.Contains("Confirmată = susținută sau coroborată", text);
-        Assert.Contains("indicativă = încă neconfirmată", text);
+        Assert.Contains("0 cu probe verificate · 1 indicativă", text.Replace("\n", " "));
+        Assert.Contains(InvestigationReportText.SupportedMeans, text);
+        Assert.DoesNotContain("confirmată de verificarea automată", text);
     }
 
     [Fact]
@@ -429,14 +429,14 @@ public sealed class ReportUsefulnessTests : IDisposable
         Assert.DoesNotContain("Dovezi contradictorii", text);
         Assert.Contains("Probe contradictorii", body);
         Assert.Contains("orele sunt în ", text);
-        Assert.Contains(", cu ora UTC între paranteze", text);
+        Assert.Matches("orele sunt în (UTC|fusul cazului, .+, cu ora UTC între paranteze)", text);   // a UTC case does not say the time twice
         Assert.Contains("(numele nu apare în probe; s-a folosit numele calculatorului pe care s-a făcut colectarea)", text.Replace("\n", " "));
         Assert.Contains("Cronologie politici: nedefinită", body);
         Assert.DoesNotContain("nedefinit (", body);
         Assert.Contains("export eșuat (cod 87: parametru incorect)", body);
         Assert.DoesNotContain("Failed", body);
         Assert.DoesNotContain("(cod 87 (", text);
-        Assert.Contains("importat la", body);
+        Assert.Contains("importat la", text);   // the acquisition is in the annex, once
         Assert.DoesNotContain("imported ", body);
         Assert.Contains("Verificare independentă: neefectuată.", body);
         Assert.DoesNotContain("NOT_ASSESSED", body);

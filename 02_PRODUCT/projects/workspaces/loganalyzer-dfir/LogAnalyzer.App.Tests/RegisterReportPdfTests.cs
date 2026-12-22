@@ -47,7 +47,7 @@ public sealed class RegisterReportPdfTests
         Assert.All(f, t => Assert.Contains("Marcaj: SECRET (marcaj introdus manual, neverificat de aplicație)", t));
         var (e, _, _) = Print(Many(3), "");
         Assert.NotEmpty(e);
-        Assert.All(e, t => Assert.Contains("Marcaj: fără marcaj introdus (marcaj introdus manual, neverificat de aplicație)", t));
+        Assert.All(e, t => Assert.Contains("Fără marcaj introdus", t));
     }
 
     [Fact]
