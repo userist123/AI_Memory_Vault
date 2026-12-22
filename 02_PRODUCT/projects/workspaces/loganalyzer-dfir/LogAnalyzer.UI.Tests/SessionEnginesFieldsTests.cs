@@ -255,6 +255,18 @@ namespace LogAnalyzer.UI.Tests
             Assert.Equal(Enumerable.Range(0, 2000), seen);
         }
 
+        [Fact]
+        public void The_ordinary_command_lines_give_neither_list_anything_serious()
+        {
+            var events = OrdinaryCommands.All.SelectMany(c => new[]
+            {
+                Started(OrdinaryCommands.ImageOf(c.Line), c.Line, OrdinaryCommands.Full(c.Parent)), SysmonStarted(OrdinaryCommands.ImageOf(c.Line), c.Line, OrdinaryCommands.Full(c.Parent)),
+            }).ToArray();
+            var lolbas = Lolbas(events).Where(f => f.Severity is "High" or "Critical").ToList();
+            Assert.True(lolbas.Count == 0, Shown(lolbas));
+            Assert.DoesNotContain(Correlate(events), Serious);
+        }
+
         /// <summary>The same event on a German Windows: only the XML field names stay.</summary>
         private static ParsedEvent Translated(ParsedEvent e)
         {
