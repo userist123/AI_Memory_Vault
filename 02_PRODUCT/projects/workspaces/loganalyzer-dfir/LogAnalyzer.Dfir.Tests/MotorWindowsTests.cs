@@ -127,6 +127,8 @@ public sealed class MotorWindowsTests : IDisposable
         {
             Assert.Equal((true, 0), Token(motor));
             Assert.Equal("izolat, fără rețea și fără fișierele utilizatorului", motor.Protection);
+            // the identity is only computed: no profile, so no folder that stays on the station
+            Assert.False(Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", "LogAnalyzer.Motor")));
         }
         using (var motor = Start(log))
         {

@@ -35,7 +35,7 @@ public sealed class MotorProcess : IMotorReading
 {
     public const ulong MemoryLimit = 512UL * 1024 * 1024;
 
-    /// <summary>An engine that sends nothing for this long is stopped. Counted only while the application waits for it.</summary>
+    /// <summary>An engine that does not send a whole frame for this long is stopped. Counted only while the application waits for it.</summary>
     public static readonly TimeSpan Silence = TimeSpan.FromSeconds(60);
 
     private const int OutputPipeBytes = 1024 * 1024, ErrorPipeBytes = 4096, MaxErrorText = 300, ReadBuffer = 64 * 1024, MaxAnswer = 4096;
@@ -132,6 +132,7 @@ public sealed class MotorProcess : IMotorReading
     public MotorFrame? Read()
     {
         if (_finished) return null;
+        _output.WaitAgain();
         MotorFrame? frame;
         try { frame = _stream.Read(); }
         catch (MotorProtocolException ex) when (ExitCode(2_000) is { } code && Meaning(code) is { } why) { throw new MotorException($"{ex.Message}: {why}", ex); }
@@ -333,7 +334,7 @@ public sealed class MotorProcess : IMotorReading
     private const string IsolationStep = "izolarea motorului nu a putut fi pregătită";
 
     /// <summary>The AppContainer of the engine: an identity that Windows computes from the name. No profile is made, so nothing stays on the station.</summary>
-    internal static SecurityIdentifier Container()
+    private static SecurityIdentifier Container()
     {
         int result = MotorNative.DeriveAppContainerSidFromAppContainerName("LogAnalyzer.Motor", out var sid);
         if (result != 0 || sid == IntPtr.Zero) throw new MotorException($"{IsolationStep} (eroare Windows 0x{result:X8})");
@@ -424,11 +425,14 @@ public sealed class MotorProcess : IMotorReading
     private sealed class MotorPipe(SafeFileHandle pipe, SafeProcessHandle process, TimeSpan silence, CancellationToken ct) : Stream
     {
         private bool _ended;
+        private long _waiting = Stopwatch.GetTimestamp();
+
+        /// <summary>The next frame has its own time. Inside a frame the time goes on, so a byte sent now and then does not keep the reading alive.</summary>
+        public void WaitAgain() => _waiting = Stopwatch.GetTimestamp();
 
         public override int Read(Span<byte> buffer)
         {
             if (buffer.IsEmpty) return 0;
-            long waiting = Stopwatch.GetTimestamp();
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
@@ -443,7 +447,7 @@ public sealed class MotorProcess : IMotorReading
                     return read;
                 }
                 if (_ended) return 0;
-                if (Stopwatch.GetElapsedTime(waiting) > silence) throw new MotorException($"nu a mai trimis nimic timp de {Language.RoText.Count((long)silence.TotalSeconds, "secundă", "secunde")}");
+                if (Stopwatch.GetElapsedTime(_waiting) > silence) throw new MotorException($"nu a mai trimis nimic întreg timp de {Language.RoText.Count((long)silence.TotalSeconds, "secundă", "secunde")}");
                 uint state = MotorNative.WaitForSingleObject(process, 1);
                 Check(state != MotorNative.WaitFailed, "starea motorului nu poate fi citită");
                 _ended = state == MotorNative.WaitObject0;                                              // one more look: what was written before the end

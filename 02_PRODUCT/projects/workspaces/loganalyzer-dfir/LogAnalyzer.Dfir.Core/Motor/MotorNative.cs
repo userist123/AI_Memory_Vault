@@ -33,7 +33,7 @@ internal static class MotorNative
     // token
     public const uint TokenAssignPrimary = 0x1, TokenDuplicate = 0x2, TokenQuery = 0x8, TokenAdjustDefault = 0x80;
     public const uint DisableMaxPrivilege = 0x1;
-    public const int TokenGroups = 2, TokenDefaultDacl = 6, TokenIntegrityLevel = 25, TokenIsAppContainer = 29, TokenCapabilities = 30, TokenAppContainerSid = 31;
+    public const int TokenGroups = 2, TokenDefaultDacl = 6, TokenIntegrityLevel = 25, TokenIsAppContainer = 29, TokenCapabilities = 30;
     public const uint GroupIntegrity = 0x20, GenericAll = 0x1000_0000;
 
     public const uint HandleFlagInherit = 0x1;

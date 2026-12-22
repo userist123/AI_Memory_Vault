@@ -24,7 +24,8 @@ Un jurnal vine de pe o stație posibil compromisă: fiecare octet al lui este tr
 - Ordinea este cea a jurnalului: un jurnal plin continuă peste bucata lui cea mai veche, iar motorul începe cu aceea.
 - **EventRecordID este numărul din XML**, cel pe care îl dă și `EventRecord.RecordId`. Un jurnal exportat sau unul de evenimente redirecționate are în antetele
   înregistrărilor altă numerotare, proprie fișierului; numai cadrele de problemă o folosesc pe aceea, pentru că XML-ul lor nu există.
-- O bucată este citită numai dacă sumele ei de control sunt bune (aceleași reguli ca în `EvtxRepair.cs`). O bucată goală nu este o greșeală.
+- O bucată este citită numai dacă sumele ei de control sunt bune (aceleași reguli ca în `EvtxRepair.cs`). Una care spune că nu are sume de control (indicatorul 4) este
+  citită fără ele, cum face și Windows. O bucată goală nu este o greșeală. Aplicația numără singură înregistrările fiecărei bucăți: una sărită de motor oprește citirea cu el.
 
 ## Limite
 
