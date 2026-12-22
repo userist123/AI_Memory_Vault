@@ -42,7 +42,7 @@ namespace LogAnalyzer.Core.Services
         {
             if (EventFacts.Process(e) is { } process) return OfProcess(e, process, policy);
             if (EventFacts.Script(e) is { } script) return OfScript(e, script, policy);
-            if (EventFacts.Service(e) is { } service) return OfService(e, service);
+            if (EventFacts.Service(e) is { } service) return OfService(e, service, e.EventId == 7045);
             if (EventFacts.LoadedDriver(e) is { } driver) return OfDriver(e, driver);
             if (EventFacts.Access(e) is { } access) return OfAccess(e, access);
             if (EventFacts.Membership(e) is { Added: true } change) return OfMembership(e, change);
@@ -51,9 +51,13 @@ namespace LogAnalyzer.Core.Services
                 4720 when EventFacts.From(e, "Security") => OfNewAccount(e),
                 1102 or 104 when IsLogClear(e) => OfLogClear(e, policy),
                 8 when EventFacts.From(e, "Sysmon") => OfRemoteThread(e),
+                20101 or 20102 or 20103 or 20105 or 20107 or 20109 when EventFacts.From(e, "Triage") => OfCollectedRow(e),
                 _ => null,
             };
         }
+
+        /// <summary>An installed service, told even when no rule finds it odd: for System 7045 that is what <see cref="Judge"/> does; Security 4697 writes the same installation a second time.</summary>
+        internal static EventJudgement? NewService(ParsedEvent e) => EventFacts.Service(e) is { } service ? OfService(e, service, true) : null;
 
         /// <summary>A command on its own (a scheduled task, a Run key, a line of the PowerShell history): <see cref="EventJudgement.Seen"/> says only what the command asks for.</summary>
         public static EventJudgement? JudgeCommand(CommandFact command) => Strongest(Command(command, 0));
@@ -575,7 +579,7 @@ namespace LogAnalyzer.Core.Services
 
         private static readonly string[] Interpreters = ["cmd.exe", "powershell.exe", "pwsh.exe", "mshta.exe", "wscript.exe", "cscript.exe"];
 
-        private static EventJudgement? OfService(ParsedEvent e, EventFacts.ServiceInstall s)
+        private static EventJudgement? OfService(ParsedEvent e, EventFacts.ServiceInstall s, bool ordinaryToo)
         {
             // 7045 never says who installed the service; its account is the one the service runs as
             bool installer = e.EventId == 4697;
@@ -594,7 +598,7 @@ namespace LogAnalyzer.Core.Services
             if (EventFacts.IsUserFolder(s.Command.Image))
                 hits.Add(Hit("Medium", "T1543.003", "Serviciu nou al cărui program stă într-un folder de utilizator", "Folderul programului este unul în care poate scrie orice utilizator.",
                     "Unele programe cinstite își pun acolo serviciul sau driverul. Verificați semnătura fișierului și cine a instalat programul."));
-            if (e.EventId == 7045 && hits.Count == 0)
+            if (ordinaryToo && hits.Count == 0)
                 hits.Add(Hit("Low", "T1543.003", s.IsDriver ? "Driver nou instalat în Windows" : "Serviciu nou instalat în Windows", "",
                     "Programele instalate, actualizările și driverele adaugă servicii în mod obișnuit; verificați numai ce nu recunoașteți."));
             if (Strongest(hits) is not { } hit) return null;
@@ -618,6 +622,87 @@ namespace LogAnalyzer.Core.Services
             var start = EventFacts.Field(e, installer ? "ServiceStartType" : "StartType", "Service Start Type") ?? "";
             bool onDemand = start.StartsWith("demand", StringComparison.OrdinalIgnoreCase) || start.Equals("disabled", StringComparison.OrdinalIgnoreCase) || start is "3" or "4" or "0x3" or "0x4";
             return $"{text}, {(s.IsDriver ? "din fișierul" : onDemand ? "care folosește programul" : "care pornește singur programul")} {EventFacts.Shown(s.File, 240)}";
+        }
+
+        // ================================================================ rows of the tables brought by the triage collection
+
+        /// <summary>A row this application made from a triage table: the state of the station when it was collected, without the time at which anything happened.</summary>
+        private static EventJudgement? OfCollectedRow(ParsedEvent e)
+        {
+            string? Cell(string name) => EventFields.Xml(e.XmlData, name);
+            return e.EventId switch
+            {
+                20101 => Cell("Record") is { } name ? DnsName(e, name.TrimEnd('.')) : null,
+                20102 => (Cell("Path") ?? Cell("Name")) is { } driver ? ListedDriver(e, driver, Cell("IsSigned")) : null,
+                20103 => Cell("Action") is { } action ? ListedTask(e, Cell("Name") ?? "fără nume", action, Cell("RunAs")) : null,
+                20105 => ListedExclusion(e, Exclusion(Cell("Path")), Exclusion(Cell("Process"))),
+                20107 => Cell("Path") is { } running && Strongest(Command(new CommandFact("", running), 0)) is { } known
+                    ? known with { Seen = $"{On(e)} programul „{EventFacts.Shown(running, 200)}” era pornit la colectare. {known.Seen}", Item = EventFacts.Shown(running, 200) } : null,
+                20109 => Cell("Command") is { } typed && JudgeScript(typed) is { } line
+                    ? line with
+                    {
+                        Seen = $"{On(e)} istoricul PowerShell al contului „{EventFacts.Shown(Cell("User") ?? "nenumit", 120)}”, adus de colectare, conține comanda „{EventFacts.Shown(typed)}”. {line.Seen}",
+                        Caution = $"{line.Caution} Istoricul nu arată când a fost dată comanda.", Item = EventFacts.Shown(typed),
+                    } : null,
+                _ => null,
+            };
+        }
+
+        /// <summary>Services that lead to a computer whose address changes or that stands behind another network. Nothing else is read from the name of a site, not even its country.</summary>
+        private static readonly string[] TunnelDomains =
+            [".duckdns.org", ".no-ip.org", ".no-ip.biz", ".ddns.net", ".hopto.org", ".zapto.org", ".sytes.net", ".dynu.net", ".ngrok.io", ".ngrok.app", ".ngrok-free.app", ".ngrok.dev", ".trycloudflare.com",
+             ".serveo.net", ".loca.lt", ".portmap.io", ".onion"];
+
+        private static EventJudgement? DnsName(ParsedEvent e, string name) =>
+            !TunnelDomains.Any(d => name.EndsWith(d, StringComparison.OrdinalIgnoreCase)) ? null
+            : new("Nume al unui serviciu de tunel sau de DNS dinamic, în memoria DNS a stației", "Low", "",
+                  $"{On(e)} memoria DNS avea la colectare numele „{EventFacts.Shown(name, 200)}”. Astfel de nume duc la calculatoare a căror adresă se schimbă sau care stau în spatele altei rețele.",
+                  "Le folosesc și serverele de acasă, și mediile de test, dar și unele programe rele. Tabelul nu arată ce program a cerut numele și nici dacă s-a făcut o conexiune.",
+                  "memoria DNS a stației conține numele unui calculator publicat printr-un serviciu de tunel sau de DNS dinamic") { Item = EventFacts.Shown(name, 200) };
+
+        private static EventJudgement? ListedDriver(ParsedEvent e, string file, string? signed)
+        {
+            if (AbusedDriver(file) is { } abused) return abused with { Seen = $"{On(e)} lista driverelor adusă de colectare conține „{abused.Item}”. {abused.Seen}" };
+            if (!string.Equals(signed, "False", StringComparison.OrdinalIgnoreCase)) return null;
+            return new("Driver fără semnătură validă în lista adusă de colectare", "Medium", "", $"{On(e)} lista driverelor nu arată o semnătură validă pentru „{EventFacts.Shown(file, 200)}”.",
+                "Lista arată la fel și un fișier care nu a putut fi citit, deci nu dovedește că driverul este nesemnat. Verificați pe stație semnătura fișierului și produsul de care ține.",
+                "un driver al stației nu are o semnătură validă în lista adusă de colectare") { Item = EventFacts.Shown(file, 200) };
+        }
+
+        private static EventJudgement? ListedTask(ParsedEvent e, string task, string action, string? account)
+        {
+            // the actions of one task stand in one cell, separated by „; ”, which can also stand inside a command
+            var commands = action.Split("; ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Prepend(action).Distinct().Select(a => new CommandFact(a)).ToList();
+            var hits = commands.SelectMany(c => Command(c, 0)).ToList();
+            if (commands.SelectMany(c => c.Args.Prepend(c.Image)).FirstOrDefault(a => HasExtension(a, ProgramFiles) && IsLandingFolder(a)) is { } file)
+                hits.Add(new("Fișier pornit din Descărcări sau din folderul temporar", "Medium", "T1053.005", $"Fișierul „{EventFacts.Shown(file, 200)}” stă în folderul în care ajung fișierele descărcate sau dezarhivate.",
+                    "Unele programe de instalare își lasă astfel de activități pentru curățenie. Verificați ce este fișierul și cine a creat activitatea.", ""));
+            if (Strongest(hits) is not { } hit) return null;
+            return hit with
+            {
+                Title = $"Activitate programată: {(hit.Title.Split(' ')[0].Skip(1).Any(char.IsUpper) ? hit.Title : char.ToLowerInvariant(hit.Title[0]) + hit.Title[1..])}",   // „PowerShell” keeps its capital
+                Seen = $"{On(e)} activitatea programată „{EventFacts.Shown(task, 120)}” pornește „{EventFacts.Shown(action)}”{(account is null ? "" : $", cu contul „{EventFacts.Shown(account, 120)}”")} (lista adusă de colectare). {hit.Seen}",
+                Plain = "o activitate programată a stației pornește o comandă care trebuie verificată", Item = $"{EventFacts.Shown(task, 120)}: {EventFacts.Shown(action, 200)}",
+            };
+        }
+
+        private const string UnnamedList = "System.String[]";   // what Export-Csv writes in place of a list: there are exclusions, the table does not say which
+        private static readonly Regex WholeDrive = new(@"^[A-Za-z]:\\?\*?$", RegexOptions.CultureInvariant);
+
+        /// <summary>An excluded folder, file or program. The table of the antivirus status arrives as the same kind of row: its cells are True, False and dates, not exclusions.</summary>
+        private static string? Exclusion(string? cell) =>
+            cell is not null && (cell == UnnamedList || cell.Contains('\\') || cell.Contains('%') || cell.StartsWith('*') || WholeDrive.IsMatch(cell) || HasExtension(cell, ProgramFiles)) ? cell : null;
+
+        private static EventJudgement? ListedExclusion(ParsedEvent e, string? place, string? program)
+        {
+            if (place is null && program is null) return null;
+            var named = new[] { place is null or UnnamedList ? null : $"„{EventFacts.Shown(place, 200)}”", program is null or UnnamedList ? null : $"fișierele deschise de „{EventFacts.Shown(program, 200)}”" }.OfType<string>().ToList();
+            var what = named.Count > 0 ? string.Join(" și ", named) : "cel puțin un folder sau un program (tabelul nu arată care)";
+            bool wide = place is not null && (WholeDrive.IsMatch(place) || IsLandingFolder(place.TrimEnd('\\', '*') + @"\x")) || program is not null && Interpreters.Contains(EventFacts.FileName(program), StringComparer.OrdinalIgnoreCase);
+            return new("Excludere din verificarea antivirus (Windows Defender)", wide ? "High" : "Medium", "T1562.001",
+                $"{On(e)} Windows Defender nu verifică {what}, după tabelul adus de colectare.{(wide ? " Excluderea cuprinde un loc în care ajung fișierele aduse din afară sau un program care rulează scripturi." : "")}",
+                "Unele programe cinstite cer excluderi (baze de date, copii de rezervă, programare); programele rele și le adaugă singure, ca să nu fie verificate. Aflați cine a cerut-o și de când există.",
+                "antivirusul stației are o excludere: ce este acolo nu se verifică") { Item = named.Count > 0 ? what : "excludere fără nume în tabel" };
         }
 
         // ================================================================ one process in another
@@ -701,10 +786,10 @@ namespace LogAnalyzer.Core.Services
             "T1490" => "Impact",
             "T1105" => "Command and Control",
             "T1059.001" or "T1204.002" or "T1569.002" => "Execution",
-            "T1218.005" or "T1055" or "T1562.001" or "T1070.001" => "Defense Evasion",
+            "T1218.005" or "T1055" or "T1562.001" or "T1070.001" or "T1027" or "T1036.005" => "Defense Evasion",
             "T1003.001" or "T1555.003" or "T1557.001" or "T1110.001" or "T1110.003" => "Credential Access",
             "T1033" => "Discovery",
-            "T1136" or "T1136.001" or "T1098" or "T1543.003" => "Persistence",
+            "T1136" or "T1136.001" or "T1098" or "T1543.003" or "T1053.005" => "Persistence",
             "T1068" or "T1134.001" => "Privilege Escalation",
             "T1114.003" => "Collection",
             _ => "",
