@@ -4,9 +4,9 @@
     <DockPanel Margin="8">
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <TextBlock Text="Ollama:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <TextBox Text="{Binding AiEndpoint, UpdateSourceTrigger=PropertyChanged}" Width="190" Margin="0,0,10,0"/>
+            <TextBox AutomationProperties.Name="Adresa Ollama" Text="{Binding AiEndpoint, UpdateSourceTrigger=PropertyChanged}" Width="190" Margin="0,0,10,0"/>
             <TextBlock Text="Model:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <TextBox Text="{Binding AiModel, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,10,0"/>
+            <TextBox AutomationProperties.Name="Modelul" Text="{Binding AiModel, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,10,0"/>
             <Button Content="Analizează cazul" Command="{Binding AnalyzeWithLocalAiCommand}" Style="{StaticResource AccentButtonStyle}"/>
         </WrapPanel>
         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"
