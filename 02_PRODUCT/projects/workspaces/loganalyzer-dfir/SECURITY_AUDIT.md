@@ -12,6 +12,49 @@
   - Grep/Read over sources, the CI workflow and the publish profiles.
   - Separately (same day, by the coordinating session): all four test suites green at d48554930 (Dfir 1302, UI 282, App 304, Edition 15); `LogAnalyzer.exe --self-test` PASSED non-elevated and elevated; the live facts dump test ran elevated on a test PC (75 checks, 2 undetermined).
 
+## Reverificare pentru 1.0.0 (23.12.2026)
+
+Verificare a documentului față de codul de la `e61fa3419` (valurile 7–12). S-au citit codul și testele; testele **nu** au fost rulate la această reverificare.
+Secțiunile de mai jos descriu starea din 12–14.10.2026; referințele lor la fișiere trimit la acel cod.
+
+**Fișiere din tabele care nu mai există** (eliminate în `36d3bf92b` sau mai devreme): `HtmlReportService.cs` (#1; a rămas raportul HTML al auditului AD),
+`SuperTimelineExportService.cs` (#8, #14), `DfirCasePackagingService.cs` și testele `NoTempEvidenceExportTests` (#14), `BrowserForensicsParser.cs` (#14),
+`SiemForwarderService.cs` (#19; testul verifică acum că tipul lipsește). Arborii vechi din rădăcină (#21) sunt în `_recovered/`.
+
+### Reparații din valurile 7–12
+
+| Constatare | Reparație | Test |
+|---|---|---|
+| Ieșirile mascate lăsau la vedere identificatori (R10b 1–5) | măștile acoperă adrese urmate de punct, stații cu nume scurt, numele din probe și marcaj; cronologia folosește aceleași pseudonime ca raportul | `MaskedIdentifiersTests` |
+| Parole din comenzi lizibile în constatări, citate și fișiere date mai departe (R11B H1, M1, M2) | ascunderea parolelor e în `Dfir.Core` și se aplică textelor arătate; formele de comandă din recenzie sunt acoperite (nu orice formă posibilă) | `Wave10SecretTests` |
+| „Coroborată” pentru surse care nu arătau același fapt despre același obiect (R11B H2) | altfel constatarea rămâne „susținută” | `C3VerdictTests` |
+| Politica firewall-ului privat citită din cheia greșită (R11B H3) | se citesc ambele chei de politică | `ControlPolicyOverrideTests`, `ConfigurationHardeningTests` |
+| Răspunsurile tastate la controlul stației se pierdeau (R11B M3) | rămân până există un raport salvat; „Control nou” întreabă | `ControlTypedAnswersTests` |
+| O versiune mai veche pornită pe același cont pierdea rânduri din baza de lucru (R11A H1) | rândurile se păstrează; înlocuirea datelor este spusă | `OlderVersionOnTheSameDatabaseTests` |
+| O pagină deteriorată a bazei de lucru (R11A M1) | mesaj în română și oferta de a pune fișierul deoparte | `DamagedDatabaseTests` |
+| Baze SQLite din probe tratate ca fișiere de încredere | numai tabele reale, schemă neîncrezută, limite de timp și lungime | `EvidenceSqliteTests` |
+| Comenzi care opresc protecția, citite greșit (R10a 10, R10b 5) | un singur cititor de comenzi pentru ambele analize | `ProtectionCommandsM2Tests` |
+| Un rând de comandă ostil oprea o regulă Sigma (R10a 6) | expresii rapide pe rânduri ostile | `SigmaHostileLineM2Tests` |
+| Jurnalul monitorului necitit putea fi scris peste | nu se mai scrie peste el; golul se sigilează | `DeviceJournalUnreadTests` |
+| Raport salvat trunchiat sau diferit de cel semnat | o salvare eșuată la scrierea PDF nu lasă fișier nou; se semnează ce s-a salvat | `ControlReportFailedSaveTests`, `ControlSavedIsSignedTests` |
+| Cod nefolosit care dubla parsere și trimiteri SIEM | eliminat | `SessionExportsRemovedTests`, `NetworkEditionServicesTests` |
+
+### Constatări din recenziile R12 pe care codul verificat nu le repară
+
+Din citirea codului (fișierele respective nu s-au schimbat după recenzie, în afară de cele spuse). De actualizat după valul următor.
+
+| Constatare | Stare în cod |
+|---|---|
+| R12B H1: un nume real scris ca un pseudonim (de exemplu o stație `STATIE-01`) rămâne la vedere în ieșirile mascate | `PiiMasker.PseudonymEnd` sare în continuare orice cuvânt de forma pseudonim-număr |
+| R12B H2: excepția D05 pentru jurnal necitit poate ascunde o abatere dovedită în audit | `DeviceMonitorAudit`, `DeviceMonitorJournal` neschimbate |
+| R12B M4: „Raportul NU a fost salvat” deși fișierele au rămas în caz | `ControlReportPdf.cs` neschimbat |
+| R12A H1, M4: un bloc EVTX pregătit sau fără sume de control este spus corupt | `EvtxRepair.cs` neschimbat |
+| R12A M3: motorul rulează cu drepturi reduse, dar poate citi fișierele contului; o parte din înregistrări sunt citite de componenta Windows în aplicație | nu există izolare AppContainer |
+| R12C F1, F2: un text de comandă foarte lung poate încetini mult sau opri analiza cazului | `ProtectionCommands.cs`, `Correlation.cs` neschimbate |
+| R12C F6: titlul constatării despre unitatea optică afirmă „fără blocare” și când politica nu a putut fi citită | `Wp14Rules.OpticalAndZones.cs` neschimbat |
+
+Celelalte constatări din R12 nu au fost reverificate aici. Semnătura Authenticode (#10) rămâne decizia proprietarului.
+
 ## Findings fixed
 | # | Severity | Finding | File | Fix (commit) | Evidence |
 |---|---|---|---|---|---|
@@ -93,21 +136,21 @@ A third review of V2, V3 and V6 under the threat model "a process running as the
 | # | Check | Result | Evidence |
 |---|---|---|---|
 | 1 | No secrets in source/binary/config (no appsettings/.env) | PASS | Salted-hash licence scheme removed, ECDSA licences with an offline key (#3 fixed), no placeholder hardware id when WMI fails or reports only firmware placeholders (V6, W5 fixed); `license.lic` untracked; no appsettings/.env tracked; no private keys tracked (grep) |
-| 2 | Secrets at rest protected (DPAPI / Credential Manager) | PASS | DB key: DPAPI CurrentUser (Infrastructure/Services/DatabaseService.cs:714-731); report key DPAPI+entropy or PBKDF2-600k+AES-GCM (ReportKeyProtection.cs); a legacy plaintext key still works but every use warns and `report-key-protect` re-protects it (#20 fixed); the dead connectors holding secrets in plain objects were deleted (#19 fixed) |
+| 2 | Secrets at rest protected (DPAPI / Credential Manager) | PASS | DB key: DPAPI CurrentUser (Infrastructure/Services/DatabaseService.cs:702-760, Core/Services/DpapiEncryptionService.cs:18); report key DPAPI+entropy or PBKDF2-600k+AES-GCM (ReportKeyProtection.cs); a legacy plaintext key still works but every use warns and `report-key-protect` re-protects it (#20 fixed); the dead connectors holding secrets in plain objects were deleted (#19 fixed) |
 | 3 | Git history free of keys | PASS | History scans for private keys, PKCS#8 and tokens: no commits (rename detection skipped; see header) |
-| 4 | Password storage | PASS | PBKDF2-SHA256, 600 000 iterations, 16-byte random salt, FixedTimeEquals, downgrade refused (Dfir.Core/Auth/PasswordRules.cs:13-55); password allowed only for the primary admin |
-| 5 | Brute-force protection | PASS | Lockout threshold 3..20, exponential back-off up to 15 min, audited (AuthService.cs:200-216); dummy verify on unknown account |
+| 4 | Password storage | PASS | PBKDF2-SHA256, 600 000 iterations, 16-byte random salt, FixedTimeEquals, downgrade refused (Dfir.Core/Auth/PasswordRules.cs:13-65); password allowed only for the primary admin |
+| 5 | Brute-force protection | PASS | Lockout threshold 3..20, exponential back-off up to 15 min, audited (AuthService.cs:398-470); dummy verify on unknown account |
 | 6 | Session management / idle lock | PASS | Idle lock 1..480 min, lock on card removal, re-check of role/disabled on every check (AuthService.Admin.cs:48-61) |
 | 7 | Authorization on every privileged action | PASS | Account/card/trust/CRL/policy admin calls re-check the role (AuthService.Admin.cs:22-29,123+); registers/profile gated in core; host-changing actions gated with approver ≠ applier (#2 fixed); with sign-in required the acting account is the signed-in one and the approval is verified against the sealed auth audit, not the per-user store (V2 fixed); rollback needs a sealed `policy.applied` entry matching the execution record, a still-approved policy and a signed-in administrator, a retirement cancels earlier approvals, and self-approval is checked against the hashed author and the sealed registering account (W1–W3 fixed) |
 | 8 | Security event audit, tamper-evident | PASS | Hash-chained auth audit with a sealed (keyed) head, ACL checked at startup (#4 fixed); the edition-policy anti-rollback mark (#18 fixed) and the policy lifecycle (registration, approval, application, rollback, retirement; V2, W1–W3 fixed) are also in that audit; a seal whose record could not be written is shown at sign-in and logged (V5 fixed) |
 | 9 | Parameterised SQL (SQLite/SQLCipher) | PASS | All user values bound (`$search`, `$category`); `IN (…)` built from parsed ints only (DatabaseService.cs:236,273); PRAGMA key from hex of a random key |
 | 10 | No shell / Process.Start with user input | PASS | ToolRunner uses ArgumentList + System32 full paths (ToolRunner.cs:14-31,72); PowerShell collector uses ArgumentList and validates the station name (#6 fixed); netsh fallback takes a string (internal constants only) |
-| 11 | Path traversal validation | PASS (with note) | Case archive extraction checks containment (CaseArchive.cs:305-307), SafeName on intake; syslog hostname validated (#7 fixed); `CaseWorkspace.FullPath` refuses paths outside the case (#17 fixed); GPO zip names deduplicated and capped (#13 fixed). Note: data-pack names are trusted through the signed manifest only |
+| 11 | Path traversal validation | PASS (with note) | Case archive extraction checks containment (CaseArchive.cs:390-391, 437), SafeName on intake; syslog hostname validated (#7 fixed); `CaseWorkspace.FullPath` refuses paths outside the case (#17 fixed); GPO zip names deduplicated and capped (#13 fixed). Note: data-pack names are trusted through the signed manifest only |
 | 12 | Safe deserialisation (no BinaryFormatter, typed JSON, safe XML) | PASS | No BinaryFormatter/TypeNameHandling/XmlSerializer; System.Text.Json typed; YamlDotNet RepresentationModel only; every XML parse of evidence or imports goes through `SafeXml` (DTD prohibited, no resolver; #12 fixed) |
 | 13 | ReDoS / size / time limits per parser | PASS (with note) | Process-wide regex timeout (#11 fixed); rule-list patterns on the linear NonBacktracking engine, and a timeout that can still happen (data-pack pattern the linear engine refuses) is reported as "neevaluat", never as no match (V1 fixed); GPO zip caps (#13 fixed); `MaxInputBytes` on the whole-file parsers, EVTX inspected chunk by chunk (research #4); MAM 64 MB, YARA 256 MB. Note: no per-parser time/record budget yet (research H4); the USN export is refused above 256 MiB rather than streamed |
 | 14 | Output encoding of exported artefacts (adapted from web XSS) | PASS | HTML reports encoded with CSP (#1 fixed); every CSV through `Dfir.Core/IO/Csv` with formula neutralisation (#8 fixed; Audit_Report and AD audit CSV added in V4); bidi / zero-width / control characters removed and named in PDF, HTML and CSV (research #3) |
 | 15 | Crypto algorithms, modes, randomness, constant-time | PASS | ECDSA P-256/SHA-256 (EditionPolicy, ReportSignature, DataPack); AES-256-GCM; RandomNumberGenerator; FixedTimeEquals for passwords; card challenge = 32-byte nonce + timestamp, signature checked against the cert public key |
-| 16 | Network: classified edition has no network; TLS validation | PASS (code) / RUNTIME: Edition tests green on 2026-10-12 | ClassifiedEditionBuildTests ban Connectors/Response/Ai, socket P/Invokes, host-modifying types (LogAnalyzer.Edition.Tests/ClassifiedEditionBuildTests.cs:14-65); no certificate-validation override anywhere; AI client loopback-IP only, proxy/redirects off (LogAnalyzer.Ai/EvidenceReasoner.cs:177-185); syslog issues (#7) |
+| 16 | Network: classified edition has no network; TLS validation | PASS (code) / RUNTIME: Edition tests green on 2026-10-12 | StandaloneEditionBuildTests ban Connectors/Response/Ai, socket P/Invokes, host-modifying types (LogAnalyzer.Edition.Tests/StandaloneEditionBuildTests.cs:14-101); no certificate-validation override anywhere; AI client loopback-IP only, proxy/redirects off (LogAnalyzer.Ai/EvidenceReasoner.cs:177-185); syslog issues (#7) |
 | 17 | Dependencies: no known vulnerable packages, pinned, locked | PASS | `dotnet list … --vulnerable`: none; lock files for every project, locked restore in CI/Release, test packages pinned, vulnerability scan and SBOM in CI (#9 fixed); `dotnet restore --locked-mode` exit 0 on 2026-10-14; CI actions pinned by SHA |
 | 18 | Release hardening: no debug symbols, signed build, signed data packs/policies | PARTIAL | Publish profiles `DebugType=none`, `DebugSymbols=false`, `CopyOutputSymbolsToPublishDirectory=false`; edition policy signature verified with an embedded key and an audited anti-rollback mark (#18 fixed); native libraries next to the exe, checked at start against the SHA-256 manifest embedded in the executable at publish, and an install folder writable by standard users refuses an elevated start (#5, V3 fixed); the same for framework-dependent publish, a non-Debug build without the embedded manifest never starts elevated, the folder is checked on every elevated start and the DLL search order is restricted to the application folder and System32 (W4 fixed); data-pack trust list empty (fails closed); **no Authenticode (#10, owner decision: certificate)** |
 | 19 | Logs/temp free of secrets and PII; cleanup | PASS (with note) | Auth audit logs only a hash of unknown account names; no passwords logged; startup logs per user under LocalAppData, redacted (#15 fixed); no evidence copies in %TEMP%, working copies in the case and cleaned in `finally` (#14 fixed). Note: `CaseArchive` stages the archive manifest (names and hashes) in %TEMP% and deletes it; the self-test uses %TEMP% for synthetic data |
