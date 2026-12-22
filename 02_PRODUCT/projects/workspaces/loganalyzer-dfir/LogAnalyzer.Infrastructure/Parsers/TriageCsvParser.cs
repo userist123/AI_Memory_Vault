@@ -65,7 +65,12 @@ namespace LogAnalyzer.Infrastructure.Parsers
             if (timeColumn >= 0)
             {
                 foreach (var cells in Data(filePath, table, null, ct))
-                    if (timeColumn < cells.Count) dates.Learn(cells[timeColumn]);
+                {
+                    if (timeColumn >= cells.Count) continue;
+                    // only a date with „/” needs the whole column: else a large file is not read twice
+                    if (!cells[timeColumn].Contains('/')) break;
+                    dates.Learn(cells[timeColumn]);
+                }
             }
 
             var time = file.LastWriteTimeUtc;
@@ -136,7 +141,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
             while (records.Next(cells, out long lost))
             {
                 if (lost > 0) { if (report is not null) report.Cut += lost; continue; }
-                if (cells.All(c => c.Length == 0) || Preamble(cells[0])) continue;
+                if (cells.All(c => c.Length == 0) || cells.Count == 1 && Preamble(cells[0])) continue;
                 if (cells.Count == table.Header.Count && cells.SequenceEqual(table.Header, StringComparer.OrdinalIgnoreCase)) { headerSeen = true; continue; }
                 if (headerSeen) yield return cells;
             }
@@ -180,8 +185,10 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 var columns = new Dictionary<string, int>(StringComparer.Ordinal);
                 for (int i = 0; i < header.Count; i++) columns.TryAdd(CsvRecords.Key(header[i]), i);
                 bool Has(CsvKind k) => k.Needs.All(group => group.Any(columns.ContainsKey));
-                var kind = CsvKind.All.FirstOrDefault(Has)
-                    ?? (Path.GetFileName(filePath).Contains("driver", StringComparison.OrdinalIgnoreCase) && Has(CsvKind.UnsignedDriverList) ? CsvKind.UnsignedDriverList : null);
+                var kind = CsvKind.All.FirstOrDefault(Has);
+                // the same columns as a list of services: only the word in the file name tells a driver list without signatures
+                if (kind is null or { Name: "servicii" } && Path.GetFileName(filePath).Contains("driver", StringComparison.OrdinalIgnoreCase) && Has(CsvKind.UnsignedDriverList))
+                    kind = CsvKind.UnsignedDriverList;
                 if (kind is not null) return new Table(kind, separator, header, columns);
 
                 var found = string.Join(", ", header.Take(12).Select(h => new string(h.Take(40).Where(c => !char.IsControl(c)).ToArray())));

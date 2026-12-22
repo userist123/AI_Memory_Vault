@@ -44,7 +44,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 int next = Peek();
                 if (next < 0)
                 {
-                    if (quoted) { lost = lines + 1; fields.Clear(); return true; }
+                    if (quoted) { lost = _field.Length > 0 && _field[^1] == '\n' ? lines : lines + 1; fields.Clear(); return true; }
                     break;
                 }
                 char c = (char)next;
@@ -126,7 +126,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
     internal sealed class CsvDates
     {
         private static readonly Regex Shape = new(
-            @"^(?<a>\d{1,4})(?<s>[-./])(?<b>\d{1,2})\k<s>(?<c>\d{1,4})(?:(?:T|,?\s+)(?<h>\d{1,2}):(?<m>\d{2})(?::(?<sec>\d{2})(?:[.,](?<frac>\d+))?)?\s*(?<ap>[AaPp]\.?[Mm]\.?)?\s*(?<z>Z|UTC|[+-]\d{2}:?\d{2})?)?$",
+            @"^(?<a>[0-9]{1,4})(?<s>[-./])(?<b>[0-9]{1,2})\k<s>(?<c>[0-9]{1,4})(?:(?:T|,?\s+)(?<h>[0-9]{1,2}):(?<m>[0-9]{2})(?::(?<sec>[0-9]{2})(?:[.,](?<frac>[0-9]+))?)?\s*(?<ap>[AaPp]\.?[Mm]\.?)?\s*(?<z>Z|UTC|[+-][0-9]{2}:?[0-9]{2})?)?$",
             RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
         private bool _dayFirst, _monthFirst, _halfDay;
@@ -134,10 +134,12 @@ namespace LogAnalyzer.Infrastructure.Parsers
         public SlashOrder Order =>
             _dayFirst && _monthFirst ? SlashOrder.Contradictory : _dayFirst ? SlashOrder.DayFirst : _monthFirst || _halfDay ? SlashOrder.MonthFirst : SlashOrder.Unknown;   // „M/d/yyyy h:mm tt”
 
+        private static Match Match(string cell) => Shape.Match(cell.Length > 64 ? "" : cell);
+
         /// <summary>One cell of the column, seen before any is read.</summary>
         public void Learn(string cell)
         {
-            var m = Shape.Match(cell);
+            var m = Match(cell);
             if (!m.Success || m.Groups["s"].Value != "/" || m.Groups["a"].Length == 4) return;
             if (int.Parse(m.Groups["a"].Value, CultureInfo.InvariantCulture) > 12) _dayFirst = true;
             else if (int.Parse(m.Groups["b"].Value, CultureInfo.InvariantCulture) > 12) _monthFirst = true;
@@ -148,7 +150,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
         public DateTime? Read(string cell, out bool zone)
         {
             zone = false;
-            var m = Shape.Match(cell);
+            var m = Match(cell);
             if (!m.Success) return null;
             int Part(string name) => m.Groups[name].Success ? int.Parse(m.Groups[name].Value, CultureInfo.InvariantCulture) : 0;
             int year, month, day;
