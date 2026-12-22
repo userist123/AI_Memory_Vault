@@ -141,9 +141,12 @@ namespace LogAnalyzer.UI.ViewModels
         private void CopyAnchorCode()
         {
             if (_report?.Anchor is not { } a) { Status = "Rulați întâi controlul: codul de ancorare apare la sfârșitul lui."; return; }
-            try { Clipboard.SetText(a.Code); Status = $"Codul de ancorare {a.Code} a fost copiat; treceți-l pe procesul-verbal."; }
+            try { PutOnClipboard(a.Code); Status = $"Codul de ancorare {a.Code} a fost copiat; treceți-l pe procesul-verbal."; }
             catch (System.Runtime.InteropServices.COMException) { Status = "Clipboard-ul este ocupat de alt program; încercați din nou."; }
         }
+
+        // apart: the refusal above must not need the clipboard's assembly (not loadable in the Linux tests)
+        private static void PutOnClipboard(string text) => Clipboard.SetText(text);
 
         [RelayCommand]
         private void ExportAnchor()

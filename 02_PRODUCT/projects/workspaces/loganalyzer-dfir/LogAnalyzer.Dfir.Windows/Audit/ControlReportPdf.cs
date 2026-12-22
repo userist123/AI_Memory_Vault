@@ -25,7 +25,7 @@ public static class ControlReportPdf
     /// <param name="result">WP18 S5: the five answers, printed on the first page before the checks, together with the evidence gaps.</param>
     public static void Write(ControlReport r, string path, string inspector, string notes = "", VerificationReport? verification = null, LogAnalyzer.Dfir.Case.ReportSeal? seal = null,
         ControlReportHeader? header = null, ControlResultScreen? result = null, IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult>? manual = null, string authorizingAct = "",
-        LogAnalyzer.Dfir.Case.PreReportCheck? preCheck = null, IReadOnlyList<CorrectiveAction>? actions = null, ControlComparison? comparison = null)
+        LogAnalyzer.Dfir.Case.PreReportCheck? preCheck = null, IReadOnlyList<CorrectiveAction>? actions = null, ControlComparison? comparison = null, string versionNote = "")
     {
         QuestPDF.Settings.License = LicenseType.Community;
         var f = r.Facts;
@@ -70,6 +70,7 @@ public static class ControlReportPdf
             {
                 col.Spacing(8);
                 P(col, ReportClock.ZoneSentence(f.CollectedUtc)).FontSize(8).Bold();
+                if (versionNote.Length > 0) P(col, versionNote).FontSize(8.5f).Bold();
                 // a case with nothing acquired has nothing to re-check: three zeros would read as a result
                 var preLine = pre.Applicable && pre.Total == 0 && !pre.BlocksConfirmed ? "Cazul nu conține probe achiziționate de reverificat." : ReportClock.Localize(pre.Line);
                 col.Item().Text(preLine).FontSize(8).Bold().FontColor(pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable ? "#065f46" : "#78350f");
@@ -543,24 +544,24 @@ public static class ControlReportPdf
                $"schimbări de permisiuni sau de reguli de audit: {c.SecurityChanges.Count} · înregistrări de audit citite: {c.AuditRecords}.", false, Ink));
         foreach (var n in c.Notes) l.Add((n, false, "#b45309"));
         foreach (var s in c.SecurityChanges)
-            l.Add(($"{(s.AuditRules ? "REGULI DE AUDIT SCHIMBATE" : "PERMISIUNI SCHIMBATE")}: {s.Object} — {s.Who}, {s.Process}, {(s.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")} [{s.Evidence}]", false, s.AuditRules ? "#b91c1c" : "#b45309"));
+            l.Add(($"{(s.AuditRules ? "REGULI DE AUDIT SCHIMBATE" : "PERMISIUNI SCHIMBATE")}: {s.Object} — {s.Who}, {s.Process}, {(s.TimeUtc is { } t ? ReportClock.Seconds(t) : "ora necunoscută")} [{s.Evidence}]", false, s.AuditRules ? "#b91c1c" : "#b45309"));
         if (c.Files.Count == 0) l.Add(("Niciun acces și nicio ieșire a unui fișier clasificat în sursele citite.", false, Muted));
         if (c.SelfActivity.Count > 0)
         {
             l.Add(($"Înregistrări lăsate de aplicație la calculul amprentelor ({ClassifiedAccess.SelfLabel}): {c.SelfActivity.Count}; nu sunt accese ale cuiva.", false, Muted));
-            foreach (var a in c.SelfActivity.Take(10)) l.Add(($"  {(a.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")} · {a.Who} · {a.Access} [{a.Evidence}]", false, Muted));
+            foreach (var a in c.SelfActivity.Take(10)) l.Add(($"  {(a.TimeUtc is { } t ? ReportClock.Seconds(t) : "ora necunoscută")} · {a.Who} · {a.Access} [{a.Evidence}]", false, Muted));
         }
         foreach (var f in c.Ordered)
         {
             l.Add(($"{f.StatusText} · {f.Path}", true, f.Rank == 0 ? "#b91c1c" : f.Rank == 1 ? "#b45309" : Ink));
             foreach (var x in f.Exits.OrderBy(x => x.Verdict))
             {
-                l.Add(($"  Ieșire {x.VerdictText}: {x.ChannelText} → {x.Target}, {(x.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")}, {x.Who}. {x.Detail}" + (x.Weak ? " (dovadă mai slabă)" : ""),
+                l.Add(($"  Ieșire {x.VerdictText}: {x.ChannelText} → {x.Target}, {(x.TimeUtc is { } t ? ReportClock.Seconds(t) : "ora necunoscută")}, {x.Who}. {x.Detail}" + (x.Weak ? " (dovadă mai slabă)" : ""),
                        false, x.Verdict == ExitVerdict.Unjustified ? "#b91c1c" : x.Verdict == ExitVerdict.ToVerify ? "#b45309" : Ink));
                 foreach (var step in x.Chain) l.Add(("      – " + step, false, Muted));
             }
             foreach (var a in f.Accesses.OrderBy(a => a.TimeUtc).Take(maxAccessesPerFile))
-                l.Add(($"  Acces {(a.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")} · {a.Who} · {a.Process} · {a.Access}{(a.Weak ? " (dovadă mai slabă)" : "")} [{a.Evidence}]", false, Muted));
+                l.Add(($"  Acces {(a.TimeUtc is { } t ? ReportClock.Seconds(t) : "ora necunoscută")} · {a.Who} · {a.Process} · {a.Access}{(a.Weak ? " (dovadă mai slabă)" : "")} [{a.Evidence}]", false, Muted));
             if (f.Accesses.Count > maxAccessesPerFile) l.Add(($"  … încă {LogAnalyzer.Dfir.Language.RoText.Count(f.Accesses.Count - maxAccessesPerFile, "acces", "accese")} (în fișierul JSON al raportului)", false, Muted));
         }
         AddUserActivity(r, l);
@@ -583,32 +584,49 @@ public static class ControlReportPdf
             "Lipsa unei urme nu dovedește că un fapt nu a avut loc: jurnalele au o capacitate limitată, se suprascriu și pot fi șterse.",
             "Windows păstrează pentru fiecare dispozitiv doar ultima conectare; istoricul complet depinde de jurnale.",
             "Faptele „DE VERIFICAT” trebuie confirmate cu documentele organizației (aprobări, registre); aplicația nu le poate califica singură.",
-            "Orele sunt cele ale stației (fusul orar este trecut la începutul raportului și în subsolul fiecărei pagini); unde apare „UTC”, ora este în timp universal.",
+            "Orele sunt cele ale stației (fusul orar este trecut la începutul raportului și în subsolul fiecărei pagini).",
         };
         if (!f.IsAdministrator) l.Insert(0, "Controlul a rulat FĂRĂ drepturi de administrator: jurnalul Security, politica de audit și o parte din setări nu au putut fi citite.");
         if (f.Gaps.Count > 0) l.Add($"{(f.Gaps.Count == 1 ? "Există o sursă lipsă sau incompletă" : "Există " + LogAnalyzer.Dfir.Language.RoText.Count(f.Gaps.Count, "sursă lipsă sau incompletă", "surse lipsă sau incomplete"))} (punctul 4); verificările care depind de {(f.Gaps.Count == 1 ? "ea" : "ele")} pot fi NEDETERMINATE sau incomplete.");
         return l;
     }
 
-    /// <summary>Saves the report (JSON) and its PDF in the case, registered as evidence with SHA-256.</summary>
+    /// <summary>The first files of a control carry no number; the next ones „_2”, „_3”.</summary>
+    private static string Suffix(int version) => version <= 1 ? "" : "_" + version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The line a later version of the report prints: which one it is, and which files it leaves unchanged.</summary>
+    public static string VersionNote(int version, IReadOnlyList<string> earlier) => version <= 1 ? ""
+        : $"Versiunea {version} a raportului acestui control: este cea mai nouă la data generării și înlocuiește {string.Join(", ", earlier)}, " +
+          $"{(earlier.Count == 1 ? "care rămâne neschimbat" : "care rămân neschimbate")} în caz.";
+
+    /// <summary>
+    /// Saves the report (JSON) and its PDF in the case, registered as evidence with SHA-256. A registered file is never rewritten: saving the same control
+    /// again writes new files with the next number („…_2.pdf”, „control_report_2.json”, „report_manifest_2.json”).
+    /// </summary>
     public static (string Json, string Pdf) SaveToCase(ControlReport r, CaseWorkspace ws, string inspector, string notes = "", ControlReportHeader? header = null, ControlResultScreen? result = null,
         IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult>? manual = null, IReadOnlyList<CorrectiveAction>? actions = null, ControlComparison? comparison = null)
     {
         var dir = Path.Combine(ws.Root, "Control", $"CONTROL_{r.Facts.CollectedUtc:yyyyMMdd_HHmmss}");
         Directory.CreateDirectory(dir);
-        var json = Path.Combine(dir, "control_report.json");
+        var pdfName = $"Raport_control_{r.Facts.Host}_{r.Facts.CollectedUtc:yyyyMMdd}";
+        int version = 1;
+        string suffix = "";
+        while (File.Exists(Path.Combine(dir, $"control_report{suffix}.json")) || File.Exists(Path.Combine(dir, $"{pdfName}{suffix}.pdf")) || File.Exists(Path.Combine(dir, $"report_manifest{suffix}.json")))
+            suffix = Suffix(++version);
+        var earlier = Enumerable.Range(1, version - 1).Select(n => pdfName + Suffix(n) + ".pdf").Where(n => File.Exists(Path.Combine(dir, n))).ToList();
+        var json = Path.Combine(dir, $"control_report{suffix}.json");
         File.WriteAllText(json, JsonSerializer.Serialize(new { r.Facts, r.Checks, r.Users, r.Actions, Classified = ClassifiedJson(r), UserActivity = UserActivityJson(r), ManualChecks = manual ?? [], CorrectiveActions = actions, Comparison = comparison },
             new JsonSerializerOptions { WriteIndented = true, Converters = { new JsonStringEnumConverter() } }));
-        var pdf = Path.Combine(dir, $"Raport_control_{r.Facts.Host}_{r.Facts.CollectedUtc:yyyyMMdd}.pdf");
+        var pdf = Path.Combine(dir, $"{pdfName}{suffix}.pdf");
         var pre = LogAnalyzer.Dfir.Case.PreReportCheck.ForCase(ws);   // F2: re-verify the case evidence first; its audit entry is inside the printed chain heads
-        Write(r, pdf, inspector, notes, Investigation.InvestigationReportPdf.ReadVerification(ws.Root), LogAnalyzer.Dfir.Case.ReportSeal.For(ws), header, result, manual, ws.Info.Scope.AuthorizingAct, pre, actions, comparison);
+        Write(r, pdf, inspector, notes, Investigation.InvestigationReportPdf.ReadVerification(ws.Root), LogAnalyzer.Dfir.Case.ReportSeal.For(ws), header, result, manual, ws.Info.Scope.AuthorizingAct, pre, actions, comparison, VersionNote(version, earlier));
         ws.RegisterStored(json, "live:" + r.Facts.Host, "control", "control_report", TemporalType.CurrentSnapshot, "StationFactCollector", DfirInfo.ApplicationVersion);
         ws.RegisterStored(pdf, "live:" + r.Facts.Host, "control", "control_report_pdf", TemporalType.Derived, "ControlReportPdf", DfirInfo.ApplicationVersion);
         // WP3b: the report files are also outputs in the custody chain, listed with the chain heads in a manifest next to them.
         var relJson = Path.GetRelativePath(ws.Root, json); var relPdf = Path.GetRelativePath(ws.Root, pdf);
         ws.RecordOutput(relJson, "ControlReportPdf", DfirInfo.ApplicationVersion);
         ws.RecordOutput(relPdf, "ControlReportPdf", DfirInfo.ApplicationVersion);
-        ws.WriteManifest(Path.Combine(Path.GetDirectoryName(relJson)!, "report_manifest.json"), [relJson, relPdf], "ControlReportPdf", DfirInfo.ApplicationVersion);
+        ws.WriteManifest(Path.Combine(Path.GetDirectoryName(relJson)!, $"report_manifest{suffix}.json"), [relJson, relPdf], "ControlReportPdf", DfirInfo.ApplicationVersion);
         ws.Audit("control.report", $"{r.Facts.Host} {r.Checks.Count} checks, NECONFORM {r.Count(ControlStatus.Neconform)}, {pdf}");
         return (json, pdf);
     }

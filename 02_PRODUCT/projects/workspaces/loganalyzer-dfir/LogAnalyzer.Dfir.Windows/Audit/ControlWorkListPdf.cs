@@ -24,7 +24,10 @@ public static class ControlWorkListPdf
     public static string PathFor(string caseRoot, string host, DateTimeOffset now)
     {
         var safe = string.Concat((host ?? "").Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
-        return Path.Combine(caseRoot, "Control", Folder, $"Lista_de_lucru_neconformitati_{safe}_{now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}.pdf");
+        var stem = Path.Combine(caseRoot, "Control", Folder, $"Lista_de_lucru_neconformitati_{safe}_{now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}");
+        var path = stem + ".pdf";
+        for (int n = 2; File.Exists(path); n++) path = $"{stem}_{n}.pdf";   // a list already printed is never overwritten
+        return path;
     }
 
     /// <summary>The evidence in one sentence: the first sentence of what the check found; the rest stays in the control.</summary>
@@ -55,7 +58,7 @@ public static class ControlWorkListPdf
                 h.Item().AlignCenter().Text(markingLine).Bold().FontSize(8).FontColor("#b91c1c");
                 h.Item().AlignCenter().Text(Say(Banner)).Bold().FontSize(11).FontColor("#b91c1c");
                 h.Item().Text(Say(Title)).Bold().FontSize(13).FontColor("#0f172a");
-                h.Item().Text(Say($"Stația {f.Host} · control din {f.CollectedUtc.ToLocalTime():dd.MM.yyyy HH:mm} · " +
+                h.Item().Text(Say($"Stația {f.Host} · control din {ReportClock.Stamp(f.CollectedUtc)} · " +
                                   LogAnalyzer.Dfir.Language.RoText.CountFem(open.Count, "neconformitate deschisă", "neconformități deschise"))).FontSize(8).FontColor("#64748b");
                 h.Item().PaddingVertical(4).LineHorizontal(1).LineColor("#0f172a");
             });

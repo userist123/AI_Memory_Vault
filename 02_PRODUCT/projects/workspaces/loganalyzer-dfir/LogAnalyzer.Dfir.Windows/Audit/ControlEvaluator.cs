@@ -61,7 +61,7 @@ public sealed class ControlReport
     public LogAnalyzer.Dfir.Case.AuditAnchorPoint? Anchor { get; set; }
     /// <summary>The values STORED in the anchored state entry (read back after writing it), printed next to the anchor code; null = not written.</summary>
     public LogAnalyzer.Dfir.Case.AnchoredInstall? AnchoredState { get; set; }
-    /// <summary>The trusted officers of the procedure profile, printed so their fingerprints are on paper.</summary>
+    /// <summary>The trusted officers registered on this station (the officer list, not the procedure profile), printed so their fingerprints are on paper.</summary>
     public IReadOnlyList<LogAnalyzer.Dfir.Reporting.SecurityOfficerRow> RegisteredOfficers { get; set; } = [];
 }
 
@@ -1076,32 +1076,20 @@ public static partial class ControlEvaluator
 
     private const string Absent = StationFactCollector.Absent;
 
-    private static bool IsServerInstallation(string editionId, string installationType) =>
-        installationType.StartsWith("Server", StringComparison.OrdinalIgnoreCase) || editionId.StartsWith("Server", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Server releases by build, with the last day of extended support.</summary>
-    private static readonly Dictionary<int, (string Name, DateOnly EndsOn)> ServerReleases = new()
+    /// <summary>The line of S03: which Windows (the one table of <see cref="LogAnalyzer.Dfir.Analysis.WindowsLifecycle"/> names it) and its version; unknown stays unknown.</summary>
+    private static string WindowsText(int build, string editionId, string installationType, string displayVersion)
     {
-        [14393] = ("Windows Server 2016", new(2027, 1, 12)),
-        [17763] = ("Windows Server 2019", new(2029, 1, 9)),
-        [20348] = ("Windows Server 2022", new(2031, 10, 14)),
-        [26100] = ("Windows Server 2025", new(2034, 11, 14)),
-    };
-
-    /// <summary>The name of the Windows on the station. Client and server share build numbers, so the build alone never decides; unknown stays unknown.</summary>
-    internal static string WindowsName(int build, string editionId, string installationType)
-    {
-        if (IsServerInstallation(editionId, installationType))
-            return ServerReleases.TryGetValue(build, out var s) ? s.Name : "Windows Server";
-        if (installationType.Length == 0 && editionId.Length == 0) return "Windows (nu s-a putut stabili dacă este ediție client sau server)";
-        return build >= 22000 ? "Windows 11" : build >= 10240 ? "Windows 10" : "Windows mai vechi decât 10";
+        bool server = LogAnalyzer.Dfir.Analysis.WindowsLifecycle.IsServer(editionId, installationType);
+        var name = !server && installationType.Length == 0 && editionId.Length == 0 ? "Windows (nu s-a putut stabili dacă este ediție client sau server)"
+            : LogAnalyzer.Dfir.Analysis.WindowsLifecycle.NameOf(build, editionId, installationType) is { Length: > 0 } known ? known
+            : server ? "Windows Server" : "Windows (versiunea nu este în tabelul aplicației)";
+        return displayVersion.Length > 0 && name.EndsWith(" " + displayVersion, StringComparison.Ordinal) ? name : $"{name}, versiunea {(displayVersion.Length > 0 ? displayVersion : "necunoscută")}";
     }
 
     private static string SupportText(int build, string editionId, string installationType, DateTimeOffset collectedUtc)
     {
-        DateOnly? ends = IsServerInstallation(editionId, installationType) ? (ServerReleases.TryGetValue(build, out var s) ? (DateOnly?)s.EndsOn : null)
-            : installationType.Length == 0 && editionId.Length == 0 ? null
-            : LogAnalyzer.Dfir.Analysis.WindowsLifecycle.Evaluate(build, editionId, collectedUtc).EndOfServicing;
+        var ends = !LogAnalyzer.Dfir.Analysis.WindowsLifecycle.IsServer(editionId, installationType) && installationType.Length == 0 && editionId.Length == 0 ? null
+            : LogAnalyzer.Dfir.Analysis.WindowsLifecycle.Evaluate(build, editionId, collectedUtc, installationType).EndOfServicing;
         return ends is not { } d ? "Data de sfârșit a suportului pentru această versiune și ediție nu este în tabelul aplicației."
             : d < DateOnly.FromDateTime(collectedUtc.UtcDateTime) ? $"Potrivit tabelului aplicației, suportul s-a încheiat la {ReportClock.Day(d)}."
             : $"Potrivit tabelului aplicației, primește actualizări de securitate până la {ReportClock.Day(d)}.";
@@ -1497,13 +1485,13 @@ public static partial class ControlEvaluator
             var installation = S("OS.InstallationType") is { Length: > 0 } it && it != Absent ? it
                 : S("OS.ProductType") is "ServerNT" or "LanmanNT" || S("OS.ProductName").Contains("Server", StringComparison.OrdinalIgnoreCase) ? "Server"
                 : S("OS.ProductType") == "WinNT" || S("OS.ProductName").StartsWith("Windows 1", StringComparison.OrdinalIgnoreCase) ? "Client" : "";
-            var family = WindowsName(bn, edition, installation);
+            var family = WindowsText(bn, edition, installation, Shown(S("OS.DisplayVersion")));
             var support = SupportText(bn, edition, installation, f.CollectedUtc);
             var ubr = S("OS.UBR");
             var upd = S("OS.LastUpdateDate");
             var updText = upd == "" ? "data ultimei actualizări nu a putut fi citită" : upd == Absent ? "nu este înregistrată nicio actualizare" : $"ultima actualizare instalată: {ReportClock.Localize(upd)}";
             Add(r, "S03", "Software", "Versiunea de Windows și ultima actualizare", ControlStatus.DeVerificat,
-                $"{family}, versiunea {Shown(S("OS.DisplayVersion"))}, build {build}{(ubr is "" or Absent ? "" : "." + ubr)}; {updText}. {support} Comparați cu registrul actualizărilor offline.",
+                $"{family}, build {build}{(ubr is "" or Absent ? "" : "." + ubr)}; {updText}. {support} Comparați cu registrul actualizărilor offline.",
                 [@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → ProductName = " + Shown(S("OS.ProductName")), @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → DisplayVersion = " + Shown(S("OS.DisplayVersion")), "Ediție: EditionID = " + (edition.Length > 0 ? Shown(edition) : "necitit") + ", InstallationType = " + (installation.Length > 0 ? installation : "necitit"),
                  @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → CurrentBuild = " + build, @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → UBR = " + Shown(ubr), "WMI Win32_QuickFixEngineering → InstalledOn = " + ReportClock.Localize(Shown(upd))],
                 "Verificați că versiunea mai primește actualizări de securitate și că ultima actualizare corespunde procedurii.");

@@ -42,6 +42,22 @@ public sealed class ControlTrustTests
     }
 
     [Fact]
+    public void A_channel_that_begins_later_is_named_with_its_start_and_is_not_said_to_cover_the_period()
+    {
+        var f = Facts();
+        var late = f.PeriodStartUtc.AddDays(88);
+        f.Coverage.Add(new ChannelCoverage("Microsoft-Windows-PowerShell/Operational", late, 5, true, ""));
+        f.Coverage.Add(new ChannelCoverage("Microsoft-Windows-Partition/Diagnostic", null, 0, true, ""));
+
+        var t = Trust(Report(f));
+
+        Assert.DoesNotContain("Sursele citite acoperă toată perioada", t);
+        Assert.Contains("Acoperă toată perioada controlului (90 de zile) jurnalele: Securitate, Sistem.", t);
+        Assert.Contains($"Încep mai târziu decât perioada: Microsoft-Windows-PowerShell/Operational (de la {ReportClock.Stamp(late)}).", t);
+        Assert.Contains("Fără niciun eveniment, deci fără perioadă cunoscută: Microsoft-Windows-Partition/Diagnostic.", t);
+    }
+
+    [Fact]
     public void Short_logs_are_said_with_the_days_they_cover()
     {
         var t = Trust(Report(Facts(logDays: 8)));

@@ -20,7 +20,6 @@ public static class CrossStationReportPdf
     /// <summary>Tests: every text printed, in order.</summary>
     public static readonly AsyncLocal<Action<string>?> TextObserver = new();
 
-    private static string U(DateTimeOffset t) => t.ToUniversalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC";
 
     private static string Color(CrossSeverity s) => s switch
     {
@@ -45,7 +44,8 @@ public static class CrossStationReportPdf
                     h.Item().AlignCenter().Text(markingLine).Bold().FontSize(8).FontColor("#b91c1c");
                     h.Item().AlignCenter().Text(ControlReportPdf.OfficialLabel).Bold().FontSize(9).FontColor("#b91c1c");
                     h.Item().Text("Confruntarea istoricului mediilor de stocare între stații").Bold().FontSize(14);
-                    h.Item().Text($"Perioada: {U(s.FromUtc)} – {U(s.ToUtc)} · generat {U(generatedUtc)} pe stația ofițerului {officerStation}").FontSize(7.5f).FontColor("#64748b");
+                    h.Item().Text($"Perioada: {ReportClock.Stamp(s.FromUtc)} – {ReportClock.Stamp(s.ToUtc)} · generat {ReportClock.Stamp(generatedUtc)} pe stația ofițerului {officerStation}. " +
+                                  $"Orele sunt cele ale stației ofițerului ({ReportClock.Offset(generatedUtc)} la data generării).").FontSize(7.5f).FontColor("#64748b");
                     h.Item().PaddingTop(4).LineHorizontal(1);
                 });
                 page.Content().PaddingVertical(8).Column(col =>

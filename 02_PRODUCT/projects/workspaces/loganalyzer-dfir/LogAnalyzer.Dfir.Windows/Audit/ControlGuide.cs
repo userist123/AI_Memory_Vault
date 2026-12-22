@@ -57,6 +57,12 @@ public static class ControlArchive
     private sealed class ReportFile { public FactsPart? Facts { get; set; } public List<ControlCheck>? Checks { get; set; } public List<CorrectiveAction>? CorrectiveActions { get; set; } }
     private sealed class FactsPart { public string Host { get; set; } = ""; public DateTimeOffset CollectedUtc { get; set; } }
 
+    private static string? LatestJson(string folder) =>
+        Directory.EnumerateFiles(folder, "control_report*.json")
+            .Select(path => (path, version: Path.GetFileNameWithoutExtension(path) is var n && n == "control_report" ? 1
+                                  : n.StartsWith("control_report_", StringComparison.Ordinal) && int.TryParse(n["control_report_".Length..], out var v) ? v : 0))
+            .Where(x => x.version > 0).OrderByDescending(x => x.version).Select(x => x.path).FirstOrDefault();
+
     /// <summary>Previous controls of a case, newest first. Unreadable folders are skipped (and listed in <paramref name="problems"/>), never guessed.</summary>
     public static IReadOnlyList<PreviousControl> List(string caseRoot, out IReadOnlyList<string> problems)
     {
@@ -65,8 +71,9 @@ public static class ControlArchive
         if (Directory.Exists(dir))
             foreach (var folder in Directory.EnumerateDirectories(dir, "CONTROL_*"))
             {
-                var json = Path.Combine(folder, "control_report.json");
-                if (!File.Exists(json)) { bad.Add($"{Path.GetFileName(folder)}: fără control_report.json"); continue; }
+                // the latest saved version of this control carries its latest measures (ControlReportPdf.SaveToCase numbers them)
+                var json = LatestJson(folder);
+                if (json is null) { bad.Add($"{Path.GetFileName(folder)}: fără control_report.json"); continue; }
                 try
                 {
                     var r = JsonSerializer.Deserialize<ReportFile>(File.ReadAllText(json), Json);
@@ -224,10 +231,28 @@ public static class ControlTrust
         return l;
     }
 
+    /// <summary>„Acoperă toată perioada” only of the logs that really reach back to its start; every other readable one is named, with the time it begins.</summary>
+    private static string Covered(StationFacts f)
+    {
+        var period = LogAnalyzer.Dfir.Language.RoText.Count(PeriodDays(f), "zi", "zile");
+        var readable = f.Coverage.Where(c => c.Readable).ToList();
+        static string Name(ChannelCoverage c) => c.Channel is "Security" or "System" ? LogName(c.Channel) : c.Channel;
+        var late = readable.Where(c => c.OldestUtc is null || c.OldestUtc > f.PeriodStartUtc).ToList();
+        if (late.Count == 0) return $"Sursele citite acoperă toată perioada controlului ({period}).";
+        var full = readable.Except(late).Select(Name).ToList();
+        var begin = late.Where(c => c.OldestUtc is not null).Select(c => $"{Name(c)} (de la {ReportClock.Stamp(c.OldestUtc!.Value)})").ToList();
+        var empty = late.Where(c => c.OldestUtc is null).Select(Name).ToList();
+        var parts = new List<string>();
+        if (full.Count > 0) parts.Add($"Acoperă toată perioada controlului ({period}) jurnalele: {string.Join(", ", full)}.");
+        if (begin.Count > 0) parts.Add($"Încep mai târziu decât perioada: {string.Join(", ", begin)}.");
+        if (empty.Count > 0) parts.Add($"Fără niciun eveniment, deci fără perioadă cunoscută: {string.Join(", ", empty)}.");
+        return string.Join(" ", parts);
+    }
+
     public static string Sentence(ControlReport r)
     {
         var reasons = Reasons(r);
-        if (reasons.Count == 0) return $"Sursele citite acoperă toată perioada controlului ({LogAnalyzer.Dfir.Language.RoText.Count(PeriodDays(r.Facts), "zi", "zile")}).";
+        if (reasons.Count == 0) return Covered(r.Facts);
         int more = reasons.Count - MaxReasons;
         return "Probe parțiale: " + string.Join("; ", reasons.Take(MaxReasons))
                + (more > 0 ? $"; și {(more == 1 ? "încă un motiv" : $"încă {LogAnalyzer.Dfir.Language.RoText.Count(more, "motiv", "motive")}")} (vezi raportul)" : "") + ".";

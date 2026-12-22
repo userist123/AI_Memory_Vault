@@ -37,6 +37,16 @@ public sealed class ControlReportTextTests
         if (installation.StartsWith("Server")) { Assert.DoesNotContain("Windows 11", c.Detail); Assert.Contains(ends, c.Detail); }
     }
 
+    [Theory]   // one table names Windows for both reports (WindowsLifecycle); the version is not repeated
+    [InlineData("26100", "Professional", "Client", "24H2", "Windows 11 24H2, build 26100")]
+    [InlineData("25398", "ServerDatacenter", "Server Core", "23H2", "Windows Server, versiunea 23H2, build 25398")]
+    [InlineData("27999", "Professional", "Client", "26H1", "Windows (versiunea nu este în tabelul aplicației), versiunea 26H1, build 27999")]
+    public void S03_names_Windows_from_the_shared_table(string build, string edition, string installation, string display, string start)
+    {
+        var c = Check(ControlEvaluator.Evaluate(Station(("OS.Build", build), ("OS.EditionID", edition), ("OS.InstallationType", installation), ("OS.DisplayVersion", display))), "S03");
+        Assert.StartsWith(start, c.Detail);
+    }
+
     [Fact]
     public void Without_the_installation_type_the_product_name_still_tells_a_server()
     {

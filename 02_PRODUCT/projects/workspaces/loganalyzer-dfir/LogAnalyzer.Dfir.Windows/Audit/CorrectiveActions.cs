@@ -143,7 +143,7 @@ public static class CorrectiveActions
     {
         if (string.IsNullOrWhiteSpace(a.Deadline)) return "termenul";
         if (!TryDeadline(a.Deadline, out var d)) return "un termen valid (zz.ll.aaaa)";
-        return a.CarriedFromUtc is null && d < DateOnly.FromDateTime(a.OpenedUtc.ToLocalTime().DateTime) ? "un termen care nu a trecut" : null;
+        return a.CarriedFromUtc is null && d < DateOnly.FromDateTime(LogAnalyzer.Dfir.Language.CaseClock.Local(a.OpenedUtc).DateTime) ? "un termen care nu a trecut" : null;
     }
 
     /// <summary>The one sentence that stops the report, with the numbers (the table marks the cells); null = complete.</summary>
@@ -221,7 +221,7 @@ public static class CorrectiveActions
             string V(string s, string missing) => string.IsNullOrWhiteSpace(s) ? missing : s.Trim();
             l.Add(($"{a.CheckId} {a.Title}" + (late ? " — TERMEN DEPĂȘIT" : ""), true, late ? "#b91c1c" : "#0f172a"));
             l.Add(($"Măsura: {V(a.Measure, "nestabilită încă")} · Responsabil: {V(a.Responsible, "nestabilit încă")} · Termen: {(TryDeadline(a.Deadline, out var d) ? d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : "nestabilit încă")}" +
-                   $" · Constatată la {a.OpenedUtc.ToLocalTime():dd.MM.yyyy}" + (a.CarriedFromUtc is { } cf ? $" (preluată de la controlul din {cf.ToLocalTime():dd.MM.yyyy})" : ""),
+                   $" · Constatată la {ReportClock.Day(a.OpenedUtc)}" + (a.CarriedFromUtc is { } cf ? $" (preluată de la controlul din {ReportClock.Day(cf)})" : ""),
                    false, late || string.IsNullOrWhiteSpace(a.Measure) || string.IsNullOrWhiteSpace(a.Responsible) || !TryDeadline(a.Deadline, out _) ? "#b91c1c" : "#1e293b"));
             if (a.Note.Length > 0) l.Add((a.Note, false, "#475569"));
         }
