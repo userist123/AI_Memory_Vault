@@ -1,6 +1,7 @@
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -149,6 +150,22 @@ public class Y8SentenceTests
         Assert.Contains("2 scripturi diferite", line.Sentence);
         Assert.Contains("F-1, F-2", line.Sentence);
         Assert.Contains("2 constatări", story.Title);
+    }
+
+    [Fact]
+    public void The_masked_report_masks_the_new_rule_sentences()
+    {
+        var f = new Finding
+        {
+            FindingId = "F-1", RuleId = "PERSIST-STARTUP-FOLDER", Title = @"Pornire automată: C:\Users\ionescu\AppData\x.exe", Severity = Severity.High,
+            Classification = Classification.Candidate, Confidence = Confidence.Medium, Description = "", Category = "x",
+        };
+        var sentence = PlainStory.Tell(f, null, Bucharest);
+        Assert.Contains("folderul de pornire automată", sentence);
+        Assert.Contains("ionescu", sentence);
+        var masked = PiiMasker.FromTimeline([], caseUser: "ionescu").Mask(sentence);
+        Assert.DoesNotContain("ionescu", masked);
+        Assert.Contains("folderul de pornire automată", masked);
     }
 
     [Fact]
