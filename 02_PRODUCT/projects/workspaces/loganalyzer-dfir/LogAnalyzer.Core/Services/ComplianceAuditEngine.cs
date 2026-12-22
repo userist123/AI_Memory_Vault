@@ -25,6 +25,11 @@ namespace LogAnalyzer.Core.Services
             int anomalyCount)
         {
             var results = new List<ComplianceCheckResult>();
+            // a figure is stated only when the log that could show it was read; a caller without events (null) gets the figures as given
+            var read = events is null ? null : AdReportScope.From(events.ToList(), 0);
+            string Said(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read is null || read.Evaluated(n, from) ? n.ToString() : "neevaluat";
+            // what the analysis itself counted is a figure only when it had at least one event to look at
+            string Analysed(int n) => read is null || n > 0 || read.EventsRead > 0 ? n.ToString() : "neevaluat";
 
             // 1. HG 585/2002 - Control Acces & Privilegii (TODO owner: articolul exact se adaugă când textele juridice sunt furnizate)
             int domainAdmins = adSummary?.PrivilegedGroupChanges ?? 0, localAdmins = samSummary?.LocalAdminGroupModifications ?? 0;
@@ -37,8 +42,8 @@ namespace LogAnalyzer.Core.Services
                 ArticleOrControl = "Control Acces Privilegii (articol neconfirmat)",
                 ControlTitle = "Gestiunea și Auditarea Rolurilor Administrative",
                 Status = hg585Finding ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
-                EvidenceSummary = $"Adăugări în grupurile de administratori ai domeniului: {domainAdmins}. Schimbări în grupul de administratori al stației: {localAdmins}. " +
-                                  $"Evenimente de modificare a politicilor de domeniu sau de grup: {groupPolicies}. Schimbări ale auditului sau goliri ale jurnalului Security, de verificat: {audit}." +
+                EvidenceSummary = $"Adăugări în grupurile de administratori ai domeniului: {Said(domainAdmins)}. Schimbări în grupul de administratori al stației: {Said(localAdmins)}. " +
+                                  $"Evenimente de modificare a politicilor de domeniu sau de grup: {Said(groupPolicies)}. Schimbări ale auditului sau goliri ale jurnalului Security, de verificat: {Said(audit)}." +
                                   (hg585Finding ? "" : NoFindingNote),
                 RequiredAction = hg585Finding ? "Verificați dacă schimbările grupurilor de administratori, ale politicilor și ale auditului au fost cerute și aprobate; dacă nu, anunțați ofițerul de securitate." : NotAssessedAction
             });
@@ -52,7 +57,7 @@ namespace LogAnalyzer.Core.Services
                 ArticleOrControl = "Securitatea Lanțului & Incident Response (articol neconfirmat)",
                 ControlTitle = "Capabilități de Detecție și Răspuns la Atacuri Avansate",
                 Status = attacks > 1 ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
-                EvidenceSummary = $"Indicii de atac asupra Kerberos sau Active Directory: {attacks}. Potriviri ale regulilor YARA, care caută numai cuvinte în textul evenimentelor: {yaraCount}." +
+                EvidenceSummary = $"Indicii de atac asupra Kerberos sau Active Directory: {Said(attacks, AdReportScope.Source.Kerberos)}. Potriviri ale regulilor YARA, care caută numai cuvinte în comenzile și scripturile rulate: {Analysed(yaraCount)}." +
                                   (attacks + yaraCount == 0 ? NoFindingNote : " Sunt detecții de verificat, nu o evaluare a conformității."),
                 RequiredAction = attacks + yaraCount > 0 ? "Verificați detecțiile; dacă incidentul se confirmă, evaluați obligațiile de raportare (OUG 155/2024)." : NotAssessedAction
             });
@@ -76,7 +81,7 @@ namespace LogAnalyzer.Core.Services
                 ArticleOrControl = "Art. 32 / Securitatea Prelucrării Datelor",
                 ControlTitle = "Protecția Împotriva Scurgerilor și Extragerii Neautorizate",
                 Status = usbCount > 0 ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
-                EvidenceSummary = $"Dispozitive de stocare USB văzute în evenimente: {usbCount}. Alte constatări ale analizei evenimentelor: {anomalyCount}.{(usbCount > 0 ? "" : NoFindingNote)}",
+                EvidenceSummary = $"Dispozitive de stocare USB văzute în evenimente: {Said(usbCount, AdReportScope.Source.Devices)}. Alte constatări ale analizei evenimentelor: {Analysed(anomalyCount)}.{(usbCount > 0 ? "" : NoFindingNote)}",
                 RequiredAction = usbCount > 0 ? "Verificați dacă dispozitivele USB sunt autorizate și dacă transferurile de date sunt trecute în registru." : NotAssessedAction
             });
 
@@ -87,7 +92,7 @@ namespace LogAnalyzer.Core.Services
                 ArticleOrControl = "Jurnalizare și autentificare (cerință neconfirmată)",
                 ControlTitle = "Protecția Mecanismelor de Autentificare și Contorizare Blocări",
                 Status = ComplianceStatus.NotAssessed,
-                EvidenceSummary = $"Blocări de Conturi (EID 4740): {adSummary?.AccountLockouts ?? 0}, Resetări Parole (EID 4724): {adSummary?.PasswordResets ?? 0}. Numărătorile nu constituie o evaluare a cerinței.",
+                EvidenceSummary = $"Blocări de Conturi (EID 4740): {Said(adSummary?.AccountLockouts ?? 0)}, Resetări Parole (EID 4724): {Said(adSummary?.PasswordResets ?? 0)}. Numărătorile nu constituie o evaluare a cerinței.",
                 RequiredAction = NotAssessedAction
             });
 

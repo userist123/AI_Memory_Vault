@@ -1024,14 +1024,14 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Writes every row the pages give, one page at a time; returns how many rows were written.</summary>
         internal static int WriteTimelineCsv(TextWriter writer, Func<int, int, IEnumerable<TimelineItem>> page)
         {
-            writer.WriteLine("Timestamp (UTC),Sursă,Categorie,Severitate,Tehnici MITRE,Utilizator sau stație,Descriere");
+            writer.WriteLine("Data și ora (UTC),Sursă,Categorie,Severitate,Tehnici MITRE,Utilizator sau stație,Descriere");
             int written = 0, got;
             do
             {
                 got = 0;
                 foreach (var item in page(CsvPageRows, written))
                 {
-                    writer.WriteLine($"{EventTimeText.Utc(item.Timestamp)},{CsvCell(item.Source)},{CsvCell(item.Category)},{CsvCell(item.Severity)},{CsvCell(item.MitreTags)},{CsvCell(item.UserOrHost)},{CsvCell(item.Description)}");
+                    writer.WriteLine($"{EventTimeText.Utc(item.Timestamp)},{CsvCell(item.Source)},{CsvCell(item.Category)},{CsvCell(ExportText.Severity(item.Severity))},{CsvCell(item.MitreTags)},{CsvCell(item.UserOrHost)},{CsvCell(item.Description)}");
                     got++;
                 }
                 written += got;
@@ -1368,12 +1368,7 @@ namespace LogAnalyzer.UI.ViewModels
             SelectedEventProperties.Add(new("Cale Cheie", value.KeyPath ?? "-"));
             SelectedEventProperties.Add(new("Nume Valoare", value.ValueName ?? "-"));
             SelectedEventProperties.Add(new("Date Valoare", value.ValueData ?? "-"));
-            string suspLevel = (value.SuspicionLevel ?? "None") switch
-            {
-                "High" => "Ridicată",
-                "Critical" => "Critic",
-                _ => "Niciunul"
-            };
+            string suspLevel = RegistryLevelText(value.SuspicionLevel);
             SelectedEventProperties.Add(new("Nivel Suspiciune", suspLevel));
 
             if (value.SuspicionLevel == "High" || value.SuspicionLevel == "Critical")
@@ -2504,6 +2499,7 @@ namespace LogAnalyzer.UI.ViewModels
                 ShowStandaloneTiles(eventsForAnalysis.Count > 0);
 
                 var multiCorrelations = bg.Multi;
+                ShowScenarios(multiCorrelations, eventsForAnalysis.Count, evidence);
 
                 // Matricea MITRE ATT&CK: detecțiile reale și acoperirea regulilor încărcate
                 PopulateMitreMatrix();
@@ -2521,7 +2517,7 @@ namespace LogAnalyzer.UI.ViewModels
                 // 2026-10-22 round 2: nor right after sign-in, when only the data of an earlier session was re-read (announce = false)
                 StatusMessage = eventsForAnalysis.Count == 0 || !announce
                     ? NoAnalysisLine(LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity, LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls, Home?.RecentList.Count ?? 0, SelectedTabIndex == HomeViewModel.HomeTabIndex)
-                    : $"Analiză finalizată: Risc {AiRiskScore}/100 | {kerbFindings.Count} Kerberos | {lolbas.Count} LOLBAS | {multiCorrelations.Count} Lanțuri Corelate";
+                    : $"Analiză finalizată: Risc {AiRiskScore}/100 | {kerbFindings.Count} Kerberos | {lolbas.Count} LOLBAS | {multiCorrelations.Count} scenarii din mai multe evenimente";
                 UpdateStorylineAndAptAttribution();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)

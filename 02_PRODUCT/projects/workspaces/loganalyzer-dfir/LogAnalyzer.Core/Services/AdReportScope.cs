@@ -12,7 +12,28 @@ namespace LogAnalyzer.Core.Services
         public const string NotLoaded = "Neevaluat: jurnalul de securitate nu a fost încărcat.";
         public const string NoKerberos = "Kerberoasting și AS-REP Roasting: neevaluate, nu există evenimente Kerberos (4768, 4769, 4771) în cele citite; ele apar în jurnalul de securitate al unui controlor de domeniu.";
 
+        public const string NoDeviceSource = "Dispozitive de stocare USB: neevaluate, în evenimentele citite nu există nicio sursă de evenimente despre dispozitive (de exemplu Security 6416, UserPnp, Kernel-PnP sau DriverFrameworks).";
+
         public bool SecurityLoaded => SecurityEvents > 0;
+
+        /// <summary>Events that show a device (any kind): without one, „no USB stick” was never looked at.</summary>
+        public int DeviceEvents { get; init; }
+
+        /// <summary>Events that show access to files or shares (4663, 5140, 5145).</summary>
+        public int FileEvents { get; init; }
+
+        public static bool IsDeviceEvent(ParsedEvent e) => EventFacts.Device(e) is not null;
+
+        /// <summary>Whether a figure may be printed: something was counted, or the log that could show it was read.</summary>
+        public bool Evaluated(int count, Source source) => count > 0 || source switch
+        {
+            Source.Devices => DeviceEvents > 0,
+            Source.Files => FileEvents > 0,
+            Source.Kerberos => SecurityLoaded && KerberosEvents != 0,
+            _ => SecurityLoaded,
+        };
+
+        public enum Source { Security, Kerberos, Devices, Files }
 
         public static AdReportScope From(IReadOnlyCollection<ParsedEvent> read, int eventsInStore)
         {
@@ -21,7 +42,11 @@ namespace LogAnalyzer.Core.Services
                 read.Count(e => (e.ProviderName ?? "").Contains("Security-Auditing", StringComparison.OrdinalIgnoreCase)
                                 || (e.EventId == 1102 && (e.ProviderName ?? "").Contains("Eventlog", StringComparison.OrdinalIgnoreCase))),
                 read.Count(e => e.EventId is 4768 or 4769 or 4771),
-                timed.DefaultIfEmpty().Min(), timed.DefaultIfEmpty().Max());
+                timed.DefaultIfEmpty().Min(), timed.DefaultIfEmpty().Max())
+            {
+                DeviceEvents = read.Count(IsDeviceEvent),
+                FileEvents = read.Count(e => e.EventId is 4663 or 5140 or 5145),
+            };
         }
 
         /// <summary>For a caller that has only the number of events: nothing else is stated about them.</summary>
@@ -34,6 +59,7 @@ namespace LogAnalyzer.Core.Services
             FirstUtc == default ? "Perioada evenimentelor citite: necunoscută."
                 : $"Perioada evenimentelor citite: {EventTimeText.Utc(FirstUtc)} – {EventTimeText.Utc(LastUtc)}.",
             SecurityLoaded ? "Toate orele sunt în UTC." : NotLoaded + " Toate orele sunt în UTC.",
+            .. DeviceEvents > 0 || KerberosEvents is null ? Array.Empty<string>() : [NoDeviceSource],
         ];
     }
 }

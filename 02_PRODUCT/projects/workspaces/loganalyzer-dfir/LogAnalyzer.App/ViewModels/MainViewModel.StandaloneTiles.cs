@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using LogAnalyzer.Core.Services;
 using LogAnalyzer.UI.Views;
 
 namespace LogAnalyzer.UI.ViewModels
@@ -15,11 +16,12 @@ namespace LogAnalyzer.UI.ViewModels
 
         private bool _standaloneDataRead;
         private bool _securityLogRead;
+        private bool _deviceSourceRead;
         public bool StandaloneDataRead => _standaloneDataRead;
         public bool SecurityLogRead => _securityLogRead;
         public string SamEventsTile => TileText.Count(AdEventsAnalyzedCount, StandaloneDataRead);
         public string SamAdminTile => TileText.Count(SamAdminGroupModificationsCount, SecurityLogRead);
-        public string SamUsbTile => TileText.Count(SamUsbStorageEventsCount, StandaloneDataRead);
+        public string SamUsbTile => TileText.Count(SamUsbStorageEventsCount, _deviceSourceRead || SamUsbStorageEventsCount > 0);
         public string SamAuditTile => TileText.Count(SamAuditPolicyTamperingCount, SecurityLogRead);
         public string SamPrivilegeTile => TileText.Count(SamHighPrivilegeAssignmentsCount, SecurityLogRead);
         public string LolbasTile => TileText.Count(LolbasFindings.Count, StandaloneDataRead);
@@ -37,8 +39,16 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Microsoft.Data.Sqlite.SqliteException) { return false; }   // unknown is shown as not read, never as zero
         }
 
+        /// <summary>A log that shows devices was loaded: only then „0 USB” is something the application looked for.</summary>
+        private bool DeviceSourceLoaded()
+        {
+            try { return _databaseService.GetEvents(5000, 0, "", null!, [6416, 20001, 20003, 400, 410, 2003, 2100, 2102, 20110]).Any(AdReportScope.IsDeviceEvent); }
+            catch (Microsoft.Data.Sqlite.SqliteException) { return false; }
+        }
+
         private void ShowStandaloneTiles(bool eventsWereRead, bool securityRead)
         {
+            _deviceSourceRead = eventsWereRead && DeviceSourceLoaded();
             _standaloneDataRead = eventsWereRead;
             _securityLogRead = securityRead;
             foreach (var name in new[] { nameof(StandaloneDataRead), nameof(SecurityLogRead), nameof(SamEventsTile), nameof(SamAdminTile), nameof(SamUsbTile), nameof(SamAuditTile),

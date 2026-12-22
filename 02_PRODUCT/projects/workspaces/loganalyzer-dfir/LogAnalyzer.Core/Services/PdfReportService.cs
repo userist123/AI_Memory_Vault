@@ -40,7 +40,7 @@ namespace LogAnalyzer.Core.Services
                             {
                                 c.Item().Text(SessionReportText.Title)
                                     .Bold().FontSize(15).FontColor("#0f172a");
-                                c.Item().Text($"LogAnalyzer DFIR Platform | Generat la: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC")
+                                c.Item().Text($"LogAnalyzer DFIR | Generat la: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC")
                                     .FontSize(8.5f).FontColor("#64748b");
                             });
 
@@ -94,7 +94,8 @@ namespace LogAnalyzer.Core.Services
                             {
                                 table.ColumnsDefinition(columns =>
                                 {
-                                    columns.ConstantColumn(65);
+                                    columns.ConstantColumn(55);
+                                    columns.ConstantColumn(78);
                                     columns.RelativeColumn(3);
                                     columns.ConstantColumn(75);
                                     columns.ConstantColumn(85);
@@ -104,6 +105,7 @@ namespace LogAnalyzer.Core.Services
                                 table.Header(header =>
                                 {
                                     header.Cell().Background("#0f172a").Padding(5).Text("Severitate").Bold().FontColor(Colors.White).FontSize(8);
+                                    header.Cell().Background("#0f172a").Padding(5).Text("Ora (UTC)").Bold().FontColor(Colors.White).FontSize(8);
                                     header.Cell().Background("#0f172a").Padding(5).Text("Titlu Alertă").Bold().FontColor(Colors.White).FontSize(8);
                                     header.Cell().Background("#0f172a").Padding(5).Text("MITRE ATT&CK").Bold().FontColor(Colors.White).FontSize(8);
                                     header.Cell().Background("#0f172a").Padding(5).Text("Normativ").Bold().FontColor(Colors.White).FontSize(8);
@@ -114,7 +116,8 @@ namespace LogAnalyzer.Core.Services
                                 foreach (var issue in issueList)
                                 {
                                     string bg = idx++ % 2 == 0 ? "#ffffff" : "#f8fafc";
-                                    table.Cell().Background(bg).Padding(4).Text(issue.Severity).Bold().FontColor(GetSeverityColor(issue.Severity)).FontSize(7.5f);
+                                    table.Cell().Background(bg).Padding(4).Text(ExportText.Severity(issue.Severity)).Bold().FontColor(GetSeverityColor(issue.Severity)).FontSize(7.5f);
+                                    table.Cell().Background(bg).Padding(4).Text(TimeCell(issue)).FontFamily("Consolas").FontSize(7f);
                                     table.Cell().Background(bg).Padding(4).Text(issue.Title).Bold().FontSize(7.5f);
                                     table.Cell().Background(bg).Padding(4).Text(issue.MitreTechniqueId).FontSize(7.5f);
                                     table.Cell().Background(bg).Padding(4).Text(issue.ComplianceTag).FontSize(7.5f);
@@ -124,12 +127,12 @@ namespace LogAnalyzer.Core.Services
                         }
 
                         // 4. Timeline
-                        col.Item().PaddingTop(4).Text("3. Cronologia Evenimentelor Forenzice (Timeline)")
+                        col.Item().PaddingTop(4).Text("3. Cronologia Evenimentelor Forenzice")
                             .Bold().FontSize(11).FontColor("#0f172a");
 
                         if (tlList.Count == 0)
                         {
-                            col.Item().Background("#f8fafc").Padding(8).Text("Nu există evenimente înregistrate în timeline.").Italic();
+                            col.Item().Background("#f8fafc").Padding(8).Text("Nu există evenimente înregistrate în cronologie.").Italic();
                         }
                         else
                         {
@@ -171,7 +174,7 @@ namespace LogAnalyzer.Core.Services
                         col.Item().LineHorizontal(0.5f).LineColor("#cbd5e1");
                         col.Item().PaddingTop(4).Row(row =>
                         {
-                            row.RelativeItem().Text("Raport generat de LogAnalyzer DFIR Platform | Referință metodologică: ISO/IEC 27037:2012 (ghid de manipulare a probelor digitale); conformitatea nu este atestată de acest raport")
+                            row.RelativeItem().Text("Raport generat de LogAnalyzer DFIR | Referință metodologică: ISO/IEC 27037:2012 (ghid de manipulare a probelor digitale); conformitatea nu este atestată de acest raport")
                                 .FontSize(7.5f).FontColor("#94a3b8");
                             row.ConstantItem(80).AlignRight().DefaultTextStyle(s => s.FontSize(7.5f).FontColor("#94a3b8")).Text(x =>
                             {
@@ -187,6 +190,12 @@ namespace LogAnalyzer.Core.Services
 
             doc.GeneratePdf(exportPath);
         }
+
+        /// <summary>The time column of the alert table: the first event, and the last one when the alert covers more than one moment.</summary>
+        public static string TimeCell(DetectedIssue issue) =>
+            ExportText.Times(issue) is not { } t ? EventTimeText.Unknown
+            : t.First == t.Last ? t.First.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+            : $"{t.First:yyyy-MM-dd HH:mm:ss}\n până la\n{t.Last:yyyy-MM-dd HH:mm:ss}";
 
         private static void AddKpiTextCard(RowDescriptor row, string title, string value, string colorHex, string subtitle)
         {

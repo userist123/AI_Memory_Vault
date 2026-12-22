@@ -1,12 +1,19 @@
 <UserControl x:Class="LogAnalyzer.UI.Views.RiskAnalysisView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sevc="clr-namespace:LogAnalyzer.UI.Views">
+    <UserControl.Resources>
+        <Style x:Key="WrapCell" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </UserControl.Resources>
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="*" MinHeight="120"/>
+            <RowDefinition Height="*" MinHeight="150"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
@@ -83,7 +90,7 @@
             </Border>
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="8,0,0,0">
                 <StackPanel>
-                    <TextBlock Text="Potriviri YARA și activitate în afara programului" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Comenzi și scripturi cu text căutat de regulile YARA" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Foreground="{StaticResource PrimaryAccentBrush}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -122,6 +129,29 @@
                         <DataGridTextColumn Header="ID MITRE" Binding="{Binding MitreTechniqueId}" Width="100" MinWidth="100"/>
                         <DataGridTextColumn Header="Sursa probei" Binding="{Binding EvidenceSource}" Width="150" MinWidth="150"/>
                         <DataGridTextColumn Header="Motivație" Binding="{Binding LegalJustification}" Width="*" MinWidth="100"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+
+        <!-- Scenarios made of several events (SigmaCorrelationEngine) -->
+        <Border Grid.Row="4" Style="{StaticResource ObsidianCardStyle}" Margin="0,12,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="Scenarii din mai multe evenimente" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
+                <TextBlock Grid.Row="1" Text="{Binding ScenarioNote}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <DataGrid Grid.Row="2" ItemsSource="{Binding CorrelationScenarios}" AutoGenerateColumns="False" IsReadOnly="True" HorizontalScrollBarVisibility="Auto">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Când" Binding="{Binding When}" Width="150" MinWidth="150" ElementStyle="{StaticResource WrapCell}"/>
+                        <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="90" MinWidth="90"/>
+                        <DataGridTextColumn Header="Scenariu" Binding="{Binding Scenario}" Width="180" MinWidth="180" ElementStyle="{StaticResource WrapCell}"/>
+                        <DataGridTextColumn Header="Cine și ce s-a văzut" Binding="{Binding Seen}" Width="3*" MinWidth="240" ElementStyle="{StaticResource WrapCell}"/>
+                        <DataGridTextColumn Header="Evenimente" Binding="{Binding Events}" Width="100" MinWidth="100"/>
+                        <DataGridTextColumn Header="Ce aveți de verificat" Binding="{Binding Check}" Width="2*" MinWidth="200" ElementStyle="{StaticResource WrapCell}"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>

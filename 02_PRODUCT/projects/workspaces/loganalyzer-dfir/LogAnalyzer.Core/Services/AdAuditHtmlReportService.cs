@@ -19,7 +19,7 @@ namespace LogAnalyzer.Core.Services
             AdReportScope? scope = null)
         {
             var read = scope ?? AdReportScope.CountOnly(adSummary.TotalAdEventsAnalyzed);
-            string Card(int n) => n > 0 || read.SecurityLoaded ? n.ToString() : "—";
+            string Card(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read.Evaluated(n, from) ? n.ToString() : "neevaluat";
             string Nothing(string found) => read.SecurityLoaded ? found + " Aceasta nu dovedește că nu a existat un atac." : AdReportScope.NotLoaded;
             var kerberos = findings?.ToList() ?? new List<KerberosAdFinding>();
             var logons = ubaAnomalies?.ToList() ?? new List<UbaAnomalyItem>();
@@ -69,9 +69,10 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine($"<div class=\"badge-mode\">{(isAirGapped ? "Stație izolată" : "Ediție de rețea")}</div>");
             sb.AppendLine("</div>");
             foreach (var line in read.Lines()) sb.AppendLine($"<p class=\"subtitle\">{HtmlText.Encode(line)}</p>");
+            string Left(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read.Evaluated(n, from) ? n.ToString() : "neevaluate";
             sb.AppendLine("<p class=\"subtitle\">" + HtmlText.Encode(isAirGapped
-                ? $"Nu sunt incluse în acest raport: indiciile Kerberos/AD ({kerberos.Count}) și conectările de verificat ({logons.Count}); ele apar în exportul CSV."
-                : $"Nu sunt incluse în acest raport: constatările despre conturile locale și USB ({local.Count}); ele apar în exportul CSV.") + "</p>");
+                ? $"Nu sunt incluse în acest raport: indiciile Kerberos/AD ({Left(kerberos.Count, AdReportScope.Source.Kerberos)}) și conectările de verificat ({Left(logons.Count)}); ele apar în exportul CSV."
+                : $"Nu sunt incluse în acest raport: constatările despre conturile locale și USB ({Left(local.Count)}); ele apar în exportul CSV.") + "</p>");
 
             if (isAirGapped)
             {
@@ -79,7 +80,7 @@ namespace LogAnalyzer.Core.Services
                 sb.AppendLine("<div class=\"kpi-grid\">");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Evenimente citite</div><div class=\"card-val\">{HtmlText.Encode(adSummary.TotalAdEventsAnalyzed)}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Admini Locali SAM</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(Card(samSummary.LocalAdminGroupModifications))}</div></div>");
-                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Medii USB Conectate</div><div class=\"card-val\" style=\"color:#F59E0B;\">{HtmlText.Encode(Card(samSummary.UsbStorageEventsCount))}</div></div>");
+                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Medii USB în evenimente</div><div class=\"card-val\" style=\"color:#F59E0B;\">{HtmlText.Encode(Card(samSummary.UsbStorageEventsCount, AdReportScope.Source.Devices))}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Alterări Politici Audit</div><div class=\"card-val\" style=\"color:#F59E0B;\">{HtmlText.Encode(Card(samSummary.AuditPolicyTamperingCount))}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Privilegii sensibile atribuite</div><div class=\"card-val\" style=\"color:#38BDF8;\">{HtmlText.Encode(Card(samSummary.HighPrivilegeAssignmentsCount))}</div></div>");
                 sb.AppendLine("</div>");
@@ -94,7 +95,7 @@ namespace LogAnalyzer.Core.Services
                     foreach (var sf in sList)
                     {
                         string badgeClass = sf.Severity == "Critical" || sf.Severity == "High" ? "badge-crit" : "badge-warn";
-                        sb.AppendLine($"<tr><td>{HtmlText.Encode(sf.Category)}</td><td><strong>{HtmlText.Encode(sf.FindingType)}</strong></td><td><span class=\"{badgeClass}\">{HtmlText.Encode(sf.Severity)}</span></td><td>{HtmlText.Encode(sf.TargetAccountOrResource)}</td><td>{HtmlText.Encode(sf.MitreTechniqueId)}</td><td>{HtmlText.Encode(sf.Description)}<br/>Ora evenimentului: {EventTimeText.Utc(sf.Timestamp)}<br/><span style=\"color:#38BDF8;\">Măsură: {HtmlText.Encode(sf.RemediationActionRo)}</span></td></tr>");
+                        sb.AppendLine($"<tr><td>{HtmlText.Encode(sf.Category)}</td><td><strong>{HtmlText.Encode(sf.FindingType)}</strong></td><td><span class=\"{badgeClass}\">{HtmlText.Encode(ExportText.Severity(sf.Severity))}</span></td><td>{HtmlText.Encode(sf.TargetAccountOrResource)}</td><td>{HtmlText.Encode(sf.MitreTechniqueId)}</td><td>{HtmlText.Encode(sf.Description)}<br/>Ora evenimentului: {EventTimeText.Utc(sf.Timestamp)}<br/><span style=\"color:#38BDF8;\">Măsură: {HtmlText.Encode(sf.RemediationActionRo)}</span></td></tr>");
                     }
                 }
                 else
@@ -109,7 +110,7 @@ namespace LogAnalyzer.Core.Services
                 sb.AppendLine("<div class=\"kpi-grid\">");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Evenimente Active Directory</div><div class=\"card-val\">{HtmlText.Encode(adSummary.TotalAdEventsAnalyzed)}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Grupuri Domain Admins</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(Card(adSummary.PrivilegedGroupChanges))}</div></div>");
-                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Indicii Kerberos / AD</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(Card(adSummary.KerberosAttacksDetected))}</div></div>");
+                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Indicii Kerberos / AD</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(Card(adSummary.KerberosAttacksDetected, AdReportScope.Source.Kerberos))}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Modificări Politici GPO</div><div class=\"card-val\" style=\"color:#F59E0B;\">{HtmlText.Encode(Card(adSummary.GpoPolicyChanges))}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Conectări de verificat</div><div class=\"card-val\" style=\"color:#38BDF8;\">{HtmlText.Encode(Card(logons.Count))}</div></div>");
                 sb.AppendLine("</div>");
@@ -124,7 +125,7 @@ namespace LogAnalyzer.Core.Services
                     foreach (var f in adList)
                     {
                         string badgeClass = f.Severity == "Critical" || f.Severity == "High" ? "badge-crit" : "badge-warn";
-                        sb.AppendLine($"<tr><td>{HtmlText.Encode(f.Category)}</td><td><strong>{HtmlText.Encode(f.AttackType)}</strong></td><td><span class=\"{badgeClass}\">{HtmlText.Encode(f.Severity)}</span></td><td>{HtmlText.Encode(f.TargetAccount)}</td><td>{HtmlText.Encode(f.MitreTechniqueId)}</td><td>{HtmlText.Encode(f.Description)}<br/>Ora evenimentului: {EventTimeText.Utc(f.Timestamp)}</td></tr>");
+                        sb.AppendLine($"<tr><td>{HtmlText.Encode(f.Category)}</td><td><strong>{HtmlText.Encode(f.AttackType)}</strong></td><td><span class=\"{badgeClass}\">{HtmlText.Encode(ExportText.Severity(f.Severity))}</span></td><td>{HtmlText.Encode(f.TargetAccount)}</td><td>{HtmlText.Encode(f.MitreTechniqueId)}</td><td>{HtmlText.Encode(f.Description)}<br/>Ora evenimentului: {EventTimeText.Utc(f.Timestamp)}</td></tr>");
                     }
                 }
                 else
@@ -144,7 +145,7 @@ namespace LogAnalyzer.Core.Services
                     foreach (var u in ubaList)
                     {
                         string badgeClass = u.Severity == "Critical" || u.Severity == "High" ? "badge-crit" : "badge-warn";
-                        sb.AppendLine($"<tr><td><strong>{HtmlText.Encode(u.Username)}</strong></td><td>{HtmlText.Encode(u.AnomalyType)}</td><td><span class=\"{badgeClass}\">{HtmlText.Encode(u.Severity)}</span></td><td>{HtmlText.Encode(u.Description)}<br/>Ora evenimentului: {EventTimeText.Utc(u.Timestamp)}</td></tr>");
+                        sb.AppendLine($"<tr><td><strong>{HtmlText.Encode(u.Username)}</strong></td><td>{HtmlText.Encode(u.AnomalyType)}</td><td><span class=\"{badgeClass}\">{HtmlText.Encode(ExportText.Severity(u.Severity))}</span></td><td>{HtmlText.Encode(u.Description)}<br/>Ora evenimentului: {EventTimeText.Utc(u.Timestamp)}</td></tr>");
                     }
                 }
                 else

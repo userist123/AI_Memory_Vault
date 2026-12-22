@@ -31,7 +31,7 @@ namespace LogAnalyzer.UI.Tests
             // two ordinary scripts that download a list: the YARA rule finds the word in both
             var row = Row("NIS2", new AdAuditSummary(), new StandaloneSamSummary(), yara: 2);
             Assert.Equal(ComplianceStatus.NotAssessed, row.Status);
-            Assert.Contains("textul evenimentelor: 2.", row.EvidenceSummary);
+            Assert.Contains("în comenzile și scripturile rulate: 2.", row.EvidenceSummary);
             Assert.StartsWith("Verificați detecțiile", row.RequiredAction);
         }
 

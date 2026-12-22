@@ -22,7 +22,7 @@ public sealed class P5TimeAndLevelTests
         var w = new StringWriter();
         MainViewModel.WriteTimelineCsv(w, (limit, offset) => rows.Skip(offset).Take(limit).ToList());
         var lines = w.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.StartsWith("Timestamp (UTC),", lines[0]);
+        Assert.StartsWith("Data și ora (UTC),", lines[0]);
         Assert.StartsWith("2026-03-01 10:11:12 UTC,", lines[1]);
         Assert.StartsWith(EventTimeText.Unknown + ",", lines[2]);
     }

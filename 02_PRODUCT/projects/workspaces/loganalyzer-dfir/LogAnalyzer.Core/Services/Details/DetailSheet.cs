@@ -162,15 +162,75 @@ namespace LogAnalyzer.Core.Services.Details
             return value;
         }
 
-        private static readonly string[] CorrelationKeys =
-            { "TargetLogonId", "SubjectLogonId", "LogonId", "NewProcessId", "ProcessId", "IpAddress", "TargetUserName", "SubjectUserName", "WorkstationName" };
+        /// <summary>
+        /// Which fields may be compared with which: only values of the same kind relate two events (a process id with a process id, never with the
+        /// <c>Level</c> or another number of the System part, which is not read here). Process and logon ids are numbers of one computer.
+        /// </summary>
+        private static readonly (string Kind, string[] Fields)[] CorrelationKinds =
+        {
+            ("logon", ["TargetLogonId", "SubjectLogonId", "LogonId", "TargetLinkedLogonId"]),
+            ("process", ["NewProcessId", "ProcessId", "ParentProcessId", "SourceProcessId", "TargetProcessId"]),
+            ("address", ["IpAddress", "SourceIp", "DestinationIp", "SourceAddress", "DestAddress", "ClientAddress"]),
+            ("account", ["TargetUserName", "SubjectUserName", "AccountName", "User", "UserName", "SamAccountName"]),
+            ("computer", ["WorkstationName", "Workstation"]),
+            ("file", ["NewProcessName", "ParentProcessName", "Image", "ParentImage", "SourceImage", "TargetImage", "ImagePath", "ImageLoaded", "TargetFilename"]),
+        };
+
+        /// <summary>The value as two events are compared, or null when it says nothing about which events belong together.</summary>
+        private static string? Comparable(string kind, string value)
+        {
+            var v = value.Trim();
+            if (!IsMeaningful(v)) return null;
+            if (kind is "process" or "logon")
+            {
+                long n;
+                bool read = v.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                    ? long.TryParse(v.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out n)
+                    : long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out n);
+                if (!read) return null;
+                // 0 and 4 are the idle and System processes; 0x3e4..0x3e7 are the service logons every computer always has
+                return n <= 4 || (kind == "logon" && n is >= 0x3e4 and <= 0x3e7) ? null : n.ToString(CultureInfo.InvariantCulture);
+            }
+            if (kind == "address")
+            {
+                if (v.StartsWith("::ffff:", StringComparison.OrdinalIgnoreCase)) v = v[7..];
+                return v is "127.0.0.1" or "0.0.0.0" or "::" ? null : v;
+            }
+            if (kind == "account")
+            {
+                v = v[(v.LastIndexOf('\\') + 1)..];
+                return IsMeaningful(v) ? v : null;
+            }
+            // the programs of Windows itself are started all the time and relate nothing
+            if (kind == "file") return v.Contains('\\') && !v.Contains(@"\Windows\", StringComparison.OrdinalIgnoreCase) ? v : null;
+            return v;
+        }
+
+        private static List<(string Kind, string Field, string Value, string Shown)> CorrelationValues(Dictionary<string, string> data)
+        {
+            var found = new List<(string, string, string, string)>();
+            foreach (var (kind, fields) in CorrelationKinds)
+                foreach (var field in fields)
+                    if (data.TryGetValue(field, out var raw) && Comparable(kind, raw) is { } v) found.Add((kind, field, v, raw));
+            return found;
+        }
+
+        /// <summary>The named fields of the data part of an event's XML; empty when there is no XML. The System part is never read.</summary>
+        private static Dictionary<string, string> DataFields(string? xml)
+        {
+            var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!TryParseXml(xml, out var doc) || doc is null) return fields;
+            foreach (var section in doc.Root!.Elements().Where(e => e.Name.LocalName is "EventData" or "UserData"))
+                foreach (var d in section.Descendants().Where(x => !x.HasElements))
+                    fields[d.Attribute("Name")?.Value ?? d.Name.LocalName] = d.Value;
+            return fields;
+        }
 
         private static void FindRelated(ParsedEvent ev, Dictionary<string, string> data, DetailSheet sheet)
         {
             var corpus = EventCorpus?.Invoke();
             if (corpus is null) return;
-            var keys = CorrelationKeys.Where(k => data.TryGetValue(k, out var v) && IsMeaningful(v))
-                                      .Select(k => (Key: k, Value: data[k])).ToList();
+            var keys = CorrelationValues(data);
             var window = TimeSpan.FromMinutes(10);
             var events = corpus.ToList();
             if (keys.Count == 0)
@@ -191,9 +251,16 @@ namespace LogAnalyzer.Core.Services.Details
                 var time = EventTimeText.ToUtc(other.TimeCreated);
                 if ((time - at).Duration() > window) continue;
                 string? reason = null;
-                if (other.XmlData is { Length: > 0 } x)
-                    foreach (var (k, v) in keys)
-                        if (x.Contains($">{v}<", StringComparison.OrdinalIgnoreCase)) { reason = $"{k} = {v}"; break; }
+                var theirs = CorrelationValues(DataFields(other.XmlData));
+                bool otherComputer = !string.IsNullOrEmpty(ev.MachineName) && !string.IsNullOrEmpty(other.MachineName)
+                                     && !ev.MachineName.Equals(other.MachineName, StringComparison.OrdinalIgnoreCase);
+                foreach (var key in keys)
+                {
+                    if (otherComputer && key.Kind is "process" or "logon") continue;
+                    if (!theirs.Any(t => t.Kind == key.Kind && t.Value.Equals(key.Value, StringComparison.OrdinalIgnoreCase))) continue;
+                    reason = $"{key.Field} = {key.Shown}";
+                    break;
+                }
                 if (reason is null) continue;
                 sheet.Related.Add(new RelatedItem(time, $"EID {other.EventId}", Shorten(other.Message ?? other.ProviderName ?? "", 140), reason, other));
                 if (sheet.Related.Count >= 200) { sheet.RelatedScope += " Lista este trunchiată la primele 200."; break; }

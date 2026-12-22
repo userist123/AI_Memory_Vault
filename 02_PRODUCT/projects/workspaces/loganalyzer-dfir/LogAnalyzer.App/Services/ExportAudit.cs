@@ -104,6 +104,19 @@ namespace LogAnalyzer.UI.Services
             return null;
         }
 
+        public const string CopyRefusedPrefix = "Copierea nu s-a făcut: jurnalul de audit nu poate fi scris — ";
+
+        /// <summary>
+        /// Rows copied out of a table (<see cref="TableCopyGuard"/>): the page and the number of rows go to the sealed audit BEFORE the copy, never the
+        /// content. Returns null when written, otherwise the refusal sentence (nothing may be copied).
+        /// </summary>
+        public static string? CopyRows(string caseId, string page, int rows)
+        {
+            var where = new string(page.Select(c => c is ';' or '=' || char.IsControl(c) ? ' ' : c).ToArray());
+            return AuthApp.TryRecord(OperationAudit.ClipboardCopy, $"case={(caseId.Length > 0 ? caseId : "(fără caz)")}; kind=table_rows; page={where}; rows={rows}") is { } error
+                ? CopyRefusedPrefix + error : null;
+        }
+
         /// <summary>The case id used for the exports of the main window: the folder name of the live case.</summary>
         public static string LiveCaseId => System.IO.Path.GetFileName(LiveCase.Root.TrimEnd('\\', '/'));
     }

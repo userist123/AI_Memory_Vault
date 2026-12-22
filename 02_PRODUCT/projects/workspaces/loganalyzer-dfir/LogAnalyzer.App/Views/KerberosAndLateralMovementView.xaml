@@ -233,7 +233,7 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Porniri de programe Windows care se folosesc și în atacuri („living off the land”): de verificat, nu dovezi" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CyanAccentBrush}"/>
+                            <TextBlock DockPanel.Dock="Left" Text="Porniri de programe Windows semnalate de reguli: de verificat" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CyanAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2" Visibility="{Binding StandaloneDataRead, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <TextBlock Text="{Binding LolbasFindings.Count, StringFormat='Porniri de verificat: {0}'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
@@ -241,6 +241,7 @@
                         <DataGrid Grid.Row="1" ItemsSource="{Binding LolbasFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Binar sistem" Binding="{Binding BinaryName}" Width="120" MinWidth="120"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
                                 <DataGridTextColumn Header="Categorie comportament" Binding="{Binding Category, Converter={x:Static sevc:CategoryTextConverter.Instance}}" Width="190" MinWidth="190"/>
                                 <DataGridTextColumn Header="Linie de comandă executată" Binding="{Binding CommandLine}" Width="*" MinWidth="220"/>

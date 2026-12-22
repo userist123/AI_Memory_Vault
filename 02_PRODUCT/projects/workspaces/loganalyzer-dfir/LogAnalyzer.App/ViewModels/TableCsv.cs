@@ -31,7 +31,7 @@ namespace LogAnalyzer.UI.ViewModels
             "Registru", "Artefacte de registru", db.GetRegistryArtifactsCount(search),
             w => Paged(w, "Tip hive,Categorie,Cale cheie,Nume valoare,Date valoare,Nivel de suspiciune",
                 (limit, offset) => db.GetRegistryArtifacts(limit, offset, search),
-                a => [a.HiveType, a.Category, a.KeyPath, a.ValueName, a.ValueData, a.SuspicionLevel]));
+                a => [a.HiveType, a.Category, a.KeyPath, a.ValueName, a.ValueData, MainViewModel.RegistryLevelText(a.SuspicionLevel)]));
 
         public static TableCsv Timeline(IDatabaseService db, string search) => new(
             "Cronologie", "Cronologie", db.GetTimelineCount(search),
@@ -42,7 +42,7 @@ namespace LogAnalyzer.UI.ViewModels
             fileStem, title, rows.Count,
             w => Paged(w, "Severitate,Tehnică,Titlu,Ce s-a întâmplat,Analiză și context,Ora evenimentului (UTC),Observație",
                 (limit, offset) => rows.Skip(offset).Take(limit),
-                i => [i.Severity, i.MitreTechniqueId, i.Title, i.Plain, i.Explanation, EventTimeText.Utc(i.CreatedAt), i.IsTestAlert ? "alertă de test" : ""]));
+                i => [ExportText.Severity(i.Severity), i.MitreTechniqueId, i.Title, i.Plain, i.Explanation, EventTimeText.Utc(i.CreatedAt), i.IsTestAlert ? "alertă de test" : ""]));
 
         private static int Paged<T>(TextWriter writer, string header, Func<int, int, IEnumerable<T>> page, Func<T, string?[]> cells)
         {
