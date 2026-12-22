@@ -393,6 +393,24 @@ try {
     Remove-LaTree -Path $target; [IO.Directory]::Move($aside, $target)
     Put (P $stale 'LogAnalyzer.Retea.exe') 'exe vechi'
 
+    # ---- versiuni ----
+    foreach ($c in @(@('1.0.0', '1.0', 0), @('1.2.0', '1.10.0', -1), @('2.0', '1.9.9', 1), @('1.0.0-rc.1', '1.0.0', -1), @('1.0.0', '1.0.0-rc.1', 1),
+            @('1.0.0-rc.2', '1.0.0-rc.10', -1), @('1.0.0-alpha', '1.0.0-beta', -1), @('1.0.0-1', '1.0.0-alpha', -1), @('1.0.0+a', '1.0.0+b', 0), @('007', '7', 0))) {
+        Check ((Compare-LaVersion $c[0] $c[1]) -eq $c[2]) "versiune: $($c[0]) față de $($c[1])"
+    }
+    Check ($null -eq (Compare-LaVersion 'abc' '1.0')) 'versiune necitibilă: fără verdict'
+    $older = New-Package 'pachet vechi' '1.5' 'v1'
+    Refuses { Invoke-LaInstall -Source $older -ProgramFiles $pf -Actions $actions } 'mai veche.*-AllowDowngrade' 'versiune mai veche: refuzată'
+    Refuses { Invoke-LaInstall -Source $older -ProgramFiles $pf -Actions $actions -PlanOnly } 'mai veche' 'versiune mai veche: refuzată și la simulare'
+    Check ([IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v2') 'versiune mai veche refuzată: instalarea neschimbată'
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String)
+    Check ($out -match 'Reinstalare: aceeași versiune') 'aceeași versiune: reinstalare, spusă'
+    [void](Invoke-LaInstall -Source $older -ProgramFiles $pf -Actions $actions -AllowDowngrade)
+    Check ([IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v1') '-AllowDowngrade: instalează versiunea mai veche'
+    Put (P $target 'VERSIUNE.txt') '???'
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String)
+    Check ($out -match 'versiunea instalată nu poate fi citită') 'versiune instalată necitibilă: spusă'
+
     $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pf -Actions $actions -PlanOnly
     Check ([IO.Directory]::Exists($target) -and @($r.Preserve) -contains 'license.lic') 'WhatIf la dezinstalare nu șterge'
     $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pf -Actions $actions

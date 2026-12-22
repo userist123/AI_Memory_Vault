@@ -14,6 +14,9 @@
 .PARAMETER SkipSelfTest
   Sare proba (--self-test) a versiunii noi. Fără probă, o versiune care nu pornește pe stație o înlocuiește pe cea care mergea.
 
+.PARAMETER AllowDowngrade
+  Permite instalarea unei versiuni mai vechi decât cea instalată.
+
 .EXAMPLE
   .\Install-LogAnalyzer.ps1 -WhatIf
 #>
@@ -21,7 +24,8 @@
 param(
     [string] $ExpectedThumbprint,
     [string] $Publisher = 'LogAnalyzer',
-    [switch] $SkipSelfTest
+    [switch] $SkipSelfTest,
+    [switch] $AllowDowngrade
 )
 
 Set-StrictMode -Version Latest
@@ -39,7 +43,7 @@ try {
     [Environment]::CurrentDirectory = [Environment]::SystemDirectory
 
     $result = Invoke-LaInstall -Source $PSScriptRoot -ProgramFiles ([Environment]::GetFolderPath('ProgramFiles')) -Actions (Get-LaWindowsActions) `
-        -Publisher $Publisher -ExpectedThumbprint $ExpectedThumbprint -PlanOnly:$planOnly -SkipSelfTest:$SkipSelfTest
+        -Publisher $Publisher -ExpectedThumbprint $ExpectedThumbprint -PlanOnly:$planOnly -SkipSelfTest:$SkipSelfTest -AllowDowngrade:$AllowDowngrade
 
     if ($planOnly) {
         Write-Host "Simulare ($($result.Mode)): $($result.Edition) $($result.Version) -> $($result.Target). Nu s-a modificat nimic."

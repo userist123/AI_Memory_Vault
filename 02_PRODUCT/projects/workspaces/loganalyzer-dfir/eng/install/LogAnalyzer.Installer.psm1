@@ -480,6 +480,59 @@ function Save-LaPreservedFiles {
     return $destination
 }
 
+function Compare-LaNumber {
+    param([string] $Left, [string] $Right)
+    $l = $Left.TrimStart([char]'0'); $r = $Right.TrimStart([char]'0')
+    if ($l.Length -ne $r.Length) { return [Math]::Sign($l.Length - $r.Length) }
+    return [Math]::Sign([string]::CompareOrdinal($l, $r))
+}
+
+function Compare-LaVersion {
+    # -1, 0 sau 1 după regulile versiunilor semantice (părți numerice, apoi pre-lansare mai mică decât lansarea; „+…” se ignoră).
+    # $null când una dintre versiuni nu are această formă.
+    param([Parameter(Mandatory)][string] $Left, [Parameter(Mandatory)][string] $Right)
+    $pattern = '\A([0-9]+(?:\.[0-9]+)*)(?:-([0-9A-Za-z\-]+(?:\.[0-9A-Za-z\-]+)*))?(?:\+[0-9A-Za-z.\-]+)?\z'
+    $l = [regex]::Match($Left, $pattern); $r = [regex]::Match($Right, $pattern)
+    if (-not $l.Success -or -not $r.Success) { return $null }
+    $a = @($l.Groups[1].Value.Split('.')); $b = @($r.Groups[1].Value.Split('.'))
+    for ($i = 0; $i -lt [Math]::Max($a.Count, $b.Count); $i++) {
+        $x = '0'; if ($i -lt $a.Count) { $x = $a[$i] }
+        $y = '0'; if ($i -lt $b.Count) { $y = $b[$i] }
+        $c = Compare-LaNumber $x $y
+        if ($c -ne 0) { return $c }
+    }
+    $preLeft = $l.Groups[2].Value; $preRight = $r.Groups[2].Value
+    if (-not $preLeft -or -not $preRight) { return [int][bool]$preRight - [int][bool]$preLeft }
+    $a = @($preLeft.Split('.')); $b = @($preRight.Split('.'))
+    for ($i = 0; $i -lt [Math]::Min($a.Count, $b.Count); $i++) {
+        $numberLeft = $a[$i] -match '\A[0-9]+\z'; $numberRight = $b[$i] -match '\A[0-9]+\z'
+        if ($numberLeft -and $numberRight) { $c = Compare-LaNumber $a[$i] $b[$i] }
+        elseif ($numberLeft) { $c = -1 } elseif ($numberRight) { $c = 1 }
+        else { $c = [Math]::Sign([string]::CompareOrdinal($a[$i], $b[$i])) }
+        if ($c -ne 0) { return $c }
+    }
+    return [Math]::Sign($a.Count - $b.Count)
+}
+
+function Assert-LaVersionOrder {
+    # Refuză o versiune mai veche decât cea instalată (fără -AllowDowngrade). O versiune instalată necitibilă este spusă, nu ghicită.
+    param([Parameter(Mandatory)][string] $Target, [Parameter(Mandatory)][string] $Version, [switch] $AllowDowngrade)
+    $path = Join-LaPath $Target $script:VersionName
+    $installed = ''
+    if ([IO.File]::Exists($path) -and ([IO.FileInfo]$path).Length -le 1KB) { $installed = [IO.File]::ReadAllText($path).Trim() }
+    if ($installed -notmatch '\A[0-9A-Za-z.+\-]{1,64}\z' -or $null -eq (Compare-LaVersion $installed $installed)) {
+        Write-Host 'Atenție: versiunea instalată nu poate fi citită din VERSIUNE.txt; nu se poate verifica dacă pachetul este mai vechi.'
+        return
+    }
+    $order = Compare-LaVersion $Version $installed
+    if ($order -eq 0) { Write-Host "Reinstalare: aceeași versiune ($installed)."; return }
+    if ($order -eq 1) { Write-Host "Actualizare de la versiunea $installed la $Version."; return }
+    $problem = "pachetul are versiunea $Version, mai veche decât cea instalată ($installed)"
+    if ($null -eq $order) { $problem = "versiunea pachetului ($Version) nu poate fi comparată cu cea instalată ($installed)" }
+    if (-not $AllowDowngrade) { throw "Refuz: $problem. Dacă vreți intenționat această versiune, adăugați -AllowDowngrade." }
+    Write-Host "Atenție: $problem; se continuă pentru că ați cerut -AllowDowngrade."
+}
+
 function Remove-LaLeftovers {
     # Resturile .old-<ediție>-* ale unei înlocuiri TERMINATE se șterg și nu se pun niciodată la loc. Sunt resturi: cele însemnate
     # „.done” după o înlocuire reușită și, când aplicația este instalată, toate. Întoarce cele neînsemnate (înlocuire întreruptă).
@@ -513,7 +566,8 @@ function Invoke-LaInstall {
         [string] $Publisher = 'LogAnalyzer',
         [string] $ExpectedThumbprint,
         [switch] $PlanOnly,
-        [switch] $SkipSelfTest
+        [switch] $SkipSelfTest,
+        [switch] $AllowDowngrade
     )
     $expectedSigner = $null
     if ($ExpectedThumbprint) { $expectedSigner = ConvertTo-LaThumbprint $ExpectedThumbprint }
@@ -557,6 +611,7 @@ function Invoke-LaInstall {
     if ($upgrade) {
         [void](Get-LaTreeFiles -Root $target)
         Assert-LaSecure -Path $target -GetAcl $Actions.GetAcl -Recurse
+        Assert-LaVersionOrder -Target $target -Version $package.Version -AllowDowngrade:$AllowDowngrade
         $state = Get-LaInstalledState -Target $target
         $plan = Get-LaUpgradePlan -NewEntries $package.Entries -OldEntries $state.OldEntries -Existing $state.Existing
         $carry = @($plan.Carry); $preserve = @($plan.Preserve)
