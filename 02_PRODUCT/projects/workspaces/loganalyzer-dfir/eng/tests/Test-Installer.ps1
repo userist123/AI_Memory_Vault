@@ -54,12 +54,14 @@ $script:signature = [pscustomobject]@{ Status = 'NotSigned'; Thumbprint = ''; Su
 $script:insecure = @()
 $script:selfTest = 'pass'
 $script:probe = $null
+$script:createdData = @()
 $actions = @{
     GetAcl          = { param($path)
         $aces = @([pscustomobject]@{ Sid = 'S-1-5-32-545'; Rights = 0x1200a9 })
         foreach ($bad in $script:insecure) { if ($path -like $bad) { $aces += [pscustomobject]@{ Sid = 'S-1-5-32-545'; Rights = 0x2 } } }
         [pscustomobject]@{ Owner = 'S-1-5-32-544'; Aces = $aces } }
     SetOwner        = { param($path) }
+    CreateDataRoot  = { param($path) $script:createdData += @($path); [void][IO.Directory]::CreateDirectory($path) }
     Signature       = { param($exe) $script:signature }
     SelfTest        = { param($exe, $report, $seconds)
         $script:probe = [pscustomobject]@{ Exe = $exe; Report = $report; Seconds = $seconds; Content = [IO.File]::ReadAllText($exe) }
@@ -418,6 +420,29 @@ try {
     Check ([IO.File]::ReadAllText((P $r.PreservedIn 'license.lic')) -eq 'LICENTA-TEST' -and [IO.File]::Exists((P $r.PreservedIn 'AuditLogs/audit.log'))) 'dezinstalare: licența și jurnalul păstrate'
     Check ([IO.File]::ReadAllText($data) -eq 'probă') 'dezinstalare: datele din afara programului neatinse'
     Check (-not [IO.Directory]::Exists($stale)) 'dezinstalare: restul .old este șters, deci nu poate fi pus la loc'
+
+    # ---- folderul de date din ProgramData ----
+    $pf3 = P $root 'pf3'; $pd = P $root 'ProgramData'; [void][IO.Directory]::CreateDirectory($pf3); [void][IO.Directory]::CreateDirectory($pd)
+    $dataRoot = P $pd 'LogAnalyzer'
+    [void](Invoke-LaInstall -Source $v1 -ProgramFiles $pf3 -ProgramData $pd -Actions $actions -PlanOnly)
+    Check (-not [IO.Directory]::Exists($dataRoot)) 'date: simularea nu creează folderul'
+    $script:selfTest = 'fail'
+    Refuses { Invoke-LaInstall -Source $v1 -ProgramFiles $pf3 -ProgramData $pd -Actions $actions } 'nu trece proba' 'date: prima instalare eșuată'
+    Check (-not [IO.Directory]::Exists($dataRoot)) 'date: instalarea eșuată nu lasă folderul gol'
+    $script:selfTest = 'pass'
+    $script:createdData = @()
+    [void](Invoke-LaInstall -Source $v1 -ProgramFiles $pf3 -ProgramData $pd -Actions $actions)
+    Check (($script:createdData -join ',') -eq $dataRoot) 'date: la prima instalare folderul este creat restricționat'
+    Put (P $dataRoot 'registers/r.json') 'date'
+    $foreign = $actions.Clone()
+    $foreign.GetAcl = { param($path) $acl = & $actions.GetAcl $path; if ($path -like '*ProgramData*') { $acl.Owner = 'S-1-5-21-1-2-3-1001' }; $acl }
+    $script:createdData = @()
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf3 -ProgramData $pd -Actions $foreign 6>&1 | Out-String)
+    Check ($out -match 'Atenție: folderul de date .*LogAnalyzer nu este deținut' -and $script:createdData.Count -eq 0 -and [IO.File]::ReadAllText((P $dataRoot 'registers/r.json')) -eq 'date') 'date: proprietar străin: avertisment, conținut neatins'
+    $pf4 = P $root 'pf4'; $pd4 = P $root 'pd4'; [void][IO.Directory]::CreateDirectory($pf4); [void][IO.Directory]::CreateDirectory($pd4)
+    New-Link (P $pd4 'LogAnalyzer') $outside
+    $out = (Invoke-LaInstall -Source $v1 -ProgramFiles $pf4 -ProgramData $pd4 -Actions $actions 6>&1 | Out-String)
+    Check ($out -match 'joncțiune sau o legătură' -and $script:createdData.Count -eq 0 -and [IO.File]::Exists((P $outside 'evil.dll'))) 'date: legătură: avertisment, fără modificări'
 
     # folderul LogAnalyzer care este o joncțiune (proba 3)
     $pf2 = P $root 'pf2'; [void][IO.Directory]::CreateDirectory($pf2)

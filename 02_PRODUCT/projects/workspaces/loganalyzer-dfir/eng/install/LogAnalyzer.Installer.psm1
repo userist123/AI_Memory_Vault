@@ -14,6 +14,8 @@ $script:MaxSignatureBytes = 256KB
 $script:LicenseName = 'license.lic'
 $script:VersionName = 'VERSIUNE.txt'
 $script:PreservedName = '_Pastrate'
+# Administrators, SYSTEM, TrustedInstaller.
+$script:TrustedOwners = @('S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
 $script:MaxManifestBytes = 2MB
 $script:MaxManifestEntries = 5000
 $script:SelfTestSeconds = 300
@@ -344,7 +346,7 @@ function Get-LaAclProblems {
     # Aceeași regulă ca aplicația la pornire (AuthStoreProtection): proprietar Administrators / SYSTEM / TrustedInstaller și niciun alt
     # cont cu drept de scriere, adăugare, ștergere sau schimbare de drepturi. Users, Authenticated Users, Everyone, INTERACTIVE intră aici.
     param([string] $Name, [string] $OwnerSid, $Aces)
-    $trusted = @('S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+    $trusted = $script:TrustedOwners
     $mask = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x40000000 -bor 0x10000000
     $problems = @()
     if ($trusted -notcontains $OwnerSid) { $problems += "${Name}: proprietarul nu este Administrators sau SYSTEM" }
@@ -533,6 +535,17 @@ function Assert-LaVersionOrder {
     Write-Host "Atenție: $problem; se continuă pentru că ați cerut -AllowDowngrade."
 }
 
+function Get-LaDataRootWarning {
+    # $null când folderul de date lipsește sau este în regulă; altfel avertismentul. Conținutul nu este atins.
+    param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][scriptblock] $GetAcl)
+    $problem = $null
+    if (Test-LaReparsePoint -Path $Path) { $problem = 'este o joncțiune sau o legătură' }
+    elseif ([IO.File]::Exists($Path)) { $problem = 'este un fișier, nu un folder' }
+    elseif ([IO.Directory]::Exists($Path) -and $script:TrustedOwners -notcontains (& $GetAcl $Path).Owner) { $problem = 'nu este deținut de Administratori, SYSTEM sau TrustedInstaller' }
+    if (-not $problem) { return $null }
+    return "Atenție: folderul de date $Path $problem. Aplicația vă va întreba despre el la prima pornire. Instalatorul nu îi modifică și nu îi șterge conținutul."
+}
+
 function Remove-LaLeftovers {
     # Resturile .old-<ediție>-* ale unei înlocuiri TERMINATE se șterg și nu se pun niciodată la loc. Sunt resturi: cele însemnate
     # „.done” după o înlocuire reușită și, când aplicația este instalată, toate. Întoarce cele neînsemnate (înlocuire întreruptă).
@@ -567,7 +580,8 @@ function Invoke-LaInstall {
         [string] $ExpectedThumbprint,
         [switch] $PlanOnly,
         [switch] $SkipSelfTest,
-        [switch] $AllowDowngrade
+        [switch] $AllowDowngrade,
+        [string] $ProgramData
     )
     $expectedSigner = $null
     if ($ExpectedThumbprint) { $expectedSigner = ConvertTo-LaThumbprint $ExpectedThumbprint }
@@ -620,8 +634,16 @@ function Invoke-LaInstall {
         Mode = $(if ($upgrade) { 'upgrade' } else { 'install' }); Edition = $edition; Version = $package.Version; Target = $target
         Carry = @($carry | ForEach-Object { $_.Path }); Preserve = @($preserve | ForEach-Object { $_.Path }); PreservedIn = $null
     }
+    $dataRoot = $null
+    if ($ProgramData) {
+        $dataRoot = [IO.Path]::Combine((Get-LaFullPath $ProgramData), 'LogAnalyzer')
+        $warning = Get-LaDataRootWarning -Path $dataRoot -GetAcl $Actions.GetAcl
+        if ($warning) { Write-Host $warning }
+    }
     if ($PlanOnly) { return $result }
 
+    $createdData = $false
+    $installed = $false
     $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
     $staging = [IO.Path]::Combine($root, ".staging-$edition-$id")
     $old = [IO.Path]::Combine($root, ".old-$edition-$id")
@@ -647,6 +669,13 @@ function Invoke-LaInstall {
         foreach ($f in $carry) { $expected[$f.Path] = $f.Hash }
         Assert-LaStagedCopy -Staging $staging -Expected $expected -Package $package
         Assert-LaSecure -Path $staging -GetAcl $Actions.GetAcl -Recurse
+        # La prima instalare folderul de date se creează restricționat, înainte ca vreun program să-l creeze cu drepturile moștenite.
+        if ($dataRoot -and -not $upgrade -and -not [IO.Directory]::Exists($dataRoot) -and -not [IO.File]::Exists($dataRoot) -and -not (Test-LaReparsePoint -Path $dataRoot)) {
+            & $Actions.CreateDataRoot $dataRoot
+            $createdData = $true
+            $warning = Get-LaDataRootWarning -Path $dataRoot -GetAcl $Actions.GetAcl
+            if ($warning) { Write-Host $warning }
+        }
         $signature = & $Actions.Signature (Join-LaPath $staging "$edition.exe")
         Write-Host (Get-LaSignatureVerdict -Signature $signature -ExpectedThumbprint $ExpectedThumbprint)
 
@@ -682,8 +711,12 @@ function Invoke-LaInstall {
             try { Remove-LaTree -Path $old; [IO.File]::Delete("$old.done") }
             catch { Write-Host "Atenție: versiunea veche nu a putut fi ștearsă complet: $old (se șterge la următoarea rulare)" }
         }
+        $installed = $true
         return $result
     } finally {
+        if ($createdData -and -not $installed -and [IO.Directory]::Exists($dataRoot) -and [IO.Directory]::GetFileSystemEntries($dataRoot).Length -eq 0) {
+            try { [IO.Directory]::Delete($dataRoot) } catch { Write-Host "Atenție: folderul gol a rămas: $dataRoot" }
+        }
         if ([IO.Directory]::Exists($staging)) {
             try { Remove-LaTree -Path $staging } catch { Write-Host "Atenție: folderul temporar a rămas: $staging" }
         }
@@ -777,6 +810,20 @@ function Get-LaWindowsActions {
             Subject    = $(if ($certificate) { $certificate.Subject } else { '' })
         }
     }
+    $createDataRoot = {
+        # Proprietar Administrators; Administrators și SYSTEM control total, Users citire și executare; fără moștenire din ProgramData.
+        param($path)
+        $security = New-Object Security.AccessControl.DirectorySecurity
+        $security.SetAccessRuleProtection($true, $false)
+        $security.SetOwner((New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
+        foreach ($grant in @(@('S-1-5-32-544', 'FullControl'), @('S-1-5-18', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {
+            $sid = New-Object Security.Principal.SecurityIdentifier $grant[0]
+            $security.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid, $grant[1], 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+        }
+        # Folderul apare direct cu aceste drepturi (fără o clipă în care le are pe cele moștenite).
+        if ($PSVersionTable.PSEdition -eq 'Desktop') { [void][IO.Directory]::CreateDirectory($path, $security) }
+        else { [IO.FileSystemAclExtensions]::Create((New-Object IO.DirectoryInfo $path), $security) }
+    }
     $selfTest = {
         param($exe, $report, $seconds)
         $start = New-Object Diagnostics.ProcessStartInfo
@@ -842,7 +889,7 @@ function Get-LaWindowsActions {
         [pscustomobject]@{ Edition = $edition; Version = $p.DisplayVersion; Publisher = $p.Publisher; Target = $p.InstallLocation }
     }
 
-    return @{ GetAcl = $getAcl; SetOwner = $setOwner; Signature = $signature; SelfTest = $selfTest; Running = $running
+    return @{ GetAcl = $getAcl; SetOwner = $setOwner; Signature = $signature; SelfTest = $selfTest; CreateDataRoot = $createDataRoot; Running = $running
               Register = $register; Unregister = $unregister; GetRegistration = $getRegistration }
 }
 

@@ -43,7 +43,8 @@ try {
     [Environment]::CurrentDirectory = [Environment]::SystemDirectory
 
     $result = Invoke-LaInstall -Source $PSScriptRoot -ProgramFiles ([Environment]::GetFolderPath('ProgramFiles')) -Actions (Get-LaWindowsActions) `
-        -Publisher $Publisher -ExpectedThumbprint $ExpectedThumbprint -PlanOnly:$planOnly -SkipSelfTest:$SkipSelfTest -AllowDowngrade:$AllowDowngrade
+        -Publisher $Publisher -ExpectedThumbprint $ExpectedThumbprint -PlanOnly:$planOnly -SkipSelfTest:$SkipSelfTest -AllowDowngrade:$AllowDowngrade `
+        -ProgramData ([Environment]::GetFolderPath('CommonApplicationData'))
 
     if ($planOnly) {
         Write-Host "Simulare ($($result.Mode)): $($result.Edition) $($result.Version) -> $($result.Target). Nu s-a modificat nimic."
