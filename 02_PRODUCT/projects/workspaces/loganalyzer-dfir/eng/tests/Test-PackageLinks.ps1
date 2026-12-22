@@ -36,6 +36,15 @@ try {
     Set-Content -LiteralPath (Join-Path $left 'docs/A.md') -Value 'x'
     Assert-Exit 1 'a .md document left in the package' $left
 
+    $i = 0
+    foreach ($name in 'DEMONSTRATIE/caz.evtx', 'data/Caz-DEMONSTRATIV.zip', 'docs/GHID_DEMONSTRATIE.html', 'license.lic', 'LogAnalyzer.KeyGen.exe', 'tools/LogAnalyzer.LicenseManager.exe', 'chei/licenta.key') {
+        $vendor = New-Package "vendor$($i++)" 'x'
+        $path = Join-Path $vendor $name
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+        Set-Content -LiteralPath $path -Value "$csp"
+        Assert-Exit 1 "a file of the vendor in the package: $name" $vendor
+    }
+
     # The package as the step "Package layout" of the workflow builds it, from the documents of this tree.
     $real = Join-Path $tmp 'real'
     New-Item -ItemType Directory -Force -Path $real | Out-Null

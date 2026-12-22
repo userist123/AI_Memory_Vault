@@ -2,7 +2,8 @@
 .SYNOPSIS
   Checks the documents as they are really shipped: the .html pages at the root and under docs\. Every relative link and picture must lead to a
   file inside the package, with the same letter case, and every #anchor to an id of that page. No link to a .md file, no absolute path, no script.
-  The only .md file a package holds is THIRD_PARTY_NOTICES.md (the application reads it). Exit 1 otherwise.
+  The only .md file a package holds is THIRD_PARTY_NOTICES.md (the application reads it). No file or folder of the vendor anywhere in the
+  package: licence, private key, issuing tools, the vendor's guide, the demonstration case (name with DEMONSTRATI). Exit 1 otherwise.
 .EXAMPLE
   ./eng/Test-PackageLinks.ps1 -PackageDirectory publish/LogAnalyzer.Retea/win-x64
 #>
@@ -30,6 +31,12 @@ foreach ($page in $pages) {
 
 $broken = @()
 $checked = 0
+# The whole tree, not only the documents: what belongs to the vendor never reaches a customer.
+$vendor = '(?i)DEMONSTRATI|(^|/)license\.lic$|LogAnalyzer\.(LicenseManager|KeyGen)|Generate-LicenseKey|GHID_FURNIZOR|private-key|\.(key|pfx|p12)$|Sign-(ReleaseWaiver|EditionPolicy)'
+foreach ($item in @(Get-ChildItem -LiteralPath $root -Recurse -Force)) {
+    $relative = [IO.Path]::GetRelativePath($root, $item.FullName).Replace('\', '/')
+    if ($relative -match $vendor) { $broken += "$($relative): fișier al furnizorului, nu intră în pachetul clientului" }
+}
 foreach ($file in $files) {
     if ($file.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase) -and $file -cne $notices) { $broken += "$($file): în pachet intră numai pagina .html" }
 }
@@ -62,7 +69,7 @@ foreach ($page in $pages) {
     }
 }
 if ($broken.Count -gt 0) {
-    foreach ($b in $broken) { Write-Host "::error::Legătură ruptă în documentele din pachet: $b" }
+    foreach ($b in $broken) { Write-Host "::error::Pachetul sau documentele lui nu sunt în regulă: $b" }
     exit 1
 }
 Write-Host "OK: $checked legături și imagini locale în $($pages.Count) pagini"

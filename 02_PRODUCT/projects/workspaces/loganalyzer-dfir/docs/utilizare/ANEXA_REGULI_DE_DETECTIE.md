@@ -1,7 +1,8 @@
 # Anexă: regulile de detecție livrate cu aplicația
 
-> Generată automat din fișierele de reguli (`Rules/`). Nu se editează de mână: se schimbă regula și se regenerează
-> (`LA_UPDATE_DOCS=1 dotnet test --filter RuleAnnexTests`).
+> Lista de mai jos este generată din regulile livrate cu această versiune.
+
+<!-- Nu se editează de mână: se schimbă regula și se regenerează (`LA_UPDATE_DOCS=1 dotnet test --filter RuleAnnexTests`). -->
 
 ## Cum se citesc rezultatele
 

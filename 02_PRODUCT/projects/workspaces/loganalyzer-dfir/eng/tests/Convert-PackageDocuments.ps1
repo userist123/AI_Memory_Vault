@@ -88,6 +88,8 @@ try {
         'a pipe that adds a table column'         = "# T`n`n| a | b |`n|---|---|`n| x `"|`" y | z |`n"
         'a tab character'                         = "# T`n`n``````bat`n`tx`n```````n"
         'a document without a title'              = "text`n"
+        'a comment that is not closed'            = "# T`n`n<!-- x`n"
+        'text after a comment'                    = "# T`n`n<!-- x --> y`n"
     }
     $i = 0
     foreach ($what in $refused.Keys) {
@@ -96,6 +98,10 @@ try {
         $code = Invoke-Convert $root @{ 'docs/utilizare/A.md' = 'docs/A.html'; 'docs/utilizare/B.md' = 'docs/B.html' }
         Assert ($code -eq 1 -and -not (Test-Path -LiteralPath (Join-Path $root 'out/docs/A.html'))) "refused: $what"
     }
+    $root = New-Sources 'comments' @{ 'docs/utilizare/A.md' = "# T`n`n<!-- pentru dezvoltatori: dotnet test -->`n`n<!--`nalta nota`n-->`n`ntext`n`n``````html`n<!-- ramane -->`n```````n" }
+    Assert ((Invoke-Convert $root @{ 'docs/utilizare/A.md' = 'docs/A.html' }) -eq 0) 'a document with HTML comments converts'
+    $page = Read-Page $root 'docs/A.html'
+    Assert (-not $page.Contains('dezvoltatori') -and -not $page.Contains('alta nota') -and $page.Contains('&lt;!-- ramane --&gt;') -and $page.Contains('<p>text</p>')) 'the comments are dropped, the one in a code block stays'
     $root = New-Sources 'nodoc' @{ 'docs/utilizare/A.md' = "# A`n" }
     Assert ((Invoke-Convert $root @{ 'docs/utilizare/a.md' = 'docs/A.html' }) -eq 1) 'refused: a source named with another letter case'
 
@@ -109,6 +115,7 @@ try {
         'docs/utilizare/GHID_DE_INSTALARE_SI_ACTIVARE.md' = 'docs/GHID_DE_INSTALARE_SI_ACTIVARE.html'
         'docs/utilizare/NOTE_DE_LANSARE.md' = 'docs/NOTE_DE_LANSARE.html'
         'docs/utilizare/ANEXA_VERIFICARI_SI_CODURI.md' = 'docs/ANEXA_VERIFICARI_SI_CODURI.html'
+        'docs/utilizare/ANEXA_REGULI_DE_DETECTIE.md' = 'docs/ANEXA_REGULI_DE_DETECTIE.html'
     }
     $blocks = 0
     foreach ($source in $pairs.Keys) {
@@ -120,6 +127,19 @@ try {
         Assert $equal "$($source): $($expected.Count) code blocks identical to the source"
     }
     Assert ($blocks -gt 0) 'the documents of this tree have code blocks to compare'
+
+    # What a customer reads: the list of the product converts every document, and none speaks about the work behind it.
+    $guideText = [IO.File]::ReadAllText((Join-Path $workspace 'docs/utilizare/GHID_DE_INSTALARE_SI_ACTIVARE.md'), $utf8)
+    foreach ($source in $pairs.Keys) {
+        Assert (Test-Path -LiteralPath (Join-Path $real $pairs[$source])) "packaged: $($pairs[$source])"
+        $page = [IO.File]::ReadAllText((Join-Path $real $pairs[$source]), $utf8)
+        Assert ($page -notmatch 'LA_UPDATE|dotnet (test|build|run)|decizia din|decizia [0-9]|audit(ul)? de securitate #|reviewer|\bWP[0-9]+|Tests`?\)|&lt;!--') "no text about the internal work in $($pairs[$source])"
+        if ($source -like 'docs/utilizare/*' -and $source -notlike '*GHID_DE_INSTALARE*') { Assert ($guideText.Contains([IO.Path]::GetFileName($pairs[$source]))) "the installation guide names $($pairs[$source])" }
+    }
+    # An isolated station follows the guide literally: the start-up check needs no imported root, and the accounts folder is closed to Users.
+    Assert ($guideText -notmatch 'Import-Certificate|LocalMachine\\Root|refuză să pornească') 'the guide asks for no certificate import'
+    Assert ($guideText.Contains('icacls "%ProgramData%\LogAnalyzer\auth" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"') -and
+        $guideText -notmatch '\*S-1-5-32-545') 'the guide closes the accounts folder to everyone but Administrators and SYSTEM, by SID'
 }
 finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 if ($script:failures -gt 0) { exit 1 }

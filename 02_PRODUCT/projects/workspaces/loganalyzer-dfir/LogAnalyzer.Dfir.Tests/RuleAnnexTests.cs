@@ -65,8 +65,10 @@ public class RuleAnnexTests
         var annex = new StringBuilder();
         annex.AppendLine("# Anexă: regulile de detecție livrate cu aplicația");
         annex.AppendLine();
-        annex.AppendLine("> Generată automat din fișierele de reguli (`Rules/`). Nu se editează de mână: se schimbă regula și se regenerează");
-        annex.AppendLine("> (`LA_UPDATE_DOCS=1 dotnet test --filter RuleAnnexTests`).");
+        annex.AppendLine("> Lista de mai jos este generată din regulile livrate cu această versiune.");
+        annex.AppendLine();
+        // For developers only: the converter of the package drops HTML comments.
+        annex.AppendLine("<!-- Nu se editează de mână: se schimbă regula și se regenerează (`LA_UPDATE_DOCS=1 dotnet test --filter RuleAnnexTests`). -->");
         annex.AppendLine();
         annex.AppendLine("## Cum se citesc rezultatele");
         annex.AppendLine();

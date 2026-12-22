@@ -18,6 +18,7 @@ param(
         'docs/utilizare/GHID_DE_INSTALARE_SI_ACTIVARE.md' = 'docs/GHID_DE_INSTALARE_SI_ACTIVARE.html'
         'docs/utilizare/NOTE_DE_LANSARE.md'               = 'docs/NOTE_DE_LANSARE.html'
         'docs/utilizare/ANEXA_VERIFICARI_SI_CODURI.md'    = 'docs/ANEXA_VERIFICARI_SI_CODURI.html'
+        'docs/utilizare/ANEXA_REGULI_DE_DETECTIE.md'      = 'docs/ANEXA_REGULI_DE_DETECTIE.html'
     }
 )
 $ErrorActionPreference = 'Stop'
@@ -83,6 +84,20 @@ function Test-Picture([string]$path) {
 
 function ConvertTo-Page([string]$source, [string]$page, [string]$template) {
     $text = [IO.File]::ReadAllText((Join-Path $SourceRoot $source), $utf8) -replace "`r`n?", "`n"
+    # HTML comments that start a line (notes for developers) never reach the page. Inside a code block they are text and stay.
+    $kept = [Collections.Generic.List[string]]::new()
+    $fence = $false; $comment = $false
+    foreach ($line in $text.Split("`n")) {
+        if (-not $comment) {
+            if ($line -match '^\s*```') { $fence = -not $fence }
+            if ($fence -or -not $line.StartsWith('<!--')) { $kept.Add($line); continue }
+        }
+        $end = $line.IndexOf('-->', [StringComparison]::Ordinal)
+        $comment = $end -lt 0
+        if (-not $comment -and $line.Substring($end + 3).Trim()) { throw "$($source): text după închiderea unui comentariu HTML: $line" }
+    }
+    if ($comment) { throw "$($source): comentariu HTML neînchis." }
+    $text = $kept -join "`n"
     # A tab inside an indented code block is turned into spaces, so the copied command would differ.
     if ($text.Contains("`t")) { throw "$($source): caracter Tab; folosiți spații." }
     $html = (ConvertFrom-Markdown -InputObject $text).Html -replace "`r`n?", "`n"

@@ -12,7 +12,7 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 | „Arhipelag — Rețea izolată” | Rețea air-gap (`Retea`) | `LogAnalyzer.Retea.exe` | rețea închisă, fără internet |
 | „Continent — Rețea conectată” | Internet | `LogAnalyzer.Internet.exe` | stații conectate |
 
-În arhivă: aplicația, `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md` și folderul `docs/` cu ghidurile. Fișierele `.html` se deschid cu dublu clic, în browser, și se citesc fără rețea.
+În arhivă: aplicația, `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md` și folderul `docs/`. În `docs/` sunt: ghidul de utilizare (`GHID_DE_UTILIZARE.html`), acest ghid (`GHID_DE_INSTALARE_SI_ACTIVARE.html`), notele de lansare (`NOTE_DE_LANSARE.html`), anexa verificărilor și a codurilor (`ANEXA_VERIFICARI_SI_CODURI.html`) și anexa regulilor de detecție (`ANEXA_REGULI_DE_DETECTIE.html`). Fișierele `.html` se deschid cu dublu clic, în browser, și se citesc fără rețea.
 
 ## 2. Cerințe
 
@@ -51,7 +51,7 @@ cd "E:\livrare"
 Get-AuthenticodeSignature .\Install-LogAnalyzer.ps1, .\LogAnalyzer.Installer.psm1, .\LogAnalyzer.Standalone.exe | Format-List Path, Status, @{n='Amprenta';e={$_.SignerCertificate.Thumbprint}}
 ```
 
-   La toate trei, `Amprenta` trebuie să fie cea primită de la furnizor. `Status` trebuie să fie `Valid`; pe o stație fără certificatul rădăcină apare `UnknownError` (vedeți „Stație izolată fără certificatul rădăcină”). `HashMismatch`, `NotSigned` sau altă amprentă: nu instalați.
+   La toate trei, `Amprenta` trebuie să fie cea primită de la furnizor. `Status` este `Valid` sau, când Windows nu poate confirma lanțul certificatului, `UnknownError` (vedeți „Stație fără certificatul rădăcină”). `HashMismatch`, `NotSigned`, alt `Status` sau altă amprentă: nu instalați.
 
 **Ce dovedește fiecare verificare.**
 
@@ -60,7 +60,9 @@ Get-AuthenticodeSignature .\Install-LogAnalyzer.ps1, .\LogAnalyzer.Installer.psm
 - Instalatorul face parte din pachet. Un pachet modificat poate conține un instalator modificat, care să afișeze orice. De aceea pașii 1 și 3 se fac înainte, cu uneltele din Windows.
 - O semnătură validă nu spune că pachetul este cel mai nou: un pachet vechi, întreg, al aceluiași furnizor se verifică la fel. Comparați versiunea din `VERSIUNE.txt` cu cea pe care o așteptați.
 
-**Fără semnătură digitală** rămâne numai comparația de la pasul 1. Windows SmartScreen poate afișa un avertisment. Luați arhiva numai de la furnizor.
+**Fără semnătură digitală** rămâne numai comparația de la pasul 1. Luați arhiva numai de la furnizor.
+
+Dacă arhiva a ajuns prin descărcare, Windows poate afișa un avertisment (SmartScreen sau „fișier din internet”) la pornirea scripturilor din pachet, iar la cererea de drepturi de administrator poate scrie „Editor necunoscut”. Avertismentul nu înlocuiește verificările de mai sus și nici nu le anulează.
 
 ## 4. Instalare, actualizare, dezinstalare
 
@@ -82,7 +84,7 @@ Instalatorul:
 1. verifică fiecare fișier după `SHA256SUMS` și, dacă există, semnătura `SHA256SUMS.p7s`;
 2. copiază în `%ProgramFiles%\LogAnalyzer\<Ediție>` și verifică din nou copia;
 3. **probează versiunea nouă pe această stație** (`--self-test`, fără ferestre, cel mult 5 minute). Dacă proba nu reușește, nu instalează nimic, iar versiunea existentă rămâne;
-4. la prima instalare creează `%ProgramData%\LogAnalyzer`, în care scriu numai administratorii (utilizatorii pot citi).
+4. la prima instalare creează `%ProgramData%\LogAnalyzer`, în care scriu numai administratorii (utilizatorii pot citi; folderul conturilor, `auth`, nu poate fi citit de ei, vedeți secțiunea 11).
 
 Dacă nu dați `-ExpectedThumbprint` și pachetul este semnat, instalatorul afișează semnatarul și amprenta. **Comparați-le dumneavoastră** cu amprenta primită.
 
@@ -106,16 +108,18 @@ Datele scrise de versiunea mai nouă pot să nu fie citite de cea veche. Aceeaș
 
 `Instaleaza.cmd -SkipSelfTest` instalează fără probă și afișează un avertisment. Folosiți-l numai la cererea furnizorului: o versiune care nu pornește o poate înlocui astfel pe cea care mergea.
 
-### Stație izolată fără certificatul rădăcină
+### Stație fără certificatul rădăcină (de obicei izolată)
 
-La o versiune semnată, stația trebuie să aibă certificatul rădăcină al semnatarului. Altfel instalatorul scrie „…dar lanțul de încredere nu este instalat pe această stație”, programul refuză să pornească, iar proba oprește instalarea. Cereți furnizorului fișierul certificatului rădăcină (`.cer`) și amprenta lui pe altă cale. Regulile unității decid cine îl poate importa. În PowerShell pornit ca administrator:
+La o versiune semnată, Windows de pe stație poate să nu aibă certificatul rădăcină al semnatarului: o stație izolată sau un furnizor cu autoritate proprie de certificare. Este o situație obișnuită:
 
-```powershell
-(New-Object Security.Cryptography.X509Certificates.X509Certificate2 "E:\livrare\radacina.cer").Thumbprint
-Import-Certificate -FilePath "E:\livrare\radacina.cer" -CertStoreLocation Cert:\LocalMachine\Root
-```
+- `Get-AuthenticodeSignature` dă `UnknownError`;
+- instalatorul scrie „Windows nu a putut confirma lanțul certificatului (lipsă, expirat sau revocat)”, urmat de răspunsul Windows, și continuă;
+- Windows poate afișa „Editor necunoscut” la cererea de drepturi de administrator;
+- programul pornește. La „Semnătura programului” (fereastra de autentificare și „Despre și licență”) scrie că programul este cel semnat cu certificatul editorului, cu amprenta, și că lanțul de încredere nu este instalat pe stație.
 
-Rulați a doua comandă numai dacă prima afișează amprenta primită. Apoi reluați instalarea.
+Nu trebuie să importați niciun certificat în Windows. Editorul este dovedit numai de **amprentă**: comparați-o cu cea primită de la furnizor pe altă cale. Aplicația nu verifică revocarea certificatului; dacă furnizorul anunță un certificat compromis, nu mai instalați pachete semnate cu el.
+
+Un program semnat nu pornește dacă fișierul a fost modificat după semnare, este semnat cu alt certificat, nu mai are semnătură sau Windows marchează semnătura ca lipsită de încredere pe stație.
 
 ### Când instalatorul refuză
 
@@ -129,28 +133,31 @@ După `EROARE:` apare motivul. La un refuz versiunea instalată rămâne cum era
 | „pachetul nu are semnătură (lipsește SHA256SUMS.p7s)” | Ați cerut semnătură, iar pachetul nu este semnat. Verificați că ați primit versiunea semnată. |
 | „semnătura executabilului nu corespunde conținutului”, „semnat cu alt certificat”, „iar executabilul nu are semnătură”, „Windows nu acceptă semnătura” | Programul a fost modificat, este semnat de altcineva ori certificatul este respins de stație. Nu instalați. |
 | „trebuie să aibă 40 de cifre” | Amprenta dată este incompletă. Copiați-o întreagă, între ghilimele. |
-| „Versiunea nouă nu trece proba pe această stație” | Citiți rândurile `FAIL` sau `REFUSED` de deasupra. Cauze obișnuite: certificatul rădăcină lipsă, o regulă de blocare a programelor (AppLocker, WDAC, antivirus), fișier stricat. După remediere reluați; dacă persistă, trimiteți furnizorului textul afișat. |
+| „Versiunea nouă nu trece proba pe această stație” | Citiți rândurile `FAIL` sau `REFUSED` de deasupra. Cauze obișnuite: o regulă de blocare a programelor (AppLocker, WDAC, antivirus), fișier stricat, semnătură refuzată (rândul `CHECK release-signature: REFUSED`). După remediere reluați; dacă persistă, trimiteți furnizorului textul afișat. |
 | „mai veche decât cea instalată”, „nu poate fi comparată” | Vedeți „Revenire la o versiune mai veche”. |
 | „rulează” | Închideți aplicația (pentru toți utilizatorii) și reluați. |
 | „drepturi nesigure” | Alt cont decât Administratorii și SYSTEM poate scrie în folderul programului. Administratorul stației corectează drepturile. |
 | „joncțiune sau o legătură” | Folderul de instalare sau pachetul conține o redirecționare. Nu o urmați; anunțați responsabilul de securitate. |
 | „nu poate fi instalat din folderul de instalare” | Mutați pachetul extras în alt loc. |
 | „mai multe versiuni vechi rămase” | Au rămas două foldere `.old-…` după întreruperi. Cereți ajutorul furnizorului; nu le ștergeți fără copie. |
+| „are numele unei versiuni vechi lăsate de instalator, dar nu poate fi pus la loc” | Un folder `.old-…` din `%ProgramFiles%\LogAnalyzer` este o joncțiune sau poate fi modificat de alte conturi. Nu îl folosiți; anunțați responsabilul de securitate. |
 
 „Atenție: folderul de date … nu este deținut de Administratori…” nu oprește instalarea. Folderul `%ProgramData%\LogAnalyzer` exista deja și poate fi creat de alt cont. Verificați cine l-a creat și ce conține; instalatorul nu îl modifică.
 
-**Întrerupere (pană de curent).** Rulați din nou `Instaleaza.cmd`. Dacă înlocuirea s-a întrerupt, instalatorul pune întâi la loc versiunea anterioară.
+**Întrerupere.** Dacă o actualizare este oprită (Ctrl+C, eroare), instalatorul pune versiunea anterioară la loc. Dacă fereastra a fost închisă sau a căzut curentul, rulați din nou `Instaleaza.cmd`: găsește versiunea anterioară și o pune întâi la loc. Dacă apare „versiunea anterioară nu a putut fi pusă la loc”, mesajul arată folderul în care este: nu îl ștergeți, închideți programul care ține fișierele deschise (de obicei antivirusul) și rulați din nou `Instaleaza.cmd`.
 
 ### Dezinstalare
 
 Clic dreapta pe `Dezinstaleaza.cmd` (din folderul programului sau din pachet), „Executare ca administrator”; sau din „Aplicații instalate” din Windows. Cazurile, registrele și jurnalul sigilat **nu se șterg**. `license.lic` și fișierele care nu vin din pachet sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`.
+
+După o instalare întreruptă, folderul programului poate lipsi. Rulați atunci `Dezinstaleaza.cmd` din pachet: resturile lăsate de instalator (`.old-…`, `.staging-…`, `.removing-…`) sunt numite și șterse, după ce `license.lic` este copiat în `_Pastrate`. Un rest care este o joncțiune sau poate fi modificat de alte conturi nu este șters; mesajul îl arată.
 
 | Date | Unde sunt |
 |---|---|
 | Cazuri | `%LOCALAPPDATA%\LogAnalyzer\Cases` (pentru fiecare cont Windows) |
 | Baza de lucru criptată, politicile importate, preferințele | `%LOCALAPPDATA%\LogAnalyzer` |
 | Politica stației (dacă există) | `%ProgramData%\LogAnalyzer\LogAnalyzer.policy` |
-| Conturile aplicației și jurnalul sigilat de autentificare | `%ProgramData%\LogAnalyzer\auth` |
+| Conturile aplicației și jurnalul sigilat de autentificare | `%ProgramData%\LogAnalyzer\auth` (citibil numai de Administratori și SYSTEM) |
 | Martorul anti-revenire al jurnalului | `%ProgramFiles%\LogAnalyzer\witness` |
 | Registre, profil de proceduri, istoricul monitorului de dispozitive | `%ProgramData%\LogAnalyzer` (`registers`, `profile`, `device_monitor`) |
 | Licența | `license.lic`, lângă program |
@@ -187,9 +194,9 @@ Dacă o licență salvată nu este acceptată la pornire, fereastra de activare 
 
 ## 6. Prima pornire
 
-1. După activare, aplicația cere **crearea administratorului principal**: „Nume și prenume”, „Cont”, „Parolă”, „Confirmare parolă”. Parola are cel puțin 14 caractere, diferă de nume și nu este o parolă obișnuită. Apăsați „Creează administratorul principal”.
-2. Păstrați parola conform regulilor unității.
-3. Citiți „Notificare de utilizare” și bifați „Am citit și accept condițiile de utilizare”.
+1. După activare, aplicația cere **crearea administratorului principal**. Citiți „Notificare de utilizare” din aceeași fereastră și bifați „Am citit și accept condițiile de utilizare”: butonul de creare este activ numai după bifare.
+2. Completați „Nume și prenume”, „Cont”, „Parolă”, „Confirmare parolă”. Parola are cel puțin 14 caractere, diferă de nume și nu este o parolă obișnuită. Apăsați „Creează administratorul principal”.
+3. Păstrați parola conform regulilor unității.
 4. Ceilalți utilizatori se creează de administrator și folosesc numai card și PIN.
 5. Continuați cu [ghidul de utilizare](GHID_DE_UTILIZARE.md).
 
@@ -254,7 +261,7 @@ Mesajele de mai jos sunt textul exact al aplicației.
 
 Aplicația nu are o funcție de copie de siguranță a întregului folder de date. O faceți cu uneltele unității, cu aplicația închisă.
 
-1. Copiați `%LOCALAPPDATA%\LogAnalyzer` (pentru fiecare cont Windows care a lucrat) și `%ProgramData%\LogAnalyzer`.
+1. Copiați `%LOCALAPPDATA%\LogAnalyzer` (pentru fiecare cont Windows care a lucrat) și `%ProgramData%\LogAnalyzer`. Folderul `auth` se copiază numai cu drepturi de administrator.
 2. Păstrați copia criptată și înregistrată: cazurile nu sunt criptate de aplicație.
 3. Pentru un singur caz închis sau predat, folosiți „Exportă arhiva cazului…” (pagina „Investigație completă (caz)”).
 
@@ -296,10 +303,21 @@ Aplicația se închide și nu scrie nimic peste listă.
 - Dacă fișierul este deteriorat, puneți la loc `accounts.json` din copia de siguranță (secțiunea 10). Dacă lista se schimbase între timp, cardurile sunt refuzate până când administratorul principal apasă „Acceptă starea curentă a conturilor (administrator principal)”.
 - Fără copie de siguranță: mutați `accounts.json` și `primary_password.json` în afara folderului și lăsați restul fișierelor. La pornire se creează din nou administratorul principal; celelalte conturi și cardurile se înregistrează din nou. Operația rămâne în jurnalul de audit.
 
+### Drepturile folderului de date
+
+| Folder din `%ProgramData%\LogAnalyzer` | Administratori și SYSTEM | Utilizatori (Users) |
+|---|---|---|
+| `auth` (conturi, parola, jurnalul de autentificare) | control total | **niciun drept**, nici citire |
+| celelalte (`registers`, `profile`, `device_monitor` și folderul însuși) | control total | citire |
+
+Folderul `auth` este închis și pentru citire pentru că în el se află amprenta (hash-ul) parolei administratorului principal.
+
 ### „Magazia de conturi neprotejată”
 
-Alte conturi decât Administratorii și SYSTEM pot modifica folderul conturilor. Un administrator Windows corectează drepturile o singură dată, din „Command Prompt” pornit cu „Executare ca administrator”:
+Alte conturi decât Administratorii și SYSTEM au drepturi asupra folderului conturilor. Un administrator Windows corectează drepturile o singură dată, din „Command Prompt” pornit cu „Executare ca administrator”. Comenzile folosesc identificatorii `S-1-5-32-544` (Administratori) și `S-1-5-18` (SYSTEM), pentru că numele grupurilor sunt traduse în Windows în limba română.
 
 ```bat
-icacls "%ProgramData%\LogAnalyzer\auth" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"
+icacls "%ProgramData%\LogAnalyzer\auth" /setowner "*S-1-5-32-544" /T
+icacls "%ProgramData%\LogAnalyzer\auth" /reset /T
+icacls "%ProgramData%\LogAnalyzer\auth" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
 ```
