@@ -86,3 +86,32 @@ public sealed class MediaAttributionTests
         Assert.Single(findings, f => (f.PlainWhat ?? "").Contains(Neutral));
     }
 }
+
+/// <summary>MEDIA-USAGE rests only on the logons of the time the medium was used, not on every logon of the case.</summary>
+public sealed class MediaUsageLogonEvidenceTests
+{
+    private static readonly DateTimeOffset Arrival = new(2026, 11, 11, 8, 41, 0, TimeSpan.Zero);
+
+    private static TimelineEvent Logon(DateTimeOffset at, string record) => new()
+    {
+        Time = new Timestamp(at, "", "test"), Source = "EventLog:Security", EvidenceId = "EV", EventId = "4624", Summary = "x", Locator = record,
+        Fields = new() { ["TargetUserName"] = "ana", ["TargetLogonId"] = record, ["LogonType"] = "2" },
+    };
+
+    [Fact]
+    public void A_logon_of_another_day_is_not_evidence_of_this_use()
+    {
+        var usb = new TimelineEvent
+        {
+            Time = new Timestamp(Arrival, "", "test"), Source = "USB", EvidenceId = "EV", Summary = "x",
+            Fields = new() { ["Serial"] = "STICKAAAA0001", ["FriendlyName"] = "Stick" },
+        };
+        var n = 0;
+        var f = Wp14Rules.Run([Logon(Arrival.AddDays(-1), "r1"), usb, Logon(Arrival.AddDays(1), "r2")], () => $"F-{++n:D4}", new Wp14Input())
+            .Single(x => x.RuleId == "MEDIA-USAGE");
+        Assert.DoesNotContain(f.SupportingEvidence, r => r.Locator is "r1" or "r2");
+        Assert.Contains("Sesiuni deschise dinainte de conectare: ana", f.Description);
+        Assert.Contains("r1", f.Description);
+        Assert.DoesNotContain("r2", f.Description);
+    }
+}

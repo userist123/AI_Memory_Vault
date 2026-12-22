@@ -118,12 +118,21 @@ public static partial class Wp14Rules
                                          : $"Fișiere legate de acest suport: {strong} deschise de pe acest suport (serie de volum), {hints} doar aceeași literă (indiciu, nu dovadă). " +
                                            string.Join("; ", linkLines) + (links.Count > 8 ? $"; și încă {links.Count - 8}." : ".")) + " " +
                        (strong == 0 && links.Count > 0 ? noSerial : "");
+            // only the logons of the time the medium was in use: a logon of another day says nothing about it (and would contradict the finding's own interval)
+            var sessionLogons = logonEvents.Where(e => e.EventId == "4624" && MediaUsageRules.InteractiveLogonTypes.Contains(F(e, "LogonType"))
+                && sessions.Any(x => x.LogonUtc == T(e) && x.Account.Length > 0 && arrivals.Any(a => x.LogonUtc <= a && (x.LogoffUtc is null || x.LogoffUtc >= a)) && accounts.Contains(x.Account, StringComparer.OrdinalIgnoreCase))).ToList();
+            // a session opened before the medium arrived is cited in words, with its place in the log
+            var before = sessionLogons.Where(e => T(e) < arrivals[0]).OrderByDescending(e => T(e)).Take(3).ToList();
+
+            if (before.Count > 0)
+                desc = desc.TrimEnd() + " Sesiuni deschise dinainte de conectare: " +
+                       string.Join("; ", before.Select(e => $"{F(e, "TargetUserName")}, din {Time(T(e))} (Security 4624, {e.Locator})")) + ".";
 
             var refs = new List<EvidenceRef>();
             refs.AddRange(mountEvents.Where(e => volumes.Contains(F(e, "VolumeGuid"))).Take(10).Select(e => Ref(e, e.Summary)));
             refs.AddRange(c.Events.Where(e => e.Source == "MountedVolume" && volumes.Contains(F(e, "VolumeGuid"))).Take(5).Select(e => Ref(e, e.Summary)));
             refs.AddRange(m.Events.Where(e => Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006)).Take(10).Select(e => Ref(e, "Partition/Diagnostic 1006 (conectare)")));
-            refs.AddRange(logonEvents.Take(10).Select(e => Ref(e, $"{e.EventId} {F(e, "TargetUserName")} tip {F(e, "LogonType")} (sesiune la conectare)")));
+            refs.AddRange(logonEvents.Where(e => T(e) >= arrivals[0] && T(e) <= arrivals[^1]).Take(10).Select(e => Ref(e, $"{e.EventId} {F(e, "TargetUserName")} tip {F(e, "LogonType")} (sesiune la conectare)")));
             refs.AddRange(links.Take(10).Select(l => Ref(l.Item, $"{(l.Kind == FileLinkKind.OpenedFromMedium ? "legătură după serie" : "indiciu după literă")}: {l.Path}")));
 
             o.Add(new Finding
