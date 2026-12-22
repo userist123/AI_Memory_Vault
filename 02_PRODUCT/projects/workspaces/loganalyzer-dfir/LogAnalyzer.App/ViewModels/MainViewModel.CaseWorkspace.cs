@@ -44,23 +44,51 @@ namespace LogAnalyzer.UI.ViewModels
             return files.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        /// <summary>The case's findings as the alerts of the advanced pages (same ids, severity, technique and text as the case report).</summary>
-        internal static List<DetectedIssue> IssuesFromFindings(IEnumerable<Finding> findings) => findings.Select(f => new DetectedIssue
+        /// <summary>
+        /// The case's findings as the alerts of the advanced pages (same ids, severity, technique and text as the case report). An alert carries the
+        /// event-log records its finding names as evidence, read from the case timeline; a finding that names none gets none.
+        /// </summary>
+        internal static List<DetectedIssue> IssuesFromFindings(IEnumerable<Finding> findings, IReadOnlyList<TimelineEvent>? timeline = null)
         {
-            Title = $"{f.FindingId} · {f.Title}",
-            Severity = f.Severity switch
+            var list = findings.ToList();
+            var named = list.SelectMany(f => f.SupportingEvidence).Select(r => (r.EvidenceId, r.Locator)).ToHashSet();
+            var rows = new Dictionary<(string, string), TimelineEvent>();
+            foreach (var e in timeline ?? [])
+                if (named.Contains((e.EvidenceId, e.Locator)) && e.Source.StartsWith("EventLog:", StringComparison.Ordinal)) rows.TryAdd((e.EvidenceId, e.Locator), e);
+
+            return list.Select(f =>
             {
-                LogAnalyzer.Dfir.Model.Severity.Critical => "Critical",
-                LogAnalyzer.Dfir.Model.Severity.High => "High",
-                LogAnalyzer.Dfir.Model.Severity.Medium => "Medium",
-                LogAnalyzer.Dfir.Model.Severity.Low => "Low",
-                _ => "Info",
-            },
-            Explanation = f.Description,
-            MitreTechniqueId = f.MitreTechniqueId ?? "",
-            MitreTacticName = LogAnalyzer.Dfir.Language.RoLabels.Category(f.Category ?? ""),
-            CreatedAt = (f.FirstSeenUtc ?? f.LastSeenUtc)?.LocalDateTime ?? DateTime.Now,
-        }).ToList();
+                var issue = new DetectedIssue
+                {
+                    Title = $"{f.FindingId} · {f.Title}",
+                    Severity = f.Severity switch
+                    {
+                        LogAnalyzer.Dfir.Model.Severity.Critical => "Critical",
+                        LogAnalyzer.Dfir.Model.Severity.High => "High",
+                        LogAnalyzer.Dfir.Model.Severity.Medium => "Medium",
+                        LogAnalyzer.Dfir.Model.Severity.Low => "Low",
+                        _ => "Info",
+                    },
+                    Explanation = f.Description,
+                    MitreTechniqueId = f.MitreTechniqueId ?? "",
+                    MitreTacticName = LogAnalyzer.Dfir.Language.RoLabels.Category(f.Category ?? ""),
+                };
+                var matches = new EventMatches();
+                foreach (var key in f.SupportingEvidence.Select(r => (r.EvidenceId, r.Locator)).Distinct())
+                    if (rows.TryGetValue(key, out var e) && int.TryParse(e.EventId, out var id))
+                        matches.Add(new ParsedEvent
+                        {
+                            EventId = id,
+                            TimeCreated = e.Time.Utc?.UtcDateTime ?? default,
+                            ProviderName = e.Provider,
+                            MachineName = e.Host.Length > 0 ? e.Host : null,
+                            Message = e.Summary,
+                        });
+                if (matches.Count > 0) matches.AttachTo(issue);
+                if ((f.FirstSeenUtc ?? f.LastSeenUtc) is { } seen) issue.CreatedAt = seen.UtcDateTime;
+                return issue;
+            }).ToList();
+        }
 
         internal static string CaseSourceLine(InvestigationResult r, int events, int problems) =>
             $"Paginile avansate arată cazul {r.Case!.Info.CaseId} („{r.Case.Info.Name}”): {events:N0} evenimente din copiile EVTX ale cazului și cele {r.Findings.Count:N0} constatări ale lui."
@@ -96,7 +124,7 @@ namespace LogAnalyzer.UI.ViewModels
                     return n;
                 }, cts.Token);
                 if (cts.IsCancellationRequested) return;
-                foreach (var i in IssuesFromFindings(r.Findings)) DetectedIssues.Add(i);
+                foreach (var i in IssuesFromFindings(r.Findings, r.Timeline)) DetectedIssues.Add(i);
                 _workspaceCaseId = ws.Info.CaseId;
                 if (errors.Count > 0) _auditService.LogAction("CASE_WORKSPACE_ERRORS", string.Join(" | ", errors));
                 EvtxCurrentPage = 1; RegistryCurrentPage = 1; TimelineCurrentPage = 1;

@@ -17,7 +17,7 @@ namespace LogAnalyzer.UI.Tests
         {
             // lab VM 2026-11-06: UI Automation read "LogAnalyzer.Core.Models.ParsedEvent" for every row of the live feed
             var ev = new LogAnalyzer.Core.Models.ParsedEvent { EventId = 4688, TimeCreated = new DateTime(2026, 11, 6, 15, 43, 24), ProviderName = "Microsoft-Windows-Security-Auditing", MachineName = "WS-01" };
-            Assert.Equal("2026-11-06 15:43:24 · 4688 · Microsoft-Windows-Security-Auditing · WS-01", ev.ToString());
+            Assert.Equal("2026-11-06 15:43:24 UTC · 4688 · Microsoft-Windows-Security-Auditing · WS-01", ev.ToString());
         }
 
         [Theory]

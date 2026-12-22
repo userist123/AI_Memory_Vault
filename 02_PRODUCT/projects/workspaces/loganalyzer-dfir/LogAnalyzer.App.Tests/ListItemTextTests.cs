@@ -27,7 +27,7 @@ public class ListItemTextTests
             Assert.DoesNotContain("LogAnalyzer.", text);
             Assert.NotEqual(i.GetType().Name, text);
         }
-        Assert.Equal("06.11.2026 13:53:21 · Serviciu nou instalat: UpdSvc · Ridicat", items[0].ToString());
+        Assert.Equal("06.11.2026 13:53:21 UTC · Serviciu nou instalat: UpdSvc · Ridicat", items[0].ToString());
         Assert.Equal("APT29 (Cozy Bear) · potrivire Scăzut (12%)", items[1].ToString());
         Assert.Equal("T1543.003 Windows Service · Persistence", items[2].ToString());
         Assert.Equal("updsvc.exe (PID 4120)", items[3].ToString());

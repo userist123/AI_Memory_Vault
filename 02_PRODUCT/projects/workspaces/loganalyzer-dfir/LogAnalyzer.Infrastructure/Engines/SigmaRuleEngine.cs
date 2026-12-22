@@ -33,28 +33,31 @@ namespace LogAnalyzer.Infrastructure.Engines
         public IEnumerable<DetectedIssue> EvaluateEvents(IEnumerable<ParsedEvent> events)
         {
             var issues = new List<DetectedIssue>();
-            var eventList = events.ToList();
+            var eventList = events as IReadOnlyCollection<ParsedEvent> ?? events.ToList();
 
             // Reset match counts
             foreach (var r in _rules) r.MatchCount = 0;
 
             foreach (var rule in _rules)
             {
-                var matchingEvents = eventList.Where(rule.MatchPredicate).ToList();
-                rule.MatchCount = matchingEvents.Count;
+                var matches = new EventMatches();   // bounded: never one reference per matching event
+                foreach (var ev in eventList.Where(rule.MatchPredicate)) matches.Add(ev);
+                rule.MatchCount = matches.Count;
 
-                if (matchingEvents.Count > 0)
+                if (matches.Count > 0)
                 {
-                    var firstMatch = matchingEvents.First();
-                    issues.Add(new DetectedIssue
+                    var firstMatch = matches.Earliest!;
+                    var issue = new DetectedIssue
                     {
                         Title = $"[Sigma] {rule.Title}",
                         Severity = rule.Severity,
-                        Explanation = $"{rule.Description} (Total detecții: {matchingEvents.Count}, prima pe mașina [{firstMatch.MachineName}]).",
+                        Explanation = $"{rule.Description} (Total detecții: {matches.Count}, prima pe mașina [{firstMatch.MachineName}]).",
                         ComplianceTag = rule.ComplianceTag,
                         MitreTechniqueId = rule.MitreTechnique,
                         Status = AlertStatus.Nouă
-                    });
+                    };
+                    matches.AttachTo(issue);
+                    issues.Add(issue);
                 }
             }
 

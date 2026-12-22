@@ -38,6 +38,8 @@ namespace LogAnalyzer.Core.Services
     {
         private static string Fill(string? v, string what) => string.IsNullOrWhiteSpace(v) ? $"[DE COMPLETAT: {what}]" : v!;
         private static string When(DateTime? t, string what) => t is { } v ? $"{v:yyyy-MM-dd HH:mm} UTC ({v.ToLocalTime():yyyy-MM-dd HH:mm} ora locală)" : $"[DE COMPLETAT: {what}]";
+        private static string StageTime(DateTime? utc, string format) =>
+            utc is { } t ? t.ToString(format, System.Globalization.CultureInfo.InvariantCulture) + " UTC" : EventTimeText.Unknown;
         private static string YesNo(bool? b, string what) => b switch { true => "DA", false => "NU", _ => $"[DE COMPLETAT: {what} — da / nu / necunoscut]" };
 
         public string GenerateDnscDraft(
@@ -111,7 +113,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine($"Posibil impact transfrontalier: {YesNo(crossBorder, "decizia analistului, cu statele afectate")}");
             if (storyline is { Nodes.Count: > 0 })
             {
-                sb.AppendLine($"Prima activitate observată în probe: {storyline.Nodes.Min(x => x.Timestamp):yyyy-MM-dd HH:mm} UTC");
+                sb.AppendLine($"Prima activitate observată în probe: {StageTime(storyline.Nodes.Min(x => x.Timestamp), "yyyy-MM-dd HH:mm")}");
                 sb.AppendLine($"Evaluarea aplicației (de confirmat de analist): {storyline.RiskLevel}");
             }
             sb.AppendLine($"Volum analizat: {totalEvents} evenimente, {totalAlerts} alerte corelate.");
@@ -126,7 +128,7 @@ namespace LogAnalyzer.Core.Services
             {
                 sb.AppendLine("--- 3. Cronologia reconstituită din probe ---");
                 foreach (var node in storyline.Nodes)
-                    sb.AppendLine($"• {node.Timestamp:yyyy-MM-dd HH:mm:ss} UTC — {node.StageName}: {node.Title}" + (string.IsNullOrWhiteSpace(node.TechniqueId) ? "" : $" (MITRE {node.TechniqueId})"));
+                    sb.AppendLine($"• {StageTime(node.Timestamp, "yyyy-MM-dd HH:mm:ss")} — {node.StageName}: {node.Title}" + (string.IsNullOrWhiteSpace(node.TechniqueId) ? "" : $" (MITRE {node.TechniqueId})"));
                 sb.AppendLine();
             }
 

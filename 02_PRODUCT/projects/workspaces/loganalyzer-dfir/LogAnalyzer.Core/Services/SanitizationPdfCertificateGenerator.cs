@@ -28,7 +28,7 @@ namespace LogAnalyzer.Core.Services
                         {
                             row.RelativeItem().Column(c =>
                             {
-                                c.Item().Text("CERTIFICAT OFICIAL DE SANITIZARE A DATELOR")
+                                c.Item().Text("Raport de suprascriere a datelor")
                                     .Bold().FontSize(15).FontColor("#0f172a");
                                 c.Item().Text("Referință metodologică: NIST SP 800-88r2 (conformitatea nu este atestată de acest document)")
                                     .Bold().FontSize(8.5f).FontColor("#0284c7");
@@ -39,7 +39,7 @@ namespace LogAnalyzer.Core.Services
                                 .PaddingVertical(5).PaddingHorizontal(8).CornerRadius(4)
                                 .Column(c =>
                                 {
-                                    c.Item().Text("ID CERTIFICAT").FontSize(6.5f).FontColor("#94a3b8");
+                                    c.Item().Text("ID raport").FontSize(6.5f).FontColor("#94a3b8");
                                     c.Item().Text(data.CertificateId).Bold().FontSize(8.5f).FontColor(Colors.White);
                                 });
                         });
@@ -62,7 +62,7 @@ namespace LogAnalyzer.Core.Services
                         });
 
                         // 1. Hardware Identification
-                        col.Item().Text("1. Identificarea Mediului Fizic de Stocare (Hardware Telemetry)")
+                        col.Item().Text("1. Ce s-a suprascris")
                             .Bold().FontSize(11).FontColor("#0f172a");
 
                         col.Item().Table(table =>
@@ -73,13 +73,13 @@ namespace LogAnalyzer.Core.Services
                                 columns.RelativeColumn();
                             });
 
-                            AddTableRow(table, "Producător & Model Mediu:", $"{data.DeviceVendor} {data.DeviceModel}", true);
-                            AddTableRow(table, "Serie Hardware Unică (S/N):", SanitizationCertificateData.OrUndeclared(data.HardwareSerialNumber), false, isMonospace: true);
-                            AddTableRow(table, "Capacitate Fizică Totală:", $"{data.DeviceCapacityBytes:N0} bytes ({data.DeviceCapacityBytes / (1024.0 * 1024.0 * 1024.0):F2} GB)", true);
+                            AddTableRow(table, "Tip și nume:", $"{data.DeviceVendor} {data.DeviceModel}", true);
+                            AddTableRow(table, "Număr de serie declarat:", SanitizationCertificateData.OrUndeclared(data.HardwareSerialNumber), false, isMonospace: true);
+                            AddTableRow(table, "Octeți suprascriși:", $"{data.DeviceCapacityBytes:N0} bytes ({data.DeviceCapacityBytes / (1024.0 * 1024.0 * 1024.0):F2} GB)", true);
                         });
 
                         // 2. Sanitization Protocol
-                        col.Item().PaddingTop(4).Text("2. Parametri Tehnici & Verificare Criptografică")
+                        col.Item().PaddingTop(4).Text("2. Ce s-a făcut și ce s-a recitit")
                             .Bold().FontSize(11).FontColor("#0f172a");
 
                         col.Item().Table(table =>
@@ -91,14 +91,14 @@ namespace LogAnalyzer.Core.Services
                             });
 
                             AddTableRow(table, "Metodă Sanitizare Executată:", $"{data.SanitizationMethodName} ({data.TotalPasses} treceri)", true);
-                            AddTableRow(table, "Standard de Conformitate:", data.StandardCompliance, false);
+                            AddTableRow(table, "Metodă de referință:", data.StandardCompliance, false);
                             AddTableRow(table, "Hash SHA-256 Pre-Sanitizare:", data.PreSanitizationSha256, true, isMonospace: true);
                             AddTableRow(table, "Hash SHA-256 Post-Sanitizare:", data.PostSanitizationSha256, false, isMonospace: true);
                             AddTableRow(table, "Verificare Stare Zeroizare:", data.ZeroizationText, true, textColor: data.IsVerifiedZeroized ? "#10b981" : "#b91c1c");
                         });
 
                         // 3. Chain of Custody & Dual Sign-off (4-Eyes Principle)
-                        col.Item().PaddingTop(4).Text("3. Autorizare Duală & Lanț de Custodie (4-Eyes Principle)")
+                        col.Item().PaddingTop(4).Text("3. Persoane")
                             .Bold().FontSize(11).FontColor("#0f172a");
 
                         col.Item().Row(row =>
@@ -121,7 +121,7 @@ namespace LogAnalyzer.Core.Services
                                 .Column(c =>
                                 {
                                     c.Spacing(4);
-                                    c.Item().Text("OFIȚER SECURITATE / MARTOR").Bold().FontSize(8f).FontColor("#64748b");
+                                    c.Item().Text("MARTOR DECLARAT").Bold().FontSize(8f).FontColor("#64748b");
                                     c.Item().Text(SanitizationCertificateData.OrUndeclared(data.VerifierOperator)).Bold().FontSize(9.5f).FontColor("#0f172a");
                                     c.Item().PaddingTop(15).LineHorizontal(0.5f).LineColor("#94a3b8");
                                     c.Item().Text("Semnătură & Ștampilă Control").FontSize(7f).FontColor("#94a3b8");
@@ -134,7 +134,7 @@ namespace LogAnalyzer.Core.Services
                             .Column(cBox =>
                             {
                                 cBox.Spacing(2);
-                                cBox.Item().Text("AMPRENTĂ AUDIT TAMPER-EVIDENT (SHA-256)")
+                                cBox.Item().Text("AMPRENTA CÂMPURILOR RAPORTULUI (SHA-256)")
                                     .Bold().FontSize(7.5f).FontColor("#475569");
                                 cBox.Item().Text(SanitizationCertificateData.OrUndeclared(data.TamperEvidentAuditHash))
                                     .FontFamily("Consolas").FontSize(7.5f).FontColor("#0f172a");

@@ -444,7 +444,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (value != null)
             {
-                OpenAlertModal(value, value.RelatedEvents?.FirstOrDefault()?.MachineName ?? Environment.MachineName);
+                OpenAlertModal(value, MachineOf(value));
             }
         }
 
@@ -472,10 +472,10 @@ namespace LogAnalyzer.UI.ViewModels
             ActiveCountermeasurePlaybook = _countermeasureEngine.GeneratePlaybook(alert, hostname);
             var ev = alert.RelatedEvents?.FirstOrDefault();
             RawEventMessage = ev?.Message ?? alert.Explanation ?? string.Empty;
-            RawEventId = ev != null ? $"EID: {ev.EventId} | Nivel: {ev.Level}" : "EID: nedisponibil (alerta nu are eveniment sursă)";
+            RawEventId = ev != null ? $"EID: {ev.EventId} | Nivel: {LiveLevelLabelConverter.Label(ev.Level)}" : "EID: nedisponibil (alerta nu are eveniment sursă)";
             RawEventProvider = ev?.ProviderName ?? "nedisponibil";
-            RawEventTimestamp = ev is null ? "nedisponibil" : ev.TimeCreated == default ? "necunoscut (lipsește din eveniment)" : ev.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss.fff");
-            RawEventHost = ev?.MachineName ?? hostname;
+            RawEventTimestamp = EvidenceTime(ev?.TimeCreated ?? alert.CreatedAt);
+            RawEventHost = MachineOf(alert);
             if (show) OpenGenericDetail(alert);
         }
 
@@ -1523,13 +1523,7 @@ namespace LogAnalyzer.UI.ViewModels
 
             Task.Run(() => 
             {
-                var iocs = new List<IocItem>();
-                
-                var ipMatches = Regex.Matches(message, @"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b");
-                foreach (Match m in ipMatches) if (!iocs.Any(i => i.Value == m.Value)) iocs.Add(new IocItem { Type = IocType.IPv4, Value = m.Value });
-                
-                var hashMatches = Regex.Matches(message, @"\b[A-Fa-f0-9]{32}\b|\b[A-Fa-f0-9]{64}\b");
-                foreach (Match m in hashMatches) if (!iocs.Any(i => i.Value == m.Value)) iocs.Add(new IocItem { Type = IocType.Hash, Value = m.Value });
+                var iocs = InspectorIndicators(message);
 
                 Application.Current.Dispatcher.Invoke(() => 
                 {
@@ -1553,14 +1547,14 @@ namespace LogAnalyzer.UI.ViewModels
 
             var assessment = ForensicEventKnowledgeService.GetAssessment(value);
 
-            UpdateInspector(value.MachineName ?? "-", value.ProviderName ?? "-", value.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss"), value.Message ?? "");
+            UpdateInspector(value.MachineName ?? UnknownMachine, value.ProviderName ?? "-", EvidenceTime(value.TimeCreated), value.Message ?? "");
 
             SelectedEventProperties.Add(new("ID Eveniment", value.EventId.ToString()));
             SelectedEventProperties.Add(new("Titlu Evaluare", assessment.TitleRo));
-            SelectedEventProperties.Add(new("Severitate", assessment.SeverityRo));
+            SelectedEventProperties.Add(new("Severitate", LiveLevelLabelConverter.Label(assessment.SeverityRo)));
             SelectedEventProperties.Add(new("Sursă Jurnal", value.ProviderName ?? "-"));
-            SelectedEventProperties.Add(new("Nume Echipament", value.MachineName ?? "-"));
-            SelectedEventProperties.Add(new("Data Colectare", value.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss")));
+            SelectedEventProperties.Add(new("Nume Echipament", value.MachineName ?? UnknownMachine));
+            SelectedEventProperties.Add(new("Data și ora evenimentului", EvidenceTime(value.TimeCreated)));
 
             if (!string.IsNullOrWhiteSpace(value.XmlData))
             {
@@ -1604,7 +1598,7 @@ namespace LogAnalyzer.UI.ViewModels
                 return;
             }
 
-            UpdateInspector("NTUSER", value.Category ?? "Registru", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), $"Cheie: {value.KeyPath}\nValoare: {value.ValueName}\nDate: {value.ValueData}");
+            UpdateInspector(UnknownMachine, value.Category ?? "Registru", EventTimeText.Unknown, $"Cheie: {value.KeyPath}\nValoare: {value.ValueName}\nDate: {value.ValueData}");
 
             SelectedEventProperties.Add(new("Tip Hive", value.HiveType ?? "-"));
             SelectedEventProperties.Add(new("Categorie Registru", value.Category ?? "-"));
@@ -1645,9 +1639,9 @@ namespace LogAnalyzer.UI.ViewModels
                 return;
             }
 
-            UpdateInspector(value.UserOrHost ?? "-", value.Source ?? "-", value.Timestamp.ToString("yyyy-MM-dd HH:mm:ss"), value.Description ?? "");
+            UpdateInspector(value.UserOrHost ?? "-", value.Source ?? "-", EvidenceTime(value.Timestamp), value.Description ?? "");
 
-            SelectedEventProperties.Add(new("Timestamp", value.Timestamp.ToString("o")));
+            SelectedEventProperties.Add(new("Data și ora", EvidenceTime(value.Timestamp)));
             SelectedEventProperties.Add(new("Sursă Corelare", value.Source ?? "-"));
             SelectedEventProperties.Add(new("Categorie", value.Category ?? "-"));
             SelectedEventProperties.Add(new("Severitate", value.Severity ?? "-"));
@@ -1672,7 +1666,7 @@ namespace LogAnalyzer.UI.ViewModels
                 
                 if (value != null)
                 {
-                    UpdateInspector("SOC", "Alertă Securitate", value.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"), $"{value.Title}\nSev: {value.Severity}\n{value.Explanation}");
+                    UpdateInspector(MachineOf(value), "Alertă Securitate", EvidenceTime(value.CreatedAt), $"{value.Title}\nSev: {value.Severity}\n{value.Explanation}");
 
                     Application.Current.Dispatcher.InvokeAsync(() => 
                     {
@@ -2721,13 +2715,13 @@ namespace LogAnalyzer.UI.ViewModels
                     AiAnomalies.Add(new AiAnomalyItem
                     {
                         AnomalyType = type,
-                        TargetEntity = a.RelatedEvents.FirstOrDefault()?.MachineName ?? "TargetHost",
+                        TargetEntity = MachineOf(a),
                         Details = a.Explanation,
                         Score = score,
                         Severity = a.Severity,
                         SeverityColor = a.Severity == "Critical" ? ThemeColors.Critical : a.Severity == "High" ? ThemeColors.High : ThemeColors.Medium,
                         MitreId = a.MitreTechniqueId ?? "T1027",
-                        Timestamp = a.RelatedEvents.FirstOrDefault()?.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss") ?? ""
+                        Timestamp = EvidenceTime(a.CreatedAt)
                     });
                 }
 
@@ -2736,13 +2730,13 @@ namespace LogAnalyzer.UI.ViewModels
                     AiAnomalies.Add(new AiAnomalyItem
                     {
                         AnomalyType = "Semnătură YARA",
-                        TargetEntity = y.RelatedEvents.FirstOrDefault()?.MachineName ?? "TargetHost",
+                        TargetEntity = MachineOf(y),
                         Details = y.Explanation,
                         Score = 8.5,
                         Severity = y.Severity,
                         SeverityColor = ThemeColors.Critical,
                         MitreId = y.MitreTechniqueId ?? "T1059",
-                        Timestamp = y.RelatedEvents.FirstOrDefault()?.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss") ?? ""
+                        Timestamp = EvidenceTime(y.CreatedAt)
                     });
                 }
 

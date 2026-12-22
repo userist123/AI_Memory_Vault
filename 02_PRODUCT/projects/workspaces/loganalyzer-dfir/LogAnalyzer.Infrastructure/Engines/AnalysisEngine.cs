@@ -30,6 +30,7 @@ namespace LogAnalyzer.Infrastructure
             foreach (var ev in eventList)
             {
                 if (ev == null) continue;
+                int raisedBefore = issues.Count;
 
                 // Regula 1: Autentificări Eșuate (Brute Force)
                 if (ev.EventId == 4625)
@@ -192,6 +193,8 @@ namespace LogAnalyzer.Infrastructure
                         Status = AlertStatus.Nouă
                     });
                 }
+
+                for (int i = raisedBefore; i < issues.Count; i++) EventMatches.Attach(issues[i], ev);
             }
 
             // 1. Evaluare dinamică a regulilor Sigma

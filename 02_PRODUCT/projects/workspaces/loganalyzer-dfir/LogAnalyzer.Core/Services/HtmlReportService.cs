@@ -76,7 +76,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine("        <div class=\"header\">");
             sb.AppendLine("            <div class=\"header-title\">");
             sb.AppendLine("                <h1>" + SessionReportText.Title + "</h1>");
-            sb.AppendLine($"                <p>Generat la: {DateTime.Now:yyyy-MM-dd HH:mm:ss} | Investigator: <strong>{HtmlText.Encode(operatorName)}</strong></p>");
+            sb.AppendLine($"                <p>Generat la: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC | Investigator: <strong>{HtmlText.Encode(operatorName)}</strong></p>");
             sb.AppendLine("            </div>");
             sb.AppendLine("        </div>");
 
@@ -173,7 +173,7 @@ namespace LogAnalyzer.Core.Services
                 foreach (var item in timeline.Take(TimelineRows))
                 {
                     sb.AppendLine("                    <tr>");
-                    sb.AppendLine($"                        <td style=\"font-family: monospace;\">{item.Timestamp:yyyy-MM-dd HH:mm:ss}</td>");
+                    sb.AppendLine($"                        <td style=\"font-family: monospace;\">{EventTimeText.Utc(item.Timestamp)}</td>");
                     sb.AppendLine($"                        <td><strong>{HtmlText.Encode(item.Source)}</strong></td>");
                     sb.AppendLine($"                        <td>{HtmlText.Encode(item.Category)}</td>");
                     sb.AppendLine($"                        <td>{HtmlText.Encode(item.UserOrHost)}</td>");

@@ -444,7 +444,9 @@ namespace LogAnalyzer.Infrastructure.Services
         // the names one severity filter stands for: Windows level names in Events, the application's severity words in Timeline
         private static readonly Dictionary<string, string[]> EventLevelNames = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["Critical"] = ["Critical"], ["High"] = ["Error"], ["Medium"] = ["Warning"], ["Info"] = ["Information", "Info"],
+            // rows written before the invariant level (EventLevels) hold the name Windows showed, in English or Romanian
+            ["Critical"] = ["Critical", "Critic"], ["High"] = ["Error", "Eroare", "High"], ["Medium"] = ["Warning", "Avertisment", "Avertizare"],
+            ["Info"] = ["Information", "Info", "Informații", "Informaţii", "Informativ", "Informational"],
         };
 
         private static readonly Dictionary<string, string[]> TimelineSeverityNames = new(StringComparer.OrdinalIgnoreCase)

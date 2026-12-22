@@ -72,12 +72,12 @@ namespace LogAnalyzer.Core.Services
                 Part("Case_UCO_Ontology_v1.3.jsonld", ucoJsonLdContent, "Pachet Standardizat CASE 1.3 / UCO JSON-LD");
             // 3. NIS2 draft
             if (!string.IsNullOrWhiteSpace(nis2DraftContent))
-                Part("DNSC_NIS2_Notification_Draft.txt", nis2DraftContent, "Draft Notificare Oficială DNSC conform Directiva NIS2 / OUG 155/2024");
+                Part("DNSC_NIS2_Notification_Draft.txt", nis2DraftContent, "Proiect de notificare DNSC (Directiva NIS2 / OUG 155/2024)");
             // 4. Super-Timeline
             if (!string.IsNullOrWhiteSpace(superTimelineCsvContent))
                 Part("SuperTimeline_Plaso_MACB.csv", superTimelineCsvContent, "Cronologie Forenzică Unificată Super-Timeline (Plaso / Timesketch CSV)");
-            // 5. Certificate of authenticity
-            Part("CERTIFICATE_OF_AUTHENTICITY.txt", GenerateCertificate(manifest), "Certificat Formal de Autenticitate și Integritate Probatorie");
+            // 5. File list with SHA-256 (no statement of authenticity: the program only hashes what it packs)
+            Part("SHA256_FILE_LIST.txt", GenerateFileList(manifest), "Listă de fișiere și amprente SHA-256");
             // 6. MANIFEST.json (not listed in itself)
             var manifestBytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }))).ToArray();
             parts.Add(("MANIFEST.json", manifestBytes));
@@ -117,35 +117,29 @@ namespace LogAnalyzer.Core.Services
             });
         }
 
-        private static string GenerateCertificate(CaseManifest manifest)
+        private static string GenerateFileList(CaseManifest manifest)
         {
             var sb = new StringBuilder();
             sb.AppendLine("================================================================================");
-            sb.AppendLine("CERTIFICAT FORMAL DE AUTENTICITATE ȘI INTEGRITATE PROBATORIE FORENZICĂ");
-            sb.AppendLine("Referință metodologică: ISO/IEC 27037:2012 și ISO/IEC 27042:2015 (conformitatea nu este atestată de acest pachet)");
+            sb.AppendLine("Listă de fișiere și amprente SHA-256");
             sb.AppendLine("================================================================================");
             sb.AppendLine();
-            sb.AppendLine($"ID Dosar / Caz Forenzic: {manifest.CaseId}");
-            sb.AppendLine($"Denumire Caz: {manifest.CaseTitle}");
-            sb.AppendLine($"Organizație / Unitate Forenzică: {manifest.Organization}");
-            sb.AppendLine($"Investigator Responsabil / Operator: {manifest.LeadInvestigator}");
-            sb.AppendLine($"Data & Ora Sigilării (UTC): {manifest.SealedAtUtc:yyyy-MM-dd HH:mm:ss} UTC");
+            sb.AppendLine($"ID caz: {manifest.CaseId}");
+            sb.AppendLine($"Denumire caz: {manifest.CaseTitle}");
+            sb.AppendLine($"Organizație: {manifest.Organization}");
+            sb.AppendLine($"Operator: {manifest.LeadInvestigator}");
+            sb.AppendLine($"Pachet creat la: {manifest.SealedAtUtc:yyyy-MM-dd HH:mm:ss} UTC");
             sb.AppendLine();
-            sb.AppendLine("DECLARAȚIE DE INTEGRITATE:");
-            sb.AppendLine("Prin prezenta se atestă că probele digitale, jurnalele de evenimente și artefactele");
-            sb.AppendLine("incluse în acest pachet au fost culese și analizate folosind platforma LogAnalyzer");
-            sb.AppendLine("DFIR Enterprise, respectând cerințele stricte privind lanțul de custodie (Chain of Custody).");
-            sb.AppendLine("Nicio modificare, alterare sau injectare de date nu a avut loc pe mediul sursă.");
+            sb.AppendLine("Amprentele sunt calculate la crearea pachetului, din conținutul pus în el. Lista nu este semnată și nu atestă");
+            sb.AppendLine("proveniența, autenticitatea sau faptul că sursa nu a fost modificată.");
             sb.AppendLine();
-            sb.AppendLine("FIȘIERE INCLUSE ȘI AMPRENTE DIGITALE SHA-256:");
+            sb.AppendLine("FIȘIERE INCLUSE:");
             foreach (var file in manifest.Files)
             {
                 sb.AppendLine($"• [{file.RelativePath}] ({file.SizeBytes:N0} bytes)");
                 sb.AppendLine($"  SHA-256: {file.Sha256Hash}");
                 sb.AppendLine($"  Rol: {file.Description}");
             }
-            sb.AppendLine();
-            sb.AppendLine("Semnătură Criptografică & Amprentă Sigiliu: VERIFICAT.");
             return sb.ToString();
         }
     }
