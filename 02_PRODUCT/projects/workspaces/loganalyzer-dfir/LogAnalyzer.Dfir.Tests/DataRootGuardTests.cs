@@ -23,6 +23,7 @@ public sealed class DataRootGuardTests : IDisposable
 
     private sealed class FakeSystem(string root) : IDataRootSystem
     {
+        public void Privileged(Action work) => work();
         public Dictionary<string, EntryFacts> Facts = new();
         public List<DataRootChange> Applied = [];
         public bool Created;
@@ -208,5 +209,31 @@ public sealed class DataRootGuardTests : IDisposable
         Assert.Equal(DataRootGuard.RestrictedEvent, Assert.Single(outcome.Audit).Event);
         Assert.Equal(DataRootAction.Ok, DataRootGuard.Decide(DataRootGuard.Scan(root, system)).Action);
         Assert.Contains(system.Read(sub.FullName).AllowAces, a => a.Sid == users.Value && (a.Rights & 0x1) != 0);
+    }
+
+    [Fact]
+    public void On_Windows_the_extra_rights_end_with_the_call_so_a_locked_folder_stays_unread_for_the_rest_of_the_application()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        if (!new System.Security.Principal.WindowsPrincipal(me).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)) return;
+        var locked = Directory.CreateDirectory(Path.Combine(_root, "locked"));
+        File.WriteAllText(Path.Combine(locked.FullName, "a.txt"), "x");
+        void Rights(bool inherited)
+        {
+            var acl = new System.Security.AccessControl.DirectorySecurity();
+            acl.SetAccessRuleProtection(isProtected: !inherited, preserveInheritance: false);
+            locked.SetAccessControl(acl);
+        }
+        Rights(inherited: false);   // no rule at all: nobody may read it, not even administrators
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFiles(locked.FullName));
+            string[] seen = [];
+            new WindowsDataRootSystem().Privileged(() => seen = Directory.GetFiles(locked.FullName));
+            Assert.Single(seen);
+            Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFiles(locked.FullName));
+        }
+        finally { Rights(inherited: true); }   // its owner may always change the rules; now the test folder can be deleted
     }
 }

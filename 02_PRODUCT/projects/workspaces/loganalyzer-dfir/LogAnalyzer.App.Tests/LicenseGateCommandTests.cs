@@ -53,10 +53,11 @@ public sealed class LicenseGateCommandTests : IDisposable
     }
 
     [Fact]
-    public void Hash_sets_are_neither_imported_nor_removed_and_reading_stays()
+    public async System.Threading.Tasks.Task Hash_sets_are_neither_imported_nor_removed_and_reading_stays()
     {
         var lib = new HashSetLibrary(Path.Combine(_dir, "sets"));
         var vm = new HashSetsViewModel(lib);
+        await vm.LoadTask;   // without a dispatcher the end of the first load would race with the status this test reads
         var source = Path.Combine(_dir, "a.txt");
         File.WriteAllText(source, new string('a', 64) + "\n");
         Assert.False(vm.ImportFile(source, "A").Ok);

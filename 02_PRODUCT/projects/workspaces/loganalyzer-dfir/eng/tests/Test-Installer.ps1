@@ -231,10 +231,10 @@ try {
     Refuses { Invoke-LaInstall -Source $bad -ProgramFiles $pfS -Actions $actions } 'nu corespunde' 'instalare: SHA256SUMS rescris, p7s vechi (și fără amprentă cerută)'
     Check (-not [IO.Directory]::Exists((P $pfS 'LogAnalyzer'))) 'refuzurile de semnătură nu lasă niciun folder'
     $script:signature = [pscustomobject]@{ Status = 'UnknownError'; Thumbprint = $publisher.Thumbprint; Subject = 'CN=Furnizor de test' }
-    $out = (Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $publisher.Thumbprint 6>&1 | Out-String)
+    $out = (Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $publisher.Thumbprint 6>&1 | Out-String -Width 1000)
     Check ($out -match 'Pachet autentic' -and $out -match 'Furnizor de test' -and [IO.File]::Exists((P $signedTarget 'SHA256SUMS.p7s'))) 'instalare semnată: spune semnatarul, p7s instalat'
     $script:signature = [pscustomobject]@{ Status = 'NotSigned'; Thumbprint = ''; Subject = '' }
-    $out = (Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions 6>&1 | Out-String)
+    $out = (Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions 6>&1 | Out-String -Width 1000)
     Check ($out -match $publisher.Thumbprint -and $out -match 'pe altă cale' -and $out -notmatch 'Pachet autentic') 'fără amprentă cerută: semnatarul este arătat, fără verdict'
     $r = Invoke-LaInstall -Source $v1 -ProgramFiles $pfS -Actions $actions
     Check (-not [IO.File]::Exists((P $signedTarget 'SHA256SUMS.p7s')) -and @($r.Carry) -notcontains 'SHA256SUMS.p7s') 'actualizare nesemnată: p7s vechi nu se reia'
@@ -357,12 +357,12 @@ try {
     }
     Check (-not [IO.Directory]::Exists($kept)) 'probă eșuată: nimic copiat în _Pastrate'
     $script:selfTest = 'fail'
-    $out = (& { try { Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions } catch { } } 6>&1 | Out-String)
+    $out = (& { try { Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions } catch { } } 6>&1 | Out-String -Width 1000)
     Check ($out -match 'FAIL sqlcipher DllNotFoundException') 'proba eșuată: liniile eșuate sunt afișate'
     $empty = P $root 'pf gol'; [void][IO.Directory]::CreateDirectory($empty)
     Refuses { Invoke-LaInstall -Source $v1 -ProgramFiles $empty -Actions $actions } 'nu trece proba' 'prima instalare cu proba eșuată: refuzată'
     Check (-not [IO.Directory]::Exists((P $empty 'LogAnalyzer'))) 'prima instalare cu proba eșuată: nimic instalat'
-    $out = (Invoke-LaInstall -Source $v1 -ProgramFiles $empty -Actions $actions -SkipSelfTest 6>&1 | Out-String)
+    $out = (Invoke-LaInstall -Source $v1 -ProgramFiles $empty -Actions $actions -SkipSelfTest 6>&1 | Out-String -Width 1000)
     Check ($out -match 'ATENȚIE.*-SkipSelfTest' -and [IO.File]::Exists((P $empty 'LogAnalyzer/LogAnalyzer.Retea/LogAnalyzer.Retea.exe'))) '-SkipSelfTest: instalează și avertizează'
     $script:selfTest = 'pass'
     $script:registry['LogAnalyzer.Retea'] = [pscustomobject]@{ Edition = 'LogAnalyzer.Retea'; Version = '1.0' }
@@ -388,7 +388,7 @@ try {
     Check (-not [IO.Directory]::Exists($stale) -and -not [IO.File]::Exists("$stale.done") -and [IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v2') 'rest .old cu aplicația instalată: șters'
     Put (P $stale 'LogAnalyzer.Retea.exe') 'exe vechi'
     $script:insecure = @('*.old-*')
-    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String)
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String -Width 1000)
     $script:insecure = @()
     Check ($out -match 'nu a putut fi șters' -and [IO.Directory]::Exists($stale) -and [IO.File]::Exists("$stale.done")) 'rest .old cu drepturi nesigure: păstrat, însemnat și anunțat'
     # restul însemnat rămâne, iar aplicația dispare: nu se pune la loc
@@ -408,12 +408,12 @@ try {
     Refuses { Invoke-LaInstall -Source $older -ProgramFiles $pf -Actions $actions } 'mai veche.*-AllowDowngrade' 'versiune mai veche: refuzată'
     Refuses { Invoke-LaInstall -Source $older -ProgramFiles $pf -Actions $actions -PlanOnly } 'mai veche' 'versiune mai veche: refuzată și la simulare'
     Check ([IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v2') 'versiune mai veche refuzată: instalarea neschimbată'
-    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String)
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String -Width 1000)
     Check ($out -match 'Reinstalare: aceeași versiune') 'aceeași versiune: reinstalare, spusă'
     [void](Invoke-LaInstall -Source $older -ProgramFiles $pf -Actions $actions -AllowDowngrade)
     Check ([IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v1') '-AllowDowngrade: instalează versiunea mai veche'
     Put (P $target 'VERSIUNE.txt') '???'
-    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String)
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String -Width 1000)
     Check ($out -match 'versiunea instalată nu poate fi citită') 'versiune instalată necitibilă: spusă'
 
     $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pf -Actions $actions -PlanOnly
@@ -440,11 +440,11 @@ try {
     $foreign = $actions.Clone()
     $foreign.GetAcl = { param($path) $acl = & $actions.GetAcl $path; if ($path -like '*ProgramData*') { $acl.Owner = 'S-1-5-21-1-2-3-1001' }; $acl }
     $script:createdData = @()
-    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf3 -ProgramData $pd -Actions $foreign 6>&1 | Out-String)
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf3 -ProgramData $pd -Actions $foreign 6>&1 | Out-String -Width 1000)
     Check ($out -match 'Atenție: folderul de date .*LogAnalyzer nu este deținut' -and $script:createdData.Count -eq 0 -and [IO.File]::ReadAllText((P $dataRoot 'registers/r.json')) -eq 'date') 'date: proprietar străin: avertisment, conținut neatins'
     $pf4 = P $root 'pf4'; $pd4 = P $root 'pd4'; [void][IO.Directory]::CreateDirectory($pf4); [void][IO.Directory]::CreateDirectory($pd4)
     New-Link (P $pd4 'LogAnalyzer') $outside
-    $out = (Invoke-LaInstall -Source $v1 -ProgramFiles $pf4 -ProgramData $pd4 -Actions $actions 6>&1 | Out-String)
+    $out = (Invoke-LaInstall -Source $v1 -ProgramFiles $pf4 -ProgramData $pd4 -Actions $actions 6>&1 | Out-String -Width 1000)
     Check ($out -match 'joncțiune sau o legătură' -and $script:createdData.Count -eq 0 -and [IO.File]::Exists((P $outside 'evil.dll'))) 'date: legătură: avertisment, fără modificări'
 
     # folderul LogAnalyzer care este o joncțiune (proba 3)

@@ -22,7 +22,16 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
     private static readonly SecurityIdentifier Users = new(WellKnownSidType.BuiltinUsersSid, null);
     private static readonly SecurityIdentifier Authenticated = new(WellKnownSidType.AuthenticatedUserSid, null);
 
-    public WindowsDataRootSystem() => EnablePrivileges("SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege");
+    /// <summary>
+    /// Backup, restore and take-ownership rights let the elevated administrator read and take back an item whose owner removed every right of the administrators.
+    /// Only this thread has them, only during the call. The process never gets them: the rest of the application must keep reporting a folder it may not read as unread.
+    /// Not granted (not elevated) = the calls inside fail and say so.
+    /// </summary>
+    public void Privileged(Action work)
+    {
+        using var token = PrivilegedToken();
+        WindowsIdentity.RunImpersonated(token, work);
+    }
 
     public EntryFacts Read(string fullPath)
     {
@@ -143,16 +152,20 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
         if (error != 0) throw new IOException("drepturile nu au putut fi schimbate: " + new Win32Exception((int)error).Message);
     }
 
-    /// <summary>Lets the elevated process read and take back an item whose owner removed every right of the administrators. Not granted (not elevated) = the calls above fail and say so.</summary>
-    private static void EnablePrivileges(params string[] names)
+    /// <summary>A copy of the process token with the three privileges on, for one thread.</summary>
+    private static SafeAccessTokenHandle PrivilegedToken()
     {
-        using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.AdjustPrivileges | TokenAccessLevels.Query);
-        foreach (var name in names)
+        using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Duplicate | TokenAccessLevels.Query);
+        const TokenAccessLevels access = TokenAccessLevels.Query | TokenAccessLevels.Duplicate | TokenAccessLevels.Impersonate | TokenAccessLevels.AdjustPrivileges;
+        if (!DuplicateTokenEx(identity.AccessToken, (uint)access, IntPtr.Zero, 2 /* SecurityImpersonation */, 2 /* TokenImpersonation */, out var token))
+            throw new IOException(new Win32Exception(Marshal.GetLastWin32Error()).Message);
+        foreach (var name in new[] { "SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege" })
         {
             if (!LookupPrivilegeValueW(null, name, out var luid)) continue;
             var state = new TokenPrivileges { Count = 1, Luid = luid, Attributes = 2 /* SE_PRIVILEGE_ENABLED */ };
-            AdjustTokenPrivileges(identity.Token, false, ref state, 0, IntPtr.Zero, IntPtr.Zero);
+            AdjustTokenPrivileges(token, false, ref state, 0, IntPtr.Zero, IntPtr.Zero);
         }
+        return token;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -188,5 +201,8 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
     private static extern bool LookupPrivilegeValueW(string? system, string name, out long luid);
 
     [DllImport("advapi32.dll", SetLastError = true)]
-    private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TokenPrivileges state, int length, IntPtr previous, IntPtr returnLength);
+    private static extern bool DuplicateTokenEx(SafeAccessTokenHandle token, uint access, IntPtr attributes, int impersonationLevel, int tokenType, out SafeAccessTokenHandle copy);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool AdjustTokenPrivileges(SafeAccessTokenHandle token, bool disableAll, ref TokenPrivileges state, int length, IntPtr previous, IntPtr returnLength);
 }

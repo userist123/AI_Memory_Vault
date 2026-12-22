@@ -23,6 +23,8 @@ public sealed record DataRootChange(string Path, bool IsDirectory, bool TakeOwne
 /// <summary>The thin operating-system part of the check.</summary>
 public interface IDataRootSystem
 {
+    /// <summary>Runs <paramref name="work"/> with the rights that let an administrator look at and take back what an ACL keeps from him; they end with the call.</summary>
+    void Privileged(Action work);
     EntryFacts Read(string fullPath);
     /// <summary>Creates the data folder: owner Administrators, SYSTEM and Administrators full control, Users read and execute, all inherited.</summary>
     void CreateRoot(string fullPath);
@@ -160,14 +162,16 @@ public static class DataRootGuard
             if (!Directory.Exists(root) && !File.Exists(root))
             {
                 if (!elevated) return new(true, audit, "");
-                system.CreateRoot(root);
+                system.Privileged(() => system.CreateRoot(root));
             }
             var failure = "";
             bool tightened = false;
             for (int round = 0; round < 8; round++)
             {
-                var scan = Scan(root, system);
+                DataRootScan scan = null!;
+                system.Privileged(() => scan = Scan(root, system));
                 var d = Decide(scan);
+                void Apply(bool takeOver) => system.Privileged(() => { foreach (var change in Plan(d, takeOver)) system.Apply(root, change); });
                 switch (d.Action)
                 {
                     case DataRootAction.Ok: return new(true, audit, "");
@@ -176,7 +180,7 @@ public static class DataRootGuard
                         if (!elevated) return NotVerified("alte conturi pot modifica folderul, iar aplicația nu rulează ca administrator.");
                         if (tightened) return NotVerified("drepturile nu au putut fi restrânse.");
                         tightened = true;
-                        foreach (var change in Plan(d, takeOver: false)) system.Apply(root, change);
+                        Apply(takeOver: false);
                         var folders = d.Writable.Where(e => e.IsDirectory).Select(e => e.Path.Length == 0 ? "." : e.Path).ToList();
                         audit.Add((RestrictedEvent, $"folders={string.Join(" | ", folders.Take(MaxListed).Select(Field))}; folders_total={folders.Count}; items={d.Writable.Count}"));
                         continue;
@@ -184,7 +188,7 @@ public static class DataRootGuard
                         if (!ask(new DataRootQuestion(root, d, failure)) || d.Links.Count > 0 || !elevated) return new(false, audit, "");
                         try
                         {
-                            foreach (var change in Plan(d, takeOver: true)) system.Apply(root, change);
+                            Apply(takeOver: true);
                             // hashed after the rights are restricted: what is recorded is what stays
                             audit.Add((AcceptedEvent, AcceptedDetail(root, TakenFiles(scan, d), d.Foreign.Count)));
                             failure = "";
