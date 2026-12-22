@@ -198,9 +198,11 @@ public sealed class BeginnerSimplify3_20261023Tests : IDisposable
     public void Unregistered_medium_status_is_sentence_case_in_Simplu_and_unchanged_in_Expert()
     {
         var a = Unregistered();
-        Assert.Equal("Atenție: mediul nu este în registru. Deconectați-l și aflați al cui este; pe o stație izolată doar suporturile din registru sunt permise.", TransferViewModel.MediumStatus(a, simple: true));
-        Assert.Equal("ATENȚIE: NU este în registru. Deconectați-l și aflați al cui este; pe o stație izolată doar suporturile din registru sunt permise.", TransferViewModel.MediumStatus(a, simple: false));
-        Assert.Equal("Mediu din registru: 12/2026.", TransferViewModel.MediumStatus(a with { Match = RegisterMatch.Registered, RegistrationNumber = "12/2026" }, simple: true));
+        Assert.Equal("Atenție: mediul nu este în registru. Deconectați-l și aflați al cui este; pe o stație izolată doar suporturile din registru sunt permise.", TransferViewModel.MediumStatus(a, simple: true, registerInUse: true));
+        Assert.Equal("ATENȚIE: NU este în registru. Deconectați-l și aflați al cui este; pe o stație izolată doar suporturile din registru sunt permise.", TransferViewModel.MediumStatus(a, simple: false, registerInUse: true));
+        Assert.Equal("Mediu din registru: 12/2026.", TransferViewModel.MediumStatus(a with { Match = RegisterMatch.Registered, RegistrationNumber = "12/2026" }, simple: true, registerInUse: true));
+        // the signed register switched off (default): nothing is said about a register the application does not show
+        Assert.Equal("Mediul ales nu are serie: identificați-l după eticheta din evidența unității.", TransferViewModel.MediumStatus(a, simple: true, registerInUse: false));
     }
 
     [Theory]
@@ -212,7 +214,7 @@ public sealed class BeginnerSimplify3_20261023Tests : IDisposable
         {
             Level(expert);
             var media = new MediaCenterViewModel(new MediaRegisterViewModel(Path.Combine(_dir, "m2.json")));
-            var vm = new TransferViewModel(media) { SelectedMedium = Unregistered() };
+            var vm = new TransferViewModel(media) { RegisterInUse = true, SelectedMedium = Unregistered() };
             var view = new TransferRegisterView { DataContext = vm };
             Layout(view);
             const string one = "Fiecare transfer de date pe un mediu de stocare se înregistrează aici.";

@@ -317,7 +317,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         public override string Hint =>
             "Date: yyyy-MM-dd (ziua aplicării); Kind: windows | antivirus | aplicatie; Package: numele pachetului, iar pentru Windows numărul KB (ex. KB5031234); " +
-            "Sha256: amprenta pachetului (64 hex); Origin: de unde provine pachetul; BroughtBy: cine a adus suportul; Medium: numărul suportului din registrul de medii; Notes.";
+            "Sha256: amprenta pachetului (64 hex); Origin: de unde provine pachetul; BroughtBy: cine a adus suportul; Medium: numărul suportului din " + LogAnalyzer.Dfir.Analysis.MediaWording.Pick("registrul de medii", "evidența unității") + "; Notes.";
     }
 
     /// <summary>
@@ -369,7 +369,7 @@ namespace LogAnalyzer.UI.ViewModels
             "Copiile de siguranță nu se pot citi de pe stație: treceți fiecare copie de mână (data, suportul, cine a făcut-o), apoi salvați.";
 
         public override string Hint =>
-            "Data: aaaa-LL-zz; Stația; Ce s-a copiat: date sau sistem; Suportul și numărul lui din registrul de medii, dacă există; Făcută de; Locul de păstrare; " +
+            "Data: aaaa-LL-zz; Stația; Ce s-a copiat: date sau sistem; Suportul și numărul lui din " + LogAnalyzer.Dfir.Analysis.MediaWording.Pick("registrul de medii", "evidența unității") + ", dacă există; Făcută de; Locul de păstrare; " +
             "Testul de restaurare: data și persoana (opțional, dar controlul îl cere cel puțin o dată la 180 de zile); Observații.";
     }
 

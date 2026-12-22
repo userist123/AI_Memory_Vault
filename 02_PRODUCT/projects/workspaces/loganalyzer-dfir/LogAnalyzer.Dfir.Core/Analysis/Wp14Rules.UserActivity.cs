@@ -37,7 +37,7 @@ public static partial class Wp14Rules
         var known = items.Where(i => i.TimeUtc is not null).Select(i => i.TimeUtc!.Value).ToList();
         first = known.Count > 0 ? known.Min() : null;
         last = known.Count > 0 ? known.Max() : null;
-        return known.Count == 0 ? "fără oră în sursă" : $"{first:yyyy-MM-dd HH:mm} – {last:yyyy-MM-dd HH:mm} UTC";
+        return known.Count == 0 ? "fără oră în sursă" : LogAnalyzer.Dfir.Language.CaseClock.Span(first, last);
     }
 
     private static string Listing(IEnumerable<UserActivityItem> items, int max = 10)
@@ -129,7 +129,7 @@ public static partial class Wp14Rules
                     $"{RoText.CountFem(items.Count, "urmă", "urme")} de {rtraces} pe unitatea {g.Key.DriveLetter}" +
                     (confirmed ? ", care apare în istoricul calculatorului ca suport amovibil" : ", despre care probele nu spun dacă este un suport amovibil, un disc al calculatorului sau o unitate de rețea") +
                     $"; urmele arată {rshows}, nu citirea sau copierea unui fișier",
-                "Seria volumului din urmele LNK / ShellBags (legătura sigură cu un suport)", "Registrul de medii", "Conținutul și destinația oricărei copieri"));
+                "Seria volumului din urmele LNK / ShellBags (legătura sigură cu un suport)", MediaWording.Pick("Registrul de medii", "Evidența suporturilor ținută de unitate", c.Input.Media), "Conținutul și destinația oricărei copieri"));
         }
 
         // 3. Recycle Bin records: deleted from a classified folder or from a removable volume (one finding per folder / letter)
@@ -148,7 +148,7 @@ public static partial class Wp14Rules
             o.Add(UserActivityFinding(c, UserActivityDeletedRuleId,
                 $"Coș de reciclare: {items.Count} {(items.Count == 1 ? "element șters" : "elemente șterse")} {where}",
                 classified ? Severity.Medium : removable ? Sev(c, Severity.Medium) : Severity.Low, classified ? Confidence.High : removable ? Confidence.Medium : Confidence.Low, SemanticType.Observation, items,
-                $"Metadatele Coșului de reciclare ($I) arată {items.Count} ștergeri {where}, în perioada {when}; ora este cea a ștergerii (UTC), scrisă la mutarea în Coș. " +
+                $"Metadatele Coșului de reciclare ($I) arată {items.Count} ștergeri {where}, în perioada {when}; ora este cea a ștergerii, scrisă la mutarea în Coș. " +
                 (absent > 0 ? $"Pentru {absent} dintre ele fișierul $R lipsește: conținut golit sau eliminat (nu înseamnă că elementul nu a existat). " : "") +
                 (!classified && !removable ? "Litera unității nu este legată de un suport amovibil din caz; incertitudine neînlăturată. " : "") +
                 $"Ștergerea nu dovedește scoaterea de informații și poate fi legitimă (distrugere aprobată). {Listing(items)}",

@@ -20,7 +20,7 @@ public sealed record VerificationStep(string Tool, string Action, string Compare
 /// </summary>
 public static class ManualVerification
 {
-    public const string Heading = "Cum verifici tu";
+    public const string Heading = "Cum se verifică";
     public const string SpecialistTool = "Verificare de specialist";
     public const string HiveKey = @"HKLM\LA_VERIFY";
     private const string WorkingCopy = "$env:TEMP\\LA_VERIFY.hive";
@@ -77,14 +77,14 @@ public static class ManualVerification
                     $"{EventText(row, id)}; câmpurile (Message, TimeCreated, Id) trebuie să se potrivească cu constatarea{QuoteHint(reference)}", true));
             else steps.Add(NoCopy(item, reference));
             if (Channel(item) is { Length: > 0 } ch)
-                steps.Add(new("Event Viewer", $"{ChannelPath(ch)} → Filter Current Log" + (row is { EventId.Length: > 0 } ? $" → Event ID {row.EventId}" : "") + $" → caută înregistrarea {id}" + (row is { Time.UtcIso.Length: > 0 } ? $" (ora {row.Time.UtcIso} UTC)" : ""),
+                steps.Add(new("Event Viewer", $"{ChannelPath(ch)} → Filter Current Log" + (row is { EventId.Length: > 0 } ? $" → Event ID {row.EventId}" : "") + $" → căutați înregistrarea {id}" + (row is { Time.UtcIso.Length: > 0 } ? $" (ora {LogAnalyzer.Dfir.Analysis.CaseSeconds.At(row.Time.Utc)})" : ""),
                     "aceleași câmpuri ca la pasul cu copia din caz" + QuoteHint(reference) + ". Jurnalul de pe stația live poate fi ciclat între timp (evenimentele vechi pot lipsi): atunci contează doar copia din caz", false));
             AddHash(steps, stored, sha, item);
             return steps;
         }
         if (LiveRecord.Match(loc) is { Success: true } lr)
         {
-            steps.Add(new("Event Viewer", $"Windows Logs → Security → Filter Current Log → caută înregistrarea {lr.Groups[1].Value}",
+            steps.Add(new("Event Viewer", $"Windows Logs → Security → Filter Current Log → căutați înregistrarea {lr.Groups[1].Value}",
                 "câmpurile evenimentului cu cele din constatare. Este un jurnal live: poate fi ciclat între timp", false));
             return steps;
         }
@@ -196,8 +196,8 @@ public static class ManualVerification
             if (stored is not null && int.TryParse(tl.Groups["n"].Value, out var lineNumber) && lineNumber >= 1)
                 steps.Add(new("PowerShell", $"Get-Content -LiteralPath {Sq(stored)} | Select-Object -Index {lineNumber - 1}",
                     $"rândul {lineNumber} al fișierului (indexul începe de la 0, deci {lineNumber - 1}) trebuie să fie textul din constatare" + QuoteHint(reference), true));
-            steps.Add(new("Notepad", $"deschide copia din caz → Editare → Salt la… → linia {tl.Groups["n"].Value}",
-                "textul liniei cu cel din constatare (dacă fișierul are antet, verifică și liniile vecine)" + QuoteHint(reference), false));
+            steps.Add(new("Notepad", $"deschideți copia din caz → Editare → Salt la… → linia {tl.Groups["n"].Value}",
+                "textul liniei cu cel din constatare (dacă fișierul are antet, verificați și liniile vecine)" + QuoteHint(reference), false));
             return steps;
         }
         if (FilePositions.Any(r => r.IsMatch(loc)))
@@ -248,16 +248,16 @@ public static class ManualVerification
             what = "valoarea AutoAdminLogon trebuie să fie 1; numele din DefaultUserName se verifică în aceeași cheie (reg query … /v DefaultUserName), iar existența parolei cu pasul pentru DefaultPassword" + quoteHint;
         // planner #14 E4: the Windows version values (CFG-OS-EOL) are also visible in winver and in the lifecycle page of Microsoft
         else if (rel.StartsWith(@"Microsoft\Windows NT\CurrentVersion\", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(rel, @"\\(CurrentBuild|EditionID|DisplayVersion|ProductName|UBR)$"))
-            what = "valoarea cu cea din constatare" + quoteHint + "; versiunea se vede și în winver (Win+R → winver; etichetele „Versiune” și „Compilare SO” sunt localizate), iar data de sfârșit a serviciului se compară cu pagina Microsoft Lifecycle a versiunii (tabelul aplicației are data din constatare și poate fi depășit)";
+            what = "valoarea cu cea din constatare" + quoteHint + "; versiunea se vede și în winver (Win+R → winver; etichetele „Versiune” și „Compilare SO” sunt localizate), iar data de sfârșit a serviciului se compară cu pagina Microsoft Lifecycle a versiunii, consultată de pe o stație conectată sau din documentația unității (tabelul aplicației are data din constatare și poate fi depășit)";
         // CFG-PSV2: the CBS package state is also checked with DISM (as administrator); the PowerShellEngine leftover value is not a proof
         bool psv2 = rel.Contains("Microsoft-Windows-PowerShell-V2-Client-Package", StringComparison.OrdinalIgnoreCase);
         string differs = "stația live poate fi diferită de cea de la colectare: o diferență nu infirmă copia din caz";
 
         if (live.Length > 0)
-            steps.Add(new("PowerShell", QueryOf(live, tail), $"{what}; {differs}" + (hive is "NTUSER" or "UsrClass" ? "; HKCU este al utilizatorului cu care ești conectat, deci se potrivește doar dacă este contul din constatare" : ""), true));
+            steps.Add(new("PowerShell", QueryOf(live, tail), $"{what}; {differs}" + (hive is "NTUSER" or "UsrClass" ? "; HKCU este al utilizatorului cu care sunteți conectat, deci se potrivește doar dacă este contul din constatare" : ""), true));
         if (psv2)
             steps.Add(new("PowerShell", "dism /online /get-featureinfo /featurename:MicrosoftWindowsPowerShellV2",
-                "rulează ca administrator; „State : Enabled” înseamnă că motorul este prezent, iar eroarea 0x800f080c înseamnă că a fost eliminat; stația live poate fi diferită de cea de la colectare", true));
+                "rulați ca administrator; „State : Enabled” înseamnă că motorul este prezent, iar eroarea 0x800f080c înseamnă că a fost eliminat; stația live poate fi diferită de cea de la colectare", true));
         // planner #14 E6: a service key (SYSTEM\ControlSetNNN\Services\<name>) is also checked with the service control manager, which shows the path as Windows will use it
         if (hive == "SYSTEM" && Regex.Match(rel, @"^ControlSet\d{3}\\Services\\([^\\]+)$") is { Success: true } svc)
             steps.Add(new("PowerShell", $"sc.exe qc {Dq(svc.Groups[1].Value)}",
@@ -266,10 +266,10 @@ public static class ManualVerification
         if (stored is not null && item?.SourceType is not ("winlogon_autologon_json" or "windows_version_json"))
         {
             steps.Add(new("PowerShell", $"Copy-Item -LiteralPath {Sq(stored)} -Destination \"{WorkingCopy}\"; reg load {HiveKey} \"{WorkingCopy}\"",
-                "comanda trebuie să spună că operațiunea s-a terminat cu succes; se încarcă doar o copie de lucru a copiei din caz, nu originalul (rulează PowerShell ca administrator)", true));
+                "comanda trebuie să spună că operațiunea s-a terminat cu succes; se încarcă doar o copie de lucru a copiei din caz, nu originalul (rulați PowerShell ca administrator)", true));
             steps.Add(new("PowerShell", QueryOf(loaded, tail), what, true));
-            steps.Add(new("PowerShell", $"reg unload {HiveKey}", "comanda trebuie să spună că operațiunea s-a terminat cu succes; copia de lucru din %TEMP% (LA_VERIFY.hive) o poți șterge apoi din Explorer", true));
-            steps.Add(new("Registry Editor", "alternativ: regedit → HKEY_LOCAL_MACHINE → File → Load Hive… → copia de lucru (nume LA_VERIFY) → răsfoiește cheia → File → Unload Hive…", what, false));
+            steps.Add(new("PowerShell", $"reg unload {HiveKey}", "comanda trebuie să spună că operațiunea s-a terminat cu succes; copia de lucru din %TEMP% (LA_VERIFY.hive) o puteți șterge apoi din Explorer", true));
+            steps.Add(new("Registry Editor", "alternativ: regedit → HKEY_LOCAL_MACHINE → File → Load Hive… → copia de lucru (nume LA_VERIFY) → răsfoiți cheia → File → Unload Hive…", what, false));
         }
         AddHash(steps, stored, sha, item);
         return steps;
@@ -285,7 +285,7 @@ public static class ManualVerification
 
     /// <summary>When the reference carries a quote, the owner is told to compare with it (planner #11 A1); nothing is added for a reference without one.</summary>
     private static string QuoteHint(EvidenceRef reference) =>
-        reference.Quote is { Length: > 0 } ? "; compară valorile cu rândul „Citat:” al acestei dovezi" : "";
+        reference.Quote is { Length: > 0 } ? "; comparați valorile cu rândul „Citat:” al acestei dovezi" : "";
 
     private static void AddHash(List<VerificationStep> steps, string? stored, string sha, EvidenceItem? item)
     {
@@ -312,7 +312,7 @@ public static class ManualVerification
     private static VerificationStep Specialist(string reason) => new(SpecialistTool, $"{SpecialistTool}: {reason}", "", false);
 
     private static string EventText(TimelineEvent? row, string id) =>
-        row is { EventId.Length: > 0 } ? $"EventRecordID {id}, Id eveniment {row.EventId}" + (row.Time.UtcIso.Length > 0 ? $", ora {row.Time.UtcIso} UTC" : "") : $"EventRecordID {id}";
+        row is { EventId.Length: > 0 } ? $"EventRecordID {id}, Id eveniment {row.EventId}" + (row.Time.UtcIso.Length > 0 ? $", ora {LogAnalyzer.Dfir.Analysis.CaseSeconds.At(row.Time.Utc)}" : "") : $"EventRecordID {id}";
 
     private static string? StoredPath(EvidenceItem? item, string? caseRoot)
     {

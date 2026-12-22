@@ -97,13 +97,13 @@ public static class UserActivityAnalysis
         ShellBags => "fără oră proprie: doar cea mai nouă intrare din cheia BagMRU primește ora cheii",
         RecentDocs when timeKnown => "ora ultimei scrieri a cheii RecentDocs: se aplică doar celei mai noi intrări; nu este ora deschiderii fiecărui document",
         RecentDocs => "fără oră proprie: doar cea mai nouă intrare din cheia RecentDocs primește ora cheii",
-        OfficeMru when timeKnown => "ultima deschidere de către aplicația Office (câmpul [T], UTC); nu dovedește ce s-a făcut cu documentul",
+        OfficeMru when timeKnown => "ultima deschidere de către aplicația Office (câmpul [T]); nu dovedește ce s-a făcut cu documentul",
         OfficeMru => "ora [T] lipsește sau nu este validă",
         OpenSaveMru when timeKnown => "ora ultimei scrieri a cheii listei Deschide/Salvează: se aplică doar celei mai recente alegeri din listă; nu este ora deschiderii sau a salvării fișierului",
         OpenSaveMru => "fără oră proprie: doar cea mai recentă intrare a listei Deschide/Salvează primește ora cheii",
         LastVisitedMru when timeKnown => "ora ultimei scrieri a cheii LastVisitedMRU: se aplică doar programului folosit cel mai recent; nu este ora la care folderul a fost deschis",
         LastVisitedMru => "fără oră proprie: doar cea mai recentă intrare a listei LastVisitedMRU primește ora cheii",
-        RecycleBin when timeKnown => "ora ștergerii, scrisă când elementul a fost mutat în Coșul de reciclare ($I, UTC)",
+        RecycleBin when timeKnown => "ora ștergerii, scrisă când elementul a fost mutat în Coșul de reciclare ($I)",
         RecycleBin => "ora ștergerii este necunoscută în metadate",
         _ => "",
     };
@@ -227,7 +227,7 @@ public static class UserActivityAnalysis
         return new UserActivityItem
         {
             Origin = e, Source = e.Source, SourceLabel = SourceLabel(e.Source), Path = path, TimeUtc = time,
-            TimeText = time is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC" : "fără oră",
+            TimeText = time is { } t ? CaseSeconds.At(t) : "fără oră",
             TimeMeaning = TimeMeaningFor(e.Source, known), Who = who.Length > 0 ? who : "necunoscut în sursă",
             Detail = DetailOf(e, rcontent) + (sameChoiceLists is { } sl ? $"; aceeași cale apare în {sl.Count} liste ({string.Join(", ", sl)}): numărată o singură dată" : ""),
             ClassifiedRoot = root, ResolvedPath = resolvedPath, Drive = drive, DriveLetter = letter, Relevance = relevance, RContent = rcontent,

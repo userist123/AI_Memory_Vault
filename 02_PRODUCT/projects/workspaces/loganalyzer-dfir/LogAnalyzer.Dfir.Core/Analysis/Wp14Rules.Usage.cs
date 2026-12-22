@@ -14,7 +14,8 @@ public static partial class Wp14Rules
     internal const string UsageRuleId = "MEDIA-USAGE";
 
     /// <summary>MEDIA-USAGE in plain words: who used the stick (only real accounts are named; Windows' own sessions are left out), or that this cannot be told.</summary>
-    internal static string UsageStory(string stick, IReadOnlyList<string> accounts, bool ambiguous, bool direct, int openedFromStick, string host = "")
+    internal static string UsageStory(string stick, IReadOnlyList<string> accounts, bool ambiguous, bool direct, int openedFromStick, string host = "",
+        IReadOnlyList<DateTimeOffset>? coveredAt = null, int connections = 0)
     {
         var real = accounts.Where(a => !PlainPhrases.IsStationAccount(a, host)).Select(PlainPhrases.ShortAccount).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var files = openedFromStick > 0 ? $"; de pe el {(openedFromStick == 1 ? "s-a deschis" : "s-au deschis")} {LogAnalyzer.Dfir.Language.RoText.Count(openedFromStick, "fișier", "fișiere")}" : "";
@@ -23,6 +24,17 @@ public static partial class Wp14Rules
         if (real.Count == 0) return $"Stick-ul {PlainPhrases.Q(stick)} a fost conectat, dar nu se poate stabili cine l-a folosit" + files;
         // one real account beside Windows' own sessions: it is named, but not as the certain user (lab WS02: „conturile „labadmin”; care dintre ele”)
         // a profile that mounted it (MountPoints2) is not a session open at the connection: say which the evidence is (round-2 review)
+        // several connections, or one with no account known: say at which of them an account was open, never „at the connection” for all
+        var covered = coveredAt?.Count ?? connections;
+        if (!direct && connections > 0 && real.Count > 0 && (connections > 1 || covered < connections))
+        {
+            var which = covered == connections ? "la toate era deschis"
+                : $"numai la {(covered == 1 ? "cea" : "cele")} de {string.Join(" și de ", (coveredAt ?? []).Take(4).Select(PlainMoment))}, se știe că era deschis";
+            var verb = real.Count == 1 ? $"{which} doar contul {PlainPhrases.Q(real[0])}"
+                : $"{which.Replace("era deschis", "erau deschise")} conturile {PlainPhrases.List(real.Select(PlainPhrases.Q).ToList(), 5)}";
+            var rest = covered == connections ? "" : "; pentru celelalte conectări probele nu arată ce cont era deschis";
+            return $"Stick-ul {PlainPhrases.Q(stick)} are {LogAnalyzer.Dfir.Language.RoText.Count(connections, "conectare dovedită", "conectări dovedite")}; {verb}{rest}; probele nu arată sigur cine l-a folosit" + files;
+        }
         if (real.Count == 1) return direct
             ? $"Stick-ul {PlainPhrases.Q(stick)} a fost deschis din profilul contului {PlainPhrases.Q(real[0])}; probele nu arată sigur că el l-a folosit la această conectare" + files
             : $"Stick-ul {PlainPhrases.Q(stick)} a fost conectat când era deschis doar contul {PlainPhrases.Q(real[0])} (în afara sesiunilor Windows); probele nu arată sigur că el l-a folosit" + files;
@@ -47,10 +59,12 @@ public static partial class Wp14Rules
             var name = F(e, "TargetUserName");
             return new LogonRecord(F(e, "TargetLogonId", "LogonId"), name.Length > 0 && !PlainPhrases.IsOwnMachineOrWindows(name, e.Host) ? name : "", F(e, "LogonType"), T(e)!.Value, e.EventId == "4624");
         })).ToList();
-        var arrivals = m.Events.Where(e => Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006) && T(e) is not null).Select(e => T(e)!.Value).Distinct().OrderBy(t => t).ToList();
-        if (arrivals.Count == 0) arrivals = m.Times.Distinct().OrderBy(t => t).ToList();
-        if (arrivals.Count == 0) return ([], false);
-        var verdicts = MediaUsageRules.Attribute(m.Serial, arrivals.Select(t => new MediumConnection(t, null)).ToList(), volumeToSerial, mounts, sessions);
+        var connections = Connections(m);
+        // no arrival: the profiles that mounted the volume still count, no session does (a removal is not a connection)
+        var noArrival = connections.Count == 0;
+        if (noArrival) connections = m.Times.Take(1).Select(t => new MediumConnection(t, null)).ToList();
+        if (connections.Count == 0) return ([], false);
+        var verdicts = MediaUsageRules.Attribute(m.Serial, connections, volumeToSerial, mounts, noArrival ? [] : sessions);
         return (verdicts.SelectMany(v => v.Accounts).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList(), verdicts.Any(v => v.Status == UsageStatus.Direct));
     }
 
@@ -78,14 +92,15 @@ public static partial class Wp14Rules
         var observed = ObservedUsb(c.Events);
         foreach (var m in media)
         {
-            var arrivals = m.Events.Where(e => Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006) && T(e) is not null).Select(e => T(e)!.Value).Distinct().OrderBy(t => t).ToList();
-            if (arrivals.Count == 0) arrivals = m.Times.Distinct().OrderBy(t => t).ToList();
-            if (arrivals.Count == 0) continue;
-            var connections = arrivals.Select(t => new MediumConnection(t, null)).ToList();   // a removal is not read yet: the window ends at the next arrival
+            var connections = Connections(m);   // the window of a connection ends at its recorded removal, else at the next arrival
+            var noArrival = connections.Count == 0;
+            if (noArrival) connections = m.Times.OrderBy(t => t).Take(1).Select(t => new MediumConnection(t, null)).ToList();
+            if (connections.Count == 0) continue;
+            var arrivals = connections.Select(x => x.ConnectUtc).ToList();
 
-            var verdicts = MediaUsageRules.Attribute(m.Serial, connections, volumeToSerial, mounts, sessions);
+            var verdicts = MediaUsageRules.Attribute(m.Serial, connections, volumeToSerial, mounts, noArrival ? [] : sessions);
             var volumes = volumeToSerial.Where(kv => kv.Value.Equals(m.Serial, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var links = MediaUsageRules.Link<TimelineEvent>(m.VolumeSerials, m.Letter, connections, files).ToList();
+            var links = noArrival ? [] : MediaUsageRules.Link<TimelineEvent>(m.VolumeSerials, m.Letter, connections, files).ToList();
             // a same-letter hint is listed only when the trace can be this medium's (not another stick's turn at the letter); one that carries another volume
             // serial than the medium's known ones stays listed, and is said not to be from that volume
             bool OtherVolume(FileLink<TimelineEvent> l) => m.VolumeSerials.Count > 0 && F(l.Item, "VolumeSerial").Trim() is { Length: > 0 } s && !m.VolumeSerials.Contains(s);
@@ -104,7 +119,7 @@ public static partial class Wp14Rules
                 : verdicts.Any(v => v.Status == UsageStatus.Direct) ? "profil identificat (din registru)"
                 : verdicts.Any(v => v.Status == UsageStatus.Inferred) ? "doar o presupunere"
                 : "nu se poate atribui";
-            var lines = verdicts.Take(6).Select(v => $"{Time(v.Connection.ConnectUtc)} — {StatusWord(v.Status)}: {v.Reason}");
+            var lines = verdicts.Take(6).Select(v => $"{(noArrival ? "Ora conectării nu este cunoscută" : Time(v.Connection.ConnectUtc))} — {StatusWord(v.Status)}: {v.Reason}");
             var linkLines = links.Take(8).Select(l => $"{Time(l.WhenUtc)} {l.Path} — {(l.Kind == FileLinkKind.OpenedFromMedium ? "deschis de pe acest suport" : OtherVolume(l) ? "aceeași literă, dar altă serie de volum: nu este de pe volumul citit al acestui suport" : "doar aceeași literă (indiciu)")}");
             var serialText = string.Join(", ", m.VolumeSerials.OrderBy(v => v, StringComparer.OrdinalIgnoreCase));
             var noSerial = m.VolumeSerials.Count == 0
@@ -114,7 +129,7 @@ public static partial class Wp14Rules
                   "indiciile după litera de unitate nu dovedesc singure că fișierele sunt de pe acest suport.";
             var serialLine = m.VolumeSerials.Count == 0 ? "" : $" Seria volumului (din sectorul de boot logat în 1006): {serialText}.";
 
-            var desc = $"Suportul {(m.Serial)} ({(m.Letter.Length > 0 ? "litera " + m.Letter + ":" : "fără literă cunoscută")}): {LogAnalyzer.Dfir.Language.RoText.Count(verdicts.Count, "conectare", "conectări")}.{serialLine} " +
+            var desc = $"Suportul {(m.Serial)} ({(m.Letter.Length > 0 ? "litera " + m.Letter + ":" : "fără literă cunoscută")}): {(noArrival ? "nicio conectare cu oră dovedită" : LogAnalyzer.Dfir.Language.RoText.Count(verdicts.Count, "conectare", "conectări"))}.{serialLine} " +
                        $"Cine a folosit: {summary}" + (accounts.Count > 0 ? $" ({string.Join(", ", accounts)})" : "") + ". " +
                        string.Join(" ", lines) + (verdicts.Count > 6 ? $" (și încă {verdicts.Count - 6} conectări, vezi evidența)." : "") + " " +
                        (links.Count == 0 ? "Fișiere legate de acest suport: niciunul găsit în scurtăturile LNK sau în Jump Lists."
@@ -145,7 +160,8 @@ public static partial class Wp14Rules
                 Severity = verdicts.Any(v => v.Status == UsageStatus.Ambiguous) ? Sev(c, Severity.Medium) : Severity.Low,
                 Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Medium,
                 FirstSeenUtc = arrivals[0], LastSeenUtc = arrivals[^1], User = string.Join(", ", accounts),
-                PlainWhat = UsageStory(PlainName(Kind(m)), accounts, verdicts.Any(v => v.Status == UsageStatus.Ambiguous), verdicts.Any(v => v.Status == UsageStatus.Direct), strong, PlainPhrases.HostOf(c.Events)),
+                PlainWhat = UsageStory(PlainName(Kind(m)), accounts, verdicts.Any(v => v.Status == UsageStatus.Ambiguous), verdicts.Any(v => v.Status == UsageStatus.Direct), strong, PlainPhrases.HostOf(c.Events),
+                    verdicts.Where(v => v.Accounts.Any(a => !PlainPhrases.IsStationAccount(a, PlainPhrases.HostOf(c.Events)))).Select(v => v.Connection.ConnectUtc).ToList(), noArrival ? 0 : verdicts.Count),
                 Description = desc,
                 ClassificationReason = "Corelație între registrul fiecărui profil (MountPoints2), MountedDevices, sesiunile de logon și scurtăturile LNK. " +
                                        "Nicio sursă nu spune singură cine a conectat stick-ul; regula arată ce se poate afirma și ce nu.",
@@ -169,7 +185,7 @@ public static partial class Wp14Rules
         _ => "nu se poate atribui",
     };
 
-    private static string Time(DateTimeOffset? t) => t is { } v ? v.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "ora necunoscută";
+    private static string Time(DateTimeOffset? t) => LogAnalyzer.Dfir.Language.CaseClock.At(t);
 
     private static DateTimeOffset? ParseIso(string s) =>
         DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var t) ? t : null;
