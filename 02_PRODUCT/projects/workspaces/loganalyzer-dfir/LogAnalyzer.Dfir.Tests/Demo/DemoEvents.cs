@@ -1,0 +1,100 @@
+using System.Text;
+using System.Text.Json;
+using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Parsing;
+using LogAnalyzer.Dfir.Windows.Parsers;
+using S = LogAnalyzer.Dfir.Tests.Demo.DemoStory;
+
+namespace LogAnalyzer.Dfir.Tests.Demo;
+
+/// <summary>One invented Windows event.</summary>
+internal sealed record DemoEvent(string Channel, int Id, string Provider, long Record, DateTime TimeUtc, Dictionary<string, string> Fields);
+
+/// <summary>
+/// The event logs of the story. A real .evtx needs the Windows API to be written and read, so the demonstration case takes the events from a
+/// JSON file that says it is synthetic, through a parser that only the demonstration uses. The rows look like the ones EvtxParser produces.
+/// </summary>
+internal static class DemoEvents
+{
+    public const string SourceType = "demo_synthetic_events";
+    public const string Auditing = "Microsoft-Windows-Security-Auditing";
+
+    public static IReadOnlyDictionary<string, byte[]> Files() => new SortedDictionary<string, byte[]>(StringComparer.Ordinal)
+    {
+        ["jurnal-Security-DATE-SINTETICE.json"] = Json(Security()),
+        ["jurnal-System-DATE-SINTETICE.json"] = Json(SystemLog()),
+    };
+
+    private static byte[] Json(IEnumerable<DemoEvent> events) =>
+        new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(events.ToList()));
+
+    private static Dictionary<string, string> F(params (string K, string V)[] f) => f.ToDictionary(x => x.K, x => x.V);
+
+    private static (string, string)[] Subject => [("SubjectUserName", S.User), ("SubjectDomainName", S.Station), ("SubjectUserSid", S.Sid), ("SubjectLogonId", "0x5a1c0")];
+
+    private static IEnumerable<DemoEvent> Security()
+    {
+        long record = 1000;
+        DemoEvent E(int id, DateTime t, Dictionary<string, string> f) => new("Security", id, Auditing, ++record, t, f);
+        DemoEvent Logon(DateTime t) => E(4624, t, F(("TargetUserName", S.User), ("TargetDomainName", S.Station), ("TargetUserSid", S.Sid), ("TargetLogonId", "0x5a1c0"), ("LogonType", "2"), ("IpAddress", "-"), ("WorkstationName", S.Station)));
+        DemoEvent Start(DateTime t, string path, string parent) => E(4688, t, F([.. Subject, ("NewProcessName", path), ("ParentProcessName", parent), ("CommandLine", "\"" + path + "\""), ("NewProcessId", "0x1f40"), ("ProcessId", "0x0c10")]));
+        const string explorer = @"C:\Windows\explorer.exe";
+        yield return Logon(S.Logon1);
+        yield return Start(S.OfficeWork, @"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", explorer);
+        yield return Start(S.Printing, @"C:\Windows\splwow64.exe", @"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE");
+        yield return E(4625, S.Logon2.AddMinutes(-1), F(("TargetUserName", S.User), ("TargetDomainName", S.Station), ("LogonType", "2"), ("Status", "0xc000006d"), ("SubStatus", "0xc000006a"), ("IpAddress", "-"), ("WorkstationName", S.Station)));
+        yield return Logon(S.Logon2);
+        yield return E(6416, S.UnknownArrival, F([.. Subject, ("DeviceId", $@"USBSTOR\Disk&Ven_Demo&Prod_Stick_Necunoscut&Rev_1.00\{S.UnknownStick}&0"), ("DeviceDescription", "Disk drive"), ("ClassName", "DiskDrive")]));
+        yield return Start(S.DocumentOpened, S.Document, explorer);
+        yield return Start(S.ProgramStarted, S.Program, S.Document);
+        yield return E(4698, S.TaskCreated, F([.. Subject, ("TaskName", "\\" + S.TaskName), ("TaskContent", $"<Task><Actions><Exec><Command>{S.Program}</Command></Exec></Actions></Task>")]));
+        yield return Start(S.RemoteSession, S.Profile + @"\Desktop\AnyDesk.exe", explorer);
+        // day 3: the numbering jumps — records are missing (selective deletion or a damaged log). A "log cleared" event is deliberately not
+        // here: a cleared log cannot still hold the older records above, and the verification module rightly calls such a story contradictory.
+        record = 1990;
+        yield return E(4624, S.Logon3, F(("TargetUserName", S.User), ("TargetDomainName", S.Station), ("TargetUserSid", S.Sid), ("TargetLogonId", "0x7b2d0"), ("LogonType", "2"), ("IpAddress", "-"), ("WorkstationName", S.Station)));
+    }
+
+    private static IEnumerable<DemoEvent> SystemLog()
+    {
+        long record = 500;
+        DemoEvent E(int id, string provider, DateTime t, Dictionary<string, string> f) => new("System", id, provider, ++record, t, f);
+        yield return E(19, "Microsoft-Windows-WindowsUpdateClient", S.Update, F(("updateTitle", "Actualizare de securitate (KB0000001, demonstrație)")));
+        yield return E(7045, "Service Control Manager", S.Update.AddMinutes(3), F(("ServiceName", "DemoPrintHelper"), ("ImagePath", @"C:\Program Files\DemoPrint\helper.exe"), ("StartType", "demand start"), ("AccountName", "LocalSystem")));
+    }
+
+    /// <summary>The events of one synthetic file, shaped like the rows of the real event log parser.</summary>
+    public static IEnumerable<TimelineEvent> Rows(IEnumerable<DemoEvent> events, string evidenceId) => events.Select(d =>
+    {
+        var path = d.Fields.GetValueOrDefault("NewProcessName") ?? d.Fields.GetValueOrDefault("ImagePath") ?? "";
+        var user = d.Fields.GetValueOrDefault("TargetUserName") ?? d.Fields.GetValueOrDefault("SubjectUserName") ?? "";
+        return new TimelineEvent
+        {
+            Time = Timestamp.FromUtc(d.TimeUtc, "", "event record"), Source = "EventLog:" + d.Channel, EvidenceId = evidenceId, EventId = d.Id.ToString(), Provider = d.Provider,
+            Host = S.Station, User = user, Path = path, Process = path.Length > 0 ? path[(path.LastIndexOf('\\') + 1)..] : "",
+            Summary = $"Date sintetice — {d.Provider} {d.Id}: " + string.Join("; ", d.Fields.Take(4).Select(kv => $"{kv.Key}={kv.Value}")),
+            TimeSemantics = "event recorded", TemporalType = TemporalType.Historical, Classification = Classification.Direct, Confidence = Confidence.High,
+            Locator = $"EventRecordID={d.Record}", Fields = new Dictionary<string, string>(d.Fields, StringComparer.OrdinalIgnoreCase),
+        };
+    });
+}
+
+internal sealed class DemoEventParser : EvidenceParserBase
+{
+    public override ParserDescriptor Descriptor { get; } = new()
+    {
+        ParserId = "DemoSyntheticEventParser", Version = "1.0", Artifact = "Evenimente inventate pentru demonstrație (date sintetice, nu jurnale Windows)",
+        SourceTypes = [DemoEvents.SourceType], Fingerprints = ["json"], SupportedOs = "doar pachetul de demonstrație",
+        FormatVersions = ["JSON al demonstrației"], Limitations = ["Date sintetice: nu provin de la nicio stație."],
+        Status = ParserMaturity.Experimental, Validation = "DemoTests",
+    };
+
+    protected override void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct)
+    {
+        foreach (var e in DemoEvents.Rows(JsonSerializer.Deserialize<List<DemoEvent>>(File.ReadAllBytes(fullPath)) ?? [], item.EvidenceId))
+        {
+            sink.Add(e);
+            result.Records++;
+        }
+    }
+}

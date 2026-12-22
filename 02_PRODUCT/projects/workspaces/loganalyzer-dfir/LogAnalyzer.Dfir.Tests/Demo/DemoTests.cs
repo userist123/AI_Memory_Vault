@@ -1,0 +1,212 @@
+using System.Text;
+using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Registers;
+using LogAnalyzer.Dfir.Tests.Synthetic;
+using LogAnalyzer.Dfir.Windows.Acquisition;
+using LogAnalyzer.Dfir.Windows.Investigation;
+using Xunit;
+using Xunit.Abstractions;
+using S = LogAnalyzer.Dfir.Tests.Demo.DemoStory;
+
+namespace LogAnalyzer.Dfir.Tests.Demo;
+
+/// <summary>The finished demonstration case is built once for the class (the whole pipeline runs).</summary>
+public sealed class DemoFixture : IDisposable
+{
+    public string Folder { get; } = Path.Combine(Path.GetTempPath(), "ladfir_demo_case_" + Guid.NewGuid().ToString("N"));
+    public InvestigationResult Result { get; }
+    public string PdfText { get; }
+
+    public DemoFixture()
+    {
+        var text = "";
+        InvestigationReportPdf.TextObserver.Value = t => text = t;
+        try { Result = DemoPackage.Write(Folder); }
+        finally { InvestigationReportPdf.TextObserver.Value = null; }
+        PdfText = text;
+    }
+
+    public void Dispose() => Delete(Folder);
+
+    public static void Delete(string dir)
+    {
+        if (!Directory.Exists(dir)) return;
+        foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+        Directory.Delete(dir, true);
+    }
+}
+
+public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : IClassFixture<DemoFixture>
+{
+    private static readonly IReadOnlyDictionary<string, string> Manifest = new Dictionary<string, string>
+    {
+         ["documente-recente/5f7b5f1e01b83767.automaticDestinations-ms"] = "22558CAF442C860B60550EF6DB1C9DC759D8DE67D446319B72E378B7BBDFC74F",
+         ["documente-recente/Raport-activitate.lnk"] = "8A5342BB6A30A7EE7AA22A6A6B861CBF3787DE0D5CA61666111BB6AA680657EE",
+         ["documente-recente/Situatie_lunara.pdf.lnk"] = "CAD2FC78D3CF1B6C4877031BAE386B1472E9330721613622EF89874E06C5DFB8",
+         ["jurnal-Security-DATE-SINTETICE.json"] = "CB6DA8F6DAEE5C408A423B0C2BBBE8197C5601065D04A7A0E22FCA92BCD66182",
+         ["jurnal-System-DATE-SINTETICE.json"] = "C7BB3E8CF05282BED2D0D4984B9003F4EC8B4ED1895464EDE8ABE44C1F97D9A1",
+         ["jurnale-text/ConsoleHost_history.txt"] = "D37160E1677FCCD2742F707C006923E901D88E81B204B4F175EE604075F60BAC",
+         ["jurnale-text/PowerShell_transcript.STATIE-DEMO.demo0001.20261111112000.txt"] = "848E90A797411FB5921E82071379789F816A6C4DD69A2E28AB013A76C6A9944C",
+         ["jurnale-text/connection_trace.txt"] = "EE885B5C9D56C093C13CE9F8155DA1FC8359E929C2F0006727AC03E3E4C57C6E",
+         ["jurnale-text/hosts"] = "FD0000EF35A3B68CBF5A80249202AD943678517DFEF6D0CF15CBE743FCCED037",
+         ["jurnale-text/jurnal-usn-volum-C.csv"] = "93F81AEE2B6B9EF2A392C2B447BFF635FEE9ACCC93C6E73FC7BDC3397FDD2444",
+         ["jurnale-text/pfirewall.log"] = "EC49DBCEDEB00518F7BBB278596A4D95616A77C6B0B1FC5FC9B85EDFEA5278F7",
+         ["jurnale-text/setupapi.dev.log"] = "75EE6C437C58CD0CB1AE783BE42DB1CB396F7B04FAFA88645BFCDF79D19ABA4D",
+         ["navigare/History"] = "AFEAA1A7C8A70C55B5757A3B28FF7BB2AFF2882DC52D6C53A2CDAF0A3F1E4AB5",
+         ["prefetch/ANYDESK.EXE-1A2B0006.pf"] = "7E69390C7E1CC8E4FD555A05450B5CDC0BBB209E30AE02F1C5B38D8DE31C285F",
+         ["prefetch/SINCRONIZARE-DEMO.EXE-1A2B0005.pf"] = "60539AC3E910B2159D4B0370607C8C05970C505CBB0ADCF281B2E818BAC4FC97",
+         ["prefetch/SITUATIE_LUNARA.PDF.EXE-1A2B0004.pf"] = "8561183E715EB2D093E9FE08FC4D68850E5385C5F26E6BAD41DF260FE934F8E9",
+         ["prefetch/SPLWOW64.EXE-1A2B0002.pf"] = "AB36F135F5D3BE36F866BA111F59C10CD4EF71E29422506E01735579F39F0C53",
+         ["prefetch/TIWORKER.EXE-1A2B0003.pf"] = "0F4E870D754A97DEFB3418FD377E960D6FC45C920BE165AB89AB162C727338C7",
+         ["prefetch/WINWORD.EXE-1A2B0001.pf"] = "71A6CEAA993C3BDEE673446ABD5C34B4CAFD018C003AF9F8AA7609504580B5BC",
+         ["registru-windows/NTUSER.DAT"] = "01157177899E19843CE0CB9B3ED9E0F63BF9508AECB2BCDEF5E07B5D1D34CBA8",
+         ["registru-windows/SOFTWARE"] = "E19D1A6ACFE6358B310A54C1EAFBF3DE94791B5335B508C47C27806EF7CA98AB",
+         ["registru-windows/SYSTEM"] = "6CE7F008F24EB715056B17E96EFEB27121721AB1658E18FEE17763EE53AE7068",
+         ["sarcini-programate/SincronizareDemo"] = "38315114DA0807C3D35F9464EF9DDA90A44CD3297D59AC15773CF6D0C34263A5",
+    };
+
+    [Fact]
+    public void Every_evidence_file_is_byte_for_byte_the_pinned_one()
+    {
+        var all = DemoEvidence.Files().Concat(DemoEvents.Files()).ToDictionary(f => f.Key, f => SyntheticCorpus.Sha256(f.Value));
+        foreach (var (name, hash) in all.OrderBy(a => a.Key, StringComparer.Ordinal)) output.WriteLine($"        [\"{name}\"] = \"{hash}\",");
+        Assert.Equal(Manifest.OrderBy(m => m.Key, StringComparer.Ordinal), all.OrderBy(a => a.Key, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void The_story_is_found_by_the_real_rules()
+    {
+        foreach (var f in demo.Result.Findings) output.WriteLine($"{f.FindingId} {f.RuleId} {f.Severity} {f.Verification.State} | {f.Title}");
+        var high = demo.Result.Findings.Where(f => f.Severity >= Severity.High).Select(f => f.RuleId).Order().ToArray();
+        Assert.Equal(["EXEC-FROM-REMOVABLE", "EXEC-USERPATH-CORRELATED", "INCIDENT-CHAIN", "PERSIST-TASK", "PERSIST-TASK-CONFIG", "REMOTE-TOOL-EXECUTED"], high);
+        foreach (var rule in new[] { "MEDIA-UNREGISTERED", "MEDIA-REGISTERED", "PERSIST-RUNKEY-USERPATH", "LOG-GAP", "HOSTS-REDIRECT", "MEDIA-AFTER-CONNECT", "MEDIA-FILE-ACTIVITY" })
+            Assert.Contains(demo.Result.Findings, f => f.RuleId == rule);
+        Assert.Empty(demo.Result.RejectedFindings);
+    }
+
+    [Fact]
+    public void Ordinary_activity_is_not_accused()
+    {
+        var high = demo.Result.Findings.Where(f => f.Severity >= Severity.High).ToList();
+        foreach (var ordinary in new[] { "WINWORD", "splwow64", "TiWorker", S.RegisteredStick, "DemoPrintHelper", "Raport-activitate", "SecurityHealth", "spoolsv" })
+            Assert.DoesNotContain(high, f => (f.Title + " " + f.File + " " + f.Process).Contains(ordinary, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Only the „who used the medium” rows may be contradicted: the product attaches every logon of the case to them (reported, not the story's fault).
+    /// Anything else contradicted means the story is inconsistent. A subset, so the test stays green when the rule is repaired.
+    /// </summary>
+    [Fact]
+    public void The_story_does_not_contradict_itself() =>
+        Assert.All(demo.Result.Findings.Where(f => f.Verification.State == StandardState.Contradicted), f => Assert.Equal("MEDIA-USAGE", f.RuleId));
+
+    [Fact]
+    public void Every_file_is_read_by_a_parser_and_none_fails()
+    {
+        foreach (var p in demo.Result.Parsing) output.WriteLine($"{p.EvidenceId} {p.Parser} {p.Status} {p.Records}");
+        Assert.DoesNotContain(demo.Result.Parsing, p => p.Status is EvidenceStatus.Failed or EvidenceStatus.Partial or EvidenceStatus.SkippedByDesign);
+        Assert.DoesNotContain(demo.Result.Gaps, g => g.Status == EvidenceStatus.Failed || g.Reason.Contains("nk record", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_marking_is_in_every_output()
+    {
+        var info = demo.Result.Case.Info;
+        foreach (var text in new[] { info.Name, info.Investigator, info.Os, info.Scope.Purpose, info.Scope.Approver, string.Join(" ", info.Scope.SystemsInScope) })
+            Assert.Contains("date sintetice", text);
+        Assert.StartsWith("Raport de investigație — " + S.Marking, demo.PdfText[demo.PdfText.IndexOf("Raport de investigație", StringComparison.Ordinal)..]);
+        Assert.Contains("DATE SINTETICE", DemoPackage.Note);
+        Assert.Contains("DATE-SINTETICE", string.Join(" ", DemoEvents.Files().Keys));
+        Assert.Contains("DEMONSTRAȚIE", File.ReadAllText(Path.Combine(demo.Folder, DemoEvidence.RegisterFileName)));
+        Assert.True(new FileInfo(Path.Combine(demo.Folder, DemoPackage.ReportName)).Length > 10_000);
+    }
+
+    [Fact]
+    public void The_media_register_file_is_accepted_by_the_register_import()
+    {
+        var import = RegisterImport.Text(new MediaRegister(), DemoEvidence.RegisterCsv(), replace: true);
+        Assert.Equal((1, 0), (import.RowsAccepted, import.RowsRejected));
+        Assert.Equal(S.RegisteredStick, import.Register!.Rows[0].Serial);
+    }
+
+    [Fact]
+    public void No_address_name_or_attack_command_belongs_to_the_real_world()
+    {
+        foreach (var (name, bytes) in DemoEvidence.Files().Concat(DemoEvents.Files()))
+        {
+            var text = Encoding.Latin1.GetString(bytes) + "\n" + Encoding.Unicode.GetString(bytes);
+            foreach (var forbidden in new[] { "-enc", "-EncodedCommand", "IEX(", "Invoke-Expression", "DownloadString", "vssadmin", "wevtutil", "mimikatz", "EICAR", "-ExecutionPolicy Bypass" })
+                Assert.False(text.Contains(forbidden, StringComparison.OrdinalIgnoreCase), $"{name}: {forbidden}");
+            foreach (System.Text.RegularExpressions.Match url in System.Text.RegularExpressions.Regex.Matches(text, @"https?://([A-Za-z0-9.\-]+)"))
+                Assert.True(url.Groups[1].Value.EndsWith(".example", StringComparison.Ordinal) || url.Groups[1].Value == "schemas.microsoft.com", $"{name}: {url.Value}");
+            Assert.False(name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase), name);
+            Assert.False(bytes.Length > 1 && bytes[0] == 'M' && bytes[1] == 'Z', name);
+        }
+    }
+
+    /// <summary>The seller's own path: the folder is scanned and imported by the application's code, then analysed by the shipped parsers only.</summary>
+    [Fact]
+    public void The_real_import_path_accepts_and_reads_every_evidence_file()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ladfir_demo_import_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var probe = Path.Combine(dir, "probe");
+            DemoEvidence.Write(probe);
+            var scan = IncomingEvidence.Scan(probe);
+            Assert.Empty(scan.Problems);
+            Assert.Equal(DemoEvidence.Files().Count, scan.Importable.Count);
+            using var nobody = OperatorIdentity.Scope(null, authenticationRequired: true);
+            var ws = InvestigationPipeline.NewCase(Path.Combine(dir, "cases"), S.Marking, DemoCase.Scope);
+            var items = InvestigationPipeline.Import(ws, scan.Importable, scan.Importable.ToDictionary(f => f, _ => DemoCase.Zone));
+            var r = new InvestigationPipeline().Run(ws, CollectionProfile.Standard, collect: false, mediaRegister: DemoCase.Media(), usersRegister: new UsersRegister(), systemZone: DemoCase.Zone);
+            output.WriteLine(scan.Summary);
+            foreach (var f in scan.Families) output.WriteLine(f.Text);
+            foreach (var i in items) output.WriteLine($"{Path.GetFileName(i.StoredPath)} = {i.SourceType}");
+            foreach (var f in r.Findings) output.WriteLine($"{f.FindingId} {f.RuleId} {f.Severity} {f.Verification.State} | {f.Title}");
+            Assert.DoesNotContain(r.Parsing, p => p.Status is EvidenceStatus.Failed or EvidenceStatus.Partial or EvidenceStatus.SkippedByDesign);
+            Assert.Equal(items.Select(i => i.EvidenceId).Order(), r.Parsing.Select(p => p.EvidenceId).Distinct().Order());
+            foreach (var rule in new[] { "EXEC-FROM-REMOVABLE", "MEDIA-UNREGISTERED", "MEDIA-REGISTERED", "PERSIST-RUNKEY-USERPATH", "PERSIST-TASK-CONFIG", "REMOTE-TOOL-EXECUTED", "HOSTS-REDIRECT" })
+                Assert.Contains(r.Findings, f => f.RuleId == rule);
+            Assert.DoesNotContain(r.Findings, f => f.Severity >= Severity.High && f.Title.Contains(S.RegisteredStick, StringComparison.Ordinal));
+        }
+        finally { DemoFixture.Delete(dir); }
+    }
+
+    [Fact]
+    public void The_finished_case_opens_from_another_folder_without_read_only_reasons()
+    {
+        var copy = Path.Combine(Path.GetTempPath(), "ladfir_demo_copy_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var source = demo.Result.Case.Root;
+            foreach (var f in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var to = Path.Combine(copy, Path.GetRelativePath(source, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(f, to);
+            }
+            using var nobody = OperatorIdentity.Scope(null, authenticationRequired: true);
+            var loaded = CaseLoader.Open(copy);
+            Assert.True(loaded.Opened, loaded.RefusedReason);
+            var c = loaded.Case!;
+            foreach (var n in c.Notes) output.WriteLine("NOTE " + n);
+            output.WriteLine("RECHECK " + c.Recheck!.Summary);
+            Assert.False(c.ReadOnly, string.Join("; ", c.ReadOnlyReasons));
+            Assert.Equal(LogAnalyzer.Dfir.Case.RecheckVerdict.Valid, c.Recheck.Verdict);
+            Assert.Equal(demo.Result.Findings.Count, c.Result.Findings.Count);
+            Assert.Equal(demo.Result.Timeline.Count, c.Result.Timeline.Count);
+        }
+        finally { DemoFixture.Delete(copy); }
+    }
+
+    /// <summary>CI makes the seller's package with this: set LA_DEMO_OUT to an empty folder. Without it the test does nothing.</summary>
+    [Fact]
+    public void Writes_the_package_when_LA_DEMO_OUT_is_set()
+    {
+        if (Environment.GetEnvironmentVariable("LA_DEMO_OUT") is not { Length: > 0 } target) return;
+        DemoPackage.Write(Path.GetFullPath(target));
+        Assert.True(File.Exists(Path.Combine(target, DemoPackage.NoteName)));
+    }
+}
