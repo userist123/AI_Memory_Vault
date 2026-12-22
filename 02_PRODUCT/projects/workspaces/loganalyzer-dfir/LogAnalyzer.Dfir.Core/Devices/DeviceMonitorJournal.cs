@@ -168,6 +168,7 @@ public static class DeviceJournalStore
     /// </summary>
     public static string? Save(string path, DeviceJournal journal)
     {
+        if (journal.UnreadReason.Length > 0) return "jurnalul existent nu a putut fi citit încă, iar peste un jurnal necitit nu se scrie";
         lock (SaveGate)
         {
             try
@@ -245,8 +246,23 @@ public static class DeviceJournalStore
         || d.Serial is null || d.RegistrationNumber is null || d.VolumeLetters is null || d.VolumeLabel is null || d.VolumeSerial is null || d.DiskSignature is null
         || d.ConnectedUser is null || d.RegistrationBoundVolumeSerial is null || d.RegistrationBoundDiskSignature is null;
 
+    /// <summary>How often a journal another program holds open is tried again before it is said to be unreadable (100 ms apart, as for the owner lock).</summary>
+    private const int ReadAttempts = 10;
+
     private static DeviceJournal Load(string path, out string problem, out bool damaged)
     {
+        for (int attempt = 0; ; attempt++)
+        {
+            var j = Read(path, out problem, out damaged, out var held);
+            // a virus scanner or a backup holds a file for a moment
+            if (!held || attempt == ReadAttempts) return j;
+            Thread.Sleep(100);
+        }
+    }
+
+    private static DeviceJournal Read(string path, out string problem, out bool damaged, out bool held)
+    {
+        held = false;
         problem = "";
         damaged = false;
         try
@@ -293,8 +309,9 @@ public static class DeviceJournalStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            held = ex is IOException io && InUse(io);
             problem = "Jurnalul monitorului de dispozitive nu poate fi citit: " + ex.Message;
-            return new DeviceJournal();
+            return new DeviceJournal { UnreadReason = problem };
         }
     }
 
@@ -306,6 +323,20 @@ public static class DeviceJournalStore
     public static DeviceJournal LoadForMonitor(string path, Func<string, string, string?> audit, out string problem, Func<DeviceAuditReading?>? history = null)
     {
         var j = Load(path, out problem, out var damaged);
+        if (j.UnreadReason.Length > 0)
+        {
+            // what is known without the file: the rows, numbers and first-seen times of the sealed audit (so a known device is neither new nor unnumbered)
+            bool rebuilt = false;
+            try
+            {
+                if (history?.Invoke() is { ChainValid: true } known) rebuilt = DeviceJournalRebuild.FromAudit(j, known) > 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { problem += "; jurnalul sigilat nu a putut fi citit: " + ex.Message; }
+            problem = problem.TrimEnd('.') + ". Peste el nu se scrie nimic; ce vede monitorul se ține în memorie și se adaugă după prima citire reușită (se reîncearcă)."
+                      + (rebuilt ? " Până atunci, dispozitivele deja cunoscute sunt cele din jurnalul sigilat." : "");
+            j.UnreadReason = problem;
+            return j;
+        }
         if (!damaged) return j;
         string sha = "";
         try { using var damagedFile = File.OpenRead(path); sha = Convert.ToHexString(SHA256.HashData(damagedFile)).ToLowerInvariant(); }
@@ -330,6 +361,20 @@ public static class DeviceJournalStore
         return j;
     }
 
+    /// <summary>The reason of the gap sealed for a time in which the running monitor could not read its journal.</summary>
+    public const string UnreadGap = "jurnalul monitorului nu a putut fi citit";
+
+    /// <summary>The same, when the monitor was closed before it could read it: what it saw meanwhile is in the sealed audit and not in the journal (check D05 must not call that tampering).</summary>
+    public const string UnreadNeverWritten = UnreadGap + " până la închiderea aplicației, deci ce s-a văzut în acest interval nu este scris în el";
+
+    /// <summary>One more reading of a journal that could not be read: null while it still cannot be (<paramref name="problem"/> says why); a damaged one is treated as at the start.</summary>
+    public static DeviceJournal? ReadAgain(string path, Func<string, string, string?> audit, Func<DeviceAuditReading?>? history, out string problem)
+    {
+        var j = Load(path, out problem, out var damaged);
+        if (j.UnreadReason.Length > 0) return null;
+        return damaged ? LoadForMonitor(path, audit, out problem, history) : j;
+    }
+
     /// <summary>
     /// The one-time move of the old per-user journal (<see cref="LegacyPath"/>) to <paramref name="newPath"/>: only when the new journal does not exist yet. The
     /// migration is sealed first (<paramref name="audit"/> writes "device.journal_migrated" with the number of devices and the SHA-256 of the old file); when the
@@ -340,7 +385,14 @@ public static class DeviceJournalStore
     {
         try
         {
-            if (!File.Exists(legacyPath) || File.Exists(newPath) && new FileInfo(newPath).Length > 0 && Load(newPath, out _).Devices.Count > 0) return null;
+            if (!File.Exists(legacyPath)) return null;
+            if (File.Exists(newPath) && new FileInfo(newPath).Length > 0)
+            {
+                var current = Load(newPath, out var currentProblem);
+                if (current.Devices.Count > 0) return null;
+                // held by another program or damaged: nothing is written over it
+                if (currentProblem.Length > 0) return "Jurnalul vechi al monitorului nu a fost mutat: " + currentProblem;
+            }
             var legacy = Load(legacyPath, out var problem);
             if (problem.Length > 0) return "Jurnalul vechi al monitorului nu a putut fi mutat: " + problem;
             var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(legacyPath))).ToLowerInvariant();
@@ -485,6 +537,45 @@ public static class DeviceMonitorReport
 /// </summary>
 public static class DeviceJournalRebuild
 {
+    /// <summary>
+    /// The journal of the file (<paramref name="disk"/>), read late, taken into the one the monitor has been keeping in memory since <paramref name="sinceUtc"/>
+    /// (<paramref name="live"/>, changed in place). The file's rows, numbers, first-seen times and alerts stay; what the monitor saw since then is added. A row the
+    /// memory only rebuilt from the sealed audit and never saw is not added: a row missing from the file stays missing.
+    /// </summary>
+    public static void Absorb(DeviceJournal live, DeviceJournal disk, DateTimeOffset sinceUtc)
+    {
+        static string K(string identity) => LogAnalyzer.Dfir.Auth.OperationAudit.DeviceField(identity);
+        static DateTimeOffset? Later(DateTimeOffset? a, DateTimeOffset? b) => a is null || b > a ? b : a;
+        foreach (var l in live.Devices.Where(e => e.Present || e.FirstSeenUtc >= sinceUtc || e.LastConnectedUtc >= sinceUtc || e.LastDisconnectedUtc >= sinceUtc))
+        {
+            var d = disk.Devices.FirstOrDefault(x => K(x.Identity).Equals(K(l.Identity), StringComparison.OrdinalIgnoreCase));
+            if (d is null) { disk.Devices.Add(l); continue; }
+            d.Present = l.Present;
+            d.ConfigManagerErrorCode = l.ConfigManagerErrorCode;
+            d.ActiveSeenUtc = Later(d.ActiveSeenUtc, l.ActiveSeenUtc);
+            if (l.LastConnectedUtc >= sinceUtc) { d.ConnectedUser = l.ConnectedUser; d.InstanceId = l.InstanceId; }
+            d.LastConnectedUtc = Later(d.LastConnectedUtc, l.LastConnectedUtc);
+            d.LastDisconnectedUtc = Later(d.LastDisconnectedUtc, l.LastDisconnectedUtc);
+            if (l.Present) { d.VolumeLetters = l.VolumeLetters; d.VolumeLabel = l.VolumeLabel; d.VolumeSerial = l.VolumeSerial; d.DiskSignature = l.DiskSignature; }
+        }
+        foreach (var a in live.Alerts.Where(a => a.TimeUtc >= sinceUtc)) DeviceJournalMerge.AddAlert(disk, a);
+        foreach (var r in disk.Runs.Where(r => r.EndUtc is null)) r.EndUtc = r.LastBeatUtc < r.StartUtc ? r.StartUtc : r.LastBeatUtc;
+        disk.Runs.AddRange(live.Runs.Where(r => r.StartUtc >= sinceUtc));
+        foreach (var d in disk.Radios) d.BlindNow = false;
+        foreach (var l in live.Radios)
+        {
+            if (disk.Radios.FirstOrDefault(x => x.Kind == l.Kind) is not { } d) { disk.Radios.Add(l); continue; }
+            d.BlindNow = l.BlindNow; d.Text = l.Text;
+            d.LastBlindUtc = Later(d.LastBlindUtc, l.LastBlindUtc);
+        }
+        live.Version = disk.Version;
+        live.Devices = disk.Devices; live.Alerts = disk.Alerts; live.Runs = disk.Runs; live.Radios = disk.Radios;
+        live.SealingRefused = live.SealingRefused ?? disk.SealingRefused;
+        live.UnreadReason = "";
+        DeviceJournalMerge.RecomputeDuplicateSerials(live);
+        DeviceJournalMerge.MarkSuperseded(live);
+    }
+
     /// <summary>Adds a row for every device the audit sealed as first seen (class, name, serial, first-seen, registration number, last connection and disconnection, last state) and every sealed alert; returns the number of rows.</summary>
     public static int FromAudit(DeviceJournal journal, DeviceAuditReading audit)
     {

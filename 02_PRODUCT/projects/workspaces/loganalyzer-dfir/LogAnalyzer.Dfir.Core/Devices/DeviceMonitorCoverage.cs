@@ -96,8 +96,11 @@ public static class DeviceMonitorCoverage
     /// or removes a window, shows up here): a journal window with no sealed counterpart, a sealed window the journal does not have, or a journal window that
     /// reaches further than the sealed records prove. Each finding is a sentence for the evidence list.
     /// </summary>
-    public static IReadOnlyList<string> CrossCheck(IEnumerable<MonitorRun> journalRuns, IEnumerable<MonitorRun> sealedRuns, DateTimeOffset fromUtc, DateTimeOffset toUtc)
+    /// <param name="neverWritten">The sealed gaps; a sealed run that began in one the journal could never be written in is not missing from it.</param>
+    public static IReadOnlyList<string> CrossCheck(IEnumerable<MonitorRun> journalRuns, IEnumerable<MonitorRun> sealedRuns, DateTimeOffset fromUtc, DateTimeOffset toUtc,
+        IEnumerable<SealedGap>? neverWritten = null)
     {
+        var unwritten = (neverWritten ?? []).Where(g => g.Reason.StartsWith(DeviceJournalStore.UnreadNeverWritten, StringComparison.Ordinal)).ToList();
         var findings = new List<string>();
         var jr = journalRuns.OrderBy(r => r.StartUtc).ToList();
         var sr = sealedRuns.OrderBy(r => r.StartUtc).ToList();
@@ -125,7 +128,7 @@ public static class DeviceMonitorCoverage
         {
             var s = sr[i];
             if (!Overlaps(s, i == sr.Count - 1)) continue;
-            if (Match(s, jr) is null)
+            if (Match(s, jr) is null && !unwritten.Any(g => s.StartUtc >= g.FromUtc.AddMinutes(-1) && s.StartUtc <= g.ToUtc))
                 findings.Add($"jurnalul sigilat arată o rulare a monitorului începută la {T(s.StartUtc)} care lipsește din jurnalul monitorului (rând șters?)");
         }
         return findings;
