@@ -14,7 +14,7 @@ Pagina este pentru cei care lucrează cu tastatura, cu un cititor de ecran sau c
 | Elementul la care ați ajuns cu tastatura se vede pe ecran | test automat, pe stilurile programului |
 | Paginile principale încap la mărirea de 150 % într-o fereastră lată de 1366 de pixeli, fără derulare laterală și fără etichete tăiate | test automat |
 | Textul paginilor se poate citi prin UI Automation, calea folosită în Windows de cititoarele de ecran | rulare automată pe Windows Server 2025, modulul Insula, la 22.12.2026 |
-| Textul obișnuit și cuvintele care arată gravitatea au față de fundal un contrast de cel puțin 4,5 la 1 | calcul din culorile temei |
+| Textul obișnuit și cuvintele care arată gravitatea au față de fundal un contrast de cel puțin 4,5 la 1, cu excepțiile de la „Ce nu merge” | calcul din culorile temei |
 
 Rezultatul unei verificări și gravitatea unei constatări sunt scrise în cuvinte, nu arătate numai prin culoare.
 

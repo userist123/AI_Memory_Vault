@@ -54,7 +54,7 @@ Colectarea de probe din pagina „Investigație completă (caz)” merge în toa
 
 ## Ce s-a măsurat
 - Un jurnal Windows cu 150.000 de evenimente (64 MB) s-a importat în **33 de secunde**. În timpul importului, al căutării și al trecerii de la o pagină la alta, fereastra a răspuns fără întrerupere.
-- Sursa: rularea automată a programului din 22.12.2026, modulul Insula, pe Windows Server 2025 (mașină virtuală). Pe alt calculator timpul poate fi altul: arătați clientului o măsurătoare pe stația lui.
+- Sursa: rularea automată a programului din 22.12.2026, modulul Insula, pe Windows Server 2025 (mașină virtuală). Pe alt calculator timpul poate fi altul: cereți furnizorului o măsurătoare pe stația dumneavoastră.
 
 ## Ce nu face
 - **Nu este certificat și nu este acreditat.** Nu înlocuiește acreditarea unui sistem.
