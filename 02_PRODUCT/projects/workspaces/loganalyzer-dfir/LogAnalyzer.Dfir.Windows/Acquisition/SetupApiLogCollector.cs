@@ -32,7 +32,7 @@ public sealed class SetupApiLogCollector : ICollector
     {
         var inf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF");
         var files = Files(inf);
-        if (files.Count == 0) return CollectorOutcome.NotAvailable("sursă lipsă: setupapi.dev.log nu există în %SystemRoot%\\INF", inf);
+        if (files.Count == 0) return CollectorOutcome.NotAvailable("sursă lipsă: setupapi.dev.log nu există în %SystemRoot%\\INF", inf, SourceAbsence.Missing);
         var o = new CollectorOutcome { Source = inf, Tool = "copy" };
         foreach (var f in files)
         {

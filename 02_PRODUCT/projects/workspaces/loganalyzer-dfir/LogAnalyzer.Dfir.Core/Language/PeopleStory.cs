@@ -83,7 +83,8 @@ public static class PeopleStory
         {
             // the same test PlainStory.Tell makes: a capital first letter is a whole clause with its own subject, so the account is not the author
             var what = f.PlainWhat.Length > 0 ? f.PlainWhat : PlainStory.Fallback(f);
-            if (what.Length > 0 && char.IsUpper(what[0]))
+            // a tool used from several accounts is told as a whole clause that names them: it still belongs under „mai multe persoane”
+            if (what.Length > 0 && char.IsUpper(what[0]) && !(f.RuleId == "REMOTE-TOOL-EXECUTED" && (f.User ?? "").Contains(',')))
             {
                 G(what.StartsWith("Windows ", StringComparison.Ordinal) ? "~windows" : "~none",
                   what.StartsWith("Windows ", StringComparison.Ordinal) ? PersonStoryKind.Windows : PersonStoryKind.NoAuthor).Items.Add(f);

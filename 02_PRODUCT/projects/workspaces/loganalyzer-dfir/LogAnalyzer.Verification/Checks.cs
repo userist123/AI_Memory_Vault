@@ -103,9 +103,10 @@ public static class Checks
                     $"Nicio probă citată nu arată setarea însăși (probele sunt doar {Labels(families)}); ar lămuri-o valoarea citită din registru, un instantaneu al stării sau o înregistrare de jurnal despre ea.",
                     ["lipsește: citirea directă a setării", .. families.Select(x => "sursă citată: " + x)]);
             case SemanticType.Correlation:
-                if (families.Count >= 2) return CheckResult.Pass(CheckIds.Sufficiency, $"Corelația are {families.Count} surse distincte: {Labels(families)}.");
+                var independent = ArtifactKinds.Sources(resolved);
+                if (independent.Count >= 2) return CheckResult.Pass(CheckIds.Sufficiency, $"Corelația are {independent.Count} surse independente: {Labels(families)}.");
                 return CheckResult.Fail(CheckIds.Sufficiency, StandardState.Unproven,
-                    $"O corelație cere cel puțin două surse distincte; există {(families.Count == 1 ? "una singură (" + ArtifactKinds.FamilyLabel(families[0]) + ")" : "nici una identificabilă")}; ar lămuri o a doua sursă.", ["lipsește: a doua sursă independentă"]);
+                    $"O corelație cere cel puțin două surse independente; există {(independent.Count == 1 ? "una singură (" + Labels(families) + ")" : "nici una identificabilă")}; ar lămuri o a doua sursă.", ["lipsește: a doua sursă independentă"]);
             case SemanticType.Inference:
                 return CheckResult.Fail(CheckIds.Sufficiency, StandardState.Unproven, "Este o deducție: probele pot susține premisele, dar nu demonstrează concluzia (nicio observație directă).", ["lipsește: observația directă care ar demonstra concluzia"]);
             case SemanticType.Attribution:

@@ -469,11 +469,11 @@ public static class AntiForensics
                 Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.NotDetected,
                     $"Există {LogAnalyzer.Dfir.Language.RoText.CountFem(bySystem.Count, "ștergere", "ștergeri")} a tuturor regulilor dintr-un depozit intern al firewall-ului (nu cel local și nu cel al politicii de grup), făcută de serviciul de sistem al Windows (C:\\Windows\\System32\\svchost.exe, cont de sistem), cum se întâmplă la primele porniri sau la actualizări; " +
                     $"nu este un semn de ascundere. Momente: {string.Join(", ", bySystem.Take(10).Select(e => LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)))}{(bySystem.Count > 10 ? $" și încă {bySystem.Count - 10}" : "")}. " +
-                    "Momentul instalării Windows nu este comparat. Nicio regulă Allow pentru programe din foldere în care utilizatorii pot scrie.",
+                    "Momentul instalării Windows nu este comparat. Nicio regulă Allow pentru programe din foldere în care conturi fără drepturi de administrator pot scrie.",
                     bySystem.Select(e => Ref(e, "ștergerea regulilor de către serviciul de sistem")));
             else if (Has(Firewall))
                 Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.NotDetected,
-                    "Jurnalul firewall analizat: nicio ștergere a tuturor regulilor și nicio regulă Allow pentru programe din foldere în care utilizatorii pot scrie.");
+                    "Jurnalul firewall analizat: nicio ștergere a tuturor regulilor și nicio regulă Allow pentru programe din foldere în care conturi fără drepturi de administrator pot scrie.");
             else Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.Undetermined, "Lipsește jurnalul Windows Firewall With Advanced Security/Firewall.");
         }
         return checks;

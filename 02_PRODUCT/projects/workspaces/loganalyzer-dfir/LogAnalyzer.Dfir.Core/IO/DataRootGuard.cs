@@ -40,7 +40,8 @@ public enum DataRootRights
 }
 
 /// <summary>One change of rights. <c>Inherit</c>: the item's own rules are dropped and it takes those of the folder it is in (what a take-over has just put in place).</summary>
-public sealed record DataRootChange(string Path, bool IsDirectory, bool Inherit);
+/// <summary><c>TakeOwnership</c>: Administrators become the owner as well (what the application set aside keeps the owner it had, who could give itself every right back).</summary>
+public sealed record DataRootChange(string Path, bool IsDirectory, bool Inherit, bool TakeOwnership = false);
 
 /// <summary>The thin operating-system part of the check. No call follows a link; one that cannot do exactly what it says throws.</summary>
 public interface IDataRootSystem
@@ -163,7 +164,10 @@ public static class DataRootGuard
             }
             if (e.IsLink || !e.IsDirectory && e.Facts is { HardLinks: > 1 }) { links.Add(e); continue; }
             if (e.Facts is not { } facts) continue;
-            bool trusted = AuthStoreProtection.IsTrusted(facts.OwnerSid) || e.Path.StartsWith(Journal, StringComparison.OrdinalIgnoreCase);
+            // the journal itself and what the application set aside from its place (their exact names, never „whatever starts like the journal”)
+            bool setAside = IsSetAside(e.Path);
+            if (setAside && !AuthStoreProtection.IsTrusted(facts.OwnerSid)) { writable.Add(e); continue; }
+            bool trusted = AuthStoreProtection.IsTrusted(facts.OwnerSid) || e.Path.Equals(Journal, StringComparison.OrdinalIgnoreCase);
             if (InAuth(e))
             {
                 // what another account owns there (and what is in such a folder) is left as it is found: the sign-in is refused and says so
@@ -183,6 +187,10 @@ public static class DataRootGuard
             : DataRootAction.Ok;
         return new(action, foreign, links, writable, scan.Failures) { BadJournal = badJournal };
     }
+
+    /// <summary>One of the names the start and the monitor give to what they move out of the journal's place (with the time), or what is inside such a folder.</summary>
+    internal static bool IsSetAside(string path) => System.Text.RegularExpressions.Regex.IsMatch(path,
+        "^" + System.Text.RegularExpressions.Regex.Escape(Journal) + @"\.(deteriorat|inlocuit)-(\d{14}|\d{17})(/|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>Why this item of the journal's place cannot stay (null = it can). Under a folder of another account only a link counts: the rest is part of what the
     /// administrator is asked about, and is copied with it.</summary>
@@ -255,7 +263,7 @@ public static class DataRootGuard
 
     /// <summary>The changes, parents before children (once a parent is restricted nothing below it can be replaced).</summary>
     public static IReadOnlyList<DataRootChange> Plan(DataRootDecision d) =>
-        [.. d.Writable.Select(e => new DataRootChange(e.Path, e.IsDirectory, false)).OrderBy(c => c.Path.Length == 0 ? 0 : c.Path.Count(x => x == '/') + 1)];
+        [.. d.Writable.Select(e => new DataRootChange(e.Path, e.IsDirectory, false, IsSetAside(e.Path) && e.Facts is { } f && !AuthStoreProtection.IsTrusted(f.OwnerSid))).OrderBy(c => c.Path.Length == 0 ? 0 : c.Path.Count(x => x == '/') + 1)];
 
     /// <summary>One value in a record: no separators, no line breaks.</summary>
     internal static string Field(string s) => Short(Flat(s));

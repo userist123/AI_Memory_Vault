@@ -62,14 +62,18 @@ namespace LogAnalyzer.Core.Services.Network
         /// <summary>Failed logons (4625): the same account (T1110.001) or many accounts from the same source (T1110.003).</summary>
         private DetectedIssue? TrackFailedLogon(ParsedEvent ev)
         {
-            if (FailedLogons.HadRightPassword(ev)) return null;
+            bool locked = FailedLogons.IsLocked(ev);
+            if (!locked && FailedLogons.HadRightPassword(ev)) return null;
             var at = ev.TimeCreated == default ? DateTime.UtcNow : ev.TimeCreated.ToUniversalTime();
             var user = FailedLogons.User(ev);
             var source = FailedLogons.Source(ev);
             var key = $"{ev.MachineName}|{source}";
-            var failures = Counted(key);
-            if (failures.Newest - at > FailureWindow) failures = Counted(key + "|late");   // came late, or the clock of the station was set back: apart from the newer ones
-            failures.Add(user, at);
+            var failures = Counted(key, at);
+            if (locked && user is null) return null;
+            // a refusal on a locked account continues a guessing only after a wrong password for it, from this source; the others are counted apart
+            bool apart = locked && !failures.WrongBefore(user!, at);
+            if (apart) failures = Counted(key + "|locked", at);
+            failures.Add(user, at, locked);
             if (_failures.Count > _cleanAt)
             {
                 foreach (var k in _failures.Where(p => at - p.Value.Newest > FailureWindow).Select(p => p.Key).ToList()) _failures.Remove(k);
@@ -77,12 +81,20 @@ namespace LogAnalyzer.Core.Services.Network
             }
 
             var when = $"în ultimele {RoText.Minutes(FailureWindow.TotalMinutes)}";
+            if (apart) return failures.Accounts >= SprayAccountsThreshold ? FailedLogons.OnLockedAccounts(ev.MachineName ?? "", source, failures.Accounts, when).ToIssue(ev) : null;
             if (failures.Accounts >= SprayAccountsThreshold) return FailedLogons.OnManyAccounts(ev.MachineName ?? "", source, failures.Accounts, when).ToIssue(ev);
             if (user is null) return null;   // without a name nothing can be said about „the same account”
-            return failures.Of(user) is >= SameAccountThreshold and var same ? FailedLogons.OnOneAccount(ev.MachineName ?? "", user, source, same, when).ToIssue(ev) : null;
+            return failures.Of(user) is >= SameAccountThreshold and var same ? FailedLogons.OnOneAccount(ev.MachineName ?? "", user, source, same, when, failures.LockedOf(user)).ToIssue(ev) : null;
         }
 
-        private Failures Counted(string key) => _failures.TryGetValue(key, out var kept) ? kept : _failures[key] = new();
+        private Failures Counted(string key, DateTime at)
+        {
+            var kept = Kept(key);
+            // came late, or the clock of the station was set back: apart from the newer ones
+            return kept.Newest - at > FailureWindow ? Kept(key + "|late") : kept;
+        }
+
+        private Failures Kept(string key) => _failures.TryGetValue(key, out var kept) ? kept : _failures[key] = new();
 
         /// <summary>
         /// The failed logons of one source on one station, in the <see cref="FailureWindow"/> that ends with the newest. The counts are kept as the failures come and go: an attack
@@ -90,28 +102,47 @@ namespace LogAnalyzer.Core.Services.Network
         /// </summary>
         private sealed class Failures
         {
-            private readonly PriorityQueue<string?, DateTime> _kept = new();   // the oldest leaves first, in whatever order they came
+            private readonly PriorityQueue<(string? User, bool Locked), DateTime> _kept = new();   // the oldest leaves first, in whatever order they came
             private readonly Dictionary<string, int> _perAccount = new(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, int> _locked = new(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, DateTime> _lastWrong = new(StringComparer.OrdinalIgnoreCase);
 
             public DateTime Newest { get; private set; }
             public int Accounts => _perAccount.Count;
             public int Of(string user) => _perAccount.GetValueOrDefault(user);
 
-            public void Add(string? user, DateTime at)
+            public int LockedOf(string user) => _locked.GetValueOrDefault(user);
+            public bool WrongBefore(string user, DateTime at) => _lastWrong.TryGetValue(user, out var wrong) && at >= wrong && at - wrong <= FailureWindow;
+
+            public void Add(string? user, DateTime at, bool locked)
             {
                 if (Newest - at > FailureWindow)   // the clock was set back: what was counted before says nothing about now
                 {
                     _kept.Clear();
                     _perAccount.Clear();
+                    _locked.Clear();
+                    _lastWrong.Clear();
                     Newest = at;
                 }
                 if (at > Newest) Newest = at;
-                _kept.Enqueue(user, at);
-                if (user is not null) _perAccount[user] = Of(user) + 1;
+                _kept.Enqueue((user, locked), at);
+                if (user is not null)
+                {
+                    _perAccount[user] = Of(user) + 1;
+                    if (locked) _locked[user] = LockedOf(user) + 1;
+                    else if (!_lastWrong.TryGetValue(user, out var last) || at > last) _lastWrong[user] = at;
+                }
                 while (_kept.TryPeek(out var gone, out var time) && Newest - time > FailureWindow)
                 {
                     _kept.Dequeue();
-                    if (gone is not null && --_perAccount[gone] == 0) _perAccount.Remove(gone);
+                    if (gone.User is null) continue;
+                    if (gone.Locked) _locked[gone.User]--;
+                    if (--_perAccount[gone.User] == 0)
+                    {
+                        _perAccount.Remove(gone.User);
+                        _locked.Remove(gone.User);
+                        _lastWrong.Remove(gone.User);
+                    }
                 }
             }
         }

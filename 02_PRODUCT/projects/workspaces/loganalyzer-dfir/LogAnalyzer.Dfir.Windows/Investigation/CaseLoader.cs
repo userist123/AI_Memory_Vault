@@ -217,7 +217,7 @@ public static class CaseLoader
         }
     }
 
-    private sealed class SavedPolicyTimeline
+    internal sealed class SavedPolicyTimeline
     {
         public string? ExpectedNote { get; set; }
         public List<PolicyChange>? Changes { get; set; }
@@ -276,7 +276,7 @@ public static class CaseLoader
     }
 
     /// <summary>Every list is there and every entry has what the report prints: a hostile file is refused here, not by an exception while the report is written.</summary>
-    private static bool Complete(SavedPolicyTimeline t)
+    internal static bool Complete(SavedPolicyTimeline t)
     {
         static bool All<T>(List<T>? l, Func<T, bool> ok) => l is not null && l.All(x => x is not null && ok(x));
         static bool Change(PolicyChange? c) => c is { ChangeId: not null, Kind: not null, EventId: not null, Who: not null, TargetKind: not null, TargetId: not null,
@@ -288,7 +288,7 @@ public static class CaseLoader
             && All(t.Levels, l => l.Setting is { Id: not null, Title: not null, Source: not null, DesiredDisplay: not null }
                 && Level(l.Configured) && Level(l.Applied) && Level(l.Enforced) && Level(l.Observed))
             && All(t.Gaps, g => g is { SettingId: not null, Title: not null, BrokenLevel: not null, Reason: not null } && Enum.IsDefined(g.Severity))
-            && All(t.TimeWindows, _ => true) && All(t.ClockJumps, j => Channel(j.Source) && j.EventId is not null && j.Actor is not null && j.Process is not null && j.Direction is not null)
+            && All(t.TimeWindows, _ => true) && All(t.ClockJumps, j => j.Delta != TimeSpan.MinValue && Channel(j.Source) && j.EventId is not null && j.Actor is not null && j.Process is not null && j.Direction is not null)
             && All(t.ZoneChanges, z => z.Detail is not null) && All(t.RecordOrderInversions, i => Channel(i.Source)) && All(t.Limitations, _ => true);
     }
 

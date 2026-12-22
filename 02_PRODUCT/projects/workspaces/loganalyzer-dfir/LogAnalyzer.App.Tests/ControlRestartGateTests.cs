@@ -150,3 +150,59 @@ public sealed class ControlPreviousFixedTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+/// <summary>What a person typed for a finished control never goes into the next one; what was typed before the first run stays.</summary>
+public sealed class ControlManualAnswersTests
+{
+    private const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
+    private static StationControlViewModel Typed(bool finished)
+    {
+        var vm = new StationControlViewModel();
+        if (finished)
+        {
+            var report = new ControlReport { Facts = new StationFacts { Host = "LAB-PC", CollectedUtc = DateTimeOffset.UtcNow } };
+            typeof(StationControlViewModel).GetField("_report", Private)!.SetValue(vm, report);
+            typeof(StationControlViewModel).GetField("_lastReportPdf", Private)!.SetValue(vm, "Raport_control_LAB-PC.pdf");
+            vm.SavedReportInfo = "Raportul a fost salvat din nou (versiunea 2).";
+        }
+        vm.ManualItems[0].Answer = LogAnalyzer.Dfir.Flow.ManualAnswer.Yes;
+        vm.ManualItems[0].Note = "sigiliu 12";
+        vm.Notes = "observație";
+        vm.RegistrationNumber = "15/2026";
+        return vm;
+    }
+
+    private static void Discard(StationControlViewModel vm) => typeof(StationControlViewModel).GetMethod("DiscardControl", Private)!.Invoke(vm, null);
+
+    [Fact]
+    public void A_finished_control_takes_its_answers_and_saved_report_with_it()
+    {
+        var vm = Typed(finished: true);
+        Discard(vm);
+        Assert.All(vm.ManualItems, m => { Assert.Equal(LogAnalyzer.Dfir.Flow.ManualAnswer.NotAnswered, m.Answer); Assert.Equal("", m.Note); });
+        Assert.Equal("", vm.Notes);
+        Assert.Equal("", vm.RegistrationNumber);
+        Assert.False(vm.HasSavedReport);
+        Assert.Null(typeof(StationControlViewModel).GetField("_lastReportPdf", Private)!.GetValue(vm));
+    }
+
+    [Fact]
+    public void Answers_given_before_the_first_run_stay()
+    {
+        var vm = Typed(finished: false);
+        Discard(vm);
+        Assert.Equal(LogAnalyzer.Dfir.Flow.ManualAnswer.Yes, vm.ManualItems[0].Answer);
+        Assert.Equal("observație", vm.Notes);
+        Assert.Equal("15/2026", vm.RegistrationNumber);
+    }
+
+    [Fact]
+    public async Task A_new_run_over_a_finished_control_does_not_keep_its_answers()
+    {
+        var vm = Typed(finished: true);
+        vm.RunStarting = () => throw new IOException("oprit");
+        await vm.RunCommand.ExecuteAsync(null);
+        Assert.Equal(LogAnalyzer.Dfir.Flow.ManualAnswer.NotAnswered, vm.ManualItems[0].Answer);
+    }
+}

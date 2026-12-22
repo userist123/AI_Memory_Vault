@@ -56,7 +56,7 @@ public static class WindowsUpdateAudit
         }
 
         string days = latest is null ? "" : $"{(int)(collectedUtc - latest.Time.Utc!.Value).TotalDays}";
-        string latestText = latest is null ? "" : $"{latest.Time.Utc!.Value.UtcDateTime:yyyy-MM-dd HH:mm:ss}Z";
+        string latestText = latest is null ? "" : LogAnalyzer.Dfir.Language.CaseClock.At(latest.Time.Utc);
         string title = latest is null
             ? $"Jurnalul System nu arată nicio actualizare de calitate instalată în cele {StaleDays} de zile dinaintea colectării"
             : $"Ultima actualizare de calitate instalată cu succes a fost instalată cu {days} de zile înainte de colectare";
