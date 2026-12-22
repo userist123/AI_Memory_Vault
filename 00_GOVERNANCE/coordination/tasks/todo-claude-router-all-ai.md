@@ -1,5 +1,5 @@
 # todo-claude-router-all-ai
-STATUS: IN_PROGRESS        UPDATED: 2026-12-22T06:30:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-22T07:25:00Z
 TASK: audit cost-router, the orchestrators and every skill hooked to them; fix the defects; make routing/guard rules apply to every AI runtime (Claude Code, Codex CLI, Gemini CLI, Antigravity, chat, local workers).
 BRANCH / PR: claude/eloquent-gates-b1qyd0 (integration) / draft PR #447    BASE: origin/main 0a9e5f04
 SPEC: owner request 2026-12-21, whole scope approved the same day; rules of `.claude/skills/cost-router/references/fan-out.md` (max 3 writers, disjoint files, own worktrees, one integrator).
@@ -27,10 +27,13 @@ MEASURED WITH THE REAL CLIENTS (Codex CLI 0.179.0, Gemini CLI 0.74.1, local mock
 OWNER 2026-12-22: Python parts may move to Rust where that is justified. Decision: only the per-tool-call path (WP12), as a dependency-free program that answers the no-decision cases and calls the Python hook for the rest, so there is still one set of rules.
 PROGRESS (each slice: implementer in its own worktree, independent Opus review, one fix round, delta review):
 - WP10: integrated here (shared router `unified_route`, MCP tool `vault_route`, server on mcp 1.x and 2.x).
-- WP1, WP5: fix round after the first review. WP3: first review. WP6: being implemented. WP2 starts when WP1 is in.
-- The policy file `04_CONFIG/claude_model_routing.json` (word lists, model table) is not changed by any slice; its update waits for the owner.
+- WP5: integrated here (installer, release checks, `--doctor`, truthful status); the two older tests that expected an unsigned automatic install now expect the refusal.
+- WP1: router code integrated here. The second review found that negating one detail ("do not delete user 5, clear the rest") lowered the risk; the rule is now a closed list of plain negations, fixed at integration and still to be read by the final reviewer. The word lists and the model table in `04_CONFIG/claude_model_routing.json` are not changed; that update waits for the owner, and until then three goals of the labelled corpus are expected failures.
+- WP3: second review. WP6, WP8B, WP2: being implemented.
+- `release_pin.json` seq 34 is regenerated here after each change of a pinned file, unsigned: it only lets the install tests run.
+- Vault lookup from the command line: 1.65 s to 1.43 s (two repeated computations removed).
 NEXT (in order):
-1. Integrate WP1, WP5, WP3, WP6; then WP2; then waves 3 and 4. Run the affected tests after each integration.
+1. Integrate WP3, WP6, WP8B, WP2; then WP8A, WP4, WP7, WP9, WP12, WP11. Run the affected tests after each integration.
 2. Smoke-test the adapters on the real Codex and Gemini CLIs against a local mock model.
 3. Full suite once, independent review, PR out of draft only at the owner's word.
 BLOCKERS / OWNER QUESTIONS:
@@ -38,4 +41,4 @@ BLOCKERS / OWNER QUESTIONS:
 - Release seq 34 needs the owner's signed `rel/34` tag.
 - Owner rules to confirm in the PR: wording on parallel implementers and on `fable-executor` in CLAUDE.md; Antigravity `pro` for review/design.
 KEY FILES: see OWNERSHIP.
-VERIFICATION SO FAR: baseline, audit, WP10 (403 affected tests here; CI on the first push: 7131 passed, 1 failed = two notes unreadable for the storage engine, fixed after it).
+VERIFICATION SO FAR: baseline, audit, WP10, WP5 and WP1 with their affected tests here (the signature tests too, `ssh-keygen` is installed now); CI on the first push: 7131 passed, 1 failed = two notes unreadable for the storage engine, fixed after it.
