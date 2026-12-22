@@ -37,7 +37,7 @@ namespace LogAnalyzer.Core.Services
         public const int LeastTechniques = 3;
 
         /// <summary>ATT&amp;CK 19 gave two of the techniques new numbers; the group pages carry the new ones, the alerts of this application the old ones.</summary>
-        internal static string Numbered(string technique) => technique is "T1562.001" or "T1070.001" ? $"{technique} (cu alt număr din versiunea 19 a ATT&CK)" : technique;
+        internal static string Numbered(string technique) => Dfir.Analysis.AttackNumbers.Current(technique) is { } today ? $"{technique} (număr retras din ATT&CK; azi {today})" : technique;
 
         /// <summary>
         /// Groups for which at least <see cref="LeastTechniques"/> of the observed techniques are reported. Counted are the alerts that need checking (Medium and above); with no
