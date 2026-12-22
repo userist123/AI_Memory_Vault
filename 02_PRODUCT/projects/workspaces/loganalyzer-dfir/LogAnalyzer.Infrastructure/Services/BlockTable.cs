@@ -338,7 +338,7 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <summary>Adds rows in one transaction: all of them or none. One thread at a time writes.</summary>
         public void Save(IEnumerable<BlockRow> rows)
         {
-            var blocks = Pack(rows);
+            var blocks = Pack(rows.Select(RowBlocks.WithShortNames));
             using var connection = open();
             TakeOver(connection, CancellationToken.None);   // what is there already is older
             DatabaseService.InTransaction(connection, () => Add(connection, blocks));
@@ -434,7 +434,7 @@ namespace LogAnalyzer.Infrastructure.Services
             while (reader.Read())
             {
                 last = reader.GetInt64(id);
-                rows.Add(new BlockRow(StoredTime.ToUtc(StoredTime.Read(Text(time))).Ticks, number < 0 ? 0 : reader.GetInt32(number), [.. few.Select(Text)], Text(text), [.. shown.Select(Text)]));
+                rows.Add(RowBlocks.WithShortNames(new BlockRow(StoredTime.ToUtc(StoredTime.Read(Text(time))).Ticks, number < 0 ? 0 : reader.GetInt32(number), [.. few.Select(Text)], Text(text), [.. shown.Select(Text)])));
             }
             return (rows, last);
         }

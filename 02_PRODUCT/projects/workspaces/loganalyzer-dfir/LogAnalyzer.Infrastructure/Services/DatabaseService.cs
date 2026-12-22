@@ -283,7 +283,7 @@ namespace LogAnalyzer.Infrastructure.Services
             Write(() => _events.Save(events.Select(ev =>
             {
                 saved++;
-                if (ev.MachineName is { } host) hosts.Add(host);
+                if (RowBlocks.ShortName(ev.MachineName) is { } host) hosts.Add(host);
                 return new BlockRow(StoredTime.ToUtc(ev.TimeCreated).Ticks, ev.EventId, [ev.ProviderName, ev.Level, ev.MachineName], ev.Message,
                     [ev.XmlData, ev.OfficialDescription, ev.TacticalExample, ev.ReferenceUrl, ev.PotentialCriticality]);
             })));

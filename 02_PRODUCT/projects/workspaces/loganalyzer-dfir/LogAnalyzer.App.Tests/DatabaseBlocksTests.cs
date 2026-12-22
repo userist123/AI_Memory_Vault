@@ -68,6 +68,35 @@ public sealed class DatabaseBlocksTests : IDisposable
     }
 
     [Fact]
+    public void A_crafted_log_with_endless_names_does_not_stay_in_memory_and_nothing_of_it_is_lost()
+    {
+        // the stations, sources and categories of all rows are kept in memory: 20,000 events with a station name of 20 KB each took 767 MB, at every start again
+        static string Long(string what, int i) => what + new string('x', 20_000) + "_capăt" + i;
+        var events = Enumerable.Range(0, 300).Select(i => Event(i, "mesajul " + i)).ToList();
+        foreach (var e in events) (e.MachineName, e.ProviderName) = (Long("stație", e.EventId * 1000 + (int)e.TimeCreated.Ticks % 7), e.EventId == 4600 ? null : Long("sursă", e.EventId));
+        events[7].Message = null;
+        var stations = events.Select(e => e.MachineName).Distinct().Count();
+        _db.ClearDatabase();
+        _db.SaveEvents(events);
+        _db.SaveTimeline(events.Select(e => new TimelineItem { Timestamp = e.TimeCreated, Source = "EVTX", Category = e.ProviderName ?? "-", UserOrHost = e.MachineName!, Description = "rândul" }));
+        Assert.Equal(stations, _db.KnownTotals!.Hosts);
+        foreach (var db in new[] { _db, new DatabaseService(_dir, Key) })
+        {
+            var rows = db.GetEvents(1000, 0, null!, null!, null!).ToList();
+            Assert.All(rows, e => Assert.InRange(e.MachineName!.Length, 1000, 1024));
+            Assert.All(rows, e => Assert.True(e.ProviderName is null || (e.ProviderName.Length <= 1024 && e.ProviderName.Contains("text tăiat"))));
+            Assert.All(db.GetTimeline(1000, 0, null!), t => Assert.True(t.Category.Length <= 1024 && t.UserOrHost.Length <= 1024));
+            Assert.Equal(stations, db.GetUniqueHostsCount());           // two different names stay two
+            foreach (var e in new[] { events[0], events[7], events[299] })
+            {
+                Assert.Contains(db.GetEvents(1000, 0, e.MachineName!, null!, null!), found => found.EventId == e.EventId && found.TimeCreated.ToUniversalTime() == e.TimeCreated);   // the whole name is still found
+                Assert.NotEqual(0, db.GetTimelineCount(e.MachineName!));
+            }
+            Assert.StartsWith("mesajul 299", rows[0].Message);
+        }
+    }
+
+    [Fact]
     public void Pages_read_during_a_new_import_never_fail_and_never_mix_two_imports()
     {
         // the import empties the database and fills it again while the pages ask for counts, searches and rows

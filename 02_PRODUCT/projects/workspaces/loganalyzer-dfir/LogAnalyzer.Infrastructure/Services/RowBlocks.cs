@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace LogAnalyzer.Infrastructure.Services
@@ -36,6 +37,28 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <summary>Characters after which a block is closed with fewer rows: showing one row unpacks its block.</summary>
         private const int EnoughText = 1 << 20;
         private const int Prefix = 5;
+
+        /// <summary>The longest value of a column with few different values. They stay in memory for every row, and no station, source or category has so long a name: only a crafted file.</summary>
+        public const int LongestName = 1024;
+
+        /// <summary>The row with such names cut; they follow its text whole, where a search finds them and the reader sees them.</summary>
+        public static BlockRow WithShortNames(BlockRow row)
+        {
+            static bool IsLong(string? name) => name?.Length > LongestName;
+            if (!Array.Exists(row.Few, IsLong)) return row;
+            var whole = string.Join("\r\n", row.Few.Where(IsLong).Distinct());
+            return row with { Few = [.. row.Few.Select(ShortName)], Text = (row.Text is null ? "" : row.Text + "\r\n") + "[texte tăiate în coloanele acestui rând, întregi] " + whole };
+        }
+
+        /// <summary>The name as a column holds it: a cut one says so, and by the start of its SHA-256 two different ones stay different.</summary>
+        public static string? ShortName(string? name)
+        {
+            if (name is null || name.Length <= LongestName) return name;
+            var mark = $"… [text tăiat: lungimea întreagă {name.Length}, amprenta {Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name)), 0, 4)}]";
+            var kept = LongestName - mark.Length;
+            if (char.IsHighSurrogate(name[kept - 1])) kept--;
+            return name[..kept] + mark;
+        }
 
         public static IEnumerable<BlockRow[]> Split(IEnumerable<BlockRow> rows)
         {
