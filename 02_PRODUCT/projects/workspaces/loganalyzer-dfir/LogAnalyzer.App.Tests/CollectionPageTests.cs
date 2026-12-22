@@ -90,3 +90,22 @@ public sealed class CollectionPageTests : IDisposable
         Assert.Contains("nu este în folderul ales", CollectionPlan.Result(log, Path.Combine(_dir, "altul")));
     }
 }
+
+/// <summary>The document records an overwrite operation; it was offered as an "official certificate".</summary>
+public sealed class OverwriteReportWordingTests
+{
+    [Fact]
+    public void The_button_the_dialog_and_the_file_name_say_overwrite_report_not_certificate()
+    {
+        var page = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "DataCollectionView.xaml"));
+        Assert.Contains("Raport de suprascriere (PDF)", page);
+        Assert.DoesNotContain("certificat PDF", page);
+        var vm = File.ReadAllText(Path.Combine(AppSource.Dir(), "ViewModels", "MainViewModel.cs"));
+        var start = vm.IndexOf("private async Task SanitizeMediaAndGenerateCertPdfAsync()", StringComparison.Ordinal);
+        var method = vm[start..vm.IndexOf("private void UpdateStorylineAndAptAttribution", start, StringComparison.Ordinal)];
+        Assert.Contains("Raport_suprascriere_", method);
+        Assert.DoesNotContain("Certificat_", method);
+        Assert.DoesNotContain("Certificatul", method);
+        Assert.DoesNotContain("Oficial", method);
+    }
+}

@@ -437,7 +437,7 @@ public sealed class DesignSweepTests
     {
         var x = Read(Path.Combine(AppDir(), "Views/DataCollectionView.xaml"));
         Assert.Contains("Rulează trierea pe loc", x);
-        Assert.Contains("Sanitizare mediu și certificat PDF", x);
+        Assert.Contains("Raport de suprascriere (PDF)", x);
         Assert.Contains("Sigilează pachetul cazului", x);
         Assert.DoesNotContain("Live Triage", x);
         Assert.DoesNotContain("Pachet Caz", x);

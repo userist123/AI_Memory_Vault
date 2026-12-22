@@ -3272,9 +3272,9 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 var saveDialog = new SaveFileDialog
                 {
-                    Title = "Salvați Certificatul Oficial de Sanitizare PDF",
-                    Filter = "Certificat Sanitizare PDF (*.pdf)|*.pdf",
-                    FileName = $"Certificat_Sanitizare_NIST_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
+                    Title = "Salvați raportul de suprascriere (PDF)",
+                    Filter = "Raport de suprascriere (PDF) (*.pdf)|*.pdf",
+                    FileName = $"Raport_suprascriere_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
                 };
 
                 if (saveDialog.ShowDialog() == true)
@@ -3296,7 +3296,7 @@ namespace LogAnalyzer.UI.ViewModels
                             _sanitizationPdfGenerator.GeneratePdfCertificate(saveDialog.FileName, certData);
                             var verdict = result.ReadBackVerdict;   // a read-back that found data is EȘUATĂ, not NEVERIFICATĂ
                             _provenanceLedger.AppendEntry("MEDIA_SANITIZED_CERT_PDF", saveDialog.FileName, result.PostSanitizationSha256,
-                                $"Suprascriere {result.Method} pe '{Path.GetFileName(targetFile)}', {verdict}. Hash audit certificat: {certData.TamperEvidentAuditHash}.");
+                                $"Suprascriere {result.Method} pe '{Path.GetFileName(targetFile)}', {verdict}. Hash audit al raportului: {certData.TamperEvidentAuditHash}.");
 
                             MessageBox.Show($"Fișierul a fost suprascris; zeroizarea este {verdict}.\n\nRaportul PDF a fost salvat în:\n{saveDialog.FileName}\n\n" +
                                 "Seria dispozitivului și al doilea operator nu sunt cunoscute de aplicație și apar ca NEDECLARAT.",
