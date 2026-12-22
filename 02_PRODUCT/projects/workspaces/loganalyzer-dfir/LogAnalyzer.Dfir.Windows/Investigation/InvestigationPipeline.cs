@@ -309,6 +309,8 @@ public sealed class InvestigationPipeline
                        // the remote package writes "SYSTEM.hive" (audit 2026-11-16: it was never recognised); regf content required for this name
                        || Path.GetFileName(f).Equals("SYSTEM.hive", StringComparison.OrdinalIgnoreCase) && EvidenceFingerprint.Detect(f) == "regf" => "system_hive",
                 _ when Path.GetFileName(f).Equals("Amcache.hve", StringComparison.OrdinalIgnoreCase) => "amcache",
+                // the program lists of Windows 11 (PCA) are plain text: the exact name decides, before the content, so a hostile first line cannot give them to another parser
+                _ when LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.SourceTypeOf(Path.GetFileName(f)) is { } pca => pca,
                 _ when EvidenceFingerprint.Detect(f) == "task_xml" => "task_xml",
                 _ when EvidenceFingerprint.Detect(f) == "usn_fsutil" => "usn_journal",
                 // the Windows Search index: the name Windows.db and an SQLite header; the tables are checked by the parser (another Windows.db is then refused there)
