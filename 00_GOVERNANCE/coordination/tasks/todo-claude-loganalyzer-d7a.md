@@ -1,5 +1,5 @@
 # todo-claude-loganalyzer-d7a
-STATUS: IN_PROGRESS (code complete, the proof on Windows is open)        UPDATED: 2026-12-22T21:47Z
+STATUS: IN_PROGRESS (code complete, the proof on Windows is open)        UPDATED: 2026-12-22T21:48Z
 TASK: LogAnalyzer wave 10, agent D7A: the investigation reads logs with the engine (LogAnalyzer.Motor), the self-test runs it, tests for Windows.
 BRANCH / PR: team/mvp10-c7 / none (the main session merges)    BASE: aaafa210c
 SPEC: brief-d7a.md, brief-c7.md, the contract in brief-c6.md, COMMON10.md and COMMON11.md of the main session (outside the repository)
@@ -18,7 +18,7 @@ BLOCKERS / OWNER QUESTIONS:
 - none
 KEY FILES (in 02_PRODUCT/projects/workspaces/loganalyzer-dfir): LogAnalyzer.Dfir.Windows/Parsers/{EvtxParser,EvtxRecords}.cs, LogAnalyzer.Dfir.Windows/Investigation/{SelfTest,MotorSelfTest}.cs,
 LogAnalyzer.Dfir.Core/Motor/MotorProcess.cs, LogAnalyzer.Dfir.Tests/{EvtxMotorTests,MotorSelfTestTests,MotorWindowsTests,EvtxTestLog}.cs
-VERIFICATION SO FAR (Linux container): the filtered classes that use the changed code show no failure outside the list of known Linux failures; the Linux build of the engine through the parser: 37 logs,
-6,660 records, no interruption; 241 of them against reference output made on Windows: same values, apart from what the reference itself rewrites (the %%nnnn codes translated, the
+VERIFICATION SO FAR (Linux container): the filtered classes that use the changed code show no failure outside the list of known Linux failures; the Linux build of the engine through the parser: 36 sample logs
+(260 records) and a synthetic one (6,400), no interruption; 241 of the 260 against reference output made on Windows: same values, apart from what the reference itself rewrites (the %%nnnn codes translated, the
 time of Sysmon events taken from UtcTime) and the letter case of GUIDs in four logs (the engine writes small letters, the reference capitals: the version of Windows decides, see D6).
 UNVERIFIED: everything that needs Windows (sandbox, EventLogReader next to the engine, texts of events, times).
