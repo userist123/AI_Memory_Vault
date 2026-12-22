@@ -78,7 +78,8 @@ public static class PlainStory
             if (nameToSid.Count > 0) personOf = a => basePerson?.Invoke(a) ?? (nameToSid.TryGetValue(a, out var sid) ? basePerson?.Invoke(sid) : null);
         }
         var what = f.PlainWhat.Length > 0 ? f.PlainWhat : Fallback(f);
-        var when = When(f.FirstSeenUtc, f.LastSeenUtc, zone);
+        // the first and last time of these rules span every trace they cite (a file's write time included): their sentences say the moments of use themselves
+        var when = f.PlainWhat.Length > 0 && f.RuleId is "MEDIA-USAGE" or "MEDIA-AFTER-CONNECT" or "MEDIA-FILE-ACTIVITY" ? "" : When(f.FirstSeenUtc, f.LastSeenUtc, zone);
         var where = f.Host.Length > 0 && f.Host != "-" ? $"pe calculatorul {f.Host}" : "";
         var lead = string.Join(", ", new[] { when, where }.Where(s => s.Length > 0));
         // a PlainWhat that starts with a capital letter is a whole clause with its own subject („Windows a oprit…”, „Cineva a încercat…”)
@@ -216,7 +217,7 @@ public static class PlainStory
     // the fixed openings of the clauses this product writes; only these lose their capital inside a sentence (never „Microsoft”, „PowerShell”, „Windows”, a computer or a person)
     private static readonly string[] LowerablePrefixes =
     [
-        "S-a ", "Cineva", "Contul", "Conturile", "Calculatorul", "Programul", "Programele", "Stick-ul", "Serviciul", "A fost", "A rulat", "A sosit", "După ce", "Mai multe", "Au fost", "Există ", "Nu ",
+        "S-a ", "Cineva", "Contul", "Conturile", "Calculatorul", "Programul", "Programele", "Stick-ul", "Serviciul", "Unealta", "A fost", "A rulat", "A sosit", "După ce", "Mai multe", "Au fost", "Există ", "Nu ",
     ];
 
     /// <summary>A whole clause put after „Pe 6 noiembrie, la ora 15:15,”: lowers the capital of the fixed openings only.</summary>
