@@ -243,6 +243,18 @@ namespace LogAnalyzer.UI.Tests
             finally { System.IO.Directory.Delete(dir, true); }
         }
 
+        [Fact]
+        public void A_turn_of_the_live_queue_ends_when_its_time_is_spent_and_keeps_the_order()
+        {
+            var queue = new System.Collections.Concurrent.ConcurrentQueue<ParsedEvent>(Enumerable.Range(0, 2000).Select(i => new ParsedEvent { EventId = i }));
+            var seen = new List<int>();
+            var first = LogAnalyzer.Core.Services.Network.LiveBatching.Take(queue, 2000, TimeSpan.FromMilliseconds(20), e => { seen.Add(e.EventId); System.Threading.Thread.Sleep(2); });
+            Assert.InRange(first.Count, 1, 100);
+            var rest = LogAnalyzer.Core.Services.Network.LiveBatching.Take(queue, 2000, TimeSpan.FromMinutes(1), e => seen.Add(e.EventId));
+            Assert.Equal(2000, first.Count + rest.Count);
+            Assert.Equal(Enumerable.Range(0, 2000), seen);
+        }
+
         /// <summary>The same event on a German Windows: only the XML field names stay.</summary>
         private static ParsedEvent Translated(ParsedEvent e)
         {

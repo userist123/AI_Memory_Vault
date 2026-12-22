@@ -1730,21 +1730,20 @@ namespace LogAnalyzer.UI.ViewModels
         /// </summary>
         internal void DrainLiveQueue()
         {
-            var batch = new List<ParsedEvent>();
             DetectedIssue? loudest = null;
-            while (batch.Count < LiveBatch && _liveQueue.TryDequeue(out var ev)) batch.Add(ev);
-            // Every event is evaluated, but only the newest LiveStreamRows of the batch reach the visible stream.
-            foreach (var shown in LiveStatusText.Newest(batch, LiveStreamRows)) LiveStreamingEvents.Insert(0, shown);
-            foreach (var ev in batch)
+            // every event taken is evaluated; a turn is bounded in time (LiveBatching), the rest waits for the next tick
+            var batch = LogAnalyzer.Core.Services.Network.LiveBatching.Take(_liveQueue, LiveBatch, LogAnalyzer.Core.Services.Network.LiveBatching.Budget, ev =>
             {
                 TotalLiveEventsCaptured++;
                 _liveEngine.MaintenancePolicy = LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.MaintenancePolicyFor([new DateTimeOffset(ev.TimeCreated.ToUniversalTime())]);
                 var alert = _liveEngine.EvaluateLiveEvent(ev);
-                if (alert is null || !_liveThrottle.Admit(alert, ev)) continue;
+                if (alert is null || !_liveThrottle.Admit(alert, ev)) return;
                 LiveAlerts.Insert(0, alert);   // never into DetectedIssues: the reports of the case must not hold this computer's alerts
                 OpenAlertModal(alert, ev.MachineName, show: false);   // no automatic action on the station: containment is the operator's decision
                 if (loudest is null || SeverityRank(alert.Severity) > SeverityRank(loudest.Severity)) loudest = alert;
-            }
+            });
+            // only the newest LiveStreamRows of the batch reach the visible stream
+            foreach (var shown in LiveStatusText.Newest(batch, LiveStreamRows)) LiveStreamingEvents.Insert(0, shown);
             while (LiveStreamingEvents.Count > LiveStreamRows) LiveStreamingEvents.RemoveAt(LiveStreamingEvents.Count - 1);
             while (LiveAlerts.Count > LiveAlertRows) LiveAlerts.RemoveAt(LiveAlerts.Count - 1);
             int dropped = System.Threading.Interlocked.Exchange(ref _liveDropped, 0);
