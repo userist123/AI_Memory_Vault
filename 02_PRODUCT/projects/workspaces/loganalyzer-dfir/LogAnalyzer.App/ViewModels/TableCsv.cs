@@ -13,12 +13,37 @@ namespace LogAnalyzer.UI.ViewModels
     {
         private const int PageRows = 5000;
 
-        /// <summary>The first line says which table this is, when, how many rows and with which filters; then the column header and the rows. Returns the rows written.</summary>
+        /// <summary>
+        /// The column header, the rows, then one line that says which table this is, when, how many rows and with which filters: below the rows, so that a tool
+        /// that takes the first line as the header reads the table. The cells are separated by the list separator of Windows when it is „;” (a Romanian
+        /// Excel then opens the file in columns), else by a comma. No „sep=” line: with it Excel no longer reads the diacritics. Returns the rows written.
+        /// </summary>
         public int Write(TextWriter writer, string filters)
         {
+            char separator = System.Globalization.CultureInfo.CurrentCulture.TextInfo.ListSeparator == ";" ? ';' : ',';
+            var table = separator == ',' ? writer : new SeparatedWriter(writer, separator);
+            int written = WriteRows(table);
             writer.WriteLine(MainViewModel.CsvCell(
                 $"Tabel: {Title}. Exportat la {EventTimeText.Utc(DateTime.UtcNow)}. Rânduri în tabel: {Count}. {filters}"));
-            return WriteRows(writer);
+            return written;
+        }
+
+        /// <summary>The rows are written with commas; a comma between two cells (never one inside quotes: a cell with a comma is quoted) becomes the separator.</summary>
+        private sealed class SeparatedWriter(TextWriter inner, char separator) : TextWriter
+        {
+            public override System.Text.Encoding Encoding => inner.Encoding;
+
+            public override void WriteLine(string? value)
+            {
+                var line = (value ?? "").ToCharArray();
+                bool quoted = false;
+                for (int i = 0; i < line.Length; i++)
+                {
+                    if (line[i] == '"') quoted = !quoted;
+                    else if (line[i] == ',' && !quoted) line[i] = separator;
+                }
+                inner.WriteLine(line);
+            }
         }
 
         public static TableCsv Events(IDatabaseService db, string search, List<int> targetIds) => new(
