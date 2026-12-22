@@ -39,11 +39,14 @@ namespace LogAnalyzer.Core.Services
         /// <summary>Said of every exported indicator: the application read it in the text of an alert and checked it against nothing.</summary>
         public const string ExtractedOnly = "Extras automat din textul alertelor; neverificat și neconfirmat ca malițios.";
 
-        public static void ExportToStix21(string filePath, List<DetectedIssue> issues, List<IocItem> iocs, object? sessionHashes = null, string? coverage = null) =>
-            File.WriteAllText(filePath, BuildStix21(issues, iocs, sessionHashes, coverage), Encoding.UTF8);
+        // no byte-order mark: JSON parsers of other products reject it
+        private static readonly UTF8Encoding Json = new(encoderShouldEmitUTF8Identifier: false);
+
+        public static void ExportToStix21(string filePath, List<DetectedIssue> issues, List<IocItem> iocs, object? sessionHashes = null, string? coverage = null, IReadOnlyList<string>? scope = null) =>
+            File.WriteAllText(filePath, BuildStix21(issues, iocs, sessionHashes, coverage, scope), Json);
 
         /// <summary>The STIX 2.1 bundle as text (security audit #14: the string-returning exports no longer go through a temporary file).</summary>
-        public static string BuildStix21(List<DetectedIssue> issues, List<IocItem> iocs, object? sessionHashes = null, string? coverage = null)
+        public static string BuildStix21(List<DetectedIssue> issues, List<IocItem> iocs, object? sessionHashes = null, string? coverage = null, IReadOnlyList<string>? scope = null)
         {
             var bundleId = $"bundle--{Guid.NewGuid()}";
             var identityId = $"identity--{Guid.NewGuid()}";
@@ -69,7 +72,7 @@ namespace LogAnalyzer.Core.Services
                     created = DateTime.UtcNow.ToString("o"),
                     modified = DateTime.UtcNow.ToString("o"),
                     name = "Sesiune de analiză LogAnalyzer",
-                    description = "Alerte și valori extrase automat dintr-o sesiune de analiză; neverificate." + (coverage is null ? "" : " Conținut: " + coverage + ".")
+                    description = "Alerte și valori extrase automat dintr-o sesiune de analiză; neverificate." + (coverage is null ? "" : " Conținut: " + coverage + ".") + (scope is null ? "" : " " + string.Join(" ", scope))
                 }
             };
 
@@ -89,7 +92,7 @@ namespace LogAnalyzer.Core.Services
                         created = DateTime.UtcNow.ToString("o"),
                         modified = DateTime.UtcNow.ToString("o"),
                         @abstract = issue.Title,
-                        content = issue.Explanation + (string.IsNullOrWhiteSpace(issue.MitreTechniqueId) ? "" : $" (MITRE ATT&CK {issue.MitreTechniqueId})"),
+                        content = (string.IsNullOrWhiteSpace(issue.Explanation) ? "Alertă fără text explicativ." : issue.Explanation) + (string.IsNullOrWhiteSpace(issue.MitreTechniqueId) ? "" : $" (MITRE ATT&CK {issue.MitreTechniqueId})"),
                         object_refs = new[] { incidentId }
                     });
                 }
@@ -128,7 +131,7 @@ namespace LogAnalyzer.Core.Services
                     id = $"relationship--{Guid.NewGuid()}",
                     created = DateTime.UtcNow.ToString("o"),
                     modified = DateTime.UtcNow.ToString("o"),
-                    relationship_type = "indicates",
+                    relationship_type = "related-to",   // STIX 2.1 does not define "indicates" towards an incident
                     source_ref = indId,
                     target_ref = incidentId
                 });
@@ -144,13 +147,15 @@ namespace LogAnalyzer.Core.Services
             return JsonSerializer.Serialize(bundle, new JsonSerializerOptions { WriteIndented = true });
         }
 
-        public static void ExportToMispJson(string filePath, List<DetectedIssue> issues, List<IocItem> iocs, string operatorName, string? coverage = null) =>
-            File.WriteAllText(filePath, BuildMispJson(issues, iocs, operatorName, coverage), Encoding.UTF8);
+        public static void ExportToMispJson(string filePath, List<DetectedIssue> issues, List<IocItem> iocs, string operatorName, string? coverage = null, IReadOnlyList<string>? scope = null) =>
+            File.WriteAllText(filePath, BuildMispJson(issues, iocs, operatorName, coverage, scope), Json);
 
         /// <summary>The MISP event as text (no temporary file).</summary>
-        public static string BuildMispJson(List<DetectedIssue> issues, List<IocItem> iocs, string operatorName, string? coverage = null)
+        public static string BuildMispJson(List<DetectedIssue> issues, List<IocItem> iocs, string operatorName, string? coverage = null, IReadOnlyList<string>? scope = null)
         {
             var attributes = new List<object>();
+            if (scope is not null)
+                attributes.Add(new { type = "comment", category = "Other", value = string.Join(" ", scope), comment = "Ce acoperă acest eveniment.", to_ids = false });
 
             if (issues != null)
             {
@@ -159,7 +164,7 @@ namespace LogAnalyzer.Core.Services
                     attributes.Add(new
                     {
                         type = "text",
-                        category = "Targeting data",
+                        category = "Other",
                         value = $"{issue.Title} ({issue.Severity})",
                         comment = issue.Explanation,
                         to_ids = false

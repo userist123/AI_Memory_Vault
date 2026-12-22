@@ -13,7 +13,7 @@ namespace LogAnalyzer.Core.Services
         /// <summary>At most this many timeline rows are printed; the report says when there are more.</summary>
         public const int TimelineRows = 100;
 
-        public static void GenerateReport(string exportPath, List<DetectedIssue> issues, List<TimelineItem> timeline, string sessionHashes, int? timelineTotal = null)
+        public static void GenerateReport(string exportPath, List<DetectedIssue> issues, List<TimelineItem> timeline, string sessionHashes, int? timelineTotal = null, IReadOnlyList<string>? scope = null)
         {
             QuestPDF.Settings.License = LicenseType.Community;
 
@@ -55,6 +55,8 @@ namespace LogAnalyzer.Core.Services
                         col.Spacing(12);
 
                         col.Item().Text(SessionReportText.Scope).Italic();
+                        foreach (var line in scope ?? []) col.Item().Text(line);
+                        col.Item().Text("Toate orele din raport sunt în UTC.");
 
                         // 1. Executive Summary & KPIs
                         col.Item().Row(row =>
