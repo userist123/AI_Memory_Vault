@@ -181,7 +181,7 @@ Does not:
 - the PIN (Windows / SafeNet do), PIN retry counters and card blocking (SafeNet), card cloning protection beyond the key never leaving the card;
 - OCSP (never; no network), delta CRLs, indirect CRLs / issuing-distribution-point scoping, name constraints beyond what the .NET chain engine enforces;
 - the integrity of the station: a person with operating-system administrator rights can replace `accounts.json` and the password file together
-  (detected for `accounts.json` by the audited hash, **not** for a replaced password file). The auth folder should be writable only by administrators (set by the installer / IT, not by LogAnalyzer);
+  (detected for `accounts.json` by the audited hash, **not** for a replaced password file). The application creates the auth folder itself with access for SYSTEM and Administrators only and checks its rights (see `AuthStoreProtection`, `DataRootGuard`); that does not stop a person who has those rights;
 - that the card holder is the person in the users register (the administrator binds them at enrolment).
 
 ## Lab checklist (manual; real SafeNet card and keyboard reader)
