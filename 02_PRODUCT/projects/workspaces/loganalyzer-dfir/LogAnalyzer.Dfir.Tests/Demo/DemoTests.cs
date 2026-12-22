@@ -120,6 +120,15 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
     }
 
     [Fact]
+    public void Custody_names_the_demonstration_operator()
+    {
+        Assert.Contains(DemoCase.Operator, File.ReadAllText(demo.Result.Case.CustodyJsonlPath));
+        Assert.DoesNotContain("(neautentificat)", demo.PdfText);
+        Assert.DoesNotContain("(neautentificat)", File.ReadAllText(demo.Result.Case.CustodyJsonlPath));
+        Assert.False(Directory.Exists(Path.Combine(demo.Folder, "autentificare-demonstrativa")));
+    }
+
+    [Fact]
     public void Every_file_is_read_by_a_parser_and_none_fails()
     {
         foreach (var p in demo.Result.Parsing) output.WriteLine($"{p.EvidenceId} {p.Parser} {p.Status} {p.Records}");

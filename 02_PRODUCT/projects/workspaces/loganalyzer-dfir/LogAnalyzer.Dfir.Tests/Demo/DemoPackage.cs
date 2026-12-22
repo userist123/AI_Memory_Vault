@@ -37,6 +37,7 @@ internal static class DemoPackage
     {
         if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
             throw new IOException("Folderul demonstrației trebuie să fie gol: " + folder);
+        using var operatorSession = DemoCase.SignedIn(folder);
         var result = DemoCase.Write(folder);
         File.WriteAllText(Path.Combine(folder, NoteName), Note, new UTF8Encoding(true));
         InvestigationReportPdf.Write(result, Path.Combine(folder, ReportName), S.Marking);
