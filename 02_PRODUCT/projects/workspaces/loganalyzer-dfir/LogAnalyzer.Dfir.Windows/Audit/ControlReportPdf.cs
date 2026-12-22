@@ -74,6 +74,8 @@ public static class ControlReportPdf
                     P(sc, box.Meaning).FontSize(8);
                     P(sc, "Pași următori").Bold().FontSize(8.5f);
                     foreach (var s in box.NextSteps) P(sc, "• " + W(s)).FontSize(8);
+                    P(sc, "Măsuri, responsabili și termene").Bold().FontSize(8.5f);
+                    foreach (var s in MeasuresSummary(actions, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime))) P(sc, "• " + W(s)).FontSize(8);
                     P(sc, "Ce nu s-a putut verifica").Bold().FontSize(8.5f);
                     foreach (var s in box.NotChecked) P(sc, "• " + W(s)).FontSize(8);
                 });
@@ -86,7 +88,7 @@ public static class ControlReportPdf
                     if (r.Count(ControlStatus.NuSeAplica) > 0) Badge(row, "NU SE APLICĂ", r.Count(ControlStatus.NuSeAplica), "#94a3b8");
                 });
                 if (header is not null)
-                    col.Item().Border(0.8f).BorderColor(Ink).Padding(6).Table(t =>
+                    col.Item().EnsureSpace(140).Border(0.8f).BorderColor(Ink).Padding(6).Table(t =>
                     {
                         t.ColumnsDefinition(c => { c.ConstantColumn(170); c.RelativeColumn(); });
                         foreach (var (label, value) in header.Lines())
@@ -109,7 +111,7 @@ public static class ControlReportPdf
                 if (header is not null || result is not null)
                 {
                     col.Item().Text("Surse lipsă sau incomplete și surse necitite (înaintea verificărilor, pentru că limitează ce se poate afirma)").Bold().FontSize(9.5f).FontColor("#b45309");
-                    if (f.Gaps.Count == 0 && f.Coverage.All(c => c.Readable)) col.Item().Text("Niciun gol raportat; toate sursele au fost citite.").FontSize(8).FontColor(Muted);
+                    foreach (var (text, warn) in SourceLines(f)) col.Item().Text(text).FontSize(8).FontColor(warn ? "#b45309" : Muted);
                     foreach (var c in f.Coverage.Where(c => !c.Readable)) col.Item().Text($"Sursă necitită: {c.Channel} {c.Note}").FontSize(8).FontColor("#b45309");
                     foreach (var g in f.Gaps) col.Item().Text($"Gol: {g.Artifact} — {g.Status.ToSpec()}: {g.Reason}. Impact: {g.Impact}").FontSize(8).FontColor("#b45309");
                 }
@@ -128,7 +130,7 @@ public static class ControlReportPdf
                 {
                     col.Item().Text(area.Key).Bold().FontSize(9.5f);
                     foreach (var c in area)
-                        col.Item().Border(0.5f).BorderColor(Line).Padding(5).Column(cc =>
+                        col.Item().EnsureSpace(70).Border(0.5f).BorderColor(Line).Padding(5).Column(cc =>
                         {
                             cc.Item().Row(rr =>
                             {
@@ -159,8 +161,11 @@ public static class ControlReportPdf
                 else col.Item().Table(t =>
                 {
                     t.ColumnsDefinition(c => { c.RelativeColumn(2); c.RelativeColumn(); c.RelativeColumn(); c.RelativeColumn(); c.RelativeColumn(); c.RelativeColumn(1.6f); c.RelativeColumn(1.6f); });
-                    foreach (var head in new[] { "Utilizator", "Local", "RDP", "Eșuate", "Privilegiat", "Prima", "Ultima" })
-                        t.Cell().Background("#e2e8f0").Padding(2).Text(head).Bold().FontSize(7.5f);
+                    t.Header(h =>
+                    {
+                        foreach (var head in new[] { "Utilizator", "Local", "RDP", "Eșuate", "Privilegiat", "Prima", "Ultima" })
+                            h.Cell().Background("#e2e8f0").Padding(2).Text(head).Bold().FontSize(7.5f);
+                    });
                     foreach (var u in r.Users)
                         foreach (var v in new[] { u.User, u.InteractiveLogons.ToString(), u.RemoteLogons.ToString(), u.FailedLogons.ToString(), u.PrivilegedSessions.ToString(), L(u.FirstLogonUtc), L(u.LastLogonUtc) })
                             t.Cell().BorderBottom(0.4f).BorderColor(Line).Padding(2).Text(v).FontSize(7.5f);
@@ -170,8 +175,11 @@ public static class ControlReportPdf
                 col.Item().Table(t =>
                 {
                     t.ColumnsDefinition(c => { c.ConstantColumn(70); c.RelativeColumn(1.3f); c.RelativeColumn(1.4f); c.RelativeColumn(3); });
-                    foreach (var head in new[] { "Ora locală", "Cine", "Ce", "Detalii / probă" })
-                        t.Cell().Background("#e2e8f0").Padding(2).Text(head).Bold().FontSize(7.5f);
+                    t.Header(h =>
+                    {
+                        foreach (var head in new[] { "Ora locală", "Cine", "Ce", "Detalii / probă" })
+                            h.Cell().Background("#e2e8f0").Padding(2).Text(head).Bold().FontSize(7.5f);
+                    });
                     foreach (var a in r.Actions.Take(1500))
                     {
                         t.Cell().BorderBottom(0.3f).BorderColor(Line).Padding(2).Text(L(a.TimeUtc)).FontSize(7);
@@ -200,11 +208,16 @@ public static class ControlReportPdf
                 // matrix HG 585 rows 38 and 39: the measures with their deadlines and the difference from the previous control belong to the "document de constatare"
                 var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime);
                 P(col, CorrectiveActions.SectionTitle).Bold().FontSize(11).FontColor(Ink);
-                foreach (var (text, head, color) in CorrectiveActions.SectionLines(actions, today))
-                {
-                    var t = P(col, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
-                    if (head) t.Bold();
-                }
+                foreach (var block in Blocks(CorrectiveActions.SectionLines(actions, today)))   // a non-conformity is not parted from its measure at a page end
+                    col.Item().EnsureSpace(60).Column(bc =>
+                    {
+                        bc.Spacing(1);
+                        foreach (var (text, head, color) in block)
+                        {
+                            var t = P(bc, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
+                            if (head) t.Bold();
+                        }
+                    });
                 P(col, ControlComparison.SectionTitle).Bold().FontSize(11).FontColor(Ink);
                 foreach (var (text, head, color) in ControlComparison.SectionLines(comparison))
                 {
@@ -293,6 +306,55 @@ public static class ControlReportPdf
     }
 
     /// <summary>Printed on every page: the report is official only with the security officer's qualified electronic signature (owner decision 2026-10-16).</summary>
+    /// <summary>Page 1: what has to be done, by whom and by when, counted from the recorded measures; nothing is assumed for what is missing.</summary>
+    public static IReadOnlyList<string> MeasuresSummary(IReadOnlyList<CorrectiveAction>? actions, DateOnly today)
+    {
+        if (actions is null) return ["Măsurile, responsabilii și termenele nu sunt stabilite în acest raport."];
+        var open = actions.Where(a => a.State == CorrectiveState.Deschisa).ToList();
+        if (open.Count == 0) return ["Nicio neconformitate deschisă."];
+        int incomplete = CorrectiveActions.Missing(open).Count;
+        var l = new List<string>
+        {
+            LogAnalyzer.Dfir.Language.RoText.CountFem(open.Count, "neconformitate deschisă", "neconformități deschise")
+            + (incomplete == 0 ? (open.Count == 1 ? ", cu măsură, responsabil și termen." : ", toate cu măsură, responsabil și termen.") : $"; fără măsură, responsabil sau termen complet: {incomplete}."),
+        };
+        var who = open.Where(a => !string.IsNullOrWhiteSpace(a.Responsible)).GroupBy(a => a.Responsible.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.CurrentCulture).ToList();
+        if (who.Count > 0)
+            l.Add("Responsabili: " + string.Join("; ", who.Take(4).Select(g => $"{g.Key} ({g.Count()})")) + (who.Count > 4 ? $"; alții: {who.Count - 4}" : "") + ".");
+        var dates = open.Select(a => CorrectiveActions.TryDeadline(a.Deadline, out var d) ? d : (DateOnly?)null).OfType<DateOnly>().OrderBy(d => d).ToList();
+        if (dates.Count > 0)
+        {
+            int late = open.Count(a => CorrectiveActions.IsOverdue(a, today));
+            l.Add($"Cel mai apropiat termen: {dates[0]:dd.MM.yyyy}; cel mai îndepărtat: {dates[^1]:dd.MM.yyyy}" + (late > 0 ? $"; cu termen depășit: {late}" : "") + ".");
+        }
+        l.Add($"Lista completă: secțiunea „{CorrectiveActions.SectionTitle}”.");
+        return l;
+    }
+
+    /// <summary>What limits the sources, before the checks; the reassuring sentence only when nothing at all limits them.</summary>
+    public static IReadOnlyList<(string Text, bool Warn)> SourceLines(StationFacts f)
+    {
+        var limits = ControlTrust.LogCoverage(f).ToList();
+        if (ControlTrust.Clears(f) is { } clears) limits.Add(clears);
+        bool allRead = f.Coverage.Count > 0 && f.Coverage.All(c => c.Readable);
+        var l = limits.Select(x => (char.ToUpper(x[0]) + x[1..] + ".", true)).ToList();
+        if (f.Coverage.Count == 0) l.Add(("Nu s-a citit nicio sursă.", true));
+        else if (limits.Count == 0 && allRead && f.Gaps.Count == 0) l.Add(("Niciun gol raportat; toate sursele au fost citite.", false));
+        return l;
+    }
+
+    private static IEnumerable<List<(string Text, bool Head, string Color)>> Blocks(IEnumerable<(string Text, bool Head, string Color)> lines)
+    {
+        var block = new List<(string Text, bool Head, string Color)>();
+        foreach (var line in lines)
+        {
+            if (line.Head && block.Count > 0) { yield return block; block = []; }
+            block.Add(line);
+        }
+        if (block.Count > 0) yield return block;
+    }
+
     /// <summary>The line under "Semnătura ofițerului de securitate" on the signature page.</summary>
     public const string SignHere = "Se semnează doar în acest câmp, cu certificatul calificat de pe card: în LogAnalyzer („Semnează ca ofițer de securitate”) sau în Adobe, alegând câmpul existent „Semnatura ofiterului de securitate”.";
 
