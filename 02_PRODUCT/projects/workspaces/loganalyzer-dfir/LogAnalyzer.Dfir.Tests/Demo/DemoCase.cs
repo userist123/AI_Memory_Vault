@@ -1,0 +1,66 @@
+using System.Reflection;
+using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Parsing;
+using LogAnalyzer.Dfir.Registers;
+using LogAnalyzer.Dfir.Windows.Acquisition;
+using LogAnalyzer.Dfir.Windows.Investigation;
+using LogAnalyzer.Dfir.Windows.Parsers;
+using S = LogAnalyzer.Dfir.Tests.Demo.DemoStory;
+
+namespace LogAnalyzer.Dfir.Tests.Demo;
+
+/// <summary>The finished demonstration case: the real pipeline over the synthetic evidence plus the synthetic event logs.</summary>
+internal static class DemoCase
+{
+    public const string CaseId = "DEMONSTRATIE-STATIE-DEMO-20261112";
+    public const string Zone = "GTB Standard Time";
+
+    public static CaseScope Scope => new()
+    {
+        Purpose = S.Marking + ": control al stației după conectarea unui stick de memorie necunoscut",
+        PeriodFromUtc = new DateTimeOffset(S.Utc(10, 0, 0)), PeriodToUtc = new DateTimeOffset(S.CaseEnd),
+        SystemsInScope = [S.Station + " (" + S.Marking + ")"], Approver = S.Marking,
+        LegalBasis = LegalBasis.Control, Network = NetworkCategory.AirGappedNetwork, Classification = ClassificationLevel.Classified,
+    };
+
+    private static ParserRegistry Registry()
+    {
+        // the registry does not expose its parsers: the shipped list is taken as it is, plus the parser of the synthetic events
+        var field = typeof(ParserRegistry).GetField("_parsers", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var shipped = (IReadOnlyList<IEvidenceParser>)field.GetValue(WindowsParsers.Registry)!;
+        return new ParserRegistry([.. shipped, new DemoEventParser()]);
+    }
+
+    /// <summary>Writes <c>folder/probe</c> (what the application imports) and <c>folder/caz/&lt;id&gt;</c> (the finished case).</summary>
+    public static InvestigationResult Write(string folder)
+    {
+        var evidence = Path.Combine(folder, "probe");
+        DemoEvidence.Write(evidence);
+        // no operator name of the build machine in custody and audit: "nobody is signed in" is what happened
+        using var nobody = OperatorIdentity.Scope(null, authenticationRequired: true);
+        var created = new DateTimeOffset(S.CaseEnd);
+        var ws = CaseWorkspace.Create(Path.Combine(folder, "caz", CaseId), new CaseInfo
+        {
+            CaseId = CaseId, Name = S.Marking + " — stick necunoscut pe " + S.Station, Host = S.Station, User = S.User, CreatedAtUtc = created,
+            Investigator = S.Marking, Os = S.Marking, Architecture = "X64", Timezone = Zone, CollectionMode = "investigation", Scope = Scope,
+        });
+        ws.SetCollectionContext(new CollectionContext(S.Marking, S.Station, S.Station, ""));
+        var files = Directory.GetFiles(evidence, "*", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal).ToList();
+        InvestigationPipeline.Import(ws, files, files.ToDictionary(f => f, _ => Zone));
+        var events = Path.Combine(folder, "evenimente-date-sintetice");
+        Directory.CreateDirectory(events);
+        foreach (var (name, bytes) in DemoEvents.Files())
+        {
+            var path = Path.Combine(events, name);
+            File.WriteAllBytes(path, bytes);
+            ws.ImportFile(path, "DATE SINTETICE", DemoEvents.SourceType, TemporalType.Historical, "Import", DfirInfo.ApplicationVersion, notes: S.Marking, timezone: Zone);
+        }
+        // empty registers: the media register page is switched off in the application, so the case shows only what a buyer can reproduce
+        var result = new InvestigationPipeline(Registry()).Run(ws, CollectionProfile.Standard, collect: false,
+            mediaRegister: new MediaRegister(), usersRegister: new UsersRegister(), systemZone: Zone);
+        Directory.Delete(events, true);   // the case holds its own copies
+        return result;
+    }
+}

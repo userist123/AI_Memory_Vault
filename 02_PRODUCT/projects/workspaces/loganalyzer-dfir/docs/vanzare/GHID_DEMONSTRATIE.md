@@ -1,0 +1,148 @@
+# Ghid de demonstrație LogAnalyzer (15 minute)
+
+Ghid pentru persoana care prezintă produsul. Nu cere cunoștințe de programare.
+
+**Regula de bază:** toate probele demonstrației sunt **sintetice** (inventate). Spuneți acest lucru la început și ori de câte ori sunteți întrebat. Nu le prezentați ca un caz real.
+
+## 0. Povestea, pe scurt
+
+Stația **STATIE-DEMO**, utilizator **operator.demo**, fără domeniu, trei zile (10–12 noiembrie 2026):
+
+1. în prima zi este folosit un stick de serviciu și se lucrează obișnuit (documente, imprimare, actualizări);
+2. a doua zi se conectează un stick necunoscut;
+3. de pe el se deschide `Situatie_lunara.pdf.exe`, un program care arată ca un document;
+4. apare un program în folderul utilizatorului, care pornește singur (cheie Run și activitate planificată);
+5. se folosește o unealtă de control de la distanță (AnyDesk);
+6. în fișierul `hosts` apare un nume inventat, cu o adresă rezervată pentru exemple;
+7. o parte din jurnalul de securitate lipsește.
+
+## 1. Pregătire (cu o zi înainte)
+
+**Folosiți un calculator de demonstrație fără date reale**, cel mai bine o mașină virtuală cu instantaneu (snapshot) făcut înainte. Pagina de control citește calculatorul pe care rulează, deci clientul vede pe ecran ce este pe el: conturi, programe, medii conectate.
+
+Aveți nevoie de:
+
+- arhiva produsului, verificată cu suma SHA-256 primită de la furnizor;
+- o licență pentru calculatorul de demonstrație (este legată de calculator și are dată de expirare);
+- folderul de demonstrație, primit **separat** de la furnizor (nu face parte din arhiva produsului): `CITITI-MA.txt`, `probe`, `caz` și `raport-demonstratie-date-sintetice.pdf`;
+- un stick USB gol, numai pentru demonstrație.
+
+Pași:
+
+1. Dezarhivați și rulați `Instaleaza.cmd` cu „Executare ca administrator”. Dacă Windows afișează un avertisment SmartScreen (de exemplu pentru o arhivă fără semnătură de cod), verificați SHA-256 înainte de a continua.
+2. În fereastra „Activarea licenței”: „Salvează cererea de licență…”, trimiteți cererea furnizorului, apoi „Importă fișierul de licență…” și „Verifică și activează”.
+3. La prima pornire: „Creează administratorul principal” (parolă de cel puțin 14 caractere) și „Am citit și accept condițiile de utilizare”.
+4. Copiați folderul de demonstrație într-un loc scurt și neutru, de exemplu `D:\Demo`.
+5. Deschideți o dată cazul (secțiunea 2, pasul 3), ca să vă obișnuiți cu ecranele, și parcurgeți PDF-ul.
+6. Antivirusul calculatorului: copiați folderul și urmăriți dacă apare o alertă. Fișierele nu conțin programe care se pot executa, dar nu am verificat comportamentul tuturor antivirusurilor. Dacă apare o alertă, nu dezactivați protecția în fața clientului; anunțați furnizorul.
+
+O instalare nouă pornește ca „Stație de control”. Numele de pagini de mai jos sunt cele din această configurație.
+
+## 2. Client de tip A: control de stație fără rețea (15 minute)
+
+**Minutul 0–1. Prezentare.** Arătați pagina „Acasă”.
+Spuneți: „Aplicația citește stația și spune ce a găsit și pe ce se bazează; în timpul controlului nu modifică nimic pe ea.”
+
+**Minutul 1–5. Controlul acestei stații.** În meniu: „Control stație”. Răspundeți pe rând la „Ce stație?”, „Procesul-verbal anterior (opțional)”, „Ce perioadă?”, „Ce proceduri?”, apoi „Pornește controlul”. Durata depinde de calculator; măsurați-o la pregătire.
+Clientul vede: „Există o problemă?”, „Cât de grav?”, „Sunt probele de încredere?”, „Ce s-a găsit?”, „Ce urmează” și secțiunea „Verificări”.
+Spuneți: „Ce vedeți acum este calculatorul de demonstrație, nu povestea inventată; acolo unde lipsesc date, aplicația spune că lipsesc.”
+
+**Minutul 5–7. Mediile conectate.** În meniu: „Monitor dispozitive”, fila „Monitor în timp real”. Introduceți stickul gol.
+Clientul vede: stickul apare în listă; există coloana „Nr. de înregistrare”.
+Spuneți: „Fiecare mediu conectat se vede pe loc și poate primi numărul de înregistrare al organizației.”
+
+**Minutul 7–12. Cazul pregătit.** Pe „Acasă”: „Deschide un control anterior”. În fereastra „Folderul unui caz existent (conține case.json)” alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`. Apoi, în meniu, „Investigație completă (caz)”.
+Clientul vede: mesajul „Caz deschis: DEMONSTRATIE-STATIE-DEMO-20261112”, atenție ridicată și 6 constatări de severitate ridicată.
+Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv`, iar detecțiile, regulile și verificările anti-forensics nu se reîncarcă la redeschidere. De aceea **fila „Ascunderea sau ștergerea urmelor” este goală**; subiectul se arată în PDF. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”: cazul nu conține fișiere de jurnal Windows.
+Arătați filele „Lanțul incidentului” (stick necunoscut, apoi programul de pe el, apoi persistența și accesul la distanță), „Constatări” (deschideți una și arătați dovada) și „Surse lipsă sau incomplete”.
+Spuneți: „Fiecare constatare trimite la proba din care provine, iar ce nu s-a putut verifica este scris separat.”
+
+**Minutul 12–15. Raportul.** Deschideți `raport-demonstratie-date-sintetice.pdf`.
+Clientul vede: „DEMONSTRAȚIE – date sintetice” în titlu, „Concluzie pe scurt”, ce poate și ce nu poate dovedi raportul, amprentele SHA-256.
+Spuneți: „Acesta este un material de lucru cu amprente verificabile, nu un raport de expertiză.”
+Despre semnare: pe pagina de control există „Semnează ca ofițer de securitate” și „Exportă pentru ofițer”. Semnarea cere cardul și certificatul calificat ale ofițerului. **Nu o simulați**; arătați butonul și explicați.
+
+## 3. Client de tip B: investigarea unui incident (15 minute)
+
+**Minutul 0–1. Prezentare.** Spuneți: „Primiți fișiere de pe stația afectată; aplicația le importă, le verifică integritatea și spune ce a găsit.”
+
+**Minutul 1–5. Import în fața clientului.** În meniu: „Investigație completă (caz)”. La „Primește probe de la o stație” alegeți „Un folder adus de la stația afectată”, „Alege folderul…” și selectați `D:\Demo\probe`, apoi „Înainte”. Completați:
+
+- „Nume caz (opțional):” `DEMONSTRAȚIE – date sintetice`
+- „De ce (scop):” `DEMONSTRAȚIE – date sintetice`
+- „Cine aprobă:” `Demonstrație`
+- „Pe ce sisteme:” `STATIE-DEMO`
+- „Perioada de la:” 10.11.2026, „până la:” 12.11.2026
+- „Temei:” și „Sistemul este:” alegeți ce se potrivește clientului
+
+Apăsați „Pornește analiza”.
+Clientul vede: lista fișierelor primite, ce surse lipsesc, apoi constatările. Aplicația poate spune că unele fișiere „nu au un analizor dedicat”; mesajul este neprecis pentru fișierele text din acest set (de exemplu `setupapi.dev.log` și `pfirewall.log`), care sunt citite.
+Spuneți: „Aplicația spune ce lipsește din ce i-ați dat.”
+
+Acest import dă **mai puține rezultate** decât cazul pregătit: folderul `probe` nu conține jurnale Windows. Nu apar, de exemplu, golul din jurnal și constatarea despre crearea activității planificate.
+
+**Minutul 5–11. Cazul complet.** Pe „Acasă”: „Deschide un control anterior”, alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`, apoi „Investigație completă (caz)”. (Notele de la redeschidere sunt explicate în secțiunea 2.)
+Spuneți înainte: „În acest caz, evenimentele de jurnal sunt scrise direct ca date sintetice (fișiere JSON), nu citite din jurnale Windows.”
+Arătați:
+
+- „Constatări”: programul de pe stick, activitatea planificată, AnyDesk, golul din jurnal;
+- „Lanțul incidentului” și „Cine ce a făcut”;
+- „Cronologie” (fila din caz; pagina separată „Cronologia evenimentelor” rămâne goală pentru acest caz, nu o deschideți);
+- tehnicile de atac: treceți la nivelul „Expert” și deschideți din „Avansat (toate paginile)” pagina „Tehnici de atac (MITRE ATT&CK)”.
+
+Spuneți: „Ordinea evenimentelor este o asociere în timp; nu dovedește singură cine a făcut și cu ce intenție.”
+
+**Minutul 11–15. Raportul.** La „Pentru cine este raportul?” alegeți „Pentru răspuns la incident” și apăsați „Raport de incident (PDF)”. Apoi arătați PDF-ul complet din folderul de demonstrație (are și partea despre ascunderea urmelor).
+Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentru consilierul juridic.”
+
+## 4. Ce să spuneți despre rezultate
+
+- Pe prima pagină a PDF-ului scrie că **2 constatări sunt contrazise**. Sunt cele două presupuneri despre cine a folosit stickurile. Nu le prezentați ca fapte.
+- Suporturile apar ca „NEDETERMINAT”: în demonstrație nu există un registru de medii cu care să fie comparate. Aplicația nu afirmă că un stick este autorizat sau neautorizat. Pagina „Registrul de medii” este dezactivată în versiunea curentă; nu o promiteți.
+- Evenimentele din cazul pregătit au în raport mențiuni care par de jurnal Windows (de exemplu „EVTX TimeCreated”). Sunt date sintetice; nu există fișiere EVTX și nu se pot verifica cu uneltele Windows.
+- Raportul poate conține calea folderului de pe calculatorul pe care a fost creată demonstrația.
+
+## 5. Întrebări ale clientului și răspunsuri cinstite
+
+**Merge pe o stație izolată?** Da. Modulul „Insula — Stație izolată” nu conține cod de rețea.
+
+**Ce date pleacă din organizație?** Produsul nu are telemetrie și nu trimite date furnizorului. Cererea de licență conține produsul, modulul, identificatorul calculatorului (Hardware ID) și data; o transmiteți dumneavoastră. Modulele de rețea comunică în rețeaua dumneavoastră pentru funcțiile de domeniu și colectare.
+
+**Ce acoperă licența?** Un calculator, un modul, o perioadă. După expirare aplicația pornește doar în citire. Condițiile exacte sunt în textul licenței.
+
+**Este certificat sau acreditat?** Nu. Nu înlocuiește acreditarea unui sistem.
+
+**Este antivirus sau EDR?** Nu. Nu blochează dispozitive și nu oprește atacuri în timp real. Nu are SIEM și nici actualizare automată.
+
+**Ce NU dovedește?** Intenția și persoana. Ce nu a fost colectat. Absența unei constatări nu înseamnă că stația este curată. Raportul nu este raport de constatare și nici expertiză.
+
+**Pe ce a fost testat?** Testele automate folosesc date sintetice, iar încercările s-au făcut pe mașini virtuale. Nu există încă o validare criminalistică pe un corpus de probe reale.
+
+**Programul este semnat digital?** Răspundeți după arhiva pe care o aveți: dacă furnizorul nu a semnat-o, Windows poate afișa un avertisment și integritatea se verifică prin SHA-256.
+
+**Ce Windows cere?** Windows pe 64 de biți; .NET nu trebuie instalat. Ținta declarată este Windows 11, Windows 10 LTSC 2019/2021 și Windows Server 2022/2025 cu interfață grafică; nu toate au fost testate în laborator.
+
+## 6. Ce să NU promiteți
+
+- că găsește orice atac sau că „stația este curată”;
+- că spune cine este vinovat;
+- că înlocuiește expertul, antivirusul sau acreditarea;
+- că blochează stickuri;
+- că are un registru de medii în interfață;
+- că recunoaște conexiuni de rețea ca fiind externe în această demonstrație (adresa folosită este una rezervată pentru exemple);
+- termene, funcții sau certificări care nu sunt în documentele furnizorului.
+
+## 7. După demonstrație: readuceți calculatorul la starea inițială
+
+**Cel mai sigur:** reveniți la instantaneul mașinii virtuale făcut înainte.
+
+Fără instantaneu:
+
+1. Închideți aplicația.
+2. Ștergeți `D:\Demo` (confirmați și ștergerea fișierelor marcate „doar citire”).
+3. În `%LOCALAPPDATA%\LogAnalyzer\Cases` ștergeți **numai** cazurile create la demonstrație.
+4. Pe „Acasă”, la „Cazuri recente”, folosiți „Elimină din listă” pentru ele.
+
+Ce nu se șterge astfel: urmele controlului rulat pe calculator, istoricul monitorului de dispozitive și al stickului conectat și jurnalele aplicației (în `%ProgramData%\LogAnalyzer` și în Windows). `Dezinstaleaza.cmd` nu șterge cazurile și registrele. Dacă trebuie să nu rămână nimic, folosiți instantaneul.
+
+**Nu amestecați niciodată cazul de demonstrație cu cazuri reale** și nu instalați demonstrația pe o stație a clientului.
