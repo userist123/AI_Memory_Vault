@@ -4,8 +4,9 @@
 
 .DESCRIPTION
   Cere drepturi de administrator. Verifică fiecare fișier din pachet față de SHA256SUMS, raportează semnătura executabilului și copiază
-  în %ProgramFiles%\LogAnalyzer\<Ediție>. Nu folosește rețeaua și nu pornește nimic din pachet. Datele și probele nu sunt atinse;
-  license.lic existent se păstrează la actualizare.
+  în %ProgramFiles%\LogAnalyzer\<Ediție>. Nu folosește rețeaua. Înainte de înlocuire pornește executabilul versiunii noi, din copia
+  verificată din folderul de instalare, cu --self-test (-SkipSelfTest îl sare). Datele și probele nu sunt atinse; license.lic existent
+  se păstrează la actualizare.
 
 .PARAMETER ExpectedThumbprint
   Amprenta certificatului de semnare primită de la furnizor pe alt canal. Se cere SHA256SUMS.p7s semnat cu acel certificat și executabilul

@@ -43,12 +43,21 @@ try {
 
     $result = Invoke-LaUninstall -Edition $Edition -ProgramFiles ([Environment]::GetFolderPath('ProgramFiles')) -Actions (Get-LaWindowsActions) -PlanOnly:$planOnly
     if ($planOnly) {
-        Write-Host "Simulare: s-ar șterge $($result.Target). Nu s-a modificat nimic."
+        if ($result.Installed) { Write-Host "Simulare: s-ar șterge $($result.Target). Nu s-a modificat nimic." }
+        else {
+            Write-Host "Simulare: $Edition nu are folderul programului. Nu s-a modificat nimic."
+            foreach ($f in $result.Removed) { Write-Host "  rest al unei rulări întrerupte, s-ar șterge: $f" }
+        }
         foreach ($f in $result.Preserve) { Write-Host "  se păstrează: $f" }
     } else {
         if ($result.Installed) { Write-Host "Dezinstalare reușită: $Edition." }
-        else { Write-Host "$Edition nu era instalată; scurtătura și intrarea din Windows au fost eliminate dacă existau." }
+        elseif ($result.Removed.Count -gt 0) { Write-Host "$Edition nu avea folderul programului; au fost șterse resturile unei rulări întrerupte: $($result.Removed -join '; ')." }
+        elseif ($result.Left.Count -eq 0) { Write-Host "$Edition nu era instalată; scurtătura și intrarea din Windows au fost eliminate dacă existau." }
         if ($result.PreservedIn) { Write-Host "license.lic și celelalte fișiere care nu vin din pachet sunt în: $($result.PreservedIn)" }
+        if ($result.Left.Count -gt 0) {
+            Write-Host "ATENȚIE: dezinstalarea nu este completă; au rămas pe disc: $($result.Left -join '; '). Motivul este scris mai sus."
+            $code = 1
+        }
     }
     Write-Host 'Datele și probele (cazuri, audit, registre din %LOCALAPPDATA%\LogAnalyzer și %ProgramData%\LogAnalyzer) NU au fost șterse.'
 } catch {

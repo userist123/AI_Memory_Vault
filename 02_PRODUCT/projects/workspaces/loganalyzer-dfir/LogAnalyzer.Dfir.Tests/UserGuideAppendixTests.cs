@@ -22,8 +22,10 @@ public class UserGuideAppendixTests
         var s = new StringBuilder();
         s.AppendLine("# Anexă: verificările controlului și codurile, pe înțeles");
         s.AppendLine();
-        s.AppendLine("> Generată automat din textele pe care aplicația le arată pe ecran (`CheckGuides`, `CodeExplainer`). Nu se editează de mână:");
-        s.AppendLine("> se schimbă textul în aplicație și se regenerează (`LA_UPDATE_DOCS=1 dotnet test --filter UserGuideAppendixTests`).");
+        s.AppendLine("> Textele de mai jos sunt cele pe care aplicația le arată pe ecran.");
+        s.AppendLine();
+        // For developers only: the converter of the package drops HTML comments.
+        s.AppendLine("<!-- Generată din `CheckGuides` și `CodeExplainer`; nu se editează de mână: se schimbă textul în aplicație și se regenerează (`LA_UPDATE_DOCS=1 dotnet test --filter UserGuideAppendixTests`). -->");
         s.AppendLine();
         s.AppendLine("## Verificările controlului stației");
         s.AppendLine();
@@ -36,7 +38,7 @@ public class UserGuideAppendixTests
             s.AppendLine($"- **De ce contează:** {g.Why}");
             s.AppendLine($"- **Cum verifică aplicația:** {g.How}");
             s.AppendLine($"- **Sursa tehnică:** `{g.Source}`");
-            s.AppendLine($"- **Cum se citește rezultatul:** {g.Meaning}");
+            s.AppendLine($"- **Cum se citește rezultatul:** {ForCustomer(g.Meaning)}");
             s.AppendLine();
         }
         s.AppendLine("## Ce înseamnă rezultatele");
@@ -58,6 +60,9 @@ public class UserGuideAppendixTests
                     s.AppendLine($"| {Cell(c.Code)} | {c.Kind} | {Cell(c.What)} | {Cell(c.Why)} | {Cell(c.When)} |");
         return s.ToString().ReplaceLineEndings("\n");
     }
+
+    // The date of an internal decision means nothing to a customer.
+    private static string ForCustomer(string t) => System.Text.RegularExpressions.Regex.Replace(t, @" \(decizia [^()]*\)", "");
 
     private static string Cell(string t) => t.Replace("|", "\\|").Replace("\\", "\\\\").Replace("\\\\|", "\\|");
 

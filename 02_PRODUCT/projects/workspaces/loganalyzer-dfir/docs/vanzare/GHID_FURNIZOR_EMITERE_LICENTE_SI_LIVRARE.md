@@ -36,12 +36,25 @@ Pentru construire locală, cheile publice de licență se pun în `<W>/LogAnalyz
 
 ## 3. Semnarea codului (opțională, dar recomandată)
 
-1. Obțineți un certificat de semnare a codului pe numele furnizorului (fișier PFX).
-2. În depozit adăugați:
-   - secretul `LOGANALYZER_SIGN_PFX_BASE64` (PFX codificat Base64);
-   - secretul `LOGANALYZER_SIGN_PFX_PASSWORD`;
-   - variabila `LOGANALYZER_TIMESTAMP_URL` (serviciul de marcare temporală RFC 3161 al emitentului).
-3. CI semnează numai dacă există secretele. Cu secrete, dar fără variabila de marcare temporală, construirea eșuează. Fără secrete, pachetul este nesemnat.
+Din 1 iunie 2023, regulile CA/Browser Forum cer ca cheia privată a unui certificat de semnare a codului recunoscut public să fie generată și păstrată în hardware certificat (token USB, HSM sau un serviciu de semnare în cloud). O autoritate publică de certificare nu mai livrează deci un fișier PFX cu cheia. Aveți două căi:
+
+| | A. Certificat de la o autoritate publică | B. Certificat de la o autoritate proprie |
+|---|---|---|
+| Unde stă cheia | în token, HSM sau serviciu de semnare în cloud | într-un fișier PFX |
+| CI din depozit | **nu poate semna** așa cum este: primește numai un PFX | semnează |
+| La client | Windows recunoaște editorul, dacă stația are certificatul rădăcină public | Windows nu recunoaște editorul; clientul compară amprenta |
+
+**A. Autoritate publică.** În depozit nu există integrare cu un serviciu de semnare în cloud sau cu un token. Fie adăugați integrarea în workflow, cu uneltele furnizorului de semnare (o modificare de cod, de revizuit), fie construiți și semnați pachetele pe calculatorul la care este tokenul. Pentru a doua variantă depozitul nu are un script care să refacă toți pașii din CI, iar ea nu a fost încercată.
+
+**B. Autoritate proprie.** Certificatul trebuie să aibă utilizarea „code signing” și cheie privată; PFX-ul trebuie să conțină exact un certificat cu cheie privată. În depozit adăugați:
+
+- secretul `LOGANALYZER_SIGN_PFX_BASE64` (PFX codificat Base64);
+- secretul `LOGANALYZER_SIGN_PFX_PASSWORD`;
+- variabila `LOGANALYZER_TIMESTAMP_URL` (un serviciu de marcare temporală RFC 3161).
+
+CI semnează numai dacă există secretele. Cu secrete, dar fără variabila de marcare temporală, construirea eșuează. Fără secrete, pachetul este nesemnat. După semnare, CI cere pentru fiecare fișier semnat exact amprenta certificatului, marca temporală și un conținut nemodificat; un lanț care nu este de încredere pe mașina de construire este acceptat și apare ca avertisment.
+
+Ce vede clientul în varianta B: Windows poate afișa „Editor necunoscut” la cererea de drepturi de administrator și un avertisment SmartScreen; `Get-AuthenticodeSignature` dă `UnknownError`; programul pornește și spune că lanțul certificatului nu este instalat pe stație. Editorul este dovedit numai de amprentă, deci trimiteți-o **pe altă cale** decât arhiva. Clientul nu trebuie să importe certificatul dumneavoastră rădăcină.
 
 ## 4. Eticheta de versiune și poarta de lansare
 
@@ -89,7 +102,7 @@ Listă de verificare înainte de trimitere:
 - [ ] În arhivă: `SHA256SUMS`, SBOM, `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md`, `docs/` (numai pagini `.html`, care se deschid cu dublu clic).
 - [ ] `LICENTA.html` nu mai conține câmpuri între paranteze drepte și a fost revizuit de jurist (textul se completează în `docs/vanzare/LICENTA_UTILIZATOR_FINAL.md`, înainte de construire).
 - [ ] Niciun `license.lic`, nicio cheie privată și niciun instrument de emitere.
-- [ ] Dacă semnați: `Get-AuthenticodeSignature` dă `Valid` pe program.
+- [ ] Dacă semnați: `Get-AuthenticodeSignature` pe program arată amprenta certificatului dumneavoastră, cu `Status` egal cu `Valid` (autoritate publică) sau `UnknownError` (autoritate proprie), și amprenta certificatului a fost trimisă clientului pe altă cale.
 - [ ] Instalare, activare cu o licență de probă și autotest pe o mașină curată.
 - [ ] Amprenta arhivei trimisă clientului și pe altă cale.
 
@@ -161,7 +174,7 @@ Cheia publică (`edition-policy-public-key.b64`) se pune în variabila `LOGANALY
 
 | Punct | De ce contează |
 |---|---|
-| Certificat de semnare a codului (cumpărare) | Fără el clientul verifică numai integritatea și poate vedea avertismentul SmartScreen. |
+| Certificat de semnare a codului (autoritate publică sau proprie; secțiunea 3) | Fără semnătură, clientul verifică numai integritatea. Cu autoritate proprie, Windows nu recunoaște editorul. Un certificat public cere o modificare a construirii. |
 | Licența QuestPDF (verificare sau cumpărare) | Licența „Community” nu este permisă entităților publice, societăților listate și organizațiilor cu venit anual de cel puțin 1.000.000 USD. Altfel: licență plătită, înainte de folosire în producție. Vedeți `THIRD_PARTY_NOTICES.md`. |
 | Revizuirea de către jurist a `LICENTA_UTILIZATOR_FINAL.md` | Este un proiect, cu câmpuri necompletate. |
 | Cheia de licență de producție | Fără ea pachetele nu acceptă nicio licență. |
@@ -175,6 +188,6 @@ Cheia publică (`edition-policy-public-key.b64`) se pune în variabila `LOGANALY
 - cheia privată a politicii de stație;
 - cheia privată de derogare;
 - cheia privată a pachetelor de date (`datapack-keygen` o scrie criptată, cu DPAPI sau `--passphrase`);
-- certificatul PFX și parola lui (în afara secretelor GitHub);
+- certificatul PFX și parola lui (în afara secretelor GitHub) sau tokenul de semnare;
 - `LogAnalyzer.LicenseManager`, `LogAnalyzer.KeyGen`, `Generate-LicenseKey.ps1`;
 - registrul de licențe emise.
