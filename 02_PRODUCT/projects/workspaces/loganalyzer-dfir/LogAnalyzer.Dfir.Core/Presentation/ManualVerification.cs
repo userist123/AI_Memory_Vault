@@ -67,7 +67,12 @@ public static class ManualVerification
         if (EvtxRecord.Match(loc) is { Success: true } ev)
         {
             string id = ev.Groups[1].Value;
-            if (stored is not null)
+            // the copy in the case may be an exported log (JSON, CSV), which Get-WinEvent cannot open
+            bool evtxCopy = stored is not null && (stored.EndsWith(".evtx", StringComparison.OrdinalIgnoreCase) || stored.EndsWith(".evt", StringComparison.OrdinalIgnoreCase));
+            if (stored is not null && !evtxCopy)
+                steps.Add(new("PowerShell", $"Select-String -LiteralPath {Sq(stored)} -Pattern {Sq(id)} -Context 3,10",
+                    $"{EventText(row, id)}; copia din caz este un jurnal exportat ca text: câmpurile înregistrării {id} trebuie să se potrivească cu constatarea{QuoteHint(reference)}", true));
+            else if (stored is not null)
                 steps.Add(new("PowerShell", $"Get-WinEvent -Path {Sq(stored)} -FilterXPath \"*[System[EventRecordID={id}]]\" | Format-List *",
                     $"{EventText(row, id)}; câmpurile (Message, TimeCreated, Id) trebuie să se potrivească cu constatarea{QuoteHint(reference)}", true));
             else steps.Add(NoCopy(item, reference));

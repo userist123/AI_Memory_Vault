@@ -13,6 +13,7 @@ public static class EvidenceQuote
     public const int MaxQuoteLength = 400;
     public const string UnknownTimeSource = "Necunoscut";
     public const string EvtxTime = "EVTX TimeCreated";
+    public const string PrefetchEarlierTime = "Prefetch: o rulare anterioară";
     public const string RegistryLastWrite = "Registry LastWrite (cheie)";
     public const string PrefetchTime = "Prefetch: ultima rulare";
     public const string SnapshotTime = "Instantaneu la colectare";
@@ -45,13 +46,14 @@ public static class EvidenceQuote
     {
         if (row.Source == "live system") return SnapshotTime;
         if (row.Time.Utc is null) return UnknownTimeSource;
-        if (evtx) return EvtxTime;
-        if (row.Source == "Prefetch") return PrefetchTime;
+        // rows of an exported log (JSON) are events too, but their time was not read from an EVTX file
+        if (evtx && (row.ParserId.Length == 0 || row.ParserId.StartsWith("Evtx", StringComparison.OrdinalIgnoreCase))) return EvtxTime;
+        if (row.Source == "Prefetch") return row.TimeSemantics.StartsWith("previous", StringComparison.OrdinalIgnoreCase) ? PrefetchEarlierTime : PrefetchTime;
         if (text) return TextLineTime;
         var sem = row.TimeSemantics.Trim();
         if (sem.Contains("key last written", StringComparison.OrdinalIgnoreCase) || sem.Contains("last write of the key", StringComparison.OrdinalIgnoreCase)) return RegistryLastWrite;
         if (sem.Length == 0 || sem is "t" or "recorded") return UnknownTimeSource;
-        return Truncate("Din sursă: " + sem, 120);
+        return Truncate("Din sursă: " + LogAnalyzer.Dfir.Language.TimeSources.Ro(sem), 160);
     }
 
     private static string RawLine(TimelineEvent row)

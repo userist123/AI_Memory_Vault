@@ -54,7 +54,7 @@ public static partial class Wp14Rules
 
     private static List<MediumTrace> Traces(Observed m, IReadOnlyDictionary<string, string>? origins) =>
         m.Events.Where(e => T(e) is not null)
-            .Select(e => new MediumTrace(T(e)!.Value, TraceSource(e), e.TimeSemantics is "recorded" ? "" : e.TimeSemantics, origins?.GetValueOrDefault(e.EvidenceId) ?? "", e))
+            .Select(e => new MediumTrace(T(e)!.Value, TraceSource(e), e.TimeSemantics is "recorded" ? "" : LogAnalyzer.Dfir.Language.TimeSources.Ro(e.TimeSemantics), origins?.GetValueOrDefault(e.EvidenceId) ?? "", e))
             .GroupBy(t => (t.WhenUtc, t.Source)).Select(g => g.First())
             .OrderBy(t => t.WhenUtc).ToList();
 
