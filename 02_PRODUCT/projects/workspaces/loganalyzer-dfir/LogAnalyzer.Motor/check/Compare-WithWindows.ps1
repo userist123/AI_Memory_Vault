@@ -130,6 +130,18 @@ function Compare-Copied([string]$name) {
     @{ Result = [MotorCheck]::Compare($name, $copied, $copiedStream); Oldest = [MotorCheck]::Oldest($copied); Chunks = [MotorCheck]::Chunks($copied) }
 }
 
+# Jurnalul propriu, copiat și comparat. O copie prinsă chiar când serviciul scria ar avea o bucată cu suma greșită: se face alta, de cel mult două ori,
+# și scriptul o spune. Dacă și a treia are o problemă, aceasta rămâne în rezultat.
+function Compare-OwnLog([string]$file, [string]$name) {
+    foreach ($try in 1..3) {
+        [MotorCheck]::CopyOpen($file, $copied)
+        $copy = Compare-Copied $name
+        if ($try -eq 3 -or -not $copy.Result.Problems.Count) { return $copy }
+        Say "  copia are o problemă, poate a fost prinsă în timpul scrierii ($($copy.Result.Problems[0])); se face alta"
+        Start-Sleep -Seconds 3
+    }
+}
+
 function Test-OwnLog {
     $name = 'la' + [Guid]::NewGuid().ToString('N').Substring(0, 10) + '-motor'   # Windows deosebește jurnalele clasice după primele 8 caractere
     $source = "$name-sursa"; $file = ''
@@ -140,8 +152,7 @@ function Test-OwnLog {
         foreach ($round in 1..10) {
             Write-OwnLog $name $source $add
             $add = 150
-            [MotorCheck]::CopyOpen($file, $copied)
-            $copy = Compare-Copied "rotit $round"; $r = $copy.Result
+            $copy = Compare-OwnLog $file "rotit $round"; $r = $copy.Result
             if ($copy.Oldest -eq 0 -or $places -contains $copy.Oldest) { continue }
             $places += $copy.Oldest
             $where = "jurnal rotit de Windows, cele mai vechi înregistrări la bucata $($copy.Oldest + 1) din $($copy.Chunks)"
@@ -159,8 +170,7 @@ function Test-OwnLog {
             $signs = "$name 'a' `"b`" <c> & d->e"
             [System.Diagnostics.EventLog]::CreateEventSource($signs, $name)
             Write-OwnLog $name $signs 20
-            [MotorCheck]::CopyOpen($file, $copied)
-            $r = (Compare-Copied 'semne într-un atribut').Result
+            $r = (Compare-OwnLog $file 'semne într-un atribut').Result
             Say (Get-Line $r $what)
             $why = Get-Fault $r
             if ($why) { Note "${what}: $why" } elseif ($r.SameTree) { Say "  ${what}: același XML, scris altfel" }
@@ -174,8 +184,7 @@ function Test-OwnLog {
             $settings.SaveChanges()
             foreach ($round in 1..3) {
                 Write-OwnLog $name $source 250
-                [MotorCheck]::CopyOpen($file, $copied)
-                $copy = Compare-Copied "limita mărită $round"
+                $copy = Compare-OwnLog $file "limita mărită $round"
                 Say (Get-Line $copy.Result "${what}: bucata $($copy.Oldest + 1) din $($copy.Chunks)")
                 $why = Get-Fault $copy.Result
                 if ($why) { Note "${what}, bucata $($copy.Oldest + 1) din $($copy.Chunks): $why" }

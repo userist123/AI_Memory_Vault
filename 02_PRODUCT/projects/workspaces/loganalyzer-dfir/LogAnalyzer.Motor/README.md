@@ -79,7 +79,9 @@ lui rustc căi relative, `strip` scoate restul, iar `check/Test-Engine.ps1` caut
 Prima comparație (Windows Server 2025, 26100, mașina fluxului de verificare, 22 decembrie 2026): 126 de canale, 122,4 MB, 73.982 de înregistrări. 73.970 au fost
 identice la caracter, 9 aveau același XML scris altfel (`>` într-un atribut) și 3 altă valoare (numere cu virgulă aflate exact la jumătate, `4335642` la Windows
 și `4335643` la motor). Amândouă sunt reparate, cu valorile acelea în teste; comparația de după reparație este cea din fluxul de verificare (`comparatie-windows.txt`).
-Ordinea unui jurnal rotit nu a fost dovedită atunci: copiile rotite erau făcute de script, iar Windows nu citea nimic din ele. Acum jurnalul îl rotește chiar Windows.
+Jurnalele „rotite” făcute atunci de script nu au dovedit nimic: Windows nu citea nimic din ele. Pentru ordine vorbesc copiile fișierelor pe care Windows le ține
+deschise: 125 din 126 au fost la fel, cu aceeași ordine, printre ele PowerShell/Operational, care are 15 MB, cât limita lui implicită (prima înregistrare rămasă are numărul
+10892); a 126-a avea doar cele 3 valori de mai sus. Acum scriptul își face un jurnal pe care îl rotește chiar Windows, iar acela hotărăște rezultatul.
 
 Înainte de ea, identice la caracter cu `EvtRender` de pe Windows Server 2025 (26100): 783 de înregistrări publicate de proiectul `evtx` (27 de jurnale și un jurnal cu fiecare tip
 de valoare: numere, virgulă mobilă, date imposibile, texte cu caractere interzise, liste), nepreluate în acest depozit. Windows nu poate reda listele de SID; motorul le redă.
