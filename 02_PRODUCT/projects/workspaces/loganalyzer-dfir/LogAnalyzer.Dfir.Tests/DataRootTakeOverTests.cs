@@ -33,7 +33,7 @@ public sealed class DataRootTakeOverTests : IDisposable
 
     /// <summary>Path = content of every file of the data folder, without the application's own list of records.</summary>
     private static SortedDictionary<string, string> Content(string root) => new(!Directory.Exists(root) ? [] :
-        Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Select(f => (Path: Path.GetRelativePath(root, f), Full: f))
+        Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Select(f => (Path: Path.GetRelativePath(root, f).Replace(Path.DirectorySeparatorChar, '/'), Full: f))
             .Where(f => !f.Path.StartsWith(DataRootRecords.FileName, StringComparison.Ordinal)).ToDictionary(f => f.Path, f => File.ReadAllText(f.Full)), StringComparer.Ordinal);
 
     private static string[] WorkFolders(string root) => Directory.GetDirectories(Path.GetDirectoryName(root)!, Path.GetFileName(root) + ".preluare-*");
@@ -58,23 +58,30 @@ public sealed class DataRootTakeOverTests : IDisposable
         s.Own("officers/security_officers.json", Planted);
         var before = Content(_root);
         // the old file is still in the hands of the account that made it
-        using var old = new FileStream(Path.Combine(_root, "officers", "security_officers.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
-        var (outcome, asked) = Start(_root, s, Yes);
-        Assert.True(outcome.Continue);
-        Assert.Equal("", outcome.Notice);
-        Assert.Single(asked);
-        old.Write("SCHIMBAT"u8);
-        old.Flush();
-        Assert.Equal(before, Content(_root));                      // the handle changes the old file, which is gone
+        DataRootOutcome outcome;
+        List<DataRootQuestion> asked;
+        using (var old = new FileStream(Path.Combine(_root, "officers", "security_officers.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            (outcome, asked) = Start(_root, s, Yes);
+            Assert.True(outcome.Continue);
+            Assert.Single(asked);
+            old.Write("SCHIMBAT"u8);
+            old.Flush();
+            Assert.Equal(before, Content(_root));                  // the handle changes the old file, which is not in the data folder any more
+        }
         Assert.True(AuthStoreProtection.IsTrusted(s.Of("officers/security_officers.json").OwnerSid));
         Assert.Contains(new DataRootChange("officers/security_officers.json", false, Inherit: true), s.Applied);
-        Assert.Empty(WorkFolders(_root));
+        // older versions of Windows keep the name of a deleted file until the last handle is closed: then this start names the work folder and the next one deletes it
+        Assert.True(WorkFolders(_root) is not [var work] ? outcome.Notice.Length == 0 : outcome.Notice.Contains($"Folderul de lucru al preluării ({work}) nu a putut fi închis"), outcome.Notice);
         var detail = Assert.Single(Accepted(outcome));
         Assert.StartsWith($"items=officers/security_officers.json; items_total=1; files_total=1; files_listed=1; files=officers/security_officers.json={Sha("ofițer")}; utc=", detail);
         Assert.DoesNotContain(FakeDataRootSystem.Guests, detail);    // no account in the record
         var second = Start(_root, s);
         Assert.True(second.Outcome.Continue);
+        Assert.Equal("", second.Outcome.Notice);
         Assert.Empty(second.Asked);
+        Assert.Empty(WorkFolders(_root));
+        Assert.Equal(before, Content(_root));
     }
 
     [Fact]
@@ -122,7 +129,7 @@ public sealed class DataRootTakeOverTests : IDisposable
         Assert.Equal(before, Content(_root));
         Assert.Equal(Planted.OwnerSid, s.Of("auth/accounts.json").OwnerSid);                    // whose accounts they are stays visible to the sign-in check
         Assert.Equal([("", DataRootRights.Root), ("device_monitor", DataRootRights.Monitor), ("profile", DataRootRights.Inherited)],
-            s.Folders.Where(f => f.Path.Contains("nou-0")).Select(f => (f.Path[(f.Path.IndexOf("nou-0", StringComparison.Ordinal) + 5)..].TrimStart('/'), f.Rights)).Order());
+            s.Folders.Where(f => f.Path.Contains("nou-0")).Select(f => (f.Path[(f.Path.IndexOf("nou-0", StringComparison.Ordinal) + 5)..].TrimStart(Path.DirectorySeparatorChar), f.Rights)).Order());
         Assert.DoesNotContain(s.Files, f => f.Contains("auth"));                                                  // not copied
         Assert.StartsWith("items=.; items_total=1; files_total=2; files_listed=2; files=device_monitor/device_monitor.json=", Assert.Single(Accepted(outcome)));
         Assert.Empty(WorkFolders(_root));

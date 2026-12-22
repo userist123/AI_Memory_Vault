@@ -40,7 +40,8 @@ internal sealed class FakeDataRootSystem(string root) : IDataRootSystem
     public Action<int, string>? Before { get; set; }
     public int Changes { get; private set; }
 
-    private string Full_(string path) => path.Length == 0 ? root : Path.Combine(root, path);
+    /// <summary>The tests name an item with „/”, as the check does; the disk gives „\” on Windows.</summary>
+    private string Full_(string path) => path.Length == 0 ? root : Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
     private void Change(string what)
     {
         Changes++;
@@ -63,7 +64,7 @@ internal sealed class FakeDataRootSystem(string root) : IDataRootSystem
         if (fullPath == Gone) throw new FileNotFoundException("nu mai există");
         var facts = _facts.GetValueOrDefault(fullPath, fullPath.StartsWith(Path.Combine(root, "auth"), StringComparison.Ordinal) ? AdministratorsOnly : Readable);
         if (!File.Exists(fullPath)) return facts;
-        return facts with { Length = Lengths.TryGetValue(Path.GetRelativePath(root, fullPath), out var length) ? length : new FileInfo(fullPath).Length };
+        return facts with { Length = Lengths.TryGetValue(Path.GetRelativePath(root, fullPath).Replace(Path.DirectorySeparatorChar, '/'), out var length) ? length : new FileInfo(fullPath).Length };
     }
 
     public void CreateFolder(string fullPath, DataRootRights rights)
@@ -122,8 +123,9 @@ internal sealed class FakeDataRootSystem(string root) : IDataRootSystem
     public void Delete(string fullPath)
     {
         Change("ștergere " + fullPath);
-        if (File.GetAttributes(fullPath).HasFlag(FileAttributes.ReparsePoint)) File.Delete(fullPath);
-        else if (Directory.Exists(fullPath)) Directory.Delete(fullPath, recursive: false);
+        var attributes = File.GetAttributes(fullPath);
+        if (attributes.HasFlag(FileAttributes.ReparsePoint) && !(OperatingSystem.IsWindows() && attributes.HasFlag(FileAttributes.Directory))) File.Delete(fullPath);
+        else if (attributes.HasFlag(FileAttributes.Directory)) Directory.Delete(fullPath, recursive: false);
         else
         {
             using (new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { }      // as Windows: not while somebody holds it open without sharing

@@ -130,7 +130,7 @@ public sealed class DataRootGuardTests : IDisposable
     {
         var long_ = string.Join('/', Enumerable.Repeat(new string('a', 100), 5)) + "/x.json";
         Put(long_);
-        var s = new FakeDataRootSystem(_root) { Unreadable = Path.Combine(_root, long_) };
+        var s = new FakeDataRootSystem(_root) { Unreadable = Path.GetFullPath(Path.Combine(_root, long_)) };
         var outcome = Run(s);
         var said = $"… ({long_.Length} caractere): acces refuzat";
         Assert.Contains(said, outcome.Notice);
