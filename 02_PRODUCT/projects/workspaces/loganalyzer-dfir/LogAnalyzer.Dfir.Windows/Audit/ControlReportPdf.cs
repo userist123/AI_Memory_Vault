@@ -370,7 +370,8 @@ public static class ControlReportPdf
         var from = f.PeriodStartUtc;
         var to = f.PeriodEndUtc == default ? DateTimeOffset.MaxValue : f.PeriodEndUtc;
         var s = LogAnalyzer.Dfir.Devices.DeviceMonitorReport.Build(journal, from, to, isolated);
-        l.Add(($"Medii de stocare și dispozitive conectate extern, văzute în perioadă: {s.Devices.Count} ({s.Devices.Count(d => d.Present)} conectate acum) · încalcă regula: {s.Offending.Count} · alerte: {s.Alerts.Count} ({s.Critical} critice). " +
+        var alerts = LogAnalyzer.Dfir.Devices.DeviceAlertComparison.Of(journal, s, f.DeviceAudit, from, to);
+        l.Add(($"Medii de stocare și dispozitive conectate extern, văzute în perioadă: {s.Devices.Count} ({s.Devices.Count(d => d.Present)} conectate acum) · încalcă regula: {s.Offending.Count} · alerte: {s.Alerts.Count} ({s.Critical} critice){alerts.CountNote}. " +
                "Se listează doar mediile de stocare și dispozitivele conectate extern (aceeași listă ca în pagina monitorului și în verificarea D05); componentele interne nu se numără. " +
                "Monitorul vede doar cât timp aplicația este pornită; orele sunt cele la care a observat schimbarea.", false, Ink));
         if (f.DeviceJournalUntrusted.Length > 0) l.Add((f.DeviceJournalUntrusted, false, Amber));
@@ -385,13 +386,44 @@ public static class ControlReportPdf
         if (f.DeviceAudit is { ChainValid: true } reclassAudit)
             foreach (var line in LogAnalyzer.Dfir.Devices.DeviceMonitorAuditCheck.Reclassifications(journal, reclassAudit)) l.Add((line, false, Muted));
         l.Add(("Alertele date în perioadă", true, Ink));
-        if (s.Alerts.Count == 0) l.Add(("Nicio alertă în perioadă.", false, Muted));
-        foreach (var a in s.Alerts) l.Add((LogAnalyzer.Dfir.Devices.DeviceMonitorReport.AlertLine(a), false, a.Severity == LogAnalyzer.Dfir.Devices.DeviceAlertSeverity.Critical ? Red : Muted));
+        l.AddRange(DeviceAlertLines(alerts, f.DeviceAudit is null, maxDevices));
         l.Add(("Dispozitivele (stare, tip, nume, producător/model, VID/PID, serie, capacitate/literă, utilizator la conectare, prima apariție, ultima conectare/deconectare, nr. de înregistrare, registru)", true, Ink));
         var offending = new HashSet<LogAnalyzer.Dfir.Devices.DeviceJournalEntry>(s.Offending);
         foreach (var d in s.Offending.Concat(s.Devices.Where(d => !offending.Contains(d))).Take(maxDevices))
             l.Add(((offending.Contains(d) ? "ÎNCALCĂ REGULA: " : "") + LogAnalyzer.Dfir.Devices.DeviceMonitorReport.Line(d, f.DeviceAudit, journal.PendingSeals), false, offending.Contains(d) ? Red : Ink));
         if (s.Devices.Count > maxDevices) l.Add(($"… încă {s.Devices.Count - maxDevices} dispozitive (în jurnalul monitorului).", false, Muted));
+        return l;
+    }
+
+    /// <summary>
+    /// The alerts of the device section. With a usable sealed audit: the alerts it confirms, its critical alerts the journal has lost, the critical alerts only the
+    /// journal holds (marked), and the number of informational ones only the journal holds (their text is whatever was written into that file, so it is not printed).
+    /// Without it: the journal's alerts, said to be unconfirmed.
+    /// </summary>
+    private static List<(string Text, bool Head, string Color)> DeviceAlertLines(LogAnalyzer.Dfir.Devices.DeviceAlertComparison alerts, bool auditMissing, int max)
+    {
+        const string Red = "#b91c1c", Amber = "#b45309";
+        var l = new List<(string, bool, string)>();
+        static string ColorOf(LogAnalyzer.Dfir.Devices.DeviceAlertRecord a) => a.Severity == LogAnalyzer.Dfir.Devices.DeviceAlertSeverity.Critical ? Red : Muted;
+        if (!alerts.AuditUsable)
+        {
+            l.Add(((auditMissing ? "Jurnalul sigilat de audit nu a putut fi citit" : "Jurnalul sigilat de audit nu se verifică (lanț rupt sau sigiliu nevalid)") +
+                   ": ce urmează vine numai din jurnalul monitorului, un fișier pe care îl poate modifica orice cont, și nu este confirmat.", false, Amber));
+            if (alerts.Unconfirmed.Count == 0) l.Add(("Nicio alertă în jurnalul monitorului pentru perioadă.", false, Muted));
+            foreach (var a in alerts.Unconfirmed.Take(max)) l.Add((LogAnalyzer.Dfir.Devices.DeviceMonitorReport.AlertLine(a), false, ColorOf(a)));
+            if (alerts.Unconfirmed.Count > max) l.Add(($"… încă {alerts.Unconfirmed.Count - max} alerte (în jurnalul monitorului).", false, Muted));
+            return l;
+        }
+        foreach (var a in alerts.Confirmed) l.Add((LogAnalyzer.Dfir.Devices.DeviceMonitorReport.AlertLine(a), false, ColorOf(a)));
+        foreach (var a in alerts.MissingCritical)
+            l.Add(($"ALERTĂ CRITICĂ {LogAnalyzer.Dfir.Devices.DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (din jurnalul sigilat; în jurnalul monitorului nu apare la această oră)", false, Red));
+        foreach (var a in alerts.UnconfirmedCritical.Take(max))
+            l.Add((LogAnalyzer.Dfir.Devices.DeviceMonitorReport.AlertLine(a) + " — NECONFIRMATĂ: apare numai în jurnalul monitorului; jurnalul sigilat nu o are la această oră", false, Amber));
+        if (alerts.UnconfirmedCritical.Count > max) l.Add(($"… încă {alerts.UnconfirmedCritical.Count - max} alerte critice neconfirmate (în jurnalul monitorului).", false, Amber));
+        if (alerts.MissingInfo > 0)
+            l.Add(($"Alerte informative aflate numai în jurnalul sigilat: {alerts.MissingInfo}. În jurnalul monitorului (care păstrează cel mult {LogAnalyzer.Dfir.Devices.DeviceJournal.MaxInfoAlerts} de alerte informative) rândurile lor lipsesc sau au altă oră.", false, Muted));
+        if (alerts.UnconfirmedInfoText.Length > 0) l.Add((alerts.UnconfirmedInfoText, false, Amber));
+        if (l.Count == 0) l.Add(("Nicio alertă în perioadă.", false, Muted));
         return l;
     }
 

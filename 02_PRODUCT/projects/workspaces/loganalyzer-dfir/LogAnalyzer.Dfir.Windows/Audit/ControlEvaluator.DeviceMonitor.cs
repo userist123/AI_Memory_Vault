@@ -64,8 +64,10 @@ public static partial class ControlEvaluator
         var reclassified = auditUsable ? DeviceMonitorAuditCheck.Reclassifications(journal, audit!) : [];
         var forbiddenSealed = auditUsable ? DeviceMonitorAuditCheck.ForbiddenSealed(audit!, from, to, isolated) : [];
         var pendingSeals = journal.PendingSeals?.Count ?? 0;
-        // the critical alerts of the journal that the sealed audit does not have (its write failed when they were raised, or they were added by hand)
-        var unsealed = auditUsable ? s.Alerts.Where(a => a.Severity == DeviceAlertSeverity.Critical && !DeviceMonitorAuditCheck.InAudit(a, audit!)).ToList() : [];
+        // the alerts of the journal that the sealed audit does not have (its write failed when they were raised, or they were added by hand): the critical ones are listed
+        // and keep the check from CONFORM, the informational ones are only counted (the journal is a file every account may write)
+        var alerts = DeviceAlertComparison.Of(journal, s, audit, from, to);
+        var unsealed = auditUsable ? alerts.UnconfirmedCritical : [];
 
         // 2. coverage of the period by the monitor's SEALED running windows (the journal's own copy is only compared with them)
         var coverage = auditUsable ? DeviceMonitorCoverage.Analyze(audit!.Runs, audit.Gaps, from, to) : null;
@@ -77,7 +79,7 @@ public static partial class ControlEvaluator
         var resets = auditUsable ? audit!.Resets.Where(x => x.TimeUtc >= from && x.TimeUtc <= to).ToList() : [];
         var volumeAlerts = (auditUsable ? audit!.InfoAlerts.Concat(audit.CriticalAlerts).Where(a => a.TimeUtc >= from && a.TimeUtc <= to && DeviceMonitorRules.IsVolumeChangedAlert(a.Text))
                                .Select(a => $"VOLUM DIFERIT {DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (jurnal sigilat)")
-                           : s.Alerts.Where(a => DeviceMonitorRules.IsVolumeChangedAlert(a.Text)).Select(a => "VOLUM DIFERIT " + DeviceMonitorReport.AlertLine(a))).ToList();
+                           : s.Alerts.Where(a => DeviceMonitorRules.IsVolumeChangedAlert(a.Text)).Select(a => "VOLUM DIFERIT " + DeviceMonitorReport.AlertLine(a) + " (numai din jurnalul monitorului, neconfirmat)")).ToList();
         var blind = journal.Radios.Where(x => x.BlindNow || x.LastBlindUtc >= from && x.FirstBlindUtc <= to).ToList();
         int unreadable = auditUsable ? audit!.Unreadable : 0;
         bool untrusted = f.DeviceJournalUntrusted.Length > 0;
@@ -116,8 +118,9 @@ public static partial class ControlEvaluator
         foreach (var a in sealedAlerts)
             evidence.Add($"ALERTĂ CRITICĂ {DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (jurnal sigilat)" +
                          (DeviceMonitorAuditCheck.HasDevice(journal, a) ? "" : " — dispozitivul nu are rând în jurnalul monitorului"));
-        evidence.AddRange(s.Alerts.Where(a => a.Severity == DeviceAlertSeverity.Critical && (!auditUsable || unsealed.Contains(a))).Select(a =>
-            DeviceMonitorReport.AlertLine(a) + (auditUsable ? " (apare doar în jurnalul monitorului, nu și în cel sigilat)" : "")));
+        evidence.AddRange(alerts.UnconfirmedCritical.Select(a =>
+            DeviceMonitorReport.AlertLine(a) + (auditUsable ? " (apare doar în jurnalul monitorului, nu și în cel sigilat)" : " (numai din jurnalul monitorului, neconfirmată)")));
+        if (alerts.UnconfirmedInfoText.Length > 0) evidence.Add(alerts.UnconfirmedInfoText);
         if (coverage is { AnyCoverage: false })
             evidence.Add($"NICIO ACOPERIRE: nicio rulare sigilată a monitorului nu acoperă vreo parte din perioadă ({UtcMinutes(from)} – {UtcMinutes(to)})");
         else
@@ -142,7 +145,7 @@ public static partial class ControlEvaluator
             : $"{Ro.Capitalize(Ro.CountMasc(devices.Count, "dispozitiv văzut", "dispozitive văzute"))} în perioadă ({connected} conectate acum), dintre care {Ro.CountMasc(storage, "mediu de stocare", "medii de stocare")}" +
               (noNumber > 0 ? $", {noNumber} {DeviceMonitorReport.NoRegistration}" : "") + (forbidden > 0 ? $"; {forbidden} dintr-o clasă interzisă pe o stație izolată" : "") +
               (duplicate > 0 ? $"; {duplicate} cu serie duplicată (posibilă clonă)" : "") +
-              $"; {Ro.CountFem(s.Alerts.Count, "alertă", "alerte")} în perioadă ({s.Critical} critice)");
+              $"; {Ro.CountFem(s.Alerts.Count, "alertă", "alerte")} în perioadă ({s.Critical} critice){alerts.CountNote}");
         var detail = parts[0] + ".";
         if (blind.Count > 0) detail += " " + string.Join(". ", blind.Select(x => x.Text)) + " (absența dispozitivelor de acest fel nu înseamnă că nu s-au conectat).";
         if (deviceFindings.Count > 0)
@@ -151,7 +154,9 @@ public static partial class ControlEvaluator
             detail += $" {Ro.Capitalize(Ro.CountFem(reclassified.Count, "reclasificare informativă", "reclasificări informative"))}: tipul unui dispozitiv a fost schimbat de aplicația însăși când i s-a schimbat regula de clasificare (nota sigilată „device.reclassified”, listată în dovezi); nu este o constatare.";
         if (resets.Count > 0) detail += " Jurnalul monitorului a fost resetat în perioadă (fișier deteriorat, păstrat deoparte; resetarea este sigilată).";
         if (lostInPeriod.Count > 0 || resumed.Count > 0) detail += " Monitorul a pierdut evenimente în perioadă (intervale pierdute sau dispozitive observate la reluare, listate în dovezi).";
-        if (volumeAlerts.Count > 0) detail += " Un dispozitiv a revenit cu altă serie de volum (reformatat sau clonă).";
+        if (volumeAlerts.Count > 0)
+            detail += auditUsable ? " Un dispozitiv a revenit cu altă serie de volum (reformatat sau clonă)."
+                : " Jurnalul monitorului arată un dispozitiv revenit cu altă serie de volum (reformatat sau clonă), neconfirmat de jurnalul sigilat.";
         if (unreadable > 0) detail += $" {unreadable} înregistrări sigilate ale monitorului nu au putut fi citite.";
         if (mismatches.Count > 0)
             detail += $" Numărul de înregistrare din jurnal nu corespunde jurnalului sigilat pentru {Ro.CountMasc(mismatches.Count, "dispozitiv", "dispozitive")} (jurnalul monitorului este un fișier simplu; jurnalul sigilat este înregistrarea care contează).";
