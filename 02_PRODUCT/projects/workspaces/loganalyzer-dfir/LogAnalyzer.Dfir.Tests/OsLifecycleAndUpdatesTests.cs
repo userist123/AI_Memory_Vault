@@ -56,6 +56,45 @@ public sealed class OsLifecycleAndUpdatesTests
         Assert.Equal(LifecycleState.Past, WindowsLifecycle.Evaluate(22621, "Core", Utc(2024, 10, 9)).State);
     }
 
+    [Theory]
+    [InlineData(14393, "EnterpriseS", "2026-10-13", "Windows 10 Enterprise LTSB 2016")]
+    [InlineData(14393, "EnterpriseSN", "2026-10-13", "Windows 10 Enterprise LTSB 2016")]
+    [InlineData(17763, "EnterpriseS", "2029-01-09", "Windows 10 Enterprise LTSC 2019")]
+    [InlineData(19044, "EnterpriseS", "2027-01-12", "Windows 10 Enterprise LTSC 2021")]
+    [InlineData(19044, "EnterpriseSN", "2027-01-12", "Windows 10 Enterprise LTSC 2021")]
+    [InlineData(19044, "IoTEnterpriseS", "2032-01-13", "Windows 10 Enterprise LTSC 2021")]
+    [InlineData(19044, "IoTEnterpriseSK", "2032-01-13", "Windows 10 Enterprise LTSC 2021")]
+    [InlineData(26100, "EnterpriseS", "2029-10-09", "Windows 11 Enterprise LTSC 2024")]
+    [InlineData(26100, "IoTEnterpriseS", "2034-10-10", "Windows 11 Enterprise LTSC 2024")]
+    [InlineData(19044, "IoTEnterprise", "2024-06-11", "Windows 10 21H2")]
+    [InlineData(28000, "Professional", "2028-03-14", "Windows 11 26H1")]
+    [InlineData(28000, "Enterprise", "2029-03-13", "Windows 11 26H1")]
+    [InlineData(28000, "Education", "2029-03-13", "Windows 11 26H1")]
+    public void Each_edition_and_build_has_its_own_end_date_the_day_before_on_it_and_after(int build, string edition, string end, string name)
+    {
+        var day = DateOnly.Parse(end, System.Globalization.CultureInfo.InvariantCulture);
+        var at = Utc(day.Year, day.Month, day.Day);
+        var before = WindowsLifecycle.Evaluate(build, edition, at.AddDays(-1), "Client");
+        Assert.Equal((LifecycleState.Near, day, 1, name), (before.State, before.EndOfServicing!.Value, before.DaysToEnd, before.Name));
+        Assert.Equal(LifecycleState.Near, WindowsLifecycle.Evaluate(build, edition, at, "Client").State);
+        Assert.Equal(LifecycleState.Past, WindowsLifecycle.Evaluate(build, edition, at.AddDays(1), "Client").State);
+        Assert.Equal(name, WindowsLifecycle.NameOf(build, edition, "Client"));
+    }
+
+    [Fact]
+    public void Long_term_dates_never_reach_a_server_an_ordinary_edition_or_an_unknown_build()
+    {
+        var at = Utc(2026, 12, 22);
+        Assert.Equal(new DateOnly(2029, 1, 9), WindowsLifecycle.Evaluate(17763, "ServerStandard", at, "Server").EndOfServicing);
+        Assert.Equal("Server", WindowsLifecycle.Evaluate(14393, "EnterpriseS", at, "Server").Family);
+        Assert.Equal(LifecycleState.UnknownBuild, WindowsLifecycle.Evaluate(17763, "Professional", at, "Client").State);
+        Assert.Equal(LifecycleState.UnknownBuild, WindowsLifecycle.Evaluate(27000, "EnterpriseS", at, "Client").State);
+        Assert.Equal((LifecycleState.UnknownEdition, ""), (WindowsLifecycle.Evaluate(26200, "EnterpriseS", at, "Client").State, WindowsLifecycle.NameOf(26200, "EnterpriseS", "Client")));
+        Assert.Equal(LifecycleState.Near, WindowsLifecycle.Evaluate(19044, "EnterpriseS", at, "Client").State);   // three weeks left
+        Assert.Equal(LifecycleState.Near, WindowsLifecycle.Evaluate(19044, "EnterpriseS", Utc(2026, 10, 14), "Client").State);   // 90 days
+        Assert.Equal(LifecycleState.Current, WindowsLifecycle.Evaluate(19044, "EnterpriseS", Utc(2026, 10, 13), "Client").State);
+    }
+
     // ---- the audit over a SOFTWARE hive ----
 
     private const string CurVer = @"Microsoft\Windows NT\CurrentVersion";

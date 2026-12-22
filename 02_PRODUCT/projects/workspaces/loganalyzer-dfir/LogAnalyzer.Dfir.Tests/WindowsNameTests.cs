@@ -30,8 +30,8 @@ public class WindowsNameTests
     }
 
     [Theory]
-    [InlineData("EnterpriseS")]
-    [InlineData("IoTEnterpriseS")]
-    public void Long_term_editions_are_not_given_the_consumer_date(string edition) =>
-        Assert.Equal(LifecycleState.UnknownEdition, WindowsLifecycle.Evaluate(26100, edition, Collected, "Client").State);
+    [InlineData("EnterpriseS", "2029-10-09")]
+    [InlineData("IoTEnterpriseS", "2034-10-10")]
+    public void Long_term_editions_are_not_given_the_consumer_date(string edition, string end) =>
+        Assert.Equal(DateOnly.Parse(end, System.Globalization.CultureInfo.InvariantCulture), WindowsLifecycle.Evaluate(26100, edition, Collected, "Client").EndOfServicing);
 }
