@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using LogAnalyzer.Core.Models;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services
 {
     public class MultiEventCorrelationFinding
     {
         public string AttackScenario { get; set; } = string.Empty;
-        public string Severity { get; set; } = "Critical";
+        public string Severity { get; set; } = "Medium";
         public string Description { get; set; } = string.Empty;
         public string MitreTechniqueId { get; set; } = "T1078";
         public TimeSpan TimeWindow { get; set; }
@@ -18,87 +19,132 @@ namespace LogAnalyzer.Core.Services
         public string ContainmentActionRo { get; set; } = string.Empty;
     }
 
+    /// <summary>
+    /// Scenarios made of several events, on their named fields: a series of wrong passwords followed by a logon of the same account, commands the shared rules
+    /// (<see cref="EventRules"/>) judge as removing backups or recovery, and a service that stands out, installed right after a network logon of a named account.
+    /// </summary>
     public class SigmaCorrelationEngine
     {
+        private static readonly string[] Interpreters = ["cmd.exe", "powershell.exe", "pwsh.exe", "mshta.exe", "wscript.exe", "cscript.exe"];
+        private static readonly TimeSpan ServiceAfterLogon = TimeSpan.FromSeconds(60);
+
         public List<MultiEventCorrelationFinding> CorrelateEvents(IEnumerable<ParsedEvent> events)
         {
             var findings = new List<MultiEventCorrelationFinding>();
             if (events == null) return findings;
 
-            var ordered = events.OrderBy(e => e.TimeCreated).ToList();
-            if (ordered.Count == 0) return findings;
-
-            // Scenariul 1: Brute-Force urmat de Autentificare Reușită (EID 4625 -> EID 4624 în fereastră de 5 min)
-            var failures = ordered.Where(e => e.EventId == 4625).ToList();
-            var successes = ordered.Where(e => e.EventId == 4624).ToList();
-
-            if (failures.Count >= 5 && successes.Count > 0)
+            foreach (var station in events.Where(e => e is not null).OrderBy(At).GroupBy(e => e.MachineName ?? "", StringComparer.OrdinalIgnoreCase))
             {
-                var lastFail = failures.Last();
-                var nextSuccess = successes.FirstOrDefault(s => s.TimeCreated >= lastFail.TimeCreated && (s.TimeCreated - lastFail.TimeCreated).TotalMinutes <= 5);
-
-                if (nextSuccess != null)
-                {
-                    findings.Add(new MultiEventCorrelationFinding
-                    {
-                        AttackScenario = "Atac Brute-Force încununat de Succes (Credential Stuffing / Password Spray)",
-                        Severity = "Critical",
-                        Description = $"Identificate {failures.Count} eșecuri consecutive de autentificare (EID 4625) urmate de o autentificare cu succes (EID 4624) la {nextSuccess.TimeCreated:yyyy-MM-dd HH:mm:ss} UTC.",
-                        MitreTechniqueId = "T1110.001 / T1078",
-                        TimeWindow = nextSuccess.TimeCreated - failures.First().TimeCreated,
-                        InvolvedEventsCount = failures.Count + 1,
-                        FirstEventUtc = failures.First().TimeCreated,
-                        LastEventUtc = nextSuccess.TimeCreated,
-                        ContainmentActionRo = "1. Blocați imediat IP-ul sursă în firewall.\n2. Forțați resetarea parolei și revocarea sesiunii pentru utilizatorul autentificat.\n3. Activați autentificarea multi-factor (MFA)."
-                    });
-                }
+                PasswordsThenLogon(station.ToList(), findings);
+                BackupsRemoved(station, findings);
+                ServiceAfterNetworkLogon(station.ToList(), findings);
             }
+            return findings;
+        }
 
-            // Scenariul 2: Ștergere Copii umbră (vssadmin/wmic) urmată de Oprire Servicii (EID 7036 / EID 4688)
-            var vssDeletes = ordered.Where(e => e.EventId == 4688 && (e.Message?.Contains("delete shadows", StringComparison.OrdinalIgnoreCase) == true || e.Message?.Contains("resize shadowstorage", StringComparison.OrdinalIgnoreCase) == true)).ToList();
-            var serviceStops = ordered.Where(e => e.EventId == 7036 && e.Message?.Contains("stopped", StringComparison.OrdinalIgnoreCase) == true).ToList();
+        private static DateTime At(ParsedEvent e) => EventTimeText.ToUtc(e.TimeCreated);
 
-            if (vssDeletes.Count > 0)
+        private static void PasswordsThenLogon(List<ParsedEvent> station, List<MultiEventCorrelationFinding> findings)
+        {
+            var failures = station.Where(e => FailedLogons.Is(e) && !FailedLogons.HadRightPassword(e) && FailedLogons.User(e) is not null)
+                .ToLookup(e => FailedLogons.User(e)!, StringComparer.OrdinalIgnoreCase);
+            var used = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            foreach (var success in station)
             {
+                if (success.EventId != 4624 || EventFacts.Logon(success) is not { Type: 2 or 3 or 7 or 10 or 11 } logon || logon.User.EndsWith('$')) continue;
+                var after = used.GetValueOrDefault(logon.User);
+                var before = failures[logon.User].Where(f => At(f) <= At(success) && At(f) > after && SameSource(f, success)).ToList();
+                if (before.Count < FailedLogons.SameAccount || At(success) - At(before[^1]) > FailedLogons.Window) continue;
+                var series = before.Where(f => At(before[^1]) - At(f) <= FailedLogons.Window).ToList();
+                if (series.Count < FailedLogons.SameAccount) continue;
+                used[logon.User] = At(success);
+
+                // from another computer or through the network it is worth an alarm; typed at this computer it is most often its owner
+                bool remote = logon.Type is 3 or 10 || series.Any(FromElsewhere);
+                var account = EventFacts.Shown(logon.User, 120);
                 findings.Add(new MultiEventCorrelationFinding
                 {
-                    AttackScenario = "Comportament Distructiv Pre-Ransomware (Inhibit System Recovery)",
-                    Severity = "Critical",
-                    Description = $"Detectată comanda de ștergere a copiilor Shadow Volume (VSS) prin [{vssDeletes.First().Message}]. Acest tipar precedă de regulă criptarea masivă a datelor de către ransomware.",
-                    MitreTechniqueId = "T1490 / T1486",
-                    TimeWindow = TimeSpan.FromMinutes(1),
-                    InvolvedEventsCount = vssDeletes.Count + serviceStops.Count,
-                    FirstEventUtc = vssDeletes.First().TimeCreated,
-                    LastEventUtc = vssDeletes.Last().TimeCreated,
-                    ContainmentActionRo = "1. Deconectați IMEDIAT stația de la orice conexiune de rețea (izolare fizică/logică).\n2. Opriți procesele părinte suspecte.\n3. Nu reporniți sistemul pentru a nu pierde cheile de criptare din memoria RAM."
+                    AttackScenario = "Parole greșite urmate de o autentificare reușită a aceluiași cont",
+                    Severity = remote ? "High" : "Medium",
+                    Description = $"{EventRules.On(success)}, contul „{account}” a avut {RoText.Count(series.Count, "autentificare eșuată", "autentificări eșuate")} (Security 4625), " +
+                                  $"urmate de o autentificare reușită a aceluiași cont, {logon.How} (Security 4624). Cauza poate fi simplă: utilizatorul și-a amintit parola sau un program a primit parola nouă. " +
+                                  "Poate fi și cineva care a ghicit-o. Întrebați titularul contului dacă el a intrat atunci.",
+                    MitreTechniqueId = "T1110.001 / T1078",
+                    TimeWindow = At(success) - At(series[0]),
+                    InvolvedEventsCount = series.Count + 1,
+                    FirstEventUtc = At(series[0]),
+                    LastEventUtc = At(success),
+                    ContainmentActionRo = "Propunere: întrebați titularul contului. Dacă nu a fost el, schimbați parola contului, închideți sesiunile lui și verificați calculatorul de unde au venit încercările."
                 });
             }
+        }
 
-            // Scenariul 3: Creare Serviciu Nou (EID 7045) în urma unei sesiuni de rețea (EID 4624 Type 3)
-            var type3Logons = ordered.Where(e => e.EventId == 4624 && e.XmlData != null && e.XmlData.Contains("LogonType>3")).ToList();
-            var serviceInstalls = ordered.Where(e => e.EventId == 7045).ToList();
+        private static string? Address(ParsedEvent e)
+        {
+            var a = EventFacts.Field(e, "IpAddress", "Source Network Address");
+            if (a?.StartsWith("::ffff:", StringComparison.OrdinalIgnoreCase) is true) a = a[7..];
+            return a == "::1" ? "127.0.0.1" : a;
+        }
 
-            if (type3Logons.Count > 0 && serviceInstalls.Count > 0)
+        private static string? Workstation(ParsedEvent e) => EventFacts.Field(e, "WorkstationName", "Workstation Name");
+
+        /// <summary>The same source where both events name one.</summary>
+        private static bool SameSource(ParsedEvent failure, ParsedEvent success) =>
+            Address(failure) is { } a && Address(success) is { } b ? a.Equals(b, StringComparison.OrdinalIgnoreCase)
+            : Workstation(failure) is not { } x || Workstation(success) is not { } y || x.Equals(y, StringComparison.OrdinalIgnoreCase);
+
+        private static bool FromElsewhere(ParsedEvent e) =>
+            Address(e) is { } a && a != "127.0.0.1" || Workstation(e) is { } name && !EventRules.IsThisComputer(name, e.MachineName);
+
+        private static void BackupsRemoved(IEnumerable<ParsedEvent> station, List<MultiEventCorrelationFinding> findings)
+        {
+            var hits = new List<(ParsedEvent Event, EventJudgement Judgement)>();
+            foreach (var e in station)
+                if ((EventFacts.Process(e) is not null || EventFacts.Script(e) is not null) && EventRules.Judge(e) is { Technique: "T1490" } judged)
+                    hits.Add((e, judged));
+            if (hits.Count == 0) return;
+
+            var strongest = hits.MaxBy(h => h.Judgement.Rank).Judgement;
+            findings.Add(new MultiEventCorrelationFinding
             {
-                var match = serviceInstalls.FirstOrDefault(si => type3Logons.Any(t => Math.Abs((si.TimeCreated - t.TimeCreated).TotalSeconds) <= 60));
-                if (match != null)
-                {
-                    findings.Add(new MultiEventCorrelationFinding
-                    {
-                        AttackScenario = "Mișcare Laterală prin Creare de Serviciu (PsExec / Lateral Movement)",
-                        Severity = "High",
-                        Description = $"Identificată autentificare de rețea (SMB/RPC Logon Type 3) urmată în mai puțin de 60 de secunde de instalarea unui nou serviciu Windows (EID 7045: {match.Message}).",
-                        MitreTechniqueId = "T1021.002 / T1569.002",
-                        TimeWindow = TimeSpan.FromSeconds(60),
-                        InvolvedEventsCount = 2,
-                        FirstEventUtc = match.TimeCreated.AddSeconds(-30),
-                        LastEventUtc = match.TimeCreated,
-                        ContainmentActionRo = "1. Inspectați binarul înregistrat ca serviciu și verificați semnătura digitală.\n2. Blocați traficul SMB (port 445) între stațiile de lucru din același VLAN.\n3. Verificați persistența în registru sub HKLM\\SYSTEM\\CurrentControlSet\\Services."
-                    });
-                }
-            }
+                AttackScenario = strongest.Title,
+                Severity = strongest.Severity,
+                Description = strongest.Explanation + (hits.Count > 1 ? $" Comenzi de acest fel găsite pe aceeași stație: {RoText.Number(hits.Count)}." : ""),
+                MitreTechniqueId = "T1490",
+                TimeWindow = At(hits[^1].Event) - At(hits[0].Event),
+                InvolvedEventsCount = hits.Count,
+                FirstEventUtc = At(hits[0].Event),
+                LastEventUtc = At(hits[^1].Event),
+                ContainmentActionRo = "Propunere: aflați cine a dat comanda și dacă mai există copiile de siguranță. Dacă nu este o operație cunoscută, luați în calcul deconectarea stației de la rețea și copierea memoriei înainte de repornire."
+            });
+        }
 
-            return findings;
+        private static void ServiceAfterNetworkLogon(List<ParsedEvent> station, List<MultiEventCorrelationFinding> findings)
+        {
+            var logons = station.Where(e => e.EventId == 4624 && EventFacts.Logon(e) is { Type: 3, IsPerson: true }).ToList();
+            if (logons.Count == 0) return;
+            var told = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in station)
+            {
+                if (EventFacts.Service(e) is not { } service || EventRules.NewService(e) is not { Rank: >= 2 } judged) continue;
+                if (logons.LastOrDefault(l => At(l) <= At(e) && At(e) - At(l) <= ServiceAfterLogon) is not { } logon) continue;
+                if (!told.Add(service.Name)) continue;   // Security 4697 writes the installation a second time
+                var fact = EventFacts.Logon(logon)!;
+                bool remoteTool = judged.Rank >= 3 || service.Name.Equals("PSEXESVC", StringComparison.OrdinalIgnoreCase) || service.Command.Is("psexesvc.exe") || service.Command.Is(Interpreters);
+                findings.Add(new MultiEventCorrelationFinding
+                {
+                    AttackScenario = "Serviciu nou instalat imediat după o autentificare prin rețea",
+                    Severity = remoteTool ? "High" : "Medium",
+                    Description = $"Contul „{EventFacts.Shown(fact.User, 120)}” s-a autentificat prin rețea (Security 4624, tip 3), iar în cel mult un minut a fost instalat un serviciu. {judged.Explanation} " +
+                                  "Uneltele de administrare instalează servicii tot așa; verificați cine le-a cerut.",
+                    MitreTechniqueId = "T1021.002 / T1569.002",
+                    TimeWindow = At(e) - At(logon),
+                    InvolvedEventsCount = 2,
+                    FirstEventUtc = At(logon),
+                    LastEventUtc = At(e),
+                    ContainmentActionRo = "Propunere: verificați fișierul serviciului și semnătura lui și calculatorul de unde a venit autentificarea. Dacă instalarea nu a fost cerută, opriți serviciul."
+                });
+            }
         }
     }
 }
