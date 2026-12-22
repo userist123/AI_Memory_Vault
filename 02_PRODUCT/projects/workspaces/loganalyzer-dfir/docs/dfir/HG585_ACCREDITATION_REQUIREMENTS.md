@@ -1366,7 +1366,7 @@ Sursă: `.csproj` din `origin/main` + `.nuspec` oficiale de la `api.nuget.org` (
 | System.Management | 10.0.10 | MIT | App, Core, Dfir.Windows, KeyGen | WMI |
 | System.Security.Cryptography.ProtectedData | 10.0.10 | MIT | App, Core | DPAPI |
 | System.IO.Hashing | 9.0.0 | MIT | Dfir.Core | |
-| YamlDotNet | 18.1.0 | MIT | Dfir.Core | reguli Sigma-lite/politici |
+| YamlDotNet | 18.1.2 | MIT | Dfir.Core | reguli Sigma-lite/politici |
 | System.DirectoryServices | 10.0.9 | MIT | Dfir.Windows | LDAP (gate `NetworkPolicy`) |
 | *(teste)* Microsoft.NET.Test.Sdk `17.*`, xunit `2.*`, xunit.runner.visualstudio `2.*` | flotante | — | Dfir.Tests, UI.Tests | nepinnate; licențe neverificate |
 

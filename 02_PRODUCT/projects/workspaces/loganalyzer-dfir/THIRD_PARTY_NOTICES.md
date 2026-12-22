@@ -20,7 +20,7 @@ commit, package SHA-512, sanctions and vulnerability checks) is kept in the owne
 | System.IO.Hashing | 9.0.0 | © Microsoft Corporation | MIT | Non-cryptographic checksums |
 | System.Management | 10.0.10 | © Microsoft Corporation | MIT | WMI queries |
 | System.Security.Cryptography.ProtectedData | 10.0.10 | © Microsoft Corporation | MIT | DPAPI protection of local secrets |
-| YamlDotNet | 18.1.0 | Copyright (c) Antoine Aubry and contributors | MIT | Reading YAML rule files |
+| YamlDotNet | 18.1.2 | Copyright (c) Antoine Aubry and contributors | MIT | Reading YAML rule files |
 
 Build and test only (not shipped in the published application): Microsoft.NET.ILLink.Tasks 10.0.9 (MIT, © Microsoft Corporation,
 trimming at publish time), Microsoft.NET.Test.Sdk 17.14.1 (MIT, © Microsoft Corporation), xunit 2.9.3 and xunit.runner.visualstudio
