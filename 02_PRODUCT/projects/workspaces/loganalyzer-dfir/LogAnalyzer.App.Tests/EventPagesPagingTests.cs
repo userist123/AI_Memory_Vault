@@ -52,3 +52,19 @@ public sealed class EventPagesPagingTests
         Assert.Contains("{Binding LoadFilesCommand}", xaml);
     }
 }
+
+/// <summary>Arhipelag and Continent could not load files: the two load buttons were inside the block shown only to the isolated station.</summary>
+public sealed class SidebarIntakeTests
+{
+    [Fact]
+    public void Loading_local_files_is_offered_whatever_the_posture_and_the_table_export_once()
+    {
+        var doc = System.Xml.Linq.XDocument.Load(Path.Combine(AppSource.Dir(), "MainWindow.xaml"));
+        foreach (var command in new[] { "{Binding LoadFolderCommand}", "{Binding LoadFilesCommand}", "{Binding ExportCsvCommand}" })
+        {
+            var button = Assert.Single(doc.Descendants(), e => e.Name.LocalName == "Button" && (string?)e.Attribute("Command") == command);
+            Assert.DoesNotContain(button.AncestorsAndSelf(), a => ((string?)a.Attribute("Visibility") ?? "") is var v && (v.Contains("IsAirGappedMode") || v.Contains("IsNetworkMode")));
+        }
+        Assert.DoesNotContain("Exportă raportul", doc.ToString());
+    }
+}

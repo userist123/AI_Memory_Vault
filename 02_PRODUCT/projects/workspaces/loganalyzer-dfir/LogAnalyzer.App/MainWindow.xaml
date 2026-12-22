@@ -222,19 +222,11 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- Bottom Quick Intake Actions (Air-Gapped Mode) -->
-                    <!-- row 9: only on the pages with an event table (MainViewModel.ShowEventTableButtons); not on Home, the control, the registers or the accounts -->
-                    <StackPanel Grid.Row="1" Margin="14,10" Visibility="{Binding IsAirGappedMode, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <StackPanel Visibility="{Binding ShowEventTableButtons, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <Button Content="Încarcă un folder de probe" Command="{Binding LoadFolderCommand}" Margin="0,3"/>
-                            <Button Content="Încarcă jurnale Windows" Command="{Binding LoadFilesCommand}" Margin="0,3"/>
-                            <Button Content="Exportă tabelul (CSV)" Command="{Binding ExportCsvCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
-                        </StackPanel>
-                    </StackPanel>
-
-                    <!-- Bottom Quick Actions (Network Live Mode) -->
-                    <StackPanel Grid.Row="1" Margin="14,10" Visibility="{Binding IsNetworkMode, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <Border Background="{StaticResource FrameRaisedBrush}" BorderBrush="{StaticResource FrameBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+                    <!-- Bottom quick actions, in every edition and posture: loading local files needs no network -->
+                    <!-- row 9: the buttons only on the pages with an event table (MainViewModel.ShowEventTableButtons); not on Home, the control, the registers or the accounts -->
+                    <StackPanel Grid.Row="1" Margin="14,10">
+                        <Border Background="{StaticResource FrameRaisedBrush}" BorderBrush="{StaticResource FrameBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8"
+                                Visibility="{Binding IsNetworkMode, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                     <Ellipse Width="6" Height="6" Fill="{StaticResource FrameSuccessBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
@@ -243,8 +235,11 @@
                                 <TextBlock Text="Urmărește jurnalele Windows ale stației (fără driver de kernel)." FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
-                        <Button Content="Exportă raportul" Command="{Binding ExportCsvCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,2"
-                                Visibility="{Binding ShowEventTableButtons, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                        <StackPanel Visibility="{Binding ShowEventTableButtons, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <Button Content="Încarcă un folder de probe" Command="{Binding LoadFolderCommand}" Margin="0,3"/>
+                            <Button Content="Încarcă jurnale Windows" Command="{Binding LoadFilesCommand}" Margin="0,3"/>
+                            <Button Content="Exportă tabelul (CSV)" Command="{Binding ExportCsvCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>

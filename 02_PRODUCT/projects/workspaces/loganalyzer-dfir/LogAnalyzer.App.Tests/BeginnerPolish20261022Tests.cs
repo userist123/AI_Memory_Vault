@@ -180,7 +180,7 @@ public sealed class BeginnerPolish20261022Tests : IDisposable
         foreach (var tab in new[] { 1, 3, 4 }) Assert.True(MainViewModel.IsEventTablePage(tab), $"tab {tab}");
         foreach (var tab in new[] { 22, 14, 17, 18, 19, 20, 21, 23, 16, 12, 13 }) Assert.False(MainViewModel.IsEventTablePage(tab), $"tab {tab}");
         var xaml = Xaml("MainWindow.xaml");
-        foreach (var content in new[] { "Încarcă un folder de probe", "Încarcă jurnale Windows", "Exportă tabelul (CSV)", "Exportă raportul" })
+        foreach (var content in new[] { "Încarcă un folder de probe", "Încarcă jurnale Windows", "Exportă tabelul (CSV)" })
         {
             var button = xaml.Descendants().First(e => e.Name.LocalName == "Button" && Attr(e, "Content") == content);
             Assert.True(button.AncestorsAndSelf().Any(a => Attr(a, "Visibility").Contains("ShowEventTableButtons")), content);
