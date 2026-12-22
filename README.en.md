@@ -665,6 +665,7 @@ The workflows in [`.github/workflows/`](.github/workflows/), grouped by what the
 | imported material, scanned for injected instructions | `untrusted-content-guard.yml` |
 | owner approval for PRs (GitHub environment; effective only once the owner sets its reviewers) | `owner-approval-gate.yml` |
 | central agent router, dispatcher and secure bridge | `agent-routing-tests.yml` |
+| routers and hooks, on Linux and Windows | `router-hooks.yml` |
 | direct `vault://` routes, per-channel read policy, MCP/CLI/Ollama/Telegram adapters | `vault-access.yml` |
 | ACTIVE notes, checked against their recorded digests | `active-note-integrity.yml` |
 | architectural layer boundaries (import ratchet) | `architecture-boundaries.yml` |

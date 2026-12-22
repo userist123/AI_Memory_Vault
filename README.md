@@ -633,6 +633,7 @@ Workflow-urile din [`.github/workflows/`](.github/workflows/), grupate după ce 
 | materialul importat, scanat pentru instrucțiuni injectate | `untrusted-content-guard.yml` |
 | aprobarea owner-ului pentru PR-uri (mediu GitHub; efectiv abia după ce owner-ul îi setează revieweri) | `owner-approval-gate.yml` |
 | routerul central de agenți, dispatcher-ul și bridge-ul securizat | `agent-routing-tests.yml` |
+| routerele și hook-urile, pe Linux și Windows | `router-hooks.yml` |
 | rutele directe `vault://`, politica de acces pe canale, adaptoarele MCP/CLI/Ollama/Telegram | `vault-access.yml` |
 | notele ACTIVE, verificate față de amprentele înregistrate | `active-note-integrity.yml` |
 | limitele dintre straturile arhitecturale (ratchet de importuri) | `architecture-boundaries.yml` |
