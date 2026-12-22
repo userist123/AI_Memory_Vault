@@ -62,17 +62,17 @@ function Get-Line($r, [string]$name) {
 function New-OwnLog([string]$name, [string]$source) {
     [System.Diagnostics.EventLog]::CreateEventSource($source, $name)
     for ($try = 1; ; $try++) {
-        try {
-            $settings = New-Object System.Diagnostics.Eventing.Reader.EventLogConfiguration $name
-            $settings.LogMode = [System.Diagnostics.Eventing.Reader.EventLogMode]::Circular
-            $settings.MaximumSizeInBytes = 1MB
-            $settings.SaveChanges()
-            return [Environment]::ExpandEnvironmentVariables($settings.LogFilePath)
-        } catch {
-            if ($try -ge 60) { throw }
-            Start-Sleep -Milliseconds 500
-        }
+        try { $settings = New-Object System.Diagnostics.Eventing.Reader.EventLogConfiguration $name; $file = $settings.LogFilePath; if ($file) { break } }
+        catch { if ($try -ge 60) { throw } }
+        if ($try -ge 60) { throw "serviciul nu spune unde este fișierul jurnalului $name" }
+        Start-Sleep -Milliseconds 500
     }
+    try {
+        $settings.LogMode = [System.Diagnostics.Eventing.Reader.EventLogMode]::Circular
+        $settings.MaximumSizeInBytes = 1MB
+        $settings.SaveChanges()
+    } catch { Say "  jurnalul propriu rămâne cu limita implicită: $($_.Exception.Message)" }   # se rotește și așa; dacă nu, lipsesc locurile de mai jos
+    [Environment]::ExpandEnvironmentVariables($file)
 }
 
 # Numărul ultimei înregistrări, 0 = niciuna.
