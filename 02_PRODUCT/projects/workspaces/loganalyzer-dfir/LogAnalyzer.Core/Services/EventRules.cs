@@ -804,13 +804,30 @@ namespace LogAnalyzer.Core.Services
                 PasswordDumpers.Contains(source, StringComparer.OrdinalIgnoreCase) ? ("Critical", "Memoria procesului LSASS, deschisă de un program cu numele unei unelte de extras parole", "Numele programului este al unei unelte făcute pentru citirea parolelor.")
                 : dump || source.StartsWith("procdump", StringComparison.OrdinalIgnoreCase) || source.Equals("rundll32.exe", StringComparison.OrdinalIgnoreCase)
                     ? ("High", "Memoria procesului LSASS, deschisă pentru copiere", dump ? "În urma apelului apare biblioteca Windows cu care se copiază memoria unui proces într-un fișier." : "Programul este unul cu care se copiază memoria unui proces într-un fișier.")
-                : EventFacts.IsUserFolder(a.Source) ? ("Medium", "Memoria procesului LSASS, deschisă de un program dintr-un folder în care pot scrie utilizatorii", "Programul stă într-un folder în care se poate scrie, de obicei, fără drepturi de administrator.")
+                // code that belongs to no file in the call trace of a program that is not installed where Windows and programs are
+                : IsOutsideInstalled(a.Source) && a.CallTrace.Contains("UNKNOWN", StringComparison.OrdinalIgnoreCase)
+                    ? ("High", "Memoria procesului LSASS, citită prin cod care nu ține de niciun fișier", "Programul nu stă în folderele Windows sau Program Files, iar în urma apelului apare cod care nu ține de niciun fișier de pe disc (UNKNOWN): așa arată codul pus direct în memorie.")
+                : EventFacts.IsUserFolder(a.Source) ? ("Medium", "Memoria procesului LSASS, deschisă de un program dintr-un folder în care pot scrie utilizatorii", "Programul stă într-un folder în care se poate scrie, de obicei, fără drepturi de administrator. " + HonestReaders)
+                : IsOutsideInstalled(a.Source) ? ("Medium", "Memoria procesului LSASS, citită de un program din afara folderelor Windows și Program Files (de verificat)", "Programul nu stă în folderele în care se instalează de obicei programele. " + HonestReaders)
                 : null;
             if (hit is not { } h) return null;
             return new EventJudgement(h.Title, h.Severity, "T1003.001",
                 $"{On(e)} programul „{EventFacts.Shown(a.Source, 200)}” a cerut accesul 0x{a.Mask:x} la lsass.exe, procesul care ține parolele; accesul cuprinde citirea memoriei ({a.Where}). {h.What}",
                 "Evenimentul arată dreptul cerut, nu dacă parolele au fost citite. Unele programe de securitate și de diagnosticare cer același drept: verificați fișierul, semnătura lui și cine l-a pornit.",
                 "{who} a deschis cu un program memoria în care Windows ține parolele; evenimentul nu arată dacă au fost citite") { Item = EventFacts.Shown(a.Source, 200) };
+        }
+
+        private const string HonestReaders = "O cer cinstit și unele unelte de diagnosticare pornite de un administrator (de exemplu Process Explorer) și unele programe de securitate sau de backup.";
+
+        /// <summary>A file with a folder that is not under Windows, Program Files or Defender's own folder. Without a folder nothing is said about the place.</summary>
+        private static bool IsOutsideInstalled(string path)
+        {
+            var folder = EventFacts.Folder(path);
+            if (folder.Length == 0) return false;
+            folder += "\\";
+            if (folder.StartsWith(@"\PROGRAMDATA\MICROSOFT\WINDOWS DEFENDER\", StringComparison.Ordinal)) return false;
+            return EventFacts.IsUserFolder(path)
+                   || !(folder.StartsWith(@"\WINDOWS\", StringComparison.Ordinal) || folder.StartsWith(@"\PROGRAM FILES\", StringComparison.Ordinal) || folder.StartsWith(@"\PROGRAM FILES (X86)\", StringComparison.Ordinal));
         }
 
         /// <summary>Sysmon 8: a thread started in another program at an address outside its modules, by a program from a user folder.</summary>
