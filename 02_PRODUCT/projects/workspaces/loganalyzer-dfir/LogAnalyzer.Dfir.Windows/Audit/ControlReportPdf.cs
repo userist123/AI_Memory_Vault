@@ -36,6 +36,19 @@ public static class ControlReportPdf
         // every text printed through P is also given to TextObserver (tests read the page-1 box without parsing the PDF)
         TextBlockDescriptor P(ColumnDescriptor c, string text) { TextObserver.Value?.Invoke(text); return c.Item().Text(text); }
 
+        // a section heading goes to the next page unless room for the first lines under it is left
+        void Section(ColumnDescriptor col, string title, IEnumerable<(string Text, bool Head, string Color)> lines) =>
+            col.Item().EnsureSpace(70).Column(block =>
+            {
+                block.Spacing(8);
+                P(block, title).Bold().FontSize(11).FontColor(Ink);
+                foreach (var (text, head, color) in lines)
+                {
+                    var t = P(block, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
+                    if (head) t.Bold();
+                }
+            });
+
         var generated = Document.Create(doc => { doc.Page(page =>
         {
             page.Size(PageSizes.A4);
@@ -183,8 +196,11 @@ public static class ControlReportPdf
                             t.Cell().BorderBottom(0.4f).BorderColor(Line).Padding(2).Text(v).FontSize(7.5f);
                 });
 
-                col.Item().Text($"3. Cronologia acțiunilor importante ({r.Actions.Count})").Bold().FontSize(11).FontColor(Ink);
-                col.Item().Table(t =>
+                col.Item().EnsureSpace(70).Column(chrono =>
+                {
+                chrono.Spacing(8);
+                chrono.Item().Text($"3. Cronologia acțiunilor importante ({r.Actions.Count})").Bold().FontSize(11).FontColor(Ink);
+                chrono.Item().Table(t =>
                 {
                     t.ColumnsDefinition(c => { c.ConstantColumn(70); c.RelativeColumn(1.3f); c.RelativeColumn(1.4f); c.RelativeColumn(3); });
                     t.Header(h =>
@@ -200,22 +216,13 @@ public static class ControlReportPdf
                         t.Cell().BorderBottom(0.3f).BorderColor(Line).Padding(2).Text($"{a.Detail}  [{a.Source}]").FontSize(7);
                     }
                 });
+                });
 
                 // classified information: per file, accesses and exits (approved / unjustified / to verify), worst first
-                P(col, ClassifiedSectionTitle).Bold().FontSize(11).FontColor(Ink);
-                foreach (var (text, head, color) in ClassifiedSectionLines(r))
-                {
-                    var t = P(col, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
-                    if (head) t.Bold();
-                }
+                Section(col, ClassifiedSectionTitle, ClassifiedSectionLines(r));
 
                 // owner decision 2026-10-16: every device the real-time monitor saw in the period (check D05), with state, registration number and alerts
-                P(col, DeviceSectionTitle).Bold().FontSize(11).FontColor(Ink);
-                foreach (var (text, head, color) in DeviceSectionLines(r))
-                {
-                    var t = P(col, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
-                    if (head) t.Bold();
-                }
+                Section(col, DeviceSectionTitle, DeviceSectionLines(r));
 
                 // matrix HG 585 rows 38 and 39: the measures with their deadlines and the difference from the previous control belong to the "document de constatare"
                 var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime);
@@ -230,25 +237,29 @@ public static class ControlReportPdf
                             if (head) t.Bold();
                         }
                     });
-                P(col, ControlComparison.SectionTitle).Bold().FontSize(11).FontColor(Ink);
-                foreach (var (text, head, color) in ControlComparison.SectionLines(comparison))
-                {
-                    var t = P(col, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
-                    if (head) t.Bold();
-                }
+                Section(col, ControlComparison.SectionTitle, ControlComparison.SectionLines(comparison));
 
-                col.Item().Text("4. Acoperirea jurnalelor și surse lipsă sau incomplete").Bold().FontSize(11).FontColor(Ink);
-                foreach (var c in f.Coverage)
-                    col.Item().Text(CoverageLine(c)).FontSize(7.5f);
+                // the heading keeps its first lines with it (EnsureSpace), so it is not left alone at the foot of a page
+                col.Item().EnsureSpace(60).Column(cov =>
+                {
+                    cov.Spacing(8);
+                    cov.Item().Text("4. Acoperirea jurnalelor și surse lipsă sau incomplete").Bold().FontSize(11).FontColor(Ink);
+                    foreach (var c in f.Coverage)
+                        cov.Item().Text(CoverageLine(c)).FontSize(7.5f);
+                });
                 foreach (var g in f.Gaps)
                     col.Item().Text($"Gol: {g.Artifact} — {g.Status.ToSpec()}: {g.Reason}. Impact: {g.Impact}").FontSize(7.5f).FontColor("#b45309");
                 col.Item().PaddingTop(6).Text("„DE VERIFICAT” înseamnă că faptele sunt prezentate, dar numai organizația poate spune dacă au fost autorizate. " +
                                               "„NEDETERMINAT” înseamnă că verificarea nu s-a putut face, din motivul scris în dreptul ei; nu înseamnă că activitatea nu a avut loc.").FontSize(7).Italic().FontColor(Muted);
 
                 // mandatory "Limitări" (legal research G7): what this report can and cannot prove, stated every time
-                col.Item().PaddingTop(6).Text("5. Limitări").Bold().FontSize(11).FontColor(Ink);
-                foreach (var lim in Limitations(f))
-                    col.Item().Text("• " + lim).FontSize(7.5f);
+                col.Item().EnsureSpace(60).Column(limits =>
+                {
+                    limits.Spacing(8);
+                    limits.Item().PaddingTop(6).Text("5. Limitări").Bold().FontSize(11).FontColor(Ink);
+                    foreach (var lim in Limitations(f))
+                        limits.Item().Text("• " + lim).FontSize(7.5f);
+                });
                 // usability 2026-10-16: every technical word, result and check id printed in this report, explained in plain Romanian (only those that appear)
                 var terms = TermCatalog.AppendixLines(Corpus(r, inspector, notes, header, result, manual, actions, comparison));
                 if (terms.Count > 0)
