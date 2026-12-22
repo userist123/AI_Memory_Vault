@@ -36,7 +36,7 @@ public sealed class TransferMarkingTests
     {
         var f = Footers("");
         Assert.NotEmpty(f);
-        Assert.All(f, t => Assert.Contains("Marcaj: fără marcaj introdus (marcaj introdus manual, neverificat de aplicație)", t));
+        Assert.All(f, t => Assert.Contains("Fără marcaj introdus", t));
     }
 
     [Fact]

@@ -13,7 +13,13 @@ public sealed record FindingGroup(Finding Lead, IReadOnlyList<Finding> Members);
 public sealed record ReportSummary(
     string Verdict, IReadOnlyList<string> Serious, IReadOnlyList<string> NotChecked, string Meaning, IReadOnlyList<string> NextSteps,
     string CanProve, string CannotProve,
-    int CriticalConfirmed, int CriticalIndicative, int HighConfirmed, int HighIndicative);
+    int CriticalConfirmed, int CriticalIndicative, int HighConfirmed, int HighIndicative)
+{
+    /// <summary>The findings told by name under "Ce este grav".</summary>
+    public IReadOnlyList<string> NamedFindings { get; init; } = [];
+    /// <summary>"And N more grave findings" when the list is capped; empty otherwise.</summary>
+    public string SeriousMore { get; init; } = "";
+}
 
 /// <summary>
 /// The text decisions of the investigation report that are not layout: grouping of repeated errors and findings, which limitations
@@ -22,6 +28,39 @@ public sealed record ReportSummary(
 /// </summary>
 public static class InvestigationReportText
 {
+    // ---- The zone of the case and the times ----
+
+    /// <summary>The zone the report's times are told in: the zone recorded in the case; when the case does not know it, this computer's zone, and <c>Known</c> is false so the header says it.</summary>
+    public static (TimeZoneInfo Zone, bool Known) CaseZone(LogAnalyzer.Dfir.Model.CaseInfo info)
+    {
+        if (info.Timezone.Length > 0)
+            try { return (TimeZoneInfo.FindSystemTimeZoneById(info.Timezone), true); }
+            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { }
+        return (TimeZoneInfo.Local, false);
+    }
+
+    private static bool IsUtc(TimeZoneInfo zone) => zone.BaseUtcOffset == TimeSpan.Zero && !zone.SupportsDaylightSavingTime;
+
+    /// <summary>"local (UTC …)", or just "… UTC" when the zone itself is UTC (the time is not said twice).</summary>
+    public static string At(DateTimeOffset t, TimeZoneInfo zone) => IsUtc(zone) ? $"{t.ToUniversalTime():yyyy-MM-dd HH:mm} UTC" : RoText.LocalWithUtc(t, zone);
+
+    /// <summary>One time when the last is missing or prints like the first; "—" without a time.</summary>
+    public static string Span(DateTimeOffset? first, DateTimeOffset? last, TimeZoneInfo zone)
+    {
+        var a = first is { } x ? At(x, zone) : "";
+        var b = last is { } y ? At(y, zone) : "";
+        return a.Length == 0 ? (b.Length == 0 ? "—" : b) : b.Length == 0 || a == b ? a : $"{a} – {b}";
+    }
+
+    /// <summary><see cref="Plain(Finding)"/> with its times in <paramref name="zone"/>. A stored sentence that says more than can be told again (a person's name) is kept.</summary>
+    public static string Plain(Finding f, TimeZoneInfo zone, Func<string, string?>? accountOfSid = null)
+    {
+        if (zone.Id == TimeZoneInfo.Local.Id) return Plain(f);
+        var personOf = LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf;
+        bool retell = personOf is not null || f.Plain.Length == 0 || f.Plain == LogAnalyzer.Dfir.Language.PlainStory.Tell(f, null, TimeZoneInfo.Local, accountOfSid);
+        return RoText.StripVolumes(retell ? LogAnalyzer.Dfir.Language.PlainStory.Tell(f, personOf, zone, accountOfSid) : f.Plain);
+    }
+
     // ---- Repeated collector errors ----
 
     private static readonly Regex ChannelError = new(@"^(?<ch>[^:]{1,80}): (?<rest>.+)$", RegexOptions.Singleline | RegexOptions.Compiled);
@@ -112,6 +151,18 @@ public static class InvestigationReportText
     public const string NoAlternatives = "Constatarea nu are explicații alternative înregistrate; verificați totuși contextul.";
     public const string QuoteMissing = "citat indisponibil";
 
+    public const string CountedAsEvents = "Potrivirile de reguli se numără pe evenimente, nu pe acțiuni: aceeași acțiune poate fi înregistrată de mai multe ori (de exemplu de Security 4688 și de Sysmon 1).";
+    public const string SupportedMeans = "„Susținută de probele verificate” = verificarea automată a găsit proba indicată, neschimbată; nu înseamnă că este adevărată concluzia trasă din ea. „Indicativă” = încă neverificată, de confirmat.";
+
+    /// <summary>One row of the table of further matches of a rule already printed in full.</summary>
+    public static string[] RuleRowOf(RuleMistake m, TimeZoneInfo zone, TimelineEvent? row)
+    {
+        var quote = row is null ? "" : LogAnalyzer.Dfir.Integrity.EvidenceQuote.From(row).Quote;
+        var what = LogAnalyzer.Dfir.Integrity.EvidenceQuote.Truncate(quote.Length > 0 ? quote : m.Hit.Match, 200);
+        if (m.Count > 1) what += $" — apare de {RoText.Count(m.Count, "dată", "ori")} pe același element";
+        return [$"{m.Hit.Title}: {what}", $"{m.Hit.EvidenceId} · {m.Hit.Locator}", m.Hit.TimeUtc is { } t ? At(t, zone) : "oră necunoscută"];
+    }
+
     /// <summary>One printable block of the section: the lines, each label starting its own line (steps and bullets are indented lines under their label).</summary>
     public sealed record MistakeBlock(string FindingId, IReadOnlyList<string> Lines);
 
@@ -177,7 +228,7 @@ public static class InvestigationReportText
         string what = $"Potrivire de regulă {kind}: {d.Title} (regula {d.RuleId})";
         if (m.Count > 1) what += $" — apare de {RoText.Count(m.Count, "dată", "ori")} pe același element";
         var lines = new List<string> { "Ce s-a întâmplat: " + what };
-        string when = d.TimeUtc is { } t ? RoText.LocalWithUtc(t, zone) : "oră necunoscută";
+        string when = d.TimeUtc is { } t ? At(t, zone) : "oră necunoscută";
         string ts = row is null ? LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.From(row).TimeSource;
         lines.Add($"Când: {when} · sursa orei: {ts}");
         var where = new List<string>();
@@ -204,39 +255,100 @@ public static class InvestigationReportText
 
     private static string ConfidenceWord(Confidence c) => c switch { Confidence.High => "ridicată", Confidence.Medium => "medie", _ => "scăzută" };
 
-    public static MistakeBlock MistakeBlockOf(Finding f, TimeZoneInfo zone, Func<EvidenceRef, IReadOnlyList<LogAnalyzer.Dfir.Presentation.VerificationStep>> steps)
+    /// <summary>
+    /// Everything the report says about one finding, printed once: the story, where, the evidence, how to check it by hand, what it does not prove, what to do.
+    /// <paramref name="steps"/> gives the manual steps of one evidence reference; the caller keeps a command from being printed twice.
+    /// </summary>
+    public static MistakeBlock MistakeBlockOf(Finding f, TimeZoneInfo zone, Func<EvidenceRef, IReadOnlyList<string>> steps,
+                                              IReadOnlyList<EvidenceRef>? evidence = null, int sameKind = 0, string? plain = null)
     {
-        var lines = new List<string> { "Ce s-a întâmplat: " + Plain(f) };
-        var first = f.SupportingEvidence.FirstOrDefault();
-        string when = f.FirstSeenUtc is { } a ? RoText.LocalWithUtc(a, zone) : "oră necunoscută";
-        if (f.FirstSeenUtc is { } a2 && f.LastSeenUtc is { } b && b != a2) when += " – " + RoText.LocalWithUtc(b, zone);
-        string ts = first is null ? LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource : first.TimeSource.Length > 0 ? first.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource;
-        lines.Add($"Când: {when} · sursa orei: {ts}");
+        var refs = evidence ?? f.SupportingEvidence;
+        var lines = new List<string> { "Ce s-a întâmplat: " + (plain ?? Plain(f)) + (sameKind > 0 ? $" (și {RoText.MoreOfSameKind(sameKind)}, în tabelul de mai jos)" : "") };
+        lines.Add($"Pentru specialiști: {f.FindingId} · {RoText.StripVolumes(f.Title)}");
+        lines.Add($"{RoLabels.Severity(f.Severity)} · {RoLabels.Classification(f.Classification)} · {RoLabels.Confidence(f.Confidence)} · {RoLabels.Category(f.Category)}{(f.MitreTechniqueId.Length > 0 ? " · MITRE " + f.MitreTechniqueId : "")} · tip: {RoLabels.Semantic(f.SemanticType)} · stare: {StateLabels.Romanian(f.Status)}");
+        var first = refs.FirstOrDefault();
+        string ts = first is { TimeSource.Length: > 0 } ? first.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource;
+        lines.Add($"Când: {(f.FirstSeenUtc is null && f.LastSeenUtc is null ? "oră necunoscută" : Span(f.FirstSeenUtc, f.LastSeenUtc, zone))} · sursa orei: {ts}");
         var where = new List<string>();
         if (f.Host.Length > 0) where.Add("stația " + f.Host);
         if (f.User.Length > 0) where.Add("contul " + f.User);
         if (f.File.Length > 0) where.Add("fișierul " + f.File);
         if (f.Process.Length > 0) where.Add("procesul " + f.Process);
         if (f.Ip.Length > 0) where.Add("adresa " + f.Ip);
-        if (first is not null) where.Add($"locul în probă {first.Locator}" + (first.Channel.Length > 0 ? $" (canal: {first.Channel})" : ""));
+        if (first is not null) where.Add($"locul în probă {RoText.CleanPathsInText(first.Locator)}" + (first.Channel.Length > 0 ? $" (canal: {first.Channel})" : ""));
         lines.Add("Unde: " + (where.Count > 0 ? string.Join(" · ", where) : "nespecificat în date"));
+        if (f.Description.Length > 0) lines.Add("Detalii: " + RoText.StripVolumes(f.Description));
+        if (f.ClassificationReason.Length > 0) lines.Add("De ce: " + RoText.StripVolumes(f.ClassificationReason));
+        if (f.Verification.State != StandardState.NotAssessed && f.Verification.Reason.Length > 0) lines.Add("Verificare: " + f.Verification.Reason);
         lines.Add("Dovada:");
-        foreach (var e in f.SupportingEvidence.Take(3))
-            lines.Add($"  {e.EvidenceId} · {e.Locator} · Citat: " + (e.Quote.Length > 0 ? $"„{e.Quote}”" : QuoteMissing));
+        var how = new List<string>();
+        foreach (var e in refs.Take(MaxEvidencePerFinding))
+        {
+            lines.Add($"  {e.EvidenceId} · {RoText.CleanPathsInText(e.Locator)} · Citat: " + (e.Quote.Length > 0 ? $"„{e.Quote}”" : LogAnalyzer.Dfir.Presentation.EvidenceLevels.QuoteUnavailable));
+            lines.Add($"    {(e.Description.Length > 0 ? RoText.CleanPathsInText(e.Description) + " · " : "")}Ora din: {(e.TimeSource.Length > 0 ? e.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource)}{(e.Channel.Length > 0 ? " · canal: " + e.Channel : "")}");
+            how.AddRange(steps(e).Take(3));
+        }
+        if (refs.Count > MaxEvidencePerFinding) lines.Add($"  … încă {RoText.Count(refs.Count - MaxEvidencePerFinding, "referință", "referințe")} la elemente de probă (în Analysis/findings.json)");
         if (f.SupportingEvidence.Count == 0) lines.Add("  nicio dovadă atașată");
         lines.Add("Cum verificați:");
-        var how = first is null ? [] : steps(first).Take(3).ToList();
-        if (how.Count == 0) lines.Add("  1. Cereți unui specialist să verifice constatarea în elementul de probă original.");
-        for (int i = 0; i < how.Count; i++) lines.Add($"  {i + 1}. {how[i].ToLine()}");
+        // the steps already printed at an earlier finding become one line saying where
+        var elsewhere = how.Where(x => x.StartsWith(ElsewherePrefix, StringComparison.Ordinal)).Select(x => x[ElsewherePrefix.Length..].Split('|')).ToList();
+        how.RemoveAll(x => x.StartsWith(ElsewherePrefix, StringComparison.Ordinal));
+        if (how.Count == 0 && elsewhere.Count == 0) lines.Add("  1. Cereți unui specialist să verifice constatarea în elementul de probă original.");
+        for (int i = 0; i < how.Count; i++) lines.Add($"  {i + 1}. {how[i]}");
+        if (elsewhere.Count > 0)
+            lines.Add($"  {(how.Count > 0 ? "Ceilalți pași" : "Pașii")} pentru {string.Join(", ", elsewhere.Select(x => x[0]).Distinct())}: la {(elsewhere.Select(x => x[1]).Distinct().Count() == 1 ? "constatarea" : "constatările")} {string.Join(", ", elsewhere.Select(x => x[1]).Distinct())}.");
         lines.Add("Ce NU dovedește:");
-        var not = f.AlternativeExplanations.Concat(SpecificLimitations(f, 2).Specific).Concat(f.MissingEvidence.Select(m => "Lipsește: " + m))
-            .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).Take(3).ToList();
+        var (specific, omitted) = SpecificLimitations(f);
+        var not = f.AlternativeExplanations.Select(a => "Explicație nevinovată posibilă: " + a)
+            .Concat(f.MissingEvidence.Select(m => "Lipsește: " + m))
+            .Concat(f.ContradictingEvidence.Select(c => "Contrazice: " + c))
+            .Concat(specific.Select(l => "Limită: " + l))
+            .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToList();
         if (not.Count == 0) lines.Add("  " + NoAlternatives);
         foreach (var x in not) lines.Add("  • " + x);
+        if (omitted > 0) lines.Add("  • " + OmittedLimits(omitted));
         lines.Add($"Grad de încredere: încredere {ConfidenceWord(f.Confidence)}; verificarea automată: {StateLabels.Romanian(f.Verification.State)}" +
                   (f.Verification.State == StandardState.NotAssessed ? " (nu s-a pronunțat)" : "") + ".");
-        lines.Add("Ce faceți: " + OwnerActions.For(f));
+        var todo = OwnerActions.For(f);
+        var others = f.RecommendedNextSteps.Where(x => x != todo).Distinct(StringComparer.Ordinal).ToList();
+        lines.Add("Ce faceți: " + todo + (others.Count > 0 ? " Apoi: " + string.Join(" ", others) : ""));
         return new MistakeBlock(f.FindingId, lines);
+    }
+
+    public const int MaxEvidencePerFinding = 8;
+
+    private const string ElsewherePrefix = "\u0001";
+    /// <summary>Marks, among the manual steps of a reference, one already printed at another finding; <see cref="MistakeBlockOf"/> gathers these into one line.</summary>
+    public static string StepElsewhere(string evidenceId, string findingId) => $"{ElsewherePrefix}{evidenceId}|{findingId}";
+
+    public static string OmittedLimits(int n) => $"Încă {RoText.CountFem(n, "limită", "limite")} ale citirii surselor: Analysis/parsers.json.";
+
+    /// <summary>One row of the table of findings of the same kind: what differs from the one printed in full, so nothing is lost by not repeating it.</summary>
+    public sealed record MemberRow(string What, string Code, string When, string Who, string Evidence);
+
+    public static MemberRow MemberRowOf(Finding lead, Finding m, TimeZoneInfo zone)
+    {
+        var title = RoText.StripVolumes(m.Title);
+        var what = new List<string>();
+        if (m.Title != lead.Title) what.Add(title);   // the same title on every row says nothing
+        void Differs(string label, string a, string b) { if (b.Length > 0 && b != a && !(what.Count > 0 && what[0].Contains(b, StringComparison.Ordinal))) what.Add($"{label} {b}"); }
+        Differs("fișierul", lead.File, m.File);
+        Differs("procesul", lead.Process, m.Process);
+        Differs("adresa", lead.Ip, m.Ip);
+        Differs("stația", lead.Host, m.Host);
+        var quote = m.SupportingEvidence.FirstOrDefault()?.Quote ?? "";
+        if (quote.Length > 0 && quote != lead.SupportingEvidence.FirstOrDefault()?.Quote) what.Add($"citat: „{LogAnalyzer.Dfir.Integrity.EvidenceQuote.Truncate(quote, 160)}”");
+        if (m.Status != lead.Status) what.Add("stare: " + StateLabels.Romanian(m.Status));
+        if (m.Verification.State != lead.Verification.State) what.Add("verificare automată: " + StateLabels.Romanian(m.Verification.State));
+        if (m.Confidence != lead.Confidence) what.Add(RoLabels.Confidence(m.Confidence));
+        // whatever limits or contradicts this member and not the printed one stays beside it
+        what.AddRange(m.AlternativeExplanations.Except(lead.AlternativeExplanations).Select(x => "explicație nevinovată posibilă: " + x));
+        what.AddRange(m.MissingEvidence.Except(lead.MissingEvidence).Select(x => "lipsește: " + x));
+        what.AddRange(m.ContradictingEvidence.Except(lead.ContradictingEvidence).Select(x => "contrazice: " + x));
+        what.AddRange(SpecificLimitations(m).Specific.Except(SpecificLimitations(lead).Specific).Select(x => "limită: " + x));
+        return new MemberRow(what.Count > 0 ? string.Join(" · ", what) : "aceleași date, alt loc în probe", m.FindingId, Span(m.FirstSeenUtc, m.LastSeenUtc, zone), m.User.Length > 0 ? m.User : "—",
+            string.Join("; ", m.SupportingEvidence.Select(e => $"{e.EvidenceId} {e.Locator}").Distinct(StringComparer.Ordinal)));
     }
 
     // ---- "Rezumat pentru proprietar" and the "Cum verificați" checklist (planner #14 E1) ----
@@ -244,6 +356,7 @@ public static class InvestigationReportText
     public const string OwnerSummaryHeading = "Rezumat pentru proprietar";
     public const string ChecklistHeading = "Listă de verificare (Cum verificați)";
     public const int OwnerSummaryCap = 15;
+    /// <summary>Stands for the drawn square in the text the tests read; no font character is printed.</summary>
     public const string ChecklistBox = "☐";
     public const string OwnerSummaryRule = "Toate greșelile de gravitate medie sau mai mare, câte o linie, cu ce faceți; lista cu pașii de verificare este în ultima anexă a raportului.";
 
@@ -267,7 +380,7 @@ public static class InvestigationReportText
     /// <summary>The owner's summary split in two (G5): "Setări de corectat" (configuration findings, <see cref="SemanticType.Configuration"/>) and "Urme de investigat"
     /// (everything else), each in the order of <see cref="GroupFindings"/> (severity, then first time seen). The first <see cref="OwnerSummaryCap"/> groups overall are
     /// shown; <c>More</c> is the "… și încă N" line when there are more. An empty block is left out.</summary>
-    public static (List<OwnerSummaryBlock> Blocks, string? More) OwnerSummary(IReadOnlyList<FindingGroup> groups)
+    public static (List<OwnerSummaryBlock> Blocks, string? More) OwnerSummary(IReadOnlyList<FindingGroup> groups, IReadOnlySet<string>? namedAbove = null)
     {
         static bool IsSetting(FindingGroup g) => g.Lead.SemanticType == SemanticType.Configuration;
         var shown = groups.Take(OwnerSummaryCap).ToList();
@@ -276,14 +389,15 @@ public static class InvestigationReportText
         {
             int total = groups.Count(g => IsSetting(g) == setting);
             if (total == 0) continue;
-            blocks.Add(new OwnerSummaryBlock(heading, total, shown.Where(g => IsSetting(g) == setting).Select(OwnerSummaryLine).ToList()));
+            blocks.Add(new OwnerSummaryBlock(heading, total, shown.Where(g => IsSetting(g) == setting).Select(g => OwnerSummaryLine(g, namedAbove)).ToList()));
         }
         string? more = groups.Count > OwnerSummaryCap ? $"… și încă {groups.Count - OwnerSummaryCap} în secțiunea {MistakesHeading}" : null;
         return (blocks, more);
     }
 
-    /// <summary>"gravitate · titlu → Ce faceți: propoziție".</summary>
-    public static string OwnerSummaryLine(FindingGroup g) => $"{SeverityWord(g.Lead.Severity)} · {ShortTitle(g)} → Ce faceți: {OwnerActions.For(g.Lead)}";
+    /// <summary>"gravitate · titlu → Ce faceți: propoziție"; a finding already told by name under "Ce este grav" is referred to by its code, not told again.</summary>
+    public static string OwnerSummaryLine(FindingGroup g, IReadOnlySet<string>? namedAbove = null) =>
+        $"{SeverityWord(g.Lead.Severity)} · {(namedAbove?.Contains(g.Lead.FindingId) == true ? g.Lead.FindingId + " (descrisă mai sus)" : ShortTitle(g))} → Ce faceți: {OwnerActions.For(g.Lead)}";
 
     /// <summary>The summary flattened, block headings included: at most <see cref="OwnerSummaryCap"/> finding lines and then how many more the "Greșeli găsite" section holds.</summary>
     public static List<string> OwnerSummaryLines(IReadOnlyList<FindingGroup> groups)
@@ -295,25 +409,11 @@ public static class InvestigationReportText
         return l;
     }
 
-    /// <summary>One printable, tick-able entry per group: the box and title, the locator, all verification steps numbered, and a line to sign.</summary>
-    public static List<IReadOnlyList<string>> ChecklistEntries(IReadOnlyList<FindingGroup> groups, Func<EvidenceRef, IReadOnlyList<LogAnalyzer.Dfir.Presentation.VerificationStep>> steps)
-    {
-        var entries = new List<IReadOnlyList<string>>();
-        foreach (var g in groups)
-        {
-            var refs = GroupEvidence(g);
-            var lines = new List<string> { $"{ChecklistBox} {SeverityWord(g.Lead.Severity)} · {ShortTitle(g)}" };
-            lines.Add("  Unde: " + (refs.Count > 0 ? $"{refs[0].EvidenceId} · {RoText.CleanPathsInText(refs[0].Locator)}" + (refs.Count > 1 ? $" (și încă {RoText.Count(refs.Count - 1, "loc", "locuri")} în probe)" : "") : "nespecificat în date"));
-            var how = refs.Take(5).SelectMany(e => steps(e)).Select(s => s.ToLine()).Distinct(StringComparer.Ordinal).ToList();
-            lines.Add("  Cum verificați:");
-            if (how.Count == 0) lines.Add("  1. Cereți unui specialist să verifice constatarea în elementul de probă original.");
-            for (int i = 0; i < how.Count; i++) lines.Add($"  {i + 1}. {how[i]}");
-            lines.Add("  Ce faceți: " + OwnerActions.For(g.Lead));
-            lines.Add("  Verificat de: ______________________  Data: ____________");
-            entries.Add(lines);
-        }
-        return entries;
-    }
+    /// <summary>One row of the printed checklist per group: what to tick and where its steps are (the steps are printed once, at the finding).</summary>
+    public sealed record ChecklistRow(string Title, string FindingId);
+
+    public static List<ChecklistRow> ChecklistRows(IReadOnlyList<FindingGroup> groups) =>
+        groups.Select(g => new ChecklistRow($"{SeverityWord(g.Lead.Severity)} · {ShortTitle(g)}", g.Lead.FindingId)).ToList();
 
     // ---- First-page summary ----
 
@@ -324,37 +424,64 @@ public static class InvestigationReportText
         "Verificarea din raport este automată (făcută de un alt modul al aplicației), nu externă. Nu este un raport de constatare tehnico-științifică și nici un raport de expertiză: " +
         "acestea se întocmesc de un specialist sau un expert numit (art. 172 din Codul de procedură penală) și pot folosi acest raport doar ca material de lucru.";
 
-    public static ReportSummary Summarize(InvestigationResult r, ReportIntegrity.Result integrity)
+    public const string SupportedWords = "susținută de probele verificate";
+    public const string MatchIsAClue = "o potrivire este un indiciu de verificat, nu o constatare";
+    private const int MaxGrave = 5, MaxGapsNamed = 5, MaxGapReason = 110;
+
+    /// <summary>The high-level rules that matched (see <see cref="RuleMistakes"/>), said as what they are.</summary>
+    private static string RuleSentence(int rules) =>
+        $"{RoText.CountFem(rules, "regulă de detecție cu nivel ridicat sau critic s-a potrivit", "reguli de detecție cu nivel ridicat sau critic s-au potrivit")}; {MatchIsAClue}";
+
+    private static string GapShort(EvidenceGap g)
     {
+        var reason = RoText.CleanPathsInText(g.Reason).Trim();
+        int dot = reason.IndexOf(". ", StringComparison.Ordinal);
+        if (dot > 0) reason = reason[..dot];
+        reason = LogAnalyzer.Dfir.Integrity.EvidenceQuote.Truncate(reason.TrimEnd('.'), MaxGapReason);
+        var name = LogAnalyzer.Dfir.Language.SourceNames.Of(RoText.CleanPathsInText(g.Artifact));
+        return reason.Length > 0 ? $"{name} — {reason}" : name;
+    }
+
+    public static ReportSummary Summarize(InvestigationResult r, ReportIntegrity.Result integrity, TimeZoneInfo? zone = null, Func<string, string?>? accountOfSid = null)
+    {
+        zone ??= CaseZone(r.Case.Info).Zone;
         var all = r.Findings.ToList();
         var graveF = all.Where(f => f.Severity >= Severity.High && f.RuleId != "INCIDENT-CHAIN").ToList();
         int h = all.Count(f => f.Severity >= Severity.High);
         int contradicted = all.Count(f => f.Verification.State is StandardState.Contradicted or StandardState.Rejected);
         int Conf(Severity s) => all.Count(f => f.Severity == s && Solid(f));
         int Ind(Severity s) => all.Count(f => f.Severity == s && !Solid(f));
+        // a case whose only result is a rule match is not "nothing found" (the rule's level decides, never the engine's confidence in the match)
+        int rules = RuleMistakes(r.Detections, r.RulesUsed).Select(m => m.Hit.RuleId).Distinct(StringComparer.Ordinal).Count();
 
         string verdict;
         if (!integrity.AllIntact) verdict = "Rezultatele nu pot fi folosite ca probă: " + integrity.Banner;
-        else if (all.Count == 0) verdict = "Nu s-a constatat nimic în sursele analizate. Aceasta nu dovedește că sistemul este curat: vezi ce nu s-a putut verifica.";
+        else if (all.Count == 0 && rules == 0) verdict = "Nu s-a constatat nimic în sursele analizate. Aceasta nu dovedește că sistemul este curat: vezi ce nu s-a putut verifica.";
         else if (h == 0) verdict = $"Nu s-a stabilit o compromitere: {RoText.Count(all.Count, "constatare", "constatări")}, niciuna de severitate ridicată sau critică.";
         else
         {
             int conf = all.Count(f => f.Severity >= Severity.High && Solid(f)), ind = h - conf;
-            verdict = $"Există {RoText.CountFem(h, "constatare", "constatări")} de severitate ridicată sau critică: {RoText.Pronoun(conf, "confirmată", "confirmate")} de verificarea automată și {RoText.Pronoun(ind, "doar indicativă", "doar indicative")} (de confirmat). " +
+            verdict = $"Există {RoText.CountFem(h, "constatare", "constatări")} de severitate ridicată sau critică: {RoText.Pronoun(conf, SupportedWords, "susținute de probele verificate")} și {RoText.Pronoun(ind, "doar indicativă", "doar indicative")} (de confirmat). " +
                       "Un indiciu nu stabilește singur o compromitere.";
         }
+        if (rules > 0) verdict += $" {RoText.Capitalize(RuleSentence(rules))}.";
         if (contradicted > 0) verdict += $" {RoText.Capitalize(RoText.CountFem(contradicted, "constatare", "constatări"))} {(contradicted == 1 ? "este contrazisă" : "sunt contrazise")} de alte probe.";
 
+        var graveOrdered = graveF.OrderByDescending(f => f.Severity).ThenByDescending(Solid).GroupBy(f => f.Title).Select(g => g.First()).ToList();
         var serious = new List<string>();
-        foreach (var f in graveF.OrderByDescending(f => f.Severity).ThenByDescending(Solid).GroupBy(f => f.Title).Select(g => g.First()).Take(5))
-            serious.Add($"{Plain(f)} ({RoLabels.Severity(f.Severity).ToLowerInvariant()}, {(Solid(f) ? "confirmată" : "doar indicativă")}; {f.FindingId})");
+        foreach (var f in graveOrdered.Take(MaxGrave))
+            serious.Add($"{Plain(f, zone, accountOfSid)} ({RoLabels.Severity(f.Severity).ToLowerInvariant()}, {(Solid(f) ? SupportedWords : f.Verification.State is StandardState.Contradicted or StandardState.Rejected ? "contrazisă de alte probe" : "doar indicativă")}; {f.FindingId})");
+        var named = graveOrdered.Take(MaxGrave).Select(f => f.FindingId).ToList();
+        var more = graveOrdered.Count > MaxGrave ? $"Încă {RoText.CountFem(graveOrdered.Count - MaxGrave, "constatare gravă", "constatări grave")}, de alt fel, în secțiunile de mai jos." : "";
+        if (rules > 0) serious.Add(RoText.Capitalize(RuleSentence(rules)) + ".");
         int detected = r.AntiForensics.Count(a => a.Result == AntiForensicResult.Detected);
         if (detected > 0) serious.Add($"{RoText.Capitalize(RoText.CountFem(detected, "verificare", "verificări"))} de ascundere sau ștergere a urmelor {(detected == 1 ? "a găsit" : "au găsit")} o urmă observată (nu dovada intenției).");
 
         var notChecked = new List<string>();
-        var gapNames = r.Gaps.Where(g => g.Status != EvidenceStatus.Success).Select(g => g.Artifact).Distinct(StringComparer.Ordinal).ToList();
-        if (gapNames.Count > 0)
-            notChecked.Add($"{RoText.Count(gapNames.Count, "sursă lipsă sau incompletă", "surse lipsă sau incomplete")}: " + string.Join(", ", gapNames.Take(5).Select(RoText.CleanPathsInText)) + (gapNames.Count > 5 ? $" și încă {gapNames.Count - 5}" : "") + ".");
+        var gaps = r.Gaps.Where(g => g.Status != EvidenceStatus.Success).GroupBy(g => g.Artifact, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        if (gaps.Count > 0)
+            notChecked.Add($"{RoText.Count(gaps.Count, "sursă lipsă sau incompletă", "surse lipsă sau incomplete")}: " + string.Join("; ", gaps.Take(MaxGapsNamed).Select(GapShort))
+                           + (gaps.Count > MaxGapsNamed ? $"; și încă {gaps.Count - MaxGapsNamed} (toate în secțiunea „Surse lipsă sau incomplete”)" : "") + ".");
         int undetermined = r.AntiForensics.Count(a => a.Result == AntiForensicResult.Undetermined);
         if (undetermined > 0) notChecked.Add($"{RoText.Capitalize(RoText.CountFem(undetermined, "verificare", "verificări"))} de ascundere a urmelor {(undetermined == 1 ? "este nedeterminată" : "sunt nedeterminate")} (sursa lipsește sau nu a putut fi citită).");
         if (r.DetectionsNotKept.Length > 0) notChecked.Add(r.DetectionsNotKept);
@@ -365,18 +492,23 @@ public static class InvestigationReportText
             ? "Nu folosiți constatările ca probă până nu sunt reachiziționate elementele de probă modificate sau lipsă."
             : h > 0
                 ? "Constatările grave trebuie verificate de personalul de IT sau de securitate înainte de orice concluzie sau măsură. Până atunci nu reporniți, nu curățați și nu reinstalați stația, ca să nu se piardă urme."
-                : "Pe baza surselor analizate nu este nevoie de o acțiune urgentă. Lipsa constatărilor nu dovedește lipsa activității, iar sursele lipsă limitează concluzia.";
+                : rules > 0
+                    ? "Potrivirile de reguli trebuie verificate de personalul de IT sau de securitate înainte de orice concluzie sau măsură. Până atunci nu curățați și nu reinstalați stația, ca să nu se piardă urme."
+                    : "Pe baza surselor analizate nu este nevoie de o acțiune urgentă. Lipsa constatărilor nu dovedește lipsa activității, iar sursele lipsă limitează concluzia.";
 
         var steps = new List<string>();
         if (!integrity.AllIntact) steps.Add("Reachiziționați din sursa originală elementele de probă modificate sau lipsă și reluați analiza.");
-        foreach (var s in all.Where(f => f.Severity >= Severity.High).OrderByDescending(f => f.Severity).ThenByDescending(Solid).SelectMany(f => f.RecommendedNextSteps).Distinct(StringComparer.Ordinal).Take(5))
-            steps.Add(s);
-        if (gapNames.Count > 0) steps.Add("Completați sursele lipsă sau incomplete (secțiunea „Surse lipsă sau incomplete”) și reluați analiza.");
-        if (h > 0) steps.Add("Hotărâți măsurile (izolare, schimbarea parolelor, sesizare) doar după ce un specialist a verificat constatările.");
+        // each step says which findings it is about
+        foreach (var s in all.Where(f => f.Severity >= Severity.High).OrderByDescending(f => f.Severity).ThenByDescending(Solid)
+                     .SelectMany(f => f.RecommendedNextSteps.Select(step => (Step: step, f.FindingId))).GroupBy(x => x.Step, x => x.FindingId, StringComparer.Ordinal).Take(5))
+            steps.Add($"{s.Key} ({string.Join(", ", s.Distinct().Take(6))}{(s.Distinct().Count() > 6 ? $" și încă {s.Distinct().Count() - 6}" : "")})");
+        if (rules > 0) steps.Add($"Verificați potrivirile de reguli din secțiunea „{MistakesHeading}”, cu pașii de la fiecare.");
+        if (gaps.Count > 0) steps.Add("Completați sursele lipsă sau incomplete (secțiunea „Surse lipsă sau incomplete”) și reluați analiza.");
+        if (h > 0 || rules > 0) steps.Add("Hotărâți măsurile (izolare, schimbarea parolelor, sesizare) doar după ce un specialist a verificat constatările.");
         if (steps.Count == 0) steps.Add("Nicio acțiune urgentă; păstrați cazul și lanțul de custodie.");
 
         return new ReportSummary(RoText.FixSentences(verdict), serious, notChecked, meaning, steps, CanProveText, CannotProveText,
-            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High));
+            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more };
     }
 
     // ---- Headline counters ----
@@ -408,11 +540,20 @@ public static class InvestigationReportText
         return lines;
     }
 
-    /// <summary>What the report leaves out, said where it is left out; null when every matched rule is printed.</summary>
-    public static string? OmittedRulesText(IReadOnlyList<int> matchesPerRule) =>
+    /// <summary>The level of one rule's matches: the rule's own; an IOC indicator of at least medium confidence counts as high (it is a list of known-bad values).</summary>
+    public static int DetectionRank(DetectionResult d, IReadOnlyDictionary<string, DetectionRule> rules) =>
+        rules.TryGetValue(d.RuleId, out var rule) && LevelRank(rule.Level) > 0 ? LevelRank(rule.Level)
+        : d.Kind == LogAnalyzer.Dfir.Detection.DetectionKind.Ioc && d.Confidence >= Confidence.Medium ? 3 : 0;
+
+    public static string LevelWord(int rank) => rank switch { 4 => "critic", 3 => "ridicat", 2 => "mediu", 1 => "scăzut", _ => "fără nivel declarat" };
+
+    /// <summary>What the report leaves out, said where it is left out; null when every matched rule is printed. <paramref name="levels"/>, when given, is the level of each rule in the same (printed) order.</summary>
+    public static string? OmittedRulesText(IReadOnlyList<int> matchesPerRule, IReadOnlyList<int>? levels = null) =>
         matchesPerRule.Count <= MaxReportedRules ? null
         : $"Încă {RoText.Count(matchesPerRule.Count - MaxReportedRules, "regulă cu potriviri nu este afișată", "reguli cu potriviri nu sunt afișate")} aici "
-          + $"({RoText.Count(matchesPerRule.Skip(MaxReportedRules).Sum(), "potrivire", "potriviri")}); lista completă: Analysis/detections.json din dosarul cazului.";
+          + $"({RoText.Count(matchesPerRule.Skip(MaxReportedRules).Sum(), "potrivire", "potriviri")}"
+          + (levels is null ? "" : "; pe niveluri: " + string.Join(", ", levels.Skip(MaxReportedRules).GroupBy(l => l).OrderByDescending(g => g.Key).Select(g => $"{LevelWord(g.Key)}: {RoText.Count(g.Count(), "regulă", "reguli")}")))
+          + "); lista completă: Analysis/detections.json din dosarul cazului.";
 
     // ---- Section numbering ----
 

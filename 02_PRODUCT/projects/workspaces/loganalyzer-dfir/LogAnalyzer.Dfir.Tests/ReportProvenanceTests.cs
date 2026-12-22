@@ -16,9 +16,29 @@ public sealed class ReportProvenanceTests
         try
         {
             ChecksReportPdf.Write(path, "Test", "provenance", [], ["nota"]);
-            Assert.Contains(seen, t => t.Contains("SHA-256") && t.Contains("liste de detecție") && t.Contains("fus orar al stației") && t.Contains("UTC"));
+            Assert.Contains(seen, t => t.Contains("Generat de LogAnalyzer ") && t.Contains("liste de detecție") && t.Contains("fus orar al stației") && t.Contains("UTC"));
+            Assert.DoesNotContain(seen, t => t.Contains("dotnet") || t.Contains("testhost"));
         }
         finally { ReportFooter.Observer.Value = null; if (File.Exists(path)) File.Delete(path); }
+    }
+}
+
+public sealed class ReportProgramTextTests
+{
+    [Fact]
+    public void Only_an_edition_of_the_application_is_named_with_its_file_and_hash()
+    {
+        var dir = Directory.CreateTempSubdirectory("la_prog_").FullName;
+        try
+        {
+            var edition = Path.Combine(dir, "LogAnalyzer.Standalone.exe");
+            var host = Path.Combine(dir, "dotnet.exe");
+            File.WriteAllText(edition, "a"); File.WriteAllText(host, "b");
+            Assert.Matches(@"^LogAnalyzer [\d.]+, LogAnalyzer\.Standalone\.exe SHA-256 CA978112CA1BBDCA…$", ReportFooter.ProgramText(edition));
+            Assert.Matches(@"^LogAnalyzer [\d.]+$", ReportFooter.ProgramText(host));
+            Assert.Matches(@"^LogAnalyzer [\d.]+$", ReportFooter.ProgramText(null));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }
 

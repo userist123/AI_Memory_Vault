@@ -78,7 +78,7 @@ public sealed class OwnerSummaryTests : IDisposable
         var box = Box(Print(fs));
         Assert.Equal(15, Regex.Matches(box, "→ Ce faceți:").Count);
         Assert.Contains("… și încă 3 în secțiunea Greșeli găsite", box);
-        Assert.True(box.IndexOf("Problema 18", StringComparison.Ordinal) < box.IndexOf("Problema 1 ", StringComparison.Ordinal));
+        Assert.True(box.IndexOf("F-0018", StringComparison.Ordinal) < box.IndexOf("Problema 1 ", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -86,7 +86,8 @@ public sealed class OwnerSummaryTests : IDisposable
     {
         var text = Print([F("F-0001", "CFG-SMB1", Severity.High, "Problema grava unica", 1), .. ThreeMedium()]);
         Assert.Equal(1, Regex.Count(text[..text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal)], "Problema grava unica"));
-        Assert.Contains("Ridicată · Problema grava unica → Ce faceți:", Box(text));
+        // told by name under "Ce este grav"; the list below says what to do about it, by its code
+        Assert.Contains("Ridicată · F-0001 (descrisă mai sus) → Ce faceți:", Box(text));
     }
 
     [Fact]
@@ -105,7 +106,9 @@ public sealed class OwnerSummaryTests : IDisposable
         Assert.Contains("→ Ce faceți: Pasul propriu al constatării.", box);
         Assert.DoesNotContain("Readuceți la nivelul implicit", box);
         Assert.DoesNotContain("Al doilea pas.", box);
-        Assert.Contains("Ce faceți: Pasul propriu al constatării.", Annex(text));
+        // the finding's own block carries its steps; the checklist only points to it
+        Assert.Contains("Ce faceți: Pasul propriu al constatării. Apoi: Al doilea pas.", text);
+        Assert.Contains("pașii: la constatarea F-0001", Annex(text));
     }
 
     [Fact]
@@ -114,9 +117,9 @@ public sealed class OwnerSummaryTests : IDisposable
         var annex = Annex(Print(ThreeMedium()));
         Assert.Equal(3, Regex.Matches(annex, "(?m)^☐ ").Count);
         Assert.Contains("☐ Medie · UAC nu cere confirmare", annex);
-        Assert.Contains("  Unde: E-0001 · EventRecordID=4001", annex);
-        Assert.Equal(3, Regex.Matches(annex, "(?m)^  Cum verificați:").Count);
-        Assert.Matches(@"(?m)^  1\. ", annex);
+        // the steps are printed once, at the finding; a row says where
+        Assert.Equal(3, Regex.Matches(annex, "(?m)^  pașii: la constatarea F-000[123]$").Count);
+        Assert.DoesNotContain("Cum verificați:\n", annex);
         Assert.True(annex.IndexOf("☐ Medie · UAC", StringComparison.Ordinal) < annex.IndexOf("☐ Medie · Excluderi", StringComparison.Ordinal));
         Assert.Contains("Verificat de:", annex);
     }
@@ -147,12 +150,12 @@ public sealed class OwnerSummaryTests : IDisposable
         var t = box[traces..];
         Assert.Equal(3, Regex.Matches(s, "→ Ce faceți:").Count);
         Assert.Equal(2, Regex.Matches(t, "→ Ce faceți:").Count);
-        Assert.Contains("Ridicată · UAC oprit", s);
+        Assert.Contains("Ridicată · F-0004 (descrisă mai sus)", s);
         Assert.Contains("Medie · Antivirusul a gasit un fisier", t);
         Assert.DoesNotContain("Defender", s);
         Assert.DoesNotContain("SMB1", t);
-        Assert.True(s.IndexOf("UAC oprit", StringComparison.Ordinal) < s.IndexOf("SMB1 pornit", StringComparison.Ordinal));
-        Assert.True(t.IndexOf("Protectia Defender oprita", StringComparison.Ordinal) < t.IndexOf("Antivirusul a gasit", StringComparison.Ordinal));
+        Assert.True(s.IndexOf("F-0004", StringComparison.Ordinal) < s.IndexOf("SMB1 pornit", StringComparison.Ordinal));
+        Assert.True(t.IndexOf("F-0003", StringComparison.Ordinal) < t.IndexOf("Antivirusul a gasit", StringComparison.Ordinal));
     }
 
     [Fact]

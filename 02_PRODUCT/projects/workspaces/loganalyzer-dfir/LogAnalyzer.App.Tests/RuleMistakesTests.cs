@@ -99,8 +99,11 @@ public sealed class RuleMistakesTests : IDisposable
             r.Detections.Add(Hit(high, "row=10"));
         });
         var sec = Section(text);
-        Assert.Equal(2, Regex.Matches(sec, "(?m)^Grad de încredere:").Count);
+        // the rule is told in full once; its other match is one row of a table, with nothing lost
+        Assert.Single(Regex.Matches(sec, "(?m)^Grad de încredere:"));
         Assert.Contains("apare de 3 ori pe același element", sec);
+        Assert.Contains("row=9", sec);
+        Assert.Contains("row=10", sec);
         Assert.Contains("Greșeli găsite: 2 (din care 2 potriviri de reguli)", text);
     }
 }

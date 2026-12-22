@@ -55,8 +55,9 @@ public sealed class MarkingTests : IDisposable
         CaseClosure.Close(ws, "op");
         InvestigationReportPdf.Write(new InvestigationResult { Case = ws }, Path.Combine(_k.Dir, "n.pdf"), "investigator");
         var footer = Assert.Single(footers.Where(f => f.Kind == "investigation").Select(f => f.Text).Distinct());
-        Assert.Contains("fără marcaj introdus", footer);
-        Assert.StartsWith("Marcaj: fără marcaj introdus (marcaj introdus manual, neverificat de aplicație)", header[0]);
+        // without a marking the line says only that: nothing was "entered manually"
+        Assert.StartsWith(MarkingText.None + "\n", footer);
+        Assert.DoesNotContain(MarkingText.Note, footer + header[0]);
         Assert.DoesNotContain("Document în lucru", header[0]);
     }
 
@@ -71,10 +72,10 @@ public sealed class MarkingTests : IDisposable
         CrossStationReportPdf.Generate(new CrossStationResult(), settings, "STATIE", "registru: niciunul", DateTimeOffset.UtcNow);
         var checks = footers.Where(f => f.Kind == "checks").Select(f => f.Text).ToList();
         Assert.Contains(checks, t => t.StartsWith("Marcaj: CONFIDENȚIAL (", StringComparison.Ordinal));
-        Assert.Contains(checks, t => t.StartsWith("Marcaj: fără marcaj introdus (", StringComparison.Ordinal));
+        Assert.Contains(checks, t => t.StartsWith(MarkingText.None + "\n", StringComparison.Ordinal));
         var cross = footers.Where(f => f.Kind == "confruntare").Select(f => f.Text).ToList();
         Assert.Contains(cross, t => t.StartsWith("Marcaj: SECRET (", StringComparison.Ordinal));
-        Assert.Contains(cross, t => t.StartsWith("Marcaj: fără marcaj introdus (", StringComparison.Ordinal));
+        Assert.Contains(cross, t => t.StartsWith(MarkingText.None + "\n", StringComparison.Ordinal));
     }
 
     [Fact]

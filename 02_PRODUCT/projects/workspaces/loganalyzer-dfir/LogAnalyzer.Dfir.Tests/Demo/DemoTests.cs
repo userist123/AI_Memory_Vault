@@ -192,7 +192,10 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         finally { DemoFixture.Delete(copy); }
     }
 
-    /// <summary>CI makes the seller's package with this: set LA_DEMO_OUT to an empty folder. Without it the test does nothing.</summary>
+    /// <summary>CI makes the seller's package with this: set LA_DEMO_OUT to an empty folder. Without it the test does nothing.
+    /// On Windows, from the workspace folder: Set-TimeZone -Id 'GTB Standard Time'; $env:LA_DEMO_OUT = 'C:\Demo';
+    /// dotnet test LogAnalyzer.Dfir.Tests/LogAnalyzer.Dfir.Tests.csproj -c Release --filter "FullyQualifiedName~Demo.DemoTests.Writes_the_package"
+    /// The package is for the seller and never goes into a customer package.</summary>
     [Fact]
     public void Writes_the_package_when_LA_DEMO_OUT_is_set()
     {

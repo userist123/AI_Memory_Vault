@@ -11,7 +11,7 @@ public sealed record IncomingFamily(string Id, string HumanName, int Files, long
 public sealed record IncomingEvidenceScan(string Folder, IReadOnlyList<IncomingFamily> Families, IReadOnlyList<string> Importable, IReadOnlyList<string> Problems)
 {
     /// <summary>Families with a parser that are absent; "Alte fișiere" is never listed as missing.</summary>
-    public IReadOnlyList<string> MissingFamilies => Families.Where(f => !f.Present && f.Id != IncomingEvidence.OtherFamily).Select(f => f.HumanName).ToList();
+    public IReadOnlyList<string> MissingFamilies => Families.Where(f => !f.Present && f.Id is not (IncomingEvidence.OtherFamily or IncomingEvidence.OtherParsedFamily)).Select(f => f.HumanName).ToList();
     public int PresentFamilies => Families.Count(f => f.Present);
     public int OtherFiles => Families.FirstOrDefault(f => f.Id == IncomingEvidence.OtherFamily)?.Files ?? 0;
     public bool HasAnything => Importable.Count > 0;
@@ -24,6 +24,8 @@ public sealed record IncomingEvidenceScan(string Folder, IReadOnlyList<IncomingF
 public static class IncomingEvidence
 {
     public const string OtherFamily = "file";
+    /// <summary>Files of no family above that a parser reads all the same (application logs, transcripts, firewall or setupapi logs, …).</summary>
+    public const string OtherParsedFamily = "parsed";
 
     /// <summary>Families shown on the intake screen, keyed by the evidence types of <see cref="InvestigationPipeline.ImportType"/> (one rule for both).</summary>
     private static readonly (string Id, string Human, string[] Types)[] Families =
@@ -40,6 +42,7 @@ public static class IncomingEvidence
         ("browser", "Istoric de navigare", ["chromium_history", "firefox_places"]),
         ("localsecurity", "Politica de audit și conturi locale (auditpol, conturi, administratori)", ["auditpol_csv", "local_accounts_json", "bitlocker_volumes_json"]),
         ("userhistory", "Istoric PowerShell (PSReadLine) și fișierul hosts", ["ps_readline_history", "hosts_file"]),
+        (OtherParsedFamily, "Alte jurnale și fișiere cu analizor dedicat", []),
         (OtherFamily, "Alte fișiere (inclusiv exporturi de control)", ["file"]),
     ];
 
@@ -59,7 +62,10 @@ public static class IncomingEvidence
             long size = 0;
             try { type = InvestigationPipeline.ImportType(f); size = new FileInfo(f).Length; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{f}: {ex.Message}"); continue; }
-            var fam = Families.FirstOrDefault(x => x.Types.Contains(type)).Id ?? OtherFamily;
+            var fam = Families.FirstOrDefault(x => x.Types.Contains(type) && x.Id != OtherFamily).Id
+                      // "no dedicated parser" only for what no parser of the pipeline accepts, by its type or its name
+                      ?? (LogAnalyzer.Dfir.Windows.Parsers.WindowsParsers.Registry.Candidates(new LogAnalyzer.Dfir.Model.EvidenceItem
+                              { EvidenceId = "", CaseId = "", Source = "", SourceType = type, StoredPath = f }).Count > 0 ? OtherParsedFamily : OtherFamily);
             var c = counts[fam]; counts[fam] = (c.Files + 1, c.Bytes + size);
             importable.Add(f);
         }

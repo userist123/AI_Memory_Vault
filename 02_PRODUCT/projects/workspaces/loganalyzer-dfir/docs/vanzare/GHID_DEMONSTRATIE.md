@@ -53,12 +53,18 @@ Spuneți: „Fiecare mediu conectat se vede pe loc și poate primi numărul de �
 
 **Minutul 7–12. Cazul pregătit.** Pe „Acasă”: „Deschide un control anterior”. În fereastra „Folderul unui caz existent (conține case.json)” alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`. Apoi, în meniu, „Investigație completă (caz)”.
 Clientul vede: mesajul „Caz deschis: DEMONSTRATIE-STATIE-DEMO-20261112”, atenție ridicată și 6 constatări de severitate ridicată.
-Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv`, iar detecțiile, regulile și verificările anti-forensics nu se reîncarcă la redeschidere. De aceea **fila „Ascunderea sau ștergerea urmelor” este goală**; subiectul se arată în PDF. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”: cazul nu conține fișiere de jurnal Windows.
+Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv`, iar verificările anti-forensics și etichetele din seturile de amprente nu se reîncarcă la redeschidere (detecțiile și regulile se reîncarcă). De aceea **fila „Ascunderea sau ștergerea urmelor” este goală**; subiectul se arată în PDF. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”: cazul nu conține fișiere de jurnal Windows.
 Arătați filele „Lanțul incidentului” (stick necunoscut, apoi programul de pe el, apoi persistența și accesul la distanță), „Constatări” (deschideți una și arătați dovada) și „Surse lipsă sau incomplete”.
 Spuneți: „Fiecare constatare trimite la proba din care provine, iar ce nu s-a putut verifica este scris separat.”
 
 **Minutul 12–15. Raportul.** Deschideți `raport-demonstratie-date-sintetice.pdf`.
-Clientul vede: „DEMONSTRAȚIE – date sintetice” în titlu, „Concluzie pe scurt”, ce poate și ce nu poate dovedi raportul, amprentele SHA-256.
+Raportul are în jur de 18 pagini. Clientul vede:
+
+- pagina 1: „Concluzie pe scurt” (ce este grav, ce nu s-a putut verifica, pașii următori, ce poate și ce nu poate dovedi raportul); „DEMONSTRAȚIE – date sintetice” apare în titlu și în antetul paginilor următoare;
+- apoi lanțul incidentului, sursele lipsă și, de la pagina 3, „Greșeli găsite”: fiecare constatare gravă descrisă o singură dată, cu proba și pașii de verificare;
+- spre final: anexa cu amprentele SHA-256 și „Lista de verificare”, unde un specialist bifează fiecare constatare.
+
+Numerele de pagină pot diferi cu una sau două; verificați-le în PDF-ul primit, la pregătire.
 Spuneți: „Acesta este un material de lucru cu amprente verificabile, nu un raport de expertiză.”
 Despre semnare: pe pagina de control există „Semnează ca ofițer de securitate” și „Exportă pentru ofițer”. Semnarea cere cardul și certificatul calificat ale ofițerului. **Nu o simulați**; arătați butonul și explicați.
 
@@ -76,7 +82,7 @@ Despre semnare: pe pagina de control există „Semnează ca ofițer de securita
 - „Temei:” și „Sistemul este:” alegeți ce se potrivește clientului
 
 Apăsați „Pornește analiza”.
-Clientul vede: lista fișierelor primite, ce surse lipsesc, apoi constatările. Aplicația poate spune că unele fișiere „nu au un analizor dedicat”; mesajul este neprecis pentru fișierele text din acest set (de exemplu `setupapi.dev.log` și `pfirewall.log`), care sunt citite.
+Clientul vede: lista fișierelor primite, ce surse lipsesc, apoi constatările. La acest set, ecranul spune că se vor importa 21 de fișiere și enumeră ce lipsește (jurnale Windows, SRUM, captură de rețea, Coș de reciclare, politica de audit și conturile locale).
 Spuneți: „Aplicația spune ce lipsește din ce i-ați dat.”
 
 Acest import dă **mai puține rezultate** decât cazul pregătit: folderul `probe` nu conține jurnale Windows. Nu apar, de exemplu, golul din jurnal și constatarea despre crearea activității planificate.
@@ -100,7 +106,6 @@ Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentr
 - Pe prima pagină a PDF-ului scrie că **2 constatări sunt contrazise**. Sunt cele două presupuneri despre cine a folosit stickurile. Nu le prezentați ca fapte.
 - Suporturile apar ca „NEDETERMINAT”: în demonstrație nu există un registru de medii cu care să fie comparate. Aplicația nu afirmă că un stick este autorizat sau neautorizat. Pagina „Registrul de medii” este dezactivată în versiunea curentă; nu o promiteți.
 - Evenimentele din cazul pregătit au în raport mențiuni care par de jurnal Windows (de exemplu „EVTX TimeCreated”). Sunt date sintetice; nu există fișiere EVTX și nu se pot verifica cu uneltele Windows.
-- Raportul poate conține calea folderului de pe calculatorul pe care a fost creată demonstrația.
 
 ## 5. Întrebări ale clientului și răspunsuri cinstite
 
