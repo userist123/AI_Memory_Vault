@@ -13,11 +13,11 @@ internal static class DemoStory
     public const string Sid = "S-1-5-21-1000000001-1000000002-1000000003-1001";
 
     public const string UnknownStick = "DEMOSTICK9999";
-    public const string RegisteredStick = "DEMOSTICK0001";
+    public const string OfficeStick = "DEMOSTICK0001";
     public const string UnknownVolumeGuid = "{d3000000-0000-4000-8000-000000009999}";
-    public const string RegisteredVolumeGuid = "{d3000000-0000-4000-8000-000000000001}";
+    public const string OfficeVolumeGuid = "{d3000000-0000-4000-8000-000000000001}";
     public const uint UnknownVolumeSerial = 0xDE409999;
-    public const uint RegisteredVolumeSerial = 0xDE400001;
+    public const uint OfficeVolumeSerial = 0xDE400001;
 
     public const string Document = @"E:\Situatie_lunara.pdf.exe";
     public const string Program = Profile + @"\AppData\Roaming\SincronizareDemo\sincronizare-demo.exe";
@@ -32,8 +32,8 @@ internal static class DemoStory
 
     // day 1: ordinary work
     public static readonly DateTime Logon1 = Utc(10, 6, 2);
-    public static readonly DateTime RegisteredArrival = Utc(10, 7, 15);
-    public static readonly DateTime RegisteredRemoval = Utc(10, 7, 52);
+    public static readonly DateTime OfficeArrival = Utc(10, 7, 15);
+    public static readonly DateTime OfficeRemoval = Utc(10, 7, 52);
     public static readonly DateTime OfficeWork = Utc(10, 8, 30);
     public static readonly DateTime Printing = Utc(10, 11, 5);
     public static readonly DateTime Update = Utc(10, 14, 10);

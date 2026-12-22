@@ -13,14 +13,6 @@ namespace LogAnalyzer.Dfir.Tests.Demo;
 /// </summary>
 internal static class DemoEvidence
 {
-    public const string RegisterFileName = "registru-medii-demonstratie.csv";
-
-    /// <summary>The media register the story needs (one registered stick). It is NOT evidence: it is written outside the evidence folder.</summary>
-    public static string[] RegisterRow => ["DEMO-MED-001", S.RegisteredStick, "", "USB", "", S.User, "", "2026-01-01", "2027-12-31", "active", S.Marking];
-
-    public static string RegisterCsv() =>
-        string.Join(";", LogAnalyzer.Dfir.Registers.MediaRegister.ColumnNames) + "\r\n" + string.Join(";", RegisterRow) + "\r\n";
-
     /// <summary>Relative path ('/' separated) → bytes of every evidence file.</summary>
     public static IReadOnlyDictionary<string, byte[]> Files()
     {
@@ -39,7 +31,7 @@ internal static class DemoEvidence
             ["jurnale-text/jurnal-usn-volum-C.csv"] = Usn(),
             ["navigare/History"] = BrowserHistory(),
             ["documente-recente/Situatie_lunara.pdf.lnk"] = Lnk(S.Document, @"E:\", S.DocumentOpened, 2, S.UnknownVolumeSerial, "DEMO-USB"),
-            ["documente-recente/Raport-activitate.lnk"] = Lnk(@"E:\Raport-activitate.docx", @"E:\", S.RegisteredArrival.AddMinutes(4), 2, S.RegisteredVolumeSerial, "DEMO-REG"),
+            ["documente-recente/Raport-activitate.lnk"] = Lnk(@"E:\Raport-activitate.docx", @"E:\", S.OfficeArrival.AddMinutes(4), 2, S.OfficeVolumeSerial, "DEMO-SRV"),
             ["documente-recente/5f7b5f1e01b83767.automaticDestinations-ms"] = JumpList(),
         };
         void Prefetch(string exe, uint hash, string folder, int runs, params DateTime[] times) =>
@@ -115,14 +107,14 @@ internal static class DemoEvidence
                 Key(root, $@"ControlSet001\Enum\USBSTOR\{cls}\{serial}&0\Properties\{DeviceTimes}\{id}", when).Value("", RegfBuilder.Binary, FileTime(when));
             Key(root, $@"ControlSet001\Enum\USB\VID_0000&PID_0000\{serial}", arrival).Value("Service", RegfBuilder.String, "USBSTOR");
         }
-        Stick(S.RegisteredStick, "Stick_Inregistrat", "Demo Stick inregistrat USB Device", S.Utc(3, 7, 0), S.RegisteredArrival, S.RegisteredRemoval);
+        Stick(S.OfficeStick, "Stick_Serviciu", "Demo Stick serviciu USB Device", S.Utc(3, 7, 0), S.OfficeArrival, S.OfficeRemoval);
         Stick(S.UnknownStick, "Stick_Necunoscut", "Demo Stick necunoscut USB Device", S.UnknownArrival, S.UnknownArrival, S.UnknownRemoval);
         var mounted = Key(root, "MountedDevices", S.UnknownArrival);
         void Mount(string value, string serial, string product) => mounted.Value(value, RegfBuilder.Binary,
             Encoding.Unicode.GetBytes($"_??_USBSTOR#Disk&Ven_Demo&Prod_{product}&Rev_1.00#{serial}&0#{{53f56307-b6bf-11d0-94f2-00a0c91efb8b}}"));
         Mount(@"\DosDevices\E:", S.UnknownStick, "Stick_Necunoscut");
         Mount(@"\??\Volume" + S.UnknownVolumeGuid, S.UnknownStick, "Stick_Necunoscut");
-        Mount(@"\??\Volume" + S.RegisteredVolumeGuid, S.RegisteredStick, "Stick_Inregistrat");
+        Mount(@"\??\Volume" + S.OfficeVolumeGuid, S.OfficeStick, "Stick_Serviciu");
         var spooler = Key(root, @"ControlSet001\Services\Spooler");
         spooler.Value("ImagePath", RegfBuilder.ExpandString, @"%SystemRoot%\System32\spoolsv.exe");
         spooler.Value("Start", RegfBuilder.Dword, Dword(2));
@@ -160,7 +152,7 @@ internal static class DemoEvidence
         Ran(@"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", 41, S.OfficeWork);
         Ran(S.Document, 1, S.DocumentOpened);
         Key(root, @"Software\Microsoft\Windows\CurrentVersion\Run", S.RunKeyWritten).Value("SincronizareDemo", RegfBuilder.String, "\"" + S.Program + "\"");
-        Key(root, explorer + @"\MountPoints2\" + S.RegisteredVolumeGuid, S.RegisteredArrival);
+        Key(root, explorer + @"\MountPoints2\" + S.OfficeVolumeGuid, S.OfficeArrival);
         Key(root, explorer + @"\MountPoints2\" + S.UnknownVolumeGuid, S.UnknownArrival);
         var recent = Key(root, explorer + @"\RecentDocs", S.DocumentOpened);
         static byte[] RecentEntry(string name) => Encoding.Unicode.GetBytes(name + "\0");
@@ -241,10 +233,10 @@ internal static class DemoEvidence
     private static byte[] JumpList()
     {
         var doc = Lnk(S.Document, @"E:\", S.DocumentOpened, 2, S.UnknownVolumeSerial, "DEMO-USB");
-        var report = Lnk(@"E:\Raport-activitate.docx", @"E:\", S.RegisteredArrival.AddMinutes(4), 2, S.RegisteredVolumeSerial, "DEMO-REG");
+        var report = Lnk(@"E:\Raport-activitate.docx", @"E:\", S.OfficeArrival.AddMinutes(4), 2, S.OfficeVolumeSerial, "DEMO-SRV");
         return JumpListParserTests.BuildCfb(
             ("1", report), ("2", doc),
-            ("DestList", DestList((2, S.Document, S.DocumentOpened, 1), (1, @"E:\Raport-activitate.docx", S.RegisteredArrival.AddMinutes(4), 2))));
+            ("DestList", DestList((2, S.Document, S.DocumentOpened, 1), (1, @"E:\Raport-activitate.docx", S.OfficeArrival.AddMinutes(4), 2))));
     }
 
     /// <summary>The DestList stream of the jump list; written here (not by the parser tests' helper) because it carries the machine name.</summary>
@@ -309,7 +301,7 @@ internal static class DemoEvidence
             "",
         ];
         return Text(["[Device Install Log]", "     OS Version = 10.0.26100", "",
-            .. Section($@"USBSTOR\Disk&Ven_Demo&Prod_Stick_Inregistrat&Rev_1.00\{S.RegisteredStick}&0", S.Utc(3, 7, 0)),
+            .. Section($@"USBSTOR\Disk&Ven_Demo&Prod_Stick_Serviciu&Rev_1.00\{S.OfficeStick}&0", S.Utc(3, 7, 0)),
             .. Section($@"USBSTOR\Disk&Ven_Demo&Prod_Stick_Necunoscut&Rev_1.00\{S.UnknownStick}&0", S.UnknownArrival)]);
     }
 

@@ -41,8 +41,8 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
 {
     private static readonly IReadOnlyDictionary<string, string> Manifest = new Dictionary<string, string>
     {
-         ["documente-recente/5f7b5f1e01b83767.automaticDestinations-ms"] = "22558CAF442C860B60550EF6DB1C9DC759D8DE67D446319B72E378B7BBDFC74F",
-         ["documente-recente/Raport-activitate.lnk"] = "8A5342BB6A30A7EE7AA22A6A6B861CBF3787DE0D5CA61666111BB6AA680657EE",
+         ["documente-recente/5f7b5f1e01b83767.automaticDestinations-ms"] = "72C93F7770ED48BA9E8FB9FE5D0653459DC6F6DE089E25F5778B92654AB4D0AA",
+         ["documente-recente/Raport-activitate.lnk"] = "FFF3690184BC6741F8DBBC7A9E103B3EDDC2C1A853E35683C7A54256D71A90CD",
          ["documente-recente/Situatie_lunara.pdf.lnk"] = "CAD2FC78D3CF1B6C4877031BAE386B1472E9330721613622EF89874E06C5DFB8",
          ["jurnal-Security-DATE-SINTETICE.json"] = "CB6DA8F6DAEE5C408A423B0C2BBBE8197C5601065D04A7A0E22FCA92BCD66182",
          ["jurnal-System-DATE-SINTETICE.json"] = "C7BB3E8CF05282BED2D0D4984B9003F4EC8B4ED1895464EDE8ABE44C1F97D9A1",
@@ -52,7 +52,7 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
          ["jurnale-text/hosts"] = "FD0000EF35A3B68CBF5A80249202AD943678517DFEF6D0CF15CBE743FCCED037",
          ["jurnale-text/jurnal-usn-volum-C.csv"] = "93F81AEE2B6B9EF2A392C2B447BFF635FEE9ACCC93C6E73FC7BDC3397FDD2444",
          ["jurnale-text/pfirewall.log"] = "EC49DBCEDEB00518F7BBB278596A4D95616A77C6B0B1FC5FC9B85EDFEA5278F7",
-         ["jurnale-text/setupapi.dev.log"] = "75EE6C437C58CD0CB1AE783BE42DB1CB396F7B04FAFA88645BFCDF79D19ABA4D",
+         ["jurnale-text/setupapi.dev.log"] = "6CFF111331B77D919DE9352123276C4D60952AF8C421FB1FC7089032F4928CDF",
          ["navigare/History"] = "AFEAA1A7C8A70C55B5757A3B28FF7BB2AFF2882DC52D6C53A2CDAF0A3F1E4AB5",
          ["prefetch/ANYDESK.EXE-1A2B0006.pf"] = "7E69390C7E1CC8E4FD555A05450B5CDC0BBB209E30AE02F1C5B38D8DE31C285F",
          ["prefetch/SINCRONIZARE-DEMO.EXE-1A2B0005.pf"] = "60539AC3E910B2159D4B0370607C8C05970C505CBB0ADCF281B2E818BAC4FC97",
@@ -62,7 +62,7 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
          ["prefetch/WINWORD.EXE-1A2B0001.pf"] = "71A6CEAA993C3BDEE673446ABD5C34B4CAFD018C003AF9F8AA7609504580B5BC",
          ["registru-windows/NTUSER.DAT"] = "01157177899E19843CE0CB9B3ED9E0F63BF9508AECB2BCDEF5E07B5D1D34CBA8",
          ["registru-windows/SOFTWARE"] = "E19D1A6ACFE6358B310A54C1EAFBF3DE94791B5335B508C47C27806EF7CA98AB",
-         ["registru-windows/SYSTEM"] = "6CE7F008F24EB715056B17E96EFEB27121721AB1658E18FEE17763EE53AE7068",
+         ["registru-windows/SYSTEM"] = "2EBF14B1A1FF8FED8764FCE54A7FB68306D38E35A9BDB99E4B2940A5D18BD4D4",
          ["sarcini-programate/SincronizareDemo"] = "38315114DA0807C3D35F9464EF9DDA90A44CD3297D59AC15773CF6D0C34263A5",
     };
 
@@ -80,7 +80,7 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         foreach (var f in demo.Result.Findings) output.WriteLine($"{f.FindingId} {f.RuleId} {f.Severity} {f.Verification.State} | {f.Title}");
         var high = demo.Result.Findings.Where(f => f.Severity >= Severity.High).Select(f => f.RuleId).Order().ToArray();
         Assert.Equal(["EXEC-FROM-REMOVABLE", "EXEC-USERPATH-CORRELATED", "INCIDENT-CHAIN", "PERSIST-TASK", "PERSIST-TASK-CONFIG", "REMOTE-TOOL-EXECUTED"], high);
-        foreach (var rule in new[] { "MEDIA-UNREGISTERED", "MEDIA-REGISTERED", "PERSIST-RUNKEY-USERPATH", "LOG-GAP", "HOSTS-REDIRECT", "MEDIA-AFTER-CONNECT", "MEDIA-FILE-ACTIVITY" })
+        foreach (var rule in new[] { "MEDIA-UNKNOWN", "PERSIST-RUNKEY-USERPATH", "LOG-GAP", "HOSTS-REDIRECT", "MEDIA-AFTER-CONNECT", "MEDIA-FILE-ACTIVITY" })
             Assert.Contains(demo.Result.Findings, f => f.RuleId == rule);
         Assert.Empty(demo.Result.RejectedFindings);
     }
@@ -89,7 +89,7 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
     public void Ordinary_activity_is_not_accused()
     {
         var high = demo.Result.Findings.Where(f => f.Severity >= Severity.High).ToList();
-        foreach (var ordinary in new[] { "WINWORD", "splwow64", "TiWorker", S.RegisteredStick, "DemoPrintHelper", "Raport-activitate", "SecurityHealth", "spoolsv" })
+        foreach (var ordinary in new[] { "WINWORD", "splwow64", "TiWorker", S.OfficeStick, "DemoPrintHelper", "Raport-activitate", "SecurityHealth", "spoolsv" })
             Assert.DoesNotContain(high, f => (f.Title + " " + f.File + " " + f.Process).Contains(ordinary, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -118,16 +118,7 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         Assert.StartsWith("Raport de investigație — " + S.Marking, demo.PdfText[demo.PdfText.IndexOf("Raport de investigație", StringComparison.Ordinal)..]);
         Assert.Contains("DATE SINTETICE", DemoPackage.Note);
         Assert.Contains("DATE-SINTETICE", string.Join(" ", DemoEvents.Files().Keys));
-        Assert.Contains("DEMONSTRAȚIE", File.ReadAllText(Path.Combine(demo.Folder, DemoEvidence.RegisterFileName)));
         Assert.True(new FileInfo(Path.Combine(demo.Folder, DemoPackage.ReportName)).Length > 10_000);
-    }
-
-    [Fact]
-    public void The_media_register_file_is_accepted_by_the_register_import()
-    {
-        var import = RegisterImport.Text(new MediaRegister(), DemoEvidence.RegisterCsv(), replace: true);
-        Assert.Equal((1, 0), (import.RowsAccepted, import.RowsRejected));
-        Assert.Equal(S.RegisteredStick, import.Register!.Rows[0].Serial);
     }
 
     [Fact]
@@ -160,16 +151,16 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
             using var nobody = OperatorIdentity.Scope(null, authenticationRequired: true);
             var ws = InvestigationPipeline.NewCase(Path.Combine(dir, "cases"), S.Marking, DemoCase.Scope);
             var items = InvestigationPipeline.Import(ws, scan.Importable, scan.Importable.ToDictionary(f => f, _ => DemoCase.Zone));
-            var r = new InvestigationPipeline().Run(ws, CollectionProfile.Standard, collect: false, mediaRegister: DemoCase.Media(), usersRegister: new UsersRegister(), systemZone: DemoCase.Zone);
+            var r = new InvestigationPipeline().Run(ws, CollectionProfile.Standard, collect: false, mediaRegister: new MediaRegister(), usersRegister: new UsersRegister(), systemZone: DemoCase.Zone);
             output.WriteLine(scan.Summary);
             foreach (var f in scan.Families) output.WriteLine(f.Text);
             foreach (var i in items) output.WriteLine($"{Path.GetFileName(i.StoredPath)} = {i.SourceType}");
             foreach (var f in r.Findings) output.WriteLine($"{f.FindingId} {f.RuleId} {f.Severity} {f.Verification.State} | {f.Title}");
             Assert.DoesNotContain(r.Parsing, p => p.Status is EvidenceStatus.Failed or EvidenceStatus.Partial or EvidenceStatus.SkippedByDesign);
             Assert.Equal(items.Select(i => i.EvidenceId).Order(), r.Parsing.Select(p => p.EvidenceId).Distinct().Order());
-            foreach (var rule in new[] { "EXEC-FROM-REMOVABLE", "MEDIA-UNREGISTERED", "MEDIA-REGISTERED", "PERSIST-RUNKEY-USERPATH", "PERSIST-TASK-CONFIG", "REMOTE-TOOL-EXECUTED", "HOSTS-REDIRECT" })
+            foreach (var rule in new[] { "EXEC-FROM-REMOVABLE", "MEDIA-UNKNOWN", "PERSIST-RUNKEY-USERPATH", "PERSIST-TASK-CONFIG", "REMOTE-TOOL-EXECUTED", "HOSTS-REDIRECT" })
                 Assert.Contains(r.Findings, f => f.RuleId == rule);
-            Assert.DoesNotContain(r.Findings, f => f.Severity >= Severity.High && f.Title.Contains(S.RegisteredStick, StringComparison.Ordinal));
+            Assert.DoesNotContain(r.Findings, f => f.Severity >= Severity.High && f.Title.Contains(S.OfficeStick, StringComparison.Ordinal));
         }
         finally { DemoFixture.Delete(dir); }
     }

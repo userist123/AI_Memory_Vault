@@ -19,18 +19,11 @@ internal static class DemoCase
 
     public static CaseScope Scope => new()
     {
-        Purpose = S.Marking + ": control al stației după conectarea unui stick neînregistrat",
+        Purpose = S.Marking + ": control al stației după conectarea unui stick de memorie necunoscut",
         PeriodFromUtc = new DateTimeOffset(S.Utc(10, 0, 0)), PeriodToUtc = new DateTimeOffset(S.CaseEnd),
         SystemsInScope = [S.Station + " (" + S.Marking + ")"], Approver = S.Marking,
         LegalBasis = LegalBasis.Control, Network = NetworkCategory.AirGappedNetwork, Classification = ClassificationLevel.Classified,
     };
-
-    public static MediaRegister Media()
-    {
-        var r = new MediaRegister();
-        r.SetCells([DemoEvidence.RegisterRow]);
-        return r;
-    }
 
     private static ParserRegistry Registry()
     {
@@ -64,8 +57,9 @@ internal static class DemoCase
             File.WriteAllBytes(path, bytes);
             ws.ImportFile(path, "DATE SINTETICE", DemoEvents.SourceType, TemporalType.Historical, "Import", DfirInfo.ApplicationVersion, notes: S.Marking, timezone: Zone);
         }
+        // empty registers: the media register page is switched off in the application, so the case shows only what a buyer can reproduce
         var result = new InvestigationPipeline(Registry()).Run(ws, CollectionProfile.Standard, collect: false,
-            mediaRegister: Media(), usersRegister: new UsersRegister(), systemZone: Zone);
+            mediaRegister: new MediaRegister(), usersRegister: new UsersRegister(), systemZone: Zone);
         Directory.Delete(events, true);   // the case holds its own copies
         return result;
     }
