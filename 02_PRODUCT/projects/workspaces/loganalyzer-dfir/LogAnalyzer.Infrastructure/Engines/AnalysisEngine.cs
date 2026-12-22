@@ -192,7 +192,7 @@ namespace LogAnalyzer.Infrastructure
         }
 
         /// <summary>A text value: a .reg file writes „\\” for „\” and „\"” for a quotation mark, and its parser takes off the outer quotation marks, the last one of the text too.</summary>
-        private static string Text(RegistryArtifact reg)
+        internal static string Text(RegistryArtifact reg)
         {
             var data = reg.ValueData ?? "";
             if (reg.HiveType is null || !reg.HiveType.Contains(".REG", StringComparison.OrdinalIgnoreCase)) return data;
