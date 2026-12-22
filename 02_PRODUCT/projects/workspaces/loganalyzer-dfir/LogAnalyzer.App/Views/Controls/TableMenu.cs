@@ -52,7 +52,7 @@ namespace LogAnalyzer.UI.Views.Controls
         public static string? GetSearchColumns(DataGrid grid) => (string?)grid.GetValue(SearchColumnsProperty);
 
         private static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached("State", typeof(State), typeof(TableMenu));
-        private const string FilteredMark = " (filtrat)";
+        private const string FilteredMark = "Filtrat: ";   // in front: a narrow column cuts the end
 
         private sealed class State
         {
@@ -141,7 +141,7 @@ namespace LogAnalyzer.UI.Views.Controls
             if (items.Count == 0) return;
             var columns = Columns(grid);
             var rows = items.Count == 1 ? "1 rând" : $"{items.Count} rânduri";
-            Release(grid, items.Count * columns.Count, items.Count, () => ExportAudit.ClipboardSetter(Table(grid, items, columns)), $"S-au copiat {rows}, cu antetul.");
+            Release(grid, items.Count * columns.Count, items.Count, () => ExportAudit.ClipboardSetter(Table(grid, items, columns)), items.Count == 1 ? "S-a copiat 1 rând, cu antetul." : $"S-au copiat {rows}, cu antetul.");
         }
 
         private static void AddToNotes(DataGrid grid, State state)
@@ -195,7 +195,7 @@ namespace LogAnalyzer.UI.Views.Controls
             state.View = view;
             state.Previous = previous;
             // the table says it is filtered for as long as it is
-            if (column.Header is string header) { state.Marked = column; state.Header = header; column.Header = header + FilteredMark; }
+            if (column.Header is string header) { state.Marked = column; state.Header = header; column.Header = FilteredMark + header; }
             DependencyPropertyDescriptor.FromProperty(ItemsControl.ItemsSourceProperty, typeof(DataGrid)).AddValueChanged(grid, OnSourceChanged);
             Say(grid, $"Tabelul arată {view.Cast<object>().Count()} din {total} rânduri. Clic dreapta, apoi „Arată tot”.");
         }
@@ -231,7 +231,7 @@ namespace LogAnalyzer.UI.Views.Controls
         private static string Header(DataGridColumn column)
         {
             var header = column.Header?.ToString() ?? "";
-            return header.EndsWith(FilteredMark, StringComparison.Ordinal) ? header[..^FilteredMark.Length] : header;
+            return header.StartsWith(FilteredMark, StringComparison.Ordinal) ? header[FilteredMark.Length..] : header;
         }
 
         /// <summary>The selected rows (or the rows of the selected cells), in the order of the table.</summary>
