@@ -153,13 +153,12 @@ function Test-OwnLog {
             Write-OwnLog $name $source $add
             $add = 150
             $copy = Compare-OwnLog $file "rotit $round"; $r = $copy.Result
-            if ($copy.Oldest -eq 0 -or $places -contains $copy.Oldest) { continue }
-            $places += $copy.Oldest
-            $where = "jurnal rotit de Windows, cele mai vechi înregistrări la bucata $($copy.Oldest + 1) din $($copy.Chunks)"
+            $where = if ($copy.Oldest) { "jurnal rotit de Windows, cele mai vechi înregistrări la bucata $($copy.Oldest + 1) din $($copy.Chunks)" } else { 'jurnalul propriu, când începe cu bucata cea mai veche' }
             Say (Get-Line $r $where)
             $why = Get-Fault $r
             if ($why) { Fault "${where}: $why" }
             elseif ($r.Identical + $r.SameTree -lt 100) { Fault "${where}: doar $($r.Windows) înregistrări comparate" }
+            if ($copy.Oldest -and $places -notcontains $copy.Oldest) { $places += $copy.Oldest }
             if ($places.Count -eq 3) { break }
         }
         if ($places.Count -lt 3) { Fault "jurnalul propriu s-a rotit doar în $($places.Count) locuri diferite, nu în trei: ordinea nu a fost verificată destul" }
