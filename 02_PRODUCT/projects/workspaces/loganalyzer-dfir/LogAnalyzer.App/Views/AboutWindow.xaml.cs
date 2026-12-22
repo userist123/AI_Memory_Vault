@@ -30,6 +30,9 @@ namespace LogAnalyzer.UI.Views
             catch (System.Runtime.InteropServices.COMException) { TxtStatus.Text = "Hardware ID-ul nu a putut fi copiat: memoria temporară este folosită de alt program. Încercați din nou."; }
         }
 
+        private void Guide_Click(object sender, RoutedEventArgs e) =>
+            TxtStatus.Text = LogAnalyzer.UI.Services.ProductGuide.Open() ?? "Am cerut Windows să deschidă ghidul.";
+
         private void Notices_Click(object sender, RoutedEventArgs e)
         {
             if (_viewModel.NoticesPath is not { } path) return;

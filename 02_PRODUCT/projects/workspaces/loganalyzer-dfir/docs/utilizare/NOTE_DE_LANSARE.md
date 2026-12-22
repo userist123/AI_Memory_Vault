@@ -22,22 +22,22 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Tr
 | Cod de rețea în program | nu | da, rețea internă | da |
 
 Funcțiile de rețea merg doar când modul stației le permite. Într-un mod izolat sunt blocate. În Arhipelag modul de rețea este implicit. În Continent stația rămâne în mod izolat până primește o politică semnată (`LogAnalyzer.policy`), iar pachetul trebuie construit cu cheia publică a politicii.
-Unele pagini cer o capabilitate în licență (vezi fișa de produs). Capabilitățile `intel.online` și `update.online` sunt rezervate, fără funcție în 1.0.
+Unele pagini cer un drept în licență; drepturile licenței dumneavoastră apar în „Despre și licență”. Capabilitățile `intel.online` și `update.online` sunt rezervate, fără funcție în 1.0.
 
-## 2. Ce este validat și cum
+## 2. Ce s-a verificat și cum
 
-- **Teste automate** la fiecare modificare și la fiecare versiune, pe Windows, în CI (patru suite: nucleul DFIR, aplicația, interfața, separarea pe ediții).
+- **Teste automate** pe Windows, la construirea fiecărei versiuni.
 - **Separarea edițiilor:** un test verifică fișierele construite. Insula nu conține cod de rețea; Arhipelag nu conține cod exclusiv de internet.
-- **Autotestul programului publicat:** rulează `--self-test` fără .NET instalat și cu traficul de ieșire blocat.
-- **Lanțul de aprovizionare:** versiuni de pachete blocate, verificare de vulnerabilități cunoscute, SBOM CycloneDX și `SHA256SUMS`.
-- **Laborator:** modulele au fost verificate pe mașini virtuale izolate (vezi `docs/dfir/MASTER_PLAN_STATUS.md`). Unele verificări au folosit date sintetice.
-- **Audit de securitate intern** (2026-10-12) cu revizuiri independente; constatările corectate au teste. Nu este un audit al unui organism extern.
+- **Autotestul programului:** rulează `--self-test` fără .NET instalat și cu traficul de ieșire blocat.
+- **Componente:** versiuni de pachete blocate, verificare de vulnerabilități cunoscute, lista componentelor (SBOM, CycloneDX) și `SHA256SUMS`.
+- **Laborator:** modulele au fost încercate pe mașini virtuale izolate, în parte cu date sintetice. Nu toate funcțiile au fost încercate pe echipamente reale.
+- **Verificare de securitate internă.** Nu este un audit al unui organism extern.
 
 ## 3. Limite cunoscute
 
 ### Certificare și validare
 - LogAnalyzer **nu este certificat și nu este acreditat** de ORNISS sau de altcineva. Sprijină controale cerute de HG 585/2002, dar nu este el însuși acreditat. Acreditarea unui sistem o decide autoritatea competentă.
-- Validarea criminalistică pe un corpus real este o rulare separată, a proprietarului produsului. Testele din CI folosesc date sintetice.
+- Aplicația nu vine cu o validare criminalistică pe probe reale. Testele automate folosesc date sintetice.
 - Controalele de integritate sunt la nivel de aplicație. Nu sunt o certificare ISO/IEC 27037 sau Common Criteria și nu sunt, singure, dovadă juridică de inalterabilitate.
 - Matricea de versiuni Windows nu a fost testată integral.
 
@@ -69,11 +69,15 @@ Fără ele, aplicația nu poate arăta faptele și raportează NEDETERMINAT sau 
 ### Limite de analiză acceptate
 - Pragurile euristicilor de rețea sunt fixe. Un „beacon” neregulat sau o scanare lentă pot trece neobservate.
 - Validarea afirmațiilor modelului AI compară valorile citate, nu sensul lor.
-- Acțiunile de răspuns (izolare, blocare) sunt testate cu înlocuitori în CI, nu pe un firewall real.
+- Acțiunile de răspuns (izolare, blocare) sunt testate automat cu înlocuitori, nu pe un firewall real.
 - Monitorul de dispozitive vede numai cât timp aplicația rulează.
 - Jurnalul de audit al unui caz este înlănțuit, dar nu sigilat cu cheie.
-- Controler de domeniu scris cu nume scurt și cu FQDN apare ca două stații.
-- Alte reziduuri pentru pachetele de informații, reanaliză, reguli Sigma și redactare sunt descrise în `docs/dfir/MASTER_PLAN_STATUS.md`. Ele așteaptă confirmarea proprietarului.
+- Același controler de domeniu scris o dată cu numele scurt și altă dată cu numele complet (FQDN) apare ca două stații. Rândurile CSV identice din probe diferite se numără de două ori.
+- Deciziile de revizuire se leagă de numărul constatării (`F-0001`, `F-0002`…). La o nouă analiză numărul se poate schimba: verificați deciziile după reanaliză.
+- Dacă jurnalul unui flux de lucru și auditul cazului sunt scurtate simultan, cu aceeași lungime, aplicația nu observă. Rămâne comparația cu registrul de închidere.
+- Un administrator poate pune la loc o stare mai veche, completă și sigilată, a depozitului de pachete de informații.
+- Două reguli Sigma de bază fără `id` în același fișier primesc același identificator de regulă.
+- La mascare, un câmp și rezumatul aceluiași rând pot ajunge mascate diferit. Verificați exportul mascat înainte de predare.
 
 ### Componentă terță cu condiție de licență
-Rapoartele PDF folosesc QuestPDF. Licența gratuită „Community” nu este permisă entităților publice și nici organizațiilor peste pragul de venit din termenii ei. Vedeți `THIRD_PARTY_NOTICES.md`.
+Rapoartele PDF folosesc QuestPDF. Licența gratuită „Community” nu este permisă entităților publice și nici organizațiilor peste pragul de venit din termenii ei. Vedeți fișierul `THIRD_PARTY_NOTICES.md` din pachet.

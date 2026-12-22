@@ -12,7 +12,7 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 | „Arhipelag — Rețea izolată” | Rețea air-gap (`Retea`) | `LogAnalyzer.Retea.exe` | rețea închisă, fără internet |
 | „Continent — Rețea conectată” | Internet | `LogAnalyzer.Internet.exe` | stații conectate |
 
-În arhivă: aplicația, `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.md`, `THIRD_PARTY_NOTICES.md` și folderul `docs/`.
+În arhivă: aplicația, `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md` și folderul `docs/` cu ghidurile. Fișierele `.html` se deschid cu dublu clic, în browser, și se citesc fără rețea.
 
 ## 2. Cerințe
 
@@ -201,7 +201,7 @@ Dacă o licență salvată nu este acceptată la pornire, fereastra de activare 
 
 ## 7. Licență: stare, reînnoire, expirare
 
-**Stare.** Butonul „Despre și licență” din bara de stare arată versiunea, modulul, titularul, expirarea, drepturile, Hardware ID-ul și starea semnăturii fișierelor.
+**Stare.** Butonul „Despre și licență” din bara de stare arată versiunea, modulul, titularul, expirarea, drepturile, Hardware ID-ul și semnătura fișierului programului. Din aceeași fereastră deschideți ghidul de utilizare („Ghid de utilizare”).
 
 **Reînnoire.** Se poate oricând: „Despre și licență” → „Licență nouă / reînnoire”. După activare aplicația întreabă dacă o închideți acum; paginile și drepturile noi apar după repornire. Cu cel mult 30 de zile înainte de expirare apare textul „Licența expiră în … zile (la …). Cereți din timp o licență nouă.”
 
@@ -226,7 +226,7 @@ Mesajele de mai jos sunt textul exact al aplicației.
 | Mesaj | Ce faceți |
 |---|---|
 | Licența este validă pentru această stație. | Nimic. |
-| Această cheie este din schema veche de licențiere (cheie de 20 de caractere urmată de „|” și dată). Cheile din schema veche nu mai sunt valabile, pentru că oricine le putea calcula. Trimiteți Hardware ID-ul de mai sus celui care v-a dat licența și cereți o licență nouă, semnată (începe cu „LA2.”). | Salvați cererea de licență și cereți o licență nouă. |
+| Această cheie este din schema veche de licențiere (cheie de 20 de caractere urmată de „\|” și dată). Cheile din schema veche nu mai sunt valabile, pentru că oricine le putea calcula. Trimiteți Hardware ID-ul de mai sus celui care v-a dat licența și cereți o licență nouă, semnată (începe cu „LA2.”). | Salvați cererea de licență și cereți o licență nouă. |
 | Licența este în formatul vechi (LA1), care nu indică modulul și este acceptată numai de modulul Insula. Cereți vânzătorului o licență nouă pentru acest modul, pentru Hardware ID-ul afișat mai sus. | Cereți o licență `LA2`. |
 | Această versiune a aplicației nu conține nicio cheie publică de licență, deci nu poate accepta nicio licență. Cereți o versiune a aplicației construită cu cheia publică a celui care emite licențele. | Pachetul este greșit. Cereți furnizorului pachetul corect. |
 | Semnătura licenței nu este validă: licența a fost modificată sau nu a fost emisă de cel care emite licențele pentru această aplicație. | Importați fișierul primit. Dacă persistă, cereți licența din nou. |
@@ -261,7 +261,7 @@ Aplicația nu are o funcție de copie de siguranță a întregului folder de dat
 **Restaurare.** Puneți folderele la loc, în același cont Windows, pe același calculator.
 - Baza de lucru este legată de contul Windows, iar cheia jurnalului de autentificare este legată de calculator. Pe alt calculator ele **nu se pot decripta**. Acolo copiați numai folderele de caz (`Cases`) și creați din nou conturile.
 - O copie mai veche a folderului `auth` pusă peste cea curentă poate fi semnalată de martorul anti-revenire.
-- Încercați restaurarea pe un calculator de probă înainte să vă bazați pe ea. Acest scenariu nu este acoperit de testele automate.
+- Încercați restaurarea pe un calculator de probă înainte să vă bazați pe ea. Restaurarea nu este testată automat.
 
 ## 11. Conturi, carduri și parola administratorului principal
 

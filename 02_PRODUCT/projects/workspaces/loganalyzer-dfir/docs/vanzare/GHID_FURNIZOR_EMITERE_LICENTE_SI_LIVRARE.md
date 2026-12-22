@@ -86,8 +86,8 @@ CI (`.github/workflows/loganalyzer-dfir-build.yml`) produce pentru fiecare modul
 Listă de verificare înainte de trimitere:
 - [ ] CI verde pentru etichetă; raportul porții arată READY.
 - [ ] Arhiva și `.sha256` corespund (`Get-FileHash -Algorithm SHA256`).
-- [ ] În arhivă: `SHA256SUMS`, SBOM, `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.md`, `THIRD_PARTY_NOTICES.md`, `docs/`.
-- [ ] `LICENTA.md` nu mai conține câmpuri între paranteze drepte și a fost revizuit de jurist.
+- [ ] În arhivă: `SHA256SUMS`, SBOM, `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md`, `docs/` (numai pagini `.html`, care se deschid cu dublu clic).
+- [ ] `LICENTA.html` nu mai conține câmpuri între paranteze drepte și a fost revizuit de jurist (textul se completează în `docs/vanzare/LICENTA_UTILIZATOR_FINAL.md`, înainte de construire).
 - [ ] Niciun `license.lic`, nicio cheie privată și niciun instrument de emitere.
 - [ ] Dacă semnați: `Get-AuthenticodeSignature` dă `Valid` pe program.
 - [ ] Instalare, activare cu o licență de probă și autotest pe o mașină curată.
