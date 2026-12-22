@@ -176,7 +176,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (_databaseService.KnownTotals is { } known) ShowTotals(known);
                 Pages.Read(Statistics,
                     stop => new DatabaseTotals(_databaseService.GetEventsCount(null!, null!, null!, stop), _databaseService.GetRegistryArtifactsCount(null!, stop), _databaseService.GetUniqueHostsCount(stop)),
-                    ShowTotals, StatisticsFailed, SayThatTheTotalsComeLater);
+                    ShowTotals, TotalsFailed, SayThatTheTotalsComeLater);
                 var distribution = SeverityDistribution.Count(DetectedIssues);
                 TotalAlertsCount = distribution.Total;
                 CriticalAlertsCount = distribution.Critical;
@@ -198,7 +198,7 @@ namespace LogAnalyzer.UI.ViewModels
         // the status line while the totals wait for rows of an older version: what it said before, and what it says about them
         private string? _statusBefore, _statusOfTotals;
 
-        /// <summary>The totals are numbers on their page, 0 until they are read. When that takes long because the rows change their layout the status line says so, until something else is said there.</summary>
+        /// <summary>The totals are „…” on their page until they are read. When that takes long because the rows change their layout the status line says so, until something else is said there.</summary>
         private void SayThatTheTotalsComeLater()
         {
             if (SlowText is var text && text == SearchingText) return;
@@ -214,6 +214,13 @@ namespace LogAnalyzer.UI.ViewModels
             TotalEventsCount = totals.Events;
             TotalRegistryCount = totals.RegistryValues;
             TotalHostsCount = _timelineHosts ?? totals.Hosts;
+            ShowTotalTiles(read: true);
+        }
+
+        private void TotalsFailed(Exception ex)
+        {
+            ShowTotalTiles(read: false);
+            StatisticsFailed(ex);
         }
 
         private void StatisticsFailed(Exception ex)

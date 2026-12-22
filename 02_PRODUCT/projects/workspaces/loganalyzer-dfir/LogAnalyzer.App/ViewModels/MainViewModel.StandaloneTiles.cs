@@ -32,6 +32,21 @@ namespace LogAnalyzer.UI.ViewModels
         public string AdPolicyTile => TileText.Count(AdGpoPolicyChangesCount, SecurityLogRead);
         public string AdLogonsTile => TileText.Count(UbaAnomalies.Count, SecurityLogRead);
 
+        /// <summary>The totals of the start page: null until the first ones were read (the tiles say „…”), false when they could not be read („—”). 0 is shown only when it was counted.</summary>
+        private bool? _totalsRead;
+        private string Total(int count) => _totalsRead is null ? TotalsComing : TileText.Count(count, _totalsRead.Value);
+        internal const string TotalsComing = "…";
+        public string TotalEventsTile => Total(TotalEventsCount);
+        public string TotalRegistryTile => Total(TotalRegistryCount);
+        public string TotalHostsTile => Total(TotalHostsCount);
+
+        /// <summary>Called when the totals were read, and when that failed.</summary>
+        private void ShowTotalTiles(bool read)
+        {
+            _totalsRead = read;
+            foreach (var name in new[] { nameof(TotalEventsTile), nameof(TotalRegistryTile), nameof(TotalHostsTile) }) OnPropertyChanged(name);
+        }
+
         // The two questions below read the database: the analysis asks them on its background thread and the tiles get the answers.
         private bool SecurityLogLoaded()
         {
