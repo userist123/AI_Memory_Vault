@@ -268,14 +268,19 @@ function Step([string] $Name, [scriptblock] $Body) {
     return $ok
 }
 
+# Answers a message box with its first button.
+function Close-Message($Window) {
+    $button = (Get-Root $Window).FindFirst($Below, (New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $Type::Button)))
+    if ($button) { Invoke-Click $button; Start-Sleep -Milliseconds 500 }
+}
+
 # A message box the step did not ask for: its text is a finding; it is closed so that the run can go on.
 function Assert-NoMessage([string] $Where) {
     foreach ($w in @(Get-AppWindows | Where-Object { $_.Class -eq '#32770' })) {
         $text = (Get-Texts $w 10) -join ' '
         Save-Picture $w "mesaj-$Where"
         Add-Problem "mesaj neașteptat ($Where): [$($w.Title)] $text"
-        $button = (Get-Root $w).FindFirst($Below, (New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $Type::Button)))
-        if ($button) { Invoke-Click $button; Start-Sleep -Milliseconds 500 }
+        Close-Message $w
     }
 }
 
@@ -342,10 +347,15 @@ $activated = Step 'Prima pornire și activarea licenței' {
         Set-Value $box $licences[$wrong]; Invoke-Click $verify; Start-Sleep -Milliseconds 700
         if (-not (Get-AppWindows | Where-Object { $_.Title -like '*activarea licen*' })) { throw "a fost acceptată o licență pentru modulul '$wrong'" }
     }
-    Write-Host "  refuz pentru alt modul: $((Get-Texts $w | Where-Object { $_ -match 'modul' } | Select-Object -Last 1))"
+    $refusal = Get-Texts $w | Where-Object { $_ -like 'Licența este pentru modulul*' } | Select-Object -First 1
+    if (-not $refusal) { Add-Problem 'refuzul unei licențe pentru alt modul nu spune pentru ce modul este' } else { Write-Host "  refuz pentru alt modul: $refusal" }
     Save-Picture $w 'activare-refuz-alt-modul'
     Set-Value $box $licences[$Module]; Invoke-Click $verify
-    if (-not (Wait-NoWindow '*activarea licen*' 20)) { throw 'licența bună nu a fost acceptată' }
+    $done = Wait-Window 'Activare reu*' 20
+    Save-Picture $done 'activare-reusita'
+    Write-Host "  $((Get-Texts $done 10) -join ' ')"
+    Close-Message $done
+    if (-not (Wait-NoWindow '*activarea licen*' 20)) { throw 'fereastra de activare a rămas deschisă după acceptarea licenței' }
 }
 
 $ready = $activated -and (Step 'Administratorul principal' {

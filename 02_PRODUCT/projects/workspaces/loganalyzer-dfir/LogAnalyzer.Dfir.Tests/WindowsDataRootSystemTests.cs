@@ -163,7 +163,8 @@ public sealed class WindowsDataRootSystemTests : IDisposable
         Assert.True(Start().Outcome.Continue);
         Put(@"officers\o.json", "O");
         GiveTo(Guests, @"officers\o.json");
-        using (new FileStream(Path.Combine(Root, "officers", "o.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+        FileStream Held(FileAccess access, FileShare share) => new(Path.Combine(Root, "officers", "o.json"), FileMode.Open, access, share);
+        using (Held(FileAccess.ReadWrite, FileShare.None))      // it cannot be read
         {
             var start = Start(true);
             Assert.False(start.Outcome.Continue);
@@ -171,7 +172,15 @@ public sealed class WindowsDataRootSystemTests : IDisposable
             Assert.Equal("officers/o.json", Assert.Single(start.Asked[0].Refused).Path);
             Assert.Contains("ținut deschis", start.Asked[0].Refused[0].Why);
         }
-        using (new FileStream(Path.Combine(Root, "officers", "o.json"), FileMode.Open, FileAccess.Read, FileShare.Read))      // it can be read, not renamed
+        using (Held(FileAccess.Read, FileShare.None))      // Windows Server 2025 lets the backup right read past somebody who only reads (measured in CI), older versions may not: it is named either way
+        {
+            var start = Start(true);
+            Assert.False(start.Outcome.Continue);
+            var named = Assert.Single(start.Asked.SelectMany(q => q.Refused.Select(r => r.ToString()).Append(q.Failure)), t => t.Length > 0);
+            Assert.StartsWith("officers/o.json: ", named);
+            Assert.Contains("ținut deschis", named);
+        }
+        using (Held(FileAccess.Read, FileShare.Read))      // it can be read, not renamed
         {
             var start = Start(true);
             Assert.False(start.Outcome.Continue);
