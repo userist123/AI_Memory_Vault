@@ -186,6 +186,9 @@ namespace LogAnalyzer.UI
             // A refusal recorded by a headless start (--self-test-out without --self-test) must not fall through to a normal start.
             if (HeadlessStartupExit != 0) Environment.Exit(HeadlessStartupExit);
 
+            // One running copy for one data folder: a second start brings the first one to the front and ends here, before it touches the log, the folders or the working database.
+            if (!OneCopy.Take()) Environment.Exit(0);
+
             // Security audit #15: per-user log folder, never the (shared) folder of the executable; null when it cannot be created (no log).
             var logDir = StartupLog.EnsureDirectory();
             string? debugLogPath = StartupLog.PathIn(logDir, "startup_debug.log");
