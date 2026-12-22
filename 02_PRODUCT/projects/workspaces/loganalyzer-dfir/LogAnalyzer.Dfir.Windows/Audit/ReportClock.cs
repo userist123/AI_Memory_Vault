@@ -30,7 +30,16 @@ public static class ReportClock
         return o == TimeSpan.Zero ? "UTC" : $"UTC{(o < TimeSpan.Zero ? "-" : "+")}{Math.Abs(o.Hours)}{(o.Minutes == 0 ? "" : $":{Math.Abs(o.Minutes):00}")}";
     }
 
-    public static string ZoneSentence(DateTimeOffset at) => $"Orele sunt cele ale stației ({Offset(at)} la data controlului).";
+    /// <summary>Which zone the times are in. A zone with summer time is named with both offsets: each time is told with the one in force on its date.</summary>
+    public static string ZoneSentence(DateTimeOffset at)
+    {
+        var sentence = $"Orele sunt cele ale stației ({Offset(at)} la data controlului).";
+        var january = new DateTimeOffset(at.Year, 1, 15, 12, 0, 0, TimeSpan.Zero);
+        var july = new DateTimeOffset(at.Year, 7, 15, 12, 0, 0, TimeSpan.Zero);
+        var (a, b) = (CaseClock.Zone.GetUtcOffset(january), CaseClock.Zone.GetUtcOffset(july));
+        return a == b ? sentence
+            : $"{sentence} Fiecare oră este cea în vigoare la data evenimentului: {Offset(a > b ? january : july)} vara, {Offset(a > b ? july : january)} iarna.";
+    }
 
     private static readonly Regex Iso = new(@"(?<![\w\\/.\-])(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?))?(\s?UTC\b|Z\b)?(?![\w\\/\-])", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 

@@ -133,7 +133,9 @@ public static partial class ControlEvaluator
         for (var i = 0; i < r.Checks.Count; i++)
         {
             var c = r.Checks[i];
-            if (c.Status == ControlStatus.Nedeterminat && RightsDependentChecks.TryGetValue(c.Id, out var what))
+            if (c.Status == ControlStatus.Nedeterminat && RightsDependentChecks.TryGetValue(c.Id, out var what)
+                // A05 may be undetermined because of the System log alone: the security log was then read
+                && !(c.Id == "A05" && ChannelReadable(r.Facts, "Security")))
                 r.Checks[i] = c with { Detail = RightsRequiredDetail(what), Cause = UndeterminedCause.SursaNecitita };
         }
     }
@@ -177,7 +179,8 @@ public static partial class ControlEvaluator
     private static void Add(ControlReport r, string id, string area, string title, ControlStatus s, string detail, IEnumerable<string>? ev = null, string rec = "",
         UndeterminedCause cause = UndeterminedCause.SursaNecitita) =>
         r.Checks.Add(new ControlCheck(id, area, title, s,
-            s == ControlStatus.Nedeterminat && (detail.StartsWith("Nicio", StringComparison.Ordinal) || detail.StartsWith("Niciun", StringComparison.Ordinal))
+            // a sentence that already says what could not be read keeps its own log name (S01 reads Application, not Security)
+            s == ControlStatus.Nedeterminat && (detail.StartsWith("Nicio", StringComparison.Ordinal) || detail.StartsWith("Niciun", StringComparison.Ordinal)) && !detail.Contains("nu a putut fi citit", StringComparison.Ordinal)
                 ? "Sursa necesară (de regulă jurnalul Security) nu a putut fi citită, deci verificarea nu se poate face. Rulați aplicația ca administrator."
                 : detail,
             (ev ?? []).Take(200).ToList(), s == ControlStatus.Conform ? "" : rec) { Cause = s == ControlStatus.Nedeterminat ? cause : UndeterminedCause.Necunoscuta });
@@ -535,9 +538,13 @@ public static partial class ControlEvaluator
                 rec: "Măriți jurnalul și arhivați-l înainte de suprascriere, ca următorul control să aibă toată perioada. Pentru zilele lipsă folosiți jurnalele arhivate, dacă există.");
 
         var clears = LogClears(f);
+        // a clear that was read proves NECONFORM; „no clear” is said only when both logs that record one were read
+        var unreadLogs = new[] { "Security", "System" }.Where(c => !ChannelReadable(f, c)).ToList();
+        var unreadText = unreadLogs.Count == 0 ? "" : unreadLogs.Count == 1 ? $"jurnalul {unreadLogs[0]} nu a putut fi citit" : "jurnalele Security și System nu au putut fi citite";
         Add(r, "A05", "Audit", "Ștergeri de jurnale în perioada controlată",
-            !ChannelReadable(f, "Security") ? ControlStatus.Nedeterminat : clears.Count == 0 ? ControlStatus.Conform : ControlStatus.Neconform,
-            clears.Count == 0 ? "Nicio ștergere de jurnal înregistrată." : $"{Ro.Capitalize(Ro.CountFem(clears.Count, "ștergere de jurnal", "ștergeri de jurnal"))} în perioada controlată.", clears.Select(l => $"{Ev(l)} de {Who(l)} {V(l, "Channel")}"),
+            clears.Count > 0 ? ControlStatus.Neconform : unreadLogs.Count > 0 ? ControlStatus.Nedeterminat : ControlStatus.Conform,
+            clears.Count > 0 ? $"{Ro.Capitalize(Ro.CountFem(clears.Count, "ștergere de jurnal", "ștergeri de jurnal"))} în perioada controlată." + (unreadLogs.Count > 0 ? $" Atenție: {unreadText}, deci pot exista și alte ștergeri." : "")
+                : unreadLogs.Count > 0 ? $"Nu se poate spune dacă s-au șters jurnale: {unreadText}." + NoRead : "Nicio ștergere de jurnal înregistrată.", clears.Select(l => $"{Ev(l)} de {Who(l)} {V(l, "Channel")}"),
             "Aflați de la persoana din contul arătat de ce a șters jurnalul și treceți explicația și aprobarea în procesul-verbal. Dacă nu există o explicație aprobată, tratați ștergerea ca incident de securitate și anunțați responsabilul de securitate.");
         foreach (var l in clears) r.Actions.Add(new ActionEntry(l.TimeUtc, Who(l), "a șters un jurnal", l.Id == 1102 ? "Security" : V(l, "Channel"), Ev(l)));
 
@@ -1077,12 +1084,19 @@ public static partial class ControlEvaluator
         var tasks = Logs(f, "Security", 4698).ToList();
         foreach (var l in services) r.Actions.Add(new ActionEntry(l.TimeUtc, V(l, "AccountName"), "serviciu nou instalat", $"{V(l, "ServiceName")}: {V(l, "ImagePath")}", Ev(l)));
         foreach (var l in tasks) r.Actions.Add(new ActionEntry(l.TimeUtc, Who(l), "a creat activitatea planificată", V(l, "TaskName"), Ev(l)));
-        bool both = ChannelReadable(f, "System") && ChannelReadable(f, "Security");
-        Add(r, "S02", "Software", "Servicii noi și activități planificate create", services.Count + tasks.Count > 0 ? ControlStatus.DeVerificat : both ? ControlStatus.Conform : ControlStatus.Nedeterminat,
+        bool systemRead = ChannelReadable(f, "System"), securityRead = ChannelReadable(f, "Security");
+        // a count from a log that was never read is not a zero: say „necitit” and name the log
+        var serviceText = systemRead || allServices.Count > 0
             // the adjective agrees with the count (lab 2026-11-10: "1 driver instalate")
-            $"{LogAnalyzer.Dfir.Language.RoText.Count(services.Count, "serviciu", "servicii")} {(services.Count == 1 ? "nou" : "noi")}, " +
-            $"{LogAnalyzer.Dfir.Language.RoText.Count(tasks.Count, "activitate planificată", "activități planificate")} {(tasks.Count == 1 ? "creată" : "create")} " +
-            $"({LogAnalyzer.Dfir.Language.RoText.Count(drivers.Count, "driver", "drivere")} {(drivers.Count == 1 ? "instalat, listat" : "instalate, listate")} separat în cronologie).",
+            ? $"{LogAnalyzer.Dfir.Language.RoText.Count(services.Count, "serviciu", "servicii")} {(services.Count == 1 ? "nou" : "noi")}" : "servicii noi: necitit (jurnalul System nu a putut fi citit)";
+        var taskText = securityRead || tasks.Count > 0
+            ? $"{LogAnalyzer.Dfir.Language.RoText.Count(tasks.Count, "activitate planificată", "activități planificate")} {(tasks.Count == 1 ? "creată" : "create")}"
+            : "activități planificate: necitit (jurnalul Security nu a putut fi citit)";
+        var driverText = systemRead || allServices.Count > 0
+            ? $"{LogAnalyzer.Dfir.Language.RoText.Count(drivers.Count, "driver", "drivere")} {(drivers.Count == 1 ? "instalat, listat" : "instalate, listate")} separat în cronologie"
+            : "driverele instalate: necitit (jurnalul System)";
+        Add(r, "S02", "Software", "Servicii noi și activități planificate create", services.Count + tasks.Count > 0 ? ControlStatus.DeVerificat : systemRead && securityRead ? ControlStatus.Conform : ControlStatus.Nedeterminat,
+            $"{serviceText}, {taskText} ({driverText}).",
             services.Select(l => $"{Ev(l)}: {V(l, "ServiceName")} → {V(l, "ImagePath")}").Concat(tasks.Select(l => $"{Ev(l)}: {Who(l)} → {V(l, "TaskName")}")),
             "Serviciile și activitățile planificate sunt metode frecvente de persistență: verificați fiecare intrare necunoscută.");
 
