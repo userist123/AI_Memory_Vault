@@ -26,7 +26,7 @@ public sealed record PersonStory(string Heading, PersonStoryKind Kind, IReadOnly
     }
 
     /// <summary>„… și încă 3 constatări, nelistate aici.”, or "" when every one is listed.</summary>
-    public string OmittedLine => Omitted == 0 ? "" : $"… și încă {RoText.CountFem(Omitted, "constatare", "constatări")}, nelistate aici.";
+    public string OmittedLine => Omitted == 0 ? "" : $"… și încă {RoText.CountFem(Omitted, "constatare", "constatări")}, {(Omitted == 1 ? "nelistată" : "nelistate")} aici.";
 }
 
 /// <summary>

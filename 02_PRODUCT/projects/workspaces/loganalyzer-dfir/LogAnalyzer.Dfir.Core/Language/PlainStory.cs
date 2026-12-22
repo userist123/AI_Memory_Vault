@@ -185,6 +185,8 @@ public static class PlainStory
     /// <summary>The title of a finding without event codes, technique ids, SIDs and rule ids, as a sentence about what was seen.</summary>
     public static string Fallback(Finding f)
     {
+        // a predicate stays lower-case: the account is then told in front of it, as for a rule's own PlainWhat
+        if (PlainRuleSentences.Of(f) is { } own) return own.Predicate ? own.Text : UpperFirst(own.Text);
         var t = WithoutTechnicalTerms(f.Title);
         return t.Length == 0 ? "S-a observat ceva ce trebuie verificat" : "S-a observat: " + t;
     }
@@ -219,7 +221,7 @@ public static class PlainStory
     /// <summary>A whole clause put after „Pe 6 noiembrie, la ora 15:15,”: lowers the capital of the fixed openings only.</summary>
     public static string LowerFirst(string s)
     {
-        foreach (var p in LowerablePrefixes)
+        foreach (var p in LowerablePrefixes.Concat(PlainRuleSentences.Openings))
             if (s.StartsWith(p, StringComparison.Ordinal) && (p.EndsWith(' ') || s.Length == p.Length || !char.IsLetterOrDigit(s[p.Length])))
                 return char.ToLower(s[0], Ro) + s[1..];
         return s;
