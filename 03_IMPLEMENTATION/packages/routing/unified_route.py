@@ -38,7 +38,7 @@ MAX_GOAL_CHARS = 20_000  # longer text is refused, not cut: a cut could drop the
 MAX_LINE = 200
 
 _SPECIALISTS_REL = Path(".claude", "skills", "cost-router")
-_CATALOGUE_BY_RUNTIME = {"codex": "codex", "gemini": "gemini", "gemini_cli": "gemini", "antigravity": "gemini"}
+_CATALOGUE_BY_RUNTIME = {"codex": "codex", "gemini": "gemini_cli", "gemini_cli": "gemini_cli", "antigravity": "antigravity"}
 _NO_SUBAGENTS = frozenset({"claude_desktop", "claude_chat", "chatgpt", "gemini_app"})
 _ROLE_BY_CLASS = {"explore": "explorer", "summarize": "explorer", "implement": "worker", "review": "reviewer"}
 _RUNTIME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")

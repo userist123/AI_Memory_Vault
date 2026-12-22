@@ -1,0 +1,35 @@
+---
+name: analist-juridic
+description: "Analiză juridică RO/UE pe texte oficiale - „e legal să”, „ce spune legea”, „are dreptul”, „forma în vigoare”, decizie CCR, hotărâre CJUE, RIL, GDPR, conformitate cu legea, link legislatie.just.ro sau EUR-Lex. Nu pentru simpla căutare pe internet fără întrebare juridică (surse-web), nu pentru redactarea unui document (document-uman). Lucrează doar pe texte oficiale deschise în sesiune (legislatie.just.ro, ccr.ro, iccj.ro, EUR-Lex/Cellar, jurisprudența CJUE) sau pe copii locale cu hash SHA-256, niciodată din memorie; sursă ilizibilă = pistă neverificată, nu citare. Asimilează acte noi (lege, OUG, HG, ordin) în module de verificare și rezolvă spețe ca Legal Memo cu registru de citări, grade de certitudine A-D; scripturi testate de captură, extragere de articol și validare de memo."
+---
+
+<!-- generated-by: 30_SCRIPTS/skills/build_skill_pointers.py; do not edit. source-sha256: b5921b9bc5d5bf311b901afe32f2e6570773ed7b47fe8ea88f75505182eece5c -->
+
+# analist-juridic (pointer)
+
+Source of truth: `.claude/skills/analist-juridic/SKILL.md`, read it before acting. This file only points to it.
+
+Paths are relative to the repository root, and the files that skill mentions (references, scripts, data)
+are under `.claude/skills/analist-juridic/`. If the source is not there, say the skill is unavailable instead of
+working from this summary.
+
+## Tool names used in that file
+
+| It says | Here |
+|---|---|
+| Skill tool, `/name` | open that skill's SKILL.md and follow it |
+| `Read`, `Grep`, `Glob` | your file reading and search tools |
+| `Write`, `Edit` | your file editing or patch tool |
+| `Bash`, `PowerShell` | your shell tool |
+| `Agent` or `Task` tool, subagent | your helper agent tool, when you have one |
+| `WebSearch`, `WebFetch` | your web tools |
+| `AskUserQuestion` | ask the owner in the chat |
+| `TodoWrite`, `TaskCreate` | your plan or to-do list |
+| `mcp__server__tool`, `ToolSearch` | that tool of the MCP server `server`, if it is connected |
+
+## Not available on this runtime
+
+- Claude Code hooks do not run from this pointer: what a hook would do there, do by instruction.
+- Claude subagent names (`vault-worker`, `vault-reviewer`, `Explore`) and model names (`opus`, `sonnet`, `haiku`, `fable`) are not yours: use your own helper agent and model tiers. Without a helper agent, do the step yourself and say it had no independent review.
+- Needs network access to the official legal sites, or local copies of the acts.
+- Some folders it names exist on one PC only.

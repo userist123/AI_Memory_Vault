@@ -49,7 +49,8 @@ def test_every_runtime_gets_the_same_class_risk_and_tier(runtime, task_class):
         assert got[key] == reference[key], key
 
 
-@pytest.mark.parametrize("runtime, family", [("codex", "codex"), ("gemini_cli", "gemini"), ("antigravity", "gemini")])
+@pytest.mark.parametrize("runtime, family", [("codex", "codex"), ("gemini", "gemini_cli"),
+                                              ("gemini_cli", "gemini_cli"), ("antigravity", "antigravity")])
 def test_the_native_model_comes_from_the_catalogue_of_the_runtime(runtime, family):
     catalogue = json.loads((REPO / "04_CONFIG" / CONFIGS[2]).read_text(encoding="utf-8"))["runtimes"][family]
     for goal in GOALS.values():

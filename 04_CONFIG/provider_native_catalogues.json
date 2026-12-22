@@ -1,26 +1,36 @@
 {
-  "schema_version": 1,
-  "note": "Native model catalogues of the runtimes that get a cost-router package. A package keeps the Claude routing of 04_CONFIG/claude_model_routing.json unchanged and ADDS native_model/native_runtime from tier_map. tier_map must name only native_models. No local-LLM runtime is listed on purpose.",
+  "schema_version": 2,
+  "note": "Native model names of the runtimes that get a cost-router package. A package keeps the Claude routing of 04_CONFIG/claude_model_routing.json unchanged and ADDS native_model, native_runtime, native_verifier_model and native_escalate_to from tier_map. These names are recommendations to a client that may be configured differently: the owner confirms the table. To change one, edit tier_map (every value must be listed in native_models), then rebuild and reinstall with 30_SCRIPTS/skills/build_provider_skills.py. discovery_dirs: ~ is the home directory, other relative paths are inside this repository. No local-LLM runtime is listed on purpose.",
   "runtimes": {
     "codex": {
       "skill_name": "cost-router",
       "display": "Codex",
-      "native_models": ["codex-auto-review", "gpt-5.4-mini"],
+      "native_models": ["gpt-6-luna", "gpt-6.2-sol", "gpt-6.3-astra"],
       "tier_map": {
-        "haiku": "gpt-5.4-mini",
-        "sonnet": "gpt-5.4-mini",
-        "opus": "codex-auto-review",
-        "fable": "codex-auto-review"
+        "haiku": "gpt-6-luna",
+        "sonnet": "gpt-6.2-sol",
+        "opus": "gpt-6.3-astra",
+        "fable": "gpt-6.3-astra"
       },
-      "sources": [
-        "~/.codex/config.toml: top-level model = codex-auto-review (the main chat model)",
-        "Codex cost-router SKILL.md: subagents run on gpt-5.4-mini"
-      ],
-      "discovery_dirs": ["~/.codex/skills"]
+      "sources": ["Codex CLI 0.179.0, `codex debug models`, 2026-12-22"],
+      "discovery_dirs": ["~/.codex/skills", "~/.agents/skills", ".agents/skills", ".codex/skills"]
     },
-    "gemini": {
+    "gemini_cli": {
       "skill_name": "cost-router",
-      "display": "Gemini / Antigravity",
+      "display": "Gemini CLI",
+      "native_models": ["flash-lite", "flash", "pro"],
+      "tier_map": {
+        "haiku": "flash-lite",
+        "sonnet": "flash",
+        "opus": "pro",
+        "fable": "pro"
+      },
+      "sources": ["Gemini CLI 0.74.1 model aliases, 2026-12-22"],
+      "discovery_dirs": ["~/.gemini/skills", "~/.agents/skills", ".agents/skills", ".gemini/skills"]
+    },
+    "antigravity": {
+      "skill_name": "cost-router-antigravity",
+      "display": "Antigravity",
       "native_models": [
         "gemini-3.8-flash-medium",
         "gemini-4-hydrogen-high",
@@ -36,7 +46,7 @@
       "sources": [
         "Antigravity model list: gemini-4-argon-high, gemini-4-hydrogen-high, gemini-4-neon-high, gemini-3.8-flash-medium"
       ],
-      "discovery_dirs": ["~/.gemini/skills", "~/.gemini/config/skills"]
+      "discovery_dirs": ["~/.gemini/config/skills"]
     }
   }
 }

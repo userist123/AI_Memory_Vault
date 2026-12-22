@@ -1,10 +1,11 @@
 {
   "schema": 1,
-  "_comment": "Where each agent reads skills (relative to the home dir) and which skills the owner's PC installs there. Source of truth for skill_manifest.py. The gemini path is the LIVE Antigravity/agy path (~/.gemini/config/skills); change it here if that moves. A skill with managed_by is installed by another tool: verify only checks it exists and repair never touches it.",
+  "_comment": "Where each agent reads skills (relative to the home dir) and which skills the owner's PC installs there. Source of truth for skill_manifest.py and build_skill_pointers.py. A skill with managed_by is installed by another tool: verify only checks it exists and repair never touches it.",
   "paths": {
     "claude": "{home}/.claude/skills",
     "codex": "{home}/.codex/skills",
-    "gemini": "{home}/.gemini/config/skills"
+    "gemini": "{home}/.gemini/skills",
+    "antigravity": "{home}/.gemini/config/skills"
   },
   "installs": {
     "claude": {
@@ -14,8 +15,13 @@
       "clip": {"source": ".claude/skills"},
       "clips-kitty": {"source": ".claude/skills"},
       "cost-router": {"source": ".claude/skills"},
+      "creative-web-director": {"source": ".claude/skills"},
+      "critical-review": {"source": ".claude/skills"},
       "designer-ui": {"source": ".claude/skills"},
+      "graph-orchestrator": {"source": ".claude/skills"},
+      "motion-director": {"source": ".claude/skills"},
       "prompt-director": {"source": ".claude/skills"},
+      "security-lockdown": {"source": ".claude/skills"},
       "surse-web": {"source": ".claude/skills"},
       "unslop": {"source": ".claude/skills"}
     },
@@ -23,7 +29,69 @@
       "cost-router": {"source": ".claude/skills", "managed_by": "30_SCRIPTS/skills/build_provider_skills.py"}
     },
     "gemini": {
-      "cost-router": {"source": ".agents/skills"}
+      "analist-juridic": {"source": ".claude/skills"},
+      "animatie-3d": {"source": ".claude/skills"},
+      "aplicatie-securizata": {"source": ".claude/skills"},
+      "clips-kitty": {"source": ".claude/skills"},
+      "cost-router": {"source": ".claude/skills", "managed_by": "30_SCRIPTS/skills/build_provider_skills.py"},
+      "creative-web-director": {"source": ".claude/skills"},
+      "critical-review": {"source": ".claude/skills"},
+      "designer-ui": {"source": ".claude/skills"},
+      "graph-orchestrator": {"source": ".claude/skills"},
+      "motion-director": {"source": ".claude/skills"},
+      "prompt-director": {"source": ".claude/skills"},
+      "security-lockdown": {"source": ".claude/skills"},
+      "surse-web": {"source": ".claude/skills"},
+      "unslop": {"source": ".claude/skills"}
+    },
+    "antigravity": {
+      "analist-juridic": {"source": ".claude/skills"},
+      "animatie-3d": {"source": ".claude/skills"},
+      "aplicatie-securizata": {"source": ".claude/skills"},
+      "clips-kitty": {"source": ".claude/skills"},
+      "cost-router": {"source": ".agents/skills", "managed_by": "30_SCRIPTS/skills/build_provider_skills.py"},
+      "creative-web-director": {"source": ".claude/skills"},
+      "critical-review": {"source": ".claude/skills"},
+      "designer-ui": {"source": ".claude/skills"},
+      "graph-orchestrator": {"source": ".claude/skills"},
+      "motion-director": {"source": ".claude/skills"},
+      "prompt-director": {"source": ".claude/skills"},
+      "security-lockdown": {"source": ".claude/skills"},
+      "surse-web": {"source": ".claude/skills"},
+      "unslop": {"source": ".claude/skills"}
     }
+  },
+  "project_only": {
+    "vault-agent-contract": "The contract of this repository; there is nothing for it to govern outside it."
+  },
+  "own_installer": {
+    "agent-integrity-guard": "The owner's security control, with its own installer; listing it here is the owner's decision."
+  },
+  "claude_only": {
+    "clip": "A Claude Code slash-command alias; other runtimes use clips-kitty."
+  },
+  "no_home_copy": {
+    "codex": "Codex loads a skill by name only when one skill root holds it, and inside the repository that root is .agents/skills. Only the cost-router package, which has no pointer, goes to ~/.codex/skills."
+  },
+  "pointers": {
+    "analist-juridic": ["Needs network access to the official legal sites, or local copies of the acts.", "Some folders it names exist on one PC only."],
+    "animatie-3d": ["Needs Blender, ffmpeg and Node installed locally, set up for one PC only.", "When the home copy of its scripts that it names is absent, use the ones in the skill folder here."],
+    "aplicatie-securizata": ["Its Codex and Gemini consultations and worker team need those programs and helper agents."],
+    "clips-kitty": ["Needs the Clips Kitty engine and its MCP server, installed on one PC only."],
+    "creative-web-director": ["The browser checks need a browser tool such as `chrome-devtools`; without one, say they were not done."],
+    "critical-review": [],
+    "designer-ui": [],
+    "graph-orchestrator": [],
+    "motion-director": ["Needs Node and Remotion locally; the Remotion plugin skills it names are Claude Code plugins."],
+    "prompt-director": ["Its intake hook line never appears here: apply its trigger rules yourself."],
+    "security-lockdown": [],
+    "surse-web": ["Needs web access and, for some pages, the `fetch` or `playwright` MCP servers."],
+    "unslop": ["The snapshot and story scripts need Node."],
+    "vault-agent-contract": []
+  },
+  "no_pointer": {
+    "agent-integrity-guard": "The owner's security control; how it reaches other runtimes is the owner's decision.",
+    "clip": "A Claude Code slash-command alias; on other runtimes use clips-kitty.",
+    "cost-router": "Delivered per runtime as a package by build_provider_skills.py; .agents/skills/cost-router is the Antigravity edition."
   }
 }

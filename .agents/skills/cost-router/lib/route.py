@@ -89,7 +89,7 @@ def native_catalogue() -> dict | None:
 
 def receipt(d) -> dict:
     """The Claude decision unchanged (model, model_id, prices ...) plus the policy identity and, in a
-    Codex/Gemini package, native_model/native_runtime from that runtime's catalogue. Nothing is replaced."""
+    package for another runtime, that runtime's own names for the tiers and a neutral role. Nothing is replaced."""
     out = d.to_dict()
     out.update(policy_identity())
     cat = native_catalogue()
@@ -99,6 +99,11 @@ def receipt(d) -> dict:
             raise ValueError(f"no native model of {cat['runtime']} for tier '{d.model}'")
         out["native_runtime"] = cat["runtime"]
         out["native_model"] = native
+        # who checks and who takes over after a failed check, in this runtime's own names
+        out["native_verifier_model"] = cat["tier_map"][d.verifier_model] if d.verifier_model else None
+        out["native_escalate_to"] = cat["tier_map"][d.escalate_to] if d.escalate_to else None
+        roles = {"explore": "explorer", "summarize": "explorer", "implement": "worker", "review": "reviewer"}
+        out["role"] = roles.get(d.task_class, "main") if d.subagent else "main"
     return out
 
 

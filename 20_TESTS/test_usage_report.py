@@ -116,6 +116,15 @@ def test_retention_only_own_files(tmp_path):
     assert {"usage-%s.json" % keep, "other-%s.json" % old, "notes.txt"} <= names
 
 
+def test_gemini_cli_and_antigravity_are_read_from_their_own_folders(tmp_path):
+    for folder, name in ((".gemini/skills", "from-cli"), (".gemini/config/skills", "from-antigravity")):
+        skill = tmp_path / folder / name
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: %s\n---\n" % name, encoding="utf-8")
+    found = ur.installed_skills(tmp_path)
+    assert found["gemini"] == ["from-cli"] and found["antigravity"] == ["from-antigravity"]
+
+
 def test_codex_sessions_best_effort_and_missing_dirs(tmp_path):
     home = tmp_path / "h"
     sess = home / ".codex" / "sessions" / "2026"

@@ -9,7 +9,7 @@ Commands
          Reads every skill dir under .claude/skills and .agents/skills AT THAT COMMIT through git
          (never the working tree) and writes a deterministic manifest (same commit + same targets
          file -> byte-identical file).
-  verify --manifest M --home HOME [--target claude|codex|gemini|all] [--strict-eol] [--json]
+  verify --manifest M --home HOME [--target claude|codex|gemini|antigravity|all] [--strict-eol] [--json]
          Compares installed copies with the manifest. Never writes. Exit 0 = nothing drifted,
          1 = drift or missing skill, 2 = error.
   repair --manifest M --repo VAULT --home HOME [--target ...] [--apply] [--strict-eol] [--json]
@@ -53,7 +53,7 @@ from pathlib import Path
 
 SCHEMA = 1
 SOURCE_ROOTS = (".agents/skills", ".claude/skills")
-TARGETS = ("claude", "codex", "gemini")
+TARGETS = ("claude", "codex", "gemini", "antigravity")
 DEFAULT_TARGETS_FILE = Path(__file__).resolve().parent / "skill_targets.json"
 _SKILL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _REPARSE = 0x400  # FILE_ATTRIBUTE_REPARSE_POINT

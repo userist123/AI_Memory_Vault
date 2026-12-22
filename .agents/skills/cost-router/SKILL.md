@@ -1,5 +1,5 @@
 ---
-name: cost-router
+name: cost-router-antigravity
 description: >-
   Route every Antigravity task and subagent to the cheapest model and context size that preserves
   correctness, and enforce token hygiene. Use before starting any non-trivial task, before

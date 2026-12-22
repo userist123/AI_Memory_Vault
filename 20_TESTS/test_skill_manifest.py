@@ -44,11 +44,12 @@ def git(repo, *args):
 TARGETS = {
     "schema": 1,
     "paths": {"claude": "{home}/.claude/skills", "codex": "{home}/.codex/skills",
-              "gemini": "{home}/.gemini/config/skills"},
+              "gemini": "{home}/.gemini/skills", "antigravity": "{home}/.gemini/config/skills"},
     "installs": {
         "claude": {"alpha": {"source": ".claude/skills"}, "beta": {"source": ".claude/skills"}},
         "codex": {"alpha": {"source": ".claude/skills", "managed_by": "build_provider_skills.py"}},
         "gemini": {"gam": {"source": ".agents/skills"}},
+        "antigravity": {"gam": {"source": ".agents/skills"}},
     },
 }
 
@@ -113,7 +114,7 @@ def test_build_is_deterministic_and_complete(vault, tmp_path):
     assert alpha["total_size"] == sum(f["size"] for f in alpha["files"])
     assert len(alpha["tree"]) == 40 and alpha["commit_date"].startswith("2026-12-01")
     assert alpha["targets"] == ["claude", "codex"]
-    assert next(s for s in m["skills"] if s["name"] == "gam")["targets"] == ["claude", "gemini"]
+    assert next(s for s in m["skills"] if s["name"] == "gam")["targets"] == ["claude", "gemini", "antigravity"]
 
 
 def test_portable_heuristic(vault, tmp_path):
@@ -275,13 +276,20 @@ def test_repair_skips_provider_managed(vault, tmp_path, capsys):
     assert f.read_bytes() == b"provider package differs\n"
 
 
-def test_gemini_path_comes_from_config(vault, tmp_path, capsys):
+@pytest.mark.parametrize("target, folder, other", [("gemini", ".gemini/skills", "antigravity"),
+                                                   ("antigravity", ".gemini/config/skills", "gemini")])
+def test_the_two_gemini_folders_are_separate_targets(vault, tmp_path, capsys, target, folder, other):
     man = _build(vault, tmp_path)
     home = tmp_path / "home"
     _install(man, vault[0], home)
-    assert (home / ".gemini/config/skills/gam/SKILL.md").is_file()
-    rc = sm.main(["verify", "--manifest", str(man), "--home", str(home), "--target", "gemini", "--json"])
-    assert rc == 0
+    installed = home / folder / "gam" / "SKILL.md"
+    assert installed.is_file()
+
+    def verify(name):
+        return sm.main(["verify", "--manifest", str(man), "--home", str(home), "--target", name, "--json"])
+    assert verify(target) == 0
+    installed.unlink()
+    assert verify(target) == 1 and verify(other) == 0
     capsys.readouterr()
 
 
@@ -400,7 +408,11 @@ def test_cli_runs_isolated(vault, tmp_path):
 def test_committed_targets_file_is_well_formed():
     t = json.loads((REPO / "30_SCRIPTS" / "skills" / "skill_targets.json").read_text(encoding="utf-8"))
     sm.validate_targets(t)
-    assert t["paths"]["gemini"] == "{home}/.gemini/config/skills"
+    assert t["paths"]["gemini"] == "{home}/.gemini/skills"
+    assert t["paths"]["antigravity"] == "{home}/.gemini/config/skills"
+    for skills in t["installs"].values():
+        for name, spec in skills.items():
+            assert (REPO / spec["source"] / name / "SKILL.md").is_file(), name
 
 
 # ------------------------------------------------------------ review round 1 (Windows aliases, OSError, links)
