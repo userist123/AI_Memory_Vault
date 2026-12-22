@@ -134,6 +134,14 @@ namespace LogAnalyzer.UI.ViewModels
             if (pdf is not null) OpenFile(pdf);
         }
 
+        /// <summary>The signed copies of this version of the report only („…_2_semnat….pdf” belongs to version 2, not to the first).</summary>
+        internal static System.Collections.Generic.List<string> SignedReportsOf(string pdf)
+        {
+            var stem = Path.GetFileNameWithoutExtension(pdf);
+            var own = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(stem) + @"(?!_\d+(_|\.|-| )).*semnat.*\.pdf$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return Directory.EnumerateFiles(Path.GetDirectoryName(pdf)!, stem + "*semnat*.pdf").Where(f => own.IsMatch(Path.GetFileName(f))).ToList();
+        }
+
         /// <summary>The answer to the destination confirmation of „Exportă pentru ofițer”.</summary>
         public enum ExportDestinationAnswer { Export, ChooseAnother, Cancel }
 
@@ -171,7 +179,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (pdf is null) return;
             var now = DateTimeOffset.UtcNow;
             var log = AuditLogPath();
-            var signedReports = Directory.EnumerateFiles(Path.GetDirectoryName(pdf)!, Path.GetFileNameWithoutExtension(pdf) + "*semnat*.pdf").ToList();
+            var signedReports = SignedReportsOf(pdf);
             var planned = new System.Collections.Generic.List<string> { Path.GetFileName(pdf) + " — raportul de control" };
             planned.AddRange(signedReports.Select(f => Path.GetFileName(f) + " — raportul semnat de ofițer"));
             var stigFile = StigChecklist.FileName(_report.Facts.Host, now);

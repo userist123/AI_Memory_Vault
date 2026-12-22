@@ -93,3 +93,43 @@ public sealed class ControlRestartGateTests
         Assert.Contains("nu are măsură pentru o verificare NECONFORMĂ (P01)", vm.Status);
     }
 }
+
+/// <summary>The previous control is fixed at the run: the run's own saved report never becomes it (review Z2-2).</summary>
+public sealed class ControlPreviousFixedTests
+{
+    private const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
+    [Fact]
+    public void A_saved_copy_of_this_control_is_never_compared_with_itself()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var report = new ControlReport { Facts = new StationFacts { Host = "LAB-PC", CollectedUtc = now, PeriodStartUtc = now.AddDays(-30) } };
+        report.Checks.Add(new ControlCheck("P01", "Parole", "Lungimea parolei", ControlStatus.Neconform, "prea scurtă", [], ""));
+        var earlier = new PreviousControl("earlier", now.AddDays(-30), "LAB-PC", [report.Checks[0] with { Status = ControlStatus.Conform }]);
+        var itself = new PreviousControl("this", now, "LAB-PC", report.Checks.ToList());
+
+        var vm = new StationControlViewModel();
+        typeof(StationControlViewModel).GetField("_report", Private)!.SetValue(vm, report);
+        typeof(StationControlViewModel).GetField("_previousAtRun", Private)!.SetValue(vm, earlier);
+        vm.PreviousControls.Clear();
+        vm.PreviousControls.Add(itself);
+        vm.SelectedPrevious = itself;
+        vm.CompareWithPreviousCommand.Execute(null);
+
+        Assert.Equal(earlier.CollectedUtc, vm.Comparison!.PreviousUtc);
+        Assert.Single(vm.Comparison.Worse);
+    }
+
+    [Fact]
+    public void Only_the_signed_copies_of_the_same_version_go_to_the_officer()
+    {
+        var dir = Directory.CreateTempSubdirectory("la-signed-").FullName;
+        try
+        {
+            foreach (var n in new[] { "R_20261222.pdf", "R_20261222_semnat_ofiter_1.pdf", "R_20261222_2.pdf", "R_20261222_2_semnat_ofiter_2.pdf" }) File.WriteAllText(Path.Combine(dir, n), "");
+            Assert.Equal(["R_20261222_semnat_ofiter_1.pdf"], StationControlViewModel.SignedReportsOf(Path.Combine(dir, "R_20261222.pdf")).Select(Path.GetFileName));
+            Assert.Equal(["R_20261222_2_semnat_ofiter_2.pdf"], StationControlViewModel.SignedReportsOf(Path.Combine(dir, "R_20261222_2.pdf")).Select(Path.GetFileName));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

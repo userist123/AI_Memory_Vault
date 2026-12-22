@@ -57,6 +57,12 @@ public static class ControlArchive
     private sealed class ReportFile { public FactsPart? Facts { get; set; } public List<ControlCheck>? Checks { get; set; } public List<CorrectiveAction>? CorrectiveActions { get; set; } }
     private sealed class FactsPart { public string Host { get; set; } = ""; public DateTimeOffset CollectedUtc { get; set; } }
 
+    private static string? LatestJson(string folder) =>
+        Directory.EnumerateFiles(folder, "control_report*.json")
+            .Select(path => (path, version: Path.GetFileNameWithoutExtension(path) is var n && n == "control_report" ? 1
+                                  : n.StartsWith("control_report_", StringComparison.Ordinal) && int.TryParse(n["control_report_".Length..], out var v) ? v : 0))
+            .Where(x => x.version > 0).OrderByDescending(x => x.version).Select(x => x.path).FirstOrDefault();
+
     /// <summary>Previous controls of a case, newest first. Unreadable folders are skipped (and listed in <paramref name="problems"/>), never guessed.</summary>
     public static IReadOnlyList<PreviousControl> List(string caseRoot, out IReadOnlyList<string> problems)
     {
@@ -65,8 +71,9 @@ public static class ControlArchive
         if (Directory.Exists(dir))
             foreach (var folder in Directory.EnumerateDirectories(dir, "CONTROL_*"))
             {
-                var json = Path.Combine(folder, "control_report.json");
-                if (!File.Exists(json)) { bad.Add($"{Path.GetFileName(folder)}: fără control_report.json"); continue; }
+                // the latest saved version of this control carries its latest measures (ControlReportPdf.SaveToCase numbers them)
+                var json = LatestJson(folder);
+                if (json is null) { bad.Add($"{Path.GetFileName(folder)}: fără control_report.json"); continue; }
                 try
                 {
                     var r = JsonSerializer.Deserialize<ReportFile>(File.ReadAllText(json), Json);

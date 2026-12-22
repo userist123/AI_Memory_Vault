@@ -25,7 +25,7 @@ public static class ControlReportPdf
     /// <param name="result">WP18 S5: the five answers, printed on the first page before the checks, together with the evidence gaps.</param>
     public static void Write(ControlReport r, string path, string inspector, string notes = "", VerificationReport? verification = null, LogAnalyzer.Dfir.Case.ReportSeal? seal = null,
         ControlReportHeader? header = null, ControlResultScreen? result = null, IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult>? manual = null, string authorizingAct = "",
-        LogAnalyzer.Dfir.Case.PreReportCheck? preCheck = null, IReadOnlyList<CorrectiveAction>? actions = null, ControlComparison? comparison = null)
+        LogAnalyzer.Dfir.Case.PreReportCheck? preCheck = null, IReadOnlyList<CorrectiveAction>? actions = null, ControlComparison? comparison = null, string versionNote = "")
     {
         QuestPDF.Settings.License = LicenseType.Community;
         var f = r.Facts;
@@ -70,6 +70,7 @@ public static class ControlReportPdf
             {
                 col.Spacing(8);
                 P(col, ReportClock.ZoneSentence(f.CollectedUtc)).FontSize(8).Bold();
+                if (versionNote.Length > 0) P(col, versionNote).FontSize(8.5f).Bold();
                 // a case with nothing acquired has nothing to re-check: three zeros would read as a result
                 var preLine = pre.Applicable && pre.Total == 0 && !pre.BlocksConfirmed ? "Cazul nu conține probe achiziționate de reverificat." : ReportClock.Localize(pre.Line);
                 col.Item().Text(preLine).FontSize(8).Bold().FontColor(pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable ? "#065f46" : "#78350f");
@@ -590,25 +591,42 @@ public static class ControlReportPdf
         return l;
     }
 
-    /// <summary>Saves the report (JSON) and its PDF in the case, registered as evidence with SHA-256.</summary>
+    /// <summary>The first files of a control carry no number; the next ones „_2”, „_3”.</summary>
+    private static string Suffix(int version) => version <= 1 ? "" : "_" + version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The line a later version of the report prints: which one it is, and which files it leaves unchanged.</summary>
+    public static string VersionNote(int version, IReadOnlyList<string> earlier) => version <= 1 ? ""
+        : $"Versiunea {version} a raportului acestui control: este cea mai nouă la data generării și înlocuiește {string.Join(", ", earlier)}, " +
+          $"{(earlier.Count == 1 ? "care rămâne neschimbat" : "care rămân neschimbate")} în caz.";
+
+    /// <summary>
+    /// Saves the report (JSON) and its PDF in the case, registered as evidence with SHA-256. A registered file is never rewritten: saving the same control
+    /// again writes new files with the next number („…_2.pdf”, „control_report_2.json”, „report_manifest_2.json”).
+    /// </summary>
     public static (string Json, string Pdf) SaveToCase(ControlReport r, CaseWorkspace ws, string inspector, string notes = "", ControlReportHeader? header = null, ControlResultScreen? result = null,
         IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult>? manual = null, IReadOnlyList<CorrectiveAction>? actions = null, ControlComparison? comparison = null)
     {
         var dir = Path.Combine(ws.Root, "Control", $"CONTROL_{r.Facts.CollectedUtc:yyyyMMdd_HHmmss}");
         Directory.CreateDirectory(dir);
-        var json = Path.Combine(dir, "control_report.json");
+        var pdfName = $"Raport_control_{r.Facts.Host}_{r.Facts.CollectedUtc:yyyyMMdd}";
+        int version = 1;
+        string suffix = "";
+        while (File.Exists(Path.Combine(dir, $"control_report{suffix}.json")) || File.Exists(Path.Combine(dir, $"{pdfName}{suffix}.pdf")) || File.Exists(Path.Combine(dir, $"report_manifest{suffix}.json")))
+            suffix = Suffix(++version);
+        var earlier = Enumerable.Range(1, version - 1).Select(n => pdfName + Suffix(n) + ".pdf").Where(n => File.Exists(Path.Combine(dir, n))).ToList();
+        var json = Path.Combine(dir, $"control_report{suffix}.json");
         File.WriteAllText(json, JsonSerializer.Serialize(new { r.Facts, r.Checks, r.Users, r.Actions, Classified = ClassifiedJson(r), UserActivity = UserActivityJson(r), ManualChecks = manual ?? [], CorrectiveActions = actions, Comparison = comparison },
             new JsonSerializerOptions { WriteIndented = true, Converters = { new JsonStringEnumConverter() } }));
-        var pdf = Path.Combine(dir, $"Raport_control_{r.Facts.Host}_{r.Facts.CollectedUtc:yyyyMMdd}.pdf");
+        var pdf = Path.Combine(dir, $"{pdfName}{suffix}.pdf");
         var pre = LogAnalyzer.Dfir.Case.PreReportCheck.ForCase(ws);   // F2: re-verify the case evidence first; its audit entry is inside the printed chain heads
-        Write(r, pdf, inspector, notes, Investigation.InvestigationReportPdf.ReadVerification(ws.Root), LogAnalyzer.Dfir.Case.ReportSeal.For(ws), header, result, manual, ws.Info.Scope.AuthorizingAct, pre, actions, comparison);
+        Write(r, pdf, inspector, notes, Investigation.InvestigationReportPdf.ReadVerification(ws.Root), LogAnalyzer.Dfir.Case.ReportSeal.For(ws), header, result, manual, ws.Info.Scope.AuthorizingAct, pre, actions, comparison, VersionNote(version, earlier));
         ws.RegisterStored(json, "live:" + r.Facts.Host, "control", "control_report", TemporalType.CurrentSnapshot, "StationFactCollector", DfirInfo.ApplicationVersion);
         ws.RegisterStored(pdf, "live:" + r.Facts.Host, "control", "control_report_pdf", TemporalType.Derived, "ControlReportPdf", DfirInfo.ApplicationVersion);
         // WP3b: the report files are also outputs in the custody chain, listed with the chain heads in a manifest next to them.
         var relJson = Path.GetRelativePath(ws.Root, json); var relPdf = Path.GetRelativePath(ws.Root, pdf);
         ws.RecordOutput(relJson, "ControlReportPdf", DfirInfo.ApplicationVersion);
         ws.RecordOutput(relPdf, "ControlReportPdf", DfirInfo.ApplicationVersion);
-        ws.WriteManifest(Path.Combine(Path.GetDirectoryName(relJson)!, "report_manifest.json"), [relJson, relPdf], "ControlReportPdf", DfirInfo.ApplicationVersion);
+        ws.WriteManifest(Path.Combine(Path.GetDirectoryName(relJson)!, $"report_manifest{suffix}.json"), [relJson, relPdf], "ControlReportPdf", DfirInfo.ApplicationVersion);
         ws.Audit("control.report", $"{r.Facts.Host} {r.Checks.Count} checks, NECONFORM {r.Count(ControlStatus.Neconform)}, {pdf}");
         return (json, pdf);
     }

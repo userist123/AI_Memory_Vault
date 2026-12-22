@@ -195,10 +195,15 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The "Status" sentence that stops the proces-verbal while an open action lacks its measure, responsible or deadline; null = complete.</summary>
         internal static string? CorrectiveActionsGate(System.Collections.Generic.IEnumerable<CorrectiveAction> items) => CorrectiveActions.Refusal(items.ToList());
 
+        /// <summary>
+        /// The control this run is compared with, fixed when the run starts: saving this run's own report never makes it its own "previous control".
+        /// </summary>
+        private PreviousControl? _previousAtRun;
+
         private void RebuildCorrectiveActions()
         {
             CorrectiveActionItems.Clear();
-            if (_report is not null) foreach (var a in BuildCorrectiveActions(_report, PreviousControls.FirstOrDefault())) CorrectiveActionItems.Add(a);
+            if (_report is not null) foreach (var a in BuildCorrectiveActions(_report, _previousAtRun)) CorrectiveActionItems.Add(a);
             RefreshCorrectiveActionsMissing();
         }
 
@@ -418,7 +423,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void CompareWithPrevious()
         {
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
-            var prev = SelectedPrevious ?? PreviousControls.FirstOrDefault();
+            var prev = SelectedPrevious is { } chosen && chosen.CollectedUtc != _report.Facts.CollectedUtc ? chosen : _previousAtRun;   // never this run against itself
             if (prev is null) { Status = "Nu există un control anterior cu care să compar."; return; }
             Comparison = ControlComparison.Compare(prev, _report.Checks);
             ComparisonChanges.Clear();
@@ -433,9 +438,9 @@ namespace LogAnalyzer.UI.ViewModels
             // what was unread at the run stays said, even if the file can be read by now
             if (UnreadControlInputs.Reason(_report.Facts, UnreadControlInputs.Profile) is not null) ProfileSections.Clear();
             else if (ProfileSections.Count == 0) LoadProfileSections();
-            if (Comparison is null && PreviousControls.Count > 0 && PeriodChoice == ControlPeriodChoice.SinceLastControl)
+            if (Comparison is null && _previousAtRun is { } previous && PeriodChoice == ControlPeriodChoice.SinceLastControl)
             {
-                Comparison = ControlComparison.Compare(PreviousControls[0], _report.Checks);
+                Comparison = ControlComparison.Compare(previous, _report.Checks);
                 ComparisonChanges.Clear();
                 foreach (var ch in Comparison.Worse.Concat(Comparison.Better).Concat(Comparison.New).Concat(Comparison.Removed).Concat(Comparison.ApplicabilityChanged)) ComparisonChanges.Add(ch);
             }
@@ -467,6 +472,8 @@ namespace LogAnalyzer.UI.ViewModels
             try
             {
                 RunStarting?.Invoke();
+                LoadPreviousControls();
+                _previousAtRun = PreviousControls.FirstOrDefault();
                 var start = DateTimeOffset.UtcNow.AddDays(-PeriodDays);
                 var posture = Posture;
                 var (folders, updates, transfers, unread, profile) = ControlInputs();
@@ -722,7 +729,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (gate is not null) { Status = gate; return null; }
             if (Result is null) BuildResult();
             // section 3e is always against the same previous control the measures (3d) were carried from, whatever period was chosen
-            var comparison = ReportComparison(_report, PreviousControls.FirstOrDefault());
+            var comparison = ReportComparison(_report, _previousAtRun);
             var (_, pdf) = ControlReportPdf.SaveToCase(_report, ws, Inspector, Notes, BuildHeader(_report), Result, ManualItems.Select(m => m.ToResult()).ToList(), CorrectiveActionItems.ToList(), comparison);
             string sha;
             using (var fs = File.OpenRead(pdf)) sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs));
@@ -732,7 +739,9 @@ namespace LogAnalyzer.UI.ViewModels
             var signLine = LogAnalyzer.Dfir.Reporting.ReportSigningSettings.Load().SignIfConfigured(pdf);
             ws.Audit("report.signature", $"{Path.GetFileName(pdf)}: {signLine}");
             // confirmation page in words (UX research R19): where it is, its fingerprint as the reference for the official report, what comes next
-            SavedReportInfo = $"Raportul a fost salvat.{Environment.NewLine}" +
+            // the file names say the version; every earlier one stays as it was, registered and verifiable
+            var version = System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(pdf), @"_\d{8}_(\d+)$") is { Success: true } m ? m.Groups[1].Value : "";
+            SavedReportInfo = (version.Length == 0 ? "Raportul a fost salvat." : $"Raportul a fost salvat din nou (versiunea {version}). Acesta este ultimul; fișierele anterioare rămân neschimbate în caz.") + Environment.NewLine +
                               $"Unde: {pdf}{Environment.NewLine}" +
                               $"Amprenta fișierului (SHA-256): {sha}{Environment.NewLine}" +
                               $"{signLine}{Environment.NewLine}" +
