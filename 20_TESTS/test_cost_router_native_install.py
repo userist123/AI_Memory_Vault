@@ -415,6 +415,50 @@ def test_the_answer_of_the_program_is_final(src, tmp_path, code):
     assert (r.returncode, r.stderr) == (code, f"gate {(folder / 'hook_enforce_route.py').as_posix()}\n")
 
 
+# How a Python on the PATH can behave. The Microsoft Store puts a stand-in there that only prints a hint.
+PYTHONS = {"works": 'echo start >> "{log}"\nexec "{python}" "$@"', "the Store's stand-in": "echo start >> \"{log}\"\necho 'Python was not found'\nexit 49",
+           "cannot start": "echo 'Fatal Python error'\nexit 1", "a library is missing": "exit 127", "missing": None}
+
+
+@needs_bash
+@pytest.mark.parametrize("code", [0, 1, 2, 3])
+@pytest.mark.parametrize("second", ["works", "cannot start", "missing"])
+@pytest.mark.parametrize("first", list(PYTHONS))
+def test_the_hook_runs_once_with_the_first_python_that_works(src, tmp_path, first, second, code):
+    """`python3`, then `python`: its output and exit code count, and nothing a broken one printed reaches the answer.
+    Without any Python the call goes on (exit 0): this hook covers every tool."""
+    folder, path, log = tmp_path / "a b" / "cost-router", tmp_path / "bin", tmp_path / "log"
+    command = _command(src, folder, f"import sys\nprint('answer to ' + sys.stdin.read())\nsys.exit({code})\n")
+    path.mkdir()
+    for name, kind in (("python3", first), ("python", second)):
+        if PYTHONS[kind] is not None:
+            text = PYTHONS[kind].format(log=log.as_posix(), python=Path(sys.executable).as_posix())
+            (path / name).write_text(f"#!/bin/sh\n{text}\n", encoding="utf-8", newline="\n")
+            (path / name).chmod(0o755)
+    r = subprocess.run([_find_bash(), "-c", command], input="the call", capture_output=True, text=True, timeout=30,
+                       env={**os.environ, "PATH": str(path)})
+    if "works" in (first, second):
+        assert (r.returncode, r.stdout.strip()) == (code, "answer to the call"), r
+        starts = (1 if code == 0 else 2) + (first == "the Store's stand-in")
+        assert len(log.read_text().splitlines()) == starts, "a trial start only after a failure, and none of the stand-in"
+    else:
+        assert (r.returncode, r.stdout) == (0, ""), r
+
+
+@needs_bash
+@pytest.mark.parametrize("shell", ["bash", "sh"])
+@pytest.mark.parametrize("answer", ['{"reason": "a\\nb \\\\ %s \\u0103 $HOME `id`"}', "-n", "two\nlines"])
+def test_the_answer_reaches_the_program_unchanged(src, tmp_path, shell, answer):
+    """The line holds the answer back for a moment, and `echo` of a plain sh turns the \\n of a JSON text into a line end."""
+    program = _find_bash() if shell == "bash" else shutil.which("sh")
+    if not program:
+        pytest.skip("no sh here")
+    command = _command(src, tmp_path / "cost-router", f"print({answer!r})\n")
+    r = subprocess.run([program, "-c", command], input="{}", capture_output=True, text=True, timeout=30,
+                       env={**os.environ, "PATH": str(Path(sys.executable).parent)})
+    assert (r.returncode, r.stdout, r.stderr) == (0, answer + "\n", "")
+
+
 def test_only_the_enforcement_hook_has_a_program(src, home):
     inst = src.module()
     for _event, script, matcher in inst.HOOK_SPECS:

@@ -81,8 +81,8 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   of what the owner typed; anywhere else they are a mention, and the prompt hook says so. The Agent hook blocks when its
   policy cannot be validated for a Fable-sensitive spawn, when the registered user-scope copy is
   stale, or when the hook cannot execute (the Agent handler uses `onFailure: block`). The
-  enforce-route handler also uses `onFailure: block` and its launcher propagates the script's exit code
-  (`exit $?`), so a crash of `hook_enforce_route.py` blocks; the script itself is fail-open for plain route
+  enforce-route handler also uses `onFailure: block` and its launcher propagates the script's exit code,
+  so a crash of `hook_enforce_route.py` blocks; the script itself is fail-open for plain route
   hints and fail-closed (deny) for `fable-executor` on any internal error or unreadable payload. Its launcher
   exits 0 when no Python is found: the hook covers Read/Grep/Bash/Edit/Write, so exit 2 would brick every
   session on an install without Python. That is safe for `fable-executor`, which cannot be spawned without

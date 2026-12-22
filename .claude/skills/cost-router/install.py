@@ -191,7 +191,7 @@ def auto_refresh_opted_in(home: Path) -> bool:
             or (home / ".claude" / OPT_IN_MARKER).exists())
 
 
-# Hooks that are enforcement, not hints: the launcher propagates the script's exit code (`exit $?`) and the
+# Hooks that are enforcement, not hints: the launcher propagates the script's exit code and the
 # registration carries onFailure=block, so a crash of the script blocks. hook_agent_model.py also exits 2 when no
 # Python is found: it only covers Agent|Task spawns. hook_enforce_route.py deliberately exits 0 when no Python is
 # found: it covers Read/Grep/Bash/Edit/Write, so exit 2 would brick EVERY session on an install without Python.
@@ -213,14 +213,20 @@ NATIVE_RECORD = "native/bin/gate.json"
 
 def hook_entry(skill_dir: Path, script: str = "hook_prompt_route.py", matcher=None) -> dict:
     target = (skill_dir / script).as_posix()
-    if script in FAIL_CLOSED_HOOKS:
+    if script == GATED_HOOK:
+        # The program first. 1 (a system library is missing), 126 and 127: it did not start, the call is still unread and
+        # Python takes it; the program itself never says 1. Then Python, without a trial start: that one costs a third of
+        # every tool call. What it prints is held back until its exit code shows that the hook ran, and only another code
+        # than 0 is worth a trial: a broken Python gives one as well. 49 is the Microsoft Store's stand-in for a missing one.
+        gate = (skill_dir / NATIVE_PROGRAM).as_posix()
+        cmd = (f'if [ -s "{gate}" ] && [ -x "{gate}" ]; then "{gate}" "{target}"; r=$?; '
+               'case $r in 1|126|127) ;; *) exit $r;; esac; fi; '
+               'for py in python3 python; do command -v "$py" >/dev/null 2>&1 || continue; '
+               f'out=$("$py" -I "{target}"); r=$?; [ $r = 49 ] && continue; '
+               'if [ $r = 0 ] || "$py" -c "import sys" >/dev/null 2>&1; then [ -z "$out" ] || printf "%s\\n" "$out"; exit $r; fi; done; exit 0')
+    elif script in FAIL_CLOSED_HOOKS:
         cmd = (f'for py in python3 python; do if "$py" -c "import sys" >/dev/null 2>&1; then '
-               f'"$py" -I "{target}"; exit $?; fi; done; '
-               + (f'echo "{FAIL_CLOSED_HOOKS[script]}" >&2; exit 2' if FAIL_CLOSED_HOOKS[script] else "exit 0"))
-        if script == GATED_HOOK:  # 1 (a system library is missing), 126 and 127: the program did not start, the call is
-            gate = (skill_dir / NATIVE_PROGRAM).as_posix()  # still unread and Python takes it. The program never says 1.
-            cmd = (f'if [ -s "{gate}" ] && [ -x "{gate}" ]; then "{gate}" "{target}"; r=$?; '
-                   'case $r in 1|126|127) ;; *) exit $r;; esac; fi; ' + cmd)
+               f'"$py" -I "{target}"; exit $?; fi; done; echo "{FAIL_CLOSED_HOOKS[script]}" >&2; exit 2')
     else:
         cmd = (f'for py in python3 python; do if "$py" -c "import sys" >/dev/null 2>&1; then '
                f'"$py" -I "{target}"; exit 0; fi; done; exit 0')
