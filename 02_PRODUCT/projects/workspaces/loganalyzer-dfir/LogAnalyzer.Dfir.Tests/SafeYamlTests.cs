@@ -83,7 +83,7 @@ public sealed class SafeYamlTests
     }
 
     [Theory]
-    [InlineData("tags: attack.t1059")]
+    [InlineData("tags: {a: b}")]   // one text is one tag (SigmaSpecTests); a map is still refused
     [InlineData("tags: [[x]]")]
     [InlineData("description: {a: b}")]
     public void A_wrong_optional_value_is_refused(string line) => Assert.Throws<FormatException>(() => SigmaLite.Load(("r.yml", Rule + line + "\n")));
