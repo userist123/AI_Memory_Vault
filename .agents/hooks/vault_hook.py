@@ -105,6 +105,8 @@ DIALECTS = {
     "gemini": {
         "name": "Gemini CLI", "router_name": "gemini_cli", "vault_tools": "mcp_vault-memory_<tool>",
         "events": {"SessionStart": "session", "BeforeAgent": "prompt", "BeforeTool": "tool"},
+        # `gemini -p` writes what the start hooks said in front of the prompt, with its own "<" escaped
+        "before_prompt": re.compile(r"<hook_context>[^<]*</hook_context>\s*"),
         "tools": {
             "shell": ("run_shell_command",),
             "write": ("write_file", "replace", "edit"),
@@ -281,7 +283,10 @@ def parse(runtime: str, event: str, payload: dict) -> Call:
     kind = dialect["events"][event]
     if kind == "tool":
         return _tool_call(dialect, payload)
-    return Call(kind, text=str(payload.get("prompt") or ""), agent=str(payload.get("agent_id") or ""))
+    text = str(payload.get("prompt") or "")
+    if "before_prompt" in dialect and (block := dialect["before_prompt"].match(text)):
+        text = text[block.end():]
+    return Call(kind, text=text, agent=str(payload.get("agent_id") or ""))
 
 
 # -- Decision -> answer -------------------------------------------------------

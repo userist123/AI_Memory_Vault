@@ -743,6 +743,26 @@ def test_the_owners_marks_decide_where_the_work_runs(runtime, prompt, local):
     assert ("run_in=local" in line, "@local_llm" in line) == (local, local), line
 
 
+GEMINI_START = "<hook_context>AI Memory Vault: ask for a route first, tool mcp_vault-memory_&lt;tool&gt;.</hook_context>\n\n"
+
+
+@pytest.mark.parametrize("prompt", [
+    f"#cloud {CONTRACT}", CONTRACT, "#local list the functions of the parser", "fix the parser of the log files", "da",
+    "/clear and then some more words", "",
+])
+def test_what_gemini_says_before_a_one_shot_prompt_is_no_part_of_it(prompt):
+    """`gemini -p` hands over the text of the start hooks and the prompt as one string."""
+    def line(text):
+        return context_of("gemini", vh.answer_for("gemini", "BeforeAgent", {"prompt": text}))
+    assert line(GEMINI_START + prompt) == line(prompt)
+
+
+def test_only_gemini_and_only_the_one_block_in_front_is_taken_off():
+    marked = f"#cloud {CONTRACT}"
+    for runtime, text in (("codex", GEMINI_START + marked), ("gemini", GEMINI_START * 2 + marked), ("gemini", f"Read this. {GEMINI_START}{marked}")):
+        assert "run_in=local" in context_of(runtime, vh.answer_for(runtime, PROMPT_EVENT[runtime], {"prompt": text})), runtime
+
+
 @pytest.mark.parametrize("runtime,name,args", [
     ("codex", "spawn_agent", {"message": "{}", "agent_type": "worker"}), ("codex", "send_input", {"id": "a1", "message": "{}"}),
     ("gemini", "invoke_agent", {"agent_name": "explore", "prompt": "{}"}),
