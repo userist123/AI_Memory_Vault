@@ -71,9 +71,10 @@ public static partial class Wp14Rules
             return new LogonRecord(F(e, "TargetLogonId", "LogonId"), name.Length > 0 && !PlainPhrases.IsOwnMachineOrWindows(name, e.Host) ? name : "", F(e, "LogonType"), T(e)!.Value, e.EventId == "4624");
         })).ToList();
         var files = c.Events.Where(e => e.Source is "LNK" or "JumpList")
-            .Select(e => new LinkedFile<TimelineEvent>(e, e.Path, F(e, "VolumeSerial"), F(e, "DriveType"), e.Source == "LNK" ? ParseIso(F(e, "LnkFileModifiedUtc")) : T(e)))
+            .Select(e => new LinkedFile<TimelineEvent>(e, e.Path, F(e, "VolumeSerial"), F(e, "DriveType"), UsedAt(e)))
             .ToList();
 
+        var observed = ObservedUsb(c.Events);
         foreach (var m in media)
         {
             var arrivals = m.Events.Where(e => Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006) && T(e) is not null).Select(e => T(e)!.Value).Distinct().OrderBy(t => t).ToList();
@@ -83,7 +84,13 @@ public static partial class Wp14Rules
 
             var verdicts = MediaUsageRules.Attribute(m.Serial, connections, volumeToSerial, mounts, sessions);
             var volumes = volumeToSerial.Where(kv => kv.Value.Equals(m.Serial, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var links = MediaUsageRules.Link<TimelineEvent>(m.VolumeSerials, m.Letter, connections, files);
+            var links = MediaUsageRules.Link<TimelineEvent>(m.VolumeSerials, m.Letter, connections, files).ToList();
+            // a same-letter hint is listed only when the trace can be this medium's: not another serial, not another stick's turn at the letter
+            if (m.Letter.Length > 0)
+            {
+                var onLetter = new LetterTraces(observed, c.Events, m.Letter);
+                links.RemoveAll(l => l.Kind == FileLinkKind.SameLetterHint && onLetter.Owner(l.Item)?.Key != m.Key);
+            }
             // Nothing to say (no profile, no session, no linked file): no extra finding; the medium's own finding already reports the presence.
             if (links.Count == 0 && verdicts.All(v => v.Status == UsageStatus.NotAttributable)) continue;
             var strong = links.Count(l => l.Kind == FileLinkKind.OpenedFromMedium);

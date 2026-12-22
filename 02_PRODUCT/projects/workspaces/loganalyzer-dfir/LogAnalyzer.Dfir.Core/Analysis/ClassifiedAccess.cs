@@ -432,7 +432,7 @@ public static class ClassifiedAccess
             if (ByName(name) is not { } fr) continue;
             var drive = Drive(path);
             bool rem = removable.Contains(drive) || r.V("_Task") == "12802" || (drive.Length == 0 && path.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase));
-            var medium = MediumAt(input, r.TimeUtc);
+            var medium = MediumAt(input, r.TimeUtc, drive);
             var chain = new List<string>(fr.Accesses.Where(a => !a.Weak && a.TimeUtc <= r.TimeUtc).TakeLast(3).Select(a => $"{T(a.TimeUtc)} {a.Who} {a.Access} ({a.Evidence})"))
             {
                 $"{T(r.TimeUtc)} {Who(r)} scrie {path} cu {Proc(r)} ({r.Evidence})",
@@ -511,7 +511,7 @@ public static class ClassifiedAccess
             var remDrive = drives.FirstOrDefault(removable.Contains);
             var unc = cmd.Contains(@"\\", StringComparison.Ordinal) && !cmd.Contains(@"\\?\", StringComparison.Ordinal);
             var who = Who(r);
-            var medium = remDrive is null ? null : MediumAt(input, r.TimeUtc);
+            var medium = remDrive is null ? null : MediumAt(input, r.TimeUtc, remDrive);
             var target = remDrive is not null ? remDrive + (medium is null ? "" : $" (SN {medium.Serial})") : unc ? "cale de rețea din comandă" : "destinație de verificat în comandă";
             AddExit(input, pending, File(hit), archive ? ExitChannel.Archive : ExitChannel.CopyCommand, r.TimeUtc, who, target,
                 (archive ? "Un program de arhivare a primit în comandă " : "O comandă de copiere a primit ") + $"fișiere clasificate ({hit})" +
@@ -606,8 +606,17 @@ public static class ClassifiedAccess
 
     private static string T(DateTimeOffset? t) => t is { } v ? v.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC" : "ora necunoscută";
 
-    private static MediumSeen? MediumAt(ClassifiedInput input, DateTimeOffset? t) =>
-        t is not { } at ? null : input.Media.Where(m => m.TimeUtc <= at && at - m.TimeUtc <= TimeSpan.FromDays(1)).OrderByDescending(m => m.TimeUtc).FirstOrDefault();
+    /// <summary>The stick a write on <paramref name="drive"/> can be said to have gone to: the last one that connected with that letter in the day before.
+    /// When no medium's letter is known, only a single medium in that day is named; two are never chosen between.</summary>
+    private static MediumSeen? MediumAt(ClassifiedInput input, DateTimeOffset? t, string drive)
+    {
+        if (t is not { } at) return null;
+        var letter = drive.TrimEnd(':', '\\');
+        var near = input.Media.Where(m => m.TimeUtc <= at && at - m.TimeUtc <= TimeSpan.FromDays(1)).OrderByDescending(m => m.TimeUtc).ToList();
+        if (letter.Length > 0 && near.FirstOrDefault(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)) is { } same) return same;
+        var other = near.Where(m => letter.Length == 0 || m.Letter.Length == 0).ToList();
+        return other.Select(m => m.Serial).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 ? other[0] : null;
+    }
 
     /// <summary>An exit whose verdict is decided at the end, in time order, so each register row is consumed by the earliest exits it covers.</summary>
     private sealed record PendingExit(ClassifiedFileReport File, int Index, ExitChannel Channel, DateTimeOffset? Time, string Serial, bool ForceVerify, string Detail);

@@ -46,7 +46,7 @@ public static partial class Wp14Rules
         {
             Folders = folders, Records = ClassifiedRecords(c.Events), Transfers = c.Input.Transfers,
             RemovableDrives = observed.Select(m => m.Letter).Where(x => x.Length > 0).Select(x => x + ":").ToHashSet(StringComparer.OrdinalIgnoreCase),
-            Media = observed.SelectMany(m => m.Times.Select(t => new MediumSeen(t, m.Serial, Kind(m), m.Letter))).ToList(),
+            Media = observed.SelectMany(m => ConnectionTimes(m).Select(t => new MediumSeen(t, m.Serial, Kind(m), m.Letter))).ToList(),
             NetworkApplies = c.Scope.Network != NetworkCategory.StandalonePc,
             RegisterZone = c.Input.StationZone,   // the station's declared zone, never the analysis machine's
         };
