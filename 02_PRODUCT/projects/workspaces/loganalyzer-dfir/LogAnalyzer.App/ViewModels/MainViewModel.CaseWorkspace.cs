@@ -70,6 +70,7 @@ namespace LogAnalyzer.UI.ViewModels
                         _ => "Info",
                     },
                     Explanation = f.Description,
+                    Plain = LogAnalyzer.Dfir.Language.PlainStory.Current(f),   // the same sentence as the investigation page
                     MitreTechniqueId = f.MitreTechniqueId ?? "",
                     MitreTacticName = LogAnalyzer.Dfir.Language.RoLabels.Category(f.Category ?? ""),
                 };

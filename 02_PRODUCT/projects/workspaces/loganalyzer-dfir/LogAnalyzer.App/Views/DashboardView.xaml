@@ -191,13 +191,14 @@
 
             <!-- 2-Column Split: Active Alerts & MITRE Heatmap -->
             <Grid Grid.Row="3" Margin="0,0,0,16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="3*"/>
-                    <ColumnDefinition Width="2*"/>
-                </Grid.ColumnDefinitions>
+                <!-- one under the other: side by side the plain sentence had room for a few words (247 rows of an open case) -->
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
                 <!-- Alerts Table Panel (Air-Gapped Mode) -->
-                <Border Grid.Column="0" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,12,0" Visibility="{Binding IsAirGappedMode, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Border Grid.Row="0" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12" Visibility="{Binding IsAirGappedMode, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -207,12 +208,12 @@
                             <TextBlock DockPanel.Dock="Left" Text="Coada de amenințări" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <TextBlock DockPanel.Dock="Right" Text="{Binding IssuesView.Count, StringFormat='{}{0} alerte'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding IssuesView}" SelectedItem="{Binding SelectedIssue}" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="260">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding IssuesView}" SelectedItem="{Binding SelectedIssue}" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="260" MaxHeight="440">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="90" MinWidth="90"/>
-                                <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Plain}" Width="2*" MinWidth="170"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                                <DataGridTextColumn Header="Procedură și acțiune" Binding="{Binding Explanation}" Width="1.5*" MinWidth="150"/>
-                                <DataGridTextColumn Header="Tip alertă" Binding="{Binding Title}" Width="120" MinWidth="120"/>
+                                <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Plain}" Width="3*" MinWidth="360"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxHeight" Value="36"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Plain}"/><Setter Property="ToolTipService.ShowDuration" Value="60000"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                                <DataGridTextColumn Header="Procedură și acțiune" Binding="{Binding Explanation}" Width="*" MinWidth="180"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxHeight" Value="36"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Explanation}"/><Setter Property="ToolTipService.ShowDuration" Value="60000"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                                <DataGridTextColumn Header="Tip alertă" Binding="{Binding Title}" Width="200" MinWidth="200"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxHeight" Value="36"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Title}"/><Setter Property="ToolTipService.ShowDuration" Value="60000"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                                 <DataGridTextColumn Header="Tehnică" Binding="{Binding MitreTechniqueId}" Width="90" MinWidth="90"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -222,7 +223,7 @@
                 </Border>
 
                 <!-- Operational Posture / MITRE Tactic Heatmap -->
-                <Border Grid.Column="1" Style="{StaticResource ObsidianCardStyle}">
+                <Border Grid.Row="1" Style="{StaticResource ObsidianCardStyle}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
