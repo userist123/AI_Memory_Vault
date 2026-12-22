@@ -30,6 +30,23 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _timelineEmptyText = "Nu este niciun eveniment în listă.";
         private string _caseRegistryEmptyText = "";
 
+        // What the cards say under their numbers, by where the numbers come from.
+        [ObservableProperty] private string _eventsCaption = "Total înregistrări din cazul curent";
+        [ObservableProperty] private string _alertsCaption = "Alerte generate din evenimentele încărcate";
+        [ObservableProperty] private string _hostsCaption = "Stații distincte din evenimentele încărcate";
+        [ObservableProperty] private string _timelineBadge = "Din jurnale";
+        /// <summary>Stations named by the case timeline, when the pages show the timeline; null = they are counted from the loaded events.</summary>
+        private int? _timelineHosts;
+
+        /// <param name="timelineRows">Rows of the case timeline shown because no log file gave events; 0 otherwise.</param>
+        private void ShowSourceCaptions(bool caseOpen, int timelineRows)
+        {
+            EventsCaption = timelineRows > 0 ? $"Înregistrări de jurnal Windows din cronologia cazului (care are {LogAnalyzer.Dfir.Language.RoText.Count(timelineRows, "rând", "rânduri")})" : "Total înregistrări din cazul curent";
+            AlertsCaption = caseOpen ? "Constatările cazului deschis" : "Alerte generate din evenimentele încărcate";
+            HostsCaption = timelineRows > 0 ? "Stații numite în cronologia cazului" : "Stații distincte din evenimentele încărcate";
+            TimelineBadge = timelineRows > 0 ? "Din cronologia cazului" : "Din jurnale";
+        }
+
         private CancellationTokenSource? _caseWorkspaceCts;
         private string _workspaceCaseId = "";
 
@@ -97,9 +114,17 @@ namespace LogAnalyzer.UI.ViewModels
             }).ToList();
         }
 
-        internal static string CaseSourceLine(InvestigationResult r, int events, int problems) =>
-            $"Paginile avansate arată cazul {r.Case!.Info.CaseId} („{r.Case.Info.Name}”): {events:N0} evenimente din copiile EVTX ale cazului și cele {r.Findings.Count:N0} constatări ale lui."
-            + (problems > 0 ? $" {problems} fișiere EVTX nu au putut fi citite complet (vezi jurnalul aplicației)." : "");
+        internal static string CaseSourceLine(InvestigationResult r, int events, int problems, int timelineRows = 0, int timelineRecords = 0)
+        {
+            static string N(int n, string one, string many) => LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);
+            var findings = r.Findings.Count == 1 ? "singura constatare a lui" : $"cele {N(r.Findings.Count, "constatare", "constatări")} ale lui";
+            var source = events > 0 ? $"{N(events, "eveniment", "evenimente")} din copiile EVTX ale cazului și {findings}."
+                : timelineRows > 0 ? $"din cronologia cazului, {N(timelineRows, "eveniment", "evenimente")} (din care {N(timelineRecords, "înregistrare de jurnal Windows", "înregistrări de jurnal Windows")}), și {findings}. "
+                    + "Nu s-a citit niciun eveniment dintr-un fișier .evtx, deci ce se numără numai din jurnale (conturi, USB, Active Directory, scor de risc) nu este calculat."
+                : $"cazul nu are niciun eveniment citit; se arată {findings}.";
+            return $"Paginile avansate arată cazul {r.Case!.Info.CaseId} („{r.Case.Info.Name}”): {source}"
+                + (problems > 0 ? $" {N(problems, "fișier EVTX nu a putut fi citit complet", "fișiere EVTX nu au putut fi citite complet")} (vezi jurnalul aplicației)." : "");
+        }
 
         /// <summary>
         /// Refills the working database and the alerts from the case. Review 2026-11-05: loads and manual imports run one at a time behind
@@ -118,7 +143,11 @@ namespace LogAnalyzer.UI.ViewModels
                 if (cts.IsCancellationRequested) return;
                 WorkspaceSourceLine = $"Se încarcă în paginile avansate cazul {ws.Info.CaseId}…";
                 Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
+                _workspaceCaseId = ws.Info.CaseId;
+                _timelineHosts = null;
+                ShowSourceCaptions(caseOpen: true, 0);
                 var errors = new List<string>();
+                int timelineRows = 0, timelineRecords = 0;
                 int saved = await Task.Run(() =>
                 {
                     _databaseService.ClearDatabase();
@@ -133,22 +162,47 @@ namespace LogAnalyzer.UI.ViewModels
                         cts.Token.ThrowIfCancellationRequested();
                         n += IngestEvtxFile(f, errors, cts.Token);
                     }
+                    // no log file gave an event: the pages show the case's own timeline, so they are not blank next to a case with findings
+                    if (n == 0)
+                    {
+                        foreach (var chunk in r.Timeline.Chunk(5000))
+                        {
+                            cts.Token.ThrowIfCancellationRequested();
+                            var logRows = chunk.Select(AdvancedCaseData.EventRecord).OfType<ParsedEvent>().ToList();
+                            _databaseService.SaveTimeline(chunk.Select(AdvancedCaseData.TimelineRow));
+                            _databaseService.SaveEvents(logRows);
+                            timelineRows += chunk.Length;
+                            timelineRecords += logRows.Count;
+                        }
+                        if (timelineRows > 0)
+                            _timelineHosts = r.Timeline.Select(e => e.Host).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                    }
                     return n;
                 }, cts.Token);
                 if (cts.IsCancellationRequested) return;
                 foreach (var i in IssuesFromFindings(r.Findings, r.Timeline)) DetectedIssues.Add(i);
-                _workspaceCaseId = ws.Info.CaseId;
+                ShowSourceCaptions(caseOpen: true, timelineRows);
                 if (errors.Count > 0) _auditService.LogAction("CASE_WORKSPACE_ERRORS", string.Join(" | ", errors));
                 EvtxCurrentPage = 1; RegistryCurrentPage = 1; TimelineCurrentPage = 1;
                 ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats(); UpdateDatabaseSize();
                 ProvenanceStatusMessage = $"Cazul {ws.Info.CaseId}: {Investigation.IntegrityLine}";
-                WorkspaceSourceLine = CaseSourceLine(r, saved, errors.Count);
+                WorkspaceSourceLine = CaseSourceLine(r, saved, errors.Count, timelineRows, timelineRecords);
                 await RunAnalysisAsync(announce: false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 WorkspaceSourceLine = $"Cazul {ws.Info.CaseId} nu a putut fi încărcat în paginile avansate ({ex.GetType().Name}): {ex.Message}. Paginile avansate pot fi goale sau incomplete.";
+                // nothing of the case shown before stays on the pages under this one's name
+                _timelineHosts = null;
+                Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
+                try
+                {
+                    _databaseService.ClearDatabase();
+                    ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats();
+                    await RunAnalysisAsync(announce: false);
+                }
+                catch (Exception dex) when (dex is not OutOfMemoryException) { StatusMessage = "Paginile avansate nu au putut fi golite: " + dex.Message; }
                 try { _auditService.LogAction("CASE_WORKSPACE_FAILED", $"{ws.Info.CaseId}: {ex.GetType().Name}: {ex.Message}"); } catch (Exception aex) when (aex is IOException or UnauthorizedAccessException) { }
             }
             finally { _workspaceGate.Release(); }

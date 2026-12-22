@@ -58,6 +58,36 @@ public sealed class CaseWorkspaceTests : IDisposable
         Assert.Equal([Path.GetFullPath(evtx)], files.Select(Path.GetFullPath));
     }
 
+    private static TimelineEvent Row(string source, string eventId = "", DateTimeOffset? at = null, string semantics = "recorded") => new()
+    {
+        Time = at is { } t ? new Timestamp(t, "", "test") : Timestamp.Unknown(), Source = source, EvidenceId = "EV-1", EventId = eventId, Host = "LAB-PC", Summary = "rând", TimeSemantics = semantics,
+    };
+
+    [Fact]
+    public void A_timeline_row_is_shown_as_it_is_and_only_a_log_record_becomes_an_event_that_no_engine_counts()
+    {
+        var at = new DateTimeOffset(2026, 11, 11, 8, 43, 0, TimeSpan.Zero);
+        var prefetch = AdvancedCaseData.TimelineRow(Row("Prefetch", at: at, semantics: "last run"));
+        Assert.Equal((at.UtcDateTime, "Prefetch", "nestabilită", "rând (ora este ultima rulare)"), (prefetch.Timestamp, prefetch.Source, prefetch.Severity, prefetch.Description));
+        Assert.Null(AdvancedCaseData.EventRecord(Row("Prefetch", "4688", at)));
+        var logon = AdvancedCaseData.EventRecord(Row("EventLog:Security", "4624", at))!;
+        Assert.Equal((4624, "LAB-PC", AdvancedCaseData.CaseTimelineMarker), (logon.EventId, logon.MachineName, logon.XmlData));
+        Assert.Equal("EID 4624", AdvancedCaseData.TimelineRow(Row("EventLog:Security", "4624", at)).Category);
+    }
+
+    [Fact]
+    public void Without_evtx_events_the_source_line_says_the_timeline_is_shown_and_no_score_is_claimed()
+    {
+        var ws = InvestigationPipeline.NewCase(Path.Combine(_dir, "cases"), "fără jurnale", Scope());
+        var r = new InvestigationResult { Case = ws };
+        var line = MainViewModel.CaseSourceLine(r, 0, 0, 70, 12);
+        Assert.Contains("din cronologia cazului, 70 de evenimente (din care 12 înregistrări de jurnal Windows)", line);
+        Assert.Contains("nu este calculat", line);
+        Assert.Contains("nu are niciun eveniment citit", MainViewModel.CaseSourceLine(r, 0, 0));
+        Assert.StartsWith("NEDETERMINAT", AdvancedCaseData.NoCaseScore(0).Level);
+        Assert.DoesNotContain("importați", AdvancedCaseData.NoCaseScore(26205).Summary, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void The_source_line_names_the_case_and_its_counts()
     {
@@ -68,7 +98,7 @@ public sealed class CaseWorkspaceTests : IDisposable
         Assert.Contains(ws.Info.CaseId, line);
         Assert.Contains("„nume caz”", line);
         Assert.Contains("67.123", line.Replace("\u00a0", ".").Replace(",", "."));
-        Assert.Contains("1 constatări", line);
+        Assert.Contains("singura constatare", line);
         Assert.Contains("2 fișiere EVTX nu au putut", MainViewModel.CaseSourceLine(r, 1, 2));
     }
 
