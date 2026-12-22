@@ -311,6 +311,14 @@ QUOTED_CD = ['echo "next:\ncd docs"\n' + rest for rest in (
     "git commit -m \"$(cat <<'EOF'\n5\" disk, it's\nEOF\n)\"")]
 
 
+@pytest.mark.parametrize("command", ["find .codex -delete", "find . -name hooks.json -delete", "find . ! -name '*.py' -delete"])
+def test_a_find_is_read_with_the_separators_of_windows_too(monkeypatch, command):
+    forms = vh._path_forms
+    monkeypatch.setattr(vh, "_path_forms", lambda path, folder: tuple(form.replace("/", "\\") for form in forms(path, folder)))
+    assert ask_hook("codex", shell("codex", command))[0] == "deny"
+    assert ask_hook("codex", shell("codex", "find docs -name '*.tmp' -print"))[0] == "allow"
+
+
 @pytest.mark.parametrize("runtime", RUNTIMES)
 @pytest.mark.parametrize("before", QUOTED_CD)
 def test_a_cd_in_quoted_text_does_not_move_the_next_command(runtime, before):
@@ -587,7 +595,7 @@ def hook(runtime, event, payload: bytes, **options):
     return json.loads(done.stdout.decode("ascii")) if done.stdout else None
 
 
-@pytest.mark.parametrize("payload", BROKEN)
+@pytest.mark.parametrize("payload", BROKEN, ids=range(len(BROKEN)))  # as a name one of them is too long for Windows
 def test_an_unreadable_payload_is_denied_and_never_blocks_a_prompt(payload):
     for runtime in ("codex", "antigravity"):
         assert verdict(runtime, hook(runtime, TOOL_EVENT[runtime], payload))[0] == "deny"

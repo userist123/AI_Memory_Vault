@@ -173,10 +173,11 @@ def test_generate_then_check_then_source_changes(vault):
 
 
 def test_a_bom_and_crlf_source_give_the_same_pointer(vault):
-    assert _gen(vault)[0] == 0
     pointer = vault / ".agents" / "skills" / "alpha" / "SKILL.md"
     source = vault / ".claude" / "skills" / "alpha" / "SKILL.md"
-    plain = source.read_bytes()
+    plain = source.read_bytes().replace(b"\r\n", b"\n")  # Python wrote it with the line ends of this system
+    source.write_bytes(plain)
+    assert _gen(vault)[0] == 0
     first = pointer.read_bytes()
     source.write_bytes(plain.replace(b"\n", b"\r\n"))
     assert _gen(vault, "--check")[0] == 0, "a CRLF checkout is not a change"

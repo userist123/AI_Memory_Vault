@@ -870,7 +870,7 @@ class _ShellReader:
         tests = [(option, value.casefold()) for before, option, value in zip(["", *args], args, args[1:])
                  if option in ("-name", "-iname", "-path", "-ipath", "-wholename") and before not in ("!", "-not")]
         for start in starts:
-            for top in (form.casefold() for folder in self.folders for form in _path_forms(start, folder)):
+            for top in (form.replace("\\", "/").casefold() for folder in self.folders for form in _path_forms(start, folder)):
                 for own in _own_paths():
                     if (own + "/").startswith(top.rstrip("/") + "/") and (not tests or any(
                             fnmatch.fnmatchcase(own.rsplit("/", 1)[-1] if "name" in option and "whole" not in option

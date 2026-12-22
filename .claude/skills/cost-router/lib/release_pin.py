@@ -140,12 +140,19 @@ def program_path() -> str:
     return os.pathsep.join(dirs)
 
 
+def _which(name: str, dirs: list[str]) -> str | None:
+    """shutil.which() without its look into the current directory: on Windows it starts there, so a git.exe planted in a
+    project would hide the real one."""
+    names = [name + ext for ext in os.environ.get("PATHEXT", ".EXE").split(os.pathsep) if ext] if os.name == "nt" else [name]
+    return next((path for path in (os.path.join(d, n) for d in dirs for n in names)
+                 if os.path.isfile(path) and os.access(path, os.X_OK)), None)
+
+
 def find_program(name: str) -> str | None:
     """Absolute path of a program (git, rustc) from program_path(); a result whose parent directory is the current
     directory is refused too. Same logic in git_exe() of release_sig.py and skill_sync.py (each module stays
     self-contained)."""
-    path = program_path()
-    found = shutil.which(name, path=path) if path else None
+    found = _which(name, list(filter(None, program_path().split(os.pathsep))))
     if not found:
         return None
     p = Path(found)
