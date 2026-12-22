@@ -35,6 +35,12 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _rulesIntro = NoCaseText;
         public ObservableCollection<MatchedRule> MatchedRules { get; } = new();
 
+        // the empty states: "" = there is something to show; without a case they say so
+        [ObservableProperty] private string _findingsEmpty = NoCaseText;
+        [ObservableProperty] private string _peopleEmpty = NoCaseText;
+        [ObservableProperty] private string _antiForensicsEmpty = NoCaseText;
+        [ObservableProperty] private string _timelineEmpty = NoCaseText;
+
         [ObservableProperty] private bool _isFindingsSelected;
         /// <summary>„Simplu” lists the result group and „Colectări”; this shows every other section, so none is out of reach.</summary>
         [ObservableProperty] private bool _showAllSections;
@@ -109,6 +115,8 @@ namespace LogAnalyzer.UI.ViewModels
             RulesIntro = InvestigationCasePage.RulesIntro(r);
             MatchedRules.Clear();
             foreach (var m in InvestigationCasePage.MatchedRules(r)) MatchedRules.Add(m);
+            FindingsEmpty = r.Findings.Count > 0 ? "" : "Nicio constatare în acest caz. " + CardGaps + " Lipsa constatărilor nu dovedește că nu s-a întâmplat nimic.";
+            PeopleEmpty = PeopleStories.Count > 0 ? "" : "Nicio persoană de arătat în acest caz: nu există constatări din care să reiasă cine.";
         }
     }
 }

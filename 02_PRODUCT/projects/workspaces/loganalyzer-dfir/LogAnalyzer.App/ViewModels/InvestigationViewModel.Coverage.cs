@@ -16,13 +16,13 @@ namespace LogAnalyzer.UI.ViewModels
     {
         public ObservableCollection<CoverageHeatRow> CoverageRows { get; } = new();
         public ObservableCollection<string> CoverageGapLines { get; } = new();
-        [ObservableProperty] private string _coverageLine = "";
+        [ObservableProperty] private string _coverageLine = NoCaseText;
         [ObservableProperty] private string _coverageAxis = "";
 
         internal void FillCoverageTimeline()
         {
             CoverageRows.Clear(); CoverageGapLines.Clear();
-            if (_result is null || _result.Timeline.Count == 0) { CoverageLine = "Cronologia cazului este goală."; CoverageAxis = ""; return; }
+            if (_result is null || _result.Timeline.Count == 0) { CoverageLine = _result is null ? NoCaseText : "Cronologia cazului este goală."; CoverageAxis = ""; return; }
             var s = _result.Case.Info.Scope;
             var c = CoverageTimeline.Build(_result.Timeline, s.PeriodFromUtc, s.PeriodToUtc);
             foreach (var r in c.Rows.Take(40))

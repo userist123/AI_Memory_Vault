@@ -16,7 +16,7 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<IdentityPathNode> IdentityPathRoots { get; } = new();
         [ObservableProperty] private string _identityPathLine = "";
         [ObservableProperty] private IdentityRecord? _selectedIdentity;
-        [ObservableProperty] private string _identityLine = "Nicio identitate: cazul nu are evenimente de securitate Windows.";
+        [ObservableProperty] private string _identityLine = NoCaseText;
         [ObservableProperty] private bool _identityPrivilegedOnly;
 
         internal void FillIdentities()
@@ -25,7 +25,7 @@ namespace LogAnalyzer.UI.ViewModels
             var rep = _result?.Identity;
             if (rep is null)
             {
-                IdentityLine = _result is null ? "Nicio identitate." : "Identitățile nu au fost reconstituite pentru acest caz (analizat cu o versiune anterioară). Reanalizați cazul din „Rulări și diferențe”.";
+                IdentityLine = _result is null ? NoCaseText : "Identitățile nu au fost reconstituite pentru acest caz (analizat cu o versiune anterioară). Reanalizați cazul din „Rulări și diferențe”.";
                 return;
             }
             foreach (var i in rep.Identities.Where(i => !IdentityPrivilegedOnly || i.Privileged)) IdentityRows.Add(i);

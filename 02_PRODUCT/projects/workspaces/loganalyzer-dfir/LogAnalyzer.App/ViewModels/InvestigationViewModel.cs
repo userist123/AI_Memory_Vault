@@ -33,7 +33,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>R7c: the acquisition run records of the case ("Colectări" tab), read with their integrity verdict by the pipeline or the case loader (no second hashing here).</summary>
         public ObservableCollection<LogAnalyzer.Dfir.Case.AcquisitionRunRow> AcquisitionRuns { get; } = new();
-        [ObservableProperty] private string _acquisitionRunsLine = "Nicio fișă de colectare în acest caz";
+        [ObservableProperty] private string _acquisitionRunsLine = NoCaseText;
 
         internal void FillAcquisitionRuns(IReadOnlyList<LogAnalyzer.Dfir.Case.AcquisitionRunRow> rows, string error = "")
         {
@@ -327,8 +327,8 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _integrityLine = "";
         /// <summary>WP4: verdict counts from the verification module (Analysis/verification.json) and, when any finding is CONTRADICTED or REJECTED, the warning.</summary>
         [ObservableProperty] private string _verificationLine = "";
-        [ObservableProperty] private string _chains = "";
-        [ObservableProperty] private string _gapsText = "";
+        [ObservableProperty] private string _chains = NoCaseText;
+        [ObservableProperty] private string _gapsText = NoCaseText;
         [ObservableProperty] private string _timelineFilter = "";
 
         partial void OnTimelineFilterChanged(string value) => FillTimeline();
@@ -610,9 +610,12 @@ namespace LogAnalyzer.UI.ViewModels
             Chains = chains.Count == 0 ? "Niciun lanț de incident (constatări grave grupate în timp)." :
                 string.Join(Environment.NewLine + Environment.NewLine, chains.Select(c => $"{c.Title} [{LogAnalyzer.Dfir.Language.RoLabels.Severity(c.Severity).ToLower(Ro)}]{Environment.NewLine}" +
                     string.Join(Environment.NewLine, c.Description.Split(" → ").Select(s => "  → " + s))));
-            GapsText = string.Join(Environment.NewLine, _result.Gaps.Select(g => $"{g.Artifact}: {g.Status.ToSpec()} — {g.Reason}"));
+            GapsText = _result.Gaps.Count == 0 ? "Nicio sursă lipsă sau incompletă nu a fost înregistrată în acest caz." : string.Join(Environment.NewLine, _result.Gaps.Select(g => $"{g.Artifact}: {g.Status.ToSpec()} — {g.Reason}"));
             AntiForensics.Clear();
             foreach (var a in _result.AntiForensics.OrderBy(a => a.Result).ThenBy(a => a.Id)) AntiForensics.Add(a);
+            AntiForensicsEmpty = AntiForensics.Count > 0 ? "" : opened
+                ? "Verificările privind ascunderea urmelor nu se reîncarcă la redeschiderea unui caz. Cele de la analiză sunt în Analysis/anti_forensics.json din dosarul cazului; „Reanalizează cazul deschis” (din „Rulări și diferențe”) le face din nou."
+                : "Nicio verificare privind ascunderea urmelor nu a fost făcută în această analiză.";
             PolicyTimelineLines.Clear();
             if (_result.PolicyTimeline is { } policyTimeline) foreach (var pl in LogAnalyzer.Dfir.Analysis.PolicyTimelineReport.Lines(policyTimeline)) PolicyTimelineLines.Add(pl);
             PolicyTimelineSummary = _result.PolicyTimelineLine;
@@ -639,6 +642,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (_suppressFill) return;
             var spec = CurrentSpec(strict: false)!;
             foreach (var e in LogAnalyzer.Dfir.Case.TimelineNotebook.Apply(_result.Timeline, spec, Views.BookmarkMarkConverter.Marked).Take(20000)) Timeline.Add(e);
+            TimelineEmpty = Timeline.Count > 0 ? "" : _result.Timeline.Count == 0 ? "Niciun eveniment în cronologia acestui caz." : "Niciun eveniment nu trece filtrul ales.";
         }
 
         [RelayCommand]

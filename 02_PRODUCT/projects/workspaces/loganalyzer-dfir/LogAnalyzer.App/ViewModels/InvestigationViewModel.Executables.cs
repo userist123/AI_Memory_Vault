@@ -11,12 +11,12 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<PeTriageRow> PeRows { get; } = new();
         public ObservableCollection<string> PeDetail { get; } = new();
         [ObservableProperty] private PeTriageRow? _selectedPe;
-        [ObservableProperty] private string _peLine = "Niciun executabil printre probe.";
+        [ObservableProperty] private string _peLine = NoCaseText;
 
         internal void FillExecutables()
         {
             PeRows.Clear(); PeDetail.Clear();
-            if (_result is null) { PeLine = "Niciun executabil printre probe."; return; }
+            if (_result is null) { PeLine = NoCaseText; return; }
             foreach (var p in _result.PeTriage.OrderByDescending(p => p.Report.Indicators.Count)) PeRows.Add(p);
             PeLine = PeRows.Count == 0
                 ? "Niciun executabil printre probe. Un program suspect adus de pe stația afectată se importă în caz ca probă; aici se citește fără să fie rulat."

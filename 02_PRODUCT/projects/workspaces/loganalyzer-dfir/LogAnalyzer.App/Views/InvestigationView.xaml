@@ -9,6 +9,15 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <!-- the one primary action of the moment: „Pornește analiza” while the form is shown, the report once there is a result (never both) -->
         <Style x:Key="PrimaryActionStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"/>
+        <!-- the sentence a panel shows instead of an empty table; "" = nothing to say -->
+        <Style x:Key="EmptyLineStyle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="12,44,12,0"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+        </Style>
         <!-- one row of the list at the left; Tag = the group title printed above its first row -->
         <Style x:Key="NavItemStyle" TargetType="TabItem">
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
@@ -87,28 +96,6 @@
             <Button Content="Oprește" Command="{Binding CancelCommand}" Style="{StaticResource DangerButtonStyle}" HorizontalAlignment="Left" AutomationProperties.AutomationId="InvestigationStopRun" AutomationProperties.Name="Oprește analiza în curs"
                     ToolTip="Oprește analiza care rulează acum; ce s-a colectat până aici rămâne în dosarul cazului."/>
         </StackPanel>
-        <TextBox x:Name="ProgressLog" AutomationProperties.Name="Jurnalul investigației (progres)" Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
-                 FontFamily="Consolas" FontSize="12" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="8" Margin="0,0,0,12" TextChanged="OnProgressLogChanged">
-            <TextBox.Style>
-                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                    <Setter Property="Height" Value="110"/>
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Height" Value="240"/></DataTrigger>
-                        <DataTrigger Binding="{Binding Log}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                        <!-- Expert with the form open has the form's own log box -->
-                        <MultiDataTrigger>
-                            <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding IsSimple, Source={x:Static services:LanguageLevelState.Instance}}" Value="False"/>
-                                <Condition Binding="{Binding IsFormShown}" Value="True"/>
-                            </MultiDataTrigger.Conditions>
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                        </MultiDataTrigger>
-                        <!-- after a result the log is not the result: it stays in the form -->
-                        <DataTrigger Binding="{Binding ShowSummary}" Value="True"><Setter Property="Height" Value="56"/></DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </TextBox.Style>
-        </TextBox>
 
         <!-- after: the result first -->
         <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,8" Visibility="{Binding ShowSummary, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Rezumatul rezultatului">
@@ -163,6 +150,29 @@
             <Button DockPanel.Dock="Right" Content="Arată formularul" Command="{Binding ShowFormCommand}" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.AutomationId="InvestigationShowForm"/>
             <TextBlock Text="{Binding CollectionLine}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" AutomationProperties.Name="Colectarea cazului"/>
         </DockPanel>
+
+        <TextBox x:Name="ProgressLog" AutomationProperties.Name="Jurnalul investigației (progres)" Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                 FontFamily="Consolas" FontSize="12" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="8" Margin="0,0,0,12" TextChanged="OnProgressLogChanged">
+            <TextBox.Style>
+                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                    <Setter Property="Height" Value="110"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Height" Value="240"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Log}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        <!-- Expert with the form open has the form's own log box -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsSimple, Source={x:Static services:LanguageLevelState.Instance}}" Value="False"/>
+                                <Condition Binding="{Binding IsFormShown}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </MultiDataTrigger>
+                        <!-- after a result the log is not the result: it stays in the form -->
+                        <DataTrigger Binding="{Binding ShowSummary}" Value="True"><Setter Property="Height" Value="56"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBox.Style>
+        </TextBox>
 
         <StackPanel Visibility="{Binding IsFormShown, Converter={StaticResource BoolToVis}}">
         <Button Content="Înapoi la rezultat" Command="{Binding BackToResultCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,0,0,8" AutomationProperties.AutomationId="InvestigationBackToResult"
@@ -391,6 +401,7 @@
                             <DataGridTextColumn Header="Tehnic: detalii" Binding="{Binding Description}" Width="3*" MinWidth="140"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <TextBlock Grid.Row="0" Text="{Binding FindingsEmpty}" Style="{StaticResource EmptyLineStyle}"/>
                     <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch" AutomationProperties.Name="Separator între lista de constatări și fișa constatării" Focusable="False"/>
                     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
@@ -405,7 +416,10 @@
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
-                            <ctrl:FindingCard DataContext="{Binding SelectedCard}"/>
+                            <Border>
+                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding SelectedCard}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                <ctrl:FindingCard DataContext="{Binding SelectedCard}"/>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
@@ -413,6 +427,7 @@
             <TabItem Header="Cine ce a făcut" Style="{StaticResource NavItemStyle}" AutomationProperties.Name="Cine ce a făcut: constatările pe persoane, în ordinea timpului">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding PeopleIntro}" TextWrapping="Wrap" FontStyle="Italic" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding PeopleEmpty}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <ItemsControl ItemsSource="{Binding PeopleStories}" AutomationProperties.Name="Persoanele și ce arată jurnalele pentru fiecare">
                             <ItemsControl.ItemTemplate>
@@ -449,6 +464,7 @@
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding RulesIntro}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" AutomationProperties.Name="Ce reguli au rulat"/>
                     <ListBox ItemsSource="{Binding MatchedRules}" AutomationProperties.Name="Regulile care s-au potrivit" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.Style><Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}"><Style.Triggers><DataTrigger Binding="{Binding MatchedRules.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ListBox.Style>
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="AutomationProperties.Name" Value="{Binding Title}"/></Style>
                         </ListBox.ItemContainerStyle>
@@ -740,6 +756,7 @@
                         </StackPanel>
                         <ListBox Grid.Column="2" ItemsSource="{Binding SelectedEventNotes}" MaxHeight="80" AutomationProperties.Name="Marcajul și notele evenimentului ales"/>
                     </Grid>
+                    <Grid>
                     <DataGrid AutomationProperties.Name="Cronologie" ItemsSource="{Binding Timeline}" SelectedItem="{Binding SelectedTimelineEvent}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" EnableRowVirtualization="True">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
@@ -757,6 +774,8 @@
                             <DataGridTextColumn Header="Probă" Binding="{Binding EvidenceId}" Width="85" MinWidth="85"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <TextBlock Text="{Binding TimelineEmpty}" Style="{StaticResource EmptyLineStyle}"/>
+                    </Grid>
                 </DockPanel>
             </TabItem>
             <TabItem Header="{views:Term evidence_graph}" Style="{StaticResource NavExpertItemStyle}" ToolTip="{views:Term evidence_graph, Tooltip=True}">
@@ -795,6 +814,7 @@
                 </DockPanel>
             </TabItem>
             <TabItem Header="Ascunderea sau ștergerea urmelor" Style="{StaticResource NavExpertItemStyle}">
+                <Grid>
                 <DataGrid HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Verificări anti-forensics" Margin="8" ItemsSource="{Binding AntiForensics}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Plain}" Width="2*" MinWidth="150">
@@ -810,6 +830,8 @@
                         </DataGridTextColumn>
                     </DataGrid.Columns>
                 </DataGrid>
+                <TextBlock Text="{Binding AntiForensicsEmpty}" Style="{StaticResource EmptyLineStyle}"/>
+                </Grid>
             </TabItem>
             <TabItem Header="Cronologie politici" Style="{StaticResource NavExpertItemStyle}">
                 <DockPanel Margin="8">
