@@ -46,6 +46,12 @@ public static class OperatorIdentity
 
     public const string AdministratorOnlyMessage = "numai administratorul global autentificat poate modifica această resursă";
 
+    /// <summary>Throws <see cref="HostChangeNotAuthorizedException"/> unless <see cref="MayEditAdministration"/>. For core methods that change trust; call before anything is read or written.</summary>
+    public static void RequireAdministration()
+    {
+        if (!MayEditAdministration) throw new HostChangeNotAuthorizedException(AdministratorOnlyMessage);
+    }
+
     /// <summary>
     /// Actions that change the station itself (apply / roll back / approve a policy, contain or release a program, isolate the
     /// station, change the audit policy). Same rule as <see cref="MayEditAdministration"/>: an operator session never may;

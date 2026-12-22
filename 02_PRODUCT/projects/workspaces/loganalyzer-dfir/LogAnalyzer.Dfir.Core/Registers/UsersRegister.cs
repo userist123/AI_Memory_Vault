@@ -95,8 +95,8 @@ public sealed class UsersRegister : IRegisterData
         {
             if (!Empty(c[0])) Warn("nicio abilitare înregistrată: persoana nu are nivel de acces la informații clasificate în acest registru");
         }
-        else if (SecrecyLevels.IsUnclassifiedMarking(c[3])) Err($"„{c[3]}” nu este un nivel de clasificare: nu există nivel neclasificat (decizia 21); lăsați câmpul gol dacă persoana nu are abilitare");
-        else if (!SecrecyLevels.TryParse(c[3], out _)) Err($"nivelul de acces „{c[3]}” nu este cunoscut (NATO, UE sau nivel național; decizia 21)");
+        else if (SecrecyLevels.IsUnclassifiedMarking(c[3])) Err($"„{c[3]}” nu este un nivel de clasificare: nu există nivel neclasificat; lăsați câmpul gol dacă persoana nu are abilitare");
+        else if (!SecrecyLevels.TryParse(c[3], out _)) Err($"nivelul de acces „{c[3]}” nu este cunoscut (NATO, UE sau nivel național)");
         DateOnly from = default, to = default;
         bool hasFrom = !Empty(c[4]), hasTo = !Empty(c[5]);
         bool okFrom = !hasFrom || RegisterRules.TryDate(c[4], out from), okTo = !hasTo || RegisterRules.TryDate(c[5], out to);

@@ -36,7 +36,7 @@ The only hand-written parser is the CRL reader (`System.Formats.Asn1`), whose si
   up to **15 minutes**. The lock **always expires on its own**, so the primary administrator is never permanently locked out. A card
   (if enrolled) keeps working during a password lockout. Failures against unknown accounts never lock the primary account and are
   indistinguishable from wrong passwords.
-- Changing the password needs the current password and is audited. Passwords and PINs are never written to any file or log.
+- Changing the password needs the current password and is audited; wrong current passwords count towards the same lockout. Passwords and PINs are never written to any file or log.
 
 ## Setup
 
@@ -124,13 +124,15 @@ The administrator must re-import before `nextUpdate`; an expired CRL counts as a
 | Analysis, cases, reports, read of registers/profile | yes | yes |
 | Edit/import/save media register, users register, procedure profile | **no** | yes |
 | Users, cards, roles, trust store, CRLs, authentication parameters | no (own card enrolment only) | yes |
+| Security officers: register one, import the qualified CA certificates and CRLs used to verify their signatures (signing and verifying a report stay open) | **no** | yes |
+| Import the detection data pack | **no** | yes |
 | Policies: open, register, validate, dry run, plan (read-only) | yes | yes |
 | Policies: approve, apply, roll back (unclassified edition) | **no** | yes; the account that **approved** a policy version cannot also **apply** it (a second administrator applies) |
 | Contain / release a program (firewall rule per program, process suspension) | **no** | yes |
 | Isolate the station / lift isolation / block an IoC address | **no** | yes |
 | Change the station audit policy (auditpol, blocked-connection auditing) | **no** | yes |
 
-The gate is enforced in `RegisterStore.Save` and `ProfileStore.Save` (core), not only in the UI; the authentication service re-checks the role on every admin call.
+The gate is enforced in `RegisterStore.Save`, `ProfileStore.Save`, `OfficerStore.Save`, `QualifiedSignatureTrust.Import`, `DataPack.Import` and `VolatilityToolProfile.Save` (core), not only in the UI; the authentication service re-checks the role on every admin call.
 Station-changing actions are gated in the core too (`OperatorIdentity.RequireHostChange` / `MayChangeHost`): `PolicyStore.Approve`,
 `PolicyExecutor.Apply` / `Rollback`, `ProcessContainmentService.Contain` / `Release`, `SystemDefenseExecutionService` (isolate, restore,
 block IoC: status `NOT_AUTHORIZED`) and `AuditPolicyChange`. A refused action writes nothing and says so in Romanian. Windows elevation is still

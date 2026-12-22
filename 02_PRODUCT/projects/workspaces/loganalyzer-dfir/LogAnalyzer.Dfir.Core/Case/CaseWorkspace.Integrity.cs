@@ -385,7 +385,7 @@ public sealed partial class CaseWorkspace
         if (r.UnverifiedCount > 0) parts.Add($"neverificabile: {r.UnverifiedCount}");
         if (r.InvalidatedCount > 0) parts.Add($"invalidate: {r.InvalidatedCount}");
         if (legacy) parts.Add(HashChain.LegacyMessage);
-        if (parts.Count == 0) return $"Reverificare: valid ({r.Evidence.Count} probe, {r.Outputs.Count} rezultate, lanțuri intacte)";
+        if (parts.Count == 0) return $"Reverificare: valid ({LogAnalyzer.Dfir.Language.RoText.Count(r.Evidence.Count, "probă", "probe")}, {LogAnalyzer.Dfir.Language.RoText.Count(r.Outputs.Count, "rezultat", "rezultate")}, lanțuri intacte)";
         return "Reverificare: " + string.Join("; ", parts);
     }
 }

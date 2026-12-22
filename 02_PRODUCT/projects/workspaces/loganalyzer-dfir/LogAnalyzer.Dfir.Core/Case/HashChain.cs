@@ -43,7 +43,7 @@ public interface IHeadWitness
 
 public sealed class HashChain(string path)
 {
-    public const string LegacyMessage = "lanț neverificabil (caz creat înainte de WP3)";
+    public const string LegacyMessage = "lanț neverificabil (caz creat cu o versiune mai veche a aplicației)";
     public static readonly string Genesis = new('0', 64);
 
     private readonly object _gate = new();

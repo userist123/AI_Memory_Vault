@@ -85,8 +85,8 @@ public sealed class MediaRegister : IRegisterData
         if (!Empty(c[2]) && RegisterRules.NormalizeVidPid(c[2]) is null) Err($"VID/PID „{c[2]}” nu este de forma 0951:1666 sau VID_0951&PID_1666");
         if (!Empty(c[4]) && !SecrecyLevels.IsUnmarked(c[4]))
         {
-            if (SecrecyLevels.IsUnclassifiedMarking(c[4])) Err($"„{c[4]}” nu este un nivel de clasificare: nu există nivel neclasificat (decizia 21); lăsați câmpul gol = nemarcat");
-            else if (!SecrecyLevels.TryParse(c[4], out _)) Err($"nivelul de clasificare „{c[4]}” nu este cunoscut (NATO, UE sau nivel național; decizia 21)");
+            if (SecrecyLevels.IsUnclassifiedMarking(c[4])) Err($"„{c[4]}” nu este un nivel de clasificare: nu există nivel neclasificat; lăsați câmpul gol = nemarcat");
+            else if (!SecrecyLevels.TryParse(c[4], out _)) Err($"nivelul de clasificare „{c[4]}” nu este cunoscut (NATO, UE sau nivel național)");
         }
         DateOnly from = default, to = default;
         bool hasFrom = !Empty(c[7]), hasTo = !Empty(c[8]);

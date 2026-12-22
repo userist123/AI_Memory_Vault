@@ -42,7 +42,7 @@ public sealed class Wp14RegisterTests : IDisposable
         Assert.Contains(issues, i => i.Line == 3 && i.Message.Contains("M-001"));
         Assert.Contains(issues, i => i.Line == 4 && i.Message.Contains("VID/PID"));
         Assert.Contains(issues, i => i.Line == 4 && i.Message.Contains("FLOPPY"));
-        Assert.Contains(issues, i => i.Line == 4 && i.Message.Contains("nivel") && i.Message.Contains("decizia 21"));
+        Assert.Contains(issues, i => i.Line == 4 && i.Message.Contains("nu există nivel neclasificat"));
         Assert.Contains(issues, i => i.Line == 4 && i.Message.Contains("2026-13-01"));
         Assert.Contains(issues, i => i.Line == 4 && i.Message.Contains("lost"));
         Assert.DoesNotContain(issues, i => i.Line == 1 && i.IsError);
@@ -215,7 +215,7 @@ public sealed class Wp14RegisterTests : IDisposable
         Assert.Contains(issues, i => i.Line == 2 && i.IsError && i.Message.Contains("cont"));
         Assert.Contains(issues, i => i.Line == 3 && i.Message.Contains("DOMENIU"));
         Assert.Contains(issues, i => i.Line == 3 && i.Message.Contains("SID"));
-        Assert.Contains(issues, i => i.Line == 3 && i.Message.Contains("decizia 21"));
+        Assert.Contains(issues, i => i.Line == 3 && i.Message.Contains("nu există nivel neclasificat"));
         Assert.Contains(issues, i => i.Line == 3 && i.Message.Contains("precedă"));
         Assert.DoesNotContain(issues, i => i.Line == 4 && i.IsError);        // no clearance is allowed: the person simply has none recorded
     }

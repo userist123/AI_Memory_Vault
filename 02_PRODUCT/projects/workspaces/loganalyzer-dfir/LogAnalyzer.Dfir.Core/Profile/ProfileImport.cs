@@ -8,6 +8,8 @@ namespace LogAnalyzer.Dfir.Profile;
 public sealed class ProfileImportResult
 {
     public ProcedureProfile? Profile { get; init; }
+    /// <summary>Set by <see cref="ProfileStore.Load"/> when a profile file is there but gives no profile: why, in words. Null = no file, or the profile was read.</summary>
+    public string? Unreadable { get; init; }
     public int RowsAccepted { get; init; }
     public int RowsRejected { get; init; }
     public List<ProfileIssue> Issues { get; init; } = [];

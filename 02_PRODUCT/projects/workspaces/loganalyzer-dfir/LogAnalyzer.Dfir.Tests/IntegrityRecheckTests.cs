@@ -221,7 +221,7 @@ public sealed class IntegrityRecheckTests : IDisposable
         var r = reopened.LastRecheck!;
         Assert.Equal(RecheckVerdict.Legacy, r.Verdict);
         Assert.NotEqual(RecheckVerdict.Valid, r.Verdict);
-        Assert.Contains("lanț neverificabil (caz creat înainte de WP3)", r.Summary);
+        Assert.Contains("lanț neverificabil (caz creat cu o versiune mai veche a aplicației)", r.Summary);
         Assert.Equal(EvidenceCheckStatus.Intact, r.Evidence.Single(c => c.EvidenceId == ev.EvidenceId).Status);   // evidence is still checked
     }
 

@@ -36,6 +36,7 @@ public sealed class QualifiedSignatureTrust(IReadOnlyList<X509Certificate2> anch
     /// </summary>
     public static string Import(string file, string? dir = null)
     {
+        OperatorIdentity.RequireAdministration();   // a trust anchor or a revocation list decides which signatures count
         dir ??= DefaultDir;
         var data = File.ReadAllBytes(file);
         try

@@ -180,7 +180,7 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
     {
         Assert.Equal("Ediția: Standalone (stație izolată, fără rețea).", StationControlViewModel.PlainPostureLine(LogAnalyzer.Core.Services.Edition.StationPosture.Standalone));
         var unknown = LogAnalyzer.Dfir.Registers.StationName.Parse("WS-01");
-        Assert.Equal("Numele stației nu are formatul cunoscut de aplicație (nicio regulă a unității nu este definită)", StationControlViewModel.PlainStationDescription(unknown));
+        Assert.Equal("", StationControlViewModel.PlainStationDescription(unknown));
         var good = LogAnalyzer.Dfir.Registers.StationName.Parse("1234DOC5143SV");
         Assert.Equal(good.Describe(), StationControlViewModel.PlainStationDescription(good));
         Assert.Contains("1234DOC5143SV", StationControlViewModel.NamingRuleHelp);
@@ -193,9 +193,8 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
                 var view = new StationControlView { DataContext = vm };
                 Layout(view);
                 Assert.Equal(!expert, HasText(view, vm.PostureLineSimple));
-                Assert.Equal(!expert, HasText(view, vm.StationLineSimple));
                 Assert.Equal(expert, HasText(view, vm.PostureLine));
-                Assert.Equal(expert, HasText(view, vm.StationLine));
+                Assert.True(HasText(view, expert ? vm.StationLine : vm.StationLineSimple));   // a name outside the format is no longer remarked on, so both say the same
                 Assert.DoesNotContain("urmează convenția", vm.StationLineSimple);
             }
             return 0;

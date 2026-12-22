@@ -306,11 +306,12 @@
                                     ToolTip="Copiază jurnalul aplicației și codul de ancorare într-un folder ales; folderul se arde pe un CD-R și se predă ofițerului."/>
                             <Button Content="Exportă istoricul mediilor pentru ofițer" Command="{Binding ExportMediaHistoryCommand}" Margin="0,0,8,6"
                                     ToolTip="După control: istoricul tuturor mediilor amovibile ale stației (conectări, fișiere scrise sau citite, transferuri, registrul semnat în vigoare), semnat de ofițer cu cardul și scris pe mediul lui pentru confruntarea între stații."/>
-                            <Button Content="Ofițeri de securitate…" Command="{Binding ManageOfficersCommand}" Margin="0,0,8,6"
+                            <Button Content="Ofițeri de securitate…" Command="{Binding ManageOfficersCommand}" IsEnabled="{Binding MayChangeTrust}" Margin="0,0,8,6"
                                     ToolTip="Înregistrează certificatul de semnătură al unui ofițer (de pe card sau dintr-un fișier). Primul ofițer: amprenta se trece pe procesul-verbal. Următorii: cu o cerere semnată de un ofițer deja înregistrat."/>
-                            <Button Content="Importă autorități de certificare și liste de revocare…" Command="{Binding ImportOfficerTrustCommand}" Margin="0,0,8,6"
+                            <Button Content="Importă autorități de certificare și liste de revocare…" Command="{Binding ImportOfficerTrustCommand}" IsEnabled="{Binding MayChangeTrust}" Margin="0,0,8,6"
                                     ToolTip="Certificatele autorităților de certificare calificate și listele lor de revocare (CRL), aduse pe un suport; fără ele lanțul și revocarea nu pot fi confirmate."/>
                         </WrapPanel>
+                        <TextBlock Text="{Binding TrustRightNotice}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                         <TextBox Text="{Binding OfficerInfo, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" MinHeight="0"
                                  Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Rezultatul semnării, înregistrării sau copierii jurnalului"/>
                     </StackPanel>

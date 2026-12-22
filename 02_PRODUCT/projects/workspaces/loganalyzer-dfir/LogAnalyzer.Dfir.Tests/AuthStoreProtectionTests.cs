@@ -74,6 +74,16 @@ public sealed class AuthStoreProtectionTests : IDisposable
     }
 
     [Fact]
+    public void A_password_typed_as_the_account_name_never_reaches_the_audit_of_an_unprotected_store()
+    {
+        var svc = Svc();
+        Assert.True(svc.CreatePrimaryAdmin(Admin, "Administrator Principal", Pw).Ok);
+        _acl = Unprotected;
+        Assert.False(svc.SignInWithPassword(Pw, "x").Ok);
+        Assert.DoesNotContain(Pw, File.ReadAllText(AuditPath), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Unprotected_store_refuses_sign_in_until_an_administrator_acknowledges_and_the_acknowledgement_is_audited()
     {
         var svc = Svc();

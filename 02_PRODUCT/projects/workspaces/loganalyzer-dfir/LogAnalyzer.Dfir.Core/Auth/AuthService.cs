@@ -392,14 +392,15 @@ public sealed partial class AuthService
             var store = StoreProtection;
             if (!store.Protected && !acknowledgeUnprotectedStore)
             {
-                Audit("auth.signin", "(neautentificat)", account, "refused", UnprotectedRefusal, "mod=parolă; " + string.Join("; ", store.Problems.Take(5)));
+                // the typed name is written only when it is an account: anything else may be a password typed in the wrong box
+                Audit("auth.signin", "(neautentificat)", Find(account)?.Account ?? UnknownName(account), "refused", UnprotectedRefusal, "mod=parolă; " + string.Join("; ", store.Problems.Take(5)));
                 return new SignInResult(false, UnprotectedRefusal, store.Message);
             }
             var acc = Find(account);
             if (acc is null)
             {
                 PasswordRules.DummyVerify();
-                Audit("auth.signin", "(neautentificat)", "(unknown) sha256:" + Short(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(account.ToLowerInvariant())))), "refused", "invalid_credentials", "mod=parolă");
+                Audit("auth.signin", "(neautentificat)", UnknownName(account), "refused", "invalid_credentials", "mod=parolă");
                 return new SignInResult(false, "invalid_credentials", "cont sau parolă incorecte");
             }
             if (!acc.IsPrimaryAdmin)
@@ -421,20 +422,9 @@ public sealed partial class AuthService
             }
             if (!PasswordRules.Verify(rec, password ?? ""))
             {
-                rec.FailedAttempts++;
-                var threshold = Policy.LockoutThreshold;
-                if (rec.FailedAttempts >= threshold)
-                {
-                    rec.Lockouts++;
-                    var delay = TimeSpan.FromSeconds(Math.Min(15 * 60, 30 * Math.Pow(2, Math.Min(rec.Lockouts - 1, 10))));
-                    rec.LockedUntilUtc = now + delay;
-                    rec.FailedAttempts = 0;
-                    Json.Write(PasswordPath, rec, durable: true);
-                    Audit("auth.lockout", "(neautentificat)", acc.Account, "locked", "too_many_failures", $"blocat {delay.TotalSeconds:0} s (blocarea nr. {rec.Lockouts}); expiră singură");
+                if (CountWrongPassword(rec, "(neautentificat)", acc.Account, now) is { } delay)
                     return new SignInResult(false, "locked_out", $"prea multe încercări greșite: autentificarea cu parolă este blocată {FormatWait(delay)}. Blocarea expiră singură.");
-                }
-                Json.Write(PasswordPath, rec, durable: true);
-                Audit("auth.signin", "(neautentificat)", acc.Account, "failed", "invalid_credentials", $"mod=parolă; eșecuri consecutive {rec.FailedAttempts}/{threshold}");
+                Audit("auth.signin", "(neautentificat)", acc.Account, "failed", "invalid_credentials", $"mod=parolă; eșecuri consecutive {rec.FailedAttempts}/{Policy.LockoutThreshold}");
                 return new SignInResult(false, "invalid_credentials", "cont sau parolă incorecte");
             }
             if (acc.Disabled)       // cannot normally happen (the primary administrator cannot be disabled); a hand-edited file is refused, and the integrity check reports it
@@ -457,6 +447,24 @@ public sealed partial class AuthService
             AuditNoticeAccepted(acc, notice);
             return new SignInResult(true, "ok", "autentificat cu parolă", s, warnings);
         }
+    }
+
+    private static string UnknownName(string typed) => "(unknown) sha256:" + Short(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(typed.ToLowerInvariant()))));
+
+    /// <summary>One wrong password, at sign-in or when changing it: counted in the password record; at the threshold password use is blocked (the delay is returned).</summary>
+    private TimeSpan? CountWrongPassword(PasswordRecord rec, string actor, string account, DateTimeOffset now)
+    {
+        TimeSpan? delay = null;
+        if (++rec.FailedAttempts >= Policy.LockoutThreshold)
+        {
+            rec.Lockouts++;
+            delay = TimeSpan.FromSeconds(Math.Min(15 * 60, 30 * Math.Pow(2, Math.Min(rec.Lockouts - 1, 10))));
+            rec.LockedUntilUtc = now + delay;
+            rec.FailedAttempts = 0;
+        }
+        Json.Write(PasswordPath, rec, durable: true);
+        if (delay is { } d) Audit("auth.lockout", actor, account, "locked", "too_many_failures", $"blocat {d.TotalSeconds:0} s (blocarea nr. {rec.Lockouts}); expiră singură");
+        return delay;
     }
 
     private static string FormatWait(TimeSpan t) => t.TotalMinutes >= 1 ? $"{Math.Ceiling(t.TotalMinutes)} min" : $"{Math.Ceiling(t.TotalSeconds)} s";
