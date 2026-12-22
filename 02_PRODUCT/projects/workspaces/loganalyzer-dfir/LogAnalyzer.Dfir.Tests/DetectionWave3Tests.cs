@@ -227,12 +227,14 @@ public class DetectionWave3Tests
     public void The_module_Windows_generates_for_a_CIM_cmdlet_is_not_suspicious_by_its_Warning_flag_alone()
     {
         // lab VM 2026-11-06: Get-Disk / Get-Volume / Get-NetAdapter gave 87 Medium "suspicious" blocks out of 100 listed; now each module text is one
-        // Low finding with its run count, still listed with its evidence (review round 2: never summarised away)
+        // Low finding with its run count, still listed with its evidence (review round 2: never summarised away). Customer run 2026-12-22 (48 rows,
+        // one per class): the modules of one account are one finding that names every class and keeps one reference per module text.
         var cim = Corr(Block(0, CimModule, "cim1", ("_xLevel", "3")), Block(1, CimModule, "cim1a", ("_xLevel", "3")), Block(2, CimModule.Replace("MSFT_Disk", "MSFT_Volume"), "cim1b", ("_xLevel", "3")));
-        var rows = cim.Where(x => x.RuleId == "PS-SUSPICIOUS").ToList();
-        Assert.Equal(2, rows.Count);
-        Assert.All(rows, r => Assert.Equal(Severity.Low, r.Severity));
-        Assert.Contains(rows, r => r.Title.EndsWith("ROOT/Microsoft/Windows/Storage/MSFT_Disk", StringComparison.Ordinal) && r.Description.Contains("de 2 ori"));
+        var rows = One(cim, "PS-SUSPICIOUS");
+        Assert.Equal(Severity.Low, rows.Severity);
+        Assert.Contains("ROOT/Microsoft/Windows/Storage/MSFT_Disk, ROOT/Microsoft/Windows/Storage/MSFT_Volume", rows.Description);
+        Assert.Contains("3 rulări", rows.Description);
+        Assert.Equal(2, rows.SupportingEvidence.Count);
         // the backslash form Windows also generates (lab VM: ROOT\Microsoft\Windows\Defender\MSFT_MpRollback) is the same module
         var backslash = One(Corr(Block(0, CimModule.Replace("'ROOT/Microsoft/Windows/Storage/MSFT_Disk'", @"'ROOT\Microsoft\Windows\Defender\MSFT_MpRollback'"), "cim2", ("_xLevel", "3"))), "PS-SUSPICIOUS");
         Assert.Equal(Severity.Low, backslash.Severity);
@@ -246,7 +248,8 @@ public class DetectionWave3Tests
             .Append(Block(200, "auditpol /set /subcategory:\"Process Creation\" /success:enable", "other", ("_xLevel", "3"))).ToList();
         var listed = Corr(many.ToArray()).Where(x => x.RuleId == "PS-SUSPICIOUS").ToList();
         Assert.Contains(listed, x => x.Title == "Bloc PowerShell marcat de Windows ca suspect (nivel Avertisment)");
-        Assert.Contains(listed, x => x.Title.StartsWith("Alte 6 scripturi", StringComparison.Ordinal));
+        Assert.Equal(2, listed.Count);
+        Assert.Contains(listed, x => x.Title.EndsWith("105 clase", StringComparison.Ordinal) && x.Severity == Severity.Low);
         // review round 2: a payload without any listed API behind the pasted prologue is listed on its own (Low), with its own evidence
         var sneaky = CimModule + "$p=[Runtime.InteropServices.Marshal]::AllocHGlobal(4096); $d=[scriptblock]::Create($s); $d.Invoke()";
         var own = Assert.Single(Corr(Block(0, sneaky, "sneaky", ("_xLevel", "3"))), x => x.RuleId == "PS-SUSPICIOUS");

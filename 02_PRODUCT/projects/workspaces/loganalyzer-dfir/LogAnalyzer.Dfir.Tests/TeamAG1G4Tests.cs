@@ -38,7 +38,7 @@ public class TeamAG1G4Tests
             Det(1116, 5, "file:_" + Dll, "Trojan:Win32/Wacatac.H!ml"), Det(1117, 6, "file:_" + Dll, "Trojan:Win32/Wacatac.H!ml", "", "2")));
         Assert.Contains("App.Tests.dll", f.Title);
         Assert.Contains("HackTool:Win32/PsAttack.A (2 detecții, prima 2026-10-01 10:00, ultima 2026-10-01 10:01 UTC)", f.Description);
-        Assert.Contains("Trojan:Win32/Wacatac.H!ml (1 detecții", f.Description);
+        Assert.Contains("Trojan:Win32/Wacatac.H!ml (1 detecție", f.Description);
         Assert.Equal(Severity.High, f.Severity);
         Assert.Equal(4, f.SupportingEvidence.Count);
     }
