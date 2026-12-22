@@ -47,7 +47,7 @@ public sealed class RuleLabTests : IDisposable
         var v2 = Test(Sigma(@"\Users\Public\"));
         var d = RuleLab.Diff(v1, v2);
         Assert.Equal(("EventRecordID=3", 0, 1), (Assert.Single(d.Added).Locator, d.Removed.Count, d.Kept));
-        Assert.Contains("1 potriviri noi", d.Summary);
+        Assert.Contains("1 potrivire nouă", d.Summary);
     }
 
     [Fact]

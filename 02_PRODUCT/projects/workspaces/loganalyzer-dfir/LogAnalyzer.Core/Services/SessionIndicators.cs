@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Models;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services
 {
@@ -18,7 +19,7 @@ namespace LogAnalyzer.Core.Services
         public sealed record Result(IReadOnlyList<IocItem> Indicators, int IssueCount, int Found)
         {
             public string Summary =>
-                $"{IssueCount} alerte, {Indicators.Count} indicatori extrași din text (neverificați)"
+                $"{RoText.Count(IssueCount, "alertă", "alerte")}, {RoText.Count(Indicators.Count, "indicator extras din text (neverificat)", "indicatori extrași din text (neverificați)")}"
                 + (Found > Indicators.Count ? $"; lista este trunchiată: {Indicators.Count} din {Found} indicatori găsiți" : "");
         }
 

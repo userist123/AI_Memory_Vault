@@ -88,7 +88,7 @@
 
 ### Cerere de creare a unui proces pe alt calculator prin WMI
 
-- **Ce caută:** Wmic cu un calculator țintă (/node) cerând crearea unui proces pe el. Poate însemna rulare de comenzi în altă stație. Țintele localhost, 127.0.0.1 și punct sunt excluse; o comandă care își numește propria stație prin numele ei se potrivește totuși. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** Wmic cu un calculator țintă (/node) cerând crearea unui proces pe el. Poate însemna rulare de comenzi în altă stație. Se citesc numai țintele scrise înainte de „process call create”; comanda se potrivește când cel puțin una nu este localhost, 127.0.0.1 sau punct; o comandă care își numește propria stație prin numele ei se potrivește totuși. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1047
 - **Nivel:** ridicat
@@ -98,7 +98,7 @@
 
 ### Cerere de creare a unui proces prin WMI pe această stație
 
-- **Ce caută:** Wmic cerând crearea unui proces pe stația însăși: fără /node sau cu ținta localhost, 127.0.0.1 ori punct (o țintă scrisă cu numele stației este socotită alt calculator). Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** Wmic cerând crearea unui proces pe stația însăși: fără /node înainte de „process call create” sau cu toate țintele de acolo localhost, 127.0.0.1 ori punct (o țintă scrisă cu numele stației este socotită alt calculator). Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1047
 - **Nivel:** mediu
@@ -346,9 +346,9 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_regasm_regsvcs_user_folder.yml`
 
-### SQL Server a pornit linia de comandă sau PowerShell
+### SQL Server a pornit linia de comandă, PowerShell sau comanda „net”
 
-- **Ce caută:** Procesul SQL Server a pornit cmd sau PowerShell, de obicei prin xp_cmdshell, fără o comandă de recunoaștere cunoscută în textul comenzii. Joburile și întreținerea fac adesea același lucru. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
+- **Ce caută:** Procesul SQL Server a pornit cmd, PowerShell sau comanda „net” (maparea unui folder partajat de pe un server numit nu se socotește), de obicei prin xp_cmdshell, fără o comandă de recunoaștere cunoscută în textul comenzii. Joburile și întreținerea fac adesea același lucru. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1059.003, T1059.001
 - **Nivel:** mediu
@@ -356,9 +356,9 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_sqlserver_starts_shell.yml`
 
-### SQL Server a pornit o comandă de recunoaștere
+### SQL Server a pornit o comandă de recunoaștere sau o conectare la o partajare administrativă
 
-- **Ce caută:** Procesul SQL Server a pornit (direct sau prin cmd ori PowerShell) o comandă care află contul, sistemul sau rețeaua, de obicei prin xp_cmdshell. Poate însemna comenzi rulate printr-o injecție SQL sau cu un cont de bază de date compromis. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
+- **Ce caută:** Procesul SQL Server a pornit (direct sau prin cmd ori PowerShell) o comandă care află contul, sistemul sau rețeaua, ori o conectare la o partajare administrativă (C$, ADMIN$, IPC$), de obicei prin xp_cmdshell. Poate însemna comenzi rulate printr-o injecție SQL sau cu un cont de bază de date compromis. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1505
 - **Nivel:** ridicat
@@ -386,9 +386,9 @@
 - **Starea regulii:** stabilă
 - **Fișierul regulii:** `sigma/win_system_service_installed_userpath.yml`
 
-### Un proces de server web a pornit linia de comandă
+### Un proces de server web a pornit linia de comandă sau comanda „net”
 
-- **Ce caută:** Procesul unui server web a pornit cmd. Poate fi o pagină care rulează comenzi primite din rețea sau o funcție a aplicației. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
+- **Ce caută:** Procesul unui server web a pornit cmd sau comanda „net”, fără o comandă de recunoaștere cunoscută în textul comenzii (maparea unui folder partajat de pe un server numit nu se socotește). Poate fi o pagină care rulează comenzi primite din rețea sau o funcție a aplicației. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1505.003
 - **Nivel:** mediu
@@ -396,9 +396,9 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_webserver_starts_shell.yml`
 
-### Un proces de server web a pornit o comandă de recunoaștere sau PowerShell
+### Un proces de server web a pornit o comandă de recunoaștere, PowerShell sau o conectare la o partajare administrativă
 
-- **Ce caută:** Procesul unui server web (IIS, Apache, nginx, PHP, Tomcat) a pornit PowerShell ori o comandă care află contul, sistemul sau rețeaua. Este comportamentul obișnuit al unei pagini de control plantate pe server (web shell). Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
+- **Ce caută:** Procesul unui server web (IIS, Apache, nginx, PHP, Tomcat) a pornit PowerShell ori o comandă care află contul, sistemul sau rețeaua, sau o conectare la o partajare administrativă (C$, ADMIN$, IPC$). Este comportamentul obișnuit al unei pagini de control plantate pe server (web shell). Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1505.003
 - **Nivel:** ridicat

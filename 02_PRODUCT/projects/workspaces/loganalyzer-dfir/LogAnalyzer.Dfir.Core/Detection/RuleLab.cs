@@ -27,14 +27,14 @@ public sealed class RuleLabRun
     public string NothingToCheck { get; set; } = "";
     public string Summary => !Valid ? "regula NU s-a încărcat: " + string.Join("; ", Errors)
         : $"{LogAnalyzer.Dfir.Language.RoText.Count(Matches.Count, "potrivire", "potriviri")} în "
-          + (Kind == RuleLabKind.Yara ? LogAnalyzer.Dfir.Language.RoText.Count(CorpusFiles, "fișier scanat", "fișiere scanate") : $"{CorpusEvents:N0} evenimente și {CorpusFiles} fișiere")
+          + (Kind == RuleLabKind.Yara ? LogAnalyzer.Dfir.Language.RoText.Count(CorpusFiles, "fișier scanat", "fișiere scanate") : $"{LogAnalyzer.Dfir.Language.RoText.Count(CorpusEvents, "eveniment", "evenimente")} și {LogAnalyzer.Dfir.Language.RoText.Count(CorpusFiles, "fișier", "fișiere")}")
           + (NothingToCheck.Length > 0 && Matches.Count == 0 ? ", dar regula nu a avut ce verifica: " + NothingToCheck : "")
           + (Notes.Count > 0 ? ". ATENȚIE: " + string.Join(" ", Notes) : "");
 }
 
 public sealed record RuleLabDiff(IReadOnlyList<RuleLabMatch> Added, IReadOnlyList<RuleLabMatch> Removed, int Kept)
 {
-    public string Summary => $"față de versiunea anterioară: {Added.Count} potriviri noi, {Removed.Count} pierdute, {Kept} păstrate";
+    public string Summary => $"față de versiunea anterioară: {LogAnalyzer.Dfir.Language.RoText.Count(Added.Count, "potrivire nouă", "potriviri noi")}, {LogAnalyzer.Dfir.Language.RoText.Count(Removed.Count, "pierdută", "pierdute")}, {LogAnalyzer.Dfir.Language.RoText.Count(Kept, "păstrată", "păstrate")}";
 }
 
 /// <summary>
