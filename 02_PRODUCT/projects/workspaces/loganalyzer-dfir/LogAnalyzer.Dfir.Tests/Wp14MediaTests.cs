@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.Analysis;
+﻿using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
 using Xunit;
 using static LogAnalyzer.Dfir.Tests.W11;
@@ -47,6 +47,24 @@ public class Wp14MediaTests
         var x = Only(Go([Usb("AA001")], media: W14.Media(Row("AA001", user: @"CORP\ion"))), "MEDIA-REGISTERED");
         Assert.Contains("utilizatorul care a folosit suportul nu a putut fi stabilit", x.Description);
         Assert.Equal(AirGapAuthorization.NotAuthorized, x.AirGap!.Authorized);
+    }
+
+    [Fact]
+    public void An_unknown_user_is_told_as_not_verified_and_a_different_device_as_not_matching()
+    {
+        var unknown = Only(Go([Usb("AA001")], media: W14.Media(Row("AA001", user: @"CORP\ion"))), "MEDIA-REGISTERED");
+        Assert.Contains("nu s-a putut verifica", unknown.PlainWhat);
+        Assert.DoesNotContain("nu se potrivesc", unknown.PlainWhat);
+        var other = Only(Go([Usb("AA001", vidpid: "VID_AAAA&PID_BBBB")], media: W14.Media(Row("AA001", vidpid: "0951:1666"))), "MEDIA-REGISTERED");
+        Assert.Contains("nu se potrivesc", other.PlainWhat);
+    }
+
+    [Fact]
+    public void A_stick_used_before_its_approval_began_is_not_told_as_expired()
+    {
+        var x = Only(Go([Usb("AA001")], media: W14.Media(Row("AA001", from: "2026-10-02", to: "2026-12-31"))), "MEDIA-UNAUTHORIZED");
+        Assert.DoesNotContain("expirat", x.PlainWhat);
+        Assert.Contains("înainte de începutul ei", x.Description);
     }
 
     [Fact]

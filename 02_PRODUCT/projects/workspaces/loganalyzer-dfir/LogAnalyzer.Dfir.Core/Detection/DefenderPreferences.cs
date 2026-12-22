@@ -1,4 +1,4 @@
-namespace LogAnalyzer.Dfir.Detection;
+﻿namespace LogAnalyzer.Dfir.Detection;
 
 /// <summary>
 /// What the arguments of Set-MpPreference / Add-MpPreference weaken: protections switched off and exclusions added. PowerShell takes any unambiguous start of a
@@ -32,15 +32,32 @@ public static class DefenderPreferences
                 for (int j = i + 1; j < args.Count && !IsParameter(args[j]); j++) values.Add(args[j]);
             if (Switches.Contains(full))
             {
-                if (values.Count > 0 && values[0].Trim('"', '\'', ',') is var v && (v == "1" || v.Equals("$true", StringComparison.OrdinalIgnoreCase)))
-                    found.Add(new Weakening(full, false, []));
+                if (values.Count > 0 && IsTrue(values)) found.Add(new Weakening(full, false, []));
                 continue;
             }
-            // „C:\Temp,C:\” and „'a', 'b'” are lists; a quotation mark right after a backslash can leave the rest of the line in the same word
-            var list = values.SelectMany(v => v.Split(',')).Select(v => v.Trim().TrimStart('"', '\'').Split('"', '\'')[0].Trim()).Where(v => v.Length > 0).ToList();
+            // „C:\Temp,C:\”, „'a', 'b'” and „@('a','b')” are lists; a quotation mark right after a backslash can leave the rest of the line in the same word
+            var list = values.SelectMany(v => v.Split(',')).Select(Item).Where(v => v.Length > 0).ToList();
             if (list.Count > 0) found.Add(new Weakening(full, true, list));
         }
         return found;
+    }
+
+    /// <summary>A value written as PowerShell lets it be written, reduced to its word: „'True'”, „([bool]1)”, „$True,” and „1” are all a plain literal.</summary>
+    internal static string Literal(string value)
+    {
+        var v = value.ToLowerInvariant().Replace("[system.boolean]", "").Replace("[boolean]", "").Replace("[bool]", "").Replace("[int]", "");
+        return v.Trim('"', '\'', ',', '(', ')', '{', '}', ';', ' ');
+    }
+
+    // „[bool] 1” is two words
+    private static bool IsTrue(List<string> values) =>
+        (Literal(values[0]) is { Length: > 0 } first ? first : values.Count > 1 ? Literal(values[1]) : "") is "1" or "$true" or "true";
+
+    private static string Item(string value)
+    {
+        var v = value.Trim().TrimStart('@', '(').Trim();
+        while (v.EndsWith(')') && v.Count(c => c == ')') > v.Count(c => c == '(') || v.EndsWith('}') && !v.Contains('{')) v = v[..^1].TrimEnd();
+        return v.TrimStart('"', '\'').Split('"', '\'')[0].Trim();
     }
 
     // PowerShell takes the long dashes too

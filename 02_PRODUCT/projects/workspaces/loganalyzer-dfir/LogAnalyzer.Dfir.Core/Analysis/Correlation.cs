@@ -1,3 +1,4 @@
+﻿using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Profile;
@@ -236,27 +237,6 @@ public static class Correlation
     private static readonly System.Text.RegularExpressions.Regex ExcludedExtensionInSetting = Rx(@"Exclusions\\Extensions\\(?<p>[^=]+?)\s*(?:=|$)");
     private static readonly System.Text.RegularExpressions.Regex ExcludedProcessInSetting = Rx(@"Exclusions\\Processes\\(?<p>[^=]+?)\s*(?:=|$)");
 
-    /// <summary>One item of a PowerShell list and what follows it: quoted or bare, then a comma when the list goes on.</summary>
-    private static readonly System.Text.RegularExpressions.Regex ListItem = Rx(@"\G\s*(?:\\?['""](?<p>[^'""]*?)\\?['""]|(?<p>[^\s,;|'""(){}][^\s,;|'""{}]*))(?<more>\s*,)?");
-    private static readonly System.Text.RegularExpressions.Regex ListStart = Rx(@"\G(?:\s*:)?\s*(?<open>@?\()?");
-
-    /// <summary>Every value given to a parameter of the Defender commands: each time it appears, the whole list ("a,b", "'a', 'b'", "@('a','b')").</summary>
-    private static IEnumerable<string> Listed(string command, string parameter)
-    {
-        for (int at = command.IndexOf(parameter, StringComparison.OrdinalIgnoreCase); at >= 0; at = command.IndexOf(parameter, at + parameter.Length, StringComparison.OrdinalIgnoreCase))
-        {
-            var start = ListStart.Match(command, at + parameter.Length);
-            for (var m = ListItem.Match(command, start.Index + start.Length); m.Success; m = ListItem.Match(command, m.Index + m.Length))
-            {
-                var value = m.Groups["p"].Value;
-                // the closing bracket of @( ) is not part of the last bare value
-                if (start.Groups["open"].Success) value = value.TrimEnd(')');
-                yield return value;
-                if (!m.Groups["more"].Success) break;
-            }
-        }
-    }
-
     /// <summary>"C:" for a whole drive ("C:", "C:\", "C:\*"), else empty.</summary>
     private static string DriveRoot(string path) =>
         path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2..].Trim('\\', '*', '.').Length == 0 ? char.ToUpperInvariant(path[0]) + ":" : "";
@@ -266,15 +246,17 @@ public static class Correlation
     {
         // only the values that weaken: a stricter one (DisableAutoExclusions) is never told as an exclusion
         var settings = tamper.Where(e => e.EventId == "5007").Select(e => F(e, "New Value") + F(e, "NewValue")).Where(WeakensDefender).ToList();
-        var typed = commands.Select(e => F(e, "CommandLine") + " " + F(e, "ScriptBlockText")).ToList();
+        var typed = commands.SelectMany(e => ProtectionCommands.InText(F(e, "CommandLine") + "\n" + F(e, "ScriptBlockText"))).ToList();
+        // what a command adds to the list of exclusions and what it takes out are opposite acts
+        List<string> Distinct(IEnumerable<string> values) => values.Select(p => p.Trim()).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        List<string> Typed(ProtectionAct act, string parameter) => Distinct(typed.Where(c => c.Act == act && c.Parameter == parameter).SelectMany(c => c.Values));
         List<string> Named(System.Text.RegularExpressions.Regex inSetting, string parameter) =>
-            settings.Select(v => inSetting.Match(v)).Where(m => m.Success).Select(m => m.Groups["p"].Value).Concat(typed.SelectMany(v => Listed(v, parameter)))
-                .Select(p => p.Trim()).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var paths = Named(ExcludedPathInSetting, "-ExclusionPath");
+            Distinct(settings.Select(v => inSetting.Match(v)).Where(m => m.Success).Select(m => m.Groups["p"].Value).Concat(Typed(ProtectionAct.ExclusionAdded, parameter)));
+        var paths = Named(ExcludedPathInSetting, "ExclusionPath");
         var drives = paths.Where(p => DriveRoot(p).Length > 0).Select(DriveRoot).Distinct().ToList();
         var folders = paths.Where(p => DriveRoot(p).Length == 0).ToList();
-        var extensions = Named(ExcludedExtensionInSetting, "-ExclusionExtension");
-        var processes = Named(ExcludedProcessInSetting, "-ExclusionProcess");
+        var extensions = Named(ExcludedExtensionInSetting, "ExclusionExtension");
+        var processes = Named(ExcludedProcessInSetting, "ExclusionProcess");
         var skipped = new List<string>();
         static string QuotedList(List<string> l) => PlainPhrases.List(l.Select(PlainPhrases.Q).ToList(), 4);
         if (drives.Count > 0) skipped.Add((drives.Count == 1 ? "discul " : "discurile ") + PlainPhrases.List(drives, 6) + " (un disc întreg, mai grav decât un folder)");
@@ -282,13 +264,38 @@ public static class Correlation
         if (extensions.Count > 0) skipped.Add((extensions.Count == 1 ? "fișierele cu extensia " : "fișierele cu extensiile ") + QuotedList(extensions));
         if (processes.Count > 0) skipped.Add((processes.Count == 1 ? "fișierele deschise de programul " : "fișierele deschise de programele ") + QuotedList(processes));
         bool off = tamper.Any(e => e.EventId is "5001" or "5010" or "5012");
+        var asked = new List<string>();
+        var switches = typed.Where(c => c.Act == ProtectionAct.SwitchOff).Select(c => SwitchName(c.Parameter)).Distinct().ToList();
+        if (switches.Count > 0) asked.Add("a cerut oprirea: " + PlainPhrases.List(switches, 7));
+        if (typed.Any(c => c.Act == ProtectionAct.ServiceStopped)) asked.Add("a cerut oprirea sau dezactivarea unui serviciu al antivirusului");
+        var removed = Typed(ProtectionAct.ExclusionRemoved, "ExclusionPath").Concat(Typed(ProtectionAct.ExclusionRemoved, "ExclusionExtension"))
+            .Concat(Typed(ProtectionAct.ExclusionRemoved, "ExclusionProcess")).Concat(Typed(ProtectionAct.ExclusionRemoved, "ExclusionIpAddress")).ToList();
+        var back = removed.Count > 0 ? "a cerut scoaterea din lista de excluderi a: " + QuotedList(removed) + " (cerere care întărește protecția)" : "";
+        string With(string first) => string.Join("; ", new[] { first }.Concat(asked).Append(back).Where(p => p.Length > 0));
         if (skipped.Count > 0)
-            return "a slăbit antivirusul: l-a pus să nu mai verifice " + string.Join(", ", skipped) + (off ? "; protecția lui a fost oprită și ea" : "");
-        if (off) return "Windows a înregistrat oprirea protecției antivirusului Microsoft Defender";
-        if (settings.Count > 0) return "a slăbit antivirusul: a schimbat o setare de protecție a antivirusului Microsoft Defender într-una mai slabă";
-        if (commands.Count > 0) return "a rulat comenzi prin care antivirusul Microsoft Defender poate fi oprit sau slăbit";
+            return With("a slăbit antivirusul: l-a pus să nu mai verifice " + string.Join(", ", skipped) + (off ? "; protecția lui a fost oprită și ea" : ""));
+        if (off) return With("Windows a înregistrat oprirea protecției antivirusului Microsoft Defender");
+        if (settings.Count > 0) return With("a slăbit antivirusul: a schimbat o setare de protecție a antivirusului Microsoft Defender într-una mai slabă");
+        if (asked.Count > 0) return With("a dat comenzi adresate antivirusului Microsoft Defender");
+        if (commands.Count > 0) return With("a rulat comenzi prin care antivirusul Microsoft Defender poate fi oprit sau slăbit");
         return "Windows a blocat o încercare de a slăbi antivirusul Microsoft Defender";
     }
+
+    private static string SwitchName(string parameter) => parameter switch
+    {
+        "DisableRealtimeMonitoring" => "protecția în timp real",
+        "DisableBehaviorMonitoring" => "supravegherea comportamentului programelor",
+        "DisableIOAVProtection" => "verificarea fișierelor descărcate",
+        "DisableScriptScanning" => "verificarea scripturilor",
+        "DisableBlockAtFirstSeen" => "blocarea la prima vedere",
+        "DisableIntrusionPreventionSystem" => "protecția împotriva atacurilor din rețea",
+        "DisableArchiveScanning" => "verificarea arhivelor",
+        _ => parameter,
+    };
+
+    /// <summary>A command that asks Microsoft Defender to be weakened, by the shared judge or by the older, wider pattern.</summary>
+    private static bool IsDefenderCommand(string text) =>
+        DefenderCommand.IsMatch(text) || ProtectionCommands.InText(text).Any(c => c.Act is not (ProtectionAct.FirewallOff or ProtectionAct.ExclusionRemoved));
 
     private static bool WeakensDefender(string newValue) => newValue.Length > 0 && DefenderWeakeningValue.IsMatch(newValue);
 
@@ -482,8 +489,8 @@ public static class Correlation
         const string DefenderChannel = "Microsoft-Windows-Windows Defender/Operational";
         var tamper = events.Where(e => Ev(e, DefenderChannel, 5001, 5010, 5012, 5013) ||
                                        Ev(e, DefenderChannel, 5007) && WeakensDefender(F(e, "New Value", "NewValue"))).ToList();
-        var tamperCommands = Wp11Rules.ProcessStarts(events).Where(p => DefenderCommand.IsMatch(p.CommandLine)).Select(p => p.Event)
-            .Concat(events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104) && DefenderCommand.IsMatch(F(e, "ScriptBlockText")))).ToList();
+        var tamperCommands = Wp11Rules.ProcessStarts(events).Where(p => IsDefenderCommand(p.CommandLine)).Select(p => p.Event)
+            .Concat(events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104) && IsDefenderCommand(F(e, "ScriptBlockText")))).ToList();
         if (tamper.Count + tamperCommands.Count > 0)
         {
             var all = tamper.Concat(tamperCommands).Where(e => e.Time.Utc is not null).ToList();
@@ -513,6 +520,28 @@ public static class Correlation
                 AlternativeExplanations = ["Excludere sau modificare făcută intenționat de un administrator pentru un program legitim.",
                     .. (devTamperScript ? new[] { "Script de dezvoltare/compilare sau de test (calea scriptului este într-un folder de dezvoltare), care conține doar textul comenzii." } : [])],
                 RecommendedNextSteps = ["Stabiliți cine a modificat setarea (Security 4688/4657, contul din eveniment) și dacă există o justificare aprobată.", "Verificați starea actuală a protecției și a listei de excluderi în Windows Security."],
+            });
+        }
+
+        static bool FirewallOffCommand(string text) => ProtectionCommands.InText(text).Any(c => c.Act == ProtectionAct.FirewallOff);
+        var firewall = Wp11Rules.ProcessStarts(events).Where(p => FirewallOffCommand(p.CommandLine)).Select(p => p.Event)
+            .Concat(events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104) && FirewallOffCommand(F(e, "ScriptBlockText")))).ToList();
+        if (firewall.Count > 0)
+        {
+            var dated = firewall.Where(e => e.Time.Utc is not null).ToList();
+            bool scriptOnly = firewall.All(e => e.EventId == "4104");
+            f.Add(new Finding
+            {
+                FindingId = Id(), RuleId = "FIREWALL-OFF-COMMAND", Title = "Comandă de oprire a paravanului de protecție Windows",
+                Severity = Severity.High, Category = "Defense Evasion", Classification = Classification.Direct, Confidence = Confidence.High,
+                FirstSeenUtc = dated.Count > 0 ? dated.Min(e => e.Time.Utc) : null, LastSeenUtc = dated.Count > 0 ? dated.Max(e => e.Time.Utc) : null, MitreTechniqueId = "T1562.004",
+                PlainWhat = "a dat o comandă de oprire a paravanului de protecție Windows",
+                Description = string.Join("; ", firewall.Take(10).Select(e => $"comandă: {Trunc(F(e, "CommandLine", "ScriptBlockText"), 160)}")) +
+                              ". Comanda arată cererea, nu rezultatul ei." + (scriptOnly ? " Windows a văzut acest text într-un bloc de script PowerShell; nu dovedește că acțiunea s-a executat." : ""),
+                ClassificationReason = "Linie de comandă sau bloc de script PowerShell care cere oprirea paravanului de protecție.",
+                SupportingEvidence = firewall.Take(20).Select(e => Ref(e, $"Comandă {e.EventId}")).ToList(),
+                AlternativeExplanations = ["Depanarea unei probleme de rețea de către un administrator."],
+                RecommendedNextSteps = ["Verificați starea actuală a paravanului de protecție și cine a cerut schimbarea."],
             });
         }
 

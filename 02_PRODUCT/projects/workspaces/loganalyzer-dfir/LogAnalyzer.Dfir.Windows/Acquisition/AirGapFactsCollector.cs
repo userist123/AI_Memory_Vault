@@ -119,12 +119,25 @@ public sealed class AirGapFactsCollector : ICollector
     /// <summary>Deny_Write = 1 is "blocked", any other number is "not blocked", and a value that is missing or unreadable is undetermined (null), never false.</summary>
     public static bool? DenyWriteFromRegistry(int? raw) => raw is { } v ? v == 1 : null;
 
+    /// <summary>A deny policy: true = set, false = the key was read and it is not set, null = it could not be read.</summary>
+    private static bool? DenyPolicy(RegistryKey hive, string key, string name)
+    {
+        try
+        {
+            using var k = hive.OpenSubKey(key);
+            return k?.GetValue(name) is not { } raw ? false : DenyWriteFromRegistry(int.TryParse(Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture), out var v) ? v : null);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { return null; }
+    }
+
     private static void ReadBurn(BurnFacts b)
     {
         const string Pol = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
         b.NoCdBurningMachine = RegInt(Registry.LocalMachine, Pol, "NoCDBurning");
         b.NoCdBurningUser = RegInt(Registry.CurrentUser, Pol, "NoCDBurning");
-        b.CdDvdDenyWrite = DenyWriteFromRegistry(RegInt(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices\{53f56308-b6bf-11d0-94f2-00a0c91efb8b}", "Deny_Write"));
+        const string Storage = @"SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices";
+        b.CdDvdDenyWrite = DenyPolicy(Registry.LocalMachine, Storage + @"\{53f56308-b6bf-11d0-94f2-00a0c91efb8b}", "Deny_Write");
+        b.AllStorageDenied = DenyPolicy(Registry.LocalMachine, Storage, "Deny_All");
         using (var s = new ManagementObjectSearcher("SELECT Name, Drive, Capabilities, CapabilityDescriptions FROM Win32_CDROMDrive"))
             foreach (ManagementObject mo in s.Get())
             {

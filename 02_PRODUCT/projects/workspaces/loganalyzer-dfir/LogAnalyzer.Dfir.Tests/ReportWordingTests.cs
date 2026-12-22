@@ -34,7 +34,7 @@ public sealed class ReportWordingTests
         };
         var done = Assert.Single(FindingContract.Enrich([f], new FindingContractContext { ParsersOf = _ => ["SystemHiveExecutionParser", "ServicesParser", "UsbDevicesParser"] }));
         var text = string.Join("\n", done.Limitations);
-        Assert.Contains("Dispozitivele USB din registry", text);
+        Assert.Contains("Dispozitivele USB din Registrul Windows", text);
         Assert.DoesNotContain("ShimCache", text);
         Assert.DoesNotContain("Instantaneul serviciilor", text);
 

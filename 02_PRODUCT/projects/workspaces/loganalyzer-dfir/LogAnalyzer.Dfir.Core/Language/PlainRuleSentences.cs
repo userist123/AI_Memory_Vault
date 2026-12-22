@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.Model;
+﻿using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.Dfir.Language;
 
@@ -35,6 +35,7 @@ internal static class PlainRuleSentences
     {
         ["DEF-DETECTION"] = "Antivirusul Windows a semnalat o amenințare{o}; asta nu arată că programul a rulat",
         ["DEF-TAMPER"] = "Protecția antivirus a fost slăbită sau oprită, ori s-a încercat",
+        ["FIREWALL-OFF-COMMAND"] = "A fost dată o comandă de oprire a paravanului de protecție Windows{o}; asta nu arată că a fost și oprit",
         ["LOG-TAMPER"] = "Au fost șterse jurnale, ori a fost oprit serviciul lor sau s-a schimbat ce notează Windows",
         ["LOG-GAP"] = "Numerele de ordine dintr-un jurnal au goluri mari, ceea ce poate arăta o ștergere selectivă sau un fișier stricat",
         ["PERSIST-SERVICE-USERPATH"] = "A fost instalat un serviciu al cărui program stă într-un folder în care se poate scrie fără drepturi de administrator{o}",
@@ -106,7 +107,7 @@ internal static class PlainRuleSentences
         ["REMOTE-TOOL-EXECUTED"] = "a pornit unealta de acces de la distanță{o}",
         ["POLICY-CONTROL-GAP"] = "O setare cerută de politica așteptată nu se regăsește pe stație{o}",
         ["MEDIA-AUTHORIZED"] = "A fost conectat un suport de memorie care este în registrul de medii{o}",
-        ["MEDIA-REGISTERED"] = "A fost conectat un suport de memorie din registru, dar datele din registru nu se potrivesc{o}",
+        ["MEDIA-REGISTERED"] = "A fost conectat un suport de memorie din registru, dar datele din registru nu se potrivesc sau nu au putut fi verificate{o}",
         ["MEDIA-UNREGISTERED"] = "A fost conectat un suport de memorie care nu este în registrul de medii{o}",
         ["MEDIA-UNAUTHORIZED"] = "A fost conectat un suport de memorie retras, distrus sau în afara perioadei de valabilitate{o}",
         ["MEDIA-UNKNOWN"] = "A fost conectat un suport de memorie care nu poate fi comparat cu registrul de medii{o}",

@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.Model;
+﻿using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.Dfir.Analysis;
 
@@ -92,6 +92,10 @@ public static class RuleContracts
             ["Arată configurația, nu o pornire sau o instalare la o anumită dată."],
             ["Instalarea (System 7045), pornirile (7036), semnătura binarului."],
             ["Verificați binarul (hash, semnătură) și evenimentele de instalare."], "serviciul este dezactivat (Start=4)"),
+        R("FIREWALL-OFF-COMMAND", Corr, SemanticType.Configuration, "O linie de comandă sau un script cere oprirea paravanului de protecție Windows.",
+            ["Arată cererea, nu rezultatul."],
+            ["Starea efectivă a paravanului (Get-NetFirewallProfile)."],
+            ["Verificați starea paravanului și cine a cerut schimbarea."]),
         R("FIREWALL-RULE-USERPATH", Corr, SemanticType.Configuration, "O regulă de firewall permite un program dintr-o locație în care utilizatorii pot scrie.",
             ["Arată o regulă, nu trafic efectiv.", "Aplicațiile per utilizator își adaugă astfel de reguli la instalare."],
             ["Trafic efectiv al programului (firewall 5156, SRUM)."],

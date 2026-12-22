@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.Detection;
+﻿using LogAnalyzer.Dfir.Detection;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -282,55 +282,32 @@ namespace LogAnalyzer.Core.Services
         {
             EventJudgement Hit(string severity, string technique, string title, string what, string caution, string plain) => new(title, severity, technique, what, caution, plain) { Item = Shown(c) };
 
-            if (c.Is("Set-MpPreference.exe", "Add-MpPreference.exe"))
-                foreach (var change in DefenderPreferences.Read(c.Args))
-                {
-                    if (!change.IsExclusion)
-                        yield return Hit("High", "T1562.001", "Comandă de oprire a unei protecții Microsoft Defender", $"Comanda cere oprirea unei protecții a antivirusului („{change.Parameter}”).", DefenderCaution,
-                            "{who} a dat o comandă de oprire a unei protecții a antivirusului Microsoft Defender");
-                    else
-                    {
-                        // a whole drive, a folder anyone can write to or every program of a kind is another thing than the folder of a database
-                        bool broad = change.Values.Any(v => change.Parameter == "ExclusionExtension" ? ProgramExtensions.Contains(v.TrimStart('*', '.'), StringComparer.OrdinalIgnoreCase)
-                            : change.Parameter == "ExclusionPath" && (v.TrimEnd('\\', '/', '*', '.') is { Length: 2 } root && root[1] == ':' || EventFacts.IsUserFolder(v)));
-                        yield return Hit(broad ? "High" : "Medium", "T1562.001", "Comandă de adăugare a unei excluderi în Microsoft Defender",
-                            $"Comanda cere ca antivirusul să nu mai verifice: „{EventFacts.Shown(string.Join(", ", change.Values), 200)}” ({change.Parameter}).", DefenderCaution,
-                            "{who} a dat o comandă care îi cere antivirusului Microsoft Defender să nu mai verifice anumite fișiere sau foldere");
-                    }
-                }
-
-            // the services of Microsoft Defender are the ones the investigation engine knows (security_agents.json)
-            static bool Defender(string name) => Wp11Data.Default.Agents.ByService(name.Trim('"', '\''))?.Id == "defender";
-            bool stops = c.Is("sc.exe") && c.Args.Any(Defender) && (c.Has("stop", "delete") || c.Has("config") && c.Args.Any(a => a.Equals("disabled", StringComparison.OrdinalIgnoreCase) || a.Equals("start=disabled", StringComparison.OrdinalIgnoreCase)))
-                         || c.Is("net.exe", "net1.exe") && c.Has("stop") && c.Args.Any(Defender)
-                         || c.Is("Stop-Service.exe") && c.Args.Any(a => a.Split(',').Any(Defender))
-                         || c.Is("Set-Service.exe") && c.Args.Any(a => a.Split(',').Any(Defender)) && c.Args.Any(a => a.Trim('"', '\'').EndsWith("Disabled", StringComparison.OrdinalIgnoreCase));
-            if (stops)
-                yield return Hit("High", "T1562.001", "Comandă de oprire sau dezactivare a unui serviciu Microsoft Defender", "Comanda cere oprirea, dezactivarea sau ștergerea unui serviciu al antivirusului.", DefenderCaution,
-                    "{who} a dat o comandă de oprire a antivirusului Microsoft Defender");
-
-            if (FirewallOff(c))
-                yield return Hit("High", "T1562.004", "Comandă de oprire a paravanului de protecție Windows", "Comanda cere oprirea paravanului de protecție (firewall).",
-                    "Se face și la depanarea unei probleme de rețea. Comanda arată cererea, nu rezultatul: verificați starea paravanului și cine a cerut schimbarea.",
-                    "{who} a dat o comandă de oprire a paravanului de protecție Windows");
-        }
-
-        private static bool FirewallOff(CommandFact c)
-        {
-            var words = c.Args.Select(a => a.Trim('"').ToLowerInvariant()).ToList();
-            if (c.IsNamed("netsh"))   // the whole file name is not written here: the build check of the Insula edition looks for it as proof that the program would be started
+            var name = c.Is("Set-MpPreference.exe", "Add-MpPreference.exe") ? "set-mppreference"
+                : new[] { "sc", "net", "net1", "stop-service", "set-service", "netsh", "set-netfirewallprofile" }.FirstOrDefault(c.IsNamed);
+            if (name is null) yield break;
+            var changes = ProtectionCommands.Read(name, c.Args);
+            foreach (var change in changes)
             {
-                int set = words.IndexOf("set");
-                if (set < 1) return false;
-                var rest = words.Skip(set + 1).ToList();
-                return words[set - 1] == "advfirewall" && rest.Count >= 3 && rest[0] is ("allprofiles" or "currentprofile" or "domainprofile" or "privateprofile" or "publicprofile") && rest[1] == "state" && rest[2] == "off"
-                       || words[set - 1] == "firewall" && rest.FirstOrDefault() == "opmode" && rest.Skip(1).Any(w => w is "disable" or "mode=disable");
+                if (change.Act == ProtectionAct.SwitchOff)
+                    yield return Hit("High", "T1562.001", "Comandă de oprire a unei protecții Microsoft Defender", $"Comanda cere oprirea unei protecții a antivirusului („{change.Parameter}”).", DefenderCaution,
+                        "{who} a dat o comandă de oprire a unei protecții a antivirusului Microsoft Defender");
+                else if (change.Act == ProtectionAct.ExclusionAdded)
+                {
+                    // a whole drive, a folder anyone can write to or every program of a kind is another thing than the folder of a database
+                    bool broad = change.Values.Any(v => change.Parameter == "ExclusionExtension" ? ProgramExtensions.Contains(v.TrimStart('*', '.'), StringComparer.OrdinalIgnoreCase)
+                        : change.Parameter == "ExclusionPath" && (v.TrimEnd('\\', '/', '*', '.') is { Length: 2 } root && root[1] == ':' || EventFacts.IsUserFolder(v)));
+                    yield return Hit(broad ? "High" : "Medium", "T1562.001", "Comandă de adăugare a unei excluderi în Microsoft Defender",
+                        $"Comanda cere ca antivirusul să nu mai verifice: „{EventFacts.Shown(string.Join(", ", change.Values), 200)}” ({change.Parameter}).", DefenderCaution,
+                        "{who} a dat o comandă care îi cere antivirusului Microsoft Defender să nu mai verifice anumite fișiere sau foldere");
+                }
+                else if (change.Act == ProtectionAct.ServiceStopped)
+                    yield return Hit("High", "T1562.001", "Comandă de oprire sau dezactivare a unui serviciu Microsoft Defender", "Comanda cere oprirea, dezactivarea sau ștergerea unui serviciu al antivirusului.", DefenderCaution,
+                        "{who} a dat o comandă de oprire a antivirusului Microsoft Defender");
+                else if (change.Act == ProtectionAct.FirewallOff)
+                    yield return Hit("High", "T1562.004", "Comandă de oprire a paravanului de protecție Windows", "Comanda cere oprirea paravanului de protecție (firewall).",
+                        "Se face și la depanarea unei probleme de rețea. Comanda arată cererea, nu rezultatul: verificați starea paravanului și cine a cerut schimbarea.",
+                        "{who} a dat o comandă de oprire a paravanului de protecție Windows");
             }
-            if (!c.Is("Set-NetFirewallProfile.exe")) return false;
-            for (int i = 0; i < words.Count; i++)
-                if (words[i].StartsWith("-enabled:", StringComparison.Ordinal) && words[i][9..] is "false" or "$false" or "0"
-                    || words[i] == "-enabled" && i + 1 < words.Count && words[i + 1] is "false" or "$false" or "0") return true;
-            return false;
         }
 
         private const string DeletedBackups = "{who} a dat comanda de ștergere a copiilor de siguranță făcute de Windows (pas făcut și de virușii care cer răscumpărare, înainte de criptarea fișierelor); rezultatul nu se vede în acest eveniment";
