@@ -193,7 +193,7 @@ public sealed class SigmaCorrelationTests : IDisposable
     {
         var e = Load(Base + Corr("  type: event_count\n  rules: [logon_failed]\n  timespan: 1h\n  condition: { gte: 2 }\n"));
         var res = Assert.Single(Corrs(e, Enumerable.Range(0, 300).Select(i => E("4625", i)).ToArray()));
-        Assert.Contains("300 evenimente:", res.Match);
+        Assert.Contains("300 de evenimente:", res.Match);
         Assert.Contains("listă tăiată la 200", res.Match);
     }
 
