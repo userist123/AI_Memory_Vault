@@ -358,7 +358,7 @@ namespace LogAnalyzer.UI.ViewModels
             { Status = refused; return; }
             var signLine = LogAnalyzer.Dfir.Reporting.ReportSigningSettings.Load().SignIfConfigured(dlg.FileName);
             Status = $"Raportul a fost salvat: {dlg.FileName}. {pre.Line} {signLine}";
-            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, allowUnc: true) is { } notOpened) Status += " " + notOpened;
         }
     }
 }

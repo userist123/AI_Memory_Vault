@@ -177,7 +177,7 @@ namespace LogAnalyzer.UI.ViewModels
                     () => ChecksReportPdf.Write(dlg.FileName, "Investigație domeniu și e-mail", modeNote, LogAnalyzer.Dfir.Case.ReportSeal.For(liveCase), liveCase.Info.Scope.Marking, checks, notes, userTable, mailTable)) is { } refused)
             { Status = refused; return; }
             Status = "Raport salvat: " + dlg.FileName;
-            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, allowUnc: true) is { } notOpened) Status += " " + notOpened;
         }
 
         /// <summary>Results are kept in the station's case as evidence (JSON with SHA-256 and custody).</summary>

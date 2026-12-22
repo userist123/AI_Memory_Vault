@@ -290,7 +290,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void OpenEvidenceFolder()
         {
             Directory.CreateDirectory(_bench.EvidenceDir);
-            Process.Start(new ProcessStartInfo("explorer.exe", _bench.EvidenceDir) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(_bench.EvidenceDir, allowUnc: true) is { } notOpened) Status = notOpened;
         }
 
         private static string Word(ExecutionStatus s) => s switch

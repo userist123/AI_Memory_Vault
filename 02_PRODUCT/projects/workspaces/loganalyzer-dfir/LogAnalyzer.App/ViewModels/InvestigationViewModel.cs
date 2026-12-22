@@ -661,7 +661,7 @@ namespace LogAnalyzer.UI.ViewModels
             _result.Case.Audit("report.pdf", $"{dlg.FileName} · {LogAnalyzer.Dfir.Reporting.ReportAudiences.Label(audience)}");
             ReportStatus = SignReport(dlg.FileName, _result.Case);
             IntegrityLine = _result.Case.LastRecheck?.Summary ?? IntegrityLine;
-            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, allowUnc: true) is { } notOpened) ReportStatus += " " + notOpened;
         }
 
         [RelayCommand]
@@ -730,7 +730,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void OpenCase()
         {
-            if (_result is not null) Process.Start(new ProcessStartInfo("explorer.exe", _result.Case.Root) { UseShellExecute = true });
+            if (_result is not null && LogAnalyzer.UI.Services.ShellOpen.OpenFolder(_result.Case.Root, allowUnc: true) is { } notOpened) Log += notOpened + Environment.NewLine;
         }
     }
 }
