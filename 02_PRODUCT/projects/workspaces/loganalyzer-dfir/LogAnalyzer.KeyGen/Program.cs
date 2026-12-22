@@ -44,7 +44,8 @@ public static class Program
         Console.WriteLine("Utilizare:");
         Console.WriteLine("Licențe (pe mașina offline a celui care emite licențele):");
         Console.WriteLine("  LogAnalyzer.KeyGen license-keygen <fișier-cheie-privată> [<fișier-cheie-publică>] [--passphrase | --plain]");
-        Console.WriteLine("  LogAnalyzer.KeyGen license-sign <fișier-cheie-privată> --hardware-id <16 hex> --expires <AAAA-LL-ZZ> [--id <id>] [--out <license.lic>]");
+        Console.WriteLine("  LogAnalyzer.KeyGen license-sign <fișier-cheie-privată> --hardware-id <16 hex> --expires <AAAA-LL-ZZ> --module <insula|arhipelag|continent> --holder <titular>");
+        Console.WriteLine("                                  [--feature <capabilitate>]… [--id <id>] [--out <license.lic>]");
         Console.WriteLine("  LogAnalyzer.KeyGen hardware-id");
         Console.WriteLine("  Cheile din schema veche (\"CHEIE|AAAA-LL-ZZ\") nu mai sunt acceptate de aplicație.");
         Console.WriteLine();

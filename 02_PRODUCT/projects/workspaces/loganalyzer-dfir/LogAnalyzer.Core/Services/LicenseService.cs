@@ -14,7 +14,7 @@ using LogAnalyzer.Core.Services.Edition;
 namespace LogAnalyzer.Core.Services
 {
     /// <summary>Outcome of a licence check. Only <see cref="Valid"/> activates the application.</summary>
-    public enum LicenseCheck { Valid, Malformed, LegacyScheme, NoTrustedKey, BadSignature, WrongHardware, Expired, WrongProduct, HardwareIdUnavailable, WrongModule, FeatureNotAllowed }
+    public enum LicenseCheck { Valid, Malformed, LegacyScheme, NoTrustedKey, BadSignature, WrongHardware, Expired, WrongProduct, HardwareIdUnavailable, WrongModule, FeatureNotAllowed, LegacyModule }
 
     /// <summary>
     /// The processor or base-board identity could not be read through WMI (independent review, finding 6). There is no fallback id: a constant
@@ -23,8 +23,8 @@ namespace LogAnalyzer.Core.Services
     public sealed class HardwareIdUnavailableException(string message) : InvalidOperationException(message);
 
     /// <summary>
-    /// What a signed licence states. <c>Module</c> is "insula" | "arhipelag" | "continent"; for a legacy LA1 licence it is the compiled module of this
-    /// executable, <c>Features</c> is the base set of that module and <c>IsLegacy</c> is true.
+    /// What a signed licence states. <c>Module</c> is "insula" | "arhipelag" | "continent"; a legacy LA1 licence names no module and is treated as
+    /// Insula (the product it was issued for before modules existed): <c>Features</c> is the base set of Insula and <c>IsLegacy</c> is true.
     /// </summary>
     public sealed record LicenseClaims(string LicenseId, string HardwareId, DateTime ExpiresUtcDate, string Product,
         string Module = "", IReadOnlyList<string>? FeatureList = null, string Holder = "", bool IsLegacy = true)
@@ -179,7 +179,7 @@ namespace LogAnalyzer.Core.Services
             if (!IsHardwareId(hw)) throw new ArgumentException("Hardware ID invalid: 16 caractere hexazecimale, exact cum apare în fereastra de activare.", nameof(hardwareId));
             if (!LicenseFeatures.IsKnownModule(module)) throw new ArgumentException("Modul necunoscut: insula, arhipelag sau continent.", nameof(module));
             holder = (holder ?? "").Trim();
-            if (holder.Length == 0 || holder.Length > MaxHolderLength) throw new ArgumentException($"Titularul trebuie să aibă între 1 și {MaxHolderLength} caractere.", nameof(holder));
+            if (holder.Length == 0 || holder.Length > MaxHolderLength || holder.Any(char.IsControl)) throw new ArgumentException($"Titularul trebuie să aibă între 1 și {MaxHolderLength} caractere, fără caractere de control.", nameof(holder));
             var feat = (features ?? LicenseFeatures.DefaultFor(module)).ToArray();
             if (feat.Length == 0 || feat.Distinct(StringComparer.Ordinal).Count() != feat.Length) throw new ArgumentException("Lista de capabilități este goală sau are duplicate.", nameof(features));
             foreach (var f in feat)
@@ -193,7 +193,7 @@ namespace LogAnalyzer.Core.Services
             return $"{PrefixV2}.{B64Url(payload)}.{B64Url(sig)}";
         }
 
-        /// <summary>Signs a licence (KeyGen / License Manager, offline). Expiry is a calendar date: the licence is valid through that whole day (UTC).</summary>
+        /// <summary>Signs a legacy LA1 licence. No tool issues it any more; kept so that the verification of licences already issued stays tested. Expiry is a calendar date: the licence is valid through that whole day (UTC).</summary>
         public static string Sign(ECDsa privateKey, string hardwareId, DateTime expiryDate, string? licenseId = null)
         {
             var hw = NormaliseHardwareId(hardwareId);
@@ -231,10 +231,11 @@ namespace LogAnalyzer.Core.Services
             catch (JsonException) { return LicenseCheck.Malformed; }
             if (p is null || p.V != 1 || p.Hw is null || p.Exp is null || p.Id is null) return LicenseCheck.Malformed;
             if (!DateTime.TryParseExact(p.Exp, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var exp)) return LicenseCheck.Malformed;
-            var compiled = CompiledModule;
-            claims = new LicenseClaims(p.Id, p.Hw, exp, p.Product ?? "", compiled, LicenseFeatures.DefaultFor(compiled), "", true);
+            claims = new LicenseClaims(p.Id, p.Hw, exp, p.Product ?? "", LicenseFeatures.ModuleInsula, LicenseFeatures.DefaultFor(LicenseFeatures.ModuleInsula), "", true);
             if (!string.Equals(p.Product, Product, StringComparison.Ordinal)) return LicenseCheck.WrongProduct;
             if (!string.Equals(NormaliseHardwareId(p.Hw), NormaliseHardwareId(hardwareId), StringComparison.Ordinal)) return LicenseCheck.WrongHardware;
+            // an LA1 licence carries no module: only the Insula build accepts it (and never offers its read-only start to another module)
+            if (CompiledModule != LicenseFeatures.ModuleInsula) return LicenseCheck.LegacyModule;
             if (utcNow >= exp.Date.AddDays(1)) return LicenseCheck.Expired;
             return LicenseCheck.Valid;
         }
@@ -287,7 +288,7 @@ namespace LogAnalyzer.Core.Services
             if (v != 2 || id is null || hw is null || exp is null || product is null || mod is null || feat is null || holder is null) return LicenseCheck.Malformed;
             if (!DateTime.TryParseExact(exp, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry)) return LicenseCheck.Malformed;
             if (!LicenseFeatures.IsKnownModule(mod)) return LicenseCheck.Malformed;
-            if (holder.Trim().Length == 0 || holder.Length > MaxHolderLength) return LicenseCheck.Malformed;
+            if (holder.Trim().Length == 0 || holder.Length > MaxHolderLength || holder.Any(char.IsControl)) return LicenseCheck.Malformed;
             if (feat.Count == 0 || feat.Distinct(StringComparer.Ordinal).Count() != feat.Count || feat.Any(f => !LicenseFeatures.IsKnown(f))) return LicenseCheck.Malformed;
             if (feat.Any(f => !LicenseFeatures.IsAllowedFor(mod, f))) return LicenseCheck.FeatureNotAllowed;
 
@@ -340,7 +341,7 @@ namespace LogAnalyzer.Core.Services
             LicenseCheck.Valid => "Licența este validă pentru această stație.",
             LicenseCheck.LegacyScheme =>
                 "Această cheie este din schema veche de licențiere (cheie de 20 de caractere urmată de „|” și dată). Cheile din schema veche nu mai sunt valabile, " +
-                "pentru că oricine le putea calcula. Trimiteți Hardware ID-ul de mai sus celui care v-a dat licența și cereți o licență nouă, semnată (începe cu „LA1.”).",
+                "pentru că oricine le putea calcula. Trimiteți Hardware ID-ul de mai sus celui care v-a dat licența și cereți o licență nouă, semnată (începe cu „LA2.”).",
             LicenseCheck.NoTrustedKey =>
                 "Această versiune a aplicației nu conține nicio cheie publică de licență, deci nu poate accepta nicio licență. " +
                 "Cereți o versiune a aplicației construită cu cheia publică a celui care emite licențele.",
@@ -351,7 +352,10 @@ namespace LogAnalyzer.Core.Services
             LicenseCheck.HardwareIdUnavailable => HardwareIdUnavailableMessage,
             LicenseCheck.WrongModule => "Licența este pentru alt modul decât cel al acestui program. Cereți o licență pentru modulul acestui program.",
             LicenseCheck.FeatureNotAllowed => "Licența conține o capabilitate pe care modulul ei nu o permite, deci nu este acceptată. Cereți o licență nouă celui care o emite.",
-            _ => "Textul introdus nu este o licență: o licență începe cu „LA1.” sau „LA2.” și se copiază întreagă, exact cum a fost primită.",
+            LicenseCheck.LegacyModule =>
+                "Licența este în formatul vechi (LA1), care nu indică modulul și este acceptată numai de modulul Insula. " +
+                "Cereți vânzătorului o licență nouă pentru acest modul, pentru Hardware ID-ul afișat mai sus.",
+            _ => "Textul introdus nu este o licență: o licență începe cu „LA2.” (sau „LA1.”, pentru licențele vechi ale modulului Insula) și se copiază întreagă, exact cum a fost primită.",
         };
 
         /// <summary>Like <see cref="Explain(LicenseCheck)"/>, but WrongModule names both modules: "Licența este pentru modulul X; acest program este modulul Y."</summary>

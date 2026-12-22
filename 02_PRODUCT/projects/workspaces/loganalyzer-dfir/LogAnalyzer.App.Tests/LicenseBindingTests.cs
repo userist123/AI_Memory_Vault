@@ -95,6 +95,7 @@ public sealed class LicenseBindingTests : IDisposable
         File.WriteAllText(LicFile, LicenseService.Sign(_key, Hwid, Expiry, "LEG1"));
         var svc = Service(module);
         var claims = svc.CurrentLicense();
+        if (module != StationPosture.Standalone) { Assert.Null(claims); return; }   // LA1 names no module: only Insula takes it
         Assert.NotNull(claims);
         Assert.True(claims!.IsLegacy);
         Assert.Equal(LicenseFeatures.DefaultFor(module), claims.Features);
