@@ -111,7 +111,7 @@ namespace LogAnalyzer.Core.Services
                         id = indId,
                         created = DateTime.UtcNow.ToString("o"),
                         modified = DateTime.UtcNow.ToString("o"),
-                        name = $"{ioc.Type}: {ioc.Value}",
+                        name = $"{ioc.Type switch { IocType.Domain => "Domeniu", IocType.Hash => "Amprentă (hash)", IocType.URL => "Adresă web", _ => "Adresă IP" }}: {ioc.Value}",
                         description = ExtractedOnly,
                         indicator_types = new[] { "anomalous-activity" },
                         valid_from = DateTime.UtcNow.ToString("o"),

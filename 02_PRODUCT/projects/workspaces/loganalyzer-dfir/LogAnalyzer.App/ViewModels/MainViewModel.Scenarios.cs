@@ -29,7 +29,8 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The sentence above the list: what was looked for, in how much, and what was not there to look at.</summary>
         internal static string ScenarioSentence(int found, int events, bool analysed, bool securityRead)
         {
-            if (!analysed || events == 0) return "Nicio analiză în această sesiune. " + ScenariosSearched;
+            if (events == 0) return "Nu există evenimente analizate. " + ScenariosSearched;
+            if (!analysed) return "Nicio analiză în această sesiune. " + ScenariosSearched;
             var missing = securityRead ? "" : " Jurnalul de securitate nu a fost încărcat: autentificările nu au putut fi verificate.";
             return (found == 0
                 ? $"Niciun scenariu găsit în cele {events:N0} evenimente analizate. {ScenariosSearched} Aceasta nu dovedește că nu a existat un atac."

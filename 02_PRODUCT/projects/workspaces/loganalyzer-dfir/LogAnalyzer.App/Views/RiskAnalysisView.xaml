@@ -150,7 +150,7 @@
                         <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="90" MinWidth="90"/>
                         <DataGridTextColumn Header="Scenariu" Binding="{Binding Scenario}" Width="180" MinWidth="180" ElementStyle="{StaticResource WrapCell}"/>
                         <DataGridTextColumn Header="Cine și ce s-a văzut" Binding="{Binding Seen}" Width="3*" MinWidth="240" ElementStyle="{StaticResource WrapCell}"/>
-                        <DataGridTextColumn Header="Evenimente" Binding="{Binding Events}" Width="85" MinWidth="85"/>
+                        <DataGridTextColumn Header="Evenimente" Binding="{Binding Events}" Width="100" MinWidth="100"/>
                         <DataGridTextColumn Header="Ce aveți de verificat" Binding="{Binding Check}" Width="2*" MinWidth="200" ElementStyle="{StaticResource WrapCell}"/>
                     </DataGrid.Columns>
                 </DataGrid>

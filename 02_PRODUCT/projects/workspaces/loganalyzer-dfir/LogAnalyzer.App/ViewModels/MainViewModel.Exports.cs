@@ -164,7 +164,7 @@ namespace LogAnalyzer.UI.ViewModels
                 .Select(l => l.Split("|  ", 2)).Where(p => p.Length == 2).Select(p => p[1].Trim()).ToList();
             var lines = new List<string>
             {
-                fromCase ? "Sursa datelor: " + sourceLine
+                fromCase ? "Sursa datelor: " + sourceLine.Replace("Paginile avansate arată cazul", "cazul")
                 : files.Count > 0 ? $"Sursa datelor: {files.Count} fișiere primite în această sesiune: {string.Join("; ", files)}. Lista nu dovedește că fiecare fișier a fost citit integral."
                 : "Sursa datelor: baza de lucru locală; în această sesiune nu s-au încărcat fișiere și nu s-a deschis un caz, deci fișierele sursă nu sunt cunoscute aici.",
                 $"Volum: {events} evenimente, {registry} artefacte de registru, {timeline} intrări în cronologie.",

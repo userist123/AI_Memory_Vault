@@ -60,7 +60,8 @@ public sealed class Y2CopyAndScenarioTests
         Assert.Contains("Niciun scenariu găsit în cele 120", none);
         Assert.Contains("parole greșite", none);
         Assert.Contains("Jurnalul de securitate nu a fost încărcat", none);
-        Assert.StartsWith("Nicio analiză", MainViewModel.ScenarioSentence(0, 0, analysed: true, securityRead: true));
+        Assert.StartsWith("Nu există evenimente analizate.", MainViewModel.ScenarioSentence(0, 0, analysed: false, securityRead: true));
+        Assert.StartsWith("Nicio analiză", MainViewModel.ScenarioSentence(0, 5, analysed: false, securityRead: true));
     }
 
     [Fact]

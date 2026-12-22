@@ -28,6 +28,8 @@ namespace LogAnalyzer.Core.Services
             // a figure is stated only when the log that could show it was read; a caller without events (null) gets the figures as given
             var read = events is null ? null : AdReportScope.From(events.ToList(), 0);
             string Said(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read is null || read.Evaluated(n, from) ? n.ToString() : "neevaluat";
+            // what the analysis itself counted is a figure only when it had at least one event to look at
+            string Analysed(int n) => read is null || n > 0 || read.EventsRead > 0 ? n.ToString() : "neevaluat";
 
             // 1. HG 585/2002 - Control Acces & Privilegii (TODO owner: articolul exact se adaugă când textele juridice sunt furnizate)
             int domainAdmins = adSummary?.PrivilegedGroupChanges ?? 0, localAdmins = samSummary?.LocalAdminGroupModifications ?? 0;
@@ -55,7 +57,7 @@ namespace LogAnalyzer.Core.Services
                 ArticleOrControl = "Securitatea Lanțului & Incident Response (articol neconfirmat)",
                 ControlTitle = "Capabilități de Detecție și Răspuns la Atacuri Avansate",
                 Status = attacks > 1 ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
-                EvidenceSummary = $"Indicii de atac asupra Kerberos sau Active Directory: {Said(attacks, AdReportScope.Source.Kerberos)}. Potriviri ale regulilor YARA, care caută numai cuvinte în comenzile și scripturile rulate: {yaraCount}." +
+                EvidenceSummary = $"Indicii de atac asupra Kerberos sau Active Directory: {Said(attacks, AdReportScope.Source.Kerberos)}. Potriviri ale regulilor YARA, care caută numai cuvinte în comenzile și scripturile rulate: {Analysed(yaraCount)}." +
                                   (attacks + yaraCount == 0 ? NoFindingNote : " Sunt detecții de verificat, nu o evaluare a conformității."),
                 RequiredAction = attacks + yaraCount > 0 ? "Verificați detecțiile; dacă incidentul se confirmă, evaluați obligațiile de raportare (OUG 155/2024)." : NotAssessedAction
             });
@@ -79,7 +81,7 @@ namespace LogAnalyzer.Core.Services
                 ArticleOrControl = "Art. 32 / Securitatea Prelucrării Datelor",
                 ControlTitle = "Protecția Împotriva Scurgerilor și Extragerii Neautorizate",
                 Status = usbCount > 0 ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
-                EvidenceSummary = $"Dispozitive de stocare USB văzute în evenimente: {Said(usbCount, AdReportScope.Source.Devices)}. Alte constatări ale analizei evenimentelor: {anomalyCount}.{(usbCount > 0 ? "" : NoFindingNote)}",
+                EvidenceSummary = $"Dispozitive de stocare USB văzute în evenimente: {Said(usbCount, AdReportScope.Source.Devices)}. Alte constatări ale analizei evenimentelor: {Analysed(anomalyCount)}.{(usbCount > 0 ? "" : NoFindingNote)}",
                 RequiredAction = usbCount > 0 ? "Verificați dacă dispozitivele USB sunt autorizate și dacă transferurile de date sunt trecute în registru." : NotAssessedAction
             });
 

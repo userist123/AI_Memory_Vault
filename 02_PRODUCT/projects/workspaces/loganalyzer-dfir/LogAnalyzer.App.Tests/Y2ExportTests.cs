@@ -73,6 +73,7 @@ public sealed class Y2ExportTests
         Assert.Contains("Medii USB în evenimente</div><div class=\"card-val\" style=\"color:#F59E0B;\">neevaluat<", without.Html);
         Assert.Contains("Indicii Kerberos/AD,neevaluat", without.Csv);
         Assert.Contains("Conturi Create,0", without.Csv);
+        Assert.Contains("indiciile Kerberos/AD (neevaluate)", without.Html);
         var with = Reports(Privilege, Device);
         Assert.Contains("Dispozitive de stocare USB văzute în evenimente,0", with.Csv);
         Assert.DoesNotContain(AdReportScope.NoDeviceSource, with.Html);

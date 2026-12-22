@@ -69,9 +69,10 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine($"<div class=\"badge-mode\">{(isAirGapped ? "Stație izolată" : "Ediție de rețea")}</div>");
             sb.AppendLine("</div>");
             foreach (var line in read.Lines()) sb.AppendLine($"<p class=\"subtitle\">{HtmlText.Encode(line)}</p>");
+            string Left(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read.Evaluated(n, from) ? n.ToString() : "neevaluate";
             sb.AppendLine("<p class=\"subtitle\">" + HtmlText.Encode(isAirGapped
-                ? $"Nu sunt incluse în acest raport: indiciile Kerberos/AD ({kerberos.Count}) și conectările de verificat ({logons.Count}); ele apar în exportul CSV."
-                : $"Nu sunt incluse în acest raport: constatările despre conturile locale și USB ({local.Count}); ele apar în exportul CSV.") + "</p>");
+                ? $"Nu sunt incluse în acest raport: indiciile Kerberos/AD ({Left(kerberos.Count, AdReportScope.Source.Kerberos)}) și conectările de verificat ({Left(logons.Count)}); ele apar în exportul CSV."
+                : $"Nu sunt incluse în acest raport: constatările despre conturile locale și USB ({Left(local.Count)}); ele apar în exportul CSV.") + "</p>");
 
             if (isAirGapped)
             {

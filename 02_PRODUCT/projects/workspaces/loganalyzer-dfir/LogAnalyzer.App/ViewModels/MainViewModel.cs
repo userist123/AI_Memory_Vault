@@ -1024,14 +1024,14 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Writes every row the pages give, one page at a time; returns how many rows were written.</summary>
         internal static int WriteTimelineCsv(TextWriter writer, Func<int, int, IEnumerable<TimelineItem>> page)
         {
-            writer.WriteLine("Timestamp (UTC),Sursă,Categorie,Severitate,Tehnici MITRE,Utilizator sau stație,Descriere");
+            writer.WriteLine("Data și ora (UTC),Sursă,Categorie,Severitate,Tehnici MITRE,Utilizator sau stație,Descriere");
             int written = 0, got;
             do
             {
                 got = 0;
                 foreach (var item in page(CsvPageRows, written))
                 {
-                    writer.WriteLine($"{EventTimeText.Utc(item.Timestamp)},{CsvCell(item.Source)},{CsvCell(item.Category)},{CsvCell(item.Severity)},{CsvCell(item.MitreTags)},{CsvCell(item.UserOrHost)},{CsvCell(item.Description)}");
+                    writer.WriteLine($"{EventTimeText.Utc(item.Timestamp)},{CsvCell(item.Source)},{CsvCell(item.Category)},{CsvCell(ExportText.Severity(item.Severity))},{CsvCell(item.MitreTags)},{CsvCell(item.UserOrHost)},{CsvCell(item.Description)}");
                     got++;
                 }
                 written += got;

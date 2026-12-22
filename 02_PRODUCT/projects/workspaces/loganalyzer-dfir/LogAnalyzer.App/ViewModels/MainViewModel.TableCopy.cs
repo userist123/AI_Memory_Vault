@@ -6,8 +6,9 @@ namespace LogAnalyzer.UI.ViewModels
     /// <summary>What the guard of the tables (<see cref="LogAnalyzer.UI.Services.TableCopyGuard"/>) asks the main window.</summary>
     public partial class MainViewModel
     {
-        // registered before the first main window exists, so no table can be copied from without the guard
-        private static readonly bool TableCopyGuarded = LogAnalyzer.UI.Services.TableCopyGuard.Register();
+        // registered with the first main window, before any table of it exists. Only inside a running application: registering loads the WPF
+        // controls, which a plain view-model test does not have.
+        private readonly bool _tableCopyGuarded = System.Windows.Application.Current is not null && LogAnalyzer.UI.Services.TableCopyGuard.Register();
 
         internal string? TableCopyLoading() => LoadingRefusal();
 
