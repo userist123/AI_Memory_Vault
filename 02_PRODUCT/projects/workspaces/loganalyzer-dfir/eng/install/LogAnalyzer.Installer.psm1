@@ -480,6 +480,31 @@ function Save-LaPreservedFiles {
     return $destination
 }
 
+function Remove-LaLeftovers {
+    # Resturile .old-<ediție>-* ale unei înlocuiri TERMINATE se șterg și nu se pun niciodată la loc. Sunt resturi: cele însemnate
+    # „.done” după o înlocuire reușită și, când aplicația este instalată, toate. Întoarce cele neînsemnate (înlocuire întreruptă).
+    param([Parameter(Mandatory)][string] $Root, [Parameter(Mandatory)][string] $Edition, [Parameter(Mandatory)][bool] $Installed,
+        [Parameter(Mandatory)][scriptblock] $GetAcl)
+    if (-not [IO.Directory]::Exists($Root)) { return @() }
+    $interrupted = @()
+    foreach ($old in @([IO.Directory]::GetDirectories($Root, ".old-$Edition-*"))) {
+        $marker = "$old.done"
+        if (-not $Installed -and -not [IO.File]::Exists($marker)) { $interrupted += $old; continue }
+        try {
+            if (-not [IO.File]::Exists($marker)) { [IO.File]::WriteAllText($marker, '') }
+            Assert-LaNoReparsePoint -Path $old
+            Assert-LaSecure -Path $old -GetAcl $GetAcl -Recurse
+            Remove-LaTree -Path $old
+            [IO.File]::Delete($marker)
+            Write-Host "Restul unei versiuni vechi a fost șters: $old"
+        } catch { Write-Host "Atenție: restul unei versiuni vechi nu a putut fi șters: $old. $($_.Exception.Message)" }
+    }
+    foreach ($marker in @([IO.Directory]::GetFiles($Root, ".old-$Edition-*.done"))) {
+        if (-not [IO.Directory]::Exists($marker.Substring(0, $marker.Length - 5))) { [IO.File]::Delete($marker) }
+    }
+    return $interrupted
+}
+
 function Invoke-LaInstall {
     param(
         [Parameter(Mandatory)][string] $Source,
@@ -517,8 +542,8 @@ function Invoke-LaInstall {
     if (& $Actions.Running $target $edition) { throw "Aplicația $edition rulează. Închideți-o și reluați instalarea (instalatorul nu o oprește)." }
 
     # O înlocuire întreruptă (de exemplu pană de curent) lasă versiunea veche sub .old-*: se pune la loc.
-    if (-not $PlanOnly -and -not [IO.Directory]::Exists($target) -and [IO.Directory]::Exists($root)) {
-        $orphans = @([IO.Directory]::GetDirectories($root, ".old-$edition-*"))
+    if (-not $PlanOnly) {
+        $orphans = @(Remove-LaLeftovers -Root $root -Edition $edition -Installed ([IO.Directory]::Exists($target)) -GetAcl $Actions.GetAcl)
         if ($orphans.Count -gt 1) { throw "Refuz: mai multe versiuni vechi rămase în $root; verificați-le manual." }
         if ($orphans.Count -eq 1) {
             Assert-LaNoReparsePoint -Path $orphans[0]
@@ -597,8 +622,10 @@ function Invoke-LaInstall {
             throw "Instalarea a eșuat; $(if ($upgrade) { 'versiunea anterioară a rămas' } else { 'nu s-a instalat nimic' }). $reason"
         }
         if ($upgrade) {
-            try { Remove-LaTree -Path $old }
-            catch { Write-Host "Atenție: versiunea veche nu a putut fi ștearsă complet: $old" }
+            # Înlocuirea s-a terminat: se însemnează vechea versiune înainte de ștergere, ca să nu poată fi pusă la loc.
+            try { [IO.File]::WriteAllText("$old.done", '') } catch { Write-Host "Atenție: versiunea veche nu a putut fi însemnată: $old" }
+            try { Remove-LaTree -Path $old; [IO.File]::Delete("$old.done") }
+            catch { Write-Host "Atenție: versiunea veche nu a putut fi ștearsă complet: $old (se șterge la următoarea rulare)" }
         }
         return $result
     } finally {
@@ -627,7 +654,13 @@ function Invoke-LaUninstall {
     $result = [pscustomobject]@{ Edition = $Edition; Target = $target; Installed = [IO.Directory]::Exists($target); Preserve = @(); PreservedIn = $null }
     if (& $Actions.Running $target $Edition) { throw "Aplicația $Edition rulează. Închideți-o și reluați dezinstalarea." }
     if (-not $result.Installed) {
-        if (-not $PlanOnly) { & $Actions.Unregister $Edition }
+        if (-not $PlanOnly) {
+            if ([IO.Directory]::Exists($root)) {
+                Assert-LaSecure -Path $root -GetAcl $Actions.GetAcl
+                [void]@(Remove-LaLeftovers -Root $root -Edition $Edition -Installed $false -GetAcl $Actions.GetAcl)
+            }
+            & $Actions.Unregister $Edition
+        }
         return $result
     }
     [void](Get-LaTreeFiles -Root $target)
@@ -638,6 +671,7 @@ function Invoke-LaUninstall {
 
     Assert-LaSecure -Path $root -GetAcl $Actions.GetAcl
     $result.PreservedIn = Save-LaPreservedFiles -Files $preserve -Target $target -Root $root -Edition $Edition
+    [void]@(Remove-LaLeftovers -Root $root -Edition $Edition -Installed $true -GetAcl $Actions.GetAcl)
     $removing = [IO.Path]::Combine($root, ".removing-$Edition-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try { [IO.Directory]::Move($target, $removing) }
     catch { throw "Folderul programului nu poate fi mutat (fișier deschis?). Nu s-a șters nimic. $($_.Exception.Message)" }

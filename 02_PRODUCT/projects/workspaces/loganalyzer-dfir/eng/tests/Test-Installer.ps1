@@ -376,12 +376,30 @@ try {
     $r = Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions
     Check ($r.Mode -eq 'upgrade' -and [IO.File]::ReadAllText((P $target 'license.lic')) -eq 'LICENTA-TEST') 'instalare întreruptă recuperată, licența păstrată'
 
+    # ---- resturi .old-* ----
+    $appRoot = P $pf 'LogAnalyzer'
+    $stale = P $appRoot '.old-LogAnalyzer.Retea-11112222'; Put (P $stale 'LogAnalyzer.Retea.exe') 'exe vechi'
+    [void](Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions)
+    Check (-not [IO.Directory]::Exists($stale) -and -not [IO.File]::Exists("$stale.done") -and [IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v2') 'rest .old cu aplicația instalată: șters'
+    Put (P $stale 'LogAnalyzer.Retea.exe') 'exe vechi'
+    $script:insecure = @('*.old-*')
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String)
+    $script:insecure = @()
+    Check ($out -match 'nu a putut fi șters' -and [IO.Directory]::Exists($stale) -and [IO.File]::Exists("$stale.done")) 'rest .old cu drepturi nesigure: păstrat, însemnat și anunțat'
+    # restul însemnat rămâne, iar aplicația dispare: nu se pune la loc
+    $aside = P $root 'aside'; [IO.Directory]::Move($target, $aside)
+    $r = Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions
+    Check ($r.Mode -eq 'install' -and -not [IO.Directory]::Exists($stale) -and -not [IO.File]::Exists((P $target 'license.lic'))) 'rest dintr-o instalare terminată: nu este pus la loc'
+    Remove-LaTree -Path $target; [IO.Directory]::Move($aside, $target)
+    Put (P $stale 'LogAnalyzer.Retea.exe') 'exe vechi'
+
     $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pf -Actions $actions -PlanOnly
     Check ([IO.Directory]::Exists($target) -and @($r.Preserve) -contains 'license.lic') 'WhatIf la dezinstalare nu șterge'
     $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pf -Actions $actions
     Check (-not [IO.Directory]::Exists($target) -and -not $script:registry.ContainsKey('LogAnalyzer.Retea')) 'dezinstalare: program și înregistrare eliminate'
     Check ([IO.File]::ReadAllText((P $r.PreservedIn 'license.lic')) -eq 'LICENTA-TEST' -and [IO.File]::Exists((P $r.PreservedIn 'AuditLogs/audit.log'))) 'dezinstalare: licența și jurnalul păstrate'
     Check ([IO.File]::ReadAllText($data) -eq 'probă') 'dezinstalare: datele din afara programului neatinse'
+    Check (-not [IO.Directory]::Exists($stale)) 'dezinstalare: restul .old este șters, deci nu poate fi pus la loc'
 
     # folderul LogAnalyzer care este o joncțiune (proba 3)
     $pf2 = P $root 'pf2'; [void][IO.Directory]::CreateDirectory($pf2)
