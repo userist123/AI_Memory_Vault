@@ -23,7 +23,8 @@ that commit by SHA, write its blobs to a fresh staging dir, verify every byte ag
 INSTALLED install.py with --source-root <staging> --release-pin <copy of the pin>. Fetched code is never executed
 before verification (the pinned code runs later as the installed hooks). A refused or failed candidate falls back
 to re-syncing the installed pin. No pin installed -> "no-pin"; a checkout/dirty install is never touched
-("not-pinned-install").
+("not-pinned-install"). Every outcome but a throttled or disabled run is recorded in ~/.claude/cost-router.status.json
+(opted-in machines only), so a machine that stopped updating says why (`install.py --doctor`).
 Signature gate (lib/release_sig.py, fail closed): after the seq and ancestry checks the candidate must also have an
 annotated SSH-signed tag rel/<seq> that verifies against ~/.claude/trust/allowed_signers on this machine; any failure
 sets LAST_FOLLOW to the sig-* code and the installed pin is re-synced as before. A missing or broken release_sig.py is
@@ -36,6 +37,7 @@ re-run install.py once (or --uninstall) on every machine that registered this ho
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -93,6 +95,7 @@ REPO_URL = "https://github.com/userist123/AI_Memory_Vault.git"
 MIN_FALLBACK = 20.0  # below this much remaining time: no fallback re-sync and no skill sync
 TOTAL_BUDGET = 55.0  # seconds for everything; the hook is registered with a 60 s timeout
 LAST_FOLLOW = ""  # outcome of the follow-main step of the last update() (tests, diagnostics)
+LAST_FAILURE = ""  # why the installer refused in the last update(): the code it printed, "" if it did not refuse
 LAST_SYNC: dict = {}  # counters of the last skill sync
 THROTTLE_SECONDS = 3600
 STAMP = "cost-router.last-update"
@@ -113,11 +116,48 @@ def _git(args, timeout):
                           stdin=subprocess.DEVNULL, cwd=tempfile.gettempdir())
 
 
+def _opted_in(home: Path) -> bool:
+    return os.environ.get("COST_ROUTER_SELF_INSTALL", "").strip() == "1" or (home / ".claude" / OPT_IN_MARKER).exists()
+
+
+def _status_reason(result: str) -> str:
+    """The one code worth showing: a refused newer release or a refused skill sync outranks a successful re-sync."""
+    if "install-failed" in (result, LAST_FOLLOW) and LAST_FAILURE:
+        return LAST_FAILURE
+    if result != "updated":
+        return result
+    if LAST_FOLLOW not in ("", "followed", "up-to-date"):
+        return "main-pin-invalid" if LAST_FOLLOW == "pin-invalid" else LAST_FOLLOW
+    return {"rollback-refused": "skill-sync-rollback-refused", "not-on-main": "not-on-main",
+            "error": "skill-sync-error", "partial": "skill-sync-error"}.get(LAST_SYNC.get("status"), "up-to-date")
+
+
 def update(home: Path, now: float | None = None, url: str | None = None) -> str:
-    """Return what happened (for tests); never raises for an expected failure."""
-    global LAST_FOLLOW, LAST_SYNC, _HOME
+    """Return what happened (for tests) and record it; never raises for an expected failure."""
+    result = "update-error"
+    try:
+        result = _update(home, now, url)
+    finally:
+        if _rp is not None and result not in ("throttled", "disabled") and _opted_in(home):
+            _rp.write_status(home, _status_reason(result), now)
+    return result
+
+
+def _on_main(probe, commit: str, left) -> bool:
+    """Skills have no per-file pin, so they only follow a commit that is in main's fetched history: a locally
+    installed pin from a side branch must not make the hook fetch that branch's skills."""
+    try:
+        _rp._run(["-C", str(probe[0]), "merge-base", "--is-ancestor", commit, probe[1]], min(5.0, left()),
+                 lazy_fetch=False)
+    except _rp.PinError:
+        return False
+    return True
+
+
+def _update(home: Path, now: float | None, url: str | None) -> str:
+    global LAST_FOLLOW, LAST_FAILURE, LAST_SYNC, _HOME
     url = url or REPO_URL
-    LAST_FOLLOW, LAST_SYNC = "", {}
+    LAST_FOLLOW, LAST_FAILURE, LAST_SYNC = "", "", {}
     _HOME = home
     claude = home / ".claude"
     if (claude / DISABLED_MARKER).exists():
@@ -175,13 +215,19 @@ def update(home: Path, now: float | None = None, url: str | None = None) -> str:
                 LAST_FOLLOW = "followed" if result == "updated" else result
                 if result == "updated":
                     release_commit = target["commit"]  # signed (follow_candidate) AND installed byte-for-byte
+                if result in ("updated", "lock-busy", "disabled"):  # another run or the owner is in charge: no retry
                     break
             else:
                 break
+        if result == "disabled":
+            return result  # uninstalled meanwhile: the skills are no longer ours to sync either
         _log_follow(home, pin, candidate, now)
         if probe is not None and _ss is not None and left() >= MIN_FALLBACK:
             try:  # never the unsigned tip (probe[1]): only a release commit that passed the signature gate
-                LAST_SYNC = _ss.sync(home, probe[0], release_commit, min(12.0, left() - 1), now)
+                if _on_main(probe, release_commit, left):
+                    LAST_SYNC = _ss.sync(home, probe[0], release_commit, min(12.0, left() - 1), now)
+                else:
+                    LAST_SYNC = {"status": "not-on-main"}
             except Exception:
                 LAST_SYNC = {"status": "error"}
         return result
@@ -268,7 +314,9 @@ def _follow_candidate(repo: Path, tip: str, installed_pin: dict, left=lambda: 60
 
 def _install_pinned(home: Path, skill: Path, url: str, pin_bytes: bytes, pin: dict, installed_ref: str, work: Path,
                     left) -> str:
-    """The verified path: fetch pin['commit'] by SHA, check every byte, run the INSTALLED installer on it."""
+    """The verified path: fetch pin['commit'] by SHA, check every byte, run the INSTALLED installer on it.
+    "updated" only when the installer says it installed: it also exits 0 when it skipped the run."""
+    global LAST_FAILURE
     staging = work / "staging"
     fetch_t = min(20.0, left() - 15)
     if fetch_t < 1.0 or left() < 20.0:  # not enough time for fetch + installer inside the shared deadline
@@ -291,8 +339,16 @@ def _install_pinned(home: Path, skill: Path, url: str, pin_bytes: bytes, pin: di
                         "--source-ref", pin["commit"], "--expect-installed", installed_ref,
                         "--source-root", str(staging),
                         "--release-pin", str(pin_copy)],
-                       capture_output=True, text=True, timeout=min(15.0, left()), stdin=subprocess.DEVNULL)
-    return "updated" if r.returncode == 0 else "install-failed"
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=min(15.0, left()), stdin=subprocess.DEVNULL)
+    said = re.findall(r"^outcome: ([a-z0-9-]+)$", r.stdout, re.M)[-1:]
+    if r.returncode == 0 and said == ["installed"]:
+        return "updated"
+    if r.returncode == 0 and said in (["lock-busy"], ["disabled"]):
+        return said[0]
+    if not LAST_FAILURE and said and said[0] in _rp.REASONS and _rp.REASONS[said[0]][0] != "ok":
+        LAST_FAILURE = said[0]  # the first refusal explains the run better than a failed fallback after it
+    return "install-failed"
 
 
 def main() -> int:
@@ -300,8 +356,7 @@ def main() -> int:
         return 0  # same switch as lib/route_state.disabled_by_env(); the only lib file this hook loads is lib/release_pin.py
     if os.environ.get("COST_ROUTER_NO_SELF_INSTALL", "").strip() == "1":
         return 0  # isolation (tests, benchmark children, owner opt-out): no git, no network, no write under ~/.claude
-    if not (os.environ.get("COST_ROUTER_SELF_INSTALL", "").strip() == "1"
-            or (Path.home() / ".claude" / OPT_IN_MARKER).exists()):
+    if not _opted_in(Path.home()):
         return 0  # default OFF (owner, 2026-10-22): no remote fetch without an explicit opt-in
     try:
         sys.stdin.read()

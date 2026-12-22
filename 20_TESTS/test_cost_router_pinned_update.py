@@ -640,11 +640,11 @@ def test_documented_release_procedure_keeps_the_hook_active(tmp_path):
     blob = subprocess.run(["git", "-C", str(env.work), "cat-file", "blob", f"{c1}:.claude/skills/cost-router/SKILL.md"],
                           check=True, capture_output=True).stdout
     assert (skill / "SKILL.md").read_bytes() == blob  # repaired to the exact pinned bytes
-    # without --source-ref the checkout HEAD is recorded and the hook leaves that install alone
+    # without --source-ref the same bytes are verified against the same pin, so the install is that release too
     home2 = tmp_path / "doc-home2"
     assert _work_installer(env, home2).returncode == 0
-    assert (home2 / ".claude/skills/cost-router/VERSION").read_text(encoding="utf-8").splitlines()[0] != c1
-    assert _hook(home2).update(home2, now=1_000_000.0, url=env.bare.as_uri()) == "not-pinned-install"
+    assert (home2 / ".claude/skills/cost-router/VERSION").read_text(encoding="utf-8").splitlines()[0] == c1
+    assert _hook(home2).update(home2, now=1_000_000.0, url=env.bare.as_uri()) == "updated"
     # a --source-ref that is not the commit the source pin names is refused, nothing installed
     home3 = tmp_path / "doc-home3"
     r = _work_installer(env, home3, "--source-ref", c2)

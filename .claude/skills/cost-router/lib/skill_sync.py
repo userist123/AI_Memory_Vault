@@ -103,7 +103,7 @@ def _git(repo: Path, args: list[str], timeout: float, lazy: bool = True) -> byte
     git = git_exe()
     if git is None:
         raise SyncError("git not runnable")
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C")  # _same_skill_trees reads git's messages
     if not lazy:
         env["GIT_NO_LAZY_FETCH"] = "1"
     try:
@@ -159,17 +159,31 @@ def _load_manifest(claude: Path) -> dict:
         data = json.loads((claude / MANIFEST).read_text(encoding="utf-8"))
         if isinstance(data, dict) and isinstance(data.get("skills"), dict):
             return data
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         pass
     return {"schema": 1, "commit": "", "skills": {}}
 
 
-def _atomic_write(path: Path, data: bytes) -> None:
+def _git_mode(path: Path, executable: bool) -> int:
+    """The mode a synced file gets. git records only the executable bit, so an existing file keeps its own
+    permissions (never widened beyond who may already read it) and a new one gets git's usual 644 or 755."""
+    try:
+        cur = stat.S_IMODE(os.stat(path).st_mode)
+    except FileNotFoundError:
+        cur = 0o644
+    return cur | ((cur & 0o444) >> 2) if executable else cur & ~0o111
+
+
+def _atomic_write(path: Path, data: bytes, executable: bool | None = None) -> None:
+    """`executable` None: a private file of this module (manifest, log, backup), left at mkstemp's 0600."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    mode = None if executable is None or os.name == "nt" else _git_mode(path, executable)
     fd, tmp = tempfile.mkstemp(prefix=".skill-sync-", dir=str(path.parent))
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
+        if mode is not None:
+            os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -272,6 +286,7 @@ def _sync_skill(run: _Run, repo: Path, tip: str, name: str, root: str, base_mani
         safe_rel(rel)  # one bad path invalidates the whole skill
     want: dict[str, str] = {}  # rel -> oid of regular files we will consider
     refused: set[str] = set()  # present in main but not synced: must not be treated as deleted
+    execs = {rel for rel, (mode, _, _) in entries.items() if mode == "100755"}
     for rel, (mode, kind, oid) in entries.items():
         if _skipped_name(rel):
             refused.add(rel)
@@ -316,7 +331,7 @@ def _sync_skill(run: _Run, repo: Path, tip: str, name: str, root: str, base_mani
                 run.counts["skipped"] += 1
                 run.note(f"skip {name}/{rel}: a parent is not a directory")
                 continue
-            _atomic_write(target, blob)
+            _atomic_write(target, blob, rel in execs)
             new[rel] = src_h
             run.counts["added"] += 1
             continue
@@ -327,15 +342,17 @@ def _sync_skill(run: _Run, repo: Path, tip: str, name: str, root: str, base_mani
         local = target.read_bytes()
         local_h = norm_hash(local)
         if local_h == src_h:
+            if rel in execs and os.name != "nt" and not target.stat().st_mode & stat.S_IXUSR:
+                os.chmod(target, _git_mode(target, True))  # the content is current but the bit was lost
             new[rel] = src_h
             run.counts["unchanged"] += 1
         elif rel not in old:  # first run for this file: keep a copy of what was there
             run.backup(name, rel, local)
-            _atomic_write(target, blob)
+            _atomic_write(target, blob, rel in execs)
             new[rel] = src_h
             run.counts["updated"] += 1
         elif old[rel] == local_h:  # untouched since the last sync
-            _atomic_write(target, blob)
+            _atomic_write(target, blob, rel in execs)
             new[rel] = src_h
             run.counts["updated"] += 1
         else:
@@ -402,15 +419,40 @@ def _not_a_rollback(repo: Path, manifest: dict, tip: str) -> bool:
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 
 
-def _same_skill_trees(repo: Path, prev: str, tip: str) -> bool:
+def _same_skill_trees(repo: Path, prev: str, tip: str, deadline: float) -> bool:
     """True when `prev` and `tip` have identical content under every skill root that this module syncs. Both must be
     full hex commit ids (never an option, ref name or non-string from a tampered manifest); plain tree diff, no
-    textconv or external diff drivers from local config."""
+    textconv or external diff drivers from local config.
+
+    The hook's clone is partial (commits, no trees), so the trees of the two commits are fetched first when they are
+    missing, and only for ids already in the fetched history: a manifest must not choose what gets requested."""
     if not all(isinstance(c, str) and _HEX40.fullmatch(c) for c in (prev, tip)):
         return False
+
+    def left() -> float:
+        rem = deadline - time.monotonic()
+        if rem < 1.0:
+            raise SyncError("out of time")
+        return min(8.0, rem)
+
+    diff = ["diff-tree", "--quiet", "--no-textconv", "--no-ext-diff", tip, prev, "--", *ROOTS]
     try:
-        _git(repo, ["diff-tree", "--quiet", "--no-textconv", "--no-ext-diff", tip, prev, "--", *ROOTS], 10, lazy=False)
-    except SyncError:  # exit 1 (a difference) or an unknown object: not the same
+        try:
+            _git(repo, diff, left(), lazy=False)
+            return True
+        except SyncError as exc:
+            if "fatal:" not in str(exc):  # exit 1: the trees are there and they differ
+                return False
+        known = set(_git(repo, ["rev-list", "--all"], left(), lazy=False).split())
+        if prev.encode() not in known or tip.encode() not in known:
+            return False
+        # read each tree id from the commit object: `rev-parse <commit>^{tree}` would need the missing tree itself
+        trees = sorted({_git(repo, ["cat-file", "commit", c], left(), lazy=False).split(None, 2)[1].decode()
+                        for c in (prev, tip)})
+        _git(repo, ["-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags", "--no-write-fetch-head",
+                    "--recurse-submodules=no", "--filter=blob:none", "origin", *trees], left())
+        _git(repo, diff, left(), lazy=False)
+    except SyncError:  # a difference, an unknown object or no time left: not proven the same
         return False
     return True
 
@@ -432,7 +474,7 @@ def sync(home: Path, repo: Path, tip: str, seconds: float = 12.0, now: float | N
         manifest = _load_manifest(claude)
         if not _not_a_rollback(repo, manifest, tip):
             prev = manifest.get("commit", "")
-            if _same_skill_trees(repo, prev, tip):
+            if _same_skill_trees(repo, prev, tip, deadline):
                 # e.g. right after a rollout the old hook synced the skills to a newer tip M while the signed release
                 # commit is older: the skill trees are identical, so nothing would be rolled back.
                 manifest["commit"] = tip

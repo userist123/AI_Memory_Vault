@@ -158,7 +158,7 @@ skills from the same tip (only skills already in ~/.claude/skills that exist in 
 `.agents/skills`; never cost-router, never new or deleted skills; names in `~/.claude/skill-sync.exclude` skipped;
 baseline `~/.claude/cost-router.skill-sync.json`; locally edited files kept and logged as conflicts, first run
 backs up to `~/.claude/backups/skill-sync-<UTC>/`; log `~/.claude/cost-router.skill-sync.log`). No
-installed pin -> `no-pin`; an install whose `VERSION` line 1 is not the pin commit (e.g. a plain checkout install) ->
+installed pin -> `no-pin`; an install whose `VERSION` line 1 is not the pin commit ->
 `not-pinned-install`; in both cases nothing happens.
 **Signed release gate (phase 1, hook side).** A higher pin is followed only if `lib/release_sig.py` verifies the
 annotated tag `rel/<seq>` against the trust anchor on THIS machine, `~/.claude/trust/allowed_signers` (fixed path from
@@ -194,14 +194,18 @@ Release procedure (owner): 1) commit the change; 2) `python .claude/skills/cost-
 3) commit the pin in a later commit (that commit changes nothing else); 3b) sign: `python .claude/skills/cost-router/lib/release_sig.py sign --key <private key outside the repo and ~/.claude/skills> --repo . --seq <n>` (builds the tag bytes, `ssh-keygen -Y sign -n git`, `git mktag` + `update-ref`; refuses a key under the repo or the skills tree and an existing tag), run the `verify ... --no-fetch` self-check, then push main and `git push origin refs/tags/rel/<n>`; 4) from that trusted checkout run
 `python .claude/skills/cost-router/install.py --source-ref <pinned sha>` on each machine: VERSION records the pinned
 commit, so the hook keeps that install in sync (a mismatching `--source-ref` is refused). Without `--source-ref` the
-install records the checkout HEAD and the hook leaves it alone (`not-pinned-install`). The pin file is never part of
+files are verified against the pin all the same and `VERSION` records the pin commit. The pin file is never part of
 the commit it pins.
 
 <a id="4b-install-integrity"></a>
 ## 4B. Install integrity (VERSION and --verify)
 
-Every install (also `--session-start`) writes `VERSION`: line 1 is the source commit (`git rev-parse HEAD`, `+dirty`, or `unknown`; the
-self-update ref when given), line 2 the sha256 of the file manifest. `python install.py --verify [--json] [--home <dir>]` is read-only:
+Every install writes `VERSION`: line 1 is the pinned release commit the files were verified against, line 2 the sha256 of
+the file manifest; `SOURCE_HEAD` names the commit of the checkout it came from. `--session-start` (opt-in) does nothing when
+the installed release is current and intact; otherwise it installs only a release whose signed tag `rel/<seq>` verifies on
+this machine. Each run records its outcome in `~/.claude/cost-router.status.json` (`outcome`, `reason`, `remedy`; codes in
+`lib/release_pin.py`). `python install.py --doctor [--json]` is read-only: it checks tools, trust anchor, hooks and files and
+names the remedy for each problem; exit 0 only when healthy. `python install.py --verify [--json] [--home <dir>]` is read-only:
 it lists missing/extra/differing files and both VERSION lines; exit 0 only when identical, 1 on any difference or a missing VERSION.
 It also checks the trust data: `config.json` (pinned vault roots, listed) and `agents.pinned.json` against `pins.sha256.json`
 (what install wrote), the privileged agent files in `~/.claude/agents` against the pins, and (with a source) the pins against the

@@ -171,44 +171,54 @@ install now adds, for every project on the machine (and every cloud session via 
 
 ## 4. How to use it
 
-**One install per surface, then it runs and stays current** (owner rule, 2026-10-10):
+**One install per surface** (owner rule, 2026-10-10). Automatic refresh is OFF until the owner opts in
+on that machine (2026-10-22): `~/.claude/cost-router.auto-refresh` or `COST_ROUTER_SELF_INSTALL=1`.
 
 | Surface | Install once | Takes effect | Stays current |
 |---|---|---|---|
-| PC (Claude Code CLI/desktop, every project) | `install.py` below, or the bootstrap line in any shell | next session | `SessionStart` hook `hook_self_update.py`: at most hourly, sparse clone of `main` + its `install.py` |
-| Cloud sessions (any repository, or none) | bootstrap line in the environment *Setup script* | next new session | every new session runs it |
+| PC (Claude Code CLI/desktop, every project) | `install.py` below, or the bootstrap line in any shell | next session | only after the opt-in: `hook_self_update.py`, at most hourly, follows signed releases |
+| Cloud sessions (any repository, or none) | bootstrap line in the environment *Setup script* | next new session | every new session runs the setup script again |
 | claude.ai chat | zip `.claude/skills/cost-router/chat/` (folder `cost-router` with `SKILL.md`) and upload it under Settings > Capabilities > Skills | next chat | re-upload when it changes (rare); chat has no hooks |
 
 ```text
-python3 .claude/skills/cost-router/install.py            # skill + agents + 3 hooks into ~/.claude
+python3 .claude/skills/cost-router/install.py            # skill + agents + hooks into ~/.claude
 python3 .claude/skills/cost-router/install.py --no-hook  # skill + agents only, no hooks, no self-update
+python3 .claude/skills/cost-router/install.py --doctor   # read-only: what is wrong and the remedy (--json)
 python3 .claude/skills/cost-router/install.py --uninstall
 ```
 
-The self-update fetches only from the canonical repository URL fixed in the hook, prints nothing,
-gives up silently offline (the installed copy keeps working), never runs after `--uninstall`, writes
-the source commit to `~/.claude/skills/cost-router/VERSION`, and replaces an agent file only while it
-is still the copy an install wrote (owner edits are kept). Every install holds
-`~/.claude/cost-router.lock` and swaps the skill directory in by rename, so two sessions starting at
-once or a run killed by the 60 s hook timeout never leave a half-deleted skill; an update never undoes
-`--uninstall`. Tests: `20_TESTS/test_cost_router_self_update.py` (including the concurrency race the
-independent review reproduced on the first draft).
+**Install and uninstall.** Every file to be copied must match `release_pin.json`, and every pinned file
+must be there. Skill directory, agents, user settings and rules are replaced together and put back if any
+step fails; `~/.claude/cost-router.lock` keeps two runs apart. `VERSION` line 1 is the pinned release
+commit just verified (`SOURCE_HEAD` records the checkout HEAD). Only cost-router's own hook handlers are
+replaced in `~/.claude/settings.json` (a handler of yours in the same entry stays); the previous file is
+kept as `settings.json.cost-router.bak`. A settings file that is not strict JSON (a UTF-8 BOM is accepted)
+or is read-only stops install and uninstall before anything changes. Uninstall removes the hooks first and
+the skill directory last.
+
+**Updates.** The self-update fetches only from the canonical repository URL fixed in the hook, prints
+nothing and never runs after `--uninstall`. It re-syncs to the installed pin and moves to a newer release
+only when the tag `rel/<seq>` verifies against `~/.claude/trust/allowed_signers` (needs `ssh-keygen`).
+The outcome of each manual or opted-in run is in `~/.claude/cost-router.status.json`
+(`schema, time, outcome, reason, remedy`); `--doctor` shows it. Tests:
+`20_TESTS/test_cost_router_self_update.py`, `20_TESTS/test_cost_router_install_robustness.py`.
 Chat cannot switch its own model or spawn model-pinned subagents: the chat skill only names the
 cheaper model in one line and keeps the conversation short.
 
-Inside this repository nothing needs installing: the project skill, agents and the hook in
-`.claude/settings.json` are versioned, and a `SessionStart` hook (startup and resume) runs
-`install.py --session-start` so the skill and agents also land in the session's user scope
-(`~/.claude`), which is what an ephemeral cloud container needs. It adds no user-scope hook and it
-does nothing after an `--uninstall` on that machine (marker `~/.claude/cost-router.disabled`; an
-explicit `install.py` clears it). The installer refuses a user `settings.json` it cannot parse as
-strict JSON before copying anything. Hook commands are `bash` lines: on Windows they need Claude
-Code's Git Bash (unverified here). Another repository, or every cloud session at once, gets the same with the **bootstrap** below: a
-sparse clone of just the skill's files (9 files, about 2 seconds, measured 2026-10-10 from a cloud
-container), the installer, then cleanup. It never touches the current project's git state.
+**Inside this repository** the project skill, agents and hooks in `.claude/settings.json` work without any
+install. A `SessionStart` hook also runs `install.py --session-start`, which writes nothing without the
+opt-in. With it, it does nothing when the installed release is current and intact, and installs into
+`~/.claude` only a release whose signed tag is present in the checkout and verifies on this machine. A
+fresh cloud container has neither the opt-in nor a trust anchor, so **this hook installs nothing there**;
+use the bootstrap. Hook commands are `bash` lines: on Windows they need Claude Code's Git Bash
+(unverified here).
+
+**Bootstrap** (another repository, or every cloud session): a sparse clone of the skill's files, a manual
+install, then cleanup. It never touches the current project's git state, prints a
+`cost-router bootstrap failed` line when something went wrong and always exits 0 so a session still starts.
 
 ```bash
-d=$(mktemp -d) && git clone -q --filter=blob:none --sparse --depth 1 https://github.com/userist123/AI_Memory_Vault_CODEX_READY "$d" && git -C "$d" sparse-checkout set --no-cone .claude/skills/cost-router .claude/agents 03_IMPLEMENTATION/packages/routing/claude_model_router.py 04_CONFIG/claude_model_routing.json >/dev/null 2>&1 && for py in python3 python; do if "$py" -c "import sys" >/dev/null 2>&1; then "$py" "$d/.claude/skills/cost-router/install.py"; break; fi; done; rm -rf "$d"; exit 0
+d=$(mktemp -d) && git clone -q --filter=blob:none --sparse --depth 1 https://github.com/userist123/AI_Memory_Vault.git "$d" && git -C "$d" sparse-checkout set --no-cone .claude/skills/cost-router .claude/agents 03_IMPLEMENTATION/packages/routing/claude_model_router.py 04_CONFIG/claude_model_routing.json >/dev/null 2>&1 && { for py in python3 python; do "$py" -c "import sys" >/dev/null 2>&1 && break; done; "$py" "$d/.claude/skills/cost-router/install.py"; } || echo "cost-router bootstrap failed: not installed or not updated (see the lines above)" >&2; rm -rf "$d"; exit 0
 ```
 
 The patterns carry no leading `/`: Git Bash (MSYS) rewrites an argument that starts with `/` into a

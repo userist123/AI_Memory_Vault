@@ -92,7 +92,7 @@ def parse_pin(raw: bytes) -> dict:
     """Validate pin BYTES (read once by the caller, who then uses exactly these bytes)."""
     try:
         data = json.loads(raw.decode("utf-8"))
-    except (AttributeError, ValueError) as exc:  # UnicodeDecodeError and JSONDecodeError are ValueErrors
+    except (AttributeError, ValueError, RecursionError) as exc:  # decode errors are ValueErrors
         raise PinError(f"cannot read pin: {type(exc).__name__}") from exc
     return validate(data)
 
@@ -281,6 +281,103 @@ def _check_dir(base: Path, files: dict) -> None:
     for rel, sha in files.items():
         if found[rel] != sha:
             raise PinError(f"hash mismatch: {rel}")
+
+
+# ---- install / update status file --------------------------------------------------------------------------------
+# A refused or failed refresh leaves the old copy in place, which looks exactly like "up to date". The last outcome is
+# recorded here so that `install.py --doctor` and the session hooks can tell the difference. Reason codes and fixed
+# sentences only: never exception text, so no home path or user name can end up in the file.
+
+STATUS_NAME = "cost-router.status.json"
+OUTCOMES = ("ok", "refused", "failed", "not-installed")
+_REASON = re.compile(r"[a-z0-9-]{1,48}")
+_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+MAX_STATUS_BYTES = 4096
+_INSTALL = "Run install.py from a trusted checkout of the vault."
+_SIGNED = ("Add the release public key to ~/.claude/trust/allowed_signers, or run install.py yourself from a "
+           "checkout you trust.")
+_NETWORK = "Check the network and access to the vault repository; the installed copy keeps working meanwhile."
+REASONS = {  # reason -> (outcome, remedy)
+    "installed": ("ok", "Nothing to do."),
+    "up-to-date": ("ok", "Nothing to do."),
+    "uninstalled": ("not-installed", "Run install.py from a checkout to install it again."),
+    "no-pin": ("not-installed", _INSTALL),
+    "no-git": ("failed", "Install git and make sure it is on PATH."),
+    "pin-invalid": ("failed", _INSTALL),
+    "main-pin-invalid": ("refused", "The release pin on main is invalid; regenerate it in the vault."),
+    "not-pinned-install": ("refused", "Run install.py from a checkout whose files match its release pin."),
+    "fetch-failed": ("failed", _NETWORK),
+    "timeout": ("failed", _NETWORK),
+    "verify-failed": ("refused", "The fetched files differ from the release pin; check the vault before trusting it."),
+    "install-failed": ("failed", _INSTALL),
+    "update-error": ("failed", _INSTALL),
+    "rollback-refused": ("refused", "Main offers an older release than the installed one; publish a higher seq."),
+    "not-on-main": ("refused", "The pinned commit is not on main; publish the release there or reinstall from main."),
+    "sig-no-trust": ("refused", _SIGNED),
+    "sig-unsupported": ("refused", "Install the OpenSSH client (ssh-keygen; on Windows it comes with Git for Windows)."),
+    "sig-missing-tag": ("refused", "Sign and push the release tag, or bring it into this checkout with git fetch --tags."),
+    "sig-bad-tag": ("refused", "The release tag is malformed; do not trust this release until it is signed again."),
+    "sig-bad-signature": ("refused", "The release tag is not signed by a key in ~/.claude/trust/allowed_signers."),
+    "sig-mismatch": ("refused", "The release tag does not match the pin; do not trust this release."),
+    "sig-timeout": ("failed", "The signature check ran out of time; it is retried at a later session."),
+    "source-mismatch": ("refused", "Check out the pinned commit and remove extra files from the skill folder."),
+    "source-pin-invalid": ("refused", "Check out a commit with a valid release_pin.json."),
+    "downgrade-refused": ("refused", "Install a release with a seq at least as high as the installed one."),
+    "older-release": ("refused", "This checkout is older than the installed release; update it, then run install.py."),
+    "installed-pin-unreadable": ("refused", _INSTALL),
+    "settings-invalid": ("failed", "Make ~/.claude/settings.json strict JSON, then run install.py again."),
+    "rules-invalid": ("failed", "Save ~/.claude/CLAUDE.md as UTF-8 text, then run install.py again."),
+    "settings-read-only": ("refused", "Make ~/.claude/settings.json writable, then run install.py again."),
+    "io-error": ("failed", "Close programs holding files under ~/.claude, check permissions and run install.py again."),
+    "lock-busy": ("failed", "Another install was running; run install.py again once it has finished."),
+    "skill-sync-error": ("failed", "Read ~/.claude/cost-router.skill-sync.log for the skills that failed."),
+    "skill-sync-rollback-refused": ("refused", "Read ~/.claude/cost-router.skill-sync.log; no skill was changed."),
+}
+
+
+def write_status(home, reason: str, now: float | None = None) -> None:
+    """Atomically record the last outcome under <home>/.claude; never raises (a report must not break the run)."""
+    outcome, remedy = REASONS.get(reason, ("failed", _INSTALL))
+    body = {"schema": 1, "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)), "outcome": outcome,
+            "reason": reason, "remedy": remedy}
+    tmp = None
+    try:
+        claude = Path(home) / ".claude"
+        claude.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".cost-router-status-", dir=str(claude))
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(body) + "\n")
+        os.replace(tmp, claude / STATUS_NAME)
+    except OSError:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
+def read_status(home) -> tuple[dict | None, bool]:
+    """(status, malformed). (None, False) when there is no file; anything not exactly the documented shape is
+    malformed and never shown, because another program may print the remedy."""
+    try:
+        with open(Path(home) / ".claude" / STATUS_NAME, "rb") as fh:
+            raw = fh.read(MAX_STATUS_BYTES + 1)
+    except FileNotFoundError:
+        return None, False
+    except OSError:
+        return None, True
+    if len(raw) > MAX_STATUS_BYTES:
+        return None, True
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        ok = bool(isinstance(data, dict) and set(data) == {"schema", "time", "outcome", "reason", "remedy"}
+                  and data["schema"] == 1 and data["schema"] is not True and data["outcome"] in OUTCOMES and isinstance(data["reason"], str)
+                  and _REASON.fullmatch(data["reason"]) and isinstance(data["time"], str)
+                  and _TIME.fullmatch(data["time"])
+                  and isinstance(data["remedy"], str) and len(data["remedy"]) <= 300 and data["remedy"].isprintable())
+    except (ValueError, RecursionError):
+        ok = False
+    return (data, False) if ok else (None, True)
 
 
 def main(argv=None) -> int:

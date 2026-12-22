@@ -15,6 +15,7 @@ import importlib.util
 import subprocess
 import sys
 import time
+import types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -352,7 +353,14 @@ def test_session_start_install_writes_version_and_stays_quiet(tmp_path, monkeypa
     for k in ("COST_ROUTER_NO_SELF_INSTALL", "COST_ROUTER_OFF"):  # hermetic: a runner may export the kill switches
         monkeypatch.delenv(k, raising=False)
     home = tmp_path / "home"
-    _install(home, "--session-start")
+    spec = importlib.util.spec_from_file_location("install_session_start", INSTALL)
+    inst = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(inst)
+    # an automatic run needs a signed release; the signature itself is covered by the release-gate tests
+    signed = types.SimpleNamespace(verify_release=lambda *a, **k: (True, "sig-ok"))
+    monkeypatch.setattr(inst, "_load_release_sig", lambda: signed)
+    monkeypatch.setenv("COST_ROUTER_SELF_INSTALL", "1")
+    assert inst.main(["--home", str(home), "--session-start"]) == 0
     assert len((home / ".claude" / "skills" / "cost-router" / "VERSION").read_text(encoding="utf-8").splitlines()) == 2
     assert _verify(home).returncode == 0
 
@@ -366,10 +374,11 @@ def test_session_start_is_inert_under_cost_router_no_self_install(tmp_path):
                        capture_output=True, text=True, timeout=90)
     assert r.returncode == 0 and r.stdout == "" and r.stderr == ""
     assert list(home.rglob("*")) == [], "no files may be written"
-    env.pop("COST_ROUTER_NO_SELF_INSTALL")  # control: without the switch it installs
+    env.pop("COST_ROUTER_NO_SELF_INSTALL")  # control: without the switch it runs, and reaches the signature gate
     r = subprocess.run([sys.executable, str(INSTALL), "--home", str(home), "--session-start"], env=env,
                        capture_output=True, text=True, timeout=90)
-    assert r.returncode == 0 and (home / ".claude" / "skills" / "cost-router" / "VERSION").exists()
+    assert r.returncode == 1 and "sig-no-trust" in r.stderr
+    assert not (home / ".claude" / "skills" / "cost-router").exists()
 
 
 @pytest.mark.parametrize("switch", ["COST_ROUTER_NO_SELF_INSTALL", "COST_ROUTER_OFF"])
