@@ -226,7 +226,7 @@ Mesajele de mai jos sunt textul exact al aplicației.
 | Mesaj | Ce faceți |
 |---|---|
 | Licența este validă pentru această stație. | Nimic. |
-| Această cheie este din schema veche de licențiere (cheie de 20 de caractere urmată de „|” și dată). Cheile din schema veche nu mai sunt valabile, pentru că oricine le putea calcula. Trimiteți Hardware ID-ul de mai sus celui care v-a dat licența și cereți o licență nouă, semnată (începe cu „LA2.”). | Salvați cererea de licență și cereți o licență nouă. |
+| Această cheie este din schema veche de licențiere (cheie de 20 de caractere urmată de „\|” și dată). Cheile din schema veche nu mai sunt valabile, pentru că oricine le putea calcula. Trimiteți Hardware ID-ul de mai sus celui care v-a dat licența și cereți o licență nouă, semnată (începe cu „LA2.”). | Salvați cererea de licență și cereți o licență nouă. |
 | Licența este în formatul vechi (LA1), care nu indică modulul și este acceptată numai de modulul Insula. Cereți vânzătorului o licență nouă pentru acest modul, pentru Hardware ID-ul afișat mai sus. | Cereți o licență `LA2`. |
 | Această versiune a aplicației nu conține nicio cheie publică de licență, deci nu poate accepta nicio licență. Cereți o versiune a aplicației construită cu cheia publică a celui care emite licențele. | Pachetul este greșit. Cereți furnizorului pachetul corect. |
 | Semnătura licenței nu este validă: licența a fost modificată sau nu a fost emisă de cel care emite licențele pentru această aplicație. | Importați fișierul primit. Dacă persistă, cereți licența din nou. |

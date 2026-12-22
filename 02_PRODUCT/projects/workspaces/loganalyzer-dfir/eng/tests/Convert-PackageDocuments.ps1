@@ -85,6 +85,7 @@ try {
         'raw HTML with a script'                  = "# T`n`n<script>alert(1)</script>`n"
         'raw HTML that loads a picture'           = "# T`n`n<img src=`"https://exemplu.invalid/x.png`">`n"
         'an attribute block'                      = "# T`n`ntext {onclick=alert(1)}`n"
+        'a pipe that adds a table column'         = "# T`n`n| a | b |`n|---|---|`n| x `"|`" y | z |`n"
         'a tab character'                         = "# T`n`n``````bat`n`tx`n```````n"
         'a document without a title'              = "text`n"
     }

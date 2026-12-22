@@ -98,6 +98,9 @@ function ConvertTo-Page([string]$source, [string]$page, [string]$template) {
         }
     }
 
+    # A | written as text in a table cell opens one more column: the header of that column is empty and the text is split.
+    if ($html -cmatch '<th(?: style="[^"]*")?></th>') { throw "$($source): tabel cu o coloană fără titlu; scrieți \| pentru caracterul | dintr-o celulă." }
+
     $title = [regex]::Match($html, '<h1 id="[^"]*">(.*?)</h1>', 'Singleline')
     if (-not $title.Success) { throw "$($source): lipsește titlul de nivel 1 (# Titlu)." }
     $titleText = [regex]::Replace($title.Groups[1].Value, '<[^>]+>', '')
@@ -133,6 +136,11 @@ function ConvertTo-Page([string]$source, [string]$page, [string]$template) {
 
     # The last line break of a code block is not part of the command.
     $html = $html.Replace("`n</code></pre>", '</code></pre>')
+    # A long registry path in a cell may wrap after \ / _ : without this a wide table is cut on paper. <wbr> adds nothing to the copied text.
+    $html = [regex]::Replace($html, '(?s)<td[^>]*>.*?</td>', {
+            param($m)
+            [regex]::Replace($m.Value, '(<[^>]*>)|([\\/_])', { param($c) if ($c.Groups[1].Success) { $c.Value } else { "$($c.Value)<wbr>" } })
+        })
     $html = $html.Replace('<table>', '<div class="tabel"><table>').Replace('</table>', '</table></div>')
 
     $entries = foreach ($h in [regex]::Matches($html, '<h2 id="([^"]*)">(.*?)</h2>', 'Singleline')) {
