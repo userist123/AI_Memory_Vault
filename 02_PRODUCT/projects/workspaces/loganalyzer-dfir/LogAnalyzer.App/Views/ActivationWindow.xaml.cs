@@ -60,7 +60,9 @@ namespace LogAnalyzer.UI.Views
         public void OfferReadOnly(DateTime expired, bool clockBehind = false)
         {
             BtnReadOnly.Visibility = Visibility.Visible;
-            ShowError($"Licența a expirat la {expired:yyyy-MM-dd}" + (clockBehind ? " (ceasul stației este în urmă față de ultima oră înregistrată; expirarea se măsoară față de aceasta)" : "") + ". Activați o licență nouă sau continuați în mod doar citire (cazurile, rapoartele și registrele se pot citi; nu se colectează și nu se scrie nimic).");
+            var reason = _licenseService.FloorExplanation(_licenseService.ExpiredClaims)
+                ?? $"Licența a expirat la {expired:yyyy-MM-dd}" + (clockBehind ? " (ceasul stației este în urmă față de ultima oră înregistrată; expirarea se măsoară față de aceasta)" : "") + ".";
+            ShowError(reason + " Activați o licență nouă sau continuați în mod doar citire (cazurile, rapoartele și registrele se pot citi; nu se colectează și nu se scrie nimic).");
         }
 
         private void ReadOnly_Click(object sender, RoutedEventArgs e) { ReadOnlyChosen = true; DialogResult = false; }
