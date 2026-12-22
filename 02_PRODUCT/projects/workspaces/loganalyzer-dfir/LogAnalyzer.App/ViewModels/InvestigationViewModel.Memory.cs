@@ -25,11 +25,11 @@ namespace LogAnalyzer.UI.ViewModels
             SelectedMemoryImage = MemoryImages.FirstOrDefault();
             MemoryToolLine = "Se verifică unealta Volatility aprobată …";
             bool noImage = MemoryImages.Count == 0;
-            _ = CheckVolatilityToolAsync(noImage);
+            _ = CheckVolatilityToolAsync(noImage, _result.Case);
         }
 
         /// <summary>The tool check hashes the whole tool and symbol folders: off the UI thread.</summary>
-        private async Task CheckVolatilityToolAsync(bool noImage)
+        private async Task CheckVolatilityToolAsync(bool noImage, LogAnalyzer.Dfir.Case.CaseWorkspace ws)
         {
             var (line, _) = await Task.Run(() =>
             {
@@ -42,6 +42,7 @@ namespace LogAnalyzer.UI.ViewModels
                     ? $"Volatility aprobat: {profile!.Executable} (folderul uneltei și simbolurile corespund manifestelor aprobate și sunt protejate). Pluginuri: {string.Join(", ", VolatilityRunner.AllowedPlugins)}. Rulează fără rețea."
                     : "Volatility nu poate rula: " + string.Join(" ", refused), refused.Count);
             });
+            if (!IsShown(ws)) return;   // „cazul nu are o imagine de memorie” is about that case
             MemoryToolLine = line + (noImage ? " Cazul nu are o imagine de memorie (.raw, .mem, .vmem, .dmp, .lime, .img, .bin); adăugați-o ca probă." : "");
         }
 
@@ -54,6 +55,7 @@ namespace LogAnalyzer.UI.ViewModels
             var ws = _result.Case;
             var profile = VolatilityToolProfile.Load(null, out var problem);
             IsBusy = true;
+            ProgressStep = "Rulează Volatility pe imaginea de memorie";
             MemoryRunLines.Clear();
             MemoryRunLines.Add($"Rulează Volatility pe {image.EvidenceId} ({image.OriginalName}) …");
             _cts = new System.Threading.CancellationTokenSource();

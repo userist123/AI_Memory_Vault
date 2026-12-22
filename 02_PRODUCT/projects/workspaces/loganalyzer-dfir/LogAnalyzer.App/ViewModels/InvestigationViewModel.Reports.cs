@@ -232,6 +232,7 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task ImportCaseArchive()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { Log += licenseRefusal + Environment.NewLine; return; }   // planner #9 item 6 review r2: read-only mode
+            if (CaseOpenRefusal is { } busy) { ReportStatus = busy; return; }
             var dlg = new OpenFileDialog { Title = "Arhivă de caz (ZIP cu manifest.json)", Filter = "Arhivă ZIP (*.zip)|*.zip" };
             if (dlg.ShowDialog() != true) return;
             var casesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LogAnalyzer", "Cases");
@@ -249,8 +250,10 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 if (ws is null) { ReportStatus = "Arhiva NU a fost importată: " + check.Summary + " " + string.Join("; ", check.Problems.Take(10)); return; }
                 var res = await CaseLoader.OpenAsync(ws.Root, new LogAnalyzer.Dfir.Case.RecentCases(LogAnalyzer.Dfir.Case.RecentCases.DefaultFile()));
-                if (res.Opened) ShowLoaded(res.Case!);
-                ReportStatus = (check.Authenticated ? "Arhivă verificată și importată: " : "Arhivă importată ca NEVERIFICATĂ (înregistrat în custodie): ") + check.Summary;
+                // an analysis may have been started while the archive was being checked: the case is imported, not shown over it
+                bool notShown = res.Opened && !ShowLoaded(res.Case!);
+                ReportStatus = (check.Authenticated ? "Arhivă verificată și importată: " : "Arhivă importată ca NEVERIFICATĂ (înregistrat în custodie): ") + check.Summary
+                    + (notShown ? $" Cazul nu a fost deschis: {CaseOpenWhileBusy} Folderul lui: {ws.Root}" : "");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { ReportStatus = "Arhiva nu a putut fi importată: " + ex.Message; }
         }

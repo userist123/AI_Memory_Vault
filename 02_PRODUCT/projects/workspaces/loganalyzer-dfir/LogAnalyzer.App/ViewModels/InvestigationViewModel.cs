@@ -202,18 +202,21 @@ namespace LogAnalyzer.UI.ViewModels
         /// WP5 (R9.1): shows an existing case, opened by <see cref="LogAnalyzer.Dfir.Windows.Investigation.CaseLoader"/>, on the same page and with the same
         /// collections as a fresh run. Read-only cases say why; what could not be restored is listed in the log, never hidden.
         /// </summary>
-        public void ShowLoaded(LogAnalyzer.Dfir.Windows.Investigation.LoadedCase loaded)
+        public bool ShowLoaded(LogAnalyzer.Dfir.Windows.Investigation.LoadedCase loaded)
         {
+            if (CaseOpenRefusal is not null) return false;   // the running analysis would write its verdict beside this case
+            // the system zone is what the operator declared for the case worked on before, not for this one
+            if (_result is { } before && !string.Equals(before.Case.Root, loaded.Result.Case.Root, StringComparison.OrdinalIgnoreCase)) SystemZone = "";
             ShowResult(loaded.Result, opened: true);
             Loaded = loaded;
-            IntegrityLine = loaded.Recheck?.Summary ?? "Reverificare: nerulată (nedeterminat).";
-            VerificationLine = VerificationText(loaded.Result);
+            IntegrityLine = loaded.Recheck?.Summary ?? RecheckNotDone;
             OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[loaded.Result.State] + " — " + loaded.Result.StateReason;
             Summary += $" · caz deschis, stare: {LogAnalyzer.Dfir.Case.CaseLifecycleNames.Label(loaded.Lifecycle)}";
             IsReadOnlyCase = loaded.ReadOnly;
             ReadOnlyNotice = loaded.ReadOnly ? "Caz deschis doar pentru citire: " + string.Join("; ", loaded.ReadOnlyReasons) : "";
             Log = $"Caz deschis: {loaded.Workspace.Info.CaseId} ({loaded.Workspace.Root}).{Environment.NewLine}" + string.Concat(loaded.Notes.Select(n => "Notă: " + n + Environment.NewLine));
             StateChanged?.Invoke(this, EventArgs.Empty);
+            return true;
         }
 
         public InvestigationViewModel(Func<InvestigationViewModel, object?>? aiFactory = null)
@@ -503,10 +506,10 @@ namespace LogAnalyzer.UI.ViewModels
             bool collect = CollectFromThisStation;
             var name = CaseName;
             var zone = SystemZone.Trim();
-            bool pipelineDone = false;
+            bool pipelineDone = false, announced = false;
             try
             {
-                _result = await Task.Run(() =>
+                var made = await Task.Run(() =>
                 {
                     var casesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LogAnalyzer", "Cases");
                     var ws = InvestigationPipeline.NewCase(casesRoot, name, scope);
@@ -527,14 +530,15 @@ namespace LogAnalyzer.UI.ViewModels
                     return new InvestigationPipeline { ThreatIntel = LogAnalyzer.UI.Services.ThreatIntelFlows.Active() }.Run(ws, profile, collect, progress, _cts.Token, mediaRegister: signedMedia, systemZone: zone);
                 });
                 pipelineDone = true;
-                ShowResult(_result);
-                var checkedCase = _result.Case;
+                ShowResult(made);   // the earlier case is still „the one shown” here, so its per-case fields are cleared
+                var checkedCase = made.Case;
                 var ct = _cts.Token;
-                IntegrityLine = (await Task.Run(() => checkedCase.Recheck(ct))).Summary;
-                VerificationLine = VerificationText(_result);
-                OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[_result.State] + " — " + _result.StateReason;
-                Summary += $" · analiză: {LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[_result.State].ToLower(Ro)} (nu verifică constatările)";
-                Loaded = null; IsReadOnlyCase = false; ReadOnlyNotice = "";
+                var verdict = (await Task.Run(() => checkedCase.Recheck(ct))).Summary;
+                if (!IsShown(checkedCase)) return;   // the verdict belongs to that case only
+                IntegrityLine = verdict;
+                OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[made.State] + " — " + made.StateReason;
+                Summary += $" · analiză: {LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[made.State].ToLower(Ro)} (nu verifică constatările)";
+                announced = true;
                 StateChanged?.Invoke(this, EventArgs.Empty);
                 Log += "Gata. Dublu-click pe o constatare sau pe un eveniment pentru detalii." + Environment.NewLine;
             }
@@ -555,7 +559,12 @@ namespace LogAnalyzer.UI.ViewModels
                 RunNotice = InvestigationCasePage.FailedNotice("eroare internă în analiză.", startedRoot, HasResult);
                 LogAnalyzer.UI.Services.StartupLog.Append(LogAnalyzer.UI.Services.StartupLog.PathIn(null, "startup_debug.log"), $"{DateTime.Now:o}  Investigation run failed: {LogAnalyzer.UI.Services.StartupLog.Redact(ex.ToString())}{Environment.NewLine}");
             }
-            finally { IsBusy = false; }
+            finally
+            {
+                IsBusy = false;
+                // stopped or failed after the result was shown: Home and the advanced pages still have to leave the case shown before
+                if (pipelineDone && !announced) StateChanged?.Invoke(this, EventArgs.Empty);
+            }
         }
 
         [RelayCommand]
@@ -566,6 +575,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void ShowResult(InvestigationResult result, bool opened = false)
         {
+            ResetCaseState(result);
             _result = result;
             HasResult = true;
             SelectedFinding = null;
@@ -681,7 +691,6 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 var ws = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
                 if (ws is null) { RemoteStatus = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
-            IntegrityLine = LogAnalyzer.UI.Services.LiveCase.IntegrityLine ?? "";
                 using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
                 var includeHives = RemoteIncludeUserHives;
                 var includeHistory = RemoteIncludePersonalHistory;
@@ -690,7 +699,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var dlg = new SaveFileDialog { FileName = $"Colectare_{req.TargetHost}.ps1", Filter = "PowerShell (*.ps1)|*.ps1" };
                 if (dlg.ShowDialog() != true) { RemoteStatus = $"Cererea {req.RequestId} a fost autorizată, dar pachetul nu a fost salvat."; return; }
                 File.WriteAllText(dlg.FileName, RemoteCollection.PackageScript(req, sha), new System.Text.UTF8Encoding(true));
-                RemoteStatus = RemoteGeneratedStatus(req.RequestId, req.TargetHost, Path.GetFileName(dlg.FileName), includeHives, includeHistory);
+                RemoteStatus = RemoteGeneratedStatus(req.RequestId, req.TargetHost, Path.GetFileName(dlg.FileName), includeHives, includeHistory) + LiveCaseIntegrity();
             }
             catch (ArgumentException ex) { RemoteStatus = "Oprit: " + ex.Message; }
         }
@@ -703,9 +712,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (dlg.ShowDialog() != true) return;
             var ws = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
             if (ws is null) { RemoteStatus = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
-            IntegrityLine = LogAnalyzer.UI.Services.LiveCase.IntegrityLine ?? "";
             var check = RemoteCollection.Verify(ws, dlg.FolderName);
-            if (!check.Ok) { RemoteStatus = "Pachetul NU a fost importat: " + string.Join("; ", check.Problems); return; }
+            if (!check.Ok) { RemoteStatus = "Pachetul NU a fost importat: " + string.Join("; ", check.Problems) + LiveCaseIntegrity(); return; }
             var items = RemoteCollection.Import(ws, check);
             // the station zone each file got at import (the target's, from the manifest) travels with it into the case of the run
             foreach (var i in items.Skip(1)) { var f = ws.FullPath(i.StoredPath); _importZones[f] = i.Timezone; _importCarried[f] = (i.SourceType, i.Notes); if (!ImportFiles.Contains(f)) ImportFiles.Add(f); }
@@ -714,8 +722,11 @@ namespace LogAnalyzer.UI.ViewModels
             var absent = check.Manifest.Steps.Where(s => s.Status == "absent").Select(s => s.Artifact.StartsWith("evtx:", StringComparison.Ordinal) ? s.Artifact[5..] : s.Artifact).ToList();
             RemoteStatus = $"Importat: {items.Count - 1} fișiere de pe {check.Manifest.Host}, fiecare cu SHA-256 egal cu cel calculat pe țintă; adăugate la lista de probe." +
                            (failed.Count > 0 ? " Pași eșuați pe țintă: " + string.Join("; ", failed) : "") +
-                           (absent.Count > 0 ? " Jurnale care nu există pe țintă (componenta nu e instalată): " + string.Join("; ", absent) + "." : "");
+                           (absent.Count > 0 ? " Jurnale care nu există pe țintă (componenta nu e instalată): " + string.Join("; ", absent) + "." : "") + LiveCaseIntegrity();
         }
+
+        /// <summary>The integrity of the station's LIVE case, where a remote request and its package are recorded; said as that case's, never in the page's integrity line.</summary>
+        private static string LiveCaseIntegrity() => LogAnalyzer.UI.Services.LiveCase.IntegrityLine is { Length: > 0 } line ? " Cazul LIVE al stației — " + line : "";
 
         /// <summary>Text shown at case close (owner decision 30): the final chain heads to record in the custody register.</summary>
         [ObservableProperty] private string _closureText = "";
