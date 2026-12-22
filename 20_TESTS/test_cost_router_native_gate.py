@@ -36,7 +36,8 @@ SKILL = ROOT / ".claude" / "skills" / "cost-router"
 HOOK = SKILL / "hook_enforce_route.py"
 SOURCE = SKILL / "native" / "gate.rs"
 EXE = ".exe" if os.name == "nt" else ""
-SID = "s1"
+SID = "3f2b8c1e-5d47-4a90-b6e1-0c9d7a8f2e34"  # the form real sessions have: a shorter one would hide a lost character
+OTHER_SIDS = ("A.b_C-9", "x" * 128)
 RUSTC = shutil.which("rustc")
 needs_rustc = pytest.mark.skipif(RUSTC is None, reason="rustc is not installed: the native gate is not compiled here")
 
@@ -99,7 +100,7 @@ def enf():
 
 def _payload(**over) -> dict:
     """What Claude Code sends before a tool call; None removes a field."""
-    call = {"session_id": SID, "transcript_path": "/h/.claude/projects/p/s1.jsonl", "cwd": "/w",
+    call = {"session_id": SID, "transcript_path": f"/h/.claude/projects/p/{SID}.jsonl", "cwd": "/w",
             "permission_mode": "default", "hook_event_name": "PreToolUse", "tool_name": "Edit",
             "tool_input": {"file_path": "/w/a.py", "old_string": "a", "new_string": "ă \u201d \U0001f600"},
             "tool_use_id": "toolu_01", **over}
@@ -119,13 +120,15 @@ def _cache(home: Path) -> Path:
     return home / ".claude" / "cache" / "cost-router"
 
 
-def _prepare(home: Path, state=None, marker=None) -> None:
+def _prepare(home: Path, state=None, marker=None, call=None) -> None:
+    """State and marker belong to SID, or to the session of the call when that is one of OTHER_SIDS."""
+    sid = call["session_id"] if isinstance(call, dict) and call.get("session_id") in OTHER_SIDS else SID
     shutil.rmtree(home, ignore_errors=True)
     _cache(home).mkdir(parents=True)
     if state is not None:
-        (_cache(home) / f"route-{SID}.json").write_bytes(_raw(state))
+        (_cache(home) / f"route-{sid}.json").write_bytes(_raw(state))
     if marker is not None:
-        (_cache(home) / f"route-{SID}.delegated").write_bytes(_raw(marker))
+        (_cache(home) / f"route-{sid}.delegated").write_bytes(_raw(marker))
 
 
 def _env(home: Path, path=None, **extra: str) -> dict:
@@ -202,6 +205,7 @@ def _text(call: dict, old: str, new: str) -> bytes:
 
 HANDED_OVER = {
     "a call to count": (_payload(), _state(), None, {}),
+    **{f"a call to count in session {sid[:8]}": (_payload(session_id=sid), _state(), None, {}) for sid in OTHER_SIDS},
     "fable-executor": (_payload(agent_type="fable-executor", agent_id="a1"), None, None, {}),
     "fable-executor, switched off": (_payload(agent_type="fable-executor"), None, None, {"COST_ROUTER_OFF": "1"}),
     "fable-executor of a plugin": (_payload(agent_type="p:Fable-Executor ", agent_id="a1"), None, None, {}),
@@ -214,6 +218,9 @@ HANDED_OVER = {
     "a session id Python strips": (_payload(session_id=f"\x1c{SID}\u00a0"), _state(), None, {}),
     "a session id that is no text": (_payload(session_id=7), None, None, {}),
     "a file named subagents": (_payload(transcript_path="/h/p/subagents"), _state(), None, {}),
+    **{f"a transcript in {name}": (_payload(transcript_path=f"/h/{name}/a.jsonl"), _state(), None, {})
+       for name in ("Subagents", "subagents-x", "x-subagents")},
+    **{f"COST_ROUTER_OFF is {word}": (_payload(), _state(), None, {"COST_ROUTER_OFF": word}) for word in ("off", "no", "false")},
     "switched off with another word": (_payload(), _state(), None, {"COST_ROUTER_OFF": "0", "COST_ROUTER_ENFORCE": "1"}),
     "a router receipt": (_payload(tool_name="Bash", tool_input={"command": ROUTE}), _state(subagent=None), None, {}),
     "a quoted router receipt": (
@@ -228,6 +235,7 @@ HANDED_OVER = {
     "a state above the size limit": (_payload(), _raw(_state(subagent=None)) + b" " * (1 << 20), None, {}),
     "a subagent that is no text": (_payload(), _state(subagent=["vault-worker"]), None, {}),
     "the marker of another prompt": (_payload(), _state(epoch="e2"), b"e1", {}),
+    "an epoch Python strips from the marker": (_payload(), _state(epoch="\u00a0e1"), "\u00a0e1".encode(), {}),
     "an empty marker and no epoch": (_payload(), _state(epoch=""), b"", {}),
     "an empty payload": (b"", None, None, {}),
     "a payload that is no object": (b"[1]", None, None, {}),
@@ -255,7 +263,7 @@ HANDED_OVER = {
 def test_the_common_calls_are_answered_without_python(tmp_path, built, enf, monkeypatch, name):
     call, state, marker, extra = QUIET[name]
     home = tmp_path / "home"
-    _prepare(home, state, marker)
+    _prepare(home, state, marker, call)
     assert _alone(built.gate, built, home, _raw(call), **extra)
     assert _hook_in_process(enf, home, _raw(call), monkeypatch, extra) == (0, "", True)
 
@@ -265,7 +273,7 @@ def test_the_common_calls_are_answered_without_python(tmp_path, built, enf, monk
 def test_every_other_call_is_handed_over_unchanged(tmp_path, built, name):
     call, state, marker, extra = HANDED_OVER[name]
     home = tmp_path / "home"
-    _prepare(home, state, marker)
+    _prepare(home, state, marker, call)
     assert not _alone(built.gate, built, home, _raw(call), **extra)
 
 
@@ -364,6 +372,23 @@ def test_the_answer_of_the_hook_is_passed_on(tmp_path, built, code, expected):
     r = subprocess.run([str(built.gate), str(HOOK)], input=_raw(_payload()), capture_output=True, timeout=30,
                        env=_env(home, built.path, STAND_IN_LOG=str(tmp_path / "log"), STAND_IN_CODE=str(code)))
     assert (r.returncode, r.stdout, r.stderr) == (expected, b"answer", b"note")
+
+
+def _exit_code_when_nobody_reads(gate: Path, built, home: Path) -> int:
+    _prepare(home, _state())
+    reading, writing = os.pipe()
+    os.close(reading)
+    try:
+        return subprocess.run([str(gate), str(HOOK)], input=_raw(_payload()), stdout=writing, stderr=subprocess.DEVNULL,
+                              timeout=30, env=_env(home, built.path, STAND_IN_LOG=str(home.parent / "log"))).returncode
+    finally:
+        os.close(writing)
+
+
+@needs_rustc
+def test_an_answer_that_cannot_be_written_blocks_the_call(tmp_path, built):
+    """It may have been a denial, and exit code 0 without output would allow the call."""
+    assert _exit_code_when_nobody_reads(built.gate, built, tmp_path / "home") == 2
 
 
 @needs_rustc
@@ -488,29 +513,53 @@ def test_the_program_is_silent_only_where_the_hook_is(tmp_path, built, enf, monk
 def test_calls_handed_over_get_the_answer_of_a_direct_call(tmp_path, built):
     """The same call with the real hook, directly and through the program: same output, exit code and state."""
     rng, home = random.Random(99), tmp_path / "home"
-    named = [HANDED_OVER[n] for n in ("a call to count", "fable-executor", "fable-executor, switched off",
-                                      "fable-executor of a plugin", "text after the payload", "a router receipt", "a key twice")]
+    lost_if_wrong = [case for name, case in HANDED_OVER.items()
+                     if name.startswith(("a call to count", "a transcript in", "COST_ROUTER_OFF is", "an epoch Python strips"))]
+    named = lost_if_wrong + [HANDED_OVER[n] for n in (
+        "fable-executor", "fable-executor, switched off", "fable-executor of a plugin", "text after the payload",
+        "a router receipt", "a key twice")]
     denied = 0
-    for call, state, marker, extra in named + [_random_case(rng) for _ in range(60)]:
+    for i, (call, state, marker, extra) in enumerate(named + [_random_case(rng) for _ in range(60)]):
         results = []
         for command in ([sys.executable, "-I", str(HOOK)], [str(built.gate), str(HOOK)]):
-            _prepare(home, state, marker)
+            _prepare(home, state, marker, call)
             r = subprocess.run(command, input=_raw(call), capture_output=True, timeout=60, env=_env(home, **extra))
             results.append((r.returncode, r.stdout, r.stderr, _snapshot(home)))
         assert results[0] == results[1], (call, state, marker, extra)
-        denied += b'"deny"' in results[0][1]
-    assert denied >= 4
+        denial = b'"deny"' in results[0][1]
+        assert denial or i >= len(lost_if_wrong), "the hook has to deny these, or they show nothing"
+        denied += denial
+    assert denied >= len(lost_if_wrong) + 3
 
 
 # ---- every condition is needed --------------------------------------------------------------------------------------
 
-REMOVALS = {  # condition: (text in the source, text without the condition)
+# Condition: (text in the source, text without the condition or with a wider one). Only changes that would let the program
+# answer too often belong here. A new condition in is_quiet needs a row, and usually a case in HANDED_OVER.
+REMOVALS = {
     "guarded roles": ("if GUARDED_ROLES.iter().any(|name| role.contains(name)) {", "if false {"),
     "guarded roles before the switches": ('let off = plain_env("COST_ROUTER_OFF")?', 'let off = String::from("1")'),
+    "fable-executor is guarded": ('["fable-executor", "dfir', '["dfir-analyst", "dfir'),
+    "dfir-analyst is guarded": ('["fable-executor", "dfir-analyst",', '["fable-executor", "fable-executor",'),
+    "test-author is guarded": ('"dfir-analyst", "test-author"]', '"dfir-analyst", "dfir-analyst"]'),
+    "roles with a prefix": ("role.contains(name)", "role == *name"),
     "roles in any case": ('plain(text(&call, "agent_type")?)?.to_ascii_lowercase()', 'plain(text(&call, "agent_type")?)?.to_owned()'),
     "plain text only": ("value.bytes().all(|c| (0x20..0x7f).contains(&c)).then(", "true.then("),
     "text fields only": ('        Some(Value::Text(value)) => Some(value),\n        _ => None,',
                          '        Some(Value::Text(value)) => Some(value),\n        _ => Some(""),'),
+    **{f"switched off by the listed words, not by {word}": ('["1", "true", "yes", "on"]', f'["1", "true", "yes", "on", "{word}"]')
+       for word in ("0", "off", "no", "false")},
+    "not enforced only by 0": ('plain_env("COST_ROUTER_ENFORCE")? == "0"', 'plain_env("COST_ROUTER_ENFORCE")? != ""'),
+    "an agent id": ('!plain(text(&call, "agent_id")?)?.is_empty() ||', "true ||"),
+    "a directory of that exact name": ('part == "subagents"', 'part.eq_ignore_ascii_case("subagents")'),
+    "a directory name to its end": ('part == "subagents"', 'part.starts_with("subagents")'),
+    "a directory name from its start": ('part == "subagents"', 'part.ends_with("subagents")'),
+    "a session id with a dash": ('b"_.-"', 'b"_."'),
+    "a session id with a dot": ('b"_.-"', 'b"_-"'),
+    "a session id with an underscore": ('b"_.-"', 'b".-"'),
+    "a session id with letters": ("c.is_ascii_alphanumeric() || b\"", "c.is_ascii_digit() || b\""),
+    "a session id with digits": ("c.is_ascii_alphanumeric() || b\"", "c.is_ascii_alphabetic() || b\""),
+    "a session id of full length": ("(1..=128)", "(1..=127)"),
     "the file is no directory": ("parts.next_back();", ""),
     "a session with a state": ("ErrorKind::NotFound => return Some(()),", "ErrorKind::NotFound || true => return Some(()),"),
     "the state format": ("        _ => return None,\n    }\n    if [", "        _ => {}\n    }\n    if ["),
@@ -523,9 +572,14 @@ REMOVALS = {  # condition: (text in the source, text without the condition)
     "a truth value that is certain": ("Some(Value::Text(value)) => Some(!value.is_empty()),\n        _ => None,",
                                       "Some(Value::Text(value)) => Some(!value.is_empty()),\n        _ => Some(false),"),
     "an epoch": ("epoch.is_empty() ||", ""),
+    "an epoch in plain characters": (" || !epoch.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')", ""),
+    "a marker": ('read_file(&with_suffix(&base, ".delegated")).ok()?', 'read_file(&with_suffix(&base, ".delegated")).unwrap_or(epoch.into())'),
     "the marker of this prompt": ("(marker.trim_ascii() == epoch.as_bytes()).then_some(())", "Some(marker).map(|_| ())"),
     "an absolute home": ("dir.is_absolute().then_some(dir)", "Some(dir)"),
     "a state of sane size": ("if data.len() as u64 > MAX_FILE {", "if false {"),
+    "valid UTF-8": ("std::str::from_utf8(raw).ok()?", "unsafe { std::str::from_utf8_unchecked(raw) }"),
+    "no leading zero": ("if self.take(b'0').is_none() {", "{"),
+    "known escapes": ("            _ => return None,\n        })", "            _ => c as char,\n        })"),
     "keys once": ("if !seen.insert(key.clone()) {", "if !seen.insert(key.clone()) && false {"),
     "nothing after the payload": ("(parser.at == parser.text.len()).then_some(value)", "Some(value)"),
     "nesting": ("if depth > MAX_DEPTH {", "if false {"),
@@ -535,6 +589,7 @@ REMOVALS = {  # condition: (text in the source, text without the condition)
                         "if !(0xdc00..0xe000).contains(&second) {\n                    return Some('?');"),
     "lone surrogates": ("self.take(b'\\\\')?;\n                self.take(b'u')?;",
                         "if self.take(b'\\\\').is_none() { return Some('?'); }\n                self.take(b'u')?;"),
+    "an answer nobody received": ("return 2; //", "return 0; //"),
     "the hook it was built for": ("&& is_built_for(&hook)", ""),
 }
 
@@ -551,13 +606,16 @@ def test_without_the_condition_a_call_would_be_lost(tmp_path, built, name):
         _prepare(home)
         assert _alone(gate, built, home, _raw(_payload()), hook=tmp_path / "missing.py")
         return
+    if name == "an answer nobody received":
+        assert _exit_code_when_nobody_reads(gate, built, home) == 0
+        return
     if name == "an absolute home":
         _prepare(home)
         assert _alone(gate, built, home, _raw(_payload()), HOME="relative", USERPROFILE="relative")
         return
     cases = {**HANDED_OVER, "a low surrogate missing": (_text(_payload(cwd="@"), "@", "\\ud83d\\u0041"), None, None, {})}
     for call, state, marker, extra in cases.values():
-        _prepare(home, state, marker)
+        _prepare(home, state, marker, call)
         if _alone(gate, built, home, _raw(call), **extra):
             return
     pytest.fail(f"no case notices that the condition is gone: {name}")

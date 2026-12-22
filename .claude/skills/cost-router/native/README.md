@@ -3,6 +3,9 @@
 `hook_enforce_route.py` runs before every file, search and shell call. Most of those calls need no decision, yet each
 one pays for a Python start. `gate.rs` answers exactly these calls and passes every other one to the hook.
 
+**Not connected yet:** `install.py` neither builds nor checks this program and no launcher starts it. Every call still goes
+to the Python hook; only the tests use the program.
+
 - The rules stay in Python. The program exits 0 with no output only when it is certain that the hook would do the same
   without touching its state (`needs_no_decision()`, mirrored in `is_quiet`). Otherwise, and whenever it is not sure, it
   starts `python3 -I <hook>`, then `python`, with the bytes it received, and passes on output and exit code.
@@ -21,4 +24,5 @@ One file, standard library only, no Cargo:
 
 `test_cost_router_native_gate.py` fails when the mirrored Python code changes. Compare it with `is_quiet`, which may be
 stricter than the hook but never more generous, then update the `Mirrors:` line. The same file compares both on
-thousands of calls and shows that removing any single condition is noticed.
+thousands of calls. Its `REMOVALS` table drops or widens the conditions one at a time and requires that a case notices;
+a new condition in `is_quiet` needs a new row there, nothing adds it by itself.

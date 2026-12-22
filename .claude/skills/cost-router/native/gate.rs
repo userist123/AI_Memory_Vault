@@ -25,7 +25,7 @@ use std::thread;
 /// other rules or a damaged hook does not match, and then the hook itself decides.
 const HOOK_SHA256: Option<&str> = option_env!("COST_ROUTER_HOOK_SHA256");
 const GUARDED_ROLES: [&str; 3] = ["fable-executor", "dfir-analyst", "test-author"];
-const MAX_INPUT: usize = 16 << 20; // a larger call is passed on unread
+const MAX_INPUT: usize = 16 << 20; // a larger call is passed on without being parsed
 const MAX_FILE: u64 = 1 << 20; // state and marker files are far below 1 KiB, the hook below 100 KiB
 const MAX_DEPTH: usize = 64;
 const MAX_NUMBER: usize = 300; // Python refuses integers of more than 4300 digits, or of fewer when told so
