@@ -260,25 +260,12 @@ fn push_float(out: &mut Vec<u8>, x: f64, precision: usize) {
     if x == 0.0 {
         return out.push(b'0');
     }
-    // More digits than are kept: enough to see on which side of one half the rest is. One half goes up in this library.
-    let long = format!("{:.*e}", precision + 30, x.abs());
-    let (mantissa, exponent) = long.split_once('e').unwrap_or((&long, "0"));
-    let mut exponent: i32 = exponent.parse().unwrap_or(0);
+    // The formatter decides on the whole decimal value (a binary fraction always has one), never on a part of it, and takes one half to the
+    // even digit: so does Windows Server 2025. The tests hold it to an exact calculation of their own.
+    let rounded = format!("{:.*e}", precision - 1, x.abs());
+    let (mantissa, exponent) = rounded.split_once('e').unwrap_or((&rounded, "0"));
+    let exponent: i32 = exponent.parse().unwrap_or(0);
     let mut digits: Vec<u8> = mantissa.bytes().filter(u8::is_ascii_digit).collect();
-    let up = digits.get(precision).is_some_and(|&d| d >= b'5');
-    digits.truncate(precision);
-    if up {
-        while digits.last() == Some(&b'9') {
-            digits.pop();
-        }
-        match digits.last_mut() {
-            Some(d) => *d += 1,
-            None => {
-                digits.push(b'1');
-                exponent += 1;
-            }
-        }
-    }
     while digits.len() > 1 && digits.last() == Some(&b'0') {
         digits.pop();
     }
@@ -441,13 +428,186 @@ mod tests {
         for (x, expected) in [(0.0, "0"), (-0.0, "-0"), (0.1, "0.1"), (2.0, "2"), (-1.5, "-1.5"), (1e-5, "1e-005"), (0.0001, "0.0001"), (1_000_000.0, "1000000"), (10_000_000.0, "1e+007"), (9_999_999.0, "9999999"), (16_777_216.0, "1.677722e+007"), (f32::MAX, "3.402823e+038"), (f32::MIN_POSITIVE, "1.175494e-038"), (f32::from_bits(1), "1.401298e-045"), (f32::INFINITY, "1.#INF"), (f32::NEG_INFINITY, "-1.#INF"), (f32::from_bits(0xFFC0_0000), "-1.#IND"), (f32::from_bits(0x7FC0_0000), "1.#QNAN")] {
             assert_eq!(f(x), expected, "{x:e}");
         }
-        for (x, expected) in [(0.1, "0.1"), (1.0 / 3.0, "0.333333333333333"), (2.0 / 3.0, "0.666666666666667"), (123_456_789_012_345.0, "123456789012345"), (1e15, "1e+015"), (999_999_999_999_999.9, "1e+015"), (0.99999999999999999, "1"), (1e21, "1e+021"), (f64::MAX, "1.79769313486232e+308"), (f64::from_bits(1), "4.94065645841247e-324"), (f64::from_bits(0x7FF0_0000_0000_0001), "1.#SNAN"), (f64::from_bits(0xFFF8_0000_0000_0000), "-1.#IND"), (f64::from_bits(0xFFF8_0000_0000_0001), "-1.#QNAN"), (562_949_953_421_312.5, "562949953421313"), (562_949_953_421_313.5, "562949953421314")] {
+        for (x, expected) in [(0.1, "0.1"), (1.0 / 3.0, "0.333333333333333"), (2.0 / 3.0, "0.666666666666667"), (123_456_789_012_345.0, "123456789012345"), (1e15, "1e+015"), (999_999_999_999_999.9, "1e+015"), (0.99999999999999999, "1"), (1e21, "1e+021"), (f64::MAX, "1.79769313486232e+308"), (f64::from_bits(1), "4.94065645841247e-324"), (f64::from_bits(0x7FF0_0000_0000_0001), "1.#SNAN"), (f64::from_bits(0xFFF8_0000_0000_0000), "-1.#IND"), (f64::from_bits(0xFFF8_0000_0000_0001), "-1.#QNAN"), (f64::INFINITY, "1.#INF"), (f64::NEG_INFINITY, "-1.#INF"), (f64::from_bits(0x7FF8_0000_0000_0000), "1.#QNAN")] {
             assert_eq!(d(x), expected, "{x:e}");
         }
         assert_eq!(item(0x0B, &1e10f32.to_le_bytes()), "10000000000");
         assert_eq!(item(0x0C, &0.1f64.to_le_bytes()), "0.10000000000000000555111512312578");
         assert_eq!(item(0x0C, &1e100f64.to_le_bytes()), "1.0000000000000000159028911097599e+100");
         assert_eq!(item(0x0C, &(-2.5f64).to_le_bytes()), "-2.5");
+        assert_eq!(item(0x0B, &f32::NEG_INFINITY.to_le_bytes()), "-1.#INF");
+        assert_eq!(item(0x0C, &f64::from_bits(0xFFF8_0000_0000_0000).to_le_bytes()), "-1.#IND");
+    }
+
+    #[test]
+    fn one_half_goes_to_the_even_digit() {
+        let f = |x: f32| text(0x0B, &x.to_le_bytes());
+        let d = |x: f64| text(0x0C, &x.to_le_bytes());
+        // The first two are what Windows Server 2025 wrote (channel Microsoft-WindowsAzure-Diagnostics/GuestAgent).
+        for (x, expected) in [
+            (4_335_642.5, "4335642"),
+            (10_276_905.0, "1.02769e+007"),
+            (4_335_643.5, "4335644"),
+            (10_276_915.0, "1.027692e+007"),
+            (1024.0625, "1024.062"),
+            (1024.1875, "1024.188"),
+            // through the nines
+            (4_999_999.5, "5000000"),
+            (10_999_995.0, "1.1e+007"),
+            // a little more than one half, a little less
+            (1024.0626, "1024.063"),
+            (1024.0624, "1024.062"),
+        ] {
+            assert_eq!(f(x), expected, "{x:e}");
+            assert_eq!(f(-x), format!("-{expected}"), "{x:e}");
+        }
+        for (x, expected) in [
+            (562_949_953_421_312.5, "562949953421312"),
+            (562_949_953_421_313.5, "562949953421314"),
+            (562_949_953_421_312.6, "562949953421313"),
+            (999_999_999_999_999.5, "1e+015"),
+            (999_999_999_999_998.5, "999999999999998"),
+            (1.000_000_000_000_005, "1.00000000000001"),
+        ] {
+            assert_eq!(d(x), expected, "{x:e}");
+            assert_eq!(d(-x), format!("-{expected}"), "{x:e}");
+        }
+        // 33 digits, the last one 5: the item of an array keeps 32
+        assert_eq!(item(0x0C, &(1.0 + 2f64.powi(-32)).to_le_bytes()), "1.0000000002328306436538696289062");
+        assert_eq!(item(0x0C, &(1.0 + 3.0 * 2f64.powi(-32)).to_le_bytes()), "1.0000000006984919309616088867188");
+    }
+
+    #[test]
+    fn where_the_form_with_an_exponent_begins() {
+        let f = |x: f32| text(0x0B, &x.to_le_bytes());
+        let d = |x: f64| text(0x0C, &x.to_le_bytes());
+        // It is the exponent after the rounding that decides.
+        for (x, expected) in [(0.0001, "0.0001"), (0.000_099_999_99, "9.999999e-005"), (0.000_099_999_996, "0.0001"), (9_999_999.0, "9999999"), (10_000_000.0, "1e+007"), (10_000_004.0, "1e+007"), (10_000_005.0, "1e+007"), (10_000_006.0, "1.000001e+007")] {
+            assert_eq!(f(x), expected, "{x:e}");
+        }
+        for (x, expected) in [(0.0001, "0.0001"), (0.000_099_999_999_999_999_9, "9.99999999999999e-005"), (0.000_099_999_999_999_999_99, "0.0001"), (999_999_999_999_999.0, "999999999999999"), (999_999_999_999_999.4, "999999999999999"), (999_999_999_999_999.6, "1e+015")] {
+            assert_eq!(d(x), expected, "{x:e}");
+        }
+        // the largest and the smallest numbers below the normal ones
+        assert_eq!((f(f32::from_bits(0x007F_FFFF)), f(f32::from_bits(3))), ("1.175494e-038".into(), "4.203895e-045".into()));
+        assert_eq!((d(f64::from_bits(0x000F_FFFF_FFFF_FFFF)), d(f64::from_bits(3))), ("2.2250738585072e-308".into(), "1.48219693752374e-323".into()));
+    }
+
+    /// `%.<precision>g` worked out with whole numbers only: every digit of the value (a binary fraction ends in decimal too), then one rounding.
+    fn exact(x: f64, precision: usize) -> String {
+        const LIMB: u64 = 1_000_000_000;
+        let bits = x.to_bits();
+        let (field, fraction) = ((bits >> 52 & 0x7FF) as i32, bits & ((1 << 52) - 1));
+        let (mut whole, power) = if field == 0 { (fraction, -1074) } else { (fraction | 1 << 52, field - 1075) };
+        // whole * 2^power = whole * 5^-power * 10^power for a negative power
+        let mut limbs = Vec::new();
+        while whole > 0 {
+            limbs.push(whole % LIMB);
+            whole /= LIMB;
+        }
+        for _ in 0..power.abs() {
+            let mut carry = 0;
+            for limb in &mut limbs {
+                let n = *limb * if power < 0 { 5 } else { 2 } + carry;
+                (*limb, carry) = (n % LIMB, n / LIMB);
+            }
+            if carry > 0 {
+                limbs.push(carry);
+            }
+        }
+        let all: String = limbs.iter().rev().map(|l| format!("{l:09}")).collect();
+        let all = all.trim_start_matches('0').as_bytes();
+        let mut exponent = all.len() as i32 - 1 + power.min(0);
+        let mut digits = all[..precision.min(all.len())].to_vec();
+        let rest = &all[digits.len()..];
+        let half = rest.first().map(|&d| (d.cmp(&b'5')).then(if rest[1..].iter().any(|&d| d != b'0') { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal }));
+        let odd = digits.last().is_some_and(|d| d % 2 == 1);
+        if half == Some(std::cmp::Ordering::Greater) || half == Some(std::cmp::Ordering::Equal) && odd {
+            let mut at = digits.len();
+            loop {
+                if at == 0 {
+                    digits.insert(0, b'1');
+                    exponent += 1;
+                    break;
+                }
+                at -= 1;
+                if digits[at] < b'9' {
+                    digits[at] += 1;
+                    break;
+                }
+                digits[at] = b'0';
+            }
+        }
+        let digits = String::from_utf8(digits).unwrap();
+        let digits = digits.trim_end_matches('0');
+        let sign = if x.is_sign_negative() { "-" } else { "" };
+        if exponent < -4 || exponent >= precision as i32 {
+            let (first, rest) = digits.split_at(1);
+            let point = if rest.is_empty() { "" } else { "." };
+            return format!("{sign}{first}{point}{rest}e{}{:03}", if exponent < 0 { '-' } else { '+' }, exponent.abs());
+        }
+        if exponent < 0 {
+            return format!("{sign}0.{}{digits}", "0".repeat((-1 - exponent) as usize));
+        }
+        let whole = exponent as usize + 1;
+        if digits.len() <= whole { format!("{sign}{digits:0<whole$}") } else { format!("{sign}{}.{}", &digits[..whole], &digits[whole..]) }
+    }
+
+    #[test]
+    fn floating_point_numbers_against_whole_number_arithmetic() {
+        assert_eq!((exact(4_335_642.5, 7), exact(-10_276_905.0, 7), exact(0.1, 32)), ("4335642".into(), "-1.02769e+007".into(), "0.10000000000000000555111512312578".into()));
+        let check = |x: f64| {
+            for (kind, precision) in [(0x0B, 7), (0x0C, 15)] {
+                let bytes = if kind == 0x0B { (x as f32).to_le_bytes().to_vec() } else { x.to_le_bytes().to_vec() };
+                let value = if kind == 0x0B { x as f32 as f64 } else { x };
+                if value.is_finite() && value != 0.0 {
+                    assert_eq!(text(kind, &bytes), exact(value, precision), "{value:e}");
+                    assert_eq!(item(kind, &bytes), exact(value, 32), "{value:e}");
+                }
+            }
+        };
+        // every kind of tie of the two precisions, with an even and an odd digit before it
+        for m in (1_000_000..8_388_608).step_by(4001) {
+            check(m as f64 + 0.5);
+        }
+        for m in (10_000_005..16_777_216).step_by(5010) {
+            check(m as f64);
+        }
+        for m in (100_000_000_000_000u64..1_125_899_906_842_624).step_by(1_000_000_000_007) {
+            check(m as f64 + 0.5);
+        }
+        for k in 1..23 {
+            // (2m + 1) / 2 / 10^k is a binary fraction when 5^k divides 2m + 1
+            let five = 5f64.powi(k);
+            for odd in [1.0, 3.0, 5.0, 7.0, 99.0, 101.0, 1023.0, 8191.0, 65_537.0] {
+                check(five * odd / 2.0 / 10f64.powi(k));
+                check(odd * 2f64.powi(-k));
+                check(1.0 + odd * 2f64.powi(-k));
+            }
+        }
+        // the borders of the form with an exponent, and one step on each side of a power of ten
+        for e in -45..=40 {
+            for x in [format!("1e{e}").parse::<f64>().unwrap(), format!("9.9999995e{e}").parse().unwrap(), format!("9.999999999999995e{e}").parse().unwrap()] {
+                for step in [-2i64, -1, 0, 1, 2] {
+                    check(f64::from_bits(x.to_bits().wrapping_add_signed(step)));
+                    let single = f32::from_bits((x as f32).to_bits().wrapping_add_signed(step as i32));
+                    if single.is_finite() {
+                        check(single as f64);
+                    }
+                }
+            }
+        }
+        // any bits: normal, below normal, negative
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        for _ in 0..4000 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            check(f64::from_bits(seed));
+            check(f32::from_bits(seed as u32) as f64);
+            check(f64::from_bits(seed & 0x800F_FFFF_FFFF_FFFF));
+            check(f32::from_bits(seed as u32 & 0x807F_FFFF) as f64);
+        }
     }
 
     #[test]
