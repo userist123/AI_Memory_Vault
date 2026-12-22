@@ -15,6 +15,8 @@ namespace LogAnalyzer.UI.Services
     /// view: the details of an alert, a message with the result of a run, a save dialog over the folders of the case. Every window is hidden, also one that
     /// background work opens while the session is locked, and comes back when the session is unlocked.
     /// <para>The windows are hidden with ShowWindow and not with <see cref="Window.Hide"/>, which ends a dialog as if the person had cancelled it.</para>
+    /// <para>No window but the lock window can become active: the timer hides a new window within 100 ms, and a message box would meanwhile take keys ("d"
+    /// answers „Da”). A thread hook refuses the activation for the time of the lock; the box is shown, active, after the unlock.</para>
     /// <para>Only the windows of the interface thread are touched: the PIN prompt of a card is opened from another thread and has to be seen.</para>
     /// </summary>
     internal sealed class LockedScreen
@@ -25,6 +27,9 @@ namespace LogAnalyzer.UI.Services
         private readonly Window _lock;
         private readonly DispatcherTimer _watch;
         private readonly List<IntPtr> _hidden = [];      // from the bottom of the stack to its top
+        private readonly HookProc _proc;                 // kept alive while the hook is installed
+        private IntPtr _hook;
+        private bool _released;
 
         /// <summary>To be created before <paramref name="lockWindow"/> is shown; from then on nothing else of the application stays on the screen.</summary>
         public LockedScreen(Window lockWindow)
@@ -37,13 +42,35 @@ namespace LogAnalyzer.UI.Services
             _watch = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(100) };
             _watch.Tick += (_, _) => HideTheOthers();
             _watch.Start();
+            _proc = OnWindowEvent;
+            _hook = SetWindowsHookEx(WH_CBT, _proc, IntPtr.Zero, GetCurrentThreadId());
+        }
+
+        /// <summary>A message, a dialog or another window of the application may not become active while <paramref name="lockWindow"/> is on the screen.</summary>
+        internal static bool Refuses(IntPtr window, IntPtr lockWindow, bool isDialogOrWindow) => lockWindow != IntPtr.Zero && window != lockWindow && isDialogOrWindow;
+
+        private IntPtr OnWindowEvent(int code, IntPtr wParam, IntPtr lParam)
+        {
+            var next = CallNextHookEx(_hook, code, wParam, lParam);   // first: the Romanian captions of a message box are set by the hook behind this one
+            if (code != HCBT_ACTIVATE || !Refuses(wParam, new WindowInteropHelper(_lock).Handle, IsDialogOrWindow(wParam))) return next;
+            _lock.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(HideTheOthers));
+            return 1;
+        }
+
+        /// <summary>Stops hiding and refusing; nothing is shown again by this.</summary>
+        internal void Release()
+        {
+            _released = true;
+            _watch.Stop();
+            if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
+            _hook = IntPtr.Zero;
         }
 
         /// <summary>Hides every visible window of the thread except the lock window and its own lists and tips.</summary>
         internal void HideTheOthers()
         {
             var front = new WindowInteropHelper(_lock).Handle;
-            if (front == IntPtr.Zero) return;
+            if (_released || front == IntPtr.Zero) return;
             bool any = false;
             foreach (var h in ThreadWindows().Where(IsWindowVisible))
             {
@@ -63,12 +90,14 @@ namespace LogAnalyzer.UI.Services
         /// <summary>The session is unlocked: the windows come back in the order they were, except those that were closed or hidden by the application meanwhile.</summary>
         public void ShowAgain()
         {
-            _watch.Stop();
+            Release();
             var back = _hidden.Where(h => IsWindow(h) && (HwndSource.FromHwnd(h)?.RootVisual is not Window w || w.IsVisible)).ToList();
             _hidden.Clear();
             foreach (var h in back) ShowWindow(h, SW_SHOWNA);
             var top = back.LastOrDefault(IsWindowEnabled);
-            if (top != IntPtr.Zero) SetForegroundWindow(top);
+            if (top == IntPtr.Zero) return;
+            SetForegroundWindow(top);
+            SetActiveWindow(top);
         }
 
         /// <summary>
@@ -77,10 +106,18 @@ namespace LogAnalyzer.UI.Services
         /// </summary>
         public void EndApplication()
         {
-            _watch.Stop();
-            DismissDialogs();
-            Application.Current?.Shutdown();
-            new Thread(() => { Thread.Sleep(TimeSpan.FromSeconds(10)); Environment.Exit(0); }) { IsBackground = true, Name = "LogAnalyzer end" }.Start();
+            Release();
+            EndNow();
+        }
+
+        internal static void EndNow()
+        {
+            try
+            {
+                DismissDialogs();
+                Application.Current?.Shutdown();
+            }
+            finally { new Thread(() => { Thread.Sleep(TimeSpan.FromSeconds(10)); Environment.Exit(0); }) { IsBackground = true, Name = "LogAnalyzer end" }.Start(); }
         }
 
         /// <summary>Answers the message boxes of the thread with „Anulare”, or „Nu” where there is no cancel, and cancels its file dialogs.</summary>
@@ -111,6 +148,11 @@ namespace LogAnalyzer.UI.Services
             return GetClassName(h, name, name.Capacity) > 0 ? name.ToString() : "";
         }
 
+        private const int WH_CBT = 5, HCBT_ACTIVATE = 5;
+        private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int idHook, HookProc lpfn, IntPtr hMod, uint dwThreadId);
+        [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+        [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
         private delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
         [DllImport("user32.dll")] private static extern bool EnumThreadWindows(uint dwThreadId, EnumProc lpfn, IntPtr lParam);
         [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);

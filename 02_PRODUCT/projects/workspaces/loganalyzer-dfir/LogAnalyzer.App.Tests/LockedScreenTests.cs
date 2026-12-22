@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -94,7 +95,7 @@ public sealed class LockedScreenTests
     }
 
     [Fact]
-    public void A_still_pointer_and_a_repeating_key_are_nobody_and_a_moved_pointer_a_key_or_a_click_is_somebody()
+    public void A_still_pointer_is_nobody_and_a_moved_pointer_a_key_or_a_click_is_somebody()
     {
         Wp18AccessibilityTests.OnSta(() =>
         {
@@ -116,6 +117,113 @@ public sealed class LockedScreenTests
             Assert.True(activity.IsSomebody(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = Mouse.MouseWheelEvent }));
             return 0;
         });
+    }
+
+    /// <summary>Through the InputManager, as a key from the keyboard: WPF marks the repetition while it processes the input.</summary>
+    [Fact]
+    public void A_key_that_repeats_is_known_as_repeating_when_the_guard_is_asked()
+    {
+        Wp18AccessibilityTests.OnSta(() =>
+        {
+            using var source = new HwndSource(new HwndSourceParameters("sursă"));
+            var activity = new SessionActivity(() => null);
+            var answers = new List<bool>();
+            NotifyInputEventHandler asked = (_, e) =>
+            {
+                if (e.StagingItem.Input is KeyEventArgs k && k.RoutedEvent == Keyboard.PreviewKeyDownEvent) answers.Add(activity.IsSomebody(k));
+            };
+            InputManager.Current.PostNotifyInput += asked;
+            try
+            {
+                for (int i = 0; i < 2; i++)
+                    InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.F13) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.F13) { RoutedEvent = Keyboard.PreviewKeyUpEvent });
+            }
+            finally { InputManager.Current.PostNotifyInput -= asked; }
+            Assert.Equal([true, false], answers);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void A_message_box_opened_while_locked_never_becomes_the_active_window()
+    {
+        var caption = "LA-test-" + Guid.NewGuid().ToString("N");
+        bool active = true;
+        Wp18AccessibilityTests.OnSta(() =>
+        {
+            var lockWindow = new Window { Title = "blocare", Width = 200, Height = 100 };
+            var screen = new LockedScreen(lockWindow);
+            lockWindow.Loaded += (_, _) =>
+            {
+                // asked at once, before the timer that hides new windows has run
+                var first = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(10) };
+                first.Tick += (_, _) =>
+                {
+                    var box = FindWindow("#32770", caption);
+                    if (box == IntPtr.Zero) return;
+                    first.Stop();
+                    active = GetActiveWindow() == box;
+                    lockWindow.DialogResult = true;
+                    After(100, LockedScreen.DismissDialogs);
+                };
+                first.Start();
+                After(50, () => MessageBox.Show("Importați arhiva?", caption, MessageBoxButton.YesNo));
+            };
+            lockWindow.Closed += (_, _) => screen.ShowAgain();
+            lockWindow.ShowDialog();
+            Pump(400);
+            return 0;
+        });
+        Assert.False(active, "a key pressed at that moment would have answered the question");
+    }
+
+    [Fact]
+    public void Only_the_lock_window_may_become_active_among_the_windows_and_dialogs()
+    {
+        Assert.True(LockedScreen.Refuses(2, 1, isDialogOrWindow: true));
+        Assert.False(LockedScreen.Refuses(1, 1, isDialogOrWindow: true));       // the lock window
+        Assert.False(LockedScreen.Refuses(2, 1, isDialogOrWindow: false));      // a list, a tip, an input method window
+        Assert.False(LockedScreen.Refuses(2, 0, isDialogOrWindow: true));       // there is no lock window (yet, or any more)
+    }
+
+    [Fact]
+    public async Task A_failure_in_the_guard_reaches_the_step_that_ends_the_application()
+    {
+        Exception? seen = null;
+        await SessionGuard.Guarded(() => throw new System.ComponentModel.Win32Exception(5), ex => seen = ex);
+        Assert.IsType<System.ComponentModel.Win32Exception>(seen);
+        seen = null;
+        await SessionGuard.Guarded(async () => { await Task.Yield(); throw new InvalidOperationException(); }, ex => seen = ex);
+        Assert.IsType<InvalidOperationException>(seen);
+        seen = null;
+        await SessionGuard.Guarded(() => Task.CompletedTask, ex => seen = ex);
+        Assert.Null(seen);
+    }
+
+    [Fact]
+    public void The_lock_window_says_the_reason_that_happened()
+    {
+        Assert.Contains("inactivitate", SessionTexts.LockedText("idle"));
+        Assert.Contains("Cardul", SessionTexts.LockedText("card_removed"));
+        var unreadable = SessionTexts.LockedText(LogAnalyzer.Dfir.Auth.AuthService.AccountsUnreadableReason);
+        Assert.Contains("Lista conturilor", unreadable);
+        Assert.DoesNotContain("inactivitate", unreadable);
+        Assert.DoesNotContain("inactivitate", SessionTexts.LockedText("card_removed"));
+        Assert.Contains("Contul", SessionTexts.EndedText("account_disabled"));
+        Assert.Contains("Cardul", SessionTexts.EndedText("card_disabled"));
+    }
+
+    /// <summary>Source check, also where no window can be opened: a repetition is not yet marked when PreProcessInput runs.</summary>
+    [Fact]
+    public void The_guard_listens_after_the_input_was_notified_and_fails_closed()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LogAnalyzer.slnx"))) dir = dir.Parent;
+        var guard = File.ReadAllText(Path.Combine(dir!.FullName, "LogAnalyzer.App", "Services", "SessionGuard.cs"));
+        Assert.Contains("InputManager.Current.PostNotifyInput +=", guard);
+        Assert.DoesNotContain("PreProcessInput +=", guard);
+        Assert.Contains("await Guarded(", guard);
     }
 
     private static Window Open(string title, Window? owner = null)
@@ -164,6 +272,7 @@ public sealed class LockedScreenTests
         Assert.True(condition(), "a window of the application is still on the screen of a locked station");
     }
 
+    [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string? lpClassName, string lpWindowName);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr hWnd);

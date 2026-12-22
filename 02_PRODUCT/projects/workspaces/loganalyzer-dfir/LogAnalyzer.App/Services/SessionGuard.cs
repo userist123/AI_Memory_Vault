@@ -1,7 +1,9 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using LogAnalyzer.Dfir.Auth;
@@ -16,52 +18,88 @@ namespace LogAnalyzer.UI.Services
     {
         private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
         private readonly SessionActivity _activity = new();
+        private LockedScreen? _screen;
 
         public void Start()
         {
-            InputManager.Current.PreProcessInput += OnInput;
+            // After the notification and not before the processing: only then has WPF said whether a key is repeating (KeyEventArgs.IsRepeat).
+            // Input that a control handles is notified too.
+            InputManager.Current.PostNotifyInput += OnInput;
             _timer.Tick += async (_, _) => await TickAsync();
             _timer.Start();
         }
 
-        private void OnInput(object sender, PreProcessInputEventArgs e)
+        private void OnInput(object sender, NotifyInputEventArgs e)
         {
-            if (AuthApp.Session is { } s && _activity.IsSomebody(e.StagingItem.Input)) s.Touch(DateTimeOffset.UtcNow);
+            if (AuthApp.Session is { } s && _activity.IsSomebody(e.StagingItem.Input)) s.Touch();
         }
 
         private async Task TickAsync()
         {
             if (AuthApp.Session is not { } s) return;
             _timer.Stop();                               // one check at a time; the next one is set after this one, or after the lock
-            var status = await Task.Run(() => Check(s));
-            if (status == SessionStatus.Active) _timer.Start();
-            else Lock(s, status);
+            await Guarded(async () =>
+            {
+                var status = await Task.Run(() => Check(s));
+                if (status == SessionStatus.Active) _timer.Start();
+                else Lock(s, status);
+            }, ex => EndOnFailure(s, ex));
+        }
+
+        /// <summary>The guard fails closed: whatever goes wrong in a step of it goes to <paramref name="failed"/>, which ends the application.</summary>
+        internal static async Task Guarded(Func<Task> step, Action<Exception> failed)
+        {
+            try { await step(); }
+            catch (Exception ex) { failed(ex); }
         }
 
         private static SessionStatus Check(AuthSession s)
         {
             try { return AuthApp.Service.CheckSession(s, AuthApp.Cards); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // The audit entry of a lock could not be written: the lock stands all the same.
-                return s.Ended ? SessionStatus.Ended : s.Locked ? SessionStatus.Locked : SessionStatus.Active;
-            }
+            // The audit entry of a lock or of an end could not be written: it stands all the same. Anything else is a check that did not happen.
+            catch (Exception) when (s.Ended || s.Locked) { return s.Ended ? SessionStatus.Ended : SessionStatus.Locked; }
         }
 
         private void Lock(AuthSession s, SessionStatus status)
         {
             var window = new Views.SignInWindow(status == SessionStatus.Ended ? Views.SignInWindowMode.Ended : Views.SignInWindowMode.Unlock, s);
-            var screen = new LockedScreen(window);
+            var screen = _screen = new LockedScreen(window);
             // Done when the lock window closes and not when ShowDialog returns: a message box that background work opened meanwhile runs its own loop on top of
             // ShowDialog, which returns only after somebody has answered it.
-            window.Closed += (_, _) =>
+            window.Closed += async (_, _) => await Guarded(() =>
             {
-                if (window.DialogResult == true && !s.Locked && !s.Ended) { screen.ShowAgain(); _timer.Start(); return; }
+                if (window.DialogResult == true && !s.Locked && !s.Ended) { screen.ShowAgain(); _timer.Start(); return Task.CompletedTask; }
                 try { AuthApp.Service.SignOut(s); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // the application closes even when the audit cannot be written
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }   // the application closes even when the audit cannot be written
                 screen.EndApplication();
-            };
+                return Task.CompletedTask;
+            }, ex => EndOnFailure(s, ex));
             window.ShowDialog();
+        }
+
+        private const string FailureMessage =
+            "Supravegherea sesiunii a eșuat, deci aplicația nu mai poate garanta blocarea ecranului. Sesiunea se încheie și aplicația se închide. " +
+            "Ce era deja scris rămâne pe disc; porniți din nou aplicația și autentificați-vă.";
+
+        /// <summary>Each step on its own: what cannot be done any more must not keep the application from closing.</summary>
+        private void EndOnFailure(AuthSession s, Exception failure)
+        {
+            _timer.Stop();
+            static void Try(Action step)
+            {
+                try { step(); }
+                catch (Exception ex) { StartupLog.Append(StartupLog.PathIn(StartupLog.DefaultDirectory, "startup_crash.log"), $"Session guard, while closing: {ex}\n"); }
+            }
+            try
+            {
+                Try(() => StartupLog.Append(StartupLog.PathIn(StartupLog.DefaultDirectory, "startup_crash.log"), $"Session guard failed: {failure}\n"));
+                Try(() => _screen?.Release());                     // or the message below would be hidden like any other window
+                Try(() => AuthApp.Service.SignOut(s));
+                Try(LockedScreen.DismissDialogs);
+                foreach (var w in Application.Current.Windows.Cast<Window>().ToList()) Try(w.Hide);
+                Try(() => MessageBox.Show(FailureMessage, "LogAnalyzer – sesiune", MessageBoxButton.OK, MessageBoxImage.Error));
+            }
+            finally { LockedScreen.EndNow(); }
         }
     }
 
@@ -94,5 +132,27 @@ namespace LogAnalyzer.UI.Services
 
         private struct Point { public int X, Y; }
         [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
+    }
+
+    /// <summary>What the lock window says (a plain class, so that it can be tested without a window).</summary>
+    internal static class SessionTexts
+    {
+        /// <summary>Why the session is locked (<see cref="AuthSession.LockReason"/>): only the reason that happened, never a guess.</summary>
+        internal static string LockedText(string? reason) => reason switch
+        {
+            "idle" => "Sesiunea s-a blocat după inactivitate.",
+            "card_removed" => "Cardul nu mai este găsit în cititor (a fost scos sau nu poate fi citit). Reintroduceți cardul și apăsați „Autentificare cu card”.",
+            AuthService.AccountsUnreadableReason =>
+                "Lista conturilor nu a putut fi citită de mai multe ori la rând, așa că sesiunea s-a blocat. Deblocarea reușește după ce fișierul poate fi citit din nou.",
+            _ => "Sesiunea este blocată.",
+        };
+
+        /// <summary>Why the session was ended; "account_disabled" is also the reason for an account that is no longer in the list.</summary>
+        internal static string EndedText(string? reason) => reason switch
+        {
+            "account_disabled" => "Contul a fost dezactivat sau nu mai este în lista conturilor.",
+            "card_disabled" => "Cardul acestei sesiuni a fost dezactivat sau nu mai este înrolat pentru cont.",
+            _ => "Sesiunea s-a încheiat.",
+        } + " Ce era deja scris rămâne pe disc.";
     }
 }

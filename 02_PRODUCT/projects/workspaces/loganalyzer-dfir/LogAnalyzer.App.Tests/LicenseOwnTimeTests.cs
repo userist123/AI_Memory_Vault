@@ -107,6 +107,54 @@ public sealed class LicenseOwnTimeTests : IDisposable
     }
 
     [Fact]
+    public void A_licence_activated_in_the_run_that_recorded_a_wrong_clock_still_works_at_the_next_start()
+    {
+        var running = Start(Utc(2040, 1, 1));                          // recorded after the memory had read the audit
+        _now = Utc(2026, 6, 16);                                       // corrected while the application runs
+        Assert.True(running.ValidateAndSaveKey(Issue("L-2", Utc(2026, 6, 16), Utc(2027, 6, 16)), out var r), r.ToString());
+        Assert.Contains("previous=2040-01-01T09:00:00Z", Assert.Single(Entries(LicenseTimeRecord.OwnTimeEvent)));
+        Assert.True(Works);
+
+        var s = Start(Utc(2026, 6, 17));
+        Assert.True(s.IsActivated());
+        Assert.True(Works);
+    }
+
+    [Fact]
+    public void A_clock_set_back_during_the_run_does_not_revive_an_expired_licence()
+    {
+        var running = Start(Utc(2026, 6, 15), Issue("L-1", Utc(2026, 6, 15), Utc(2027, 6, 15)));
+        Assert.True(Works);
+        ClockMemory.RecordSeen(Audit, new DateTimeOffset(Utc(2027, 7, 1)), "raport");     // a report made after the expiry
+        _now = Utc(2026, 7, 1);
+        Assert.False(Works);
+        Assert.False(running.IsActivated());
+    }
+
+    [Fact]
+    public void A_changed_audit_is_read_again_and_an_unreadable_one_keeps_what_was_read()
+    {
+        ClockMemory.RecordSeen(Audit, new DateTimeOffset(Utc(2026, 1, 1)), "a");
+        var memory = new LicenseTimeMemory(Audit);
+        var written = File.GetLastWriteTimeUtc(Audit);
+        ClockMemory.RecordSeen(Audit, new DateTimeOffset(Utc(2027, 1, 1)), "b");
+        File.SetLastWriteTimeUtc(Audit, written);                      // only the length tells
+        Assert.Equal(Utc(2027, 1, 1), memory.FloorFor("A"));
+
+        File.WriteAllText(Audit, File.ReadAllText(Audit).Replace("2027-01-01", "2028-01-01", StringComparison.Ordinal));
+        File.SetLastWriteTimeUtc(Audit, written.AddSeconds(5));        // only the write time tells
+        Assert.Equal(Utc(2028, 1, 1), memory.FloorFor("A"));
+
+        using (var writer = new FileStream(Audit, FileMode.Append, FileAccess.Write, FileShare.None))   // held by a writer: cannot be read now
+        {
+            writer.WriteByte((byte)'\n');
+            writer.Flush();
+            Assert.Equal(Utc(2028, 1, 1), memory.FloorFor("A"));
+            Assert.True(memory.HasSeen("A"));                          // and no own time from a record that may be stale
+        }
+    }
+
+    [Fact]
     public void The_new_licence_can_also_be_activated_in_the_window_shown_at_start()
     {
         Start(Utc(2031, 1, 1));

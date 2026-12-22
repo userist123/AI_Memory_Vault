@@ -129,14 +129,14 @@ namespace LogAnalyzer.UI.Views
                     break;
                 case SignInWindowMode.Unlock:
                     TitleText.Text = "Sesiune blocată";
-                    IntroText.Text = _locked is { LockReason: "card_removed" } ? "Cardul a fost scos din slotul tastaturii. Reintroduceți cardul și apăsați „Autentificare cu card”." : "Sesiunea s-a blocat după inactivitate.";
+                    IntroText.Text = SessionTexts.LockedText(_locked?.LockReason);
                     if (_locked?.Mode == SignInMode.Card) PasswordPanel.Visibility = Visibility.Collapsed;
                     else { CardPanel.Visibility = Visibility.Collapsed; AccountLabel.Visibility = AccountBox.Visibility = Visibility.Collapsed; PasswordTitle.Text = "Parola administratorului principal"; PasswordHint.Text = ""; PasswordButton.Content = "Deblochează"; }
                     ExitButton.Content = "Încheie și închide aplicația";
                     break;
                 case SignInWindowMode.Ended:
                     TitleText.Text = "Sesiunea s-a încheiat";
-                    IntroText.Text = "Contul sau cardul a fost dezactivat de administrator. Ce era deja scris rămâne pe disc.";
+                    IntroText.Text = SessionTexts.EndedText(_locked?.LockReason);
                     CardPanel.Visibility = PasswordPanel.Visibility = Visibility.Collapsed;
                     ExitButton.Content = "Închide aplicația";
                     break;

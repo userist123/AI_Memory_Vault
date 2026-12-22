@@ -13,10 +13,12 @@ public sealed partial class AuthService
 
     private AuthSession NewSession(AuthAccount acc, SignInMode mode, string? thumb, string? reader)
     {
-        var s = new AuthSession(acc.Account, acc.Person, acc.Role, acc.IsPrimaryAdmin, mode, thumb, reader, _clock());
+        var s = new AuthSession(acc.Account, acc.Person, acc.Role, acc.IsPrimaryAdmin, mode, thumb, reader, _clock(), _ticks) { IdleLimitMs = IdleLimitMs() };
         _sessions[s.Id] = s;
         return s;
     }
+
+    private long IdleLimitMs() => (long)TimeSpan.FromMinutes(Policy.IdleLockMinutes).TotalMilliseconds;
 
     private bool Valid(AuthSession? s) => s is not null && !s.Ended && !s.Locked && _sessions.TryGetValue(s.Id, out var x) && ReferenceEquals(x, s);
 
@@ -62,8 +64,8 @@ public sealed partial class AuthService
                 session.Role = acc.Role;
             }
             if (session.Locked) return SessionStatus.Locked;
-            var idle = TimeSpan.FromMinutes(Policy.IdleLockMinutes);
-            if (_clock() - session.LastActivityUtc >= idle) return LockSession(session, "idle");
+            session.IdleLimitMs = IdleLimitMs();
+            if (session.IdleMs >= session.IdleLimitMs) return LockSession(session, "idle");
             if (session.Mode == SignInMode.Card && provider is not null && !SafePresent(provider, session.CardThumbprint!)) return LockSession(session, "card_removed");
             if (session.UnreadableChecks >= MaxUnreadableChecks) return LockSession(session, AccountsUnreadableReason);
             return SessionStatus.Active;
@@ -104,13 +106,13 @@ public sealed partial class AuthService
             if (session.Mode == SignInMode.Card)
             {
                 if (provider is null) return AuthResult.Fail("no_card", "introduceți cardul");
-                r = SignInWithCard(provider, session.CardThumbprint, notice: UnlockReauth);
+                r = SignInWithCard(provider, session.CardThumbprint, session.StoreAcknowledged, UnlockReauth);
             }
-            else r = SignInWithPassword(session.Account, password ?? "", notice: UnlockReauth);
+            else r = SignInWithPassword(session.Account, password ?? "", session.StoreAcknowledged, UnlockReauth);
             if (!r.Ok) return AuthResult.Fail(r.Reason, r.Message);
             _sessions.Remove(r.Session!.Id); r.Session.Ended = true;      // the probe session is discarded; the original one is unlocked
             if (!SameName(r.Session.Account, session.Account)) return AuthResult.Fail("other_account", "altă persoană nu poate debloca sesiunea");
-            session.Locked = false; session.LockReason = ""; session.Touch(_clock());
+            session.Locked = false; session.LockReason = ""; session.RestartIdle();
             Audit("auth.session_unlocked", session.Account, session.Account, "ok", "unlock", card: Short(session.CardThumbprint), reader: session.CardReader ?? "");
             return AuthResult.Success();
         }
@@ -204,31 +206,51 @@ public sealed partial class AuthService
     {
         lock (_gate)
         {
-            if (!Valid(actor)) return AuthResult.Fail("not_signed_in", "nu există o sesiune autentificată activă");
-            var self = SameName(actor.Account, account);
-            if (!self)
+            if (CheckEnrolment(actor, account, card, out _, out _, out _) is { } refused) return refused;
+        }
+        // Outside the lock: the PIN window can stay open for minutes, and the periodic check (CheckSession) must still be able to lock the session.
+        var sig = SignChallenge(provider, card, out var failure);
+        lock (_gate)
+        {
+            if (sig is null) { Audit("auth.card_enrolled", actor.Account, account, "refused", failure!.Value.Reason, failure.Value.Message, Short(card.Sha256Thumbprint), card.Reader); return AuthResult.Fail(failure.Value.Reason, failure.Value.Message); }
+            // Everything decided before the signature is decided again: the session, the account or the card may have changed meanwhile.
+            if (!Valid(actor))
             {
-                var a = Admin(actor, out _); if (!a.Ok) return a;
+                const string why = "sesiunea s-a blocat sau s-a încheiat cât timp era deschisă fereastra pentru PIN; cardul nu a fost înrolat";
+                Audit("auth.card_enrolled", actor.Account, account, "refused", "not_signed_in", why, Short(card.Sha256Thumbprint), card.Reader);
+                return AuthResult.Fail("not_signed_in", why);
             }
-            var file = ReadAccounts(); var t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
-            if (t is null) return AuthResult.Fail("not_found", "contul nu există");
-            if (t.Disabled) return AuthResult.Fail("account_disabled", "contul este dezactivat");
-            if (!card.HasPrivateKey) return AuthResult.Fail("no_private_key", "certificatul nu are cheie privată pe card: un badge doar cu UID nu poate fi înrolat");
-            if (file!.Accounts.Any(x => x.Cards.Any(c => c.Sha256Thumbprint == card.Sha256Thumbprint)))
-                return AuthResult.Fail("already_enrolled", "cardul este deja înrolat");
-            var trust = Trust.Validate(card.Certificate);
-            if (!trust.Ok) { Audit("auth.card_enrolled", actor.Account, t.Account, "refused", trust.Reason, trust.Message, Short(card.Sha256Thumbprint), card.Reader); return AuthResult.Fail(trust.Reason, trust.Message); }
-            var sig = SignChallenge(provider, card, out var failure);
-            if (sig is null) { Audit("auth.card_enrolled", actor.Account, t.Account, "refused", failure!.Value.Reason, failure.Value.Message, Short(card.Sha256Thumbprint), card.Reader); return AuthResult.Fail(failure.Value.Reason, failure.Value.Message); }
-            t.Cards.Add(new CardBinding
+            if (CheckEnrolment(actor, account, card, out var file, out var t, out var warnings) is { } refused) return refused;
+            t!.Cards.Add(new CardBinding
             {
                 Sha256Thumbprint = card.Sha256Thumbprint, Issuer = card.Certificate.Issuer, Serial = card.SerialHex, Subject = card.Certificate.Subject,
                 EnrolledUtc = _clock(), EnrolledBy = actor.Account,
             });
-            WriteAccounts(file);
+            WriteAccounts(file!);
             Audit("auth.card_enrolled", actor.Account, t.Account, "ok", "enrolled", $"subiect={card.Certificate.Subject}; serie={card.SerialHex}", Short(card.Sha256Thumbprint), card.Reader, accountsChanged: true);
-            return AuthResult.Success(string.Join(" | ", trust.Warnings));
+            return AuthResult.Success(string.Join(" | ", warnings));
         }
+    }
+
+    /// <summary>Whether this actor may enrol this card for this account now; null when yes. Called under <c>_gate</c>.</summary>
+    private AuthResult? CheckEnrolment(AuthSession actor, string account, CardCertificate card, out AccountsFile? file, out AuthAccount? t, out IReadOnlyList<string> warnings)
+    {
+        file = null; t = null; warnings = [];
+        if (!Valid(actor)) return AuthResult.Fail("not_signed_in", "nu există o sesiune autentificată activă");
+        if (!SameName(actor.Account, account))
+        {
+            var a = Admin(actor, out _); if (!a.Ok) return a;
+        }
+        file = ReadAccounts(); t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
+        if (t is null) return AuthResult.Fail("not_found", "contul nu există");
+        if (t.Disabled) return AuthResult.Fail("account_disabled", "contul este dezactivat");
+        if (!card.HasPrivateKey) return AuthResult.Fail("no_private_key", "certificatul nu are cheie privată pe card: un badge doar cu UID nu poate fi înrolat");
+        if (file!.Accounts.Any(x => x.Cards.Any(c => c.Sha256Thumbprint == card.Sha256Thumbprint)))
+            return AuthResult.Fail("already_enrolled", "cardul este deja înrolat");
+        var trust = Trust.Validate(card.Certificate);
+        if (!trust.Ok) { Audit("auth.card_enrolled", actor.Account, t.Account, "refused", trust.Reason, trust.Message, Short(card.Sha256Thumbprint), card.Reader); return AuthResult.Fail(trust.Reason, trust.Message); }
+        warnings = trust.Warnings;
+        return null;
     }
 
     // ───────────────────────── trust store, CRLs, policy ─────────────────────────
