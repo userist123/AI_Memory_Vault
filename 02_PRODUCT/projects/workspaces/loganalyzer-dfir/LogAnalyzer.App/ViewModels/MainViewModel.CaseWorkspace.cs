@@ -24,6 +24,12 @@ namespace LogAnalyzer.UI.ViewModels
 
         public const string NoCaseSourceLine = "Paginile avansate arată fișierele încărcate cu „Încarcă jurnale” (niciun caz deschis).";
 
+        /// <summary>Above the registry table: that its rows come from the open case ("" = they do not).</summary>
+        [ObservableProperty] private string _registrySourceLine = "";
+        /// <summary>The empty state of the timeline page, by what was looked for.</summary>
+        [ObservableProperty] private string _timelineEmptyText = "Nu este niciun eveniment în listă.";
+        private string _caseRegistryEmptyText = "";
+
         private CancellationTokenSource? _caseWorkspaceCts;
         private string _workspaceCaseId = "";
 
@@ -117,6 +123,11 @@ namespace LogAnalyzer.UI.ViewModels
                 {
                     _databaseService.ClearDatabase();
                     int n = 0;
+                    // the registry records the case already has (its parsers read the hives): the page „Analiza registrului” shows them, nothing is parsed again
+                    var records = AdvancedCaseData.RegistryRecords(r.Timeline).ToList();
+                    _databaseService.SaveRegistryArtifacts(records);
+                    if (records.Count == 0) _caseRegistryEmptyText = AdvancedCaseData.NoRegistryText(ws.Info.CaseId, ws.LoadEvidence(), r.Parsing);
+                    else _caseRegistryEmptyText = "";
                     foreach (var f in CaseEvtxFiles(ws))
                     {
                         cts.Token.ThrowIfCancellationRequested();

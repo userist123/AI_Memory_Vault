@@ -45,4 +45,48 @@ public class AdvancedPagesCaseTests
         Assert.Contains("E3.bin: fișierul nu se găsește", note);
         Assert.Equal("", MainViewModel.WorkbenchFiles([Item("E1")], _ => 1).Note);
     }
+
+    private static TimelineEvent Ev(string source, string locator) => new()
+    {
+        Time = new Timestamp(new DateTimeOffset(2026, 11, 11, 8, 46, 0, TimeSpan.Zero), "", ""), Source = source, EvidenceId = "E1", Summary = "pornește automat",
+        Locator = locator, TimeSemantics = "key last written",
+    };
+
+    [Fact]
+    public void The_registry_page_gets_the_records_of_the_case_with_key_time_and_meaning()
+    {
+        var run = Ev("RunKey", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\Demo");
+        run.Fields["ValueName"] = "Demo";
+        var records = AdvancedCaseData.RegistryRecords([run, Ev("Prefetch", "C:/x.pf"), Ev("USB", @"SYSTEM\ControlSet001\Enum\USBSTOR\x")]).ToList();
+        Assert.Equal(2, records.Count);
+        Assert.Equal(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", records[0].KeyPath);
+        Assert.Equal("Demo", records[0].ValueName);
+        Assert.Contains("Persist", records[0].Category);   // the category filter of the page still finds it
+        Assert.Equal("2026-11-11 08:46:00 UTC (ultima scriere a cheii) ▸ pornește automat", records[0].ValueData);
+        Assert.Equal("Dispozitiv USB", records[1].Category);
+    }
+
+    [Fact]
+    public void An_empty_registry_page_says_whether_the_hive_was_missing_or_not_readable()
+    {
+        Assert.Contains("nu a fost colectat sau importat", AdvancedCaseData.NoRegistryText("C1", [Item("E1")], []));
+        var hive = new EvidenceItem { EvidenceId = "E2", CaseId = "C", OriginalName = "SYSTEM", StoredPath = "x", Sha256 = "aa", Source = "Registry:SYSTEM", SourceType = "system_hive" };
+        Assert.Contains("1 fișier de registru", AdvancedCaseData.NoRegistryText("C1", [hive], []));
+    }
+
+    [Fact]
+    public void A_process_start_gets_a_plain_line_first_and_an_unknown_event_keeps_its_text()
+    {
+        var start = new LogAnalyzer.Core.Models.ParsedEvent
+        {
+            EventId = 4688, ProviderName = "Microsoft-Windows-Security-Auditing", Message = "A new process has been created.",
+            XmlData = "<Event><EventData><Data Name='SubjectUserName'>ana</Data><Data Name='NewProcessName'>C:\\x\\tool.exe</Data><Data Name='CommandLine'>tool.exe -a</Data></EventData></Event>",
+        };
+        var text = AdvancedCaseData.TimelineText(start);
+        Assert.StartsWith("Contul ana a pornit programul C:", text);
+        Assert.Contains("linia de comandă: tool.exe -a", text);
+        Assert.EndsWith("A new process has been created.", text);
+        var other = new LogAnalyzer.Core.Models.ParsedEvent { EventId = 9999, Message = "raw" };
+        Assert.Equal("raw", AdvancedCaseData.TimelineText(other));
+    }
 }
