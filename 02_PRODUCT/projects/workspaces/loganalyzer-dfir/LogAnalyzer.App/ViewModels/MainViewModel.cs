@@ -676,7 +676,7 @@ namespace LogAnalyzer.UI.ViewModels
             // (a test host; production always registers it) the module base set applies.
             _licenseRights = RightsFrom(license);
             // the timeline side panel is recomputed from the events shown whenever they change (never fixed sample text)
-            TimelineItems.CollectionChanged += (_, _) => OnPropertyChanged(nameof(TimelineSummary));
+            TimelineItems.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(TimelineSummary)); OnPropertyChanged(nameof(TimelinePageSummary)); };
             // a failure to write the sealed audit is never silent: banner (AuditHealth) and the status line (weak: the health object lives for the process)
             System.ComponentModel.PropertyChangedEventManager.AddHandler(AuditHealth, (_, e) => { if (AuditHealth.HasWarning) StatusMessage = AuditHealth.Warning; },
                 nameof(LogAnalyzer.UI.Services.AuditHealth.Warning));
@@ -795,13 +795,20 @@ namespace LogAnalyzer.UI.ViewModels
                 string filteredSearch = GetFilteredSearchText(SearchEventsText);
                 var targetIds = SelectedProfile?.TargetEventIds ?? new List<int>();
                 int count = _databaseService.GetEventsCount(filteredSearch, null, targetIds);
-                EvtxTotalPages = Math.Max(1, (int)Math.Ceiling((double)count / PageSize));
+                EvtxTotalPages = GridPaging.TotalPages(count, PageSize);
+                if (EvtxCurrentPage != GridPaging.Clamp(EvtxCurrentPage, EvtxTotalPages)) { EvtxCurrentPage = GridPaging.Clamp(EvtxCurrentPage, EvtxTotalPages); return; }   // the change reloads
+                EvtxRowsText = GridPaging.RowsText(EvtxCurrentPage, PageSize, count);
                 
                 var list = _databaseService.GetEvents(PageSize, (EvtxCurrentPage - 1) * PageSize, filteredSearch, null, targetIds);
                 Events.Clear();
                 Events.AddRange(list);
             }
-            catch (Exception ex) { StatusMessage = $"Evenimentele nu au putut fi citite din baza locală: {ex.Message}"; }
+            catch (Exception ex)
+            {
+                Events.Clear();
+                EvtxRowsText = "Evenimentele nu au putut fi citite din baza locală.";
+                StatusMessage = $"Evenimentele nu au putut fi citite din baza locală: {ex.Message}";
+            }
         }
 
         private void ReloadRegistryFromDb()
@@ -819,13 +826,23 @@ namespace LogAnalyzer.UI.ViewModels
                 }
 
                 int count = _databaseService.GetRegistryArtifactsCount(searchPayload);
-                RegistryTotalPages = Math.Max(1, (int)Math.Ceiling((double)count / PageSize));
+                RegistryTotalPages = GridPaging.TotalPages(count, PageSize);
+                if (RegistryCurrentPage != GridPaging.Clamp(RegistryCurrentPage, RegistryTotalPages)) { RegistryCurrentPage = GridPaging.Clamp(RegistryCurrentPage, RegistryTotalPages); return; }
+                RegistryRowsText = GridPaging.RowsText(RegistryCurrentPage, PageSize, count);
+                IsRegistryEmpty = count == 0;
+                RegistryEmptyText = string.IsNullOrEmpty(searchPayload) ? NoRegistryLoaded : NoRegistryMatch;
                 
                 var list = _databaseService.GetRegistryArtifacts(PageSize, (RegistryCurrentPage - 1) * PageSize, searchPayload);
                 RegistryArtifacts.Clear();
                 RegistryArtifacts.AddRange(list);
             }
-            catch (Exception ex) { StatusMessage = $"Artefactele de registru nu au putut fi citite din baza locală: {ex.Message}"; }
+            catch (Exception ex)
+            {
+                RegistryArtifacts.Clear();
+                RegistryRowsText = "Artefactele de registru nu au putut fi citite din baza locală.";
+                IsRegistryEmpty = false;
+                StatusMessage = $"Artefactele de registru nu au putut fi citite din baza locală: {ex.Message}";
+            }
         }
 
         private void ReloadTimelineFromDb()
@@ -834,16 +851,21 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 string filteredSearch = GetFilteredSearchText(SearchEventsText);
                 int count = _databaseService.GetTimelineCount(filteredSearch);
-                TimelineTotalPages = Math.Max(1, (int)Math.Ceiling((double)count / PageSize));
+                TimelineTotalPages = GridPaging.TotalPages(count, PageSize);
+                if (TimelineCurrentPage != GridPaging.Clamp(TimelineCurrentPage, TimelineTotalPages)) { TimelineCurrentPage = GridPaging.Clamp(TimelineCurrentPage, TimelineTotalPages); return; }
+                TimelineRowsText = GridPaging.RowsText(TimelineCurrentPage, PageSize, count);
+                TimelineFilterNote = filteredSearch.Length == 0 ? "" : "Lista este filtrată de căutarea și de filtrele de pe pagina „Jurnale Windows”.";
                 
                 var list = _databaseService.GetTimeline(PageSize, (TimelineCurrentPage - 1) * PageSize, filteredSearch);
                 TimelineItems.Clear();
                 TimelineItems.AddRange(list);
-
             }
-            catch 
+            catch (Exception ex)
             {
-                // Nothing loaded: the timeline stays empty (no sample data is ever shown as evidence).
+                // Nothing loaded: the timeline stays empty (no sample data is ever shown as evidence), and the page says why.
+                TimelineItems.Clear();
+                TimelineRowsText = "Cronologia nu a putut fi citită din baza locală.";
+                StatusMessage = $"Cronologia nu a putut fi citită din baza locală: {ex.Message}";
             }
         }
 

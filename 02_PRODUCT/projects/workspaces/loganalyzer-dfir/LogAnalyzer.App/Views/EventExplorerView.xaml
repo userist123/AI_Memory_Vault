@@ -100,21 +100,21 @@
             </DataGrid>
             
             <!-- Paging Bar -->
-            <Grid Grid.Row="2" Margin="0,8,0,8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="100 de înregistrări pe pagină" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"/>
-                <StackPanel Grid.Column="2" Orientation="Horizontal">
-                    <Button Content="◀ Înapoi" Command="{Binding PrevEvtxPageCommand}" Width="80" Margin="2,0"/>
+            <DockPanel Grid.Row="2" Margin="0,8,0,8" LastChildFill="True">
+                <WrapPanel DockPanel.Dock="Right">
+                    <Button Content="Prima" AutomationProperties.Name="Prima pagină" ToolTip="Prima pagină" Command="{Binding FirstEvtxPageCommand}" MinWidth="70" Margin="2,0"/>
+                    <Button Content="◀ Înapoi" AutomationProperties.Name="Pagina anterioară" ToolTip="Pagina anterioară" Command="{Binding PrevEvtxPageCommand}" MinWidth="80" Margin="2,0"/>
                     <TextBlock Text="{Binding EvtxCurrentPage}" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" Margin="8,0" FontWeight="Bold"/>
                     <TextBlock Text=" / " VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
                     <TextBlock Text="{Binding EvtxTotalPages}" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,8,0"/>
-                    <Button Content="Înainte" Command="{Binding NextEvtxPageCommand}" Width="80" Margin="2,0"/>
+                    <Button Content="Înainte ▶" AutomationProperties.Name="Pagina următoare" ToolTip="Pagina următoare" Command="{Binding NextEvtxPageCommand}" MinWidth="80" Margin="2,0"/>
+                    <Button Content="Ultima" AutomationProperties.Name="Ultima pagină" ToolTip="Ultima pagină" Command="{Binding LastEvtxPageCommand}" MinWidth="70" Margin="2,0"/>
+                </WrapPanel>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding EvtxRowsText}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
+                    <TextBlock Text="100 pe pagină, de la cele mai noi. Sortarea din antet ordonează doar rândurile paginii afișate." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
                 </StackPanel>
-            </Grid>
+            </DockPanel>
 
             <!-- Bottom Dockable Process Tree Visualizer -->
             <!-- The process tree is closed by default so the event table keeps the room; its own scroll is capped at 240 -->
