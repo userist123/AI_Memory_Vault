@@ -362,6 +362,10 @@ public sealed class InvestigationPipeline
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    /// <summary>Whether a rules folder still holds at least one rule file (ioc, yara or sigma).</summary>
+    internal static bool HasRuleFiles(string root) =>
+        new[] { "ioc", "yara", "sigma" }.Select(d => Path.Combine(root, d)).Any(d => Directory.Exists(d) && Directory.EnumerateFiles(d).Any());
+
     private static bool IsAdministrator()
     {
         using var id = WindowsIdentity.GetCurrent();
@@ -840,10 +844,21 @@ public sealed class InvestigationPipeline
 
         // Detection: rules shipped with the application plus the case's own Rules folder (ioc / yara / sigma).
         progress?.Report("Detecție (IOC, Sigma, YARA)");
+        // a package approved while the analysis runs removes the folder of the one this run was given: looked at before and after the reading
+        var intelRoot = ThreatIntel?.RulesRoot;
+        bool intelThere = intelRoot is null || HasRuleFiles(intelRoot);
         var engine = DetectionEngine.Load(Path.Combine(AppContext.BaseDirectory, "Rules"), Path.Combine(ws.Root, "Rules"), ThreatIntel?.RulesRoot ?? "");
         if (ThreatIntel is { RulesRoot: null, Problem: { Length: > 0 } tiProblem } && !tiProblem.StartsWith("niciun pachet", StringComparison.Ordinal))
             r.Gaps.Add(new EvidenceGap("Pachetul de informații despre amenințări", EvidenceStatus.Failed, tiProblem,
                 "Regulile pachetului nu au fost folosite la această analiză", "Verificați pachetul în pagina Politici și reluați analiza", "Da"));
+        bool intelLost = intelRoot is not null && !(intelThere && HasRuleFiles(intelRoot));
+        if (intelLost)
+        {
+            ws.Audit("threat_intel.rules_missing", $"{ThreatIntel!.PackageId} v{ThreatIntel.Version}");
+            r.Gaps.Add(new EvidenceGap("Pachetul de informații despre amenințări", EvidenceStatus.Failed,
+                $"regulile pachetului {ThreatIntel.PackageId} v{ThreatIntel.Version} lipseau de pe disc când trebuiau citite (de exemplu, un alt pachet a fost aprobat în timpul analizei)",
+                "Regulile de detecție ale pachetului nu au fost aplicate la această analiză (sau nu toate)", "Reluați analiza", "Da"));
+        }
         else if (ThreatIntel?.RulesRoot is not null)
         {
             ws.Audit("threat_intel.used", $"{ThreatIntel.PackageId} v{ThreatIntel.Version}");
@@ -973,7 +988,7 @@ public sealed class InvestigationPipeline
                 ["profil_colectare"] = profile.ToString(), ["colectare"] = collect ? "da" : "nu", ["fus_sistem"] = systemZone,
                 ["profil_proceduri"] = Fingerprint(r.Procedure), ["registru_medii"] = Fingerprint(mediaRegister), ["registru_utilizatori"] = usersRegister is null ? "nu" : "da",
                 ["seturi_amprente"] = hashSets is null ? "nu" : "da",
-                ["pachet_ti"] = ThreatIntel?.RulesRoot is not null ? $"{ThreatIntel.PackageId} v{ThreatIntel.Version}" : "nu",
+                ["pachet_ti"] = ThreatIntel?.RulesRoot is not null && !intelLost ? $"{ThreatIntel.PackageId} v{ThreatIntel.Version}" : "nu",
             };
             var manifest = AnalysisRuns.Build(ws, startedUtc, r.Findings, r.Parsing, r.RulesUsed, r.Timeline.Count, state.ToSpec(), LogAnalyzer.Dfir.Analysis.FindingContract.Version, settings);
             (r.Run, r.RunDiff) = AnalysisRuns.Record(ws, manifest);
