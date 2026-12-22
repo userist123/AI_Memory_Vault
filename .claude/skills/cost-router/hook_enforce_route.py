@@ -206,6 +206,16 @@ GUARDED_ROLES = ("dfir-analyst", "test-author")  # see role_guard
 _OFF = ("1", "true", "yes", "on")
 
 
+def _was_told(base: str, agent) -> bool:
+    """True when cache_note() has recorded its note for this agent id. One without an id is left to cache_note()."""
+    try:
+        with open(base + ".seen", encoding="utf-8") as fh:
+            seen = json.load(fh)
+    except (OSError, ValueError, RecursionError):
+        return False
+    return bool(agent) and isinstance(seen, dict) and f"cache:{agent}" in seen
+
+
 def needs_no_decision(data: dict) -> bool:
     """True when the call is allowed with no output and no change of any state, so main() can return before it imports
     anything. Runs right after the executor guard. These are the cases of main() that end in silence whether or not a
@@ -215,11 +225,13 @@ def needs_no_decision(data: dict) -> bool:
       2. COST_ROUTER_ENFORCE is 0                                                         -> True
       3. agent_type is dfir-analyst or test-author, any case (role guard)                 -> False
       4. agent_id is not empty, or transcript_path has a parent directory `subagents`     -> True, unless
-         the shell command of this subagent may take more than two minutes (long_shell_wait)
+         the shell command of this subagent may take more than two minutes (long_shell_wait) and
+         route-<session_id>.seen, for a session_id as in 5, does not say that it had its note (_was_told)
       5. session_id is not 1-128 of [A-Za-z0-9_.-], or is `.` or `..`                     -> True
       6. ~/.claude/cache/cost-router/route-<session_id>.json does not exist               -> True
       7. that file is unreadable, not a JSON object, or has a `format` other than 1       -> False
-      8. a Bash or PowerShell command that, without its quotes, contains `route`          -> False (router receipt)
+      8. a Bash or PowerShell command that, without its quotes, contains `route` and is
+         one plain command (_tokens): only such a command can be a router receipt         -> False
       9. the state has no `subagent`                                                      -> True
      10. the state says `delegated`, or route-<session_id>.delegated holds its `epoch`    -> True
      11. anything else (the call is counted)                                              -> False
@@ -230,12 +242,15 @@ def needs_no_decision(data: dict) -> bool:
         return True
     if str(data.get("agent_type") or "").strip().lower() in GUARDED_ROLES:
         return False
-    if from_subagent(data):
-        return not long_shell_wait(data)
+    subagent = from_subagent(data)
+    if subagent and not long_shell_wait(data):
+        return True
     sid = str(data.get("session_id") or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", sid) or sid in (".", ".."):
-        return True
+        return not subagent
     base = os.path.join(os.path.expanduser("~"), ".claude", "cache", "cost-router", f"route-{sid}")
+    if subagent:
+        return _was_told(base, data.get("agent_id"))
     try:
         with open(base + ".json", encoding="utf-8") as fh:
             state = json.load(fh)
@@ -247,7 +262,8 @@ def needs_no_decision(data: dict) -> bool:
         return False
     tool_input = data.get("tool_input")
     if data.get("tool_name") in SHELL_TOOLS and isinstance(tool_input, dict):
-        if "route" in str(tool_input.get("command") or "").replace('"', "").replace("'", ""):
+        command = str(tool_input.get("command") or "")
+        if "route" in command.replace('"', "").replace("'", "") and _tokens(command) is not None:
             return False
     if not state.get("subagent") or state.get("delegated"):
         return True

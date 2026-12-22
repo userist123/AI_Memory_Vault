@@ -6,7 +6,8 @@ shows whether a call was handed over, and with which bytes.
 
 Threat model: the payload, the opened project and its environment are untrusted, and no denial of the hook may be
 lost. Probed: payloads two parsers could read differently, role names in odd forms, session ids with path characters,
-half-written state files, a program built for another hook, a project directory with its own python3.
+half-written state files, a program built for another hook, a project directory with its own python3, a note that
+belongs to another subagent or session, router calls in every form that leaves a receipt.
 """
 from __future__ import annotations
 
@@ -121,18 +122,24 @@ def _cache(home: Path) -> Path:
 
 
 def _prepare(home: Path, state=None, marker=None, call=None) -> None:
-    """State and marker belong to SID, or to the session of the call when that is one of OTHER_SIDS."""
+    """State and marker belong to SID, or to the session of the call when that is one of OTHER_SIDS. A dict in place of
+    the marker names the files next to the state."""
     sid = call["session_id"] if isinstance(call, dict) and call.get("session_id") in OTHER_SIDS else SID
     shutil.rmtree(home, ignore_errors=True)
     _cache(home).mkdir(parents=True)
     if state is not None:
         (_cache(home) / f"route-{sid}.json").write_bytes(_raw(state))
-    if marker is not None:
-        (_cache(home) / f"route-{sid}.delegated").write_bytes(_raw(marker))
+    files = marker if isinstance(marker, dict) else {} if marker is None else {f"route-{sid}.delegated": marker}
+    for name, content in files.items():
+        (_cache(home) / name).write_bytes(_raw(content))
+
+
+def _steers_the_hook(name: str) -> bool:
+    return name.upper().startswith(("COST_ROUTER", "BASH_", "CLAUDE_CODE_")) or "PROMPT_CACHING" in name.upper()
 
 
 def _env(home: Path, path=None, **extra: str) -> dict:
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("COST_ROUTER", "BASH_"))}
+    env = {k: v for k, v in os.environ.items() if not _steers_the_hook(k)}
     env.update({"HOME": str(home), "USERPROFILE": str(home), "PYTHONDONTWRITEBYTECODE": "1"}, **extra)
     if path is not None:
         env["PATH"] = str(path)
@@ -164,8 +171,8 @@ def _hook_in_process(enf, home: Path, raw: bytes, monkeypatch, extra: dict):
     """(exit code, output, state unchanged) of the hook's own entry point; a process per case would take minutes."""
     out, before = io.StringIO(), _snapshot(home)
     with monkeypatch.context() as m:
-        for name in ("COST_ROUTER_OFF", "COST_ROUTER_ENFORCE", "COST_ROUTER_DENY_READS", "BASH_DEFAULT_TIMEOUT_MS"):
-            m.delenv(name, raising=False)
+        for name in filter(_steers_the_hook, list(os.environ)):
+            m.delenv(name)
         for name, value in {"HOME": str(home), "USERPROFILE": str(home), **extra}.items():
             m.setenv(name, value)
         m.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(raw)))
@@ -183,7 +190,33 @@ def _agent_command(**tool_input) -> dict:
     return _payload(agent_id="a1", agent_type="vault-worker", tool_name="Bash", tool_input={"command": "ls", **tool_input})
 
 
-QUIET = {  # name: (payload, state, marker, environment)
+def _command(command, tool: str = "Bash") -> dict:
+    return _payload(tool_name=tool, tool_input={"command": command})
+
+
+LONG = _agent_command(timeout=600_000)
+SEEN = f"route-{SID}.seen"
+TOLD = {SEEN: {"pre:toolu_00": 1, "cache:a1": True}}  # what cache_note() leaves behind for the agent a1
+NO_ROUTER_CALL = {  # commands with the word in them that _tokens() refuses; most hold only one sign that it refuses
+    "a chain": "cd /w && cat route.py", "a list": "cat route.py; ls", "a pipe": "cat route.py | head",
+    "a redirect": "cat < route.py", "an output file": "ls > route.txt", "a group": "{ cat route.py", "the end of a group": "cat route.py }",
+    "a subshell": "( cat route.py", "the end of a subshell": "cat route.py )",
+    "a here-document": "cat <<'E'\nroute\nE", "a script": "cat route.py\nls", "a script with old line ends": "cat route.py\rls",
+    "a loop": "for f in route.py x; do cat $f; done", "a substitution": 'echo "$(cat route.py)"', "a backtick": "echo `cat route.py`",
+    "a NUL": "cat route.py\0", "a comment": "ls #route", "a comment after a tab": "ls\t#route",
+    "an unfinished quote": f"{ROUTE} 'x", "2,001 characters": ROUTE.ljust(2001, "x"),
+    "a router call in a chain": f"cd /w && {ROUTE}",
+}
+
+QUIET = {  # name: (payload, state, marker or files, environment)
+    "a subagent that knows about its cache": (LONG, None, TOLD, {}),
+    "a subagent that knows, in a full note file": (  # SEEN_MAX entries in lib/route_state.py
+        LONG, None, {SEEN: {**{f"pre:toolu_{n:024}": True for n in range(499)}, "cache:a1": True}}, {}),
+    "a subagent that knows, with a raised default limit": (_agent_command(), _state(), TOLD, {"BASH_DEFAULT_TIMEOUT_MS": "600000"}),
+    "a subagent that knows, in PowerShell": ({**LONG, "tool_name": "PowerShell"}, None, TOLD, {}),
+    "a subagent whose id has outer spaces": ({**LONG, "agent_id": " a1"}, None, {SEEN: {"cache: a1": True}}, {}),
+    **{f"route in {name}": (_command(c), _state(subagent=None), None, {}) for name, c in NO_ROUTER_CALL.items()},
+    "route in a chain after delegation": (_command("cat route.py | head", "PowerShell"), _state(), b"e1", {}),
     "no state": (_payload(), None, None, {}),
     "no session id": (_payload(session_id=None), _state(), None, {}),
     "a session id with path characters": (_payload(session_id="../../evil"), _state(), None, {}),
@@ -212,7 +245,41 @@ def _text(call: dict, old: str, new: str) -> bytes:
     return raw.replace(old, new, 1).encode("utf-8")
 
 
+UNTOLD = {  # the hook has a note for each of these
+    "a subagent that was not told": (LONG, _state(), None, {}),
+    "the note of another subagent": (LONG, None, {SEEN: {"cache:a2": True, "cache:a11": True, "cache:A1": True, "cache:": True}}, {}),
+    "another entry with the name of the subagent": (LONG, None, {SEEN: {"a1": True, "pre:a1": 1}}, {}),
+    "a note in the file of another session": (LONG, None, {"route-other.seen": {"cache:a1": True}}, {}),
+    "a note for the id without its spaces": ({**LONG, "agent_id": " a1"}, None, TOLD, {}),
+    "a subagent without an id": (
+        {**LONG, "agent_id": "", "transcript_path": "/h/s/subagents/agent-b.jsonl"}, None, {SEEN: {"cache:": True, "cache:None": True}}, {}),
+    "a subagent without a session id": ({**LONG, "session_id": ""}, None, {"route-.seen": {"cache:a1": True}}, {}),
+    "a subagent whose session id is a directory": ({**LONG, "session_id": ".."}, None, {"route-...seen": {"cache:a1": True}}, {}),
+    "a subagent whose session id leaves the folder": ({**LONG, "session_id": f"/../route-{SID}"}, None, TOLD, {}),
+    "an empty note file": (LONG, None, {SEEN: b""}, {}),
+    "a note file that is a list": (LONG, None, {SEEN: ["cache:a1"]}, {}),
+    "a note file that is a text": (LONG, None, {SEEN: "cache:a1"}, {}),
+    "a note file with a byte order mark": (LONG, None, {SEEN: b'\xef\xbb\xbf{"cache:a1": true}'}, {}),
+    "a note file in another encoding": (LONG, None, {SEEN: b'{"cache:a1": true, "x": "\xff"}'}, {}),
+}
+WRAPPER = (SKILL / "lib" / "vault_router.py").as_posix()
+ROUTER_CALLS = [
+    ROUTE, ROUTE.replace(" ", "\t"), "py -m routing.'rou'te_cli \"ro\"ute", "python -m cognitive_core.route_cli dispatch --goal x",
+    "py -3 -m routing.route_cli route --goal x", "uv run python -m routing.route_cli route --goal x",
+    "env PYTHONPATH=a/b python3 -X utf8 -m routing.route_cli route --goal x", f'python3 -I "{WRAPPER}" route --goal x',
+    f"A=1 python -I {WRAPPER} route --goal x", "python ~/.claude/skills/cost-router/lib/vault_router.py route --goal x",
+    f'{ROUTE} "a; b | c > d (e) {{f}} & <g> # h"', f"{ROUTE} 'say \"x; y'", f'{ROUTE} "it\'s; done"', f"{ROUTE} a#b", f"{ROUTE} ''#1",
+    f"{ROUTE} $HOME", f"{ROUTE} a\\", f"{ROUTE}\u00a0y", f"{ROUTE} \u0103\u021b\u0219 \U0001f600", ROUTE.ljust(2000, "x"), ROUTE.ljust(2000, "\u0103"),
+    ROUTE.ljust(2000, "\U0001f600"), *(f"{ROUTE}{c}#1" for c in "\x0b\x0c\u00a0"),
+]
+
 HANDED_OVER = {
+    **UNTOLD,
+    **{f"router call {i}": (_command(c), _state(subagent=None), None, {}) for i, c in enumerate(ROUTER_CALLS)},
+    "a router call in PowerShell": (_command(ROUTE, "PowerShell"), _state(delegated=True), None, {}),
+    "a note file above the size limit": (LONG, None, {SEEN: _raw(TOLD[SEEN]) + b" " * (1 << 20)}, {}),
+    "a guarded role that knows about its cache": ({**LONG, "agent_type": "dfir-analyst"}, None, TOLD, {}),
+    "a call to count with route in a chain": (_command("cat route.py | head"), _state(), None, {}),
     "a call to count": (_payload(), _state(), None, {}),
     **{f"a call to count in session {sid[:8]}": (_payload(session_id=sid), _state(), None, {}) for sid in OTHER_SIDS},
     "a subagent that waits longer": (_agent_command(timeout=120_001), None, None, {}),
@@ -281,7 +348,10 @@ def test_the_common_calls_are_answered_without_python(tmp_path, built, enf, monk
     home = tmp_path / "home"
     _prepare(home, state, marker, call)
     assert _alone(built.gate, built, home, _raw(call), **extra)
+    decided = []
+    monkeypatch.setattr(enf, "decide", decided.append)
     assert _hook_in_process(enf, home, _raw(call), monkeypatch, extra) == (0, "", True)
+    assert not decided, "the hook is silent too, but only after its imports"
 
 
 @needs_rustc
@@ -291,6 +361,53 @@ def test_every_other_call_is_handed_over_unchanged(tmp_path, built, name):
     home = tmp_path / "home"
     _prepare(home, state, marker, call)
     assert not _alone(built.gate, built, home, _raw(call), **extra)
+
+
+@pytest.mark.parametrize("name", UNTOLD)
+def test_the_hook_tells_every_subagent_that_was_not_told(tmp_path, enf, monkeypatch, name):
+    call, state, files, extra = UNTOLD[name]
+    home = tmp_path / "home"
+    _prepare(home, state, files)
+    code, out, _ = _hook_in_process(enf, home, _raw(call), monkeypatch, extra)
+    assert code == 0 and json.loads(out)["hookSpecificOutput"]["additionalContext"] == str(enf.CACHE_NOTE)
+
+
+@pytest.mark.parametrize("command", ROUTER_CALLS)
+def test_every_router_call_leaves_its_receipt(tmp_path, enf, monkeypatch, command):
+    home = tmp_path / "home"
+    for state in (_state(subagent=None), _state(delegated=True), _state()):
+        _prepare(home, state)
+        assert _hook_in_process(enf, home, _raw(_command(command)), monkeypatch, {}) == (0, "", False)
+        assert {f"route-{SID}.vault_routed", f"route-{SID}.routed_classes"} <= {p.name for p in _cache(home).iterdir()}
+
+
+@needs_rustc
+def test_the_program_reads_the_note_that_the_hook_wrote(tmp_path, built, enf, monkeypatch):
+    home = tmp_path / "home"
+    for call in (LONG, {**LONG, "agent_id": " b-2 "}, {**LONG, "session_id": f" {OTHER_SIDS[0]}"}):
+        _prepare(home)
+        assert not _alone(built.gate, built, home, _raw(call))
+        assert "prompt cache" in _hook_in_process(enf, home, _raw(call), monkeypatch, {})[1]
+        assert _alone(built.gate, built, home, _raw(call))
+
+
+@needs_rustc
+def test_a_damaged_note_file_is_left_to_python(tmp_path, built, enf, monkeypatch):
+    home, whole = tmp_path / "home", _raw(TOLD[SEEN])
+    too_deep = b'{"cache:a1": ' + b"[" * 100_000 + b"]" * 100_000 + b"}"
+    for damaged in (*(whole[:n] for n in range(len(whole))), too_deep):
+        _prepare(home, None, {SEEN: damaged})
+        assert not _alone(built.gate, built, home, _raw(LONG)), damaged[:80]
+        assert "prompt cache" in _hook_in_process(enf, home, _raw(LONG), monkeypatch, {})[1], damaged[:80]
+
+
+@needs_rustc
+def test_a_note_path_that_cannot_be_read_is_left_to_python(tmp_path, built, enf, monkeypatch):
+    home = tmp_path / "home"
+    _prepare(home)
+    (_cache(home) / SEEN).mkdir()
+    assert not _alone(built.gate, built, home, _raw(LONG))
+    assert "prompt cache" in _hook_in_process(enf, home, _raw(LONG), monkeypatch, {})[1]
 
 
 @needs_rustc
@@ -364,9 +481,11 @@ def test_a_program_built_for_another_hook_never_answers_alone(tmp_path, built):
 
 
 def _mirrored_digest(enf) -> str:
-    parts = [inspect.getsource(f) for f in (enf._read_stdin, enf.is_fable_executor, enf.from_subagent,
-                                            enf.long_shell_wait, enf.needs_no_decision, enf.main)]
-    parts += [repr(x) for x in (enf.FABLE_EXECUTOR_ROLE, enf.GUARDED_ROLES, enf._OFF, enf.SHELL_TOOLS, enf.LONG_WAIT_MS)]
+    parts = [inspect.getsource(f) for f in (enf._read_stdin, enf.is_fable_executor, enf.from_subagent, enf.long_shell_wait,
+                                            enf._tokens, enf.invokes_router, enf.cache_note, enf._was_told,
+                                            enf.needs_no_decision, enf.main)]
+    parts += [repr(x) for x in (enf.FABLE_EXECUTOR_ROLE, enf.GUARDED_ROLES, enf._OFF, enf.SHELL_TOOLS, enf.LONG_WAIT_MS,
+                                enf.MAX_COMMAND)]
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
 
 
@@ -483,6 +602,12 @@ ENVIRONMENTS = (*({},) * 8, {"COST_ROUTER_OFF": "1"}, {"COST_ROUTER_OFF": "yes "
                 {"COST_ROUTER_OFF": "\u00a01"}, {"COST_ROUTER_ENFORCE": "0"}, {"COST_ROUTER_ENFORCE": " 0\t"},
                 {"COST_ROUTER_ENFORCE": "00"}, {"COST_ROUTER_DENY_READS": "1"},
                 *({"BASH_DEFAULT_TIMEOUT_MS": v} for v in ("600000", "60000", " 6e5", "\u00a0600000", "x", "")))
+SEEN_FILES = (*({},) * 3, *(TOLD,) * 4, *({SEEN: v} for v in (
+    b"", b"{", [], ["cache:a1"], "cache:a1", {"cache:a2": True}, {"cache:": True}, {"cache: a1 ": None}, {"cache:0": 1}, {"a1": 1})),
+    {"route-.seen": {"cache:a1": True}}, {f"route-{'x' * 128}.seen": {"cache:a1": True}})
+WORDS = (*NO_ROUTER_CALL.values(), *ROUTER_CALLS)
+JOINTS = ("", " ", "\t", "\n", "\r", "\0", "'", '"', "\\", "`", "$", "$(", "#", " #", ";", "&&", "|", "<", ">", "(", ")", "{", "}",
+          "\u00a0", "\u2028", "\u0103", "route", "x" * 1950)
 PIECES = (b'"', b"\\", b",", b":", b"{", b"}", b"[", b"]", b"0", b"-", b"e", b".", b" ", b"\n", b"\x00", b"\xff", b"\xef\xbb\xbf",
           b"\\u0000", b"\\ud800", b"\\ud83d\\ude00",  # hygiene: intentional-absolute-path
           b"NaN", b"null", b"1e999", b'"agent_id":"a1",', b'"agent_type":"fable-executor",')
@@ -505,15 +630,32 @@ def _damage(rng: random.Random, raw: bytes) -> bytes:
     return raw
 
 
+def _random_command(rng: random.Random) -> str:
+    command = rng.choice(WORDS)
+    for _ in range(rng.choice((0, 0, 1, 1, 2, 3))):
+        i = rng.randrange(len(command) + 1)
+        command = command[:i] + rng.choice(JOINTS) + command[i:]
+    return command
+
+
 def _random_case(rng: random.Random):
-    call = json.dumps(_vary(rng, _payload(), FIELDS), ensure_ascii=rng.random() < 0.7).encode("utf-8", "surrogatepass")
+    kind = rng.random()
+    if kind < 0.2:
+        usual = {**LONG, "tool_name": rng.choice(("Bash", "PowerShell"))}
+    elif kind < 0.5:
+        usual = _command(_random_command(rng), rng.choice(("Bash", "PowerShell")))
+    else:
+        usual = _payload()
+    call = json.dumps(_vary(rng, usual, FIELDS), ensure_ascii=rng.random() < 0.7).encode("utf-8", "surrogatepass")
     base = _state(**rng.choice(({}, {}, {"subagent": None}, {"delegated": True})))
     state = None if rng.random() < 0.15 else _raw(_vary(rng, base, STATE_FIELDS))
     if rng.random() < 0.3:
         call = _damage(rng, call)
     if state and rng.random() < 0.2:
         state = _damage(rng, state)
-    return call, state, rng.choice(MARKERS), rng.choice(ENVIRONMENTS)
+    marker = rng.choice(MARKERS)
+    files = {**({} if marker is None else {f"route-{SID}.delegated": marker}), **rng.choice(SEEN_FILES)}
+    return call, state, files, rng.choice(ENVIRONMENTS)
 
 
 @needs_rustc
@@ -539,7 +681,7 @@ def test_calls_handed_over_get_the_answer_of_a_direct_call(tmp_path, built):
                      if name.startswith(("a call to count", "a transcript in", "COST_ROUTER_OFF is", "an epoch Python strips"))]
     named = lost_if_wrong + [HANDED_OVER[n] for n in (
         "fable-executor", "fable-executor, switched off", "fable-executor of a plugin", "text after the payload",
-        "a router receipt", "a key twice")]
+        "a router receipt", "a key twice", *UNTOLD, "a router call in PowerShell", "a guarded role that knows about its cache")]
     denied = 0
     for i, (call, state, marker, extra) in enumerate(named + [_random_case(rng) for _ in range(60)]):
         results = []
@@ -585,8 +727,28 @@ REMOVALS = {
     "the file is no directory": ("parts.next_back();", ""),
     "a session with a state": ("ErrorKind::NotFound => return Some(()),", "ErrorKind::NotFound || true => return Some(()),"),
     "the state format": ("        _ => return None,\n    }\n    if let", "        _ => {}\n    }\n    if let"),
-    "a router receipt": ('.contains("route") {', '.contains("\\0") {'),
+    "a router receipt": ('.contains("route") &&', '.contains("\\0") &&'),
     "quotes in a command": ("""replace(['"', '\\''], "")""", """replace(['\\0'], "")"""),
+    "the note of this subagent": ('get(&seen, &format!("cache:{agent}")).map(|_| ())', "Some(())"),
+    "a note, not another entry": ('"cache:{agent}"', '"{agent}"'),
+    "the id as it was sent": ('let agent = text(call, "agent_id")?;', 'let agent = plain(text(call, "agent_id")?)?;'),
+    "a subagent with an id": ("if agent.is_empty() || !is_session_id(session) {", "if !is_session_id(session) {"),
+    "a subagent in a session with an id": ("if agent.is_empty() || !is_session_id(session) {", "if agent.is_empty() {"),
+    "a note file": ('read_file(&session_file(session, ".seen")?).ok()?', 'read_file(&session_file(session, ".seen")?).unwrap_or(format!("{{\\"cache:{agent}\\":1}}").into())'),
+    "a whole note file": ("Value::Object(seen) = parse(&raw)? else { return None }", "Some(Value::Object(seen)) = parse(&raw) else { return Some(()) }"),
+    "the longest single command": ("MAX_COMMAND: usize = 2000;", "MAX_COMMAND: usize = 1999;"),
+    "a length in characters": ("command.chars().count()", "command.len()"),
+    "a length in code points": ("command.chars().count()", "command.encode_utf16().count()"),
+    "only a space and a tab are blanks": ("(None, ' ' | '\\t') => in_word = false,", "(None, c) if c.is_whitespace() => in_word = false,"),
+    **{f"{ord(c):#x} is no blank": ("(None, ' ' | '\\t') =>", f"(None, ' ' | '\\t' | '\\u{{{ord(c):x}}}') =>") for c in "\x0b\x0c\u00a0"},
+    "a dollar sign alone": ('command.contains("$(")', "command.contains('$')"),
+    "the quote that was opened": ("(Some(open), _) if c == open =>", "(Some(_), '\"' | '\\'') =>"),
+    "signs between quotes": ("(Some(_), _) => {}", "(Some(_), ';' | '&' | '|' | '<' | '>' | '(' | ')' | '{' | '}' | '#') => return false,\n            (Some(_), _) => {}"),
+    "a word that starts with a quote": ("(quote, in_word) = (Some(c), true)", "quote = Some(c)"),
+    "a hash sign inside a word": ("(None, '#') if !in_word =>", "(None, '#') =>"),
+    "plain ASCII is no condition": ("(None, ' ' | '\\t') => in_word = false,", "(None, ' ' | '\\t') => in_word = false,\n            (None, '\\u{80}'..) => return false,"),
+    "a backslash is a letter": ("(None, ' ' | '\\t') => in_word = false,", "(None, ' ' | '\\t') => in_word = false,\n            (None, '\\\\') => return false,"),
+    "a finished quote": ("    quote.is_none()\n", "    quote.is_some()\n"),
     "PowerShell": ('["Bash", "PowerShell"]', '["Bash", "Bash"]'),
     "a shell call has an input object": ("get(call, \"tool_input\") else { return None };",
                                          "get(call, \"tool_input\") else { return Some(None) };"),
@@ -601,7 +763,8 @@ REMOVALS = {
                                       "Some(Value::Text(value)) => Some(!value.is_empty()),\n        _ => Some(false),"),
     "an epoch": ("epoch.is_empty() ||", ""),
     "an epoch in plain characters": (" || !epoch.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')", ""),
-    "a marker": ('read_file(&with_suffix(&base, ".delegated")).ok()?', 'read_file(&with_suffix(&base, ".delegated")).unwrap_or(epoch.into())'),
+    "a marker": ('read_file(&session_file(session, ".delegated")?).ok()?',
+                 'read_file(&session_file(session, ".delegated")?).unwrap_or(epoch.into())'),
     "the marker of this prompt": ("(marker.trim_ascii() == epoch.as_bytes()).then_some(())", "Some(marker).map(|_| ())"),
     "an absolute home": ("dir.is_absolute().then_some(dir)", "Some(dir)"),
     "a state of sane size": ("if data.len() as u64 > MAX_FILE {", "if false {"),

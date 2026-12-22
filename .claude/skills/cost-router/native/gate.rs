@@ -8,13 +8,13 @@
 //! with the bytes it received and passes on its output and exit code. The rules live in the hook: `is_quiet` mirrors
 //! its needs_no_decision(), and may only ever be stricter. No deny text, allowlist or route logic belongs here.
 //!
-//! Mirrors: bf1eb338dda53bb225003577a3b6334d63495bbcdc9e708c61a6a3695cb0ccd7
+//! Mirrors: 9c4e00aa0d81d3a6e914774569a06d7f159e50a7de73d126538dfde1202fe271
 //! (sha256 of the mirrored Python source; test_cost_router_native_gate.py prints the new value once the rules change)
 
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::env;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
@@ -26,8 +26,9 @@ use std::thread;
 const HOOK_SHA256: Option<&str> = option_env!("COST_ROUTER_HOOK_SHA256");
 const GUARDED_ROLES: [&str; 3] = ["fable-executor", "dfir-analyst", "test-author"];
 const LONG_WAIT_MS: u32 = 120_000; // the hook has a note for a subagent whose command may take longer
+const MAX_COMMAND: usize = 2000; // characters: the hook takes no longer command for a router call
 const MAX_INPUT: usize = 16 << 20; // a larger call is passed on without being parsed
-const MAX_FILE: u64 = 1 << 20; // state and marker files are far below 1 KiB, the hook below 100 KiB
+const MAX_FILE: u64 = 1 << 20; // state and marker files are far below 1 KiB, .seen (500 keys) about 25 KiB, the hook below 100 KiB
 const MAX_DEPTH: usize = 64;
 const MAX_NUMBER: usize = 300; // Python refuses integers of more than 4300 digits, or of fewer when told so
 
@@ -71,15 +72,14 @@ fn is_quiet(input: &[u8]) -> Option<()> {
         return Some(());
     }
     if !plain(text(&call, "agent_id")?)?.is_empty() || in_subagents_dir(text(&call, "transcript_path")?) {
-        return ends_soon(&call);
+        return ends_soon(&call).or_else(|| was_told(&call));
     }
     let session = plain(text(&call, "session_id")?)?;
     if !is_session_id(session) {
         return Some(());
     }
 
-    let base = home()?.join(".claude").join("cache").join("cost-router").join(format!("route-{session}"));
-    let raw = match read_file(&with_suffix(&base, ".json")) {
+    let raw = match read_file(&session_file(session, ".json")?) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Some(()),
         other => other.ok()?,
     };
@@ -89,7 +89,8 @@ fn is_quiet(input: &[u8]) -> Option<()> {
         _ => return None,
     }
     if let Some(tool_input) = shell_input(&call)? {
-        if text(tool_input, "command")?.replace(['"', '\''], "").contains("route") {
+        let command = text(tool_input, "command")?;
+        if command.replace(['"', '\''], "").contains("route") && is_single(command) {
             return None;
         }
     }
@@ -100,7 +101,7 @@ fn is_quiet(input: &[u8]) -> Option<()> {
     if epoch.is_empty() || !epoch.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
         return None;
     }
-    let marker = read_file(&with_suffix(&base, ".delegated")).ok()?;
+    let marker = read_file(&session_file(session, ".delegated")?).ok()?;
     (marker.trim_ascii() == epoch.as_bytes()).then_some(())
 }
 
@@ -123,6 +124,38 @@ fn ends_soon(call: &Object) -> Option<()> {
     };
     let default = plain_env("BASH_DEFAULT_TIMEOUT_MS")?;
     (limit <= LONG_WAIT_MS && (limit > 0 || default.is_empty())).then_some(())
+}
+
+/// Some(()) when the hook has recorded its note about the prompt cache for this agent id.
+fn was_told(call: &Object) -> Option<()> {
+    let agent = text(call, "agent_id")?; // with its outer spaces, as the hook writes it
+    let session = plain(text(call, "session_id")?)?;
+    if agent.is_empty() || !is_session_id(session) {
+        return None;
+    }
+    let raw = read_file(&session_file(session, ".seen")?).ok()?;
+    let Value::Object(seen) = parse(&raw)? else { return None };
+    get(&seen, &format!("cache:{agent}")).map(|_| ())
+}
+
+/// Mirrors _tokens(): false for a chain, a pipe, a script or an unfinished quote. None of them can be a router call.
+fn is_single(command: &str) -> bool {
+    if command.chars().count() > MAX_COMMAND || command.contains(['\n', '\r', '\0', '`']) || command.contains("$(") {
+        return false;
+    }
+    let (mut quote, mut in_word) = (None, false);
+    for c in command.chars() {
+        match (quote, c) {
+            (Some(open), _) if c == open => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => (quote, in_word) = (Some(c), true),
+            (None, ' ' | '\t') => in_word = false,
+            (None, ';' | '&' | '|' | '<' | '>' | '(' | ')' | '{' | '}') => return false,
+            (None, '#') if !in_word => return false,
+            _ => in_word = true,
+        }
+    }
+    quote.is_none()
 }
 
 /// A text field, empty when missing or null. Any other type is left to the hook, which turns it into text its own way.
@@ -175,10 +208,8 @@ fn home() -> Option<PathBuf> {
     dir.is_absolute().then_some(dir)
 }
 
-fn with_suffix(base: &Path, suffix: &str) -> PathBuf {
-    let mut name = OsString::from(base);
-    name.push(suffix);
-    PathBuf::from(name)
+fn session_file(session: &str, suffix: &str) -> Option<PathBuf> {
+    Some(home()?.join(".claude").join("cache").join("cost-router").join(format!("route-{session}{suffix}")))
 }
 
 fn read_file(path: &Path) -> io::Result<Vec<u8>> {

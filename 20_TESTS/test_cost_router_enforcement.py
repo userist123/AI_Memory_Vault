@@ -409,3 +409,42 @@ def test_reset_prunes_cache_files_older_than_seven_days(home):
     _prompt(home, IMPLEMENT)
     assert not any(p.exists() for p in old)
     assert fresh.exists() and _state(home) is not None
+
+
+# -- calls that are silent before anything is imported ---------------------------------------------------------------
+
+def _files(home):
+    return {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in (home / ".claude" / "cache" / "cost-router").iterdir()}
+
+
+@pytest.fixture
+def five_minute_cache(monkeypatch):
+    for name in list(os.environ):
+        if name.startswith("CLAUDE_CODE_") or "PROMPT_CACHING" in name:
+            monkeypatch.delenv(name)
+
+
+def test_two_long_commands_at_once_bring_one_note_and_later_ones_change_no_file(home, five_minute_cache):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def long_command(agent):
+        return _tool(home, "Bash", {"command": "make", "timeout": 600_000}, extra={"agent_id": agent})
+
+    for agent in ("a1", "a2", "a3"):
+        with ThreadPoolExecutor(2) as pool:
+            assert sum(out is not None for out in pool.map(long_command, (agent, agent))) == 1
+    before = _files(home)
+    assert [long_command(agent) for agent in ("a1", "a2", "a3")] == [None] * 3
+    assert _files(home) == before
+
+
+def test_a_router_call_in_a_chain_is_no_receipt_and_a_single_one_still_is(home):
+    _prompt(home, IMPLEMENT)
+    _tool(home, "Bash", {"command": "cd /w && python -m routing.route_cli route --goal x"})
+    assert _state(home)["vault_routed"] is False and _state(home)["main_calls"] == 1, "counted like every other call"
+    _prompt(home, "#direct do it")
+    before = _files(home)
+    assert _tool(home, "Bash", {"command": "cd /w && python -m routing.route_cli route --goal x"}) is None
+    assert _files(home) == before
+    assert _tool(home, "Bash", {"command": "python -m routing.route_cli route --goal x"}) is None
+    assert _state(home)["vault_routed"] is True

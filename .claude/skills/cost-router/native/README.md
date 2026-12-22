@@ -1,7 +1,9 @@
 # Native gate (optional)
 
 `hook_enforce_route.py` runs before every file, search and shell call. Most of those calls need no decision, yet each
-one pays for a Python start. `gate.rs` answers exactly these calls and passes every other one to the hook.
+one pays for a Python start. `gate.rs` answers exactly these calls and passes every other one to the hook. Among them
+are a long shell command of a subagent that has had its note about the prompt cache, and a chain, a pipe or a script with
+the word `route` in it: only a single plain command can be a call of the Vault router.
 
     python .claude/skills/cost-router/install.py --build-native
 
