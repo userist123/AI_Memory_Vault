@@ -214,7 +214,7 @@ public sealed class BackupRegisterTests : IDisposable
         var over = S09(Facts([Row("2026-10-19", "2026-11-01", "Maria Ionescu")]));
         Assert.Equal(ControlStatus.Neconform, over.Status);
         Assert.Contains("31 zile", over.Detail);
-        Assert.Contains(over.Evidence, e => e.Contains("2026-10-19") && e.Contains("31 zile"));
+        Assert.Contains(over.Evidence, e => e.Contains("19.10.2026") && e.Contains("31 zile"));
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public sealed class BackupRegisterTests : IDisposable
     {
         var c = S09(Facts([Row("2026-05-01", "2026-05-02", "Maria Ionescu"), Row("2026-11-17", "2026-11-18", "Maria Ionescu")]));
         Assert.Equal(ControlStatus.Conform, c.Status);
-        Assert.Contains(c.Evidence, e => e.Contains("2026-11-17") && e.Contains("2 zile"));
+        Assert.Contains(c.Evidence, e => e.Contains("17.11.2026") && e.Contains("2 zile"));
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public sealed class BackupRegisterTests : IDisposable
         Assert.Equal(ControlStatus.Conform, S09(Facts([Row("2026-11-17", "2026-05-23", "Maria Ionescu")])).Status);
         var c = S09(Facts([Row("2026-11-17", "2026-05-22", "Maria Ionescu")]));
         Assert.Equal(ControlStatus.DeVerificat, c.Status);
-        Assert.Contains(c.Evidence, e => e.Contains("2026-05-22") && e.Contains("181 zile"));
+        Assert.Contains(c.Evidence, e => e.Contains("22.05.2026") && e.Contains("181 zile"));
         // the limit comes from the profile; the newest test counts, an old one next to a recent one does not hurt
         Assert.Equal(ControlStatus.DeVerificat, S09(Facts([Row("2026-11-17", "2026-11-01", "Maria Ionescu")], maxTest: 17)).Status);
         Assert.Equal(ControlStatus.Conform, S09(Facts([Row("2026-11-17", "2026-11-01", "Maria Ionescu")], maxTest: 18)).Status);
