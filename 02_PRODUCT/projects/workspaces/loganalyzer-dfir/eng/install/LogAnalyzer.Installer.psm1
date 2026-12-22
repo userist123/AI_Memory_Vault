@@ -9,6 +9,8 @@ Set-StrictMode -Version Latest
 
 $script:Editions = @('LogAnalyzer.Standalone', 'LogAnalyzer.Retea', 'LogAnalyzer.Internet')
 $script:ManifestName = 'SHA256SUMS'
+$script:SignatureName = 'SHA256SUMS.p7s'
+$script:MaxSignatureBytes = 256KB
 $script:LicenseName = 'license.lic'
 $script:VersionName = 'VERSIUNE.txt'
 $script:PreservedName = '_Pastrate'
@@ -64,6 +66,7 @@ function ConvertFrom-LaHashManifest {
         $problem = Get-LaPathProblem -Path $path
         if ($problem) { throw "SHA256SUMS: linia $number refuzată ($problem)." }
         if ($path -ieq $script:ManifestName) { throw "SHA256SUMS: linia $number listează chiar manifestul." }
+        if ($path -ieq $script:SignatureName) { throw "SHA256SUMS: linia $number listează semnătura manifestului." }
         if (-not $seen.Add($path)) { throw "SHA256SUMS: intrare dublă (sau diferită doar prin majuscule): $path" }
         $entries.Add([pscustomobject]@{ Path = $path; Hash = $m.Groups[1].Value.ToLowerInvariant() })
     }
@@ -187,6 +190,48 @@ function Remove-LaTree {
     [IO.Directory]::Delete($Path, $true)
 }
 
+# ---------------------------------------------------------------- semnătura manifestului ------------------------------------------------
+
+function ConvertTo-LaThumbprint {
+    param([Parameter(Mandatory)][string] $Value)
+    $thumbprint = ($Value -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
+    if ($thumbprint.Length -ne 40) { throw 'Amprenta așteptată (-ExpectedThumbprint) trebuie să aibă 40 de cifre hexazecimale.' }
+    return $thumbprint
+}
+
+function Test-LaBytesEqual {
+    param([AllowNull()][byte[]] $Left, [AllowNull()][byte[]] $Right)
+    if ($null -eq $Left -or $null -eq $Right -or $Left.Length -ne $Right.Length) { return $false }
+    for ($i = 0; $i -lt $Left.Length; $i++) { if ($Left[$i] -ne $Right[$i]) { return $false } }
+    return $true
+}
+
+function Get-LaManifestSigner {
+    # Semnătură CMS detașată peste exact octeții din SHA256SUMS. Se verifică numai semnătura (nu lanțul de încredere): identitatea se
+    # stabilește prin amprentă. Orice abatere = refuz.
+    param([Parameter(Mandatory)][byte[]] $ManifestBytes, [Parameter(Mandatory)][byte[]] $SignatureBytes)
+    if ($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security }
+    if ($SignatureBytes.Length -eq 0 -or $SignatureBytes.Length -gt $script:MaxSignatureBytes) { throw 'Refuz: SHA256SUMS.p7s este gol sau prea mare.' }
+    try {
+        # O semnătură cu conținut atașat ar înlocui la decodare octeții pe care îi verificăm: se cere una detașată.
+        $probe = New-Object Security.Cryptography.Pkcs.SignedCms
+        $probe.Decode($SignatureBytes)
+        $attached = $probe.ContentInfo.Content.Length
+        $content = New-Object Security.Cryptography.Pkcs.ContentInfo (, $ManifestBytes)
+        $cms = New-Object Security.Cryptography.Pkcs.SignedCms ($content, $true)
+        $cms.Decode($SignatureBytes)
+    } catch { throw "Refuz: SHA256SUMS.p7s nu este o semnătură CMS validă. $($_.Exception.Message)" }
+    if ($attached -ne 0 -or -not (Test-LaBytesEqual $cms.ContentInfo.Content $ManifestBytes)) { throw 'Refuz: SHA256SUMS.p7s nu este o semnătură detașată a SHA256SUMS (are alt conținut în el).' }
+    if ($cms.SignerInfos.Count -ne 1) { throw "Refuz: SHA256SUMS.p7s trebuie să aibă exact un semnatar (are $($cms.SignerInfos.Count))." }
+    $signer = $cms.SignerInfos[0]
+    if ($cms.Certificates.Count -eq 0 -or $null -eq $signer.Certificate) { throw 'Refuz: SHA256SUMS.p7s nu conține certificatul semnatarului.' }
+    if (@('2.16.840.1.101.3.4.2.1', '2.16.840.1.101.3.4.2.2', '2.16.840.1.101.3.4.2.3') -notcontains $signer.DigestAlgorithm.Value) { throw 'Refuz: SHA256SUMS.p7s nu folosește SHA-256 sau mai puternic.' }
+    try { $cms.CheckSignature($true) }
+    catch { throw "Refuz: semnătura din SHA256SUMS.p7s nu corespunde fișierului SHA256SUMS din pachet (modificat sau luat din alt pachet). $($_.Exception.Message)" }
+    # Numele din certificat vine din fișierul verificat: fără caractere de control care ar putea falsifica rândurile de pe ecran.
+    return [pscustomobject]@{ Thumbprint = $signer.Certificate.Thumbprint.ToUpperInvariant(); Subject = ($signer.Certificate.Subject -replace '\p{C}', ' ') }
+}
+
 # ---------------------------------------------------------------- pachet ----------------------------------------------------------------
 
 function Get-LaPackageEdition {
@@ -211,8 +256,16 @@ function Test-LaPackage {
         $listed.Add($e.Path, $e.Hash)
     }
     $present = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $signatureBytes = $null
     foreach ($file in @(Get-LaTreeFiles -Root $Source)) {
         if ($file -ieq $script:ManifestName) { continue }
+        if ($file -ieq $script:SignatureName) {
+            $signaturePath = Join-LaPath $Source $file
+            if ($null -ne $signatureBytes) { throw 'Pachet refuzat: două fișiere SHA256SUMS.p7s.' }
+            if (([IO.FileInfo]$signaturePath).Length -gt $script:MaxSignatureBytes) { throw 'Refuz: SHA256SUMS.p7s este prea mare.' }
+            $signatureBytes = [IO.File]::ReadAllBytes($signaturePath)
+            continue
+        }
         if (@($file.Split('/'))[-1] -ieq $script:LicenseName) { throw 'Pachet refuzat: conține license.lic (o licență nu se livrează niciodată în pachet).' }
         if (-not $listed.ContainsKey($file)) { throw "Pachet modificat: fișier care nu este în SHA256SUMS: $file" }
         if (-not $present.Add($file)) { throw "Pachet refuzat: două fișiere care diferă doar prin majuscule: $file" }
@@ -226,7 +279,7 @@ function Test-LaPackage {
     if (-not $listed.ContainsKey($script:VersionName)) { throw 'Pachet incomplet: lipsește VERSIUNE.txt.' }
     $version = [IO.File]::ReadAllText((Join-LaPath $Source $script:VersionName)).Trim()
     if ($version -notmatch '\A[0-9A-Za-z.+\-]{1,64}\z') { throw 'VERSIUNE.txt nu conține o versiune validă.' }
-    return [pscustomobject]@{ Edition = $edition; Version = $version; Entries = $entries; ManifestBytes = $bytes }
+    return [pscustomobject]@{ Edition = $edition; Version = $version; Entries = $entries; ManifestBytes = $bytes; SignatureBytes = $signatureBytes }
 }
 
 # ---------------------------------------------------------------- planuri ---------------------------------------------------------------
@@ -247,7 +300,7 @@ function Get-LaUpgradePlan {
     $carry = New-Object 'Collections.Generic.List[object]'
     $preserve = New-Object 'Collections.Generic.List[object]'
     foreach ($f in @($Existing)) {
-        if ($null -eq $f -or $f.Path -ieq $script:ManifestName) { continue }
+        if ($null -eq $f -or $f.Path -ieq $script:ManifestName -or $f.Path -ieq $script:SignatureName) { continue }
         $isLicense = $f.Path -ieq $script:LicenseName
         if (-not $isLicense -and $old.ContainsKey($f.Path) -and $old[$f.Path] -eq $f.Hash) { continue }
         if ($new.ContainsKey($f.Path)) {
@@ -266,7 +319,7 @@ function Get-LaUninstallPlan {
     param($OldEntries, $Existing)
     $old = ConvertTo-LaHashMap $OldEntries
     return @(@($Existing) | Where-Object {
-        $null -ne $_ -and $_.Path -ine $script:ManifestName -and
+        $null -ne $_ -and $_.Path -ine $script:ManifestName -and $_.Path -ine $script:SignatureName -and
         ($_.Path -ieq $script:LicenseName -or -not $old.ContainsKey($_.Path) -or $old[$_.Path] -ne $_.Hash)
     })
 }
@@ -320,19 +373,24 @@ function Assert-LaSecure {
 }
 
 function Get-LaSignatureVerdict {
-    # Raportează starea Authenticode; refuză o semnătură care nu corespunde conținutului și, cu -ExpectedThumbprint, orice altceva
-    # decât o semnătură validă a acelui certificat.
+    # Raportează starea Authenticode a executabilului. Refuză o semnătură care nu corespunde conținutului și, cu -ExpectedThumbprint,
+    # un executabil care nu este semnat cu acel certificat. UnknownError = de regulă lanțul de încredere lipsește de pe stație.
     param([Parameter(Mandatory)] $Signature, [string] $ExpectedThumbprint)
     if ($Signature.Status -eq 'HashMismatch') { throw 'Refuz: semnătura executabilului nu corespunde conținutului (fișier modificat după semnare).' }
     if ($ExpectedThumbprint) {
-        $expected = ($ExpectedThumbprint -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
-        if ($expected.Length -ne 40) { throw 'Amprenta așteptată (-ExpectedThumbprint) trebuie să aibă 40 de cifre hexazecimale.' }
-        if ($Signature.Status -ne 'Valid') { throw "Refuz: se cere semnătura certificatului $expected, iar executabilul nu are o semnătură validă (stare: $($Signature.Status))." }
+        $expected = ConvertTo-LaThumbprint $ExpectedThumbprint
+        if ($Signature.Status -eq 'NotSigned' -or -not $Signature.Thumbprint) { throw "Refuz: se cere semnătura certificatului $expected, iar executabilul nu are semnătură." }
         if ($Signature.Thumbprint -ine $expected) { throw "Refuz: executabilul este semnat cu alt certificat ($($Signature.Thumbprint))." }
+        if (@('Valid', 'UnknownError') -notcontains $Signature.Status) { throw "Refuz: Windows nu acceptă semnătura executabilului (stare: $($Signature.Status))." }
     }
     if ($Signature.Status -eq 'Valid') { return "Semnătură Authenticode validă: $($Signature.Subject) (amprenta $($Signature.Thumbprint))." }
-    if ($Signature.Status -eq 'NotSigned') { return 'Executabil nesemnat. Integritate verificată; autenticitatea se verifică doar cu semnătură.' }
-    return "Semnătura nu poate fi confirmată (stare: $($Signature.Status)). Integritate verificată; autenticitatea se verifică doar cu semnătură."
+    if ($Signature.Status -eq 'NotSigned') { return 'Executabil nesemnat (Authenticode).' }
+    if ($Signature.Status -eq 'UnknownError' -and $Signature.Thumbprint) {
+        $reason = ''
+        if ($Signature.PSObject.Properties.Name -contains 'StatusMessage' -and $Signature.StatusMessage) { $reason = " Răspunsul Windows: $($Signature.StatusMessage)" }
+        return "Executabil: semnătura este a certificatului $($Signature.Subject) (amprenta $($Signature.Thumbprint)), dar lanțul de încredere nu este instalat pe această stație.$reason"
+    }
+    return "Semnătura executabilului nu poate fi confirmată (stare: $($Signature.Status))."
 }
 
 function Test-LaRunningFromTarget {
@@ -386,10 +444,23 @@ function Invoke-LaInstall {
         [string] $ExpectedThumbprint,
         [switch] $PlanOnly
     )
+    $expectedSigner = $null
+    if ($ExpectedThumbprint) { $expectedSigner = ConvertTo-LaThumbprint $ExpectedThumbprint }
     $package = Test-LaPackage -Source $Source
     $edition = $package.Edition
     Write-Host "Pachet $edition, versiunea $($package.Version): integritate verificată ($($package.Entries.Count) fișiere)."
-    Write-Host 'Integritate verificată; autenticitatea se verifică doar cu semnătură.'
+    if ($null -ne $package.SignatureBytes) {
+        $signer = Get-LaManifestSigner -ManifestBytes $package.ManifestBytes -SignatureBytes $package.SignatureBytes
+        if ($expectedSigner) {
+            if ($signer.Thumbprint -ne $expectedSigner) { throw "Refuz: SHA256SUMS.p7s este semnat cu alt certificat ($($signer.Thumbprint)) decât cel cerut ($expectedSigner)." }
+            Write-Host "Pachet autentic: SHA256SUMS, deci fiecare fișier listat, este semnat de $($signer.Subject), amprenta $($signer.Thumbprint), egală cu cea cerută. Lanțul de încredere și revocarea certificatului nu sunt verificate."
+        } else {
+            Write-Host "Pachetul are o semnătură a certificatului $($signer.Subject), amprenta $($signer.Thumbprint). Comparați amprenta cu cea primită de la furnizor pe altă cale; fără această comparație, semnătura nu spune cine a făcut pachetul."
+        }
+    } else {
+        if ($expectedSigner) { throw "Refuz: se cere semnătura certificatului $expectedSigner, iar pachetul nu are semnătură (lipsește SHA256SUMS.p7s)." }
+        Write-Host 'Integritate verificată; autenticitatea se verifică doar cu semnătură.'
+    }
 
     $target = Get-LaTargetPath -ProgramFiles $ProgramFiles -Edition $edition
     $root = [IO.Path]::GetDirectoryName($target)
@@ -441,6 +512,7 @@ function Invoke-LaInstall {
         [void][IO.Directory]::CreateDirectory($staging)
         foreach ($e in $package.Entries) { Copy-LaFile -Source (Join-LaPath $Source $e.Path) -Destination (Join-LaPath $staging $e.Path) }
         [IO.File]::WriteAllBytes((Join-LaPath $staging $script:ManifestName), $package.ManifestBytes)
+        if ($null -ne $package.SignatureBytes) { [IO.File]::WriteAllBytes((Join-LaPath $staging $script:SignatureName), $package.SignatureBytes) }
         foreach ($f in $carry) { Copy-LaFile -Source (Join-LaPath $target $f.Path) -Destination (Join-LaPath $staging $f.Path) }
         $result.PreservedIn = Save-LaPreservedFiles -Files $preserve -Target $target -Root $root -Edition $edition
         & $Actions.SetOwner $staging
@@ -448,7 +520,10 @@ function Invoke-LaInstall {
         # Verificarea care contează (sursa poate fi un stick pe care se poate scrie): hash-urile la DESTINAȚIE, înainte de înlocuire.
         $expected = ConvertTo-LaHashMap $package.Entries
         foreach ($f in $carry) { $expected[$f.Path] = $f.Hash }
-        $staged = @(Get-LaTreeFiles -Root $staging | Where-Object { $_ -ine $script:ManifestName })
+        $staged = @(Get-LaTreeFiles -Root $staging | Where-Object { $_ -ine $script:ManifestName -and $_ -ine $script:SignatureName })
+        # Manifestul și semnătura sunt scrise din octeții deja verificați; se compară și la destinație.
+        if (-not (Test-LaBytesEqual ([IO.File]::ReadAllBytes((Join-LaPath $staging $script:ManifestName))) $package.ManifestBytes)) { throw 'Copia SHA256SUMS diferă de cea verificată.' }
+        if ($null -ne $package.SignatureBytes -and -not (Test-LaBytesEqual ([IO.File]::ReadAllBytes((Join-LaPath $staging $script:SignatureName))) $package.SignatureBytes)) { throw 'Copia SHA256SUMS.p7s diferă de cea verificată.' }
         if ($staged.Count -ne $expected.Count) { throw 'Copia nu are exact fișierele așteptate.' }
         foreach ($file in $staged) {
             if (-not $expected.ContainsKey($file) -or (Get-LaFileSha256 -Path (Join-LaPath $staging $file)) -cne $expected[$file]) {
@@ -564,6 +639,7 @@ function Get-LaWindowsActions {
         $certificate = $s.SignerCertificate
         [pscustomobject]@{
             Status     = [string]$s.Status
+            StatusMessage = [string]$s.StatusMessage
             Thumbprint = $(if ($certificate) { $certificate.Thumbprint } else { '' })
             Subject    = $(if ($certificate) { $certificate.Subject } else { '' })
         }

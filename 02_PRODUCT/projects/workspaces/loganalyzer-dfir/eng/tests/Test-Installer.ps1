@@ -33,7 +33,7 @@ function Put([string] $path, [string] $text) {
 function P([string] $base, [string] $rel) { Join-LaPath $base $rel }
 function Bytes([string] $text) { , [Text.Encoding]::UTF8.GetBytes($text) }
 function Write-Manifest([string] $dir) {
-    $lines = @(Get-LaTreeFiles -Root $dir | Where-Object { $_ -cne 'SHA256SUMS' } | Sort-Object | ForEach-Object { "$(Get-LaFileSha256 -Path (P $dir $_)) *$_" })
+    $lines = @(Get-LaTreeFiles -Root $dir | Where-Object { $_ -cne 'SHA256SUMS' -and $_ -cne 'SHA256SUMS.p7s' } | Sort-Object | ForEach-Object { "$(Get-LaFileSha256 -Path (P $dir $_)) *$_" })
     [IO.File]::WriteAllText((P $dir 'SHA256SUMS'), (($lines -join "`n") + "`n"))
 }
 function New-Package([string] $name, [string] $version, [string] $content, [string] $edition = 'LogAnalyzer.Retea') {
@@ -150,6 +150,112 @@ try {
     Tampered 'pachet: fără VERSIUNE.txt' { param($d) [IO.File]::Delete((P $d 'VERSIUNE.txt')); Write-Manifest $d } 'VERSIUNE'
     $outside = P $root 'outside'; Put (P $outside 'evil.dll') 'x'
     Tampered 'pachet: joncțiune înăuntru' { param($d) New-Link (P $d 'legatura') $outside } 'reparse'
+
+    # ---- semnătura manifestului (SHA256SUMS.p7s) ----
+    if ($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security }
+    function New-TestCertificate([string] $name, [string] $usage = '1.3.6.1.5.5.7.3.3') {
+        # Pe Windows PowerShell 5.1 SignedCms cere o cheie dintr-un furnizor CSP care știe SHA-256 (tip 24).
+        if ($PSVersionTable.PSEdition -eq 'Desktop') {
+            $parameters = New-Object Security.Cryptography.CspParameters 24
+            $parameters.KeyContainerName = 'la-test-' + [guid]::NewGuid().ToString('N')
+            $key = New-Object Security.Cryptography.RSACryptoServiceProvider (2048, $parameters)
+        } else { $key = [Security.Cryptography.RSA]::Create(2048) }
+        $request = New-Object Security.Cryptography.X509Certificates.CertificateRequest ("CN=$name", $key, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        $oids = New-Object Security.Cryptography.OidCollection
+        [void]$oids.Add((New-Object Security.Cryptography.Oid $usage))
+        $request.CertificateExtensions.Add((New-Object Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension ($oids, $false)))
+        return $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddDays(30))
+    }
+    function New-Cms([byte[]] $data, $certificates, [bool] $detached = $true, $include = 'EndCertOnly') {
+        $info = New-Object Security.Cryptography.Pkcs.ContentInfo (, $data)
+        $cms = New-Object Security.Cryptography.Pkcs.SignedCms ($info, $detached)
+        foreach ($certificate in @($certificates)) {
+            $signer = New-Object Security.Cryptography.Pkcs.CmsSigner $certificate
+            $signer.DigestAlgorithm = New-Object Security.Cryptography.Oid '2.16.840.1.101.3.4.2.1'
+            $signer.IncludeOption = [Security.Cryptography.X509Certificates.X509IncludeOption]$include
+            $cms.ComputeSignature($signer)
+        }
+        return , $cms.Encode()
+    }
+    $publisher = New-TestCertificate 'Furnizor de test'
+    $other = New-TestCertificate 'Altcineva'
+    $manifestBytes = [IO.File]::ReadAllBytes((P $v1 'SHA256SUMS'))
+    $good = New-Cms $manifestBytes $publisher
+    Check ((Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes $good).Thumbprint -eq $publisher.Thumbprint) 'p7s: semnătură detașată acceptată'
+    Refuses { Get-LaManifestSigner -ManifestBytes (Bytes 'alt manifest') -SignatureBytes $good } 'nu corespunde' 'p7s: din alt pachet'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (Bytes 'gunoi') } 'CMS' 'p7s: gunoi'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (New-Object byte[] (300KB)) } 'mare' 'p7s: enorm'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (New-Cms $manifestBytes @($publisher, $other)) } 'exact un semnatar' 'p7s: doi semnatari'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (New-Cms $manifestBytes $publisher $true 'None') } 'certificatul' 'p7s: fără certificat'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (New-Cms (Bytes 'alt conținut') $publisher $false) } 'detașată' 'p7s: cu alt conținut atașat'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (New-Cms $manifestBytes $publisher $false) } 'detașată' 'p7s: atașată, chiar cu același conținut'
+
+    function New-SignedPackage([string] $name, [string] $version, $certificate) {
+        $dir = New-Package $name $version $name
+        [IO.File]::WriteAllBytes((P $dir 'SHA256SUMS.p7s'), (New-Cms ([IO.File]::ReadAllBytes((P $dir 'SHA256SUMS'))) $certificate))
+        return $dir
+    }
+    $signed = New-SignedPackage 'semnat' '1.0' $publisher
+    Check ($null -ne (Test-LaPackage -Source $signed).SignatureBytes) 'pachet: SHA256SUMS.p7s permis fără a fi listat'
+    $script:signature = [pscustomobject]@{ Status = 'UnknownError'; Thumbprint = $publisher.Thumbprint; Subject = 'CN=Furnizor de test'; StatusMessage = 'rădăcină necunoscută' }
+    $verdict = Get-LaSignatureVerdict -Signature $script:signature -ExpectedThumbprint $publisher.Thumbprint
+    Check ($verdict -match 'lanțul de încredere nu este instalat' -and $verdict -notmatch 'validă|invalid') 'semnătură: rădăcină lipsă spusă corect'
+    Refuses { Get-LaSignatureVerdict -Signature ([pscustomobject]@{ Status = 'NotTrusted'; Thumbprint = $publisher.Thumbprint; Subject = 'x' }) -ExpectedThumbprint $publisher.Thumbprint } 'Refuz' 'semnătură: certificat respins de Windows'
+    $pfS = P $root 'pf semnat'; [void][IO.Directory]::CreateDirectory($pfS)
+    $signedTarget = Get-LaTargetPath -ProgramFiles $pfS -Edition 'LogAnalyzer.Retea'
+    Refuses { Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $other.Thumbprint } 'SHA256SUMS.p7s este semnat cu alt certificat' 'instalare: p7s cu alt certificat'
+    Refuses { Invoke-LaInstall -Source $v1 -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $publisher.Thumbprint } 'lipsește SHA256SUMS.p7s' 'instalare: amprentă cerută fără p7s'
+    $script:signature = [pscustomobject]@{ Status = 'UnknownError'; Thumbprint = $other.Thumbprint; Subject = 'CN=Altcineva' }
+    Refuses { Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $publisher.Thumbprint } 'alt certificat' 'instalare: executabil semnat de altcineva decât p7s'
+    $bad = New-SignedPackage 'semnat modificat' '1.0' $publisher
+    Put (P $bad 'e_sqlcipher.dll') 'rescris'; Write-Manifest $bad
+    Refuses { Invoke-LaInstall -Source $bad -ProgramFiles $pfS -Actions $actions } 'nu corespunde' 'instalare: SHA256SUMS rescris, p7s vechi (și fără amprentă cerută)'
+    Check (-not [IO.Directory]::Exists((P $pfS 'LogAnalyzer'))) 'refuzurile de semnătură nu lasă niciun folder'
+    $script:signature = [pscustomobject]@{ Status = 'UnknownError'; Thumbprint = $publisher.Thumbprint; Subject = 'CN=Furnizor de test' }
+    $out = (Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $publisher.Thumbprint 6>&1 | Out-String)
+    Check ($out -match 'Pachet autentic' -and $out -match 'Furnizor de test' -and [IO.File]::Exists((P $signedTarget 'SHA256SUMS.p7s'))) 'instalare semnată: spune semnatarul, p7s instalat'
+    $script:signature = [pscustomobject]@{ Status = 'NotSigned'; Thumbprint = ''; Subject = '' }
+    $out = (Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions 6>&1 | Out-String)
+    Check ($out -match $publisher.Thumbprint -and $out -match 'pe altă cale' -and $out -notmatch 'Pachet autentic') 'fără amprentă cerută: semnatarul este arătat, fără verdict'
+    $r = Invoke-LaInstall -Source $v1 -ProgramFiles $pfS -Actions $actions
+    Check (-not [IO.File]::Exists((P $signedTarget 'SHA256SUMS.p7s')) -and @($r.Carry) -notcontains 'SHA256SUMS.p7s') 'actualizare nesemnată: p7s vechi nu se reia'
+    [void](Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions)
+    $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pfS -Actions $actions
+    Check (@($r.Preserve) -notcontains 'SHA256SUMS.p7s') 'dezinstalare: p7s nu este păstrat ca fișier al operatorului'
+
+    # ---- eng/New-PackageSignature.ps1 (numai PowerShell 7) ----
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        $tool = [IO.Path]::Combine([IO.Path]::GetDirectoryName($PSScriptRoot), 'New-PackageSignature.ps1')
+        $pkg = New-Package 'de semnat' '1.0' 'sig'
+        & $tool -PackageDirectory $pkg -Certificate $publisher 6>$null
+        $info = Test-LaPackage -Source $pkg
+        Check ((Get-LaManifestSigner -ManifestBytes $info.ManifestBytes -SignatureBytes $info.SignatureBytes).Thumbprint -eq $publisher.Thumbprint) 'New-PackageSignature: semnătură verificată de instalator'
+        Refuses { & $tool -PackageDirectory $pkg -Certificate $publisher } 'există deja' 'New-PackageSignature: nu suprascrie'
+        Refuses { & $tool -PackageDirectory (New-Package 'fără eku' '1.0' 'e') -Certificate (New-TestCertificate 'TLS' '1.3.6.1.5.5.7.3.1') } 'code signing' 'New-PackageSignature: fără utilizarea code signing'
+        Refuses { & $tool -PackageDirectory $root -Certificate $publisher } 'Lipsește SHA256SUMS' 'New-PackageSignature: fără manifest'
+        $unstamped = New-Package 'marcă refuzată' '1.0' 'm'
+        Refuses { & $tool -PackageDirectory $unstamped -Certificate $publisher -TimestampUrl 'http://tsa.invalid' -TimestampTransport { param($q) [byte[]](1, 2, 3) } } '.' 'New-PackageSignature: răspuns de marcă temporală greșit'
+        Check (-not [IO.File]::Exists((P $unstamped 'SHA256SUMS.p7s'))) 'New-PackageSignature: la eșec nu scrie p7s'
+        $openssl = Get-Command openssl -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($openssl) {
+            # Un serviciu de marcă temporală local, cu openssl: răspunsul real este verificat de New-PackageSignature.
+            $tsa = P $root 'tsa'; [void][IO.Directory]::CreateDirectory($tsa)
+            & $openssl.Source req -x509 -newkey rsa:2048 -nodes -keyout (P $tsa 'k.pem') -out (P $tsa 'c.pem') -days 2 -subj '/CN=TSA' -addext 'extendedKeyUsage=critical,timeStamping' 2>$null | Out-Null
+            Put (P $tsa 'ts.cnf') "[tsa]`ndefault_tsa=t`n[t]`nserial=$(P $tsa 'serial')`nsigner_cert=$(P $tsa 'c.pem')`nsigner_key=$(P $tsa 'k.pem')`nsigner_digest=sha256`ndefault_policy=1.2.3.4`ndigests=sha256`n"
+            Put (P $tsa 'serial') "01`n"
+            $transport = { param($query)
+                [IO.File]::WriteAllBytes((P $tsa 'q.tsq'), $query)
+                & $openssl.Source ts -reply -config (P $tsa 'ts.cnf') -queryfile (P $tsa 'q.tsq') -out (P $tsa 'r.tsr') 2>$null | Out-Null
+                , [IO.File]::ReadAllBytes((P $tsa 'r.tsr')) }
+            $stamped = New-Package 'cu marcă' '1.0' 't'
+            & $tool -PackageDirectory $stamped -Certificate $publisher -TimestampUrl 'http://tsa.invalid' -TimestampTransport $transport 6>$null
+            $cms = New-Object Security.Cryptography.Pkcs.SignedCms
+            $cms.Decode([IO.File]::ReadAllBytes((P $stamped 'SHA256SUMS.p7s')))
+            Check (@($cms.SignerInfos[0].UnsignedAttributes | Where-Object { $_.Oid.Value -eq '1.2.840.113549.1.9.16.2.14' }).Count -eq 1) 'New-PackageSignature: marca temporală RFC 3161 atașată'
+            $info = Test-LaPackage -Source $stamped
+            Check ((Get-LaManifestSigner -ManifestBytes $info.ManifestBytes -SignatureBytes $info.SignatureBytes).Thumbprint -eq $publisher.Thumbprint) 'New-PackageSignature: semnătura cu marcă se verifică'
+        }
+    }
 
     # ---- planul (instalare / actualizare / dezinstalare) ----
     function F($path, $hash) { [pscustomobject]@{ Path = $path; Hash = $hash } }

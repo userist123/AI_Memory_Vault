@@ -8,7 +8,8 @@
   license.lic existent se păstrează la actualizare.
 
 .PARAMETER ExpectedThumbprint
-  Amprenta certificatului de semnare primită de la furnizor pe alt canal. Fără o semnătură validă a lui, instalarea este refuzată.
+  Amprenta certificatului de semnare primită de la furnizor pe alt canal. Se cere SHA256SUMS.p7s semnat cu acel certificat și executabilul
+  semnat cu același certificat; altfel instalarea este refuzată.
 
 .EXAMPLE
   .\Install-LogAnalyzer.ps1 -WhatIf
