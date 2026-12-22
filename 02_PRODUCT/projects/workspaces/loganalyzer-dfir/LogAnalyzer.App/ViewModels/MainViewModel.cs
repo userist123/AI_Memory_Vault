@@ -2067,9 +2067,7 @@ namespace LogAnalyzer.UI.ViewModels
                     LoadingSubDetail = "Corelare indici de compromitere și tehnici de atac...";
                 });
 
-                var securityEventIds = new List<int> { 1102, 104, 4625, 4624, 4720, 4722, 4732, 7045, 4697, 4688, 4104, 4656, 4663, 20101, 20102, 20103, 20104, 20105, 20106, 20107, 20108, 1, 8, 10, 5379 };
-                var eventsForAnalysis = _databaseService.GetEvents(20000, 0, null, null, securityEventIds).ToList();
-                var registryForAnalysis = _databaseService.GetRegistryArtifacts(10000, 0, null).ToList();
+                var (eventsForAnalysis, registryForAnalysis) = SessionAnalysisInput();
                 
                 // WP15a: the procedure profile (approved accounts, maintenance windows) decides whether a log clear was planned; none = unchanged.
                 if (_analysisEngine is AnalysisEngine profiled)
@@ -2138,7 +2136,7 @@ namespace LogAnalyzer.UI.ViewModels
             StatusMessage = $"Import terminat: {TotalEventsCount:N0} evenimente și {TotalRegistryCount:N0} artefacte de registru salvate."
                 + (rejectedFiles.Count > 0 ? $" {rejectedFiles.Count} fișiere respinse." : "")
                 + (unparsed.Count > 0 ? $" {unparsed.Count} fișiere NU au fost citite de acest import (tipuri {string.Join(", ", unparsed.Select(f => Path.GetExtension(f).ToLowerInvariant()).Distinct())}): folosiți „Investigație completă (caz)”, care le citește." : "")
-                + (TotalEventsCount > 20000 ? " Regulile de aici au analizat doar cele mai noi 20 000 de evenimente de securitate; investigația completă le analizează pe toate." : "");
+                + _sessionAnalysisScope;
             if (importErrors.Count > 0)
             {
                 StatusMessage += $" ATENȚIE: {importErrors.Count} probleme la import.";

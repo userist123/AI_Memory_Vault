@@ -24,7 +24,7 @@ namespace LogAnalyzer.Core.Services.Network
             string what = issue.IsTestAlert ? "A sosit un mesaj de TEST al alertelor; nu s-a întâmplat nimic rău" : issue.MitreTechniqueId switch
             {
                 // lab 2026-11-10: PowerShell Direct from the Hyper-V host leaves failed logons for this placeholder account inside the virtual machine
-                "T1110.001" when string.Equals(F("TargetUserName"), LiveSecurityMonitoringEngine.PowerShellDirectAccount, StringComparison.OrdinalIgnoreCase) =>
+                "T1110.001" when string.Equals(F("TargetUserName"), FailedLogons.PowerShellDirectAccount, StringComparison.OrdinalIgnoreCase) =>
                     "gazda Hyper-V s-a conectat la această mașină virtuală prin PowerShell Direct; conexiunea lasă autentificări eșuate pentru contul tehnic „?<PSDirectVMLegacy>” (nu este o parolă ghicită; verificați dacă administrarea de pe gazdă era așteptată)",
                 "T1110.001" => $"Cineva a greșit de mai multe ori parola {(F("TargetUserName") is { } t ? $"contului „{t}”" : "unui cont")}, de la {Source(F)} (poate titularul și-a uitat parola, poate un program o folosește pe cea veche, poate cineva o ghicește)",
                 "T1110.003" => $"Cineva a încercat fără reușită să intre cu multe conturi diferite, de la {Source(F)}",

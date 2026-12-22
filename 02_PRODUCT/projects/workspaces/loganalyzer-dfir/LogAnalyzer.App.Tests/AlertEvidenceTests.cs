@@ -22,7 +22,8 @@ public class AlertEvidenceTests
     {
         var other = Ev(4624, T0);
         var failed = Ev(4625, T0.AddMinutes(5));
-        var issue = new AnalysisEngine().AnalyzeEvents([other, failed]).Single(i => i.MitreTechniqueId == "T1110");
+        // one mistyped password is an information, not a brute force attack (wave 6): the alert is found by the event it holds
+        var issue = new AnalysisEngine().AnalyzeEvents([other, failed]).Single(i => i.RelatedEvents.Contains(failed));
         Assert.Same(failed, Assert.Single(issue.RelatedEvents));
         Assert.Equal(T0.AddMinutes(5), issue.CreatedAt);
         Assert.Equal(1, issue.MatchCount);
@@ -51,7 +52,8 @@ public class AlertEvidenceTests
         _ = (DateTimeOffset)undated.CreatedAt;   // consumers convert it: must not throw east of Greenwich
         Assert.Equal(0, new DetectedIssue().CreatedAt.Ticks);
         Assert.Equal("fără oră", EventTimeText.Utc(undated.CreatedAt));
-        var dated = new AnalysisEngine().AnalyzeEvents([Ev(4625, T0)]).Single(i => i.MitreTechniqueId == "T1110");
+        undated.Severity = "High";   // the storyline groups only serious alerts, and a new account is a medium one
+        var dated = new AnalysisEngine().AnalyzeEvents([Ev(4688, T0, "Process Command Line:\tvssadmin.exe delete shadows /all /quiet")]).Single(i => i.MitreTechniqueId == "T1490");
         var nodes = new AttackStorylineEngine().GenerateStoryline([undated, dated]).Nodes;
         Assert.Equal("fără oră", nodes[^1].TimeText);
         Assert.Equal("2026-03-01 08:00:00 UTC", nodes[0].TimeText);

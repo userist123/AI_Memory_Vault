@@ -57,7 +57,7 @@ namespace LogAnalyzer.Core.Services
         }
 
         /// <summary>An installed service, told even when no rule finds it odd: for System 7045 that is what <see cref="Judge"/> does; Security 4697 writes the same installation a second time.</summary>
-        internal static EventJudgement? NewService(ParsedEvent e) => EventFacts.Service(e) is { } service ? OfService(e, service, true) : null;
+        public static EventJudgement? NewService(ParsedEvent e) => EventFacts.Service(e) is { } service ? OfService(e, service, true) : null;
 
         /// <summary>A command on its own (a scheduled task, a Run key, a line of the PowerShell history): <see cref="EventJudgement.Seen"/> says only what the command asks for.</summary>
         public static EventJudgement? JudgeCommand(CommandFact command) => Strongest(Command(command, 0));
@@ -343,6 +343,9 @@ namespace LogAnalyzer.Core.Services
 
         private static readonly string[] ParametersWithValue = ["executionpolicy", "ep", "inputformat", "if", "of", "configurationname", "configurationfile", "custompipename", "workingdirectory", "wd", "settingsfile", "encodedarguments", "ea"];
 
+        /// <summary>PowerShell started with -EncodedCommand; a parameter with the same letters after -File belongs to the script.</summary>
+        public static bool HasEncodedCommand(CommandFact c) => c.Is(PowerShellPrograms) && PowerShellArguments(c).Encoded is { Length: >= 8 };
+
         private static IEnumerable<EventJudgement> PowerShell(CommandFact c, int depth)
         {
             var (encoded, command) = PowerShellArguments(c);
@@ -510,8 +513,9 @@ namespace LogAnalyzer.Core.Services
         private const string UnnamedLog = "jurnal nenumit în eveniment";
 
         /// <summary>1102 and 104 of the event log service: the same numbers mean something else for other providers.</summary>
-        private static bool IsLogClear(ParsedEvent e) => EventFacts.From(e, "Eventlog") || e.EventId == 1102 && string.Equals(e.ProviderName, "Security", StringComparison.OrdinalIgnoreCase)
-                                                         || e.XmlData?.Contains("<LogFileCleared", StringComparison.Ordinal) == true;
+        public static bool IsLogClear(ParsedEvent e) =>
+            e.EventId is 1102 or 104 && (EventFacts.From(e, "Eventlog") || e.EventId == 1102 && string.Equals(e.ProviderName, "Security", StringComparison.OrdinalIgnoreCase)
+                                         || e.XmlData?.Contains("<LogFileCleared", StringComparison.Ordinal) == true);
 
         private static LogClearAssessmentItem Assess(ParsedEvent e, string channel, LogMaintenancePolicy? policy)
         {
@@ -669,18 +673,59 @@ namespace LogAnalyzer.Core.Services
                 "un driver al stației nu are o semnătură validă în lista adusă de colectare") { Item = EventFacts.Shown(file, 200) };
         }
 
-        private static EventJudgement? ListedTask(ParsedEvent e, string task, string action, string? account)
+        private static readonly string[] DeletingCommands = ["del.exe", "erase.exe", "rd.exe", "rmdir.exe"];
+        private static readonly string[] CodeHosts = ["powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe", "regsvr32.exe"];
+        private static readonly string[] CodeFiles = [".ps1", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".dll"];
+
+        /// <summary>
+        /// What Windows starts by itself, from a scheduled task or a Run key: the command is judged as anywhere else, and so is the place of the file it runs. A program from the
+        /// user's own folder is ordinary (OneDrive, Teams); a script or a library there, or anything started from where downloads land, has to be looked at.
+        /// </summary>
+        private static IEnumerable<EventJudgement> Autostart(CommandFact command, string technique, string caution)
         {
-            // the actions of one task stand in one cell, separated by „; ”, which can also stand inside a command
-            var commands = action.Split("; ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Prepend(action).Distinct().Select(a => new CommandFact(a)).ToList();
-            var hits = commands.SelectMany(c => Command(c, 0)).ToList();
-            if (commands.SelectMany(c => c.Args.Prepend(c.Image)).FirstOrDefault(a => HasExtension(a, ProgramFiles) && IsLandingFolder(a)) is { } file)
-                hits.Add(new("Fișier pornit din Descărcări sau din folderul temporar", "Medium", "T1053.005", $"Fișierul „{EventFacts.Shown(file, 200)}” stă în folderul în care ajung fișierele descărcate sau dezarhivate.",
-                    "Unele programe de instalare își lasă astfel de activități pentru curățenie. Verificați ce este fișierul și cine a creat activitatea.", ""));
+            foreach (var hit in Command(command, 0)) yield return hit;
+            foreach (var c in command.Nested().DefaultIfEmpty(command))
+            {
+                if (c.Is(DeletingCommands)) continue;   // a clean-up names the file it deletes
+                var files = c.Args.Prepend(c.Image).Select(a => a.Split(',')[0]).ToList();   // rundll32 library.dll,Function
+                if (files.FirstOrDefault(f => HasExtension(f, ProgramFiles) && IsLandingFolder(f)) is { } landed)
+                    yield return new("Fișier pornit din Descărcări sau din folderul temporar", "Medium", technique,
+                        $"Fișierul „{EventFacts.Shown(landed, 200)}” stă în folderul în care ajung fișierele descărcate sau dezarhivate.", caution, "");
+                else if ((HasExtension(c.Image, CodeFiles) ? files : c.Is(CodeHosts) ? files.Skip(1) : []).FirstOrDefault(f => HasExtension(f, CodeFiles) && EventFacts.IsUserFolder(f)) is { } code)
+                    yield return new("Script sau bibliotecă pornită dintr-un folder de utilizator", "Medium", technique,
+                        $"Fișierul „{EventFacts.Shown(code, 200)}” stă într-un folder în care poate scrie orice program pornit de utilizator.", caution, "");
+            }
+        }
+
+        /// <summary>A title after a lead-in: „PowerShell” keeps its capital.</summary>
+        private static string Continued(string title) => title.Split(' ')[0].Skip(1).Any(char.IsUpper) ? title : char.ToLowerInvariant(title[0]) + title[1..];
+
+        /// <summary>A value of a Run or RunOnce key: what Windows starts by itself when the user signs in.</summary>
+        public static EventJudgement? JudgeRunValue(string key, string name, string command)
+        {
+            var start = new CommandFact(command);
+            var hits = Autostart(start, "T1547.001", "Și programele cinstite pornesc așa. Verificați ce este fișierul, semnătura lui și cine l-a adus pe stație.").ToList();
+            if (hits.Count == 0 && start.Nested().DefaultIfEmpty(start).Any(c => c.Is(Interpreters)))
+                hits.Add(new("interpretor de comenzi pornit la deschiderea sesiunii", "Low", "T1547.001", "Valoarea pornește un interpretor de comenzi, nu un program obișnuit.",
+                    "Așa se pornesc și scripturile instituției (de exemplu maparea unităților de rețea). Verificați ce face comanda și cine a adăugat-o.", ""));
             if (Strongest(hits) is not { } hit) return null;
             return hit with
             {
-                Title = $"Activitate programată: {(hit.Title.Split(' ')[0].Skip(1).Any(char.IsUpper) ? hit.Title : char.ToLowerInvariant(hit.Title[0]) + hit.Title[1..])}",   // „PowerShell” keeps its capital
+                Title = $"Pornire automată (cheia Run): {Continued(hit.Title)}",
+                Seen = $"Valoarea „{EventFacts.Shown(name, 120)}” din [{EventFacts.Shown(key, 200)}] pornește „{Shown(start)}” la deschiderea sesiunii. {hit.Seen}",
+                Plain = "", Item = $"{EventFacts.Shown(name, 120)}: {Shown(start)}",
+            };
+        }
+
+        private static EventJudgement? ListedTask(ParsedEvent e, string task, string action, string? account)
+        {
+            // the actions of one task stand in one cell, separated by „; ”, which can also stand inside a command
+            var commands = action.Split("; ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Prepend(action).Distinct().Select(a => new CommandFact(a));
+            var hits = commands.SelectMany(c => Autostart(c, "T1053.005", "Unele programe de instalare își lasă astfel de activități pentru curățenie. Verificați ce este fișierul și cine a creat activitatea."));
+            if (Strongest(hits) is not { } hit) return null;
+            return hit with
+            {
+                Title = $"Activitate programată: {Continued(hit.Title)}",
                 Seen = $"{On(e)} activitatea programată „{EventFacts.Shown(task, 120)}” pornește „{EventFacts.Shown(action)}”{(account is null ? "" : $", cu contul „{EventFacts.Shown(account, 120)}”")} (lista adusă de colectare). {hit.Seen}",
                 Plain = "o activitate programată a stației pornește o comandă care trebuie verificată", Item = $"{EventFacts.Shown(task, 120)}: {EventFacts.Shown(action, 200)}",
             };
@@ -789,7 +834,7 @@ namespace LogAnalyzer.Core.Services
             "T1218.005" or "T1055" or "T1562.001" or "T1070.001" or "T1027" or "T1036.005" => "Defense Evasion",
             "T1003.001" or "T1555.003" or "T1557.001" or "T1110.001" or "T1110.003" => "Credential Access",
             "T1033" => "Discovery",
-            "T1136" or "T1136.001" or "T1098" or "T1543.003" or "T1053.005" => "Persistence",
+            "T1136" or "T1136.001" or "T1098" or "T1543.003" or "T1053.005" or "T1547.001" => "Persistence",
             "T1068" or "T1134.001" => "Privilege Escalation",
             "T1114.003" => "Collection",
             _ => "",
