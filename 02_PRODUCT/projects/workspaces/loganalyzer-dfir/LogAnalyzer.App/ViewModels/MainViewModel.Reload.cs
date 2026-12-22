@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows.Threading;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -18,7 +19,16 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>Said by a page whose read takes longer than <see cref="SlowRead"/>.</summary>
         internal const string SearchingText = "Se caută…";
+        private const string TakingOver = "Baza de lucru trece la formatul acestei versiuni; rămase: ";
         private static readonly TimeSpan SlowRead = TimeSpan.FromMilliseconds(200);
+
+        /// <summary>That the page is searching; or, once after an update, how many of the stored rows still change their layout before a page can show them.</summary>
+        private string SlowText => _databaseService.RowsToTakeOver switch
+        {
+            (> 0 and var events, _) => TakingOver + RoText.Count(events, "eveniment", "evenimente") + ".",
+            (_, > 0 and var rows) => TakingOver + RoText.Count(rows, "rând al cronologiei", "rânduri ale cronologiei") + ".",
+            _ => SearchingText,
+        };
 
         // the view model is made on the thread of the window
         private readonly Dispatcher _window = Dispatcher.CurrentDispatcher;
@@ -89,7 +99,7 @@ namespace LogAnalyzer.UI.ViewModels
                 EvtxRowsText = "Evenimentele nu au putut fi citite din baza locală.";
                 StatusMessage = $"Evenimentele nu au putut fi citite din baza locală: {ex.Message}";
             }),
-            () => EvtxRowsText = SearchingText);
+            () => EvtxRowsText = SlowText);
         }
 
         private void ReloadRegistryFromDb()
@@ -155,7 +165,7 @@ namespace LogAnalyzer.UI.ViewModels
                 TimelineRowsText = TimelineEmptyText = "Cronologia nu a putut fi citită din baza locală.";
                 StatusMessage = $"Cronologia nu a putut fi citită din baza locală: {ex.Message}";
             }),
-            () => TimelineRowsText = TimelineEmptyText = SearchingText);
+            () => TimelineRowsText = TimelineEmptyText = SlowText);
         }
 
         private void ReloadDashboardStats()
@@ -166,7 +176,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (_databaseService.KnownTotals is { } known) { Pages.Drop(Statistics); ShowTotals(known); }
                 else Pages.Read(Statistics,
                     stop => new DatabaseTotals(_databaseService.GetEventsCount(null!, null!, null!, stop), _databaseService.GetRegistryArtifactsCount(null!, stop), _databaseService.GetUniqueHostsCount(stop)),
-                    ShowTotals, StatisticsFailed);
+                    ShowTotals, StatisticsFailed, SayThatTheTotalsComeLater);
                 var distribution = SeverityDistribution.Count(DetectedIssues);
                 TotalAlertsCount = distribution.Total;
                 CriticalAlertsCount = distribution.Critical;
@@ -185,14 +195,32 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) { StatisticsFailed(ex); }
         }
 
+        // the status line while the totals wait for rows of an older version: what it said before, and what it says about them
+        private string? _statusBefore, _statusOfTotals;
+
+        /// <summary>The totals are numbers on their page, 0 until they are read. When that takes long because the rows change their layout the status line says so, until something else is said there.</summary>
+        private void SayThatTheTotalsComeLater()
+        {
+            if (SlowText is var text && text == SearchingText) return;
+            if (_statusOfTotals is null) _statusBefore = StatusMessage;
+            else if (StatusMessage != _statusOfTotals) return;
+            StatusMessage = _statusOfTotals = ActivityStatusLine(text + " Totalurile apar după aceea.", AuditHealth.HasWarning ? AuditHealth.Warning : null);
+        }
+
         private void ShowTotals(DatabaseTotals totals)
         {
+            if (_statusOfTotals is not null && StatusMessage == _statusOfTotals) StatusMessage = _statusBefore!;
+            _statusOfTotals = null;
             TotalEventsCount = totals.Events;
             TotalRegistryCount = totals.RegistryValues;
             TotalHostsCount = _timelineHosts ?? totals.Hosts;
         }
 
-        private void StatisticsFailed(Exception ex) => StatusMessage = $"Statisticile nu au putut fi calculate: {ex.Message}";
+        private void StatisticsFailed(Exception ex)
+        {
+            _statusOfTotals = null;
+            StatusMessage = $"Statisticile nu au putut fi calculate: {ex.Message}";
+        }
 
         /// <summary>Gives the empty part of the database file back to the disk, once every page has what it shows.</summary>
         private void CompactDatabaseAfterThePages() => Pages.Read(Compaction, _ => 0, _ => Besides.Read(Compaction, _ => _databaseService.CompactIfWasteful(), freed =>

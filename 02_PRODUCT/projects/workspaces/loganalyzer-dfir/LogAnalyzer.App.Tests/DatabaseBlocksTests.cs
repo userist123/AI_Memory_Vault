@@ -73,8 +73,10 @@ public sealed class DatabaseBlocksTests : IDisposable
         using var over = new CancellationTokenSource();
         var problems = new List<string>();
         var reads = 0;
-        var readers = Enumerable.Range(0, 3).Select(n => Task.Run(() =>
+        using var begun = new CountdownEvent(3);
+        var readers = Enumerable.Range(0, 3).Select(n => Task.Factory.StartNew(() =>      // threads of their own: the tests that run beside this one may hold all the shared ones
         {
+            begun.Signal();
             for (var i = n; !over.IsCancellationRequested; i++)
             {
                 try
@@ -88,9 +90,13 @@ public sealed class DatabaseBlocksTests : IDisposable
                 }
                 catch (Exception ex) { lock (problems) problems.Add(ex.GetType().Name + ": " + ex.Message); }
             }
-        })).ToArray();
-        for (var import = 1; import <= 40; import++)
+        }, TaskCreationOptions.LongRunning)).ToArray();
+        Assert.True(begun.Wait(TimeSpan.FromSeconds(20)));
+        for (var import = 1; import <= 20; import++)
         {
+            // each import begins right after one of the pages was read, while the other two are being read
+            var before = Volatile.Read(ref reads);
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref reads) > before, TimeSpan.FromSeconds(60)), "no page was read any more: " + string.Join("; ", problems));
             _db.ClearDatabase();
             for (var batch = 0; batch < 3; batch++)
             {
@@ -104,7 +110,6 @@ public sealed class DatabaseBlocksTests : IDisposable
         over.Cancel();
         Task.WaitAll(readers);
         Assert.Empty(problems.Distinct());
-        Assert.True(reads > 20, $"only {reads} reads");
     }
 
     [Fact]
@@ -114,7 +119,7 @@ public sealed class DatabaseBlocksTests : IDisposable
         using var stop = new CancellationTokenSource();
         var opened = 0;
         // the first connection reads the heads of the blocks, the next ones their texts: the request is replaced at that moment
-        var table = new BlockTable(DatabaseService.EventColumns, () => { if (Interlocked.Increment(ref opened) == 2) stop.Cancel(); return Open(); }, new object());
+        var table = new BlockTable(DatabaseService.EventColumns, () => { if (Interlocked.Increment(ref opened) == 2) stop.Cancel(); return Open(); }, new WriteTurn());
         Assert.ThrowsAny<OperationCanceledException>(() => table.Count(new BlockFilter("nu există", null, [], 0), stop.Token));
         Assert.True(opened >= 2, "no text was read");
         Assert.Equal(1, table.Count(new BlockFilter("rândul 10199", null, [], 0), CancellationToken.None));      // the next one is whole

@@ -161,6 +161,55 @@ public sealed class ReloadOffTheWindowTests
     }
 
     [Fact]
+    public void The_first_reads_after_an_update_say_what_they_wait_for_and_how_much_of_it_is_left()
+    {
+        // the rows of the earlier version change their layout before a page can show them; the totals of the start page are 0 until then, and the status line says why
+        const string events = "Baza de lucru trece la formatul acestei versiuni; rămase: 105.000 de evenimente.", timeline = "Baza de lucru trece la formatul acestei versiuni; rămase: 2 rânduri ale cronologiei.";
+        Set("_statusMessage", "linia de dinainte");
+        Set("_selectedTabIndex", 1);                                     // the events are in view, so the totals wait for them
+        Set("_searchEventsText", "slow");
+        _db.Block("slow");
+        _db.RowsToTakeOver = (105_000, 0);
+        Call("ReloadEvtxFromDb");
+        Call("ReloadTimelineFromDb");
+        HandleUntil(() => _vm.EvtxRowsText == events && _vm.TimelineRowsText == events);
+        _db.RowsToTakeOver = (0, 2);
+        HandleUntil(() => _vm.EvtxRowsText == timeline && _vm.TimelineEmptyText == timeline);
+        _db.RowsToTakeOver = (0, 0);
+        HandleUntil(() => _vm.EvtxRowsText == MainViewModel.SearchingText);
+        Assert.Equal("linia de dinainte", _vm.StatusMessage);            // the pages say it themselves
+
+        _db.RowsToTakeOver = (105_000, 0);
+        Call("ReloadDashboardStats");
+        HandleUntil(() => _vm.StatusMessage == events + " Totalurile apar după aceea.");
+        _db.RowsToTakeOver = (1, 0);
+        HandleUntil(() => _vm.StatusMessage == "Baza de lucru trece la formatul acestei versiuni; rămase: 1 eveniment. Totalurile apar după aceea.");
+        _db.Release();
+        HandleUntil(() => _vm.TotalEventsCount == 5);
+        Assert.Equal("linia de dinainte", _vm.StatusMessage);
+    }
+
+    [Fact]
+    public void The_status_line_about_the_totals_never_covers_what_is_said_there_after_it()
+    {
+        Set("_selectedTabIndex", 1);
+        _db.Block("slow");
+        _db.RowsToTakeOver = (300, 0);
+        Set("_searchEventsText", "slow");
+        Call("ReloadEvtxFromDb");
+        Assert.True(_db.Blocked.Wait(TimeSpan.FromSeconds(20)));
+        Call("ReloadDashboardStats");
+        HandleUntil(() => _vm.StatusMessage.StartsWith("Baza de lucru trece", StringComparison.Ordinal));
+        _vm.StatusMessage = "Raport PDF generat";
+        var handled = 0;
+        HandleUntil(() => handled++ == 4);                                 // the page and the totals each say again, every half second, that they wait
+        Assert.Equal("Raport PDF generat", _vm.StatusMessage);
+        _db.Release();
+        HandleUntil(() => _vm.TotalEventsCount == 5);
+        Assert.Equal("Raport PDF generat", _vm.StatusMessage);
+    }
+
+    [Fact]
     public void A_database_that_cannot_be_read_keeps_the_sentences_of_the_pages()
     {
         _db.Failure = new InvalidOperationException("motiv");
@@ -237,6 +286,7 @@ public sealed class ReloadOffTheWindowTests
         public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search, CancellationToken stop) => Answer("timeline " + offset, search, stop, () => new List<TimelineItem> { new() });
         public int GetUniqueHostsCount(CancellationToken stop) => Answer("hosts", null, stop, () => 1);
         public DatabaseTotals? KnownTotals => Totals;
+        public (long Events, long Timeline) RowsToTakeOver { get; set; }
 
         public int GetEventsCount(string search, string profileName, List<int> targetEventIds) => GetEventsCount(search, profileName, targetEventIds, default);
         public IEnumerable<ParsedEvent> GetEvents(int limit, int offset, string search, string profileName, List<int> targetEventIds) => GetEvents(limit, offset, search, profileName, targetEventIds, default);

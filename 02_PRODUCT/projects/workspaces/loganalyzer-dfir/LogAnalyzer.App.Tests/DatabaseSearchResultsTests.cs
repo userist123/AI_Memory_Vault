@@ -38,7 +38,7 @@ public sealed class DatabaseSearchResultsTests : IDisposable
         return r.Next(3) switch { 0 => utc, 1 => utc.ToLocalTime(), _ => DateTime.SpecifyKind(utc, DateTimeKind.Unspecified) };
     }
 
-    private static List<ParsedEvent> Events(Random r, int count, DateTime now) => [.. Enumerable.Range(0, count).Select(i => new ParsedEvent
+    internal static List<ParsedEvent> Events(Random r, int count, DateTime now) => [.. Enumerable.Range(0, count).Select(i => new ParsedEvent
     {
         EventId = Pick(r, 4624, 4625, 4688, 1, 46, 0, -4624, 7045), TimeCreated = Time(r, now),
         ProviderName = Pick(r, null, "", "Microsoft-Windows-Security-Auditing", "Serviciu Ștefan", "p_1", "p%1", "logon\0ascuns", "a"),
@@ -48,15 +48,15 @@ public sealed class DatabaseSearchResultsTests : IDisposable
         TacticalExample = Pick(r, null, "winword"), ReferenceUrl = Pick(r, null, "https://exemplu.ro/" + i), PotentialCriticality = Pick(r, null, "", "T1110"),
     })];
 
-    private static List<TimelineItem> Items(Random r, int count, DateTime now) => [.. Enumerable.Range(0, count).Select(_ => new TimelineItem
+    internal static List<TimelineItem> Items(Random r, int count, DateTime now) => [.. Enumerable.Range(0, count).Select(_ => new TimelineItem
     {
         Timestamp = Time(r, now), Source = Pick(r, "EVTX", "logon", ""), Category = Pick(r, "EID 4624", "EID 4625", "Ștefan", "a_b", "", Text(r, 2)), Severity = Pick(r, "High", "Critic", "Informativ", "Medium", null, "Info", "high"),
         MitreTags = Pick(r, null, "T1059", "logon"), UserOrHost = Pick(r, "LAB-PC", "Ștefan", "", "100%"), Description = Text(r, 12),
     })];
 
-    private static string Row(ParsedEvent e) => string.Join('\u0001', e.EventId, e.TimeCreated.Ticks, e.TimeCreated.Kind, S(e.ProviderName), S(e.Level), S(e.MachineName), S(e.Message), S(e.XmlData),
+    internal static string Row(ParsedEvent e) => string.Join('\u0001', e.EventId, e.TimeCreated.Ticks, e.TimeCreated.Kind, S(e.ProviderName), S(e.Level), S(e.MachineName), S(e.Message), S(e.XmlData),
         S(e.OfficialDescription), S(e.TacticalExample), S(e.ReferenceUrl), S(e.PotentialCriticality));
-    private static string Row(TimelineItem t) => string.Join('\u0001', t.Timestamp.Ticks, t.Timestamp.Kind, S(t.Source), S(t.Category), S(t.Severity), S(t.MitreTags), S(t.UserOrHost), S(t.Description));
+    internal static string Row(TimelineItem t) => string.Join('\u0001', t.Timestamp.Ticks, t.Timestamp.Kind, S(t.Source), S(t.Category), S(t.Severity), S(t.MitreTags), S(t.UserOrHost), S(t.Description));
     private static string S(string? text) => text is null ? "null" : "=" + text;
 
     private static readonly string[] Filters =

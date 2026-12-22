@@ -38,8 +38,8 @@ namespace LogAnalyzer.Infrastructure.Services
             _dbPath = Path.Combine(databaseDirectory, "LogAnalyzer.db");
             _keyPath = Path.Combine(databaseDirectory, "LogAnalyzer.key");
             _connectionString = CreateConnectionString(_dbPath);
-            _events = new BlockTable(EventColumns, OpenConnection, _writing);
-            _timeline = new BlockTable(TimelineColumns, OpenConnection, _writing);
+            _events = new BlockTable(EventColumns, OpenConnection, Writing);
+            _timeline = new BlockTable(TimelineColumns, OpenConnection, Writing);
 
             if (!File.Exists(_dbPath) && !string.IsNullOrWhiteSpace(legacyDatabasePath) && File.Exists(legacyDatabasePath))
             {
@@ -49,6 +49,9 @@ namespace LogAnalyzer.Infrastructure.Services
 
         /// <summary>Test seam: the database key is given, not read through DPAPI, so the queries can be exercised outside Windows.</summary>
         internal DatabaseService(string databaseDirectory, byte[] key) : this(databaseDirectory) => _givenKey = key;
+
+        /// <summary>Test seam: sees every connection once it is open (a disk that is full, a read that is stopped at a known moment).</summary>
+        internal Action<SqliteConnection>? Opened { get; init; }
 
         // The events and the timeline lie in blocks of rows (BlockTable). Their names here are those of version 1.0.0, which kept a row per event.
         internal static readonly BlockColumns EventColumns = new("Events", "TimeCreated", "EventId", ["ProviderName", "Level", "MachineName"], "Message",
@@ -81,6 +84,7 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <summary>The tables of this version, the blocks empty. The rows of version 1.0.0 stay in its tables until they are taken over; its indexes would only slow that down.</summary>
         private void MakeTables(SqliteConnection connection)
         {
+            Execute(connection, "PRAGMA secure_delete = OFF");   // for the pages of the indexes: what they hold stays in the rows
             using var transaction = connection.BeginTransaction();
             Execute(connection, @"
                 CREATE TABLE IF NOT EXISTS Events (
@@ -165,17 +169,13 @@ namespace LogAnalyzer.Infrastructure.Services
         // sqlite3.h: SQLITE_INTERRUPT, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
         private const int SqliteInterrupt = 9, SqliteCorrupt = 11, SqliteFull = 13, SqliteNotADatabase = 26;
 
-        private readonly object _writing = new();
-        private int _writers;
+        internal WriteTurn Writing { get; } = new();
         private int _emptied;   // goes up when the database begins to be emptied and when that is done: odd = a reader may find no tables
 
-        /// <summary>One change of the database at a time. Compacting the file gives way to it.</summary>
         private void Write(Action write)
         {
-            Interlocked.Increment(ref _writers);
-            try { lock (_writing) write(); }
+            try { Writing.Write(write); }
             catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteFull) { throw new IOException(DiskFull, ex); }
-            finally { Interlocked.Decrement(ref _writers); }
         }
 
         private const string DiskFull = "nu mai este loc pe discul pe care se află baza de lucru; eliberați spațiu și încercați din nou";
@@ -273,6 +273,9 @@ namespace LogAnalyzer.Infrastructure.Services
         {
             get { lock (_totalsLock) return _totals is { } t ? new DatabaseTotals(t.Events, t.RegistryValues, t.Hosts.Count) : null; }
         }
+
+        /// <inheritdoc/>
+        public (long Events, long Timeline) RowsToTakeOver => (_events.Older, _timeline.Older);
 
         private void AddToTotals(int events, int registryValues, HashSet<string> hosts)
         {
@@ -496,9 +499,8 @@ namespace LogAnalyzer.Infrastructure.Services
             var connection = OpenEncryptedConnection(_dbPath);
             try
             {
-                if (!IsCurrent(connection))
-                    lock (_writing)
-                        if (!IsCurrent(connection)) MakeTables(connection);
+                Opened?.Invoke(connection);
+                if (!IsCurrent(connection)) Writing.WriteInBetween(() => { if (!IsCurrent(connection)) MakeTables(connection); });
                 return connection;
             }
             catch

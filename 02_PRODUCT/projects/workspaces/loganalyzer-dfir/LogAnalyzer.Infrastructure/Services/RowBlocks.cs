@@ -249,6 +249,6 @@ namespace LogAnalyzer.Infrastructure.Services
             public void Dispose() => ArrayPool<byte>.Shared.Return(_buffer);
         }
 
-        private static InvalidDataException Damaged() => new("Un bloc de rânduri al bazei de lucru nu poate fi citit.");
+        private static InvalidDataException Damaged() => new("un bloc de rânduri este deteriorat");
     }
 }

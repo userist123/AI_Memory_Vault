@@ -1,0 +1,246 @@
+using System.IO;
+using System.Text;
+using LogAnalyzer.Core.Interfaces;
+using LogAnalyzer.Core.Models;
+using LogAnalyzer.Infrastructure.Services;
+using LogAnalyzer.UI.Services;
+using Microsoft.Data.Sqlite;
+using SQLitePCL;
+using Xunit;
+
+namespace LogAnalyzer.App.Tests;
+
+/// <summary>
+/// The working database that version 1.0.0 left (one row per event) is brought to the layout of this version by the first read that needs its rows. The start does not wait for it, and
+/// whatever interrupts it, no row is lost or doubled. The old files are written here by the code of version 1.0.0 (<see cref="DatabaseOfVersion100"/>).
+/// </summary>
+public sealed class DatabaseConversionTests : IDisposable
+{
+    private const int EventRows = 5000, TimelineRows = 4500, AtOnce = 2040;   // three transactions each
+    private static readonly byte[] Key = [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "la-conversion-" + Guid.NewGuid().ToString("N"));
+    private readonly DatabaseOfVersion100 _old;
+    private string DbPath => Path.Combine(_dir, "LogAnalyzer.db");
+
+    public DatabaseConversionTests()
+    {
+        _old = new DatabaseOfVersion100(_dir, Key);
+        _old.InitializeDatabase();
+    }
+
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    /// <summary>Fills the database as version 1.0.0 did and gives what that version showed of it.</summary>
+    private string Filled()
+    {
+        var r = new Random(3);
+        var now = DateTime.UtcNow;
+        _old.SaveEvents(DatabaseSearchResultsTests.Events(r, EventRows, now));
+        _old.SaveTimeline(DatabaseSearchResultsTests.Items(r, TimelineRows, now));
+        Run(_dir, "INSERT INTO RegistryArtifacts (KeyPath, ValueName) VALUES ('HKLM\\Software\\Exemplu', 'v')");
+        return Shown(q => _old.GetEventsCount(q, null!, null!), q => _old.GetEvents(20_000, 0, q, null!, null!), _old.GetTimelineCount, q => _old.GetTimeline(20_000, 0, q), _old.GetUniqueHostsCount);
+    }
+
+    private static string Shown(DatabaseService db) =>
+        Shown(q => db.GetEventsCount(q, null!, null!), q => db.GetEvents(20_000, 0, q, null!, null!), db.GetTimelineCount, q => db.GetTimeline(20_000, 0, q), db.GetUniqueHostsCount);
+
+    private static string Shown(Func<string, int> eventsCount, Func<string, IEnumerable<ParsedEvent>> events, Func<string, int> timelineCount, Func<string, IEnumerable<TimelineItem>> timeline, Func<int> hosts)
+    {
+        var shown = new StringBuilder().Append(hosts()).Append(" stații\n");
+        foreach (var question in new[] { "", "logon", "[FILTER:LEVELS:High]", "a_b" })
+        {
+            shown.Append($"„{question}”: {eventsCount(question)} evenimente, {timelineCount(question)} în cronologie\n");
+            foreach (var e in events(question)) shown.Append(DatabaseSearchResultsTests.Row(e)).Append('\n');
+            foreach (var t in timeline(question)) shown.Append(DatabaseSearchResultsTests.Row(t)).Append('\n');
+        }
+        return shown.ToString();
+    }
+
+    private static SqliteConnection Open(string directory)
+    {
+        var connection = new SqliteConnection($"Data Source={Path.Combine(directory, "LogAnalyzer.db")};Pooling=False");
+        connection.Open();
+        Number(connection, $"PRAGMA key = \"x'{Convert.ToHexString(Key).ToLowerInvariant()}'\"");
+        return connection;
+    }
+
+    private static long Number(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar() is long number ? number : 0;
+    }
+
+    private static long Run(string directory, string sql) { using var connection = Open(directory); return Number(connection, sql); }
+
+    private static (long Layout, long Events, long Timeline) OldRows(string directory) =>
+        (Run(directory, "PRAGMA user_version"), Run(directory, "SELECT count(*) FROM Events"), Run(directory, "SELECT count(*) FROM Timeline"));
+
+    /// <summary>Calls back after every transaction that changed the database: the first makes the tables, each of the next ones takes some of the old rows.</summary>
+    private DatabaseService Watched(Action<int> committed)
+    {
+        var commits = 0;
+        return new DatabaseService(_dir, Key) { Opened = connection => raw.sqlite3_commit_hook(connection.Handle, _ => { committed(Interlocked.Increment(ref commits)); return 0; }, null) };
+    }
+
+    [Fact]
+    public void Every_page_shows_the_rows_of_version_1_0_0_and_the_start_does_not_wait_for_them()
+    {
+        var expected = Filled();
+        var db = new DatabaseService(_dir, Key);
+        db.InitializeDatabase();
+        Assert.Equal((0, EventRows, TimelineRows), OldRows(_dir));   // the start left them where they were
+        Assert.Equal(expected, Shown(db));
+        Assert.Equal((2, 0, 0), OldRows(_dir));
+        Assert.Equal(1, db.GetRegistryArtifactsCount(null!));
+        Assert.Equal((0, 0), db.RowsToTakeOver);
+
+        // the next start has nothing left to do, and what is saved from now on follows the old rows
+        var next = new DatabaseService(_dir, Key);
+        next.InitializeDatabase();
+        Assert.Equal(expected, Shown(next));
+        next.SaveEvents([new ParsedEvent { EventId = 1, TimeCreated = DateTime.UtcNow.AddDays(30), Message = "după conversie" }]);
+        Assert.Equal(EventRows + 1, db.GetEventsCount(null!, null!, null!));
+        Assert.Equal("după conversie", db.GetEvents(1, 0, null!, null!, null!).Single().Message);
+    }
+
+    [Fact]
+    public void A_page_that_is_left_stops_the_conversion_and_the_next_one_goes_on_from_there()
+    {
+        var expected = Filled();
+        using var stop = new CancellationTokenSource();
+        long left = 0;
+        DatabaseService db = null!;
+        db = Watched(commit => { if (commit == 3) { left = db.RowsToTakeOver.Events; stop.Cancel(); } });
+        Assert.ThrowsAny<OperationCanceledException>(() => db.GetEventsCount(null!, null!, null!, stop.Token));
+        Assert.Equal(EventRows - AtOnce, left);                       // what the page says while the second part runs
+        Assert.Equal((2, EventRows - 2 * AtOnce, TimelineRows), OldRows(_dir));
+        Assert.Equal((0, 0), db.RowsToTakeOver);                      // nobody does it now
+        Assert.Equal(expected, Shown(new DatabaseService(_dir, Key)));
+    }
+
+    [Fact]
+    public void A_conversion_cut_off_anywhere_is_finished_at_the_next_start()
+    {
+        var expected = Filled();
+        // while this other read lasts, everything the conversion writes stays in the file SQLite writes first (-wal); a crash or a power cut leaves that file whole or cut anywhere
+        using var other = Open(_dir);
+        Number(other, "BEGIN");
+        Number(other, "SELECT count(*) FROM Events");
+        Assert.Equal(expected, Shown(new DatabaseService(_dir, Key)));
+        byte[] database = Shared(DbPath), log = Shared(DbPath + "-wal");
+        var found = new HashSet<(long, long, long)>();
+        var r = new Random(4);
+        for (var cut = 0; cut <= 20; cut++)
+        {
+            var copy = Path.Combine(_dir, "copie" + cut);
+            Directory.CreateDirectory(copy);
+            File.WriteAllBytes(Path.Combine(copy, "LogAnalyzer.db"), database);
+            File.WriteAllBytes(Path.Combine(copy, "LogAnalyzer.db-wal"), log[..(cut is 0 or 20 ? log.Length * cut / 20 : (int)((long)log.Length * cut / 20) - r.Next(500))]);
+            found.Add(OldRows(copy));
+            Assert.Equal(expected, Shown(new DatabaseService(copy, Key)));
+        }
+        Assert.Contains((0, EventRows, TimelineRows), found);
+        Assert.Contains((2, 0, 0), found);
+        Assert.True(found.Count >= 5, "the cuts did not reach different places: " + string.Join(", ", found));
+    }
+
+    [Fact]
+    public void Pages_that_ask_at_the_same_time_convert_every_row_once()
+    {
+        var expected = Filled();
+        var db = new DatabaseService(_dir, Key);
+        using var together = new Barrier(5);
+        var answers = Enumerable.Range(0, 5).Select(i => Task.Factory.StartNew(() =>
+        {
+            together.SignalAndWait();
+            return i % 2 == 0 ? (db.GetEventsCount(null!, null!, null!), db.GetTimelineCount(null!)) : (db.GetTimelineCount(null!), db.GetEventsCount(null!, null!, null!)) is var (timeline, events) ? (events, timeline) : default;
+        }, TaskCreationOptions.LongRunning)).ToArray();
+        Task.WaitAll(answers);
+        Assert.All(answers, a => Assert.Equal((EventRows, TimelineRows), a.Result));
+        Assert.Equal(expected, Shown(db));
+    }
+
+    [Fact]
+    public void An_import_that_begins_during_the_conversion_leaves_only_its_own_rows()
+    {
+        Filled();
+        using var begun = new ManualResetEventSlim();
+        DatabaseService db = null!;
+        // the import comes while the first rows are taken over and waits for its turn: it is the next one, not the last (the window waits for it)
+        db = Watched(commit => { if (commit == 2) { begun.Set(); SpinWait.SpinUntil(() => db.Writing.Wanted, TimeSpan.FromSeconds(20)); } });
+        var page = Task.Factory.StartNew(() => db.GetEvents(20_000, 0, null!, null!, null!).Select(e => e.Message).ToList(), TaskCreationOptions.LongRunning);
+        Assert.True(begun.Wait(TimeSpan.FromSeconds(20)));
+        db.ClearDatabase();
+        db.SaveEvents(Enumerable.Range(0, 10).Select(i => new ParsedEvent { EventId = i, Message = "importul nou" }));
+        Assert.All(page.Result, message => Assert.Equal("importul nou", message));   // empty when the page was read between the two
+        Assert.Equal((10, 0), (db.GetEventsCount(null!, null!, null!), db.GetTimelineCount(null!)));
+        Assert.Equal((2, 0, 0), OldRows(_dir));
+    }
+
+    [Fact]
+    public void What_version_1_0_0_imports_afterwards_is_what_is_shown()
+    {
+        // someone goes back to the earlier version for a while: it does not see the blocks and imports into its own tables
+        Filled();
+        var db = new DatabaseService(_dir, Key);
+        Assert.Equal(EventRows, db.GetEventsCount(null!, null!, null!));
+        _old.InitializeDatabase();
+        _old.SaveEvents([new ParsedEvent { EventId = 7, Message = "din versiunea 1.0.0" }]);
+        Assert.Equal("din versiunea 1.0.0", Assert.Single(new DatabaseService(_dir, Key).GetEvents(100, 0, null!, null!, null!)).Message);
+        Assert.Equal("din versiunea 1.0.0", Assert.Single(db.GetEvents(100, 0, null!, null!, null!)).Message);
+    }
+
+    [Fact]
+    public void The_database_of_a_newer_version_is_refused_with_the_reason_and_stays_as_it_was()
+    {
+        var newer = new DatabaseService(_dir, Key);
+        newer.ClearDatabase();
+        newer.SaveEvents([new ParsedEvent { EventId = 1, Message = "scris de o versiune viitoare" }]);
+        Run(_dir, "PRAGMA user_version = 3");
+        var before = File.ReadAllBytes(DbPath);
+        var db = new DatabaseService(_dir, Key);
+        Action[] uses =
+        [
+            db.InitializeDatabase, db.ClearDatabase, () => db.CompactIfWasteful(), () => db.SaveEvents([new ParsedEvent()]), () => db.SaveTimeline([new TimelineItem()]), () => db.SaveRegistryArtifacts([new RegistryArtifact()]),
+            () => db.GetEvents(10, 0, null!, null!, null!), () => db.GetEventsCount("a", null!, null!), () => db.GetUniqueHostsCount(), () => db.GetTimeline(10, 0, null!), () => db.GetTimelineCount("a"),
+            () => db.GetRegistryArtifacts(10, 0, null!), () => db.GetRegistryArtifactsCount("a"),
+        ];
+        foreach (var use in uses) Assert.Throws<DatabaseNewerException>(use);
+        string? asked = null;
+        Assert.False(StartupDatabase.Open(db, question => { asked = question; return false; }, _ => throw new InvalidOperationException("nothing to record")));
+        Assert.Contains("Motiv: a fost scrisă de o versiune mai nouă a aplicației (formatul 3; această versiune citește formatele până la 2).", asked);
+        Assert.Equal(before, File.ReadAllBytes(DbPath));
+        Assert.Equal(["LogAnalyzer.db"], Directory.GetFiles(_dir).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void A_full_disk_is_named_loses_nothing_and_the_conversion_goes_on_when_there_is_room_again()
+    {
+        // texts that do not get smaller, so that the new place of the rows needs room before the old one is given up
+        var r = new Random(6);
+        _old.SaveEvents(Enumerable.Range(0, 300).Select(i => new ParsedEvent { EventId = i, TimeCreated = DateTime.UtcNow, Message = string.Concat(Enumerable.Range(0, 2000).Select(_ => (char)r.Next(0x800, 0xD7FF))) }));
+        _old.SaveTimeline([new TimelineItem { Timestamp = DateTime.UtcNow, Description = "cronologie" }]);
+        var expected = _old.GetEvents(1000, 0, null!, null!, null!).Select(DatabaseSearchResultsTests.Row).ToList();
+        var full = true;
+        var db = new DatabaseService(_dir, Key) { Opened = connection => { if (full) Number(connection, "PRAGMA max_page_count = 1"); } };   // the file may not grow
+        db.InitializeDatabase();
+        const string named = "nu mai este loc pe discul pe care se află baza de lucru; eliberați spațiu și încercați din nou";
+        Assert.Equal(named, Assert.Throws<IOException>(() => db.GetEventsCount(null!, null!, null!)).Message);
+        Assert.Equal(300, OldRows(_dir).Events);
+        Assert.Equal((0, 0), db.RowsToTakeOver);
+        Assert.Equal(1, db.GetTimelineCount(null!));                  // what has room works
+        Assert.Equal(named, Assert.Throws<IOException>(() => db.SaveEvents(db.GetTimeline(1, 0, null!).Select(_ => new ParsedEvent { Message = "nou" }))).Message);
+        full = false;
+        Assert.Equal(expected, db.GetEvents(1000, 0, null!, null!, null!).Select(DatabaseSearchResultsTests.Row));
+        Assert.Equal((2, 0, 0), OldRows(_dir));
+    }
+
+    private static byte[] Shared(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var content = new byte[file.Length];
+        file.ReadExactly(content);
+        return content;
+    }
+}

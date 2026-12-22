@@ -33,7 +33,7 @@ namespace LogAnalyzer.Infrastructure.Services
     /// The events or the timeline, in blocks (<see cref="RowBlocks"/>) that are only ever added. The heads of the blocks stay in memory, so counts, order and filters need no read
     /// and a search reads only the packed texts, on several threads. Every read sees one state of the database; one that changed is read again from the first new block.
     /// </summary>
-    internal sealed class BlockTable(BlockColumns columns, Func<SqliteConnection> open, object writing)
+    internal sealed class BlockTable(BlockColumns columns, Func<SqliteConnection> open, WriteTurn writing)
     {
         /// <summary>A row in memory is the place of its block times 256 plus its place in the block: the order in which rows were saved.</summary>
         private sealed class BlockSet(long dataSet, BlockHead[] blocks)
@@ -55,7 +55,7 @@ namespace LogAnalyzer.Infrastructure.Services
         private BlockSet? _known;
         private long _older;
 
-        /// <summary>Rows of the older layout that still have to be taken over before this table can be read.</summary>
+        /// <summary>Rows of the older layout still to be taken over by the read that is doing it now; 0 = none does.</summary>
         public long Older => Interlocked.Read(ref _older);
 
         /// <summary>The statements that make the table anew, empty.</summary>
@@ -291,7 +291,7 @@ namespace LogAnalyzer.Infrastructure.Services
                     command.Parameters.Add("$no", SqliteType.Integer);
                 }
                 command.Parameters[0].Value = no;
-                return command.ExecuteScalar() as byte[] ?? throw new InvalidDataException($"Lipsește un bloc de rânduri al bazei de lucru ({table} {no}).");
+                return command.ExecuteScalar() as byte[] ?? throw new InvalidDataException($"lipsește un bloc de rânduri ({table}, {no})");
             }
 
             public void Dispose()
@@ -356,34 +356,46 @@ namespace LogAnalyzer.Infrastructure.Services
         /// </summary>
         private void TakeOver(SqliteConnection connection, CancellationToken stop)
         {
-            using var ends = connection.CreateCommand();
-            ends.CommandText = $"SELECT (SELECT min(Id) FROM {columns.Table}), (SELECT max(Id) FROM {columns.Table})";
-            while (true)
+            try
             {
-                using (var reader = ends.ExecuteReader())
+                while (OlderRowsLeft(connection) is > 0 and var left)
                 {
-                    reader.Read();
-                    Interlocked.Exchange(ref _older, reader.IsDBNull(0) ? 0 : reader.GetInt64(1) - reader.GetInt64(0) + 1);
-                }
-                if (Older == 0) return;
-                stop.ThrowIfCancellationRequested();
-                lock (writing)
-                {
-                    using var transaction = connection.BeginTransaction();
-                    var (rows, last) = OlderRows(connection);
-                    var blocks = Pack(rows);
-                    var at = 0;
-                    foreach (var block in blocks)
-                        foreach (var row in RowBlocks.Rows(block, columns.Few.Length, columns.Shown.Length))
-                            if (!row.SameAs(rows[at++])) throw new InvalidDataException($"Un rând al bazei de lucru nu a putut fi trecut la formatul acestei versiuni ({columns.Table} {at}); rândurile vechi au rămas neschimbate.");
-                    Add(connection, blocks);
-                    using var delete = connection.CreateCommand();
-                    delete.CommandText = $"DELETE FROM {columns.Table} WHERE Id <= $last";
-                    delete.Parameters.AddWithValue("$last", last);
-                    delete.ExecuteNonQuery();
-                    transaction.Commit();
+                    Interlocked.Exchange(ref _older, left);
+                    stop.ThrowIfCancellationRequested();
+                    writing.WriteInBetween(() => TakeOverSome(connection));
                 }
             }
+            finally { Interlocked.Exchange(ref _older, 0); }
+        }
+
+        private long OlderRowsLeft(SqliteConnection connection)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT (SELECT max(Id) FROM {columns.Table}) - (SELECT min(Id) FROM {columns.Table}) + 1";   // no gaps: they are saved in one go and taken over from the first on
+            return command.ExecuteScalar() is long left ? left : 0;
+        }
+
+        private void TakeOverSome(SqliteConnection connection)
+        {
+            // the rows stay in the database, so SQLCipher does not have to write zeros where they lay (a third of the time); compacting gives those pages back
+            using (var keep = connection.CreateCommand())
+            {
+                keep.CommandText = "PRAGMA secure_delete = OFF";
+                keep.ExecuteNonQuery();
+            }
+            using var transaction = connection.BeginTransaction();
+            var (rows, last) = OlderRows(connection);
+            var blocks = Pack(rows);
+            var at = 0;
+            foreach (var block in blocks)
+                foreach (var row in RowBlocks.Rows(block, columns.Few.Length, columns.Shown.Length))
+                    if (!row.SameAs(rows[at++])) throw new InvalidDataException($"un rând nu a putut fi trecut la formatul acestei versiuni ({columns.Table}, {last - rows.Count + at}); rândurile vechi au rămas neschimbate");
+            Add(connection, blocks);
+            using var delete = connection.CreateCommand();
+            delete.CommandText = $"DELETE FROM {columns.Table} WHERE Id <= $last";
+            delete.Parameters.AddWithValue("$last", last);
+            delete.ExecuteNonQuery();
+            transaction.Commit();
         }
 
         private (List<BlockRow> Rows, long Last) OlderRows(SqliteConnection connection)
