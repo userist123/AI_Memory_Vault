@@ -28,7 +28,9 @@ stație posibil compromisă: fiecare octet al lui este tratat ca ostil. Scris î
 ## Limite
 
 O înregistrare: 64 de niveluri de elemente, 8 MiB de XML. O bucată: 16 MiB de XML. Citirea are și un număr maxim de pași, ca un jurnal ostil să nu poată cere
-ore de lucru. Peste limită: problemă cu codul 4. Procesul: sub 256 MB pentru orice fișier (măsurat: 79 MB la cel mai umflat jurnal).
+ore de lucru. Peste limită: problemă cu codul 4. Procesul: sub 256 MB pentru orice fișier. Măsurat cu cele mai umflate jurnale și un cititor
+care stă pe loc: 79 MB pe 4 nuclee (testul `process::its_memory_stays_bounded`), cel mult 144 MiB alocați cu 8 fire, numărul maxim (măsurat o dată, în afara
+testelor).
 
 ## Compilare
 
