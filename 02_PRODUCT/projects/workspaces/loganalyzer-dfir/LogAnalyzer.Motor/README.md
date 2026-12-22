@@ -1,8 +1,9 @@
 # Motorul de citire a jurnalelor (LogAnalyzer.Motor)
 
 Citește un jurnal de evenimente Windows (`.evtx`) și scrie, pentru fiecare înregistrare, exact XML-ul pe care îl dă Windows (`EvtRender`,
-`EventRecord.ToXml()`). Lucrează pe toate nucleele, într-un proces separat, pe care aplicația îl pornește fără drepturi. Un jurnal vine de pe o
-stație posibil compromisă: fiecare octet al lui este tratat ca ostil. Scris în Rust, fără cod `unsafe` și fără nicio dependență.
+`EventRecord.ToXml()`). Lucrează pe toate nucleele, într-un proces separat, pe care aplicația îl pornește cu drepturi reduse și, unde Windows
+permite, izolat (AppContainer fără capabilități): fără rețea și fără fișierele utilizatorului. Autotestul aplicației spune care dintre ele este pe stația aceea.
+Un jurnal vine de pe o stație posibil compromisă: fiecare octet al lui este tratat ca ostil. Scris în Rust, fără cod `unsafe` și fără nicio dependență.
 
 ## Contract (fluxul 1)
 

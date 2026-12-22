@@ -47,7 +47,7 @@ internal static class MotorSelfTest
             try { motor = MotorProcess.Start(path, CancellationToken.None); }
             catch (MotorException ex) { return (false, $"motorul rapid nu poate fi folosit pe această stație: {ex.Message}; jurnalele sunt citite cu cititorul Windows"); }
             using (motor)
-                try { return (true, Check(motor)); }
+                try { return (true, $"{Check(motor)}; motorul rulează {motor.Protection}"); }
                 catch (MotorException ex) when (motor.ErrorText() is { Length: > 0 } said) { throw new MotorException($"{ex.Message} [{said}]", ex); }
         }
         finally { try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
