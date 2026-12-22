@@ -119,15 +119,13 @@
             <!-- 2026-10-23: Simplu keeps the password, users and own cards; the rest is behind one collapsed expander (open and header-less in Expert) -->
             <Expander Header="Setări avansate" Style="{StaticResource MoreDetailsExpanderStyle}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10" AutomationProperties.Name="Setări avansate">
                 <StackPanel>
-            <!-- offline update of the detection lists -->
+            <!-- the parameters of the authentication and the update of the detection lists are on „Setări” since 2026-12-22 (same rights, same audit) -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
                 <StackPanel>
-                    <TextBlock Text="Actualizarea listelor de detecție" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <TextBlock Text="{Binding DataPackLine}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,6"/>
-                    <TextBlock Text="Pachetul (.zip) vine semnat de la administratorul aplicației, pe un mediu înregistrat. Aplicația verifică semnătura, versiunea și amprenta fiecărui fișier; nu rulează nimic din pachet."
-                               TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
-                    <Button Content="Importă pachetul de date…" Command="{Binding ImportDataPackCommand}" HorizontalAlignment="Left"/>
-                    <TextBlock Text="{Binding DataPackStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0"/>
+                    <TextBlock Text="Parametrii autentificării și listele de detecție" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Blocarea după inactivitate, încercările greșite de parolă, refuzul fără o listă la zi a cardurilor retrase și actualizarea listelor de detecție se văd și se schimbă din „Setări”."
+                               TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,6"/>
+                    <Button Content="Deschide „Setări”" Command="{Binding DataContext.OpenSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left"/>
                 </StackPanel>
             </Border>
                     <StackPanel Visibility="{Binding IsAdministrator, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -142,20 +140,6 @@
                         </WrapPanel>
                         <ListBox AutomationProperties.Name="Autoritățile de certificare aduse" ItemsSource="{Binding TrustAnchors}" MaxHeight="90" Background="Transparent" BorderThickness="0"/>
                         <ListBox AutomationProperties.Name="Listele certificatelor revocate aduse" ItemsSource="{Binding Crls}" MaxHeight="90" Background="Transparent" BorderThickness="0"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
-                    <StackPanel>
-                        <TextBlock Text="Parametri" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <CheckBox Content="Refuză autentificarea dacă lista cardurilor retrase (CRL) nu este la zi. Lăsat nebifat, aplicația doar avertizează (nu și în ediția Standalone, unde se refuză mereu)." IsChecked="{Binding MissingCrlRefuse}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,4"/>
-                        <WrapPanel>
-                            <TextBlock Text="Blocare după inactivitate (min):" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox AutomationProperties.Name="Blocare după inactivitate, minute" Text="{Binding IdleLockMinutes}" Width="50" Margin="0,0,16,0"/>
-                            <TextBlock Text="Încercări greșite de parolă până la blocare temporară:" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox AutomationProperties.Name="Încercări greșite până la blocare" Text="{Binding LockoutThreshold}" Width="50" Margin="0,0,16,0"/>
-                            <Button Content="Salvează parametrii" Command="{Binding SavePolicyCommand}"/>
-                        </WrapPanel>
                     </StackPanel>
                 </Border>
 

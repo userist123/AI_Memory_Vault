@@ -16,12 +16,11 @@ public sealed class TransferRegisterPageTests
     }
 
     [Fact]
-    public void The_transfer_register_is_the_last_main_window_tab_and_has_a_sidebar_entry()
+    public void The_transfer_register_is_at_its_main_window_tab_and_has_a_sidebar_entry()
     {
         var xaml = File.ReadAllText(Path.Combine(AppDir(), "MainWindow.xaml"));
-        var pages = Regex.Matches(xaml, @"<TabItem><ctrl:LazyPage>").Count;
-        Assert.Equal(RoleProfiles.TabTransferRegister, pages - 1);
-        Assert.Contains("<views:TransferRegisterView DataContext=\"{Binding Transfer}\"/>", xaml);
+        var pages = Regex.Matches(xaml, @"<TabItem><ctrl:LazyPage>.*?</TabItem>", RegexOptions.Singleline);
+        Assert.Contains("<views:TransferRegisterView DataContext=\"{Binding Transfer}\"/>", pages[RoleProfiles.TabTransferRegister].Value);
         // 2026-11-05: the Avansat menu is generated from the catalog, so the sidebar entry is a catalog page listed in it
         Assert.Contains(LogAnalyzer.Core.Services.Edition.ModuleCatalog.Menu(LogAnalyzer.Core.Services.Edition.StationPosture.Standalone, LogAnalyzer.Core.Services.Connectivity.AppMode.AirGapped, []).SelectMany(s => s.Pages),
                         p => p.Tab == RoleProfiles.TabTransferRegister);

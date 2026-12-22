@@ -592,6 +592,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!home) PageNotice = "";
             if (home && StatusMessage == IdleLineElsewhere) StatusMessage = IdleLineHome;
             else if (!home && StatusMessage == IdleLineHome) StatusMessage = IdleLineElsewhere;
+            RememberLastPage(value);
         }
 
         /// <summary>The pages that show an event table: only there do „Încarcă un folder de probe / Încarcă jurnale Windows / Exportă tabelul (CSV)” act on something (row 9).</summary>
@@ -659,6 +660,7 @@ namespace LogAnalyzer.UI.ViewModels
             MediaCenter.NavigateToTransferRegister = () => OpenTab(LogAnalyzer.Core.Services.Edition.RoleProfiles.TabTransferRegister);
             UsersRegister = new UsersRegisterViewModel();
             Auth = new AuthViewModel();
+            OpenStartPage();   // the page chosen in „Setări”
             _eventParser = eventParser;
             _analysisEngine = analysisEngine;
             _registryParser = registryParser;

@@ -105,7 +105,7 @@ public sealed class ModuleCatalogTests
         // since 2026-11-05 the Avansat menu is generated from ModuleCatalog.Menu: every page it can list is a catalog page with a section
         foreach (var p in ModuleCatalog.Pages.Where(p => p.Tab != RoleProfiles.TabHome))
             Assert.True(ModuleCatalog.SectionOf(p.Key) is not null, $"pagina „{p.Key}” nu are secțiune în meniul Avansat");
-        for (var tab = 0; tab <= RoleProfiles.TabTransferRegister; tab++)
+        for (var tab = 0; tab <= RoleProfiles.TabSettings; tab++)
             Assert.Contains(ModuleCatalog.Pages, p => p.Tab == tab);
         Assert.Equal(ModuleCatalog.Pages.Count, ModuleCatalog.Pages.Select(p => p.Key).Distinct().Count());
     }
@@ -225,11 +225,11 @@ public sealed class ModuleCatalogTests
             if (p.Tab == RoleProfiles.TabHome) { Assert.Null(ModuleCatalog.SectionOf(p.Key)); continue; }
             Assert.NotNull(ModuleCatalog.SectionOf(p.Key));
         }
-        // across the two modes of the biggest module every tab 0-23 except Acasă is listed, and within one menu no page twice
+        // across the two modes of the biggest module every tab 0-24 except Acasă is listed, and within one menu no page twice
         var net = ModuleCatalog.Menu(StationPosture.Internet, AppMode.Network, NoMainTabs).SelectMany(s => s.Pages).Select(p => p.Tab).ToList();
         var air = ModuleCatalog.Menu(StationPosture.Internet, AppMode.AirGapped, NoMainTabs).SelectMany(s => s.Pages).Select(p => p.Tab).ToList();
         Assert.Equal(net.Count, net.Distinct().Count());
-        Assert.Equal(Enumerable.Range(0, RoleProfiles.TabTransferRegister + 1).Where(t => t != RoleProfiles.TabHome), net.Union(air).Order());
+        Assert.Equal(Enumerable.Range(0, RoleProfiles.TabSettings + 1).Where(t => t != RoleProfiles.TabHome), net.Union(air).Order());
     }
 
     [Fact]

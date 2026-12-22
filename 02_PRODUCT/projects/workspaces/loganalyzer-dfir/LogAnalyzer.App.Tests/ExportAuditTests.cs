@@ -321,6 +321,7 @@ public sealed class ExportAuditTests : IDisposable
         ["SignedPolicyStartup.Load"] = "app data: the high-water mark of the signed policy version",
         ["ChainOfCustodyService.Append"] = "app data: the chain-of-custody log of the application itself",
         ["StartupLog.Append"] = "app data: the redacted startup log",
+        ["UiSettings.Write"] = "app data: the display choices of the Windows user (text size, start page), no case data",
         ["SaveGuard.Refusal"] = "app data: the copy of a damaged profile, register or settings file, kept beside the file before it is replaced",
         ["DomainInvestigationViewModel.SaveText"] = "LiveCase.Root: evidence stored in the case and registered with its hash",
         ["MediaCenterViewModel.Log"] = "LiveCase.Root: media_live.jsonl inside the case",

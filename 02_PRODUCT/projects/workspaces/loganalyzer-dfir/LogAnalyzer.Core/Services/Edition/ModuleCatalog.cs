@@ -110,6 +110,7 @@ namespace LogAnalyzer.Core.Services.Edition
             new("21", 21, "Autentificare și conturi", All, false),
             new("22", 22, "Acasă", All, false),
             new("23", 23, "Registrul de transferuri", All, false, Capability: LicenseFeatures.Registers),
+            new("24", 24, "Setări", All, false),
         ];
 
         /// <summary>
@@ -124,7 +125,7 @@ namespace LogAnalyzer.Core.Services.Edition
             ("Registre", ["23", "20"]),
             ("Rețea și domeniu", ["8.ad", "11", "13", "15"]),
             ("Amenințări", ["7"]),
-            ("Administrare", ["17", "18", "21"]),
+            ("Administrare", ["24", "17", "18", "21"]),
         ];
 
         /// <summary>The section names of the „Avansat” menu, in order.</summary>

@@ -6,7 +6,10 @@ namespace LogAnalyzer.UI.Views
     public partial class MainWindow : Window
     {
         /// <summary>„Despre și licență”: module, version, signature check, licence and Hardware ID, with renewal at any time.</summary>
-        private void About_Click(object sender, RoutedEventArgs e)
+        private void About_Click(object sender, RoutedEventArgs e) => ShowAbout();
+
+        /// <summary>Also opened from „Setări”.</summary>
+        internal void ShowAbout()
         {
             if (LogAnalyzer.UI.AppComposition.ServiceProvider?.GetService(typeof(LogAnalyzer.Core.Services.LicenseService)) is not LogAnalyzer.Core.Services.LicenseService license) return;
             var viewModel = new AboutViewModel(license, LogAnalyzer.Dfir.Integrity.ReleaseSignature.Current?.DisplayText,
@@ -55,6 +58,7 @@ namespace LogAnalyzer.UI.Views
                 if (!viewModel.OpenTab(tab)) SyncSidebar(viewModel.SelectedTabIndex);   // refused (licence / module): the menu goes back to the open page
             }));
             viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.SelectedTabIndex)) SyncSidebar(viewModel.SelectedTabIndex); };
+            Loaded += (_, _) => SyncSidebar(viewModel.SelectedTabIndex);   // the start page chosen in „Setări” is open before the menu exists
 
             // Design step 7 (2026-11-10): a sidebar item's default tooltip is its own name, there for a name cut with "…". When the name is shown whole,
             // the tooltip only repeated it and covered the item below; it now opens only for a cut name. A tooltip with other text (an explanation) always opens.
@@ -118,17 +122,6 @@ namespace LogAnalyzer.UI.Views
                 var c = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
                 if (c is System.Windows.Controls.RadioButton { GroupName: SidebarGroup } rb) into.Add(rb);
                 else Collect(c, into);
-            }
-        }
-
-        private void SimulateMenuButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is System.Windows.Controls.Button btn && btn.ContextMenu != null)
-            {
-                btn.ContextMenu.DataContext = btn.DataContext;
-                btn.ContextMenu.PlacementTarget = btn;
-                btn.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
-                btn.ContextMenu.IsOpen = true;
             }
         }
     }

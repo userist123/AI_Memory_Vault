@@ -30,7 +30,7 @@ public sealed class Wp18AccessibilityTests
     }
 
     /// <summary>The five screens, as the prompt's §6.5 names them.</summary>
-    private static readonly string[] Screens = ["Views/HomeView.xaml", "Views/StationControlView.xaml", "Views/InvestigationView.xaml", "Views/ProcedureProfileView.xaml", "Views/AuthView.xaml", "Views/MediaCenterView.xaml", "Views/TransferRegisterView.xaml"];
+    private static readonly string[] Screens = ["Views/HomeView.xaml", "Views/StationControlView.xaml", "Views/InvestigationView.xaml", "Views/ProcedureProfileView.xaml", "Views/AuthView.xaml", "Views/MediaCenterView.xaml", "Views/TransferRegisterView.xaml", "Views/SettingsView.xaml"];
 
     private static readonly HashSet<string> Interactive = ["Button", "ToggleButton", "CheckBox", "RadioButton", "TextBox", "ComboBox", "DatePicker", "DataGrid", "ListBox", "ListView", "TabControl", "Expander", "Slider", "PasswordBox"];
     private static readonly HashSet<string> NamedByOwnText = ["Button", "ToggleButton", "CheckBox", "RadioButton"];
@@ -169,6 +169,7 @@ public sealed class Wp18AccessibilityTests
         ["InvestigationView", (Func<FrameworkElement>)(() => new InvestigationView { DataContext = new InvestigationViewModel() })],
         ["ProcedureProfileView", (Func<FrameworkElement>)(() => new ProcedureProfileView { DataContext = new ProcedureProfileViewModel() })],
         ["AuthView", (Func<FrameworkElement>)(() => new AuthView())],   // its view model needs the authentication store; the XAML and the theme are what is checked here
+        ["SettingsView", (Func<FrameworkElement>)(() => new SettingsView())],   // as above
     ];
 
     [Theory]

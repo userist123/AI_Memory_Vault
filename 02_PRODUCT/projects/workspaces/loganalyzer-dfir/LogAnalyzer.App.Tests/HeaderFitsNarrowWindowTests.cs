@@ -48,8 +48,8 @@ public class HeaderFitsNarrowWindowTests
         Assert.Contains("AutomationProperties.Name=\"Notițe\"", x);
         Assert.Contains("<TextBlock Text=\"Ce înseamnă?\"", x);
         Assert.Contains("<TextBlock Text=\"Notițe\"", x);
-        // the search box has a one-button form for a narrow window, bound to the same command palette
-        Assert.Contains("AutomationProperties.Name=\"Căutare (Ctrl+K)\"", x);
+        // in a narrow window the search box makes room for the button of the quick jump; it is called what it opens
+        Assert.Contains("AutomationProperties.Name=\"Salt rapid la o pagină (Ctrl+K)\"", x);
         Assert.Contains("ConverterParameter=&lt;1180}", x);
         Assert.Contains("ConverterParameter=1180}", x);
         // labels that only repeat what the chip already says fold below the wide threshold

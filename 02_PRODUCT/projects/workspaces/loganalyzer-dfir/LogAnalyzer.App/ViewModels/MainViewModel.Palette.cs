@@ -54,13 +54,16 @@ namespace LogAnalyzer.UI.ViewModels
             return sb.ToString();
         }
 
-        /// <summary>Opens a page from the palette and closes it; an „Avansat” page switches the menu to Expert so the sidebar shows where it is.</summary>
+        /// <summary>
+        /// Opens a page from the palette and closes it; an „Avansat” page switches the menu to Expert so the sidebar shows where it is. „Setări” does not: its button is
+        /// in the header at both levels.
+        /// </summary>
         [RelayCommand]
         private void PaletteOpen(int tab)
         {
             IsCommandPaletteVisible = false;
             // the level changes only for a page that will open (review round 2: a refused page left Expert switched on and saved)
-            if (tab != HomeViewModel.HomeTabIndex && CanOpenTab(tab) && !RoleNavigation.Any(n => n.Tab == tab)) { IsExpertLevel = true; AdvancedPagesOpen = true; }
+            if (tab is not (HomeViewModel.HomeTabIndex or RoleProfiles.TabSettings) && CanOpenTab(tab) && !RoleNavigation.Any(n => n.Tab == tab)) { IsExpertLevel = true; AdvancedPagesOpen = true; }
             OpenTab(tab);
         }
 
