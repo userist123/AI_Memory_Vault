@@ -440,6 +440,7 @@ public static class StationFactCollector
         s["Winlogon.DefaultPasswordPresent"] = Reg(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "DefaultPassword") is { Length: > 0 } ? "da" : "nu";
         s["Winlogon.DefaultUserName"] = Reg(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "DefaultUserName") ?? "";
         s["RDP.fDenyTSConnections"] = Reg(@"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections") ?? "";
+        ReadPolicyOverrides(s, Hklm);
         s["SMB1.Server"] = Reg(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1") ?? "";
         s["SMB1.ClientDriverStart"] = Reg(@"SYSTEM\CurrentControlSet\Services\mrxsmb10", "Start") ?? "";
         s["USBSTOR.Start"] = Reg(@"SYSTEM\CurrentControlSet\Services\USBSTOR", "Start") ?? "";
@@ -494,6 +495,26 @@ public static class StationFactCollector
         // "Invalid namespace": the BitLocker feature is not installed (optional on Windows Server), so no volume can be encrypted: a fact, not a failed read
         catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.InvalidNamespace) { s[BitLockerNotInstalledKey] = "1"; }
         catch (ManagementException ex) { s["BitLocker.SystemDrive.Error"] = ex.Message; }
+    }
+
+    /// <summary>
+    /// The policy values that win over a local setting read elsewhere, kept raw (<see cref="Absent"/> = no policy, "" = not readable); the evaluator chooses
+    /// (ControlEvaluator.Effective). The reader is a parameter so the exact keys can be tested.
+    /// </summary>
+    internal static void ReadPolicyOverrides(Dictionary<string, string> s, Func<string, string, string> hklm)
+    {
+        s["RDP.PolicyDenyTSConnections"] = hklm(@"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services", "fDenyTSConnections");
+        foreach (var (profile, key) in new[] { ("Domain", "DomainProfile"), ("Private", "StandardProfile"), ("Public", "PublicProfile") })
+            s["Firewall.Policy." + profile] = hklm(@"SOFTWARE\Policies\Microsoft\WindowsFirewall\" + key, "EnableFirewall");
+        const string log = @"SOFTWARE\Policies\Microsoft\Windows\EventLog\Security";
+        s["SecurityLog.PolicyMaxSizeKB"] = hklm(log, "MaxSize");
+        s["SecurityLog.PolicyRetention"] = hklm(log, "Retention");
+        s["SecurityLog.PolicyAutoBackup"] = hklm(log, "AutoBackupLogFiles");
+        s["Time.PolicyType"] = hklm(@"SOFTWARE\Policies\Microsoft\W32Time\Parameters", "Type");
+        s["Time.PolicyNtpServer"] = hklm(@"SOFTWARE\Policies\Microsoft\W32Time\Parameters", "NtpServer");
+        const string privacy = @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy";
+        s["Privacy.PolicyCamera"] = hklm(privacy, "LetAppsAccessCamera");
+        s["Privacy.PolicyMicrophone"] = hklm(privacy, "LetAppsAccessMicrophone");
     }
 
     // ---- settings, second wave (read-only) ---------------------------------------------------------------------

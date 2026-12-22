@@ -310,15 +310,22 @@ public static partial class ControlEvaluator
                       : S("Winlogon.DefaultPasswordPresent") == "da" ? "Există o parolă de autologon stocată în registry (valoarea nu a fost citită)." : f.Settings.ContainsKey("Winlogon.AutoAdminLogon") ? "Dezactivată." : NotRead,
             rec: "Aflați întâi parola contului (altfel nu mai puteți intra); apoi opriți autentificarea automată: netplwiz → bifați „Users must enter a user name and password to use this computer”, sau în regedit puneți AutoAdminLogon = 0 și ștergeți DefaultPassword din cheia Winlogon.");
 
-        var rdp = S("RDP.fDenyTSConnections");
+        var (rdp, rdpPolicy) = Effective(f, "RDP.PolicyDenyTSConnections", "RDP.fDenyTSConnections");
+        const string rdpPolicyKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services → fDenyTSConnections";
+        const string rdpLocalKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server → fDenyTSConnections";
         Add(r, "P06", "Politici", "Conexiuni Remote Desktop", rdp == "1" ? ControlStatus.Conform : rdp == "" ? ControlStatus.Nedeterminat : f.Posture == StationPosture.Standalone ? ControlStatus.Neconform : ControlStatus.DeVerificat,
-            rdp == "1" ? "Dezactivate." : rdp == "" ? NotRead : "Remote Desktop este ACTIVAT.", rec: (f.Posture == StationPosture.Standalone ? "Pe o stație izolată, Remote Desktop trebuie dezactivat" : "Dacă Remote Desktop nu este aprobat în scris, dezactivați-l") + ": Setări → Sistem → Desktop la distanță → Dezactivat (sau sysdm.cpl → fila „Remote”).");
+            rdp == "" ? NotRead + (rdpPolicy ? " Valoarea din politică, care are prioritate, nu a putut fi citită." : "")
+                : (rdp == "1" ? "Dezactivate" : "Remote Desktop este ACTIVAT") + (rdpPolicy ? " prin politică." : "."),
+            [rdpPolicy ? $"{rdpPolicyKey} = {(rdp == "" ? "necitit" : rdp)} (politică; are prioritate)" : $"{rdpLocalKey} = {(rdp == "" ? "necitit" : rdp)} (setarea locală; nu există politică)"],
+            rdpPolicy ? "Remote Desktop este stabilit prin politică: schimbați „Allow users to connect remotely by using Remote Desktop Services” (gpedit.msc sau politica de domeniu) la Disabled; din Setări nu se poate schimba."
+                : (f.Posture == StationPosture.Standalone ? "Pe o stație izolată, Remote Desktop trebuie dezactivat" : "Dacă Remote Desktop nu este aprobat în scris, dezactivați-l") + ": Setări → Sistem → Desktop la distanță → Dezactivat (sau sysdm.cpl → fila „Remote”).");
 
-        var fw = new[] { "Domain", "Private", "Public" }.Select(p => (p, S("Firewall." + p))).ToList();
+        var fw = new[] { "Domain", "Private", "Public" }.Select(p => (p, FirewallProfile(f, p))).ToList();
         Add(r, "P07", "Politici", "Firewall Windows activ pe toate profilurile",
-            fw.All(x => x.Item2 == "activ") ? ControlStatus.Conform : fw.All(x => x.Item2 == "") ? ControlStatus.Nedeterminat : ControlStatus.Neconform,
-            string.Join("; ", fw.Select(x => $"profilul {(x.p == "Domain" ? "de domeniu" : x.p == "Private" ? "privat" : "public")}: {(x.Item2 == "" ? "necunoscut" : x.Item2)}")),
-            rec: "Porniți firewall-ul Windows pe toate cele trei profiluri (domeniu, privat, public): Securitate Windows → Firewall și protecția rețelei, sau prin politică.");
+            fw.Any(x => x.Item2.State == "inactiv") ? ControlStatus.Neconform : fw.All(x => x.Item2.State == "activ") ? ControlStatus.Conform : ControlStatus.Nedeterminat,
+            string.Join("; ", fw.Select(x => $"profilul {(x.p == "Domain" ? "de domeniu" : x.p == "Private" ? "privat" : "public")}: {(x.Item2.State == "" ? "necunoscut" : x.Item2.State)}")),
+            fw.Select(x => x.Item2.Evidence),
+            "Porniți firewall-ul Windows pe toate cele trei profiluri (domeniu, privat, public): Securitate Windows → Firewall și protecția rețelei; dacă este oprit prin politică, schimbați politica.");
 
         var av = S("Defender.AntivirusEnabled");
         Add(r, "P08", "Politici", "Microsoft Defender activ (protecție în timp real)",
@@ -480,6 +487,28 @@ public static partial class ControlEvaluator
             ev, "Porniți jurnalul Microsoft-Windows-DriverFrameworks-UserMode/Operational (de exemplu cu wevtutil sl … /e:true sau prin GPO).");
     }
 
+    /// <summary>A02. The policy values of the Security log (size in KB, retention, automatic archive) win over the channel configuration.</summary>
+    private static void SecurityLogSize(StationFacts f, ControlReport r)
+    {
+        const string title = "Dimensiunea jurnalului Security";
+        const string policyKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows\EventLog\Security";
+        var policy = f.Settings.GetValueOrDefault("SecurityLog.PolicyMaxSizeKB", Absent);
+        if (policy.Length == 0)
+        {
+            Add(r, "A02", "Audit", title, ControlStatus.Nedeterminat, "Valoarea din politică a mărimii jurnalului Security, care are prioritate, nu a putut fi citită." + NoRead);
+            return;
+        }
+        bool fromPolicy = long.TryParse(policy, out var kb);
+        if (!int.TryParse(fromPolicy ? (kb / 1024).ToString(CultureInfo.InvariantCulture) : f.Settings.GetValueOrDefault("SecurityLog.MaxSizeMB"), out var mb)) return;
+        var retention = f.Settings.GetValueOrDefault("SecurityLog.PolicyRetention", Absent);
+        var mode = retention == Absent ? f.Settings.GetValueOrDefault("SecurityLog.Mode")
+            : retention == "0" ? "Circular" : retention == "1" ? (f.Settings.GetValueOrDefault("SecurityLog.PolicyAutoBackup") == "1" ? "AutoBackup" : "Retain") : "";
+        Add(r, "A02", "Audit", title, mb >= SecurityLogMinMB ? ControlStatus.Conform : ControlStatus.Neconform,
+            $"Jurnalul Security are cel mult {mb} MB{(fromPolicy ? " (stabilit prin politică)" : "")}{(mb >= SecurityLogMinMB ? "" : $"; cerut: cel puțin {SecurityLogMinMB} MB")}. La umplere: {(mode switch { "Circular" => "suprascrie cele mai vechi evenimente", "AutoBackup" => "se arhivează automat", "Retain" => "nu se mai scriu evenimente noi", _ => "comportament necitit" })}.",
+            [fromPolicy ? $"{policyKey} → MaxSize = {kb} KB (politică; are prioritate)" : $"Configurația jurnalului Security → {mb} MB (nu există politică pentru mărime)"],
+            $"Minimum {SecurityLogMinMB} MB (CIS: 196.608 KB; DISA STIG cere cât să încapă cel puțin o săptămână de evenimente); arhivare înainte de suprascriere pe stațiile care nu trimit jurnalele centralizat. Mărirea: eventvwr.msc → Windows Logs → Security → Properties → Maximum log size (KB) = 196608.");
+    }
+
     private static void AuditAndLogs(StationFacts f, ControlReport r)
     {
         if (f.AuditPolicy is { } ap)
@@ -495,9 +524,7 @@ public static partial class ControlEvaluator
         DomainControllerFailureAudit(f, r);
         DeviceConnectionLogs(f, r);
 
-        if (int.TryParse(f.Settings.GetValueOrDefault("SecurityLog.MaxSizeMB"), out var mb))
-            Add(r, "A02", "Audit", "Dimensiunea jurnalului Security", mb >= SecurityLogMinMB ? ControlStatus.Conform : ControlStatus.Neconform,
-                $"Jurnalul Security are cel mult {mb} MB{(mb >= SecurityLogMinMB ? "" : $"; cerut: cel puțin {SecurityLogMinMB} MB")}. La umplere: {(f.Settings.GetValueOrDefault("SecurityLog.Mode") switch { "Circular" => "suprascrie cele mai vechi evenimente", "AutoBackup" => "se arhivează automat", "Retain" => "nu se mai scriu evenimente noi", _ => "comportament necitit" })}.", rec: $"Minimum {SecurityLogMinMB} MB (CIS: 196.608 KB; DISA STIG cere cât să încapă cel puțin o săptămână de evenimente); arhivare înainte de suprascriere pe stațiile care nu trimit jurnalele centralizat. Mărirea: eventvwr.msc → Windows Logs → Security → Properties → Maximum log size (KB) = 196608.");
+        SecurityLogSize(f, r);
 
         foreach (var c in f.Coverage.Where(c => c.Channel is "Security" or "System"))
             Add(r, c.Channel == "Security" ? "A03" : "A04", "Audit", $"Jurnalul {c.Channel} acoperă perioada controlată",
@@ -1203,7 +1230,8 @@ public static partial class ControlEvaluator
         else
         {
             int cams = N("Hardware.Cameras"), mics = N("Hardware.Microphones"), spk = N("Hardware.Speakers");
-            bool camDeny = S("Privacy.Webcam").Equals("Deny", StringComparison.OrdinalIgnoreCase), micDeny = S("Privacy.Microphone").Equals("Deny", StringComparison.OrdinalIgnoreCase);
+            string camera = Consent(f, "Privacy.PolicyCamera", "Privacy.Webcam"), microphone = Consent(f, "Privacy.PolicyMicrophone", "Privacy.Microphone");
+            bool camDeny = camera.Equals("Deny", StringComparison.OrdinalIgnoreCase), micDeny = microphone.Equals("Deny", StringComparison.OrdinalIgnoreCase);
             bool exposed = cams > 0 && !camDeny || mics > 0 && !micDeny;
             Add(r, "P31", "Politici", "Cameră, microfon și difuzoare prezente și active",
                 cams + mics + spk == 0 ? ControlStatus.Conform : exposed && isolated ? ControlStatus.Neconform : ControlStatus.DeVerificat,
@@ -1329,17 +1357,18 @@ public static partial class ControlEvaluator
             "Opriți pornirea automată: gpedit.msc → Computer Configuration → Administrative Templates → Windows Components → AutoPlay Policies → „Turn off Autoplay” = Enabled (All drives) și „Set the default behavior for AutoRun” = Enabled („Do not execute any autorun commands”).");
 
         // P19 camera and microphone
-        var cam = S("Privacy.Webcam");
-        var mic = S("Privacy.Microphone");
+        var cam = Consent(f, "Privacy.PolicyCamera", "Privacy.Webcam");
+        var mic = Consent(f, "Privacy.PolicyMicrophone", "Privacy.Microphone");
         Add(r, "P19", "Politici", "Camera și microfonul blocate prin politică",
             cam == "" || mic == "" ? ControlStatus.Nedeterminat : cam.Equals("Deny", StringComparison.OrdinalIgnoreCase) && mic.Equals("Deny", StringComparison.OrdinalIgnoreCase) ? ControlStatus.Conform : ControlStatus.DeVerificat,
             cam == "" || mic == "" ? "Setările pentru cameră și microfon nu au putut fi citite." + NoRead
-                : $"Acces la cameră: {Consent(cam)}; acces la microfon: {Consent(mic)}. „Blocat” înseamnă blocat pentru toate aplicațiile. Aplicația nu poate spune dacă stația are fizic cameră sau microfon.",
+                : $"Acces la cameră: {ConsentText(cam)}; acces la microfon: {ConsentText(mic)}. „Blocat” înseamnă blocat pentru toate aplicațiile. Aplicația nu poate spune dacă stația are fizic cameră sau microfon.",
             [@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam → Value = " + Shown(cam),
-             @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone → Value = " + Shown(mic)],
+             @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone → Value = " + Shown(mic),
+             @"HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy → LetAppsAccessCamera = " + Shown(f.Settings.GetValueOrDefault("Privacy.PolicyCamera", Absent)) + ", LetAppsAccessMicrophone = " + Shown(f.Settings.GetValueOrDefault("Privacy.PolicyMicrophone", Absent)) + " (1 = forțat permis, are prioritate)"],
             "Camera și microfonul se acoperă, se deconectează sau se dezactivează din BIOS; verificați fizic stația.");
 
-        static string Consent(string v) => v == Absent ? "nesetat" : v.Equals("Deny", StringComparison.OrdinalIgnoreCase) ? "blocat" : v.Equals("Allow", StringComparison.OrdinalIgnoreCase) ? "permis" : v;
+        static string ConsentText(string v) => v == Absent ? "nesetat" : v.Equals("Deny", StringComparison.OrdinalIgnoreCase) ? "blocat" : v.Equals("Allow", StringComparison.OrdinalIgnoreCase) ? "permis" : v;
 
         // P20 Recall / Copilot
         var dis = S("AI.DisableAIDataAnalysis");
@@ -1439,8 +1468,10 @@ public static partial class ControlEvaluator
             "Setați un mesaj care indică nivelul maxim de clasificare al stației: secpol.msc → Local Policies → Security Options → „Interactive logon: Message title for users attempting to log on” și „Interactive logon: Message text for users attempting to log on”.");
 
         // P27 time source
-        var tType = S("Time.Type");
-        var tNtp = S("Time.NtpServer");
+        var (tType, tTypePolicy) = Effective(f, "Time.PolicyType", "Time.Type");
+        var (tNtp, tNtpPolicy) = Effective(f, "Time.PolicyNtpServer", "Time.NtpServer");
+        const string timeLocal = @"HKLM\SYSTEM\CurrentControlSet\Services\W32Time\Parameters → ";
+        const string timePolicy = @"HKLM\SOFTWARE\Policies\Microsoft\W32Time\Parameters → ";
         var tMeaning = tType switch
         {
             "NTP" => "se sincronizează cu un server de timp NTP",
@@ -1455,7 +1486,8 @@ public static partial class ControlEvaluator
             tType == "" && tNtp == "" ? ControlStatus.Nedeterminat : ControlStatus.DeVerificat,
             tType == "" && tNtp == "" ? "Setările sursei de timp nu au putut fi citite." + NoRead
                 : $"Ceasul stației: {tMeaning}; server de timp configurat: {(tNtp == Absent ? "niciunul" : tNtp == "" ? "necitit" : tNtp)}. Aplicația nu măsoară abaterea ceasului; comparați ora stației cu ceasul de referință la control.",
-            [@"HKLM\SYSTEM\CurrentControlSet\Services\W32Time\Parameters → Type = " + Shown(tType), @"HKLM\SYSTEM\CurrentControlSet\Services\W32Time\Parameters → NtpServer = " + Shown(tNtp)],
+            [(tTypePolicy ? timePolicy : timeLocal) + "Type = " + Shown(tType) + (tTypePolicy ? " (politică; are prioritate)" : ""),
+             (tNtpPolicy ? timePolicy : timeLocal) + "NtpServer = " + Shown(tNtp) + (tNtpPolicy ? " (politică; are prioritate)" : "")],
             "Ora din jurnale este de încredere doar dacă ceasul este verificat periodic față de o sursă aprobată.");
 
         // A08 copies to removable media recorded?
