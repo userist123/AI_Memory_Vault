@@ -76,8 +76,8 @@ public static class Checks
             return CheckResult.Unknown(CheckIds.Dependencies, "Constatarea nu apare în Analysis/dependencies.json.");
         var missing = f.SupportingEvidence.Select(r => r.EvidenceId).Distinct(StringComparer.Ordinal).Where(id => !deps.Contains(id)).ToList();
         return missing.Count > 0
-            ? CheckResult.Unknown(CheckIds.Dependencies, $"dependencies.json nu listează {(missing.Count == 1 ? "proba" : "probele")} {Few(missing, ", ")} pe care se sprijină constatarea; refaceți analiza cazului.", missing)
-            : CheckResult.Pass(CheckIds.Dependencies, $"dependencies.json listează {(deps.Count == 1 ? "proba de care depinde" : "probele de care depinde")} constatarea.");
+            ? CheckResult.Unknown(CheckIds.Dependencies, $"Lista de dependențe a cazului nu conține {(missing.Count == 1 ? "proba" : "probele")} {Few(missing, ", ")} pe care se sprijină constatarea; refaceți analiza cazului.", missing)
+            : CheckResult.Pass(CheckIds.Dependencies, $"Lista de dependențe a cazului conține {(deps.Count == 1 ? "proba de care depinde" : "probele de care depinde")} constatarea.");
     }
 
     // ---- R10.1 SUFFICIENCY ----
