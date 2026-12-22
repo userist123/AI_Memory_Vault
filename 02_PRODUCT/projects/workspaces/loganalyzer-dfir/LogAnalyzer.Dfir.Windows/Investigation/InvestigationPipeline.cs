@@ -545,11 +545,8 @@ public sealed class InvestigationPipeline
                     r.Collection.Add(new CollectionRow(c.Name, o.Status, o.Evidence.Count, string.Join("; ", o.Errors), start, end));
                     ws.RecordCollection(new CollectionAuditRecord(c.Name, start, end, o.Status, o.ExitCode, o.Source, ws.Root, o.Evidence.Sum(e => e.Size),
                         manifest, o.Tool, o.ToolVersion, string.Join(" && ", o.Commands), string.Join("; ", o.Errors)));
-                    if (o.Status is EvidenceStatus.NotAvailable or EvidenceStatus.Failed)
-                        r.Gaps.Add(new EvidenceGap(c.Name, o.Status, string.Join("; ", o.Errors), "Sursa lipsește din analiză",
-                            c.RequiresElevation ? "Rulare ca administrator" : "Import manual al probei", elevated ? "Posibil" : "Cu drepturi de administrator"));
-                    else if (o.Errors.Count > 0)
-                        r.Gaps.Add(new EvidenceGap(c.Name, EvidenceStatus.Partial, string.Join("; ", o.Errors.Take(8)), "Unele surse lipsesc", "Rulare ca administrator / import", "Posibil"));
+                    if (o.Status is EvidenceStatus.NotAvailable or EvidenceStatus.Failed || o.Errors.Count > 0)
+                        r.Gaps.Add(GapWording.Of(c.Name, o.Status, o.Errors, c.RequiresElevation, elevated));
                 }
             }
             catch (OperationCanceledException) { runState = OperationState.Cancelled; runReason = "colectare anulată de operator"; throw; }
@@ -1035,7 +1032,7 @@ public static class LiveStateAnalyzer
                 SupportingEvidence = [.. shown.Select(x => LiveRef(item, $"Processes[pid={x.Pid}]", "Stare live: procese", ("Name", x.Name), ("Pid", x.Pid.ToString(CultureInfo.InvariantCulture)), ("Path", x.Path), ("CommandLine", x.CommandLine), ("Signature", x.Signature)))],
                 Limitations = limitations,
                 AlternativeExplanations = ["Aplicație legitimă instalată per utilizator, fără semnătură."],
-                RecommendedNextSteps = ["Izolați programul din fila „Izolare procese suspecte” pentru scanare completă."],
+                RecommendedNextSteps = ["Opriți programul din Windows (Manager de activități) sau izolați-l cu antivirusul stației, apoi scanați-l complet."],
             };
         }
         foreach (var s in snap.Services.Where(s => s.UserWritable))

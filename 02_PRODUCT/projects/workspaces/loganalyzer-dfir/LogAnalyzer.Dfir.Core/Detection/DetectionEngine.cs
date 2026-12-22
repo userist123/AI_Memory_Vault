@@ -56,7 +56,7 @@ public sealed class DetectionEngine
                 if (ioc.Refused.Count > 0)
                     e.LoadErrors.Add(new EvidenceGap($"Regulă {Path.GetFileName(f)}", EvidenceStatus.Partial,
                         $"{RoText.Count(ioc.Refused.Values.Sum(), "indicator nu este folosit", "indicatori nu sunt folosiți")} din listă: {ioc.RefusedText}",
-                        "Acești indicatori nu au fost căutați în probe", "Folosiți un tip acceptat (docs/dfir/DETECTION.md) și o valoare validă", "Da"));
+                        "Acești indicatori nu au fost căutați în probe", "Folosiți un tip de indicator acceptat de aplicație și o valoare validă", "Da"));
             });
             foreach (var f in e.Capped(Files(root, "yara", "*.yar"))) e.Try(f, () =>
             {

@@ -335,7 +335,7 @@ public static class InvestigationReportPdf
                     Head("Surse lipsă sau incomplete (înaintea constatărilor: limitează ce se poate afirma)");
                     if (r.Gaps.Count == 0) P(col, "Nicio sursă lipsă raportată.").FontColor(Muted);
                     foreach (var g in r.Gaps)
-                        P(col, RoText.FixSentences($"{LogAnalyzer.Dfir.Language.SourceNames.WithId(RoText.CleanPathsInText(g.Artifact))} — {RoLabels.Source(g.Status)}: {Sentence(RoText.CleanPathsInText(g.Reason))} Impact: {Sentence(g.Impact)} Sursă alternativă: {Sentence(g.AlternativeSource)}")).FontSize(7.5f);
+                        P(col, RoText.FixSentences($"{LogAnalyzer.Dfir.Language.SourceNames.WithId(RoText.CleanPathsInText(g.Artifact))} — {RoLabels.Source(g.Status)}: {Sentence(RoText.CleanPathsInText(g.Reason))} Impact: {Sentence(g.Impact)} {(g.AlternativeSource.Length > 0 ? "Sursă alternativă: " + Sentence(g.AlternativeSource) : "")}".TrimEnd())).FontSize(7.5f);
                 }
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.Findings))
                 {

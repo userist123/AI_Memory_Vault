@@ -293,7 +293,7 @@ public static class PolicyTimeline
         var levels = options.Expected.Select(s => Levels(s, timed, apps, security, options)).ToList();
         var gaps = levels.Select(l => Gap(l, changes, apps, security, options)).Where(g => g is not null).Select(g => g!).ToList();
         string note = options.Expected.Count > 0 ? "" :
-            "Politica așteptată: nedefinită (profilul de proceduri nu leagă nicio politică sau fișierul nu a putut fi citit); nivelurile configurat / aplicat / impus / observat nu se evaluează, iar asta nu înseamnă conform."
+            "Nivelurile configurat / aplicat / impus / observat nu se evaluează: politica așteptată este nedefinită (profilul de proceduri nu leagă nicio politică sau fișierul nu a putut fi citit), iar asta nu înseamnă conform."
             + (options.ExpectedIssues.Count > 0 ? " Motiv: " + string.Join("; ", options.ExpectedIssues) : "");
         return new PolicyTimelineResult
         {
@@ -367,11 +367,11 @@ public static class PolicyTimeline
         foreach (var e in sec.Where(e => e.EventId == "4739"))
         {
             string[] skip = ["SubjectUserSid", "SubjectUserName", "SubjectDomainName", "SubjectLogonId", "DomainName", "DomainSid", "DomainPolicyChanged"];
-            var attrs = e.Fields.Where(kv => !kv.Key.StartsWith("_x", StringComparison.Ordinal) && !skip.Contains(kv.Key, StringComparer.OrdinalIgnoreCase) && kv.Value.Length > 0 && kv.Value != "-").Select(kv => $"{kv.Key}={kv.Value}").ToList();
+            var attrs = e.Fields.Where(kv => !kv.Key.StartsWith("_x", StringComparison.Ordinal) && !skip.Contains(kv.Key, StringComparer.OrdinalIgnoreCase) && kv.Value.Length > 0 && kv.Value != "-").Select(kv => $"{kv.Key}={(kv.Value == "unavailable" ? "necunoscut" : kv.Value)}").ToList();
             list.Add(new PolicyChange
             {
                 TimeUtc = e.Time.Utc!.Value, Kind = "DOMAIN_POLICY", EventId = "4739", Who = Who(e), Host = e.Host, TargetKind = "Domain", TargetId = F(e, "DomainName"), TargetName = F(e, "DomainName"),
-                Attribute = "domain policy", NewValue = string.Join("; ", attrs), Detail = "politica de domeniu modificată; evenimentul nu poartă valorile vechi", Evidence = [Ref(e, "politică de domeniu modificată")],
+                Attribute = "politica de domeniu", NewValue = string.Join("; ", attrs), Detail = "politica de domeniu modificată; evenimentul nu poartă valorile vechi", Evidence = [Ref(e, "politică de domeniu modificată")],
             });
         }
         foreach (var e in sec.Where(e => e.EventId == "4719"))

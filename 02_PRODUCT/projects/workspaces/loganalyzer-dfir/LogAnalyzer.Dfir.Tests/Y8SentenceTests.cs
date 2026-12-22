@@ -99,6 +99,20 @@ public class Y8SentenceTests
     public void An_old_chain_step_without_a_zone_is_still_told_as_UTC() =>
         Assert.StartsWith("[08:44 UTC] primul", LogAnalyzer.Dfir.Windows.Investigation.InvestigationReportPdf.ChainStepText("[08:44] primul"));
 
+    [Theory]
+    [InlineData(EvidenceStatus.Partial, "Nu există jurnale arhivate și nici Windows.old pe această stație", true, false, "")]
+    [InlineData(EvidenceStatus.Partial, "Niciun suport extern NTFS conectat la colectare", true, true, "")]
+    [InlineData(EvidenceStatus.Partial, "Prefetch: folderul există, dar este gol (nicio execuție)", true, false, "")]
+    [InlineData(EvidenceStatus.Failed, "Access is denied: acces refuzat", true, false, "Rulare ca administrator sau import manual al probei")]
+    [InlineData(EvidenceStatus.Failed, "Access is denied: acces refuzat", true, true, "Import manual al probei")]
+    [InlineData(EvidenceStatus.Partial, "x.db: necopiat, fiindcă nu există o copie de umbră comună", true, true, "Import manual al probei")]
+    public void A_gap_says_whether_the_source_is_absent_or_unread_and_offers_only_a_real_alternative(EvidenceStatus status, string error, bool elevation, bool elevated, string alternative)
+    {
+        var gap = LogAnalyzer.Dfir.Windows.Investigation.GapWording.Of("EventLogCollector", status, [error], elevation, elevated);
+        Assert.Equal(alternative, gap.AlternativeSource);
+        Assert.Contains(alternative.Length == 0 ? "nu există pe această stație" : "nu a putut fi citită", gap.Impact);
+    }
+
     [Fact]
     public void One_omitted_finding_is_told_in_the_singular() =>
         Assert.Equal("… și încă o constatare, nelistată aici.", new PersonStory("x", PersonStoryKind.Person, [], 0, 1).OmittedLine);

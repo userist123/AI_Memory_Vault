@@ -266,6 +266,14 @@ public static class InvestigationReportText
     /// <summary>The evidence says „Din sursă: …” where it stands alone; after „sursa orei:” or „Ora din:” the two words are not said again.</summary>
     private static string TimeOrigin(string source) => source.StartsWith("Din sursă: ", StringComparison.Ordinal) ? source["Din sursă: ".Length..] : source;
 
+    /// <summary>A channel as a reader can follow it: an event log keeps its Windows name; „Artifact:…” is an internal name and is told by the source's own.</summary>
+    private static string ChannelText(string channel)
+    {
+        if (!channel.StartsWith("Artifact:", StringComparison.Ordinal)) return channel;
+        var parser = channel["Artifact:".Length..] + "Parser";
+        return LogAnalyzer.Dfir.Language.SourceNames.Knows(parser) ? LogAnalyzer.Dfir.Language.SourceNames.Of(parser) : "";
+    }
+
     private static string ConfidenceWord(Confidence c) => c switch { Confidence.High => "ridicată", Confidence.Medium => "medie", _ => "scăzută" };
 
     /// <summary>
@@ -288,7 +296,7 @@ public static class InvestigationReportText
         if (f.File.Length > 0) where.Add("fișierul " + f.File);
         if (f.Process.Length > 0) where.Add("procesul " + f.Process);
         if (f.Ip.Length > 0) where.Add("adresa " + f.Ip);
-        if (first is not null) where.Add($"locul în probă {RoText.CleanPathsInText(first.Locator)}" + (first.Channel.Length > 0 ? $" (canal: {first.Channel})" : ""));
+        if (first is not null) where.Add($"locul în probă {RoText.CleanPathsInText(first.Locator)}" + (ChannelText(first.Channel) is { Length: > 0 } channel ? $" (canal: {channel})" : ""));
         lines.Add("Unde: " + (where.Count > 0 ? string.Join(" · ", where) : "nespecificat în date"));
         if (f.Description.Length > 0) lines.Add("Detalii: " + RoText.StripVolumes(f.Description));
         if (f.ClassificationReason.Length > 0) lines.Add("De ce: " + RoText.StripVolumes(f.ClassificationReason));
@@ -298,7 +306,7 @@ public static class InvestigationReportText
         foreach (var e in refs.Take(MaxEvidencePerFinding))
         {
             lines.Add($"  {e.EvidenceId} · {RoText.CleanPathsInText(e.Locator)} · Citat: " + (e.Quote.Length > 0 ? $"„{e.Quote}”" : LogAnalyzer.Dfir.Presentation.EvidenceLevels.QuoteUnavailable));
-            lines.Add($"    {(e.Description.Length > 0 ? RoText.CleanPathsInText(e.Description) + " · " : "")}Ora din: {TimeOrigin(e.TimeSource.Length > 0 ? e.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource)}{(e.Channel.Length > 0 ? " · canal: " + e.Channel : "")}");
+            lines.Add($"    {(e.Description.Length > 0 ? RoText.CleanPathsInText(e.Description) + " · " : "")}Ora din: {TimeOrigin(e.TimeSource.Length > 0 ? e.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource)}{(ChannelText(e.Channel) is { Length: > 0 } c ? " · canal: " + c : "")}");
             how.AddRange(steps(e).Take(3));
         }
         if (refs.Count > MaxEvidencePerFinding) lines.Add($"  … încă {RoText.Count(refs.Count - MaxEvidencePerFinding, "referință", "referințe")} la elemente de probă (în Analysis/findings.json)");
