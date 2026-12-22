@@ -357,9 +357,17 @@ jobs:
           $key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$env:EDITION"
           $link = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) ($env:EDITION.Replace('.', ' ') + '.lnk')
           if (Test-Path $root) { Fail "$root există deja pe runner" }
-          function Install([string[]] $more) { & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkg 'Install-LogAnalyzer.ps1') @more | Out-Host; return $LASTEXITCODE }
+          $script:installOutput = ''
+          function Install([string[]] $more, [string] $from = $pkg) {
+            $lines = & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $from 'Install-LogAnalyzer.ps1') @more
+            $code = $LASTEXITCODE
+            $script:installOutput = $lines | Out-String
+            Write-Host $script:installOutput
+            return $code
+          }
+          # Probes that expect a refusal before the self-test pass -SkipSelfTest, so that the step runs the self-test only where it is the point.
           function MustRefuse([string] $probe, [string[]] $more) {
-            if ((Install $more) -eq 0) { Fail "Instalatorul a acceptat: $probe" }
+            if ((Install ($more + '-SkipSelfTest')) -eq 0) { Fail "Instalatorul a acceptat: $probe" }
             if (Test-Path (Join-Path $target "$env:EDITION.exe")) { Fail "Refuz cu fișiere instalate: $probe" }
             Write-Host "OK, refuzat: $probe"
           }
@@ -374,6 +382,24 @@ jobs:
           MustRefuse 'DLL adăugat în pachet' @()
           Remove-Item (Join-Path $pkg 'version.dll')
           MustRefuse 'semnătură cu alt certificat' @('-ExpectedThumbprint', ('AB' * 20))
+          # SHA256SUMS.p7s that does not verify is refused with or without -ExpectedThumbprint.
+          $p7s = Join-Path $pkg 'SHA256SUMS.p7s'
+          $signed = Test-Path -LiteralPath $p7s
+          if ($env:SIGNER_THUMBPRINT -and -not $signed) { Fail 'Pachet semnat fără SHA256SUMS.p7s' }
+          $original = $null; if ($signed) { $original = [IO.File]::ReadAllBytes($p7s) }
+          [IO.File]::WriteAllBytes($p7s, [byte[]](0x30, 0x03, 0x02, 0x01, 0x01))
+          MustRefuse 'SHA256SUMS.p7s modificat' @()
+          if ($script:installOutput -notmatch 'SHA256SUMS\.p7s') { Fail 'Refuz din alt motiv decât semnătura' }
+          if ($signed) {
+            # A real signature of the same publisher, over another manifest (another version).
+            $foreign = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'alt-pachet')
+            [IO.File]::WriteAllText((Join-Path $foreign.FullName 'SHA256SUMS'), (('a' * 64) + " *x`n"))
+            ./eng/New-PackageSignature.ps1 -PackageDirectory $foreign.FullName -CertificateThumbprint $env:SIGNER_THUMBPRINT
+            Copy-Item -LiteralPath (Join-Path $foreign.FullName 'SHA256SUMS.p7s') -Destination $p7s -Force
+            MustRefuse 'SHA256SUMS.p7s din alt pachet al aceluiași furnizor' @()
+            if ($script:installOutput -notmatch 'SHA256SUMS\.p7s') { Fail 'Refuz din alt motiv decât semnătura' }
+            [IO.File]::WriteAllBytes($p7s, $original)
+          } else { Remove-Item -LiteralPath $p7s }
           $elsewhere = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'altundeva')
           New-Item -ItemType Directory -Path $root | Out-Null
           New-Item -ItemType Junction -Path $target -Target $elsewhere.FullName | Out-Null
@@ -384,6 +410,8 @@ jobs:
           MustRefuse 'folder în care Users pot scrie' @()
           [IO.Directory]::Delete($root)
 
+          $dataRoot = Join-Path $env:ProgramData 'LogAnalyzer'
+          if (Test-Path $dataRoot) { Fail "$dataRoot există deja pe runner" }
           $expected = @(); if ($env:SIGNER_THUMBPRINT) { $expected = @('-ExpectedThumbprint', $env:SIGNER_THUMBPRINT) }
           if ((Install $expected) -ne 0) { Fail 'Instalarea a eșuat' }
           $lines = @(Get-Content (Join-Path $pkg 'SHA256SUMS'))
@@ -392,7 +420,14 @@ jobs:
             $file = Join-Path $target $rel
             if (-not (Test-Path -LiteralPath $file) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) { Fail "Fișier instalat lipsă sau diferit: $rel" }
           }
-          if (@(Get-ChildItem $target -Recurse -File -Force).Count -ne $lines.Count + 1) { Fail 'Folderul instalat are alte fișiere decât pachetul' }
+          $extra = 1; if ($signed) { $extra = 2 }   # SHA256SUMS and, when signed, SHA256SUMS.p7s
+          if (@(Get-ChildItem $target -Recurse -File -Force).Count -ne $lines.Count + $extra) { Fail 'Folderul instalat are alte fișiere decât pachetul' }
+          # The data folder created by the first install: owner Administrators, not inherited, nobody else can write.
+          Import-Module (Join-Path $pkg 'LogAnalyzer.Installer.psm1') -Force
+          $acl = Get-Acl -LiteralPath $dataRoot
+          $aces = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { [pscustomobject]@{ Sid = $_.IdentityReference.Value; Rights = [int]$_.FileSystemRights } })
+          $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+          if (-not $acl.AreAccessRulesProtected -or $owner -ne 'S-1-5-32-544' -or @(Get-LaAclProblems -Name $dataRoot -OwnerSid $owner -Aces $aces).Count -ne 0 -or -not ($aces | Where-Object { $_.Sid -eq 'S-1-5-32-545' })) { Fail "Drepturi greșite pe $dataRoot" }
           $entry = Get-ItemProperty -LiteralPath $key
           if ($entry.InstallLocation -ne $target -or $entry.DisplayVersion -ne (Get-Content (Join-Path $pkg 'VERSIUNE.txt')) -or $entry.UninstallString -notlike "*-File `"$target\Uninstall-LogAnalyzer.ps1`"*") { Fail 'Intrarea din registru este greșită' }
           if (-not (Test-Path -LiteralPath $link)) { Fail 'Lipsește scurtătura din meniul Start' }
@@ -405,14 +440,50 @@ jobs:
           $report = Join-Path $env:RUNNER_TEMP 'self-test.txt'
           $p = Start-Process -FilePath $exe -ArgumentList '--self-test', "--self-test-out=$report" -Wait -PassThru
           if (Test-Path $report) { Get-Content $report | ForEach-Object { Write-Host $_ } }
-          if ($p.ExitCode -ne 0) { Fail "self-test exited with $($p.ExitCode)" }
+          $assert = @{ Report = $report; ExitCode = $p.ExitCode }
+          if ($env:SIGNER_THUMBPRINT) { $assert['RequireSignature'] = $true }
+          $global:LASTEXITCODE = 0
+          ./eng/Assert-SelfTestReport.ps1 @assert
+          if (-not $? -or $LASTEXITCODE -ne 0) { Fail 'Raportul self-test nu trece verificarea' }
 
           $license = Join-Path $target 'license.lic'
           Set-Content -LiteralPath $license -Value 'licenta-de-test'
           $data = @("$env:ProgramData\LogAnalyzer\smoke-proba.txt", "$env:LOCALAPPDATA\LogAnalyzer\smoke-proba.txt")
           foreach ($d in $data) { New-Item -ItemType Directory -Force -Path (Split-Path $d) | Out-Null; Set-Content -LiteralPath $d -Value 'proba' }
+          $stale = Join-Path $root ".old-$env:EDITION-deadbeef"
+          New-Item -ItemType Directory -Path $stale | Out-Null
+          Set-Content -LiteralPath (Join-Path $stale 'rest.txt') -Value 'rest'
+          icacls $stale /setowner '*S-1-5-32-544' /T /Q | Out-Null
           if ((Install $expected) -ne 0) { Fail 'Actualizarea a eșuat' }
           if ((Get-Content -LiteralPath $license) -ne 'licenta-de-test') { Fail 'license.lic nu a supraviețuit actualizării' }
+          if (Test-Path -LiteralPath $stale) { Fail 'Restul .old-* nu a fost șters' }
+
+          # A copy of the package with one change and a rewritten SHA256SUMS; its .p7s no longer fits, so it is left out.
+          function NewVariant([string] $name, [scriptblock] $change) {
+            $dir = Join-Path $env:RUNNER_TEMP $name
+            Copy-Item -LiteralPath $pkg -Destination $dir -Recurse
+            Remove-Item -LiteralPath (Join-Path $dir 'SHA256SUMS.p7s') -ErrorAction SilentlyContinue
+            & $change $dir
+            $sums = @(Get-Content -LiteralPath (Join-Path $dir 'SHA256SUMS') | ForEach-Object {
+              $rel = ($_ -split ' \*', 2)[1]
+              (Get-FileHash -LiteralPath (Join-Path $dir $rel) -Algorithm SHA256).Hash.ToLowerInvariant() + " *$rel"
+            })
+            [IO.File]::WriteAllText((Join-Path $dir 'SHA256SUMS'), (($sums -join "`n") + "`n"))
+            return $dir
+          }
+          $installedHash = (Get-FileHash -LiteralPath (Join-Path $target 'e_sqlcipher.dll') -Algorithm SHA256).Hash
+          function MustKeep([string] $probe, [string] $dir, [string] $why, [string[]] $more) {
+            if ((Install $more $dir) -eq 0) { Fail "Instalatorul a acceptat: $probe" }
+            if ($script:installOutput -notmatch $why) { Fail "Refuz din alt motiv: $probe" }
+            if ((Get-FileHash -LiteralPath (Join-Path $target 'e_sqlcipher.dll') -Algorithm SHA256).Hash -ne $installedHash) { Fail "Versiunea instalată s-a schimbat: $probe" }
+            if (@(Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name.StartsWith('.') }).Count -ne 0) { Fail "Au rămas foldere temporare: $probe" }
+            Write-Host "OK, versiunea veche păstrată: $probe"
+          }
+          $older = NewVariant 'mai-vechi' { param($d) Set-Content -LiteralPath (Join-Path $d 'VERSIUNE.txt') -Value '0.0.1' }
+          MustKeep 'versiune mai veche' $older '-AllowDowngrade' @('-SkipSelfTest')
+          # A native library that does not match the manifest built into the executable, but is listed with its new hash.
+          $broken = NewVariant 'stricat' { param($d) Add-Content -LiteralPath (Join-Path $d 'e_sqlcipher.dll') -Value 'x' }
+          MustKeep 'versiunea nouă nu trece proba' $broken 'nu trece proba' @()
 
           & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $target 'Uninstall-LogAnalyzer.ps1') -Edition $env:EDITION
           if ($LASTEXITCODE -ne 0) { Fail 'Dezinstalarea a eșuat' }
