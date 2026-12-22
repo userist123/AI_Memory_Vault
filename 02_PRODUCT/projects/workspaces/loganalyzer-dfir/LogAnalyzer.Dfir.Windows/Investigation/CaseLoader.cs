@@ -90,7 +90,7 @@ public static class CaseLoader
                 try { activity = LogAnalyzer.Dfir.Analysis.UserActivityContext.Read(Path.Combine(analysis, "user_activity.json")); }
                 catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
                 {
-                    activityProblem = LogAnalyzer.Dfir.Analysis.UserActivityContext.UnevaluableBecause($"user_activity.json nu a putut fi citit ({ex.Message})");
+                    activityProblem = LogAnalyzer.Dfir.Analysis.UserActivityContext.UnevaluableBecause($"user_activity.json nu a putut fi citit ({Why(ex)})");
                 }
                 activityRestored = activity is not null && activity.TryRestoreFields(timeline);
                 notes.Add("Cronologia a fost citită din timeline.csv: conține doar coloanele acelui fișier (câmpurile specifice parserelor nu sunt păstrate în el).");
@@ -109,13 +109,13 @@ public static class CaseLoader
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException or FormatException)
         {
-            return Refuse("cazul nu poate fi citit: " + ex.Message);
+            return Refuse("cazul nu poate fi citit: " + Why(ex));
         }
 
         // Open: audited as the signed-in account (OperatorIdentity), then re-checked.
         CaseWorkspace ws;
         try { ws = CaseWorkspace.Open(full, recheck: false); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return Refuse("cazul nu poate fi deschis: " + ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return Refuse("cazul nu poate fi deschis: " + Why(ex)); }
         var rechecked = recheck ? ws.Recheck(ct) : null;
 
         var (lifecycle, reasons) = Classify(ws);
@@ -132,14 +132,14 @@ public static class CaseLoader
             result.Gaps.AddRange(ff.Gaps);
             result.FindingsJson = Path.Combine(analysis, "findings.json");
             try { result.PeTriage.AddRange(LogAnalyzer.Dfir.Detection.PeTriageFile.Read(Path.Combine(analysis, "pe_triage.json"))); }
-            catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/pe_triage.json nu a putut fi citit: " + ex.Message); }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/pe_triage.json nu a putut fi citit: " + Why(ex)); }
             RestoreDetections(analysis, result, notes);
             RestoreAntiForensics(analysis, result, notes);
             RestorePolicyTimeline(analysis, result, notes);
             try { result.Identity = LogAnalyzer.Dfir.Identity.IdentityReport.Read(Path.Combine(analysis, "identity.json")); }
-            catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/identity.json nu a putut fi citit: " + ex.Message); }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/identity.json nu a putut fi citit: " + Why(ex)); }
             try { result.IdentityGraph = LogAnalyzer.Dfir.Identity.IdentityGraphReport.Read(Path.Combine(analysis, "identity_graph.json")); }
-            catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/identity_graph.json nu a putut fi citit: " + ex.Message); }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/identity_graph.json nu a putut fi citit: " + Why(ex)); }
         }
         result.Collection.AddRange(collection);
         if (rechecked is not null)
@@ -181,6 +181,9 @@ public static class CaseLoader
         return new CaseLoadResult(loaded, null);
     }
 
+    /// <summary>The cause in the reader's language: the JSON reader's own message is English and names positions no operator can use.</summary>
+    private static string Why(Exception ex) => ex is JsonException ? "fișierul nu are formatul așteptat (deteriorat sau modificat)" : ex.Message;
+
     private const long MaxDetectionFileBytes = 256L * 1024 * 1024;
 
     /// <summary>A list the analysis saved in the case, with every entry complete; anything else is an exception that names the cause.</summary>
@@ -210,7 +213,7 @@ public static class CaseLoader
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
             result.AntiForensicsNotKept = "Verificările de ascundere a urmelor păstrate în acest caz nu au putut fi citite: nu se știe ce au găsit.";
-            notes.Add($"{result.AntiForensicsNotKept} ({ex.Message})");
+            notes.Add($"{result.AntiForensicsNotKept} ({Why(ex)})");
         }
     }
 
@@ -268,7 +271,7 @@ public static class CaseLoader
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
         {
-            NotKept("Cronologia politicilor păstrată în acest caz (Analysis/policy_timeline.json) nu a putut fi citită: nu se știe ce a arătat la analiză.", ex.Message);
+            NotKept("Cronologia politicilor păstrată în acest caz (Analysis/policy_timeline.json) nu a putut fi citită: nu se știe ce a arătat la analiză.", Why(ex));
         }
     }
 
@@ -313,7 +316,7 @@ public static class CaseLoader
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
             result.DetectionsNotKept = "Detecțiile păstrate în acest caz nu au putut fi citite: nu se știe dacă au existat potriviri.";
-            notes.Add($"{result.DetectionsNotKept} ({ex.Message})");
+            notes.Add($"{result.DetectionsNotKept} ({Why(ex)})");
             return;
         }
         var unchecked_ = Path.Combine(analysis, "rules_not_checked.json");
@@ -321,7 +324,7 @@ public static class CaseLoader
             try { result.RulesNotCheckable = ReadSaved<LogAnalyzer.Dfir.Detection.UncheckedRule>(unchecked_, u => u is { RuleId: not null, Title: not null, Missing: not null }); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
             {
-                notes.Add("Analysis/rules_not_checked.json nu a putut fi citit: " + ex.Message);
+                notes.Add("Analysis/rules_not_checked.json nu a putut fi citit: " + Why(ex));
             }
         notes.Add($"Detecții citite din caz: {LogAnalyzer.Dfir.Language.RoText.Count(result.Detections.Count, "potrivire", "potriviri")}, {LogAnalyzer.Dfir.Language.RoText.Count(result.RulesUsed.Count, "regulă încărcată", "reguli încărcate")} la analiză"
             + (result.RulesNotCheckable is { } n ? $", dintre care {n.Count} fără ce verifica." : "; nu s-a păstrat câte au avut ce verifica."));

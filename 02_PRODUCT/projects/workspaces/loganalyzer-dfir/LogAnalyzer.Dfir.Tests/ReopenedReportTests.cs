@@ -80,6 +80,8 @@ public sealed class ReopenedReportTests(ITestOutputHelper output) : IDisposable
         Assert.Null(r.PolicyTimeline);
         Assert.Contains(said, r.PolicyTimelineNotKept);
         Assert.Equal(r.PolicyTimelineNotKept, r.PolicyTimelineLine);
+        var notes = string.Join("\n", CaseLoader.Open(made.Case.Root, recheck: false).Case!.Notes);
+        Assert.DoesNotContain("LineNumber", notes);   // no English message of the JSON reader on the page
     }
 
     [Fact]
