@@ -8,7 +8,7 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis"/>
     </UserControl.Resources>
-    <Grid Margin="24">
+    <Grid x:Name="PageRows" Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -400,7 +400,8 @@
         </Expander>
         </StackPanel>
 
-        <TabControl Grid.Row="2" ctrl:PageFill.MinHeight="440" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
+        <!-- without a result the area is hidden and keeps no height: the page is then as tall as its other rows (StationControlView.FitWithoutResult) -->
+        <TabControl x:Name="ResultTabs" Grid.Row="2" ctrl:PageFill.MinHeight="{Binding ResultAreaMinHeight, FallbackValue=440}" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
             <TabItem Header="Verificări" Style="{StaticResource InspectorTabItemStyle}">
                 <DockPanel Margin="8">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">

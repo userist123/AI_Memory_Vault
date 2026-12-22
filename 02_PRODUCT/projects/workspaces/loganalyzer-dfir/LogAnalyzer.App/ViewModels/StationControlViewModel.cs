@@ -259,13 +259,15 @@ namespace LogAnalyzer.UI.ViewModels
         public bool FlowCompleted => _flow.Completed;
         public bool IsCustomPeriod => PeriodChoice == ControlPeriodChoice.Custom;
         public bool HasResult => Result is not null;
+        /// <summary>The least height of the tabs with the checks (PageFill); 0 while they are hidden, so the page is only as tall as what it shows.</summary>
+        public double ResultAreaMinHeight => HasResult ? 440 : 0;
         public string FlowNextText => _flow.IsLastStep ? "Pornește controlul" : "Înainte";
 
         partial void OnPeriodChoiceChanged(ControlPeriodChoice value) { OnPropertyChanged(nameof(IsCustomPeriod)); OnPropertyChanged(nameof(PlannedPeriod)); }
         partial void OnResultChanged(ControlResultScreen? value)
         {
             InvalidateSavedReport();   // the result screen (with the comparison) is printed
-            OnPropertyChanged(nameof(HasResult));
+            OnPropertyChanged(nameof(HasResult)); OnPropertyChanged(nameof(ResultAreaMinHeight));
             ResultNextSteps.Clear();
             if (value is not null) foreach (var st in value.NextSteps) ResultNextSteps.Add(st);
         }
