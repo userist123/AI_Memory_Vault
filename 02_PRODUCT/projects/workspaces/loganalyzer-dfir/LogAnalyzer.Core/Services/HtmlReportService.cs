@@ -9,6 +9,9 @@ namespace LogAnalyzer.Core.Services
 {
     public static class HtmlReportService
     {
+        /// <summary>At most this many timeline rows are written; the report says when there are more.</summary>
+        public const int TimelineRows = 250;
+
         public static void GenerateReport(
             string exportPath,
             List<DetectedIssue> issues,
@@ -17,7 +20,8 @@ namespace LogAnalyzer.Core.Services
             int totalEvents,
             int totalRegistry,
             int totalHosts,
-            string operatorName)
+            string operatorName,
+            int? timelineTotal = null)
         {
             var sb = new StringBuilder();
 
@@ -27,7 +31,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine("    <meta charset=\"UTF-8\">");
             sb.AppendLine("    " + HtmlText.CspMetaTag);
             sb.AppendLine("    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">");
-            sb.AppendLine("    <title>Raport Oficial DFIR - Cyber Threat Investigation</title>");
+            sb.AppendLine("    <title>Raport de lucru al sesiunii de analiză</title>");
             sb.AppendLine("    <style>");
             sb.AppendLine("        :root {");
             sb.AppendLine("            --bg-main: #0a0d14;");
@@ -55,7 +59,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine("        .kpi-card .value { font-size: 28px; font-weight: 800; color: var(--accent-cyan); }");
             sb.AppendLine("        .section { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 24px; margin-bottom: 30px; }");
             sb.AppendLine("        .section-header { font-size: 16px; font-weight: 700; color: var(--text-primary); margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }");
-            sb.AppendLine("        .hashes-block { background: #05070a; border: 1px solid var(--border); border-radius: 6px; padding: 14px; font-family: 'Consolas', monospace; font-size: 11.5px; color: #a5b4fc; white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow-y: auto; }");
+            sb.AppendLine("        .hashes-block { background: #05070a; border: 1px solid var(--border); border-radius: 6px; padding: 14px; font-family: 'Consolas', monospace; font-size: 11.5px; color: #a5b4fc; white-space: pre-wrap; word-break: break-all; }");
             sb.AppendLine("        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }");
             sb.AppendLine("        th { text-align: left; background: #0f172a; padding: 12px; color: var(--text-secondary); font-weight: 600; border-bottom: 1px solid var(--border); }");
             sb.AppendLine("        td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: top; }");
@@ -71,11 +75,12 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine("    <div class=\"container\">");
             sb.AppendLine("        <div class=\"header\">");
             sb.AppendLine("            <div class=\"header-title\">");
-            sb.AppendLine("                <h1>RAPORT OFICIAL INVESTIGAȚIE FORENZICĂ (DFIR)</h1>");
+            sb.AppendLine("                <h1>" + SessionReportText.Title + "</h1>");
             sb.AppendLine($"                <p>Generat la: {DateTime.Now:yyyy-MM-dd HH:mm:ss} | Investigator: <strong>{HtmlText.Encode(operatorName)}</strong></p>");
             sb.AppendLine("            </div>");
-            sb.AppendLine("            <div class=\"badge-status\">AIR-GAPPED COMPLIANCE VERIFIED</div>");
             sb.AppendLine("        </div>");
+
+            sb.AppendLine($"        <p>{HtmlText.Encode(SessionReportText.Scope)}</p>");
 
             // KPI Grid
             sb.AppendLine("        <div class=\"kpi-grid\">");
@@ -99,8 +104,8 @@ namespace LogAnalyzer.Core.Services
 
             // Chain of Custody
             sb.AppendLine("        <div class=\"section\">");
-            sb.AppendLine("            <div class=\"section-header\">1. LANȚUL DE CUSTODIE ȘI INTEGRITATEA PROBELOR (SHA-256)</div>");
-            sb.AppendLine($"            <div class=\"hashes-block\">{HtmlText.Encode(sessionHashes)}</div>");
+            sb.AppendLine("            <div class=\"section-header\">" + SessionReportText.IntegrityHeading + "</div>");
+            sb.AppendLine($"            <div class=\"hashes-block\">{HtmlText.Encode(SessionReportText.Integrity(sessionHashes))}</div>");
             sb.AppendLine("        </div>");
 
             // Security Alerts
@@ -108,7 +113,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine("            <div class=\"section-header\">2. ALERTE DE SECURITATE ȘI DETECȚII DE AMENINȚĂRI</div>");
             if (issues == null || issues.Count == 0)
             {
-                sb.AppendLine("            <p style=\"color: var(--text-secondary); font-style: italic;\">Nu au fost detectate anomalii critice sau amenințări cunoscute în jurnalele analizate.</p>");
+                sb.AppendLine("            <p style=\"color: var(--text-secondary); font-style: italic;\">" + SessionReportText.NoAlerts + "</p>");
             }
             else
             {
@@ -157,7 +162,7 @@ namespace LogAnalyzer.Core.Services
                 sb.AppendLine("            <table>");
                 sb.AppendLine("                <thead>");
                 sb.AppendLine("                    <tr>");
-                sb.AppendLine("                        <th style=\"width: 160px;\">Timestamp (UTC)</th>");
+                sb.AppendLine("                        <th style=\"width: 160px;\">Data și ora</th>");
                 sb.AppendLine("                        <th style=\"width: 90px;\">Sursă</th>");
                 sb.AppendLine("                        <th style=\"width: 140px;\">Categorie</th>");
                 sb.AppendLine("                        <th style=\"width: 130px;\">Utilizator / Host</th>");
@@ -165,7 +170,7 @@ namespace LogAnalyzer.Core.Services
                 sb.AppendLine("                    </tr>");
                 sb.AppendLine("                </thead>");
                 sb.AppendLine("                <tbody>");
-                foreach (var item in timeline.Take(250)) // Cap top 250 in HTML for performance
+                foreach (var item in timeline.Take(TimelineRows))
                 {
                     sb.AppendLine("                    <tr>");
                     sb.AppendLine($"                        <td style=\"font-family: monospace;\">{item.Timestamp:yyyy-MM-dd HH:mm:ss}</td>");
@@ -177,6 +182,8 @@ namespace LogAnalyzer.Core.Services
                 }
                 sb.AppendLine("                </tbody>");
                 sb.AppendLine("            </table>");
+                if (SessionReportText.CutNotice(Math.Min(timeline.Count, TimelineRows), Math.Max(timelineTotal ?? timeline.Count, timeline.Count)) is { } cut)
+                    sb.AppendLine($"            <p><strong>{HtmlText.Encode(cut)}</strong></p>");
             }
             sb.AppendLine("        </div>");
 

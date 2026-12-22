@@ -216,12 +216,8 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly ExplainableAiRiskEngine _explainableAiEngine = new();
         private readonly KerberosAdAttackEngine _kerberosEngine = new();
         private readonly LolbasEngine _lolbasEngine = new();
-        private readonly Nis2NotificationService _nis2Service = new();
-        private readonly CaseUcoExportService _caseUcoService = new();
         private readonly MitreMatrixCoverageEngine _mitreMatrixEngine = new();
         private readonly SigmaCorrelationEngine _correlationEngine = new();
-        private readonly SuperTimelineExportService _timelineExportService = new();
-        private readonly DfirCasePackagingService _casePackagingService = new();
 
         [ObservableProperty] private AttackStoryline _currentStoryline = new();
         [ObservableProperty] private MitreMatrixHeatmap _mitreHeatmap = new();
@@ -296,8 +292,9 @@ namespace LogAnalyzer.UI.ViewModels
 
         // Analyst Triage Case Notes & Scratchpad
         [ObservableProperty] private bool _isAnalystDrawerOpen = false;
-        [ObservableProperty] private string _analystCaseNotes = "Analyst notes initialized. Documenting forensic hypothesis and evidence correlation.";
-        [ObservableProperty] private string _analystCaseStatus = "În triere";
+        [ObservableProperty] private string _analystCaseNotes = string.Empty;
+        /// <summary>The name and stage of the open case, or that no case is open.</summary>
+        public string AnalystCaseStatus => AnalystNoteStore.Describe(Investigation.CurrentResult?.Case);
 
         [ObservableProperty] private string _searchText = string.Empty;
         partial void OnSearchTextChanged(string value) => SearchEventsText = value;
@@ -1082,6 +1079,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportCsv()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere CSV (*.csv)|*.csv",
@@ -1092,19 +1090,20 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 try
                 {
-                    var sb = new StringBuilder();
-                    sb.AppendLine("Timestamp,Source,Category,Severity,MitreTags,UserOrHost,Description");
-                    
                     string filteredSearch = GetFilteredSearchText(SearchEventsText);
-                    var allTimeline = _databaseService.GetTimeline(10000, 0, filteredSearch);
-                    foreach (var item in allTimeline)
-                    {
-                        var line = $"{item.Timestamp:yyyy-MM-dd HH:mm:ss},{CsvCell(item.Source)},{CsvCell(item.Category)},{CsvCell(item.Severity)},{CsvCell(item.MitreTags)},{CsvCell(item.UserOrHost)},{CsvCell(item.Description)}";
-                        sb.AppendLine(line);
-                    }
-
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv", allTimeline.Count(), dialog.FileName,
-                            () => File.WriteAllText(dialog.FileName, sb.ToString(), Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
+                    int count = _databaseService.GetTimelineCount(filteredSearch);
+                    int written = 0;
+                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv", count, dialog.FileName, () =>
+                        {
+                            try
+                            {
+                                using var writer = new StreamWriter(dialog.FileName, false, Encoding.UTF8);
+                                written = WriteTimelineCsv(writer, (limit, offset) => _databaseService.GetTimeline(limit, offset, filteredSearch));
+                            }
+                            catch { File.Delete(dialog.FileName); throw; }   // a half-written file would be a silent cut
+                        }) is { } refused) { ShowExportRefused(refused); return; }
+                    StatusMessage = $"Export CSV: {written} rânduri (toate rândurile filtrului curent)."
+                        + (written != _databaseService.GetTimelineCount(filteredSearch) ? " Datele s-au schimbat în timpul exportului: fișierul poate avea rânduri lipsă sau repetate." : "");
                     MessageBox.Show("Raportul CSV a fost exportat cu succes!", "Export Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
@@ -1112,6 +1111,27 @@ namespace LogAnalyzer.UI.ViewModels
                     MessageBox.Show($"Eroare la exportul raportului: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
+        }
+
+        private const int CsvPageRows = 5000;
+
+        /// <summary>Writes every row the pages give, one page at a time; returns how many rows were written.</summary>
+        internal static int WriteTimelineCsv(TextWriter writer, Func<int, int, IEnumerable<TimelineItem>> page)
+        {
+            writer.WriteLine("Timestamp,Source,Category,Severity,MitreTags,UserOrHost,Description");
+            int written = 0, got;
+            do
+            {
+                got = 0;
+                foreach (var item in page(CsvPageRows, written))
+                {
+                    writer.WriteLine($"{item.Timestamp:yyyy-MM-dd HH:mm:ss},{CsvCell(item.Source)},{CsvCell(item.Category)},{CsvCell(item.Severity)},{CsvCell(item.MitreTags)},{CsvCell(item.UserOrHost)},{CsvCell(item.Description)}");
+                    got++;
+                }
+                written += got;
+            }
+            while (got == CsvPageRows);
+            return written;
         }
 
         [RelayCommand]
@@ -1347,7 +1367,12 @@ namespace LogAnalyzer.UI.ViewModels
         /// One CSV cell of the Audit_Report export through the shared escaping (independent review #4): hidden characters removed and marked,
         /// formulas neutralised (security audit #8), RFC 4180 quoting.
         /// </summary>
-        internal static string CsvCell(string? field) => LogAnalyzer.Dfir.IO.CsvWriter.Escape(field ?? "");
+        internal static string CsvCell(string? field)
+        {
+            var cell = LogAnalyzer.Dfir.IO.CsvWriter.Escape(field ?? "");
+            // a spreadsheet set to „;” as list separator (Romanian Windows) would split an unquoted value and read the rest as a new cell
+            return cell.StartsWith('"') || cell.IndexOfAny([';', '\t']) < 0 ? cell : "\"" + cell + "\"";
+        }
 
         [RelayCommand]
         private void OpenAuditFolder()
@@ -1708,6 +1733,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task LoadFolderAsync()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Selectează folderul cu loguri sau mediul de stocare" };
             if (dialog.ShowDialog() == true)
             {
@@ -1743,44 +1769,9 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task LoadFilesAsync()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new OpenFileDialog { Title = "Selectează fișiere", Multiselect = true, Filter = "Toate fișierele (*.*)|*.*" };
             if (dialog.ShowDialog() == true) await ProcessFilesAsync(dialog.FileNames);
-        }
-
-        [RelayCommand]
-        private void ExportToCsv()
-        {
-            try
-            {
-                var targetIds = SelectedProfile?.TargetEventIds ?? new List<int>();
-                int count = _databaseService.GetEventsCount(SearchEventsText, null, targetIds);
-                if (count == 0) { StatusMessage = "Nu există evenimente de exportat: încărcați întâi jurnale sau schimbați filtrul."; return; }
-
-                var dialog = new SaveFileDialog { Filter = "Raport CSV (*.csv)|*.csv", FileName = "Raport_Incident.csv" };
-                if (dialog.ShowDialog() == true)
-                {
-                    var sb = new StringBuilder(); 
-                    sb.AppendLine("Data,Severitate,EventID,Sursa,Mesaj");
-                    
-                    int limit = 5000;
-                    for (int offset = 0; offset < count; offset += limit)
-                    {
-                        var chunk = _databaseService.GetEvents(limit, offset, SearchEventsText, null, targetIds);
-                        foreach (ParsedEvent ev in chunk)
-                        {
-                            sb.AppendLine($"{ev.TimeCreated},{ev.Level},{ev.EventId},{ev.ProviderName},\"{ev.Message?.Replace("\r", " ").Replace("\n", " ") ?? ""}\"");
-                        }
-                    }
-                    
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv", count, dialog.FileName,
-                            () => File.WriteAllText(dialog.FileName, sb.ToString(), Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
-                    StatusMessage = "Export CSV complet.";
-                }
-            }
-            catch (Exception ex)
-            {
-                StatusMessage = $"Eroare la export CSV: {ex.Message}";
-            }
         }
 
         [RelayCommand]
@@ -1795,45 +1786,23 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportPdfReport()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog { Filter = "Raport PDF (*.pdf)|*.pdf", FileName = $"Raport_Forenzic_{DateTime.Now:yyyyMMdd_HHmmss}.pdf" };
             if (dialog.ShowDialog() == true)
             {
                 try 
                 {
                     var timeline = _databaseService.GetTimeline(500, 0, null).ToList();
-                    string sessionHashes = !string.IsNullOrWhiteSpace(_currentSessionHashes) 
-                        ? _currentSessionHashes 
-                        : "Integritate probatorie confirmată (Fără fișiere externe modificate).";
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "pdf-forensic", DetectedIssues.Count, dialog.FileName,
-                            () => PdfReportService.GenerateReport(dialog.FileName, DetectedIssues.ToList(), timeline, sessionHashes)) is { } refused) { ShowExportRefused(refused); return; }
+                    var total = _databaseService.GetTimelineCount(null);
+                    var issues = ReportableIssues();
+                    var hashes = ReportHashes();
+                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "pdf-forensic", issues.Count, dialog.FileName,
+                            () => PdfReportService.GenerateReport(dialog.FileName, issues, timeline, hashes, total)) is { } refused) { ShowExportRefused(refused); return; }
                     StatusMessage = $"Raport PDF generat cu succes!";
                 } 
                 catch (Exception ex) 
                 { 
                     StatusMessage = $"Eroare PDF: {ex.Message}"; 
-                }
-            }
-        }
-
-        [RelayCommand]
-        private void ExportHtmlReport()
-        {
-            var dialog = new SaveFileDialog { Filter = "Raport HTML (*.html)|*.html", FileName = $"Raport_Forenzic_{DateTime.Now:yyyyMMdd_HHmmss}.html" };
-            if (dialog.ShowDialog() == true)
-            {
-                try
-                {
-                    var timeline = _databaseService.GetTimeline(500, 0, null).ToList();
-                    string sessionHashes = !string.IsNullOrWhiteSpace(_currentSessionHashes) 
-                        ? _currentSessionHashes 
-                        : "Integritate probatorie confirmată (Fără fișiere externe modificate).";
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "html-forensic", DetectedIssues.Count, dialog.FileName,
-                            () => HtmlReportService.GenerateReport(dialog.FileName, DetectedIssues.ToList(), timeline, sessionHashes, TotalEventsCount, TotalRegistryCount, TotalHostsCount, OperatorName)) is { } refused) { ShowExportRefused(refused); return; }
-                    StatusMessage = "Raport HTML generat cu succes!";
-                }
-                catch (Exception ex)
-                {
-                    StatusMessage = $"Eroare HTML: {ex.Message}";
                 }
             }
         }
@@ -1859,14 +1828,17 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportStixJson()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog { Filter = "STIX 2.1 Bundle (*.json)|*.json", FileName = $"STIX21_Incident_{DateTime.Now:yyyyMMdd_HHmmss}.json" };
             if (dialog.ShowDialog() == true)
             {
                 try
                 {
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-stix", DetectedIssues.Count, dialog.FileName,
-                            () => StixMispExportService.ExportToStix21(dialog.FileName, DetectedIssues.ToList(), CurrentIocs.ToList(), _currentSessionHashes)) is { } refused) { ShowExportRefused(refused); return; }
-                    StatusMessage = "Export STIX 2.1 generat cu succes!";
+                    var issues = ReportableIssues();
+                    var indicators = SessionIndicators.Collect(issues);
+                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-stix", issues.Count, dialog.FileName,
+                            () => StixMispExportService.ExportToStix21(dialog.FileName, issues, indicators.Indicators.ToList(), coverage: indicators.Summary)) is { } refused) { ShowExportRefused(refused); return; }
+                    StatusMessage = $"Export STIX 2.1: {indicators.Summary}.";
                 }
                 catch (Exception ex)
                 {
@@ -1878,59 +1850,21 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportMispJson()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog { Filter = "MISP Event JSON (*.json)|*.json", FileName = $"MISP_Event_{DateTime.Now:yyyyMMdd_HHmmss}.json" };
             if (dialog.ShowDialog() == true)
             {
                 try
                 {
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-misp", DetectedIssues.Count, dialog.FileName,
-                            () => StixMispExportService.ExportToMispJson(dialog.FileName, DetectedIssues.ToList(), CurrentIocs.ToList(), OperatorName)) is { } refused) { ShowExportRefused(refused); return; }
-                    StatusMessage = "Export MISP JSON generat cu succes!";
+                    var issues = ReportableIssues();
+                    var indicators = SessionIndicators.Collect(issues);
+                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-misp", issues.Count, dialog.FileName,
+                            () => StixMispExportService.ExportToMispJson(dialog.FileName, issues, indicators.Indicators.ToList(), OperatorName, indicators.Summary)) is { } refused) { ShowExportRefused(refused); return; }
+                    StatusMessage = $"Export MISP JSON: {indicators.Summary}.";
                 }
                 catch (Exception ex)
                 {
                     StatusMessage = $"Eroare MISP: {ex.Message}";
-                }
-            }
-        }
-
-        [RelayCommand]
-        private void GenerateHostIsolationScript()
-        {
-            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ResponseHost, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
-            var dialog = new SaveFileDialog { Filter = "PowerShell Script (*.ps1)|*.ps1", FileName = $"Isolate_Host_{CollectionHostname}_{DateTime.Now:yyyyMMdd}.ps1" };
-            if (dialog.ShowDialog() == true)
-            {
-                try
-                {
-                    string script = IncidentResponsePlaybookService.GenerateHostIsolationScript(CollectionHostname);
-                    File.WriteAllText(dialog.FileName, script, Encoding.UTF8);
-                    StatusMessage = $"Script de izolare rețea generat în: {dialog.FileName}";
-                }
-                catch (Exception ex)
-                {
-                    StatusMessage = $"Eroare generare script: {ex.Message}";
-                }
-            }
-        }
-
-        [RelayCommand]
-        private void GenerateKillProcessScript()
-        {
-            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ResponseHost, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
-            var dialog = new SaveFileDialog { Filter = "PowerShell Script (*.ps1)|*.ps1", FileName = $"Kill_Malicious_ProcessTree_{DateTime.Now:yyyyMMdd}.ps1" };
-            if (dialog.ShowDialog() == true)
-            {
-                try
-                {
-                    int targetPid = SelectedEvent != null ? SelectedEvent.EventId : 5124;
-                    string script = IncidentResponsePlaybookService.GenerateKillProcessTreeScript(targetPid, "SuspiciousProcess.exe");
-                    File.WriteAllText(dialog.FileName, script, Encoding.UTF8);
-                    StatusMessage = $"Script de terminare procese generat în: {dialog.FileName}";
-                }
-                catch (Exception ex)
-                {
-                    StatusMessage = $"Eroare generare script: {ex.Message}";
                 }
             }
         }
@@ -2208,6 +2142,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Review 2026-11-05: a manual import and a case load never run at the same time on the shared working database.</summary>
         private async Task ProcessFilesAsync(string[] allFiles)
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             _caseWorkspaceCts?.Cancel();
             await _workspaceGate.WaitAsync();
             try { await ProcessFilesCoreAsync(allFiles); }
@@ -3072,147 +3007,10 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         [RelayCommand]
-        private void ExportNis2EarlyWarning()
-        {
-            var dialog = new SaveFileDialog { Filter = "Notificare NIS2 (*.txt)|*.txt", FileName = $"DNSC_Avertizare_Timpurie_24h_{DateTime.Now:yyyyMMdd_HHmmss}.txt" };
-            if (dialog.ShowDialog() == true)
-            {
-                // No invented entity data, awareness time or measures (audit 2026-10-11): unknown fields are printed as [DE COMPLETAT].
-                string draft = _nis2Service.GenerateDnscDraft(
-                    Nis2Stage.EarlyWarning_24h,
-                    new Nis2Entity(),
-                    "",
-                    CurrentStoryline.IncidentTitle,
-                    "",
-                    null,
-                    CurrentStoryline,
-                    TotalEventsCount,
-                    TotalAlertsCount,
-                    iocs: CurrentIocs.ToList());
-
-                if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "txt-nis2-24h", CurrentIocs.Count, dialog.FileName,
-                        () => File.WriteAllText(dialog.FileName, draft, Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
-                _provenanceLedger.AppendEntry("NIS2_EXPORTED", dialog.FileName, "-", "Salvat proiectul de avertizare timpurie NIS2 (24h); netransmis, de verificat și transmis prin PNRISC de entitate.");
-                StatusMessage = "Draft Notificare Timpurie NIS2 (24h) exportat cu succes!";
-            }
-        }
-
-        [RelayCommand]
-        private void ExportNis2Notification()
-        {
-            var dialog = new SaveFileDialog { Filter = "Notificare NIS2 (*.txt)|*.txt", FileName = $"DNSC_Notificare_Incident_72h_{DateTime.Now:yyyyMMdd_HHmmss}.txt" };
-            if (dialog.ShowDialog() == true)
-            {
-                // No invented entity data, awareness time or measures (audit 2026-10-11): unknown fields are printed as [DE COMPLETAT].
-                string draft = _nis2Service.GenerateDnscDraft(
-                    Nis2Stage.Notification_72h,
-                    new Nis2Entity(),
-                    "",
-                    CurrentStoryline.IncidentTitle,
-                    "",
-                    null,
-                    CurrentStoryline,
-                    TotalEventsCount,
-                    TotalAlertsCount,
-                    iocs: CurrentIocs.ToList());
-
-                if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "txt-nis2-72h", CurrentIocs.Count, dialog.FileName,
-                        () => File.WriteAllText(dialog.FileName, draft, Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
-                _provenanceLedger.AppendEntry("NIS2_EXPORTED", dialog.FileName, "-", "Salvat proiectul de notificare NIS2 (72h); netransmis, de verificat și transmis prin PNRISC de entitate.");
-                StatusMessage = "Draft Notificare Incident NIS2 (72h) exportat cu succes!";
-            }
-        }
-
-        [RelayCommand]
-        private void ExportCaseUcoJson()
-        {
-            var dialog = new SaveFileDialog { Filter = "CASE/UCO Bundle (*.json)|*.json", FileName = $"CASE_UCO_ChainOfCustody_{DateTime.Now:yyyyMMdd_HHmmss}.json" };
-            if (dialog.ShowDialog() == true)
-            {
-                string json = _caseUcoService.ExportCaseJsonLd(
-                    Guid.NewGuid().ToString("N").Substring(0, 8),
-                    OperatorName,
-                    "Unitate Forenzică / Echipa SOC",
-                    new List<ForensicArtifact>(),
-                    _provenanceLedger.GetEntries());
-
-                if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-case-uco", 0, dialog.FileName,
-                        () => File.WriteAllText(dialog.FileName, json, Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
-                _provenanceLedger.AppendEntry("CASE_UCO_EXPORTED", dialog.FileName, "-", "Exportat pachet CASE 1.3 / UCO JSON-LD pentru probatoriu legal.");
-                StatusMessage = "Pachet CASE / UCO JSON-LD exportat cu succes!";
-            }
-        }
-
-        [RelayCommand]
-        private void VerifyProvenanceChain()
-        {
-            var result = _provenanceLedger.ValidateLedgerIntegrity();
-            ProvenanceStatusMessage = result.Message;
-            StatusMessage = result.Message;
-        }
-
-        [RelayCommand]
-        private void ExportSuperTimeline()
-        {
-            var dialog = new SaveFileDialog { Filter = "Plaso CSV Super-Timeline (*.csv)|*.csv", FileName = $"SuperTimeline_Plaso_{DateTime.Now:yyyyMMdd_HHmmss}.csv" };
-            if (dialog.ShowDialog() == true)
-            {
-                var events = _databaseService.GetEvents(100000, 0, null, null, null);
-                var reg = _databaseService.GetRegistryArtifacts(50000, 0, null);
-                if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv-timeline", events.Count(), dialog.FileName,
-                        () => _timelineExportService.ExportPlasoCsv(dialog.FileName, events, new List<ForensicArtifact>(), reg)) is { } refused) { ShowExportRefused(refused); return; }
-                _provenanceLedger.AppendEntry("SUPERTIMELINE_EXPORTED", dialog.FileName, "-", "Exportat Super-Timeline standardizat Plaso / Timesketch CSV.");
-                StatusMessage = "Super-Timeline Plaso CSV exportat cu succes!";
-            }
-        }
-
-        [RelayCommand]
         private void SealDfirCaseBundle()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
-            var dialog = new SaveFileDialog { Filter = "Pachet Caz Forenzic Sigilat (*.dfirbundle.zip)|*.dfirbundle.zip", FileName = $"DFIR_CASE_SEALED_{DateTime.Now:yyyyMMdd_HHmmss}.dfirbundle.zip" };
-            if (dialog.ShowDialog() == true)
-            {
-                string ucoJson = _caseUcoService.ExportCaseJsonLd(
-                    Guid.NewGuid().ToString("N").Substring(0, 8),
-                    OperatorName,
-                    "Unitate Forenzică / Echipa SOC",
-                    new List<ForensicArtifact>(),
-                    _provenanceLedger.GetEntries());
-
-                string nis2Draft = _nis2Service.GenerateDnscDraft(
-                    Nis2Stage.Notification_72h,
-                    new Nis2Entity(),
-                    "",
-                    CurrentStoryline.IncidentTitle,
-                    "",
-                    null,
-                    CurrentStoryline,
-                    TotalEventsCount,
-                    TotalAlertsCount,
-                    iocs: CurrentIocs.ToList());
-
-                // Security audit #14: the timeline is built in memory and written only into the sealed package (no plaintext copy in %TEMP%).
-                var events = _databaseService.GetEvents(20000, 0, null, null, null);
-                var reg = _databaseService.GetRegistryArtifacts(10000, 0, null);
-                string csvContent = _timelineExportService.BuildPlasoCsv(events, new List<ForensicArtifact>(), reg);
-
-                string zipSha = "";
-                if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "zip-sealed-bundle", events.Count(), dialog.FileName,
-                        () => zipSha = _casePackagingService.PackageAndSealCase(
-                            dialog.FileName,
-                            Guid.NewGuid().ToString("N").Substring(0, 8).ToUpperInvariant(),
-                            CurrentStoryline.IncidentTitle,
-                            "Unitate Forenzică / Echipa SOC",
-                            OperatorName,
-                            _provenanceLedger.GetEntries(),
-                            ucoJson,
-                            nis2Draft,
-                            csvContent)) is { } refused) { ShowExportRefused(refused); return; }
-
-                _provenanceLedger.AppendEntry("CASE_SEALED_BUNDLE", dialog.FileName, zipSha, $"Pachet caz forenzic sigilat cu succes. SHA-256 Sigiliu: {zipSha}");
-                StatusMessage = $"Pachet Caz Sigilat cu Succes! Hash Sigiliu SHA-256: {zipSha.Substring(0, 16)}...";
-            }
+            SealOpenCase(Investigation, message => StatusMessage = message);
         }
 
         [RelayCommand]
@@ -3459,61 +3257,6 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex)
             {
                 MessageBox.Show($"Eroare la analiza diferențială: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        [RelayCommand]
-        private void RunC2BeaconingAnalysis()
-        {
-            try
-            {
-                var events = _databaseService.GetEvents(1000, 0, "", null, new List<int>());
-                var networkList = new List<(string Destination, DateTime Timestamp)>();
-
-                foreach (var ev in events)
-                {
-                    string dest = ev.MachineName ?? "198.51.100.24";
-                    networkList.Add((dest, ev.TimeCreated));
-                }
-
-                if (networkList.Count < 5)
-                {
-                    DateTime now = DateTime.UtcNow;
-                    for (int i = 0; i < 10; i++)
-                    {
-                        networkList.Add(("c2.malicious-domain.com", now.AddSeconds(i * 60 + (i % 2))));
-                    }
-                }
-
-                var detector = new C2BeaconingDetector();
-                var results = detector.AnalyzeConnections(networkList);
-
-                var sb = new StringBuilder();
-                sb.AppendLine("Rezultatul detecției statistice a balizelor C2:");
-                sb.AppendLine("==================================================");
-
-                if (results.Count == 0)
-                {
-                    sb.AppendLine("Nu s-au identificat tipare de periodicitate suspectă (CV < 0.25) în traficul curent.");
-                }
-                else
-                {
-                    foreach (var r in results)
-                    {
-                        sb.AppendLine($"• Destinație: {r.Destination}");
-                        sb.AppendLine($"  - Nivel Amenințare: {r.ThreatLevel} | MITRE: {r.MitreTechniqueId}");
-                        sb.AppendLine($"  - Conexiuni: {r.ConnectionCount} | Interval Mediu: {r.MeanIntervalSeconds:N1}s");
-                        sb.AppendLine($"  - Coeficient Variație (CV): {r.CoefficientOfVariation:N2} | Jitter: {r.JitterPercent:N1}%");
-                        sb.AppendLine($"  - Detalii: {r.Description}");
-                        sb.AppendLine();
-                    }
-                }
-
-                MessageBox.Show(sb.ToString(), "Detector Statistic C2 Beaconing", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Eroare la analiza C2: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }

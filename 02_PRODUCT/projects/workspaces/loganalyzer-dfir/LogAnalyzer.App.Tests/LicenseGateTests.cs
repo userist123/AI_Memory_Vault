@@ -502,10 +502,16 @@ public sealed class LicenseGateTests : IDisposable
         yield return S("ViewModels/MainViewModel.cs", "private async Task StartCollectionAsync()", Req + "CaseLocal");
         yield return S("ViewModels/MainViewModel.cs", "private async Task SanitizeMediaAndGenerateCertPdfAsync()", Req + "CaseLocal");
         yield return S("ViewModels/MainViewModel.cs", "private void SealDfirCaseBundle()", Req + "CaseLocal");
+        yield return S("ViewModels/MainViewModel.cs", "private async Task LoadFolderAsync()", Req + "CaseLocal");
+        yield return S("ViewModels/MainViewModel.cs", "private async Task LoadFilesAsync()", Req + "CaseLocal");
+        yield return S("ViewModels/MainViewModel.cs", "private async Task ProcessFilesAsync(string[] allFiles)", Req + "CaseLocal");
+        yield return S("ViewModels/MainViewModel.cs", "private void ExportCsv()", Req + "ReportPv");
+        yield return S("ViewModels/MainViewModel.cs", "private void ExportPdfReport()", Req + "ReportPv");
+        yield return S("ViewModels/MainViewModel.cs", "private void ExportStixJson()", Req + "ReportPv");
+        yield return S("ViewModels/MainViewModel.cs", "private void ExportMispJson()", Req + "ReportPv");
+        yield return S("ViewModels/MainViewModel.Exports.cs", "private void SaveAnalystNote()", Req + "CaseLocal");
         yield return S("ViewModels/MainViewModel.cs", "private void StartLiveMonitoring()", Req + "CollectLan");
         yield return S("ViewModels/MainViewModel.cs", "private void StartSyslog()", Req + "CollectLan");
-        yield return S("ViewModels/MainViewModel.cs", "private void GenerateHostIsolationScript()", Req + "ResponseHost");
-        yield return S("ViewModels/MainViewModel.cs", "private void GenerateKillProcessScript()", Req + "ResponseHost");
         yield return S("ViewModels/SignedMediaRegisterViewModel.cs", "private void EnrollConnected()", Req + "ControlStation");
         yield return S("ViewModels/SignedMediaRegisterViewModel.cs", "private void SignAndExport()", Req + "ControlStation");
         yield return S("ViewModels/SignedMediaRegisterViewModel.cs", "private void ImportSigned()", Req + "ControlStation");
