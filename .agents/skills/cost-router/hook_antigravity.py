@@ -359,7 +359,9 @@ def _is_router_call(command: str) -> bool:
     words = words[1:]
     while words and re.fullmatch(r"-[IEsSBuq]+|-[0-9][0-9.]*", words[0]):
         words = words[1:]
-    if len(words) < 3 or words[0] != "-m" or words[1] not in ROUTER_MODULES or words[2] not in ("advise", "route", "dispatch"):
+    if len(words) < 3 or words[0] != "-m" or words[1] not in ROUTER_MODULES:
+        return False
+    if words[2] not in ("advise", "route", "dispatch"):
         return False
     if words[1] == "routing.route_cli" and not re.search(r"03_IMPLEMENTATION[\\/]packages", path):
         return False  # no such module
@@ -420,8 +422,8 @@ def _guard_answer(payload: dict | None) -> dict | None:
         call = (payload or {}).get("toolCall")
         if isinstance(call, dict) and call.get("name") in READ_TOOLS:
             return {"decision": "allow"}
-        return {"decision": "deny", "reason": (f"vault hook: the integrity guard cannot be asked ({type(exc).__name__})."
-                                               " Until it is repaired only reading is allowed; tell the owner.")}
+        return {"decision": "deny", "reason": f"vault hook: the integrity guard cannot be asked ({type(exc).__name__})."
+                                              " Until it is repaired only reading is allowed; tell the owner."}
 
 
 def handle_pre_tool_use(payload: dict) -> dict | None:

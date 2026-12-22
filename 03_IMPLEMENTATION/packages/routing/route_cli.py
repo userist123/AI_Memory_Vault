@@ -4,12 +4,16 @@ import argparse,json,os,signal,sys
 from pathlib import Path
 
 from .agent_router import AgentRouter, RoutingError
-from .dispatcher import AgentDispatcher, DispatchError
 from .models import PrivacyMode,QualityTier,RiskLevel,TaskRequest
 from .registry import RegistryError, RouteRegistry, runtime_available
 
 ROOT=Path(__file__).resolve().parents[3]
 REGISTRY=ROOT/"04_CONFIG"/"agent_router.json"
+
+def _dispatcher():
+    """Only `dispatch` and `verify` need it, and it brings an HTTP client: hooks run `route` for every agent."""
+    from . import dispatcher
+    return dispatcher
 
 def in_claude_code() -> bool:
     """Claude Code sets CLAUDECODE=1 in the environment of the commands it runs."""
@@ -82,7 +86,7 @@ def main():
     try: sys.stdout.reconfigure(encoding="utf-8",errors="replace")
     except (AttributeError, ValueError): pass
     try: code=_main()
-    except (RegistryError, RoutingError, DispatchError) as exc:
+    except (RegistryError, RoutingError, _dispatcher().DispatchError) as exc:
         print(json.dumps({"status":"BLOCKED","rejected":[f"{type(exc).__name__}: {exc}"],"warnings":[]},ensure_ascii=False,indent=2))
         code=2 if sys.argv[1:2]==["verify"] else 1  # 1 is the verdict FAIL there
     except KeyboardInterrupt:
@@ -122,7 +126,7 @@ def _main()->int:
     goal=_goal(a)
     if a.cmd=="verify":
         signal.signal(signal.SIGTERM,_interrupt)
-        answer=AgentDispatcher(reg).verify(a.task,goal,_availability(reg),tuple(a.accept))
+        answer=_dispatcher().AgentDispatcher(reg).verify(a.task,goal,_availability(reg),tuple(a.accept))
         print(json.dumps(answer,ensure_ascii=False,indent=2))
         return {"PASS":0,"FAIL":1}.get(answer["verdict"],2)
     req=TaskRequest(goal=goal,capabilities=tuple(a.capability),risk=RiskLevel[a.risk.upper()],
@@ -141,7 +145,7 @@ def _main()->int:
             raise SystemExit(f"route targets the Claude Code subagent {decision.execution_contract.get('subagent_type')}:"
                              " spawn it with the Agent tool from the host session; dispatch refused")
         signal.signal(signal.SIGTERM,_interrupt)  # stop the program we started before we go
-        dispatcher=AgentDispatcher(reg)
+        dispatcher=_dispatcher().AgentDispatcher(reg)
         packet=dispatcher.make_packet(decision,goal,a.source_agent,tuple(a.accept))
         result=dispatcher.dispatch(decision,packet)
         print(json.dumps(result.__dict__,ensure_ascii=False,indent=2))

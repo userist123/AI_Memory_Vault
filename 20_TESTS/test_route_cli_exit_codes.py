@@ -53,6 +53,17 @@ def test_the_launcher_at_the_repository_root_runs_the_same_command(tmp_path):
         assert (json.loads(p.stdout)["status"], p.returncode) == (status, code), p.stderr
 
 
+@pytest.mark.parametrize("command", ["route", "advise"])
+def test_a_route_loads_neither_the_dispatcher_nor_an_http_client(tmp_path, command):
+    """Hooks ask on every prompt and for every agent: what only `dispatch` needs must not cost them time."""
+    code = ("import sys; from routing import route_cli\ntry: route_cli.main()\nfinally: "
+            "print([m for m in ('routing.dispatcher', 'urllib.request') if m in sys.modules], file=sys.stderr)")
+    env = {"PATH": str(tmp_path), "PYTHONPATH": str(PKGS), "PYTHONDONTWRITEBYTECODE": "1"}
+    p = subprocess.run([sys.executable, "-c", code, command, "--goal", "add a test"], env=env, cwd=tmp_path,
+                       capture_output=True, text=True, timeout=60)
+    assert json.loads(p.stdout)["status"] in ("PLANNED", "ok") and p.stderr.strip() == "[]"
+
+
 def test_advise_is_the_answer_of_the_tool(tmp_path, monkeypatch):
     """Without MCP an agent gets what `vault_route` would have said: the owner's skill, the tier, the reviewer."""
     monkeypatch.syspath_prepend(str(PKGS))

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import hashlib, ipaddress, json, os, re, shutil, time, urllib.parse, urllib.request
+import hashlib, ipaddress, json, os, re, shutil, time, urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -191,13 +191,14 @@ def resolve_program(name: str) -> str|None:
     return path if path and os.path.isabs(path) else None
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self,*args,**kwargs): return None
-
-
 def local_model_ready(endpoint: str, model: str|None, timeout: float=0.3) -> bool:
     """The local service answers within `timeout` seconds in total and holds `model` on this machine."""
     if not endpoint or not model: return False
+    import urllib.request  # 20 ms that a route without a local model does not need
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs): return None
+
     deadline=time.monotonic()+timeout
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),_NoRedirect())  # never through a proxy
     try:
