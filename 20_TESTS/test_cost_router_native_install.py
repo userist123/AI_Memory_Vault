@@ -27,6 +27,7 @@ GATE = "native/bin/gate" + (".exe" if os.name == "nt" else "")
 RECORD = "native/bin/gate.json"
 HOOK, SOURCE = (f".claude/skills/cost-router/{name}" for name in ("hook_enforce_route.py", "native/gate.rs"))
 RUSTC = shutil.which("rustc")
+RUSTUP = {"RUSTUP_HOME": os.environ.get("RUSTUP_HOME") or str(Path.home() / ".rustup")}  # rustc of rustup looks there
 needs_rustc = pytest.mark.skipif(RUSTC is None, reason="rustc is not installed: the native gate is not compiled here")
 stand_in = pytest.mark.skipif(os.name == "nt", reason="the stand-in compiler is a script with a #! line")
 needs_bash = pytest.mark.skipif(_find_bash() is None, reason="no bash to run the registered command")
@@ -442,7 +443,7 @@ def test_with_the_real_compiler_the_registered_command_answers_like_python(src, 
 
     by_python = answer(True), answer(False)
     assert by_python[0] == (0, "", "") and by_python[1] != (0, "", ""), by_python
-    r = _build(home, PATH=os.environ["PATH"], **{k: v for k, v in os.environ.items() if k in ("RUSTUP_HOME", "CARGO_HOME")})
+    r = _build(home, PATH=os.environ["PATH"], **RUSTUP)
     assert r.returncode == 0, r.stderr
     assert (answer(True), answer(False)) == by_python
     empty = tmp_path / "no python here"

@@ -41,9 +41,10 @@ Default: one implementation agent at a time. Several writers may run at once onl
      command, with a folder that is new for this wave in place of `$D` and the numbers of your parts in place of
      `1 2 3 4`. The brief says: do only the part it prints, and report its number; nothing printed means nothing to do.
 
-         mkdir -p "$D" && for k in 1 2 3 4; do mkdir "$D/$k" 2>/dev/null && echo "part $k" && break; done
+         mkdir -p "$D" && for k in 1 2 3 4; do (set -C; : >"$D/$k") 2>/dev/null && echo "part $k" && break; done
 
-     `mkdir` makes a folder for one caller only, so no part is done twice.
+     With `set -C` the shell makes a new file for one caller only, so no part is done twice. A second `mkdir` in its
+     place is not enough: that of Ubuntu 26.04 can tell two callers at once that each of them made the folder.
   3. The script compares the numbers that came back with the list. For each missing part it starts an agent with a
      brief of its own, because an agent can stop after it took a number. The main session deletes the folder at the end.
 - Votes on one question need no numbers: send the same text to all. Parts that need another role or model keep their
