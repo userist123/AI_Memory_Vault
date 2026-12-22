@@ -4,6 +4,11 @@ using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Core.Models;
+using LogAnalyzer.Core.Services;
+using System.IO;
+using System.Text;
+using System.Windows;
+using Microsoft.Win32;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -43,6 +48,150 @@ namespace LogAnalyzer.UI.ViewModels
                 Investigation.RefreshWorkflow();
             }
             AnalystNoteMessage = message;
+        }
+
+        /// <summary>The severity word of a timeline row made from an event, so that the severity filter of the screen has something to compare.</summary>
+        internal static string TimelineSeverity(string? level) => EventLevels.Canonical(level) switch
+        {
+            EventLevels.Critical => "Critical",
+            EventLevels.Error => "High",
+            EventLevels.Warning => "Medium",
+            EventLevels.Information => "Info",
+            EventLevels.Verbose => "Detaliat",
+            _ => level ?? "",
+        };
+
+        /// <summary>Why nothing is exported while data is still being loaded (a file would hold a part of it and not say so); null when nothing is loading.</summary>
+        private string? LoadingRefusal() => IsLoading || _workspaceGate.CurrentCount == 0
+            ? "Încărcarea datelor nu s-a terminat. Exportați după terminare; nu s-a creat niciun fișier."
+            : null;
+
+        internal static string RegistrySearch(string category, string search) =>
+            category == "Persistență (Run/Autorun)" ? $"[CAT:Persist]{search}"
+            : category == "Configurație (Sistem)" ? $"[CAT:Config]{search}"
+            : search;
+
+        /// <summary>The table the current page shows, with the filters of the screen said in words; no table on other pages.</summary>
+        private (TableCsv? Table, string Filters) ScreenTable()
+        {
+            var search = GetFilteredSearchText(SearchEventsText);
+            var levels = new[] { (FilterCritical, "Critic"), (FilterHigh, "Ridicat"), (FilterMedium, "Mediu"), (FilterInfo, "Informativ") };
+            var filters = new List<string>();
+            if (!string.IsNullOrWhiteSpace(SearchEventsText)) filters.Add($"căutare „{SearchEventsText}”");
+            if (levels.Any(l => !l.Item1)) filters.Add("severități " + (levels.Any(l => l.Item1) ? string.Join(", ", levels.Where(l => l.Item1).Select(l => l.Item2)) : "niciuna"));
+            if (FilterTimeframePreset is "Ultima zi" or "Ultimele 7 zile") filters.Add("perioada: " + FilterTimeframePreset.ToLowerInvariant());
+            string Said(List<string> parts, string order) => (parts.Count == 0 ? "Fără filtre." : "Filtre: " + string.Join("; ", parts) + ".") + " " + order;
+            const string newest = "Ordinea: cele mai noi primele.";
+
+            switch (SelectedTabIndex)
+            {
+                case 1:
+                    var eventParts = new List<string>(filters);
+                    if (!string.IsNullOrWhiteSpace(FilterEventId)) eventParts.Add("ID-uri " + FilterEventId);
+                    if (FilterFailedLogins) eventParts.Add("autentificări eșuate");
+                    if (FilterPrivEsc) eventParts.Add("conturi și privilegii");
+                    var ids = SelectedProfile?.TargetEventIds ?? new List<int>();
+                    if (ids.Count > 0) eventParts.Add($"profil „{SelectedProfile!.Name}”");
+                    return (TableCsv.Events(_databaseService, search, ids), Said(eventParts, newest));
+                case 2:
+                    var registry = new List<string>();
+                    if (!string.IsNullOrWhiteSpace(SearchArtifactsText)) registry.Add($"căutare „{SearchArtifactsText}”");
+                    if (RegistrySearch(SelectedRegistryCategory, "").Length > 0) registry.Add($"categoria „{SelectedRegistryCategory}”");
+                    return (TableCsv.Registry(_databaseService, RegistrySearch(SelectedRegistryCategory, SearchArtifactsText)), Said(registry, "Ordinea: cea a importului."));
+                case 3:
+                    var rows = IssuesView.Cast<DetectedIssue>().ToList();
+                    return (TableCsv.Alerts(rows), HideVerifiedAlerts ? "Alertele verificate sunt ascunse. Ordinea: cea din tabel." : "Toate alertele sesiunii. Ordinea: cea din tabel.");
+                case 4:
+                    return (TableCsv.Timeline(_databaseService, search), Said(filters, newest));
+                default:
+                    return (null, "");
+            }
+        }
+
+        private void SaveTableCsv(TableCsv table, string filters)
+        {
+            var dialog = new SaveFileDialog
+            {
+                Filter = "Fișiere CSV (*.csv)|*.csv",
+                FileName = $"{table.FileStem}_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
+            };
+            if (dialog.ShowDialog() != true) return;
+            int written = 0;
+            if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv", table.Count, dialog.FileName, () =>
+                {
+                    try
+                    {
+                        using var writer = new StreamWriter(dialog.FileName, false, Encoding.UTF8);
+                        written = table.Write(writer, filters);
+                    }
+                    catch { File.Delete(dialog.FileName); throw; }   // a half-written file would be a silent cut
+                }) is { } refused) { ShowExportRefused(refused); return; }
+            StatusMessage = $"Export CSV, tabelul „{table.Title}”: {written} rânduri (toate paginile)."
+                + (written != table.Count ? " Datele s-au schimbat în timpul exportului: fișierul poate avea rânduri lipsă sau repetate." : "");
+            MessageBox.Show(StatusMessage, "Export reușit", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        /// <summary>The alerts of live monitoring are not part of the session report, STIX or MISP: this is how they are kept.</summary>
+        [RelayCommand]
+        private void ExportLiveAlertsCsv()
+        {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
+            if (LiveAlerts.Count == 0) { StatusMessage = "Nu există alerte în timp real de salvat; nu s-a creat niciun fișier."; return; }
+            try
+            {
+                SaveTableCsv(TableCsv.Alerts(LiveAlerts.ToList(), "Alerte_timp_real", "Alerte ale monitorizării în timp real"),
+                    $"Cele mai noi alerte păstrate în pagină (cel mult {LiveAlertRows}). Nu fac parte din datele cazului.");
+            }
+            catch (Exception ex) { StatusMessage = $"Alertele nu au putut fi salvate: {ex.Message}"; }
+        }
+
+        /// <summary>What the session report, STIX and MISP cover: the source, the volume, the period, and what is not in them.</summary>
+        private IReadOnlyList<string> SessionScope()
+        {
+            int events = _databaseService.GetEventsCount(null!, null!, null!);
+            var newest = _databaseService.GetEvents(1, 0, null!, null!, null!).FirstOrDefault()?.TimeCreated ?? default;
+            // events without a time sort last: the oldest dated one is looked for in the last page
+            var oldest = _databaseService.GetEvents(500, Math.Max(0, events - 500), null!, null!, null!)
+                .Where(e => e.TimeCreated != default).Select(e => e.TimeCreated).DefaultIfEmpty().Min();
+            return SessionScopeLines(WorkspaceSourceLine, _currentSessionHashes, events, _databaseService.GetRegistryArtifactsCount(null!),
+                _databaseService.GetTimelineCount(null!), oldest, newest);
+        }
+
+        internal static IReadOnlyList<string> SessionScopeLines(string sourceLine, string sessionHashes, int events, int registry, int timeline, DateTime oldest, DateTime newest)
+        {
+            bool fromCase = sourceLine != NoCaseSourceLine;
+            var files = (sessionHashes ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Split("|  ", 2)).Where(p => p.Length == 2).Select(p => p[1].Trim()).ToList();
+            var lines = new List<string>
+            {
+                fromCase ? "Sursa datelor: " + sourceLine
+                : files.Count > 0 ? $"Sursa datelor: {files.Count} fișiere primite în această sesiune: {string.Join("; ", files)}. Lista nu dovedește că fiecare fișier a fost citit integral."
+                : "Sursa datelor: baza de lucru locală; în această sesiune nu s-au încărcat fișiere și nu s-a deschis un caz, deci fișierele sursă nu sunt cunoscute aici.",
+                $"Volum: {events} evenimente, {registry} artefacte de registru, {timeline} intrări în cronologie.",
+                oldest == default || newest == default ? "Perioada evenimentelor: necunoscută (nu există evenimente cu oră)."
+                    : $"Perioada evenimentelor: {EventTimeText.Utc(oldest)} – {EventTimeText.Utc(newest)}.",
+            };
+            if (!fromCase && files.Count == 0) lines.Add("Regulile de alertare nu au rulat în această sesiune asupra acestor date.");
+            else if (!fromCase && events > 20000) lines.Add("Regulile de alertare de la import au analizat cel mult cele mai noi 20 000 de evenimente de securitate.");
+            lines.Add("Alertele monitorizării în timp real nu sunt incluse.");
+            return lines;
+        }
+
+        /// <summary>
+        /// What the AD / station reports were made from, or null with the reason shown: the numbers and findings belong to the last analysis, so a report
+        /// is refused while loading and when the events in the store are no longer the ones that were analysed.
+        /// </summary>
+        private AdReportScope? AdScope()
+        {
+            if (LoadingRefusal() is { } loading) { StatusMessage = loading; return null; }
+            try
+            {
+                var read = _databaseService.GetEvents(AdReportScope.ReadLimit, 0, null!, null!, null!).ToList();
+                if (read.Count == AdEventsAnalyzedCount) return AdReportScope.From(read, _databaseService.GetEventsCount(null!, null!, null!));
+                StatusMessage = "Datele din baza de lucru nu mai sunt cele analizate. Rulați din nou analiza, apoi exportați; nu s-a creat niciun fișier.";
+            }
+            catch (Exception ex) { StatusMessage = $"Raportul nu poate fi făcut: evenimentele nu au putut fi citite ({ex.Message})."; }
+            return null;
         }
 
         /// <summary>The alerts that are detections (the synthetic „test alert” is never reported).</summary>

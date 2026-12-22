@@ -24,6 +24,8 @@ namespace LogAnalyzer.Core.Services.Details
         public List<DetailField> Fields { get; } = new();
         public List<string> Meaning { get; } = new();
         public List<RelatedItem> Related { get; } = new();
+        /// <summary>Where related events were looked for and how far; empty when the item is not correlated at all.</summary>
+        public string RelatedScope { get; set; } = "";
         public string Raw { get; set; } = "";
         public object? Source { get; init; }
 
@@ -46,10 +48,11 @@ namespace LogAnalyzer.Core.Services.Details
                 sb.AppendLine().AppendLine("CE ÎNSEAMNĂ");
                 foreach (var m in Meaning) sb.AppendLine("  " + m);
             }
-            if (Related.Count > 0)
+            if (Related.Count > 0 || RelatedScope.Length > 0)
             {
                 sb.AppendLine().AppendLine("CORELATE");
-                foreach (var r in Related) sb.AppendLine($"  {r.TimeUtc:yyyy-MM-dd HH:mm:ss}  {r.Kind}  {r.Summary}  ({r.Link})");
+                if (RelatedScope.Length > 0) sb.AppendLine("  " + RelatedScope);
+                foreach (var r in Related) sb.AppendLine($"  {EventTimeText.Utc(r.TimeUtc)}  {r.Kind}  {r.Summary}  ({r.Link})");
             }
             if (Raw.Length > 0) sb.AppendLine().AppendLine("BRUT").AppendLine(Raw);
             return sb.ToString();
@@ -78,7 +81,7 @@ namespace LogAnalyzer.Core.Services.Details
             {
                 Title = $"Eveniment {ev.EventId} — {ev.ProviderName}",
                 Kind = "Eveniment Windows",
-                TimeUtc = ev.TimeCreated == default ? null : ev.TimeCreated.Kind == DateTimeKind.Local ? ev.TimeCreated.ToUniversalTime() : ev.TimeCreated,
+                TimeUtc = ev.TimeCreated == default ? null : EventTimeText.ToUtc(ev.TimeCreated),
                 Source = ev,
             };
             Add(sheet, "Antet", "Event ID", ev.EventId.ToString());
@@ -107,8 +110,14 @@ namespace LogAnalyzer.Core.Services.Details
             // events stored before the fix may still carry the sample event text: never shown
             if (!string.IsNullOrWhiteSpace(ev.TacticalExample) && !ev.TacticalExample.Contains("Security ID:", StringComparison.OrdinalIgnoreCase) && !ev.TacticalExample.Contains("Account Name:", StringComparison.OrdinalIgnoreCase))
                 sheet.Meaning.Add("Ce faceți: " + ev.TacticalExample);
-            if (!string.IsNullOrWhiteSpace(ev.PotentialCriticality)) sheet.Meaning.Add("Importanță (după sursa externă): " + ItemMeaning.Severity(ev.PotentialCriticality) + ".");
-            if (!string.IsNullOrWhiteSpace(ev.OfficialDescription)) sheet.Meaning.Add("Descriere din sursa externă (în engleză): " + ev.OfficialDescription);
+            // only the knowledge base sets a reference; every other description and rating was written by this application (the parsers)
+            bool external = !string.IsNullOrWhiteSpace(ev.ReferenceUrl);
+            if (!string.IsNullOrWhiteSpace(ev.PotentialCriticality))
+                sheet.Meaning.Add(System.Text.RegularExpressions.Regex.IsMatch(ev.PotentialCriticality, @"\bT\d{4}\b")
+                    ? "Tehnica MITRE ATT&CK asociată de aplicație: " + ev.PotentialCriticality + "."
+                    : "Importanță (apreciere a aplicației sau a bazei de cunoștințe): " + ItemMeaning.Severity(ev.PotentialCriticality) + ".");
+            if (!string.IsNullOrWhiteSpace(ev.OfficialDescription))
+                sheet.Meaning.Add((external ? "Descriere din sursa externă (în engleză): " : "Explicația aplicației: ") + ev.OfficialDescription);
             if (!string.IsNullOrWhiteSpace(ev.ReferenceUrl)) sheet.Meaning.Add("Referință: " + ev.ReferenceUrl);
 
             FindRelated(ev, data, sheet);
@@ -163,18 +172,33 @@ namespace LogAnalyzer.Core.Services.Details
             var keys = CorrelationKeys.Where(k => data.TryGetValue(k, out var v) && IsMeaningful(v))
                                       .Select(k => (Key: k, Value: data[k])).ToList();
             var window = TimeSpan.FromMinutes(10);
-            foreach (var other in corpus)
+            var events = corpus.ToList();
+            if (keys.Count == 0)
+            {
+                sheet.RelatedScope = "Evenimentul nu are câmpuri după care să fie corelat (cont, sesiune, proces, adresă); nu s-au căutat evenimente corelate.";
+                return;
+            }
+            var at = EventTimeText.ToUtc(ev.TimeCreated);
+            if (ev.TimeCreated == default)
+            {
+                sheet.RelatedScope = "Evenimentul nu are oră; nu s-au căutat evenimente corelate.";
+                return;
+            }
+            sheet.RelatedScope = $"Căutate numai printre cele {events.Count} evenimente afișate în aplicație în acest moment, la cel mult 10 minute distanță.";
+            foreach (var other in events)
             {
                 if (ReferenceEquals(other, ev) || other.TimeCreated == default) continue;
-                if ((other.TimeCreated - ev.TimeCreated).Duration() > window) continue;
+                var time = EventTimeText.ToUtc(other.TimeCreated);
+                if ((time - at).Duration() > window) continue;
                 string? reason = null;
-                if (keys.Count > 0 && other.XmlData is { Length: > 0 } x)
+                if (other.XmlData is { Length: > 0 } x)
                     foreach (var (k, v) in keys)
                         if (x.Contains($">{v}<", StringComparison.OrdinalIgnoreCase)) { reason = $"{k} = {v}"; break; }
                 if (reason is null) continue;
-                sheet.Related.Add(new RelatedItem(other.TimeCreated, $"EID {other.EventId}", Shorten(other.Message ?? other.ProviderName ?? "", 140), reason, other));
-                if (sheet.Related.Count >= 200) break;
+                sheet.Related.Add(new RelatedItem(time, $"EID {other.EventId}", Shorten(other.Message ?? other.ProviderName ?? "", 140), reason, other));
+                if (sheet.Related.Count >= 200) { sheet.RelatedScope += " Lista este trunchiată la primele 200."; break; }
             }
+            if (sheet.Related.Count == 0) sheet.RelatedScope += " Niciunul dintre ele nu a fost găsit corelat.";
             sheet.Related.Sort((a, b) => a.TimeUtc.CompareTo(b.TimeUtc));
         }
 
@@ -206,7 +230,7 @@ namespace LogAnalyzer.Core.Services.Details
 
         private static DetailSheet ForTimeline(TimelineItem ti)
         {
-            var sheet = new DetailSheet { Title = string.IsNullOrEmpty(ti.Title) ? ti.Category : ti.Title, Kind = "Element de cronologie", TimeUtc = ti.Timestamp == default ? null : ti.Timestamp.ToUniversalTime(), Source = ti };
+            var sheet = new DetailSheet { Title = string.IsNullOrEmpty(ti.Title) ? ti.Category : ti.Title, Kind = "Element de cronologie", TimeUtc = ti.Timestamp == default ? null : EventTimeText.ToUtc(ti.Timestamp), Source = ti };
             Add(sheet, "Element", "Sursă", ti.Source);
             Add(sheet, "Element", "Categorie", ti.Category);
             Add(sheet, "Element", "Severitate", ti.Severity);
@@ -216,8 +240,15 @@ namespace LogAnalyzer.Core.Services.Details
             ItemMeaning.Explain(ti, sheet.Meaning);
             var corpus = EventCorpus?.Invoke();
             if (corpus is not null && ti.Timestamp != default)
-                foreach (var ev in corpus.Where(e => (e.TimeCreated - ti.Timestamp).Duration() <= TimeSpan.FromMinutes(2)).Take(100))
-                    sheet.Related.Add(new RelatedItem(ev.TimeCreated, $"EID {ev.EventId}", Shorten(ev.Message ?? "", 140), "±2 minute", ev));
+            {
+                var at = EventTimeText.ToUtc(ti.Timestamp);
+                var events = corpus.ToList();
+                var near = events.Where(e => e.TimeCreated != default && (EventTimeText.ToUtc(e.TimeCreated) - at).Duration() <= TimeSpan.FromMinutes(2)).ToList();
+                foreach (var ev in near.Take(100))
+                    sheet.Related.Add(new RelatedItem(EventTimeText.ToUtc(ev.TimeCreated), $"EID {ev.EventId}", Shorten(ev.Message ?? "", 140), "±2 minute", ev));
+                sheet.RelatedScope = $"Căutate numai printre cele {events.Count} evenimente afișate în aplicație în acest moment (±2 minute)."
+                    + (near.Count > 100 ? $" Sunt listate 100 din {near.Count}." : near.Count == 0 ? " Niciunul dintre ele nu este în acest interval." : "");
+            }
             sheet.Raw = JsonSerializer.Serialize(ti, new JsonSerializerOptions { WriteIndented = true });
             return sheet;
         }
@@ -289,7 +320,8 @@ namespace LogAnalyzer.Core.Services.Details
         private static string Format(object? v) => v switch
         {
             null => "",
-            DateTime d => d.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            // a time with a known kind is shown in UTC with its zone; a plain date keeps what it says
+            DateTime d => d.Kind == DateTimeKind.Unspecified ? d.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : EventTimeText.Utc(d),
             DateTimeOffset o => o.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
             bool b => b ? "da" : "nu",
             _ => Convert.ToString(v, CultureInfo.InvariantCulture) ?? "",

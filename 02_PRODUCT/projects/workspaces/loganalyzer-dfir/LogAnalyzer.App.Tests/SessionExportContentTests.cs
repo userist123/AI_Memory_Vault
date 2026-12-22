@@ -29,8 +29,8 @@ public sealed class SessionExportContentTests
     [InlineData("@x", "'@x")]
     [InlineData("a,b", "\"a,b\"")]
     [InlineData("a\"b", "\"a\"\"b\"")]
-    [InlineData("a\r\nb", "\"a\r\nb\"")]
-    [InlineData("a;=1+1", "\"a;=1+1\"")]
+    [InlineData("a\r\nb", "a ⏎ b")]
+    [InlineData("a;=1+1", "\"a;'=1+1\"")]
     public void Cells_are_safe_for_a_spreadsheet(string value, string cell) => Assert.Equal(cell, MainViewModel.CsvCell(value));
 
     private static DetectedIssue Issue(string text, bool test = false) => new() { Title = "t", Explanation = text, Severity = "High", IsTestAlert = test };

@@ -13,6 +13,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Top Command Toolbar -->
@@ -75,6 +76,27 @@
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
+        </Border>
+        <!-- the alerts of this computer: listed here only, never in the alerts, report, STIX or MISP of the session -->
+        <Border Grid.Row="2" Style="{StaticResource ObsidianCardStyle}" Margin="0,16,0,0">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,8">
+                    <TextBlock DockPanel.Dock="Left" Text="Alerte în timp real" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    <Button DockPanel.Dock="Right" Content="Salvează alertele (CSV)" Command="{Binding ExportLiveAlertsCsvCommand}" Padding="10,4"/>
+                </DockPanel>
+                <TextBlock DockPanel.Dock="Bottom" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"
+                           Text="Aceste alerte privesc calculatorul monitorizat, nu cazul: nu intră în raportul sesiunii, în STIX sau în MISP. Ca să le păstrați, salvați-le cu butonul de mai sus; la închiderea aplicației se pierd."/>
+                <DataGrid ItemsSource="{Binding LiveAlerts}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="180" MinHeight="80">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
+                        <DataGridTextColumn Header="Titlul alertei" Binding="{Binding Title}" Width="200" MinWidth="160"/>
+                        <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Plain}" Width="*" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                    </DataGrid.Columns>
+                    <DataGrid.InputBindings>
+                        <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenAlertModalCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                    </DataGrid.InputBindings>
+                </DataGrid>
+            </DockPanel>
         </Border>
     </Grid>
     </DockPanel>

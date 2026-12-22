@@ -9,43 +9,62 @@ namespace LogAnalyzer.Core.Services
 {
     public class AdAuditReportService
     {
-        public string GenerateCsvReport(AdAuditSummary summary, IEnumerable<KerberosAdFinding> findings, IEnumerable<UbaAnomalyItem> ubaAnomalies)
+        public string GenerateCsvReport(AdAuditSummary summary, IEnumerable<KerberosAdFinding> findings, IEnumerable<UbaAnomalyItem> ubaAnomalies,
+            StandaloneSamSummary? samSummary = null, IEnumerable<StandaloneSamFinding>? samFindings = null, AdReportScope? scope = null)
         {
+            var read = scope ?? AdReportScope.CountOnly(summary.TotalAdEventsAnalyzed);
+            var kerberos = findings?.ToList() ?? new List<KerberosAdFinding>();
+            var logons = ubaAnomalies?.ToList() ?? new List<UbaAnomalyItem>();
+            var local = samFindings?.ToList() ?? new List<StandaloneSamFinding>();
+            string Count(int n) => n > 0 || read.SecurityLoaded ? n.ToString() : "neevaluat";
+            string Nothing(string what) => read.SecurityLoaded ? $"Regulile aplicației nu au găsit {what} în evenimentele citite. Aceasta nu dovedește că nu a existat un atac." : AdReportScope.NotLoaded;
+
             var sb = new StringBuilder();
             sb.AppendLine("=== RAPORT DE AUDIT ACTIVE DIRECTORY ===");
-            sb.AppendLine($"Data generării,{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
+            sb.AppendLine($"Data generării,{EventTimeText.Utc(DateTime.UtcNow)}");
+            foreach (var line in read.Lines()) sb.AppendLine($"\"{Escape(line)}\"");
             sb.AppendLine($"Evenimente AD Totale,{summary.TotalAdEventsAnalyzed}");
-            sb.AppendLine($"Conturi Create,{summary.UserAccountsCreated}");
-            sb.AppendLine($"Conturi Modificate,{summary.UserAccountsModified}");
-            sb.AppendLine($"Conturi șterse,{summary.UserAccountsDeleted}");
-            sb.AppendLine($"Resetări de parole,{summary.PasswordResets}");
-            sb.AppendLine($"Blocări de conturi,{summary.AccountLockouts}");
-            sb.AppendLine($"Modificări grupuri privilegiate,{summary.PrivilegedGroupChanges}");
-            sb.AppendLine($"Modificări de politici (GPO),{summary.GpoPolicyChanges}");
-            sb.AppendLine($"Indicii Kerberos/AD,{summary.KerberosAttacksDetected}");
-            sb.AppendLine();
-
-            sb.AppendLine("=== INDICII ACTIVE DIRECTORY ȘI KERBEROS ===");
-            sb.AppendLine("Categorie,Tip Atac,Severitate,Cont țintă,MITRE ID,Sursă IP,Sumar Analiza,Recomandare Containment,Data evenimentului");
-
-            if (findings != null)
+            sb.AppendLine($"Conturi Create,{Count(summary.UserAccountsCreated)}");
+            sb.AppendLine($"Conturi Modificate,{Count(summary.UserAccountsModified)}");
+            sb.AppendLine($"Conturi șterse,{Count(summary.UserAccountsDeleted)}");
+            sb.AppendLine($"Resetări de parole,{Count(summary.PasswordResets)}");
+            sb.AppendLine($"Blocări de conturi,{Count(summary.AccountLockouts)}");
+            sb.AppendLine($"Modificări grupuri privilegiate,{Count(summary.PrivilegedGroupChanges)}");
+            sb.AppendLine($"Modificări de politici (GPO),{Count(summary.GpoPolicyChanges)}");
+            sb.AppendLine($"Indicii Kerberos/AD,{Count(summary.KerberosAttacksDetected)}");
+            if (samSummary is not null)
             {
-                foreach (var f in findings)
-                {
-                    sb.AppendLine($"\"{Escape(f.Category)}\",\"{Escape(f.AttackType)}\",\"{f.Severity}\",\"{Escape(f.TargetAccount)}\",\"{f.MitreTechniqueId}\",\"{Escape(f.ClientIp)}\",\"{Escape(f.Description)}\",\"{Escape(f.ContainmentActionRo)}\",\"{f.DetectedAt:yyyy-MM-dd HH:mm:ss}\"");
-                }
+                sb.AppendLine($"Conturi locale create,{Count(samSummary.LocalAccountsCreated)}");
+                sb.AppendLine($"Conturi locale șterse,{Count(samSummary.LocalAccountsDeleted)}");
+                sb.AppendLine($"Modificări ale grupului local Administrators,{Count(samSummary.LocalAdminGroupModifications)}");
+                sb.AppendLine($"Modificări ale politicii de audit și ștergeri de jurnal,{Count(samSummary.AuditPolicyTamperingCount)}");
+                sb.AppendLine($"Evenimente de stocare USB,{Count(samSummary.UsbStorageEventsCount)}");
+                sb.AppendLine($"Atribuiri de privilegii sensibile,{Count(samSummary.HighPrivilegeAssignmentsCount)}");
             }
             sb.AppendLine();
 
-            sb.AppendLine("=== CONECTĂRI DE VERIFICAT ===");
-            sb.AppendLine("Utilizator,Tip,Severitate,Stație,Descriere,Data evenimentului");
+            sb.AppendLine("=== INDICII ACTIVE DIRECTORY ȘI KERBEROS ===");
+            if (read is { SecurityLoaded: true, KerberosEvents: 0 }) sb.AppendLine($"\"{Escape(AdReportScope.NoKerberos)}\"");
+            sb.AppendLine("Categorie,Tip Atac,Severitate,Cont țintă,MITRE ID,Sursă IP,Sumar Analiza,Recomandare Containment,Data evenimentului (UTC)");
+            foreach (var f in kerberos)
+                sb.AppendLine($"\"{Escape(f.Category)}\",\"{Escape(f.AttackType)}\",\"{f.Severity}\",\"{Escape(f.TargetAccount)}\",\"{f.MitreTechniqueId}\",\"{Escape(f.ClientIp)}\",\"{Escape(f.Description)}\",\"{Escape(f.ContainmentActionRo)}\",\"{EventTimeText.Utc(f.DetectedAt)}\"");
+            if (kerberos.Count == 0) sb.AppendLine($"\"{Escape(Nothing("indicii"))}\"");
+            sb.AppendLine();
 
-            if (ubaAnomalies != null)
+            sb.AppendLine("=== CONECTĂRI DE VERIFICAT ===");
+            sb.AppendLine("Utilizator,Tip,Severitate,Stație,Descriere,Data evenimentului (UTC)");
+            foreach (var u in logons)
+                sb.AppendLine($"\"{Escape(u.Username)}\",\"{Escape(u.AnomalyType)}\",\"{u.Severity}\",\"{Escape(u.Workstation)}\",\"{Escape(u.Description)}\",\"{EventTimeText.Utc(u.Timestamp)}\"");
+            if (logons.Count == 0) sb.AppendLine($"\"{Escape(Nothing("conectări de semnalat"))}\"");
+
+            if (samFindings is not null)
             {
-                foreach (var u in ubaAnomalies)
-                {
-                    sb.AppendLine($"\"{Escape(u.Username)}\",\"{Escape(u.AnomalyType)}\",\"{u.Severity}\",\"{Escape(u.Workstation)}\",\"{Escape(u.Description)}\",\"{EventTimeText.Utc(u.Timestamp)}\"");
-                }
+                sb.AppendLine();
+                sb.AppendLine("=== CONTURI LOCALE, POLITICA DE AUDIT ȘI USB ===");
+                sb.AppendLine("Categorie,Tip,Severitate,Cont sau resursă,MITRE ID,Descriere,Recomandare,Data evenimentului (UTC)");
+                foreach (var f in local)
+                    sb.AppendLine($"\"{Escape(f.Category)}\",\"{Escape(f.FindingType)}\",\"{f.Severity}\",\"{Escape(f.TargetAccountOrResource)}\",\"{f.MitreTechniqueId}\",\"{Escape(f.Description)}\",\"{Escape(f.RemediationActionRo)}\",\"{EventTimeText.Utc(f.Timestamp)}\"");
+                if (local.Count == 0) sb.AppendLine($"\"{Escape(Nothing("constatări"))}\"");
             }
 
             return sb.ToString();
@@ -56,6 +75,8 @@ namespace LogAnalyzer.Core.Services
             // Content of an always-quoted cell: line breaks flattened, hidden characters removed and marked, formulas neutralised (independent review #4).
             if (string.IsNullOrEmpty(input)) return string.Empty;
             var flat = input.Replace("\r", " ").Replace("\n", " ");
+            // a spreadsheet set to „;” splits inside the quoted cell: a formula after „;” or a tab is neutralised too
+            flat = System.Text.RegularExpressions.Regex.Replace(flat, "([;\t] *)(?=[=+\\-@])", "$1'");
             return LogAnalyzer.Dfir.IO.CsvWriter.NeutraliseFormula(LogAnalyzer.Dfir.Language.ReportText.Clean(flat)).Replace("\"", "\"\"");
         }
     }

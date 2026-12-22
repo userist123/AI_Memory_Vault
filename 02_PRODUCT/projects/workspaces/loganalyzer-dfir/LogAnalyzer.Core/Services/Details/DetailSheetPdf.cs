@@ -21,7 +21,7 @@ namespace LogAnalyzer.Core.Services.Details
                 {
                     h.Item().Text(s.Title).Bold().FontSize(13).FontColor("#0f172a");
                     h.Item().Text($"{s.Kind} · {s.TimeText}").FontSize(8).FontColor("#64748b");
-                    h.Item().Text($"Generat de LogAnalyzer pe {Environment.MachineName}, {DateTime.Now:yyyy-MM-dd HH:mm:ss} (ora locală)").FontSize(7.5f).FontColor("#64748b");
+                    h.Item().Text($"Generat de LogAnalyzer pe {Environment.MachineName}, {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC").FontSize(7.5f).FontColor("#64748b");
                     h.Item().PaddingTop(4).LineHorizontal(1).LineColor("#0f172a");
                 });
                 page.Content().PaddingVertical(8).Column(col =>
@@ -45,15 +45,19 @@ namespace LogAnalyzer.Core.Services.Details
                         col.Item().Text("Ce înseamnă").Bold().FontSize(10.5f);
                         foreach (var m in s.Meaning) col.Item().Text("• " + m);
                     }
-                    if (s.Related.Count > 0)
+                    if (s.Related.Count > 0 || s.RelatedScope.Length > 0)
                     {
                         col.Item().Text($"Corelate ({s.Related.Count})").Bold().FontSize(10.5f);
+                        if (s.RelatedScope.Length > 0) col.Item().Text(s.RelatedScope);
+                    }
+                    if (s.Related.Count > 0)
+                    {
                         col.Item().Table(t =>
                         {
-                            t.ColumnsDefinition(c => { c.ConstantColumn(95); c.ConstantColumn(55); c.ConstantColumn(120); c.RelativeColumn(); });
-                            foreach (var r in s.Related.Take(300))
+                            t.ColumnsDefinition(c => { c.ConstantColumn(105); c.ConstantColumn(55); c.ConstantColumn(120); c.RelativeColumn(); });
+                            foreach (var r in s.Related)
                             {
-                                t.Cell().Padding(2).Text(r.TimeUtc.ToString("yyyy-MM-dd HH:mm:ss")).FontSize(7.5f);
+                                t.Cell().Padding(2).Text(LogAnalyzer.Core.Models.EventTimeText.Utc(r.TimeUtc)).FontSize(7.5f);
                                 t.Cell().Padding(2).Text(r.Kind).FontSize(7.5f);
                                 t.Cell().Padding(2).Text(r.Link).FontSize(7.5f);
                                 t.Cell().Padding(2).Text(r.Summary).FontSize(7.5f);

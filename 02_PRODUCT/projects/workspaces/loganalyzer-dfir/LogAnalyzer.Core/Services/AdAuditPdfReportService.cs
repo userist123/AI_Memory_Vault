@@ -19,7 +19,8 @@ namespace LogAnalyzer.Core.Services
             IEnumerable<UbaAnomalyItem> ubaAnomalies,
             IEnumerable<ComplianceCheckResult> complianceResults,
             IEnumerable<FileServerAuditFinding>? fileFindings = null,
-            bool isAirGapped = true)
+            bool isAirGapped = true,
+            AdReportScope? scope = null)
         {
             QuestPDF.Settings.License = LicenseType.Community;
 
@@ -28,6 +29,9 @@ namespace LogAnalyzer.Core.Services
             var uList = ubaAnomalies?.ToList() ?? new List<UbaAnomalyItem>();
             var compList = complianceResults?.ToList() ?? new List<ComplianceCheckResult>();
             var fsList = fileFindings?.ToList() ?? new List<FileServerAuditFinding>();
+            var read = scope ?? AdReportScope.CountOnly(adSummary?.TotalAdEventsAnalyzed ?? 0);
+            int? Card(int n) => n > 0 || read.SecurityLoaded ? n : null;
+            string Nothing(string found) => read.SecurityLoaded ? found + " Aceasta nu dovedește că nu a existat un atac." : AdReportScope.NotLoaded;
 
             var doc = Document.Create(container =>
             {
@@ -45,7 +49,7 @@ namespace LogAnalyzer.Core.Services
                         {
                             row.RelativeItem().Column(c =>
                             {
-                                c.Item().Text(isAirGapped ? "STANDALONE ENDPOINT FORENSICS & SAM AUDIT" : "AUDIT ACTIVE DIRECTORY")
+                                c.Item().Text(isAirGapped ? "AUDITUL STAȚIEI IZOLATE: CONTURI LOCALE ȘI USB" : "AUDIT ACTIVE DIRECTORY")
                                     .Bold().FontSize(15).FontColor("#0f172a");
                                 c.Item().Text($"LogAnalyzer | Raport din evenimentele analizate | {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC")
                                     .FontSize(8.5f).FontColor("#64748b");
@@ -54,7 +58,7 @@ namespace LogAnalyzer.Core.Services
                             row.ConstantItem(150).AlignRight().Container()
                                 .Background(isAirGapped ? "#0284c7" : "#0d9488")
                                 .PaddingVertical(4).PaddingHorizontal(8).CornerRadius(4)
-                                .Text(isAirGapped ? "EDIȚIE AIR-GAPPED" : "EDIȚIE ENTERPRISE SOC")
+                                .Text(isAirGapped ? "STAȚIE IZOLATĂ" : "EDIȚIE DE REȚEA")
                                 .Bold().FontSize(8.5f).FontColor(Colors.White);
                         });
 
@@ -65,6 +69,10 @@ namespace LogAnalyzer.Core.Services
                     page.Content().PaddingVertical(15).Column(col =>
                     {
                         col.Spacing(12);
+                        foreach (var line in read.Lines()) col.Item().Text(line);
+                        col.Item().Text(isAirGapped
+                            ? $"Nu sunt incluse în acest raport: indiciile Kerberos/AD ({kList.Count}), conectările de verificat ({uList.Count}) și constatările de server de fișiere ({fsList.Count}); primele două apar în exportul CSV."
+                            : $"Nu sunt incluse în acest raport: constatările despre conturile locale și USB ({sList.Count}), care apar în exportul CSV, și constatările de server de fișiere ({fsList.Count}).");
 
                         // 1. KPI Cards Ribbon
                         col.Item().Row(row =>
@@ -74,30 +82,30 @@ namespace LogAnalyzer.Core.Services
                             if (isAirGapped)
                             {
                                 AddKpiCard(row, "EVENIMENTE", adSummary?.TotalAdEventsAnalyzed ?? 0, "#0284c7", "Jurnale analizate");
-                                AddKpiCard(row, "ADMINI SAM", samSummary?.LocalAdminGroupModifications ?? 0, (samSummary?.LocalAdminGroupModifications ?? 0) > 0 ? "#ef4444" : "#10b981", "Modificări Membri");
-                                AddKpiCard(row, "MEDII USB", samSummary?.UsbStorageEventsCount ?? 0, (samSummary?.UsbStorageEventsCount ?? 0) > 0 ? "#f59e0b" : "#10b981", "USBSTOR Conectate");
-                                AddKpiCard(row, "ALTERĂRI POLITICI", samSummary?.AuditPolicyTamperingCount ?? 0, (samSummary?.AuditPolicyTamperingCount ?? 0) > 0 ? "#ef4444" : "#10b981", "auditpol / EID 4719");
-                                AddKpiCard(row, "DREPTURI SPECIALE", samSummary?.HighPrivilegeAssignmentsCount ?? 0, (samSummary?.HighPrivilegeAssignmentsCount ?? 0) > 0 ? "#8b5cf6" : "#10b981", "SeDebugPrivilege");
+                                AddKpiCard(row, "ADMINI SAM", Card(samSummary?.LocalAdminGroupModifications ?? 0), (samSummary?.LocalAdminGroupModifications ?? 0) > 0 ? "#ef4444" : "#10b981", "Modificări Membri");
+                                AddKpiCard(row, "MEDII USB", Card(samSummary?.UsbStorageEventsCount ?? 0), (samSummary?.UsbStorageEventsCount ?? 0) > 0 ? "#f59e0b" : "#10b981", "USBSTOR Conectate");
+                                AddKpiCard(row, "ALTERĂRI POLITICI", Card(samSummary?.AuditPolicyTamperingCount ?? 0), (samSummary?.AuditPolicyTamperingCount ?? 0) > 0 ? "#ef4444" : "#10b981", "auditpol / EID 4719");
+                                AddKpiCard(row, "DREPTURI SPECIALE", Card(samSummary?.HighPrivilegeAssignmentsCount ?? 0), (samSummary?.HighPrivilegeAssignmentsCount ?? 0) > 0 ? "#8b5cf6" : "#10b981", "Privilegii sensibile");
                             }
                             else
                             {
                                 AddKpiCard(row, "EVENIMENTE AD", adSummary?.TotalAdEventsAnalyzed ?? 0, "#0284c7", "Jurnale Domeniu");
-                                AddKpiCard(row, "INDICII KERBEROS", adSummary?.KerberosAttacksDetected ?? 0, (adSummary?.KerberosAttacksDetected ?? 0) > 0 ? "#ef4444" : "#10b981", "Kerberoast / AS-REP");
-                                AddKpiCard(row, "GRUPURI PRIVILEGIATE", adSummary?.PrivilegedGroupChanges ?? 0, (adSummary?.PrivilegedGroupChanges ?? 0) > 0 ? "#ef4444" : "#10b981", "Domain Admins");
-                                AddKpiCard(row, "ALTERĂRI GPO", adSummary?.GpoPolicyChanges ?? 0, (adSummary?.GpoPolicyChanges ?? 0) > 0 ? "#f59e0b" : "#10b981", "Politici Modificate");
-                                AddKpiCard(row, "CONECTĂRI DE VERIFICAT", uList.Count, uList.Count > 0 ? "#f97316" : "#10b981", "EID 4624 / 4625");
+                                AddKpiCard(row, "INDICII KERBEROS", Card(adSummary?.KerberosAttacksDetected ?? 0), (adSummary?.KerberosAttacksDetected ?? 0) > 0 ? "#ef4444" : "#10b981", "Kerberoast / AS-REP");
+                                AddKpiCard(row, "GRUPURI PRIVILEGIATE", Card(adSummary?.PrivilegedGroupChanges ?? 0), (adSummary?.PrivilegedGroupChanges ?? 0) > 0 ? "#ef4444" : "#10b981", "Domain Admins");
+                                AddKpiCard(row, "ALTERĂRI GPO", Card(adSummary?.GpoPolicyChanges ?? 0), (adSummary?.GpoPolicyChanges ?? 0) > 0 ? "#f59e0b" : "#10b981", "Politici Modificate");
+                                AddKpiCard(row, "CONECTĂRI DE VERIFICAT", Card(uList.Count), uList.Count > 0 ? "#f97316" : "#10b981", "EID 4624 / 4625");
                             }
                         });
 
                         // 2. Findings Section
                         if (isAirGapped)
                         {
-                            col.Item().Text("1. Detecții Securitate Stație Standalone & SAM Local")
+                            col.Item().Text("1. Constatări privind conturile locale, politica de audit și USB")
                                 .Bold().FontSize(11).FontColor("#0f172a");
 
                             if (sList.Count == 0)
                             {
-                                col.Item().Background("#f8fafc").Padding(8).Text("Nicio anomalie de securitate detectată pe stația standalone.").Italic();
+                                col.Item().Background("#f8fafc").Padding(8).Text(Nothing("Regulile aplicației nu au găsit constatări în evenimentele citite.")).Italic();
                             }
                             else
                             {
@@ -133,7 +141,7 @@ namespace LogAnalyzer.Core.Services
                                         table.Cell().Background(bg).Padding(4).Text(f.Severity).Bold().FontColor(GetSeverityColor(f.Severity)).FontSize(7.5f);
                                         table.Cell().Background(bg).Padding(4).Text(f.TargetAccountOrResource).FontSize(7.5f);
                                         table.Cell().Background(bg).Padding(4).Text(f.MitreTechniqueId).FontSize(7.5f);
-                                        table.Cell().Background(bg).Padding(4).Text(f.RemediationActionRo).FontSize(7.5f);
+                                        table.Cell().Background(bg).Padding(4).Text($"{f.RemediationActionRo} (ora evenimentului: {EventTimeText.Utc(f.Timestamp)})").FontSize(7.5f);
                                     }
                                 });
                             }
@@ -145,7 +153,7 @@ namespace LogAnalyzer.Core.Services
 
                             if (kList.Count == 0)
                             {
-                                col.Item().Background("#f8fafc").Padding(8).Text("Regulile aplicației nu au găsit indicii în evenimentele analizate. Aceasta nu dovedește că nu a existat un atac.").Italic();
+                                col.Item().Background("#f8fafc").Padding(8).Text(Nothing("Regulile aplicației nu au găsit indicii în evenimentele analizate.")).Italic();
                             }
                             else
                             {
@@ -180,11 +188,14 @@ namespace LogAnalyzer.Core.Services
                                         table.Cell().Background(bg).Padding(4).Text(f.Severity).Bold().FontColor(GetSeverityColor(f.Severity)).FontSize(7.5f);
                                         table.Cell().Background(bg).Padding(4).Text(f.TargetAccount).FontSize(7.5f);
                                         table.Cell().Background(bg).Padding(4).Text(f.MitreTechniqueId).FontSize(7.5f);
-                                        table.Cell().Background(bg).Padding(4).Text(f.Description).FontSize(7.5f);
+                                        table.Cell().Background(bg).Padding(4).Text($"{f.Description} (ora evenimentului: {EventTimeText.Utc(f.Timestamp)})").FontSize(7.5f);
                                     }
                                 });
                             }
                         }
+
+                        if (!isAirGapped && read is { SecurityLoaded: true, KerberosEvents: 0 }) col.Item().Text(AdReportScope.NoKerberos);
+                        if (!read.SecurityLoaded) col.Item().Text(AdReportScope.NotLoaded + " Rândurile matricei de mai jos nu se sprijină pe evenimente de securitate.").Bold();
 
                         // 3. Compliance Matrix
                         col.Item().PaddingTop(4).Text(isAirGapped ? "2. Matrice orientativă, neatestată, pentru stația izolată (referințe: HG 585/2002, ISO/IEC 27042)" : "2. Matrice orientativă, neatestată (referințe: Directiva NIS2, HG 585/2002, GDPR, PCI-DSS)")
@@ -264,7 +275,7 @@ namespace LogAnalyzer.Core.Services
             doc.GeneratePdf(exportPath);
         }
 
-        private static void AddKpiCard(RowDescriptor row, string title, int value, string colorHex, string subtitle)
+        private static void AddKpiCard(RowDescriptor row, string title, int? value, string colorHex, string subtitle)
         {
             row.RelativeItem().Container()
                 .Background("#f8fafc")
@@ -274,7 +285,7 @@ namespace LogAnalyzer.Core.Services
                 .Column(c =>
                 {
                     c.Item().Text(title).Bold().FontSize(7f).FontColor("#64748b");
-                    c.Item().Text(value.ToString("N0")).Bold().FontSize(13f).FontColor(colorHex);
+                    c.Item().Text(value?.ToString("N0") ?? "—").Bold().FontSize(13f).FontColor(colorHex);
                     c.Item().Text(subtitle).FontSize(6.5f).FontColor("#94a3b8");
                 });
         }
