@@ -1439,50 +1439,47 @@ namespace LogAnalyzer.UI.ViewModels
             Application.Current.Dispatcher.InvokeAsync(() => LogAnalyzer.UI.Views.GenericDetailWindow.ShowFor(item, EscalateToAlert));
         }
 
+        /// <summary>An alert the analyst adds from a row: it says what the row says; a technique or a severity the row does not have is not invented.</summary>
         private void EscalateToAlert(object item)
         {
-            string title = "Alertă Manuală Escalată", msg = "Artefact suspect identificat.", mitre = "T1059 (Manual Triage)", host = Environment.MachineName;
+            string title = "Alertă adăugată de analist", msg = "Element marcat de analist, fără text propriu.", mitre = "";
             var relatedEvs = new List<ParsedEvent>();
-            
-            if (item is ParsedEvent ev) 
-            { 
-                title = $"EID {ev.EventId} ({ev.ProviderName})"; 
-                msg = ev.Message ?? ""; 
-                host = ev.MachineName ?? Environment.MachineName;
+
+            if (item is ParsedEvent ev)
+            {
+                title = $"EID {ev.EventId} ({ev.ProviderName})";
+                msg = ev.Message ?? "";
                 relatedEvs.Add(ev);
             }
-            else if (item is RegistryArtifact reg) 
-            { 
-                title = $"Registru Suspect: {reg.KeyPath}"; 
-                msg = reg.ValueData ?? ""; 
-                mitre = "T1547.001 (Registry Run Keys)";
+            else if (item is RegistryArtifact reg)
+            {
+                title = $"Valoare de registru marcată: {reg.KeyPath}";
+                msg = reg.ValueData ?? "";
             }
-            else if (item is TimelineItem tl) 
-            { 
-                title = tl.Category ?? "Investigație Incident"; 
-                msg = tl.Description ?? ""; 
-                mitre = tl.MitreTags ?? "T1059";
-                host = tl.UserOrHost ?? Environment.MachineName;
+            else if (item is TimelineItem tl)
+            {
+                title = tl.Category ?? title;
+                msg = tl.Description ?? "";
+                mitre = tl.MitreTags ?? "";
             }
 
-            var newAlert = new DetectedIssue 
-            { 
-                Title = title, 
-                Severity = "Critical", 
-                Explanation = msg, 
+            var newAlert = new DetectedIssue
+            {
+                Title = title,
+                Severity = "Medium",
+                Explanation = msg,
                 MitreTechniqueId = mitre,
                 RelatedEvents = relatedEvs,
-                Status = AlertStatus.Nouă 
+                Status = AlertStatus.Nouă
             };
-            
-            Application.Current.Dispatcher.Invoke(() => 
+
+            Application.Current.Dispatcher.Invoke(() =>
             {
                 DetectedIssues.Insert(0, newAlert);
                 LiveAlerts.Insert(0, newAlert);
                 IssuesView?.Refresh();
                 ReloadDashboardStats();
-                StatusMessage = "Alertă escaladată în Centrul de Combatere & Live SOC!";
-                OpenAlertModal(newAlert, host, show: false);
+                StatusMessage = "Alertă adăugată de analist în lista alertelor (gravitate medie).";
             });
         }
 

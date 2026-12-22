@@ -15,7 +15,7 @@
             <Button DockPanel.Dock="Right" Content="Rulează evaluarea de risc" Command="{Binding RunAiAnalysisCommand}" Style="{StaticResource AccentButtonStyle}" Padding="12,6" VerticalAlignment="Top"/>
             <StackPanel DockPanel.Dock="Left">
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Analiza riscului"/>
-                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Scor euristic după entropie, detectarea deghizării proceselor și factorii de risc, cu trasabilitate"/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Scor euristic din puncte fixe alese de aplicație (entropie, deghizarea proceselor, reguli YARA, cele mai grave 5 alerte). Nu este o probabilitate și nu dovedește un incident. Se analizează cel mult cele mai noi 50.000 de evenimente."/>
             </StackPanel>
         </DockPanel>
             <Border Style="{StaticResource PageRuleStyle}"/>
@@ -62,7 +62,7 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="Conținut de script ofuscat" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock Text="Posibil codificat sau comprimat" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="4,0,4,0">
@@ -78,7 +78,7 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="Rulate din %TEMP% / AppData" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock Text="Nume de sistem în loc neobișnuit" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="8,0,0,0">
@@ -102,7 +102,7 @@
         <!-- Executive Summary Box -->
         <Border Grid.Row="2" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource PrimaryAccentBrush}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,16">
             <StackPanel>
-                <TextBlock Text="Sinteză și recomandări:" FontSize="12" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
+                <TextBlock Text="Sinteză:" FontSize="12" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
                 <TextBlock Text="{Binding AiExecutiveSummary}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
