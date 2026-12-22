@@ -9,7 +9,7 @@
 - O potrivire arată că un eveniment sau un fișier îndeplinește criteriile regulii. **Nu dovedește** intenția, reușita operației sau compromiterea stației.
 - Lipsa potrivirilor nu dovedește că stația este curată: dacă jurnalul cerut nu există sau nu este activat, regula nu are ce citi. Un program redenumit sau o comandă scrisă altfel pot scăpa.
 - Potrivirile de nivel ridicat apar în raport și la „Greșeli găsite”.
-- Nivelul spune cât de grav ar fi lucrul căutat; încrederea spune cât de mult se poate conta pe regulă. O regulă care nu are starea „stabilă” dă cel mult încredere medie, și raportul spune acest lucru la fiecare potrivire. La fel pentru o regulă proprie fără câmpul `status` (stările acceptate ca verificate: `stable`, `test`).
+- Nivelul spune cât de grav ar fi lucrul căutat; încrederea spune cât de mult se poate conta pe regulă. O regulă a cărei stare (câmpul `status`) nu este `stable` sau `test` dă cel mult încredere medie, și raportul spune acest lucru la fiecare potrivire. La fel pentru o regulă proprie care nu declară nicio stare.
 - **Regulile adăugate la 2026-12-22 (starea „experimental”) au fost testate numai pe evenimente și fișiere sintetice, construite pentru test.** Nu au fost rulate pe un incident real.
   Cele trei reguli mai vechi (Defender 1116/1117, serviciu instalat dintr-un folder de utilizator, proiect MSBuild) au validarea descrisă în documentația tehnică de detecție.
 - Recunoașterea în serie (mai multe comenzi diferite de descoperire), dezactivarea AMSI în scripturi și ștergerea copiilor de umbră sunt acoperite de regulile investigației complete, nu de fișierele de mai jos.
@@ -98,7 +98,7 @@
 
 ### Cerere de creare a unui proces prin WMI pe această stație
 
-- **Ce caută:** Wmic cerând crearea unui proces. Fără calculator țintă sau cu ținta localhost, 127.0.0.1 ori punct; o țintă scrisă cu numele stației este socotită alt calculator. Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** Wmic cerând crearea unui proces pe stația însăși: fără /node sau cu ținta localhost, 127.0.0.1 ori punct (o țintă scrisă cu numele stației este socotită alt calculator). Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1047
 - **Nivel:** mediu
@@ -178,7 +178,7 @@
 
 ### Cerere de preluare a unui fișier de la o adresă cu certutil
 
-- **Ce caută:** Certutil cu opțiunea de preluare a unei adrese web. Ștergerea unei intrări din memoria de adrese (ultimul cuvânt „delete”, cum face curățarea listelor de revocare) nu se potrivește. Utilitarul de certificate poate fi folosit ca să descarce fișiere pe lângă controalele obișnuite. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** Certutil cu opțiunea de preluare a unei adrese web. Utilitarul de certificate poate fi folosit ca să descarce fișiere pe lângă controalele obișnuite. Ștergerea unei intrări din memoria de adrese (ultimul cuvânt „delete”, cum face curățarea listelor de revocare) nu se potrivește. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1105
 - **Nivel:** ridicat
