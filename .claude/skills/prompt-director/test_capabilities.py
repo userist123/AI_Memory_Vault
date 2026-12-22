@@ -529,6 +529,8 @@ class HookTests(unittest.TestCase):
         root = Path(cls._td.name) / "prompt-director"
         shutil.copytree(SKILL, root, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
         cls.hook_copy = root / "hook_prompt_intake.py"
+        # this skill lives only on the owner's PC; the hook names it only where its folder exists
+        _write_skill(root.parent, "document-uman", "Documents.")
 
     @classmethod
     def tearDownClass(cls):
@@ -592,6 +594,78 @@ class HookTests(unittest.TestCase):
         # whole process, interpreter start included; the best of 9 is the noise-resistant figure on a busy PC
         self.assertLess(times[0], 0.150, times)
         self.assertIn("capabilities", _ctx(_run(self.hook_copy, prompt)[0]))
+
+
+class PresenceTests(TmpDirCase):
+    """The hook names only what exists on this machine; an MCP server's connection is never claimed."""
+
+    def setUp(self):
+        super().setUp()
+        self.hook = self.tmp / "installed" / "skills" / "prompt-director" / "hook_prompt_intake.py"
+        shutil.copytree(SKILL, self.hook.parent, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        self.home, self.project = self.tmp / "home", self.tmp / "project"
+        (self.home / ".claude").mkdir(parents=True)
+        (self.project / ".git").mkdir(parents=True)
+        self.env = {"HOME": str(self.home), "USERPROFILE": str(self.home), "CLAUDE_PROJECT_DIR": str(self.project)}
+
+    def _ctx(self, prompt):
+        return _ctx(_run(self.hook, prompt, env_extra=self.env)[0])
+
+    def test_a_missing_skill_is_not_named_and_an_existing_one_is(self):
+        prompt = "fă-mi un logo pentru firma mea"
+        self.assertNotIn("logo-design", self._ctx(prompt))
+        for base in (self.home / ".claude", self.project / ".claude", self.project / ".agents", self.home / ".agents"):
+            with self.subTest(base=base.name):
+                _write_skill(base / "skills", "logo-design", "Logos.")
+                self.assertIn("skill logo-design", self._ctx(prompt))
+                shutil.rmtree(base / "skills")
+
+    def test_a_sibling_of_the_installed_skill_is_found(self):
+        _write_skill(self.hook.parent.parent, "logo-design", "Logos.")
+        self.assertIn("skill logo-design", self._ctx("fă-mi un logo pentru firma mea"))
+
+    def test_a_skill_of_the_project_is_found_from_a_subfolder(self):
+        _write_skill(self.project / ".claude" / "skills", "logo-design", "Logos.")
+        sub = self.project / "a" / "b"
+        sub.mkdir(parents=True)
+        self.env["CLAUDE_PROJECT_DIR"] = str(sub)
+        self.assertIn("skill logo-design", self._ctx("fă-mi un logo pentru firma mea"))
+
+    def test_a_folder_outside_the_repository_is_not_looked_at(self):
+        _write_skill(self.tmp / ".claude" / "skills", "logo-design", "Logos.")  # the parent of the project's repository
+        self.assertNotIn("logo-design", self._ctx("fă-mi un logo pentru firma mea"))
+
+    def test_a_missing_sibling_does_not_suppress_the_skill_that_exists(self):
+        _write_skill(self.home / ".claude" / "skills", "clip", "Alias.")
+        self.assertIn("skill clip (", self._ctx("procesează streamul de aseară, te rog"))
+        self.assertNotIn("skill clips-kitty", self._ctx("procesează streamul de aseară, te rog"))
+
+    def test_a_missing_agent_is_not_named(self):
+        prompt = "pregătește ordinele de meci pentru FC Scuipăndunare"
+        self.assertNotIn("hattrick-manager", self._ctx(prompt))
+        (self.home / ".claude" / "agents").mkdir()
+        (self.home / ".claude" / "agents" / "hattrick-manager.md").write_text("x", encoding="utf-8")
+        self.assertIn("agent hattrick-manager", self._ctx(prompt))
+
+    def test_an_mcp_server_is_named_with_the_note_that_its_connection_was_not_checked(self):
+        self.assertIn("mcp:vercel", ids("fă deploy pe Vercel"))
+        ctx = self._ctx("fă deploy pe Vercel")
+        self.assertIn(mm.MCP_NOTE, ctx.split("mcp vercel", 1)[1])
+
+    def test_the_own_hook_note_needs_a_registered_hook(self):
+        _write_skill(self.home / ".claude" / "skills", "designer-ui", "UI.")
+        prompt, note = "fă-mi un landing page pentru cafenea", "own hook line also present"
+        self.assertIn("skill designer-ui", self._ctx(prompt))
+        self.assertNotIn(note, self._ctx(prompt))
+        for cmd in ("python ~/.claude/skills/designer-ui/hook_designer_ui.py",
+                    "python C:\\u\\.claude\\skills\\designer-ui\\hook_designer_ui.py"):
+            doc = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": cmd}]}]}}
+            (self.home / ".claude" / "settings.json").write_text(json.dumps(doc), encoding="utf-8")
+            self.assertIn(note, self._ctx(prompt), cmd)
+        for bad in ("{broken", "[]", '{"hooks": 3}'):
+            (self.home / ".claude" / "settings.json").write_text(bad, encoding="utf-8")
+            self.assertIn("skill designer-ui", self._ctx(prompt), bad)
+            self.assertNotIn(note, self._ctx(prompt), bad)
 
 
 # ---- SKILL.md contract ----
@@ -833,6 +907,16 @@ class RegistryDoctorTests(unittest.TestCase):
         self.assertTrue(any("alpha" in w and "route.meta.json" in w for w in warns), warns)
         errors, _w, _i = self._run(strict_route_meta=True)
         self.assertTrue(any("alpha" in e for e in errors), errors)
+
+    def test_a_documented_not_routed_skill_is_information(self):
+        src = self.root / ".claude" / "skills" / "cost-router" / "registry_src"
+        (src / "skills").mkdir(parents=True)
+        (src / "not_routed.json").write_text(json.dumps({"skills": {"alpha": "always on", "prompt-director": " "}}), encoding="utf-8")
+        errors, warns, info = self._run()
+        self.assertEqual(errors, [])
+        self.assertFalse(any("alpha" in w for w in warns), warns)
+        self.assertTrue(any("alpha" in i and "with a reason" in i for i in info), info)
+        self.assertTrue(any("prompt-director" in w for w in warns), warns)  # an empty reason does not count
 
     def test_orphan_sidecar_is_an_error_with_home(self):
         d = self.root / ".claude" / "skills" / "cost-router" / "registry_src" / "skills" / "ghost"

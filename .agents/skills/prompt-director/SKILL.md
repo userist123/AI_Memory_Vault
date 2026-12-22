@@ -3,7 +3,7 @@ name: prompt-director
 description: "Owner's standing directive for every prompt an agent writes for another agent, session, subagent or model (continuation prompt, hand-over brief, worker/reviewer brief, system prompt inside a product) and for every task the owner gives - each is compiled into a META-PROMPT (how the receiver works - evidence, decisions, scope, checkpoints, failure handling, output) plus a TASK PROMPT (objective, verified state, numbered steps with acceptance checks). Apply automatically; the owner never asks for the meta-prompt. Triggers - \"da-mi prompt\", \"prompt să continui\", \"prompt de continuare\", \"meta prompt\", \"metaprompt\", \"brief\", \"prompt pentru agent\", \"prompt de sistem\", \"handoff\", \"write a prompt\", \"worker brief\", or the `prompt-director (intake)` hook line."
 ---
 
-<!-- generated-by: 30_SCRIPTS/skills/build_skill_pointers.py; do not edit. source-sha256: 8f9cf46b7acb4ec5a95c6e1101a793a92e7a1d456559f3a651fc439201bbdcb2 -->
+<!-- generated-by: 30_SCRIPTS/skills/build_skill_pointers.py; do not edit. source-sha256: 63673e0872557a74390fec58619dd1ca51e1cf9ad64c74e39395d7240a03d2af -->
 
 # prompt-director (pointer)
 
