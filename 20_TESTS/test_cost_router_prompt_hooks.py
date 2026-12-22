@@ -171,7 +171,7 @@ def test_calls_without_a_decision_import_no_router(home):
     ({}, {"agent_id": "a1"}, True),
     ({}, {"agent_type": "vault-worker"}, False),
     ({}, {"transcript_path": "/h/p/s1/subagents/agent-a.jsonl"}, True),
-    ({}, {"transcript_path": "C:\\h\\p\\s1\\subagents\\agent-a.jsonl"}, True),
+    ({}, {"transcript_path": "C:\\h\\p\\s1\\subagents\\agent-a.jsonl"}, True),  # hygiene: intentional-absolute-path
     ({}, {"transcript_path": "/h/p/subagents.jsonl"}, False),
     ({}, {"session_id": "../../evil"}, True),
     ({}, {"session_id": "unknown"}, True),
@@ -296,7 +296,7 @@ def test_powershell_meets_the_role_guard_and_stays_closed_for_the_executor(home)
     call = _call("PowerShell", {"command": "Invoke-WebRequest http://x.invalid"}, agent_id="a1")
     assert _denied(_hook(ENFORCE, dict(call, agent_type="dfir-analyst"), home))
     # a backslash does not escape a quote in PowerShell, a backtick does
-    call["tool_input"] = {"command": 'Get-ChildItem "C:\\data\\"; Remove-Item "x"'}
+    call["tool_input"] = {"command": 'Get-ChildItem "C:\\data\\"; Remove-Item "x"'}  # hygiene: intentional-absolute-path
     assert _denied(_hook(ENFORCE, dict(call, agent_type="dfir-analyst"), home))
     call["tool_input"] = {"command": 'Select-String "a`"; Remove-Item b" x.log'}
     assert _hook(ENFORCE, dict(call, agent_type="dfir-analyst"), home) == {}
