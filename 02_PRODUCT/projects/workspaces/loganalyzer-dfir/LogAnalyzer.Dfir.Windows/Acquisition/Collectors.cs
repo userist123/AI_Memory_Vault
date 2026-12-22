@@ -1,7 +1,11 @@
 using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
 using System.Management;
 using System.Text.Json;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Containment;
 using LogAnalyzer.Dfir.Windows.Native;
@@ -29,6 +33,9 @@ public sealed class EventLogCollector : ICollector
         "Microsoft-Windows-Dhcp-Client/Admin", "Microsoft-Windows-NCSI/Operational", "Microsoft-Windows-NlaSvc/Operational",
         // SMB: the server refuses a session setup (SMBServer/Security 551) and the client is refused at a share (SmbClient/Security 31010). Channel names are case-insensitive.
         "Microsoft-Windows-SMBServer/Security", "Microsoft-Windows-SmbClient/Security",
+        // Research 2026-12-22, point 6: traces of a storage device that stay after the registry was cleaned (ClassPnP 507 and 512, DeviceSetupManager 112, Ntfs 142 and 145,
+        // StorageSpaces 207). A log is overwritten: what is not copied today cannot be read tomorrow.
+        "Microsoft-Windows-Storage-ClassPnP/Operational", "Microsoft-Windows-DeviceSetupManager/Admin", "Microsoft-Windows-Ntfs/Operational", "Microsoft-Windows-StorageSpaces-Driver/Operational",
     ];
 
     public string Name => "EventLogCollector";
@@ -42,6 +49,8 @@ public sealed class EventLogCollector : ICollector
         var dir = ctx.Case.RawDir("EventLogs");
         var logDir = Path.Combine(ctx.Case.Root, "Logs", "tools");
         int done = 0;
+        var absent = new List<string>();
+        var off = new List<string>();
         foreach (var ch in Channels)
         {
             ct.ThrowIfCancellationRequested();
@@ -53,18 +62,44 @@ public sealed class EventLogCollector : ICollector
             if (status == EventLogExportStatus.ChannelNotFound)
             {
                 // An absent channel (Sysmon not installed, feature off on this Windows version) is an absent source, not a failure.
-                o.Errors.Add($"{ch}: indisponibil pe acest sistem (canalul nu există pe această versiune de Windows sau configurație)");
+                absent.Add(ch);
                 continue;
             }
+            bool isOff = IsSwitchedOff(ch);
             if (status != EventLogExportStatus.Exported || !File.Exists(dest))
             {
-                o.Errors.Add($"{ch}: {(status == EventLogExportStatus.AccessDenied ? "export refuzat" : "export eșuat")} ({EventLogExport.Describe(err)})");
+                o.Errors.Add($"{ch}: {(status == EventLogExportStatus.AccessDenied ? "export refuzat" : "export eșuat")} ({EventLogExport.Describe(err)}){(isOff ? "; jurnalul este oprit pe această stație" : "")}");
                 continue;
             }
+            if (isOff) off.Add(ch);
             o.Evidence.Add(ctx.Case.RegisterStored(dest, ch, "EventLog:" + ch, "evtx", TemporalType.Historical, Name, Version));
         }
+        o.Errors.AddRange(StationNotes(absent, off));   // after the failures, which the acquisition record shows first
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
+    }
+
+    /// <summary>
+    /// What the station does not have, said once: one sentence for the logs that do not exist here and one for those that are switched off. With a line for each log, an older
+    /// Windows filled the list with logs nobody misses, and the gap (which quotes the first eight lines) left the others out.
+    /// </summary>
+    internal static IEnumerable<string> StationNotes(IReadOnlyCollection<string> absent, IReadOnlyCollection<string> off)
+    {
+        if (absent.Count > 0)
+            yield return $"{RoText.Count(absent.Count, "jurnal nu există", "jurnale nu există")} pe această stație (versiunea de Windows sau programele instalate nu {(absent.Count == 1 ? "îl" : "le")} au): {string.Join(", ", absent)}";
+        if (off.Count > 0)
+            yield return $"{RoText.Count(off.Count, "jurnal este oprit", "jurnale sunt oprite")} pe această stație, iar evenimentele din timpul cât un jurnal este oprit nu există: {string.Join(", ", off)}";
+    }
+
+    /// <summary>Whether the log is switched off now. A configuration that cannot be read says nothing (false), as in the inventory of the station (airgap_facts).</summary>
+    private static bool IsSwitchedOff(string channel)
+    {
+        try
+        {
+            using var cfg = new EventLogConfiguration(channel);
+            return !cfg.IsEnabled;
+        }
+        catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
 }
 
