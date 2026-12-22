@@ -12,13 +12,15 @@ public sealed record LifecycleResult(LifecycleState State, string Name, string F
 /// <summary>
 /// Planner #14 E4: the DATED table Data/windows_lifecycle.json (build, edition family, end-of-servicing date, copied by hand from Microsoft's public lifecycle pages).
 /// The table has a date and a source note that every finding prints, because the table can be out of date. A build that is not in it (Insider, Canary, a newer release)
-/// gives <see cref="LifecycleState.UnknownBuild"/>, never a verdict; an edition outside the two families (LTSC, IoT), or a server version without a date, gives <see cref="LifecycleState.UnknownEdition"/>.
+/// gives <see cref="LifecycleState.UnknownBuild"/>, never a verdict; an edition outside the listed families, an LTSC edition on a build without a long-term release, or a server version without a date, gives <see cref="LifecycleState.UnknownEdition"/>.
 /// </summary>
 public static class WindowsLifecycle
 {
     private sealed record Row(int Build, string Name, DateOnly HomePro, DateOnly EnterpriseEducation);
+    private sealed record LtscRow(int Build, string Name, DateOnly End, DateOnly IotEnd);
     private sealed record ServerRow(int Build, string Name, DateOnly? End);
-    private sealed record Table(string TableDate, string Source, int NearDays, HashSet<string> HomePro, HashSet<string> EnterpriseEducation, IReadOnlyList<Row> Builds, IReadOnlyList<ServerRow> Servers);
+    private sealed record Table(string TableDate, string Source, int NearDays, HashSet<string> HomePro, HashSet<string> EnterpriseEducation, IReadOnlyList<Row> Builds, IReadOnlyList<ServerRow> Servers,
+        HashSet<string> Ltsc, HashSet<string> IotLtsc, IReadOnlyList<LtscRow> LongTerm);
 
     private static readonly Lazy<Table> Shipped = new(() => Parse(ShippedData.ReadEmbedded("windows_lifecycle.json")));
 
@@ -38,7 +40,8 @@ public static class WindowsLifecycle
         return new Table(r.GetProperty("tableDate").GetString() ?? "", r.GetProperty("source").GetString() ?? "", r.TryGetProperty("nearDays", out var nd) ? nd.GetInt32() : 60,
             Set("homePro"), Set("enterpriseEducation"), builds,
             r.GetProperty("servers").EnumerateArray().Select(s => new ServerRow(s.GetProperty("build").GetInt32(), s.GetProperty("name").GetString() ?? "",
-                (s.GetProperty("end").GetString() ?? "").Length > 0 ? D(s, "end") : null)).ToList());
+                (s.GetProperty("end").GetString() ?? "").Length > 0 ? D(s, "end") : null)).ToList(),
+            Set("ltsc"), Set("iotLtsc"), r.GetProperty("ltsc").EnumerateArray().Select(l => new LtscRow(l.GetProperty("build").GetInt32(), l.GetProperty("name").GetString() ?? "", D(l, "end"), D(l, "iotEnd"))).ToList());
     }
 
     /// <summary>
@@ -57,7 +60,12 @@ public static class WindowsLifecycle
     public static string NameOf(int build, string? editionId, string? installationType) =>
         IsServer(editionId, installationType)
             ? Shipped.Value.Servers.FirstOrDefault(s => s.Build == build)?.Name ?? ""
-            : Shipped.Value.Builds.FirstOrDefault(b => b.Build == build)?.Name ?? "";
+            : LongTerm(build, editionId)?.Name ?? (IsLongTerm(editionId) ? "" : Shipped.Value.Builds.FirstOrDefault(b => b.Build == build)?.Name ?? "");
+
+    private static bool IsLongTerm(string? editionId) => Shipped.Value.Ltsc.Contains((editionId ?? "").Trim()) || Shipped.Value.IotLtsc.Contains((editionId ?? "").Trim());
+
+    /// <summary>The long-term release of an LTSC/LTSB edition; null for any other edition, or a build that has none.</summary>
+    private static LtscRow? LongTerm(int build, string? editionId) => IsLongTerm(editionId) ? Shipped.Value.LongTerm.FirstOrDefault(l => l.Build == build) : null;
 
     /// <summary>Looks one build and edition up. <paramref name="collectedUtc"/> is the collection time; the comparison uses its UTC calendar date.</summary>
     public static LifecycleResult Evaluate(int build, string editionId, DateTimeOffset collectedUtc, string? installationType = null)
@@ -69,9 +77,14 @@ public static class WindowsLifecycle
             if (server is null) return new LifecycleResult(LifecycleState.UnknownBuild, "", "Server", null, 0);
             return server.End is { } until ? Dated(server.Name, "Server", until, collectedUtc) : new LifecycleResult(LifecycleState.UnknownEdition, server.Name, "Server", null, 0);
         }
+        string edition = (editionId ?? "").Trim();
+        if (LongTerm(build, edition) is { } lt)   // its own dates, never those of the ordinary release with the same build
+        {
+            bool iot = t.IotLtsc.Contains(edition);
+            return Dated(lt.Name, iot ? "IoT Enterprise LTSC" : "Enterprise LTSC", iot ? lt.IotEnd : lt.End, collectedUtc);
+        }
         var row = t.Builds.FirstOrDefault(b => b.Build == build);
         if (row is null) return new LifecycleResult(LifecycleState.UnknownBuild, "", "", null, 0);
-        string edition = (editionId ?? "").Trim();
         DateOnly end; string family;
         if (t.HomePro.Contains(edition)) { end = row.HomePro; family = "Home/Pro"; }
         else if (t.EnterpriseEducation.Contains(edition)) { end = row.EnterpriseEducation; family = "Enterprise/Education"; }

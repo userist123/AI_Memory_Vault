@@ -143,8 +143,7 @@ internal static class SearchSqliteCopy
     {
         try
         {
-            using var c = new SqliteConnection(ConnectionString(copy));
-            c.Open();
+            using var c = EvidenceSqlite.Open(copy);
             RegisterSchemaCollations(c);
             using var cmd = c.CreateCommand();
             cmd.CommandText = "PRAGMA quick_check(1)";

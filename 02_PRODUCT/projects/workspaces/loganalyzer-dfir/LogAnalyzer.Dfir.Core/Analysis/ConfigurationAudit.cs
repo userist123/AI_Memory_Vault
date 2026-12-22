@@ -324,7 +324,7 @@ public static class ConfigurationAudit
 
     /// <summary>
     /// Planner #14 E4: CFG-OS-EOL. The build and edition from SOFTWARE\Microsoft\Windows NT\CurrentVersion are looked up in the DATED table (<see cref="WindowsLifecycle"/>) and compared with
-    /// the COLLECTION date: past the end of servicing = High, within the table's "near" window (60 days) = Medium, otherwise nothing. A build or edition that is not in the table is a
+    /// the COLLECTION date: past the end of servicing = High, within the table's "near" window (90 days) = Medium, otherwise nothing. A build or edition that is not in the table is a
     /// gap with the reason, never a finding. A case without these values at all (the Quick version JSON missing) is left to the collector's error.
     /// </summary>
     private static void OsLifecycle(ConfigHive h, string host, Func<string> nextId, ConfigAuditResult res)
@@ -356,7 +356,7 @@ public static class ConfigurationAudit
         if (life.State == LifecycleState.UnknownEdition)
         {
             res.Gaps.Add(new EvidenceGap($"Ciclu de viață Windows ({life.Name}, EditionID = {(edition.Length > 0 ? edition : "lipsă")})", EvidenceStatus.NotAvailable,
-                life.Family == "Server" ? "sfârșitul suportului acestei versiuni de server nu este în tabelul aplicației" : "ediție cu ciclu de viață propriu sau necunoscută în tabel (de exemplu LTSC sau IoT)", $"Sfârșitul serviciului nu poate fi comparat; lipsa unei constatări nu înseamnă că versiunea este în suport ({tbl})",
+                life.Family == "Server" ? "sfârșitul suportului acestei versiuni de server nu este în tabelul aplicației" : "nicio dată de sfârșit pentru această ediție și această compilare în tabelul aplicației", $"Sfârșitul serviciului nu poate fi comparat; lipsa unei constatări nu înseamnă că versiunea este în suport ({tbl})",
                 "Pagina Microsoft Lifecycle a produsului", "Da, prin actualizarea tabelului de date"));
             return;
         }
@@ -375,9 +375,9 @@ public static class ConfigurationAudit
         res.Findings.Add(Build(h, host, nextId, RuleOsEol, past ? Severity.High : Severity.Medium, Confidence.Medium,
             past ? $"{label} a ieșit din suport la {end}, înainte de colectare ({coll})" : $"{label} iese din suport la {end}, la {RoText.Count(life.DaysToEnd, "zi", "zile")} după colectare ({coll})",
             $"Registrul spune: {facts}. Conform tabelului de cicluri de viață ({tbl}), {life.Name}, familia de ediții {life.Family}, are sfârșitul serviciului la {end}; data colectării este {coll}, deci sfârșitul serviciului este {when}. " +
-            (past ? "După această dată Microsoft nu mai publică actualizări de securitate pentru versiunea respectivă, în afara programului ESU, care nu este citit aici." : "După această dată Microsoft nu va mai publica actualizări de securitate pentru versiunea respectivă, în afara programului ESU, care nu este citit aici."),
-            past ? $"Windows este într-o versiune ({life.Name}) care nu mai primește actualizări de securitate" : $"Windows este într-o versiune ({life.Name}) care nu va mai primi actualizări de securitate în curând",
-            past ? "gravitate ridicată: versiunea nu mai primește actualizări de securitate, deci defectele noi rămân deschise" : $"gravitate medie: sfârșitul serviciului este la cel mult {WindowsLifecycle.NearDays} de zile după colectare",
+            (past ? "După această dată Microsoft nu mai publică actualizări de securitate pentru versiunea respectivă, în afara unei eventuale extensii plătite (ESU), dacă există pentru această ediție; nu s-a verificat dacă stația o are." : "După această dată Microsoft nu va mai publica actualizări de securitate pentru versiunea respectivă, în afara unei eventuale extensii plătite (ESU), dacă există pentru această ediție; nu s-a verificat dacă stația o are."),
+            past ? $"Windows este într-o versiune ({life.Name}) ieșită din suport: fără o extensie plătită (ESU) nu mai primește actualizări de securitate" : $"Windows este într-o versiune ({life.Name}) al cărei suport se încheie în curând",
+            past ? "gravitate ridicată: versiunea este ieșită din suport; fără o extensie plătită (ESU), defectele noi rămân deschise" : $"gravitate medie: sfârșitul serviciului este la cel mult {WindowsLifecycle.NearDays} de zile după colectare",
             evidence, times,
             ["Stația poate primi actualizări extinse (ESU) sau poate fi administrată de o organizație cu un alt contract; acest lucru nu este citit aici.", "Tabelul de cicluri de viață poate fi depășit: Microsoft poate schimba datele."],
             [$"Tabelul de cicluri de viață are data {WindowsLifecycle.TableDate}; sursa lui: {WindowsLifecycle.Source}", $"Compararea se face cu data colectării ({coll}), nu cu data de azi.",

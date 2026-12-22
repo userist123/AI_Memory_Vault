@@ -42,10 +42,15 @@ public sealed class BrowserHistoryParser : EvidenceParserBase
             foreach (var side in new[] { "-journal", "-wal" })
                 if (File.Exists(fullPath + side)) File.Copy(fullPath + side, copy + side);
             File.SetAttributes(copy, FileAttributes.Normal);
-            SQLitePCL.Batteries_V2.Init();
-            using var c = new SqliteConnection($"Data Source={copy};Mode=ReadWrite;Pooling=False");
-            c.Open();
+            using var c = EvidenceSqlite.Open(copy);
             var tables = Strings(c, "SELECT name FROM sqlite_master WHERE type='table'").ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if ((EvidenceSqlite.Refusal(c, "visits") ?? EvidenceSqlite.Refusal(c, "urls")) is { } refused)
+            {
+                result.Status = EvidenceStatus.Failed;
+                result.Error = $"Istoricul nu a fost citit: {refused}.";
+                result.Gaps.Add(new EvidenceGap("History", EvidenceStatus.Failed, refused, "Vizitele și descărcările din acest fișier nu au fost citite", "Fișierul History original, verificat cu o unealtă dedicată", "Posibil"));
+                return;
+            }
             if (!tables.Contains("visits") || !tables.Contains("urls"))
                 throw new InvalidDataException("Baza nu are tabelele visits/urls: nu este un istoric Chromium.");
 
@@ -76,13 +81,21 @@ public sealed class BrowserHistoryParser : EvidenceParserBase
                 }
             }
 
+            if (EvidenceSqlite.Refusal(c, "downloads") is { } noDownloads)
+            {
+                result.Gaps.Add(new EvidenceGap("downloads", EvidenceStatus.Failed, noDownloads, "Descărcările din acest fișier nu au fost citite", "Folderul Downloads, Zone.Identifier", "Posibil"));
+                return;
+            }
             if (!tables.Contains("downloads"))
             {
                 result.Gaps.Add(new EvidenceGap("downloads", EvidenceStatus.NotAvailable, "tabela downloads lipsește", "Descărcările nu sunt disponibile", "Folderul Downloads, Zone.Identifier", "Nu"));
                 return;
             }
             var chains = new Dictionary<long, List<string>>();
-            if (tables.Contains("downloads_url_chains"))
+            var noChains = EvidenceSqlite.Refusal(c, "downloads_url_chains");
+            if (noChains is not null)
+                result.Gaps.Add(new EvidenceGap("downloads_url_chains", EvidenceStatus.Failed, noChains, "Lanțul adreselor fiecărei descărcări nu a fost citit", "Zone.Identifier al fișierului descărcat", "Posibil"));
+            if (noChains is null && tables.Contains("downloads_url_chains"))
                 using (var cmd = c.CreateCommand())
                 {
                     cmd.CommandText = "SELECT id, url FROM downloads_url_chains ORDER BY id, chain_index";
@@ -132,6 +145,12 @@ public sealed class BrowserHistoryParser : EvidenceParserBase
                     result.Records++;
                 }
             }
+        }
+        catch (SqliteException ex) when (EvidenceSqlite.LimitReached(ex) is { } why)
+        {
+            result.Status = result.Records > 0 ? EvidenceStatus.Partial : EvidenceStatus.Failed;
+            result.Error = $"Citire oprită: {why}.";
+            result.Gaps.Add(new EvidenceGap("History", result.Status, why, "Restul istoricului nu a fost citit", "Fișierul History, cu o unealtă dedicată", "Posibil"));
         }
         finally
         {

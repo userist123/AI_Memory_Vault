@@ -79,7 +79,6 @@ public sealed class WindowsSearchIndexParser : EvidenceParserBase
         try
         {
             var copy = SearchSqliteCopy.Prepare(Spec, item, fullPath, work, result);
-            using var c = new SqliteConnection(SearchSqliteCopy.ConnectionString(copy));
             // the moment key is stamped on the events only for a pair the application itself vouches for; any gap (cap, damage, journal not applied)
             // marks the read incomplete, because the rule that compares this store with Windows-gather.db would then see rows missing that exist
             var tap = new SearchSqliteCopy.MomentSink(sink, SearchSqliteCopy.SnapshotKey(Spec, item, fullPath));
@@ -87,7 +86,7 @@ public sealed class WindowsSearchIndexParser : EvidenceParserBase
             bool complete = false;
             try
             {
-                c.Open();
+                using var c = EvidenceSqlite.Open(copy);
                 SearchSqliteCopy.RegisterSchemaCollations(c);
                 // a WorkId without a path has no event: the gather rule would report its gatherer row as missing, so the moment is not comparable
                 complete = Read(c, item, sink, result, _maxEvents, ct) == 0;
@@ -97,7 +96,7 @@ public sealed class WindowsSearchIndexParser : EvidenceParserBase
                 // corrupt or incomplete database, another schema: a written gap, never an unchecked exception
                 if (result.Records == 0) { result.Status = EvidenceStatus.Failed; result.Error = $"SQLite: {Clip(ex.Message)}"; }
                 else result.MalformedRecords++;
-                result.Gaps.Add(new EvidenceGap("Windows.db", result.Records == 0 ? EvidenceStatus.Failed : EvidenceStatus.Partial, $"baza SQLite nu a putut fi citită până la capăt: {Clip(ex.Message)}",
+                result.Gaps.Add(new EvidenceGap("Windows.db", result.Records == 0 ? EvidenceStatus.Failed : EvidenceStatus.Partial, $"baza SQLite nu a putut fi citită până la capăt: {EvidenceSqlite.LimitReached(ex) ?? Clip(ex.Message)}",
                     "Intrările rămase din index nu au fost citite", "Windows.db recolectat din nou (cu -wal și -shm), sau Windows-gather.db cu altă unealtă", "Posibil"));
             }
             finally
@@ -117,6 +116,13 @@ public sealed class WindowsSearchIndexParser : EvidenceParserBase
     /// <summary>Returns the number of WorkIds read that have no path (no event): the gather comparison would wrongly see them as missing.</summary>
     private static int Read(SqliteConnection c, EvidenceItem item, IEventSink sink, ParseResult result, int maxEvents, CancellationToken ct)
     {
+        if ((EvidenceSqlite.Refusal(c, ValueTable) ?? EvidenceSqlite.Refusal(c, MetaTable)) is { } refused)
+        {
+            result.Status = EvidenceStatus.Failed;
+            result.Error = $"Baza nu a fost citită: {refused}.";
+            result.Gaps.Add(new EvidenceGap("Windows.db", EvidenceStatus.Failed, refused, "Fișierul nu a fost citit", "O copie nouă a bazei Windows Search, verificată cu o unealtă dedicată", "Posibil"));
+            return 0;
+        }
         // table names are constants; the lookup values are parameters
         var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var cmd = c.CreateCommand())
