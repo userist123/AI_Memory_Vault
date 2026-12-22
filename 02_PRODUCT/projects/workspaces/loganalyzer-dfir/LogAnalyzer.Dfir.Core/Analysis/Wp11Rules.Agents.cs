@@ -108,7 +108,7 @@ public static partial class Wp11Rules
                     _ => "a fost dezinstalat",
                 } + (items.Count > 1 ? $" ({PlainPhrases.Times(items.Count)})" : "") + (corroborating.Count > 0 ? "; în aceeași perioadă au apărut și alte lucruri grave" : ""),
                 Description = $"{agent.Name}: {ActionText(action)} — {LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "eveniment", "evenimente")}, {LogAnalyzer.Dfir.Language.CaseClock.Span(T(items[0].Event), T(items[^1].Event))}. Detalii: {Join(items.Select(h => h.Detail), 4)}." +
-                              (action == AgentAction.Installed && sev == Severity.Medium ? " Imaginea serviciului este într-o locație în care utilizatorii pot scrie: posibilă suprapunere de nume (nu s-a verificat semnătura)." : "") +
+                              (action == AgentAction.Installed && sev == Severity.Medium ? " Imaginea serviciului este într-o locație în care conturi fără drepturi de administrator pot scrie: posibilă suprapunere de nume (nu s-a verificat semnătura)." : "") +
                               (corroborating.Count > 0 ? $" Constatări de gravitate ridicată în ±{c.Options.CorroborationWindow.TotalMinutes:0} min: {Join(corroborating.Select(f => f.Title), 3)}." : "") +
                               " Evenimentul nu arată cine sau de ce.",
                 ClassificationReason = "Evenimente de serviciu/produs (System 7036/7040/7045, Sysmon 4/16, MsiInstaller 1034/11724) pentru un produs din lista de agenți cunoscuți. Distinct de DEF-TAMPER (jurnalul Defender).",

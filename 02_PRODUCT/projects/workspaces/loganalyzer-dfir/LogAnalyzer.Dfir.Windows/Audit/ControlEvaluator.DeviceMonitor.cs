@@ -31,16 +31,14 @@ public static partial class ControlEvaluator
         const string title = "Medii de stocare și dispozitive conectate extern, văzute de monitorul în timp real";
         const string rec = "Pentru fiecare mediu de stocare fără număr de înregistrare: aflați al cui este și treceți numărul în coloana „Nr. de înregistrare” a monitorului; pentru o clasă interzisă: aflați cine a conectat dispozitivul și de ce; pentru un număr care nu corespunde jurnalului sigilat, o serie dublă sau o rulare care nu apare în jurnalul sigilat: tratați-l ca pe o posibilă alterare sau clonare și anunțați responsabilul de securitate; pentru un interval neacoperit: verificați dispozitivele din istoricul Windows listat.";
         const string limit = " Monitorul vede doar cât timp aplicația este pornită; ce s-a conectat cât a fost închisă apare doar în istoricul Windows (D01).";
-        if (f.DeviceMonitorProblem.Length > 0)
+        if (f.DeviceMonitorProblem.Length > 0 || f.DeviceMonitor is not { } journal)
         {
+            bool journalUnread = f.DeviceMonitorProblem.Length > 0;
+            var why = journalUnread ? "Jurnalul monitorului de dispozitive nu poate fi folosit: " + f.DeviceMonitorProblem : "Jurnalul monitorului de dispozitive lipsește";
+            if (SealedProofWithoutJournal(f, r, title, rec, why, limit)) return;
             Add(r, "D05", "Dispozitive", title, ControlStatus.Nedeterminat,
-                "Jurnalul monitorului de dispozitive nu poate fi folosit: " + f.DeviceMonitorProblem + limit, rec: rec);
-            return;
-        }
-        if (f.DeviceMonitor is not { } journal)
-        {
-            Add(r, "D05", "Dispozitive", title, ControlStatus.Nedeterminat,
-                "Jurnalul monitorului de dispozitive lipsește: monitorul nu a rulat pe această stație (pornește automat cu aplicația)." + limit, rec: rec, cause: UndeterminedCause.Necunoscuta);
+                journalUnread ? why + limit : why + ": monitorul nu a rulat pe această stație (pornește automat cu aplicația)." + limit, rec: rec,
+                cause: journalUnread ? UndeterminedCause.SursaNecitita : UndeterminedCause.Necunoscuta);
             return;
         }
         bool isolated = f.Posture != StationPosture.Internet;
@@ -188,6 +186,30 @@ public static partial class ControlEvaluator
         }
         // no sealed audit or no monitor window over the period is not a source that failed to read: the detail says which
         Add(r, "D05", "Dispozitive", title, status, ReportClock.Localize(detail + limit), evidence.Select(ReportClock.Localize), rec, UndeterminedCause.Necunoscuta);
+    }
+
+    /// <summary>
+    /// What the SEALED audit alone proves, when the journal cannot be read or is missing: a forbidden class active on an isolated station and a clone alert of the
+    /// period. A file somebody can hold open must not take a proven finding away. Returns false when the audit proves nothing (the caller says NEDETERMINAT).
+    /// </summary>
+    private static bool SealedProofWithoutJournal(StationFacts f, ControlReport r, string title, string rec, string why, string limit)
+    {
+        if (f.DeviceAudit is not { ChainValid: true } audit) return false;
+        bool isolated = f.Posture != StationPosture.Internet;
+        var from = f.PeriodStartUtc;
+        var to = f.PeriodEndUtc != default ? f.PeriodEndUtc : f.CollectedUtc != default ? f.CollectedUtc : DateTimeOffset.UtcNow;
+        var forbidden = DeviceMonitorAuditCheck.ForbiddenSealed(audit, from, to, isolated);
+        var clones = DeviceMonitorAuditCheck.AlertsInPeriod(audit, from, to).Where(a => DeviceMonitorAuditCheck.IsCloneAlert(a.Text)).ToList();
+        if (forbidden.Count == 0 && clones.Count == 0) return false;
+        var evidence = forbidden.Select(x => "ÎNCALCĂ REGULA (jurnal sigilat): " + x)
+            .Concat(clones.Select(a => $"ALERTĂ CRITICĂ {DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (jurnal sigilat)")).ToList();
+        var detail = "Jurnalul sigilat arată singur o încălcare în perioada controlată" +
+                     (forbidden.Count > 0 ? $": {Ro.Count(forbidden.Count, "constatare despre o clasă interzisă", "constatări despre o clasă interzisă")}" : "") +
+                     (clones.Count > 0 ? $"{(forbidden.Count > 0 ? " și" : ":")} {Ro.CountFem(clones.Count, "alertă de clonă", "alerte de clonă")}" : "") +
+                     " (listate în dovezi). " + why.TrimEnd('.') + ". Restul verificării (rânduri, numere de înregistrare, acoperire) nu a putut fi făcut.";
+        Add(r, "D05", "Dispozitive", title, isolated ? ControlStatus.Neconform : ControlStatus.DeVerificat,
+            ReportClock.Localize(detail + limit), evidence.Select(ReportClock.Localize), rec);
+        return true;
     }
 
     private static string UtcMinutes(DateTimeOffset t) => ReportClock.Stamp(t);

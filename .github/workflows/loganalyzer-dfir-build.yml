@@ -495,12 +495,10 @@ jobs:
           }
           $extra = 1; if ($signed) { $extra = 2 }   # SHA256SUMS and, when signed, SHA256SUMS.p7s
           if (@(Get-ChildItem $target -Recurse -File -Force).Count -ne $lines.Count + $extra) { Fail 'Folderul instalat are alte fișiere decât pachetul' }
-          # The data folder created by the first install: owner Administrators, not inherited, nobody else can write.
+          # The data folder created by the first install: owner Administrators, nothing inherited, no right for anybody but SYSTEM and Administrators.
           Import-Module (Join-Path $pkg 'LogAnalyzer.Installer.psm1') -Force
-          $acl = Get-Acl -LiteralPath $dataRoot
-          $aces = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { [pscustomobject]@{ Sid = $_.IdentityReference.Value; Rights = [int]$_.FileSystemRights } })
-          $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
-          if (-not $acl.AreAccessRulesProtected -or $owner -ne 'S-1-5-32-544' -or @(Get-LaAclProblems -Name $dataRoot -OwnerSid $owner -Aces $aces).Count -ne 0 -or -not ($aces | Where-Object { $_.Sid -eq 'S-1-5-32-545' })) { Fail "Drepturi greșite pe $dataRoot" }
+          $sddl = (Get-Acl -LiteralPath $dataRoot).GetSecurityDescriptorSddlForm('Owner, Access') -replace 'D:PAI', 'D:P'
+          if ($sddl -ne (Get-LaDataRootSddl)) { Fail "Drepturi greșite pe ${dataRoot}: $sddl" }
           $entry = Get-ItemProperty -LiteralPath $key
           if ($entry.InstallLocation -ne $target -or $entry.DisplayVersion -ne (Get-Content (Join-Path $pkg 'VERSIUNE.txt')) -or $entry.UninstallString -notlike "*-File `"$target\Uninstall-LogAnalyzer.ps1`"*") { Fail 'Intrarea din registru este greșită' }
           if (-not (Test-Path -LiteralPath $link)) { Fail 'Lipsește scurtătura din meniul Start' }

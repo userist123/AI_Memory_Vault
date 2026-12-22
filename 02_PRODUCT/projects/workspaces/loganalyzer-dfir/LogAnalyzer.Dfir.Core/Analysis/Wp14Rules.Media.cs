@@ -204,7 +204,7 @@ public static partial class Wp14Rules
         var name = PlainName(Kind(m));
         var (count, detail) = Moments(m);
         // one connection is „a fost conectat”; more are counted, so the sentence's interval is never read as one long connection
-        var n = Connections(m).Count;
+        var n = Connections(m).Count(x => !InstallsApart(m).Contains(x.ConnectUtc));
         var times = n > 1 ? $" de {LogAnalyzer.Dfir.Language.RoText.Times(n)}" : "";
         var head = openAccounts is { Count: > 0 }
             // neutral: the accounts come from a profile that mounted it or from the sessions open then; neither proves who connected it (round-2 review)
@@ -327,7 +327,7 @@ public static partial class Wp14Rules
             var copyLine = m.Letter.Length == 0
                 ? "Prezență, nu copiere: litera de unitate nu este cunoscută, deci activitatea pe volum nu poate fi atribuită acestui suport."
                 : activity.Count == 0
-                    ? unattributed ? $"Prezență, nu copiere: urmele de fișiere de pe unitatea {m.Letter}: nu pot fi legate de acest suport (altă serie de volum, oră dinaintea conectării, alt suport cu aceeași literă sau urmă fără oră)."
+                    ? unattributed ? $"Prezență, nu copiere: urmele de fișiere de pe unitatea {m.Letter}: nu pot fi legate de acest suport (altă serie de volum, oră dinaintea conectării sau de după deconectare, alt suport cu aceeași literă, un suport fără literă cunoscută conectat între timp sau urmă fără oră)."
                     : $"Prezență, nu copiere: nu există dovezi de scriere sau de acces la fișiere (LNK/JumpList, 4663, USN) pe unitatea {m.Letter}: în sursele colectate."
                     : $"Există urme de activitate pe unitatea {m.Letter}: (vezi constatarea „Urme de activitate pe unitatea {m.Letter}:”); ele nu stabilesc singure o copiere.";
             var clearanceNote = v.Row?.Level is not null && c.Input.Users is not { IsDefined: true } ? " Registrul de utilizatori este nedefinit: abilitarea utilizatorului nu a putut fi verificată." : "";
@@ -377,17 +377,27 @@ public static partial class Wp14Rules
             if (activity.Count > 0)
             {
                 bool strong = write && status is ObservedMediaStatus.Unregistered or ObservedMediaStatus.Unauthorized && c.Classified;
-                var actTimes = activity.Select(a => T(a.Event)).Where(t => t is not null).Select(t => t!.Value).OrderBy(t => t).ToList();
+                // when the files were used (a shortcut's event time is the target's write time); first and last seen also cover what the rows say, for the verifier
+                var actTimes = activity.Select(a => UsedAt(a.Event)).Where(t => t is not null).Select(t => t!.Value).OrderBy(t => t).ToList();
+                var rowTimes = activity.Select(a => T(a.Event)).Where(t => t is not null).Select(t => t!.Value).Concat(actTimes).OrderBy(t => t).ToList();
+                var whenUsed = "";
+                if (actTimes.Count == 0) whenUsed = "; ora folosirii nu este cunoscută";
+                else
+                {
+                    var span = LogAnalyzer.Dfir.Language.PlainStory.When(actTimes[0], actTimes[^1], LogAnalyzer.Dfir.Language.CaseClock.Zone);
+                    whenUsed = $"; urmele arată folosirea {char.ToLowerInvariant(span[0])}{span[1..]}" +
+                               (activity.Any(a => UsedAt(a.Event) is null) ? " (pentru o parte dintre urme ora nu este cunoscută)" : "");
+                }
                 o.Add(new Finding
                 {
                     FindingId = c.NextId(), RuleId = "MEDIA-FILE-ACTIVITY",
                     // who: the account of the 4663 accesses (the file trace that names the account that acted), and only when no trace carries one the medium's session users
                     User = string.Join(", ", activity.Select(a => F(a.Event, "SubjectUserName")).Where(u => u.Length > 0 && u != "-" && !PlainPhrases.IsStationAccount(u, hostName)).Distinct(StringComparer.OrdinalIgnoreCase)) is { Length: > 0 } fileUsers ? fileUsers : users,
-                    PlainWhat = FilesStory(Kind(m), m.Letter, activity, c.Events) is { Length: > 0 } fs ? fs : $"a lucrat cu fișiere pe stick-ul „{PlainName(Kind(m))}”",
+                    PlainWhat = (FilesStory(Kind(m), m.Letter, activity, c.Events) is { Length: > 0 } fs ? fs : $"a lucrat cu fișiere pe stick-ul „{PlainName(Kind(m))}”") + whenUsed,
                     Title = $"Urme de activitate pe unitatea {m.Letter}: a suportului {(m.Serial.Length > 0 ? m.Serial : Kind(m))}",
                     Severity = strong ? Severity.High : write && (c.AirGapScope || c.Classified || c.Input.Media is { IsDefined: true }) ? Severity.Medium : Severity.Low, // Planner #15 F1: on an Internet station with no media register, a write to a stick is ordinary use
                     Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Medium, MitreTechniqueId = "T1052.001",
-                    FirstSeenUtc = actTimes.Count > 0 ? actTimes[0] : null, LastSeenUtc = actTimes.Count > 0 ? actTimes[^1] : null,
+                    FirstSeenUtc = rowTimes.Count > 0 ? rowTimes[0] : null, LastSeenUtc = rowTimes.Count > 0 ? rowTimes[^1] : null,
                     Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(activity.Count, "urmă", "urme")} pe unitatea {m.Letter}: legate de suportul {m.Serial} prin seria volumului sau, fără ea, prin litera de unitate din MountedDevices și ora folosirii: " +
                                   string.Join("; ", activity.Take(8).Select(a => a.What)) + ". " +
                                   (write ? "Cel puțin o urmă arată scriere (acces de scriere 4663 sau înregistrare USN de creare/extindere): scriere pe volum, nu dovada conținutului sau a unei copieri anume."

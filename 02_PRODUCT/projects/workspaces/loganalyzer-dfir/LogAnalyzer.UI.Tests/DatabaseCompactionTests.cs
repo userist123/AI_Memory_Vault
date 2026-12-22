@@ -18,8 +18,9 @@ namespace LogAnalyzer.UI.Tests
             {
                 var db = new DatabaseService(dir);
                 db.InitializeDatabase();
-                var big = new string('x', 4000);
-                db.SaveEvents(Enumerable.Range(0, 3000).Select(i => new ParsedEvent { EventId = 4624, TimeCreated = DateTime.UtcNow, ProviderName = "p", MachineName = "m", Message = big + i }).ToList());
+                var random = new Random(1);
+                string Big(int i) => string.Concat(Enumerable.Range(0, 4000).Select(_ => (char)random.Next('!', '~'))) + i;   // events are packed in the file: only text without repeats keeps its size there
+                db.SaveEvents(Enumerable.Range(0, 3000).Select(i => new ParsedEvent { EventId = 4624, TimeCreated = DateTime.UtcNow, ProviderName = "p", MachineName = "m", Message = Big(i) }).ToList());
                 var file = Directory.GetFiles(dir, "*.db").Single();
                 var before = new FileInfo(file).Length;
                 Assert.True(before > 5_000_000, $"fixture too small: {before}");

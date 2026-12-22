@@ -261,7 +261,7 @@ public static class ManualVerification
         else if (rel.EndsWith(@"\Winlogon\AutoAdminLogon", StringComparison.OrdinalIgnoreCase))
             what = "valoarea AutoAdminLogon trebuie să fie 1; numele din DefaultUserName se verifică în aceeași cheie (reg query … /v DefaultUserName), iar existența parolei cu pasul pentru DefaultPassword" + quoteHint;
         // planner #14 E4: the Windows version values (CFG-OS-EOL) are also visible in winver and in the lifecycle page of Microsoft
-        else if (rel.StartsWith(@"Microsoft\Windows NT\CurrentVersion\", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(rel, @"\\(CurrentBuild|EditionID|DisplayVersion|ProductName|UBR)$"))
+        else if (rel.StartsWith(@"Microsoft\Windows NT\CurrentVersion\", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(rel, @"\\(CurrentBuild|EditionID|DisplayVersion|ProductName|UBR|InstallationType)$"))
             what = "valoarea cu cea din constatare" + quoteHint + "; versiunea se vede și în winver (Win+R → winver; etichetele „Versiune” și „Compilare SO” sunt localizate), iar data de sfârșit a serviciului se compară cu pagina Microsoft Lifecycle a versiunii, consultată de pe o stație conectată sau din documentația unității (tabelul aplicației are data din constatare și poate fi depășit)";
         // CFG-PSV2: the CBS package state is also checked with DISM (as administrator); the PowerShellEngine leftover value is not a proof
         bool psv2 = rel.Contains("Microsoft-Windows-PowerShell-V2-Client-Package", StringComparison.OrdinalIgnoreCase);

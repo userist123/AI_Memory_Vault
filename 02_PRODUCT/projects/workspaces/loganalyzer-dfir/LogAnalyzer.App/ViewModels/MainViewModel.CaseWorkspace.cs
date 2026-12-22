@@ -128,6 +128,7 @@ namespace LogAnalyzer.UI.ViewModels
                         });
                 if (matches.Count > 0) matches.AttachTo(issue);
                 if ((f.FirstSeenUtc ?? f.LastSeenUtc) is { } seen) issue.CreatedAt = seen.UtcDateTime;
+                issue.LastSeenUtc = f.LastSeenUtc?.UtcDateTime;   // the finding knows it also for evidence that is no event-log record
                 return issue;
             }).ToList();
         }

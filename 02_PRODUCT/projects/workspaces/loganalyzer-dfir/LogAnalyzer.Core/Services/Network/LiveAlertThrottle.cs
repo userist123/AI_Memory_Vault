@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using LogAnalyzer.Core.Models;
 
 namespace LogAnalyzer.Core.Services.Network
@@ -27,6 +29,8 @@ namespace LogAnalyzer.Core.Services.Network
         private const int LeastOpen = 1000;
         private int _cleanAt = LeastOpen;
 
+        private static string Fingerprint(string item, string raw) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{item.ToUpperInvariant()}\0{raw.ToUpperInvariant()}")));
+
         public bool Admit(DetectedIssue alert, ParsedEvent ev)
         {
             if (alert.IsTestAlert) return true;
@@ -36,7 +40,10 @@ namespace LogAnalyzer.Core.Services.Network
             var who = alert.MitreTechniqueId == "T1110.003" ? "src:" + (F("IpAddress") ?? F("WorkstationName") ?? "") : $"{F("TargetUserName") ?? F("SubjectUserName")}|{F("MemberSid") ?? F("MemberName")}";
             // the object (command, file, service, log) is part of the key: a different action is never hidden behind an earlier one. A series of failed logons has none:
             // the rules on one event do not judge it
-            var what = EventRules.Judge(ev)?.Item ?? "";
+            // two passwords or addresses that look alike once hidden or cut are still two actions: the key is a hash of the text as the event holds it,
+            // which is never stored or shown
+            var what = Fingerprint(EventRules.Judge(ev)?.Item ?? "", EventFacts.Process(ev)?.Command.Text ?? EventFacts.Script(ev)?.Text
+                ?? (EventFacts.Service(ev) is { } service ? $"{service.Name}\0{service.File}" : ""));
             // the severity is part of the key: a graver event is never folded into a milder alert with the same title
             var key = $"{alert.Severity}|{alert.Title}|{ev.MachineName}|{who}|{what}";
             var at = ev.TimeCreated == default ? DateTime.UtcNow : ev.TimeCreated.ToUniversalTime();

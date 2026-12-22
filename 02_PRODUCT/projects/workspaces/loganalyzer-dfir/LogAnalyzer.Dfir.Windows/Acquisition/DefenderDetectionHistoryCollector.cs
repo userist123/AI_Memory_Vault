@@ -24,12 +24,20 @@ public sealed class DefenderDetectionHistoryCollector : ICollector
     public CollectorOutcome Collect(CollectorContext ctx, CancellationToken ct)
     {
         var root = DefaultRoot;
-        if (!Directory.Exists(root)) return CollectorOutcome.NotAvailable("sursă lipsă: folderul DetectionHistory al Defender nu există (Defender neinstalat sau nicio detecție înregistrată)", root);
+        if (Unreachable(SourceProbe.Folder(root), root) is { } gone) return gone;
         var o = new CollectorOutcome { Source = root, Tool = "copy" };
         CollectFrom(ctx.Case, root, o, ct);
         o.Status = o.Evidence.Count == 0 ? (o.Errors.Count > 0 ? EvidenceStatus.Failed : EvidenceStatus.Empty) : o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
     }
+
+    /// <summary>Null when the folder is there; otherwise the outcome, which keeps „not there” apart from „not allowed to look”.</summary>
+    internal static CollectorOutcome? Unreachable(SourceState state, string root) => state switch
+    {
+        SourceState.Refused => CollectorOutcome.NotAvailable("sursă lipsă: folderul DetectionHistory al Defender nu poate fi citit (acces refuzat), deci nu se știe ce detecții conține", root, SourceAbsence.AccessRefused),
+        SourceState.NotThere => CollectorOutcome.NotAvailable("sursă lipsă: folderul DetectionHistory al Defender nu există (Defender neinstalat sau nicio detecție înregistrată)", root, SourceAbsence.NotInConfiguration),
+        _ => null,
+    };
 
     /// <summary>Copies the detection files under <paramref name="root"/> (one level of NN folders); refusals go to <paramref name="o"/>.Errors. Internal for the tests.</summary>
     internal static void CollectFrom(LogAnalyzer.Dfir.Case.CaseWorkspace ws, string root, CollectorOutcome o, CancellationToken ct)

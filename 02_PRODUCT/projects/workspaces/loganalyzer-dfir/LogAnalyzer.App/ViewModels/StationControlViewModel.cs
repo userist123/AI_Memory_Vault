@@ -397,7 +397,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task FlowNext()
         {
-            if (_flow.Completed) { _flow.Restart(); DiscardControl(newControl: true); RaiseFlow(); return; }
+            if (_flow.Completed) { _flow.Restart(); DiscardControl(); _answersDropped = false; RaiseFlow(); return; }
             bool wasLast = _flow.IsLastStep;
             // The case scope (why, period, systems, approver, act) is asked once, at the start; the report step does not ask again when it is complete.
             if (_flow.StepIndex == 0 && !LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart() && LogAnalyzer.UI.Services.LiveCase.ScopePrompt is not null)
@@ -416,7 +416,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         [RelayCommand] private void FlowBack() { _flow.Back(); SetFlowHint(); RaiseFlow(); }
         [RelayCommand] private void FlowStop() { _flow.Stop(); RaiseFlow(); Status = "Controlul a fost oprit. Ce ați ales rămâne; apăsați „Înainte” ca să continuați."; }
-        [RelayCommand] private void FlowRestart() { _flow.Restart(); DiscardControl(newControl: true); SetFlowHint(); RaiseFlow(); }
+        [RelayCommand] private void FlowRestart() { _flow.Restart(); DiscardControl(); _answersDropped = false; SetFlowHint(); RaiseFlow(); }
 
         /// <summary>"Compară cu controlul anterior": a difference against the selected (or the most recent) saved control.</summary>
         [RelayCommand]
@@ -466,7 +466,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (PeriodDays is < 1 or > 3650) { Status = "Perioada trebuie să fie între 1 și 3650 de zile."; return; }
             if (IsBusy) return;
             // from here on the previous control is gone, also when this run fails or stops: no button may act on it
-            DiscardControl(newControl: false);
+            DiscardControl();
             IsBusy = true;
             Status = "Se colectează datele stației (conturi, politici, jurnale, USB, rețele)…";
             try
@@ -585,12 +585,13 @@ namespace LogAnalyzer.UI.ViewModels
                     ? $"Control finalizat: {_report.Checks.Count} verificări, {_report.Actions.Count} acțiuni în cronologie.{DoubleClickHint}"
                     : "Control finalizat FĂRĂ drepturi de administrator: jurnalul Security și o parte din setări nu au putut fi citite (verificările respective sunt NEDETERMINATE). Reporniți aplicația ca administrator.";
                 if (!auditedStart || !auditedFinish || !auditedHashing) Status += " ATENȚIE: controlul nu a putut fi trecut în jurnalul de audit (vezi avertismentul de sus).";
+                if (_answersDropped) { Status += AnswersDroppedNote; _answersDropped = false; }
                 // 2026-10-22 PC walkthrough: the empty-data banner and the status bar must follow a finished control
                 LogAnalyzer.UI.Services.CollectAllState.Instance.RecordControl("Control stație finalizat: " + Summary + ".");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                DiscardControl(newControl: false);
+                DiscardControl();
                 var audited = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlFailed, $"error={ex.GetType().Name}; message={ex.Message}");
                 Status = "Eroare la colectare: " + ex.Message + (audited ? " Eroarea a fost trecută în jurnalul de audit." : " ATENȚIE: eroarea NU a putut fi trecută în jurnalul de audit.");
             }
@@ -598,7 +599,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 // an unexpected error must not take the application down: it is written to the trace and to the sealed audit and shown to the operator
                 System.Diagnostics.Trace.TraceError($"Controlul stației a eșuat: {ex}");
-                DiscardControl(newControl: false);
+                DiscardControl();
                 var audited = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlFailed, $"error={ex.GetType().Name}; message={ex.Message}");
                 Status = $"Controlul s-a oprit din cauza unei erori neașteptate ({ex.GetType().Name}: {ex.Message}). " +
                          (audited ? "Eroarea a fost trecută în jurnalul de audit; repetați controlul." : "ATENȚIE: eroarea NU a putut fi trecută în jurnalul de audit (vezi avertismentul de sus); repetați controlul.");

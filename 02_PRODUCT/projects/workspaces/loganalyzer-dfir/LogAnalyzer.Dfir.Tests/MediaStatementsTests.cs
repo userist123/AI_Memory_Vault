@@ -43,10 +43,11 @@ public class MediaStatementsTests
         var found = Go(InstallThenConnectThenRemoval());
         var history = One(found, "MEDIA-HISTORY").PlainWhat;
         Assert.DoesNotContain("prima dată la începutul acestui interval", history);
-        Assert.Contains("2 conectări dovedite: prima urmă, instalarea driverului", history);
-        Assert.Contains("ultima conectare pe ", history);
+        // wave 10: the driver installation is told apart and no longer counted as a proven connection
+        Assert.Contains("o conectare dovedită: instalarea driverului, pe ", history);
+        Assert.Contains("o conectare consemnată, pe ", history);
         Assert.Contains("ultima scoatere pe ", history);
-        Assert.Contains("a fost conectat de 2 ori", PlainStory.Tell(One(found, "MEDIA-UNKNOWN"), null, Bucharest));
+        Assert.DoesNotContain("de 2 ori", PlainStory.Tell(One(found, "MEDIA-UNKNOWN"), null, Bucharest));
     }
 
     [Fact]
@@ -54,9 +55,11 @@ public class MediaStatementsTests
     {
         var found = Go(InstallThenConnectThenRemoval());
         var usage = One(found, "MEDIA-USAGE");
-        Assert.Contains(": 2 conectări.", usage.Description);
-        Assert.Contains("2 conectări dovedite; numai la cea de ", usage.PlainWhat);
-        Assert.Contains("pentru celelalte conectări probele nu arată", usage.PlainWhat);
+        // wave 10: one proven connection; the installation is said on its own
+        Assert.Contains(": 1 conectare și instalarea driverului, spusă separat.", usage.Description);
+        Assert.Contains("1 conectare dovedită; driverul a fost instalat ", usage.PlainWhat);
+        Assert.Contains("; la cea de ", usage.PlainWhat);
+        Assert.Contains("pentru celelalte momente probele nu arată", usage.PlainWhat);
         var after = One(found, "MEDIA-AFTER-CONNECT");
         Assert.Contains("1 eveniment asociat în timp", after.Title);
         Assert.DoesNotContain("F-0", string.Join(" ", found.SelectMany(f => f.RecommendedNextSteps)));
