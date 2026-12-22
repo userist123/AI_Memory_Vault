@@ -329,8 +329,10 @@ public static class InvestigationReportText
 
     public static MemberRow MemberRowOf(Finding lead, Finding m, TimeZoneInfo zone)
     {
-        var what = new List<string> { RoText.StripVolumes(m.Title) };
-        void Differs(string label, string a, string b) { if (b.Length > 0 && b != a && !what[0].Contains(b, StringComparison.Ordinal)) what.Add($"{label} {b}"); }
+        var title = RoText.StripVolumes(m.Title);
+        var what = new List<string>();
+        if (m.Title != lead.Title) what.Add(title);   // the same title on every row says nothing
+        void Differs(string label, string a, string b) { if (b.Length > 0 && b != a && !(what.Count > 0 && what[0].Contains(b, StringComparison.Ordinal))) what.Add($"{label} {b}"); }
         Differs("fișierul", lead.File, m.File);
         Differs("procesul", lead.Process, m.Process);
         Differs("adresa", lead.Ip, m.Ip);
@@ -345,7 +347,7 @@ public static class InvestigationReportText
         what.AddRange(m.MissingEvidence.Except(lead.MissingEvidence).Select(x => "lipsește: " + x));
         what.AddRange(m.ContradictingEvidence.Except(lead.ContradictingEvidence).Select(x => "contrazice: " + x));
         what.AddRange(SpecificLimitations(m).Specific.Except(SpecificLimitations(lead).Specific).Select(x => "limită: " + x));
-        return new MemberRow(string.Join(" · ", what), m.FindingId, Span(m.FirstSeenUtc, m.LastSeenUtc, zone), m.User.Length > 0 ? m.User : "—",
+        return new MemberRow(what.Count > 0 ? string.Join(" · ", what) : "aceleași date, alt loc în probe", m.FindingId, Span(m.FirstSeenUtc, m.LastSeenUtc, zone), m.User.Length > 0 ? m.User : "—",
             string.Join("; ", m.SupportingEvidence.Select(e => $"{e.EvidenceId} {e.Locator}").Distinct(StringComparer.Ordinal)));
     }
 

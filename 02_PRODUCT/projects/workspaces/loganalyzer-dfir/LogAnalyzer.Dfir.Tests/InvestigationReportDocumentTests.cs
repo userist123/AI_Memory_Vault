@@ -114,6 +114,16 @@ public sealed class InvestigationReportDocumentTests : IDisposable
     }
 
     [Fact]
+    public void The_clock_times_of_the_chain_steps_say_they_are_utc()
+    {
+        var r = Case("GTB Standard Time");
+        r.Findings.Add(new Finding { FindingId = "F-0009", RuleId = "INCIDENT-CHAIN", Title = "lanț", Severity = Severity.High, Description = "[08:44] primul pas → [08:46] al doilea" });
+        var text = Print(r);
+        Assert.Contains("→ [08:44 UTC] primul pas", text);
+        Assert.Contains("→ [08:46 UTC] al doilea", text);
+    }
+
+    [Fact]
     public void Sources_are_named_in_words_and_next_steps_name_their_finding()
     {
         var r = Case();
@@ -139,6 +149,8 @@ public sealed class InvestigationReportDocumentTests : IDisposable
         foreach (Match m in Regex.Matches(text, "secțiunea „([^”]+)”"))
             Assert.Contains(headings, h => h.Groups[2].Value.StartsWith(m.Groups[1].Value, StringComparison.Ordinal));
         Assert.DoesNotContain(r.Case.Root, text);   // the folder of the machine that printed is not part of the report
+        Assert.DoesNotContain("%TEMP%" + Path.DirectorySeparatorChar + "ladfir_doc_", text);
+        Assert.Contains("Folderul cazului (scris pe calculatorul care rulează aplicația): „" + Path.GetFileName(r.Case.Root) + "”.", text);
     }
 
     public static TheoryData<ReportAudience> Audiences => new(ReportAudiences.All);
@@ -175,12 +187,15 @@ public sealed class InvestigationReportDemoFactsTests(DemoFixture demo) : IClass
     public void Every_finding_evidence_hash_limit_and_gap_is_still_printed()
     {
         var text = demo.PdfText;
+        // nothing about where the importing machine kept the files it imported
+        Assert.DoesNotContain(Path.Combine(demo.Folder, "probe"), text);
+        string AsPrinted(string x) => demo.Result.Case.LoadEvidence().Aggregate(x, (t, e) => e.OriginalPath.Length > 0 ? t.Replace(e.OriginalPath, e.OriginalName) : t);
         foreach (var f in demo.Result.Findings)
         {
             Assert.Contains(f.FindingId, text);
             foreach (var x in f.AlternativeExplanations.Concat(f.MissingEvidence).Concat(f.ContradictingEvidence))
-                Assert.Contains(RoText.CleanPathsInText(x).Split(" (volum")[0], text);
-            foreach (var l in InvestigationReportText.SpecificLimitations(f).Specific) Assert.Contains(l, text);
+                Assert.Contains(AsPrinted(RoText.CleanPathsInText(x)).Split(" (volum")[0], text);
+            foreach (var l in InvestigationReportText.SpecificLimitations(f).Specific) Assert.Contains(AsPrinted(l), text);
             foreach (var e in f.SupportingEvidence.Take(InvestigationReportText.MaxEvidencePerFinding)) Assert.Contains(e.EvidenceId, text);
         }
         foreach (var l in InvestigationReportText.GenericLimitations(demo.Result.Findings))

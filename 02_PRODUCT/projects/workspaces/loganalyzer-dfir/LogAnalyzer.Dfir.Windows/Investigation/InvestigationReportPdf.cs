@@ -15,6 +15,8 @@ namespace LogAnalyzer.Dfir.Windows.Investigation;
 /// </summary>
 public static class InvestigationReportPdf
 {
+    private static readonly System.Text.RegularExpressions.Regex StepTime = new(@"^\[(\d{2}:\d{2})\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     // WP18 S5: "Pentru cine este raportul?" chooses sections, never facts.
     private const string Ink = "#0f172a", Muted = "#64748b", Line = "#cbd5e1";
 
@@ -69,7 +71,15 @@ public static class InvestigationReportPdf
             }
         string Plain(Finding f) => InvestigationReportText.Plain(f, zone, accountOfSid);
         var stories = LogAnalyzer.Dfir.Language.PeopleStory.Build(others, personOf, Plain, accountOfSid);
-        string W(string text) { var t = pre.Unconfirm(text); return masker is null ? t : masker.Mask(t); }
+        // where an imported file lay on the machine that did the import is not a fact of the case: its name is enough (station paths are untouched)
+        var importPaths = new Lazy<List<EvidenceItem>>(() => r.Case.LoadEvidence().Where(e => e.AcquisitionMethod == "imported" && e.OriginalPath.Length > e.OriginalName.Length)
+            .OrderByDescending(e => e.OriginalPath.Length).ToList());
+        string W(string text)
+        {
+            var t = pre.Unconfirm(text);
+            foreach (var e in importPaths.Value) t = t.Replace(e.OriginalPath, e.OriginalName, StringComparison.OrdinalIgnoreCase);
+            return masker is null ? t : masker.Mask(t);
+        }
         var footprint = LogAnalyzer.Dfir.Case.AnalysisFootprint.ForCase(r.Case);
         var seal = LogAnalyzer.Dfir.Case.ReportSeal.For(r.Case);   // chain heads at the moment the report is printed (decision 30)
         var evidence = r.Case.LoadEvidence().ToDictionary(e => e.EvidenceId, StringComparer.Ordinal);
@@ -139,13 +149,13 @@ public static class InvestigationReportPdf
             });
             page.Content().PaddingVertical(8).Column(col =>
             {
-                col.Spacing(6);
+                col.Spacing(5);
                 TextBlockDescriptor P(ColumnDescriptor c, string text) { text = W(text); printed.Add(text); return c.Item().Text(text); }
                 // Heading: numbered in print order, whatever sections the audience includes.
-                void Head(string title)
+                void Head(string title, ColumnDescriptor? into = null)
                 {
                     var t = W(numbers.Next(title)); printed.Add(t);
-                    col.Item().PaddingTop(5).EnsureSpace(70).BorderBottom(0.8f).BorderColor(Line).PaddingBottom(2).Text(t).Bold().FontSize(11).FontColor(Ink);
+                    (into ?? col).Item().PaddingTop(5).EnsureSpace(70).BorderBottom(0.8f).BorderColor(Line).PaddingBottom(2).Text(t).Bold().FontSize(11).FontColor(Ink);
                 }
                 // A table of one-line rows; the tests read each row as one line, its cells joined by " · ".
                 void Table(ColumnDescriptor c, float[] widths, string[] header, IEnumerable<string[]> rows)
@@ -159,7 +169,7 @@ public static class InvestigationReportPdf
                         foreach (var row in list)
                         {
                             printed.Add(string.Join(" · ", row));
-                            foreach (var x in row) table.Cell().BorderBottom(0.4f).BorderColor(Line).Padding(1.5f).Text(x).FontSize(7);
+                            foreach (var x in row) table.Cell().BorderBottom(0.4f).BorderColor(Line).Padding(1).Text(x).FontSize(7);
                         }
                     });
                 }
@@ -189,13 +199,13 @@ public static class InvestigationReportPdf
                     Table(col, [5, 0.9f, 1.6f, 1.2f, 2.6f], ["Ce diferă", "Cod", "Când", "Cont", "Probă și loc"],
                         members.Skip(1).Select(m => InvestigationReportText.MemberRowOf(members[0], m, zone)).Select(x => new[] { x.What, x.Code, x.When, x.Who, x.Evidence }));
                 }
-                void FindingCard(FindingGroup g)
+                void FindingCard(FindingGroup g, ColumnDescriptor? into = null)
                 {
                     var f = g.Lead;
                     var refs = InvestigationReportText.GroupEvidence(g).Where(e => f.SupportingEvidence.Contains(e)).ToList();
                     var block = InvestigationReportText.MistakeBlockOf(f, zone, StepsFor(f.FindingId), refs, g.Members.Count - 1, Plain(f));
-                    Card(col.Item().Section(f.FindingId), block.Lines);
-                    MembersTable(g.Members);
+                    Card((into ?? col).Item().Section(f.FindingId), block.Lines);
+                    if (into is null) MembersTable(g.Members);
                 }
 
                 // ---- Page 1: "Concluzie pe scurt" before everything else ----
@@ -302,7 +312,9 @@ public static class InvestigationReportPdf
                         {
                             cc.Spacing(1);
                             P(cc, $"{Plain(c)}  [{RoLabels.Severity(c.Severity)} · {RoLabels.Classification(c.Classification)} · {c.FindingId}]").Bold();
-                            foreach (var step in c.Description.Split(" → ")) P(cc, "→ " + LogAnalyzer.Dfir.Language.PlainStory.WithoutTechnicalTerms(RoText.StripVolumes(step))).FontSize(7.5f);
+                            // the steps' clock times are built in UTC by the correlation rule; said beside each, so they are not read in the case's zone
+                            foreach (var step in c.Description.Split(" → "))
+                                P(cc, "→ " + StepTime.Replace(LogAnalyzer.Dfir.Language.PlainStory.WithoutTechnicalTerms(RoText.StripVolumes(step)), "[$1 UTC]")).FontSize(7.5f);
                             P(cc, "Atenție: " + string.Join(" ", c.AlternativeExplanations)).FontSize(7).Italic().FontColor(Muted);
                             foreach (var m in c.MissingEvidence) P(cc, "Lipsește: " + m).FontSize(7).Italic().FontColor(Muted);
                             foreach (var x in c.ContradictingEvidence) P(cc, "Contrazice: " + x).FontSize(7).Italic().FontColor("#92400e");
@@ -319,13 +331,20 @@ public static class InvestigationReportPdf
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.Findings))
                 {
                     // planner #11 A3: the mistakes first, each one checkable on paper; this is where a finding is told in full, once
-                    Head(InvestigationReportText.MistakesHeading);
-                    P(col, InvestigationReportText.MistakesRule).FontSize(7.5f).Italic().FontColor(Muted);
-                    if (ruleMistakes.Count > 0) P(col, InvestigationReportText.RuleMistakesRule + " " + InvestigationReportText.CountedAsEvents).FontSize(7.5f).Italic().FontColor(Muted);
-                    if (mistakeTotal == 0) P(col, InvestigationReportText.MistakesNone);
-                    else P(col, $"Comenzile de la „Cum verificați” se rulează din folderul cazului „{Path.GetFileName(r.Case.Root.TrimEnd('\\', '/'))}” (căile sunt relative la el).").FontSize(7.5f).FontColor(Muted);
-                    if (r.DetectionsNotKept.Length > 0) P(col, "Potrivirile de reguli nu sunt incluse în această listă. " + r.DetectionsNotKept).FontSize(8).Italic();
-                    foreach (var g in mistakeGroups.Take(InvestigationReportText.MistakesCap)) FindingCard(g);
+                    // never the heading alone at the foot of a page with its first finding on the next: they move together
+                    col.Item().EnsureSpace(230).Column(start =>
+                    {
+                    start.Spacing(5);
+                    Head(InvestigationReportText.MistakesHeading, start);
+                    P(start, InvestigationReportText.MistakesRule).FontSize(7.5f).Italic().FontColor(Muted);
+                    if (ruleMistakes.Count > 0) P(start, InvestigationReportText.RuleMistakesRule + " " + InvestigationReportText.CountedAsEvents).FontSize(7.5f).Italic().FontColor(Muted);
+                    if (mistakeTotal == 0) P(start, InvestigationReportText.MistakesNone);
+                    else P(start, $"Comenzile de la „Cum verificați” se rulează din folderul cazului „{Path.GetFileName(r.Case.Root.TrimEnd('\\', '/'))}” (căile sunt relative la el).").FontSize(7.5f).FontColor(Muted);
+                    if (r.DetectionsNotKept.Length > 0) P(start, "Potrivirile de reguli nu sunt incluse în această listă. " + r.DetectionsNotKept).FontSize(8).Italic();
+                    if (mistakeGroups.Count > 0) FindingCard(mistakeGroups[0], start);
+                    });
+                    if (mistakeGroups.Count > 0) MembersTable(mistakeGroups[0].Members);
+                    foreach (var g in mistakeGroups.Take(InvestigationReportText.MistakesCap).Skip(1)) FindingCard(g);
                     var byRuleMatched = ruleMistakes.GroupBy(m => m.Hit.RuleId, StringComparer.Ordinal).ToList();
                     int room = Math.Max(0, InvestigationReportText.MistakesCap - Math.Min(mistakeGroups.Count, InvestigationReportText.MistakesCap));
                     foreach (var rule in byRuleMatched.Take(room))
@@ -541,9 +560,12 @@ public static class InvestigationReportPdf
 
                 Head("Anexă: elemente de probă și amprente SHA-256");
                 var states = integrity.Items.GroupBy(i => i.EvidenceId).ToDictionary(g => g.Key, g => g.First().SpecStatus, StringComparer.Ordinal);
+                P(col, $"Cronologia completă: Analysis/timeline.csv · constatări: Analysis/findings.json · lanțul de custodie: Logs/chain_of_custody.csv (în folderul cazului „{Path.GetFileName(r.Case.Root.TrimEnd('\\', '/'))}”). " +
+                       "„Indisponibil” înseamnă că sursa nu a putut fi citită, nu că activitatea nu a avut loc. O constatare marcată „indiciu – de confirmat” cere confirmarea analistului.")
+                    .FontSize(7).Italic().FontColor(Muted);
                 if (evidence.Count == 0) P(col, "Niciun element de probă în caz.").FontColor(Muted);
                 else
-                    Table(col, [1.2f, 3.2f, 1.9f, 4.4f], ["Probă și stare", "Fișierul în caz și mărimea", "Intrare în caz", "Amprenta"],
+                    Table(col, [1.2f, 3.8f, 1.7f, 4.6f], ["Probă și stare", "Fișierul în caz și mărimea", "Intrare în caz", "Amprenta"],
                         evidence.Values.OrderBy(e => e.EvidenceId, StringComparer.Ordinal).Select(e => new[]
                         {
                             $"{e.EvidenceId} {(states.TryGetValue(e.EvidenceId, out var st) ? InvestigationReportText.SpecStatusRomanian(st) : "neverificat")}",
@@ -551,10 +573,6 @@ public static class InvestigationReportPdf
                             $"{InvestigationReportText.AcquisitionRomanian(e.AcquisitionMethod)} {L(e.AcquiredAtUtc)}",
                             $"SHA-256 {e.Sha256}",
                         }));
-                P(col, $"Cronologia completă: Analysis/timeline.csv · constatări: Analysis/findings.json · lanțul de custodie: Logs/chain_of_custody.csv (în folderul cazului „{Path.GetFileName(r.Case.Root.TrimEnd('\\', '/'))}”). " +
-                       "„Indisponibil” înseamnă că sursa nu a putut fi citită, nu că activitatea nu a avut loc. O constatare marcată „indiciu – de confirmat” cere confirmarea analistului.")
-                    .FontSize(7).Italic().FontColor(Muted);
-
                 // planner #14 E1: the printable checklist closes the report; same set and order as "Rezumat pentru proprietar"; printed through P, so masked like the rest
                 if (showMistakes && ownerGroups.Count > 0)
                 {
