@@ -128,7 +128,7 @@ namespace LogAnalyzer.Infrastructure
                     Title = $"Text căutat de regula YARA „{rule.Name}”",
                     Severity = rule.Severity == "Critical" ? "Medium" : "Low",
                     Explanation = $"{(string.IsNullOrWhiteSpace(first.MachineName) ? "Pe o stație nenumită în eveniment" : $"Pe [{first.MachineName}]")}, {(first.EventId == 4104 ? "codul unui script PowerShell" : "o comandă")} conține un text pe care îl caută regula: " +
-                                  $"„{(at > 40 ? "…" : "")}{EventFacts.Shown(text[Math.Max(0, at - 40)..], 240)}”. Regula caută numai cuvinte și nicio altă regulă a aplicației nu recunoaște aici o acțiune: același text apare și în scripturi de administrare sau de verificare. " +
+                                  $"„{(at > 40 ? "…" : "")}{EventFacts.ShownFrom(text, Math.Max(0, at - 40), 240)}”. Regula caută numai cuvinte și nicio altă regulă a aplicației nu recunoaște aici o acțiune: același text apare și în scripturi de administrare sau de verificare. " +
                                   $"Citiți {(first.EventId == 4104 ? "scriptul întreg" : "comanda întreagă")} înainte de a trage o concluzie. Evenimente potrivite: {RoText.Number(matches.Count)}.",
                 };   // no technique: a word is not the use of one
                 matches.AttachTo(own);

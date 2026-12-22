@@ -549,7 +549,7 @@ namespace LogAnalyzer.Core.Services
         private static string Around(string code, int at)
         {
             int from = Math.Max(0, at - 40);
-            return (from > 0 ? "…" : "") + EventFacts.Shown(code[from..Math.Min(code.Length, from + 400)], 240);
+            return (from > 0 ? "…" : "") + EventFacts.ShownFrom(code, from, 240);
         }
 
         private static string? LogOfStatement(CommandFact c)

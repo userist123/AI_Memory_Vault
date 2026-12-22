@@ -395,9 +395,8 @@ namespace LogAnalyzer.Core.Services
         /// </summary>
         public static string Shown(string? text, int max = 300)
         {
-            var s = (text ?? "").Trim();
-            foreach (var secret in Secrets) s = secret.Replace(s, "$1•••");   // before the lines are joined: the first word of the next line is no password
-            s = s.ReplaceLineEndings(" ");
+            // masked before the lines are joined (the first word of the next line is no password) and before anything is cut
+            var s = Masked((text ?? "").Trim()).ReplaceLineEndings(" ");
             var sb = new StringBuilder(Math.Min(s.Length, max) + 16);
             foreach (var r in s.EnumerateRunes())
             {
@@ -409,12 +408,31 @@ namespace LogAnalyzer.Core.Services
             return sb.ToString();
         }
 
-        // „-p parola”, „/password:parola”; „-u nume:parola” (curl); „https://nume:parola@…”; ConvertTo-SecureString 'parola'; „net user nume parola”, „net use X: \\server\folder parola”
+        private static string Masked(string text)
+        {
+            foreach (var secret in Secrets) text = secret.Replace(text, "$1•••");
+            return text;
+        }
+
+        /// <summary>
+        /// A fragment of a long text from <paramref name="from"/> on, shown like <see cref="Shown"/>. The passwords are hidden first and the fragment is cut after, so that a cut
+        /// between a command and its password cannot leave the password in clear.
+        /// </summary>
+        public static string ShownFrom(string text, int from, int max)
+        {
+            int start = Math.Max(0, from - 2000);
+            var window = Masked(text[start..Math.Min(text.Length, from + max + 2000)]);
+            int at = Math.Min(Masked(text[start..from]).Length, window.Length);
+            return Shown(window[at..], max);
+        }
+
+        // „-p parola”, „/password:parola”, „password=parola”, „$password = 'parola'”; „-u nume:parola” (curl); „https://nume:parola@…”; ConvertTo-SecureString 'parola'; „net user nume parola”, „net use X: \\server\folder parola”
         private static readonly Regex[] Secrets = new[]
         {
-            @"((?:^|\s)[-/](?:p|pw|pwd|pass|passwd|password|parola|rp)(?:\s+|[:=]\s*))(?:""[^""]*""|(?![-/])\S+)", @"((?:^|\s)(?:-u|--user|--proxy-user)\s+[^\s:]+:)\S+", @"(://[^/\s:@]+:)[^/\s@]+(?=@)",
-            @"(ConvertTo-SecureString\s+(?:-String\s+)?)(?:'[^']*'|""[^""]*"")",
-            @"(\bnet1?(?:\.exe)?""?[ \t]+(?:user[ \t]+(?:""[^""]*""|[^\s/""]+)|use[ \t]+(?:[^\s\\]+[ \t]+)?(?:""\\\\[^""]*""|\\\\\S+))[ \t]+)(?![-/*|&;<>)}]|\d>)(?:""[^""]*""|[^\s""]+)",
+            @"((?:^|\s)[-/](?:p|pw|pwd|pass|passwd|password|parola|rp)(?:\s+|[:=]\s*))(?:""[^""]*""|'[^']*'|(?![-/])\S+)", @"((?:^|\s)(?:-u|--user|--proxy-user)\s+[^\s:]+:)\S+", @"(://[^/\s:@]+:)[^/\s]+(?=@)",
+            @"((?<![$\w-])(?:password|passwd|pwd|parola)=)(?:""[^""]*""|'[^']*'|(?![$(])[^\s;&|""']+)", @"(\$\w*(?:password|passwd|pwd|parola)\w*\s*=\s*)(?:'[^']*'|""[^""]*"")",
+            @"(ConvertTo-SecureString\s+(?:-(?:AsPlainText|Force|String)\s+)*)(?:'[^']*'|""[^""]*"")", @"()(?:'[^'\r\n]*'|""[^""\r\n]*"")(?=\s*\|\s*ConvertTo-SecureString\b)",
+            @"(\bnet1?(?:\.exe)?""?[ \t]+(?:user[ \t]+(?:""[^""]*""|[^\s/""]+)|use[ \t]+(?:[^\s\\]+[ \t]+)?(?:""\\\\[^""]*""|\\\\\S+))[ \t]+)(?![-/*|&;<>)}]|\d>)(?:""[^""]*""|'[^']*'|[^\s""]+)",
         }.Select(p => new Regex(p, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToArray();
     }
 
