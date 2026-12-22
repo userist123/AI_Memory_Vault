@@ -23,13 +23,12 @@ public sealed class ReadOnlyCollectionTests
         @"(\bwevtutil(\.exe)?\s+(/\S+\s+)*(cl|clear-log)\b)|(\bClear-EventLog\b)|(\bRemove-EventLog\b)|(\bEvtClearLog\b)|(\bEventLog\.Clear\b)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    // Attacker-technique INDICATORS that the detection engines look for in monitored events (RansomwareDetectionEngine command-line
-    // patterns; the explanation text of LiveSecurityMonitoringEngine). They are matched against event data, never executed.
-    // Exact strings, in LogAnalyzer.Core.dll only: anything else, or the same text in another assembly, is a violation.
-    // The last entry is a fragment of LiveSecurityMonitoringEngine's interpolated explanation ("... (EID {id} / wevtutil cl) pe [{machine}] ...").
+    // Attacker-technique INDICATORS that the detection engines look for in monitored events (the explanation text of LiveSecurityMonitoringEngine).
+    // They are matched against event data, never executed. Exact strings, in LogAnalyzer.Core.dll only: anything else, or the same text in another
+    // assembly, is a violation. The entry is a fragment of the interpolated explanation ("... (EID {id} / wevtutil cl) pe [{machine}] ...").
     private static readonly string[] DetectorIndicatorLiterals =
     [
-        "wevtutil cl security", "wevtutil cl system", " / wevtutil cl) pe [",
+        " / wevtutil cl) pe [",
     ];
 
     private static bool IsDetectorIndicator(AssemblyFacts f, string literal) =>
@@ -70,7 +69,7 @@ public sealed class ReadOnlyCollectionTests
     [Fact]
     public void Detector_indicator_allowlist_applies_only_to_core_assembly()
     {
-        AssemblyFacts In(string file) => new(file, new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), [], new HashSet<string> { "wevtutil cl security" });
+        AssemblyFacts In(string file) => new(file, new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), [], new HashSet<string> { " / wevtutil cl) pe [" });
         Assert.Empty(Violations(In("LogAnalyzer.Core.dll")));
         Assert.NotEmpty(Violations(In("LogAnalyzer.Dfir.Windows.dll")));
     }
