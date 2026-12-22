@@ -111,14 +111,14 @@ namespace LogAnalyzer.Core.Services.Details
             if (!string.IsNullOrWhiteSpace(ev.TacticalExample) && !ev.TacticalExample.Contains("Security ID:", StringComparison.OrdinalIgnoreCase) && !ev.TacticalExample.Contains("Account Name:", StringComparison.OrdinalIgnoreCase))
                 sheet.Meaning.Add("Ce faceți: " + ev.TacticalExample);
             // only the knowledge base sets a reference; every other description and rating was written by this application (the parsers)
-            bool external = !string.IsNullOrWhiteSpace(ev.ReferenceUrl);
+            bool copied = CopiedText.From(ev), external = !copied && !string.IsNullOrWhiteSpace(ev.ReferenceUrl);
             if (!string.IsNullOrWhiteSpace(ev.PotentialCriticality))
                 sheet.Meaning.Add(System.Text.RegularExpressions.Regex.IsMatch(ev.PotentialCriticality, @"\bT\d{4}\b")
                     ? "Tehnica MITRE ATT&CK asociată de aplicație: " + ev.PotentialCriticality + "."
                     : "Importanță (apreciere a aplicației sau a bazei de cunoștințe): " + ItemMeaning.Severity(ev.PotentialCriticality) + ".");
-            if (!string.IsNullOrWhiteSpace(ev.OfficialDescription))
+            if (!copied && !string.IsNullOrWhiteSpace(ev.OfficialDescription))
                 sheet.Meaning.Add((external ? "Descriere din sursa externă (în engleză): " : "Explicația aplicației: ") + ev.OfficialDescription);
-            if (!string.IsNullOrWhiteSpace(ev.ReferenceUrl)) sheet.Meaning.Add("Referință: " + ev.ReferenceUrl);
+            if (external) sheet.Meaning.Add("Referință: " + ev.ReferenceUrl);
 
             FindRelated(ev, data, sheet);
             return sheet;
