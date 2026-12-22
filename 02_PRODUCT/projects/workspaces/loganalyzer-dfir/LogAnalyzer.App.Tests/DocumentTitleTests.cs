@@ -23,20 +23,4 @@ public class DocumentTitleTests
         Assert.Contains("\"Raport de suprascriere a datelor\"", pdf);
         Assert.DoesNotContain("CERTIFICAT OFICIAL", pdf);
     }
-
-    [Fact]
-    public void The_case_package_holds_a_hash_list_without_an_authenticity_statement()
-    {
-        var path = Path.Combine(Path.GetTempPath(), "la-l-" + Guid.NewGuid().ToString("N") + ".zip");
-        try
-        {
-            new DfirCasePackagingService().PackageAndSealCase(path, "C1", "t", "org", "op", [], "{}", "", "");
-            using var zip = ZipFile.OpenRead(path);
-            using var reader = new StreamReader(zip.GetEntry("SHA256_FILE_LIST.txt")!.Open());
-            var text = reader.ReadToEnd();
-            Assert.Contains("Listă de fișiere și amprente SHA-256", text);
-            foreach (var claim in new[] { "CERTIFICAT", "se atestă", "VERIFICAT" }) Assert.DoesNotContain(claim, text);
-        }
-        finally { File.Delete(path); }
-    }
 }

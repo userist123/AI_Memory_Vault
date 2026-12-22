@@ -1192,6 +1192,8 @@ Metodă: grep pe `HttpClient|WebClient|WebRequest|TcpClient|UdpClient|Socket|Dns
 | 7 | Trimitere SIEM | `Core/Services/Network/SiemForwarderService.cs:24-39` | URL configurabil | — | da (`:39`) | **nu** | nu |
 | 8 | Threat intel online | `Core/Services/Network/LiveThreatIntelService.cs:36,57,92,110` | `api.abuseipdb.com`, `www.virustotal.com` | — | da | **nu** | nu |
 | 9 | Sondă de conectivitate | `Core/Services/Connectivity/WindowsConnectivityProbe.cs:66-75`; `MainViewModel.cs:1642` | interfețe locale (pasivă, nu trimite trafic) | la pornire / schimbare adresă | n/a | da | nu |
+
+> **Actualizare 2026-12-22:** conectorul Microsoft 365 (rândul 6), trimiterea SIEM (rândul 7) și threat intel online (rândul 8) au fost șterse din cod; produsul nu le conține.
 | 10 | `Process.Start(explorer.exe / fișier exportat)` | `InvestigationViewModel.cs:188,247`, `ContainmentViewModel.cs:230,238` ș.a. | local (deschide fișiere create de aplicație) | clic | n/a | da | nu |
 
 **Verdict (verificat, cu limita grep):** nu există telemetrie, verificare de actualizări, DNS, ping, descărcare la rulare sau NuGet la rulare. Singura cale către rețea activă în mod AirGapped este modelul AI pe loopback (tipul de adresă e impus în constructor, fără proxy, fără redirecționări). Concordă cu stage-1 (R11.3). Ce **nu** satisface cerința de „complet eliminabil”: tot codul de rețea este compilat în ambele moduri (NET-02) și modul poate fi comutat de operator (NET-03).

@@ -23,7 +23,6 @@ namespace LogAnalyzer.Core.Services.Details
             ["AttackStorylineNode"] = ("Etapă în firul atacului", "Un pas din succesiunea reconstruită a unui posibil atac (de exemplu intrare, persistență, exfiltrare)."),
             ["AptActorProfile"] = ("Profil de grup de atacatori", "Un grup cunoscut ale cărui tehnici seamănă cu ce s-a găsit. Asemănarea NU înseamnă că grupul a atacat; arată doar tipare comune."),
             ["ComplianceCheckResult"] = ("Rezultat de conformitate", "Cum se raportează stația la o cerință dintr-un standard sau o lege (de exemplu NIS2, ISO 27001)."),
-            ["CorrelatedProcessNode"] = ("Proces (program care a rulat)", "Un program pornit pe stație, cu cine l-a pornit și ce a pornit la rândul lui."),
             ["ProcessNode"] = ("Proces (program care a rulat)", "Un program în arborele proceselor: cine l-a pornit și ce a pornit la rândul lui."),
             ["DetectedIssue"] = ("Alertă", "O problemă detectată de regulile aplicației, cu evenimentele pe care se bazează."),
             ["DnsAuditFinding"] = ("Constatare DNS", "O problemă în serviciul de nume al rețelei (DNS), care traduce nume de calculatoare în adrese."),
@@ -103,7 +102,6 @@ namespace LogAnalyzer.Core.Services.Details
                     into.Add(Technique(id));
 
             foreach (var n in DoProps) if (P(n) is { Length: > 0 } d) into.Add($"Ce faceți: {d}");
-            if (t.Name is "CorrelatedProcessNode" && P("IsSuspicious") == "True") into.Add("Procesul a fost marcat ca suspect; motivul este scris mai sus. Arătați-l unui specialist înainte de orice acțiune.");
             if (t.Name is "AptActorProfile") into.Add("Ce faceți: nimic pe baza asemănării singure; folosiți-o doar ca indiciu pentru ce să mai căutați.");
             if (t.Name is "ProvenanceLedgerEntry") into.Add("Ce faceți: nimic; intrarea este o dovadă a ce s-a făcut cu proba. Verificarea lanțului se face din pagina „Lanțul de custodie”.");
 

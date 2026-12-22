@@ -97,20 +97,6 @@ namespace LogAnalyzer.UI.Tests
             Assert.Contains("NEDECLARAT", text);
         }
 
-        [Fact]
-        public void SuperTimeline_RegistryWithoutLastWrite_IsNotStampedWithNow()
-        {
-            var csv = Path.Combine(Path.GetTempPath(), $"st_{Guid.NewGuid():N}.csv");
-            try
-            {
-                new SuperTimelineExportService().ExportPlasoCsv(csv, new List<ParsedEvent>(), new List<ForensicArtifact>(),
-                    new List<RegistryArtifact> { new RegistryArtifact { KeyPath = @"HKLM\X", ValueName = "v", LastWriteTime = null } });
-                // A registry value without a last-write time cannot be placed on a timeline: no row, never "now".
-                Assert.Single(File.ReadAllLines(csv));
-            }
-            finally { File.Delete(csv); }
-        }
-
         private static string TempFile(byte[] content)
         {
             var f = Path.Combine(Path.GetTempPath(), $"p0_{Guid.NewGuid():N}.bin");

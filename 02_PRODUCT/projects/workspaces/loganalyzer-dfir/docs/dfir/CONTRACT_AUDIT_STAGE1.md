@@ -400,6 +400,8 @@ Extra column 'Backend feed' names the structures that already exist to feed each
 
 ## 5. UNWIRED components
 
+> **Update 2026-12-22:** the table below is the state of 2026-10-08. Most of these components have since been removed from the source; the current list is `UNWIRED_COMPONENTS.md`. Do not read a row below as saying that the code exists.
+
 No production consumer found (non-test, non-`obj`, compiled projects only). None of these may be presented as production-ready or have anything built on them (Global Production-Consumer Rule).
 
 | Component | Location | What would consume it | Note |

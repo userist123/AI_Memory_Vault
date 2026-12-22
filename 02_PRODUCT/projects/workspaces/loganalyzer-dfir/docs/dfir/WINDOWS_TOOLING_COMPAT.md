@@ -150,7 +150,7 @@ Notă: în `StationFacts.cs:126` mesajul de „gap” sugerează „auditpol /ge
 | ShimCache + BAM | din hive-ul SYSTEM salvat cu `reg save` (parser `ExecutionArtifactParsers.cs`) | `Collectors.cs:230`; `Parsers/ExecutionArtifactParsers.cs:11-26` |
 | NTUSER.DAT, UsrClass.dat (E7) | fiecare profil din `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`, prin `esentutl /vss`; doar în colectarea Completă, cu drepturi de administrator; fără `.LOG1/.LOG2`; legăturile (reparse points) din cale nu se urmează | `Acquisition/UserArtifactsCollector.cs` |
 | Coș de reciclare `$I` (E7) | `$Recycle.Bin\<SID>\$I*` de pe fiecare volum fix, copiere directă cu a doua citire de verificare; pentru `$R` doar existența și dimensiunea, **conținutul `$R` nu se copiază**; limite: 10 000 `$I` pe SID, 20 000 în total, 128 KiB pe `$I` | `Acquisition/UserArtifactsCollector.cs` |
-| Jump Lists / Recent | doar **parsere** de fișiere importate (`Parsers`/`UserActivityParser.cs:82`, `JumpListParser.cs`); **nu există colector live** |  |
+| Jump Lists / Recent | doar **parsere** de fișiere importate (`JumpListParser.cs`); **nu există colector live** |  |
 | ActivitiesCache.db (Timeline) | **nu există colector sau parser** în cod (grep gol) |  |
 | Scheduled tasks, servicii, autorun, conexiuni TCP, procese cu semnătură | snapshot live (WMI + registry + IPHelper + WinVerifyTrust) | `Collectors.cs:107-210` |
 | USB (USBSTOR), profiluri de rețea | registry | `StationFacts.cs:208-250` |
