@@ -237,6 +237,7 @@ public static class InvestigationReportPdf
                 P(col, InvestigationReportText.MistakesRule).FontSize(7.5f).Italic().FontColor(Muted);
                 if (ruleMistakes.Count > 0) P(col, InvestigationReportText.RuleMistakesRule).FontSize(7.5f).Italic().FontColor(Muted);
                 if (mistakeTotal == 0) P(col, InvestigationReportText.MistakesNone).FontSize(8.5f);
+                if (r.DetectionsNotKept.Length > 0) P(col, "Potrivirile de reguli nu sunt incluse în această listă. " + r.DetectionsNotKept).FontSize(8).Italic();
                 foreach (var mf in mistakes.Take(InvestigationReportText.MistakesCap))
                 {
                     var blk = InvestigationReportText.MistakeBlockOf(mf, zone, e => LogAnalyzer.Dfir.Presentation.ManualVerification.For(e, evidence.GetValueOrDefault(e.EvidenceId), r.Case.Root, EvtxRows.Value.GetValueOrDefault((e.EvidenceId, e.Locator))));
@@ -381,14 +382,18 @@ public static class InvestigationReportPdf
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.Detections))
                 {
                 Head("Detecții (reguli IOC / Sigma / YARA)");
-                if (r.Detections.Count == 0) P(col, InvestigationReportText.DetectionsNoneText(r.RulesUsed.Count)).FontColor(Muted);
-                foreach (var g in r.Detections.GroupBy(d => (d.RuleId, d.RuleVersion, d.RuleSha256, d.Title)).OrderByDescending(g => g.Count()).Take(25))
+                foreach (var line in InvestigationReportText.DetectionStatusLines(r)) P(col, line).FontColor(Muted);
+                var byRule = r.Detections.GroupBy(d => (d.RuleId, d.RuleVersion, d.RuleSha256, d.Title)).OrderByDescending(g => g.Count()).ToList();
+                foreach (var g in byRule.Take(InvestigationReportText.MaxReportedRules))
                     col.Item().Column(cc =>
                     {
                         P(cc, $"{g.Key.Title} — {RoText.Count(g.Count(), "potrivire", "potriviri")}").Bold().FontSize(8);
                         P(cc, $"Regula {g.Key.RuleId} versiunea {g.Key.RuleVersion}, SHA-256 {Short(g.Key.RuleSha256)}").FontSize(7).FontColor(Muted);
-                        foreach (var d in g.Take(3)) P(cc, $"Element de probă {d.EvidenceId} · {RoText.CleanPathsInText(d.Locator)} · {d.Match}").FontSize(7).FontColor(Muted);
+                        foreach (var d in g.Take(InvestigationReportText.MaxReportedHits)) P(cc, $"Element de probă {d.EvidenceId} · {RoText.CleanPathsInText(d.Locator)} · {d.Match}").FontSize(7).FontColor(Muted);
+                        if (g.Count() > InvestigationReportText.MaxReportedHits)
+                            P(cc, $"… încă {RoText.Count(g.Count() - InvestigationReportText.MaxReportedHits, "potrivire", "potriviri")} ale acestei reguli, în Analysis/detections.json.").FontSize(7).FontColor(Muted);
                     });
+                if (InvestigationReportText.OmittedRulesText(byRule.Select(g => g.Count()).ToList()) is { } omitted) P(col, omitted).Bold().FontSize(7.5f);
                 P(col, "O potrivire arată că elementul de probă îndeplinește criteriile regulii; nu dovedește singură intenția sau rezultatul unei activități.").FontSize(7).Italic().FontColor(Muted);
 
                 }

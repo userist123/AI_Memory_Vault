@@ -78,6 +78,10 @@ public sealed class InvestigationResult
     public List<LogAnalyzer.Dfir.HashSets.HashSetMatch> KnownHashMatches { get; } = [];
     /// <summary>Rules that were loaded for this run (Analysis/rules.json).</summary>
     public List<DetectionRule> RulesUsed { get; } = [];
+    /// <summary>Loaded rules that had nothing to check (Analysis/rules_not_checked.json); null = not known (detection did not run, or an older case that did not keep it).</summary>
+    public List<LogAnalyzer.Dfir.Detection.UncheckedRule>? RulesNotCheckable { get; set; }
+    /// <summary>Set by the case loader when the detections of a reopened case are not available: the sentence that says so ("" = they are).</summary>
+    public string DetectionsNotKept { get; set; } = "";
     /// <summary>Anti-forensics checks: DETECTED / NOT_DETECTED / UNDETERMINED per technique (Analysis/anti_forensics.json).</summary>
     public List<AntiForensicCheck> AntiForensics { get; } = [];
     /// <summary>The procedure profile used by this run (null = none: log clears stay NotAssessed). Its snapshot is Analysis/procedure_profile.json.</summary>
@@ -848,12 +852,19 @@ public sealed class InvestigationPipeline
         r.Detections.AddRange(engine.Run(r.Timeline, scannable, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)), ct: ct));
         r.RulesUsed.AddRange(engine.Rules);
         r.Gaps.AddRange(engine.LoadErrors);
+        r.RulesNotCheckable = [.. engine.NotCheckable];
+        if (engine.NotCheckable.Count > 0)
+            r.Gaps.Add(new EvidenceGap("Reguli de detecție fără ce verifica", EvidenceStatus.Partial,
+                $"{engine.NotCheckable.Count} din {r.RulesUsed.Count} reguli încărcate nu au avut ce verifica: {UncheckedRules.Describe(engine.NotCheckable)}",
+                "Lipsa unei potriviri de la aceste reguli nu spune nimic despre stație", "Jurnalele sau fișierele care lipsesc din caz", "Numai dacă au fost păstrate"));
         // written after detection, so a refused or unevaluated rule is still listed when the case is reopened
         r.FindingsJson = Path.Combine(analysisDir, "findings.json");
         File.WriteAllText(r.FindingsJson, SchemaVersions.WithVersion(new { r.Findings, r.Gaps, r.Collection, RejectedFindings = r.RejectedFindings.Select(x => new { x.Finding.FindingId, x.Finding.RuleId, x.Finding.Title, x.Reason }) }, SchemaVersions.Findings));
         ws.RecordOutput("Analysis/findings.json", Producer, DfirInfo.ApplicationVersion, evidenceIds);
         File.WriteAllText(Path.Combine(analysisDir, "detections.json"), JsonSerializer.Serialize(r.Detections, new JsonSerializerOptions { WriteIndented = true }));
         File.WriteAllText(Path.Combine(analysisDir, "rules.json"), JsonSerializer.Serialize(r.RulesUsed, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(Path.Combine(analysisDir, "rules_not_checked.json"), JsonSerializer.Serialize(r.RulesNotCheckable, new JsonSerializerOptions { WriteIndented = true }));
+        ws.RecordOutput("Analysis/rules_not_checked.json", "DetectionEngine", "1.0");
         File.WriteAllText(Path.Combine(analysisDir, "known_hashes.json"), JsonSerializer.Serialize(r.KnownHashMatches.Select(m => new { m.SetName, m.Category, m.Label, m.SetSourceFile, m.SetSourceSha256, m.EvidenceId, m.Path, m.Algorithm, m.Hash, m.Source }), new JsonSerializerOptions { WriteIndented = true }));
         ws.RecordOutput("Analysis/known_hashes.json", "HashSetMatcher", "1.0", evidenceIds);
         ws.RecordOutput("Analysis/detections.json", "DetectionEngine", "1.0", evidenceIds);
