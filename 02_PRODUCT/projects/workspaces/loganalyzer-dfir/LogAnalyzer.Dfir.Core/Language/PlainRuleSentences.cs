@@ -107,7 +107,7 @@ internal static class PlainRuleSentences
         ["REMOTE-TOOL-EXECUTED"] = "a pornit unealta de acces de la distanță{o}",
         ["POLICY-CONTROL-GAP"] = "O setare cerută de politica așteptată nu se regăsește pe stație{o}",
         ["MEDIA-AUTHORIZED"] = "A fost conectat un suport de memorie care este în registrul de medii{o}",
-        ["MEDIA-REGISTERED"] = "A fost conectat un suport de memorie din registru, dar datele din registru nu se potrivesc{o}",
+        ["MEDIA-REGISTERED"] = "A fost conectat un suport de memorie din registru, dar datele din registru nu se potrivesc sau nu au putut fi verificate{o}",
         ["MEDIA-UNREGISTERED"] = "A fost conectat un suport de memorie care nu este în registrul de medii{o}",
         ["MEDIA-UNAUTHORIZED"] = "A fost conectat un suport de memorie retras, distrus sau în afara perioadei de valabilitate{o}",
         ["MEDIA-UNKNOWN"] = "A fost conectat un suport de memorie care nu poate fi comparat cu registrul de medii{o}",

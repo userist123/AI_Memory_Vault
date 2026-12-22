@@ -18,7 +18,7 @@ detection:
       - 'call'
       - 'create'
   remote:
-    CommandLine|re: '(?is)^((?!process["''\s]+call["''\s]+create).)*?[-/]node:(?>\s*)(?!["'']?(127\.0\.0\.1|localhost|\.)["'']?(\s*,\s*["'']?(127\.0\.0\.1|localhost|\.)["'']?)*(\s+(?![\s,])|$))'
+    CommandLine|re: '(?is)^((?!process["''\s]+call["''\s]+create)(?>:\s*"[^"]*"|.))*?[-/]node:(?>\s*)(?!["'']?(127\.0\.0\.1|localhost|\.)["'']?(\s*,\s*["'']?(127\.0\.0\.1|localhost|\.)["'']?)*(\s+(?![\s,])|$))'
   condition: event and (tool and op and remote)
 falsepositives:
   - 'Administrare de la distanță cu scripturi wmic, în organizațiile care le mai folosesc.'
@@ -48,7 +48,7 @@ detection:
       - 'call'
       - 'create'
   remote:
-    CommandLine|re: '(?is)^((?!process["''\s]+call["''\s]+create).)*?[-/]node:(?>\s*)(?!["'']?(127\.0\.0\.1|localhost|\.)["'']?(\s*,\s*["'']?(127\.0\.0\.1|localhost|\.)["'']?)*(\s+(?![\s,])|$))'
+    CommandLine|re: '(?is)^((?!process["''\s]+call["''\s]+create)(?>:\s*"[^"]*"|.))*?[-/]node:(?>\s*)(?!["'']?(127\.0\.0\.1|localhost|\.)["'']?(\s*,\s*["'']?(127\.0\.0\.1|localhost|\.)["'']?)*(\s+(?![\s,])|$))'
   condition: event and (tool and op and remote)
 falsepositives:
   - 'Administrare de la distanță cu scripturi wmic, în organizațiile care le mai folosesc.'

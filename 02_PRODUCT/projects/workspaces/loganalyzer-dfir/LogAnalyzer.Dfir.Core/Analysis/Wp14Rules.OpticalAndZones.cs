@@ -19,19 +19,25 @@ public static partial class Wp14Rules
         var b = c.Facts?.Burn;
         if (b is null) return;
         var writers = b.Writers.Where(w => w.CanWrite).ToList();
-        if (writers.Count > 0 && b.CdDvdDenyWrite != true)
+        if (writers.Count > 0 && b.CdDvdDenyWrite != true && b.AllStorageDenied != true)
         {
             bool explorerOnly = b.NoCdBurningMachine == 1 || b.NoCdBurningUser == 1;
             var names = string.Join(", ", writers.Take(3).Select(w => w.Name + (w.Drive.Length > 0 ? " (" + w.Drive + ")" : "")));
+            bool unread = b.CdDvdDenyWrite is null || b.AllStorageDenied is null;
+            const string Policies = "„CD și DVD: refuzare scriere” (Deny_Write) și „Toate clasele de stocare amovibilă: refuzare acces” (Deny_All)";
+            static string State(bool? v) => v is null ? "necitit" : "nesetat";
             var desc = $"Stația are {LogAnalyzer.Dfir.Language.RoText.Count(writers.Count, "unitate care poate inscripționa discuri", "unități care pot inscripționa discuri")}: {names}. " +
                        (explorerOnly
-                           ? "Politica NoCDBurning oprește doar inscripționarea din Explorer; ea nu oprește un program de inscripționare (ImgBurn, Nero, un script care folosește serviciul IMAPI), deci scrierea pe disc rămâne posibilă. Blocarea reală este politica de stocare amovibilă „CD și DVD: refuzare scriere” (Deny_Write), care nu este setată. "
-                           : "Nici NoCDBurning, nici politica de stocare amovibilă „CD și DVD: refuzare scriere” nu sunt setate, deci scrierea pe disc nu este oprită prin configurație. ") +
+                           ? "Politica NoCDBurning oprește doar inscripționarea din Explorer; ea nu oprește un program de inscripționare (ImgBurn, Nero, un script care folosește serviciul IMAPI). " +
+                             (unread ? $"Blocarea reală ar fi dată de politicile de stocare amovibilă {Policies}, care nu au putut fi citite: nu se știe dacă scrierea pe disc este oprită. "
+                                     : $"Scrierea pe disc rămâne posibilă: politicile de stocare amovibilă {Policies} nu sunt setate. ")
+                           : unread ? $"NoCDBurning nu este setat, iar politicile de stocare amovibilă {Policies} nu au putut fi citite: nu se știe dacă scrierea pe disc este oprită prin configurație. "
+                                    : $"Nici NoCDBurning, nici politicile de stocare amovibilă {Policies} nu sunt setate, deci scrierea pe disc nu este oprită prin configurație. ") +
                        "Constatarea arată o posibilitate, nu că un disc a fost scris; pentru scriere se caută IMAPI, instrumente de inscripționare executate sau fișiere în folderul de pregătire.";
             o.Add(Chan(c, "AIRGAP-OPTICAL-WRITE-UNBLOCKED", explorerOnly ? "Inscripționare blocată doar în Explorer, nu la nivel de politică" : "Unitate de inscripționare fără blocare prin politică", c.AirGapScope ? Sev(c, Severity.High) : Sev(c, Severity.Medium),
-                "OPTICAL MEDIA", "Win32_CDROMDrive / Explorer NoCDBurning / RemovableStorageDevices", $"{LogAnalyzer.Dfir.Language.RoText.Count(writers.Count, "unitate", "unități")} cu scriere; NoCDBurning={(b.NoCdBurningMachine?.ToString() ?? b.NoCdBurningUser?.ToString() ?? "nesetat")}; Deny_Write CD/DVD={(b.CdDvdDenyWrite is null ? "necitit" : "nesetat")}",
+                "OPTICAL MEDIA", "Win32_CDROMDrive / Explorer NoCDBurning / RemovableStorageDevices", $"{LogAnalyzer.Dfir.Language.RoText.Count(writers.Count, "unitate", "unități")} cu scriere; NoCDBurning={(b.NoCdBurningMachine?.ToString() ?? b.NoCdBurningUser?.ToString() ?? "nesetat")}; Deny_Write CD/DVD={State(b.CdDvdDenyWrite)}; Deny_All={State(b.AllStorageDenied)}",
                 c.Facts!.CollectedUtc, null, "necunoscut: configurația nu conține contul", names, "scriere pe disc posibilă", "disc CD/DVD", desc,
-                "Unitate optică cu capacitate de scriere (WMI Capabilities) și politică de refuzare a scrierii pe CD/DVD nesetată; NoCDBurning citit separat.",
+                "Unitate optică cu capacitate de scriere (WMI Capabilities) fără o politică de refuzare a scrierii citită ca setată; NoCDBurning citit separat.",
                 ["Stația poate fi singura cale aprobată de transfer prin disc, iar inscripționarea să fie permisă prin procedură și înregistrată.", "Unele unități raportează capacitatea de scriere deși nu au disc de scris sau sunt doar cititoare de Blu-ray.", "Politica poate fi aplicată dintr-o altă sursă (GPO de domeniu) care nu s-a putut citi local."],
                 [FactRef(c, "burn/writers", names)], [$"airgap_facts burn/writers {names}"], "", SemanticType.Configuration));
         }

@@ -194,6 +194,17 @@ public class SameFactOnceTests
         SupportingEvidence = [new EvidenceRef("EV-" + id, locator, "d")],
     };
 
+    [Fact]
+    public void Arguments_that_split_differently_are_two_different_things()
+    {
+        var all = new[]
+        {
+            Seen("F-0001", "PERSIST-RUNKEY-USERPATH", "Pornire", Severity.High, @"C:\ProgramData\a.exe ""a b"" c"),
+            Seen("F-0002", "PERSIST-RUNKEY-USERPATH", "Pornire", Severity.High, @"C:\ProgramData\a.exe a ""b c"""),
+        };
+        Assert.All(SameObjectMerge.Merge(all, []).Findings, f => Assert.Single(f.Limitations, l => l.StartsWith("Vederile diferă", StringComparison.Ordinal)));
+    }
+
     private const string Nssm = @"C:\ProgramData\Chocolatey\lib\NSSM\tools\nssm.exe";
 
     private static TimelineEvent Row4698(string command) => new()

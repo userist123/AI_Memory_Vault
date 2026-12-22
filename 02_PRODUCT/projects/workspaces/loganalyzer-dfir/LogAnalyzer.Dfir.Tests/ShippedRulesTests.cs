@@ -134,7 +134,7 @@ public sealed class ShippedRulePackTests(ITestOutputHelper output)
             [P(@"C:\Windows\System32\wbem\WMIC.exe", "wmic process call create notepad.exe")],
             [P("WMIC.exe", "wmic process list brief"), P("WMIC.exe", "wmic /node:srv process call create x.exe")]),
         C("win_wmi_remote_process_create",
-            [P("WMIC.exe", "wmic /node:203.0.113.7 /user:u process call create x.exe")],
+            [P("WMIC.exe", "wmic /node:203.0.113.7 /user:u process call create x.exe"), P("WMIC.exe", "wmic /output:\"process call create\" /node:10.0.0.5 process call create calc")],
             [P("WMIC.exe", "wmic /node:srv os get caption"), P("WMIC.exe", "wmic process call create notepad.exe")]),
         C("win_office_starts_script_host",
             [P("powershell.exe", "powershell -nop", Word), P("mshta.exe", "mshta x.hta", Reader)],

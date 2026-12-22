@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.Analysis;
+﻿using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
 using Xunit;
 
@@ -171,5 +171,23 @@ public class ReviewFixAirGapTests
         }
         Assert.Contains("Deny_Write CD/DVD=necitit", Observed(null));
         Assert.Contains("Deny_Write CD/DVD=nesetat", Observed(false));
+    }
+
+    [Fact]
+    public void The_policy_that_denies_every_removable_class_closes_the_optical_finding_and_an_unread_one_is_not_told_as_not_set()
+    {
+        List<Finding> With(bool? all)
+        {
+            var f = new AirGapFacts { CollectedUtc = new DateTimeOffset(T0) };
+            f.Burn.CdDvdDenyWrite = false;
+            f.Burn.AllStorageDenied = all;
+            f.Burn.Writers.Add(new() { Name = "W", CanWrite = true });
+            return Run([], f).Where(x => x.RuleId == "AIRGAP-OPTICAL-WRITE-UNBLOCKED").ToList();
+        }
+        Assert.Empty(With(true));
+        Assert.Contains("nu sunt setate", Assert.Single(With(false)).Description);
+        var unread = Assert.Single(With(null)).Description;
+        Assert.Contains("nu au putut fi citite", unread);
+        Assert.DoesNotContain("nu sunt setate", unread);
     }
 }

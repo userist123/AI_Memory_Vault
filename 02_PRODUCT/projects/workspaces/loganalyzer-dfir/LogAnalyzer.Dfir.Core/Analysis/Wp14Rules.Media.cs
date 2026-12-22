@@ -87,7 +87,8 @@ public static partial class Wp14Rules
     }
 
     /// <summary>The outcome of comparing one observed medium with the register.</summary>
-    internal sealed record Verdict(ObservedMediaStatus Status, List<string> Reasons, MediaRow? Row);
+    /// <param name="Differs">For a registered medium: something was compared and differs. False: the reasons only say what could not be checked.</param>
+    internal sealed record Verdict(ObservedMediaStatus Status, List<string> Reasons, MediaRow? Row, bool Differs = false);
 
     private static Verdict Compare(Ctx c, Observed o)
     {
@@ -106,25 +107,40 @@ public static partial class Wp14Rules
         var bad = new List<string>();
         if (row.StatusValue == MediaStatus.Withdrawn) bad.Add($"suportul {row.RegistrationNumber} este retras în registru (registrul nu are data retragerii: observația poate fi anterioară retragerii)");
         if (row.StatusValue == MediaStatus.Destroyed) bad.Add($"suportul {row.RegistrationNumber} este distrus în registru (registrul nu are data distrugerii: observația poate fi anterioară)");
-        var outside = times.Where(t => { var d = DateOnly.FromDateTime(t.UtcDateTime); return row.From is { } f && d < f || row.To is { } to && d > to; }).ToList();
-        if (outside.Count > 0)
-            bad.Add($"observație în afara perioadei de valabilitate {(row.ValidFrom.Length > 0 ? row.ValidFrom : "…")} – {(row.ValidTo.Length > 0 ? row.ValidTo : "…")} ({Time(outside.Min())})");
+        // the days of the register are days of the case's clock, not of UTC
+        var early = times.Where(t => row.From is { } f && Day(t) < f).ToList();
+        var late = times.Where(t => row.To is { } to && Day(t) > to).ToList();
+        var period = $"{(row.ValidFrom.Length > 0 ? row.ValidFrom : "…")} – {(row.ValidTo.Length > 0 ? row.ValidTo : "…")}";
+        if (early.Count > 0) bad.Add($"observație în afara perioadei de valabilitate {period}, înainte de începutul ei ({Time(early.Min())})");
+        if (late.Count > 0) bad.Add($"observație în afara perioadei de valabilitate {period}, după încheierea ei ({Time(late.Min())})");
         if (bad.Count > 0) return new(ObservedMediaStatus.Unauthorized, bad, row);
 
         // REGISTERED: registered and active, but the time / user / zone / VID-PID / clearance cannot be matched.
         var why = new List<string>();
+        bool differs = false;
         if (times.Count == 0 && (row.From is not null || row.To is not null)) why.Add("ora observării este necunoscută, deci valabilitatea nu poate fi confirmată");
         if (row.VidPid.Length > 0 && o.VidPid.Length > 0 && RegisterRules.NormalizeVidPid(row.VidPid) is { } rv && RegisterRules.NormalizeVidPid(o.VidPid) is { } ov && rv != ov)
+        {
             why.Add($"VID/PID observat ({o.VidPid}) diferă de cel din registru ({row.VidPid})");
+            differs = true;
+        }
         if (row.AssignedUser.Length > 0)
         {
             if (o.Users.Count == 0) why.Add($"utilizatorul care a folosit suportul nu a putut fi stabilit din sursele colectate (registrul îl atribuie lui {row.AssignedUser})");
-            else if (!o.Users.Any(u => RegisterRules.SameAccount(row.AssignedUser, u))) why.Add($"utilizatorul observat ({string.Join(", ", o.Users)}) diferă de utilizatorul atribuit ({row.AssignedUser})");
+            else if (!o.Users.Any(u => RegisterRules.SameAccount(row.AssignedUser, u)))
+            {
+                why.Add($"utilizatorul observat ({string.Join(", ", o.Users)}) diferă de utilizatorul atribuit ({row.AssignedUser})");
+                differs = true;
+            }
         }
         if (row.Zone.Length > 0)
         {
             if (c.Input.SystemZone.Length == 0) why.Add($"zona sistemului nu este declarată, deci zona suportului ({row.Zone}) nu poate fi confirmată");
-            else if (!c.Input.SystemZone.Equals(row.Zone, StringComparison.OrdinalIgnoreCase)) why.Add($"zona sistemului ({c.Input.SystemZone}) diferă de zona suportului ({row.Zone})");
+            else if (!c.Input.SystemZone.Equals(row.Zone, StringComparison.OrdinalIgnoreCase))
+            {
+                why.Add($"zona sistemului ({c.Input.SystemZone}) diferă de zona suportului ({row.Zone})");
+                differs = true;
+            }
         }
         if (row.Level is { } need)
         {
@@ -136,18 +152,24 @@ public static partial class Wp14Rules
             else
             {
                 bool Holds(string u) => users.ForAccount(u).Any(r => r.Level is { } held && SecrecyLevels.AtLeast(held, need) && ClearanceValidAt(r, times));
-                if (!o.Users.Any(Holds)) why.Add($"abilitarea utilizatorului ({string.Join(", ", o.Users)}) nu acoperă nivelul suportului ({need.Name}) în registrul de utilizatori, la momentul observat");
+                if (!o.Users.Any(Holds))
+                {
+                    why.Add($"abilitarea utilizatorului ({string.Join(", ", o.Users)}) nu acoperă nivelul suportului ({need.Name}) în registrul de utilizatori, la momentul observat");
+                    differs = true;
+                }
             }
         }
-        return new(why.Count > 0 ? ObservedMediaStatus.Registered : ObservedMediaStatus.Authorized, why, row);
+        return new(why.Count > 0 ? ObservedMediaStatus.Registered : ObservedMediaStatus.Authorized, why, row, differs);
     }
+
+    private static DateOnly Day(DateTimeOffset t) => DateOnly.FromDateTime(LogAnalyzer.Dfir.Language.CaseClock.Local(t).DateTime);
 
     private static bool ClearanceValidAt(UserRow r, List<DateTimeOffset> times)
     {
         DateOnly? from = RegisterRules.TryDate(r.ClearanceValidFrom, out var f0) ? f0 : null, to = RegisterRules.TryDate(r.ClearanceValidTo, out var t0) ? t0 : null;
         if (from is null && to is null) return true;
         if (times.Count == 0) return false;
-        return times.All(t => { var d = DateOnly.FromDateTime(t.UtcDateTime); return (from is null || d >= from) && (to is null || d <= to); });
+        return times.All(t => { var d = Day(t); return (from is null || d >= from) && (to is null || d <= to); });
     }
 
     // ---- file activity on the volume of a medium ----
@@ -199,7 +221,7 @@ public static partial class Wp14Rules
 
     /// <param name="openAccounts">Real accounts open when the stick was connected, when the traces do not say who connected it: the sentence then is a clause of its own, never „cineva”.</param>
     private static string MediaStory(Observed m, ObservedMediaStatus status, List<Activity> activity, IReadOnlyList<TimelineEvent> events, IReadOnlyList<string>? openAccounts = null,
-        bool unattributed = false, bool sayUnattributed = false, bool registerInUse = true)
+        bool unattributed = false, bool sayUnattributed = false, bool registerInUse = true, bool differs = true)
     {
         var name = PlainName(Kind(m));
         var (count, detail) = Moments(m);
@@ -214,8 +236,9 @@ public static partial class Wp14Rules
         s += status switch
         {
             ObservedMediaStatus.Unregistered => "; acest stick NU este trecut în registrul de medii",
-            ObservedMediaStatus.Unauthorized => "; acest stick NU are voie să fie folosit (în registru este retras, distrus sau cu termenul expirat)",
-            ObservedMediaStatus.Registered => "; stick-ul este în registru, dar nu pentru această persoană, zonă sau perioadă",
+            ObservedMediaStatus.Unauthorized => "; acest stick NU are voie să fie folosit (în registru este retras sau distrus, ori a fost folosit în afara perioadei de valabilitate)",
+            ObservedMediaStatus.Registered when differs => "; stick-ul este în registru, dar persoana, zona, abilitarea sau tipul de dispozitiv nu se potrivesc cu el",
+            ObservedMediaStatus.Registered => "; stick-ul este în registru, dar nu s-a putut verifica dacă această folosire era permisă",
             ObservedMediaStatus.Authorized => "; stick-ul este în registru și are voie să fie folosit",
             _ when registerInUse => "; nu se poate verifica în registrul de medii (stick fără serie sau registru necompletat)",
             _ => m.Serial.Length == 0 ? "; stick-ul nu are serie, deci nu poate fi identificat în evidența suporturilor a unității"
@@ -317,7 +340,7 @@ public static partial class Wp14Rules
             var word = status switch
             {
                 ObservedMediaStatus.Authorized => "AUTORIZAT (înregistrat, activ, valabil la momentul observat; utilizatorul și zona se potrivesc sau registrul nu le cere)",
-                ObservedMediaStatus.Registered => "ÎNREGISTRAT (înregistrat, dar utilizatorul, zona, valabilitatea sau VID/PID nu se potrivesc)",
+                ObservedMediaStatus.Registered => v.Differs ? "ÎNREGISTRAT (înregistrat, dar utilizatorul, zona, abilitarea sau VID/PID nu se potrivesc)" : "ÎNREGISTRAT (înregistrat, dar utilizarea nu a putut fi verificată complet)",
                 ObservedMediaStatus.Unregistered => "NEÎNREGISTRAT (seria nu este în registru)",
                 ObservedMediaStatus.Unauthorized => "NEAUTORIZAT (retras / distrus sau în afara valabilității)",
                 _ => inUse ? "NEDETERMINAT (fără serie sau registru nedefinit)" : "NEDETERMINAT",   // with no register in use, why is said once, by the reason that follows
@@ -348,7 +371,7 @@ public static partial class Wp14Rules
                 FindingId = c.NextId(), RuleId = status switch { ObservedMediaStatus.Authorized => "MEDIA-AUTHORIZED", ObservedMediaStatus.Registered => "MEDIA-REGISTERED", ObservedMediaStatus.Unregistered => "MEDIA-UNREGISTERED", ObservedMediaStatus.Unauthorized => "MEDIA-UNAUTHORIZED", _ => "MEDIA-UNKNOWN" },
                 Title = $"Suport de stocare amovibil {(m.Serial.Length > 0 ? m.Serial : Kind(m))}: {status switch { ObservedMediaStatus.Authorized => "AUTORIZAT", ObservedMediaStatus.Registered => "ÎNREGISTRAT", ObservedMediaStatus.Unregistered => "NEÎNREGISTRAT", ObservedMediaStatus.Unauthorized => "NEAUTORIZAT", _ => "NEDETERMINAT" }}",
                 Severity = sev, Category = c.FindingCategory, Classification = Classification.Direct, Confidence = Confidence.High,
-                PlainWhat = MediaStory(m, status, activity, c.Events, openAccounts, unattributed, unattributed && said.Add(m.Letter), inUse),
+                PlainWhat = MediaStory(m, status, activity, c.Events, openAccounts, unattributed, unattributed && said.Add(m.Letter), inUse, v.Differs),
                 // T1052.001 (exfiltration over a physical medium) only for statuses that indicate it; presence of an UNKNOWN / AUTHORIZED medium is not exfiltration.
                 MitreTechniqueId = status is ObservedMediaStatus.Registered or ObservedMediaStatus.Unregistered or ObservedMediaStatus.Unauthorized ? "T1052.001" : "",
                 FirstSeenUtc = times.Count > 0 ? times[0] : null, LastSeenUtc = times.Count > 0 ? times[^1] : null, User = users,

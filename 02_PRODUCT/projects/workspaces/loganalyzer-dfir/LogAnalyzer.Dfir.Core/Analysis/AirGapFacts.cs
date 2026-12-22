@@ -56,6 +56,8 @@ public sealed class BurnFacts
     public List<BurnToolLog> ToolLogs { get; set; } = [];
     /// <summary>True when the removable-storage policy denies write for the CD/DVD class (Deny_Write = 1).</summary>
     public bool? CdDvdDenyWrite { get; set; }
+    /// <summary>The removable-storage policy denies all access to every class (Deny_All = 1); null = could not be read.</summary>
+    public bool? AllStorageDenied { get; set; }
 }
 
 public sealed class PrinterFact

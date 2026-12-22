@@ -62,11 +62,16 @@ public static class SameObjectMerge
         var replaced = new Dictionary<Finding, Finding>(ReferenceEqualityComparer.Instance);
         var dropped = new Dictionary<string, string>(StringComparer.Ordinal);
         var drop = new HashSet<Finding>(ReferenceEqualityComparer.Instance);
+        // the domain of the station, as most of its own events name it: „PC1” and „PC1.<that domain>” are one computer
+        var domain = list.Select(e => e.Host).Where(h => h.IndexOf('.') > 0 && !System.Net.IPAddress.TryParse(h, out _))
+            .GroupBy(h => h[(h.IndexOf('.') + 1)..], StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
+        string HostOf(View v) => domain is not null && v.Host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase) && v.Host.IndexOf('.') == v.Host.Length - domain.Length - 1
+            ? v.Host[..v.Host.IndexOf('.')].ToLowerInvariant() : v.Host.ToLowerInvariant();
         foreach (var named in views.GroupBy(v => (v.Kind, v.Name)))
         {
-            var hosts = named.Select(v => v.Host).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var hosts = named.Select(HostOf).Where(h => h.Length > 0).Distinct().ToList();
             // a view without a host (the snapshot) belongs to the only host there is; with several it is not known which, so it stays alone
-            foreach (var onHost in named.GroupBy(v => v.Host.Length > 0 ? v.Host.ToLowerInvariant() : hosts.Count == 1 ? hosts[0].ToLowerInvariant() : ""))
+            foreach (var onHost in named.GroupBy(v => v.Host.Length > 0 ? HostOf(v) : hosts.Count == 1 ? hosts[0] : ""))
             {
                 var ordered = onHost.OrderBy(v => v.Rank).ThenBy(v => v.Finding.FirstSeenUtc ?? DateTimeOffset.MaxValue).ToList();
                 // several ServiceDll behind one command: a view that tells none cannot be said to be any of them
@@ -88,8 +93,11 @@ public static class SameObjectMerge
                 foreach (var g in seen)
                 {
                     var here = replaced.GetValueOrDefault(g[0].Finding) ?? g[0].Finding;
-                    var others = string.Join("; ", seen.Where(o => o != g).Take(5).Select(o => $"{Facts(o[0])} în {Of(o[0].Finding.RuleId)!.Value.Label}"));
-                    if (seen.Count > 6) others += $"; și încă {seen.Count - 6}";
+                    // two records that tell the same facts at different times are not a difference
+                    var unlike = seen.Where(o => o != g && !SameFacts(g[0], o[0])).ToList();
+                    if (unlike.Count == 0) continue;
+                    var others = string.Join("; ", unlike.Take(5).Select(o => $"{Facts(o[0])} în {Of(o[0].Finding.RuleId)!.Value.Label}"));
+                    if (unlike.Count > 5) others += $"; și încă {unlike.Count - 5}";
                     here.Limitations = [.. here.Limitations.Where(l => !l.StartsWith(Differ, StringComparison.Ordinal)),
                         $"{Differ} aici programul este {Facts(g[0])}, dar același nume apare și cu {others}. Sunt păstrate ca înregistrări separate; diferența trebuie verificată."];
                 }
@@ -138,6 +146,9 @@ public static class SameObjectMerge
             $"{Joined} (nume și program: „{Correlation.Visible(group[0].Shown)}”) este văzut în: {string.Join(", ", labels)}; este o singură constatare, cu referințele tuturor. " +
             "Registrul, definițiile și fotografia stării live citesc aceeași configurație: nu sunt surse independente."];
     }
+
+    private static bool SameFacts(View a, View b) =>
+        SameObject(a, b, false) && (a.Installer.Length == 0 || b.Installer.Length == 0 || a.Installer.Equals(b.Installer, StringComparison.OrdinalIgnoreCase));
 
     private static string Key(View v) => string.Join('\n', v.Actions.Select(a => a.Program + " " + a.Arguments).Order(StringComparer.Ordinal).Distinct());
 
@@ -274,7 +285,24 @@ public static class SameObjectMerge
     }
 
     /// <summary>Spacing, quotes, letter case and the usual folder variables are not a difference.</summary>
-    private static string NormalizeArguments(string arguments) => Expand(Spaces.Replace(arguments.Replace("\"", ""), " ").Trim().ToLowerInvariant());
+    /// <remarks>Where one word ends and the next begins is kept: „"a b" c” is not „a "b c"”.</remarks>
+    private static string NormalizeArguments(string arguments)
+    {
+        var text = new System.Text.StringBuilder();
+        bool quoted = false, between = false;
+        foreach (var c in arguments)
+        {
+            if (c == '"') quoted = !quoted;
+            else if (!quoted && char.IsWhiteSpace(c)) between = text.Length > 0;
+            else
+            {
+                if (between) text.Append('\u001f');
+                between = false;
+                text.Append(c);
+            }
+        }
+        return Expand(Spaces.Replace(text.ToString().Replace('\u001f', '\n'), m => m.Value.Contains('\n') ? "\n" : " ").ToLowerInvariant());
+    }
 
     private static string Field(TimelineEvent e, string k) => e.Fields.TryGetValue(k, out var v) ? v.Trim() : "";
 

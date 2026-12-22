@@ -98,7 +98,9 @@ public class SameObjectViewsTests
     public void The_same_command_installed_twice_is_two_events()
     {
         var found = Of(Installed(0, Exe), Installed(9 * 24 * 60, Exe));
-        AllSayTheyDiffer(found, 2);
+        Assert.Equal(2, found.Count);
+        // only the time differs: nothing to tell as a difference
+        Assert.All(found, f => Assert.DoesNotContain(f.Limitations, l => l.StartsWith("Vederile diferă", StringComparison.Ordinal)));
     }
 
     [Fact]

@@ -72,8 +72,9 @@ public static class CaseClock
     /// <summary>"între X și Y" inside a sentence; "la X" when both ends print the same, so a time is never said twice.</summary>
     public static string Between(DateTimeOffset? first, DateTimeOffset? last, TimeZoneInfo? zone = null)
     {
-        if ((first ?? last) is not { } a) return "la o oră necunoscută";
-        string from = At(a, zone), to = At(last ?? a, zone);
+        if (first is not { } a) return last is { } only ? $"între o oră necunoscută și {At(only, zone)}" : "la o oră necunoscută";
+        if (last is not { } b) return $"între {At(a, zone)} și o oră necunoscută";
+        string from = At(a, zone), to = At(b, zone);
         return from == to ? $"la {from}" : $"între {from} și {to}";
     }
 
