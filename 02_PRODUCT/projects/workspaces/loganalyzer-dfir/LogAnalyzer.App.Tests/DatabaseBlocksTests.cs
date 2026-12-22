@@ -120,6 +120,46 @@ public sealed class DatabaseBlocksTests : IDisposable
         Assert.Equal(1, table.Count(new BlockFilter("rândul 10199", null, [], 0), CancellationToken.None));      // the next one is whole
     }
 
+    [Fact]
+    public void An_import_that_is_cut_off_leaves_a_database_that_opens_with_its_whole_batches()
+    {
+        // a connection that stays open keeps the last batches in the file SQLite writes first (-wal), which a crash or a power cut leaves behind whole or cut anywhere
+        using var other = Open();
+        using (var command = other.CreateCommand()) { command.CommandText = "SELECT count(*) FROM DataSet"; command.ExecuteScalar(); }
+        for (var batch = 0; batch < 6; batch++)
+            _db.SaveEvents(Enumerable.Range(batch * 300, 300).Select(i => Event(i, $"rândul {i} al lotului {batch}", 5)));
+        byte[] database = Shared(Path.Combine(_dir, "LogAnalyzer.db")), log = Shared(Path.Combine(_dir, "LogAnalyzer.db-wal"));
+        Assert.True(log.Length > 100_000, $"nothing to cut: {log.Length}");
+        var found = new HashSet<int>();
+        var r = new Random(4);
+        for (var cut = 0; cut <= 24; cut++)
+        {
+            var copy = Path.Combine(_dir, "copie" + cut);
+            Directory.CreateDirectory(copy);
+            File.WriteAllBytes(Path.Combine(copy, "LogAnalyzer.db"), database);
+            File.WriteAllBytes(Path.Combine(copy, "LogAnalyzer.db-wal"), log[..(cut == 24 ? log.Length : (int)((long)log.Length * cut / 24) - (cut == 0 ? 0 : r.Next(500)))]);
+            var db = new DatabaseService(copy, Key);
+            db.InitializeDatabase();
+            var rows = db.GetEvents(10_000, 0, null!, null!, null!).ToList();
+            found.Add(rows.Count);
+            Assert.Equal(0, rows.Count % 300);
+            Assert.Equal(rows.Count, db.GetEventsCount("al lotului", null!, null!));
+            Assert.All(rows.GroupBy(e => e.Message![^1]), batch => Assert.Equal(300, batch.Count()));
+            db.SaveEvents([Event(9999, "după întrerupere")]);
+            Assert.Equal(rows.Count + 1, db.GetEventsCount(null!, null!, null!));
+        }
+        Assert.Contains(1800, found);
+        Assert.True(found.Count >= 5, "the cuts did not reach different batches: " + string.Join(", ", found));
+    }
+
+    private static byte[] Shared(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var content = new byte[file.Length];
+        file.ReadExactly(content);
+        return content;
+    }
+
     private Microsoft.Data.Sqlite.SqliteConnection Open()
     {
         var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(_dir, "LogAnalyzer.db")};Pooling=False");

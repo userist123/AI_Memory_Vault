@@ -1,13 +1,13 @@
 # todo-claude-loganalyzer-c10
-STATUS: IN_PROGRESS        UPDATED: 2026-12-22T18:15Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-22T18:30Z
 TASK: LogAnalyzer wave 10, agent C10: the pages over the working database never block the window; fast search; writing; conversion of old databases.
 BRANCH / PR: team/mvp10-c10 / none (the main session merges)    BASE: 6c3472d8d
 SPEC: brief-c10.md and COMMON10.md of the main session (outside the repository)
 DONE:
 - 1 reader (PageReader) and the pages, statistics, tiles, rule coverage and start on top of it.
 - 2 search: events and timeline in packed blocks (BlockTable, RowBlocks, LikePattern); 28 random comparison runs against the statements of 1.0.0 equal; 14 deliberate breaks caught.
+- 3 writing: 113 -> 14-17 us per event; the rest is packing (Brotli quality 1, the best of 0-3 measured) and 4 flushes per saved call, as before; kill -9 at four moments and a cut write-ahead file: whole batches.
 NEXT (in order):
-1. Writing speed: measured 113 s -> 17 s for 1,000,000 events; look at what is left; crash in the middle of an import.
 2. Conversion of an old database: BlockTable.TakeOver is written; tests (interrupted, repeated, newer version, full disk), progress on the pages, time on real old files.
 3. Start and CompactIfWasteful; full test runs; report.
 BLOCKERS / OWNER QUESTIONS: none
