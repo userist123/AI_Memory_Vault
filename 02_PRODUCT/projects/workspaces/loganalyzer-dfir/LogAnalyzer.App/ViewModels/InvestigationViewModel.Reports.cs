@@ -89,6 +89,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportMaskedPdf()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { ReportStatus = licenseRefusal; return; }
             if (_result is null) { ReportStatus = "Rulați întâi o investigație sau deschideți un caz."; return; }
             if (_result.Case.IsReadOnly && RedactionReversible) { ReportStatus = "Cazul este doar pentru citire: tabela unei pseudonimizări reversibile nu se poate păstra în el. Alegeți mascarea ireversibilă."; return; }
             var dlg = new SaveFileDialog { FileName = $"Raport_{_result.Case.Info.CaseId}_mascat.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = "Raport cu date personale mascate (pentru partajare)" };
@@ -114,6 +115,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportMaskedTimeline()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { ReportStatus = licenseRefusal; return; }
             if (_result is null) { ReportStatus = "Rulați întâi o investigație sau deschideți un caz."; return; }
             if (_result.Case.IsReadOnly && RedactionReversible) { ReportStatus = "Cazul este doar pentru citire: tabela unei pseudonimizări reversibile nu se poate păstra în el. Alegeți mascarea ireversibilă."; return; }
             var dlg = new SaveFileDialog { FileName = $"Cronologie_{_result.Case.Info.CaseId}_mascata.csv", Filter = "CSV (*.csv)|*.csv", Title = "Cronologie cu date personale mascate" };
@@ -205,6 +207,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportCaseArchive()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { ReportStatus = licenseRefusal; return; }
             if (_result is null) { ReportStatus = "Rulați întâi o investigație sau deschideți un caz."; return; }
             var dlg = new SaveFileDialog { FileName = $"{_result.Case.Info.CaseId}.zip", Filter = "Arhivă ZIP (*.zip)|*.zip", Title = "Arhivă verificabilă a cazului" };
             if (dlg.ShowDialog() != true) return;

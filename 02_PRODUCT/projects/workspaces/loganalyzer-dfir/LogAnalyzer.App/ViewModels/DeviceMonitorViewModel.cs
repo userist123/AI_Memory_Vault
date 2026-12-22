@@ -343,8 +343,7 @@ namespace LogAnalyzer.UI.ViewModels
             // a loss reported but not yet rescanned (the posted reading did not run before the stop) is still sealed as a gap, up to the stop
             (DateTimeOffset From, string Reason)? loss;
             lock (_journal) { loss = _pendingLoss; _pendingLoss = null; }
-            if (loss is { } l && _audit(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, l.From, _clock(), l.Reason)) is { } gapRefused)
-                Problem = "Intervalul pierdut nu a putut fi trecut în jurnalul de audit: " + gapRefused;
+            if (loss is { } l) Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, l.From, _clock(), l.Reason));
             _audit(OperationAudit.DeviceMonitorStopped, OperationAudit.DeviceMonitorRunDetail(_runId, reason));
             lock (_journal) DeviceJournalMerge.StopRun(_journal, _clock());
             Save();
@@ -417,8 +416,8 @@ namespace LogAnalyzer.UI.ViewModels
                     if (_pendingLoss is { } p) { loss = p; _pendingLoss = null; }
                     else if (!initial && _lastReadUtc is { } lr && when - lr > LostIntervalThreshold) loss = (lr, "pauza monitorului (stația în repaus sau aplicația oprită din execuție)");
                 }
-                if (loss is { } l && _audit(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, l.From, when, l.Reason)) is { } gapRefused)
-                    Problem = "Intervalul pierdut nu a putut fi trecut în jurnalul de audit: " + gapRefused;
+                // like every device record: a refused write is kept and retried, after the older ones
+                if (loss is { } l) Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, l.From, when, l.Reason));
                 bool resume = loss is not null;
                 RetryUnsealed();
                 var diff = DeviceMonitorRules.Diff(_last, now);
@@ -475,7 +474,7 @@ namespace LogAnalyzer.UI.ViewModels
                 foreach (var c in changes)
                 {
                     if (gapFrom is { } gf && (resume || initial))
-                        _audit(OperationAudit.DeviceObservedOnResume, OperationAudit.DeviceObservedOnResumeDetail(c.Device.Identity, c.Device.Class.ToString(), c.Device.Name, c.Arrived, gf, when));
+                        Seal(OperationAudit.DeviceObservedOnResume, OperationAudit.DeviceObservedOnResumeDetail(c.Device.Identity, c.Device.Class.ToString(), c.Device.Name, c.Arrived, gf, when));
                     if (!c.Arrived) continue;
                     var decision = c.CloneText is not null
                         ? new DeviceAlertDecision(DeviceAlertSeverity.Critical, c.CloneText)
@@ -487,7 +486,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 if (initial && gapFrom is { } g0)
                     foreach (var e in _journal.Devices.Where(e => e.FirstSeenUtc == when && DeviceScope.IsInScope(e) && changes.All(c => c.Device != e)))
-                        _audit(OperationAudit.DeviceObservedOnResume, OperationAudit.DeviceObservedOnResumeDetail(e.Identity, e.Class.ToString(), e.Name, true, g0, when));
+                        Seal(OperationAudit.DeviceObservedOnResume, OperationAudit.DeviceObservedOnResumeDetail(e.Identity, e.Class.ToString(), e.Name, true, g0, when));
                 bool structural = initial || changes.Count > 0 || _journal.Devices.Count != before || resume;
                 RefreshRows();
                 if (structural || !diff.IsEmpty) ApplyFilter();

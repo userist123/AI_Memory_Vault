@@ -105,7 +105,7 @@ namespace LogAnalyzer.UI.ViewModels
             { Status = refused; return; }
             var signLine = LogAnalyzer.Dfir.Reporting.ReportSigningSettings.Load().SignIfConfigured(dlg.FileName);
             Status = $"Registrul a fost tipărit în {dlg.FileName}. {signLine}";
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, allowUnc: true) is { } notOpened) Status += " " + notOpened;
         }
 
         /// <summary>Reads the station on a background task. Returns the observed items for <see cref="MergeObserved"/>.</summary>

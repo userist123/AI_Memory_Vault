@@ -691,12 +691,10 @@ namespace LogAnalyzer.UI.ViewModels
             if (File.Exists(sig)) File.Copy(sig, LogAnalyzer.Dfir.Reporting.ReportSignature.SigPath(destination), overwrite: true);
         }
 
-        /// <summary>Opens a file with its default program; a missing association is said in Status, never thrown.</summary>
+        /// <summary>Opens a document through <see cref="LogAnalyzer.UI.Services.ShellOpen"/>; a failure is said in Status, never thrown.</summary>
         private void OpenFile(string path)
         {
-            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException)
-            { Status = $"Fișierul a fost salvat ({path}), dar nu a putut fi deschis: {ex.Message}"; }
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(path, allowUnc: true) is { } notOpened) Status = $"Fișierul a fost salvat ({path}). {notOpened}";
         }
 
         /// <summary>
@@ -748,7 +746,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (live is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
             var dir = Path.Combine(live.Root, "Control");
             Directory.CreateDirectory(dir);
-            Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(dir, allowUnc: true) is { } notOpened) Status = notOpened;
         }
     }
 }

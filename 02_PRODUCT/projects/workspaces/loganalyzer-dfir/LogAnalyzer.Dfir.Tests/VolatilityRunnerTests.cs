@@ -98,6 +98,9 @@ public sealed class VolatilityRunnerTests : IDisposable
         Assert.Equal("keep", psi.Environment["PATH"]);
         Assert.Equal("cwd", Path.GetFileName(psi.WorkingDirectory));                                  // a private empty folder ...
         Assert.False(Directory.Exists(psi.WorkingDirectory));                                          // ... removed after the run, with the cache
+        Assert.StartsWith(Path.Combine(_ws.Root, "Work") + Path.DirectorySeparatorChar, psi.WorkingDirectory);   // in the case, never in %TEMP%
+        Assert.StartsWith(Path.Combine(_ws.Root, "Work") + Path.DirectorySeparatorChar, psi.Environment["TEMP"]);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(_ws.Root, "Work")));
         var outputs = _ws.LoadEvidence().Where(e => e.Collector == VolatilityRunner.Collector).ToList();
         Assert.All(outputs, e =>
         {
@@ -109,6 +112,14 @@ public sealed class VolatilityRunnerTests : IDisposable
         var audit = File.ReadAllText(_ws.AppAuditLogPath);
         Assert.Contains("volatility.start", audit);
         Assert.Contains("volatility.done", audit);
+    }
+
+    [Fact]
+    public void The_work_folder_is_removed_when_the_tool_fails()
+    {
+        var fake = new FakeTool { During = () => throw new IOException("unealta a căzut") };
+        Assert.Throws<IOException>(() => Run(["windows.pslist"], Profile(), fake.Launch));
+        Assert.Empty(Directory.GetDirectories(Path.Combine(_ws.Root, "Work")));
     }
 
     [Fact]

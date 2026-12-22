@@ -57,6 +57,7 @@ namespace LogAnalyzer.UI.Views
 
         private void ExportPdf_Click(object sender, RoutedEventArgs e)
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { StatusText.Text = licenseRefusal; return; }
             var safe = new string(_sheet.Title.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray());
             var dlg = new SaveFileDialog { FileName = (safe.Length > 80 ? safe[..80] : safe) + ".pdf", Filter = "PDF (*.pdf)|*.pdf" };
             if (dlg.ShowDialog(this) != true) return;
@@ -67,7 +68,7 @@ namespace LogAnalyzer.UI.Views
                 return;
             }
             StatusText.Text = "PDF salvat: " + dlg.FileName;
-            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, allowUnc: true) is { } notOpened) StatusText.Text += " " + notOpened;
         }
 
         private void Escalate_Click(object sender, RoutedEventArgs e)

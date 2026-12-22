@@ -348,6 +348,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void Report()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             var dlg = new SaveFileDialog { FileName = $"Registru_transferuri_{DateTime.Now:yyyyMMdd}.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = "Raportul registrului de transferuri" };
             if (dlg.ShowDialog() != true) return;
             var findings = TransferChecks.Check(_register, _media.Register.Snapshot());
@@ -358,7 +359,7 @@ namespace LogAnalyzer.UI.ViewModels
             { Status = refused; return; }
             var signLine = LogAnalyzer.Dfir.Reporting.ReportSigningSettings.Load().SignIfConfigured(dlg.FileName);
             Status = $"Raportul a fost salvat: {dlg.FileName}. {pre.Line} {signLine}";
-            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, allowUnc: true) is { } notOpened) Status += " " + notOpened;
         }
     }
 }

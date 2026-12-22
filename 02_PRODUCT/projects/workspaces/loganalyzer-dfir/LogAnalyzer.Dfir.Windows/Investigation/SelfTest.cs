@@ -115,11 +115,56 @@ public static class SelfTest
         var steps = Run(baseDirectory);
         var text = (startupLines is { Count: > 0 } ? string.Join(Environment.NewLine, startupLines) + Environment.NewLine : "") + Format(steps);
         try { Console.Out.Write(text); } catch (IOException) { }
-        if (OutputPath(args) is { Length: > 0 } p) File.WriteAllText(p, text, new UTF8Encoding(false));
+        var writeProblem = OutputPath(args) is { Length: > 0 } p ? WriteReport(p, text) : null;
+        if (writeProblem is not null)
+            try { Console.Error.WriteLine(writeProblem); } catch (IOException) { }
         // The step timings, next to the executable like startup_debug.log (best effort: the folder may be read-only).
         try { File.WriteAllText(Path.Combine(baseDirectory, "startup_debug_selftest.log"), FormatTimings(steps), new UTF8Encoding(false)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        return startupExit != 0 ? startupExit : steps.All(s => s.Ok) ? 0 : 1;
+        return startupExit != 0 ? startupExit : writeProblem is not null ? OutputRefusedExitCode : steps.All(s => s.Ok) ? 0 : 1;
+    }
+
+    /// <summary>The first line of a report file: the only thing that lets a later run overwrite it.</summary>
+    public const string ReportMarker = "LogAnalyzer self-test report";
+    public const int OutputRefusedExitCode = 3;
+    private const int MaxReportBytes = 1 << 20;
+
+    /// <summary>
+    /// Writes the report to the file named on the command line. The process is elevated, so it never destroys a file: the file is created new, or
+    /// overwritten only when its content (read through the same open handle that writes) is an earlier report of this application; a link or other
+    /// reparse point is refused. Returns null or the reason; never throws.
+    /// </summary>
+    public static string? WriteReport(string path, string text)
+    {
+        var refused = $"Raportul self-test NU a fost scris în {path}: ";
+        try
+        {
+            var bytes = new UTF8Encoding(false).GetBytes(ReportMarker + Environment.NewLine + text);
+            var file = new FileInfo(path);
+            if (file.LinkTarget is not null || (file.Exists && file.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                || file.Directory is { Exists: true } d && d.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return refused + "calea este o legătură (reparse point).";
+            using var s = new FileStream(path, file.Exists ? FileMode.Open : FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+            if (s.Length > 0)
+            {
+                if (s.Length > MaxReportBytes || !IsReport(s)) return refused + "fișierul există și nu este un raport self-test al aplicației. Alegeți alt nume.";
+                s.SetLength(0);
+                s.Position = 0;
+            }
+            s.Write(bytes);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return refused + ex.Message;
+        }
+    }
+
+    private static bool IsReport(Stream s)
+    {
+        using var reader = new StreamReader(s, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
+        var lines = reader.ReadToEnd().ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+        return lines[0] == ReportMarker && lines[^1] is "SELF-TEST PASSED" or "SELF-TEST FAILED";
     }
 
     /// <summary>The findings of one run, reduced to a stable signature (ids and times differ between runs; rule, severity and text must not).</summary>

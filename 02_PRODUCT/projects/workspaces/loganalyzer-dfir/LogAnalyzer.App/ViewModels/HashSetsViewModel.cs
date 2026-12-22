@@ -77,18 +77,20 @@ namespace LogAnalyzer.UI.ViewModels
                     string.Join(", ", s.Info.Algorithms), s.Info.CoversEvidenceSamples));
             Problems.Clear();
             foreach (var p in problems) Problems.Add(p);
-            if (Status == LoadingStatus) Status = problems.Count > 0 ? $"{problems.Count} set(uri) nefolosite: vezi lista de probleme." : ReadyStatus;
+            if (Status == LoadingStatus) Status = problems.Count > 0 ? $"{problems.Count} probleme la seturile de amprente: vezi lista; ce este semnalat acolo nu este folosit." : ReadyStatus;
         }
 
         [RelayCommand]
         private void Import()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             var dlg = new OpenFileDialog { Filter = "Liste de amprente (*.txt;*.csv)|*.txt;*.csv|Toate fișierele|*.*", Title = $"Importați un set de amprente ({SelectedCategory})" };
             if (dlg.ShowDialog() == true) ImportFile(dlg.FileName);
         }
 
         public HashSetImportResult ImportFile(string path, string? name = null, HashSetImportOptions? options = null)
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return new HashSetImportResult { Error = licenseRefusal }; }
             var r = _library.Import(path, name ?? "", SelectedCategory, options);
             Issues.Clear();
             foreach (var i in r.InvalidLines) Issues.Add(i.ToString());
@@ -103,6 +105,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void Remove()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (SelectedSet is null) { Status = "Alegeți întâi setul din listă."; return; }
             var name = SelectedSet.Name;
             var err = _library.Remove(SelectedSet.Id);

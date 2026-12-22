@@ -92,13 +92,24 @@ public sealed class ThreatIntelStore
     /// <param name="sealKey">The machine chain key (as for the authentication audit). When <paramref name="sealed"/> is true the history head is sealed
     /// with it, so cutting lines off the end of the history (to re-enable an older version) breaks the chain; a null key then refuses every write.</param>
     /// <param name="refusal">Set by the caller when the store must not be used (its folder rights could not be confirmed); every operation then refuses with it.</param>
-    public ThreatIntelStore(string root, byte[]? sealKey = null, bool @sealed = false, string refusal = "")
+    public ThreatIntelStore(string root, byte[]? sealKey = null, bool @sealed = false, string refusal = "", Func<string, string>? folderProblem = null)
     {
         Root = Path.GetFullPath(root);
+        // the store of the station is used only from a folder no standard user prepared, can write or can replace (TrustedDataFolder)
+        var untrusted = (folderProblem ?? DefaultFolderProblem)(Root);
+        if (untrusted.Length > 0) refusal = $"depozitul pachetelor ({Root}) nu este de încredere și nu se folosește: {untrusted}" + (refusal.Length > 0 ? " " + refusal : "");
         if (@sealed) HashChain.RegisterHeadSeal(HistoryPath, sealKey);
         // a missing key is said as such, not reported as tampering (review round 2: a non-admin run saw "compromis")
         Refusal = refusal.Length > 0 ? refusal
                 : @sealed && sealKey is null ? "cheia de sigilare a istoricului pachetelor nu poate fi citită (porniți aplicația dintr-un cont de administrator); pachetele nu se folosesc" : "";
+    }
+
+    /// <summary>The station store (under %PROGRAMDATA%) is checked; a folder given by a test or a tool elsewhere is not.</summary>
+    private static string DefaultFolderProblem(string root)
+    {
+        var data = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        return data.Length > 0 && root.StartsWith(Path.GetFullPath(data) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? LogAnalyzer.Dfir.IO.TrustedDataFolder.Problem(root) : "";
     }
 
     /// <summary>Why this store cannot be used at all ("" = it can).</summary>

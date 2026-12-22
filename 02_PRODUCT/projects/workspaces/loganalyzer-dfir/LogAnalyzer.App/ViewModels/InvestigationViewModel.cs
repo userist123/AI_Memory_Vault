@@ -639,6 +639,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportPdf()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { ReportStatus = licenseRefusal; return; }
             if (_result is null)
             {
                 // usability 2026-10-16: said on the page, without an extra window to close (it is not an authority or irreversible action)
@@ -661,7 +662,7 @@ namespace LogAnalyzer.UI.ViewModels
             _result.Case.Audit("report.pdf", $"{dlg.FileName} · {LogAnalyzer.Dfir.Reporting.ReportAudiences.Label(audience)}");
             ReportStatus = SignReport(dlg.FileName, _result.Case);
             IntegrityLine = _result.Case.LastRecheck?.Summary ?? IntegrityLine;
-            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, allowUnc: true) is { } notOpened) ReportStatus += " " + notOpened;
         }
 
         [RelayCommand]
@@ -715,6 +716,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void CloseCase()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { ClosureText = licenseRefusal; return; }
             if (_result is null) { ClosureText = "Rulați întâi o investigație; închiderea se face pe cazul curent."; return; }
             if (IsReadOnlyCase) { ClosureText = "Cazul este deschis doar pentru citire: nu se mai poate închide din nou."; return; }
             var closure = LogAnalyzer.Dfir.Case.CaseClosure.Close(_result.Case, $"{Environment.UserDomainName}\\{Environment.UserName}");
@@ -730,7 +732,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void OpenCase()
         {
-            if (_result is not null) Process.Start(new ProcessStartInfo("explorer.exe", _result.Case.Root) { UseShellExecute = true });
+            if (_result is not null && LogAnalyzer.UI.Services.ShellOpen.OpenFolder(_result.Case.Root, allowUnc: true) is { } notOpened) Log += notOpened + Environment.NewLine;
         }
     }
 }

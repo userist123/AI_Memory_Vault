@@ -269,6 +269,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         private async Task Assess(string? mapping)
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (_policy is null) { Status = "Ca să faceți acest pas, deschideți întâi politica: butonul „Deschide politica…” de sus."; return; }
             var p = _policy;
             IsBusy = true;
@@ -290,7 +291,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void OpenEvidenceFolder()
         {
             Directory.CreateDirectory(_bench.EvidenceDir);
-            Process.Start(new ProcessStartInfo("explorer.exe", _bench.EvidenceDir) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(_bench.EvidenceDir, allowUnc: true) is { } notOpened) Status = notOpened;
         }
 
         private static string Word(ExecutionStatus s) => s switch
