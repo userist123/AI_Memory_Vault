@@ -12,7 +12,7 @@ Aplicația are trei module: „Insula — Stație izolată”, „Arhipelag — 
 
 ## Primii pași în 10 minute
 
-Aveți nevoie de aplicația instalată și activată ([ghidul de instalare](GHID_DE_INSTALARE_SI_ACTIVARE.md)) și de contul de administrator creat la prima pornire. Durata colectării și a analizei depinde de stație și de volumul probelor.
+Aveți nevoie de aplicația instalată și activată ([ghidul de instalare](GHID_DE_INSTALARE_SI_ACTIVARE.md)) și de contul de administrator creat la prima pornire. Durata colectării și a analizei depinde de stație și de volumul probelor. Dacă stația este folosită de un angajat, citiți întâi [ce trebuie făcut înainte](#inainte-de-a-controla-o-statie-folosita-de-un-angajat).
 
 1. **Porniți** LogAnalyzer, acceptați notificarea de utilizare și autentificați-vă.
 2. **Deschideți investigația.** Pe „Acasă”: „Analizează probe aduse de pe altă stație” (poate fi sub „Alte acțiuni”). Sau, cu nivelul „Expert” (în antet): „Avansat (toate paginile)” → „Investigație completă (caz)”.
@@ -24,6 +24,49 @@ Aveți nevoie de aplicația instalată și activată ([ghidul de instalare](GHID
 8. **Predați cazul:** în lista din stânga, „Semnătură, arhivă, partajare” → „Exportă arhiva cazului…”.
 
 Lipsa unei constatări nu dovedește că un fapt nu a avut loc. Verificați ce s-a găsit înainte de orice decizie.
+
+## Înainte de a controla o stație folosită de un angajat
+
+Rezultatele arată ce a făcut un om pe stație, deci sunt date cu caracter personal. Pentru ele răspunde angajatorul care dispune controlul. Pagina aceasta este o informare, nu o consultanță juridică: hotărârea o iau conducerea, juristul și responsabilul cu protecția datelor.
+
+**Ce citește programul despre oameni**
+
+| Când | Ce citește |
+|---|---|
+| „Verifică această stație” | conturile, autentificările, sesiunile cu drepturi de administrator, programele pornite, dispozitivele conectate; numele documentelor tipărite și cine le-a tipărit, dacă Windows ține jurnalul de tipărire; scurtăturile spre fișiere deschise recent din folderele clasificate sau de pe suporturi amovibile |
+| Colectarea „Rapid” | jurnalele Windows, urmele programelor pornite, starea de acum a stației; din contul în care rulează programul, și numele capturilor de ecran salvate și ale arhivelor folosite |
+| Colectarea „Standard” | în plus: istoricul de navigare (Chrome, Edge, Brave, Firefox), comenzile scrise în PowerShell, fișierele deschise recent, numele fișierelor de pe discul sistemului, și ale unora șterse, indexul Windows Search, în care pot fi fragmente din conținutul fișierelor |
+| Colectarea „Complet” | în plus: folderele deschise, documentele Office recente, ce s-a șters în Coșul de reciclare (fără conținut), filele nesalvate din Notepad, cu textul lor |
+| „Monitor dispozitive” | ce s-a conectat și contul care lucra atunci la stație, cât timp programul rulează |
+
+Programul nu înregistrează tastele și nu face capturi de ecran. În afară de monitorul dispozitivelor, citește ce păstrează deja Windows și programele instalate: și fapte mai vechi decât controlul, și conturile altor persoane care au folosit stația.
+
+**Cât timp rămân datele**
+
+Până le ștergeți dumneavoastră. Programul nu are un termen de ștergere și nu șterge singur niciun caz. Folderul unui caz se deschide cu „Folder caz”, al unui control cu „Deschide folderul rapoartelor”. Jurnalul de audit și jurnalul monitorului rămân și după ștergerea unui caz. „Golește baza de lucru…” din „Setări” nu șterge cazuri.
+
+**Ce trebuie să fi făcut angajatorul înainte**
+
+Legea nr. 190/2018, art. 5, permite monitorizarea angajaților la locul de muncă, pentru interesul legitim al angajatorului, numai dacă:
+
+1. interesul este temeinic justificat și cântărește mai mult decât drepturile și libertățile angajaților: faceți evaluarea în scris;
+2. angajații au fost informați înainte, complet și explicit;
+3. sindicatul sau reprezentanții angajaților au fost consultați înainte de introducerea monitorizării;
+4. alte căi, mai puțin intruzive, nu și-au dovedit înainte eficiența;
+5. datele se păstrează atât cât cere scopul, **cel mult 30 de zile**, în afară de situațiile prevăzute expres de lege și de cazurile temeinic justificate.
+
+Regulamentul (UE) 2016/679 (GDPR) cere și un temei al prelucrării (art. 6), informarea persoanelor (art. 13 și 14) și, când riscul pentru ele este ridicat, o evaluare a impactului (art. 35).
+
+La informații clasificate, legea cere o păstrare mai lungă a evidenței accesului: HG nr. 585/2002, art. 291, cel puțin 3 ani la secret și strict secret și cel puțin 10 ani la strict secret de importanță deosebită. La secret de serviciu, durata o fixează documentația de acreditare.
+
+„Notificarea de utilizare” de la autentificare o citesc numai cei care folosesc LogAnalyzer. Ea nu ține locul informării angajaților.
+
+**Cum luați și arătați numai cât trebuie**
+
+- Alegeți perioada cea mai scurtă care răspunde la întrebare și colectarea „Rapid”, dacă ajunge.
+- În „Scopul cazului stației” treceți „Temei”, „Aprobator” și „Actul care autorizează”.
+- Când raportul unei investigații iese din echipă, folosiți **„Export cu date personale mascate”** („Investigație completă (caz)” → „Semnătură, arhivă, partajare”). Bifați ce se ascunde (utilizatori, stații și domenii, adrese IP și MAC, e-mailuri, SID-uri, numere de serie), apăsați „Previzualizează redactarea”, apoi „Raport mascat (PDF)…” sau „Cronologie mascată (CSV)…”. Numele devin pseudonime.
+- Citiți fișierul mascat înainte de a-l preda: un nume scris într-un text liber poate rămâne la vedere. Arhiva cazului și raportul controlului nu au variantă mascată.
 
 ## Pagina „Investigație completă (caz)”
 

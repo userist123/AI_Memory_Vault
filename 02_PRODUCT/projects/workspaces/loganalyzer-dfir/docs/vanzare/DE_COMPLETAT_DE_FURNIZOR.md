@@ -14,7 +14,7 @@ Contractul (`LICENTA_UTILIZATOR_FINAL.md`) intră în pachet ca `LICENTA.html` �
 | Limita răspunderii | 9.2: suma din anexă sau, fără ea, prețul licențelor | |
 | Termenul de remediere | 10: 30 de zile | |
 | Reemiterea licenței la schimbarea componentelor | 2.3: condițiile din anexă | Se întâmplă la fiecare placă de bază înlocuită. |
-| Cine obține licența QuestPDF | 5.2: Furnizorul | Verificați înainte de prima vânzare dacă aveți dreptul la licența „Community” (venit anual sub 1.000.000 USD); altfel cumpărați licența plătită. O instituție publică nu poate folosi licența „Community”. Vedeți `THIRD_PARTY_NOTICES.md`. |
+| Cine obține licența QuestPDF | 5.2: Furnizorul | Verificați înainte de prima vânzare dacă aveți dreptul la licența „Community” (venit anual sub 1.000.000 USD); altfel cumpărați licența plătită. O instituție publică nu poate folosi licența „Community”: întrebați în scris autorul QuestPDF dacă licența dumneavoastră acoperă un program instalat la o instituție publică. Vedeți `THIRD_PARTY_NOTICES.md`. |
 | Contactul de suport | „contactul din Anexa de comandă” | Același cu variabila `LOGANALYZER_SUPPORT_CONTACT`, care apare în „Despre și licență”. Fără ea, programul nu arată niciun contact. |
 
 După o schimbare în contract, reconstruiți pachetele.
@@ -52,6 +52,7 @@ Anexa completată conține date ale clientului: nu o puneți în depozitul de co
 - [ ] Clauza 9: limitarea răspunderii, inclusiv față de noua răspundere pentru produse (Directiva (UE) 2024/2853, pentru ce se pune pe piață după 09.12.2026).
 - [ ] Clauza 11: perioada de suport, ce se întâmplă după ea și legătura cu Regulamentul (UE) 2024/2847; excepția pentru produse făcute pentru informații clasificate.
 - [ ] Clauzele 6.5 și 6.6: datele personale și art. 5 al Legii nr. 190/2018.
+- [ ] Pagina „Înainte de a controla o stație folosită de un angajat” din ghidul de utilizare: rezumatul art. 5 al Legii nr. 190/2018 și al art. 291 din HG nr. 585/2002; dacă un control făcut o singură dată este „monitorizare”; ce temei are o autoritate publică, care nu se poate sprijini pe interesul legitim când își exercită atribuțiile (GDPR, art. 6 alin. (1)); când este obligatorie evaluarea impactului.
 - [ ] Clauza 3 c) (dezasamblarea): cum rămâne permisă căutarea de bună-credință a vulnerabilităților.
 - [ ] Clauza 12, când Beneficiarul este o autoritate contractantă și contractul vine dintr-o achiziție publică.
 - [ ] Continent, cu un model de inteligență artificială ales de client: dacă vânzătorul are obligații după art. 50 din Regulamentul (UE) 2024/1689.
