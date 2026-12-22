@@ -9,6 +9,7 @@
 - O potrivire arată că un eveniment sau un fișier îndeplinește criteriile regulii. **Nu dovedește** intenția, reușita operației sau compromiterea stației.
 - Lipsa potrivirilor nu dovedește că stația este curată: dacă jurnalul cerut nu există sau nu este activat, regula nu are ce citi. Un program redenumit sau o comandă scrisă altfel pot scăpa.
 - Potrivirile de nivel ridicat apar în raport și la „Greșeli găsite”.
+- Nivelul spune cât de grav ar fi lucrul căutat; încrederea spune cât de mult se poate conta pe regulă. O regulă care nu are starea „stabilă” dă cel mult încredere medie, și raportul spune acest lucru la fiecare potrivire. La fel pentru o regulă proprie fără câmpul `status` (stările acceptate ca verificate: `stable`, `test`).
 - **Regulile adăugate la 2026-12-22 (starea „experimental”) au fost testate numai pe evenimente și fișiere sintetice, construite pentru test.** Nu au fost rulate pe un incident real.
   Cele trei reguli mai vechi (Defender 1116/1117, serviciu instalat dintr-un folder de utilizator, proiect MSBuild) au validarea descrisă în documentația tehnică de detecție.
 - Recunoașterea în serie (mai multe comenzi diferite de descoperire), dezactivarea AMSI în scripturi și ștergerea copiilor de umbră sunt acoperite de regulile investigației complete, nu de fișierele de mai jos.
@@ -22,6 +23,7 @@
 - **Tehnica MITRE ATT&CK:** T1003
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Instrumente de backup sau de investigație care lucrează din copii de umbră.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_shadow_copy_credential_files.yml`
 
 ### Arhivă creată cu parolă (rar sau 7-Zip)
@@ -31,6 +33,7 @@
 - **Tehnica MITRE ATT&CK:** T1560
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Backup protejat cu parolă; Trimiterea de documente în arhivă cu parolă, cerută de procedura organizației.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_archive_with_password.yml`
 
 ### Cerere de afișare în clar a parolei unei rețele Wi-Fi
@@ -40,6 +43,7 @@
 - **Tehnica MITRE ATT&CK:** T1555
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Suport tehnic care recuperează parola unei rețele pentru un alt dispozitiv; Migrarea profilurilor Wi-Fi pe alt calculator.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_netsh_wlan_key_clear.yml`
 
 ### Cerere de copie a bazei de conturi a domeniului cu ntdsutil (mediu de instalare)
@@ -49,6 +53,7 @@
 - **Tehnica MITRE ATT&CK:** T1003
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Pregătirea legitimă a unui controler de domeniu nou din mediu de instalare.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_ntdsutil_ifm.yml`
 
 ### Cerere de copiere a memoriei procesului LSASS cu un instrument de tip procdump
@@ -58,6 +63,7 @@
 - **Tehnica MITRE ATT&CK:** T1003.001
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Analiza unei defecțiuni a procesului LSASS cerută de suportul producătorului.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_lsass_dump_tool.yml`
 
 ### Cerere de copiere a memoriei unui proces prin biblioteca comsvcs
@@ -67,6 +73,7 @@
 - **Tehnica MITRE ATT&CK:** T1003.001
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Diagnosticul unui program blocat, făcut de un administrator sau de echipa de suport (rar prin această bibliotecă).
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_lsass_dump_comsvcs.yml`
 
 ### Cerere de creare a unui proces pe alt calculator prin WMI
@@ -76,6 +83,7 @@
 - **Tehnica MITRE ATT&CK:** T1047
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Administrare de la distanță cu scripturi wmic, în organizațiile care le mai folosesc.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_wmi_remote_process_create.yml`
 
 ### Cerere de salvare a bazei de conturi (SAM) sau a secretelor sistemului (SECURITY) din registru
@@ -85,6 +93,7 @@
 - **Tehnica MITRE ATT&CK:** T1003
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Copie de siguranță a registrului făcută de un instrument de backup sau de un administrator înaintea unei intervenții.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_reg_save_sam_security.yml`
 
 ### Cerere de salvare a cheii SYSTEM din registru
@@ -94,6 +103,7 @@
 - **Tehnica MITRE ATT&CK:** T1003
 - **Nivel:** scăzut
 - **Cauze legitime cunoscute:** Colectarea de probe făcută chiar de această aplicație (salvează cheia SYSTEM în dosarul cazului); Backup al registrului înaintea unei intervenții.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_reg_save_system.yml`
 
 ### Comandă atașată unui transfer BITS, care rulează la terminarea lui
@@ -103,6 +113,7 @@
 - **Tehnica MITRE ATT&CK:** T1197
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Puține aplicații de distribuire folosesc această opțiune; verificați comanda atașată.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_bitsadmin_notify_command.yml`
 
 ### Comandă cu rezultatul scris pe partajarea ADMIN$ a aceleiași stații
@@ -112,6 +123,7 @@
 - **Tehnica MITRE ATT&CK:** T1047, T1021.002
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Nu se cunoaște o folosire obișnuită a acestei forme.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_wmi_output_to_admin_share.yml`
 
 ### Copiere sau sincronizare către un depozit la distanță cu rclone sau unelte MEGA
@@ -121,6 +133,7 @@
 - **Tehnica MITRE ATT&CK:** T1567.002
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Backup în cloud configurat de administrator.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_cloud_sync_tool_upload.yml`
 
 ### Căutare a parolelor lăsate în politicile de grup (cpassword)
@@ -130,6 +143,7 @@
 - **Tehnica MITRE ATT&CK:** fără număr (catalogul aplicației nu are încă tehnica potrivită)
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Audit de securitate care caută tocmai aceste parole, ca să le elimine.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_gpp_cpassword_search.yml`
 
 ### Căutare după cuvântul parolă în fișiere, în toate subfolderele
@@ -139,6 +153,7 @@
 - **Tehnica MITRE ATT&CK:** fără număr (catalogul aplicației nu are încă tehnica potrivită)
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Audit intern al parolelor scrise în fișiere; Dezvoltator care își caută un parametru în configurări.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_findstr_password_files.yml`
 
 ### Fișier cu numele unei copii de memorie LSASS
@@ -148,6 +163,7 @@
 - **Tehnica MITRE ATT&CK:** T1003.001
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Raportarea erorilor Windows configurată să păstreze copii ale proceselor care se opresc; Fișier cerut de suportul producătorului pentru o defecțiune.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_lsass_dump_file.yml`
 
 ### Fișier trimis cu curl către un server
@@ -157,6 +173,7 @@
 - **Tehnica MITRE ATT&CK:** T1048
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Scripturi care trimit jurnale sau rezultate către un serviciu propriu; Dezvoltatori care testează o interfață web.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_curl_upload.yml`
 
 ### InstallUtil pornit pe un fișier dintr-un folder în care scriu utilizatorii
@@ -166,6 +183,7 @@
 - **Tehnica MITRE ATT&CK:** T1218.004
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Stații de dezvoltare .NET; Instalatoare care înregistrează un serviciu din folderul temporar.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_installutil_user_folder.yml`
 
 ### Listare a parolelor memorate de Windows (cmdkey sau vaultcmd)
@@ -175,6 +193,7 @@
 - **Tehnica MITRE ATT&CK:** T1555.004
 - **Nivel:** scăzut
 - **Cauze legitime cunoscute:** Depanare de către suport pentru o parolă memorată greșit; Scripturi de inventar.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_stored_credential_listing.yml`
 
 ### Mediu de recuperare Windows dezactivat sau cerere de eliminare a copiilor de rezervă cu wbadmin
@@ -184,6 +203,7 @@
 - **Tehnica MITRE ATT&CK:** T1490
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Pregătirea imaginilor de sistem și operații de partiționare; Rotația copiilor de rezervă de către administrator.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_recovery_environment_off.yml`
 
 ### Microsoft Defender a detectat o amenințare
@@ -193,6 +213,7 @@
 - **Tehnica MITRE ATT&CK:** T1204
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Fișiere de test antivirus (EICAR) sau instrumente de administrare pe care Defender le încadrează ca nedorite.
+- **Starea regulii:** stabilă
 - **Fișierul regulii:** `sigma/win_defender_threat_detected.yml`
 
 ### Preluarea unei sesiuni de utilizator cu tscon
@@ -202,6 +223,7 @@
 - **Tehnica MITRE ATT&CK:** T1563
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Administratori care păstrează deschisă sesiunea propriei mașini virtuale după deconectare.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_tscon_session_takeover.yml`
 
 ### Proces creat prin WMI pe această stație
@@ -211,6 +233,7 @@
 - **Tehnica MITRE ATT&CK:** T1047
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Scripturi de administrare și de inventar mai vechi.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_wmi_process_create.yml`
 
 ### Program de tunelare spre Internet pornit (ngrok, chisel sau frp)
@@ -220,6 +243,7 @@
 - **Tehnica MITRE ATT&CK:** T1572
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Dezvoltatori care testează o aplicație web de pe stația proprie; Acces aprobat printr-un server de tunel al organizației.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_tunnel_tools.yml`
 
 ### Program pornit indirect prin forfiles sau pcalua
@@ -229,6 +253,7 @@
 - **Tehnica MITRE ATT&CK:** T1202
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Asistentul de compatibilitate Windows (pcalua) la pornirea unor instalatoare vechi; Scripturi de întreținere care aplică un program pe fiecare fișier.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_indirect_launcher.yml`
 
 ### RegAsm sau RegSvcs pornit pe un fișier dintr-un folder în care scriu utilizatorii
@@ -238,6 +263,7 @@
 - **Tehnica MITRE ATT&CK:** T1218
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Stații de dezvoltare .NET; Instalatoare de suplimente Office care înregistrează biblioteci per utilizator.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_regasm_regsvcs_user_folder.yml`
 
 ### SQL Server a pornit linia de comandă
@@ -247,6 +273,7 @@
 - **Tehnica MITRE ATT&CK:** T1505
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Sarcini de întreținere care mută sau șterg fișiere de backup.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_sqlserver_starts_shell.yml`
 
 ### SQL Server a pornit o comandă de recunoaștere sau PowerShell
@@ -256,6 +283,7 @@
 - **Tehnica MITRE ATT&CK:** T1505
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Sarcini de întreținere ale bazei de date care rulează asemenea comenzi.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_sqlserver_starts_recon.yml`
 
 ### Scriere în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile)
@@ -265,6 +293,7 @@
 - **Tehnica MITRE ATT&CK:** T1548.002
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Instrumente de testare a securității folosite cu aprobare; Scripturi de întreținere care refac asocierea implicită a fișierelor .msc.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_uac_shell_open_keys.yml`
 
 ### Script PowerShell care citește tastele apăsate prin funcții Windows
@@ -274,6 +303,7 @@
 - **Tehnica MITRE ATT&CK:** fără număr (catalogul aplicației nu are încă tehnica potrivită)
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Scripturi de automatizare care reacționează la o combinație de taste.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/ps_keylogger_apis.yml`
 
 ### Script VBS sau JS rulat din Downloads ori dintr-un folder temporar
@@ -283,6 +313,7 @@
 - **Tehnica MITRE ATT&CK:** T1059
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Instalatoare care extrag un script în folderul temporar și îl rulează.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_script_host_download_temp.yml`
 
 ### Serviciu sau driver instalat dintr-o locație scriabilă de utilizatori
@@ -292,6 +323,7 @@
 - **Tehnica MITRE ATT&CK:** T1543.003
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Instrumente de diagnostic și instalatoare care își extrag driverul sau serviciul în Temp ori AppData.
+- **Starea regulii:** stabilă
 - **Fișierul regulii:** `sigma/win_system_service_installed_userpath.yml`
 
 ### Transfer de fișiere pornit cu bitsadmin
@@ -301,6 +333,7 @@
 - **Tehnica MITRE ATT&CK:** T1197
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Instalatoare și scripturi de distribuire de software care folosesc BITS.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_bitsadmin_transfer.yml`
 
 ### Un proces de server web a pornit linia de comandă
@@ -310,6 +343,7 @@
 - **Tehnica MITRE ATT&CK:** T1505.003
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Aplicații web care apelează utilitare externe (conversie de documente, generare de imagini); Scripturi CGI.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_webserver_starts_shell.yml`
 
 ### Un proces de server web a pornit o comandă de recunoaștere sau PowerShell
@@ -319,6 +353,7 @@
 - **Tehnica MITRE ATT&CK:** T1505.003
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Aplicații web de administrare care rulează intenționat asemenea comenzi.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_webserver_starts_recon.yml`
 
 ### Un program Office sau un cititor PDF a pornit PowerShell ori un interpretor de scripturi
@@ -328,6 +363,7 @@
 - **Tehnica MITRE ATT&CK:** T1204.002
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Suplimente și macrocomenzi interne care pornesc scripturi.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_office_starts_script_host.yml`
 
 ### Un program Office sau un cititor PDF a pornit linia de comandă
@@ -337,6 +373,7 @@
 - **Tehnica MITRE ATT&CK:** T1204.002
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Suplimente Office și macrocomenzi interne care pornesc comenzi; Cititoare PDF care deschid un fișier atașat prin linia de comandă.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_office_starts_shell.yml`
 
 ### Un program Windows cu ridicare automată a drepturilor a pornit un interpretor
@@ -346,6 +383,7 @@
 - **Tehnica MITRE ATT&CK:** T1548.002
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Nu se cunoaște o folosire obișnuită; verificați cheile shell\open\command ale utilizatorului.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_uac_autoelevated_child.yml`
 
 ### Urmărire a sesiunii unui alt utilizator (mstsc shadow)
@@ -355,6 +393,7 @@
 - **Tehnica MITRE ATT&CK:** T1563
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Asistență tehnică acordată cu acordul utilizatorului.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_mstsc_shadow.yml`
 
 ### Urmărire a sesiunii unui alt utilizator fără cererea acordului lui
@@ -364,6 +403,7 @@
 - **Tehnica MITRE ATT&CK:** T1563
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Asistență pe servere unde politica organizației permite urmărirea fără acord.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_mstsc_shadow_no_consent.yml`
 
 ### certutil folosit pentru a aduce un fișier de la o adresă
@@ -373,6 +413,7 @@
 - **Tehnica MITRE ATT&CK:** T1105
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Scripturi de administrare care verifică sau descarcă liste de revocare ori certificate de la o adresă.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_certutil_download.yml`
 
 ### certutil folosit pentru a decoda un fișier
@@ -382,6 +423,7 @@
 - **Tehnica MITRE ATT&CK:** T1140
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Administrarea certificatelor exportate ca text (Base64); Instalatoare care își despachetează astfel fișiere.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_certutil_decode.yml`
 
 ### mshta pornit cu o adresă web sau cu un script scris în linia de comandă
@@ -391,6 +433,7 @@
 - **Tehnica MITRE ATT&CK:** T1218.005
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Aplicații interne vechi care deschid pagini HTA de pe un server al organizației.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_mshta_url_or_inline.yml`
 
 ### msiexec pornit cu un pachet de la o adresă web
@@ -400,6 +443,7 @@
 - **Tehnica MITRE ATT&CK:** T1218.007
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Instalatoare oficiale și instrumente de distribuire care instalează direct de pe un server.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_msiexec_remote_package.yml`
 
 ### regsvr32 căruia i se dă un script de la distanță
@@ -409,6 +453,7 @@
 - **Tehnica MITRE ATT&CK:** T1218.010
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Componente vechi care se înregistrează dintr-o adresă internă (foarte rar).
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_regsvr32_remote_scriptlet.yml`
 
 ### rundll32 folosit pentru a rula un script scris în linia de comandă
@@ -418,6 +463,7 @@
 - **Tehnica MITRE ATT&CK:** T1218.011
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Foarte rar în software vechi; verificați programul părinte.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_rundll32_inline_script.yml`
 
 ### ssh sau plink pornit cu tunel invers
@@ -427,6 +473,7 @@
 - **Tehnica MITRE ATT&CK:** T1572
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Administratori care își deschid un tunel de asistență; Unelte de dezvoltare care publică temporar un serviciu local.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_ssh_reverse_tunnel.yml`
 
 ### Încărcare sau instalare a unui driver cunoscut ca abuzat
@@ -436,6 +483,7 @@
 - **Tehnica MITRE ATT&CK:** T1068
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Programe de monitorizare a plăcii video, a ventilatoarelor sau de actualizare firmware care instalează chiar aceste drivere.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_known_abused_driver.yml`
 
 ## Reguli pentru fișiere (YARA)
@@ -449,6 +497,7 @@ Se aplică numai fișierelor aduse ca probe fără un cititor dedicat, de cel mu
 - **Tehnica MITRE ATT&CK:** T1127.001
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Nu se cunoaște o folosire obișnuită; un generator de proiecte care codifică inutil caracterele ar fi singura cauză cinstită.
+- **Starea regulii:** încercată pe date reale
 - **Fișierul regulii:** `yara/msbuild_obfuscation.yar`, regula `MSBuild_PropertyFunction_EntityObfuscation`
 
 ### Script PowerShell care descarcă cod și îl rulează din memorie
@@ -458,6 +507,7 @@ Se aplică numai fișierelor aduse ca probe fără un cititor dedicat, de cel mu
 - **Tehnica MITRE ATT&CK:** T1059.001
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Scripturi oficiale de instalare a unor unelte (manageri de pachete, SDK-uri); scripturi de distribuire ale administratorului.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `yara/script_download_execute.yar`, regula `Script_Download_And_Run_In_Memory`
 
 ### Pagină PHP care execută ce primește în cererea web
@@ -467,6 +517,7 @@ Se aplică numai fișierelor aduse ca probe fără un cititor dedicat, de cel mu
 - **Tehnica MITRE ATT&CK:** T1505.003
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Unelte de administrare sau de depanare PHP lăsate intenționat pe server; exemple didactice despre vulnerabilități.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `yara/web_shells.yar`, regula `WebShell_PHP_RequestExecution`
 
 ### Pagină ASP.NET care pornește comenzi cu date primite în cererea web
@@ -476,6 +527,7 @@ Se aplică numai fișierelor aduse ca probe fără un cititor dedicat, de cel mu
 - **Tehnica MITRE ATT&CK:** T1505.003
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Pagini interne de administrare care pornesc comenzi pe baza unor parametri.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `yara/web_shells.yar`, regula `WebShell_ASPX_RequestExecution`
 
 ### Pagină JSP care rulează comenzi primite în cererea web
@@ -485,5 +537,6 @@ Se aplică numai fișierelor aduse ca probe fără un cititor dedicat, de cel mu
 - **Tehnica MITRE ATT&CK:** T1505.003
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Pagini interne de diagnostic care rulează comenzi pe baza unor parametri.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `yara/web_shells.yar`, regula `WebShell_JSP_RequestExecution`
 

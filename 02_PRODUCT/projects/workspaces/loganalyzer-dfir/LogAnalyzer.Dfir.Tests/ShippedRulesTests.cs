@@ -267,7 +267,7 @@ public sealed class ShippedRulePackTests(ITestOutputHelper output)
             Assert.True(c!.Yes.SelectMany(x => x).Any(e => Same(e) && Ids(e).Contains(r.Identity.RuleId)), $"{r.Title}: no event matches it");
             Assert.True(c.No.SelectMany(x => x).Count(Same) >= 2, $"{r.Title}: fewer than two events of its log that must not match");
             Assert.False(string.IsNullOrWhiteSpace(r.Description), r.Title);
-            Assert.False(string.IsNullOrWhiteSpace(r.Identity.FalsePositives), r.Title);
+            Assert.False(string.IsNullOrWhiteSpace(r.OwnFalsePositives), r.Title);
             AssertRomanianTitle(r.Title);
             AssertTechniques(file, r.Tags.Where(t => t.StartsWith("attack.", StringComparison.Ordinal)).Select(t => t[7..].ToUpperInvariant()).ToList());
         }

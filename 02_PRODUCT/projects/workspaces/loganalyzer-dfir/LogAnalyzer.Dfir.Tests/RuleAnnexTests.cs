@@ -57,7 +57,8 @@ public class RuleAnnexTests
             s.AppendLine($"- **Jurnal necesar:** {string.Join("; ", logs.Distinct())}");
             s.AppendLine($"- **Tehnica MITRE ATT&CK:** {(technique.Length > 0 ? technique : "fără număr (catalogul aplicației nu are încă tehnica potrivită)")}");
             s.AppendLine($"- **Nivel:** {Level(first.Level)}");
-            s.AppendLine($"- **Cauze legitime cunoscute:** {Honest(first.Identity.FalsePositives)}");
+            s.AppendLine($"- **Cauze legitime cunoscute:** {Honest(first.OwnFalsePositives)}");
+            s.AppendLine($"- **Starea regulii:** {(RuleStatus.IsMature(first.Status) ? "stabilă" : "experimentală (încercată numai pe date de probă; cel mult încredere medie)")}");
             s.AppendLine($"- **Fișierul regulii:** `sigma/{Path.GetFileName(file)}`");
             sigma.Add((title, s.ToString()));
         }
@@ -75,6 +76,7 @@ public class RuleAnnexTests
         annex.AppendLine("- O potrivire arată că un eveniment sau un fișier îndeplinește criteriile regulii. **Nu dovedește** intenția, reușita operației sau compromiterea stației.");
         annex.AppendLine("- Lipsa potrivirilor nu dovedește că stația este curată: dacă jurnalul cerut nu există sau nu este activat, regula nu are ce citi. Un program redenumit sau o comandă scrisă altfel pot scăpa.");
         annex.AppendLine("- Potrivirile de nivel ridicat apar în raport și la „Greșeli găsite”.");
+        annex.AppendLine("- Nivelul spune cât de grav ar fi lucrul căutat; încrederea spune cât de mult se poate conta pe regulă. O regulă care nu are starea „stabilă” dă cel mult încredere medie, și raportul spune acest lucru la fiecare potrivire. La fel pentru o regulă proprie fără câmpul `status` (stările acceptate ca verificate: `stable`, `test`).");
         annex.AppendLine("- **Regulile adăugate la 2026-12-22 (starea „experimental”) au fost testate numai pe evenimente și fișiere sintetice, construite pentru test.** Nu au fost rulate pe un incident real.");
         annex.AppendLine("  Cele trei reguli mai vechi (Defender 1116/1117, serviciu instalat dintr-un folder de utilizator, proiect MSBuild) au validarea descrisă în documentația tehnică de detecție.");
         annex.AppendLine("- Recunoașterea în serie (mai multe comenzi diferite de descoperire), dezactivarea AMSI în scripturi și ștergerea copiilor de umbră sunt acoperite de regulile investigației complete, nu de fișierele de mai jos.");
@@ -96,6 +98,7 @@ public class RuleAnnexTests
                 annex.AppendLine($"- **Tehnica MITRE ATT&CK:** {r.Identity.MitreTechniqueId}");
                 annex.AppendLine($"- **Nivel:** {Level(r.Identity.Level)}");
                 annex.AppendLine($"- **Cauze legitime cunoscute:** {r.Meta["falsepositives"]}");
+                annex.AppendLine($"- **Starea regulii:** {(RuleStatus.IsMature(r.Meta.GetValueOrDefault("status", "")) ? "încercată pe date reale" : "experimentală (încercată numai pe date de probă; cel mult încredere medie)")}");
                 annex.AppendLine($"- **Fișierul regulii:** `yara/{Path.GetFileName(file)}`, regula `{r.Name}`");
                 annex.AppendLine();
             }

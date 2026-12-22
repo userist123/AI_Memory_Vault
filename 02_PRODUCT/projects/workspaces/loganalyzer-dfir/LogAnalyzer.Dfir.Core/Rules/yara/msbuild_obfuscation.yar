@@ -11,7 +11,8 @@ rule MSBuild_PropertyFunction_EntityObfuscation : msbuild obfuscation
         falsepositives = "Nu se cunoaște o folosire obișnuită; un generator de proiecte care codifică inutil caracterele ar fi singura cauză cinstită."
         mitre = "T1127.001"
         severity = "high"
-        version = "2"
+        status = "test"
+        version = "3"
     strings:
         $project = "<Project" nocase
         $pf_entity = /\$\(\[System\.[A-Za-z.]{0,30}&#[0-9]{2,3};/

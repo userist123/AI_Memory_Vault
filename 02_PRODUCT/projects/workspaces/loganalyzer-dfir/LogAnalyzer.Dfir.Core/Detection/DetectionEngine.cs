@@ -258,8 +258,8 @@ public sealed class DetectionEngine
                     results.Add(new DetectionResult(m.Rule.Identity.RuleId, m.Rule.Identity.Version, m.Rule.Identity.Sha256, DetectionKind.Yara,
                         m.Rule.Identity.Title, e.EvidenceId, "file", e.Sha256,
                         $"{e.OriginalName}: " + string.Join(", ", m.Counts.Where(c => c.Value > 0).Select(c => $"{c.Key}×{c.Value} (prima la 0x{m.FirstOffsets[c.Key]:X})")),
-                        Classification.Direct, m.Rule.Meta.GetValueOrDefault("severity") is "high" or "critical" ? Confidence.High : Confidence.Medium,
-                        $"Fișierul îndeplinește regula YARA {m.Rule.Name}: {m.Rule.Identity.Title}"));
+                        Classification.Direct, RuleStatus.Of(m.Rule.Meta.GetValueOrDefault("severity", ""), RuleStatus.IsMature(m.Rule.Meta.GetValueOrDefault("status", ""))),
+                        RuleStatus.Reason($"Fișierul îndeplinește regula YARA {m.Rule.Name}: {m.Rule.Identity.Title}.", RuleStatus.Caveat(m.Rule.Meta.GetValueOrDefault("status", "")))));
         }
         if (files == 0)
             NotCheckable.AddRange(meters.Keys.Select(r => new UncheckedRule(r.Identity.RuleId, r.Identity.Title, "fișiere probă de scanat cu YARA (niciunul)")));

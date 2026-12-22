@@ -167,7 +167,8 @@ public sealed class YaraLite
             throw new FormatException($"Regula {name}: condiția conține caractere neacceptate („{extra[..1]}”).");
         var version = meta.GetValueOrDefault("version", fileSha[..12]);
         var identity = new DetectionRule($"YARA:{name}", version, DetectionKind.Yara, meta.GetValueOrDefault("description", name), fileSha, source,
-            meta.GetValueOrDefault("mitre", ""), meta.GetValueOrDefault("severity", ""));
+            meta.GetValueOrDefault("mitre", ""), meta.GetValueOrDefault("severity", ""),
+            RuleStatus.Limits(meta.GetValueOrDefault("falsepositives", ""), meta.GetValueOrDefault("status", "")));
         var rule = new YaraRule(name, tags.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries), meta, strings, condition, identity);
         _ = Evaluate(rule, new Dictionary<string, int>(), 0);      // validates the condition syntax now, not at scan time
         return rule;

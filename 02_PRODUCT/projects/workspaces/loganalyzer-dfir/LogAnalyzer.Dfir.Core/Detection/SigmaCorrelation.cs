@@ -44,6 +44,8 @@ public sealed class SigmaCorrelation
     public string Name { get; }
     public string Level { get; }
     public string Description { get; }
+    /// <summary>Its own declared status, or that of the first referenced rule that is not stable or test.</summary>
+    public string Status { get; private init; } = "";
     public SigmaCorrelationType Type { get; }
     public IReadOnlyList<string> RuleRefs { get; }
     /// <summary>Identity of the referenced base rules, in the order of <see cref="RuleRefs"/>.</summary>
@@ -115,15 +117,17 @@ public sealed class SigmaCorrelation
             throw new FormatException($"{who}: {typeText} cere cel puțin două reguli în rules.");
 
         var referenced = new List<DetectionRule>();
+        var statuses = new List<string>();
         foreach (var r in refs)
         {
             if (correlationRefs.Contains(r, StringComparer.OrdinalIgnoreCase))
                 throw new FormatException($"{who}: regula referită „{r}” este ea însăși o regulă de corelare; înlănțuirea corelărilor nu este acceptată.");
             var found = baseRules.Where(b => (b.Id.Length > 0 && b.Id.Equals(r, StringComparison.OrdinalIgnoreCase)) || (b.Name.Length > 0 && b.Name.Equals(r, StringComparison.OrdinalIgnoreCase)))
-                .Select(b => b.Identity).DistinctBy(i => i.RuleId + "|" + i.Sha256).ToList();
+                .DistinctBy(b => b.Identity.RuleId + "|" + b.Identity.Sha256).ToList();
             if (found.Count == 0) throw new FormatException($"{who}: regula referită „{r}” nu există printre regulile Sigma încărcate (nume sau id).");
             if (found.Count > 1) throw new FormatException($"{who}: regula referită „{r}” este ambiguă ({found.Count} reguli încărcate o au ca nume sau id).");
-            referenced.Add(found[0]);
+            referenced.Add(found[0].Identity);
+            statuses.Add(found[0].Status);
         }
 
         var groupBy = new List<string>();
@@ -193,8 +197,12 @@ public sealed class SigmaCorrelation
         var version = Scalar(root, "modified") is { Length: > 0 } mod ? mod : Scalar(root, "date") is { Length: > 0 } d ? d : sha[..12];
         var tags = SigmaLite.TextList(root, "tags", who);
         var mitre = tags.FirstOrDefault(x => Regex.IsMatch(x, @"^attack\.t\d{4}", RegexOptions.IgnoreCase))?[7..].ToUpperInvariant() ?? "";
-        var identity = new DetectionRule($"SIGMA-CORR:{(id.Length > 0 ? id : name.Length > 0 ? name : file)}", version, DetectionKind.Correlation, title, sha, file, mitre, level);
-        return new SigmaCorrelation(title, id, name, level, Scalar(root, "description") ?? "", type, refs, referenced, groupBy, timespan, field, gt, gte, eq, generate, identity);
+        // a correlation is only as mature as the least mature of itself and the rules it counts
+        var status = RuleStatus.Normalize(Scalar(root, "status"));
+        if (RuleStatus.IsMature(status)) status = statuses.FirstOrDefault(s => !RuleStatus.IsMature(s), status);
+        var identity = new DetectionRule($"SIGMA-CORR:{(id.Length > 0 ? id : name.Length > 0 ? name : file)}", version, DetectionKind.Correlation, title, sha, file, mitre, level,
+            RuleStatus.Limits(string.Join("; ", SigmaLite.TextList(root, "falsepositives", who)), status));
+        return new SigmaCorrelation(title, id, name, level, Scalar(root, "description") ?? "", type, refs, referenced, groupBy, timespan, field, gt, gte, eq, generate, identity) { Status = status };
     }
 
     private bool Holds(long count) => (Gt is null || count > Gt) && (Gte is null || count >= Gte) && (Eq is null || count == Eq);
@@ -378,8 +386,8 @@ public sealed class SigmaCorrelation
         var match = $"corelare {TypeName(c.Type)} [{group}]: {countText}; fereastra {h.WindowStart:yyyy-MM-dd HH:mm:ss}Z – {h.WindowEnd:yyyy-MM-dd HH:mm:ss}Z; "
                   + $"{h.SupportingTotal} evenimente: {refs}" + (h.Truncated ? $" (… încă {h.SupportingTotal - h.Events.Count}, listă tăiată la {MaxRefs})" : "");
         return new DetectionResult(c.Identity.RuleId, c.Identity.Version, c.Identity.Sha256, DetectionKind.Correlation, c.Title,
-            first.EvidenceId, first.Locator, first.SourceSha256, match, Classification.Correlated, c.Level is "high" or "critical" ? Confidence.High : Confidence.Medium,
-            $"Corelare Sigma „{c.Title}” ({TypeName(c.Type)}, interval {c.Timespan}, reguli: {string.Join(", ", c.RuleRefs)}). Corelația în timp nu dovedește cauzalitate. {c.Description}".TrimEnd(), h.WindowStart);
+            first.EvidenceId, first.Locator, first.SourceSha256, match, Classification.Correlated, RuleStatus.Of(c.Level, RuleStatus.IsMature(c.Status)),
+            RuleStatus.Reason($"Corelare Sigma „{c.Title}” ({TypeName(c.Type)}, interval {c.Timespan}, reguli: {string.Join(", ", c.RuleRefs)}). Corelația în timp nu dovedește cauzalitate. {c.Description}".TrimEnd(), RuleStatus.Caveat(c.Status)), h.WindowStart);
     }
 
     public static string TypeName(SigmaCorrelationType t) => t switch
