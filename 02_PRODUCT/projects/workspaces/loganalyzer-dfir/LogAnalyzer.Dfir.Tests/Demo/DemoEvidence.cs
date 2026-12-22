@@ -45,6 +45,13 @@ internal static class DemoEvidence
         return files;
     }
 
+    /// <summary>Windows writes a shortcut when its file is opened: the shortcut file's own time is the time of use.</summary>
+    private static readonly Dictionary<string, DateTime> UsedAt = new()
+    {
+        ["documente-recente/Situatie_lunara.pdf.lnk"] = S.DocumentOpened,
+        ["documente-recente/Raport-activitate.lnk"] = S.OfficeArrival.AddMinutes(4),
+    };
+
     public static void Write(string folder)
     {
         foreach (var (name, bytes) in Files())
@@ -53,7 +60,7 @@ internal static class DemoEvidence
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, bytes);
             // the import keeps the file time: a fixed one, not the moment of generation
-            File.SetLastWriteTimeUtc(path, S.FilesDeleted.AddHours(1));
+            File.SetLastWriteTimeUtc(path, UsedAt.GetValueOrDefault(name, S.FilesDeleted.AddHours(1)));
         }
     }
 

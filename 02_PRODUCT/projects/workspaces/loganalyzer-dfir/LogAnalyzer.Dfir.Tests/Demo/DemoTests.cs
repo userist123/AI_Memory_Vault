@@ -96,13 +96,13 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
             Assert.DoesNotContain(high, f => (f.Title + " " + f.File + " " + f.Process).Contains(ordinary, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>
-    /// Only the „who used the medium” rows may be contradicted: the product attaches every logon of the case to them (reported, not the story's fault).
-    /// Anything else contradicted means the story is inconsistent. A subset, so the test stays green when the rule is repaired.
-    /// </summary>
+    /// <summary>A contradicted finding means the story, or a rule that tells it, is inconsistent: the seller's guide promises there is none.</summary>
     [Fact]
-    public void The_story_does_not_contradict_itself() =>
-        Assert.All(demo.Result.Findings.Where(f => f.Verification.State == StandardState.Contradicted), f => Assert.Equal("MEDIA-USAGE", f.RuleId));
+    public void The_story_does_not_contradict_itself()
+    {
+        var contradicted = demo.Result.Findings.Where(f => f.Verification.State == StandardState.Contradicted).Select(f => $"{f.FindingId} {f.RuleId}: {f.Verification.Reason}").ToList();
+        Assert.True(contradicted.Count == 0, string.Join("\n", contradicted));
+    }
 
     /// <summary>A finding names the evidence (code and original name), never a folder on the investigator's computer. (The „Cum verificați” steps name the copy inside the case, relative to it.)</summary>
     [Fact]
