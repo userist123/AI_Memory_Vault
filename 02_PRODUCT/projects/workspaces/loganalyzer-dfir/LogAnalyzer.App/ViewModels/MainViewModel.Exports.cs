@@ -140,7 +140,7 @@ namespace LogAnalyzer.UI.ViewModels
             try
             {
                 SaveTableCsv(TableCsv.Alerts(LiveAlerts.ToList(), "Alerte_timp_real", "Alerte ale monitorizării în timp real"),
-                    $"Cele mai noi alerte păstrate în pagină (cel mult {LiveAlertRows}). Nu fac parte din datele cazului.");
+                    $"Alertele păstrate în pagină (cel mult {LiveAlertRows}). Nu fac parte din datele cazului. {_liveAlertList.Note}".TrimEnd());
             }
             catch (Exception ex) { StatusMessage = $"Alertele nu au putut fi salvate: {ex.Message}"; }
         }
@@ -186,12 +186,27 @@ namespace LogAnalyzer.UI.ViewModels
             if (LoadingRefusal() is { } loading) { StatusMessage = loading; return null; }
             try
             {
-                var read = _databaseService.GetEvents(AdReportScope.ReadLimit, 0, null!, null!, null!).ToList();
-                if (read.Count == AdEventsAnalyzedCount) return AdReportScope.From(read, _databaseService.GetEventsCount(null!, null!, null!));
-                StatusMessage = "Datele din baza de lucru nu mai sunt cele analizate. Rulați din nou analiza, apoi exportați; nu s-a creat niciun fișier.";
+                var stored = _databaseService.GetEvents(AdReportScope.ReadLimit, 0, null!, null!, null!).ToList();
+                var (read, refusal) = AdEvents(stored, AdEventsAnalyzedCount);
+                if (refusal is null) return AdReportScope.From(read, _databaseService.GetEventsCount(null!, null!, null!) - (stored.Count - read.Count));
+                StatusMessage = refusal;
             }
             catch (Exception ex) { StatusMessage = $"Raportul nu poate fi făcut: evenimentele nu au putut fi citite ({ex.Message})."; }
             return null;
+        }
+
+        internal const string NoEvtxForAdReport =
+            "Cazul deschis nu are evenimente citite din fișiere de jurnal Windows (.evtx). Raportul AD / stație se face numai din astfel de evenimente, nu din rândurile cronologiei; nu s-a creat niciun fișier.";
+
+        /// <summary>
+        /// The events a report is made from, chosen as the analysis chooses them: the rows taken from a case timeline are shown on the pages, never counted.
+        /// With a refusal, no report is made.
+        /// </summary>
+        internal static (List<ParsedEvent> Read, string? Refusal) AdEvents(IReadOnlyList<ParsedEvent> stored, int analysed)
+        {
+            var read = stored.Where(e => e.XmlData != AdvancedCaseData.CaseTimelineMarker).ToList();
+            if (read.Count == 0 && stored.Count > 0) return (read, NoEvtxForAdReport);
+            return (read, read.Count == analysed ? null : "Datele din baza de lucru nu mai sunt cele analizate. Rulați din nou analiza, apoi exportați; nu s-a creat niciun fișier.");
         }
 
         /// <summary>The alerts that are detections (the synthetic „test alert” is never reported).</summary>

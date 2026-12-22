@@ -1731,6 +1731,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// </summary>
         internal void DrainLiveQueue()
         {
+            if (LiveAlerts.Count == 0) _liveAlertList.Reset();   // an emptied list starts its count again
             DetectedIssue? loudest = null;
             // every event taken is evaluated; a turn is bounded in time (LiveBatching), the rest waits for the next tick
             var batch = LogAnalyzer.Core.Services.Network.LiveBatching.Take(_liveQueue, LiveBatch, LogAnalyzer.Core.Services.Network.LiveBatching.Budget, ev =>
@@ -1746,9 +1747,10 @@ namespace LogAnalyzer.UI.ViewModels
             // only the newest LiveStreamRows of the batch reach the visible stream
             foreach (var shown in LiveStatusText.Newest(batch, LiveStreamRows)) LiveStreamingEvents.Insert(0, shown);
             while (LiveStreamingEvents.Count > LiveStreamRows) LiveStreamingEvents.RemoveAt(LiveStreamingEvents.Count - 1);
-            while (LiveAlerts.Count > LiveAlertRows) LiveAlerts.RemoveAt(LiveAlerts.Count - 1);
+            _liveAlertList.Trim(LiveAlerts);   // the oldest of the lowest severity leaves first
             int dropped = System.Threading.Interlocked.Exchange(ref _liveDropped, 0);
             if (_liveStatus.Next(dropped, _liveThrottle.Suppressed) is { } statusText) LiveMonitoringStatusText = _liveCoverageNote.Length > 0 ? $"{statusText} {_liveCoverageNote}" : statusText;
+            ShowRemovedAlerts();
             if (loudest is null) return;
 
             // a low or informational alert goes to the status bar only; the card opens for medium and above

@@ -26,6 +26,39 @@ namespace LogAnalyzer.Core.Services
         /// <summary>The name PowerShell Direct tries first inside a virtual machine: no account has it.</summary>
         internal const string PowerShellDirectAccount = "?<PSDirectVMLegacy>";
 
+        internal static bool IsLocked(ParsedEvent e) => Code(e).Equals("0xc0000234", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The refusals on a locked account divided in two: those that continue a guessing (the same source gave a wrong password for that account at most <see cref="Window"/>
+        /// earlier), which belong to the series, and the others (a service that keeps trying after a lock, attempts on accounts locked by somebody else).
+        /// </summary>
+        private static (List<ParsedEvent> Continuing, List<ParsedEvent> Apart) Locked(IReadOnlyList<ParsedEvent> source, IReadOnlyList<ParsedEvent> wrong)
+        {
+            var times = wrong.Where(e => e.TimeCreated != default && User(e) is not null).GroupBy(e => User(e)!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Select(e => EventTimeText.ToUtc(e.TimeCreated)).Order().ToArray(), StringComparer.OrdinalIgnoreCase);
+            var (continuing, apart) = (new List<ParsedEvent>(), new List<ParsedEvent>());
+            foreach (var e in source.Where(IsLocked))
+            {
+                bool guessed = false;
+                if (e.TimeCreated != default && User(e) is { } user && times.TryGetValue(user, out var before))
+                {
+                    var at = EventTimeText.ToUtc(e.TimeCreated);
+                    int i = Array.BinarySearch(before, at);
+                    if (i < 0) i = ~i - 1;   // the last wrong password before this event
+                    guessed = i >= 0 && at - before[i] <= Window;
+                }
+                (guessed ? continuing : apart).Add(e);
+            }
+            return (continuing, apart);
+        }
+
+        internal static EventJudgement OnLockedAccounts(string machine, string source, int accounts, string when) => new(
+            "Încercări pe multe conturi blocate, din aceeași sursă", "High", "T1110.003",
+            $"{RoText.Capitalize(From(source))}, {On(machine)}, s-au încercat {RoText.Count(accounts, "cont diferit, deja blocat", "conturi diferite, deja blocate")}, {when} (Security 4625, contul era blocat). " +
+            "Aplicația nu a văzut în același interval parole greșite din această sursă pentru aceste conturi.",
+            "Poate fi cineva care încearcă o listă de conturi, inclusiv pe cele blocate, sau un server ori un program care folosește conturi blocate. Verificați ce calculator este sursa și de ce sunt conturile blocate.", "")
+        { Item = From(source) };
+
         public static bool Is(ParsedEvent e) => e.EventId == 4625 && EventFacts.From(e, "Security");
 
         // Status is the general reason (0xC000006D), SubStatus the exact one; the latter counts when it says something
@@ -62,7 +95,8 @@ namespace LogAnalyzer.Core.Services
             "Așa arată încercarea acelorași parole pe multe conturi; la fel arată însă și un server prin care se conectează mulți utilizatori. " +
             "Verificați ce calculator este sursa și dacă vreunul din conturi a reușit apoi să intre (eveniment 4624).", "") { Item = From(source) };
 
-        internal static EventJudgement OnOneAccount(string machine, string user, string source, int failures, string when)
+        /// <param name="onLocked">How many of the failures came when the account was already locked.</param>
+        internal static EventJudgement OnOneAccount(string machine, string user, string source, int failures, string when, int onLocked = 0)
         {
             var count = RoText.Count(failures, "autentificare eșuată", "autentificări eșuate");
             var name = EventFacts.Shown(user, 120);   // whoever knocks chooses the name: it is shown, never obeyed
@@ -72,7 +106,7 @@ namespace LogAnalyzer.Core.Services
                 ? new("Conexiuni PowerShell Direct de pe gazda Hyper-V", "Low", "T1110.001", $"Contul tehnic {name} a primit {count} {On(machine)} {when}.",
                       "Nu este un cont real și nu este o parolă ghicită: fiecare conexiune PowerShell Direct făcută de pe gazda Hyper-V lasă o astfel de urmă în mașina virtuală. " +
                       "Verificați cine administrează gazda și dacă aceste conexiuni erau așteptate.", "") { Item = name }
-                : new("Autentificări eșuate repetate pentru același cont", "Medium", "T1110.001", $"Contul {name} a primit {count} {From(source)} {On(machine)} {when} (Security 4625).",
+                : new("Autentificări eșuate repetate pentru același cont", "Medium", "T1110.001", $"Contul {name} a primit {count} {From(source)} {On(machine)} {when} (Security 4625)." + (onLocked == 0 ? "" : $" Dintre acestea, {RoText.Number(onLocked)} au sosit când contul era deja blocat."),
                       "Poate fi un utilizator care și-a uitat parola, un program care o mai folosește pe cea veche sau cineva care o ghicește. Întrebați titularul contului; dacă nu a fost el, tratați ca incident.",
                       "") { Item = $"contul {name}, {From(source)}" };
         }
@@ -85,8 +119,13 @@ namespace LogAnalyzer.Core.Services
                 var alone = new List<ParsedEvent>();
                 foreach (var source in station.GroupBy(Source, StringComparer.OrdinalIgnoreCase))
                 {
-                    alone.AddRange(source.Where(HadRightPassword));
                     var wrong = source.Where(e => !HadRightPassword(e)).ToList();
+                    var (continuing, apart) = Locked(source.ToList(), wrong);
+                    var (locked, lockedFrom, lockedTo) = EventSeries.Busiest(apart.Where(e => User(e) is not null).Select(e => (e.TimeCreated, User(e)!)), Window);
+                    if (locked >= ManyAccounts) yield return (OnLockedAccounts(station.Key, source.Key, locked, During(lockedFrom, lockedTo)), apart);
+                    var told = new HashSet<ParsedEvent>(locked >= ManyAccounts ? continuing.Concat(apart) : continuing, ReferenceEqualityComparer.Instance);
+                    alone.AddRange(source.Where(e => HadRightPassword(e) && !told.Contains(e)));
+                    wrong.AddRange(continuing);
                     var (accounts, from, to) = EventSeries.Busiest(wrong.Where(e => User(e) is not null).Select(e => (e.TimeCreated, User(e)!)), Window);
                     if (accounts >= ManyAccounts)
                     {
@@ -96,7 +135,7 @@ namespace LogAnalyzer.Core.Services
                     foreach (var account in wrong.GroupBy(e => User(e) ?? "", StringComparer.OrdinalIgnoreCase))
                     {
                         var (failures, start, end) = EventSeries.Busiest(account.Select((e, i) => (e.TimeCreated, i.ToString())), Window);
-                        if (account.Key.Length > 0 && failures >= SameAccount) yield return (OnOneAccount(station.Key, account.Key, source.Key, failures, During(start, end)), account.ToList());
+                        if (account.Key.Length > 0 && failures >= SameAccount) yield return (OnOneAccount(station.Key, account.Key, source.Key, failures, During(start, end), account.Count(e => IsLocked(e) && e.TimeCreated != default && EventTimeText.ToUtc(e.TimeCreated) is var at && at >= start && at <= end)), account.ToList());
                         else alone.AddRange(account);
                     }
                 }
