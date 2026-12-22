@@ -23,6 +23,12 @@ public sealed class DetectionEngine
     /// <summary>Fingerprint sets imported by the operator (HashSetLibrary). Known-bad matches become hash detections in <see cref="Run"/>; known-good ones are labels, kept out of the detections.</summary>
     public IReadOnlyList<KnownHashSet> KnownHashSets { get; set; } = [];
     public List<EvidenceGap> LoadErrors { get; } = [];
+
+    /// <summary>
+    /// The rule folders that were named but do not exist at the time of the load, as given. Some are optional (a case without its own rules); the caller that
+    /// NEEDS one (the folder of the approved package) says in its report that those rules were not applied.
+    /// </summary>
+    public List<string> MissingRuleRoots { get; } = [];
     /// <summary>Rule evaluations that hit a regex match timeout in <see cref="Run"/>. Each is also in <see cref="LoadErrors"/> as a FAILED gap.</summary>
     public List<RuleTimeout> Timeouts { get; } = [];
     /// <summary>Rules of the last <see cref="Run"/> that had nothing to check: the case has no event of their log (or event ids), or no file to scan.
@@ -47,6 +53,7 @@ public sealed class DetectionEngine
     public static DetectionEngine Load(TimeSpan? matchTimeout, params string[] ruleRoots)
     {
         var e = new DetectionEngine();
+        e.MissingRuleRoots.AddRange(ruleRoots.Where(r => r.Length > 0 && !Directory.Exists(r)));
         foreach (var root in ruleRoots.Where(Directory.Exists))
         {
             foreach (var f in e.Capped(Files(root, "ioc", "*.csv"))) e.Try(f, () =>

@@ -51,7 +51,8 @@ namespace LogAnalyzer.UI.ViewModels
             try
             {
                 var s = _store();
-                var active = s.LoadActive(_verifier(), _trust(), _trusted());
+                // only verified here: the snapshot goes at once
+                using var active = s.LoadActive(_verifier(), _trust(), _trusted());
                 ActiveLine = (ThreatIntelFlows.StoreProblem.Length > 0 ? "ATENȚIE: " + ThreatIntelFlows.StoreProblem + ". " : "") + (active.RulesRoot is not null ? $"Activ: „{active.PackageId}” versiunea {active.Version} (verificat acum: semnătură, semnatar, amprentele fișierelor)." + (active.Problem.Length > 0 ? " " + active.Problem + "." : "")
                                                           : "Niciun pachet folosit: " + active.Problem + ".");
                 StagedRows.Clear();
