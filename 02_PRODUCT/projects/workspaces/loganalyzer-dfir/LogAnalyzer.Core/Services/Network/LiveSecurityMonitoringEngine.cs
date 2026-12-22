@@ -48,7 +48,7 @@ namespace LogAnalyzer.Core.Services.Network
                     Title = TestAlertTitle,
                     Severity = "High",
                     MitreTechniqueId = "T1059.001",
-                    MitreTacticName = "Execution",
+                    MitreTacticName = EventRules.TacticOf("T1059.001"),
                     Explanation = $"Alertă de test, nu o detecție reală. Mesajul de test primit de pe [{ev.MachineName}] a declanșat calea de alertare; nu indică vreo activitate malițioasă.",
                     IsTestAlert = true,
                     CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),

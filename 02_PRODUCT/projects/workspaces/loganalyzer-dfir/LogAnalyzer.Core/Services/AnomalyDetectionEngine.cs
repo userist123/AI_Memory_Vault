@@ -109,7 +109,7 @@ namespace LogAnalyzer.Core.Services
             Explanation = $"{where} un text de {RoText.Count(found.Text.Length, "caracter", "caractere")} scris în Base64, cu entropia {found.Entropy.ToString("0.00", Ro)} (cel mult 6 pentru Base64): „{EventFacts.Shown(found.Text, 60)}”. {found.Decoded} " +
                           "Codificarea singură nu este o dovadă de atac: o folosesc și programele de instalare și de actualizare. Verificați ce este programul sau scriptul și de unde a primit acest text.",
             MitreTechniqueId = "T1027",
-            MitreTacticName = "Defense Evasion",
+            MitreTacticName = EventRules.TacticOf("T1027"),
             Status = AlertStatus.Nouă,
             RelatedEvents = new List<ParsedEvent> { ev }
         };
@@ -207,7 +207,7 @@ namespace LogAnalyzer.Core.Services
                               $"„{name}” este numele unui proces Windows, dar Windows îl ține {(name.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase) ? "în folderul Windows" : "în System32")}, nu aici. " +
                               "Un program rău își ia uneori un astfel de nume ca să nu fie observat; numele și folderul singure nu o dovedesc. Verificați semnătura digitală și amprenta fișierului.",
                 MitreTechniqueId = "T1036.005",
-                MitreTacticName = "Defense Evasion",
+                MitreTacticName = EventRules.TacticOf("T1036.005"),
                 Status = AlertStatus.Nouă,
                 RelatedEvents = new List<ParsedEvent> { ev }
             };

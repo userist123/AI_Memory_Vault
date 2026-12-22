@@ -826,7 +826,8 @@ namespace LogAnalyzer.Core.Services
 
         // ================================================================
 
-        public static string TacticOf(string technique) => technique switch
+        /// <summary>The tactic of a technique these rules write, in Romanian as in the case findings; "" for any other.</summary>
+        public static string TacticOf(string technique) => RoLabels.Category(technique switch
         {
             "T1490" => "Impact",
             "T1105" => "Command and Control",
@@ -838,6 +839,6 @@ namespace LogAnalyzer.Core.Services
             "T1068" or "T1134.001" => "Privilege Escalation",
             "T1114.003" => "Collection",
             _ => "",
-        };
+        });
     }
 }
