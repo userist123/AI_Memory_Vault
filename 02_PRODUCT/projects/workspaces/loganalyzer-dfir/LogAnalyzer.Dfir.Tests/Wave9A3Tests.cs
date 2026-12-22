@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Presentation;
 using LogAnalyzer.Dfir.Windows.Investigation;
 using Xunit;
 using Xunit.Abstractions;
@@ -67,4 +68,51 @@ public sealed class Wave9A3Tests(ITestOutputHelper output) : IDisposable
         var pages = System.Text.RegularExpressions.Regex.Matches(System.Text.Encoding.Latin1.GetString(pdf), @"/Type\s*/Page[^s]").Count;
         output.WriteLine($"400 findings: {pages} pages, {sw.Elapsed.TotalSeconds:F1} s");
     }
+
+    /// <summary>One locator of every form the parsers and the audits write.</summary>
+    internal static readonly (string Locator, string SourceType)[] Locators =
+    [
+        (@"SYSTEM\MountedDevices, valoarea \??\Volume{D3000000-0000-4000-8000-000000000001}", "system_hive"),
+        (@"SYSTEM\MountedDevices, valoarea \DosDevices\E:", "system_hive"),
+        (@"SYSTEM\ControlSet001\Enum\USBSTOR\Disk&Ven_Demo&Prod_Stick&Rev_1.00\DEMOSTICK0001&0\Properties\{83da6326-97a6-4088-9453-a1923f573b29}\0064", "system_hive"),
+        (@"SYSTEM\ControlSet001\Enum\USBSTOR\Disk&Ven_Demo&Prod_Stick&Rev_1.00\DEMOSTICK0001&0", "system_hive"),
+        (@"SYSTEM\ControlSet001\Services\Spooler", "system_hive"),
+        (@"SYSTEM\ControlSet001\Services\bam\...\S-1-5-21-1-2-3-1001\\Device\HarddiskVolume2\a b.exe", "system_hive"),
+        (@"SYSTEM\ControlSet001\Control\Session Manager\AppCompatCache #3", "system_hive"),
+        (@"SYSTEM\ControlSet001\Control\Lsa\RunAsPPL", "system_hive"),
+        (@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\Userinit", "software_hive"),
+        (@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\My Task", "software_hive"),
+        (@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tasks\{11111111-2222-3333-4444-555555555555}", "software_hive"),
+        (@"NTUSER\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count\R:\Fvghngvr_yhanen.cqs.rkr", "ntuser_hive"),
+        (@"UsrClass\Local Settings\Software\Microsoft\Windows\Shell\MuiCache\C:\Program Files\a's (x), $y\app.exe.FriendlyAppName", "usrclass_hive"),
+        (@"NTUSER\Software\Microsoft\Windows\CurrentVersion\Explorer\MountPoints2\{d3000000-0000-4000-8000-000000000001}", "ntuser_hive"),
+        (@"NTUSER\Software\Microsoft\Office\16.0\Word\File MRU\Item 1", "ntuser_hive"),
+        (@"Amcache.hve\Root\InventoryApplicationFile\evil.exe|1234", "amcache"),
+        ("EventRecordID=7", "evtx"), ("RecordID 7", "evtx"), ("a.pf#run0", "prefetch"), ("Services[a'b\"c]", "live_snapshot"), ("Tasks[\\A B]", "live_snapshot"), ("Processes[pid=4]", "live_snapshot"),
+        ("WmiSubscriptions[f'->c]", "live_snapshot"), ("Startup[C:\\Users\\user\\Start Menu\\a.lnk]", "live_snapshot"), ("Autoruns[x]", "live_snapshot"),
+        ("auditpol:{0CCE9215-69AE-11D9-BED3-505054503030}", "auditpol_csv"), ("LocalAccounts[Guest]", "local_accounts_json"), ("BitLockerVolume[C:]", "bitlocker_volumes_json"),
+        ("LocalAdministrators[LAB-PC\\user]", "local_accounts_json"), ("line=3", "hosts_file"), ("MS-SHLLINK", "lnk"),
+    ];
+
+    internal static IReadOnlyList<VerificationStep> StepsOf(string locator, string sourceType) =>
+        ManualVerification.For(new EvidenceRef("E-0001", locator, "d", "ab", "q"), new EvidenceItem { EvidenceId = "E-0001", CaseId = "c", Source = "s", StoredPath = "Raw/a b's/SYSTEM", SourceType = sourceType, Sha256 = "AB" });
+
+    [Fact]
+    public void The_offline_registry_check_is_one_step_that_loads_queries_and_unloads()
+    {
+        foreach (var (locator, type) in Locators)
+        {
+            var steps = StepsOf(locator, type);
+            var loads = steps.Where(x => x.IsCommand && x.Action.Contains(@"LA_VERIFY", StringComparison.Ordinal)).ToList();
+            Assert.All(loads, x => { Assert.Contains("reg load ", x.Action); Assert.Contains("reg query ", x.Action); Assert.Contains("reg unload ", x.Action); });
+            // the step survives the cut the report makes (the first three)
+            if (loads.Count > 0) Assert.Contains(loads[0], steps.Take(3));
+        }
+    }
+
+    [Theory]
+    [InlineData(@"SYSTEM\MountedDevices, valoarea \??\Volume{D3000000-0000-4000-8000-000000000001}", @"reg query ""HKLM\SYSTEM\MountedDevices"" /v ""\??\Volume{D3000000-0000-4000-8000-000000000001}""")]
+    [InlineData(@"NTUSER\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count\R:\a.rkr", @"reg query ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count"" /v R:\a.rkr")]
+    [InlineData(@"SYSTEM\ControlSet001\Enum\USBSTOR\Disk\X&0\Properties\{83da6326-97a6-4088-9453-a1923f573b29}\0064", @"reg query ""HKLM\SYSTEM\ControlSet001\Enum\USBSTOR\Disk\X&0\Properties\{83da6326-97a6-4088-9453-a1923f573b29}\0064""")]
+    public void The_key_and_the_value_name_are_told_apart(string locator, string command) => Assert.Equal(command, StepsOf(locator, "system_hive")[0].Action);
 }
