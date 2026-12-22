@@ -57,32 +57,45 @@ public static class ControlArchive
     private sealed class ReportFile { public FactsPart? Facts { get; set; } public List<ControlCheck>? Checks { get; set; } public List<CorrectiveAction>? CorrectiveActions { get; set; } }
     private sealed class FactsPart { public string Host { get; set; } = ""; public DateTimeOffset CollectedUtc { get; set; } }
 
-    private static string? LatestJson(string folder) =>
+    /// <summary>The saved versions of one control, the newest first.</summary>
+    private static List<string> Versions(string folder) =>
         Directory.EnumerateFiles(folder, "control_report*.json")
             .Select(path => (path, version: Path.GetFileNameWithoutExtension(path) is var n && n == "control_report" ? 1
                                   : n.StartsWith("control_report_", StringComparison.Ordinal) && int.TryParse(n["control_report_".Length..], out var v) ? v : 0))
-            .Where(x => x.version > 0).OrderByDescending(x => x.version).Select(x => x.path).FirstOrDefault();
+            .Where(x => x.version > 0).OrderByDescending(x => x.version).Select(x => x.path).ToList();
 
     /// <summary>Previous controls of a case, newest first. Unreadable folders are skipped (and listed in <paramref name="problems"/>), never guessed.</summary>
-    public static IReadOnlyList<PreviousControl> List(string caseRoot, out IReadOnlyList<string> problems)
+    public static IReadOnlyList<PreviousControl> List(string caseRoot, out IReadOnlyList<string> problems) => List(caseRoot, out problems, out _);
+
+    /// <summary><paramref name="olderUsed"/>: the controls whose newest file is damaged and were read from an older version, one sentence each.</summary>
+    public static IReadOnlyList<PreviousControl> List(string caseRoot, out IReadOnlyList<string> problems, out IReadOnlyList<string> olderUsed)
     {
-        var list = new List<PreviousControl>(); var bad = new List<string>();
+        var list = new List<PreviousControl>(); var bad = new List<string>(); var older = new List<string>();
         var dir = Path.Combine(caseRoot, "Control");
         if (Directory.Exists(dir))
             foreach (var folder in Directory.EnumerateDirectories(dir, "CONTROL_*"))
             {
-                // the latest saved version of this control carries its latest measures (ControlReportPdf.SaveToCase numbers them)
-                var json = LatestJson(folder);
-                if (json is null) { bad.Add($"{Path.GetFileName(folder)}: fără control_report.json"); continue; }
-                try
+                // the latest saved version of this control carries its latest measures (ControlReportPdf.SaveToCase numbers them); a damaged one is never "the latest"
+                var versions = Versions(folder);
+                if (versions.Count == 0) { bad.Add($"{Path.GetFileName(folder)}: fără control_report.json"); continue; }
+                var damaged = new List<string>();
+                foreach (var json in versions)
                 {
-                    var r = JsonSerializer.Deserialize<ReportFile>(File.ReadAllText(json), Json);
-                    if (r?.Facts is null || r.Checks is null) { bad.Add($"{Path.GetFileName(folder)}: conținut incomplet"); continue; }
-                    list.Add(new PreviousControl(folder, r.Facts.CollectedUtc, r.Facts.Host, r.Checks, r.CorrectiveActions));
+                    try
+                    {
+                        var r = JsonSerializer.Deserialize<ReportFile>(File.ReadAllText(json), Json);
+                        if (r?.Facts is null || r.Checks is null) { damaged.Add($"{Path.GetFileName(json)}: conținut incomplet"); continue; }
+                        list.Add(new PreviousControl(folder, r.Facts.CollectedUtc, r.Facts.Host, r.Checks, r.CorrectiveActions));
+                        if (damaged.Count > 0) older.Add($"{Path.GetFileName(folder)}: {Path.GetFileName(versions[0])} este deteriorat sau nu poate fi citit; s-a folosit {Path.GetFileName(json)}.");
+                        damaged.Clear();
+                        break;
+                    }
+                    catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { damaged.Add($"{Path.GetFileName(json)}: {ex.Message}"); }
                 }
-                catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { bad.Add($"{Path.GetFileName(folder)}: {ex.Message}"); }
+                if (damaged.Count > 0) bad.Add($"{Path.GetFileName(folder)}: {string.Join("; ", damaged)}");
             }
         problems = bad;
+        olderUsed = older;
         return list.OrderByDescending(p => p.CollectedUtc).ToList();
     }
 }

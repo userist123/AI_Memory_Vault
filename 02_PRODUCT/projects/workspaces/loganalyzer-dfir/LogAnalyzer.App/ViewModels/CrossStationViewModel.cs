@@ -75,17 +75,30 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ClearExports() { _files.Clear(); Exports.Clear(); Findings.Clear(); Limits.Clear(); _result = null; Summary = ""; Status = "Lista exporturilor a fost golită."; }
 
+        /// <summary>The officer list; replaceable by tests.</summary>
+        internal OfficerStore OfficerList { get; set; } = OfficerStore.Shared;
+
+        /// <summary>The trusted officers, or null with the reason in Status: a damaged or locked list is not an empty one.</summary>
+        private IReadOnlyList<SecurityOfficerRow>? TrustedOfficers(string notDone)
+        {
+            var data = OfficerList.TryLoad(out var problem);
+            if (problem is null) return OfficerFlows.Trusted(data);
+            Status = notDone + " " + LogAnalyzer.Dfir.Windows.Audit.UnreadControlInputs.Sentence(LogAnalyzer.Dfir.Windows.Audit.UnreadControlInputs.Officers, problem);
+            return null;
+        }
+
         [RelayCommand]
         private void Reconcile()
         {
             if (_files.Count == 0) { Status = "Nu a fost importat niciun export."; return; }
             if (FromDate is not { } from || ToDate is not { } to || to < from) { Status = "Alegeți perioada: data de început și data de sfârșit (sfârșitul după început)."; return; }
             if (MinMoveMinutes is < 0 or > 1440) { Status = "Timpul minim de mutare între stații trebuie să fie între 0 și 1440 de minute."; return; }
+            if (TrustedOfficers("Confruntarea nu s-a făcut.") is not { } officers) return;
             var active = MediaRegisterFlows.Active(SignedMediaRegisterStore.Shared, AuditPath());
             RegisterLine = active.Usable
                 ? $"Registrul de medii semnat de pe stația ofițerului: versiunea {active.Doc!.Version}, SHA-256 {active.Sha256}; versiunea fiecărei stații se compară cu acesta."
                 : "Pe stația ofițerului nu există un registru de medii semnat în vigoare (" + active.Problem + "): versiunile stațiilor și mediile neînregistrate nu pot fi stabilite.";
-            var checks = MediaHistoryFlows.Load(_files, OfficerFlows.Trusted(OfficerStore.Shared.Load()), QualifiedSignatureTrust.FromDirectory());
+            var checks = MediaHistoryFlows.Load(_files, officers, QualifiedSignatureTrust.FromDirectory());
             _settings = new CrossStationSettings
             {
                 FromUtc = new DateTimeOffset(DateTime.SpecifyKind(from.Date, DateTimeKind.Local)).ToUniversalTime(),
@@ -110,6 +123,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (_result is null || _settings is null) { Status = "Faceți întâi confruntarea."; return; }
+            if (TrustedOfficers("Raportul NU a fost scris.") is not { } officers) return;
             List<System.Security.Cryptography.X509Certificates.X509Certificate2> certs;
             try { certs = OfficerFlows.CardSigningCertificates(AuthApp.Cards, DateTimeOffset.UtcNow); }
             catch (CardException ex) { Status = "Cardul nu poate fi citit: " + ex.Message; return; }
@@ -125,7 +139,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var result = _result; var settings = _settings;
                 if (ExportAudit.RunBundle(ExportAudit.LiveCaseId, "confruntare-statii", dlg.FolderName, ["raportul confruntării semnat (PDF)", "tabelul confruntării (CSV)"], () =>
                     {
-                        written = MediaHistoryFlows.ExportReport(dlg.FolderName, result, settings, Environment.MachineName, RegisterLine, cert, OfficerFlows.Trusted(OfficerStore.Shared.Load()),
+                        written = MediaHistoryFlows.ExportReport(dlg.FolderName, result, settings, Environment.MachineName, RegisterLine, cert, officers,
                                                                  DateTimeOffset.UtcNow, AuthApp.Record, LogAnalyzer.UI.Services.LiveCase.CurrentScope?.Marking);
                         return [written.SignedPdf, written.Csv];
                     }) is { } refused)

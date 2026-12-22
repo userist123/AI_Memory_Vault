@@ -48,13 +48,29 @@ namespace LogAnalyzer.UI.ViewModels
             RefreshCorrectiveActionsMissing();
         }
 
-        /// <summary>A report saved before a measure changed no longer matches: it is generated again (through the same gate) when needed.</summary>
+        /// <summary>What the page says when something printed in the report changed after it was saved.</summary>
+        internal const string ReportOutdatedStatus = "Ce este pe ecran s-a schimbat după salvarea raportului; raportul se generează din nou la următoarea deschidere, semnare sau copiere.";
+        private const string ReportOutdatedNote = "ATENȚIE: fișierul de mai jos NU mai corespunde cu ce este pe ecran și nicio semnătură de pe el nu acoperă schimbarea. Salvați raportul din nou.";
+
+        /// <summary>
+        /// A report saved before anything printed in it changed no longer matches: it is generated again (through the same gate) when needed, and no
+        /// signature of the old file is shown for what is on the screen now.
+        /// </summary>
         private void InvalidateSavedReport()
         {
             if (_lastReportPdf is null) return;
             _lastReportPdf = null;
-            Status = "Măsurile s-au schimbat după salvarea raportului; raportul se generează din nou la următoarea deschidere, semnare sau copiere.";
+            Status = ReportOutdatedStatus;
+            if (SavedReportInfo.Length > 0) SavedReportInfo = ReportOutdatedNote + Environment.NewLine + SavedReportInfo;
+            OfficerStatus = UnsignedOfficerStatus;
+            OfficerInfo = "";
         }
+
+        partial void OnNotesChanged(string value) => InvalidateSavedReport();
+        partial void OnInspectorChanged(string value) => InvalidateSavedReport();
+        partial void OnInspectorFunctionChanged(string value) => InvalidateSavedReport();
+        partial void OnRegistrationNumberChanged(string value) => InvalidateSavedReport();
+        partial void OnMarkingLevelChanged(string value) => InvalidateSavedReport();
 
         private void RaiseMeasures()
         {

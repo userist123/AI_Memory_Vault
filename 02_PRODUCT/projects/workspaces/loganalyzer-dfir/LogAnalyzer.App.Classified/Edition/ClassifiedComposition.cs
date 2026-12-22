@@ -24,7 +24,7 @@ namespace LogAnalyzer.UI.Services
         /// </summary>
         public static StartupDecision DecideStartup(string[] args, string baseDirectory)
         {
-            var mode = new ModeDecision(AppMode.AirGapped, false, "Ediția Standalone: codul de rețea nu este inclus în aplicație; modul nu poate fi schimbat.",
+            var mode = new ModeDecision(AppMode.AirGapped, false, "Modulul Insula: codul de rețea nu este inclus în aplicație; modul nu poate fi schimbat.",
                 ConnectivitySnapshot.Unknown("edition without network code"));
             string? policyText = null;
             try { if (System.IO.File.Exists(EditionPolicyVerifier.DefaultPolicyPath)) policyText = System.IO.File.ReadAllText(EditionPolicyVerifier.DefaultPolicyPath); }

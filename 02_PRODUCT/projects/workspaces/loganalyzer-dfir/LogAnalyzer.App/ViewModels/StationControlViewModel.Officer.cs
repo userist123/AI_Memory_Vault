@@ -32,6 +32,8 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _verifyFingerprint = "";
         [ObservableProperty] private string _verifyResult = "";
 
+        private const string UnsignedOfficerStatus = ControlReportPdf.OfficialLabel + ". Ofițerul de securitate semnează cu cardul: „Semnează ca ofițer de securitate”.";
+
         /// <summary>Trust anchors, revocation lists and the officer list are changed only by an administrator (checked again in the core methods).</summary>
         public bool MayChangeTrust => OperatorIdentity.MayEditAdministration;
         public string TrustRightNotice => MayChangeTrust ? ""
@@ -118,7 +120,7 @@ namespace LogAnalyzer.UI.ViewModels
             var officers = OfficerStore.Shared.TryLoad(out var officersProblem);
             if (officersProblem is not null) UnreadControlInputs.Record(_report.Facts, [new UnreadInput(UnreadControlInputs.Officers, officersProblem)]);
             _report.RegisteredOfficers = OfficerFlows.Trusted(officers);
-            OfficerStatus = ControlReportPdf.OfficialLabel + ". Ofițerul de securitate semnează cu cardul: „Semnează ca ofițer de securitate”.";
+            OfficerStatus = UnsignedOfficerStatus;
             OnPropertyChanged(nameof(AnchorLine)); OnPropertyChanged(nameof(HasAnchor));
         }
 
@@ -196,14 +198,9 @@ namespace LogAnalyzer.UI.ViewModels
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
             var pdf = _lastReportPdf ?? GenerateReport();
             if (pdf is null) return;
-            var cert = PickCardCertificate("Semnează ca ofițer de securitate");
-            if (cert is null) return;
-            var officers = OfficerStore.Shared.TryLoad(out var officersProblem);
-            if (officersProblem is not null) { Status = "Raportul NU a fost semnat. " + UnreadControlInputs.Sentence(UnreadControlInputs.Officers, officersProblem); return; }
-            var trusted = OfficerFlows.Trusted(officers);
             try
             {
-                var (signedPath, v) = OfficerFlows.SignReport(pdf, cert, trusted, OfficerFlows.GeneratedReportHashes(AuditLogPath()), Trust(), Environment.MachineName, DateTimeOffset.UtcNow);
+                if ((SignReportFile ?? SignWithCard)(pdf) is not var (signedPath, v)) return;
                 AfterVerification(Path.GetFileName(signedPath), v);
                 OfficerStatus = $"Raport semnat de ofițerul de securitate {v.SignerName}. Verificare: {v.VerdictWord} — {v.Headline}.";
                 OfficerInfo = $"Raportul semnat: {signedPath}{Environment.NewLine}{v.ToPlainText()}{Environment.NewLine}{AnchorAfterSigningText()}";
@@ -214,6 +211,18 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 Status = "Raportul NU a fost semnat: " + ex.Message;
             }
+        }
+
+        /// <summary>Replaces the card in tests: signs the given PDF, or returns null with the reason in Status.</summary>
+        internal Func<string, (string SignedPath, OfficialVerification Verdict)?>? SignReportFile { get; set; }
+
+        private (string SignedPath, OfficialVerification Verdict)? SignWithCard(string pdf)
+        {
+            var cert = PickCardCertificate("Semnează ca ofițer de securitate");
+            if (cert is null) return null;
+            var officers = OfficerList.TryLoad(out var officersProblem);
+            if (officersProblem is not null) { Status = "Raportul NU a fost semnat. " + UnreadControlInputs.Sentence(UnreadControlInputs.Officers, officersProblem); return null; }
+            return OfficerFlows.SignReport(pdf, cert, OfficerFlows.Trusted(officers), OfficerFlows.GeneratedReportHashes(AuditLogPath()), Trust(), Environment.MachineName, DateTimeOffset.UtcNow);
         }
 
         private string _anchorAfterSigning = "";
