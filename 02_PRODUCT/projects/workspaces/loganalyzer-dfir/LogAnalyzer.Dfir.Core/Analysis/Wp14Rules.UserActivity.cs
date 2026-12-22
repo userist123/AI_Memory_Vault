@@ -148,7 +148,7 @@ public static partial class Wp14Rules
             o.Add(UserActivityFinding(c, UserActivityDeletedRuleId,
                 $"Coș de reciclare: {items.Count} {(items.Count == 1 ? "element șters" : "elemente șterse")} {where}",
                 classified ? Severity.Medium : removable ? Sev(c, Severity.Medium) : Severity.Low, classified ? Confidence.High : removable ? Confidence.Medium : Confidence.Low, SemanticType.Observation, items,
-                $"Metadatele Coșului de reciclare ($I) arată {items.Count} ștergeri {where}, în perioada {when}; ora este cea a ștergerii, scrisă la mutarea în Coș. " +
+                $"Metadatele Coșului de reciclare ($I) arată {LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "ștergere", "ștergeri")} {where}, în perioada {when}; ora este cea a ștergerii, scrisă la mutarea în Coș. " +
                 (absent > 0 ? $"Pentru {absent} dintre ele fișierul $R lipsește: conținut golit sau eliminat (nu înseamnă că elementul nu a existat). " : "") +
                 (!classified && !removable ? "Litera unității nu este legată de un suport amovibil din caz; incertitudine neînlăturată. " : "") +
                 $"Ștergerea nu dovedește scoaterea de informații și poate fi legitimă (distrugere aprobată). {Listing(items)}",

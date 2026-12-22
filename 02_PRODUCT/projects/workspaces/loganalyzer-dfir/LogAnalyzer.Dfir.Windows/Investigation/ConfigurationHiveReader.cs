@@ -20,7 +20,7 @@ public static class ConfigurationHiveReader
     public const string AbsentType = "software_subkey_absent";
     /// <summary>Evidence type of the small JSON with the Winlogon autologon facts (Quick profile): AutoAdminLogon, DefaultUserName and whether DefaultPassword is present. The password itself is never in it.</summary>
     public const string WinlogonType = "winlogon_autologon_json";
-    /// <summary>Planner #14 E4: evidence type of the small JSON with the Windows version values (Quick profile): ProductName, EditionID, DisplayVersion, CurrentBuild, UBR.</summary>
+    /// <summary>Planner #14 E4: evidence type of the small JSON with the Windows version values (Quick profile): ProductName, EditionID, DisplayVersion, CurrentBuild, UBR, InstallationType.</summary>
     public const string VersionType = "windows_version_json";
     public const string SnapshotTimeSource = "Instantaneu la colectare";
 
@@ -88,7 +88,7 @@ public static class ConfigurationHiveReader
         return h;
     }
 
-    /// <summary>The version JSON of the Quick profile gives the five CurrentVersion values the OS end-of-servicing rule needs. An unreadable or malformed file records nothing.</summary>
+    /// <summary>The version JSON of the Quick profile gives the six CurrentVersion values the OS end-of-servicing rule needs. An unreadable or malformed file records nothing.</summary>
     private static void ReadVersionJson(ConfigHive h, EvidenceItem item, string path)
     {
         try
@@ -98,7 +98,7 @@ public static class ConfigurationHiveReader
             if (r.ValueKind != System.Text.Json.JsonValueKind.Object || !r.TryGetProperty("CurrentBuild", out var cb) || cb.ValueKind != System.Text.Json.JsonValueKind.String) return;
             string Str(string n) => r.TryGetProperty(n, out var e) && e.ValueKind == System.Text.Json.JsonValueKind.String ? e.GetString() ?? "" : "";
             ConfigValue V(string? data) => new(data, null, item.EvidenceId, item.Sha256, SnapshotTimeSource);
-            foreach (var p in new[] { ConfigurationAudit.ProductName, ConfigurationAudit.EditionId, ConfigurationAudit.DisplayVersion, ConfigurationAudit.CurrentBuild, ConfigurationAudit.Ubr })
+            foreach (var p in new[] { ConfigurationAudit.ProductName, ConfigurationAudit.EditionId, ConfigurationAudit.DisplayVersion, ConfigurationAudit.CurrentBuild, ConfigurationAudit.Ubr, ConfigurationAudit.InstallationType })
                 h.Values[p.Locator] = V(Str(p.Name) is { Length: > 0 } s ? s : null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }

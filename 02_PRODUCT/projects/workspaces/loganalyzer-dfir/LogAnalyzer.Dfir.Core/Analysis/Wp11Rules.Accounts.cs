@@ -128,11 +128,11 @@ public static partial class Wp11Rules
                                     ? "; asta a făcut Windows când serverul a fost transformat în controler de domeniu"
                                     : "; asta a făcut Windows la instalare (printre primele înregistrări ale jurnalului de securitate)")
                              : inCase is not null ? "; contul fusese creat chiar în acest caz" : ""),
-                Description = $"{who} ({sid}) a fost adăugat în grupul {group} ({F(first, "TargetSid")}) de {by}, eveniment {first.EventId}, {Time(T(first))}." +
+                Description = $"{who}{InBrackets(sid)} a fost adăugat în grupul {group}{InBrackets(F(first, "TargetSid"))} de {by}, eveniment {first.EventId}, {Time(T(first))}." +
                               (inCase is not null ? $" Contul a fost creat în același caz ({Time(T(inCase))})." : "") +
                               (atSetup ? AtDomainControllerPromotion(c, first, F(first, "SubjectUserName"))
-                                  ? $" Adăugat de Windows în cel mult {PromotionWindow.TotalMinutes:0} minute de la crearea krbtgt de către ANONYMOUS LOGON (promovarea în controler de domeniu), jurnal Security negolit: de aceea Low."
-                                  : $" Adăugat de SYSTEM / contul mașinii printre primele {SetupRecordLimit} înregistrări ale jurnalului Security, care nu a fost golit: instalarea Windows, de aceea Low." : ""),
+                                  ? $" Adăugat de Windows în cel mult {PromotionWindow.TotalMinutes:0} minute de la crearea krbtgt de către ANONYMOUS LOGON (promovarea în controler de domeniu), jurnal Security negolit: de aceea gravitatea este scăzută."
+                                  : $" Adăugat de SYSTEM / contul mașinii printre primele {SetupRecordLimit} înregistrări ale jurnalului Security, care nu a fost golit: instalarea Windows, de aceea gravitatea este scăzută." : ""),
                 ClassificationReason = "Eveniment Security 4728/4732/4756 pentru un grup din lista de grupuri privilegiate (după nume sau SID). Arată apartenența acordată, nu folosirea ei.",
                 SemanticType = SemanticType.Observation,
                 SupportingEvidence = g.Take(10).Select(e => Ref(e, $"{e.EventId} {group}")).ToList(),
@@ -161,7 +161,7 @@ public static partial class Wp11Rules
             var remoteUses = uses.Where(u => u.EventId == "4624" && F(u, "LogonType") is "3" or "8" or "10" && IsRemoteAddress(F(u, "IpAddress"))).ToList();
 
             string usage = uses.Count > 0
-                ? $"Folosit după creare în dovezile colectate: {uses.Count} autentificări (vezi ACCOUNT-CREATED-THEN-USED)."
+                ? $"Folosit după creare în dovezile colectate: {LogAnalyzer.Dfir.Language.RoText.Count(uses.Count, "autentificare", "autentificări")} (vezi ACCOUNT-CREATED-THEN-USED)."
                 : "creat, nefolosit în dovezile colectate" + (allLogonEvents == 0
                     ? "; nu s-a colectat nicio autentificare (4624/4648), deci lipsa nu arată că nu a fost folosit."
                     : $"; în dovezi există {allLogonEvents} autentificări ale altor conturi, niciuna a acestui cont după creare.");
@@ -176,10 +176,10 @@ public static partial class Wp11Rules
                             (uses.Count > 0 ? ", apoi a fost folosit pentru a intra pe calculator"
                                 : allLogonEvents == 0 ? "; nu se știe dacă a fost folosit, pentru că nu s-a colectat lista cu cine a intrat pe calculator"
                                 : "; după creare nu apare nicio intrare cu acest cont în probele colectate"),
-                Description = $"{Account(name, F(cr, "TargetDomainName"))} ({sid}) creat de {by}, {Time(createdAt)}." +
+                Description = $"{Account(name, F(cr, "TargetDomainName"))} {InBrackets(sid)} creat de {by}, {Time(createdAt)}." +
                               (lifeText.Length > 0 ? $" Alte evenimente de ciclu de viață: {lifeText}." : "") +
                               (myGroups.Count > 0 ? $" Grupuri în care a fost adăugat: {Join(myGroups)}." : "") + " " + usage,
-                ClassificationReason = "Eveniment Security 4720. Arată crearea contului, nu folosirea lui; severitatea e Info când creatorul este SYSTEM/cont de mașină (aprovizionare), altfel Low.",
+                ClassificationReason = "Eveniment Security 4720. Arată crearea contului, nu folosirea lui; gravitatea este informativă când creatorul este SYSTEM sau un cont de calculator (aprovizionare), altfel scăzută.",
                 SemanticType = SemanticType.Observation,
                 SupportingEvidence = [Ref(cr, "4720 cont creat"), .. lifecycle.Take(5).Select(e => Ref(e, e.EventId))],
                 AlternativeExplanations = ["Angajat nou, cont de serviciu sau cont creat de un instrument de administrare."],
@@ -212,13 +212,16 @@ public static partial class Wp11Rules
                               (remoteUses.Count > 0 ? $" Folosit de la distanță din {Join(remoteUses.Select(u => F(u, "IpAddress")))}." : " Nicio autentificare de la distanță în dovezile colectate.") +
                               (privileged ? $" Apartenență privilegiată în caz: {Join(privAdds.Where(e => { var m = Member(e); return SameAccount(name, sid, m.Name, m.Sid); }).Select(e => F(e, "TargetUserName")))}." : "") +
                               (sidMatched ? "" : " Legătura s-a făcut doar după nume (SID indisponibil), deci nu exclude refolosirea numelui.") +
-                              (provisioning && !privileged && remoteUses.Count == 0 ? $" Creat de {by} (aprovizionare: instalarea Windows sau un serviciu), neprivilegiat și folosit doar local, de aceea Low." : "") +
-                              (atSetup && privileged ? $" Creat de {by} printre primele {SetupRecordLimit} înregistrări ale jurnalului Security, care nu a fost golit (instalarea Windows), folosit doar local, de aceea Low." : ""),
-                ClassificationReason = sidMatched ? "Aceeași SID în 4720 și într-un 4624 ulterior; High doar pentru cont privilegiat folosit de la distanță." : "Același nume în 4720 și într-un 4624/4648 ulterior; SID indisponibil, deci limitat la Medium.",
+                              (provisioning && !privileged && remoteUses.Count == 0 ? $" Creat de {by} (aprovizionare: instalarea Windows sau un serviciu), neprivilegiat și folosit doar local, de aceea gravitatea este scăzută." : "") +
+                              (atSetup && privileged ? $" Creat de {by} printre primele {SetupRecordLimit} înregistrări ale jurnalului Security, care nu a fost golit (instalarea Windows), folosit doar local, de aceea gravitatea este scăzută." : ""),
+                ClassificationReason = sidMatched ? "Același SID în 4720 și într-un 4624 ulterior; gravitate ridicată doar pentru cont privilegiat folosit de la distanță." : "Același nume în 4720 și într-un 4624/4648 ulterior; SID indisponibil, deci gravitatea este cel mult medie.",
                 SemanticType = SemanticType.Observation,
                 SupportingEvidence = [Ref(cr, "4720 cont creat"), .. uses.Take(8).Select(u => Ref(u, $"{u.EventId} folosire")), .. privAdds.Where(e => { var m = Member(e); return SameAccount(name, sid, m.Name, m.Sid); }).Take(2).Select(e => Ref(e, "grup privilegiat"))],
                 AlternativeExplanations = ["Utilizator nou legitim care s-a autentificat; folosirea unui cont nou este normală.", "Contul poate fi un cont de serviciu creat pentru o aplicație."],
             });
         }
     }
+
+    /// <summary>" (value)", or nothing when there is no value: never an empty pair of brackets.</summary>
+    private static string InBrackets(string value) => value.Length > 0 ? $" ({value})" : "";
 }

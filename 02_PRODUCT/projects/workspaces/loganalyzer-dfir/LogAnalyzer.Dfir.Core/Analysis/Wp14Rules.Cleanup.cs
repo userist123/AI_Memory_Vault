@@ -39,17 +39,17 @@ public static partial class Wp14Rules
         if (deleted.Count > 0)
         {
             var byArea = deleted.GroupBy(e => F(e, "Area")).OrderBy(g => g.Key, StringComparer.Ordinal)
-                .Select(g => $"{g.Key}: {g.Count(e => F(e, "Deleted") == "key")} chei și {g.Count(e => F(e, "Deleted") == "value")} valori");
+                .Select(g => $"{g.Key}: {LogAnalyzer.Dfir.Language.RoText.Count(g.Count(e => F(e, "Deleted") == "key"), "cheie", "chei")} și {LogAnalyzer.Dfir.Language.RoText.Count(g.Count(e => F(e, "Deleted") == "value"), "valoare", "valori")}");
             var serials = deleted.Select(e => F(e, "Serial")).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
             var times = deleted.Select(T).Where(t => t is not null).Select(t => t!.Value).OrderBy(t => t).ToList();
-            lines.Add($"Au fost recuperate din spațiul liber al registry-ului {deleted.Count} înregistrări șterse legate de dispozitive ({string.Join("; ", byArea)}).");
+            lines.Add($"Au fost recuperate din spațiul liber al registry-ului {LogAnalyzer.Dfir.Language.RoText.Count(deleted.Count, "înregistrare ștearsă", "înregistrări șterse")} legate de dispozitive ({string.Join("; ", byArea)}).");
             if (serials.Count > 0) lines.Add($"Serii de dispozitive găsite în înregistrările șterse: {string.Join(", ", serials.Take(10))}{(serials.Count > 10 ? $" și încă {serials.Count - 10}" : "")}.");
-            if (times.Count > 0) lines.Add($"Ultima scriere a cheilor șterse, înainte de ștergere: de la {Time(times[0])} până la {Time(times[^1])}. Registry-ul nu păstrează ora ștergerii.");
+            if (times.Count > 0) lines.Add($"Ultima scriere a cheilor șterse, înainte de ștergere: {LogAnalyzer.Dfir.Language.CaseClock.Between(times[0], times[^1])}. Registrul nu păstrează ora ștergerii.");
         }
         if (missing.Count > 0)
         {
             var list = missing.Take(10).Select(x => $"{x.Medium.Serial} (conectat prima dată în jurnal la {Time(T(x.Logged[0]))})");
-            lines.Add($"Dispozitive din jurnalul Partition/Diagnostic 1006 care nu mai au nicio cheie în registry (Enum\\USBSTOR): {string.Join("; ", list)}{(missing.Count > 10 ? $" și încă {missing.Count - 10}" : "")}. " +
+            lines.Add($"Dispozitive din jurnalul Partition/Diagnostic 1006 care nu mai au nicio cheie în registru (Enum\\USBSTOR): {string.Join("; ", list)}{(missing.Count > 10 ? $" și încă {missing.Count - 10}" : "")}. " +
                       "Semnal: este posibil ca urmele acestor dispozitive să fi fost curățate.");
         }
         lines.Add("O ștergere poate fi o curățare a urmelor, dar și o dezinstalare obișnuită a dispozitivului (Manager dispozitive, curățarea Plug and Play, o unealtă de întreținere, reinstalarea Windows). " +

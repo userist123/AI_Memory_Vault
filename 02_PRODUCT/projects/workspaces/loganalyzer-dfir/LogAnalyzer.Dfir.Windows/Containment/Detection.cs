@@ -93,7 +93,7 @@ public static class SuspiciousProcessDetector
 
                 var reasons = new List<string>();
                 bool writable = IsUserWritableLocation(path);
-                if (writable) reasons.Add("locație în care orice utilizator poate scrie");
+                if (writable) reasons.Add("locație în care se poate scrie fără drepturi de administrator");
                 byPid.TryGetValue(p.Id, out var remotes);
                 bool internet = remotes is { Count: > 0 };
                 if (internet) reasons.Add("conexiuni către Internet");

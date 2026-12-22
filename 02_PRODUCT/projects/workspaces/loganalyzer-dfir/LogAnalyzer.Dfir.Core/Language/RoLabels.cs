@@ -43,7 +43,7 @@ public static class RoLabels
         "Impact" => "Impact", "InitialAccess" => "Acces inițial", "DefenseEvasion" => "Evitarea apărării", "Removable media" or "Removable Media" => "Suporturi de stocare amovibile",
         "Local Privilege Escalation" => "Escaladarea privilegiilor locale", "AI Security" => "Securitatea componentei AI",
         "Control gap" => "Decalaj de control", "Command and Control / Exfiltration" => "Comandă și control / Exfiltrare", "Combined sequences" => "Secvențe combinate",
-        "Air-gap integrity" => "Integritatea izolării fizice (air-gap)", "Incident" => "Incident","Reconnaissance" => "Recunoaștere", "Anti-Forensics" or "Anti-forensics" => "Ascunderea sau ștergerea urmelor",
+        "Air-gap integrity" => "Integritatea izolării fizice", "Incident" => "Incident","Reconnaissance" => "Recunoaștere", "Anti-Forensics" or "Anti-forensics" => "Ascunderea sau ștergerea urmelor",
         _ => category,
     };
 

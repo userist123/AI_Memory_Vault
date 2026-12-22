@@ -45,7 +45,7 @@ public class Wp14MediaTests
     public void Registered_when_the_user_who_used_the_medium_cannot_be_established_and_the_register_assigns_one()
     {
         var x = Only(Go([Usb("AA001")], media: W14.Media(Row("AA001", user: @"CORP\ion"))), "MEDIA-REGISTERED");
-        Assert.Contains("utilizatorul care a folosit mediul nu a putut fi stabilit", x.Description);
+        Assert.Contains("utilizatorul care a folosit suportul nu a putut fi stabilit", x.Description);
         Assert.Equal(AirGapAuthorization.NotAuthorized, x.AirGap!.Authorized);
     }
 

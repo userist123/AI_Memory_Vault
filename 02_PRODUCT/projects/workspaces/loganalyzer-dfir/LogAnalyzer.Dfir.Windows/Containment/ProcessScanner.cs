@@ -315,7 +315,7 @@ public sealed class ProcessScanner
             else if (!f.Signature.IsValid) r.SuspicionReasons.Add($"Semnătura nu este validă: {f.Signature.Status}.");
         }
         if (SuspiciousProcessDetector.IsUserWritableLocation(path))
-            r.SuspicionReasons.Add("Rulează dintr-o locație în care orice utilizator poate scrie (AppData, Temp, ProgramData, Public, Downloads).");
+            r.SuspicionReasons.Add("Rulează dintr-o locație în care se poate scrie fără drepturi de administrator (AppData, Temp, ProgramData, Public, Downloads).");
         if (r.NetworkIntents.Any(n => n.Kind != "ascultă (inbound)" && !SuspiciousProcessDetector.IsPrivateOrLocal(n.Destination)))
             r.SuspicionReasons.Add("Are conexiuni către adrese din Internet.");
         if (r.Persistence.Count > 0)

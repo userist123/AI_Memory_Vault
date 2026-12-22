@@ -216,7 +216,7 @@ public class DetectionWave3Tests
         var person = Enumerable.Range(0, 48).SelectMany(h => new[] { Proc(h * 60, "whoami.exe", "whoami"), Proc(h * 60 + 0.1, "ipconfig.exe", "ipconfig /all"), Proc(h * 60 + 0.2, "systeminfo.exe", "systeminfo") }).ToList();
         var capped = Wp11Rules.Run(person, [], () => "F-" + ++n).Where(x => x.RuleId == "DISCOVERY-BURST").ToList();
         Assert.Equal(Wp11Rules.DiscoveryMaxFindings + 1, capped.Count);
-        Assert.Single(capped, x => x.Severity == Severity.Low && x.Title.StartsWith("Alte 28 serii", StringComparison.Ordinal));
+        Assert.Single(capped, x => x.Severity == Severity.Low && x.Title.StartsWith("Alte 28 de serii", StringComparison.Ordinal));
     }
 
     private const string CimModule = "#requires -version 3.0\r\ntry { Microsoft.PowerShell.Core\\Set-StrictMode -Off } catch { }\r\n" +

@@ -176,7 +176,7 @@ public class SmbAuthRulesTests
         Assert.Equal(6, found.Count);
         var scan = Assert.Single(found, x => x.Severity == Severity.Medium);
         Assert.Equal("T1135", scan.MitreTechniqueId);
-        Assert.Equal("încercări de acces la partajări administrative pe 5 servere", scan.Title);
+        Assert.Equal("Încercări de acces la partajări administrative pe 5 servere", scan.Title);
         Assert.Equal(5, found.Count(x => x.Severity == Severity.Low));
         Assert.DoesNotContain(Run(five.Take(4)), x => x.Severity == Severity.Medium && x.RuleId == "SMB-CLIENT-SHARE-DENIED");
         // five servers spread over more than the window

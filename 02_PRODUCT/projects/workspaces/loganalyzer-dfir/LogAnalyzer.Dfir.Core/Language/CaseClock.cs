@@ -61,6 +61,14 @@ public static class CaseClock
         return from == to ? from : $"{from} – {to}";
     }
 
+    /// <summary>"între X și Y" inside a sentence; "la X" when both ends print the same, so a time is never said twice.</summary>
+    public static string Between(DateTimeOffset? first, DateTimeOffset? last, TimeZoneInfo? zone = null)
+    {
+        if ((first ?? last) is not { } a) return "la o oră necunoscută";
+        string from = At(a, zone), to = At(last ?? a, zone);
+        return from == to ? $"la {from}" : $"între {from} și {to}";
+    }
+
     /// <summary>The same moment as the clock of the case shows it, for a day, a night or a working-hours question.</summary>
     public static DateTimeOffset Local(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, Zone);
 

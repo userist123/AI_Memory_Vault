@@ -44,7 +44,7 @@ public sealed class PortableDeviceRuleTests
         Assert.Equal(Severity.Info, Assert.Single(Portable(Go([Phone(1)], Classified(), profile: ProfileWithChannel("telefon de serviciu MTP")))).Severity);
         var standalone = Assert.Single(Portable(Go([Phone(1)], Classified(NetworkCategory.StandalonePc), profile: ProfileWithChannel("telefon de serviciu MTP"))));
         Assert.NotEqual(Severity.Info, standalone.Severity);
-        Assert.Contains("Standalone", standalone.AirGap!.AuthorizedBasis);
+        Assert.Contains("stație izolată", standalone.AirGap!.AuthorizedBasis);
     }
 
     [Fact]
