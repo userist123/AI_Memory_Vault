@@ -14,7 +14,7 @@ detection:
       - '\wscript.exe'
       - '\cscript.exe'
   script:
-    CommandLine|re: '(?i)("(?>[^"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^"]*\.(vbs|vbe|js|jse|wsf)"|(^|\s)(?>[^\s"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^\s"]*\.(vbs|vbe|js|jse|wsf)(?=\s|$))'
+    CommandLine|re: '(?i)("(?>[^"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^"]*\.(vbs|vbe|js|jse|wsf)"|(^|\s)(?>[^\s"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^\s"]*\.(vbs|vbe|js|jse|wsf)(?=[\s,&|<>):]|$|//)|(^|\s)(%TEMP%|%TMP%|([a-z]:|%\w+%|\\\\)((?!\s+(/|-[a-z]|[a-z]:|\\\\|%)|\.(vbs|vbe|js|jse|wsf|exe|bat|cmd|ps1|log|txt)([\s/]|$))[^"])*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]))((?!\s+(/|-[a-z]|[a-z]:|\\\\|%)|\.(vbs|vbe|js|jse|wsf|exe|bat|cmd|ps1|log|txt)([\s/]|$))[^"])*?\.(vbs|vbe|js|jse|wsf)(?=[\s,&|<>):]|$|//))'
   condition: event and (tool and script)
 falsepositives:
   - 'Instalatoare care extrag un script în folderul temporar și îl rulează.'
@@ -41,7 +41,7 @@ detection:
         - 'wscript.exe'
         - 'cscript.exe'
   script:
-    CommandLine|re: '(?i)("(?>[^"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^"]*\.(vbs|vbe|js|jse|wsf)"|(^|\s)(?>[^\s"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^\s"]*\.(vbs|vbe|js|jse|wsf)(?=\s|$))'
+    CommandLine|re: '(?i)("(?>[^"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^"]*\.(vbs|vbe|js|jse|wsf)"|(^|\s)(?>[^\s"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^\s"]*\.(vbs|vbe|js|jse|wsf)(?=[\s,&|<>):]|$|//)|(^|\s)(%TEMP%|%TMP%|([a-z]:|%\w+%|\\\\)((?!\s+(/|-[a-z]|[a-z]:|\\\\|%)|\.(vbs|vbe|js|jse|wsf|exe|bat|cmd|ps1|log|txt)([\s/]|$))[^"])*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]))((?!\s+(/|-[a-z]|[a-z]:|\\\\|%)|\.(vbs|vbe|js|jse|wsf|exe|bat|cmd|ps1|log|txt)([\s/]|$))[^"])*?\.(vbs|vbe|js|jse|wsf)(?=[\s,&|<>):]|$|//))'
   condition: event and (tool and script)
 falsepositives:
   - 'Instalatoare care extrag un script în folderul temporar și îl rulează.'
