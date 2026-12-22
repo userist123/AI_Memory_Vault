@@ -91,7 +91,7 @@ public static partial class Wp11Rules
             Severity = Severity.Low, Category = category, Classification = Classification.Candidate, Confidence = Confidence.Low, MitreTechniqueId = mitre, SemanticType = SemanticType.Observation,
             FirstSeenUtc = rest.Min(r => r.Start), LastSeenUtc = rest.Max(r => r.End),
             User = Join(rest.Select(r => r.Who), 5),
-            PlainWhat = $"mai sunt {RoT(rest.Count, nounSg, nounPl)} de același fel, neafișate una câte una",
+            PlainWhat = $"{(rest.Count == 1 ? "Mai este" : "Mai sunt")} {RoT(rest.Count, nounSg, nounPl)} de același fel, neafișate una câte una",
             Description = $"Primele {RoT(AdMaxFindings, nounSg, nounPl)} (cele mai grave și cele mai vechi) sunt listate una câte una; restul de {rest.Count}, ale: {Join(rest.Select(r => r.Who), 5)}, sunt în cronologie. " +
                           (why ?? "Ce s-a întâmplat: tiparul s-a repetat la scară mare. De ce contează: o întindere atât de mare arată adesea o unealtă automată sau un scanner. Ce verificați: sursa comună a evenimentelor."),
             ClassificationReason = "Limită de afișare, nu o concluzie.",
@@ -197,7 +197,7 @@ public static partial class Wp11Rules
             Severity = rc4 ? Severity.High : Severity.Medium, Category = "Credential Access", Classification = Classification.Correlated, Confidence = rc4 ? Confidence.Medium : Confidence.Low,
             MitreTechniqueId = "T1558.004", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(evs[0]), LastSeenUtc = T(evs[^1]), User = user, Host = evs[0].Host,
-            PlainWhat = $"contul nu cere pre-autentificare Kerberos și i s-a dat un tichet ({RoTextCount(evs.Count)}){(rc4 ? ", cu criptare slabă RC4" : "")}",
+            PlainWhat = $"Contul {PlainPhrases.Q(user)} nu cere pre-autentificare Kerberos și i s-a dat un tichet ({RoTextCount(evs.Count)}){(rc4 ? ", cu criptare slabă RC4" : "")}",
             Description = $"Contul {user} a primit un tichet Kerberos (TGT) fără pre-autentificare, {RoTextCount(evs.Count)}, între {Time(T(evs[0]))} și {Time(T(evs[^1]))}" +
                           (ips.Length > 0 ? $", de la {ips}" : "") + (rc4 ? "; tichetul a folosit criptarea RC4, cea mai ușor de spart offline" : "") + ". " +
                           "Ce s-a întâmplat: contul are setat „Nu cere pre-autentificare Kerberos” și oricine a putut cere un tichet pentru el fără să-i știe parola. " +
@@ -334,7 +334,7 @@ public static partial class Wp11Rules
             Severity = Severity.Medium, Category = "Lateral Movement", Classification = Classification.Correlated, Confidence = Confidence.Medium,
             MitreTechniqueId = "T1557.001", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(first.E), LastSeenUtc = T(list[^1].E), User = name, Host = first.E.Host,
-            PlainWhat = $"contul calculatorului {name} s-a autentificat prin NTLM de la o adresă nouă ({first.Ip}), de pe care nu se mai autentificase prin Kerberos ({RoTextCount(list.Count)})",
+            PlainWhat = $"Contul calculatorului {name} s-a autentificat prin NTLM de la o adresă nouă ({first.Ip}), de pe care nu se mai autentificase prin Kerberos ({RoTextCount(list.Count)})",
             Description = $"Pe {(first.E.Host.Length > 0 ? first.E.Host : "stația analizată")}, contul {name} s-a autentificat în rețea (tip 3) prin NTLM de la {first.Ip}, {RoTextCount(list.Count)}, între {Time(T(first.E))} și {Time(T(list[^1].E))}. " +
                           $"Înainte de această autentificare, în același jurnal, contul se autentificase prin Kerberos doar de la {Join(known, 4)}" + (ws.Length > 0 ? $"; numele de stație din eveniment: {ws}" : "") + ". " +
                           "Ce s-a întâmplat: un cont de calculator a folosit NTLM de la o adresă diferită de cele de la care se autentifică prin Kerberos. " +
@@ -412,7 +412,7 @@ public static partial class Wp11Rules
             Severity = Severity.High, Category = "Defense Evasion", Classification = Classification.Correlated, Confidence = Confidence.Medium,
             MitreTechniqueId = "T1562.001", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(list[0]), LastSeenUtc = T(list[^1]), Host = list[0].Host,
-            PlainWhat = $"au apărut filtre de rețea numite „Custom Outbound Filter”, nume folosit de uneltele care taie legătura programelor de securitate cu serverul lor ({RoTextCount(list.Count)})",
+            PlainWhat = $"Au apărut filtre de rețea numite „Custom Outbound Filter”, nume folosit de uneltele care taie legătura programelor de securitate cu serverul lor ({RoTextCount(list.Count)})",
             Description = $"Pe {host} au fost înregistrate {RoTextCount(list.Count)} (5441 / 5447) cu filtre Windows Filtering Platform numite „Custom Outbound Filter”, între {Time(T(list[0]))} și {Time(T(list[^1]))}. " +
                           "Ce s-a întâmplat: au fost adăugate filtre de rețea pentru trafic de ieșire, cu numele implicit al unei unelte de reducere la tăcere a EDR-ului (EDRSilencer). " +
                           "De ce contează: astfel de filtre pot tăia legătura unui agent de securitate cu consola lui, fără să-l oprească; ce program blochează aceste filtre nu se vede din 5441 / 5447. " +
@@ -436,7 +436,7 @@ public static partial class Wp11Rules
             Severity = Severity.High, Category = "Defense Evasion", Classification = Classification.Correlated, Confidence = Confidence.Medium,
             MitreTechniqueId = "T1562.001", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(win[0]), LastSeenUtc = T(win[^1]), Host = win[0].Host, Process = app,
-            PlainWhat = $"conexiunile agentului de securitate {app} au fost blocate (cel puțin {win.Count} în {Math.Max(1, (int)Math.Ceiling((T(win[^1])!.Value - T(win[0])!.Value).TotalMinutes))} min)",
+            PlainWhat = $"Conexiunile agentului de securitate {app} au fost blocate (cel puțin {win.Count} în {Math.Max(1, (int)Math.Ceiling((T(win[^1])!.Value - T(win[0])!.Value).TotalMinutes))} min)",
             Description = $"Pe {host}, Windows a blocat {LogAnalyzer.Dfir.Language.RoText.Count(win.Count, "conexiune", "conexiuni")} ale {app} (5157) între {Time(T(win[0]))} și {Time(T(win[^1]))}" + (dests.Length > 0 ? $", spre {dests}" : "") + ". " +
                           "Ce s-a întâmplat: un program de securitate cunoscut a fost oprit repetat din a ieși în rețea. " +
                           "De ce contează: blocările repetate pot însemna că agentul nu mai ajunge la consola lui; dacă alertele au mai ajuns se vede doar în consola EDR. " +

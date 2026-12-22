@@ -64,8 +64,8 @@ public static partial class Wp11Rules
             Classification = Classification.Candidate, Confidence = Confidence.Low, MitreTechniqueId = "", SemanticType = SemanticType.Observation,
             FirstSeenUtc = times.Count > 0 ? times.Min() : null, LastSeenUtc = times.Count > 0 ? times.Max() : null, File = first.Path,
             PlainWhat = rows.Count == 1
-                ? $"indexatorul Windows Search (gatherer) cunoștea fișierul {PlainPhrases.Q(PlainPhrases.Leaf(first.Path))}, dar magazinul de proprietăți din același moment nu îl mai are"
-                : $"indexatorul Windows Search (gatherer) cunoștea {RoT(rows.Count, "fișier", "fișiere")} pe care magazinul de proprietăți din același moment nu le mai are",
+                ? $"Indexatorul Windows Search (gatherer) cunoștea fișierul {PlainPhrases.Q(PlainPhrases.Leaf(first.Path))}, dar magazinul de proprietăți din același moment nu îl mai are"
+                : $"Indexatorul Windows Search (gatherer) cunoștea {RoT(rows.Count, "fișier", "fișiere")} pe care magazinul de proprietăți din același moment nu le mai are",
             Description = $"Rânduri Windows-gather.db al căror DocumentID nu apare ca WorkId între cele {storeRows} intrări ale Windows.db copiat în același moment: " +
                           string.Join("; ", listed) + (more > 0 ? $"; și încă {more} (toate sunt în cronologie, sursa WindowsSearchGather)" : "") + ". " +
                           "Ce s-a întâmplat: fișierele erau cunoscute indexatorului, dar nu mai au intrare în magazinul de proprietăți la același moment; posibil șterse sau mutate după indexare, ori încă neprocesate de indexator. " +

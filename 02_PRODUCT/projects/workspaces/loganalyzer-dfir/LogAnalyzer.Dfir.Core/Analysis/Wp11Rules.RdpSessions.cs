@@ -299,7 +299,7 @@ public static partial class Wp11Rules
             Confidence = correlated ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1021.001", SemanticType = SemanticType.Observation,
             FirstSeenUtc = times.FirstOrDefault(), LastSeenUtc = times.LastOrDefault(),
             User = ToolSafe(latest.User), Ip = latest.Addresses.FirstOrDefault() is { } ip0 ? ToolSafe(ip0) : "",
-            PlainWhat = $"s-au reconstituit sesiunile de lucru la distanță pe acest calculator: {RoText.Count(total, "sesiune", "sesiuni")}" +
+            PlainWhat = $"S-au reconstituit sesiunile de lucru la distanță pe acest calculator: {RoText.Count(total, "sesiune", "sesiuni")}" +
                         (distinctUsers > 0 ? $", pentru {RoText.Count(distinctUsers, "utilizator", "utilizatori")}" : "") + (capped ? " (au fost păstrate cele mai recente, lista este incompletă)" : ""),
             Description = string.Join("; ", listed.Select(DescribeSession)) + (tail.Count > 0 ? ". " + string.Join(". ", tail) : "") + ".",
             ClassificationReason = correlated

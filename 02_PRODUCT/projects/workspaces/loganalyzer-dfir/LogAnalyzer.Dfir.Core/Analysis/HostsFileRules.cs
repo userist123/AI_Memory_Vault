@@ -90,7 +90,7 @@ public static class HostsFileRules
                     Severity = redirect ? Severity.High : Severity.Medium, Category = "Defense Evasion",
                     Classification = Classification.Direct, Confidence = e.Confidence, MitreTechniqueId = "T1565.001",
                     Host = e.Host,
-                    PlainWhat = redirect ? $"fișierul hosts trimite {shown} la adresa {ipText}" : $"fișierul hosts trimite {shown} la {ipText}, adică numele nu se mai rezolvă către serverul real",
+                    PlainWhat = redirect ? $"Fișierul hosts de pe calculator trimite {shown} la adresa {ipText}" : $"Fișierul hosts de pe calculator trimite {shown} la {ipText}, adică numele nu se mai rezolvă către serverul real",
                     Description = $"Ce s-a întâmplat: în fișierul hosts, rândul {line}, este scris „{Visible(raw)}”. Numele {Visible(shown)} aparține domeniului {sec[0].Domain}, folosit de actualizările Windows, de Microsoft sau de un producător de antivirus. " +
                                   (redirect ? $"Rândul îl asociază cu {ipText}, o adresă care nu este adresa locală a calculatorului (loopback). " : $"Rândul îl asociază cu {ipText}, deci rezolvarea numelui este blocată. ") +
                                   "De ce contează: mutarea sau blocarea acestor nume împiedică actualizările și verificările de securitate; dar unele programe de confidențialitate sau de administrare scriu astfel de rânduri. Ce verificați: cine a adăugat rândul și când (fișierul nu are ore; ora ultimei modificări se vede în proprietățile fișierului).",
@@ -111,7 +111,7 @@ public static class HostsFileRules
                     Severity = benign is null ? Severity.Low : Severity.Info, Category = "Defense Evasion",
                     Classification = benign is null ? Classification.Direct : Classification.BenignKnown, Confidence = e.Confidence, MitreTechniqueId = "T1565.001",
                     Host = e.Host,
-                    PlainWhat = $"fișierul hosts asociază {shown} cu adresa {ipText}",
+                    PlainWhat = $"Fișierul hosts de pe calculator asociază {shown} cu adresa {ipText}",
                     Description = $"Ce s-a întâmplat: în fișierul hosts, rândul {line}, este scris „{Visible(raw)}”. Rândul asociază {Visible(shown)} cu {ipText}, o adresă care nu este adresa locală a calculatorului (loopback). " +
                                   "De ce contează: o asociere manuală poate muta un serviciu către alt server; este și o practică obișnuită pentru servere interne, VPN sau unelte pentru containere. Ce verificați: dacă asocierea este cunoscută și aprobată (fișierul nu are ore).",
                     ClassificationReason = benign is null ? "Rândul este în copia fișierului hosts din caz (Direct); nu este dovedit că numele a fost rezolvat așa și nici scopul rândului."
@@ -135,5 +135,11 @@ public static class HostsFileRules
         return ordered;
     }
 
-    private static string Visible(string s) => Correlation.Visible(s.ReplaceLineEndings(" ").Length > 300 ? s.ReplaceLineEndings(" ")[..300] + "…" : s.ReplaceLineEndings(" "));
+    private static string Visible(string s)
+    {
+        // a tab separates the fields of a hosts row: said in words, not as „⟨U+0009⟩”
+        var line = s.ReplaceLineEndings(" ");
+        if (line.Length > 300) line = line[..300] + "…";
+        return Correlation.Visible(line.Replace("\t", " (caracter ascuns: tabulator) "));
+    }
 }
