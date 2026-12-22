@@ -75,7 +75,20 @@ public sealed class OpeningRowsTests
         var page = Assert.Single(scroll.Elements());
         Assert.Equal("{Binding ViewportHeight, ElementName=" + name + "}", Attr(page, "Height"));   // a height of its own, or the tables would grow to all their rows
         Assert.True(Attr(page, "MinHeight") != "" || page.Descendants().Any(e => e.Name.LocalName == "Setter" && Attr(e, "Property") == "MinHeight"));
+        Assert.Contains("PageWheel.Attach(" + name + ");", File.ReadAllText(Path.Combine(AppSource.Dir(), view.Replace('/', Path.DirectorySeparatorChar) + ".cs")));
     }
+
+    /// <summary>The table keeps the wheel while it has rows to show; at its first or last row, or with all rows in view, the wheel moves the page.</summary>
+    [Theory]
+    [InlineData(-120, 0, 0, true)]      // all rows in view
+    [InlineData(120, 0, 0, true)]
+    [InlineData(-120, 0, 40, false)]    // at the first row, down: the table moves
+    [InlineData(120, 0, 40, true)]      // at the first row, up: the page moves
+    [InlineData(-120, 40, 40, true)]    // at the last row, down: the page moves
+    [InlineData(120, 40, 40, false)]
+    [InlineData(-120, 39, 40, false)]   // one row left
+    public void The_wheel_moves_the_page_only_where_the_table_ends(int delta, double offset, double scrollable, bool page) =>
+        Assert.Equal(page, PageWheel.AtItsEnd(delta, offset, scrollable));
 
     // ---------------------------------------------------------------- the alert window
 
