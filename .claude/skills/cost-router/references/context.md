@@ -15,7 +15,18 @@ Status: guidance, not hook-enforced, except the items marked (hook).
   files, skill text or the first part of a reused brief.
 - Do not change the main-session model, top-level effort or tool set mid-task; each change
   cold-starts the cache and resends the conversation at full price. Switch between tasks.
-- Parallel agents with the same brief template share a cached prefix; put the slice-specific part last.
+- Agents of one Workflow with the same role and settings share tools and system prompt; with one identical brief they
+  share their whole start (references/fan-out.md).
+- **The cache of a subagent ends five minutes after its last request started** (the main session on a subscription: one
+  hour). After a longer wait the next request pays for the whole context again, on Opus and Sonnet at about 25 times the
+  price. So the shell commands of one message wait at most 240 seconds together. A longer command goes on in the
+  background; the agent waits for its end in steps before its final answer, which may stop it. The enforce hook says so
+  once to each agent (hook).
+- A follow-up to an agent that finished more than five minutes ago pays for its whole context too: a new agent with a
+  short checkpoint is cheaper.
+- `python <skill>/lib/cache_report.py [<session>.jsonl]` shows what a session wrote, read and wrote a second time, for
+  which tool it had waited, and what a five-minute cache would have cost the main session. One session of 2026-12-22,
+  by cost: written to the cache 47%, output 30%, read again 23%.
 
 ## Compaction and checkpoint thresholds
 

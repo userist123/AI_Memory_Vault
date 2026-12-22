@@ -8,7 +8,7 @@
 //! with the bytes it received and passes on its output and exit code. The rules live in the hook: `is_quiet` mirrors
 //! its needs_no_decision(), and may only ever be stricter. No deny text, allowlist or route logic belongs here.
 //!
-//! Mirrors: 68eee3560a799158d2efd013dabbbed1b4935feefb977a491705924b1e44f00f
+//! Mirrors: bf1eb338dda53bb225003577a3b6334d63495bbcdc9e708c61a6a3695cb0ccd7
 //! (sha256 of the mirrored Python source; test_cost_router_native_gate.py prints the new value once the rules change)
 
 use std::borrow::Cow;
@@ -25,6 +25,7 @@ use std::thread;
 /// other rules or a damaged hook does not match, and then the hook itself decides.
 const HOOK_SHA256: Option<&str> = option_env!("COST_ROUTER_HOOK_SHA256");
 const GUARDED_ROLES: [&str; 3] = ["fable-executor", "dfir-analyst", "test-author"];
+const LONG_WAIT_MS: u32 = 120_000; // the hook has a note for a subagent whose command may take longer
 const MAX_INPUT: usize = 16 << 20; // a larger call is passed on without being parsed
 const MAX_FILE: u64 = 1 << 20; // state and marker files are far below 1 KiB, the hook below 100 KiB
 const MAX_DEPTH: usize = 64;
@@ -70,7 +71,7 @@ fn is_quiet(input: &[u8]) -> Option<()> {
         return Some(());
     }
     if !plain(text(&call, "agent_id")?)?.is_empty() || in_subagents_dir(text(&call, "transcript_path")?) {
-        return Some(());
+        return ends_soon(&call);
     }
     let session = plain(text(&call, "session_id")?)?;
     if !is_session_id(session) {
@@ -87,8 +88,7 @@ fn is_quiet(input: &[u8]) -> Option<()> {
         None | Some(Value::Number("1")) => {}
         _ => return None,
     }
-    if ["Bash", "PowerShell"].contains(&text(&call, "tool_name")?) {
-        let Some(Value::Object(tool_input)) = get(&call, "tool_input") else { return None };
+    if let Some(tool_input) = shell_input(&call)? {
         if text(tool_input, "command")?.replace(['"', '\''], "").contains("route") {
             return None;
         }
@@ -102,6 +102,27 @@ fn is_quiet(input: &[u8]) -> Option<()> {
     }
     let marker = read_file(&with_suffix(&base, ".delegated")).ok()?;
     (marker.trim_ascii() == epoch.as_bytes()).then_some(())
+}
+
+/// The input of a shell call, Some(None) for the call of another tool.
+fn shell_input<'a>(call: &'a Object<'a>) -> Option<Option<&'a Object<'a>>> {
+    if !["Bash", "PowerShell"].contains(&text(call, "tool_name")?) {
+        return Some(None);
+    }
+    let Some(Value::Object(tool_input)) = get(call, "tool_input") else { return None };
+    Some(Some(tool_input))
+}
+
+/// Some(()) for a call that cannot hold a subagent for more than two minutes.
+fn ends_soon(call: &Object) -> Option<()> {
+    let Some(tool_input) = shell_input(call)? else { return Some(()) };
+    let limit = match get(tool_input, "timeout") {
+        None | Some(Value::Null) => 0,
+        Some(Value::Number(limit)) => limit.parse::<u32>().ok()?,
+        _ => return None,
+    };
+    let default = plain_env("BASH_DEFAULT_TIMEOUT_MS")?;
+    (limit <= LONG_WAIT_MS && (limit > 0 || default.is_empty())).then_some(())
 }
 
 /// A text field, empty when missing or null. Any other type is left to the hook, which turns it into text its own way.
@@ -227,7 +248,7 @@ fn pass_on(output: &Output) -> i32 {
         return 2; // the answer may have been a denial and nobody received it: block
     }
     match exit_code(output) {
-        126 | 127 => 1, // the launcher reads these two as "the gate could not start"
+        1 | 126 | 127 => 3, // the launcher reads these as "the gate could not start"; to Claude Code 3 is the same as 1
         code => code,
     }
 }

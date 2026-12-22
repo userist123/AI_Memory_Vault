@@ -419,3 +419,14 @@ and what it calls, not what that code does.
 - The repo map is injected on `startup` only (`COST_ROUTER_REPO_MAP=always`: also clear/compact); compact gets a one-line state. Cap 1500 chars (`COST_ROUTER_REPO_MAP_MAX_CHARS`).
 - The Agent hook emits no allow-path context (only the denial reason, or `COST_ROUTER_VERBOSE_ROUTE=1`); read-only agent types (strict allowlist: a project `.claude/agents/<type>.md` whose frontmatter `tools` are all in Read, Grep, Glob, LS, WebFetch, WebSearch or vault-memory read MCP tools; the built-in Explore without such a file, or the project Explore with Bash, is NOT read-only) are clamped to the explore class (haiku, cap one tier above) on non-risky, non-review/design briefs only (review/verify/design or risk >= high keep the old floor); `COST_ROUTER_READONLY_FLOOR=1` restores the old floor. The subagent `prompt` is never modified.
 - `COST_ROUTER_OFF=1` makes every hook inert (the Fable guard of the Agent hook excepted). Evidence: the phase-3 benchmark dir under `07_EVALUATION/reports/` (to be produced).
+- **Cache note** (what it says and why: references/context.md): given once to each subagent, with its first shell call
+  that may take more than two minutes (`timeout`, else `BASH_DEFAULT_TIMEOUT_MS`). The call itself is neither changed nor
+  refused. No note for a call sent to the background, with `COST_ROUTER_ENFORCE=0`, with
+  `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` (a long command would be stopped, not moved), or where an environment variable
+  gives subagents a cache of one hour, or none. The setting `subagentPromptCacheTtl` is not seen; an owner who wants the
+  hour sets `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=1h` instead.
+- **Workflow note**: a Workflow script that names no `agentType` gets one more sentence with the list of roles, because
+  such an agent carries every tool and skill of the session. It needs a settings matcher that sends Workflow calls to
+  the Agent hook; `install.py` registers that hook for `Agent|Task` only.
+- **Native gate** (optional): `install.py --build-native` compiles a program that answers the calls on which the enforce
+  hook would stay silent. Every denial and every note still comes from Python. Details: `native/README.md`.

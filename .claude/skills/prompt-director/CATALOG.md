@@ -48,7 +48,7 @@ Regenerate: `python -I .claude/skills/prompt-director/lib/build_catalog.py`. Che
 | playwright | Chromium headless izolat pentru pagini cu JavaScript și teste web | pagina cere javascript, pagina dinamica, pagina dinamica, testeaza aplicatia web, javascript rendered, headless browser | read | - | - |
 | vercel | Vercel: deploy și proiecte | vercel, deploy pe vercel, vercel deploy | external-action | - | - |
 
-## Agents (9)
+## Agents (10)
 
 | Name | Purpose | Triggers | Risk | Tests | MCP dependencies |
 |---|---|---|---|---|---|
@@ -61,3 +61,4 @@ Regenerate: `python -I .claude/skills/prompt-director/lib/build_catalog.py`. Che
 | test-author | subagent picked by the cost-router task class | scrie teste, test de regresie, doar teste, write tests, regression test | read | - | - |
 | vault-reviewer | subagent picked by the cost-router task class | review la pr, code review, review this diff, verifica afirmatia | read | - | - |
 | vault-worker | subagent picked by the cost-router task class | implementeaza, refactorizeaza, repara testul, redenumeste, adauga un test | read | - | - |
+| workflow-step | named by a Workflow script; never chosen by text | - | local-write | - | - |

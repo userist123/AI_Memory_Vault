@@ -20,7 +20,8 @@ the checkpoint. Do not quietly continue past an envelope.
 ## Metrics
 
 Source: `python .claude/skills/cost-router/hook_agent_usage.py --report [session_id]` (read-only;
-per-subagent model, token split and estimated cost), plus the `lib/check.py` receipts.
+per-subagent model, token split and estimated cost), `lib/cache_report.py` (a whole session: references/context.md),
+plus the `lib/check.py` receipts.
 
 - **First-pass yield** per task class and tier: share of slices whose first attempt passed its check.
 - **Escalation waste:** tokens spent on failed attempts before the passing one.

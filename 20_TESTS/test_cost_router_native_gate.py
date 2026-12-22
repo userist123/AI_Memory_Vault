@@ -132,7 +132,7 @@ def _prepare(home: Path, state=None, marker=None, call=None) -> None:
 
 
 def _env(home: Path, path=None, **extra: str) -> dict:
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("COST_ROUTER")}
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("COST_ROUTER", "BASH_"))}
     env.update({"HOME": str(home), "USERPROFILE": str(home), "PYTHONDONTWRITEBYTECODE": "1"}, **extra)
     if path is not None:
         env["PATH"] = str(path)
@@ -164,7 +164,7 @@ def _hook_in_process(enf, home: Path, raw: bytes, monkeypatch, extra: dict):
     """(exit code, output, state unchanged) of the hook's own entry point; a process per case would take minutes."""
     out, before = io.StringIO(), _snapshot(home)
     with monkeypatch.context() as m:
-        for name in ("COST_ROUTER_OFF", "COST_ROUTER_ENFORCE", "COST_ROUTER_DENY_READS"):
+        for name in ("COST_ROUTER_OFF", "COST_ROUTER_ENFORCE", "COST_ROUTER_DENY_READS", "BASH_DEFAULT_TIMEOUT_MS"):
             m.delenv(name, raising=False)
         for name, value in {"HOME": str(home), "USERPROFILE": str(home), **extra}.items():
             m.setenv(name, value)
@@ -177,6 +177,12 @@ def _hook_in_process(enf, home: Path, raw: bytes, monkeypatch, extra: dict):
 # ---- the cases by name ----------------------------------------------------------------------------------------------
 
 ROUTE = "python -m routing.route_cli route --goal x"
+
+
+def _agent_command(**tool_input) -> dict:
+    return _payload(agent_id="a1", agent_type="vault-worker", tool_name="Bash", tool_input={"command": "ls", **tool_input})
+
+
 QUIET = {  # name: (payload, state, marker, environment)
     "no state": (_payload(), None, None, {}),
     "no session id": (_payload(session_id=None), _state(), None, {}),
@@ -184,6 +190,8 @@ QUIET = {  # name: (payload, state, marker, environment)
     "a session id that is a directory": (_payload(session_id=".."), _state(), None, {}),
     "a session id that is too long": (_payload(session_id="a" * 129), _state(), None, {}),
     "a call of a subagent": (_payload(agent_id="a1", agent_type="vault-worker"), _state(), None, {}),
+    "a shell call of a subagent": (_agent_command(), _state(), None, {}),
+    "a subagent that waits two minutes": (_agent_command(timeout=120_000), _state(), None, {"BASH_DEFAULT_TIMEOUT_MS": "600000"}),
     "a subagent known by its transcript": (
         _payload(transcript_path="C:\\h\\s1\\subagents\\agent-a.jsonl"),  # hygiene: intentional-absolute-path
         _state(), None, {}),
@@ -207,6 +215,13 @@ def _text(call: dict, old: str, new: str) -> bytes:
 HANDED_OVER = {
     "a call to count": (_payload(), _state(), None, {}),
     **{f"a call to count in session {sid[:8]}": (_payload(session_id=sid), _state(), None, {}) for sid in OTHER_SIDS},
+    "a subagent that waits longer": (_agent_command(timeout=120_001), None, None, {}),
+    "a subagent that waits longer in PowerShell": (
+        {**_agent_command(timeout=600_000), "tool_name": "PowerShell"}, None, None, {}),
+    "a subagent whose commands may take longer": (_agent_command(), None, None, {"BASH_DEFAULT_TIMEOUT_MS": "600000"}),
+    "a subagent whose limit counts as none": (_agent_command(timeout=0), None, None, {"BASH_DEFAULT_TIMEOUT_MS": "600000"}),
+    "a limit that is no number": (_agent_command(timeout="600000"), None, None, {}),
+    "a limit with an exponent": (_text(_agent_command(timeout="@"), '"@"', "6e5"), None, None, {}),
     "fable-executor": (_payload(agent_type="fable-executor", agent_id="a1"), None, None, {}),
     "fable-executor, switched off": (_payload(agent_type="fable-executor"), None, None, {"COST_ROUTER_OFF": "1"}),
     "fable-executor of a plugin": (_payload(agent_type="p:Fable-Executor ", agent_id="a1"), None, None, {}),
@@ -350,8 +365,8 @@ def test_a_program_built_for_another_hook_never_answers_alone(tmp_path, built):
 
 def _mirrored_digest(enf) -> str:
     parts = [inspect.getsource(f) for f in (enf._read_stdin, enf.is_fable_executor, enf.from_subagent,
-                                            enf.needs_no_decision, enf.main)]
-    parts += [repr(x) for x in (enf.FABLE_EXECUTOR_ROLE, enf.GUARDED_ROLES, enf._OFF, enf.SHELL_TOOLS)]
+                                            enf.long_shell_wait, enf.needs_no_decision, enf.main)]
+    parts += [repr(x) for x in (enf.FABLE_EXECUTOR_ROLE, enf.GUARDED_ROLES, enf._OFF, enf.SHELL_TOOLS, enf.LONG_WAIT_MS)]
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
 
 
@@ -365,9 +380,9 @@ def test_the_source_names_the_python_rules_it_mirrors(enf):
 # ---- handing over ---------------------------------------------------------------------------------------------------
 
 @needs_rustc
-@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (2, 2), (126, 1), (127, 1)])
+@pytest.mark.parametrize("code,expected", [(0, 0), (1, 3), (2, 2), (3, 3), (126, 3), (127, 3)])
 def test_the_answer_of_the_hook_is_passed_on(tmp_path, built, code, expected):
-    """126 and 127 are what a shell reports for a program it could not start, so they never leave this one."""
+    """1, 126 and 127 tell the launcher that a program could not start, so they never leave this one."""
     home = tmp_path / "home"
     _prepare(home, _state())
     r = subprocess.run([str(built.gate), str(HOOK)], input=_raw(_payload()), capture_output=True, timeout=30,
@@ -454,7 +469,10 @@ FIELDS = {
                         "C:\\h\\subagents\\a"),  # hygiene: intentional-absolute-path
     "tool_name": (*ODD, "Bash", "Bash", "PowerShell", "bash", "Read", "Grep", "Write", "Workflow", "NotebookEdit"),
     "tool_input": (*ODD, *({"command": c} for c in (*ODD, "ls", ROUTE, "git status", "python -m 'routing.rou'te_cli route",
-                                                    "ROUTE", "cat x > y", "curl http://x"))),
+                                                    "ROUTE", "cat x > y", "curl http://x")),
+                   *({"command": "ls", "timeout": t} for t in (*ODD, 119_999, 120_000, 120_001, 600_000, "600000", 6e5, -1,
+                                                               10 ** 400)),
+                   {"command": "ls", "timeout": 600_000, "run_in_background": True}),
 }
 STATE_FIELDS = {
     "subagent": (*ODD, "vault-worker", "Explore"), "delegated": ODD, "epoch": (*ODD, "e1", "e1", "e2", " e1", "\u0103"),
@@ -463,7 +481,8 @@ STATE_FIELDS = {
 MARKERS = (None, None, None, b"e1", b"e1", b"e1\r\n", b"e2", b"", b"\xff", b"\xc2\xa0e1", b"0", b"True")
 ENVIRONMENTS = (*({},) * 8, {"COST_ROUTER_OFF": "1"}, {"COST_ROUTER_OFF": "yes "}, {"COST_ROUTER_OFF": "0"},
                 {"COST_ROUTER_OFF": "\u00a01"}, {"COST_ROUTER_ENFORCE": "0"}, {"COST_ROUTER_ENFORCE": " 0\t"},
-                {"COST_ROUTER_ENFORCE": "00"}, {"COST_ROUTER_DENY_READS": "1"})
+                {"COST_ROUTER_ENFORCE": "00"}, {"COST_ROUTER_DENY_READS": "1"},
+                *({"BASH_DEFAULT_TIMEOUT_MS": v} for v in ("600000", "60000", " 6e5", "\u00a0600000", "x", "")))
 PIECES = (b'"', b"\\", b",", b":", b"{", b"}", b"[", b"]", b"0", b"-", b"e", b".", b" ", b"\n", b"\x00", b"\xff", b"\xef\xbb\xbf",
           b"\\u0000", b"\\ud800", b"\\ud83d\\ude00",  # hygiene: intentional-absolute-path
           b"NaN", b"null", b"1e999", b'"agent_id":"a1",', b'"agent_type":"fable-executor",')
@@ -565,12 +584,18 @@ REMOVALS = {
     "a session id of full length": ("(1..=128)", "(1..=127)"),
     "the file is no directory": ("parts.next_back();", ""),
     "a session with a state": ("ErrorKind::NotFound => return Some(()),", "ErrorKind::NotFound || true => return Some(()),"),
-    "the state format": ("        _ => return None,\n    }\n    if [", "        _ => {}\n    }\n    if ["),
+    "the state format": ("        _ => return None,\n    }\n    if let", "        _ => {}\n    }\n    if let"),
     "a router receipt": ('.contains("route") {', '.contains("\\0") {'),
     "quotes in a command": ("""replace(['"', '\\''], "")""", """replace(['\\0'], "")"""),
     "PowerShell": ('["Bash", "PowerShell"]', '["Bash", "Bash"]'),
-    "a shell call has an input object": ("get(&call, \"tool_input\") else { return None };",
-                                         "get(&call, \"tool_input\") else { return Some(()) };"),
+    "a shell call has an input object": ("get(call, \"tool_input\") else { return None };",
+                                         "get(call, \"tool_input\") else { return Some(None) };"),
+    "a subagent that waits long": ("limit <= LONG_WAIT_MS &&", "true &&"),
+    "the exact limit of a short wait": ("LONG_WAIT_MS: u32 = 120_000;", "LONG_WAIT_MS: u32 = 120_001;"),
+    "a raised default limit": ("(limit > 0 || default.is_empty())", "true"),
+    "a limit of zero counts as none": ("(limit > 0 || default.is_empty())", "(get(tool_input, \"timeout\").is_some() || default.is_empty())"),
+    "a limit that is a plain number": ("limit.parse::<u32>().ok()?,\n        _ => return None,", "limit.parse::<u32>().ok()?,\n        _ => 1,"),
+    "a limit that can be read": ("limit.parse::<u32>().ok()?", "limit.parse::<u32>().unwrap_or(1)"),
     "an active route": ('if !is_true(get(&state, "subagent"))? ||', 'if true ||'),
     "a truth value that is certain": ("Some(Value::Text(value)) => Some(!value.is_empty()),\n        _ => None,",
                                       "Some(Value::Text(value)) => Some(!value.is_empty()),\n        _ => Some(false),"),

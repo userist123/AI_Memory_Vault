@@ -121,6 +121,12 @@
    "silent": true,
    "why": "subagent picked by the cost-router task class"
   },
+  "agent:workflow-step": {
+   "phrases": [],
+   "risk": "local-write",
+   "silent": true,
+   "why": "named by a Workflow script; never chosen by text"
+  },
   "mcp:agent-bridge": {
    "own_hook": true,
    "phrases": [

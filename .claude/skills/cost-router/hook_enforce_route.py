@@ -7,7 +7,8 @@ Makes the route binding: when the current prompt's route (written by hook_prompt
 delegated yet, the main session gets FREE_MAIN_CALLS (3) tool calls of its own (one-minute work);
 the next one is denied (read-only Read/Grep/Glob only get the reason as additionalContext once; COST_ROUTER_DENY_READS=1 denies them too) with a reason telling it to delegate with the Agent tool.
 
-Only the main session is bound: a call of a subagent (see from_subagent) is allowed without touching any state.
+Only the main session is bound by the route; a subagent (see from_subagent) meets only the guards of its own role. Its
+first call that may take more than two minutes carries a note on the life of its prompt cache (see cache_note).
 Allowed silently as well: no state, route.subagent null (main-session classes, "#direct"), state.delegated true
 (for the rest of the prompt, once any Agent/Task spawn or Workflow call happened), COST_ROUTER_ENFORCE=0;
 needs_no_decision() answers these calls before anything is imported. PowerShell is counted, exempted and gated like
@@ -187,6 +188,20 @@ def from_subagent(data: dict) -> bool:
     return "subagents" in str(data.get("transcript_path") or "").replace("\\", "/").split("/")[:-1]
 
 
+LONG_WAIT_MS = 120_000  # what Claude Code gives a command that names no `timeout`
+
+
+def long_shell_wait(data: dict) -> bool:
+    """True for a shell call that may hold its agent for more than two minutes."""
+    tool_input = data.get("tool_input")
+    if data.get("tool_name") not in SHELL_TOOLS or not isinstance(tool_input, dict) or tool_input.get("run_in_background"):
+        return False
+    try:
+        return float(tool_input.get("timeout") or os.environ.get("BASH_DEFAULT_TIMEOUT_MS") or 0) > LONG_WAIT_MS
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 GUARDED_ROLES = ("dfir-analyst", "test-author")  # see role_guard
 _OFF = ("1", "true", "yes", "on")
 
@@ -199,7 +214,8 @@ def needs_no_decision(data: dict) -> bool:
       1. COST_ROUTER_OFF is 1, true, yes or on, any case                                  -> True
       2. COST_ROUTER_ENFORCE is 0                                                         -> True
       3. agent_type is dfir-analyst or test-author, any case (role guard)                 -> False
-      4. agent_id is not empty, or transcript_path has a parent directory `subagents`     -> True
+      4. agent_id is not empty, or transcript_path has a parent directory `subagents`     -> True, unless
+         the shell command of this subagent may take more than two minutes (long_shell_wait)
       5. session_id is not 1-128 of [A-Za-z0-9_.-], or is `.` or `..`                     -> True
       6. ~/.claude/cache/cost-router/route-<session_id>.json does not exist               -> True
       7. that file is unreadable, not a JSON object, or has a `format` other than 1       -> False
@@ -215,7 +231,7 @@ def needs_no_decision(data: dict) -> bool:
     if str(data.get("agent_type") or "").strip().lower() in GUARDED_ROLES:
         return False
     if from_subagent(data):
-        return True
+        return not long_shell_wait(data)
     sid = str(data.get("session_id") or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", sid) or sid in (".", ".."):
         return True
@@ -905,11 +921,45 @@ def route_state_free() -> int:
     return route_state.FREE_MAIN_CALLS
 
 
+CACHE_NOTE = AllowNote("cost-router: your prompt cache ends five minutes after your last request started, and a longer wait"
+                       " makes the next request many times dearer. From now on let the shell commands of one message wait"
+                       " at most 240 seconds together (`timeout`). Skip no check for this: a command that needs longer goes"
+                       " on in the background and writes its output to a file. Wait for its end, at most 240 seconds at a"
+                       " time, before your final answer: that answer may stop it.")
+
+
+def _cache_lives_five_minutes() -> bool:
+    """For a subagent, as the environment has it, in Claude Code's order. The setting subagentPromptCacheTtl is not seen."""
+    env = {name: os.environ.get(name, "").strip().lower() for name in (
+        "DISABLE_PROMPT_CACHING", "FORCE_PROMPT_CACHING_5M", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL", "ENABLE_PROMPT_CACHING_1H")}
+    if env["DISABLE_PROMPT_CACHING"] in _OFF:
+        return False
+    if env["FORCE_PROMPT_CACHING_5M"] in _OFF:
+        return True
+    chosen = env["CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL"]
+    return chosen == "5m" if chosen in ("5m", "1h") else env["ENABLE_PROMPT_CACHING_1H"] not in _OFF
+
+
+def cache_note(data: dict):
+    """CACHE_NOTE with the first long shell call of a subagent, then never again (where nothing can be stored under
+    ~/.claude/cache: with each of them). The call itself stays as it is: in auto mode Claude Code may refuse a call that a
+    hook changed after its review."""
+    import route_state  # noqa: E402
+    if not _cache_lives_five_minutes():
+        return None
+    if os.environ.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "").strip().lower() in _OFF:
+        return None  # a command that reaches its limit would be stopped
+    agent = data.get("agent_id") or re.split(r"[/\\]", str(data.get("transcript_path")))[-1]
+    return None if route_state.seen_event(data.get("session_id"), f"cache:{agent}") else CACHE_NOTE
+
+
 def decide(data: dict):
     """Return a deny reason, an AllowNote (allow + context), or None to allow. Updates the session state as a side effect."""
     import route_state  # noqa: E402
-    if route_state.enforcement_disabled() or from_subagent(data):
+    if route_state.enforcement_disabled():
         return None
+    if from_subagent(data):
+        return cache_note(data) if long_shell_wait(data) else None
     sid = data.get("session_id")
     state = route_state.load(sid)
     if state is None:

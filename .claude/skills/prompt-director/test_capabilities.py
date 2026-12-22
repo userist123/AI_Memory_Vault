@@ -27,7 +27,7 @@ VAULT_AGENTS = SKILL.parent.parent / "agents"  # the agents cost-router installs
 # the subagents cost-router installs and routes (cost-router/install.py); its line already names them, so they are
 # never capability candidates. The owner's own agents (hattrick-manager) are not routed and stay candidates.
 COST_ROUTER_AGENTS = frozenset({"Explore", "check-runner", "dfir-analyst", "fable-consultant", "fable-executor",
-                                "test-author", "vault-reviewer", "vault-worker"})
+                                "test-author", "vault-reviewer", "vault-worker", "workflow-step"})
 
 
 def _load(name: str):
@@ -244,7 +244,7 @@ class MatcherTests(unittest.TestCase):
                       "curatenie-temporare", "designer-ui", "document-uman", "invitatii-cinematice", "logo-design",
                       "prompt-director", "surse-web", "testare-aplicatie", "unslop"],
             "agent": ["Explore", "check-runner", "dfir-analyst", "fable-consultant", "fable-executor",
-                      "hattrick-manager", "test-author", "vault-reviewer", "vault-worker"],
+                      "hattrick-manager", "test-author", "vault-reviewer", "vault-worker", "workflow-step"],
             "mcp": ["agent-bridge", "clips-kitty", "ai-website-studio", "chrome-user", "chrome-devtools", "playwright",
                     "fetch", "chat-browser", "desktop-commander"],
         }

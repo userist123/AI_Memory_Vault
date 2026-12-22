@@ -13,7 +13,7 @@
   "en": []
  },
  "selectable": false,
- "summary": "Executor of last resort (default off): only after a sonnet and an opus attempt failed the same check; Opus review mandatory.",
+ "summary": "Executor of last resort (gated by rules.fable_executor): only after a sonnet and an opus attempt failed the same check; Opus review mandatory.",
  "run_in": "subagent",
  "tier": {
   "min": "fable",

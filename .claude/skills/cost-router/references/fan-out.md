@@ -25,6 +25,30 @@ Default: one implementation agent at a time. Several writers may run at once onl
 - Launch independent agents in one message; they cannot see each other or your conversation, so
   each brief is self-contained (goal, owned files, forbidden files, test command, output contract).
 
+## Workflow agents: a role for each, one start for all
+
+- **Name an `agentType` for every agent.** Without one it carries every tool and skill of the session through each
+  request, up to 60,000 tokens. `workflow-step` is the neutral role for a step that fits no other.
+- **What agents share.** The first request of an agent writes tools, system prompt, project context and brief to the
+  cache. A Workflow holds agents with the same role, model, effort, schema and working directory for up to five seconds,
+  until the first one is answered. The others then read tools and system prompt from the cache, on Opus and Sonnet at
+  about a twenty-fifth of the price. They read the rest of the start too only when the brief is the same to the last
+  word. The Agent tool does not hold agents back.
+- **Several parts of one kind: one brief.**
+  1. The brief lists all parts with their numbers and is the same text for every agent; role, model, effort and schema
+     are the same too. `isolation` stays unset: another working directory is another start.
+  2. Each agent takes its part itself, so the role needs Bash and may write (not `Explore`). Its first step is this
+     command, with a folder that is new for this wave in place of `$D` and the numbers of your parts in place of
+     `1 2 3 4`. The brief says: do only the part it prints, and report its number; nothing printed means nothing to do.
+
+         mkdir -p "$D" && for k in 1 2 3 4; do mkdir "$D/$k" 2>/dev/null && echo "part $k" && break; done
+
+     `mkdir` makes a folder for one caller only, so no part is done twice.
+  3. The script compares the numbers that came back with the list. For each missing part it starts an agent with a
+     brief of its own, because an agent can stop after it took a number. The main session deletes the folder at the end.
+- Votes on one question need no numbers: send the same text to all. Parts that need another role or model keep their
+  own briefs.
+
 ## Integration
 
 - The integrator is the Opus main session. It merges in small batches (one or two slices at a time),

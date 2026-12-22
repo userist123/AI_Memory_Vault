@@ -110,6 +110,8 @@ for multi-step code, design, risky work or verification. Cloud sessions have no 
   Agent reports are not verification; only what was run counts.
 - Launch independent subagents in one message, not serially. Each subagent is a fresh prefix: give
   it everything it needs in the brief; it cannot see your conversation.
+- In a Workflow, name an `agentType` for every agent (`workflow-step` when no other role fits). Agents
+  with one identical brief share their start: references/fan-out.md.
 
 ## 2A. Agent lifecycle and review rounds (hard rules, measured 2026-10-14..16)
 
@@ -250,5 +252,6 @@ Load one only when the task needs it (progressive disclosure):
 - `references/escalation.md`: after a failed attempt, or when choosing reviewers.
 - `references/budgets-metrics.md`: when a task grows past a few agents or retries; weekly metrics review.
 - `references/checkpoint.md`: before seeding a new agent or starting a new session from a checkpoint.
-- `references/context.md`: when outputs get bulky or a session approaches its context thresholds.
+- `references/context.md`: when outputs get bulky or a session approaches its context thresholds. It also
+  says how long a cache lives and shows what a session paid for it.
 

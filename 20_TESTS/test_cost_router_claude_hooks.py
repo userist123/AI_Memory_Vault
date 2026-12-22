@@ -653,6 +653,27 @@ def test_a_fable_model_in_a_workflow_script_is_a_setting_not_a_mention(tmp_path,
     assert ("Fable" in deny_reason(run(AGENT, workflow_call({"script": script}), tmp_path))) is fable
 
 
+def test_a_workflow_without_roles_is_told_what_that_costs(tmp_path):
+    def note(tool_input, tid):
+        return json.loads(run(AGENT, workflow_call(tool_input, tid), tmp_path).stdout)["hookSpecificOutput"]["additionalContext"]
+    script = tmp_path / "flow.js"
+    script.write_text("await agent('compare', {model: 'opus'})", encoding="utf-8")
+    for n, tool_input in enumerate((WORKFLOW, {"scriptPath": str(script)})):
+        assert "workflow-step" in note(tool_input, f"bare{n}")
+    named = {"script": "await agent('compare', {model: 'opus', agentType: 'workflow-step'})"}
+    odd = ({"scriptPath": number} for number in (7, 1, True, None))  # 1 is the standard output of the hook
+    for n, tool_input in enumerate((named, {"name": "saved"}, {"scriptPath": str(tmp_path / "gone.js")}, *odd)):
+        assert "agentType" not in note(tool_input, f"other{n}") and "name a model" in note(tool_input, f"again{n}")
+
+
+def test_the_neutral_workflow_role_adds_nothing_to_the_call():
+    """The script names the model, and what the role lists is all it starts with: files, a shell and the web."""
+    text = (ROOT / ".claude" / "agents" / "workflow-step.md").read_text(encoding="utf-8")
+    front = dict(line.split(": ", 1) for line in text.split("---")[1].strip().splitlines())
+    assert set(front) == {"name", "description", "tools"} and front["name"] == "workflow-step"
+    assert set(front["tools"].split(", ")) == {"Read", "Grep", "Glob", "Bash", "Edit", "Write", "WebFetch", "WebSearch", "TaskStop"}
+
+
 def test_inhook_router_timeout_kills_a_grandchild_holding_the_handles(tmp_path):
     import time
     proj = fake_vault(tmp_path)

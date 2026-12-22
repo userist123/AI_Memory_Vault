@@ -3,7 +3,7 @@
 
 Sets the model of every subagent spawn from the policy route of its brief (description + prompt):
   - the exact `fable-consultant` agent -> Fable 5.2, read-only and advisory only (requires an opus session);
-  - the exact `fable-executor` agent -> Fable 5.2 only through _fable_executor_gate (default off, SKILL.md 4G);
+  - the exact `fable-executor` agent -> Fable 5.2 only through _fable_executor_gate (rules.fable_executor, SKILL.md 4G);
   - every other Fable alias/model ID -> Opus (or capped to session tier), including unclassified briefs;
   - no model given             -> the route's model;
   - a model given              -> kept between the route's model and one tier above it (a one-notch
@@ -47,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 RISK_PREFIXES = ("risk_detected", "risk_floor")
 SPAWN_TOOLS = ("Agent", "Task")  # "Task" is the legacy name of the spawn tool
 FABLE_CONSULTANT = "fable-consultant"
-FABLE_EXECUTOR = "fable-executor"  # M11: gated, default off (see _fable_executor_gate)
+FABLE_EXECUTOR = "fable-executor"  # M11: gated (see _fable_executor_gate)
 FABLE_AGENTS = (FABLE_CONSULTANT, FABLE_EXECUTOR)
 HEAVY_CLASSES = ("implement", "design", "frontier")  # M12 condition (i): the owner prompt's route class, never the brief
 REVIEWER_MARKS = ("review", "verif")  # vault-reviewer, code-review, verifier: never below Opus
@@ -1308,7 +1308,7 @@ def _live_operation_hit(brief: str, stems, specialists):
 
 
 def _fable_executor_gate(data: dict, tool_input: dict, fields, path, pinned, off: bool) -> int:
-    """M11 gate for a `fable-executor` spawn (default off). Every condition must hold, else exit 2 naming it:
+    """M11 gate for a `fable-executor` spawn. Every condition must hold, else exit 2 naming it:
     (a) rules.fable_executor.enabled in the INSTALLED, hash-verified policy; (b) the session runs Opus; (c) the
     definition is the pinned one and passes its own exact validator, no project file claims the name; (d) this session
     and prompt epoch hold a failed check.py receipt from a sonnet-tier AND from an opus-tier attempt of the same check,
@@ -1500,6 +1500,17 @@ def _script_sets_fable(code: str) -> bool:
                for m in re.finditer(_MODEL_SETTING, code) for i in re.findall("\x00(\\d+)\x00", m[1] or ""))
 
 
+def _script_text(tool_input: dict) -> str:
+    """The script of a Workflow call, which comes as text or as the path of a file. Empty when it cannot be read."""
+    if isinstance(tool_input.get("script"), str):
+        return tool_input["script"][:SCRIPT_MAX_BYTES]
+    try:
+        with open(str(tool_input["scriptPath"]), "rb") as fh:  # str: a number would open one of this hook's own streams
+            return fh.read(SCRIPT_MAX_BYTES).decode("utf-8", errors="replace")
+    except (KeyError, OSError, ValueError):
+        return ""
+
+
 def _sets_fable(value, key: str = "") -> bool:
     """A Fable model as the value of a `model` field anywhere in a tool input, or set in its script."""
     if isinstance(value, dict):
@@ -1508,14 +1519,8 @@ def _sets_fable(value, key: str = "") -> bool:
         return any(_sets_fable(v, key) for v in value)
     if not isinstance(value, str):
         return False
-    if key == "script":
-        return _script_sets_fable(value[:SCRIPT_MAX_BYTES])
-    if key == "scriptPath":
-        try:
-            with open(value, "rb") as fh:
-                return _script_sets_fable(fh.read(SCRIPT_MAX_BYTES).decode("utf-8", errors="replace"))
-        except (OSError, ValueError):
-            return False
+    if key in ("script", "scriptPath"):
+        return _script_sets_fable(_script_text({key: value}))
     return key.lower().endswith("model") and bool(re.fullmatch(_FABLE_ID, value.strip()))
 
 
@@ -1550,6 +1555,10 @@ def _agents_elsewhere(data: dict, off: bool) -> int:
     line = (f"cost-router: name a model for every agent() of the workflow (haiku look-up, sonnet implementation, opus"
             f" review); without one it runs on {inherited}." if workflow else
             f"cost-router: this call names no model; the new session may run on {inherited}. Name one.")
+    script = _script_text(tool_input) if workflow else ""
+    if script and "agentType" not in script:
+        line += (" Name an agentType too: Explore, vault-worker, vault-reviewer, or workflow-step for any other step. Without"
+                 " one an agent carries every tool and skill of this session through each request, up to 60,000 tokens.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": line}}))
     return 0
 
