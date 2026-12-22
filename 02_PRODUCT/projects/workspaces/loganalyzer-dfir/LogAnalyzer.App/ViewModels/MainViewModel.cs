@@ -1089,19 +1089,20 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 try
                 {
-                    var sb = new StringBuilder();
-                    sb.AppendLine("Timestamp,Source,Category,Severity,MitreTags,UserOrHost,Description");
-                    
                     string filteredSearch = GetFilteredSearchText(SearchEventsText);
-                    var allTimeline = _databaseService.GetTimeline(10000, 0, filteredSearch);
-                    foreach (var item in allTimeline)
-                    {
-                        var line = $"{item.Timestamp:yyyy-MM-dd HH:mm:ss},{CsvCell(item.Source)},{CsvCell(item.Category)},{CsvCell(item.Severity)},{CsvCell(item.MitreTags)},{CsvCell(item.UserOrHost)},{CsvCell(item.Description)}";
-                        sb.AppendLine(line);
-                    }
-
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv", allTimeline.Count(), dialog.FileName,
-                            () => File.WriteAllText(dialog.FileName, sb.ToString(), Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
+                    int count = _databaseService.GetTimelineCount(filteredSearch);
+                    int written = 0;
+                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv", count, dialog.FileName, () =>
+                        {
+                            try
+                            {
+                                using var writer = new StreamWriter(dialog.FileName, false, Encoding.UTF8);
+                                written = WriteTimelineCsv(writer, (limit, offset) => _databaseService.GetTimeline(limit, offset, filteredSearch));
+                            }
+                            catch { File.Delete(dialog.FileName); throw; }   // a half-written file would be a silent cut
+                        }) is { } refused) { ShowExportRefused(refused); return; }
+                    StatusMessage = $"Export CSV: {written} rânduri (toate rândurile filtrului curent)."
+                        + (written != _databaseService.GetTimelineCount(filteredSearch) ? " Datele s-au schimbat în timpul exportului: fișierul poate avea rânduri lipsă sau repetate." : "");
                     MessageBox.Show("Raportul CSV a fost exportat cu succes!", "Export Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
@@ -1109,6 +1110,27 @@ namespace LogAnalyzer.UI.ViewModels
                     MessageBox.Show($"Eroare la exportul raportului: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
+        }
+
+        private const int CsvPageRows = 5000;
+
+        /// <summary>Writes every row the pages give, one page at a time; returns how many rows were written.</summary>
+        internal static int WriteTimelineCsv(TextWriter writer, Func<int, int, IEnumerable<TimelineItem>> page)
+        {
+            writer.WriteLine("Timestamp,Source,Category,Severity,MitreTags,UserOrHost,Description");
+            int written = 0, got;
+            do
+            {
+                got = 0;
+                foreach (var item in page(CsvPageRows, written))
+                {
+                    writer.WriteLine($"{item.Timestamp:yyyy-MM-dd HH:mm:ss},{CsvCell(item.Source)},{CsvCell(item.Category)},{CsvCell(item.Severity)},{CsvCell(item.MitreTags)},{CsvCell(item.UserOrHost)},{CsvCell(item.Description)}");
+                    got++;
+                }
+                written += got;
+            }
+            while (got == CsvPageRows);
+            return written;
         }
 
         [RelayCommand]
@@ -1344,7 +1366,12 @@ namespace LogAnalyzer.UI.ViewModels
         /// One CSV cell of the Audit_Report export through the shared escaping (independent review #4): hidden characters removed and marked,
         /// formulas neutralised (security audit #8), RFC 4180 quoting.
         /// </summary>
-        internal static string CsvCell(string? field) => LogAnalyzer.Dfir.IO.CsvWriter.Escape(field ?? "");
+        internal static string CsvCell(string? field)
+        {
+            var cell = LogAnalyzer.Dfir.IO.CsvWriter.Escape(field ?? "");
+            // a spreadsheet set to „;” as list separator (Romanian Windows) would split an unquoted value and read the rest as a new cell
+            return cell.StartsWith('"') || cell.IndexOfAny([';', '\t']) < 0 ? cell : "\"" + cell + "\"";
+        }
 
         [RelayCommand]
         private void OpenAuditFolder()
@@ -1806,9 +1833,11 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 try
                 {
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-stix", DetectedIssues.Count, dialog.FileName,
-                            () => StixMispExportService.ExportToStix21(dialog.FileName, DetectedIssues.ToList(), CurrentIocs.ToList(), _currentSessionHashes)) is { } refused) { ShowExportRefused(refused); return; }
-                    StatusMessage = "Export STIX 2.1 generat cu succes!";
+                    var issues = ReportableIssues();
+                    var indicators = SessionIndicators.Collect(issues);
+                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-stix", issues.Count, dialog.FileName,
+                            () => StixMispExportService.ExportToStix21(dialog.FileName, issues, indicators.Indicators.ToList(), coverage: indicators.Summary)) is { } refused) { ShowExportRefused(refused); return; }
+                    StatusMessage = $"Export STIX 2.1: {indicators.Summary}.";
                 }
                 catch (Exception ex)
                 {
@@ -1826,9 +1855,11 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 try
                 {
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-misp", DetectedIssues.Count, dialog.FileName,
-                            () => StixMispExportService.ExportToMispJson(dialog.FileName, DetectedIssues.ToList(), CurrentIocs.ToList(), OperatorName)) is { } refused) { ShowExportRefused(refused); return; }
-                    StatusMessage = "Export MISP JSON generat cu succes!";
+                    var issues = ReportableIssues();
+                    var indicators = SessionIndicators.Collect(issues);
+                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-misp", issues.Count, dialog.FileName,
+                            () => StixMispExportService.ExportToMispJson(dialog.FileName, issues, indicators.Indicators.ToList(), OperatorName, indicators.Summary)) is { } refused) { ShowExportRefused(refused); return; }
+                    StatusMessage = $"Export MISP JSON: {indicators.Summary}.";
                 }
                 catch (Exception ex)
                 {

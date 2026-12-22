@@ -36,11 +36,14 @@ namespace LogAnalyzer.Core.Services
             _ => "ip-dst",
         };
 
-        public static void ExportToStix21(string filePath, List<DetectedIssue> issues, List<IocItem> iocs, object? sessionHashes = null) =>
-            File.WriteAllText(filePath, BuildStix21(issues, iocs, sessionHashes), Encoding.UTF8);
+        /// <summary>Said of every exported indicator: the application read it in the text of an alert and checked it against nothing.</summary>
+        public const string ExtractedOnly = "Extras automat din textul alertelor; neverificat și neconfirmat ca malițios.";
+
+        public static void ExportToStix21(string filePath, List<DetectedIssue> issues, List<IocItem> iocs, object? sessionHashes = null, string? coverage = null) =>
+            File.WriteAllText(filePath, BuildStix21(issues, iocs, sessionHashes, coverage), Encoding.UTF8);
 
         /// <summary>The STIX 2.1 bundle as text (security audit #14: the string-returning exports no longer go through a temporary file).</summary>
-        public static string BuildStix21(List<DetectedIssue> issues, List<IocItem> iocs, object? sessionHashes = null)
+        public static string BuildStix21(List<DetectedIssue> issues, List<IocItem> iocs, object? sessionHashes = null, string? coverage = null)
         {
             var bundleId = $"bundle--{Guid.NewGuid()}";
             var identityId = $"identity--{Guid.NewGuid()}";
@@ -55,8 +58,8 @@ namespace LogAnalyzer.Core.Services
                     id = identityId,
                     created = DateTime.UtcNow.ToString("o"),
                     modified = DateTime.UtcNow.ToString("o"),
-                    name = "LogAnalyzer DFIR Enterprise Security Operations Center",
-                    identity_class = "organization"
+                    name = "LogAnalyzer",
+                    identity_class = "system"
                 },
                 new
                 {
@@ -65,8 +68,8 @@ namespace LogAnalyzer.Core.Services
                     id = incidentId,
                     created = DateTime.UtcNow.ToString("o"),
                     modified = DateTime.UtcNow.ToString("o"),
-                    name = "Security Incident Investigation Bundle",
-                    description = "Corelație automată a anomaliilor și indicatorilor de compromitere (IoC)."
+                    name = "Sesiune de analiză LogAnalyzer",
+                    description = "Alerte și valori extrase automat dintr-o sesiune de analiză; neverificate." + (coverage is null ? "" : " Conținut: " + coverage + ".")
                 }
             };
 
@@ -106,8 +109,9 @@ namespace LogAnalyzer.Core.Services
                         created = DateTime.UtcNow.ToString("o"),
                         modified = DateTime.UtcNow.ToString("o"),
                         name = $"{ioc.Type}: {ioc.Value}",
-                        description = $"Indicator IoC tip {ioc.Type}",
-                        indicator_types = new[] { "malicious-activity" },
+                        description = ExtractedOnly,
+                        indicator_types = new[] { "anomalous-activity" },
+                        valid_from = DateTime.UtcNow.ToString("o"),
                         pattern = StixPattern(ioc),
                         pattern_type = "stix"
                     });
@@ -140,11 +144,11 @@ namespace LogAnalyzer.Core.Services
             return JsonSerializer.Serialize(bundle, new JsonSerializerOptions { WriteIndented = true });
         }
 
-        public static void ExportToMispJson(string filePath, List<DetectedIssue> issues, List<IocItem> iocs, string operatorName) =>
-            File.WriteAllText(filePath, BuildMispJson(issues, iocs, operatorName), Encoding.UTF8);
+        public static void ExportToMispJson(string filePath, List<DetectedIssue> issues, List<IocItem> iocs, string operatorName, string? coverage = null) =>
+            File.WriteAllText(filePath, BuildMispJson(issues, iocs, operatorName, coverage), Encoding.UTF8);
 
         /// <summary>The MISP event as text (no temporary file).</summary>
-        public static string BuildMispJson(List<DetectedIssue> issues, List<IocItem> iocs, string operatorName)
+        public static string BuildMispJson(List<DetectedIssue> issues, List<IocItem> iocs, string operatorName, string? coverage = null)
         {
             var attributes = new List<object>();
 
@@ -172,8 +176,8 @@ namespace LogAnalyzer.Core.Services
                         type = MispType(ioc),
                         category = ioc.Type is IocType.Hash ? "Payload delivery" : "Network activity",
                         value = ioc.Value,
-                        comment = $"IoC {ioc.Type} - Detectat de {operatorName}",
-                        to_ids = true
+                        comment = ExtractedOnly,
+                        to_ids = false
                     });
                 }
             }
@@ -182,10 +186,10 @@ namespace LogAnalyzer.Core.Services
             {
                 Event = new
                 {
-                    info = $"LogAnalyzer Threat Report - Operat de {operatorName}",
+                    info = $"LogAnalyzer: sesiune de analiză, operator {operatorName}" + (coverage is null ? "" : $" ({coverage})"),
                     date = DateTime.UtcNow.ToString("yyyy-MM-dd"),
-                    threat_level_id = "2",
-                    analysis = "2",
+                    threat_level_id = "4",   // undefined: the application does not rate the threat
+                    analysis = "0",          // initial
                     distribution = "0",
                     Attribute = attributes
                 }
