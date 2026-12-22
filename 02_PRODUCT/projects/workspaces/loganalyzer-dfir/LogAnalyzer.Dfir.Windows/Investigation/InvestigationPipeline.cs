@@ -84,6 +84,8 @@ public sealed class InvestigationResult
     public string DetectionsNotKept { get; set; } = "";
     /// <summary>Anti-forensics checks: DETECTED / NOT_DETECTED / UNDETERMINED per technique (Analysis/anti_forensics.json).</summary>
     public List<AntiForensicCheck> AntiForensics { get; } = [];
+    /// <summary>Set by the case loader when the checks of <see cref="AntiForensics"/> are not available in a reopened case: the sentence that says so ("" = they are).</summary>
+    public string AntiForensicsNotKept { get; set; } = "";
     /// <summary>The procedure profile used by this run (null = none: log clears stay NotAssessed). Its snapshot is Analysis/procedure_profile.json.</summary>
     public ProcedureProfile? Procedure { get; set; }
     /// <summary>E7: drive letters the station facts tie to removable media (a reopened case gets them back from Analysis/user_activity.json).</summary>
@@ -105,7 +107,9 @@ public sealed class InvestigationResult
     }
     /// <summary>WP15b: policy change timeline, configured/applied/enforced/observed levels, control gaps and unreliable-time windows (Analysis/policy_timeline.json).</summary>
     public PolicyTimelineResult? PolicyTimeline { get; set; }
-    public string PolicyTimelineLine => PolicyTimeline is null ? "Cronologie politici: nedefinită (nu a fost calculată)."
+    /// <summary>Set by the case loader when <see cref="PolicyTimeline"/> of a reopened case is not available: the sentence that says so ("" = it is).</summary>
+    public string PolicyTimelineNotKept { get; set; } = "";
+    public string PolicyTimelineLine => PolicyTimeline is null ? PolicyTimelineNotKept.Length > 0 ? PolicyTimelineNotKept : "Cronologie politici: nedefinită (nu a fost calculată)."
         : $"Cronologie politici: {LogAnalyzer.Dfir.Language.RoText.Count(PolicyTimeline.Changes.Count, "modificare", "modificări")} de politică, {LogAnalyzer.Dfir.Language.RoText.Count(PolicyTimeline.Applications.Count, "înregistrare", "înregistrări")} de aplicare GroupPolicy, {PolicyTimeline.Gaps.Count} decalaje de control, {PolicyTimeline.TimeWindows.Count} ferestre de oră nesigură."
           + (PolicyTimeline.ExpectedNote.Length > 0 ? " Politica așteptată: nedefinită." : "");
     /// <summary>WP14a: SHA-256 of the copies of the media / users registers in the case ("" = register not defined, nothing copied).</summary>

@@ -111,7 +111,6 @@ public static class CaseLoader
         {
             return Refuse("cazul nu poate fi citit: " + ex.Message);
         }
-        if (ff is not null) notes.Add("Verificările anti-forensics și etichetele din seturile de amprente nu sunt reîncărcate din caz.");
 
         // Open: audited as the signed-in account (OperatorIdentity), then re-checked.
         CaseWorkspace ws;
@@ -135,6 +134,9 @@ public static class CaseLoader
             try { result.PeTriage.AddRange(LogAnalyzer.Dfir.Detection.PeTriageFile.Read(Path.Combine(analysis, "pe_triage.json"))); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/pe_triage.json nu a putut fi citit: " + ex.Message); }
             RestoreDetections(analysis, result, notes);
+            RestoreAntiForensics(analysis, result, notes);
+            result.PolicyTimelineNotKept = "Cronologia politicilor nu este reîncărcată din caz; cea de la analiză este în Analysis/policy_timeline.json.";
+            notes.Add(result.PolicyTimelineNotKept);
             try { result.Identity = LogAnalyzer.Dfir.Identity.IdentityReport.Read(Path.Combine(analysis, "identity.json")); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/identity.json nu a putut fi citit: " + ex.Message); }
             try { result.IdentityGraph = LogAnalyzer.Dfir.Identity.IdentityGraphReport.Read(Path.Combine(analysis, "identity_graph.json")); }
@@ -182,16 +184,41 @@ public static class CaseLoader
 
     private const long MaxDetectionFileBytes = 256L * 1024 * 1024;
 
+    /// <summary>A list the analysis saved in the case, with every entry complete; anything else is an exception that names the cause.</summary>
+    private static List<T> ReadSaved<T>(string path, Func<T, bool> complete)
+    {
+        if (new FileInfo(path).Length > MaxDetectionFileBytes) throw new InvalidDataException("fișierul este prea mare");
+        var list = JsonSerializer.Deserialize<List<T>>(File.ReadAllText(path)) ?? throw new InvalidDataException("fișierul nu conține o listă");
+        return list.All(x => x is not null && complete(x)) ? list : throw new InvalidDataException("o intrare este incompletă");
+    }
+
+    /// <summary>anti_forensics.json: the report made after reopening has the same section as the one made after the analysis. A missing or malformed file is
+    /// a sentence on page 1 and in the section, never an empty list that reads as "nothing found".</summary>
+    private static void RestoreAntiForensics(string analysis, InvestigationResult result, List<string> notes)
+    {
+        var path = Path.Combine(analysis, "anti_forensics.json");
+        if (!File.Exists(path))
+        {
+            result.AntiForensicsNotKept = "Verificările de ascundere a urmelor nu au fost păstrate în acest caz (anti_forensics.json lipsește): nu se știe ce au găsit.";
+            notes.Add(result.AntiForensicsNotKept);
+            return;
+        }
+        try
+        {
+            result.AntiForensics.AddRange(ReadSaved<AntiForensicCheck>(path, a => a is { Id.Length: > 0, Technique.Length: > 0, Attack: not null, Reason: not null, Evidence: not null, Detail: not null, Plain: not null }
+                && Enum.IsDefined(a.Result) && a.Evidence.All(e => e is { EvidenceId: not null, Locator: not null })));
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            result.AntiForensicsNotKept = "Verificările de ascundere a urmelor păstrate în acest caz nu au putut fi citite: nu se știe ce au găsit.";
+            notes.Add($"{result.AntiForensicsNotKept} ({ex.Message})");
+        }
+    }
+
     /// <summary>detections.json, rules.json and rules_not_checked.json. The content is data: a malformed file is a note and a sentence in the report,
     /// never a refusal, and never "no match".</summary>
     private static void RestoreDetections(string analysis, InvestigationResult result, List<string> notes)
     {
-        static List<T> Read<T>(string path, Func<T, bool> complete)
-        {
-            if (new FileInfo(path).Length > MaxDetectionFileBytes) throw new InvalidDataException("fișierul este prea mare");
-            var list = JsonSerializer.Deserialize<List<T>>(File.ReadAllText(path)) ?? throw new InvalidDataException("fișierul nu conține o listă");
-            return list.All(x => x is not null && complete(x)) ? list : throw new InvalidDataException("o intrare este incompletă");
-        }
         var detections = Path.Combine(analysis, "detections.json");
         var rules = Path.Combine(analysis, "rules.json");
         if (!File.Exists(detections) || !File.Exists(rules))
@@ -202,9 +229,9 @@ public static class CaseLoader
         }
         try
         {
-            var found = Read<LogAnalyzer.Dfir.Detection.DetectionResult>(detections, d => d is { RuleId: not null, RuleVersion: not null, RuleSha256: not null, Title: not null,
+            var found = ReadSaved<LogAnalyzer.Dfir.Detection.DetectionResult>(detections, d => d is { RuleId: not null, RuleVersion: not null, RuleSha256: not null, Title: not null,
                 EvidenceId: not null, Locator: not null, EvidenceSha256: not null, Match: not null, Explanation: not null });
-            var used = Read<LogAnalyzer.Dfir.Detection.DetectionRule>(rules, x => x is { RuleId: not null, Version: not null, Title: not null, Sha256: not null, Source: not null,
+            var used = ReadSaved<LogAnalyzer.Dfir.Detection.DetectionRule>(rules, x => x is { RuleId: not null, Version: not null, Title: not null, Sha256: not null, Source: not null,
                 MitreTechniqueId: not null, Level: not null, FalsePositives: not null });
             result.Detections.AddRange(found);
             result.RulesUsed.AddRange(used);
@@ -217,7 +244,7 @@ public static class CaseLoader
         }
         var unchecked_ = Path.Combine(analysis, "rules_not_checked.json");
         if (File.Exists(unchecked_))
-            try { result.RulesNotCheckable = Read<LogAnalyzer.Dfir.Detection.UncheckedRule>(unchecked_, u => u is { RuleId: not null, Title: not null, Missing: not null }); }
+            try { result.RulesNotCheckable = ReadSaved<LogAnalyzer.Dfir.Detection.UncheckedRule>(unchecked_, u => u is { RuleId: not null, Title: not null, Missing: not null }); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 notes.Add("Analysis/rules_not_checked.json nu a putut fi citit: " + ex.Message);

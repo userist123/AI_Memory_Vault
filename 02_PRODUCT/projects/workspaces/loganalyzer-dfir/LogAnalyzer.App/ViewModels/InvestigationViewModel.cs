@@ -613,8 +613,7 @@ namespace LogAnalyzer.UI.ViewModels
             GapsText = _result.Gaps.Count == 0 ? "Nicio sursă lipsă sau incompletă nu a fost înregistrată în acest caz." : string.Join(Environment.NewLine, _result.Gaps.Select(g => $"{g.Artifact}: {g.Status.ToSpec()} — {g.Reason}"));
             AntiForensics.Clear();
             foreach (var a in _result.AntiForensics.OrderBy(a => a.Result).ThenBy(a => a.Id)) AntiForensics.Add(a);
-            AntiForensicsEmpty = AntiForensics.Count > 0 ? "" : opened
-                ? "Verificările privind ascunderea urmelor nu se reîncarcă la redeschiderea unui caz. Cele de la analiză sunt în Analysis/anti_forensics.json din dosarul cazului; „Reanalizează cazul deschis” (din „Rulări și diferențe”) le face din nou."
+            AntiForensicsEmpty = AntiForensics.Count > 0 ? "" : _result.AntiForensicsNotKept.Length > 0 ? _result.AntiForensicsNotKept
                 : "Nicio verificare privind ascunderea urmelor nu a fost făcută în această analiză.";
             PolicyTimelineLines.Clear();
             if (_result.PolicyTimeline is { } policyTimeline) foreach (var pl in LogAnalyzer.Dfir.Analysis.PolicyTimelineReport.Lines(policyTimeline)) PolicyTimelineLines.Add(pl);

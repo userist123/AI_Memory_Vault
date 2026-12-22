@@ -485,6 +485,7 @@ public static class InvestigationReportText
         int undetermined = r.AntiForensics.Count(a => a.Result == AntiForensicResult.Undetermined);
         if (undetermined > 0) notChecked.Add($"{RoText.Capitalize(RoText.CountFem(undetermined, "verificare", "verificări"))} de ascundere a urmelor {(undetermined == 1 ? "este nedeterminată" : "sunt nedeterminate")} (sursa lipsește sau nu a putut fi citită).");
         if (r.DetectionsNotKept.Length > 0) notChecked.Add(r.DetectionsNotKept);
+        if (r.AntiForensicsNotKept.Length > 0) notChecked.Add(r.AntiForensicsNotKept);
         if (integrity.HasNotices) notChecked.Add("Unele elemente de probă sunt goale sau de format neașteptat și nu au fost interpretate.");
         if (notChecked.Count == 0) notChecked.Add("Nicio sursă lipsă raportată pentru această analiză.");
 

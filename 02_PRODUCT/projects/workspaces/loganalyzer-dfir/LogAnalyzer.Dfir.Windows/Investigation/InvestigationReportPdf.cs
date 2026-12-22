@@ -483,6 +483,8 @@ public static class InvestigationReportPdf
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.AntiForensics))
                 {
                     Head("Ascunderea sau ștergerea urmelor (anti-forensics)");
+                    if (r.AntiForensics.Count == 0)
+                        P(col, r.AntiForensicsNotKept.Length > 0 ? r.AntiForensicsNotKept : "Nicio verificare de ascundere a urmelor nu a fost făcută în această analiză.").FontSize(8).FontColor("#92400e");
                     foreach (var a in r.AntiForensics.OrderBy(a => a.Result).ThenBy(a => a.Id))
                     {
                         string color = a.Result == AntiForensicResult.Detected ? "#b91c1c" : a.Result == AntiForensicResult.Undetermined ? "#92400e" : "#1e293b";
