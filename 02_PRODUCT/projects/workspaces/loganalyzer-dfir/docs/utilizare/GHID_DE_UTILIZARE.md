@@ -56,7 +56,7 @@ Lipsa unei constatări nu dovedește că un fapt nu a avut loc. Verificați ce s
 
 **Notele analistului** se salvează în cazul deschis. Ele nu sunt tipărite în raportul de caz. Fără un caz deschis, nota nu se salvează și textul rămâne în casetă.
 
-**Orele de lucru** se calculează numai din perechi reale de conectare și deconectare; altfel apar ca necunoscute.
+**Orele lucrate** se calculează numai din perechi reale de evenimente de început și sfârșit; altfel apar ca „necunoscut”.
 
 ---
 
