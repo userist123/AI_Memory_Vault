@@ -62,7 +62,9 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { RunDiffSummary = "Fluxul de lucru nu a putut fi citit: " + ex.Message; return; }
             IsBusy = true;
             _cts = new System.Threading.CancellationTokenSource();
-            var progress = new Progress<string>(m => Log += $"{DateTime.Now:HH:mm:ss}  {m}{Environment.NewLine}");
+            var progress = new Progress<string>(m => { ProgressStep = m; Log += $"{DateTime.Now:HH:mm:ss}  {m}{Environment.NewLine}"; });
+            ProgressStep = "Reanaliză pe probele din caz";
+            bool shown = false;
             var zone = SystemZone.Trim();
             var ct = _cts.Token;
             try
@@ -80,7 +82,10 @@ namespace LogAnalyzer.UI.ViewModels
                     return new InvestigationPipeline { ThreatIntel = LogAnalyzer.UI.Services.ThreatIntelFlows.Active() }.Run(ws, LogAnalyzer.Dfir.Windows.Acquisition.CollectionProfile.Standard, false, progress, ct, mediaRegister: signedMedia, systemZone: zone);
                 });
                 ShowResult(r);
-                IntegrityLine = (await System.Threading.Tasks.Task.Run(() => ws.Recheck(ct))).Summary;   // as after a first run: the rewritten outputs are re-checked
+                shown = true;
+                var verdict = (await System.Threading.Tasks.Task.Run(() => r.Case.Recheck(ct))).Summary;   // as after a first run: the rewritten outputs are re-checked
+                if (!IsShown(r.Case)) return;
+                IntegrityLine = verdict;
                 Log += "Reanaliza s-a încheiat: " + (r.RunDiff?.Summary ?? "prima rulare înregistrată a cazului") + Environment.NewLine;
             }
             catch (OperationCanceledException) { RunDiffSummary = "Reanaliza a fost oprită."; }
@@ -90,7 +95,11 @@ namespace LogAnalyzer.UI.ViewModels
                 RunDiffSummary = "Reanaliza nu s-a încheiat: " + ex.Message;
                 Log += $"Eroare internă la reanaliză ({ex.GetType().Name}): {ex.Message}{Environment.NewLine}";
             }
-            finally { IsBusy = false; }
+            finally
+            {
+                IsBusy = false;
+                if (shown) StateChanged?.Invoke(this, EventArgs.Empty);   // Home and the advanced pages show this analysis, not the one before
+            }
         }
 
         [RelayCommand]

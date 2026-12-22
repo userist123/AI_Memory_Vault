@@ -339,6 +339,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Asks for a case folder and opens it (R9.1).</summary>
         internal async Task OpenExistingCase()
         {
+            if (_investigation.CaseOpenRefusal is { } busy) { OpenStatus = busy; return; }
             var folder = _pickFolder();
             if (string.IsNullOrWhiteSpace(folder)) { OpenStatus = "Deschiderea cazului a fost anulată."; return; }
             await OpenFolder(folder);
@@ -375,21 +376,10 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Opens a case folder on a background task (the integrity re-check can be long) and shows it; a refused folder says why.</summary>
         public async Task OpenFolder(string folder)
         {
+            if (_investigation.CaseOpenRefusal is { } busy) { OpenStatus = busy; return; }
             IsBusy = true;
             OpenStatus = "Se deschide cazul și se rulează reverificarea de integritate…";
-            try
-            {
-                var res = await CaseLoader.OpenAsync(folder, _recent);
-                if (!res.Opened) { OpenStatus = "Cazul nu a fost deschis: " + res.RefusedReason; return; }
-                _investigation.ShowLoaded(res.Case!);   // raises StateChanged: Home refreshes
-                OpenStatus = res.Case!.ReadOnly
-                    ? "Caz deschis doar pentru citire: " + string.Join("; ", res.Case.ReadOnlyReasons)
-                    : $"Caz deschis: {res.Case.Workspace.Info.CaseId}.";
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
-            {
-                OpenStatus = "Cazul nu a putut fi deschis: " + ex.Message;
-            }
+            try { OpenStatus = await _investigation.OpenCaseFolderAsync(folder, _recent); }
             finally { IsBusy = false; ReloadRecent(); }
         }
 

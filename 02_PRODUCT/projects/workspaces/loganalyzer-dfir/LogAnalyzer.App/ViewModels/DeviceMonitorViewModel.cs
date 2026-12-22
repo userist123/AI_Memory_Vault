@@ -245,6 +245,31 @@ namespace LogAnalyzer.UI.ViewModels
             ApplyFilter();
         }
 
+        /// <summary>Set when the application's monitor could not be created: nothing is watched, so no count of devices is shown.</summary>
+        private string _failedToStart = "";
+        public const string NotWatchedSummary = "Dispozitivele conectate nu sunt urmărite, deci numărul lor nu este cunoscut.";
+
+        /// <summary>
+        /// The monitor of <paramref name="create"/>; when that fails, a monitor that only says it did not start, and the gap goes to the sealed audit
+        /// (<paramref name="audit"/>) as for the other failed starts.
+        /// </summary>
+        public static DeviceMonitorViewModel CreateOrNotStarted(Func<DeviceMonitorViewModel> create, Func<string, string, AuditRefusal?> audit)
+        {
+            try { return create(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                System.Diagnostics.Trace.TraceError("LogAnalyzer device monitor not started: " + ex);
+                var why = "Monitor nepornit: " + ex.Message + " Dispozitivele conectate nu sunt urmărite; reporniți aplicația.";
+                var now = DateTimeOffset.UtcNow;
+                var refused = audit(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail("", now, now, "monitorul nu a putut porni: " + ex.Message));
+                var stopped = new DeviceMonitorViewModel(() => [], _ => new Dictionary<string, MediumInfo>(), audit, new DeviceJournal(), _ => null, isolated: false, owner: false, notRunning: why);
+                stopped._failedToStart = why;
+                stopped.Problem = why + (refused is null ? "" : " Întreruperea nu a putut fi trecută în jurnalul de audit: " + refused + ".");
+                stopped.Summary = NotWatchedSummary;
+                return stopped;
+            }
+        }
+
         /// <summary>The application's monitor: the station's SetupAPI list, the media reader, the sealed audit and the machine-wide journal.</summary>
         public static DeviceMonitorViewModel CreateForStation()
         {
@@ -836,6 +861,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// when sealed, otherwise the reason (the caller then writes nothing). The caller wraps both in the application's audit-first export (<c>ExportAudit.Run</c>).
         /// </summary>
         public AuditRefusal? SealCsvExport(CsvExport export) =>
+            _failedToStart.Length > 0 ? new AuditRefusal("monitorul nu a pornit, deci nu există o listă de exportat") :
             _audit(OperationAudit.DeviceExportCsv, OperationAudit.DeviceExportCsvDetail(OperatorIdentity.Who, export.Rows, export.Sha256));
 
         private void Save()
@@ -896,6 +922,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void UpdateSummary()
         {
+            if (_failedToStart.Length > 0) { Summary = NotWatchedSummary; return; }
             var all = _rows.Values.ToList();
             int connected = all.Count(r => r.Present), noNumber = all.Count(r => r.HasNoNumber);
             Summary = $"Conectate acum (stocare și externe): {connected} · văzute de monitor (inclusiv deconectate): {all.Count}" +

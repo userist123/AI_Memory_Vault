@@ -481,7 +481,7 @@ public sealed class HashSetsTests : IDisposable
     }
 
     [Fact]
-    public void F2_restricted_acl_gives_administrators_and_system_full_control_users_read_only_and_no_inheritance_and_failure_is_reported_not_thrown()
+    public void F2_restricted_acl_gives_administrators_and_system_full_control_nothing_to_users_and_no_inheritance_and_failure_is_reported_not_thrown()
     {
         var dir = Path.Combine(_kit.Dir, "acl"); Directory.CreateDirectory(dir);
         var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
@@ -496,9 +496,8 @@ public sealed class HashSetsTests : IDisposable
             var users = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null);
             Assert.Contains(rules, r => r.IdentityReference == admins && r.FileSystemRights == System.Security.AccessControl.FileSystemRights.FullControl);
             Assert.Contains(rules, r => r.IdentityReference == system && r.FileSystemRights == System.Security.AccessControl.FileSystemRights.FullControl);
-            var u = Assert.Single(rules, r => r.IdentityReference == users);
-            Assert.Equal(System.Security.AccessControl.FileSystemRights.ReadAndExecute | System.Security.AccessControl.FileSystemRights.Synchronize, u.FileSystemRights);
-            Assert.Equal(3, rules.Count);
+            Assert.DoesNotContain(rules, r => r.IdentityReference == users);   // wave 8: the data folder is for Administrators and SYSTEM only
+            Assert.Equal(2, rules.Count);
         }
         finally
         {   // give the test's own account its access back so the temp folder can be deleted
@@ -509,6 +508,14 @@ public sealed class HashSetsTests : IDisposable
         }
         var problem = HashSetLibrary.ApplyRestrictedAcl(Path.Combine(_kit.Dir, "does-not-exist"));
         Assert.Contains("nu a putut fi restricționat", problem);
+    }
+
+    [Fact]
+    public void The_restricted_acl_of_the_hash_set_folder_grants_nothing_to_users()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "LogAnalyzer.Dfir.Core", "HashSets", "HashSetLibrary.cs"))) dir = Path.GetDirectoryName(dir);
+        Assert.DoesNotContain("BuiltinUsersSid", File.ReadAllText(Path.Combine(dir!, "LogAnalyzer.Dfir.Core", "HashSets", "HashSetLibrary.cs")));
     }
 
     [Fact]

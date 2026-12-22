@@ -30,6 +30,22 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _timelineEmptyText = "Nu este niciun eveniment în listă.";
         private string _caseRegistryEmptyText = "";
 
+        // „Conturi locale și USB”: what its empty tables say, by whether any event of a .evtx file could be read.
+        public const string TableHintFromEvents = "Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate.";
+        public const string TableHintNoEvtx = "Niciun rând: cazul deschis nu are evenimente citite din fișiere .evtx, deci acest tabel nu este calculat. Aceasta nu înseamnă că nu s-a întâmplat nimic.";
+        public const string MediaHintFromEvents = "Niciun rând: în evenimentele citite nu apare niciun mediu de stocare. Windows scrie evenimentul 6416 numai dacă auditul Plug and Play este pornit; lipsa rândurilor nu dovedește că nu s-a conectat nimic.";
+        public const string SessionsHintFromEvents = "Niciun rând: analiza nu a fost rulată sau datele analizate nu conțin evenimente 4624, 4634, 4647, 4800 ori 4801 ale unui cont de utilizator (interactiv).";
+        [ObservableProperty] private string _standaloneTableHint = TableHintFromEvents;
+        [ObservableProperty] private string _standaloneMediaHint = MediaHintFromEvents;
+        [ObservableProperty] private string _standaloneSessionsHint = SessionsHintFromEvents;
+
+        internal void ShowStandaloneHints(bool noEvtx)
+        {
+            StandaloneTableHint = noEvtx ? TableHintNoEvtx : TableHintFromEvents;
+            StandaloneMediaHint = noEvtx ? TableHintNoEvtx : MediaHintFromEvents;
+            StandaloneSessionsHint = noEvtx ? TableHintNoEvtx : SessionsHintFromEvents;
+        }
+
         // What the cards say under their numbers, by where the numbers come from.
         [ObservableProperty] private string _eventsCaption = "Total înregistrări din cazul curent";
         [ObservableProperty] private string _alertsCaption = "Alerte generate din evenimentele încărcate";
@@ -40,8 +56,9 @@ namespace LogAnalyzer.UI.ViewModels
         private int? _timelineHosts;
 
         /// <param name="timelineRows">Rows of the case timeline shown because no log file gave events; 0 otherwise.</param>
-        private void ShowSourceCaptions(bool caseOpen, int timelineRows)
+        private void ShowSourceCaptions(bool caseOpen, int timelineRows, bool noEvtx = false)
         {
+            ShowStandaloneHints(noEvtx);
             EventsCaption = timelineRows > 0 ? $"Înregistrări de jurnal Windows din cronologia cazului (care are {LogAnalyzer.Dfir.Language.RoText.Count(timelineRows, "rând", "rânduri")})" : "Total înregistrări din cazul curent";
             AlertsCaption = caseOpen ? "Constatările cazului deschis" : "Alerte generate din evenimentele încărcate";
             HostsCaption = timelineRows > 0 ? "Stații numite în cronologia cazului" : "Stații distincte din evenimentele încărcate";
@@ -182,7 +199,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }, cts.Token);
                 if (cts.IsCancellationRequested) return;
                 foreach (var i in IssuesFromFindings(r.Findings, r.Timeline)) DetectedIssues.Add(i);
-                ShowSourceCaptions(caseOpen: true, timelineRows);
+                ShowSourceCaptions(caseOpen: true, timelineRows, noEvtx: saved == 0);
                 if (errors.Count > 0) _auditService.LogAction("CASE_WORKSPACE_ERRORS", string.Join(" | ", errors));
                 EvtxCurrentPage = 1; RegistryCurrentPage = 1; TimelineCurrentPage = 1;
                 ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats(); UpdateDatabaseSize();

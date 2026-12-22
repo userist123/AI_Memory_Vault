@@ -22,7 +22,8 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private int _ruleKindIndex;
         [ObservableProperty] private string _ruleName = "";
         [ObservableProperty] private string _ruleText = "";
-        [ObservableProperty] private string _ruleLabSummary = "Scrieți sau lipiți o regulă și apăsați „Testează pe acest caz”.";
+        private const string RuleLabStart = "Scrieți sau lipiți o regulă și apăsați „Testează pe acest caz”.";
+        [ObservableProperty] private string _ruleLabSummary = RuleLabStart;
         [ObservableProperty] private bool _ruleLabProblem;
         private RuleLabRun? _ruleRun, _ruleBaseline;
         private string _ruleRunText = "";

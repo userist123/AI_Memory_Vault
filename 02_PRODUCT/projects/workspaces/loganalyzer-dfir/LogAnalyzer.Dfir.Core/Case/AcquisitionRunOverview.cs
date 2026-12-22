@@ -4,7 +4,11 @@ using LogAnalyzer.Dfir.Model;
 namespace LogAnalyzer.Dfir.Case;
 
 /// <summary>One collector of a run, as shown to the operator (Romanian status, short manifest hash, first error).</summary>
-public sealed record AcquisitionCollectorRow(string Name, string Version, string StatusText, int ItemCount, string ManifestShort, string FirstError);
+public sealed record AcquisitionCollectorRow(string Name, string Version, string StatusText, int ItemCount, string ManifestShort, string FirstError)
+{
+    /// <summary>The collector by its Romanian name, for the grid; <see cref="Name"/> stays the identifier of the record.</summary>
+    public string Title => SourceNames.Title(Name);
+}
 
 /// <summary>One acquisition run of a case, with the verdict of the integrity re-check for it. Built by <see cref="AcquisitionRunOverview"/>; every text that came from a record is already cleaned.</summary>
 public sealed record AcquisitionRunRow(

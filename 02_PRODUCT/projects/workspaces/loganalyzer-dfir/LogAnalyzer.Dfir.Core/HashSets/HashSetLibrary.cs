@@ -255,7 +255,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
     }
 
     /// <summary>
-    /// Restricts <paramref name="dir"/>: Administrators and SYSTEM full control, Users read only, no inheritance from ProgramData.
+    /// Restricts <paramref name="dir"/>: Administrators and SYSTEM full control, no right for anyone else (as the data folder), no inheritance from ProgramData.
     /// Returns "" or the reason it could not be done (never throws).
     /// </summary>
     public static string ApplyRestrictedAcl(string dir)
@@ -268,12 +268,11 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
             const InheritanceFlags inh = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
             sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
             sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
-            sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute, inh, PropagationFlags.None, AccessControlType.Allow));
             new DirectoryInfo(dir).SetAccessControl(sec);
             return "";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { return $"Folderul seturilor de amprente nu a putut fi restricționat (drepturi: Administrators și SYSTEM control total, Users doar citire): {ex.Message}. Verificați manual drepturile folderului {dir}."; }
+        { return $"Folderul seturilor de amprente nu a putut fi restricționat (drepturi: numai Administrators și SYSTEM, cu control total): {ex.Message}. Verificați manual drepturile folderului {dir}."; }
     }
 
     private void EnsureDirectory()
