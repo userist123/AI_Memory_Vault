@@ -18,9 +18,9 @@ namespace LogAnalyzer.Dfir.Windows.Parsers;
 /// records instead of hiding them. Rendered messages are produced only for providers whose text carries
 /// the evidence (Defender, MsiInstaller, SCM, PowerShell host lines…), to keep large logs fast.
 ///
-/// Two readers: the engine (LogAnalyzer.Motor, in a process without rights) and the event log API of Windows. The engine reads as long as everything it
-/// gives can be used; at the first thing that cannot be, the Windows reader goes on from the same place, and a note says so. The events are the same, in the
-/// same order, whoever read them.
+/// Two readers: the engine (LogAnalyzer.Motor, in a process with reduced rights) and the event log API of Windows. The engine reads as long as everything it
+/// gives can be used and is the next record of the file; at the first thing that is not, the Windows reader goes on from the same place, and a note says so.
+/// The events are the same, in the same order, whoever read them. How many records the file has is counted here, so neither reader can leave one out unseen.
 /// </summary>
 public sealed class EvtxParser : EvidenceParserBase
 {
@@ -51,7 +51,7 @@ public sealed class EvtxParser : EvidenceParserBase
         ParserId = "EvtxParser", Version = "1.1", Artifact = "Jurnal de evenimente Windows (EVTX)",
         SourceTypes = ["evtx", "EventLog:*"], FileNames = [".evtx"], Fingerprints = ["evtx"],
         SupportedOs = withMotor
-            ? "Windows (citește cu motorul rapid LogAnalyzer.Motor, într-un proces separat fără drepturi; unde acesta nu poate citi, prin API-ul EventLog al Windows, PathType.FilePath)"
+            ? "Windows (citește cu motorul rapid LogAnalyzer.Motor, într-un proces separat cu drepturi reduse; unde acesta nu poate citi, prin API-ul EventLog al Windows, PathType.FilePath)"
             : $"Windows (citește prin API-ul EventLog al Windows, PathType.FilePath; {MotorIdentity.MissingFromBuild})",
         FormatVersions = ["EVTX 3.x (Windows Vista și ulterior)"],
         Limitations =
@@ -80,6 +80,9 @@ public sealed class EvtxParser : EvidenceParserBase
         "Microsoft-Windows-Kernel-General", "Microsoft-Windows-Kernel-Power", "Microsoft-Windows-Eventlog",
     };
 
+    /// <summary>9999-12-31T23:59:59.9999999Z, the last time that a date of .NET can hold.</summary>
+    private const ulong LastFileTime = 2650467743999999999;
+
     private static readonly string[] PathFields = ["Path", "NewProcessName", "ApplicationPath", "Application", "ImagePath", "Image", "TargetFilename", "Process Name", "ProcessName", "ExePath", "HostApplication"];
     private static readonly string[] UserFields = ["Detection User", "TargetUserName", "SubjectUserName", "User", "UserName"];
 
@@ -94,7 +97,7 @@ public sealed class EvtxParser : EvidenceParserBase
     /// Where the repaired copy of a damaged log goes (security audit #14): for case evidence, &lt;case&gt;\Derived\evtx_repair (kept, listed in
     /// <see cref="ParseResult.DerivedOutputs"/> so the pipeline hashes it into custody); otherwise a per-user working folder deleted after parsing. Never %TEMP%.
     /// </summary>
-    private static (string Path, string Shown) RepairTarget(EvidenceItem item, string fullPath, ParseResult result, ref string? work)
+    private static (string Path, string Shown, string? Derived) RepairTarget(EvidenceItem item, string fullPath, ref string? work)
     {
         var name = $"{string.Concat(item.EvidenceId.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch))}_{Path.GetFileName(fullPath)}";
         if (LogAnalyzer.Dfir.IO.WorkFolders.CaseRootOf(fullPath) is { } root)
@@ -102,29 +105,39 @@ public sealed class EvtxParser : EvidenceParserBase
             var target = Path.Combine(root, LogAnalyzer.Dfir.IO.WorkFolders.CaseDerivedFolder, "evtx_repair", name);
             if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);    // a previous run: the repair is deterministic, same content
             var rel = Path.GetRelativePath(root, target).Replace('\\', '/');
-            result.DerivedOutputs.Add(rel);
-            return (target, $"copia reparată {rel} (probă derivată, în dosarul cazului, cu SHA-256 în lanțul de custodie)");
+            return (target, $"copia reparată {rel} (probă derivată, în dosarul cazului, cu SHA-256 în lanțul de custodie)", rel);
         }
         work = LogAnalyzer.Dfir.IO.WorkFolders.NewWorkDirectory(fullPath, "evtx_repair");
-        return (Path.Combine(work, name), "o copie de lucru reparată (ștearsă după citire)");
+        return (Path.Combine(work, name), "o copie de lucru reparată (ștearsă după citire)", null);
     }
 
     private void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct, ref string? work)
     {
         // The Windows API refuses the whole file when one chunk is corrupt: check first, and parse a repaired copy if needed.
-        var damaged = LogAnalyzer.Dfir.IO.EvtxRepair.Inspect(fullPath).Where(c => !c.Valid && !c.Problem.StartsWith("chunk gol", StringComparison.Ordinal)).ToList();
+        var chunks = LogAnalyzer.Dfir.IO.EvtxRepair.Inspect(fullPath);
+        var damaged = chunks.Where(c => c.Damaged).ToList();
         if (damaged.Count > 0)
         {
-            var (repaired, shown) = RepairTarget(item, fullPath, result, ref work);
-            var r = LogAnalyzer.Dfir.IO.EvtxRepair.Repair(fullPath, repaired);
-            result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial,
-                $"{damaged.Count} {LogAnalyzer.Dfir.Analysis.AntiForensics.CorruptChunksMarker}: " + string.Join("; ", damaged.Take(20).Select(c => $"#{c.Index} ({c.Problem}, RecordID {c.FirstRecordId}–{c.LastRecordId})")),
-                "Înregistrările din aceste intervale lipsesc din cronologie (corupere sau alterare a jurnalului)",
-                "Copii VSS ale jurnalului, SIEM, alte surse (SRUM, Prefetch)", "Doar din alte copii",
-                $"Fișierul original nu a fost modificat; s-a parsat {shown} ({r.KeptChunks}/{r.TotalChunks} chunk-uri)."));
+            var corrupt = $"{damaged.Count} {LogAnalyzer.Dfir.Analysis.AntiForensics.CorruptChunksMarker}: " + string.Join("; ", damaged.Take(20).Select(Corrupt)) + (damaged.Count > 20 ? $" și încă {damaged.Count - 20}" : "");
+            const string elsewhere = "Copii VSS ale jurnalului, SIEM, alte surse (SRUM, Prefetch)", otherCopies = "Doar din alte copii";
             result.MalformedRecords += damaged.Count;
+            var (repaired, shown, derived) = RepairTarget(item, fullPath, ref work);
+            LogAnalyzer.Dfir.IO.EvtxRepairResult r;
+            try { r = LogAnalyzer.Dfir.IO.EvtxRepair.Repair(fullPath, repaired); }
+            catch (InvalidDataException) when (LogAnalyzer.Dfir.Integrity.EvidenceFingerprint.Detect(fullPath) == "evtx")
+            {
+                // nothing is left to read: that the log is corrupt is said here too, not only that it was refused
+                result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Failed, corrupt, "Nicio înregistrare a acestui jurnal nu este în cronologie (corupere sau alterare a jurnalului)",
+                    elsewhere, otherCopies, "Fișierul original nu a fost modificat."));
+                throw;
+            }
+            if (derived is not null) result.DerivedOutputs.Add(derived);
+            result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial, corrupt, "Înregistrările din aceste intervale lipsesc din cronologie (corupere sau alterare a jurnalului)",
+                elsewhere, otherCopies, $"Fișierul original nu a fost modificat; s-a parsat {shown} ({r.KeptChunks}/{r.TotalChunks} chunk-uri)."));
             fullPath = repaired;
+            chunks = r.Kept;
         }
+        SayWhatTheChunksShow(Path.GetFileName(fullPath), chunks, result);
         // A file shorter than its header says (or not ending on a chunk boundary) lost its tail: say so before reading it.
         var cut = Truncation(fullPath);
         if (cut is not null)
@@ -133,39 +146,70 @@ public sealed class EvtxParser : EvidenceParserBase
                 "Înregistrările de la sfârșitul jurnalului lipsesc (copiere întreruptă sau alterare)", "Copii VSS ale jurnalului, SIEM", "Doar din alte copii"));
             result.MalformedRecords++;
         }
-        ReadRecords(new Course(item, sink, result), fullPath, endsEarly: cut is not null, result, ct);
+        ReadRecords(new Course(item, sink, result), fullPath, chunks, endsEarly: cut is not null, result, ct);
+    }
+
+    private static string Corrupt(LogAnalyzer.Dfir.IO.EvtxChunkInfo c) =>
+        c.FirstRecordId < 0 || c.LastRecordId < c.FirstRecordId ? $"#{c.Index} ({c.Problem})" : $"#{c.Index} ({c.Problem}, RecordID {c.FirstRecordId}–{c.LastRecordId})";
+
+    /// <summary>What is wrong with a chunk whose checksums are good: records taken out or added by someone who made the checksums again, or no checksums at all.</summary>
+    private static void SayWhatTheChunksShow(string file, IReadOnlyList<LogAnalyzer.Dfir.IO.EvtxChunkInfo> chunks, ParseResult result)
+    {
+        const string copies = "Copii VSS ale jurnalului, SIEM";
+        if (LogAnalyzer.Dfir.IO.EvtxRepair.Miscounted(chunks) is { } miscounted)
+        {
+            result.Gaps.Add(new EvidenceGap(file, EvidenceStatus.Partial, miscounted, "Înregistrări au fost scoase din jurnal sau antetul lui a fost schimbat; ce lipsește nu se poate citi", copies, "Doar din alte copii"));
+            result.MalformedRecords += (int)chunks.Where(c => c.Valid && c.Named != c.Records.Count).Sum(c => Math.Max(1, c.Named - c.Records.Count));
+        }
+        if (LogAnalyzer.Dfir.IO.EvtxRepair.Hidden(chunks) is { } hidden)
+        {
+            result.Gaps.Add(new EvidenceGap(file, EvidenceStatus.Partial, hidden, "Jurnalul era deschis când a fost copiat sau a fost modificat; înregistrările acelea lipsesc din cronologie",
+                "Exportul jurnalului de pe stație (Event Viewer sau wevtutil epl), copii VSS", "Posibil"));
+            result.MalformedRecords += chunks.Count(c => c.Hidden);
+        }
+        if (LogAnalyzer.Dfir.IO.EvtxRepair.Unchecked(chunks) is { } uncheckable)
+            result.Gaps.Add(new EvidenceGap(file, EvidenceStatus.Partial, uncheckable, "Înregistrările au fost citite; o modificare a lor nu s-ar vedea", copies, "Nu este necesar: toate înregistrările găsite au fost citite"));
     }
 
     /// <summary>
     /// The engine first. When it does not read the log to its end, the Windows reader takes the file from the beginning and leaves out what is already in the
     /// timeline, so the events are those the Windows reader alone gives, in the same order.
     /// </summary>
-    private void ReadRecords(Course course, string fullPath, bool endsEarly, ParseResult result, CancellationToken ct)
+    private void ReadRecords(Course course, string fullPath, IReadOnlyList<LogAnalyzer.Dfir.IO.EvtxChunkInfo> chunks, bool endsEarly, ParseResult result, CancellationToken ct)
     {
         var name = Path.GetFileName(fullPath);
+        long there = chunks.Sum(c => (long)c.Records.Count);
         result.Reader = WindowsReader;
-        if (_motor is null) ReadWithWindows(course, fullPath, result, ct);
-        else if (!TryStart(_motor, fullPath, ct, out var motor, out var refusal))
+        try
         {
-            course.SayOnce(refusal);
-            ReadWithWindows(course, fullPath, result, ct);
-        }
-        else if (ReadWithMotor(course, motor, fullPath, endsEarly, ct) is { } stopped)
-        {
-            int before = result.Records;
-            if (before > 0) result.Reader = $"{EngineReader}, apoi {WindowsReader}";
-            bool whole = false;
-            course.FromTheBeginning();
-            try
+            if (_motor is null) ReadAllWithWindows(course, fullPath, there, result, ct);
+            else if (!TryStart(_motor, fullPath, ct, out var motor, out var refusal))
             {
-                ReadWithWindows(course, fullPath, result, ct);
-                whole = true;
+                course.SayOnce(refusal);
+                ReadAllWithWindows(course, fullPath, there, result, ct);
             }
-            finally { result.Gaps.Add(Interrupted(name, stopped, before, whole)); }
+            else if (ReadWithMotor(course, motor, fullPath, new MotorCourse(chunks), endsEarly, ct) is { } stopped)
+            {
+                int before = result.Records, lost = result.MalformedRecords;
+                if (before > 0) result.Reader = $"{EngineReader}, apoi {WindowsReader}";
+                bool whole = false;
+                long missing = 0;
+                course.FromTheBeginning();
+                try
+                {
+                    missing = ReadWithWindows(course, fullPath, there, result, ct);
+                    whole = true;
+                }
+                finally { result.Gaps.Add(Interrupted(name, stopped, before, whole, result.MalformedRecords - lost - missing, course.OnlyByMotor, missing)); }
+            }
+            else result.Reader = EngineReader;
         }
-        else result.Reader = EngineReader;
-        if (course.Problems.Gap(name) is { } problems) result.Gaps.Add(problems);
-        if (course.StepsBack(name) is { } steps) result.Gaps.Add(steps);
+        finally
+        {
+            // also when the reading ended with an error: what was lost until then has its names
+            if (course.Problems.Gap(name) is { } problems) result.Gaps.Add(problems);
+            if (course.StepsBack(name) is { } steps) result.Gaps.Add(steps);
+        }
     }
 
     private static bool TryStart(Func<string, CancellationToken, IMotorReading> start, string fullPath, CancellationToken ct,
@@ -177,7 +221,7 @@ public sealed class EvtxParser : EvidenceParserBase
     }
 
     /// <summary>Null = the engine read the log to its end; otherwise why it is no longer used, in words that follow „motorul rapid s-a oprit”.</summary>
-    private string? ReadWithMotor(Course course, IMotorReading motor, string fullPath, bool endsEarly, CancellationToken ct)
+    private string? ReadWithMotor(Course course, IMotorReading motor, string fullPath, MotorCourse places, bool endsEarly, CancellationToken ct)
     {
         using (motor)
         {
@@ -191,10 +235,14 @@ public sealed class EvtxParser : EvidenceParserBase
                 {
                     switch (motor.Read())
                     {
-                        case null: return null;
+                        case null: return places.End();
                         // the lost end of the file was already said by the check before the reading; what is there is read to its end
                         case MotorProblem { Code: MotorProblemCode.FileEndsEarly } when endsEarly: continue;
                         case MotorProblem problem: return $"nu a putut citi {Place(problem)} ({Meaning(problem.Code)})";
+                        // an engine that leaves out a record, or puts one where the file has none, is not believed further
+                        case MotorRecord record when places.Next(record.Chunk, record.Offset) is { } wrong: return wrong;
+                        // the text has only four digits for the year: what it says past 9999 is another year
+                        case MotorRecord { WrittenFileTime: > LastFileTime } record: return $"a dat pentru înregistrarea {record.RecordId} o dată de după anul 9999";
                         case MotorRecord record: values = new XmlEvtxRecord(record.Xml, descriptions.Of); break;
                         default: return "a trimis ceva necunoscut";
                     }
@@ -219,21 +267,44 @@ public sealed class EvtxParser : EvidenceParserBase
         _ => "fișierul se termină prea devreme",
     };
 
-    /// <summary>Nothing is missing when the Windows reader reached the end; the note stands because two readers read one log.</summary>
-    private static EvidenceGap Interrupted(string file, string why, int before, bool whole)
+    /// <summary>
+    /// Nothing is missing when the Windows reader reached the end, read every record and has every record of the engine too; then the note stands only because
+    /// two readers read one log. Otherwise it is a gap, with the numbers.
+    /// </summary>
+    /// <param name="unread">Records that the Windows reader could not read; they are named in the gap of the log.</param>
+    /// <param name="onlyByMotor">Records in the timeline that only the engine gave.</param>
+    /// <param name="missing">Records that the file has and the Windows reader passed over without a word.</param>
+    private static EvidenceGap Interrupted(string file, string why, int before, bool whole, long unread, long onlyByMotor, long missing)
     {
-        var start = before == 0 ? "motorul rapid s-a oprit înainte de prima înregistrare" : $"motorul rapid s-a oprit după {RoText.Count(before, "înregistrare", "înregistrări")}";
-        return whole
-            ? new EvidenceGap($"Citirea jurnalului {Path.GetFileNameWithoutExtension(file)}", EvidenceStatus.Success, $"{start}: {why}; restul jurnalului a fost citit cu cititorul Windows",
-                "Nicio înregistrare nu lipsește din această cauză", "", "Nu este necesar")
-            : new EvidenceGap($"Citirea jurnalului {Path.GetFileNameWithoutExtension(file)}", EvidenceStatus.Partial, $"{start}: {why}; cititorul Windows nu a terminat restul jurnalului",
-                "Înregistrări de după acest loc pot lipsi din cronologie", "Jurnalul original, deschis cu Event Viewer", "Posibil");
+        var artifact = $"Citirea jurnalului {Path.GetFileNameWithoutExtension(file)}";
+        var start = (before == 0 ? "motorul rapid s-a oprit înainte de prima înregistrare" : $"motorul rapid s-a oprit după {RoText.Count(before, "înregistrare", "înregistrări")}") + $": {why}; ";
+        const string original = "Jurnalul original, deschis cu Event Viewer";
+        if (!whole)
+            return new EvidenceGap(artifact, EvidenceStatus.Partial, start + "cititorul Windows nu a terminat restul jurnalului", "Înregistrări de după acest loc pot lipsi din cronologie", original, "Posibil");
+        var but = new List<string>();
+        if (unread > 0) but.Add($"{RoText.Count(unread, "înregistrare nu a putut fi citită", "înregistrări nu au putut fi citite")} nici de el");
+        if (missing > 0) but.Add($"{RoText.Count(missing, "înregistrare a fost sărită", "înregistrări au fost sărite")} de el fără explicație");
+        if (onlyByMotor > 0) but.Add($"{RoText.Count(onlyByMotor, "înregistrare dată de motorul rapid nu există", "înregistrări date de motorul rapid nu există")} pentru el (păstrate în cronologie, neconfirmate)");
+        const string rest = "restul jurnalului a fost citit cu cititorul Windows";
+        return but.Count == 0
+            ? new EvidenceGap(artifact, EvidenceStatus.Success, start + rest, "Nicio înregistrare nu lipsește din această cauză", "", "Nu este necesar")
+            : new EvidenceGap(artifact, EvidenceStatus.Partial, $"{start}{rest}, dar {string.Join(", ", but)}", "Aceste înregistrări lipsesc din cronologie sau nu sunt confirmate de Windows", original, "Posibil");
     }
 
-    private void ReadWithWindows(Course course, string fullPath, ParseResult result, CancellationToken ct)
+    /// <summary>The Windows reader alone: here nobody else says how many records it passed over.</summary>
+    private void ReadAllWithWindows(Course course, string fullPath, long there, ParseResult result, CancellationToken ct)
+    {
+        if (ReadWithWindows(course, fullPath, there, result, ct) is > 0 and var missing)
+            result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial, $"cititorul Windows a sărit fără explicație {RoText.Count(missing, "înregistrare", "înregistrări")} din cele {there} ale fișierului",
+                "Aceste înregistrări lipsesc din cronologie", "Jurnalul original, deschis cu Event Viewer", "Posibil"));
+    }
+
+    /// <summary>Reads the log to its end. Returns how many of the records that are <paramref name="there"/> it passed over without a word; they are counted as lost.</summary>
+    private long ReadWithWindows(Course course, string fullPath, long there, ParseResult result, CancellationToken ct)
     {
         using var reader = _windows(fullPath);
         int consecutiveErrors = 0;
+        long met = 0;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -241,11 +312,13 @@ public sealed class EvtxParser : EvidenceParserBase
             try { rec = reader.Read(); consecutiveErrors = 0; }
             catch (EventLogException ex)
             {
-                result.MalformedRecords++;
-                if (++consecutiveErrors > 1000) throw new InvalidDataException("Too many consecutive unreadable records.", ex);
+                course.LoseUnread();
+                met++;
+                if (++consecutiveErrors > 1000) throw new InvalidDataException("prea multe înregistrări la rând nu pot fi citite; restul jurnalului nu a fost citit", ex);
                 continue;
             }
             if (rec is null) break;
+            met++;
             using (rec)
             {
                 (TimelineEvent, XmlOutcome) read;
@@ -259,6 +332,9 @@ public sealed class EvtxParser : EvidenceParserBase
                 course.Add(rec, read, byMotor: false);
             }
         }
+        long missing = Math.Max(0, there - met);
+        result.MalformedRecords += (int)Math.Min(missing, int.MaxValue - result.MalformedRecords);
+        return missing;
     }
 
     /// <summary>What is kept while the records of one log come, in the order of the file, whoever reads them.</summary>
@@ -281,6 +357,9 @@ public sealed class EvtxParser : EvidenceParserBase
         public EvidenceItem Item => item;
         public RecordProblems Problems { get; } = new();
 
+        /// <summary>Records in the timeline that the engine gave and the Windows reader did not meet so far.</summary>
+        public long OnlyByMotor => _byMotorLeft;
+
         private static (long?, DateTime?) Key(IEvtxRecord rec) => (rec.RecordId, rec.TimeCreated?.ToUniversalTime());
 
         public void Add(IEvtxRecord rec, (TimelineEvent Event, XmlOutcome Xml) read, bool byMotor)
@@ -300,6 +379,14 @@ public sealed class EvtxParser : EvidenceParserBase
         public void Lose(IEvtxRecord rec)
         {
             Problems.Lost.Add(NameOf(rec, ++_ordinal));
+            result.MalformedRecords++;
+        }
+
+        /// <summary>The reader could not give the record at all: its number is not known, only its place.</summary>
+        public void LoseUnread()
+        {
+            _ordinal++;
+            Problems.Lost.Add(_previous < 0 ? "una înainte de prima înregistrare citită" : $"una după record {_previous}");
             result.MalformedRecords++;
         }
 
@@ -368,7 +455,8 @@ public sealed class EvtxParser : EvidenceParserBase
             var parts = new List<string>();
             void Say(List<string> list, string what)
             {
-                if (list.Count > 0) parts.Add($"{what}: {list.Count} ({string.Join(", ", list.Take(20))}{(list.Count > 20 ? $" și încă {list.Count - 20}" : "")})");
+                var names = list.Distinct(StringComparer.Ordinal).ToList();              // records in a row that cannot be read have one place
+                if (list.Count > 0) parts.Add($"{what}: {list.Count} ({string.Join(", ", names.Take(20))}{(names.Count > 20 ? $" și încă {names.Count - 20}" : "")})");
             }
             Say(Lost, "înregistrări care nu au putut fi citite");
             Say(NoData, "înregistrări păstrate fără datele evenimentului (XML necitibil)");

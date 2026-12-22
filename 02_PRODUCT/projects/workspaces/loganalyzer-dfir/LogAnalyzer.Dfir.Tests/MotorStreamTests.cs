@@ -62,7 +62,7 @@ public sealed class MotorStreamTests
     [Fact]
     public void A_log_that_ends_early_is_complete_as_far_as_it_goes()
     {
-        var (frames, s) = Drain(new MotorTestStream().Record(1, "<Event/>").Problem(5, "file ends early", chunk: 7).End(Log).Bytes);
+        var (frames, s) = Drain(new MotorTestStream().Record(1, "<Event/>").Problem(5, "file ends early", chunk: 3).End(Log).Bytes);
         Assert.Equal(2, frames.Count);
         Assert.NotNull(s.End);
     }
@@ -133,6 +133,30 @@ public sealed class MotorStreamTests
         Refusal(new MotorTestStream().Record(1, "<Event/>").End(4096), file: 4096);
     }
 
+    /// <summary>A problem has its place in the order of the records too, so an engine that was taken over cannot send them without end.</summary>
+    [Fact]
+    public void A_place_has_one_frame_and_the_places_only_grow()
+    {
+        MotorTestStream One() => new MotorTestStream().Record(1, "<Event/>", 0, 512);
+        Refusal(One().Problem(3, offset: 512).End(Log, recordsBad: 1));
+        Refusal(One().Problem(3, offset: 539).End(Log, recordsBad: 1));                                    // inside the record before it: a record has at least 28 bytes
+        Assert.NotNull(Drain(One().Problem(3, offset: 540).End(Log, recordsBad: 1).Bytes).Stream.End);
+        Refusal(One().Problem(3, offset: 900).Problem(3, offset: 900).End(Log, recordsBad: 2));
+        Refusal(One().Problem(3, offset: 900).Record(2, "<Event/>", 0, 900).End(Log, recordsBad: 1));
+        Refusal(One().Problem(3, offset: 100).End(Log, recordsBad: 1));
+        Refusal(One().Problem(1).End(Log, chunksBad: 1));                                                  // a chunk that gave a record is not bad as a whole
+        Refusal(One().Problem(1, chunk: 1).Record(2, "<Event/>", 1).End(Log, chunksBad: 1));
+        Refusal(One().Problem(1, chunk: 1).Problem(1, chunk: 1).End(Log, chunksBad: 2));
+        Refusal(One().Problem(1, chunk: 1).Problem(3, chunk: 0, offset: 900).End(Log, chunksBad: 1));
+        // a place that the file does not have: only „the file ends early” right after the last chunk
+        Refusal(One().Problem(1, chunk: 3).End(Log, chunksBad: 1));
+        Refusal(One().Problem(5, chunk: 4).End(Log));
+        Refusal(One().Problem(5, chunk: 3).Problem(5, chunk: 3).End(Log));
+        Refusal(One().Problem(4, chunk: uint.MaxValue).End(Log, chunksBad: 1));
+        // a chunk with a problem and no record is not a chunk that was read
+        Assert.NotNull(Drain(One().Problem(1, chunk: 1).Problem(5, chunk: 3).End(Log, chunksBad: 1, chunksUsed: 1).Bytes).Stream.End);
+    }
+
     [Fact]
     public void The_totals_must_be_those_of_what_came()
     {
@@ -144,8 +168,8 @@ public sealed class MotorStreamTests
         Refusal(One().End(Log, chunksUsed: 4));
         Assert.Contains("nu le-a numit", Refusal(One().End(Log, recordsBad: 1)));    // a loss nobody named
         Assert.Contains("nu le-a numit", Refusal(One().End(Log, chunksBad: 1)));
-        Assert.Contains("totalurile", Refusal(One().Problem(3, first: 2, last: 2).End(Log)));   // a named loss the totals hide
-        Assert.NotNull(Drain(One().Problem(3, first: 2, last: 2).End(Log, recordsBad: 1).Bytes).Stream.End);
+        Assert.Contains("totalurile", Refusal(One().Problem(3, offset: 1000, first: 2, last: 2).End(Log)));   // a named loss the totals hide
+        Assert.NotNull(Drain(One().Problem(3, offset: 1000, first: 2, last: 2).End(Log, recordsBad: 1).Bytes).Stream.End);
         Assert.NotNull(Drain(One().Problem(1, chunk: 1).End(Log, chunksBad: 1).Bytes).Stream.End);
     }
 

@@ -37,13 +37,14 @@ public sealed class MotorStream
     public const int MaxFrame = 16 * 1024 * 1024;
     private const int RecordHead = 24, ProblemHead = 25, EndBody = 40, MaxProblemText = 200;
     private const byte RecordKind = 1, ProblemKind = 2, EndKind = 255;
-    private const uint FileHeader = 4096, ChunkBytes = 65536, FirstRecordOffset = 512;
+    private const uint FileHeader = 4096, ChunkBytes = 65536, FirstRecordOffset = 512, SmallestRecord = 28;
     private static readonly byte[] Magic = "LAMOTOR1"u8.ToArray();
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly Stream _source;
     private readonly ulong _fileBytes, _fileChunks;
     private readonly HashSet<uint> _chunksLeft = [];
+    private ulong _chunksRead;
     private byte[] _frame = new byte[64 * 1024];
     private bool _started, _refused, _lossNamed;
     private uint? _chunk;
@@ -108,23 +109,29 @@ public sealed class MotorStream
         uint offset = BinaryPrimitives.ReadUInt32LittleEndian(body[20..]);
         if (chunk >= _fileChunks) throw new MotorProtocolException($"înregistrarea {id} este pusă în chunk-ul {chunk}, pe care fișierul nu îl are");
         if (offset is < FirstRecordOffset or >= ChunkBytes) throw new MotorProtocolException($"înregistrarea {id} este pusă la poziția {offset}, în afara zonei de înregistrări");
-        // every record once: inside a chunk the positions only grow, and a chunk that was left does not come back
-        if (chunk == _chunk)
-        {
-            if (offset <= _offset) throw new MotorProtocolException($"înregistrarea {id} repetă o poziție deja citită din chunk-ul {chunk}");
-        }
-        else
-        {
-            if (_chunk is { } left) _chunksLeft.Add(left);
-            if (_chunksLeft.Contains(chunk)) throw new MotorProtocolException($"chunk-ul {chunk} apare de două ori");
-            _chunk = chunk;
-        }
-        _offset = offset;
+        Take(chunk, offset, $"înregistrarea {id}");
         string xml;
         try { xml = StrictUtf8.GetString(body[RecordHead..]); }
         catch (DecoderFallbackException ex) { throw new MotorProtocolException($"textul înregistrării {id} nu este UTF-8 valid", ex); }
         Records++;
         return new MotorRecord(id, time, chunk, offset, xml);
+    }
+
+    /// <summary>
+    /// One frame for a place, in the order of the records: inside a chunk the places only grow, by a whole record at least, and a chunk that was left does not
+    /// come back. So the number of frames has a limit too, whatever the engine sends. Place 0 = the whole chunk: nothing else of it can come.
+    /// </summary>
+    private void Take(uint chunk, uint offset, string what)
+    {
+        if (chunk != _chunk)
+        {
+            if (_chunk is { } left) _chunksLeft.Add(left);
+            if (_chunksLeft.Contains(chunk)) throw new MotorProtocolException($"chunk-ul {chunk} apare de două ori");
+            _chunk = chunk;
+            if (offset > 0) _chunksRead++;
+        }
+        else if (offset < _offset + SmallestRecord) throw new MotorProtocolException($"{what} repetă o poziție deja citită din chunk-ul {chunk}");
+        _offset = offset == 0 ? ChunkBytes : offset;
     }
 
     private MotorProblem Problem(ReadOnlySpan<byte> body)
@@ -138,7 +145,11 @@ public sealed class MotorStream
         var text = body[ProblemHead..];
         if (code is < (byte)MotorProblemCode.Chunk or > (byte)MotorProblemCode.FileEndsEarly) throw new MotorProtocolException($"problemă cu un cod necunoscut ({code})");
         if (text.Length > MaxProblemText || text.IndexOfAnyExceptInRange((byte)0x20, (byte)0x7E) >= 0) throw new MotorProtocolException("problemă cu un text care nu este ASCII scurt");
-        if (offset > ChunkBytes) throw new MotorProtocolException($"problemă pusă la poziția {offset}, în afara chunk-ului");
+        if (offset is > 0 and < FirstRecordOffset or >= ChunkBytes) throw new MotorProtocolException($"problemă pusă la poziția {offset}, în afara zonei de înregistrări");
+        // only two problems are not about a chunk of the file: the first chunk that is missing at its end, and more chunks than have a number
+        if (chunk >= _fileChunks && !(offset == 0 && (code == (byte)MotorProblemCode.FileEndsEarly && chunk == _fileChunks || code == (byte)MotorProblemCode.Limit && chunk == uint.MaxValue && _fileChunks > uint.MaxValue)))
+            throw new MotorProtocolException($"problemă pusă în chunk-ul {chunk}, pe care fișierul nu îl are");
+        Take(chunk, offset, "o problemă");
         Problems++;
         _lossNamed |= code != (byte)MotorProblemCode.FileEndsEarly;     // a file that ends early is no damaged chunk or record
         return new MotorProblem(chunk, offset, first, last, (MotorProblemCode)code, Encoding.ASCII.GetString(text));
@@ -150,10 +161,9 @@ public sealed class MotorStream
         if (body.Length != EndBody) throw new MotorProtocolException("cadru final de lungime greșită");
         var end = new MotorEnd(BinaryPrimitives.ReadUInt64LittleEndian(body), BinaryPrimitives.ReadUInt64LittleEndian(body[8..]), BinaryPrimitives.ReadUInt64LittleEndian(body[16..]),
                                BinaryPrimitives.ReadUInt64LittleEndian(body[24..]), BinaryPrimitives.ReadUInt64LittleEndian(body[32..]));
-        ulong chunksSeen = (ulong)_chunksLeft.Count + (_chunk is null ? 0u : 1u);
         if (end.RecordsWritten != Records) throw new MotorProtocolException($"motorul declară {end.RecordsWritten} înregistrări, dar a trimis {Records}");
         if (end.FileBytes != _fileBytes) throw new MotorProtocolException($"motorul declară un fișier de {end.FileBytes} octeți, iar jurnalul are {_fileBytes}");
-        if (end.ChunksUsed > _fileChunks || end.ChunksBad > _fileChunks || end.ChunksUsed < chunksSeen) throw new MotorProtocolException("numărul de chunk-uri declarat nu se potrivește cu fișierul");
+        if (end.ChunksUsed > _fileChunks || end.ChunksBad > _fileChunks || end.ChunksUsed < _chunksRead) throw new MotorProtocolException("numărul de chunk-uri declarat nu se potrivește cu fișierul");
         bool lossCounted = end.ChunksBad > 0 || end.RecordsBad > 0;
         if (lossCounted && Problems == 0) throw new MotorProtocolException("motorul declară pierderi pe care nu le-a numit");
         if (_lossNamed && !lossCounted) throw new MotorProtocolException("motorul a numit pierderi pe care totalurile nu le au");
