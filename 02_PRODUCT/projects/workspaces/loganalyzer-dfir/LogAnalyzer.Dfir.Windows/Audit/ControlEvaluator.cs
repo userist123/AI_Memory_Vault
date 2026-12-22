@@ -147,9 +147,27 @@ public static partial class ControlEvaluator
         var d = V(l, domain);
         return u.Length == 0 ? (l.UserSid.Length > 0 ? l.UserSid : "necunoscut") : (d.Length > 0 && d != "-" ? $"{d}\\{u}" : u);
     }
-    private static string Ev(LogFact l) => $"{l.Channel} {l.Id} RecordID {l.RecordId} ({l.TimeUtc:yyyy-MM-dd HH:mm:ss} UTC)";
+    private static string Ev(LogFact l) => $"{l.Channel} {l.Id} RecordID {l.RecordId} ({ReportClock.Seconds(l.TimeUtc)})";
     private static IEnumerable<LogFact> Logs(StationFacts f, string channel, params int[] ids) =>
-        f.Logs.Where(l => l.Channel == channel && ids.Contains(l.Id));
+        f.Logs.Where(l => l.Channel == channel && ids.Contains(l.Id) && FromItsWriter(l));
+
+    /// <summary>
+    /// In the Application and System logs an id belongs to its source: 1033/1034 are also written by the licensing service (Security-SPP), and such an event is
+    /// not a program installed. An event whose source was not recorded is kept (it is never silently dropped).
+    /// </summary>
+    private static bool FromItsWriter(LogFact l)
+    {
+        string? writer = (l.Channel, l.Id) switch
+        {
+            ("Application", 11707 or 11724 or 1033 or 1034) => "MsiInstaller",
+            ("System", 7045) => "Service Control Manager",
+            ("System", 1074) => "User32",
+            ("System", 6005 or 6006) => "EventLog",
+            ("System", 104) => "Microsoft-Windows-Eventlog",
+            _ => null,
+        };
+        return writer is null || l.Provider.Length == 0 || l.Provider.Equals(writer, StringComparison.OrdinalIgnoreCase);
+    }
     private static bool ChannelReadable(StationFacts f, string channel) => f.Coverage.Any(c => c.Channel == channel && c.Readable);
 
     /// <param name="cause">Why, when <paramref name="s"/> is NEDETERMINAT. The default is a source that could not be read (most checks); a check that is
@@ -160,10 +178,21 @@ public static partial class ControlEvaluator
             s == ControlStatus.Nedeterminat && (detail.StartsWith("Nicio", StringComparison.Ordinal) || detail.StartsWith("Niciun", StringComparison.Ordinal))
                 ? "Sursa necesară (de regulă jurnalul Security) nu a putut fi citită, deci verificarea nu se poate face. Rulați aplicația ca administrator."
                 : detail,
-            (ev ?? []).Take(200).ToList(), rec) { Cause = s == ControlStatus.Nedeterminat ? cause : UndeterminedCause.Necunoscuta });
+            (ev ?? []).Take(200).ToList(), s == ControlStatus.Conform ? "" : rec) { Cause = s == ControlStatus.Nedeterminat ? cause : UndeterminedCause.Necunoscuta });
 
     /// <summary>The log clears of the collected period (check A05).</summary>
     public static List<LogFact> LogClears(StationFacts f) => Logs(f, "Security", 1102).Concat(Logs(f, "System", 104)).ToList();
+
+    /// <summary>A boolean as Windows gives it ("True"/"False"), as a person says it; anything else is not known.</summary>
+    private static string YesNo(string v) => v.Equals("True", StringComparison.OrdinalIgnoreCase) ? "da" : v.Equals("False", StringComparison.OrdinalIgnoreCase) ? "nu" : "necunoscut";
+
+    private static string AuditText(AuditSetting s) => (s & (AuditSetting.Success | AuditSetting.Failure)) switch
+    {
+        AuditSetting.Success | AuditSetting.Failure => "reușite și eșecuri",
+        AuditSetting.Success => "doar reușite",
+        AuditSetting.Failure => "doar eșecuri",
+        _ => "neauditat",
+    };
 
     // ---- accounts ---------------------------------------------------------------------------------------------
 
@@ -190,26 +219,26 @@ public static partial class ControlEvaluator
             guest is { Disabled: false } ? ControlStatus.Neconform : gap is not null ? ControlStatus.Nedeterminat : ControlStatus.Conform,
             guest is { Disabled: false } ? $"Contul {guest.Name} este ACTIV." : gap is not null ? partial
                 : guest is null ? "Contul Guest nu există." : $"Contul {guest.Name} este dezactivat.",
-            rec: "Dezactivați contul Guest.");
+            rec: "Dezactivați contul Guest: într-o fereastră de comandă pornită ca administrator, „net user <numele contului> /active:no”.");
 
         var admins = f.Accounts.Where(a => a.IsAdministrator && !a.Disabled).ToList();
         Add(r, "C02", "Conturi", "Administratori locali activi", ControlStatus.DeVerificat,
             $"{Ro.Capitalize(Ro.CountMasc(admins.Count, "cont activ", "conturi active"))} cu drepturi de administrator: {string.Join(", ", admins.Select(a => a.Name))}. Comparați cu lista aprobată."
             + (gap is null ? "" : $" Atenție: lista conturilor locale este incompletă ({gap.Reason}); pot exista și alți administratori."),
-            admins.Select(a => $"{a.Name} ({a.Sid}), ultima autentificare {a.LastLogonUtc?.ToString("yyyy-MM-dd HH:mm") ?? "necunoscută"}"),
+            admins.Select(a => $"{a.Name} ({a.Sid}), ultima autentificare {ReportClock.Stamp(a.LastLogonUtc, "necunoscută")}"),
             "Fiecare administrator trebuie să aibă aprobare scrisă; conturile de administrator nu se folosesc pentru lucrul zilnic.");
 
         var builtin = f.Accounts.FirstOrDefault(a => a.Sid.EndsWith("-500", StringComparison.Ordinal));
         if (builtin is { Disabled: false })
             Add(r, "C03", "Conturi", "Contul Administrator încorporat", ControlStatus.DeVerificat,
-                $"Contul încorporat {builtin.Name} este activ.", rec: "Dezactivați sau redenumiți contul Administrator încorporat dacă nu este necesar.");
+                $"Contul încorporat {builtin.Name} este activ.", rec: "Verificați întâi că există alt cont de administrator care funcționează (altfel nu mai puteți administra stația); apoi, dacă nu este necesar, dezactivați contul încorporat: „net user <numele contului> /active:no”, într-o fereastră de comandă pornită ca administrator.");
         else if (gap is not null)
             Add(r, "C03", "Conturi", "Contul Administrator încorporat", ControlStatus.Nedeterminat, partial);
         else if (builtin is not null)
-            Add(r, "C03", "Conturi", "Contul Administrator încorporat", ControlStatus.Conform, "Dezactivat.", rec: "Dezactivați sau redenumiți contul Administrator încorporat dacă nu este necesar.");
+            Add(r, "C03", "Conturi", "Contul Administrator încorporat", ControlStatus.Conform, "Dezactivat.", rec: "Verificați întâi că există alt cont de administrator care funcționează (altfel nu mai puteți administra stația); apoi, dacă nu este necesar, dezactivați contul încorporat: „net user <numele contului> /active:no”, într-o fereastră de comandă pornită ca administrator.");
 
         var noPwd = f.Accounts.Where(a => !a.Disabled && !a.PasswordRequired).ToList();
-        Add(r, "C04", "Conturi", "Conturi active pentru care parola nu este obligatorie",
+        Add(r, "C04", "Conturi", "Obligativitatea parolei la conturile active",
             noPwd.Count > 0 ? ControlStatus.DeVerificat : gap is not null ? ControlStatus.Nedeterminat : ControlStatus.Conform,
             noPwd.Count > 0 ? $"Conturi cu indicatorul PASSWD_NOTREQD: {string.Join(", ", noPwd.Select(a => a.Name))}. Indicatorul permite o parolă goală; nu dovedește că parola este goală."
                 + (gap is null ? "" : $" Lista conturilor este incompletă ({gap.Reason}).")
@@ -240,13 +269,17 @@ public static partial class ControlEvaluator
         if (f.PasswordPolicy is { } p)
         {
             Add(r, "P01", "Politici", "Lungimea minimă a parolei", p.MinLength >= 12 ? ControlStatus.Conform : p.MinLength >= 8 ? ControlStatus.DeVerificat : ControlStatus.Neconform,
-                $"Lungime minimă: {Ro.Count(p.MinLength, "caracter", "caractere")}.", rec: "Minimum 12 caractere (minimum absolut 8).");
+                p.MinLength >= 12 ? $"Parola trebuie să aibă cel puțin {Ro.Count(p.MinLength, "caracter", "caractere")}." : $"Parola poate avea {Ro.Count(p.MinLength, "caracter", "caractere")}; cerut: cel puțin 12.", rec: "Cereți cel puțin 12 caractere (minimum absolut 8): într-o fereastră de comandă pornită ca administrator, „net accounts /minpwlen:12”.");
             Add(r, "P02", "Politici", "Blocarea contului după încercări eșuate",
                 p.LockoutThreshold is > 0 and <= 10 ? ControlStatus.Conform : ControlStatus.Neconform,
                 p.LockoutThreshold == 0 ? "Conturile NU se blochează niciodată (parolele pot fi ghicite la nesfârșit)." : $"Blocare după {Ro.CountFem(p.LockoutThreshold, "încercare", "încercări")}, pentru {(p.LockoutDuration == TimeSpan.MaxValue ? "până la deblocarea de către administrator" : Ro.Minutes(p.LockoutDuration.TotalMinutes))}.",
-                rec: "Blocare după cel mult 10 încercări.");
-            Add(r, "P03", "Politici", "Expirarea parolei", p.MaxAge is null ? ControlStatus.DeVerificat : ControlStatus.Conform,
-                p.MaxAge is null ? "Parolele nu expiră niciodată." : $"Parolele expiră după {Ro.Days(p.MaxAge.Value.TotalDays)}; {(p.History == 0 ? "fără istoric (o parolă veche poate fi refolosită imediat)" : p.History == 1 ? "istoric: ultima parolă nu poate fi refolosită" : $"istoric: ultimele {Ro.Count(p.History, "parolă", "parole")} nu pot fi refolosite")}.");
+                rec: "Blocați contul după cel mult 10 încercări: într-o fereastră de comandă pornită ca administrator, „net accounts /lockoutthreshold:10”.");
+            Add(r, "P03", "Politici", "Expirarea parolei", p.MaxAge is null || p.History == 0 ? ControlStatus.DeVerificat : ControlStatus.Conform,
+                p.MaxAge is null ? "Parolele nu expiră niciodată." : p.History == 0
+                    ? $"Parolele expiră după {Ro.Days(p.MaxAge.Value.TotalDays)}, dar Windows nu ține istoricul lor: la expirare se poate pune din nou aceeași parolă."
+                    : $"Parolele expiră după {Ro.Days(p.MaxAge.Value.TotalDays)}; {(p.History == 1 ? "istoric: ultima parolă nu poate fi refolosită" : $"istoric: ultimele {Ro.Count(p.History, "parolă", "parole")} nu pot fi refolosite")}.",
+                rec: p.MaxAge is null ? "Stabiliți conform procedurii după câte zile expiră parola: într-o fereastră de comandă pornită ca administrator, „net accounts /maxpwage:90” (sau alt număr de zile)."
+                                      : "Porniți istoricul parolelor: într-o fereastră de comandă pornită ca administrator, „net accounts /uniquepw:24”.");
         }
         else Add(r, "P01", "Politici", "Politica de parole", ControlStatus.Nedeterminat, "Nu a putut fi citită.");
 
@@ -267,34 +300,34 @@ public static partial class ControlEvaluator
             [@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System → EnableLUA = " + (lua == "" ? "necitit" : lua),
              @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System → ConsentPromptBehaviorAdmin = " + (consent == "" ? "necitit" : consent),
              @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System → PromptOnSecureDesktop = " + (secure == "" ? "necitit" : secure)],
-            "Porniți UAC (EnableLUA=1), cereți confirmarea administratorului (ConsentPromptBehaviorAdmin=2) și afișați întrebarea pe ecranul securizat (PromptOnSecureDesktop=1).");
+            "Porniți UAC (EnableLUA=1), cereți confirmarea administratorului (ConsentPromptBehaviorAdmin=2) și afișați întrebarea pe ecranul securizat (PromptOnSecureDesktop=1). În politica locală (secpol.msc → Local Policies → Security Options) sunt opțiunile care încep cu „User Account Control”.");
 
         bool autologon = S("Winlogon.AutoAdminLogon") == "1";
         Add(r, "P05", "Politici", "Autentificare automată fără parolă", autologon || S("Winlogon.DefaultPasswordPresent") == "da" ? ControlStatus.Neconform : ControlStatus.Conform,
             autologon ? $"Stația pornește automat în contul {S("Winlogon.DefaultUserName")}" + (S("Winlogon.DefaultPasswordPresent") == "da" ? ", cu parola stocată în registry." : ".")
                       : S("Winlogon.DefaultPasswordPresent") == "da" ? "Există o parolă de autologon stocată în registry (valoarea nu a fost citită)." : "Dezactivată.",
-            rec: "Dezactivați AutoAdminLogon și ștergeți DefaultPassword.");
+            rec: "Aflați întâi parola contului (altfel nu mai puteți intra); apoi opriți autentificarea automată: netplwiz → bifați „Users must enter a user name and password to use this computer”, sau în regedit puneți AutoAdminLogon = 0 și ștergeți DefaultPassword din cheia Winlogon.");
 
         var rdp = S("RDP.fDenyTSConnections");
         Add(r, "P06", "Politici", "Conexiuni Remote Desktop", rdp == "1" ? ControlStatus.Conform : rdp == "" ? ControlStatus.Nedeterminat : f.Posture == StationPosture.Standalone ? ControlStatus.Neconform : ControlStatus.DeVerificat,
-            rdp == "1" ? "Dezactivate." : "Remote Desktop este ACTIVAT.", rec: "Pe o stație izolată, Remote Desktop trebuie dezactivat.");
+            rdp == "1" ? "Dezactivate." : "Remote Desktop este ACTIVAT.", rec: (f.Posture == StationPosture.Standalone ? "Pe o stație izolată, Remote Desktop trebuie dezactivat" : "Dacă Remote Desktop nu este aprobat în scris, dezactivați-l") + ": Setări → Sistem → Desktop la distanță → Dezactivat (sau sysdm.cpl → fila „Remote”).");
 
         var fw = new[] { "Domain", "Private", "Public" }.Select(p => (p, S("Firewall." + p))).ToList();
         Add(r, "P07", "Politici", "Firewall Windows activ pe toate profilurile",
             fw.All(x => x.Item2 == "activ") ? ControlStatus.Conform : fw.All(x => x.Item2 == "") ? ControlStatus.Nedeterminat : ControlStatus.Neconform,
-            string.Join("; ", fw.Select(x => $"{x.p}: {(x.Item2 == "" ? "necunoscut" : x.Item2)}")),
-            rec: "Porniți firewall-ul Windows pe toate cele trei profiluri (domeniu, privat, public), prin politică sau din Securitate Windows.");
+            string.Join("; ", fw.Select(x => $"profilul {(x.p == "Domain" ? "de domeniu" : x.p == "Private" ? "privat" : "public")}: {(x.Item2 == "" ? "necunoscut" : x.Item2)}")),
+            rec: "Porniți firewall-ul Windows pe toate cele trei profiluri (domeniu, privat, public): Securitate Windows → Firewall și protecția rețelei, sau prin politică.");
 
         var av = S("Defender.AntivirusEnabled");
         Add(r, "P08", "Politici", "Microsoft Defender activ (protecție în timp real)",
             av == "" ? ControlStatus.Nedeterminat : av == "True" && S("Defender.RealTime") == "True" ? ControlStatus.Conform : ControlStatus.Neconform,
-            av == "" ? "Starea Defender nu a putut fi citită (poate exista alt antivirus)." : $"Antivirus: {av}; timp real: {S("Defender.RealTime")}; protecție la modificare: {S("Defender.TamperProtected")}.",
-            rec: "Porniți antivirusul și protecția în timp real. Dacă pe stație rulează alt antivirus aprobat, treceți-l aici la măsură; starea lui este la verificarea P39.");
+            av == "" ? "Starea Defender nu a putut fi citită (poate exista alt antivirus)." : $"Antivirus pornit: {YesNo(av)}; protecție în timp real: {YesNo(S("Defender.RealTime"))}; protecție la modificare: {YesNo(S("Defender.TamperProtected"))}.",
+            rec: "Porniți antivirusul și protecția în timp real (Securitate Windows → Protecție împotriva virușilor și amenințărilor → Gestionare setări). Dacă pe stație rulează alt antivirus aprobat, treceți-l aici la măsură; starea lui este la verificarea P39.");
         if (DateTimeOffset.TryParse(S("Defender.SignaturesUtc"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var sig))
         {
             var age = f.CollectedUtc - sig;
             Add(r, "P09", "Politici", "Semnături antivirus actualizate", age.TotalDays <= 7 ? ControlStatus.Conform : ControlStatus.DeVerificat,
-                $"Ultima actualizare: {sig:yyyy-MM-dd} (acum {Ro.Days(age.TotalDays)}).",
+                $"Ultima actualizare: {ReportClock.Day(sig)} (acum {Ro.Days(age.TotalDays)}).",
                 rec: f.Posture == StationPosture.Standalone ? "Pe stația izolată semnăturile se actualizează offline, periodic, după o procedură documentată." : "Verificați actualizarea automată.");
         }
         if (f.DefenderExclusions.Count > 0)
@@ -309,11 +342,11 @@ public static partial class ControlEvaluator
         else
         Add(r, "P11", "Politici", "Criptarea discului de sistem (BitLocker)", bl == "1" ? ControlStatus.Conform : bl == "" ? ControlStatus.Nedeterminat : ControlStatus.Neconform,
             bl == "1" ? "Protecție activă." : bl == "" ? $"Starea nu a putut fi citită.{(S("BitLocker.SystemDrive.Error") is { Length: > 0 } blErr ? " " + blErr : "")}" : "Discul de sistem NU este protejat de BitLocker.",
-            rec: "Criptați discul de sistem cu BitLocker; cheia de recuperare se păstrează în afara stației.");
+            rec: "Criptați discul de sistem cu BitLocker (Panou de control → BitLocker Drive Encryption). Salvați întâi cheia de recuperare și păstrați-o în afara stației: fără ea, datele se pot pierde. Pe Windows Home, BitLocker lipsește: folosiți soluția de criptare aprobată.");
 
         bool smb1 = S("SMB1.Server") == "1" || S("SMB1.ClientDriverStart") is "2" or "3";
         Add(r, "P12", "Politici", "SMBv1 dezactivat", smb1 ? ControlStatus.Neconform : ControlStatus.Conform, smb1 ? "Protocolul învechit SMBv1 este activ." : "Dezactivat.",
-            rec: "Eliminați componenta Windows „SMB 1.0/CIFS File Sharing Support” și reporniți stația.");
+            rec: "Eliminați componenta „SMB 1.0/CIFS File Sharing Support” (optionalfeatures.exe; pe server: Server Manager → Remove Roles and Features) și reporniți stația. Verificați întâi că niciun echipament vechi nu mai are nevoie de ea.");
 
         Add(r, "P13", "Politici", "WDigest nu păstrează parole în memorie", S("WDigest.UseLogonCredential") == "1" ? ControlStatus.Neconform : ControlStatus.Conform,
             S("WDigest.UseLogonCredential") == "1" ? "UseLogonCredential=1: parolele în clar pot fi extrase din memorie." : "Configurare implicită sigură.",
@@ -334,7 +367,7 @@ public static partial class ControlEvaluator
                 : unknownChannel is not null ? $"Stocarea USB este permisă. Profilul de proceduri aprobă canalul „{unknownChannel}”, al cărui mediu aplicația nu îl poate încadra: verificați dacă este un suport de stocare și, dacă da, că se folosesc doar suporturile din registrul mediilor (D01–D04)."
                 : $"Stocarea USB este permisă, dar toate canalele de transfer aprobate în profilul de proceduri sunt de alt tip decât un suport de stocare (canale aprobate: {string.Join("; ", f.ApprovedTransferMedia)}). Orice stick poate fi folosit fără să existe o procedură pentru el.",
             f.ApprovedTransferMedia is null ? [] : f.ApprovedTransferMedia.Select(m => "Profil, canal aprobat: " + m),
-            rec: "Pe stațiile izolate, permiteți doar suporturi aprobate și înregistrate; dacă procedura nu prevede transfer pe USB, blocați stocarea USB (USBSTOR Start = 4 sau politica Removable Storage Access).");
+            rec: "Pe stațiile izolate, permiteți doar suporturi aprobate și înregistrate; dacă procedura nu prevede transfer pe USB, blocați stocarea USB: gpedit.msc → Computer Configuration → Administrative Templates → System → Removable Storage Access → „All Removable Storage classes: Deny all access” = Enabled (sau valoarea Start = 4 la serviciul USBSTOR).");
     }
 
     /// <summary>Words of a transfer channel's medium that mean USB / removable media (check P14).</summary>
@@ -404,8 +437,8 @@ public static partial class ControlEvaluator
         Add(r, "A19", "Audit", title, missing.Count == 0 ? ControlStatus.Conform : ControlStatus.Neconform,
             missing.Count == 0
                 ? "Controlerul notează încercările de autentificare refuzate (parolă greșită, cont inexistent), deci ghicirea parolelor pe conturile de domeniu lasă urme."
-                : $"Controlerul NU notează încercările refuzate pentru: {string.Join(", ", missing.Select(m => $"{m} ({ap.GetValueOrDefault(m)})"))}. Parola greșită a unui cont de domeniu este refuzată aici, nu pe stație: dacă cineva încearcă parole, nu rămâne nicio urmă nicăieri.",
-            DcFailureAudit.Select(n => $"{n}: {ap.GetValueOrDefault(n)}"),
+                : $"Controlerul NU notează încercările refuzate pentru: {string.Join(", ", missing.Select(m => $"{m} ({AuditText(ap.GetValueOrDefault(m))})"))}. Parola greșită a unui cont de domeniu este refuzată aici, nu pe stație: dacă cineva încearcă parole, nu rămâne nicio urmă nicăieri.",
+            DcFailureAudit.Select(n => $"{n}: {AuditText(ap.GetValueOrDefault(n))}"),
             "Cereți administratorului să pornească auditarea eșecurilor pentru „Kerberos Authentication Service” și „Credential Validation” (GPO-ul controlerelor de domeniu sau auditpol).");
     }
 
@@ -451,8 +484,8 @@ public static partial class ControlEvaluator
             var missing = RequiredAudit.Where(x => (ap.GetValueOrDefault(x.Name) & x.Needed) != x.Needed).ToList();
             Add(r, "A01", "Audit", "Politica de audit înregistrează activitatea necesară controlului",
                 missing.Count == 0 ? ControlStatus.Conform : ControlStatus.Neconform,
-                missing.Count == 0 ? "Toate subcategoriile necesare sunt auditate." : $"Nu sunt auditate complet: {string.Join(", ", missing.Select(m => $"{m.Name} ({ap.GetValueOrDefault(m.Name)})"))}. Ce nu este auditat nu poate fi verificat la control.",
-                ap.Select(kv => $"{kv.Key}: {kv.Value}"), "Activați auditul pentru subcategoriile lipsă (GPO sau auditpol).");
+                missing.Count == 0 ? "Toate subcategoriile necesare sunt auditate." : $"Nu sunt auditate complet: {string.Join(", ", missing.Select(m => $"{m.Name} ({AuditText(ap.GetValueOrDefault(m.Name))})"))}. Ce nu este auditat nu poate fi verificat la control.",
+                ap.Select(kv => $"{kv.Key}: {AuditText(kv.Value)}"), "Activați auditul pentru subcategoriile lipsă: secpol.msc → Advanced Audit Policy Configuration → System Audit Policies (sau prin GPO ori auditpol).");
         }
         else Add(r, "A01", "Audit", "Politica de audit", ControlStatus.Nedeterminat, "Nu a putut fi citită (necesită administrator).");
 
@@ -461,38 +494,38 @@ public static partial class ControlEvaluator
 
         if (int.TryParse(f.Settings.GetValueOrDefault("SecurityLog.MaxSizeMB"), out var mb))
             Add(r, "A02", "Audit", "Dimensiunea jurnalului Security", mb >= SecurityLogMinMB ? ControlStatus.Conform : ControlStatus.Neconform,
-                $"{mb} MB, mod {f.Settings.GetValueOrDefault("SecurityLog.Mode")}.", rec: $"Minimum {SecurityLogMinMB} MB (CIS: 196.608 KB; DISA STIG cere cât să încapă cel puțin o săptămână de evenimente); arhivare înainte de suprascriere pe stațiile care nu trimit jurnalele centralizat.");
+                $"Jurnalul Security are cel mult {mb} MB{(mb >= SecurityLogMinMB ? "" : $"; cerut: cel puțin {SecurityLogMinMB} MB")}. La umplere: {(f.Settings.GetValueOrDefault("SecurityLog.Mode") switch { "Circular" => "suprascrie cele mai vechi evenimente", "AutoBackup" => "se arhivează automat", "Retain" => "nu se mai scriu evenimente noi", _ => "comportament necitit" })}.", rec: $"Minimum {SecurityLogMinMB} MB (CIS: 196.608 KB; DISA STIG cere cât să încapă cel puțin o săptămână de evenimente); arhivare înainte de suprascriere pe stațiile care nu trimit jurnalele centralizat. Mărirea: eventvwr.msc → Windows Logs → Security → Properties → Maximum log size (KB) = 196608.");
 
         foreach (var c in f.Coverage.Where(c => c.Channel is "Security" or "System"))
             Add(r, c.Channel == "Security" ? "A03" : "A04", "Audit", $"Jurnalul {c.Channel} acoperă perioada controlată",
                 !c.Readable ? ControlStatus.Nedeterminat : c.OldestUtc is { } o && o > f.PeriodStartUtc ? ControlStatus.Neconform : ControlStatus.Conform,
                 !c.Readable ? c.Note : c.OldestUtc is { } o2 && o2 > f.PeriodStartUtc
-                    ? $"Cel mai vechi eveniment: {o2:yyyy-MM-dd HH:mm} UTC. Activitatea dinainte de această dată NU mai poate fi verificată."
-                    : $"Cel mai vechi eveniment: {c.OldestUtc:yyyy-MM-dd HH:mm} UTC.",
+                    ? $"Jurnalul {c.Channel} începe abia la {ReportClock.Stamp(o2)}, după începutul perioadei controlate. Activitatea dinainte de această dată NU mai poate fi verificată."
+                    : $"Cel mai vechi eveniment: {ReportClock.Stamp(c.OldestUtc, "necunoscut")}.",
                 rec: "Măriți jurnalul și arhivați-l înainte de suprascriere, ca următorul control să aibă toată perioada. Pentru zilele lipsă folosiți jurnalele arhivate, dacă există.");
 
         var clears = LogClears(f);
-        Add(r, "A05", "Audit", "Jurnale șterse în perioada controlată",
+        Add(r, "A05", "Audit", "Ștergeri de jurnale în perioada controlată",
             !ChannelReadable(f, "Security") ? ControlStatus.Nedeterminat : clears.Count == 0 ? ControlStatus.Conform : ControlStatus.Neconform,
-            clears.Count == 0 ? "Nicio ștergere de jurnal înregistrată." : $"{Ro.Capitalize(Ro.CountFem(clears.Count, "ștergere de jurnal", "ștergeri de jurnal"))}.", clears.Select(l => $"{Ev(l)} de {Who(l)} {V(l, "Channel")}"),
-            "Fiecare ștergere de jurnal trebuie justificată.");
+            clears.Count == 0 ? "Nicio ștergere de jurnal înregistrată." : $"{Ro.Capitalize(Ro.CountFem(clears.Count, "ștergere de jurnal", "ștergeri de jurnal"))} în perioada controlată.", clears.Select(l => $"{Ev(l)} de {Who(l)} {V(l, "Channel")}"),
+            "Aflați de la persoana din contul arătat de ce a șters jurnalul și treceți explicația și aprobarea în procesul-verbal. Dacă nu există o explicație aprobată, tratați ștergerea ca incident de securitate și anunțați responsabilul de securitate.");
         foreach (var l in clears) r.Actions.Add(new ActionEntry(l.TimeUtc, Who(l), "a șters un jurnal", l.Id == 1102 ? "Security" : V(l, "Channel"), Ev(l)));
 
         var auditChanges = Logs(f, "Security", 4719).ToList();
         // Always reported (tamper indicators, owner decision 2026-10-16): "no change" is itself evidence the controller can rely on.
         if (auditChanges.Count > 0)
-            Add(r, "A06", "Audit", "Politica de audit a fost modificată", ControlStatus.DeVerificat, $"{Ro.Capitalize(Ro.CountFem(auditChanges.Count, "modificare", "modificări"))}.",
+            Add(r, "A06", "Audit", "Modificări ale politicii de audit", ControlStatus.DeVerificat, $"{Ro.Capitalize(Ro.CountFem(auditChanges.Count, "modificare", "modificări"))}.",
                 auditChanges.Select(l => $"{Ev(l)} de {Who(l)}: {AuditName(V(l, "SubcategoryGuid"))} {V(l, "AuditPolicyChanges")}"),
                 "Cereți aprobarea scrisă a fiecărei modificări; o oprire a auditului urmată de repornire ascunde ce s-a făcut între ele.");
         else
-            Add(r, "A06", "Audit", "Politica de audit a fost modificată",
+            Add(r, "A06", "Audit", "Modificări ale politicii de audit",
                 ChannelReadable(f, "Security") ? ControlStatus.Conform : ControlStatus.Nedeterminat,
                 ChannelReadable(f, "Security") ? "Politica de audit nu a fost modificată în perioada controlată (niciun eveniment 4719)." : "Niciun rezultat: jurnalul Security nu a putut fi citit.");
         foreach (var l in auditChanges) r.Actions.Add(new ActionEntry(l.TimeUtc, Who(l), "a modificat politica de audit", AuditName(V(l, "SubcategoryGuid")), Ev(l)));
 
         var timeChanges = Logs(f, "Security", 4616).Where(l => !V(l, "ProcessName").EndsWith("svchost.exe", StringComparison.OrdinalIgnoreCase) &&
                                                              !SystemAccounts.Contains(V(l, "SubjectUserName"))).ToList();
-        Add(r, "A07", "Audit", "Ora sistemului schimbată manual", timeChanges.Count == 0 ? ControlStatus.Conform : ControlStatus.DeVerificat,
+        Add(r, "A07", "Audit", "Schimbări manuale ale orei sistemului", timeChanges.Count == 0 ? ControlStatus.Conform : ControlStatus.DeVerificat,
             timeChanges.Count == 0 ? "Nicio schimbare manuală a orei." : $"{Ro.Capitalize(Ro.CountFem(timeChanges.Count, "schimbare a orei făcută", "schimbări ale orei făcute"))} de utilizatori (pot afecta cronologia).",
             timeChanges.Select(l => $"{Ev(l)} de {Who(l)} prin {V(l, "ProcessName")}: {V(l, "PreviousTime")} → {V(l, "NewTime")}"));
         foreach (var l in timeChanges) r.Actions.Add(new ActionEntry(l.TimeUtc, Who(l), "a schimbat ora sistemului", $"{V(l, "PreviousTime")} → {V(l, "NewTime")}", Ev(l)));
@@ -542,7 +575,7 @@ public static partial class ControlEvaluator
         if (f.OfficerAssessment is not { } a) { Add(r, "A13", "Audit", title, ControlStatus.Nedeterminat, "Jurnalul aplicației nu a fost disponibil, deci lista ofițerilor nu s-a putut verifica."); return; }
         if (!a.Determinable)
         {
-            Add(r, "A13", "Audit", title, ControlStatus.Nedeterminat, "Lista ofițerilor de securitate: " + a.Since + ".",
+            Add(r, "A13", "Audit", title, ControlStatus.Nedeterminat, "Lista ofițerilor de securitate: " + ReportClock.Localize(a.Since) + ".",
                 rec: "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior.", cause: PreviousCodeCause(f));
             return;
         }
@@ -551,13 +584,13 @@ public static partial class ControlEvaluator
             Add(r, "A13", "Audit", title, ControlStatus.Neconform,
                 "Lista ofițerilor / autoritățile de încredere modificate în afara aplicației: fișierele nu corespund stării de la controlul anterior, iar schimbarea nu a fost făcută din aplicație. " +
                 "Cine poate semna raportul oficial a putut fi schimbat fără urmă în aplicație.",
-                a.Outside.Concat(a.Changes), "Tratați stația ca incident de securitate: comparați lista ofițerilor și certificatele autorităților cu procesele-verbale semnate; ofițerii se înregistrează din nou doar din aplicație.");
+                a.Outside.Concat(a.Changes).Select(ReportClock.Localize), "Tratați stația ca incident de securitate: comparați lista ofițerilor și certificatele autorităților cu procesele-verbale semnate; ofițerii se înregistrează din nou doar din aplicație.");
             return;
         }
         Add(r, "A13", "Audit", title, a.Changes.Count == 0 ? ControlStatus.Conform : ControlStatus.DeVerificat,
-            a.Changes.Count == 0 ? $"Nicio schimbare a listei ofițerilor de securitate sau a autorităților de încredere {a.Since}."
-                                 : $"{Ro.Capitalize(Ro.CountFem(a.Changes.Count, "schimbare făcută", "schimbări făcute"))} din aplicație {a.Since}. Fiecare trebuie confirmată de ofițer: cine este pe listă poate semna raportul oficial.",
-            a.Changes, "Comparați amprentele ofițerilor din raport cu cele de pe procesele-verbale semnate; o înregistrare necunoscută ofițerului este un incident de securitate.");
+            a.Changes.Count == 0 ? $"Nicio schimbare a listei ofițerilor de securitate sau a autorităților de încredere {ReportClock.Localize(a.Since)}."
+                                 : $"{Ro.Capitalize(Ro.CountFem(a.Changes.Count, "schimbare făcută", "schimbări făcute"))} din aplicație {ReportClock.Localize(a.Since)}. Fiecare trebuie confirmată de ofițer: cine este pe listă poate semna raportul oficial.",
+            a.Changes.Select(ReportClock.Localize), "Comparați amprentele ofițerilor din raport cu cele de pe procesele-verbale semnate; o înregistrare necunoscută ofițerului este un incident de securitate.");
     }
 
     /// <summary>
@@ -568,12 +601,12 @@ public static partial class ControlEvaluator
     private static void InstallDateCheck(StationFacts f, ControlReport r)
     {
         const string title = "Data instalării aplicației față de controlul anterior";
-        string Fmt(DateTimeOffset? t) => t is { } v ? v.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC" : "necunoscută";
+        string Fmt(DateTimeOffset? t) => ReportClock.Stamp(t, "necunoscută");
         string Id(LogAnalyzer.Dfir.Case.ChainIdentity? c) => c is null ? "necunoscută" : $"prima înregistrare {c.FirstKind} la {c.FirstWhenUtc}, amprenta {(c.FirstHash.Length > 16 ? c.FirstHash[..16] : c.FirstHash)}";
         if (f.InstallAtPaperAnchor is not { } a) { Add(r, "A16", "Audit", title, ControlStatus.Nedeterminat, "Jurnalul aplicației nu a fost disponibil, deci starea de la controlul anterior nu s-a putut citi."); return; }
         if (!a.Determinable || !a.Recorded)
         {
-            Add(r, "A16", "Audit", title, ControlStatus.Nedeterminat, Ro.Capitalize(a.Why) + ".",
+            Add(r, "A16", "Audit", title, ControlStatus.Nedeterminat, ReportClock.Localize(Ro.Capitalize(a.Why)) + ".",
                 rec: a.Why.StartsWith("nu s-a introdus", StringComparison.Ordinal) ? "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior."
                    : a.Why.Contains("vezi A11", StringComparison.Ordinal) ? "Urmați recomandarea verificării A11." : "",
                 cause: PreviousCodeCause(f));
@@ -581,14 +614,14 @@ public static partial class ControlEvaluator
         }
         var ev = new List<string>
         {
-            $"identitatea jurnalului la controlul anterior: {Id(a.Chain)}; acum: {Id(f.CurrentChain)}",
-            $"data instalării la controlul anterior (codul de pe procesul-verbal): {Fmt(a.Utc)} ({a.Basis})",
-            $"data instalării calculată acum: {Fmt(f.AppInstalledUtc)} ({f.AppInstallBasis})",
+            ReportClock.Localize($"identitatea jurnalului la controlul anterior: {Id(a.Chain)}; acum: {Id(f.CurrentChain)}"),
+            $"data instalării la controlul anterior (codul de pe procesul-verbal): {Fmt(a.Utc)} ({ReportClock.Localize(a.Basis)})",
+            $"data instalării calculată acum: {Fmt(f.AppInstalledUtc)} ({ReportClock.Localize(f.AppInstallBasis)})",
         };
         if (a.Chain is { } then && (f.CurrentChain is not { } now || now.FirstHash != then.FirstHash || now.FirstWhenUtc != then.FirstWhenUtc || now.FirstKind != then.FirstKind))
         {
             Add(r, "A16", "Audit", title, ControlStatus.Neconform,
-                "Jurnalul aplicației a fost reinițializat după controlul anterior (identitatea jurnalului s-a schimbat): " + Id(then) + " la controlul anterior, " + Id(f.CurrentChain) + " acum.", ev,
+                "Jurnalul aplicației a fost reinițializat după controlul anterior (identitatea jurnalului s-a schimbat): " + ReportClock.Localize(Id(then) + " la controlul anterior, " + Id(f.CurrentChain)) + " acum.", ev,
                 "Tratați stația ca incident de securitate: un jurnal reinițializat poate muta data instalării și ascunde conectări și operații dinaintea lui.");
             return;
         }
@@ -610,7 +643,7 @@ public static partial class ControlEvaluator
         }
         if (a.Utc is not null)
             Add(r, "A16", "Audit", title, ControlStatus.DeVerificat,
-                $"Data instalării era cunoscută la controlul anterior ({Fmt(a.Utc)}), iar acum nu se poate calcula din urme ({f.AppInstallBasis}) — de exemplu după ștergerea urmelor Prefetch sau un control din alt cont Windows." + chainNote, ev);
+                $"Data instalării era cunoscută la controlul anterior ({Fmt(a.Utc)}), iar acum nu se poate calcula din urme ({ReportClock.Localize(f.AppInstallBasis)}) — de exemplu după ștergerea urmelor Prefetch sau un control din alt cont Windows." + chainNote, ev);
         else if (f.AppInstalledUtc is not null)
             Add(r, "A16", "Audit", title, ControlStatus.DeVerificat, "La controlul anterior data instalării nu se putea stabili; acum este " + Fmt(f.AppInstalledUtc) + "." + chainNote, ev);
         else
@@ -637,7 +670,7 @@ public static partial class ControlEvaluator
             _ => ControlStatus.Nedeterminat,
         };
         Add(r, "A11", "Audit", title, status,
-            (status == ControlStatus.Neconform ? "Jurnalul aplicației a fost rescris după controlul anterior. " + a.Detail : a.Detail) + source,
+            (status == ControlStatus.Neconform ? "Jurnalul aplicației a fost rescris după controlul anterior. " + a.Detail : a.Detail) is var said ? ReportClock.Localize(said) + source : source,
             a.GivenCode.Length > 0 ? [$"Cod introdus: {a.GivenCode}" + (a.MatchedSeq is { } s ? $"; găsit la înregistrarea nr. {s}" : "") + (f.PreviousAnchorFromStation ? "; sursa: codul propus de stație (nesigur)" : "; sursa: tastat de pe procesul-verbal")] : null,
             status == ControlStatus.Neconform ? "Comparați jurnalul de pe CD-R-ul de la controlul anterior cu cel actual; tratați stația ca incident de securitate până la lămurire."
             : status == ControlStatus.Nedeterminat ? "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior." : "", PreviousCodeCause(f));
@@ -677,6 +710,15 @@ public static partial class ControlEvaluator
             lifecycle.Select(l => $"{Ev(l)}: {Who(l)} {AccountActions[l.Id]} {V(l, "TargetUserName")}"));
     }
 
+    /// <summary>
+    /// The identities Windows runs services under, by SID (names differ between languages): IUSR, SYSTEM, LOCAL/NETWORK SERVICE, service, IIS application
+    /// pool, window manager and font driver accounts. None of them is a person.
+    /// </summary>
+    private static bool IsServiceSid(string sid) =>
+        sid is "S-1-5-17" or "S-1-5-18" or "S-1-5-19" or "S-1-5-20"
+        || sid.StartsWith("S-1-5-80-", StringComparison.Ordinal) || sid.StartsWith("S-1-5-82-", StringComparison.Ordinal)
+        || sid.StartsWith("S-1-5-90-", StringComparison.Ordinal) || sid.StartsWith("S-1-5-96-", StringComparison.Ordinal);
+
     // ---- logons -------------------------------------------------------------------------------------------------
 
     private static void Logons(StationFacts f, ControlReport r)
@@ -699,7 +741,8 @@ public static partial class ControlEvaluator
         foreach (var l in Logs(f, "Security", 4625))
             if (!SystemAccounts.Contains(V(l, "TargetUserName"))) U(Who(l, "TargetUserName", "TargetDomainName")).FailedLogons++;
         foreach (var l in Logs(f, "Security", 4672))
-            if (!SystemAccounts.Contains(V(l, "SubjectUserName")) && !V(l, "SubjectUserName").EndsWith('$') && !V(l, "SubjectUserName").StartsWith("DWM-"))
+            if (!SystemAccounts.Contains(V(l, "SubjectUserName")) && !V(l, "SubjectUserName").EndsWith('$') && !V(l, "SubjectUserName").StartsWith("DWM-")
+                && !IsServiceSid(V(l, "SubjectUserSid")))
                 U(Who(l)).PrivilegedSessions++;
         foreach (var a in r.Actions.Where(a => a.Action.StartsWith("a ")))
             if (users.TryGetValue(a.Who, out var u)) u.AccountChangesMade++;
@@ -718,12 +761,12 @@ public static partial class ControlEvaluator
             remote.Count == 0 ? "Nicio autentificare de la distanță." : string.Join("; ", remote.Select(u => $"{u.User}: {u.RemoteLogons} RDP de la {string.Join(", ", u.RemoteSources)}")),
             rec: "Aflați cine s-a conectat de la distanță, de unde și cu ce aprobare. Pe o stație izolată, Remote Desktop trebuie dezactivat.");
 
-        var bursts = Logs(f, "Security", 4625).GroupBy(l => (Who(l, "TargetUserName", "TargetDomainName"), l.TimeUtc.UtcDateTime.ToString("yyyy-MM-dd HH")))
+        var bursts = Logs(f, "Security", 4625).GroupBy(l => (Who(l, "TargetUserName", "TargetDomainName"), ReportClock.Stamp(l.TimeUtc)[..13]))
                                               .Where(g => g.Count() >= 5).ToList();
         Add(r, "U04", "Utilizatori", "Serii de parole greșite (5+ într-o oră)",
             !ChannelReadable(f, "Security") ? ControlStatus.Nedeterminat : bursts.Count == 0 ? ControlStatus.Conform : ControlStatus.DeVerificat,
             bursts.Count == 0 ? "Nicio serie de eșecuri." : $"{Ro.Capitalize(Ro.CountFem(bursts.Count, "serie", "serii"))} — posibilă ghicire a parolei sau parolă uitată.",
-            bursts.Select(g => $"{g.Key.Item1}: {Ro.Count(g.Count(), "eșec", "eșecuri")} în ora {g.Key.Item2} UTC, de la {string.Join(", ", g.Select(l => V(l, "IpAddress")).Distinct())}"));
+            bursts.Select(g => $"{g.Key.Item1}: {Ro.Count(g.Count(), "eșec", "eșecuri")} în {g.Key.Item2[..10]}, ora {g.Key.Item2[11..]}, de la {string.Join(", ", g.Select(l => V(l, "IpAddress")).Distinct())}"));
 
         var priv = r.Users.Where(u => u.PrivilegedSessions > 0).ToList();
         if (priv.Count > 0)
@@ -764,8 +807,8 @@ public static partial class ControlEvaluator
         var d01Detail = any > 0
             ? $"{Ro.Capitalize(Ro.CountMasc(f.UsbDevices.Count, "dispozitiv", "dispozitive"))} în istoricul USBSTOR; {Ro.CountFem(partition.Count, "conectare înregistrată", "conectări înregistrate")} în perioada controlată."
             : usbSourcesKnown
-                ? "Dispozitive USB: nu s-a observat în sursele colectate (istoricul USBSTOR și jurnalul Partition/Diagnostic); absența observațiilor nu dovedește că nu au fost folosite suporturi (jurnalul are o istorie limitată, iar dispozitivele pot lăsa urme doar în alte surse)."
-                : "Dispozitive USB: nedeterminat. Sursă lipsă: istoricul USBSTOR sau jurnalul Partition/Diagnostic, de ce lipsește: nu a putut fi citit la colectare, cum se pornește: rulați controlul ca administrator.";
+                ? "Dispozitive de stocare USB: nu s-a observat în sursele colectate niciunul (istoricul USBSTOR, jurnalul Partition/Diagnostic). Absența observațiilor nu dovedește că nu au fost folosite suporturi: jurnalul păstrează doar o perioadă limitată."
+                : "Nu se poate spune dacă s-au folosit dispozitive de stocare USB: istoricul USBSTOR sau jurnalul Partition/Diagnostic nu a putut fi citit. Rulați controlul ca administrator.";
         Add(r, "D01", "Dispozitive", "Dispozitive de stocare USB folosite pe stație", d01Status,
             d01Detail,
             f.UsbDevices.Select(u => $"{u.FriendlyName} [{u.Device}] SN {u.Serial}").Concat(partition.Select(l => $"{Ev(l)}: {V(l, "Manufacturer")} {V(l, "Model")} SN {V(l, "SerialNumber")}")),
@@ -795,8 +838,8 @@ public static partial class ControlEvaluator
         var installToVerify = standalone ? f.AppInstallToVerify : [];
         violationText += installToVerify.Count > 0 ? " DE VERIFICAT pentru data instalării: " + string.Join("; ", installToVerify) + "." : "";
         IEnumerable<string> installDates = standalone
-            ? [$"data instalării calculată: {(f.AppInstalledUtc is { } ci ? ci.ToString("yyyy-MM-dd HH:mm") + " UTC" : "necunoscută")}",
-               $"primul rând al jurnalului de audit: {(f.AppInstallChainFirstUtc is { } cf ? cf.ToString("yyyy-MM-dd HH:mm") + " UTC" : "necunoscut")}"]
+            ? [$"data instalării calculată: {ReportClock.Stamp(f.AppInstalledUtc, "necunoscută")}" + (f.AppInstallBasis.Length > 0 ? $" ({ReportClock.Localize(f.AppInstallBasis)})" : ""),
+               $"primul rând al jurnalului de audit: {ReportClock.Stamp(f.AppInstallChainFirstUtc, "necunoscut")}"]
             : [];
         if (standalone && f.AppInstalledUtc is { } inst)
         {
@@ -805,14 +848,18 @@ public static partial class ControlEvaluator
             var profBefore = f.NetworkProfiles.Where(p => p.LastConnectedLocal is { } d && Utc(d) < inst).ToList();
             var evAfter = evts.Where(l => l.TimeUtc >= inst).ToList();
             var evBefore = evts.Where(l => l.TimeUtc < inst).ToList();
-            string at = $"instalarea aplicației: {inst:yyyy-MM-dd HH:mm} UTC ({f.AppInstallBasis})";
+            string at = $"instalarea aplicației ({ReportClock.Stamp(inst)})";
+            // only what was actually found: a count of zero says nothing to the reader
+            var found = new List<string>();
+            if (profAfter.Count > 0) found.Add($"{Ro.CountMasc(profAfter.Count, "profil de rețea", "profiluri de rețea")} cu ultima conectare după instalare");
+            if (evAfter.Count > 0) found.Add($"{Ro.CountMasc(evAfter.Count, "eveniment", "evenimente")} de conectare după instalare");
+            if (f.ConnectedInterfacesNow.Count > 0) found.Add($"{Ro.CountFem(f.ConnectedInterfacesNow.Count, "interfață de rețea activă", "interfețe de rețea active")} acum");
             bool after = profAfter.Count > 0 || evAfter.Count > 0 || f.ConnectedInterfacesNow.Count > 0;
             bool before = profBefore.Count > 0 || evBefore.Count > 0;
             Add(r, "N01", "Rețea", "Stația izolată nu s-a conectat la nicio rețea",
                 after || installViolations.Count > 0 ? ControlStatus.Neconform : before || profilesKnown && eventsKnown ? ControlStatus.DeVerificat : ControlStatus.Nedeterminat,
                 (after
-                    ? $"NECONFORM: stația Standalone a fost conectată la rețea după {at}: {Ro.CountMasc(profAfter.Count, "profil", "profiluri")} cu ultima conectare după instalare, " +
-                      $"{Ro.CountMasc(evAfter.Count, "eveniment", "evenimente")} de conectare după instalare, interfețe active acum: {f.ConnectedInterfacesNow.Count}. Pe o stație Standalone nicio conectare nu este aprobată." +
+                    ? $"Stația izolată (modulul Insula) a fost conectată la rețea după {at}: {string.Join(", ", found)}. Pe o stație izolată nicio conectare nu este aprobată." +
                       (before ? $" Separat, {Ro.CountFem(profBefore.Count + evBefore.Count, "urmă", "urme")} de conectare sunt dinaintea instalării (istoric, de verificat)." : "")
                     : before
                         ? $"DE VERIFICAT (istoric): există conectări doar înainte de {at} ({Ro.CountMasc(profBefore.Count, "profil", "profiluri")}, {Ro.CountMasc(evBefore.Count, "eveniment", "evenimente")}); " +
@@ -820,11 +867,11 @@ public static partial class ControlEvaluator
                         : profilesKnown && eventsKnown
                             ? $"Conectare la rețea după {at}: nu s-a observat în sursele colectate (profiluri de rețea, NetworkProfile, WLAN-AutoConfig) și nicio interfață activă acum; jurnalele acoperă doar intervalul lor de retenție."
                             : "Conectare la rețea: nedeterminat. Sursă lipsă: profilurile de rețea (NetworkList) sau jurnalele NetworkProfile / WLAN-AutoConfig, de ce lipsește: nu au putut fi citite la colectare, cum se pornește: rulați controlul ca administrator (canalul WLAN-AutoConfig există doar pe stațiile cu Wi-Fi).") + violationText,
-                installDates.Concat(installViolations.Select(v => "data instalării: " + v)).Concat(installToVerify.Select(v => "de verificat: " + v)).Concat(profAfter.Select(p => $"după instalare: {p.Name} ({p.Kind}) ultima conectare {p.LastConnectedLocal:yyyy-MM-dd HH:mm} ora locală")
+                installDates.Concat(installViolations.Select(v => "data instalării: " + v)).Concat(installToVerify.Select(v => "de verificat: " + v)).Concat(profAfter.Select(p => $"după instalare: {p.Name} ({p.Kind}) ultima conectare {ReportClock.Wall(p.LastConnectedLocal)}")
                     .Concat(evAfter.Select(l => $"după instalare: {Ev(l)}: {V(l, "Name")}{V(l, "SSID")}")).Concat(f.ConnectedInterfacesNow.Select(i => "acum: " + i))
-                    .Concat(profBefore.Select(p => $"înainte de instalare (istoric): {p.Name} ({p.Kind}) ultima conectare {p.LastConnectedLocal:yyyy-MM-dd HH:mm} ora locală"))
+                    .Concat(profBefore.Select(p => $"înainte de instalare (istoric): {p.Name} ({p.Kind}) ultima conectare {ReportClock.Wall(p.LastConnectedLocal)}"))
                     .Concat(evBefore.Select(l => $"înainte de instalare (istoric): {Ev(l)}: {V(l, "Name")}{V(l, "SSID")}"))),
-                after ? "Orice conectare a unei stații Standalone după instalarea aplicației se trece în procesul-verbal: cine, când, cu ce echipament, ce s-a transferat (vezi constatarea de conectare din investigație: adaptor, volum SRUM, NCSI, firewall)."
+                after ? "Orice conectare a unei stații izolate după instalarea aplicației se trece în procesul-verbal: cine, când, cu ce echipament, ce s-a transferat (vezi constatarea de conectare din investigație: adaptor, volum SRUM, NCSI, firewall)."
                       : "Comparați conectările dinaintea instalării cu procesul-verbal de pregătire a stației.");
         }
         // Emitted in every posture (ControlApplicability turns it into "Nu se aplică" where a connection is expected).
@@ -834,7 +881,7 @@ public static partial class ControlEvaluator
             // not only those of the controlled period.
             if (standalone) inPeriod = f.NetworkProfiles.Where(p => p.LastConnectedLocal is not null).ToList();
             bool connected = inPeriod.Count > 0 || evts.Count > 0 || f.ConnectedInterfacesNow.Count > 0;
-            string unknownDate = standalone ? $" Data instalării aplicației nu este cunoscută ({(f.AppInstallBasis.Length > 0 ? f.AppInstallBasis : "nu a fost citită")}), deci orice conectare înregistrată vreodată este NECONFORMĂ." : "";
+            string unknownDate = standalone ? $" Data instalării aplicației nu este cunoscută ({(f.AppInstallBasis.Length > 0 ? ReportClock.Localize(f.AppInstallBasis) : "nu a fost citită")}), deci orice conectare înregistrată vreodată este NECONFORMĂ." : "";
             Add(r, "N01", "Rețea", "Stația izolată nu s-a conectat la nicio rețea",
                 connected || installViolations.Count > 0 ? ControlStatus.Neconform : profilesKnown && eventsKnown ? ControlStatus.DeVerificat : ControlStatus.Nedeterminat,
                 (connected
@@ -842,7 +889,7 @@ public static partial class ControlEvaluator
                     : profilesKnown && eventsKnown
                         ? "Conectare la rețea: nu s-a observat în sursele colectate (profiluri de rețea, NetworkProfile, WLAN-AutoConfig) și nicio interfață activă acum; absența observațiilor nu dovedește că stația nu s-a conectat (istorie limitată a jurnalelor, adaptoare fără urme în aceste surse)."
                         : "Conectare la rețea: nedeterminat. Sursă lipsă: profilurile de rețea (NetworkList) sau jurnalele NetworkProfile / WLAN-AutoConfig, de ce lipsește: nu au putut fi citite la colectare, cum se pornește: rulați controlul ca administrator (canalul WLAN-AutoConfig există doar pe stațiile cu Wi-Fi).") + unknownDate + violationText,
-                installDates.Concat(installViolations.Select(v => "data instalării: " + v)).Concat(installToVerify.Select(v => "de verificat: " + v)).Concat(inPeriod.Select(p => $"{p.Name} ({p.Kind}) ultima conectare {p.LastConnectedLocal:yyyy-MM-dd HH:mm} ora locală")
+                installDates.Concat(installViolations.Select(v => "data instalării: " + v)).Concat(installToVerify.Select(v => "de verificat: " + v)).Concat(inPeriod.Select(p => $"{p.Name} ({p.Kind}) ultima conectare {ReportClock.Wall(p.LastConnectedLocal)}")
                         .Concat(evts.Select(l => $"{Ev(l)}: {V(l, "Name")}{V(l, "SSID")}")).Concat(f.ConnectedInterfacesNow.Select(i => "acum: " + i))),
                 "Orice conectare a unei stații izolate trebuie investigată (cine, când, ce s-a transferat).");
         }
@@ -851,7 +898,7 @@ public static partial class ControlEvaluator
             !profilesKnown ? "Istoricul rețelelor (registry NetworkList) nu a putut fi citit; rulați ca administrator."
                 : f.NetworkProfiles.Count == 0 ? "Rețele cunoscute: nu s-a observat în sursele colectate (NetworkList); absența profilurilor nu dovedește că stația nu s-a conectat (profilurile pot fi șterse)."
                 : $"{Ro.Capitalize(Ro.CountMasc(f.NetworkProfiles.Count, "profil de rețea salvat", "profiluri de rețea salvate"))}.",
-            f.NetworkProfiles.OrderByDescending(p => p.LastConnectedLocal).Select(p => $"{p.Name} ({p.Kind}) creat {p.CreatedLocal:yyyy-MM-dd} · ultima conectare {p.LastConnectedLocal:yyyy-MM-dd HH:mm}"));
+            f.NetworkProfiles.OrderByDescending(p => p.LastConnectedLocal).Select(p => $"{p.Name} ({p.Kind}) creat {ReportClock.WallDay(p.CreatedLocal)} · ultima conectare {ReportClock.Wall(p.LastConnectedLocal)}"));
     }
 
     /// <summary>
@@ -870,7 +917,11 @@ public static partial class ControlEvaluator
             return;
         }
         string S(string k) => f.Settings.TryGetValue(k, out var v) ? v : "";
-        var paths = new List<EgressPathFact>(f.EgressPaths);
+        // Windows' own placeholder DNS servers and addresses that are no way out (loopback, IPv4 self-assigned, unspecified) are not paths; the report says how many were left out.
+        var ignored = new List<string>();
+        var paths = new List<EgressPathFact>();
+        foreach (var p in f.EgressPaths)
+            if (LeadsNowhere(p) is { } why) ignored.Add(why); else paths.Add(p);
         // An empty value means the source was NOT read, never "nothing there": every unread source is named, and with any of them N11 is never CONFORM.
         var unread = new List<string>(f.EgressUnread);
         if (!int.TryParse(S("Wlan.ProfileCount"), out var wp))
@@ -886,6 +937,9 @@ public static partial class ControlEvaluator
         if (S("Net.CellularAdapters").Length > 0) paths.Add(new("Date mobile (WWAN)", S("Net.CellularAdapters"), false, true));
         if (S("Net.PhoneAdapters").Length > 0) paths.Add(new("Telefon folosit ca modem", S("Net.PhoneAdapters"), false, true));
         string unreadText = unread.Count == 0 ? "" : $" Surse necitite: {string.Join("; ", unread)}.";
+        if (ignored.Count > 0)
+            unreadText += $" {(ignored.Count == 1 ? "A fost ignorată o adresă care nu duce nicăieri" : $"Au fost ignorate {Ro.Count(ignored.Count, "adresă care nu duce", "adrese care nu duc")} nicăieri")}: " +
+                          string.Join(", ", ignored.GroupBy(x => x).Select(g => g.Count() == 1 ? g.Key : $"{g.Key} ({g.Count()})")) + ".";
 
         // Kinds that lead outside by nature: a path found while active is a finding; present but inactive needs a look.
         static bool ByNature(EgressPathFact p) => p.Kind is not ("Gateway" or "Server DNS" or "Rută permanentă" or "Proxy");
@@ -900,11 +954,11 @@ public static partial class ControlEvaluator
             : "Scoateți sau dezactivați calea care duce în afara rețelei interne (proxy, VPN, radio, modem, gateway sau DNS public) și investigați cine a configurat-o.";
         if (bad.Count > 0)
             Add(r, id, area, title, ControlStatus.Neconform,
-                $"{Ro.Capitalize(Ro.CountFem(bad.Count, "cale spre exterior găsită", "căi spre exterior găsite"))}: {string.Join("; ", bad.Take(8).Select(p => $"{p.Kind} — {p.Description}"))}." + (standalone ? " O stație Standalone nu trebuie să aibă nicio cale." : " Rețeaua izolată nu trebuie să aibă nicio cale spre internet.") + unreadText + limits,
+                $"{Ro.Capitalize(Ro.CountFem(bad.Count, "cale spre exterior găsită", "căi spre exterior găsite"))}: {string.Join("; ", bad.Take(8).Select(p => $"{p.Kind} — {p.Description}"))}." + (standalone ? " O stație izolată (modulul Insula) nu trebuie să aibă nicio cale." : " Rețeaua izolată nu trebuie să aibă nicio cale spre internet.") + unreadText + limits,
                 evidence, rec);
         else if (unread.Count > 0)
             Add(r, id, area, title, ControlStatus.Nedeterminat,
-                $"Nu se poate spune că nu există o cale spre internet: {string.Join("; ", unread)}."
+                $"Nu se poate spune că nu există o cale spre internet: {string.Join("; ", unread)}." + (ignored.Count > 0 ? unreadText[unreadText.IndexOf(ignored.Count == 1 ? " A fost" : " Au fost", StringComparison.Ordinal)..] : "")
                 + (review.Count > 0 ? $" De lămurit și: {string.Join("; ", review.Take(8).Select(p => $"{p.Kind} — {p.Description}"))}." : "") + limits,
                 evidence, "Rulați controlul ca administrator, ca toate sursele să poată fi citite.");
         else if (review.Count > 0)
@@ -913,8 +967,26 @@ public static partial class ControlEvaluator
                 evidence, rec);
         else
             Add(r, id, area, title, ControlStatus.Conform,
-                (paths.Count == 0 ? "Nu s-a găsit nicio gateway, server DNS, proxy, profil VPN, radio, modem sau partajare a conexiunii." : "Singurele căi găsite sunt interne (gateway și DNS din domeniile de adrese interne).") + limits,
+                (paths.Count == 0 ? "Nu s-a găsit niciun gateway, server DNS, proxy, profil VPN, radio, modem sau partajare a conexiunii." : "Singurele căi găsite sunt interne (gateway și DNS din domeniile de adrese interne).") + unreadText + limits,
                 evidence);
+    }
+
+    /// <summary>
+    /// Why a gateway, DNS server or route entry is no way anywhere, or null when it may be one. An IPv6 link-local address (fe80::) is NOT in this list: it is
+    /// how a router is normally named, so it does lead somewhere.
+    /// </summary>
+    private static string? LeadsNowhere(EgressPathFact p)
+    {
+        if (p.Kind is not ("Gateway" or "Server DNS")) return null;
+        var first = p.Description.Split(' ', 2)[0];
+        if (!System.Net.IPAddress.TryParse(first.Split('%')[0], out var a)) return null;
+        var b = a.GetAddressBytes();
+        // fec0:0:0:ffff::1, ::2, ::3: the servers Windows puts on an IPv6 adapter that was given none
+        if (p.Kind == "Server DNS" && b.Length == 16 && b[0] == 0xfe && b[1] == 0xc0 && b[6] == 0xff && b[7] == 0xff && b[8..15].All(x => x == 0) && b[15] is 1 or 2 or 3)
+            return "adresa DNS implicită a Windows (fec0:0:0:ffff::1–3)";
+        if (System.Net.IPAddress.IsLoopback(a)) return "adresa stației însăși (loopback)";
+        if (a.Equals(System.Net.IPAddress.Any) || a.Equals(System.Net.IPAddress.IPv6Any)) return "adresa nespecificată";
+        return b.Length == 4 && b[0] == 169 && b[1] == 254 ? "adresa autoatribuită (169.254.x.x)" : null;
     }
 
     /// <summary>N12: on an isolated domain LAN the station is expected to be a domain member (domain controller reachability would need traffic and is not checked).</summary>
@@ -926,9 +998,9 @@ public static partial class ControlEvaluator
             member == "" ? ControlStatus.Nedeterminat : member == "da" ? ControlStatus.Conform : ControlStatus.Neconform,
             member == "" ? "Apartenența la domeniu nu a putut fi citită." + NoRead
                 : member == "da" ? $"Stația este membră a domeniului {name}. Accesibilitatea controlerului de domeniu se verifică separat, activ (N13)."
-                : $"Stația nu este membră a unui domeniu (grup de lucru „{name}”), deși ediția așteaptă o stație dintr-o rețea de domeniu.",
+                : $"Stația nu este membră a unui domeniu (grup de lucru „{name}”), deși modulul Arhipelag așteaptă o stație dintr-o rețea de domeniu.",
             [$"WMI Win32_ComputerSystem → PartOfDomain = {(member == "" ? "necitit" : member)}, Domain = {name}"],
-            "Alăturați stația la domeniul rețelei izolate sau folosiți ediția Standalone.");
+            "Alăturați stația la domeniul rețelei izolate sau folosiți modulul Insula.");
 
         // N13: ACTIVE check, run only by the Network edition's probe (LogAnalyzer.Connectors) and only on a domain-joined station.
         const string n13 = "Controlerul de domeniu este accesibil (verificare activă, doar citire)";
@@ -983,12 +1055,52 @@ public static partial class ControlEvaluator
             "Serviciile și activitățile planificate sunt metode frecvente de persistență: verificați fiecare intrare necunoscută.");
 
         foreach (var l in Logs(f, "System", 1074))
-            r.Actions.Add(new ActionEntry(l.TimeUtc, V(l, "param7") is { Length: > 0 } u ? u : l.UserSid, "a oprit/repornit stația", $"{V(l, "param1")} {V(l, "param3")}", Ev(l)));
+            r.Actions.Add(new ActionEntry(l.TimeUtc, V(l, "param7") is { Length: > 0 } u ? u : l.UserSid, "a oprit/repornit stația", $"{V(l, "param1")} — {ShutdownReason(V(l, "param3"))}", Ev(l)));
     }
+
+    /// <summary>The reason of event 1074 as Windows wrote it; its two stock English texts said in Romanian.</summary>
+    private static string ShutdownReason(string v) => v switch
+    {
+        "" or "No title for this reason could be found" => "fără motiv trecut de Windows",
+        "Other (Planned)" => "alt motiv (oprire planificată)",
+        "Other (Unplanned)" => "alt motiv (oprire neplanificată)",
+        _ => $"motivul scris de Windows: {v}",
+    };
 
     // ---- station hardening, radios, data left behind (read-only registry / WMI facts) ----------------------------
 
     private const string Absent = StationFactCollector.Absent;
+
+    private static bool IsServerInstallation(string editionId, string installationType) =>
+        installationType.StartsWith("Server", StringComparison.OrdinalIgnoreCase) || editionId.StartsWith("Server", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Server releases by build, with the last day of extended support.</summary>
+    private static readonly Dictionary<int, (string Name, DateOnly EndsOn)> ServerReleases = new()
+    {
+        [14393] = ("Windows Server 2016", new(2027, 1, 12)),
+        [17763] = ("Windows Server 2019", new(2029, 1, 9)),
+        [20348] = ("Windows Server 2022", new(2031, 10, 14)),
+        [26100] = ("Windows Server 2025", new(2034, 11, 14)),
+    };
+
+    /// <summary>The name of the Windows on the station. Client and server share build numbers, so the build alone never decides; unknown stays unknown.</summary>
+    internal static string WindowsName(int build, string editionId, string installationType)
+    {
+        if (IsServerInstallation(editionId, installationType))
+            return ServerReleases.TryGetValue(build, out var s) ? s.Name : "Windows Server";
+        if (installationType.Length == 0 && editionId.Length == 0) return "Windows (nu s-a putut stabili dacă este ediție client sau server)";
+        return build >= 22000 ? "Windows 11" : build >= 10240 ? "Windows 10" : "Windows mai vechi decât 10";
+    }
+
+    private static string SupportText(int build, string editionId, string installationType, DateTimeOffset collectedUtc)
+    {
+        DateOnly? ends = IsServerInstallation(editionId, installationType) ? (ServerReleases.TryGetValue(build, out var s) ? (DateOnly?)s.EndsOn : null)
+            : installationType.Length == 0 && editionId.Length == 0 ? null
+            : LogAnalyzer.Dfir.Analysis.WindowsLifecycle.Evaluate(build, editionId, collectedUtc).EndOfServicing;
+        return ends is not { } d ? "Data de sfârșit a suportului pentru această versiune și ediție nu este în tabelul aplicației."
+            : d < DateOnly.FromDateTime(collectedUtc.UtcDateTime) ? $"Potrivit tabelului aplicației, suportul s-a încheiat la {ReportClock.Day(d)}."
+            : $"Potrivit tabelului aplicației, primește actualizări de securitate până la {ReportClock.Day(d)}.";
+    }
     private const string BitLockerNotInstalled = "Componenta BitLocker nu este instalată pe acest sistem (pe Windows Server este o funcție opțională: „BitLocker Drive Encryption”).";
     private const string NoRead =" Nu a putut fi citit; pot fi necesare drepturi de administrator. Rulați aplicația ca administrator și repetați controlul.";
 
@@ -1044,7 +1156,7 @@ public static partial class ControlEvaluator
                     : $"Stația are {Ro.CountFem(writers, "unitate care scrie discuri", "unități care scriu discuri")} ({S("Optical.WriterNames")}) și nicio politică nu oprește scrierea (nici NoCDBurning, nici „CD și DVD: refuzare scriere”).",
                 ev, discChannel is not null
                     ? $"Profilul de proceduri aprobă transferul pe disc („{discChannel}”): verificați că discurile inscripționate sunt cele din registrul mediilor; în rest, setați politica „CD și DVD: refuzare scriere” (Deny_Write)."
-                    : "Setați politica „CD și DVD: refuzare scriere” (Deny_Write); NoCDBurning singur nu este suficient.");
+                    : "Setați politica „CD și DVD: refuzare scriere” (Deny_Write): gpedit.msc → Computer Configuration → Administrative Templates → System → Removable Storage Access → „CD and DVD: Deny write access” = Enabled. NoCDBurning singur nu este suficient.");
         }
 
         // P29 printing recorded
@@ -1064,7 +1176,7 @@ public static partial class ControlEvaluator
                     : issues.Count == 0 ? $"Jurnalul de tipărire este pornit ({Ro.CountFem(printers, "imprimantă instalată", "imprimante instalate")}: {S("Print.PrinterNames")}); fiecare document tipărit lasă evenimentul 307 (document, utilizator, imprimantă, pagini)."
                     : "Probleme: " + string.Join("; ", issues) + (log == "0" ? ". Jurnalul este oprit implicit în Windows și trebuie pornit; fără el absența evenimentelor nu dovedește că nu s-a tipărit." : "."),
                 [$"canalul Microsoft-Windows-PrintService/Operational → activat = {(log == "1" ? "da" : log == "0" ? "nu" : "necitit")}", $"WMI Win32_Printer: {(pc == "" ? "necitit" : Ro.CountFem(printers, "imprimantă", "imprimante"))}"],
-                "Porniți jurnalul PrintService/Operational și țineți registrul foilor tipărite; imprimantele de rețea se scot dintr-o stație izolată.");
+                "Porniți jurnalul de tipărire: eventvwr.msc → Applications and Services Logs → Microsoft → Windows → PrintService → Operational → clic dreapta → Enable Log. Țineți registrul foilor tipărite; imprimantele de rețea se scot dintr-o stație izolată.");
         }
 
         // P30 clipboard history and activity history
@@ -1075,13 +1187,17 @@ public static partial class ControlEvaluator
         {
             bool clipOn = cu == "1" && cp != "0";
             bool actPolicyOn = ap == "1";
-            bool actDefaultOn = cache == "da" && ap != "0" && ap != "1";
+            // only a policy keeps either history off: a value that is not set leaves the choice to Windows and to the user
+            var notEnforced = new List<string>();
+            if (!clipOn && cp != "0") notEnforced.Add($"Istoricul clipboard nu este oprit prin politică (AllowClipboardHistory = {(cp == "" ? "necitit" : Shown(cp))}). " +
+                (cu == "1" ? "" : $"{(cu == "0" ? "Este oprit acum în setările utilizatorului" : "Pentru utilizatorul care a pornit aplicația valoarea nu este setată, iar Windows îl lasă oprit")}, dar orice utilizator îl poate porni (Windows+V)."));
+            if (!actPolicyOn && ap != "0") notEnforced.Add($"Istoricul de activitate nu este oprit prin politică (EnableActivityFeed = {(ap == "" ? "necitit" : Shown(ap))}): fără politică, Windows hotărăște după setările utilizatorului.");
             Add(r, "P30", "Politici", "Istoric clipboard și istoric de activitate Windows oprite",
-                !clipOn && !actPolicyOn && !actDefaultOn ? ControlStatus.Conform : (clipOn || actPolicyOn) && isolated ? ControlStatus.Neconform : ControlStatus.DeVerificat,
+                (clipOn || actPolicyOn) && isolated ? ControlStatus.Neconform : clipOn || actPolicyOn || notEnforced.Count > 0 ? ControlStatus.DeVerificat : ControlStatus.Conform,
                 clipOn ? $"Istoricul clipboard este pornit (EnableClipboardHistory = 1): ultimele elemente copiate, inclusiv text dintr-un document clasificat, rămân pe disc. {(actPolicyOn ? "Istoricul de activitate este și el permis explicit prin politică." : "")}"
                     : actPolicyOn ? "Istoricul de activitate (Timeline) este permis explicit prin politică (EnableActivityFeed = 1)."
-                    : actDefaultOn ? $"Istoricul clipboard este oprit, dar baza de activitate Windows (ActivitiesCache.db) există și politica EnableActivityFeed nu este setată ({Shown(ap)}), deci istoricul de activitate rămâne în regimul implicit al Windows. Opriți-l prin politică."
-                    : $"Istoricul clipboard și cel de activitate sunt oprite (EnableClipboardHistory = {Shown(cu)}, AllowClipboardHistory = {Shown(cp)}, EnableActivityFeed = {Shown(ap)}).",
+                    : notEnforced.Count > 0 ? string.Join(" ", notEnforced) + (cache == "da" && ap != "0" ? " Baza de activitate Windows (ActivitiesCache.db) există pe stație." : "")
+                    : "Istoricul clipboard și cel de activitate sunt oprite prin politică.",
                 [@"HKCU\Software\Microsoft\Clipboard → EnableClipboardHistory = " + Shown(cu) + " (doar utilizatorul care a pornit aplicația)", @"HKLM\SOFTWARE\Policies\Microsoft\Windows\System → AllowClipboardHistory = " + Shown(cp),
                  @"HKLM\SOFTWARE\Policies\Microsoft\Windows\System → EnableActivityFeed = " + Shown(ap), "ActivitiesCache.db prezent = " + (cache == "da" ? "da" : cache == "nu" ? "nu" : "necitit")],
                 "Opriți istoricul clipboard (AllowClipboardHistory = 0) și istoricul de activitate (EnableActivityFeed = 0) prin politică.");
@@ -1128,7 +1244,7 @@ public static partial class ControlEvaluator
             // with no adapter now, a remembered Wi-Fi network still means the station had one, so the check is not CONFORM
             var wifiKnown = f.NetworkProfiles.Where(np => np.Kind == "Wi-Fi").OrderByDescending(np => np.LastConnectedLocal).ToList();
             var knownText = wifiKnown.Count == 0 ? "" : $" Windows ține minte {Ro.CountFem(wifiKnown.Count, "rețea Wi-Fi", "rețele Wi-Fi")}: " +
-                string.Join("; ", wifiKnown.Take(10).Select(np => $"„{np.Name}” (ultima conectare {np.LastConnectedLocal:yyyy-MM-dd})")) + (wifiKnown.Count > 10 ? $"; … încă {wifiKnown.Count - 10}" : "") +
+                string.Join("; ", wifiKnown.Take(10).Select(np => $"„{np.Name}” (ultima conectare {ReportClock.WallDay(np.LastConnectedLocal)})")) + (wifiKnown.Count > 10 ? $"; … încă {wifiKnown.Count - 10}" : "") +
                 " (conectările din perioada controlată sunt judecate la N01).";
             var status = wifi == 0 && wifiKnown.Count == 0 ? ControlStatus.Conform : noInternet && wifiUp > 0 ? ControlStatus.Neconform : ControlStatus.DeVerificat;
             Add(r, "N03", "Rețea", "Adaptor Wi-Fi (rețea fără fir)", status,
@@ -1175,7 +1291,7 @@ public static partial class ControlEvaluator
                 : fw == "1" ? "Stația pornește în mod BIOS vechi (Legacy), care nu are Secure Boot."
                 : $"Nu s-a găsit informația Secure Boot în registru (stație veche sau fără UEFI). Mod de pornire: {fwText}.",
             [@"HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State → UEFISecureBootEnabled = " + Shown(sb)],
-            "Activați Secure Boot din setările UEFI/BIOS (protejate cu parolă).");
+            "Activați Secure Boot din setările UEFI/BIOS (protejate cu parolă). Înainte, aveți la îndemână cheia de recuperare BitLocker. Dacă stația pornește în mod BIOS vechi (Legacy), nu schimbați doar setarea, pentru că Windows nu ar mai porni: trecerea la UEFI o face un specialist, după o copie de siguranță.");
 
         // P16 screen lock
         var lockV = S("ScreenLock.InactivityTimeoutSecs");
@@ -1189,7 +1305,7 @@ public static partial class ControlEvaluator
                 : lockSecs <= 900 ? $"Ecranul se blochează după {Ro.Minutes(lockSecs / 60.0)} de inactivitate."
                 : $"Ecranul se blochează abia după {Ro.Minutes(lockSecs / 60.0)}; regula este cel mult 15 minute.",
             [@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System → InactivityTimeoutSecs = " + Shown(lockV)],
-            "Setați blocarea la cel mult 15 minute (900 de secunde).");
+            "Setați blocarea la cel mult 15 minute: secpol.msc → Local Policies → Security Options → „Interactive logon: Machine inactivity limit” = 900 de secunde.");
 
         // P17 application allow-list
         var al = S("AppLocker.Collections");
@@ -1204,7 +1320,7 @@ public static partial class ControlEvaluator
                 : alEnforced ? $"Lista albă blochează programele neaprobate: {al}."
                 : $"Lista albă există, dar cel puțin o colecție este doar în mod audit (notează, nu blochează) sau fără mod setat: {al}.",
             [@"HKLM\SOFTWARE\Policies\Microsoft\Windows\SrpV2 → EnforcementMode: " + Shown(al), @"HKLM\SYSTEM\CurrentControlSet\Services\AppIDSvc → Start = " + Shown(alSvc)],
-            "Pe o stație clasificată doar programele aprobate trebuie să poată porni: folosiți modul de blocare.");
+            "Pe o stație clasificată doar programele aprobate trebuie să poată porni. Alcătuiți lista și testați-o întâi în modul audit (o listă greșită poate bloca programe necesare și chiar autentificarea), apoi treceți-o în modul de blocare: secpol.msc → Application Control Policies → AppLocker.");
 
         // P18 AutoPlay / AutoRun
         var nd = S("AutoRun.NoDriveTypeAutoRun");
@@ -1217,7 +1333,7 @@ public static partial class ControlEvaluator
                 : nd == Absent && na is Absent or "0" ? "Nu este setată nicio politică de oprire a pornirii automate; se aplică comportamentul implicit al Windows, care poate afișa sau porni conținutul unui stick introdus."
                 : $"Pornirea automată nu este oprită pentru stick-uri și CD-uri (NoDriveTypeAutoRun = {Shown(nd)}, NoAutorun = {Shown(na)}).",
             [@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer → NoDriveTypeAutoRun = " + Shown(nd), @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer → NoAutorun = " + Shown(na)],
-            "Setați NoDriveTypeAutoRun la 255 și NoAutorun la 1.");
+            "Opriți pornirea automată: gpedit.msc → Computer Configuration → Administrative Templates → Windows Components → AutoPlay Policies → „Turn off Autoplay” = Enabled (All drives) și „Set the default behavior for AutoRun” = Enabled („Do not execute any autorun commands”).");
 
         // P19 camera and microphone
         var cam = S("Privacy.Webcam");
@@ -1225,10 +1341,12 @@ public static partial class ControlEvaluator
         Add(r, "P19", "Politici", "Camera și microfonul blocate prin politică",
             cam == "" || mic == "" ? ControlStatus.Nedeterminat : cam.Equals("Deny", StringComparison.OrdinalIgnoreCase) && mic.Equals("Deny", StringComparison.OrdinalIgnoreCase) ? ControlStatus.Conform : ControlStatus.DeVerificat,
             cam == "" || mic == "" ? "Setările pentru cameră și microfon nu au putut fi citite." + NoRead
-                : $"Acces la cameră: {(cam == Absent ? "nesetat" : cam)}; acces la microfon: {(mic == Absent ? "nesetat" : mic)}. „Deny” înseamnă blocat pentru toate aplicațiile. Aplicația nu poate spune dacă stația are fizic cameră sau microfon.",
+                : $"Acces la cameră: {Consent(cam)}; acces la microfon: {Consent(mic)}. „Blocat” înseamnă blocat pentru toate aplicațiile. Aplicația nu poate spune dacă stația are fizic cameră sau microfon.",
             [@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam → Value = " + Shown(cam),
              @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone → Value = " + Shown(mic)],
             "Camera și microfonul se acoperă, se deconectează sau se dezactivează din BIOS; verificați fizic stația.");
+
+        static string Consent(string v) => v == Absent ? "nesetat" : v.Equals("Deny", StringComparison.OrdinalIgnoreCase) ? "blocat" : v.Equals("Allow", StringComparison.OrdinalIgnoreCase) ? "permis" : v;
 
         // P20 Recall / Copilot
         var dis = S("AI.DisableAIDataAnalysis");
@@ -1246,7 +1364,7 @@ public static partial class ControlEvaluator
             [@"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI → DisableAIDataAnalysis = " + Shown(dis), @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI → AllowRecallEnablement = " + Shown(allow),
              @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot → TurnOffWindowsCopilot = " + Shown(cH),
              @"HKCU\Software\Policies\Microsoft\Windows\WindowsCopilot → TurnOffWindowsCopilot = " + Shown(cU) + " (doar utilizatorul care a pornit aplicația)"],
-            "Opriți Recall (DisableAIDataAnalysis = 1) și Copilot prin politică.");
+            "Opriți prin politică (gpedit.msc): Computer Configuration → Administrative Templates → Windows Components → Windows AI → „Turn off saving snapshots for Windows” = Enabled; pentru Copilot, User Configuration → Administrative Templates → Windows Components → Windows Copilot → „Turn off Windows Copilot” = Enabled. Dacă opțiunile lipsesc, funcțiile nu există pe această versiune.");
 
         // P21 LSA protection
         var ppl = S("LSA.RunAsPPL");
@@ -1258,7 +1376,7 @@ public static partial class ControlEvaluator
                 : ppl == "0" ? "Protecția LSA este oprită explicit: un program rău-intenționat poate încerca să citească parolele din memorie."
                 : "Protecția LSA nu este setată în registru. Pe unele versiuni recente de Windows poate fi activă implicit; aplicația nu o poate confirma.",
             [@"HKLM\SYSTEM\CurrentControlSet\Control\Lsa → RunAsPPL = " + (ppl == "" ? "nesetat" : ppl)],
-            "Setați RunAsPPL la 1 (cu blocare UEFI) și reporniți stația.");
+            "Puneți valoarea RunAsPPL = 2 (protecție fără blocare în UEFI, deci se poate reveni) în HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa și reporniți stația; verificați apoi că autentificarea (inclusiv cu card) funcționează. Valoarea 1 adaugă blocarea în UEFI, greu de anulat.");
 
         // P22 Credential Guard
         var dg = S("DeviceGuard.ServicesRunning");
@@ -1281,7 +1399,7 @@ public static partial class ControlEvaluator
                 : "Înregistrarea scripturilor PowerShell nu este pornită prin politică: dacă cineva rulează un script, poate să nu rămână nicio urmă.",
             [@"HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging → EnableScriptBlockLogging = " + Shown(sbl),
              @"HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription → EnableTranscripting = " + Shown(trn)],
-            "Activați ScriptBlockLogging și Transcription prin politică.");
+            "gpedit.msc → Computer Configuration → Administrative Templates → Windows Components → Windows PowerShell → „Turn on PowerShell Script Block Logging” și „Turn on PowerShell Transcription” = Enabled.");
 
         // P24 PowerShell 2.0
         var ps2 = S("PS.V2Engine");
@@ -1325,7 +1443,7 @@ public static partial class ControlEvaluator
                 : $"La pornire apare titlul „{(noCap ? "—" : cap)}” și un text de {Ro.Count(noTxt ? 0 : txt.Length, "caracter", "caractere")}. Comparați-l cu marcajul de clasificare aprobat pentru stație.",
             [@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System → LegalNoticeCaption = " + (noCap ? "nesetat" : cap),
              @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System → LegalNoticeText = " + (noTxt ? "nesetat" : txt)],
-            "Setați un mesaj care indică nivelul maxim de clasificare al stației.");
+            "Setați un mesaj care indică nivelul maxim de clasificare al stației: secpol.msc → Local Policies → Security Options → „Interactive logon: Message title for users attempting to log on” și „Interactive logon: Message text for users attempting to log on”.");
 
         // P27 time source
         var tType = S("Time.Type");
@@ -1355,10 +1473,10 @@ public static partial class ControlEvaluator
             bool logs = (rs & AuditSetting.Success) == AuditSetting.Success;
             Add(r, "A08", "Audit", "Copierea fișierelor pe stick-uri este înregistrată",
                 logs ? ControlStatus.Conform : ControlStatus.Neconform,
-                logs ? $"Stația notează accesul la fișiere de pe suporturi amovibile (auditare: {rs}). Pe unele versiuni de Windows este nevoie și de HotPlugSecureOpen (acum: {Shown(hot)}); verificați la un test de copiere."
+                logs ? $"Stația notează accesul la fișiere de pe suporturi amovibile (auditare: {AuditText(rs)}). Pe unele versiuni de Windows este nevoie și de HotPlugSecureOpen (acum: {Shown(hot)}); verificați la un test de copiere."
                      : "Stația NU notează ce fișiere se copiază pe stick-uri. Dacă s-a copiat ceva, nu vom putea afla ce anume.",
-                [$"Removable Storage: {rs}", @"HKLM\SYSTEM\CurrentControlSet\Control\Storage → HotPlugSecureOpen = " + Shown(hot)],
-                "Cereți administratorului să pornească auditarea „Removable Storage” (succes).");
+                [$"Removable Storage: {AuditText(rs)}", @"HKLM\SYSTEM\CurrentControlSet\Control\Storage → HotPlugSecureOpen = " + Shown(hot)],
+                "Cereți administratorului să pornească auditarea „Removable Storage” (succes): secpol.msc → Advanced Audit Policy Configuration → Object Access → Audit Removable Storage.");
         }
         else Add(r, "A08", "Audit", "Copierea fișierelor pe stick-uri este înregistrată", ControlStatus.Nedeterminat, "Politica de audit nu a putut fi citită." + NoRead);
 
@@ -1368,14 +1486,21 @@ public static partial class ControlEvaluator
             Add(r, "S03", "Software", "Versiunea de Windows și ultima actualizare", ControlStatus.Nedeterminat, "Versiunea de Windows nu a putut fi citită." + NoRead);
         else
         {
-            var family = int.TryParse(build, out var bn) && bn >= 22000 ? "Windows 11" : "Windows 10 sau mai vechi";
+            int.TryParse(build, out var bn);
+            var edition = S("OS.EditionID");
+            // the type of installation decides between the client and the server that share a build; facts without it fall back on the product type and name
+            var installation = S("OS.InstallationType") is { Length: > 0 } it && it != Absent ? it
+                : S("OS.ProductType") is "ServerNT" or "LanmanNT" || S("OS.ProductName").Contains("Server", StringComparison.OrdinalIgnoreCase) ? "Server"
+                : S("OS.ProductType") == "WinNT" || S("OS.ProductName").StartsWith("Windows 1", StringComparison.OrdinalIgnoreCase) ? "Client" : "";
+            var family = WindowsName(bn, edition, installation);
+            var support = SupportText(bn, edition, installation, f.CollectedUtc);
             var ubr = S("OS.UBR");
             var upd = S("OS.LastUpdateDate");
-            var updText = upd == "" ? "data ultimei actualizări nu a putut fi citită" : upd == Absent ? "nu este înregistrată nicio actualizare" : $"ultima actualizare instalată: {upd}";
+            var updText = upd == "" ? "data ultimei actualizări nu a putut fi citită" : upd == Absent ? "nu este înregistrată nicio actualizare" : $"ultima actualizare instalată: {ReportClock.Localize(upd)}";
             Add(r, "S03", "Software", "Versiunea de Windows și ultima actualizare", ControlStatus.DeVerificat,
-                $"{family}, versiunea {Shown(S("OS.DisplayVersion"))}, build {build}{(ubr is "" or Absent ? "" : "." + ubr)}; {updText}. Aplicația nu are tabelul oficial al versiunilor încă suportate; comparați cu registrul actualizărilor offline.",
-                [@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → ProductName = " + Shown(S("OS.ProductName")), @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → DisplayVersion = " + Shown(S("OS.DisplayVersion")),
-                 @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → CurrentBuild = " + build, @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → UBR = " + Shown(ubr), "WMI Win32_QuickFixEngineering → InstalledOn = " + Shown(upd)],
+                $"{family}, versiunea {Shown(S("OS.DisplayVersion"))}, build {build}{(ubr is "" or Absent ? "" : "." + ubr)}; {updText}. {support} Comparați cu registrul actualizărilor offline.",
+                [@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → ProductName = " + Shown(S("OS.ProductName")), @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → DisplayVersion = " + Shown(S("OS.DisplayVersion")), "Ediție: EditionID = " + (edition.Length > 0 ? Shown(edition) : "necitit") + ", InstallationType = " + (installation.Length > 0 ? installation : "necitit"),
+                 @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → CurrentBuild = " + build, @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → UBR = " + Shown(ubr), "WMI Win32_QuickFixEngineering → InstalledOn = " + ReportClock.Localize(Shown(upd))],
                 "Verificați că versiunea mai primește actualizări de securitate și că ultima actualizare corespunde procedurii.");
         }
     }
@@ -1410,7 +1535,7 @@ public static partial class ControlEvaluator
         "Microsoft-Windows-Partition/Diagnostic" => "Partition",
         _ => channel,
     };
-    private static string EvShort(LogFact l) => $"{ShortChannel(l.Channel)} {l.Id} RecordID {l.RecordId} ({l.TimeUtc:yyyy-MM-dd HH:mm:ss} UTC)";
+    private static string EvShort(LogFact l) => $"{ShortChannel(l.Channel)} {l.Id} RecordID {l.RecordId} ({ReportClock.Seconds(l.TimeUtc)})";
     private static string FileOf(LogFact l) => V(l, "FullFilePath") is { Length: > 0 } a ? a : V(l, "FilePath") is { Length: > 0 } b ? b : V(l, "File Name") is { Length: > 0 } c ? c : "(fișier necunoscut)";
 
     private static void AirGapStation(StationFacts f, ControlReport r)
@@ -1465,7 +1590,7 @@ public static partial class ControlEvaluator
                 : tpmReady == "" ? $"Cipul TPM {tpmVersion} este pornit; dacă este pregătit de folosire nu s-a putut afla."
                 : $"Cipul TPM {tpmVersion} este prezent, pornit și pregătit.",
             [$"WMI Win32_Tpm → IsEnabled_InitialValue = {Shown(S("TPM.Enabled"))}, IsActivated_InitialValue = {Shown(S("TPM.Activated"))}, SpecVersion = {Shown(S("TPM.SpecVersion"))}, IsReady = {Shown(tpmReady)}"],
-            "Porniți și inițializați cipul TPM 2.0 din setările UEFI/BIOS (protejate cu parolă).");
+            "Porniți cipul TPM 2.0 din setările UEFI/BIOS (protejate cu parolă), cu cheia de recuperare BitLocker la îndemână; apoi verificați în tpm.msc că este pregătit. Nu ștergeți (Clear) cipul. Dacă placa de bază nu are TPM, consemnați acest lucru.");
 
         // P34 (A3) Kernel DMA protection.
         var dma = S("DMA.KernelProtection");
@@ -1505,7 +1630,7 @@ public static partial class ControlEvaluator
             [$@"HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings\0e796bdb-100d-47d6-a2d5-f7d2daa51f51 → ACSettingIndex = {Shown(pAc)}, DCSettingIndex = {Shown(pDc)}",
              $"Planul de alimentare activ, CONSOLELOCK → în priză = {Shown(eAc)}, pe baterie = {Shown(eDc)}",
              @"HKCU\Control Panel\Desktop → DelayLockInterval = " + Shown(dli) + " (doar utilizatorul care a pornit aplicația)"],
-            "Setați prin politică „Require a password when a computer wakes” (în priză și pe baterie) = Enabled.");
+            "gpedit.msc → Computer Configuration → Administrative Templates → System → Power Management → Sleep Settings → „Require a password when a computer wakes (plugged in)” și „(on battery)” = Enabled.");
 
         // P37 (A5) App Control for Business (WDAC).
         var um = S("CI.UserModeEnforcement");
@@ -1545,7 +1670,7 @@ public static partial class ControlEvaluator
         double? Age(string v) => DateTimeOffset.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? (f.CollectedUtc - t).TotalDays : null;
         var fullAge = Age(full);
         var quickAge = Age(quick);
-        string When(string v, double? age) => v == Absent ? "niciodată" : age is { } a ? $"{DateTimeOffset.Parse(v, CultureInfo.InvariantCulture):yyyy-MM-dd} (acum {Ro.Days(a)})" : "necitită";
+        string When(string v, double? age) => v == Absent ? "niciodată" : age is { } a ? $"{ReportClock.Day(DateTimeOffset.Parse(v, CultureInfo.InvariantCulture))} (acum {Ro.Days(a)})" : "necitită";
         Add(r, "P38", "Politici", "Ultima scanare antivirus completă și rapidă",
             full == "" && quick == "" ? ControlStatus.Nedeterminat : full == Absent ? ControlStatus.Neconform
                 : fullAge is null || fullAge > 30 || quick == Absent || quickAge > 7 ? ControlStatus.DeVerificat : ControlStatus.Conform,
@@ -1554,7 +1679,7 @@ public static partial class ControlEvaluator
                 : $"Ultima scanare completă: {When(full, fullAge)}; ultima scanare rapidă: {When(quick, quickAge)}." +
                   (fullAge is null || fullAge > 30 || quick == Absent || quickAge > 7 ? " Comparați cu frecvența cerută de procedură (reper: scanare completă lunar, rapidă săptămânal)." : ""),
             ["MSFT_MpComputerStatus → FullScanEndTime = " + Shown(full) + ", QuickScanEndTime = " + Shown(quick) + ", AMProductVersion = " + Shown(S("Defender.ProductVersion"))],
-            "Programați o scanare completă periodică, după procedură, și notați-o în registrul stației.");
+            "Porniți o scanare completă (Securitate Windows → Protecție împotriva virușilor și amenințărilor → Opțiuni de scanare → Scanare completă), stabiliți periodicitatea după procedură și notați scanarea în registrul stației.");
 
         // P39 (A7) antivirus registered in Windows Security Center (including another vendor's).
         if (f.AntivirusProducts is not { } avs)
@@ -1569,7 +1694,7 @@ public static partial class ControlEvaluator
                 "Windows Server nu are Centrul de securitate Windows, deci lista antivirusurilor înregistrate nu există pe acest sistem. " +
                 (defenderOn ? "Microsoft Defender raportează că este pornit, cu protecție în timp real (vezi P08)."
                             : "Microsoft Defender nu raportează protecție în timp real pornită (vezi P08); dacă rulează alt antivirus, confirmați-l la server."),
-                [@"WMI root\SecurityCenter2 AntiVirusProduct: fără intrări (Windows Server)", $"MSFT_MpComputerStatus → AntivirusEnabled = {Shown(S("Defender.AntivirusEnabled"))}, RealTimeProtectionEnabled = {Shown(S("Defender.RealTime"))}"],
+                [@"WMI root\SecurityCenter2 AntiVirusProduct: fără intrări (Windows Server)", $"MSFT_MpComputerStatus → antivirus pornit: {YesNo(S("Defender.AntivirusEnabled"))}, protecție în timp real: {YesNo(S("Defender.RealTime"))}"],
                 "Pe server trebuie să ruleze un antivirus pornit, cu semnături actualizate după procedura offline.");
         }
         else
@@ -1614,7 +1739,7 @@ public static partial class ControlEvaluator
                 : raCtl == "0" ? "Asistența la distanță este oprită din setările stației (nu prin politică)."
                 : "Setarea Asistenței la distanță nu există în registru; pe multe instalări Windows o permite implicit. Verificați în Proprietăți sistem → Acces de la distanță.",
             [@"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services → fAllowToGetHelp = " + Shown(raPol), @"HKLM\SYSTEM\CurrentControlSet\Control\Remote Assistance → fAllowToGetHelp = " + Shown(raCtl)],
-            "Interziceți prin politică „Configure Solicited Remote Assistance” (Disabled).");
+            "Interziceți: gpedit.msc → Computer Configuration → Administrative Templates → System → Remote Assistance → „Configure Solicited Remote Assistance” = Disabled.");
 
         // N08 (A14) WinRM.
         string wStart = S("WinRM.ServiceStart"), wLis = S("WinRM.Listeners"), wState = S("WinRM.State");
@@ -1633,7 +1758,7 @@ public static partial class ControlEvaluator
                 : wState.Length > 0 ? $"Serviciul WinRM nu rulează și nu are puncte de ascultare configurate ({wStartText})."
                 : $"Serviciul WinRM: {wStartText}; dacă rulează acum nu s-a putut afla.",
             [@"HKLM\SYSTEM\CurrentControlSet\Services\WinRM → Start = " + Shown(wStart), @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WSMAN\Listener → " + Shown(wLis), "WMI Win32_Service WinRM → State = " + Shown(wState)],
-            "Dezactivați serviciul WinRM pe stația izolată.");
+            "Pe stația izolată opriți serviciul: services.msc → „Windows Remote Management (WS-Management)” → Stop și Startup type = Disabled. Pe Windows Server, Server Manager folosește acest serviciu: după oprire, administrarea se face din consolele locale.");
 
         // N09 (A14) netsh portproxy.
         var pp = S("PortProxy.Entries");
@@ -1643,7 +1768,7 @@ public static partial class ControlEvaluator
                 : pp == Absent ? "Nu există redirecționări de porturi (portproxy)."
                 : $"Stația redirecționează conexiuni de rețea către alte adrese: {pp}. Este o metodă folosită pentru a ocoli separarea rețelelor.",
             [@"HKLM\SYSTEM\CurrentControlSet\Services\PortProxy → " + Shown(pp)],
-            "Ștergeți redirecționările neaprobate și aflați cine le-a creat.");
+            "Aflați cine a creat redirecționările; vedeți-le cu „netsh interface portproxy show all” și ștergeți-le pe cele neaprobate („netsh interface portproxy delete …”, într-o fereastră de comandă pornită ca administrator).");
 
         // N10 (A14) Internet Connection Sharing.
         string ics = S("ICS.Shared"), icsPol = S("ICS.PolicyShowUI"), icsSvc = S("ICS.ServiceStart");
@@ -1654,7 +1779,7 @@ public static partial class ControlEvaluator
                 : "Partajarea conexiunii la Internet nu este pornită pe nicio conexiune." + (icsPol == "0" ? " Politica interzice și activarea ei." : ""),
             ["Interfața Windows de partajare (HNetCfg.HNetShare) → " + Shown(ics), @"HKLM\SOFTWARE\Policies\Microsoft\Windows\Network Connections → NC_ShowSharedAccessUI = " + Shown(icsPol),
              @"HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess → Start = " + Shown(icsSvc)],
-            "Opriți partajarea și interziceți-o prin politică („Prohibit use of Internet Connection Sharing”).");
+            "Opriți partajarea (ncpa.cpl → proprietățile conexiunii → fila „Sharing”, debifat) și interziceți-o prin politică: gpedit.msc → Computer Configuration → Administrative Templates → Network → Network Connections → „Prohibit use of Internet Connection Sharing on your DNS domain network”.");
 
         // A10, A14, A15: classified folders - audit rules, the sources that make exits visible, and the accesses and exits themselves.
         ClassifiedFolders(f, r);
@@ -1679,7 +1804,7 @@ public static partial class ControlEvaluator
                 : $"Toate suporturile conectate acum sunt criptate ({string.Join(", ", letters)}); {rdvText}.",
             (removable?.Select(VolumeLine) ?? letters.Select(l => $"{l} (suport amovibil): stare necitită"))
                 .Append(@"HKLM\SYSTEM\CurrentControlSet\Policies\Microsoft\FVE (sau SOFTWARE\Policies\Microsoft\FVE) → RDVDenyWriteAccess = " + Shown(rdv)),
-            "Folosiți doar suporturi criptate cu BitLocker To Go și setați prin politică interzicerea scrierii pe suporturi necriptate (RDVDenyWriteAccess = 1).");
+            "Folosiți doar suporturi criptate cu BitLocker To Go și setați prin politică interzicerea scrierii pe suporturi necriptate: gpedit.msc → Computer Configuration → Administrative Templates → Windows Components → BitLocker Drive Encryption → Removable Data Drives → „Deny write access to removable drives not protected by BitLocker” = Enabled.");
 
         // D03 (C8) medium scanned with the antivirus right after it was connected.
         var arrivals = Logs(f, "Microsoft-Windows-Partition/Diagnostic", 1006)
@@ -1716,8 +1841,8 @@ public static partial class ControlEvaluator
             clockMem.Message + (clockMem.TimeUnreliable ? " Constatările care depind de oră au încredere redusă." : "")
                 + (f.ClockSuspectNote.Length > 0 ? " " + f.ClockSuspectNote + " Confirmați corectarea ceasului în aplicație." : "")
                 + (f.ClockAckText.Length > 0 ? " " + f.ClockAckText + "." : ""),
-            new[] { $"Ora stației (UTC): {f.CollectedUtc:yyyy-MM-dd HH:mm:ss}", $"Ultima oră înregistrată de aplicație (UTC): {(f.LatestAppRecordUtc is { } la ? la.ToString("yyyy-MM-dd HH:mm:ss") : "niciuna")}",
-                    $"Data instalării Windows (UTC): {(installAt is { } ia ? ia.ToString("yyyy-MM-dd HH:mm:ss") : "necitită")}" }
+            new[] { $"Ora stației: {ReportClock.Seconds(f.CollectedUtc)}", $"Ultima oră înregistrată de aplicație: {(f.LatestAppRecordUtc is { } la ? ReportClock.Seconds(la) : "niciuna")}",
+                    $"Data instalării Windows: {(installAt is { } ia ? ReportClock.Seconds(ia) : "necitită")}" }
                 .Concat(f.ClockAckText.Length > 0 ? [f.ClockAckText] : []),
             "Dacă ceasul este în urmă, corectați ora (sursă de timp aprobată) și verificați bateria CMOS; treceți incidentul în registrul stației.",
             UndeterminedCause.Necunoscuta);
@@ -1738,7 +1863,7 @@ public static partial class ControlEvaluator
                     : notInRegister.Count > 0 ? $"{Ro.Capitalize(Ro.CountFem(notInRegister.Count, "actualizare instalată", "actualizări instalate"))} în perioadă {(notInRegister.Count == 1 ? "nu apare" : "nu apar")} în registrul actualizărilor offline: {string.Join(", ", notInRegister.Select(u => u.HotFixId))}. Aflați cine le-a adus și de pe ce suport." + avNote
                     : inPeriod.Count == 0 ? "În lista Windows nu apare nicio actualizare instalată în perioada controlată; comparați cu registrul: dacă registrul are actualizări în perioadă, ele nu au ajuns pe stație." + avNote
                     : (inPeriod.Count == 1 ? "Actualizarea Windows instalată în perioadă apare" : $"Toate cele {Ro.Count(inPeriod.Count, "actualizare Windows instalată", "actualizări Windows instalate")} în perioadă apar") + " în registrul actualizărilor offline." + avNote,
-                inPeriod.Select(u => $"{u.HotFixId} instalată {u.InstalledOn:yyyy-MM-dd} ({u.Description})" + (reg is { Count: > 0 } ? regKbs.Contains(u.HotFixId.Trim()) ? " · în registru" : " · NU este în registru" : ""))
+                inPeriod.Select(u => $"{u.HotFixId} instalată {ReportClock.WallDay(u.InstalledOn)} ({u.Description})" + (reg is { Count: > 0 } ? regKbs.Contains(u.HotFixId.Trim()) ? " · în registru" : " · NU este în registru" : ""))
                         .Prepend("WMI Win32_QuickFixEngineering → HotFixID, InstalledOn"),
                 "Fiecare actualizare adusă pe stație se trece în registrul actualizărilor offline (data, pachetul, amprenta, cine a adus suportul).");
         }
@@ -1774,7 +1899,7 @@ public static partial class ControlEvaluator
             .Where(l => { var st = V(l, "Signature Type"); return st.Length == 0 || st.Contains("AntiVirus", StringComparison.OrdinalIgnoreCase) || st.Contains("AntiSpyware", StringComparison.OrdinalIgnoreCase); })
             .Select(l => (Version: V(l, "Current Signature Version").Trim(), l.TimeUtc)).Where(u => u.Version.Length > 0)
             .GroupBy(u => u.Version).Select(g => (Version: g.Key, TimeUtc: g.Min(u => u.TimeUtc))).OrderBy(u => u.TimeUtc).ToList();
-        var stationNow = (version.Length > 0 ? $"versiunea {version}" : "versiune necitită") + (sigAt is { } s0 ? $" din {s0:yyyy-MM-dd}" : "");
+        var stationNow = (version.Length > 0 ? $"versiunea {version}" : "versiune necitită") + (sigAt is { } s0 ? $" din {ReportClock.Day(s0)}" : "");
         var avRows = (f.OfflineUpdateRegister ?? []).Where(x => LogAnalyzer.Dfir.Registers.UpdateRegister.NormalizeKind(x.Kind) == "antivirus").ToList();
         if (avRows.Count == 0)
         {
@@ -1782,7 +1907,7 @@ public static partial class ControlEvaluator
                 $"Registrul actualizărilor offline nu are nicio actualizare antivirus. Semnăturile de pe stație: {stationNow}; " +
                 (logReadable ? $"jurnalul Defender arată {Ro.CountFem(updates.Count, "actualizare de semnături", "actualizări de semnături")} în perioadă." : "jurnalul Defender nu a putut fi citit.") +
                 " Comparați manual cu registrul organizației (verificarea M05).",
-                updates.Select(u => $"Semnături {u.Version} actualizate {u.TimeUtc:yyyy-MM-dd HH:mm} UTC").Prepend("WMI MSFT_MpComputerStatus → AntivirusSignatureVersion, AntivirusSignatureLastUpdated; Defender 2000"), Rec);
+                updates.Select(u => $"Semnături {u.Version} actualizate {ReportClock.Stamp(u.TimeUtc)}").Prepend("WMI MSFT_MpComputerStatus → AntivirusSignatureVersion, AntivirusSignatureLastUpdated; Defender 2000"), Rec);
             return;
         }
 
@@ -1800,18 +1925,18 @@ public static partial class ControlEvaluator
         var notArrived = refAt is { } now0
             ? rows.Where(x => x.Date is { } rd && rd.Date > now0.UtcDateTime.Date.AddDays(1) && !x.Versions.Overlaps(seen)).ToList() : [];
 
-        var ev = updates.Select(u => $"Semnături {u.Version} actualizate {u.TimeUtc:yyyy-MM-dd HH:mm} UTC" + (unmatched.Contains(u) ? " · NU este în registru" : " · în registru"))
+        var ev = updates.Select(u => $"Semnături {u.Version} actualizate {ReportClock.Stamp(u.TimeUtc)}" + (unmatched.Contains(u) ? " · NU este în registru" : " · în registru"))
             .Concat(notArrived.Select(x => $"Registru: {x.Row.Date} {x.Row.Package} · nu apare pe stație"))
             .Prepend($"Semnăturile în vigoare pe stație: {stationNow}").Prepend("WMI MSFT_MpComputerStatus → AntivirusSignatureVersion, AntivirusSignatureLastUpdated; Defender 2000").ToList();
         string Names(IEnumerable<string> v) => string.Join(", ", v);
         if (unmatched.Count > 0 || notArrived.Count > 0)
             Add(r, "S06", "Software", Title, ControlStatus.Neconform,
-                (unmatched.Count > 0 ? $"{Ro.Capitalize(Ro.CountFem(unmatched.Count, "actualizare de semnături antivirus", "actualizări de semnături antivirus"))} de pe stație {(unmatched.Count == 1 ? "nu apare" : "nu apar")} în registru: {Names(unmatched.Select(u => $"{u.Version} ({u.TimeUtc:yyyy-MM-dd})"))}. Aflați cine a adus pachetul și de pe ce suport. " : "")
+                (unmatched.Count > 0 ? $"{Ro.Capitalize(Ro.CountFem(unmatched.Count, "actualizare de semnături antivirus", "actualizări de semnături antivirus"))} de pe stație {(unmatched.Count == 1 ? "nu apare" : "nu apar")} în registru: {Names(unmatched.Select(u => $"{u.Version} ({ReportClock.Day(u.TimeUtc)})"))}. Aflați cine a adus pachetul și de pe ce suport. " : "")
                 + (notArrived.Count > 0 ? $"Registrul arată {Ro.CountFem(notArrived.Count, "actualizare antivirus", "actualizări antivirus")} care nu a ajuns pe stație: {Names(notArrived.Select(x => $"{x.Row.Date} {x.Row.Package}"))}; semnăturile stației sunt {stationNow}." : "").TrimEnd(),
                 ev, Rec);
         else if (rotated)
             Add(r, "S06", "Software", Title, ControlStatus.DeVerificat,
-                $"Jurnalul Defender începe la {logStart:yyyy-MM-dd HH:mm} UTC, după începutul perioadei ({f.PeriodStartUtc:yyyy-MM-dd}), deci actualizările de semnături mai vechi nu pot fi verificate. Cele din jurnal ({Ro.CountFem(updates.Count, "actualizare", "actualizări")}) nu contrazic registrul; semnăturile stației: {stationNow}.", ev, Rec);
+                $"Jurnalul Defender începe la {ReportClock.Stamp(logStart)}, după începutul perioadei ({ReportClock.Day(f.PeriodStartUtc)}), deci actualizările de semnături mai vechi nu pot fi verificate. Cele din jurnal ({Ro.CountFem(updates.Count, "actualizare", "actualizări")}) nu contrazic registrul; semnăturile stației: {stationNow}.", ev, Rec);
         else if (!logReadable)
             Add(r, "S06", "Software", Title, ControlStatus.DeVerificat,
                 $"Semnăturile de pe stație ({stationNow}) nu contrazic registrul, dar jurnalul Defender nu a putut fi citit, deci actualizările din perioadă nu pot fi confruntate cu registrul." + NoRead, ev, Rec);

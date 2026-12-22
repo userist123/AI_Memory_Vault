@@ -112,8 +112,8 @@ public class StationChecksWave2Tests
         Assert.Equal(ControlStatus.DeVerificat, c.Status);
         Assert.Contains("Windows 11", c.Detail);
         Assert.Contains("26100.4349", c.Detail);
-        Assert.Contains("2026-09-09", c.Detail);
-        Assert.Contains("tabelul oficial", c.Detail);
+        Assert.Contains("09.09.2026", c.Detail);
+        Assert.Contains("tabelul aplicației", c.Detail);
     }
 
     [Fact]

@@ -26,6 +26,14 @@ public sealed record ControlConclusion(string Verdict, IReadOnlyList<string> Ser
         return 4;
     }
 
+    /// <summary>What a check found, in its first sentence: a title such as "UAC activ" alone reads as the good state.</summary>
+    public static string Finding(ControlCheck c)
+    {
+        var said = ControlWorkListPdf.FirstSentence(c.Detail);
+        if (said.StartsWith("NECONFORM: ", StringComparison.Ordinal)) said = Ro.Capitalize(said["NECONFORM: ".Length..]);
+        return said.EndsWith(" (…)", StringComparison.Ordinal) ? said[..^4] : said;
+    }
+
     public static ControlConclusion Build(ControlReport r)
     {
         var f = r.Facts;
@@ -43,7 +51,7 @@ public sealed record ControlConclusion(string Verdict, IReadOnlyList<string> Ser
 
         // the non-compliant checks grouped by area, the most important area first, at most five lines
         var groups = bad.GroupBy(c => c.Area).ToList();
-        var serious = groups.Take(MaxSeriousLines).Select(g => $"{g.Key}: {string.Join("; ", g.Select(c => c.Title))}").ToList();
+        var serious = groups.Take(MaxSeriousLines).Select(g => $"{g.Key}:\n{string.Join("\n", g.Select(c => $"– {Finding(c)} ({c.Id} · {c.Title})"))}").ToList();
         if (groups.Count > MaxSeriousLines)
         {
             int rest = groups.Skip(MaxSeriousLines - 1).Sum(g => g.Count());

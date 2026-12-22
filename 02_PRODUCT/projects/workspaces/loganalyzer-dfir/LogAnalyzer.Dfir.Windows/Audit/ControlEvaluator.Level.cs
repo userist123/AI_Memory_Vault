@@ -39,8 +39,8 @@ public static partial class ControlEvaluator
         if (rules.AccessLogRetentionYears is not { } years)
         {
             Add(r, id, area, title, ControlStatus.DeVerificat,
-                $"{lvl} Jurnalul Security de pe stație începe la {oldest:yyyy-MM-dd} (UTC). Comparați cu durata fixată în documentația de acreditare și verificați arhivele exportate pentru perioada mai veche.",
-                [$"Security, cel mai vechi eveniment {oldest:yyyy-MM-dd HH:mm} UTC"], rec);
+                $"{lvl} Jurnalul Security de pe stație începe la {ReportClock.Day(oldest)}. Comparați cu durata fixată în documentația de acreditare și verificați arhivele exportate pentru perioada mai veche.",
+                [$"Security, cel mai vechi eveniment {ReportClock.Stamp(oldest)}"], rec);
             return;
         }
         var required = f.CollectedUtc.AddYears(-years);
@@ -48,11 +48,11 @@ public static partial class ControlEvaluator
         // review 2026-11-08: an archive written by another computer (its events name a different host) never extends this station's records
         var foreign = f.SecurityArchives.Where(a => a.Computer.Length > 0 && f.Host.Length > 0 && !SameHost(a.Computer, f.Host)).ToList();
         var chain = ContinuousCoverage(oldest, f.SecurityArchives.Except(foreign));
-        var archEv = f.SecurityArchives.Select(a => a.Error.Length > 0 ? $"{a.File}: necitit ({a.Error})" : $"{a.File}: {a.OldestUtc:yyyy-MM-dd} – {a.NewestUtc:yyyy-MM-dd} UTC").ToList();
+        var archEv = f.SecurityArchives.Select(a => a.Error.Length > 0 ? $"{a.File}: necitit ({a.Error})" : $"{a.File}: {ReportClock.Day(a.OldestUtc)} – {ReportClock.Day(a.NewestUtc)}").ToList();
         var unreadable = f.SecurityArchives.Count(a => a.Error.Length > 0 || a.OldestUtc is null || a.NewestUtc is null);
         string archText = f.SecurityArchives.Count == 0 ? "Pe stație nu există arhive Archive-Security-*.evtx."
             : $"Pe stație există {LogAnalyzer.Dfir.Language.RoText.CountFem(f.SecurityArchives.Count, "arhivă", "arhive")} a jurnalului Security" +
-              (chain.Used > 0 ? $", dintre care {chain.Used} se leagă fără întrerupere de jurnalul curent, deci înregistrările încep la {chain.Start:yyyy-MM-dd}" : ", dar niciuna nu se leagă fără întrerupere de jurnalul curent") +
+              (chain.Used > 0 ? $", dintre care {chain.Used} se leagă fără întrerupere de jurnalul curent, deci înregistrările încep la {ReportClock.Day(chain.Start)}" : ", dar niciuna nu se leagă fără întrerupere de jurnalul curent") +
               (unreadable > 0 ? (unreadable == 1 ? "; 1 nu a putut fi citit" : $"; {unreadable} nu au putut fi citite") : "") +
               (foreign.Count > 0 ? $"; {(foreign.Count == 1 ? "1 este scris" : $"{foreign.Count} sunt scrise")} sub alt nume de calculator ({string.Join(", ", foreign.Select(a => a.Computer).Distinct(StringComparer.OrdinalIgnoreCase))}: alt calculator sau stația înainte de o redenumire) și nu se iau în seamă" : "") +
               (chain.Used > 0 ? "; arhivele de pe stație sunt luate așa cum sunt, integritatea lor nu este verificată aici" : "") +
@@ -64,20 +64,20 @@ public static partial class ControlEvaluator
         {
             Add(r, id, area, title, ControlStatus.DeVerificat,
                 $"{lvl} Nivelul {rules.Level.Name} nu este un nivel național: s-a aplicat regula nivelului național echivalent (tabelul de echivalență HG 585), care nu este neapărat baza legală a stației. " +
-                $"Înregistrările de acces de pe stație (jurnalul curent și arhivele legate de el) încep la {oldest:yyyy-MM-dd} (UTC). {archText} Confirmați durata cerută din documentația de acreditare.",
-                [$"Security (jurnal curent și arhive legate), primul eveniment {oldest:yyyy-MM-dd HH:mm} UTC", .. archEv], rec);
+                $"Înregistrările de acces de pe stație (jurnalul curent și arhivele legate de el) încep la {ReportClock.Day(oldest)}. {archText} Confirmați durata cerută din documentația de acreditare.",
+                [$"Security (jurnal curent și arhive legate), primul eveniment {ReportClock.Stamp(oldest)}", .. archEv], rec);
             return;
         }
-        IEnumerable<string> ev = [$"Security (jurnal curent și arhive legate), primul eveniment {oldest:yyyy-MM-dd HH:mm} UTC", .. archEv];
+        IEnumerable<string> ev = [$"Security (jurnal curent și arhive legate), primul eveniment {ReportClock.Stamp(oldest)}", .. archEv];
         if (oldest <= required)
             Add(r, id, area, title, ControlStatus.Conform,
-                $"{lvl} {(chain.Used == 0 ? "Jurnalul Security de pe stație" : "Jurnalul Security de pe stație, împreună cu arhivele lui,")} începe la {oldest:yyyy-MM-dd} (UTC), deci acoperă ultimii {years} ani (de la {required:yyyy-MM-dd}). {archText}",
+                $"{lvl} {(chain.Used == 0 ? "Jurnalul Security de pe stație" : "Jurnalul Security de pe stație, împreună cu arhivele lui,")} începe la {ReportClock.Day(oldest)}, deci acoperă ultimii {years} ani (de la {ReportClock.Day(required)}). {archText}",
                 ev, rec);
         else
             Add(r, id, area, title, ControlStatus.DeVerificat,
-                $"{lvl} Înregistrările de acces de pe stație încep la {oldest:yyyy-MM-dd} (UTC); cele din {required:yyyy-MM-dd} până la {oldest:yyyy-MM-dd} trebuie să existe în arhivele exportate. {archText} " +
+                $"{lvl} Înregistrările de acces de pe stație încep la {ReportClock.Day(oldest)}; cele din {ReportClock.Day(required)} până la {ReportClock.Day(oldest)} trebuie să existe în arhivele exportate. {archText} " +
                 "Arhivele mutate pe alte suporturi nu se văd de aici: confirmați-le cu registrul exporturilor (întrebarea manuală M06).",
-                [.. ev, $"început cerut: {required:yyyy-MM-dd}"], rec);
+                [.. ev, $"început cerut: {ReportClock.Day(required)}"], rec);
     }
 
     /// <summary>„LAB-WS02” and „LAB-WS02.lab.local” are the same computer.</summary>
@@ -103,21 +103,21 @@ public static partial class ControlEvaluator
             usable.Remove(next);
         }
         var before = usable.Where(a => a.NewestUtc < start - tol).MaxBy(a => a.NewestUtc);
-        return (start, used, before is null ? "" : $"între {before.NewestUtc:yyyy-MM-dd} și {start:yyyy-MM-dd}");
+        return (start, used, before is null ? "" : $"între {ReportClock.Day(before.NewestUtc)} și {ReportClock.Day(start)}");
     }
 
     /// <summary>N14 (Internet edition only): a station of a level where the internet is forbidden (SSID) must not run the Internet edition.</summary>
     private static void InternetByLevel(StationFacts f, ControlReport r, StationLevelRules? rules)
     {
         const string id = "N14", area = "Rețea", title = "Conectarea la internet este permisă la nivelul stației";
-        const string rec = "La strict secret de importanță deosebită stația nu se conectează la internet: folosiți ediția Standalone sau Rețea izolată. La celelalte niveluri, interconectarea se face doar cu aprobarea agenției de acreditare.";
+        const string rec = "La strict secret de importanță deosebită stația nu se conectează la internet: folosiți modulul Insula sau Arhipelag. La celelalte niveluri, interconectarea se face doar cu aprobarea agenției de acreditare.";
         if (f.Posture != StationPosture.Internet) { Add(r, id, area, title, ControlStatus.Conform, "Ediția stației nu are acces la internet.", rec: rec); return; }
         if (rules is null) { Add(r, id, area, title, ControlStatus.Nedeterminat, LevelUndefinedDetail, rec: rec, cause: UndeterminedCause.RegulaInstitutiei); return; }
         if (rules.InternetForbidden)
             Add(r, id, area, title, ControlStatus.Neconform,
-                $"Stația are nivelul {rules.Level.Name} și rulează ediția cu acces la internet; la acest nivel conectarea la internet este interzisă (matricea HG 585, rândul 26).", rec: rec);
+                $"Stația are nivelul {rules.Level.Name} și rulează modulul Continent (cu acces la internet); la acest nivel conectarea la internet este interzisă (matricea HG 585, rândul 26).", rec: rec);
         else
             Add(r, id, area, title, ControlStatus.DeVerificat,
-                $"Stația are nivelul {rules.Level.Name} și rulează ediția cu acces la internet: conectarea este permisă doar dacă agenția de acreditare a aprobat interconectarea (INFOSEC 2 art. 37–39). Verificați aprobarea.", rec: rec);
+                $"Stația are nivelul {rules.Level.Name} și rulează modulul Continent (cu acces la internet): conectarea este permisă doar dacă agenția de acreditare a aprobat interconectarea (INFOSEC 2 art. 37–39). Verificați aprobarea.", rec: rec);
     }
 }

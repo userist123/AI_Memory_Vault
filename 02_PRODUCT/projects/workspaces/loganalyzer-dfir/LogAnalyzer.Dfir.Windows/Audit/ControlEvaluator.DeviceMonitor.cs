@@ -187,10 +187,10 @@ public static partial class ControlEvaluator
                 : " În aceste intervale istoricul Windows (Partition/Diagnostic și lista dispozitivelor cunoscute) nu arată niciun dispozitiv de stocare; absența observațiilor nu dovedește că nu s-a conectat nimic.";
         }
         // no sealed audit or no monitor window over the period is not a source that failed to read: the detail says which
-        Add(r, "D05", "Dispozitive", title, status, detail + limit, evidence, rec, UndeterminedCause.Necunoscuta);
+        Add(r, "D05", "Dispozitive", title, status, ReportClock.Localize(detail + limit), evidence.Select(ReportClock.Localize), rec, UndeterminedCause.Necunoscuta);
     }
 
-    private static string UtcMinutes(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " UTC";
+    private static string UtcMinutes(DateTimeOffset t) => ReportClock.Stamp(t);
 
     /// <summary>
     /// The storage devices Windows' own history shows in the intervals the monitor did not run: the same sources as D01 and D04 (the Partition/Diagnostic log and

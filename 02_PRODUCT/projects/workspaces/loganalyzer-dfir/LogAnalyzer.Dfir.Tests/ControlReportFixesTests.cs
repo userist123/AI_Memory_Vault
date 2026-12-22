@@ -143,7 +143,7 @@ public class ControlReportFixesTests
         Assert.Contains("Un dispozitiv în istoricul", Check(r, "D01").Detail);
         Assert.Contains("o conectare", Check(r, "D01").Detail);
         Assert.Contains("o cameră", Check(r, "P31").Detail);
-        Assert.Contains("fără istoric", Check(r, "P03").Detail);
+        Assert.Contains("nu ține istoricul", Check(r, "P03").Detail);
         Assert.DoesNotContain("istoric 0", Check(r, "P03").Detail);
 
         var f = Many(2);

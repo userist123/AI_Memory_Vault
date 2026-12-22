@@ -106,8 +106,8 @@ public sealed class Pr290ReviewProbeTests : IDisposable
 
         // the computed date and the chain's first date are printed in the report header, so two controls can be compared
         var h = ControlReportHeader.From(new ReportHeaderProfile(), s, "HW", "Pop Ion", "", "Stație", "", "");
-        Assert.Contains(h.Lines(), l => l.Label == "Data instalării aplicației (calculată)" && l.Value.Contains(Install.ToString("yyyy-MM-dd")));
-        Assert.Contains(h.Lines(), l => l.Label == "Primul rând al jurnalului de audit al aplicației" && l.Value.Contains(Install.AddDays(10).ToString("yyyy-MM-dd")));
+        Assert.Contains(h.Lines(), l => l.Label == "Data instalării aplicației (calculată)" && l.Value.Contains(ReportClock.Day(Install)));
+        Assert.Contains(h.Lines(), l => l.Label == "Primul rând al jurnalului de audit al aplicației" && l.Value.Contains(ReportClock.Day(Install.AddDays(10))));
     }
 
     // ---- firewall log path through a junction ----

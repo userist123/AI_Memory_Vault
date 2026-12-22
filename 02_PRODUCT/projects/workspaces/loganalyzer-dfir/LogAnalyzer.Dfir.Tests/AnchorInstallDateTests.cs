@@ -187,7 +187,7 @@ public sealed class AnchorInstallDateTests : IDisposable
         r.AnchoredState = new AnchoredInstall(true, true, Installed, "primul start al aplicației", "", new ChainIdentity(new string('c', 64), "2026-09-01T08:30:00Z", "app.first_start"));
         var lines = ControlReportPdf.OfficerSectionLines(r);
         Assert.Contains(lines, l => l.Contains(r.Anchor.Code));
-        Assert.Contains(lines, l => l.Contains("Data instalării aplicației") && l.Contains("2026-09-01 08:30 UTC") && l.Contains("primul start") && l.Contains("cccccccccccccccc"));
-        Assert.DoesNotContain(lines, l => l.Contains("2026-09-06"));
+        Assert.Contains(lines, l => l.Contains("Data instalării aplicației") && l.Contains(ReportClock.Stamp(Installed)) && l.Contains("primul start") && l.Contains("cccccccccccccccc"));
+        Assert.DoesNotContain(lines, l => l.Contains(ReportClock.Day(Installed.AddDays(5))));
     }
 }

@@ -39,7 +39,7 @@ public static partial class ControlEvaluator
                 : "Accesul anonim la conturi și partajări este interzis (valorile cerute sau implicitele Windows)." + assumedText;
             Add(r, "P40", "Politici", title, status, detail,
                 items.Select(i => $@"{i.Path} → {i.Name} = {Shown(i.Value)}"),
-                "Setați RestrictAnonymousSAM = 1, RestrictAnonymous = 1, EveryoneIncludesAnonymous = 0 și RestrictNullSessAccess = 1 (politicile „Network access”).");
+                "Setați RestrictAnonymousSAM = 1, RestrictAnonymous = 1, EveryoneIncludesAnonymous = 0 și RestrictNullSessAccess = 1: secpol.msc → Local Policies → Security Options → politicile care încep cu „Network access”.");
         }
 
         // P41 LM hash and old NTLM authentication
@@ -61,7 +61,7 @@ public static partial class ControlEvaluator
                 : "Parola nu se păstrează în formatul vechi LAN Manager" + (noLm == Absent ? " (NoLMHash nesetat; implicitul Windows 10/11 este 1, presupus, nu citit)" : "") + " și stația trimite doar NTLMv2 și refuză LM și NTLM (LmCompatibilityLevel = 5).";
             Add(r, "P41", "Politici", "Hash LM și autentificare NTLM veche", status, detail,
                 [lsaKey + " → NoLMHash = " + Shown(noLm), lsaKey + " → LmCompatibilityLevel = " + Shown(lm)],
-                "Setați NoLMHash = 1 și LmCompatibilityLevel = 5 („Network security: LAN Manager authentication level” = doar NTLMv2, refuză LM și NTLM).");
+                "Setați NoLMHash = 1 și LmCompatibilityLevel = 5 („Network security: LAN Manager authentication level” = doar NTLMv2, refuză LM și NTLM). Verificați întâi că niciun server sau echipament vechi folosit de stație nu mai depinde de metodele vechi.");
         }
 
         // P42 dangerous user rights
@@ -169,7 +169,7 @@ public static partial class ControlEvaluator
                 : $"Politica nu e setată pentru {string.Join(", ", notSet.Select(i => i.Name))} și serviciul WinRM poate porni (Start = {Shown(start)}); STIG cere valoarea 0 setată explicit.";
             Add(r, "P45", "Politici", "Autentificare Basic și trafic necriptat la WinRM", status, detail,
                 items.Select(i => $"{i.Path} = {Shown(i.Value)}").Append(@"HKLM\SYSTEM\CurrentControlSet\Services\WinRM → Start = " + Shown(start)),
-                "Setați la Disabled politicile „Allow Basic authentication” și „Allow unencrypted traffic”, pentru WinRM Client și WinRM Service.");
+                "Setați la Disabled politicile „Allow Basic authentication” și „Allow unencrypted traffic”, pentru WinRM Client și WinRM Service (gpedit.msc → Computer Configuration → Administrative Templates → Windows Components → Windows Remote Management (WinRM)).");
         }
 
         // P46 LLMNR
@@ -182,7 +182,7 @@ public static partial class ControlEvaluator
                   + " Pe rețeaua locală un atacator poate răspunde la întrebările de nume și poate captura parole. Este o recomandare de întărire, fără regulă STIG." + (isolated ? " Pe o stație izolată trebuie oprit." : " Decideți conform procedurii.");
             Add(r, "P46", "Politici", "Rezolvarea numelor prin difuzare (LLMNR)", status, detail,
                 [@"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient → EnableMulticast = " + Shown(v)],
-                "Setați „Turn off multicast name resolution” la Enabled (EnableMulticast = 0).");
+                "gpedit.msc → Computer Configuration → Administrative Templates → Network → DNS Client → „Turn off multicast name resolution” = Enabled (EnableMulticast = 0).");
         }
 
         // P47 IIS web server installed
@@ -201,7 +201,7 @@ public static partial class ControlEvaluator
                 [@"HKLM\SYSTEM\CurrentControlSet\Services\W3SVC → " + (key == "" ? "necitit" : key == "nu" ? "cheia lipsește (neinstalat)" : "cheia există (instalat)"),
                  @"HKLM\SYSTEM\CurrentControlSet\Services\W3SVC → Start = " + Shown(start),
                  @"HKLM\SOFTWARE\Microsoft\InetStp → " + (inetStp == "" ? "necitit" : inetStp == "da" ? "cheia există (componente IIS instalate)" : "cheia lipsește")],
-                "Dezinstalați rolul „Internet Information Services” din „Funcții Windows” dacă stația nu este un server web aprobat.");
+                "Dezinstalați rolul „Internet Information Services” dacă stația nu este un server web aprobat (client: optionalfeatures.exe; server: Server Manager → Remove Roles and Features → Web Server (IIS)).");
         }
     }
 }

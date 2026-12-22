@@ -32,7 +32,7 @@ public static class ChecksReportPdf
             {
                 h.Item().AlignCenter().Text(markingLine).Bold().FontSize(8).FontColor("#b91c1c");
                 h.Item().Text(title).Bold().FontSize(14).FontColor("#0f172a");
-                h.Item().Text($"{subtitle} · generat {DateTime.Now:yyyy-MM-dd HH:mm} pe {Environment.MachineName}").FontSize(7.5f).FontColor("#64748b");
+                h.Item().Text($"{subtitle} · generat {ReportClock.Stamp(DateTimeOffset.Now)} pe {Environment.MachineName}").FontSize(7.5f).FontColor("#64748b");
                 h.Item().PaddingTop(4).LineHorizontal(1).LineColor("#0f172a");
             });
             page.Content().PaddingVertical(8).Column(col =>

@@ -240,7 +240,7 @@ public class ControlApplicabilityTests
                 var check = new ControlCheck(e.Id, "Politici", e.Name, ControlStatus.Conform, "x", ["ev"], "rec");
                 var r = ControlApplicability.Resolve(check, posture);
                 Assert.Equal(ControlStatus.NuSeAplica, r.Status);
-                Assert.StartsWith("Nu se aplică în ediția", r.Detail);
+                Assert.StartsWith("Nu se aplică în modulul", r.Detail);
                 Assert.Contains(ControlApplicability.ReasonRo[e.Id], r.Detail);
                 if (!string.IsNullOrEmpty(e.Reason)) Assert.DoesNotContain(e.Reason, r.Detail);
                 resolved++;

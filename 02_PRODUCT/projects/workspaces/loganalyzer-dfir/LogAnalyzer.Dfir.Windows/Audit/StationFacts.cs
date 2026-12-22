@@ -14,7 +14,11 @@ public sealed record LocalAccount(string Name, string Sid, bool Disabled, bool P
                                   bool? PasswordChangeable = null);
 
 /// <summary>One log record reduced to what the evaluation needs. Data holds EventData/UserData by name.</summary>
-public sealed record LogFact(string Channel, int Id, DateTimeOffset TimeUtc, long RecordId, string UserSid, IReadOnlyDictionary<string, string> Data);
+public sealed record LogFact(string Channel, int Id, DateTimeOffset TimeUtc, long RecordId, string UserSid, IReadOnlyDictionary<string, string> Data)
+{
+    /// <summary>The event's source as Windows names it. The same id means something else from another source; empty = not recorded (facts built by hand).</summary>
+    public string Provider { get; init; } = "";
+}
 
 public sealed record NetworkProfileFact(string Name, string Kind, DateTime? CreatedLocal, DateTime? LastConnectedLocal, string Description);
 
@@ -726,6 +730,8 @@ public static class StationFactCollector
         // Windows version and last installed update.
         const string cv = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
         s["OS.ProductName"] = Hklm(cv, "ProductName");
+        s["OS.EditionID"] = Hklm(cv, "EditionID");
+        s["OS.InstallationType"] = Hklm(cv, "InstallationType");
         s["OS.DisplayVersion"] = Hklm(cv, "DisplayVersion");
         s["OS.Build"] = Hklm(cv, "CurrentBuild");
         s["OS.UBR"] = Hklm(cv, "UBR");
@@ -1306,7 +1312,7 @@ public static class StationFactCollector
                         // 4656 / 4663 of the "Removable Storage" subcategory (task 12802) are writes on removable media even when the volume is no longer mapped
                         if (rec.Id is 4656 or 4663 && channel == "Security" && rec.Task is { } task) data["_Task"] = task.ToString(System.Globalization.CultureInfo.InvariantCulture);
                         f.Logs.Add(new LogFact(channel, rec.Id, rec.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue, rec.RecordId ?? 0,
-                            rec.UserId?.Value ?? "", data));
+                            rec.UserId?.Value ?? "", data) { Provider = rec.ProviderName ?? "" });
                     }
                 }
             }
@@ -1317,7 +1323,7 @@ public static class StationFactCollector
                 f.Gaps.Add(new EvidenceGap($"{channel} {eid}", EvidenceStatus.Partial, $"limitat la cele mai recente {LogAnalyzer.Dfir.Language.RoText.Count(maxPerId, "eveniment", "evenimente")}",
                     "Numărătorile pentru acest eveniment sunt minime, nu totale", "Analiză offline a jurnalului exportat", "Da"));
             f.Coverage.Add(new ChannelCoverage(channel, oldest, count, true,
-                oldest is { } o && o > since ? $"jurnalul începe abia la {o:yyyy-MM-dd HH:mm} UTC (după începutul perioadei)" : ""));
+                oldest is { } o && o > since ? "jurnalul începe după începutul perioadei" : ""));
         }
         catch (EventLogNotFoundException)
         {

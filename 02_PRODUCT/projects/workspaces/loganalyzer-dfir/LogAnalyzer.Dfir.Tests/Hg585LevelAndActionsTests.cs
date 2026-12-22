@@ -78,7 +78,7 @@ public class Hg585LevelAndActionsTests
         var a18 = Check(ControlEvaluator.Evaluate(Facts("strict secret de importanță deosebită", Now.AddYears(-2))), "A18");
         Assert.Equal(ControlStatus.DeVerificat, a18.Status);
         Assert.Contains("arhivele exportate", a18.Detail);
-        Assert.Contains("2016-11-04", a18.Detail);   // ten years before the control
+        Assert.Contains("04.11.2016", a18.Detail);   // ten years before the control
     }
 
     [Fact]

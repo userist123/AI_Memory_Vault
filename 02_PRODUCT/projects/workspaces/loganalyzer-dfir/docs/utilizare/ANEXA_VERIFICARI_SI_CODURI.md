@@ -76,7 +76,7 @@
 - **De ce contează:** O parolă schimbată periodic limitează timpul în care o parolă aflată poate fi folosită.
 - **Cum verifică aplicația:** A citit durata maximă a parolei și istoricul (câte parole vechi nu pot fi refolosite).
 - **Sursa tehnică:** `NetUserModalsGet (vârsta maximă, istoric)`
-- **Cum se citește rezultatul:** De verificat = parolele nu expiră niciodată.
+- **Cum se citește rezultatul:** Conform = parolele expiră și istoricul este păstrat. De verificat = parolele nu expiră niciodată sau istoricul lor nu este păstrat (o parolă veche se poate pune din nou).
 
 ### P04
 
@@ -292,7 +292,7 @@
 - **De ce contează:** Ele păstrează pe disc fragmente din ce a fost copiat sau deschis, deci pot reține text dintr-un document clasificat în afara registrelor.
 - **Cum verifică aplicația:** A citit setarea istoricului clipboard (utilizatorul curent și politica), politica istoricului de activitate și dacă baza ActivitiesCache.db există.
 - **Sursa tehnică:** `HKCU\Software\Microsoft\Clipboard → EnableClipboardHistory; HKLM\SOFTWARE\Policies\Microsoft\Windows\System → AllowClipboardHistory, EnableActivityFeed`
-- **Cum se citește rezultatul:** Conform = ambele oprite. Neconform = istoricul clipboard este pornit sau activitatea este permisă explicit, pe o stație izolată. De verificat = activitatea rămâne în regimul implicit al Windows, nesetată prin politică.
+- **Cum se citește rezultatul:** Conform = ambele oprite prin politică. Neconform = istoricul clipboard este pornit sau activitatea este permisă explicit, pe o stație izolată. De verificat = cel puțin unul nu este oprit prin politică (hotărăsc Windows și utilizatorul).
 
 ### P31
 
@@ -868,7 +868,7 @@
 - **De ce contează:** O stație izolată conectată la rețea poate transmite sau primi date fără control.
 - **Cum verifică aplicația:** A căutat profiluri de rețea folosite în perioadă, evenimente de conectare și interfețe de rețea active acum.
 - **Sursa tehnică:** `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\Profiles; NetworkProfile 10000; WLAN-AutoConfig 8001`
-- **Cum se citește rezultatul:** Neconform = s-a conectat (cine, când, ce s-a transferat trebuie investigat). Pe stația Standalone granița este data instalării aplicației (primul rând al jurnalului ei de audit): orice conectare după ea este neconformă, fără excepție; conectările doar dinaintea ei sunt istoric, de verificat. Lipsa urmelor = de verificat, nu dovadă.
+- **Cum se citește rezultatul:** Neconform = s-a conectat (cine, când, ce s-a transferat trebuie investigat). Pe stația izolată (modulul Insula) granița este data instalării aplicației (primul rând al jurnalului ei de audit): orice conectare după ea este neconformă, fără excepție; conectările doar dinaintea ei sunt istoric, de verificat. Lipsa urmelor = de verificat, nu dovadă.
 
 ### N02
 
@@ -948,7 +948,7 @@
 - **De ce contează:** O singură cale spre exterior anulează izolarea unei stații Standalone sau a unei rețele air-gap, chiar dacă acum nu este folosită.
 - **Cum verifică aplicația:** A citit doar configurația locală: proprietățile adaptoarelor, registrul (gateway și DNS ale fiecărei interfețe, inclusiv ale adaptoarelor oprite acum, rute permanente, proxy WinINet și WinHTTP), fișierele rasphone.pbk, lista dispozitivelor Plug and Play (modemuri celulare, telefoane folosite ca modem), numărul profilurilor Wi-Fi salvate și starea partajării conexiunii (ICS); nu folosește WMI. Nu a deschis nicio conexiune, nu a trimis niciun pachet și nu a rezolvat niciun nume.
 - **Sursa tehnică:** `Adaptoarele de rețea; HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters (Interfaces, PersistentRoutes); HKLM/HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings; rasphone.pbk; lista dispozitivelor Plug and Play (SetupAPI); %ProgramData%\Microsoft\Wlansvc\Profiles (număr de fișiere); HNetCfg.HNetShare`
-- **Cum se citește rezultatul:** Pe Standalone: Conform = nicio configurație găsită; Neconform = orice cale găsită, chiar un gateway intern sau un radio oprit. Pe Rețea air-gap: Conform = doar gateway și DNS interne (10/8, 172.16/12, 192.168/16, link-local, unique-local); Neconform = gateway sau DNS public, proxy spre exterior, VPN, radio pornit, modem celular, partajare a conexiunii; De verificat = proxy dat prin nume (nu se rezolvă fără trafic) sau radio prezent dar oprit. Nu se aplică pe Internet. Absența unei căi găsite nu dovedește că nu există una.
+- **Cum se citește rezultatul:** Pe modulul Insula: Conform = nicio configurație găsită; Neconform = orice cale găsită, chiar un gateway intern sau un radio oprit. Pe modulul Arhipelag: Conform = doar gateway și DNS interne (10/8, 172.16/12, 192.168/16, link-local, unique-local); Neconform = gateway sau DNS public, proxy spre exterior, VPN, radio pornit, modem celular, partajare a conexiunii; De verificat = proxy dat prin nume (nu se rezolvă fără trafic) sau radio prezent dar oprit. Nu se aplică pe modulul Continent. Absența unei căi găsite nu dovedește că nu există una.
 
 ### N12
 
@@ -956,23 +956,23 @@
 - **De ce contează:** Într-o rețea air-gap cu domeniu, stațiile se administrează și se autentifică prin controlerele de domeniu; o stație în grup de lucru iese din politicile domeniului.
 - **Cum verifică aplicația:** A citit din WMI dacă calculatorul face parte dintr-un domeniu și numele domeniului. Nu a contactat controlerul de domeniu.
 - **Sursa tehnică:** `WMI Win32_ComputerSystem → PartOfDomain, Domain`
-- **Cum se citește rezultatul:** Conform = membră a unui domeniu. Neconform = grup de lucru. Nedeterminat = nu a putut fi citit. Nu se aplică pe Standalone și Internet. Accesibilitatea controlerului de domeniu se verifică separat, activ, în N13 (doar ediția Rețea).
+- **Cum se citește rezultatul:** Conform = membră a unui domeniu. Neconform = grup de lucru. Nedeterminat = nu a putut fi citit. Nu se aplică pe modulele Insula și Continent. Accesibilitatea controlerului de domeniu se verifică separat, activ, în N13 (doar modulul Arhipelag).
 
 ### N13
 
 - **Ce verificăm:** Dacă controlerul domeniului la care este alăturată stația poate fi găsit la o adresă internă și răspunde (verificare activă, doar citire).
 - **De ce contează:** Fără controler de domeniu accesibil, stația nu primește politicile domeniului și autentificarea se face din memorie; un controler care se rezolvă la o adresă publică indică o configurare greșită sau o deturnare a rezolvării de nume.
-- **Cum verifică aplicația:** Doar în ediția Rețea, doar pe o stație membră a domeniului și doar dacă modul de lucru permite traficul. Localizarea controlerului folosește traficul obișnuit al Windows, cel de la fiecare autentificare în domeniu: localizatorul (DsGetDcName, Netlogon) întreabă serverul DNS configurat de înregistrarea _ldap._tcp.dc._msdcs a domeniului, trimite controlerelor găsite pingul UDP Netlogon (389), iar numele controlerului se rezolvă prin același server DNS; acest trafic pleacă înainte să se cunoască vreo adresă. Conexiunea proprie a aplicației este una singură, TCP la LDAP (389), numai spre o adresă privată, fără autentificare și fără date trimise. Dacă vreo adresă rezolvată este publică, aplicația nu deschide nicio conexiune TCP. Totul are o limită de timp de 10 secunde.
+- **Cum verifică aplicația:** Doar în modulul Arhipelag, doar pe o stație membră a domeniului și doar dacă modul de lucru permite traficul. Localizarea controlerului folosește traficul obișnuit al Windows, cel de la fiecare autentificare în domeniu: localizatorul (DsGetDcName, Netlogon) întreabă serverul DNS configurat de înregistrarea _ldap._tcp.dc._msdcs a domeniului, trimite controlerelor găsite pingul UDP Netlogon (389), iar numele controlerului se rezolvă prin același server DNS; acest trafic pleacă înainte să se cunoască vreo adresă. Conexiunea proprie a aplicației este una singură, TCP la LDAP (389), numai spre o adresă privată, fără autentificare și fără date trimise. Dacă vreo adresă rezolvată este publică, aplicația nu deschide nicio conexiune TCP. Totul are o limită de timp de 10 secunde.
 - **Sursa tehnică:** `DsGetDcName (netapi32) → numele și adresa controlerului; rezolvarea numelui; conexiune TCP la portul 389`
-- **Cum se citește rezultatul:** Conform = controler găsit la o adresă privată, LDAP răspunde. Neconform = controlerul se rezolvă la o adresă publică (aplicația nu deschide conexiunea TCP). De verificat = controlerul nu a răspuns, nu a fost găsit sau limita de timp a trecut. Nedeterminat = stația nu este membră a unui domeniu (N12), verificarea nu a rulat sau a fost anulată. Nu se aplică pe Standalone și Internet.
+- **Cum se citește rezultatul:** Conform = controler găsit la o adresă privată, LDAP răspunde. Neconform = controlerul se rezolvă la o adresă publică (aplicația nu deschide conexiunea TCP). De verificat = controlerul nu a răspuns, nu a fost găsit sau limita de timp a trecut. Nedeterminat = stația nu este membră a unui domeniu (N12), verificarea nu a rulat sau a fost anulată. Nu se aplică pe modulele Insula și Continent.
 
 ### N14
 
 - **Ce verificăm:** Dacă stația are voie să fie conectată la internet la nivelul ei de clasificare.
 - **De ce contează:** La strict secret de importanță deosebită conectarea la internet este interzisă; la celelalte niveluri interconectarea se face doar cu aprobarea agenției de acreditare.
-- **Cum verifică aplicația:** A citit nivelul stației din Profilul de proceduri și ediția aplicației (doar ediția Internet are acces la internet).
-- **Sursa tehnică:** `Profilul de proceduri (Nivelul stației); ediția aplicației`
-- **Cum se citește rezultatul:** Neconform = nivel strict secret de importanță deosebită pe ediția Internet. De verificat = alt nivel: confirmați aprobarea interconectării. Nedeterminat = nivelul nu este definit. Nu se aplică pe Standalone și Rețea izolată.
+- **Cum verifică aplicația:** A citit nivelul stației din Profilul de proceduri și modulul aplicației (doar modulul Continent are acces la internet).
+- **Sursa tehnică:** `Profilul de proceduri (Nivelul stației); modulul aplicației`
+- **Cum se citește rezultatul:** Neconform = nivel strict secret de importanță deosebită pe modulul Continent. De verificat = alt nivel: confirmați aprobarea interconectării. Nedeterminat = nivelul nu este definit. Nu se aplică pe modulele Insula și Arhipelag.
 
 ### EM01
 
@@ -1035,8 +1035,8 @@
 - **Ce verificăm:** Ce versiune de Windows rulează stația și când s-a instalat ultima actualizare.
 - **De ce contează:** O versiune care nu mai primește actualizări de securitate rămâne cu defecte cunoscute; pe o stație izolată actualizările se aduc manual, deci data lor trebuie să corespundă procedurii.
 - **Cum verifică aplicația:** A citit numele, versiunea și numărul de build al Windows din registru și cea mai recentă dată de instalare a unei actualizări din lista Windows.
-- **Sursa tehnică:** `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → DisplayVersion, CurrentBuild, UBR; WMI Win32_QuickFixEngineering → InstalledOn`
-- **Cum se citește rezultatul:** Întotdeauna „de verificat”: aplicația arată faptele, dar nu are tabelul oficial al versiunilor încă suportate. Compară cu registrul actualizărilor offline al organizației. Numele din registru poate spune „Windows 10” și pe Windows 11; un build de la 22000 în sus este Windows 11.
+- **Sursa tehnică:** `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion → DisplayVersion, CurrentBuild, UBR, EditionID, InstallationType; WMI Win32_QuickFixEngineering → InstalledOn`
+- **Cum se citește rezultatul:** Întotdeauna „de verificat”: aplicația arată faptele și, când versiunea este în tabelul ei, data până la care primește actualizări de securitate; comparați cu registrul actualizărilor offline al organizației. Un calculator client și un server pot avea același număr de build: aplicația le deosebește după tipul instalării (InstallationType, EditionID). Pe client, un build de la 22000 în sus este Windows 11, chiar dacă numele din registru spune „Windows 10”.
 
 ### S04
 

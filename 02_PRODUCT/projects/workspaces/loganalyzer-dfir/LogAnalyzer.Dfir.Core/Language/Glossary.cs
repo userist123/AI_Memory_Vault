@@ -77,7 +77,7 @@ public static class Glossary
         new("wlan", "WLAN-AutoConfig", "Conectările Wi-Fi", "Wi-Fi connections",
             "Jurnalul Windows al conexiunilor fără fir: 8001 conectat, 8003 deconectat, cu numele rețelei (SSID) și adaptorul folosit."),
         new("rdp", "RDP", "Acces de la distanță", "Remote desktop access",
-            "Conectarea la calculator de pe alt calculator, ca și cum ai sta în fața lui; apare în jurnale ca autentificare de tip 10."),
+            "Conectarea la calculator de pe alt calculator, ca și cum ați sta în fața lui; apare în jurnale ca autentificare de tip 10."),
         new("gpo", "GPO", "Politica de grup", "Group policy",
             "Setările impuse de organizație calculatoarelor și conturilor; aplicația compară politica așteptată cu cea găsită pe stație."),
         new("anchor_code", "Audit anchor code", "Cod de ancorare", "Anchor code",
