@@ -38,7 +38,7 @@ namespace LogAnalyzer.Core.Services
                 sb.AppendLine($"Conturi locale șterse,{Count(samSummary.LocalAccountsDeleted)}");
                 sb.AppendLine($"Modificări ale grupului local Administrators,{Count(samSummary.LocalAdminGroupModifications)}");
                 sb.AppendLine($"Modificări ale politicii de audit și ștergeri de jurnal,{Count(samSummary.AuditPolicyTamperingCount)}");
-                sb.AppendLine($"Evenimente de stocare USB,{Count(samSummary.UsbStorageEventsCount)}");
+                sb.AppendLine($"Dispozitive de stocare USB văzute în evenimente,{Count(samSummary.UsbStorageEventsCount)}");
                 sb.AppendLine($"Atribuiri de privilegii sensibile,{Count(samSummary.HighPrivilegeAssignmentsCount)}");
             }
             sb.AppendLine();

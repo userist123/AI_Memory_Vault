@@ -229,6 +229,20 @@ namespace LogAnalyzer.UI.Tests
             finally { System.IO.File.Delete(file); }
         }
 
+        [Fact]
+        public void The_database_size_counts_the_wal_file()
+        {
+            var dir = System.IO.Directory.CreateTempSubdirectory("x2db").FullName;
+            try
+            {
+                var db = System.IO.Path.Combine(dir, "a.db");
+                System.IO.File.WriteAllBytes(db, new byte[1024 * 1024]);
+                System.IO.File.WriteAllBytes(db + "-wal", new byte[2 * 1024 * 1024]);
+                Assert.StartsWith("3", DatabaseFileSize.Text(db));
+            }
+            finally { System.IO.Directory.Delete(dir, true); }
+        }
+
         /// <summary>The same event on a German Windows: only the XML field names stay.</summary>
         private static ParsedEvent Translated(ParsedEvent e)
         {

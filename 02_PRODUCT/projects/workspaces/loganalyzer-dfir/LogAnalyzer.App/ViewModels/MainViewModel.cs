@@ -2309,20 +2309,11 @@ namespace LogAnalyzer.UI.ViewModels
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "LogAnalyzer",
                     "LogAnalyzer.db");
-                if (File.Exists(dbPath))
-                {
-                    long bytes = new FileInfo(dbPath).Length;
-                    double mb = bytes / (1024.0 * 1024.0);
-                    DatabaseSize = $"{mb:F1} MB";
-                }
-                else
-                {
-                    DatabaseSize = "0.0 MB";
-                }
+                DatabaseSize = LogAnalyzer.Core.Services.DatabaseFileSize.Text(dbPath);
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                DatabaseSize = "Unknown";
+                DatabaseSize = "nu s-a putut citi";
             }
         }
 
