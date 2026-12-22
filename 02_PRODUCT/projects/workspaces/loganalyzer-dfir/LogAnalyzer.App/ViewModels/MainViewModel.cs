@@ -1399,7 +1399,8 @@ namespace LogAnalyzer.UI.ViewModels
             var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Selectează directorul rădăcină pentru audit" };
             if (dialog.ShowDialog() == true)
             {
-                CollectionOutputDir = dialog.FolderName;
+                if (CollectionPlan.FolderRefusal(dialog.FolderName) is { } why) StatusMessage = why;
+                else CollectionOutputDir = dialog.FolderName;
             }
         }
 
@@ -1408,8 +1409,12 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             if (IsCollectionRunning) { StatusMessage = "Colectarea rulează deja; așteptați să se termine."; return; }
+            if (!IsCollectionAvailable) { StatusMessage = CollectionPlan.Unavailable; return; }
+            if (CollectionPlan.FolderRefusal(CollectionOutputDir) is { } folderRefusal) { StatusMessage = folderRefusal; CollectionResultText = folderRefusal; return; }
             IsCollectionRunning = true;
             CollectionLogs = string.Empty;
+            CollectionResultText = "Colectarea rulează…";
+            var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
 
             try
             {
@@ -1418,14 +1423,19 @@ namespace LogAnalyzer.UI.ViewModels
                 if (await LogAnalyzer.UI.Services.ExportAudit.RunAsync(LiveCaseId, "live-triage-collection", 1, outDir, () => _collectionService.RunCollectionAsync(
                     SelectedTargetType,
                     outDir,
-                    CollectionHostname,
-                    log => App.Current.Dispatcher.Invoke(() => CollectionLogs = LogAnalyzer.Core.Services.BoundedText.Append(CollectionLogs, log))
-                )) is { } refused) ShowExportRefused(refused);
-                else Home.NoteLiveCaseUsed();   // 2026-10-23: the live collection is exported for the station's LIVE case: it is listed in „Cazuri recente”
+                    CollectionPlan.HostnameFor(SelectedTargetType, CollectionHostname, Environment.MachineName),
+                    log => { lines.Enqueue(log); App.Current.Dispatcher.Invoke(() => CollectionLogs = LogAnalyzer.Core.Services.BoundedText.Append(CollectionLogs, log)); }
+                )) is { } refused) { ShowExportRefused(refused); CollectionResultText = refused; }
+                else
+                {
+                    CollectionResultText = CollectionPlan.Result(lines, outDir);
+                    Home.NoteLiveCaseUsed();   // 2026-10-23: the live collection is exported for the station's LIVE case: it is listed in „Cazuri recente”
+                }
             }
             catch (Exception ex)
             {
                 CollectionLogs += $"[Eroare fatală] {ex.Message}" + Environment.NewLine;
+                CollectionResultText = $"Colectarea s-a oprit cu o eroare: {ex.Message}";
             }
             finally
             {
