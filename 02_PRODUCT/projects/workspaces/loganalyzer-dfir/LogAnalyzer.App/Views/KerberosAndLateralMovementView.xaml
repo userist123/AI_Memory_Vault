@@ -132,6 +132,7 @@
                                 <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="140" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding StandaloneSamFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate."/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -160,6 +161,7 @@
                                 <DataGridTextColumn Header="Ora conectării (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="145" MinWidth="145"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding StandaloneSamFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate."/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -234,6 +236,7 @@
                                 <DataGridTextColumn Header="Linie de comandă executată" Binding="{Binding CommandLine}" Width="*" MinWidth="220"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding LolbasFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate."/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -262,6 +265,7 @@
                                 <DataGridTextColumn Header="Acțiune sugerată" Binding="{Binding RequiredAction}" Width="260" MinWidth="260"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding ComplianceResults.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate."/>
                     </Grid>
                 </Border>
             </TabItem>

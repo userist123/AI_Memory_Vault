@@ -52,6 +52,8 @@
                             <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenAlertModalCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                         </DataGrid.InputBindings>
                     </DataGrid>
+                    <TextBlock Grid.Row="1" Tag="{Binding IssuesView.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                               Text="Nicio alertă în listă. Alertele apar după analiza evenimentelor încărcate; o listă goală nu dovedește că nu a avut loc un atac."/>
                 </Grid>
             </Border>
 

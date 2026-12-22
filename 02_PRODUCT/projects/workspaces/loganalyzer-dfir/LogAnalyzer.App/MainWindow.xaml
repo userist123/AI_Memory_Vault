@@ -406,7 +406,8 @@
         </Border>
 
         <!-- GLOBAL OVERLAYS & MODALS -->
-        <ctrl:CommandPalette/>
+        <!-- over the whole window: without the span it lived in the 64 px header row and only its dim backdrop showed -->
+        <ctrl:CommandPalette Grid.RowSpan="3"/>
         <ctrl:LiveAlertToast Grid.RowSpan="3"/>
         <ctrl:AnalystNotesDrawer Grid.RowSpan="3"/>
 

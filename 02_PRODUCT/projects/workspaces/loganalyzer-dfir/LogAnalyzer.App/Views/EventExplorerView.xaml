@@ -53,15 +53,10 @@
                     </Grid>
                     
                     <!-- Filter Toggles: Severity & Quick Forensics -->
-                    <Grid Grid.Row="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        
+                    <!-- the two groups wrap, so no filter is cut off at the usual or the smallest window size -->
+                    <WrapPanel Grid.Row="1">
                         <!-- Severity Toggles -->
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,4">
                             <TextBlock Text="Severitate:" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
                             <CheckBox IsChecked="{Binding FilterCritical}" Content="Critică" Foreground="{StaticResource CriticalBrush}" Margin="0,0,10,0"/>
                             <CheckBox IsChecked="{Binding FilterHigh}" Content="Ridicată" Foreground="{StaticResource HighBrush}" Margin="0,0,10,0"/>
@@ -70,12 +65,12 @@
                         </StackPanel>
                         
                         <!-- Quick Threat Use Cases -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <WrapPanel VerticalAlignment="Center">
                             <TextBlock Text="Filtre rapide:" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
                             <CheckBox IsChecked="{Binding FilterFailedLogins}" Content="Autentificări eșuate (4625)" Margin="0,0,10,0"/>
                             <CheckBox IsChecked="{Binding FilterPrivEsc}" Content="Modificări de conturi (4720/4732)"/>
-                        </StackPanel>
-                    </Grid>
+                        </WrapPanel>
+                    </WrapPanel>
                 </Grid>
             </Border>
             
