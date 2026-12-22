@@ -320,7 +320,6 @@ public sealed class ExportAuditTests : IDisposable
     {
         ["SignedPolicyStartup.Load"] = "app data: the high-water mark of the signed policy version",
         ["ChainOfCustodyService.Append"] = "app data: the chain-of-custody log of the application itself",
-        ["ProtectedSecretStore.Protect"] = "app data: DPAPI-protected secret in the application folder (temp file then move)",
         ["StartupLog.Append"] = "app data: the redacted startup log",
         ["DomainInvestigationViewModel.SaveText"] = "LiveCase.Root: evidence stored in the case and registered with its hash",
         ["MediaCenterViewModel.Log"] = "LiveCase.Root: media_live.jsonl inside the case",

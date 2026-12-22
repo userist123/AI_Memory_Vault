@@ -239,9 +239,14 @@ namespace LogAnalyzer.UI
                 ServiceProvider = services.BuildServiceProvider();
                 Step(debugLogPath, "ServiceProvider built. Initializing Database...\n");
 
-                ServiceProvider.GetRequiredService<AuditLogService>().LogAction("station.role", LogAnalyzer.Core.Services.Edition.StationRoleContext.Current.Summary);
-                var dbService = ServiceProvider.GetRequiredService<IDatabaseService>();
-                dbService.InitializeDatabase();
+                var auditLog = ServiceProvider.GetRequiredService<AuditLogService>();
+                auditLog.LogAction("station.role", LogAnalyzer.Core.Services.Edition.StationRoleContext.Current.Summary);
+                if (!StartupDatabase.Open(ServiceProvider.GetRequiredService<IDatabaseService>(), StartupDatabase.Ask, reason => auditLog.LogAction("database.set_aside", reason)))
+                {
+                    Step(debugLogPath, "Working database unreadable and not replaced; shutting down.\n");
+                    this.Shutdown();
+                    return;
+                }
                 Step(debugLogPath, "Database initialized.\n");
 
                 this.ShutdownMode = ShutdownMode.OnMainWindowClose;

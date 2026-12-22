@@ -20,6 +20,8 @@
     <ProjectReference Include="..\LogAnalyzer.Infrastructure\LogAnalyzer.Infrastructure.csproj" />
     <ProjectReference Include="..\LogAnalyzer.Connectors\LogAnalyzer.Connectors.csproj" />
     <ProjectReference Include="..\LogAnalyzer.Response\LogAnalyzer.Response.csproj" />
-    <Compile Include="..\Services\*.cs" Link="Services\%(Filename)%(Extension)" />
+    <!-- The application project needs Windows to run, so its plain services are compiled here from the files the application ships. -->
+    <Compile Include="..\LogAnalyzer.App\Services\ChainOfCustodyService.cs;..\LogAnalyzer.App\Services\EvidenceIntakeService.cs;..\LogAnalyzer.App\Services\SecurePathService.cs"
+             Link="Services\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

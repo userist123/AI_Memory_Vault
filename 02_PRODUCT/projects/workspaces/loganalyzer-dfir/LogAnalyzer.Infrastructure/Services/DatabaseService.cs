@@ -44,7 +44,7 @@ namespace LogAnalyzer.Infrastructure.Services
         }
 
         /// <summary>Test seam: the database key is given, not read through DPAPI, so the queries can be exercised outside Windows.</summary>
-        internal DatabaseService(string databaseDirectory, byte[] key) : this(databaseDirectory) => _cachedKey = key;
+        internal DatabaseService(string databaseDirectory, byte[] key) : this(databaseDirectory) => _givenKey = key;
 
         public void InitializeDatabase()
         {
@@ -140,6 +140,28 @@ namespace LogAnalyzer.Infrastructure.Services
             }
             transaction.Commit();
         }
+
+        /// <inheritdoc/>
+        public string? WhyUnreadable(Exception error) => error switch
+        {
+            DatabaseKeyUnreadableException => error.Message,
+            SqliteException { SqliteErrorCode: SqliteNotADatabase } => "fișierul bazei de lucru este deteriorat sau a fost scris cu altă cheie",
+            SqliteException { SqliteErrorCode: SqliteCorrupt } => "fișierul bazei de lucru este deteriorat",
+            _ => null,
+        };
+
+        /// <inheritdoc/>
+        public void SetAsideUnreadable()
+        {
+            lock (_keyLock) _cachedKey = null;
+            var suffix = ".necitibil-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
+            // The database first: a step that fails leaves files that are asked about again at the next start, never a new database next to an old key.
+            foreach (var path in new[] { _dbPath, _dbPath + "-wal", _dbPath + "-shm", _keyPath })
+                if (File.Exists(path)) File.Move(path, path + suffix);
+        }
+
+        // sqlite3.h: SQLITE_CORRUPT, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
+        private const int SqliteCorrupt = 11, SqliteNotADatabase = 26;
 
         public void ClearDatabase()
         {
@@ -546,6 +568,7 @@ namespace LogAnalyzer.Infrastructure.Services
             Pooling = false
         }.ToString();
 
+        private readonly byte[]? _givenKey;
         private byte[]? _cachedKey;
         private readonly object _keyLock = new();
 
@@ -576,15 +599,12 @@ namespace LogAnalyzer.Infrastructure.Services
         {
             lock (_keyLock)
             {
+                if (_givenKey != null) return _givenKey;
                 if (_cachedKey != null) return _cachedKey;
 
-                if (File.Exists(_keyPath))
-                {
-                    _cachedKey = Convert.FromBase64String(DpapiEncryptionService.Decrypt(File.ReadAllText(_keyPath)));
-                    return _cachedKey;
-                }
+                if (File.Exists(_keyPath)) return _cachedKey = ReadKey();
 
-                var key = RandomNumberGenerator.GetBytes(32);
+                var key = RandomNumberGenerator.GetBytes(KeyBytes);
                 try
                 {
                     var temporaryPath = _keyPath + ".tmp";
@@ -599,6 +619,23 @@ namespace LogAnalyzer.Infrastructure.Services
                     throw;
                 }
             }
+        }
+
+        private const int KeyBytes = 32;
+
+        /// <summary>The key of this Windows account. A short or empty key is refused: SQLCipher would take the text itself as the password.</summary>
+        private byte[] ReadKey()
+        {
+            try
+            {
+                var key = Convert.FromBase64String(DpapiEncryptionService.Decrypt(File.ReadAllText(_keyPath)));
+                if (key.Length == KeyBytes) return key;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or FormatException)
+            {
+                throw new DatabaseKeyUnreadableException("cheia bazei de lucru nu poate fi citită cu acest cont Windows (parola contului a fost resetată de un administrator, profilul a fost mutat sau fișierul este deteriorat)", ex);
+            }
+            throw new DatabaseKeyUnreadableException("fișierul cu cheia bazei de lucru este gol sau deteriorat", null);
         }
 
         private void MigrateLegacyDatabase(string legacyDatabasePath)
@@ -646,4 +683,7 @@ namespace LogAnalyzer.Infrastructure.Services
             }
         }
     }
+
+    /// <summary>The key of the working database exists but cannot be used by this account.</summary>
+    public sealed class DatabaseKeyUnreadableException(string message, Exception? inner) : Exception(message, inner);
 }
