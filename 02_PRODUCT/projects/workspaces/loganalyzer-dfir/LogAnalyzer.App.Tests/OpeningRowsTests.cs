@@ -58,6 +58,25 @@ public sealed class OpeningRowsTests
         Assert.Equal(("Deschide alerta", "{Binding OpenIssueCommand}", "{Binding SelectedIssue}"), (Attr(entry, "Header"), Attr(entry, "Command"), Attr(entry, "CommandParameter")));
     }
 
+    [Fact]
+    public void A_stage_of_the_attack_opens_from_the_keyboard_too()
+    {
+        var stage = Assert.Single(Xaml("Views/AttackStorylineView.xaml").Descendants(), e => Attr(e, "Command").Contains("PivotStorylineStageCommand"));
+        Assert.Equal(("Button", "{Binding Title}"), (stage.Name.LocalName, Attr(stage, "AutomationProperties.Name")));
+    }
+
+    /// <summary>1366x768 with a case open: a page taller than the window scrolls; its last table was cut, with nothing to scroll.</summary>
+    [Theory]
+    [InlineData("Views/EventExplorerView.xaml", "LeftPane")]
+    [InlineData("Views/RiskAnalysisView.xaml", "PageScroll")]
+    public void A_page_with_tables_scrolls_on_a_low_window(string view, string name)
+    {
+        var scroll = Assert.Single(Xaml(view).Descendants(), e => e.Name.LocalName == "ScrollViewer" && Attr(e, "Name") == name);
+        var page = Assert.Single(scroll.Elements());
+        Assert.Equal("{Binding ViewportHeight, ElementName=" + name + "}", Attr(page, "Height"));   // a height of its own, or the tables would grow to all their rows
+        Assert.True(Attr(page, "MinHeight") != "" || page.Descendants().Any(e => e.Name.LocalName == "Setter" && Attr(e, "Property") == "MinHeight"));
+    }
+
     // ---------------------------------------------------------------- the alert window
 
     [Fact]

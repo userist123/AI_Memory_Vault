@@ -1,11 +1,13 @@
 <UserControl x:Class="LogAnalyzer.UI.Views.AttackStorylineView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- the whole page scrolls: on a low window the summary left the list of stages only a strip of its own -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
@@ -52,22 +54,26 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
                     <TextBlock DockPanel.Dock="Left" Text="Etapele atacului identificate, în ordine cronologică" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
-                    <TextBlock DockPanel.Dock="Right" Text="Apăsați pe un rând pentru evenimentele atașate alertelor" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock DockPanel.Dock="Right" Text="Apăsați pe o etapă pentru evenimentele atașate alertelor" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </DockPanel>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
+                    <StackPanel Grid.Row="1">
                     <TextBlock Text="{Binding PivotNote}" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <ItemsControl ItemsSource="{Binding StorylineNodes}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{StaticResource Surface3Brush}" BorderBrush="{Binding SeverityColor, FallbackValue={StaticResource BorderBrush}}" BorderThickness="1" CornerRadius="6" Margin="0,0,0,10" Padding="14" Cursor="Hand">
-                                    <Border.InputBindings>
-                                        <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.PivotStorylineStageCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
-                                    </Border.InputBindings>
+                                <!-- a button, not a border with a mouse binding: the stage opens from the keyboard too, and a screen reader announces it -->
+                                <Button Command="{Binding DataContext.PivotStorylineStageCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,0,10" Cursor="Hand"
+                                        AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="Arată evenimentele atașate alertelor acestei etape.">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Card" Background="{StaticResource Surface3Brush}" BorderBrush="{Binding SeverityColor, FallbackValue={StaticResource BorderBrush}}" BorderThickness="1" CornerRadius="6" Padding="14"><ContentPresenter/></Border>
+                                            <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource PrimaryAccentBrush}"/></Trigger></ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
@@ -81,7 +87,7 @@
                                             </Border>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
+                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,2"/>
                                             <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding CountText}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                         </StackPanel>
@@ -89,13 +95,13 @@
                                             <TextBlock Text="{Binding TimeText}" FontSize="11" FontWeight="Bold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}"/>
                                         </Border>
                                     </Grid>
-                                </Border>
+                                </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     </StackPanel>
-                </ScrollViewer>
             </Grid>
         </Border>
     </Grid>
+    </ScrollViewer>
 </UserControl>

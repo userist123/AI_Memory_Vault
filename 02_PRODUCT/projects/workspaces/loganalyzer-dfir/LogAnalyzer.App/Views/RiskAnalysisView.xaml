@@ -7,7 +7,9 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
     </UserControl.Resources>
-    <Grid Margin="24">
+    <!-- a low window (1366x768 with a case open) scrolls: the table of scenarios was cut at its header -->
+    <ScrollViewer x:Name="PageScroll" Margin="0,24" VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid Margin="24,0" Height="{Binding ViewportHeight, ElementName=PageScroll}" MinHeight="800">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -157,4 +159,5 @@
             </Grid>
         </Border>
     </Grid>
+    </ScrollViewer>
 </UserControl>
