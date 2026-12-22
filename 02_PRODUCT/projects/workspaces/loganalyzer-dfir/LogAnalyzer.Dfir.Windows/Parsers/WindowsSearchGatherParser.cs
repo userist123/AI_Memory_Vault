@@ -89,13 +89,12 @@ public sealed class WindowsSearchGatherParser : EvidenceParserBase
         try
         {
             var copy = SearchSqliteCopy.Prepare(Spec, item, fullPath, work, result);
-            using var c = new SqliteConnection(SearchSqliteCopy.ConnectionString(copy));
             // the moment key is stamped on the events only for a pair the application itself vouches for
             var tap = new SearchSqliteCopy.MomentSink(sink, SearchSqliteCopy.SnapshotKey(Spec, item, fullPath));
             sink = tap;
             try
             {
-                c.Open();
+                using var c = EvidenceSqlite.Open(copy);
                 SearchSqliteCopy.RegisterSchemaCollations(c);
                 Read(c, item, sink, result, ct);
             }
@@ -104,7 +103,7 @@ public sealed class WindowsSearchGatherParser : EvidenceParserBase
                 // corrupt or incomplete database, another schema: a written gap, never an unchecked exception
                 if (result.Records == 0) { result.Status = EvidenceStatus.Failed; result.Error = $"SQLite: {Clip(ex.Message)}"; }
                 else result.MalformedRecords++;
-                result.Gaps.Add(new EvidenceGap(DatabaseFileName, result.Records == 0 ? EvidenceStatus.Failed : EvidenceStatus.Partial, $"baza SQLite nu a putut fi citită până la capăt: {Clip(ex.Message)}",
+                result.Gaps.Add(new EvidenceGap(DatabaseFileName, result.Records == 0 ? EvidenceStatus.Failed : EvidenceStatus.Partial, $"baza SQLite nu a putut fi citită până la capăt: {EvidenceSqlite.LimitReached(ex) ?? Clip(ex.Message)}",
                     "Rândurile rămase din gatherer nu au fost citite", "Windows-gather.db recolectat din nou (cu -wal)", "Posibil"));
             }
         }
@@ -117,6 +116,13 @@ public sealed class WindowsSearchGatherParser : EvidenceParserBase
 
     private void Read(SqliteConnection c, EvidenceItem item, IEventSink sink, ParseResult result, CancellationToken ct)
     {
+        if ((EvidenceSqlite.Refusal(c, GatherTable) ?? EvidenceSqlite.Refusal(c, PathTable)) is { } refused)
+        {
+            result.Status = EvidenceStatus.Failed;
+            result.Error = $"Baza nu a fost citită: {refused}.";
+            result.Gaps.Add(new EvidenceGap(DatabaseFileName, EvidenceStatus.Failed, refused, "Fișierul nu a fost citit", "O copie nouă a bazei Windows Search, verificată cu o unealtă dedicată", "Posibil"));
+            return;
+        }
         // table names are constants; the lookup values are parameters
         var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var cmd = c.CreateCommand())

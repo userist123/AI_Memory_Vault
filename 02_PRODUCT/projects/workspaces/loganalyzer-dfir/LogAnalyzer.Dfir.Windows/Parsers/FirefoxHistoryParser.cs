@@ -40,15 +40,20 @@ public sealed class FirefoxHistoryParser : EvidenceParserBase
             foreach (var side in new[] { "-wal", "-journal" })
                 if (File.Exists(fullPath + side)) File.Copy(fullPath + side, copy + side);
             File.SetAttributes(copy, FileAttributes.Normal);
-            SQLitePCL.Batteries_V2.Init();
-            using var c = new SqliteConnection($"Data Source={copy};Mode=ReadWrite;Pooling=False");
-            c.Open();
+            using var c = EvidenceSqlite.Open(copy);
             var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (var cmd = c.CreateCommand())
             {
                 cmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table'";
                 using var r = cmd.ExecuteReader();
                 while (r.Read()) tables.Add(r.GetString(0));
+            }
+            if ((EvidenceSqlite.Refusal(c, "moz_places") ?? EvidenceSqlite.Refusal(c, "moz_historyvisits")) is { } refused)
+            {
+                result.Status = EvidenceStatus.Failed;
+                result.Error = $"Istoricul nu a fost citit: {refused}.";
+                result.Gaps.Add(new EvidenceGap("places.sqlite", EvidenceStatus.Failed, refused, "Vizitele și descărcările din acest fișier nu au fost citite", "Fișierul places.sqlite original, verificat cu o unealtă dedicată", "Posibil"));
+                return;
             }
             if (!tables.Contains("moz_places") || !tables.Contains("moz_historyvisits"))
                 throw new InvalidDataException("Baza nu are moz_places/moz_historyvisits: nu este un places.sqlite Firefox.");
@@ -78,6 +83,11 @@ public sealed class FirefoxHistoryParser : EvidenceParserBase
                 }
             }
 
+            if ((EvidenceSqlite.Refusal(c, "moz_annos") ?? EvidenceSqlite.Refusal(c, "moz_anno_attributes")) is { } noDownloads)
+            {
+                result.Gaps.Add(new EvidenceGap("moz_annos", EvidenceStatus.Failed, noDownloads, "Descărcările din acest fișier nu au fost citite", "Folderul Downloads, Zone.Identifier", "Posibil"));
+                return;
+            }
             if (!tables.Contains("moz_annos") || !tables.Contains("moz_anno_attributes")) return;
             var meta = new Dictionary<long, string>();
             using (var cmd = c.CreateCommand())
@@ -122,6 +132,12 @@ public sealed class FirefoxHistoryParser : EvidenceParserBase
                     result.Records++;
                 }
             }
+        }
+        catch (SqliteException ex) when (EvidenceSqlite.LimitReached(ex) is { } why)
+        {
+            result.Status = result.Records > 0 ? EvidenceStatus.Partial : EvidenceStatus.Failed;
+            result.Error = $"Citire oprită: {why}.";
+            result.Gaps.Add(new EvidenceGap("places.sqlite", result.Status, why, "Restul istoricului nu a fost citit", "Fișierul places.sqlite, cu o unealtă dedicată", "Posibil"));
         }
         finally
         {
