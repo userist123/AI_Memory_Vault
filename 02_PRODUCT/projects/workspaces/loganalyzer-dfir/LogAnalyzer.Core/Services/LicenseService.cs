@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using System.Threading;
 using LogAnalyzer.Core.Services.Edition;
 
 namespace LogAnalyzer.Core.Services
@@ -144,18 +145,21 @@ namespace LogAnalyzer.Core.Services
         public static bool IsPlaceholderHardwareValue(string? value)
         {
             if (value is null) return true;
-            var v = string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            if (v.Length == 0) return true;
-            if (PlaceholderHardwareValues.Contains(v)) return true;
-            var compact = new string(v.Where(c => c is not (' ' or '-' or '.' or ':' or '_')).ToArray());
-            return compact.Length > 0 && (compact.All(c => c == '0') || compact.All(c => c is 'F' or 'f'));
+            var compact = Normalise(value);   // nothing but punctuation ("-", "..") is empty here
+            if (compact.Length == 0 || PlaceholderHardwareValues.Contains(compact)) return true;
+            return compact.All(c => c == '0') || compact.All(c => c == 'F');
         }
 
-        private static readonly HashSet<string> PlaceholderHardwareValues = new(StringComparer.OrdinalIgnoreCase)
+        /// <summary>Upper case, letters and digits only: "Default_string", "default string" and "To be filled by O.E.M" match however firmware spells them.</summary>
+        private static string Normalise(string value) => new(value.Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
+
+        private static readonly HashSet<string> PlaceholderHardwareValues = new(new[]
         {
-            "To be filled by O.E.M.", "To be filled by OEM", "O.E.M.", "OEM", "Default string", "None", "System Serial Number",
-            "Base Board Serial Number", "Not Specified", "Not Applicable", "Not Available", "N/A", "NA", "Unknown", "Invalid", "Serial", "SerialNumber",
-        };
+            "To be filled by O.E.M.", "O.E.M.", "Default string", "None", "System Serial Number",
+            "Base Board Serial Number", "Not Specified", "Not Applicable", "Not Available", "N/A", "Unknown", "Invalid", "Serial", "SerialNumber",
+            "Not Defined", "Type2 - Board Serial Number", "Type2 - Board Serial Number1", "Board Serial Number", "Chassis Serial Number",
+            "BSN12345678901234567", "12345678", "0123456789ABCDEF", "SN", "x.x", "Empty", "No Asset Tag", "Unknow",
+        }.Select(Normalise), StringComparer.Ordinal);
 
         /// <summary>A base-board serial that identifies no board: a placeholder, one character repeated, or the usual counting filler.</summary>
         public static bool IsPlaceholderBoardSerial(string? value)
@@ -188,7 +192,8 @@ namespace LogAnalyzer.Core.Services
         /// </summary>
         public static string ComputeHardwareId(string? cpuId, string? boardId, string? smbiosUuid = null)
         {
-            if (cpuId is null || boardId is null) throw new HardwareIdUnavailableException(HardwareIdUnavailableMessage);
+            if (cpuId is null || boardId is null || smbiosUuid is null && IsPlaceholderBoardSerial(boardId))
+                throw new HardwareIdUnavailableException(HardwareIdUnavailableMessage);
             string source;
             if (!IsPlaceholderBoardSerial(boardId)) source = cpuId + boardId;
             else if (!IsPlaceholderSmbiosUuid(smbiosUuid)) source = "smbios|" + cpuId + "|" + Guid.Parse(smbiosUuid!.Trim()).ToString("D").ToUpperInvariant();
@@ -576,7 +581,20 @@ namespace LogAnalyzer.Core.Services
         }
 
         /// <summary>The first value of the WMI property; null when WMI cannot be queried or returns no instance (never a constant placeholder).</summary>
-        private static string? GetWmiProperty(string wmiClass, string property)
+        private static string? GetWmiProperty(string wmiClass, string property) => ReadWithRetry(() => QueryWmiProperty(wmiClass, property), Thread.Sleep);
+
+        /// <summary>A read that failed (null) is tried again after a short pause; WMI is often not ready right after the station starts.</summary>
+        public static string? ReadWithRetry(Func<string?> read, Action<int> pause, int attempts = 3)
+        {
+            for (var i = 1; ; i++)
+            {
+                if (read() is { } value) return value;
+                if (i >= attempts) return null;
+                pause(300);
+            }
+        }
+
+        private static string? QueryWmiProperty(string wmiClass, string property)
         {
             try
             {
