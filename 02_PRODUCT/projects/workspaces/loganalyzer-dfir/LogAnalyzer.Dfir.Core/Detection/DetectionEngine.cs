@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.HashSets;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.Dfir.Detection;
@@ -40,8 +41,9 @@ public sealed class DetectionEngine
         foreach (var root in ruleRoots.Where(Directory.Exists))
         {
             foreach (var f in Files(root, "ioc", "*.csv")) e.Try(f, () => e._iocs.Add(IocMatcher.LoadCsv(f)));
-            foreach (var f in Files(root, "yara", "*.yar")) e.Try(f, () => e._yara.Add(YaraLite.Parse(File.ReadAllText(f), f, matchTimeout)));
-            foreach (var f in Files(root, "sigma", "*.yml")) e.Try(f, () => e._sigma.Add(SigmaLite.Load(matchTimeout ?? SigmaLite.DefaultMatchTimeout, (Path.GetFileName(f), File.ReadAllText(f)))));
+            foreach (var f in Files(root, "yara", "*.yar")) e.Try(f, () => e._yara.Add(YaraLite.Parse(SafeYaml.ReadFile(f, SafeYamlLimits.Rule), f, matchTimeout)));
+            foreach (var f in Files(root, "sigma", "*.yml").Concat(Files(root, "sigma", "*.yaml")).Distinct())
+                e.Try(f, () => e._sigma.Add(SigmaLite.Load(matchTimeout ?? SigmaLite.DefaultMatchTimeout, (Path.GetFileName(f), SafeYaml.ReadFile(f, SafeYamlLimits.Rule)))));
         }
         e.ResolveCorrelations();
         return e;
@@ -62,9 +64,11 @@ public sealed class DetectionEngine
     private void Try(string file, Action load)
     {
         try { load(); }
-        catch (Exception ex) when (ex is FormatException or InvalidDataException or IOException or YamlDotNet.Core.YamlException or OverflowException or ArgumentException)
+        // one bad rule file never stops the analysis, whatever it throws, and is always listed as refused
+        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
         {
-            LoadErrors.Add(new EvidenceGap($"Regulă {Path.GetFileName(file)}", EvidenceStatus.Failed, $"{ex.GetType().Name}: {ex.Message}",
+            var reason = ex is FormatException or InvalidDataException ? ex.Message : $"fișierul regulii nu a putut fi citit sau prelucrat ({ex.GetType().Name})";
+            LoadErrors.Add(new EvidenceGap($"Regulă {Path.GetFileName(file)}", EvidenceStatus.Failed, $"regulă refuzată: {reason}",
                 "Regula nu a fost aplicată", "Corectați fișierul regulii", "Da"));
         }
     }
