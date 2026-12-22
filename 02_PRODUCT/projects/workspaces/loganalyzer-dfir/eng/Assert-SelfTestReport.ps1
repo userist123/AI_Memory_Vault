@@ -4,8 +4,9 @@
 .DESCRIPTION
   Accepted only when the exit code is 0, the file is a self-test report that ends with SELF-TEST PASSED, no check is REFUSED and no step failed;
   with -RequireSignature (a signed build) the report must also contain "CHECK release-signature: ok". With -RequireMotor the step "motor" must have
-  passed: the application started LogAnalyzer.Motor.exe and read a log through it. Without the engine the application still works and its self-test may
-  pass, with the words "motorul rapid lipsește"; a package must not. Works on PowerShell 7 and 5.1.
+  passed: the application started LogAnalyzer.Motor.exe and read a log through it. Without the engine the application still works, so its self-test
+  passes with the line "NOTE motor <why>" and the installer accepts it on a station that does not let the engine start; a package job must not.
+  Works on PowerShell 7 and 5.1.
 .EXAMPLE
   ./eng/Assert-SelfTestReport.ps1 -Report $report -ExitCode $p.ExitCode -RequireSignature -RequireMotor
 #>
@@ -30,7 +31,7 @@ if ($RequireSignature -and @($lines | Where-Object { $_.StartsWith('CHECK releas
     Fail 'build semnat, dar raportul nu conține "CHECK release-signature: ok"'
 }
 if ($RequireMotor) {
-    $motor = @($lines | Where-Object { $_ -cmatch '^(OK  |FAIL) motor( |$)' })
+    $motor = @($lines | Where-Object { $_ -cmatch '^(OK  |NOTE|FAIL) motor( |$)' })
     if ($motor.Count -ne 1) { Fail "raportul are $($motor.Count) pași 'motor', se aștepta unul: motorul de citire a jurnalelor nu a fost probat" }
     if ($motor[0] -cnotmatch '^OK   motor ' -or $motor[0] -match 'motorul rapid lipse') { Fail "motorul de citire a jurnalelor nu a pornit: $($motor[0])" }
 }

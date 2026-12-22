@@ -29,6 +29,10 @@ try {
     Assert-Exit 0 'the engine was started: accepted' @($head, $engine, 'OK   pdf 1 bytes', 'SELF-TEST PASSED') -motor
     Assert-Exit 1 'no step of the engine is refused' @($head, 'OK   pdf 1 bytes', 'SELF-TEST PASSED') -motor
     Assert-Exit 1 'a build without the engine is refused' @($head, 'OK   motor motorul rapid lipsește din această versiune (0 ms)', 'SELF-TEST PASSED') -motor
+    $note = 'NOTE motor motorul rapid nu poate fi folosit pe această stație: x; jurnalele sunt citite cu cititorul Windows (2 ms)'
+    Assert-Exit 1 'an engine that this machine did not let start is refused' @($head, $note, 'SELF-TEST PASSED') -motor
+    Assert-Exit 0 'without -RequireMotor the note is accepted' @($head, $note, 'SELF-TEST PASSED')
+    Assert-Exit 1 'the step twice is refused' @($head, $engine, $note, 'SELF-TEST PASSED') -motor
     Assert-Exit 1 'a failed step of the engine is refused' @($head, 'FAIL motor MotorException: x (3 ms)', 'SELF-TEST PASSED') -motor
     Assert-Exit 1 'the words in another step do not count' @($head, 'OK   pdf OK   motor x', 'SELF-TEST PASSED') -motor
     Assert-Exit 0 'without -RequireMotor a build without the engine is accepted' @($head, 'OK   motor motorul rapid lipsește din această versiune (0 ms)', 'SELF-TEST PASSED')

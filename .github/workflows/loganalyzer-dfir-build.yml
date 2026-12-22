@@ -578,6 +578,9 @@ jobs:
           # A native library that does not match the manifest built into the executable, but is listed with its new hash.
           $broken = NewVariant 'stricat' { param($d) Add-Content -LiteralPath (Join-Path $d 'e_sqlcipher.dll') -Value 'x' }
           MustKeep 'versiunea nouă nu trece proba' $broken 'nu trece proba' @()
+          # The same for the engine: the executable carries its SHA-256, so another file in its place is refused even when SHA256SUMS lists it.
+          $other = NewVariant 'motor-schimbat' { param($d) Add-Content -LiteralPath (Join-Path $d 'LogAnalyzer.Motor.exe') -Value 'x' }
+          MustKeep 'alt motor de citire a jurnalelor' $other 'nu trece proba' @()
 
           & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $target 'Uninstall-LogAnalyzer.ps1') -Edition $env:EDITION
           if ($LASTEXITCODE -ne 0) { Fail 'Dezinstalarea a eșuat' }
