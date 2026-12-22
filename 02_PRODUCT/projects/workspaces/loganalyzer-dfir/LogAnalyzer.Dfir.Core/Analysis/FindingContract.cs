@@ -204,7 +204,7 @@ public static class StateLabels
     {
         [StandardState.Observed] = "Observată direct",
         [StandardState.Correlated] = "Asociată (în timp sau cale)",
-        [StandardState.Supported] = "Susținută de o singură sursă",
+        [StandardState.Supported] = "Susținută",
         [StandardState.Verified] = "Coroborată",
         [StandardState.Inferred] = "Dedusă",
         [StandardState.Unproven] = "Nedemonstrată",
@@ -219,7 +219,7 @@ public static class StateLabels
     {
         [StandardState.Observed] = "observate direct",
         [StandardState.Correlated] = "asociate (în timp sau cale)",
-        [StandardState.Supported] = "susținute de o singură sursă",
+        [StandardState.Supported] = "susținute",
         [StandardState.Verified] = "coroborate",
         [StandardState.Inferred] = "deduse",
         [StandardState.Unproven] = "nedemonstrate",
@@ -253,7 +253,7 @@ public static class StateLabels
     {
         [StandardState.Observed] = "Faptul apare direct într-o probă din caz.",
         [StandardState.Correlated] = "Mai multe fapte observate se potrivesc (în timp, în cale sau în sursă); corelația nu dovedește cauzalitate.",
-        [StandardState.Supported] = "Verificarea a găsit în caz dovezi care susțin constatarea.",
+        [StandardState.Supported] = "Verificarea a găsit în caz dovezi care susțin constatarea, dar nu două surse independente care să arate același fapt.",
         [StandardState.Verified] = "Verificarea automată a confirmat constatarea față de probele din caz (nu este o verificare externă sau umană).",
         [StandardState.Inferred] = "Este o deducție din fapte observate, nu o observație directă.",
         [StandardState.Unproven] = "Probele din caz nu sunt suficiente pentru a o demonstra.",

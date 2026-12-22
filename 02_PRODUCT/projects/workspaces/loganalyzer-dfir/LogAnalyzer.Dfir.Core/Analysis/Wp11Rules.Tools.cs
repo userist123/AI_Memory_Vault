@@ -171,8 +171,9 @@ public static partial class Wp11Rules
     }
 
     /// <summary>
-    /// The accounts the execution traces of a tool name (4688 subject, Sysmon 1 user, BAM and UserAssist owner), Windows' own left out, one per name,
-    /// each with the first trace that names it. A SID that a 4688 ties to a name is not listed a second time.
+    /// The accounts the execution traces of a tool name (4688 subject, Sysmon 1 user, BAM and UserAssist owner), Windows' own left out, one per account,
+    /// each with the first trace that names it. A SID that a 4688 ties to a name is not listed a second time. PC01\Administrator and CORP\Administrator are two accounts;
+    /// a name written without its domain (the owner of a profile) is the account of that name when there is only one, and adds nobody when there are several.
     /// </summary>
     private static List<(string Name, TimelineEvent Event)> AccountsOf(IEnumerable<TimelineEvent> traces)
     {
@@ -183,8 +184,13 @@ public static partial class Wp11Rules
             return (Name: name.Trim(), Event: e);
         }).Where(x => x.Name.Length > 0 && !PlainPhrases.IsStationAccount(x.Name, x.Event.Host)).ToList();
         var namedSids = found.Select(x => F(x.Event, "SubjectUserSid")).Where(s => s.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return found.Where(x => !(LogAnalyzer.Dfir.Language.AccountResolver.IsSid(x.Name) && namedSids.Contains(x.Name)))
-            .GroupBy(x => PlainPhrases.ShortAccount(x.Name), StringComparer.OrdinalIgnoreCase)
+        found.RemoveAll(x => LogAnalyzer.Dfir.Language.AccountResolver.IsSid(x.Name) && namedSids.Contains(x.Name));
+        // LAB\ana and lab.local\ana are one account written with the short and the full domain name
+        static string Key(string name) => name.IndexOf('\\') is var i and > 0 ? name[..i].Split('.')[0] + "\\" + PlainPhrases.ShortAccount(name) : name;
+        var withDomain = found.Where(x => x.Name.Contains('\\')).Select(x => Key(x.Name)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToLookup(PlainPhrases.ShortAccount, StringComparer.OrdinalIgnoreCase);
+        return found.Where(x => x.Name.Contains('\\') || withDomain[x.Name].Count() <= 1)
+            .GroupBy(x => x.Name.Contains('\\') ? Key(x.Name) : withDomain[x.Name].FirstOrDefault() ?? x.Name, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderByDescending(x => x.Name.Contains('\\')).First()).ToList();
     }
 
@@ -553,13 +559,15 @@ public static partial class Wp11Rules
             var accounts = executed ? AccountsOf(exec.Select(h => h.Event)) : [];
             evidence.AddRange(accounts.Select(a => exec.First(h => h.Event == a.Event)).Where(h => !evidence.Contains(h)).ToList());
             var names = accounts.Select(a => a.Name).ToList();
+            // the short name says who it is, unless two accounts share it: then only the domain tells them apart
+            string Shown(string account) => names.Count(n => PlainPhrases.ShortAccount(n).Equals(PlainPhrases.ShortAccount(account), StringComparison.OrdinalIgnoreCase)) > 1 ? account : PlainPhrases.ShortAccount(account);
             o.Add(new Finding
             {
                 FindingId = c.NextId(), RuleId = executed ? "REMOTE-TOOL-EXECUTED" : "REMOTE-TOOL-PRESENT",
                 User = string.Join(", ", names),
                 // several accounts: each is named; „una dintre persoanele” would say only one of them ran it
                 PlainWhat = names.Count > 1 && !names.Any(LogAnalyzer.Dfir.Language.AccountResolver.IsSid)
-                    ? $"Unealta de acces la distanță {PlainPhrases.Q(tool.Name)} a fost folosită din conturile {PlainPhrases.List(names.Select(n => PlainPhrases.Q(PlainPhrases.ShortAccount(n))).ToList(), 5, ("cont", "conturi"))}" : "",
+                    ? $"Unealta de acces la distanță {PlainPhrases.Q(tool.Name)} a fost folosită din conturile {PlainPhrases.List(names.Select(n => PlainPhrases.Q(Shown(n))).ToList(), 5, ("cont", "conturi"))}" : "",
                 Title = $"Unealtă de acces la distanță {(executed ? "rulată" : "prezentă")}: {tool.Name}" + (approvedInfo ? " (aprobat în profil)" : ""),
                 Severity = severity,
                 Category = "Command and Control", Classification = Classification.Direct, Confidence = realExec ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1219",

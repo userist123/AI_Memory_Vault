@@ -167,7 +167,8 @@ public class Wp6aFindingCardTests
         var (f, ctx) = Fixture();
         f.Verification = new FindingVerification(StandardState.Supported, "Două tipuri de artefact concordă.", "LogAnalyzer.Verification/1.0", T0);
         var w = WhyExplainer.Build(f, ctx, verificationChecks: ["PROVENANCE: trecut — hash-uri intacte"]);
-        Assert.Contains("Susținută de o singură sursă", w.Verification);
+        Assert.Contains("Susținută", w.Verification);
+        Assert.DoesNotContain("o singură sursă", w.Verification);   // the state is also given to a finding with two sources that show two facts
         Assert.Contains("Două tipuri de artefact concordă.", w.Verification);
         Assert.Contains(w.VerificationChecks, c => c.Contains("PROVENANCE"));
     }

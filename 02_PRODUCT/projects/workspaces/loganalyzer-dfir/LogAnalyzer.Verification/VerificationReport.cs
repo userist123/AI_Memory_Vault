@@ -96,7 +96,7 @@ public sealed class AiStatementVerdict
 /// <summary>Analysis/verification.json.</summary>
 public sealed class VerificationReport
 {
-    public const string VerifierId = "LogAnalyzer.Verification/1.0";
+    public const string VerifierId = "LogAnalyzer.Verification/1.1";
     public const string FileName = "verification.json";
     public const string RelativePath = "Analysis/verification.json";
 
@@ -123,7 +123,7 @@ public sealed class VerificationReport
 
     public const string LimitsText =
         "Verificare automată deterministă, rulată de aceeași aplicație (modul separat, fără apeluri către cod producător). " +
-        "Nu este o verificare externă sau umană. VERIFIED înseamnă doar: dovezi suficiente, intacte și consecvente, din cel puțin două tipuri de artefact; " +
+        "Nu este o verificare externă sau umană. VERIFIED înseamnă doar: dovezi suficiente, intacte și consecvente, din cel puțin două surse independente care arată același fapt despre același obiect; " +
         "nu înseamnă că activitatea descrisă este dovedită în sens juridic. Lipsa unei contradicții nu dovedește că nu există.";
 
     public static string Name(StandardState s) => s.ToSpec();

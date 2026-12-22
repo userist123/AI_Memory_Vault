@@ -103,7 +103,7 @@ public sealed class ReportUsefulnessTests : IDisposable
     public void State_severity_and_result_labels_are_romanian_and_feminine_to_agree_with_constatare()
     {
         Assert.Equal("Coroborată", StateLabels.Romanian(StandardState.Verified));
-        Assert.Equal("Susținută de o singură sursă", StateLabels.Romanian(StandardState.Supported));
+        Assert.Equal("Susținută", StateLabels.Romanian(StandardState.Supported));
         Assert.Equal("Contrazisă", StateLabels.Romanian(StandardState.Contradicted));
         Assert.Equal("Nedeterminată", StateLabels.Romanian(StandardState.Unknown));
         Assert.Equal("Indiciu – de confirmat", StateLabels.ForClassification(Classification.Candidate));
