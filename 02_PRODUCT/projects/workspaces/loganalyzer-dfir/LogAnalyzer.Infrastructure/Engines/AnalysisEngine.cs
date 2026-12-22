@@ -1,14 +1,21 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Infrastructure.Engines;
 
 namespace LogAnalyzer.Infrastructure
 {
+    /// <summary>
+    /// The analysis of the open session. Every event is judged by the rules shared with the live alerts (<see cref="EventRules"/>), on its named fields; failed logons count as
+    /// a series (<see cref="FailedLogons"/>); events of the same kind on the same station make one alert (<see cref="AlertGroups"/>). A hit of a Sigma or YARA rule is never
+    /// dropped: the alert that already holds the event names the rule, other events get the alert of the rule itself.
+    /// </summary>
     public class AnalysisEngine : IAnalysisEngine
     {
         private readonly SigmaRuleEngine _sigmaEngine = new();
@@ -22,291 +29,181 @@ namespace LogAnalyzer.Infrastructure
         /// <summary>Approved accounts and maintenance windows from the procedure profile (WP15a); <c>null</c> = no profile, log clears stay NotAssessed.</summary>
         public LogMaintenancePolicy? MaintenancePolicy { get; set; }
 
+        /// <summary>
+        /// The events some rule of this analysis reads, and the only ones it reads: whoever chooses events for it asks for exactly these, so that no rule waits for an event
+        /// that is never given to it.
+        /// </summary>
+        public static readonly IReadOnlyList<int> EventIds =
+            [1, 6, 8, 10, 104, 400, 1102, 4104, 4624, 4625, 4656, 4663, 4688, 4697, 4720, 4728, 4732, 4756, 7045, 20101, 20102, 20103, 20105, 20107, 20109];
+
+        /// <summary>How many events and registry values one analysis takes, the newest events first.</summary>
+        public const int MaxEvents = 20_000, MaxRegistryValues = 10_000;
+
+        /// <summary>What the result of an import adds when only a part was analysed; "" when everything was.</summary>
+        /// <param name="events">All the events with one of the <see cref="EventIds"/>, <paramref name="analysedEvents"/> of them analysed.</param>
+        public static string ScopeText(int analysedEvents, int events, int analysedValues, int values) =>
+            (events > analysedEvents ? $" Regulile de aici au analizat cele mai noi {RoText.Number(analysedEvents)} din {RoText.Count(events, "eveniment", "evenimente")} pe care le citesc; investigația completă le analizează pe toate." : "") +
+            (values > analysedValues ? $" Din {RoText.Count(values, "valoare de registru", "valori de registru")} au fost analizate numai primele {RoText.Number(analysedValues)}." : "");
+
         public IEnumerable<DetectedIssue> AnalyzeEvents(IEnumerable<ParsedEvent> events)
         {
+            var read = EventIds.ToHashSet();
+            var list = events.Where(e => e is not null && read.Contains(e.EventId)).ToList();
+            var alerts = new AlertGroups();
             var issues = new List<DetectedIssue>();
-            var eventList = events as IList<ParsedEvent> ?? events.ToList();
 
-            foreach (var ev in eventList)
-            {
-                if (ev == null) continue;
-                int raisedBefore = issues.Count;
+            // Security 4697 writes the installation of a service a second time: an ordinary one is told from it only when the System log does not have it
+            var services = list.Where(e => e.EventId == 7045).Select(ServiceKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in list)
+                if ((EventRules.Judge(e, MaintenancePolicy) ?? (e.EventId == 4697 && !services.Contains(ServiceKey(e)) ? EventRules.NewService(e) : null)) is { } judgement)
+                    alerts.Add(judgement, [e]);
+            foreach (var (judgement, series) in FailedLogons.Judge(list)) alerts.Add(judgement, series);
 
-                // Regula 1: Autentificări Eșuate (Brute Force)
-                if (ev.EventId == 4625)
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Tentativă eșuată de autentificare (Brute Force)",
-                        Severity = "High",
-                        Explanation = $"Eveniment de securitate (EID 4625) detectat pe mașina [{ev.MachineName}]. Indică o posibilă tentativă de tip Brute Force sau scanare parole.",
-                        ComplianceTag = "ISO 27001 - A.12.4.1",
-                        MitreTechniqueId = "T1110",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula 2: Ștergerea Jurnalelor de Securitate (Evaziune)
-                else if (ev.EventId == 1102 || ev.EventId == 104)
-                {
-                    var (clearUser, clearDomain) = LogClearAssessment.SubjectFromXml(ev.XmlData);
-                    var clear = LogClearAssessment.AssessUnscheduled(LogClearAssessment.ClearedChannel(ev.EventId, ev.XmlData) is { Length: > 0 } ch ? ch : "jurnal nenumit în eveniment", new DateTimeOffset(ev.TimeCreated.ToUniversalTime()), MaintenancePolicy, clearUser, clearDomain);
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Jurnal de evenimente golit",
-                        Severity = clear.Severity.ToString(),
-                        Explanation = $"Golire de jurnal ({clear.Clear.Channel}) pe mașina [{ev.MachineName}] (EID {ev.EventId}). Golirea poate fi mentenanță planificată sau ascundere de urme; {clear.Reason}",
-                        ComplianceTag = "HG 585/2002 - Audit Securitate",
-                        MitreTechniqueId = "T1070.001",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula 3: Creare cont utilizator local (Persistență)
-                else if (ev.EventId == 4720)
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Cont utilizator local nou creat",
-                        Severity = "High",
-                        Explanation = $"Un cont de utilizator local nou a fost creat pe mașina [{ev.MachineName}] (EID 4720). Necesar audit de conformitate pentru a confirma validitatea creării.",
-                        ComplianceTag = "ISO 27001 - A.9.2.1",
-                        MitreTechniqueId = "T1136.001",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula 4: Adăugare în grup administrativ (Privilege Escalation)
-                else if (ev.EventId == 4732 || ev.EventId == 4728)
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Utilizator adăugat în grup privilegiat",
-                        Severity = "High",
-                        Explanation = $"Un utilizator a fost adăugat într-un grup privilegiat local sau de domeniu pe mașina [{ev.MachineName}] (EID {ev.EventId}). Indică o posibilă escaladare de privilegii.",
-                        ComplianceTag = "CIS Benchmark - Domain Admin Control",
-                        MitreTechniqueId = "T1098",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula 5: Serviciu nou instalat (Persistență / Execuție)
-                else if (ev.EventId == 7045 || ev.EventId == 4697)
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Serviciu de sistem nou instalat",
-                        Severity = "Medium",
-                        Explanation = $"Un serviciu nou a fost înregistrat în Windows pe mașina [{ev.MachineName}] (EID {ev.EventId}). Serviciile sunt utilizate frecvent pentru persistență de tip System Privilege.",
-                        ComplianceTag = "NIST SP 800-53 - SI-4",
-                        MitreTechniqueId = "T1543.003",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula 6: Execuție proces suspect (T1059)
-                else if (ev.EventId == 4688)
-                {
-                    string msg = ev.Message?.ToLowerInvariant() ?? string.Empty;
-                    if (msg.Contains("powershell") && (msg.Contains("-enc") || msg.Contains("-encodedcommand") || msg.Contains("bypass") || msg.Contains("downloadstring")))
-                    {
-                        issues.Add(new DetectedIssue
-                        {
-                            Title = "Execuție PowerShell suspectă (Encoded/Bypass)",
-                            Severity = "Critical",
-                            Explanation = $"Comandă PowerShell suspectă detectată pe mașina [{ev.MachineName}]. Folosește tehnici de bypass ale politicilor de execuție sau codificări Base64.",
-                            ComplianceTag = "NIST SP 800-53 - CM-7",
-                            MitreTechniqueId = "T1059.001",
-                            Status = AlertStatus.Nouă
-                        });
-                    }
-                    else if (msg.Contains("vssadmin") && msg.Contains("delete") && msg.Contains("shadows"))
-                    {
-                        issues.Add(new DetectedIssue
-                        {
-                            Title = "Ștergere volume Shadow Copy (Ransomware)",
-                            Severity = "Critical",
-                            Explanation = $"Comandă de ștergere a copiilor de rezervă (vssadmin delete shadows) detectată pe mașina [{ev.MachineName}]. Comportament specific atacurilor de tip Ransomware.",
-                            ComplianceTag = "ISO 27001 - A.12.3.1 (Backup)",
-                            MitreTechniqueId = "T1490",
-                            Status = AlertStatus.Nouă
-                        });
-                    }
-                }
-                // Regula Triage 1: Driver Kernel Nesemnat (Rootkit / BYOVD)
-                else if (ev.EventId == 20102 && ev.Level.Equals("Critical", StringComparison.OrdinalIgnoreCase))
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Driver Kernel Nesemnat Detectat (Rootkit / BYOVD)",
-                        Severity = "Critical",
-                        Explanation = $"Driver de kernel nesemnat sau cu certificat invalid identificat pe [{ev.MachineName}]. Reprezintă un risc major de securitate (Ring 0 exploit / rootkit).",
-                        ComplianceTag = "CIS Benchmark - Kernel Integrity",
-                        MitreTechniqueId = "T1068",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula Triage 2: Excludere Defender (Defense Evasion)
-                else if (ev.EventId == 20105)
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Excludere Antivirus Windows Defender (Defense Evasion)",
-                        Severity = "Critical",
-                        Explanation = $"Excludere de cale sau proces configurată în Windows Defender pe [{ev.MachineName}]. Programele rău-intenționate folosesc excluderi pentru a ocoli detecția.",
-                        ComplianceTag = "NIST SP 800-53 - SI-3",
-                        MitreTechniqueId = "T1562.001",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula Triage 3: Scheduled Task Suspect
-                else if (ev.EventId == 20103 && ev.Level.Equals("High", StringComparison.OrdinalIgnoreCase))
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Sarcină Programată Suspectă (Persistence)",
-                        Severity = "High",
-                        Explanation = $"Sarcină programată ce apelează scripturi din directoare temporare (%TEMP% / %APPDATA%) identificată pe [{ev.MachineName}].",
-                        ComplianceTag = "ISO 27001 - A.12.5.1",
-                        MitreTechniqueId = "T1053.005",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula Triage 4: DNS Cache către domeniu suspect
-                else if (ev.EventId == 20101 && ev.Level.Equals("Warning", StringComparison.OrdinalIgnoreCase))
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Interogare DNS către Domeniu Suspect (C2 Communication)",
-                        Severity = "High",
-                        Explanation = $"Rezoluție DNS recentă către un domeniu cu reputație suspectă sau dynamic DNS identificată pe [{ev.MachineName}].",
-                        ComplianceTag = "NIST SP 800-53 - SC-7",
-                        MitreTechniqueId = "T1071.004",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula Triage 5: PowerShell History Suspect (EID 20109)
-                else if (ev.EventId == 20109 && ev.Level.Equals("High", StringComparison.OrdinalIgnoreCase))
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Comandă Suspectă Identificată în Istoricul PowerShell",
-                        Severity = "High",
-                        Explanation = $"Comandă din istoricul utilizatorului conține indicatori de recunoaștere sau descărcare automată: {ev.Message}",
-                        ComplianceTag = "MITRE ATT&CK - Command and Scripting Interpreter",
-                        MitreTechniqueId = "T1059.001",
-                        Status = AlertStatus.Nouă
-                    });
-                }
+            foreach (var (rule, matched) in _sigmaEngine.Match(list))
+                if (alerts.Recognised($"regula Sigma „{rule.Title}”", matched) is { Count: > 0 } alone)
+                    issues.Add(SigmaRuleEngine.Alert(rule, alone));
+            AddTextRules(list, alerts, issues);
 
-                for (int i = raisedBefore; i < issues.Count; i++) EventMatches.Attach(issues[i], ev);
-            }
-
-            // 1. Evaluare dinamică a regulilor Sigma
-            var sigmaIssues = _sigmaEngine.EvaluateEvents(eventList);
-            foreach (var sIssue in sigmaIssues)
-            {
-                if (!issues.Any(i => i.MitreTechniqueId == sIssue.MitreTechniqueId))
-                {
-                    issues.Add(sIssue);
-                }
-            }
-
-            // 2. Evaluare Semnături YARA
-            var yaraIssues = _yaraEngine.Evaluate(eventList);
-            foreach (var yIssue in yaraIssues)
-            {
-                issues.Add(yIssue);
-            }
-
-            // 3. Evaluare Anomalii & Entropie
-            var anomalyIssues = _anomalyEngine.DetectAnomalies(eventList);
-            foreach (var aIssue in anomalyIssues)
-            {
-                issues.Add(aIssue);
-            }
-
+            issues.InsertRange(0, alerts.Issues());   // after the rules above were named on them
+            foreach (var issue in issues.Where(i => i.ComplianceTag.Length == 0)) issue.ComplianceTag = Requirement(issue.MitreTechniqueId);
+            issues.AddRange(_anomalyEngine.DetectAnomalies(list));
             return issues;
         }
 
+        private static string ServiceKey(ParsedEvent e) => $"{e.MachineName}|{EventFacts.Service(e)?.Name}";
+
+        // ---------------------------------------------------------------- the YARA rules
+
+        /// <summary>
+        /// The YARA rules look for words, so they get only text that was run: a command, a script without its comments. The message of the event, file names and comments, which
+        /// anyone can write, never reach them. A hit nothing else confirms says only that the text is there.
+        /// </summary>
+        private void AddTextRules(List<ParsedEvent> events, AlertGroups alerts, List<DetectedIssue> issues)
+        {
+            var original = new Dictionary<ParsedEvent, ParsedEvent>(ReferenceEqualityComparer.Instance);
+            foreach (var e in events)
+                if (Code(e) is { Length: > 0 } code)
+                    original.Add(new ParsedEvent { EventId = e.EventId, MachineName = e.MachineName, TimeCreated = e.TimeCreated, ProviderName = e.ProviderName, Message = code }, e);
+
+            foreach (var hits in _yaraEngine.Evaluate(original.Keys).GroupBy(i => i.Title))
+            {
+                var rule = _yaraEngine.Rules.FirstOrDefault(r => r.Name.Length > 0 && hits.Key.EndsWith(r.Name, StringComparison.Ordinal));
+                var given = hits.SelectMany(i => i.RelatedEvents).ToList();
+                if (rule is null || hits.Any(i => i.MatchCount == 0))   // „neevaluată”: the engine says itself what it could not check
+                {
+                    foreach (var issue in hits)
+                    {
+                        issue.RelatedEvents = issue.RelatedEvents.Select(e => original[e]).ToList();
+                        issues.Add(issue);
+                    }
+                    continue;
+                }
+                var alone = alerts.Recognised($"regula YARA „{rule.Name}”", given.Select(e => original[e]));
+                if (alone.Count == 0) continue;
+
+                var matches = new EventMatches();
+                foreach (var e in alone) matches.Add(e);
+                var first = matches.Earliest!;
+                var text = Code(first)!;
+                int at = rule.StringPatterns.Select(p => text.IndexOf(p, StringComparison.OrdinalIgnoreCase)).Where(i => i >= 0).DefaultIfEmpty(0).Min();
+                var own = new DetectedIssue
+                {
+                    Title = $"Text căutat de regula YARA „{rule.Name}”",
+                    Severity = rule.Severity == "Critical" ? "Medium" : "Low",
+                    Explanation = $"{(string.IsNullOrWhiteSpace(first.MachineName) ? "Pe o stație nenumită în eveniment" : $"Pe [{first.MachineName}]")}, {(first.EventId == 4104 ? "codul unui script PowerShell" : "o comandă")} conține un text pe care îl caută regula: " +
+                                  $"„{(at > 40 ? "…" : "")}{EventFacts.Shown(text[Math.Max(0, at - 40)..], 240)}”. Regula caută numai cuvinte și nicio altă regulă a aplicației nu recunoaște aici o acțiune: același text apare și în scripturi de administrare sau de verificare. " +
+                                  $"Citiți {(first.EventId == 4104 ? "scriptul întreg" : "comanda întreagă")} înainte de a trage o concluzie. Evenimente potrivite: {RoText.Number(matches.Count)}.",
+                };   // no technique: a word is not the use of one
+                matches.AttachTo(own);
+                issues.Add(own);
+            }
+        }
+
+        private static string? Code(ParsedEvent e) =>
+            EventFacts.Process(e)?.Command.Text ?? EventFacts.Script(e)?.Code ?? EventFacts.Service(e)?.File
+            ?? (e.EventId == 20109 && EventFacts.From(e, "Triage") ? EventFields.Xml(e.XmlData, "Command") : null);
+
+        // ---------------------------------------------------------------- the registry
+
+        /// <summary>The values of the imported registry files. They show how the station is set, not since when nor by whom, and the texts say so.</summary>
         public IEnumerable<DetectedIssue> AnalyzeRegistry(IEnumerable<RegistryArtifact> artifacts)
         {
             var issues = new List<DetectedIssue>();
-
             foreach (var reg in artifacts)
             {
-                if (reg == null) continue;
-
-                string key = reg.KeyPath?.ToLowerInvariant() ?? string.Empty;
-                string value = reg.ValueName?.ToLowerInvariant() ?? string.Empty;
-                string data = reg.ValueData?.ToLowerInvariant() ?? string.Empty;
-
-                // Regula 1: Autostart Suspect (Persistence)
-                if (key.Contains("\\run") || key.Contains("\\runonce"))
+                if (reg is null || reg.KeyPath is not { Length: > 0 } key || key[0] == '-') continue;   // „[-key]” in a .reg file deletes the key
+                bool Under(string end) => ("\\" + key.TrimEnd('\\')).EndsWith(end, StringComparison.OrdinalIgnoreCase);
+                bool Is(string name, long number) => name.Equals(reg.ValueName, StringComparison.OrdinalIgnoreCase) && Number(reg.ValueData) == number;
+                void Setting(string severity, string technique, string requirement, string title, string text) => issues.Add(new DetectedIssue
                 {
-                    if (data.Contains("powershell") || data.Contains("cmd.exe") || data.Contains("wscript") || data.Contains("mshta") || data.Contains("temp\\"))
-                    {
+                    Title = title, Severity = severity, MitreTechniqueId = technique, MitreTacticName = EventRules.TacticOf(technique), ComplianceTag = requirement,
+                    Explanation = $"În registrul importat, [{key}] are {reg.ValueName} = {Number(reg.ValueData)}. {text} Valoarea este cea din momentul în care a fost făcut fișierul; nu arată de când este așa și nici cine a pus-o.",
+                });
+
+                if (Under(@"\CurrentVersion\Run") || Under(@"\CurrentVersion\RunOnce") || Under(@"\CurrentVersion\Policies\Explorer\Run"))
+                {
+                    if (EventRules.JudgeRunValue(key, reg.ValueName ?? "", Text(reg)) is { } start)
                         issues.Add(new DetectedIssue
                         {
-                            Title = "Execuție suspectă la pornire sistem (Registry Run)",
-                            Severity = "High",
-                            Explanation = $"Program suspect înregistrat la pornirea automată în registrul [{reg.KeyPath}]. Rularea scripturilor din foldere temporare indică persistență malware.",
-                            ComplianceTag = "ISO 27001 - A.12.5.1",
-                            MitreTechniqueId = "T1547.001",
-                            Status = AlertStatus.Nouă
+                            Title = start.Title, Severity = start.Severity, Explanation = start.Explanation, MitreTechniqueId = start.Technique, MitreTacticName = EventRules.TacticOf(start.Technique),
+                            ComplianceTag = Requirement(start.Technique),
                         });
-                    }
                 }
-                // Regula 2: WDigest Cleartext Credential Caching enabled (Credential Access)
-                else if (key.Contains("wdigest") && value.Contains("uselogoncredential") && data.Contains("1"))
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "WDigest Credential Caching activat (Parole în clar)",
-                        Severity = "High",
-                        Explanation = $"Setarea WDigest 'UseLogonCredential' este activată în [{reg.KeyPath}]. Aceasta forțează LSASS să stocheze parolele în clar în memorie, facilitând dumping-ul.",
-                        ComplianceTag = "NIST SP 800-53 - IA-2",
-                        MitreTechniqueId = "T1003.001",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula 3: Windows Defender Disabled (Defenses Impaired)
-                else if (key.Contains("windows defender") && value.Contains("disableantispyware") && data.Contains("1"))
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Antivirus Windows Defender dezactivat prin Registry GPO",
-                        Severity = "Critical",
-                        Explanation = $"Valoarea 'DisableAntiSpyware' este activată în [{reg.KeyPath}]. Protecția antivirus integrată a mașinii a fost oprită prin politici de grup administrative.",
-                        ComplianceTag = "NIST SP 800-53 - SI-3",
-                        MitreTechniqueId = "T1562.001",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula 4: User Account Control (UAC) Disabled (Privilege Escalation Bypass)
-                else if (key.Contains("policies\\system") && value.Contains("enablelua") && data.Equals("0"))
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Control cont utilizator (UAC) dezactivat",
-                        Severity = "High",
-                        Explanation = $"Valoarea UAC 'EnableLUA' este setată pe 0 în [{reg.KeyPath}]. Aceasta permite proceselor administrative să ruleze automat fără aprobarea manuală a utilizatorului.",
-                        ComplianceTag = "CIS Benchmark - User Account Control",
-                        MitreTechniqueId = "T1548.002",
-                        Status = AlertStatus.Nouă
-                    });
-                }
-                // Regula 5: NLA RDP Disabled (External Remote Access)
-                else if (key.Contains("terminal server\\winstations\\rdp-tcp") && value.Contains("userauthentication") && data.Equals("0"))
-                {
-                    issues.Add(new DetectedIssue
-                    {
-                        Title = "Autentificare la nivel de rețea (NLA) dezactivată pentru RDP",
-                        Severity = "Medium",
-                        Explanation = $"Network Level Authentication (NLA) este dezactivată în [{reg.KeyPath}]. Permite conexiuni RDP fără validarea preliminară a credențialelor, facilitând atacurile BlueKeep sau brute force.",
-                        ComplianceTag = "ISO 27001 - A.13.1.1",
-                        MitreTechniqueId = "T1133",
-                        Status = AlertStatus.Nouă
-                    });
-                }
+                else if (Under(@"\Control\SecurityProviders\WDigest") && Is("UseLogonCredential", 1))
+                    Setting("High", "", "NIST SP 800-53 - IA-5", "WDigest este setat să păstreze parolele în clar în memorie: UseLogonCredential = 1",
+                        "Windows păstrează parola utilizatorilor conectați, în clar, în memoria procesului LSASS; un program cu drepturi de administrator o poate citi. Setarea o cer uneori aplicații vechi de autentificare, dar o pun și atacatorii.");
+                else if (Under(@"\Microsoft\Windows Defender") && Is("DisableAntiSpyware", 1))
+                    // outside the policies the value can be the state Windows keeps by itself while another antivirus is installed
+                    Setting(Under(@"\Policies\Microsoft\Windows Defender") ? "High" : "Medium", "T1562.001", "NIST SP 800-53 - SI-3", "Windows Defender este oprit în registru: DisableAntiSpyware = 1",
+                        "Registrul cere oprirea antivirusului Defender. Motivul poate fi alt antivirus sau politica organizației, dar așa procedează și programele rele. Versiunile noi de Windows pot ignora valoarea: verificați pe stație starea reală a protecției.");
+                else if (Under(@"\CurrentVersion\Policies\System") && Is("EnableLUA", 0))
+                    Setting("High", "", "CIS Benchmark - User Account Control", "UAC este dezactivat: EnableLUA = 0",
+                        "Controlul contului de utilizator (UAC) este oprit: programele pornite de un administrator au drepturi depline, fără nicio întrebare. Poate fi o alegere a administratorului, pentru programe vechi.");
+                else if (Under(@"\Control\Terminal Server\WinStations\RDP-Tcp") && Is("UserAuthentication", 0))
+                    Setting("Medium", "", "ISO/IEC 27001:2013 - A.13.1.1", "Autentificarea la nivel de rețea (NLA) nu este cerută pentru RDP: UserAuthentication = 0",
+                        "Ecranul de autentificare de la distanță se deschide înainte ca utilizatorul să fie verificat, ceea ce ușurează încercarea parolelor. Contează numai dacă Desktop la distanță este pornit; o politică de grup poate cere altceva.");
             }
-
             return issues;
         }
+
+        /// <summary>A number as a .reg file („dword:00000001”) or a registry tool („0x1”, „1”) writes it; null for anything else.</summary>
+        private static long? Number(string? data)
+        {
+            var d = (data ?? "").Trim();
+            var hex = d.StartsWith("dword:", StringComparison.OrdinalIgnoreCase) ? d[6..] : d.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? d[2..] : null;
+            return long.TryParse(hex ?? d, hex is null ? NumberStyles.None : NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var n) ? n : null;
+        }
+
+        /// <summary>A text value: a .reg file writes „\\” for „\” and „\"” for a quotation mark, and its parser takes off the outer quotation marks, the last one of the text too.</summary>
+        private static string Text(RegistryArtifact reg)
+        {
+            var data = reg.ValueData ?? "";
+            if (reg.HiveType is null || !reg.HiveType.Contains(".REG", StringComparison.OrdinalIgnoreCase)) return data;
+            if (data.StartsWith("hex", StringComparison.OrdinalIgnoreCase) && data.Contains(':')) return "";   // binary: the parser gives only its first line
+            var text = new System.Text.StringBuilder(data.Length);
+            for (int i = 0; i < data.Length; i++)
+                if (data[i] != '\\') text.Append(data[i]);
+                else if (i + 1 < data.Length) text.Append(data[++i]);
+                else text.Append('"');
+            return text.ToString();
+        }
+
+        /// <summary>The requirement an alert is about, by its technique; "" when there is none to name.</summary>
+        private static string Requirement(string technique) => technique switch
+        {
+            "" => "",
+            _ when technique.StartsWith("T1110", StringComparison.Ordinal) => "ISO/IEC 27001:2013 - A.12.4.1",
+            "T1070.001" => "HG 585/2002 - Audit Securitate",
+            "T1136" or "T1136.001" => "ISO/IEC 27001:2013 - A.9.2.1",
+            "T1098" => "NIST SP 800-53 - AC-2",
+            "T1543.003" or "T1569.002" => "NIST SP 800-53 - SI-4",
+            "T1059.001" or "T1204.002" or "T1218.005" or "T1105" => "NIST SP 800-53 - CM-7",
+            "T1490" => "ISO/IEC 27001:2013 - A.12.3.1",
+            "T1068" => "NIST SP 800-53 - SI-7",
+            "T1562.001" => "NIST SP 800-53 - SI-3",
+            "T1053.005" or "T1547.001" => "ISO/IEC 27001:2013 - A.12.5.1",
+            "T1003.001" or "T1555.003" => "NIST SP 800-53 - IA-5",
+            _ => "",
+        };
     }
 }

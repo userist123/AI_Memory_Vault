@@ -77,6 +77,26 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
+        public void Repeated_logons_with_a_name_no_account_has_do_not_speak_of_its_password()
+        {
+            var e = new LiveSecurityMonitoringEngine();
+            DetectedIssue? a = null; ParsedEvent? last = null;
+            for (int i = 0; i < 5; i++) a = e.EvaluateLiveEvent(last = Ev(4625, D("TargetUserName", "admin\u202Etset") + D("Status", "0xc000006d") + D("SubStatus", "0xc0000064") + D("IpAddress", "10.0.0.5")));
+            var s = LivePlain.Tell(a!, last!, Bucharest);
+            Assert.Contains("cineva a încercat de mai multe ori să intre cu numele „admin⟨U+202E⟩tset”, pe care nu îl are niciun cont, de la adresa 10.0.0.5", s);
+            Assert.DoesNotContain("parola", s);
+        }
+
+        [Fact]
+        public void The_test_message_says_that_it_is_a_test_and_nothing_about_the_computer()
+        {
+            var ev = Ev(1000, "", "Simulare DFIR");
+            var s = LivePlain.Tell(new LiveSecurityMonitoringEngine().EvaluateLiveEvent(ev)!, ev, Bucharest);
+            Assert.Contains("a sosit un mesaj de TEST al alertelor; nu este o detecție", s);
+            Assert.DoesNotContain("nu s-a întâmplat nimic", s);   // whoever can write an event can write these words too
+        }
+
+        [Fact]
         public void An_xml_escaped_value_is_shown_decoded()
         {
             // lab VM 2026-11-07: „?&lt;PSDirectVMLegacy>” in the status bar
@@ -123,7 +143,7 @@ namespace LogAnalyzer.UI.Tests
         [Fact]
         public void Finding3_PsExec_started_here_names_its_account_and_the_service_side_names_no_one()
         {
-            var cmd = Tell(Ev(4688, D("SubjectUserName", "labadmin"), @"C:\Tools\PsExec.exe \\LAB-WS02 cmd"));
+            var cmd = Tell(Ev(4688, D("SubjectUserName", "labadmin") + D("NewProcessName", @"C:\Tools\PsExec.exe") + D("CommandLine", @"C:\Tools\PsExec.exe \\LAB-WS02 cmd")));
             Assert.Contains("utilizatorul cu contul „labadmin” a pornit aici un program care rulează comenzi pe alt calculator, prin rețea", cmd);
             Assert.DoesNotContain("PsExec", cmd);
             var install = Tell(Ev(7045, D("ServiceName", "PSEXESVC") + D("ImagePath", @"%SystemRoot%\PSEXESVC.exe") + D("AccountName", "LocalSystem"), "PSEXESVC"));
@@ -135,15 +155,17 @@ namespace LogAnalyzer.UI.Tests
         [Fact]
         public void Finding4_a_typed_command_says_what_was_typed_and_that_the_result_is_not_in_the_event()
         {
-            var add = Tell(Ev(4688, D("SubjectUserName", "labadmin"), "net user labbackup$ P@ssw0rd1 /add"));
+            // the command as Windows records it, in the CommandLine field of the event (until 2026-12 these tests gave it only as the message, which no 4688 looks like)
+            static ParsedEvent Cmd(string line) => Ev(4688, D("SubjectUserName", "labadmin") + D("CommandLine", line.Replace("\"", "&quot;")));
+            var add = Tell(Cmd("net user labbackup$ P@ssw0rd1 /add"));
             Assert.Contains("utilizatorul cu contul „labadmin” a dat comanda de creare a unui cont nou „labbackup$” („net user … /add”); rezultatul nu se vede în acest eveniment", add);
             Assert.DoesNotContain("P@ssw0rd1", add);
-            var noName = Tell(Ev(4688, D("SubjectUserName", "labadmin"), "net user /add"));
+            var noName = Tell(Cmd("net user /add"));
             Assert.Contains("a dat comanda de creare a unui cont nou („net user … /add”)", noName);
             Assert.DoesNotContain("?", noName);
-            var wipe = Tell(Ev(4688, D("SubjectUserName", "labadmin"), "wevtutil cl \"Windows PowerShell\""));
+            var wipe = Tell(Cmd("wevtutil cl \"Windows PowerShell\""));
             Assert.Contains("utilizatorul cu contul „labadmin” a dat comanda de golire a jurnalului „Windows PowerShell”", wipe);
-            var wipe2 = Tell(Ev(4688, D("SubjectUserName", "labadmin"), "wevtutil.exe cl Security"));
+            var wipe2 = Tell(Cmd("wevtutil.exe cl Security"));
             Assert.Contains("a dat comanda de golire a jurnalului „Security”", wipe2);
         }
 

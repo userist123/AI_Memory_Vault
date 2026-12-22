@@ -8,12 +8,13 @@ namespace LogAnalyzer.Core.Services
     /// <summary>
     /// Legacy compliance matrix over the summaries of the SQLCipher/ParsedEvent path.
     /// It cannot prove conformity or its absence: it only points to findings related to a text. A row is ATENȚIE only when the summaries show something,
-    /// and otherwise NEEVALUAT (not assessed). This engine never returns CONFORM or NON-CONFORM.
+    /// and otherwise NEEVALUAT (not assessed). This engine never returns CONFORM or NON-CONFORM. The evidence of a row says what was counted and nothing about a limit: no text
+    /// named here has one.
     /// The formal control audit with evidence is the station/domain control audit (ControlStatus), not this matrix.
     /// </summary>
     public class ComplianceAuditEngine
     {
-        private const string NoFindingNote = ". Nu s-a observat nimic în datele furnizate; absența evenimentelor nu dovedește conformitatea.";
+        private const string NoFindingNote = " Absența evenimentelor nu dovedește conformitatea.";
         private const string NotAssessedAction = "Control neevaluat: datele furnizate nu permit un verdict. Folosiți auditul de control cu dovezi (stație / domeniu).";
 
         public List<ComplianceCheckResult> Evaluate(
@@ -26,9 +27,9 @@ namespace LogAnalyzer.Core.Services
             var results = new List<ComplianceCheckResult>();
 
             // 1. HG 585/2002 - Control Acces & Privilegii (TODO owner: articolul exact se adaugă când textele juridice sunt furnizate)
-            int adminChanges = (adSummary?.PrivilegedGroupChanges ?? 0) + (samSummary?.LocalAdminGroupModifications ?? 0);
-            int policyTamper = (adSummary?.GpoPolicyChanges ?? 0) + (samSummary?.AuditPolicyTamperingCount ?? 0);
-            bool hg585Finding = adminChanges != 0 || policyTamper != 0;
+            int domainAdmins = adSummary?.PrivilegedGroupChanges ?? 0, localAdmins = samSummary?.LocalAdminGroupModifications ?? 0;
+            int groupPolicies = adSummary?.GpoPolicyChanges ?? 0, audit = samSummary?.AuditPolicyTamperingCount ?? 0;
+            bool hg585Finding = domainAdmins + localAdmins + groupPolicies + audit > 0;
 
             results.Add(new ComplianceCheckResult
             {
@@ -36,20 +37,24 @@ namespace LogAnalyzer.Core.Services
                 ArticleOrControl = "Control Acces Privilegii (articol neconfirmat)",
                 ControlTitle = "Gestiunea și Auditarea Rolurilor Administrative",
                 Status = hg585Finding ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
-                EvidenceSummary = $"Modificări Admini AD: {adSummary?.PrivilegedGroupChanges ?? 0}, Modificări Admini SAM: {samSummary?.LocalAdminGroupModifications ?? 0}, Alterări Politici: {policyTamper}" + (hg585Finding ? "" : NoFindingNote),
-                RequiredAction = hg585Finding ? "Verificați numirile în grupurile administrative și modificările de politică; dacă nu sunt autorizate, anunțați ofițerul de securitate." : NotAssessedAction
+                EvidenceSummary = $"Adăugări în grupurile de administratori ai domeniului: {domainAdmins}. Schimbări în grupul de administratori al stației: {localAdmins}. " +
+                                  $"Evenimente de modificare a politicilor de domeniu sau de grup: {groupPolicies}. Schimbări ale auditului sau goliri ale jurnalului Security, de verificat: {audit}." +
+                                  (hg585Finding ? "" : NoFindingNote),
+                RequiredAction = hg585Finding ? "Verificați dacă schimbările grupurilor de administratori, ale politicilor și ale auditului au fost cerute și aprobate; dacă nu, anunțați ofițerul de securitate." : NotAssessedAction
             });
 
             // 2. Directiva NIS2 (UE 2022/2555) - Incident Response & Lanț de Aprovizionare (TODO owner: articolul exact)
-            int criticalThreats = (adSummary?.KerberosAttacksDetected ?? 0) + yaraCount;
+            // a word found by a YARA rule in the text of an event is told, but only what the fields of the events show changes the row
+            int attacks = adSummary?.KerberosAttacksDetected ?? 0;
             results.Add(new ComplianceCheckResult
             {
                 Framework = "Directiva NIS2 (UE 2022/2555)",
                 ArticleOrControl = "Securitatea Lanțului & Incident Response (articol neconfirmat)",
                 ControlTitle = "Capabilități de Detecție și Răspuns la Atacuri Avansate",
-                Status = criticalThreats > 1 ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
-                EvidenceSummary = $"Atacuri Kerberos / AD: {adSummary?.KerberosAttacksDetected ?? 0}, Semnături YARA Malicioase: {yaraCount}" + (criticalThreats > 1 ? "" : criticalThreats == 1 ? ". O detecție observată, sub pragul de neconformitate; nu este o evaluare de conformitate." : NoFindingNote),
-                RequiredAction = criticalThreats > 1 ? "Verificați detecțiile; dacă incidentul se confirmă, evaluați obligațiile de raportare (OUG 155/2024)." : NotAssessedAction
+                Status = attacks > 1 ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
+                EvidenceSummary = $"Indicii de atac asupra Kerberos sau Active Directory: {attacks}. Potriviri ale regulilor YARA, care caută numai cuvinte în textul evenimentelor: {yaraCount}." +
+                                  (attacks + yaraCount == 0 ? NoFindingNote : " Sunt detecții de verificat, nu o evaluare a conformității."),
+                RequiredAction = attacks + yaraCount > 0 ? "Verificați detecțiile; dacă incidentul se confirmă, evaluați obligațiile de raportare (OUG 155/2024)." : NotAssessedAction
             });
 
             // 3. ISO/IEC 27042 - Clauza 7.4 (Integritatea Lanțului de Custodie)
@@ -71,8 +76,8 @@ namespace LogAnalyzer.Core.Services
                 ArticleOrControl = "Art. 32 / Securitatea Prelucrării Datelor",
                 ControlTitle = "Protecția Împotriva Scurgerilor și Extragerii Neautorizate",
                 Status = usbCount > 0 ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
-                EvidenceSummary = $"Evenimente Stocare USB Removabilă: {usbCount}, Anomalii Comportamentale: {anomalyCount}" + (usbCount > 0 ? "" : NoFindingNote),
-                RequiredAction = usbCount > 0 ? "Auditarea registrelor de transfer de date pe suporturi USB și verificarea autorizării purtătorului." : NotAssessedAction
+                EvidenceSummary = $"Dispozitive de stocare USB văzute în evenimente: {usbCount}. Alte constatări ale analizei evenimentelor: {anomalyCount}.{(usbCount > 0 ? "" : NoFindingNote)}",
+                RequiredAction = usbCount > 0 ? "Verificați dacă dispozitivele USB sunt autorizate și dacă transferurile de date sunt trecute în registru." : NotAssessedAction
             });
 
             // 5. PCI-DSS v4.0 - Cerința 8.3 & 10.2

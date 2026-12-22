@@ -14,10 +14,11 @@ namespace LogAnalyzer.UI.Tests
             var engine = new StandaloneSamAuditEngine();
             var events = new List<ParsedEvent>
             {
-                new ParsedEvent { EventId = 4732, Message = "Member added to BUILTIN\\Administrators", TimeCreated = DateTime.UtcNow },
-                new ParsedEvent { EventId = 4719, Message = "System audit policy was changed", TimeCreated = DateTime.UtcNow },
-                new ParsedEvent { EventId = 20001, Message = "USBSTOR\\Disk&Ven_SanDisk", TimeCreated = DateTime.UtcNow },
-                new ParsedEvent { EventId = 4672, Message = "Special privileges assigned: SeDebugPrivilege", TimeCreated = DateTime.UtcNow }
+                // as Windows writes them (the invented messages that stood here named no member, no group and no device)
+                WindowsEvents.GroupChanged(4732, "-", "S-1-5-21-1-2-3-1105", "Administrators", "S-1-5-32-544"),
+                WindowsEvents.AuditPolicyChanged("ana", "%%8448"),
+                WindowsEvents.DriverInstalled(@"USBSTOR\Disk&Ven_Contoso&Prod_Stick&Rev_1.00\TESTSERIAL01&0", "{4d36e967-e325-11ce-bfc1-08002be10318}", "Disk drive"),
+                WindowsEvents.PrivilegesAssigned("admin.lab")
             };
 
             var summary = engine.GetSummary(events);
@@ -214,11 +215,9 @@ namespace LogAnalyzer.UI.Tests
         {
             var engine = new FileServerAuditEngine();
             var events = new List<ParsedEvent>();
-            for (int i = 0; i < 6; i++)
-            {
-                events.Add(new ParsedEvent { EventId = 4663, Message = $"Object Name: \\Device\\HarddiskVolume2\\Data\\document_{i}.locked with WriteData", TimeCreated = DateTime.UtcNow });
-            }
-            events.Add(new ParsedEvent { EventId = 4663, Message = "Object Name: \\Device\\HarddiskVolume2\\Confidential\\salarii.xlsx", TimeCreated = DateTime.UtcNow });
+            // 4663 as Windows writes it: the right that was used is a field (AccessMask), not a word after the file name
+            for (int i = 0; i < 6; i++) events.Add(WindowsEvents.FileAccessed($@"D:\Data\document_{i}.locked", "0x2"));
+            events.Add(WindowsEvents.FileAccessed(@"D:\Confidential\salarii.xlsx", "0x1"));
 
             var findings = engine.Analyze(events);
 

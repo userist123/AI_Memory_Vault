@@ -29,6 +29,7 @@
                     </Border>
                 </StackPanel>
                 <TextBlock Style="{StaticResource PageLeadStyle}" Text="Auditare specializată pentru PC-uri izolate (fără conexiune la rețea / domeniu): Bază SAM, Medii USB, Politici de Audit, Sesiuni Locale &amp; matrice orientativă (neatestată, referință HG 585/2002)"/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="{Binding AdAnalysisScopeText}"/>
             </StackPanel>
 
             <!-- lab 2026-11-07: under the title and wrapping, so at 1024 px no button is cut off -->
@@ -46,50 +47,50 @@
             <!-- Metric 1: Total SAM & Local Events -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Evenimente SAM / locale" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
+                    <TextBlock Text="Evenimente citite" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
                     <TextBlock Text="{Binding SamEventsTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="Jurnale de securitate stație" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="din toate jurnalele încărcate" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
             <!-- Metric 2: Local Administrators Changes -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Administratori locali SAM" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
+                    <TextBlock Text="Schimbări la administratorii locali" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
                     <TextBlock Text="{Binding SamAdminTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource DangerBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="BUILTIN\Administrators" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="conturi adăugate sau scoase din grup (4732, 4733)" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
             <!-- Metric 3: Removable USB Storage Devices -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Medii USB removabile" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource HighBrush}"/>
+                    <TextBlock Text="Medii de stocare USB" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource HighBrush}"/>
                     <TextBlock Text="{Binding SamUsbTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource HighBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="USBSTOR / PnP conectate" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="dispozitive diferite, nu evenimente" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
-            <!-- Metric 4: Audit Policy & Log Tampering -->
+            <!-- Metric 4: audit policy changes and log clears -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Alterare politici de audit" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource WarningBrush}"/>
+                    <TextBlock Text="Audit schimbat sau jurnal golit" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource WarningBrush}"/>
                     <TextBlock Text="{Binding SamAuditTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource WarningBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="EID 4719 / 1102 (auditpol)" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="4719 / 1102, fără cele planificate sau făcute de Windows" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
-            <!-- Metric 5: Special Privilege Abuse -->
+            <!-- Metric 5: logons that hold special rights -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Abuz de drepturi speciale" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                    <TextBlock Text="Autentificări cu drepturi speciale" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                     <TextBlock Text="{Binding SamPrivilegeTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="SeDebugPrivilege (EID 4672)" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="drepturi avute, nu folosite (4672)" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
@@ -99,7 +100,7 @@
                     <TextBlock Text="Execuții locale LOLBAS" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource CyanAccentBrush}"/>
                     <TextBlock Text="{Binding LolbasTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource CyanAccentBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="Binare de sistem și %TEMP%" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="programe Windows pornite, de verificat" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
         </UniformGrid>
@@ -115,24 +116,25 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Auditare securitate bază SAM locală (grupuri administrative, creare/ștergere conturi, SeDebugPrivilege)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                            <TextBlock DockPanel.Dock="Left" Text="Conturi locale, grupul administratorilor, politica de audit, jurnalul de securitate și drepturi la autentificare" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2" Visibility="{Binding StandaloneDataRead, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <TextBlock Text="{Binding StandaloneSamFindings.Count, StringFormat='{}{0} Detecții SAM'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding LocalAccountFindingsText}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding StandaloneSamFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding LocalAccountFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Categorie" Binding="{Binding Category, Converter={x:Static sevc:CategoryTextConverter.Instance}}" Width="160" MinWidth="160"/>
-                                <DataGridTextColumn Header="Tip detecție (stație izolată)" Binding="{Binding FindingType}" Width="250" MinWidth="250"/>
+                                <DataGridTextColumn Header="Ce s-a văzut" Binding="{Binding FindingType}" Width="250" MinWidth="250"/>
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Cont / resursă țintă" Binding="{Binding TargetAccountOrResource}" Width="180" MinWidth="180"/>
+                                <DataGridTextColumn Header="Cont sau resursă" Binding="{Binding TargetAccountOrResource}" Width="180" MinWidth="180"/>
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
-                                <DataGridTextColumn Header="Proces / dispozitiv sursă" Binding="{Binding SourceProcessOrDevice}" Width="220" MinWidth="220"/>
-                                <DataGridTextColumn Header="Descriere și acțiune recomandată" Binding="{Binding Description}" Width="*" MinWidth="270"/>
-                                <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="140" MinWidth="140"/>
+                                <DataGridTextColumn Header="Cine sau din ce eveniment" Binding="{Binding SourceProcessOrDevice}" Width="220" MinWidth="220"/>
+                                <DataGridTextColumn Header="Descriere" Binding="{Binding Description}" Width="*" MinWidth="270"/>
+                                <DataGridTextColumn Header="Ce aveți de făcut" Binding="{Binding RemediationActionRo}" Width="260" MinWidth="200"/>
+                                <DataGridTextColumn Header="Ultimul eveniment (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="140" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBlock Grid.Row="1" Tag="{Binding StandaloneSamFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate."/>
+                        <TextBlock Grid.Row="1" Tag="{Binding LocalAccountFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate."/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -146,22 +148,23 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Dispozitive USB și medii removabile din evenimentele analizate (EID 20001, 6416)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource HighBrush}"/>
+                            <TextBlock DockPanel.Dock="Left" Text="Medii de stocare și dispozitive portabile din evenimentele analizate (6416, 20001, 20003, Kernel-PnP, istoricul USB)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource HighBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2" Visibility="{Binding StandaloneDataRead, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <TextBlock Text="{Binding SamUsbStorageEventsCount, StringFormat='{}{0} Medii Detectate'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding StorageMediaFindingsText}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding StandaloneSamFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding StorageMediaFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Tip dispozitiv / eveniment" Binding="{Binding FindingType}" Width="220" MinWidth="220"/>
+                                <DataGridTextColumn Header="Ce s-a văzut" Binding="{Binding FindingType}" Width="220" MinWidth="220"/>
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Identificator hardware / serie" Binding="{Binding TargetAccountOrResource}" Width="250" MinWidth="250"/>
-                                <DataGridTextColumn Header="Driver / serviciu sursă" Binding="{Binding SourceProcessOrDevice}" Width="200" MinWidth="200"/>
-                                <DataGridTextColumn Header="Diagnostic &amp; măsură (referință HG 585, neatestată)" Binding="{Binding Description}" Width="*" MinWidth="320"/>
-                                <DataGridTextColumn Header="Ora conectării (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="145" MinWidth="145"/>
+                                <DataGridTextColumn Header="Model și serie" Binding="{Binding TargetAccountOrResource}" Width="250" MinWidth="250"/>
+                                <DataGridTextColumn Header="Din ce evenimente" Binding="{Binding SourceProcessOrDevice}" Width="200" MinWidth="200"/>
+                                <DataGridTextColumn Header="Ce arată evenimentele" Binding="{Binding Description}" Width="*" MinWidth="320"/>
+                                <DataGridTextColumn Header="Ce aveți de făcut" Binding="{Binding RemediationActionRo}" Width="260" MinWidth="200"/>
+                                <DataGridTextColumn Header="Ultimul eveniment (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="145" MinWidth="145"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBlock Grid.Row="1" Tag="{Binding StandaloneSamFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând de afișat. Tabelul se completează din analiza evenimentelor încărcate."/>
+                        <TextBlock Grid.Row="1" Tag="{Binding StorageMediaFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun rând: în evenimentele citite nu apare niciun mediu de stocare. Windows scrie evenimentul 6416 numai dacă auditul Plug and Play este pornit; lipsa rândurilor nu dovedește că nu s-a conectat nimic."/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -223,9 +226,9 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Auditare execuții de binare legitime de sistem folosite abuziv local („living off the land”)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CyanAccentBrush}"/>
+                            <TextBlock DockPanel.Dock="Left" Text="Porniri de programe Windows care se folosesc și în atacuri („living off the land”): de verificat, nu dovezi" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CyanAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2" Visibility="{Binding StandaloneDataRead, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <TextBlock Text="{Binding LolbasFindings.Count, StringFormat='{}{0} Execuții Detectate'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding LolbasFindings.Count, StringFormat='Porniri de verificat: {0}'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid Grid.Row="1" ItemsSource="{Binding LolbasFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -252,7 +255,7 @@
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Left" Text="Matrice orientativă, neatestată, pentru sisteme de prelucrare izolate (referințe: HG 585/2002, MS 172/191, ISO/IEC 27042)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2" Visibility="{Binding StandaloneDataRead, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <TextBlock Text="{Binding ComplianceResults.Count, StringFormat='{}{0} Controale Evaluate'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding ComplianceResults.Count, StringFormat='Rânduri: {0}'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding ComplianceResults}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">

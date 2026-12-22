@@ -16,7 +16,8 @@ namespace LogAnalyzer.UI.Tests
     {
         private static ParsedEvent Ev(int id, string msg = "", int hour = 12) => new()
         {
-            EventId = id, MachineName = "SRV-01", Message = msg, TimeCreated = new DateTime(2026, 9, 19, hour, 0, 0, DateTimeKind.Utc), ProviderName = "Microsoft-Windows-Eventlog",
+            EventId = id, MachineName = "SRV-01", Message = msg, TimeCreated = new DateTime(2026, 9, 19, hour, 0, 0, DateTimeKind.Utc),
+            ProviderName = id == 4688 ? "Microsoft-Windows-Security-Auditing" : "Microsoft-Windows-Eventlog",
         };
 
         [Theory]
@@ -109,9 +110,10 @@ namespace LogAnalyzer.UI.Tests
             Assert.DoesNotContain("neevaluat", factor.Description);
         }
 
+        // the hour is the station's own: the engines compare local hours, and the tests also run on a computer that is not on UTC
         private static ParsedEvent Logon(int hour) => new()
         {
-            EventId = 4624, MachineName = "WS-01", Message = "TargetUserName: bob", TimeCreated = new DateTime(2026, 9, 19, hour, 30, 0, DateTimeKind.Utc),
+            EventId = 4624, MachineName = "WS-01", Message = "TargetUserName: bob", TimeCreated = new DateTime(2026, 9, 19, hour, 30, 0, DateTimeKind.Local),
         };
 
         [Fact]
@@ -167,6 +169,16 @@ namespace LogAnalyzer.UI.Tests
             var live = new LiveSecurityMonitoringEngine { MaintenancePolicy = ProfilePolicy() };
             Assert.Equal("Info", live.EvaluateLiveEvent(Clear1102("alice"))!.Severity);
             Assert.Equal("High", live.EvaluateLiveEvent(Clear1102("mallory"))!.Severity);
+        }
+
+        [Fact]
+        public void The_local_accounts_page_does_not_count_a_planned_clear_and_counts_an_unexpected_one()
+        {
+            var sam = new StandaloneSamAuditEngine { MaintenancePolicy = ProfilePolicy() };
+            Assert.Equal(0, sam.GetSummary([Clear1102("alice")]).AuditPolicyTamperingCount);
+            Assert.Equal("Info", Assert.Single(sam.Analyze([Clear1102("alice")])).Severity);
+            Assert.Equal(1, sam.GetSummary([Clear1102("mallory")]).AuditPolicyTamperingCount);
+            Assert.Equal("High", Assert.Single(sam.Analyze([Clear1102("mallory")])).Severity);
         }
 
         [Fact]

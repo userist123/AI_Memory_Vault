@@ -19,15 +19,18 @@ namespace LogAnalyzer.Core.Services.Network
         public int Suppressed { get; private set; }
 
         private readonly Dictionary<string, (DetectedIssue First, DateTime LastUtc)> _open = new(StringComparer.OrdinalIgnoreCase);
+        private const int LeastOpen = 1000;
+        private int _cleanAt = LeastOpen;
 
         public bool Admit(DetectedIssue alert, ParsedEvent ev)
         {
             if (alert.IsTestAlert) return true;
-            // Password spraying touches a different account on every event: key it by source address, not by account.
-            var who = alert.MitreTechniqueId == "T1110.003"
-                ? "src:" + (LiveSecurityMonitoringEngine.Field(ev.XmlData, "IpAddress") ?? LiveSecurityMonitoringEngine.Field(ev.XmlData, "WorkstationName") ?? "")
-                : LiveSecurityMonitoringEngine.Field(ev.XmlData, "TargetUserName") ?? LiveSecurityMonitoringEngine.Field(ev.XmlData, "SubjectUserName") ?? "";
-            var key = $"{alert.Title}|{ev.MachineName}|{who}";
+            string? F(string name) => EventFields.Xml(ev.XmlData, name);
+            // Password spraying touches a different account on every event: key it by source address, not by account. A group event names the group as its target:
+            // another member put in the same group is another alert.
+            var who = alert.MitreTechniqueId == "T1110.003" ? "src:" + (F("IpAddress") ?? F("WorkstationName") ?? "") : $"{F("TargetUserName") ?? F("SubjectUserName")}|{F("MemberSid") ?? F("MemberName")}";
+            // the severity is part of the key: a graver event is never folded into a milder alert with the same title
+            var key = $"{alert.Severity}|{alert.Title}|{ev.MachineName}|{who}";
             var at = ev.TimeCreated == default ? DateTime.UtcNow : ev.TimeCreated.ToUniversalTime();
             if (_open.TryGetValue(key, out var open) && at - open.LastUtc < Window && at >= open.LastUtc - Window)
             {
@@ -37,8 +40,11 @@ namespace LogAnalyzer.Core.Services.Network
                 return false;
             }
             _open[key] = (alert, at);
-            if (_open.Count > 1000)
+            if (_open.Count > _cleanAt)
+            {
                 foreach (var old in _open.Where(p => at - p.Value.LastUtc > Window).Select(p => p.Key).ToList()) _open.Remove(old);
+                _cleanAt = Math.Max(LeastOpen, 2 * _open.Count);   // with many alerts at once, not every one reads them all
+            }
             return true;
         }
     }
