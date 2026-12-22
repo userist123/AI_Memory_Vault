@@ -63,6 +63,14 @@ Un fișier de reguli care nu se încarcă devine gol de probă (`Regulă …`) c
 | Sigma 7045 din AppData/Temp/Public | aceleași înregistrări ca `wevtutil` + ImagePath; în corpus e driverul GPU-Z extras în Temp: semantica regulii e respectată, contextul e benign |
 | IOC (inventarul investigației) | toate cele 9 probe cu SHA-256 în inventar au hash identic la import; folderul loader-ului apare în Prefetch-ul MSIEXEC |
 
+## Reguli refuzate și plafoane
+
+- Un fișier YAML cu formă greșită sau peste plafoane este refuzat cu motivul. Regula refuzată rămâne listată în rezultat și în `Analysis/findings.json`.
+- Plafoane pentru condiții (4096 de caractere, adâncime 32) și pentru expresii regulate (2048 de caractere). Lista IOC: cel mult 32 MB.
+- Pagina „Amenințări și detecții” testează regulile cu același motor ca laboratorul de reguli, pe cazul deschis sau, fără caz, pe jurnalele importate.
+- Acoperirea MITRE ATT&CK se calculează numai din regulile încărcate. O tehnică fără alerte nu dovedește că nu a fost folosită.
+- Aplicația nu convertește reguli în KQL sau SPL.
+
 ## Limite
 
 - Regulile Sigma și YARA publice (SigmaHQ, colecții YARA) nu sunt incluse și nu sunt descărcate automat. Se pot pune în folderul `Rules/` al cazului; cele care depășesc subsetul sunt raportate ca neîncărcate.
