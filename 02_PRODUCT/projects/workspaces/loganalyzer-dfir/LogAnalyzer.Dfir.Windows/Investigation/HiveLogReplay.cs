@@ -46,7 +46,7 @@ public static class HiveLogReplay
                     var bad = !preO.CanParse ? $"originalul {hive.EvidenceId}: {preO.Code}: {preO.Detail}"
                         : preD is null ? $"copia {existing.EvidenceId}: {CaseWorkspace.OutsideCaseReason}" : $"copia derivată {existing.EvidenceId}: {preD.Code}: {preD.Detail}";
                     ws.Audit("evidence.mutated", $"{hive.EvidenceId} hive replay rerun {bad}");
-                    r.Gaps.Add(new EvidenceGap(Path.GetFileName(hive.StoredPath), EvidenceStatus.Failed, $"EVIDENCE_MUTATED: proba s-a schimbat după reaplicarea jurnalelor ({bad}); copia derivată nu este folosită",
+                    r.Gaps.Add(new EvidenceGap(Name(hive), EvidenceStatus.Failed, Local(ws, hive, $"{hive.EvidenceId}: EVIDENCE_MUTATED: proba s-a schimbat după reaplicarea jurnalelor ({bad}); copia derivată nu este folosită"),
                         "Rezultatele din acest hive nu pot fi atribuite probei achiziționate", "Reachiziție din sursa originală", "Doar prin reachiziție"));
                     rejected.Add(existing.EvidenceId);   // the copy is not read either: it no longer stands for the acquired original
                     continue;   // the original is not marked as superseded: the parse loop reports its own preflight
@@ -93,7 +93,7 @@ public static class HiveLogReplay
                 ws.Audit("hive.log_replayed", $"{hive.EvidenceId} -> {item.EvidenceId} sha256={item.Sha256} {res.Reason}");
                 // a gap only when an invalid entry BROKE the chain (the next expected sequence is the rejected one); stale bytes after the last valid entry are only noted
                 if (res.StoppedOnInvalidEntry)
-                    r.Gaps.Add(new EvidenceGap(name, EvidenceStatus.Partial, $"reaplicarea jurnalelor s-a oprit la o intrare respinsă: {string.Join("; ", res.Notes.Where(n => n.Contains("respins", StringComparison.Ordinal)))}",
+                    r.Gaps.Add(new EvidenceGap(Name(hive), EvidenceStatus.Partial, Local(ws, hive, $"{hive.EvidenceId}: reaplicarea jurnalelor s-a oprit la o intrare respinsă: {string.Join("; ", res.Notes.Where(n => n.Contains("respins", StringComparison.Ordinal)))}"),
                         "Modificările din jurnal de după intrarea respinsă nu sunt în copia derivată", "Colectarea din nou a hive-ului împreună cu jurnalele", "Posibil"));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or OutOfMemoryException)
@@ -111,8 +111,20 @@ public static class HiveLogReplay
     {
         try { ws.Audit("hive.log_replay_failed", $"{hive.EvidenceId} {reason}"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { /* the gap below still tells the operator */ }
-        r.Gaps.Add(new EvidenceGap(Path.GetFileName(hive.StoredPath), EvidenceStatus.Partial, $"jurnalele de tranzacții nu au putut fi aplicate: {reason}; hive-ul original este parsat ca atare",
+        r.Gaps.Add(new EvidenceGap(Name(hive), EvidenceStatus.Partial, Local(ws, hive, $"{hive.EvidenceId}: jurnalele de tranzacții nu au putut fi aplicate: {reason}; hive-ul original este parsat ca atare"),
             "Intrările scrise doar în jurnal (cele mai recente) pot lipsi sau pot fi fără valori", "Colectarea din nou a hive-ului împreună cu jurnalele", "Posibil"));
+    }
+
+    /// <summary>The evidence by the name it had where it came from; the report adds its code.</summary>
+    private static string Name(EvidenceItem item) => item.OriginalName.Length > 0 ? item.OriginalName : Path.GetFileName(item.StoredPath);
+
+    /// <summary>A gap says nothing of the folders of the computer that did the import or keeps the case: only file names and evidence codes.</summary>
+    private static string Local(CaseWorkspace ws, EvidenceItem hive, string text)
+    {
+        if (hive.OriginalPath.Length > 0) text = text.Replace(hive.OriginalPath, Name(hive), StringComparison.OrdinalIgnoreCase);
+        var root = ws.Root.TrimEnd('\\', '/');
+        // whatever path under the case folder a message carries becomes the file's own name
+        return System.Text.RegularExpressions.Regex.Replace(text, System.Text.RegularExpressions.Regex.Escape(root) + @"(?:[\\/][^\\/:;,'""\r\n)]+)*[\\/]", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
     private static void TryDelete(string path)
@@ -146,7 +158,7 @@ public static class HiveLogReplay
         var sameOriginalHives = all.Where(h => h.EvidenceId != hive.EvidenceId && !IsLogName(h.StoredPath) && h.AcquisitionMethod != "derived" && h.Collector != Collector
             && h.ParentEvidenceId == hive.ParentEvidenceId && string.Equals(h.OriginalPath, hive.OriginalPath, StringComparison.OrdinalIgnoreCase)).ToList();
         if (sameOriginalHives.Count > 0 || byPath.Select(l => Path.GetExtension(l.OriginalPath).ToUpperInvariant()).Distinct().Count() != byPath.Count)
-            return ([], $"asociere ambiguă între jurnale și hive: aceeași cale de origine ({hive.OriginalPath}) pentru mai multe probe ({string.Join(", ", sameOriginalHives.Select(h => h.EvidenceId).Append(hive.EvidenceId).Concat(byPath.Select(l => l.EvidenceId)))}); nu se aplică niciun jurnal");
+            return ([], $"asociere ambiguă între jurnale și hive: aceeași cale de origine (fișierul „{Name(hive)}”) pentru mai multe probe ({string.Join(", ", sameOriginalHives.Select(h => h.EvidenceId).Append(hive.EvidenceId).Concat(byPath.Select(l => l.EvidenceId)))}); nu se aplică niciun jurnal");
         return (byPath, null);
     }
 

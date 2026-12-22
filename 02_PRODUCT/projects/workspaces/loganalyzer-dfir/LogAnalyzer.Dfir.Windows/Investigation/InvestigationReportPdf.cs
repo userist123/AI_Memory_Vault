@@ -322,8 +322,13 @@ public static class InvestigationReportPdf
                 col.Item().Row(row =>
                 {
                     void Box(RowDescriptor rw, string value, string label, string sub, string color) { sub = W(sub); printed.Add($"{value} {label} {sub}".Trim()); InvestigationReportPdf.Box(rw, value, label, sub, color); }
-                    Box(row, r.Findings.Count(f => f.Severity == Severity.Critical).ToString(), "CRITICE", $"{summary.CriticalConfirmed} cu probe verificate · {RoText.Count(summary.CriticalIndicative, "indicativă", "indicative")}", "#7f1d1d");
-                    Box(row, r.Findings.Count(f => f.Severity == Severity.High).ToString(), "RIDICATE", $"{summary.HighConfirmed} cu probe verificate · {RoText.Count(summary.HighIndicative, "indicativă", "indicative")}", "#b45309");
+                    // only the parts that are there: „0 cu probe verificate · 0 indicative” says nothing
+                    string Split(int checkedCount, int indicative) => string.Join(" · ", new[]
+                    {
+                        checkedCount > 0 ? $"{checkedCount} cu probe verificate" : "", indicative > 0 ? RoText.Count(indicative, "indicativă", "indicative") : "",
+                    }.Where(x => x.Length > 0));
+                    Box(row, r.Findings.Count(f => f.Severity == Severity.Critical).ToString(), "CRITICE", Split(summary.CriticalConfirmed, summary.CriticalIndicative), "#7f1d1d");
+                    Box(row, r.Findings.Count(f => f.Severity == Severity.High).ToString(), "RIDICATE", Split(summary.HighConfirmed, summary.HighIndicative), "#b45309");
                     Box(row, r.Findings.Count(f => f.Severity == Severity.Medium).ToString(), "MEDII", "", "#78716c");
                     Box(row, RoText.Number(r.Timeline.Count), "EVENIMENTE", "", "#334155");
                     Box(row, r.Gaps.Count.ToString(), "SURSE LIPSĂ SAU INCOMPLETE", "", "#475569");
@@ -457,7 +462,7 @@ public static class InvestigationReportPdf
                 {
                     Head("Elemente de probă colectate și citite");
                     foreach (var c in r.Collection)
-                        P(col, $"{LogAnalyzer.Dfir.Language.SourceNames.WithId(c.Collector)}: {RoLabels.Source(c.Status)}, {RoText.Count(c.EvidenceCount, "element de probă", "elemente de probă")} ({InvestigationReportText.Span(c.StartUtc, c.EndUtc, zone)}) {InvestigationReportText.GroupErrors(c.Errors)}").FontSize(7.5f);
+                        P(col, $"{LogAnalyzer.Dfir.Language.SourceNames.WithId(c.Collector)}: {RoLabels.Source(c.Status)}, {InvestigationReportText.Some(c.EvidenceCount, "niciun element de probă", "element de probă", "elemente de probă")} ({InvestigationReportText.Span(c.StartUtc, c.EndUtc, zone)}) {InvestigationReportText.GroupErrors(c.Errors)}").FontSize(7.5f);
                     P(col, "Fișele colectării").Bold().FontSize(9).FontColor(Ink);
                     if (r.AcquisitionRunsError.Length > 0)
                         P(col, RoText.CleanPathsInText("Fișele de colectare nu au putut fi citite: " + r.AcquisitionRunsError)).FontSize(7.5f).Bold();

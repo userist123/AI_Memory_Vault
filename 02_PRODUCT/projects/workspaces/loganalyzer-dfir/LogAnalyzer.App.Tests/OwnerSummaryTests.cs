@@ -38,7 +38,7 @@ public sealed class OwnerSummaryTests : IDisposable
 
     private static string Box(string text)
     {
-        int a = text.IndexOf("Rezumat pentru proprietar\n", StringComparison.Ordinal);
+        int a = text.IndexOf(InvestigationReportText.OwnerSummaryHeading + "\n", StringComparison.Ordinal);
         Assert.True(a >= 0, "box missing");
         int b = text.IndexOf("Greșeli găsite: ", a, StringComparison.Ordinal);
         return text[a..b];
@@ -67,7 +67,7 @@ public sealed class OwnerSummaryTests : IDisposable
         Assert.Contains("Medie · Excluderi Defender → Ce faceți: Notați (sau fotografiați) lista de excluderi, apoi ștergeți-le pe cele pe care nu le recunoașteți.", box);
         Assert.Contains("Medie · Auditul autentificarilor lipseste → Ce faceți: Porniți auditarea pentru autentificări", box);
         Assert.Equal(3, Regex.Matches(box, "→ Ce faceți:").Count);
-        Assert.True(text.IndexOf("Rezumat pentru proprietar\n", StringComparison.Ordinal) < text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal));
+        Assert.True(text.IndexOf(InvestigationReportText.OwnerSummaryHeading + "\n", StringComparison.Ordinal) < text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal));
         Assert.DoesNotContain("neconform", text, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -174,7 +174,7 @@ public sealed class OwnerSummaryTests : IDisposable
     public void Without_mistakes_neither_the_box_nor_the_annex_is_printed()
     {
         var none = Print([F("F-0001", "CFG-SMB1", Severity.Info, "Informativ", 1)]);
-        Assert.DoesNotContain("Rezumat pentru proprietar", none);
+        Assert.DoesNotContain(InvestigationReportText.OwnerSummaryHeading, none);
         Assert.DoesNotContain("Listă de verificare (Cum verificați)", none);
     }
 

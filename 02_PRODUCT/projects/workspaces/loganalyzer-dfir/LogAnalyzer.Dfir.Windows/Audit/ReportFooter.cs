@@ -24,12 +24,12 @@ public static class ReportFooter
     public static IReadOnlyList<string> ProvenanceFor(TimeZoneInfo zone) =>
     [
         $"Generat de {Program.Value}",
-        $"liste de detecție: {LogAnalyzer.Dfir.Analysis.ShippedData.Description}",
-        $"fus orar al stației: {LogAnalyzer.Dfir.Language.RoText.ZoneName(zone, DateTimeOffset.Now)}",
+        $"Liste de detecție: {LogAnalyzer.Dfir.Analysis.ShippedData.Description}",
+        $"Fus orar al stației: {LogAnalyzer.Dfir.Language.RoText.ZoneName(zone, DateTimeOffset.Now)}",
     ];
 
     /// <summary>The footer's line: application, lists and zone together.</summary>
-    public static string ShortLine(TimeZoneInfo zone) => string.Join(" · ", ProvenanceFor(zone));
+    public static string ShortLine(TimeZoneInfo zone) => string.Join(" · ", ProvenanceFor(zone).Select((l, i) => i == 0 ? l : char.ToLowerInvariant(l[0]) + l[1..]));
 
     /// <summary>Longest provenance line the layout is designed for; the test keeps every line under it.</summary>
     public const int MaxLineLength = 120;

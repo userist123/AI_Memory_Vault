@@ -341,6 +341,8 @@ public sealed class HiveLogReplayTests : IDisposable
 
         Assert.Empty(map);
         Assert.Equal(2, res.Gaps.Count(g => g.Reason.Contains("asociere ambiguă")));
+        // the report goes to other people: no folder of the computer that imported the files, each hive by its name and code
+        Assert.All(res.Gaps, g => { Assert.DoesNotContain(Path.GetDirectoryName(files[0])!, g.Reason); Assert.StartsWith("EV-", g.Reason); });
         Assert.DoesNotContain(ws.LoadEvidence(), e => e.ParentEvidenceId is not null);
     }
 

@@ -179,4 +179,35 @@ public sealed class Wave9A3Tests(ITestOutputHelper output) : IDisposable
         Assert.Contains("RecentDocs", string.Join("\n", Limits("RecentDocs", @"NTUSER\x", "UserHiveParser")));
         Assert.Contains("RecentDocs", string.Join("\n", Limits("", @"NTUSER\x", "UserHiveParser")));
     }
+
+    [Fact]
+    public void Times_sources_and_counts_are_said_in_the_readers_words()
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("t", TimeSpan.FromHours(2), "t", "t");
+        using var clock = LogAnalyzer.Dfir.Language.CaseClock.Use(zone);
+        var check = new LogAnalyzer.Dfir.Case.PreReportCheck(3, 0, 0, 0, true, false, new DateTimeOffset(2026, 12, 22, 13, 58, 0, TimeSpan.Zero), "caz X");
+        Assert.Contains(LogAnalyzer.Dfir.Language.CaseClock.At(check.AtUtc), check.Line);
+        Assert.DoesNotContain("13:58 UTC, ", check.Line);
+        Assert.Equal("jurnalul AnyDesk", LogAnalyzer.Verification.ArtifactKinds.FamilyLabel("Artifact:AnyDeskConnectionTrace"));
+        Assert.Equal("scurtătura LNK", LogAnalyzer.Verification.ArtifactKinds.FamilyLabel("LNK"));
+        Assert.Equal("definiția activității planificate", LogAnalyzer.Verification.ArtifactKinds.FamilyLabel("ScheduledTask"));
+        Assert.DoesNotContain("Intern", LogAnalyzer.Verification.ArtifactKinds.FamilyLabel("Artifact:InternNou"));
+        Assert.All(InvestigationReportText.IdentityLines(new LogAnalyzer.Dfir.Identity.IdentityReport { Identities = [new() { Key = "k", Sid = "S" }] }, null),
+            l => Assert.DoesNotMatch(@"(?<![\d.,])0 ", l.Text));
+        Assert.StartsWith("Liste", LogAnalyzer.Dfir.Windows.Audit.ReportFooter.ProvenanceFor(zone)[1]);
+        Assert.Contains(" · liste de detecție", LogAnalyzer.Dfir.Windows.Audit.ReportFooter.ShortLine(zone));
+
+        var f = new Finding
+        {
+            FindingId = "F-1", RuleId = "R", Title = "t", Description = "d", FirstSeenUtc = check.AtUtc,
+            SupportingEvidence = [new EvidenceRef("E-1", "a", "d"), new EvidenceRef("E-1", "b", "d", TimeSource: "Registry LastWrite (cheie)")],
+        };
+        var lines = string.Join("\n", InvestigationReportText.MistakeBlockOf(f, zone, _ => []).Lines);
+        Assert.Contains("sursa orei: ultima scriere a cheii de registru", lines);
+        Assert.DoesNotContain("Necunoscut", lines);
+        var rule = new LogAnalyzer.Dfir.Detection.DetectionRule("r1", "1", LogAnalyzer.Dfir.Detection.DetectionKind.Sigma, "R", "ab", "r.yml", "", "high", "");
+        var hit = new LogAnalyzer.Dfir.Detection.DetectionResult("r1", "1", "ab", LogAnalyzer.Dfir.Detection.DetectionKind.Sigma, "R", "E-1", "row=1", "ab", "m", Classification.Direct, Confidence.High, "x", check.AtUtc);
+        var block = string.Join("\n", InvestigationReportText.RuleMistakeBlockOf(new(hit, rule, 1, check.AtUtc), zone, null, null, _ => []).Lines);
+        Assert.Contains("nivelul regulii: ridicat", block);
+    }
 }
