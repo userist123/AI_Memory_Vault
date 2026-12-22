@@ -274,6 +274,7 @@ def _row(text: str, first_cell: str) -> str:
 
 
 _MCP_SERVER = "03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py"
+_ROUTE_LAUNCHER = "cognitive_core/route_cli.py"  # the same command from the repository root; asks nothing by itself
 _ROUTE_CONSUMERS = {  # source file -> what in it consults the router
     ".claude/skills/cost-router/hook_agent_model.py": "run_module('routing.route_cli'",
     ".claude/skills/cost-router/lib/vault_router.py": "run_module('routing.route_cli'",
@@ -285,7 +286,8 @@ def test_the_routing_row_names_exactly_the_consumers_the_code_has(state_text):
     """`route` is consulted by the cost-router spawn hook and helper (as a child process, so no import
     shows it) and by the MCP server. If one appears or disappears, the row must change in the same commit."""
     row = _row(state_text, "packages/routing/")
-    assert _production_importers("routing", ("routing", "agent_bridge")) == [_MCP_SERVER], "update VAULT_STATE.md section 3"
+    assert _production_importers("routing", ("routing", "agent_bridge")) == [_ROUTE_LAUNCHER, _MCP_SERVER], "update VAULT_STATE.md section 3"
+    assert "`python -m cognitive_core.route_cli`" in row
     skill = REPO / ".claude" / "skills" / "cost-router"
     children = {p.relative_to(REPO).as_posix() for p in skill.rglob("*.py")
                 if "run_module('routing.route_cli'" in p.read_text(encoding="utf-8")}

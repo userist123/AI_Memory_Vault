@@ -45,6 +45,14 @@ def _run(tmp_path: Path, bindir: Path, *args: str) -> subprocess.CompletedProces
                           capture_output=True, text=True, timeout=60)
 
 
+def test_the_launcher_at_the_repository_root_runs_the_same_command(tmp_path):
+    env = {"PATH": str(_fakes(tmp_path)), "PYTHONDONTWRITEBYTECODE": "1"}  # no PYTHONPATH: only the current folder
+    for runtime, status, code in (("codex", "ROUTED", 0), ("nonexistent_runtime", "BLOCKED", 1)):
+        p = subprocess.run([sys.executable, "-m", "cognitive_core.route_cli", "route", "--runtime", runtime, "--goal", "g"],
+                           env=env, cwd=ROOT, capture_output=True, text=True, timeout=60)
+        assert (json.loads(p.stdout)["status"], p.returncode) == (status, code), p.stderr
+
+
 def test_completed_dispatch_exits_zero(tmp_path):
     p = _run(tmp_path, _fakes(tmp_path), "dispatch", "--runtime", "claude_code", "--execute", "--goal", "g")
     assert p.returncode == 0, p.stdout + p.stderr
