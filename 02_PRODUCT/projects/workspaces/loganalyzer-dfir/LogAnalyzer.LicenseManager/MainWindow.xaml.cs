@@ -74,13 +74,29 @@ public partial class MainWindow : Window
             TxtHwid.Text = req.HardwareId;
             foreach (ComboBoxItem item in CmbModule.Items) if ((string)item.Content == req.Module) CmbModule.SelectedItem = item;
             ApplyModuleDefaults();
+            ClearCustomer();   // another request: the previous customer's details and licence must not stay
+            ClearIssued();
             ShowStatus($"Cerere încărcată: Hardware ID {req.HardwareId}, modulul {req.Module}. Completați titularul și generați licența.", ok: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowStatus("Fișierul nu poate fi citit: " + ex.Message, ok: false); }
     }
 
+    private void ClearCustomer()
+    {
+        TxtClient.Text = TxtHolder.Text = TxtNotes.Text = "";
+    }
+
+    /// <summary>After a failed or a replaced issue the previous licence can no longer be copied or saved.</summary>
+    private void ClearIssued()
+    {
+        _current = null;
+        TxtLicense.Text = "";
+        BtnCopy.IsEnabled = BtnSave.IsEnabled = false;
+    }
+
     private void Generate_Click(object sender, RoutedEventArgs e)
     {
+        ClearIssued();
         var hwid = TxtHwid.Text.Trim().ToUpperInvariant();
         var holderText = TxtHolder.Text.Trim();
         var features = FeatureBoxes.Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
@@ -96,6 +112,10 @@ public partial class MainWindow : Window
         }
         string licenseString;
         var unprotectedKey = false;
+        (bool Trusted, string Text) keyNotice;
+        string? clockNotice = null;
+        try { clockNotice = LicenseIssue.ClockNotice(_ledger.ReadAll().Select(l => l.IssuedUtc), DateTime.UtcNow); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { clockNotice = "Registrul nu poate fi citit, deci data calculatorului nu a fost comparată cu el: " + ex.Message; }
         try
         {
             var keyText = File.ReadAllText(TxtKeyPath.Text.Trim());
@@ -109,6 +129,7 @@ public partial class MainWindow : Window
                 ShowStatus("Auto-verificarea a eșuat: licența nu ar fi acceptată de aplicație. Nu o distribui.", ok: false);
                 return;
             }
+            keyNotice = LicenseIssue.KeyNotice(Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()), LicenseService.EmbeddedPublicKeys());
             unprotectedKey = !LogAnalyzer.Dfir.Reporting.ReportKeyProtection.IsProtected(keyText);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Security.Cryptography.CryptographicException or ArgumentException)
@@ -122,14 +143,15 @@ public partial class MainWindow : Window
         TxtLicense.Text = licenseString;
         BtnCopy.IsEnabled = BtnSave.IsEnabled = true;
         var summary = LicenseIssue.Summary(SelectedModule, hwid, holderText, features, expiry);
-        var keyWarning = unprotectedKey ? " Atenție: cheia privată este stocată necriptat." : "";
+        var keyWarning = (unprotectedKey ? " Atenție: cheia privată este stocată necriptat." : "") + " " + keyNotice.Text + (clockNotice is null ? "" : " " + clockNotice);
         try { _ledger.Append(_current); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ShowStatus($"Licența a fost generată și verificată ({summary}), dar NU a fost trecută în registru: {ex.Message}{keyWarning}", ok: false);
             return;
         }
-        ShowStatus($"Licență verificată cu aceeași logică ca aplicația și trecută în registru: {summary}.{keyWarning}", ok: !unprotectedKey);
+        ShowStatus($"Licență verificată cu aceeași logică ca aplicația și trecută în registru: {summary}.{keyWarning}", ok: !unprotectedKey && keyNotice.Trusted && clockNotice is null);
+        ClearCustomer();
         RefreshLedger();
     }
 
@@ -153,12 +175,12 @@ public partial class MainWindow : Window
         {
             FileName = "license.lic",
             Filter = "Licență LogAnalyzer (license.lic)|license.lic|Toate fișierele|*.*",
-            Title = "Salvează license.lic lângă executabilul aplicației pe stația clientului",
+            Title = "Salvează license.lic (clientul îl importă din fereastra de activare)",
         };
         if (dlg.ShowDialog(this) != true) return;
         try { File.WriteAllText(dlg.FileName, _current.License); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowStatus("Fișierul license.lic nu a putut fi scris: " + ex.Message, ok: false); return; }
-        ShowStatus($"Salvat: {dlg.FileName}. Fișierul trebuie pus în același folder cu LogAnalyzer.exe.", ok: true);
+        ShowStatus($"Salvat: {dlg.FileName}. Clientul îl importă din fereastra de activare („Importă fișierul de licență…”).", ok: true);
     }
 
     private void OpenLedger_Click(object sender, RoutedEventArgs e)
