@@ -19,7 +19,6 @@ namespace LogAnalyzer.Core.Services.Details
         private static readonly Dictionary<string, (string Name, string What)> Kinds = new()
         {
             ["ExplainableRiskFactor"] = ("Factor de risc", "Un motiv pentru care aplicația a crescut scorul de risc al stației. Punctele arată cât contează din scorul total de 100."),
-            ["AiAnomalyItem"] = ("Anomalie detectată automat", "Un comportament care iese din tiparul obișnuit al stației. Anomalia nu înseamnă automat un atac; este un semn de verificat."),
             ["UbaAnomalyItem"] = ("Comportament neobișnuit al unui utilizator", "Activitatea unei persoane diferă de obiceiurile ei (oră, stație, volum)."),
             ["AttackStorylineNode"] = ("Etapă în firul atacului", "Un pas din succesiunea reconstruită a unui posibil atac (de exemplu intrare, persistență, exfiltrare)."),
             ["AptActorProfile"] = ("Profil de grup de atacatori", "Un grup cunoscut ale cărui tehnici seamănă cu ce s-a găsit. Asemănarea NU înseamnă că grupul a atacat; arată doar tipare comune."),

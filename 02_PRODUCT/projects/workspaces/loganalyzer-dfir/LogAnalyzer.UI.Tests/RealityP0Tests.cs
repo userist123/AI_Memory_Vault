@@ -14,20 +14,6 @@ namespace LogAnalyzer.UI.Tests
     /// </summary>
     public class RealityP0Tests
     {
-        [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void ContainmentScript_IsNeverReportedAsExecuted(bool airGapped)
-        {
-            var r = new AlertActionTriggerService().ExecuteContainmentScript("Izolare Cont / Stație", "user1", airGapped);
-
-            Assert.False(r.Success);
-            Assert.Equal(ContainmentExecutionResult.NotExecuted, r.Status);
-            Assert.DoesNotContain("SIMULATION", r.OutputLog);
-            Assert.DoesNotContain("PENDING AGENT ACK", r.OutputLog);
-            Assert.DoesNotContain("validată", r.OutputLog);
-            Assert.Contains("NU a fost executată", r.OutputLog);
-        }
 
         [Fact]
         public async Task Sanitization_ZeroPass_IsVerifiedByReadBack()

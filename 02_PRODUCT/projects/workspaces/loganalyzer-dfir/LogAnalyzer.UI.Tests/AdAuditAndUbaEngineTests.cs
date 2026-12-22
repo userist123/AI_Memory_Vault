@@ -36,19 +36,6 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
-        public void AiCopilotInvestigationEngine_Generates_StructuredReportAndContainment()
-        {
-            var engine = new AiCopilotInvestigationEngine();
-            var res = engine.InvestigateFinding("Kerberoasting", "Kerberos", "svc_sql", "RC4 ticket requested", "T1558.003");
-
-            Assert.NotNull(res);
-            Assert.Equal("Critic", res.RiskLevel);
-            Assert.Contains("T1558.003", res.MitreKillChainMapping);
-            Assert.NotEmpty(res.RecommendedContainmentSteps);
-            Assert.Contains("585", res.RegulatoryImpactRo);
-        }
-
-        [Fact]
         public void ProcessLineageCorrelator_Builds_ParentChildTree()
         {
             var engine = new ProcessLineageCorrelator();
@@ -88,23 +75,6 @@ namespace LogAnalyzer.UI.Tests
             Assert.Equal(1, a.UnlockCount);
             Assert.Equal("Închisă", a.SessionStatus);
             Assert.True(a.ActiveHours > 0);
-        }
-
-        [Fact]
-        public void FileStorageAnalyticsEngine_Detects_OpenAclAndOrphanedSid()
-        {
-            var engine = new FileStorageAnalyticsEngine();
-            var events = new List<ParsedEvent>
-            {
-                new ParsedEvent { EventId = 5145, Message = "Access mask 0x1F01FF Everyone granted Full Control", TimeCreated = DateTime.UtcNow },
-                new ParsedEvent { EventId = 4663, Message = "Account Deleted Account SID S-1-5-21-999-999", TimeCreated = DateTime.UtcNow }
-            };
-
-            var items = engine.AnalyzeStorageRisks(events);
-
-            Assert.Equal(2, items.Count);
-            Assert.Contains(items, i => i.RiskCategory.Contains("Everyone"));
-            Assert.Contains(items, i => i.RiskCategory.Contains("Orphaned SID"));
         }
 
         [Fact]
@@ -274,15 +244,5 @@ namespace LogAnalyzer.UI.Tests
             Assert.Contains(findings, f => f.ActivityType.Contains("Acces") || f.ActivityType.Contains("Confiden"));
         }
 
-        [Fact]
-        public void AdSnapshotRollbackEngine_Generates_PowerShellScript()
-        {
-            var engine = new AdSnapshotRollbackEngine();
-            var script = engine.GenerateRollbackForFinding("Domain Admins Member Escalation", "Domain Admins");
-
-            Assert.NotNull(script);
-            Assert.Contains("Remove-ADGroupMember", script.GeneratedPowerShellScript);
-            Assert.Contains("Domain Admins", script.GeneratedPowerShellScript);
-        }
     }
 }

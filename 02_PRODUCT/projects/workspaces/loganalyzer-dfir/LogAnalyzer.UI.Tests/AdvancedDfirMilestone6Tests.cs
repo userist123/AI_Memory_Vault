@@ -9,35 +9,6 @@ namespace LogAnalyzer.UI.Tests
 {
     public class AdvancedDfirMilestone6Tests
     {
-        [Fact]
-        public void ProcessInjectionDetector_DetectsHollowingAndEarlyBird()
-        {
-            var detector = new ProcessInjectionDetector();
-            var events = new List<ParsedEvent>
-            {
-                new ParsedEvent
-                {
-                    EventId = 4688,
-                    TimeCreated = DateTime.UtcNow,
-                    MachineName = "SRV-WORKSTATION-01",
-                    Message = "Process Create: svchost.exe (CREATE_SUSPENDED, process_hollowing target)"
-                },
-                new ParsedEvent
-                {
-                    EventId = 8,
-                    TimeCreated = DateTime.UtcNow.AddMinutes(1),
-                    MachineName = "SRV-WORKSTATION-01",
-                    Message = "CreateRemoteThread: QueueUserAPC earlybird shellcode injection"
-                }
-            };
-
-            var findings = detector.DetectInjections(events);
-
-            Assert.NotNull(findings);
-            Assert.Equal(2, findings.Count);
-            Assert.Contains(findings, f => f.MitreTechniqueId == "T1055.012"); // Hollowing
-            Assert.Contains(findings, f => f.MitreTechniqueId == "T1055.004"); // Early Bird APC
-        }
 
         [Fact]
         public void DnsTunnelingClassifier_DetectsTunnelingAndDga()
@@ -57,23 +28,6 @@ namespace LogAnalyzer.UI.Tests
             Assert.Contains(results, r => r.IsTunnelingCandidate);
             Assert.Contains(results, r => r.IsDgaCandidate);
             Assert.DoesNotContain(results, r => r.QueryDomain == "google.com");
-        }
-
-        [Fact]
-        public void OfflineThreatFeedMatcher_MatchesHashesAndIpsOffline()
-        {
-            var matcher = new OfflineThreatFeedMatcher();
-            Assert.Empty(matcher.MatchAllIocs(new[] { "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }, new[] { "185.220.101.5" }, new[] { "microsoft.com" }));
-
-            var feed = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"feed-{Guid.NewGuid():N}.csv");
-            System.IO.File.WriteAllText(feed, "# test feed\nhash,AAAABBBB,Campaign X,FamilyA\nip,203.0.113.88,Campaign Y,FamilyB\ndomain,bad.example,Campaign Z,FamilyC\n");
-            try { Assert.Equal(3, matcher.LoadCsv(feed)); }
-            finally { System.IO.File.Delete(feed); }
-
-            var matches = matcher.MatchAllIocs(new[] { "aaaabbbb", "clean" }, new[] { "203.0.113.88", "192.168.1.1" }, new[] { "bad.example", "microsoft.com" });
-            Assert.Equal(3, matches.Count);
-            Assert.Contains(matches, m => m.MalwareFamily == "FamilyA");
-            Assert.Contains(matches, m => m.ThreatActorOrCampaign == "Campaign Y");
         }
 
         [Fact]

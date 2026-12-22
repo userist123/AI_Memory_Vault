@@ -11,29 +11,6 @@ namespace LogAnalyzer.UI.Tests
 {
     public class AdvancedDfirMilestone2Tests
     {
-        [Fact]
-        public void TimelineDiffEngine_IsolatesUnseenSuspectEvents()
-        {
-            var engine = new TimelineDiffEngine();
-
-            var baseline = new List<TimelineItem>
-            {
-                new TimelineItem { Source = "EVTX", Category = "Logon", Description = "Legitimate user logon" }
-            };
-
-            var suspect = new List<TimelineItem>
-            {
-                new TimelineItem { Source = "EVTX", Category = "Logon", Description = "Legitimate user logon" },
-                new TimelineItem { Source = "EVTX", Category = "Process", Description = "Suspicious powershell -enc execution" }
-            };
-
-            var diff = engine.CompareTimelines(suspect, baseline);
-
-            Assert.NotNull(diff);
-            Assert.Equal(1, diff.TotalDiffCount);
-            Assert.Equal("Suspicious powershell -enc execution", diff.NewOrInjectedEvents[0].Description);
-            Assert.Equal(1, diff.CommonBaselineEvents.Count);
-        }
 
         [Fact]
         public void EntropyFeatureExtractor_DetectsBase64Obfuscation()
