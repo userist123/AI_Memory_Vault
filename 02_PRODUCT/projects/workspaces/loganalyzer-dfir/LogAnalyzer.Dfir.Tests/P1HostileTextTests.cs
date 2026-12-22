@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Detection;
@@ -54,6 +54,17 @@ public sealed class P1HostileTextTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData("# net stop WinDefend nu este permis")]
+    [InlineData("cmd /c findstr \"sc stop WinDefend\" a.bat")]
+    [InlineData("rem net stop WinDefend")]
+    [InlineData("<# Set-NetFirewallProfile -Enabled False #>")]
+    public void The_session_rules_say_the_same(string line)
+    {
+        Assert.DoesNotContain("T1562", EventRules.JudgeScript(line)?.Technique ?? "");
+        Assert.DoesNotContain("T1562", EventRules.JudgeCommand(new LogAnalyzer.Core.Services.CommandFact(line))?.Technique ?? "");
+    }
+
+    [Theory]
     [InlineData("echo ok; net stop WinDefend")]
     [InlineData("cmd /c echo x & sc stop WinDefend")]
     [InlineData("cmd /c echo # & sc stop WinDefend")]
@@ -96,6 +107,8 @@ public sealed class P1HostileTextTests(ITestOutputHelper output)
     [Fact]
     public void No_text_ends_or_stalls_the_rules()
     {
+        var sigma = SigmaLite.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "Rules", "sigma"));
+        Assert.NotEmpty(sigma.Rules);
         var total = Stopwatch.StartNew();
         var slow = new List<string>();
         foreach (var unit in Units)
@@ -113,6 +126,7 @@ public sealed class P1HostileTextTests(ITestOutputHelper output)
                 {
                     var watch = Stopwatch.StartNew();
                     Correlation.Run([e]);
+                    _ = sigma.Match([e], new List<RuleTimeout>()).Count();
                     if (watch.ElapsedMilliseconds > 700) slow.Add($"Run '{unit}' {e.EventId}: {watch.ElapsedMilliseconds}");
                     watch.Restart();
                     Wp14Rules.Run([e], () => "F", new Wp14Input());
