@@ -63,8 +63,9 @@ namespace LogAnalyzer.Infrastructure
                     } 
                     catch { /* Fallback dacă descrierea nu poate fi rezolvată nativ */ }
 
-                    string level = "Info";
-                    try { level = record.LevelDisplayName ?? "Info"; } catch { }
+                    // the number, never LevelDisplayName: Windows translates the name
+                    string level = "";
+                    try { level = EventLevels.FromNumber(record.Level); } catch (EventLogException) { }
 
                     string xml = string.Empty;
                     try { xml = record.ToXml() ?? string.Empty; } catch { }
