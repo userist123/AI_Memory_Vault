@@ -7,7 +7,7 @@ The authoritative list, with what each would need in order to be wired, is secti
 Marked in code in this change:
 
 - Parsers (`LogAnalyzer.Infrastructure/Parsers`): `MftParser`, `AntiForensicsArtifactsParser`, `UsbForensicsParser`, `BrowserForensicsParser`, `SrumParser`, `AmcacheShimcacheParser`, `LnkParserPlugin`, `PrefetchParserPlugin`, `ShimcacheParserPlugin`, `UserActivityParser`, `VolatilityBridgeParser`, `RdpBitmapCacheParser`, `CrossPlatformLogsParser`, `EvtxCarverEngine`, `M365EntraIdLogsParser`, `RegistryParser`, and the legacy `PrefetchParser` (same simple name as the wired `LogAnalyzer.Dfir.Windows.Parsers.PrefetchParser`).
-- Services (`LogAnalyzer.Core/Services`): `DnsTunnelingClassifier`, `LivingOffTheCloudEngine`, `ProcessInjectionDetector`, `RansomwareDetectionEngine`, `SysmonCorrelationEngine`, `StixBundleExportService`, `CaseSnapshotService`, `AutomatedRuleGenerator`, `OfflineThreatFeedMatcher`, `SecurityEventIngestionService`.
+- Services (`LogAnalyzer.Core/Services`): `DnsTunnelingClassifier`, `LivingOffTheCloudEngine`, `ProcessInjectionDetector`, `SysmonCorrelationEngine`, `StixBundleExportService`, `CaseSnapshotService`, `AutomatedRuleGenerator`, `OfflineThreatFeedMatcher`, `SecurityEventIngestionService`.
 
 Not edited, noted only:
 

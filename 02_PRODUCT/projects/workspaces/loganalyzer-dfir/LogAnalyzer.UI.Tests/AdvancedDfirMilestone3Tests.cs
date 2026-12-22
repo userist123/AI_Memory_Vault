@@ -12,36 +12,6 @@ namespace LogAnalyzer.UI.Tests
     public class AdvancedDfirMilestone3Tests
     {
         [Fact]
-        public void RansomwareDetectionEngine_DetectsShadowCopyDeletionAndEncryptedExtensions()
-        {
-            var engine = new RansomwareDetectionEngine();
-            var events = new List<ParsedEvent>
-            {
-                new ParsedEvent
-                {
-                    EventId = 4688,
-                    TimeCreated = DateTime.UtcNow,
-                    MachineName = "FILE-SERVER-01",
-                    Message = "A new process was created. Command Line: vssadmin delete shadows /all /quiet"
-                },
-                new ParsedEvent
-                {
-                    EventId = 4663,
-                    TimeCreated = DateTime.UtcNow.AddMinutes(1),
-                    MachineName = "FILE-SERVER-01",
-                    Message = "An attempt was made to access an object. Object Name: C:\\Shares\\Finance\\Q4_Report.xlsx.lockbit"
-                }
-            };
-
-            var findings = engine.AnalyzeEvents(events);
-
-            Assert.NotNull(findings);
-            Assert.Equal(2, findings.Count);
-            Assert.Contains(findings, f => f.MitreTechniqueId == "T1490"); // Shadow copy deletion
-            Assert.Contains(findings, f => f.MitreTechniqueId == "T1486"); // Ransomware encryption
-        }
-
-        [Fact]
         public async Task VolatilityBridgeParser_ParsesMalfindJson()
         {
             var parser = new VolatilityBridgeParser();

@@ -47,7 +47,7 @@ public sealed class SessionAdReportTests
         var csv = Csv(AdReportScope.CountOnly(5), [new StandaloneSamFinding { FindingType = "Stick USB", Timestamp = At.ToLocalTime() }],
             [new KerberosAdFinding { AttackType = "x", Timestamp = At.ToLocalTime() }]);
         Assert.Contains("Stick USB", csv);
-        Assert.Contains("Evenimente de stocare USB,1", csv);
+        Assert.Contains("Dispozitive de stocare USB văzute în evenimente,1", csv);
         Assert.Equal(2, csv.Split("2026-03-01 10:00:00 UTC").Length - 1);
     }
 }
