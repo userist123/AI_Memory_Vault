@@ -141,6 +141,38 @@ public sealed class DatabaseBlocksTests : IDisposable
     }
 
     [Fact]
+    public void The_threads_of_a_search_never_keep_each_other_out_of_the_database()
+    {
+        // the first connection to the file makes the index of its -wal and the last one removes it, and each keeps every other out for that moment: one search in sixty waited a whole
+        // second for its own threads. They open one after another, and none closes before the last one has finished.
+        _db.SaveEvents(Enumerable.Range(0, 6000).Select(i => Event(i, "rândul " + i)));
+        int opening = 0, together = 0, closed = 0;
+        var connections = new List<Microsoft.Data.Sqlite.SqliteConnection>();
+        var db = new DatabaseService(_dir, Key)
+        {
+            Opened = connection =>
+            {
+                var now = Interlocked.Increment(ref opening);
+                Thread.Sleep(30);   // longer than the blocks take the threads that are already reading
+                lock (connections)
+                {
+                    together = Math.Max(together, now);
+                    closed += connections.Skip(1).Count(c => c.State != System.Data.ConnectionState.Open);   // the first one is not of a thread: it asks what is new
+                    connections.Add(connection);
+                }
+                Interlocked.Decrement(ref opening);
+            },
+        };
+        for (var search = 0; search < 10; search++)
+        {
+            connections.Clear();
+            Assert.Equal(1, db.GetEventsCount("rândul 59" + search + "7", null!, null!));
+            Assert.All(connections, c => Assert.Equal(System.Data.ConnectionState.Closed, c.State));
+        }
+        Assert.Equal((1, 0), (together, closed));
+    }
+
+    [Fact]
     public void A_search_of_the_events_that_is_not_wanted_any_more_ends_with_the_block_it_is_in()
     {
         _db.SaveEvents(Enumerable.Range(0, 40 * 255).Select(i => Event(i, "rândul " + i)));

@@ -231,27 +231,36 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <summary>One processor stays free for the window.</summary>
         private static readonly int Threads = Math.Clamp(Environment.ProcessorCount - 1, 1, 8);
 
-        /// <summary>Does the work for every block, each thread with its own connection; the first failure ends it and is thrown as it was.</summary>
+        /// <summary>
+        /// Does the work for every block, each thread with its own connection; the first failure ends it and is thrown as it was. The first connection to the file makes the index of
+        /// its -wal and the last one removes it, and each keeps every other out for that moment: the threads open one after another and all is closed after the last has finished,
+        /// so they never wait for each other.
+        /// </summary>
         private void ForEach(BlockSet set, int count, CancellationToken stop, Action<int, Parts> work)
         {
             var next = -1;
-            void Run()
+            var opening = new object();
+            var threads = Math.Clamp(count / 4, 1, Threads);
+            var parts = Enumerable.Range(0, threads).Select(_ => new Parts(() => { lock (opening) return open(); }, set.DataSet)).ToArray();
+            void Run(int thread)
             {
-                using var parts = new Parts(open, set.DataSet);
                 try
                 {
                     for (int i; (i = Interlocked.Increment(ref next)) < count;)
                     {
                         stop.ThrowIfCancellationRequested();
-                        work(i, parts);
+                        work(i, parts[thread]);
                     }
                 }
                 catch { Volatile.Write(ref next, count); throw; }
             }
-            var threads = Math.Min(Threads, count / 4);
-            if (threads <= 1) { Run(); return; }
-            try { Parallel.For(0, threads, new ParallelOptions { MaxDegreeOfParallelism = threads }, _ => Run()); }
+            try
+            {
+                if (threads == 1) Run(0);
+                else Parallel.For(0, threads, new ParallelOptions { MaxDegreeOfParallelism = threads }, Run);
+            }
             catch (AggregateException ex) { ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw(); }
+            finally { foreach (var part in parts) part.Dispose(); }
         }
 
         /// <summary>What one thread reads: the parts of blocks, in one state of the database, from its first read on.</summary>
