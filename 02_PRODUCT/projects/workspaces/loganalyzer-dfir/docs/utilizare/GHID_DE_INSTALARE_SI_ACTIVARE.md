@@ -201,7 +201,7 @@ Dacă o licență salvată nu este acceptată la pornire, fereastra de activare 
 
 ## 7. Licență: stare, reînnoire, expirare
 
-**Stare.** Butonul „Despre și licență” din bara de stare arată versiunea, modulul, titularul, expirarea, drepturile, Hardware ID-ul și starea semnăturii fișierelor.
+**Stare.** Butonul „Despre și licență” din bara de stare arată versiunea, modulul, titularul, expirarea, drepturile, Hardware ID-ul și semnătura fișierului programului. Din aceeași fereastră deschideți ghidul de utilizare („Ghid de utilizare”).
 
 **Reînnoire.** Se poate oricând: „Despre și licență” → „Licență nouă / reînnoire”. După activare aplicația întreabă dacă o închideți acum; paginile și drepturile noi apar după repornire. Cu cel mult 30 de zile înainte de expirare apare textul „Licența expiră în … zile (la …). Cereți din timp o licență nouă.”
 
@@ -261,7 +261,7 @@ Aplicația nu are o funcție de copie de siguranță a întregului folder de dat
 **Restaurare.** Puneți folderele la loc, în același cont Windows, pe același calculator.
 - Baza de lucru este legată de contul Windows, iar cheia jurnalului de autentificare este legată de calculator. Pe alt calculator ele **nu se pot decripta**. Acolo copiați numai folderele de caz (`Cases`) și creați din nou conturile.
 - O copie mai veche a folderului `auth` pusă peste cea curentă poate fi semnalată de martorul anti-revenire.
-- Încercați restaurarea pe un calculator de probă înainte să vă bazați pe ea. Acest scenariu nu este acoperit de testele automate.
+- Încercați restaurarea pe un calculator de probă înainte să vă bazați pe ea. Restaurarea nu este testată automat.
 
 ## 11. Conturi, carduri și parola administratorului principal
 
