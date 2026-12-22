@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Services.Edition;
 using LogAnalyzer.Dfir.Windows.Audit;
 using Xunit;
@@ -153,5 +153,16 @@ public sealed class ControlReportTextTests
         var r = ControlEvaluator.Evaluate(f);
         Assert.Empty(r.Users);
         Assert.DoesNotContain(r.Checks, c => c.Id == "U05");
+    }
+
+    [Fact]
+    public void Nothing_read_is_never_conform()
+    {
+        var f = new StationFacts { Host = "LAB-PC", CollectedUtc = DateTimeOffset.UtcNow, PeriodStartUtc = DateTimeOffset.UtcNow.AddDays(-90), PeriodEndUtc = DateTimeOffset.UtcNow, Posture = StationPosture.Standalone };
+        foreach (var ch in new[] { "Security", "System", "Application" }) f.Coverage.Add(new ChannelCoverage(ch, null, 0, false, "acces refuzat"));
+        var r = ControlEvaluator.Evaluate(f);
+        foreach (var id in new[] { "P05", "P06", "P12", "P13", "A07", "S01", "S02" })
+            Assert.Equal(ControlStatus.Nedeterminat, Check(r, id).Status);
+        Assert.DoesNotContain("ACTIVAT", Check(r, "P06").Detail);
     }
 }

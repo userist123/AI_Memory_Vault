@@ -168,6 +168,8 @@ public static partial class ControlEvaluator
         };
         return writer is null || l.Provider.Length == 0 || l.Provider.Equals(writer, StringComparison.OrdinalIgnoreCase);
     }
+    private const string NotRead = "Starea nu a putut fi citită.";
+
     private static bool ChannelReadable(StationFacts f, string channel) => f.Coverage.Any(c => c.Channel == channel && c.Readable);
 
     /// <param name="cause">Why, when <paramref name="s"/> is NEDETERMINAT. The default is a source that could not be read (most checks); a check that is
@@ -303,14 +305,14 @@ public static partial class ControlEvaluator
             "Porniți UAC (EnableLUA=1), cereți confirmarea administratorului (ConsentPromptBehaviorAdmin=2) și afișați întrebarea pe ecranul securizat (PromptOnSecureDesktop=1). În politica locală (secpol.msc → Local Policies → Security Options) sunt opțiunile care încep cu „User Account Control”.");
 
         bool autologon = S("Winlogon.AutoAdminLogon") == "1";
-        Add(r, "P05", "Politici", "Autentificare automată fără parolă", autologon || S("Winlogon.DefaultPasswordPresent") == "da" ? ControlStatus.Neconform : ControlStatus.Conform,
+        Add(r, "P05", "Politici", "Autentificare automată fără parolă", autologon || S("Winlogon.DefaultPasswordPresent") == "da" ? ControlStatus.Neconform : f.Settings.ContainsKey("Winlogon.AutoAdminLogon") ? ControlStatus.Conform : ControlStatus.Nedeterminat,
             autologon ? $"Stația pornește automat în contul {S("Winlogon.DefaultUserName")}" + (S("Winlogon.DefaultPasswordPresent") == "da" ? ", cu parola stocată în registry." : ".")
-                      : S("Winlogon.DefaultPasswordPresent") == "da" ? "Există o parolă de autologon stocată în registry (valoarea nu a fost citită)." : "Dezactivată.",
+                      : S("Winlogon.DefaultPasswordPresent") == "da" ? "Există o parolă de autologon stocată în registry (valoarea nu a fost citită)." : f.Settings.ContainsKey("Winlogon.AutoAdminLogon") ? "Dezactivată." : NotRead,
             rec: "Aflați întâi parola contului (altfel nu mai puteți intra); apoi opriți autentificarea automată: netplwiz → bifați „Users must enter a user name and password to use this computer”, sau în regedit puneți AutoAdminLogon = 0 și ștergeți DefaultPassword din cheia Winlogon.");
 
         var rdp = S("RDP.fDenyTSConnections");
         Add(r, "P06", "Politici", "Conexiuni Remote Desktop", rdp == "1" ? ControlStatus.Conform : rdp == "" ? ControlStatus.Nedeterminat : f.Posture == StationPosture.Standalone ? ControlStatus.Neconform : ControlStatus.DeVerificat,
-            rdp == "1" ? "Dezactivate." : "Remote Desktop este ACTIVAT.", rec: (f.Posture == StationPosture.Standalone ? "Pe o stație izolată, Remote Desktop trebuie dezactivat" : "Dacă Remote Desktop nu este aprobat în scris, dezactivați-l") + ": Setări → Sistem → Desktop la distanță → Dezactivat (sau sysdm.cpl → fila „Remote”).");
+            rdp == "1" ? "Dezactivate." : rdp == "" ? NotRead : "Remote Desktop este ACTIVAT.", rec: (f.Posture == StationPosture.Standalone ? "Pe o stație izolată, Remote Desktop trebuie dezactivat" : "Dacă Remote Desktop nu este aprobat în scris, dezactivați-l") + ": Setări → Sistem → Desktop la distanță → Dezactivat (sau sysdm.cpl → fila „Remote”).");
 
         var fw = new[] { "Domain", "Private", "Public" }.Select(p => (p, S("Firewall." + p))).ToList();
         Add(r, "P07", "Politici", "Firewall Windows activ pe toate profilurile",
@@ -345,11 +347,12 @@ public static partial class ControlEvaluator
             rec: "Criptați discul de sistem cu BitLocker (Panou de control → BitLocker Drive Encryption). Salvați întâi cheia de recuperare și păstrați-o în afara stației: fără ea, datele se pot pierde. Pe Windows Home, BitLocker lipsește: folosiți soluția de criptare aprobată.");
 
         bool smb1 = S("SMB1.Server") == "1" || S("SMB1.ClientDriverStart") is "2" or "3";
-        Add(r, "P12", "Politici", "SMBv1 dezactivat", smb1 ? ControlStatus.Neconform : ControlStatus.Conform, smb1 ? "Protocolul învechit SMBv1 este activ." : "Dezactivat.",
+        Add(r, "P12", "Politici", "SMBv1 dezactivat", smb1 ? ControlStatus.Neconform : f.Settings.ContainsKey("SMB1.Server") ? ControlStatus.Conform : ControlStatus.Nedeterminat,
+            smb1 ? "Protocolul învechit SMBv1 este activ." : f.Settings.ContainsKey("SMB1.Server") ? "Dezactivat." : NotRead,
             rec: "Eliminați componenta „SMB 1.0/CIFS File Sharing Support” (optionalfeatures.exe; pe server: Server Manager → Remove Roles and Features) și reporniți stația. Verificați întâi că niciun echipament vechi nu mai are nevoie de ea.");
 
-        Add(r, "P13", "Politici", "WDigest nu păstrează parole în memorie", S("WDigest.UseLogonCredential") == "1" ? ControlStatus.Neconform : ControlStatus.Conform,
-            S("WDigest.UseLogonCredential") == "1" ? "UseLogonCredential=1: parolele în clar pot fi extrase din memorie." : "Configurare implicită sigură.",
+        Add(r, "P13", "Politici", "WDigest nu păstrează parole în memorie", S("WDigest.UseLogonCredential") == "1" ? ControlStatus.Neconform : f.Settings.ContainsKey("WDigest.UseLogonCredential") ? ControlStatus.Conform : ControlStatus.Nedeterminat,
+            S("WDigest.UseLogonCredential") == "1" ? "UseLogonCredential=1: parolele în clar pot fi extrase din memorie." : f.Settings.ContainsKey("WDigest.UseLogonCredential") ? "Configurare implicită sigură." : NotRead,
             rec: "Setați UseLogonCredential la 0 (sau ștergeți valoarea), reporniți stația și schimbați parolele folosite pe ea între timp.");
 
         bool usbBlocked = S("USBSTOR.Start") == "4" || S("RemovableStorage.DenyAll") == "1";
@@ -525,8 +528,8 @@ public static partial class ControlEvaluator
 
         var timeChanges = Logs(f, "Security", 4616).Where(l => !V(l, "ProcessName").EndsWith("svchost.exe", StringComparison.OrdinalIgnoreCase) &&
                                                              !SystemAccounts.Contains(V(l, "SubjectUserName"))).ToList();
-        Add(r, "A07", "Audit", "Schimbări manuale ale orei sistemului", timeChanges.Count == 0 ? ControlStatus.Conform : ControlStatus.DeVerificat,
-            timeChanges.Count == 0 ? "Nicio schimbare manuală a orei." : $"{Ro.Capitalize(Ro.CountFem(timeChanges.Count, "schimbare a orei făcută", "schimbări ale orei făcute"))} de utilizatori (pot afecta cronologia).",
+        Add(r, "A07", "Audit", "Schimbări manuale ale orei sistemului", timeChanges.Count > 0 ? ControlStatus.DeVerificat : ChannelReadable(f, "Security") ? ControlStatus.Conform : ControlStatus.Nedeterminat,
+            timeChanges.Count == 0 ? (ChannelReadable(f, "Security") ? "Nicio schimbare manuală a orei." : "Niciun rezultat: jurnalul Security nu a putut fi citit.") : $"{Ro.Capitalize(Ro.CountFem(timeChanges.Count, "schimbare a orei făcută", "schimbări ale orei făcute"))} de utilizatori (pot afecta cronologia).",
             timeChanges.Select(l => $"{Ev(l)} de {Who(l)} prin {V(l, "ProcessName")}: {V(l, "PreviousTime")} → {V(l, "NewTime")}"));
         foreach (var l in timeChanges) r.Actions.Add(new ActionEntry(l.TimeUtc, Who(l), "a schimbat ora sistemului", $"{V(l, "PreviousTime")} → {V(l, "NewTime")}", Ev(l)));
 
@@ -1034,8 +1037,9 @@ public static partial class ControlEvaluator
         var msi = Logs(f, "Application", 11707, 11724, 1033, 1034).ToList();
         foreach (var l in msi)
             r.Actions.Add(new ActionEntry(l.TimeUtc, l.UserSid, l.Id is 11707 or 1033 ? "a instalat" : "a dezinstalat", V(l, "Data0") is { Length: > 0 } d ? d : string.Join(" ", l.Data.Values.Take(2)), Ev(l)));
-        Add(r, "S01", "Software", "Programe instalate sau dezinstalate", msi.Count == 0 ? ControlStatus.Conform : ControlStatus.DeVerificat,
-            $"{Ro.Capitalize(Ro.CountFem(msi.Count, "operație Windows Installer", "operații Windows Installer"))} în perioada controlată.", msi.Select(l => $"{Ev(l)}: {string.Join(" ", l.Data.Values.Take(2))}"),
+        bool appRead = ChannelReadable(f, "Application");
+        Add(r, "S01", "Software", "Programe instalate sau dezinstalate", msi.Count > 0 ? ControlStatus.DeVerificat : appRead ? ControlStatus.Conform : ControlStatus.Nedeterminat,
+            msi.Count == 0 && !appRead ? "Niciun rezultat: jurnalul Application nu a putut fi citit." : $"{Ro.Capitalize(Ro.CountFem(msi.Count, "operație Windows Installer", "operații Windows Installer"))} în perioada controlată.", msi.Select(l => $"{Ev(l)}: {string.Join(" ", l.Data.Values.Take(2))}"),
             "Comparați cu lista de software aprobat.");
 
         var allServices = Logs(f, "System", 7045).ToList();
@@ -1046,7 +1050,8 @@ public static partial class ControlEvaluator
         var tasks = Logs(f, "Security", 4698).ToList();
         foreach (var l in services) r.Actions.Add(new ActionEntry(l.TimeUtc, V(l, "AccountName"), "serviciu nou instalat", $"{V(l, "ServiceName")}: {V(l, "ImagePath")}", Ev(l)));
         foreach (var l in tasks) r.Actions.Add(new ActionEntry(l.TimeUtc, Who(l), "a creat activitatea planificată", V(l, "TaskName"), Ev(l)));
-        Add(r, "S02", "Software", "Servicii noi și activități planificate create", services.Count + tasks.Count == 0 ? ControlStatus.Conform : ControlStatus.DeVerificat,
+        bool both = ChannelReadable(f, "System") && ChannelReadable(f, "Security");
+        Add(r, "S02", "Software", "Servicii noi și activități planificate create", services.Count + tasks.Count > 0 ? ControlStatus.DeVerificat : both ? ControlStatus.Conform : ControlStatus.Nedeterminat,
             // the adjective agrees with the count (lab 2026-11-10: "1 driver instalate")
             $"{LogAnalyzer.Dfir.Language.RoText.Count(services.Count, "serviciu", "servicii")} {(services.Count == 1 ? "nou" : "noi")}, " +
             $"{LogAnalyzer.Dfir.Language.RoText.Count(tasks.Count, "activitate planificată", "activități planificate")} {(tasks.Count == 1 ? "creată" : "create")} " +
