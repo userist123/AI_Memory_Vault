@@ -2,7 +2,7 @@
 //! Memory is bounded: at most [`window`] results exist at a time, a result that grows past [`PART_SIZE`] waits for its turn to be written.
 
 use crate::binxml::Renderer;
-use crate::container::{self, CHUNK_HEADER_SIZE, CHUNK_SIZE, Chunk, FILE_HEADER_SIZE, RECORD_HEADER_SIZE, Source, read_full};
+use crate::container::{self, CHUNK_HEADER_SIZE, CHUNK_SIZE, Chunk, FILE_HEADER_SIZE, Number, RECORD_HEADER_SIZE, Source, read_full};
 use crate::frames::{self, Code, Totals};
 use std::io::{self, Write};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
@@ -36,22 +36,25 @@ pub fn run(source: &dyn Source, length: u64, output: &mut dyn Write, workers: us
     let got = read_full(source, &mut head, 0).map_err(|_| Failure::Input)?;
     let header = container::file_header(&head[..got]).map_err(Failure::NotALog)?;
     drop(head);
-    let chunks = length.saturating_sub(FILE_HEADER_SIZE as u64).div_ceil(CHUNK_SIZE as u64);
-    let read = chunks.min(u32::MAX as u64);
-    let first = oldest_chunk(source, read);
-
+    // At once: the host takes a long silence for an engine that hangs.
     output.write_all(frames::MAGIC).map_err(|_| Failure::Output)?;
-    let mut totals = if read == 0 { Totals::default() } else { pipeline(source, first, read, output, workers)? };
+
+    let log = Log { source, length };
+    let chunks = log.chunks();
+    let read = chunks.min(u32::MAX as u64);
+    let mut totals = if read == 0 { Totals::default() } else { pipeline(log, oldest_chunk(log, read), read, output, workers)? };
     totals.bytes = length;
 
     let mut last = Vec::new();
     if read < chunks {
         totals.chunks_bad += 1;
+        totals.problems += 1;
         frames::problem(&mut last, u32::MAX, 0, 0, 0, Code::Limit, "the file has more chunks than can be numbered");
     }
-    // The header counts the chunks modulo 65536, and only a log that was closed properly counts them all; fewer chunks than it names were lost.
+    // The header counts the chunks modulo 65536, and only a log that was closed properly counts them all; fewer chunks than it names were
+    // lost. They are not in the file, so they are no damaged chunks of it.
     if let Some(named) = header.chunk_count.map(u64::from).filter(|&n| n > chunks) {
-        totals.chunks_bad += 1;
+        totals.problems += 1;
         let text = format!("the file ends before chunk {} of {named}", chunks + 1);
         frames::problem(&mut last, chunks as u32, 0, 0, 0, Code::FileEndsEarly, &text);
     }
@@ -60,25 +63,64 @@ pub fn run(source: &dyn Source, length: u64, output: &mut dyn Write, workers: us
     Ok(totals)
 }
 
-/// A full log goes on over its oldest chunk, so the oldest can be anywhere; its place is where the log's own count is lowest, as Windows
-/// starts there even when the file header was not brought up to date.
-fn oldest_chunk(source: &dyn Source, chunks: u64) -> u64 {
-    let mut head = [0; CHUNK_HEADER_SIZE];
-    let mut oldest = (u64::MAX, 0);
-    for index in 0..chunks {
-        // A chunk that cannot be read is reported when its turn comes.
-        if !matches!(read_full(source, &mut head, chunk_offset(index)), Ok(CHUNK_HEADER_SIZE)) {
-            continue;
-        }
-        if let Some(number) = container::first_record_number(&head).filter(|&n| n < oldest.0) {
-            oldest = (number, index);
-            // The count starts at 1: nothing is older.
-            if number == 1 {
-                break;
-            }
+/// The open file and its length at the start.
+#[derive(Clone, Copy)]
+struct Log<'a> {
+    source: &'a dyn Source,
+    length: u64,
+}
+
+impl Log<'_> {
+    /// The last one may be cut.
+    fn chunks(&self) -> u64 {
+        self.length.saturating_sub(FILE_HEADER_SIZE as u64).div_ceil(CHUNK_SIZE as u64)
+    }
+
+    /// The bytes of a chunk that the file had at the start: all of them, but for a last chunk that is cut.
+    fn size_of(&self, index: u64) -> usize {
+        self.length.saturating_sub(chunk_offset(index)).min(CHUNK_SIZE as u64) as usize
+    }
+}
+
+/// A full log goes on over its oldest chunk, so the oldest can be anywhere: `5 6 7 3 4`. Its place is where the log's own count is lowest;
+/// Windows starts there even when the file header was not brought up to date.
+fn oldest_chunk(log: Log, chunks: u64) -> u64 {
+    let first = match first_number(log, 0) {
+        // The count starts at 1: nothing is older.
+        Number::Known(1) => return 0,
+        Number::Known(first) => first,
+        Number::None | Number::Damaged => return lowest_number(log, chunks),
+    };
+    // Everything before the place counts from `first` up, everything after it is lower.
+    let (mut low, mut high) = (1, chunks);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        match first_number(log, middle) {
+            Number::Known(n) if n < first => high = middle,
+            // The chunk that was emptied to be used next lies just before the oldest one.
+            Number::Known(_) | Number::None => low = middle + 1,
+            Number::Damaged => return lowest_number(log, chunks),
         }
     }
-    oldest.1
+    if low < chunks { low } else { 0 }
+}
+
+/// The same for a log with damaged chunks: looks at all of them.
+fn lowest_number(log: Log, chunks: u64) -> u64 {
+    let numbers = (0..chunks).filter_map(|index| match first_number(log, index) {
+        Number::Known(n) => Some((n, index)),
+        // A chunk that cannot be read is reported when its turn comes.
+        Number::None | Number::Damaged => None,
+    });
+    numbers.min().map_or(0, |(_, index)| index)
+}
+
+fn first_number(log: Log, index: u64) -> Number {
+    let mut head = [0; CHUNK_HEADER_SIZE];
+    match read_full(log.source, &mut head, chunk_offset(index)) {
+        Ok(got) => container::first_record_number(&head[..got]),
+        Err(_) => Number::Damaged,
+    }
 }
 
 fn chunk_offset(index: u64) -> u64 {
@@ -118,7 +160,7 @@ impl Shared {
 }
 
 /// `first` = physical index of the oldest chunk; the order is `first ..`, then `.. first`.
-fn pipeline(source: &dyn Source, first: u64, chunks: u64, output: &mut dyn Write, workers: usize) -> Result<Totals, Failure> {
+fn pipeline(log: Log, first: u64, chunks: u64, output: &mut dyn Write, workers: usize) -> Result<Totals, Failure> {
     let workers = (workers.clamp(1, MAX_WORKERS) as u64).min(chunks) as usize;
     let window = window(workers);
     let shared = Shared {
@@ -127,7 +169,7 @@ fn pipeline(source: &dyn Source, first: u64, chunks: u64, output: &mut dyn Write
         ready: Condvar::new(),
     };
     std::thread::scope(|scope| {
-        let work = || worker(&shared, source, first, chunks);
+        let work = || worker(&shared, log, first, chunks);
         let started = (0..workers)
             .filter(|n| std::thread::Builder::new().name(format!("chunks {n}")).stack_size(1024 * 1024).spawn_scoped(scope, work).is_ok())
             .count();
@@ -177,8 +219,8 @@ fn write_in_order(shared: &Shared, chunks: u64, output: &mut dyn Write) -> io::R
     Ok(totals)
 }
 
-fn worker(shared: &Shared, source: &dyn Source, first: u64, chunks: u64) {
-    let mut reader = ChunkReader::new(source);
+fn worker(shared: &Shared, log: Log, first: u64, chunks: u64) {
+    let mut reader = ChunkReader::new(log);
     loop {
         let (position, mut out) = {
             let mut state = shared.lock();
@@ -219,35 +261,37 @@ fn worker(shared: &Shared, source: &dyn Source, first: u64, chunks: u64) {
 }
 
 /// Reads and renders one chunk after the other; its buffers and tables are used again.
-pub struct ChunkReader<'a> {
-    source: &'a dyn Source,
+struct ChunkReader<'a> {
+    log: Log<'a>,
     data: Vec<u8>,
     renderer: Renderer,
 }
 
 impl<'a> ChunkReader<'a> {
-    pub fn new(source: &'a dyn Source) -> Self {
-        ChunkReader { source, data: vec![0; CHUNK_SIZE], renderer: Renderer::new() }
+    fn new(log: Log<'a>) -> Self {
+        ChunkReader { log, data: vec![0; CHUNK_SIZE], renderer: Renderer::new() }
     }
 
     /// Appends the frames of the chunk to `out`. `hand_over` is called when `out` is large: it takes the content and leaves an empty
     /// buffer, or returns false when nobody wants the rest. `None` = stopped that way.
-    pub fn chunk(&mut self, index: u32, out: &mut Vec<u8>, hand_over: &mut dyn FnMut(&mut Vec<u8>) -> bool) -> Option<Totals> {
+    fn chunk(&mut self, index: u32, out: &mut Vec<u8>, hand_over: &mut dyn FnMut(&mut Vec<u8>) -> bool) -> Option<Totals> {
         let bad_chunk = |out: &mut Vec<u8>, first_id, last_id, code, text| {
             frames::problem(out, index, 0, first_id, last_id, code, text);
-            Some(Totals { chunks_bad: 1, ..Totals::default() })
+            Some(Totals { chunks_bad: 1, problems: 1, ..Totals::default() })
         };
-        let got = match read_full(self.source, &mut self.data, chunk_offset(index as u64)) {
+        let size = self.log.size_of(index as u64);
+        let got = match read_full(self.log.source, &mut self.data[..size], chunk_offset(index as u64)) {
             Ok(got) => got,
             Err(_) => return bad_chunk(out, 0, 0, Code::ChunkBad, "the chunk could not be read"),
         };
         if got < CHUNK_SIZE {
-            let (first_id, last_id) = container::record_ids(&self.data[..got]);
-            return if self.data[..got].iter().all(|&b| b == 0) {
-                Some(Totals::default())
-            } else {
-                bad_chunk(out, first_id, last_id, Code::FileEndsEarly, "the file ends inside the chunk")
-            };
+            let part = &self.data[..got];
+            if got == size && part.iter().all(|&b| b == 0) {
+                return Some(Totals::default());
+            }
+            let (first_id, last_id) = container::record_ids(part);
+            let text = if got < size { "the file became shorter while it was read" } else { "the file ends inside the chunk" };
+            return bad_chunk(out, first_id, last_id, Code::FileEndsEarly, text);
         }
         let (last_id, end) = match container::check_chunk(&self.data) {
             Chunk::Empty => return Some(Totals::default()),
@@ -267,6 +311,7 @@ impl<'a> ChunkReader<'a> {
                     let (first, last) = if previous < last_id { (previous + 1, last_id) } else { (0, 0) };
                     frames::problem(out, index, at as u32, first, last, Code::RecordHeaderBad, why);
                     totals.records_bad += 1;
+                    totals.problems += 1;
                     break;
                 }
             };
@@ -284,6 +329,7 @@ impl<'a> ChunkReader<'a> {
                     let (code, text) = stop.describe();
                     frames::problem(out, index, at as u32, record.id, record.id, code, text);
                     totals.records_bad += 1;
+                    totals.problems += 1;
                 }
             }
             previous = record.id;

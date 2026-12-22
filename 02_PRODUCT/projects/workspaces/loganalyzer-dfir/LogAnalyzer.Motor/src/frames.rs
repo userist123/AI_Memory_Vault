@@ -59,11 +59,16 @@ pub fn problem(out: &mut Vec<u8>, chunk: u32, offset: u32, first_id: u64, last_i
 /// What the end frame says about the whole run.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Totals {
+    /// Chunks with records that passed the checks and were read to their end, or to a damaged record header.
     pub chunks_used: u64,
+    /// Chunks of the file that were not read at all.
     pub chunks_bad: u64,
     pub records: u64,
+    /// Records that were not written, each named by a problem frame. What follows a damaged record header counts as one.
     pub records_bad: u64,
     pub bytes: u64,
+    /// Problem frames written. Not in the end frame: they are in the stream, and decide the exit code.
+    pub problems: u64,
 }
 
 impl Totals {
@@ -73,10 +78,7 @@ impl Totals {
         self.records += other.records;
         self.records_bad += other.records_bad;
         self.bytes += other.bytes;
-    }
-
-    pub fn problems(&self) -> bool {
-        self.chunks_bad != 0 || self.records_bad != 0
+        self.problems += other.problems;
     }
 }
 

@@ -21,7 +21,7 @@ pub const MAX_DEPTH: usize = 64;
 /// XML of one record. The largest record (64 KiB) of ordinary structure gives a few hundred KiB.
 pub const MAX_RECORD_XML: usize = 8 * 1024 * 1024;
 /// XML of all records of a chunk. The records of an ordinary chunk give a few hundred KiB.
-pub const MAX_CHUNK_XML: usize = 32 * 1024 * 1024;
+pub const MAX_CHUNK_XML: usize = 2 * MAX_RECORD_XML;
 /// Tokens read, steps walked, values and items written. The largest ordinary record needs some ten thousand.
 const MAX_RECORD_WORK: u32 = 1 << 19;
 const MAX_CHUNK_WORK: u32 = 1 << 22;

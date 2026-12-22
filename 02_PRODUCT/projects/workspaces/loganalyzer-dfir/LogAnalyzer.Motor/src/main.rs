@@ -46,7 +46,7 @@ fn evtx() -> u8 {
         return fail(WRONG_USE, "there is no standard output");
     };
     match engine::run(&input, length, &mut output, engine::default_workers()) {
-        Ok(totals) if totals.problems() => DONE_WITH_PROBLEMS,
+        Ok(totals) if totals.problems != 0 => DONE_WITH_PROBLEMS,
         Ok(_) => DONE,
         Err(Failure::NotALog(why)) => fail(NOT_A_LOG, why),
         Err(Failure::Input) => fail(INTERNAL_ERROR, "the log could not be read"),

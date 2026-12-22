@@ -105,13 +105,28 @@ pub enum Chunk {
     Bad { first_id: u64, last_id: u64, reason: &'static str },
 }
 
-/// The number of the oldest record in a chunk with an intact header, by the log's own count (which never restarts inside a file,
-/// while the ids do in a log exported from several channels). `head` = at least the first 512 bytes.
-pub fn first_record_number(head: &[u8]) -> Option<u64> {
-    if !head.starts_with(CHUNK_MAGIC) || !header_intact(head)? {
-        return None;
+/// The number of the oldest record in a chunk, by the log's own count (which never restarts inside a file, while the ids do in a log
+/// exported from several channels).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Number {
+    Known(u64),
+    /// Never used, or emptied to be used next.
+    None,
+    Damaged,
+}
+
+/// `head` = the first 512 bytes of the chunk; fewer count as damaged.
+pub fn first_record_number(head: &[u8]) -> Number {
+    if head.len() == CHUNK_HEADER_SIZE && head.iter().all(|&b| b == 0) {
+        return Number::None;
     }
-    u64_at(head, 8).filter(|&n| n != 0 && n != u64::MAX)
+    match u64_at(head, 8) {
+        Some(number) if head.starts_with(CHUNK_MAGIC) && header_intact(head) == Some(true) => match number {
+            0 | u64::MAX => Number::None,
+            _ => Number::Known(number),
+        },
+        _ => Number::Damaged,
+    }
 }
 
 fn header_intact(head: &[u8]) -> Option<bool> {
