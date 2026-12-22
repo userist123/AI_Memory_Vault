@@ -331,10 +331,14 @@ def test_cli_report_on_fixture(tmp_path, capsys):
     proj.mkdir()
     folder = tmp_path / "projects" / project_slug(proj)
     folder.mkdir(parents=True)
-    (folder / "s.jsonl").write_text(_line("r1", "claude-sonnet-5-5", {"input_tokens": 100, "output_tokens": 10}) + "\n")
+    (folder / "s.jsonl").write_text(_line("r1", POLICY.models["sonnet"].model_id, {"input_tokens": 100, "output_tokens": 10}) + "\n")
     assert cli_main(["report", "--project-dir", str(proj), "--projects-dir", str(tmp_path / "projects"), "--json"]) == 0
     rep = json.loads(capsys.readouterr().out)
     assert rep["transcripts"] == 1 and rep["models"][0]["alias"] == "sonnet"
+    (folder / "s.jsonl").write_text(_line("r1", "claude-sonnet-5-5", {"input_tokens": 1_000_000, "output_tokens": 0}) + "\n")
+    assert cli_main(["report", "--project-dir", str(proj), "--projects-dir", str(tmp_path / "projects"), "--json"]) == 0
+    former = json.loads(capsys.readouterr().out)["models"][0]  # a version that has left the table keeps its price
+    assert former["alias"] == "sonnet_5_5" and former["usd"] == pytest.approx(2.0)
     assert cli_main(["report", "--project-dir", str(tmp_path / "nope"), "--projects-dir", str(tmp_path / "projects")]) == 1
 
 

@@ -27,8 +27,8 @@ def context_tokens(path) -> Optional[int]:
 
 
 def estimate_cost_usd(model_id, usage: dict, policy: dict) -> Optional[float]:
-    """USD cost of one usage dict at the policy rate card (policy["models"][alias]["usd_per_mtok"]),
-    matched by alias, exact model_id or the longest model_id prefix (end, "-" or "[" must follow). input at the input price, output at the output
+    """USD cost of one usage dict at the policy rate card (policy["models"][alias]["usd_per_mtok"], then the former
+    versions in policy["historical_models"]), matched by alias, exact model_id or the longest model_id prefix (end, "-" or "[" must follow). input at the input price, output at the output
     price; cache_read and cache_creation use the card's own `cache_read` / `cache_write_5m` /
     `cache_write_1h` prices (1h writes: `cache_creation_1h_input_tokens`, else counted as 5m) when present, else the standard prompt-caching multipliers: 10% and 125% of the input price.
     Returns None for an unknown model or an unusable card: prices are never invented."""
@@ -36,16 +36,14 @@ def estimate_cost_usd(model_id, usage: dict, policy: dict) -> Optional[float]:
         want = str(model_id or "").strip().lower()
         if not want or not isinstance(usage, dict):
             return None
-        models = policy.get("models") or {}
-        spec = None
-        for alias, cand in models.items():  # alias or exact model_id first
-            if want == alias.lower() or want == str(cand.get("model_id") or "").lower():
-                spec = cand
-                break
+        cards = [(alias.lower(), str(card.get("model_id") or "").lower(), card)
+                 for alias, card in (policy.get("models") or {}).items()]
+        cards += [(str(card.get("alias") or "").lower(), mid.lower(), card)  # former versions: still in old transcripts
+                  for mid, card in (policy.get("historical_models") or {}).items()]
+        spec = next((card for alias, mid, card in cards if want in (alias, mid)), None)  # alias or exact model_id first
         if spec is None:  # else the LONGEST model_id prefix followed by end, "-" or "["
             best = 0
-            for cand in models.values():
-                mid = str(cand.get("model_id") or "").lower()
+            for _, mid, cand in cards:
                 if (len(mid) > best and want.startswith(mid)
                         and (len(want) == len(mid) or want[len(mid)] in "-[")):
                     spec, best = cand, len(mid)
