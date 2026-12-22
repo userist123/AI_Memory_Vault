@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.IO;
@@ -33,6 +33,9 @@ public sealed class SigmaLite
 
     /// <summary>Per-pattern match timeout of <c>|re</c> field tests (a field value is short; this is generous for a sane pattern).</summary>
     public static readonly TimeSpan DefaultMatchTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>After this many events on which a rule ran out of time, it is stopped.</summary>
+    internal const int MaxTimedOutEvents = 8;
 
     /// <summary>Caps of the condition text, checked when the rule is loaded: the condition parser is recursive, and a stack overflow cannot be caught.</summary>
     public const int MaxConditionChars = 4096;
@@ -290,7 +293,7 @@ public sealed class SigmaLite
                     if (expected.Length > MaxPatternChars) throw new FormatException($"{rule}: expresia regulată din câmpul {field} depășește {MaxPatternChars} de caractere.");
                     var regex = RuleRegex.Create(rule, $"câmpul {field}", expected, RegexOptions.None, _matchTimeout);
                     hasRegex = true;
-                    values.Add(actual => actual is not null && regex.IsMatch(actual));   // may throw RegexMatchTimeoutException: the whole rule is then not evaluated
+                    values.Add(actual => actual is not null && regex.IsMatch(actual));   // may throw RegexMatchTimeoutException: that event is then skipped and counted
                     continue;
                 }
                 values.Add(Matcher(rule, field, modifier, expected));
@@ -346,27 +349,39 @@ public sealed class SigmaLite
     {
         // the clock is read every 256 events; a regex can take seconds on one event, so then before each one
         int interval = r.HasRegex ? 1 : 256;
+        RuleTimeout? first = null;
+        int timedOut = 0, unread = 0;
         for (int i = 0; i < events.Count; i++)
         {
-            if (meter is not null && i % interval == 0 && meter.Expired()) { meter.Evaluated = i; yield break; }
+            if (meter is not null && i % interval == 0 && meter.Expired()) { meter.Evaluated = i; Told(); yield break; }
             var e = events[i];
             bool hit;
             try { hit = r.Condition(e); }
             catch (RegexMatchTimeoutException ex)
             {
                 var timeout = new RuleTimeout(r.Rule.Identity.RuleId, r.Rule.Title,
-                    $"expresia regulată a depășit {ex.MatchTimeout.TotalSeconds:0.##} s pe evenimentul {e.EventId}; regula nu a fost evaluată pe acesta și este oprită pentru restul evenimentelor",
+                    $"expresia regulată a depășit {ex.MatchTimeout.TotalSeconds:0.##} s pe evenimentul {e.EventId}; regula nu a fost evaluată pe acesta",
                     e.EvidenceId, e.Locator);
                 if (timeouts is null) throw new RuleEvaluationTimeoutException(timeout, ex);
-                timeouts.Add(timeout);
-                if (events.Count - i - 1 is > 0 and var skipped)      // what the stop cost: events never evaluated
-                    timeouts.Add(new RuleTimeout(r.Rule.Identity.RuleId, r.Rule.Title, $"{LogAnalyzer.Dfir.Language.RoText.Count(skipped, "eveniment", "evenimente")} ulterioare nu au fost evaluate cu această regulă după timeout"));
-                if (meter is not null) meter.Evaluated = events.Count;
-                yield break;
+                if (first is null) timeouts.Add(first = timeout);
+                // one hostile event is skipped; a log full of them still ends
+                if (++timedOut < MaxTimedOutEvents) continue;
+                unread = events.Count - i - 1;
+                break;
             }
             if (hit) yield return e;
         }
+        Told();
         if (meter is not null) meter.Evaluated = events.Count;
+
+        // what the timeouts cost: events never evaluated
+        void Told()
+        {
+            if (first is null || timedOut == 1 && unread == 0) return;
+            var detail = $"{LogAnalyzer.Dfir.Language.RoText.Count(timedOut, "eveniment nu a fost evaluat", "evenimente nu au fost evaluate")} cu această regulă din cauza timpului depășit";
+            if (unread > 0) detail += $"; apoi regula a fost oprită, iar {LogAnalyzer.Dfir.Language.RoText.Count(unread, "eveniment ulterior nu a fost evaluat", "evenimente ulterioare nu au fost evaluate")}";
+            timeouts!.Add(new RuleTimeout(first.RuleId, first.Title, detail));
+        }
     }
 
     public IEnumerable<DetectionResult> Detect(IEnumerable<TimelineEvent> events, ICollection<RuleTimeout>? timeouts = null) => Match(events, timeouts).Select(m => ToResult(m.Rule, m.Event));
