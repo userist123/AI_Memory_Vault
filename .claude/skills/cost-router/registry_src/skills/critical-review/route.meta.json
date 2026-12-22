@@ -1,0 +1,55 @@
+{
+ "schema_version": 1,
+ "id": "critical-review",
+ "kind": "overlay",
+ "domain": [
+  "code",
+  "docs"
+ ],
+ "task_classes": [
+  "review",
+  "design",
+  "frontier",
+  "explore",
+  "summarize"
+ ],
+ "triggers": {
+  "ro": [
+   "analiza critica",
+   "revizie critica",
+   "recenzie critica",
+   "contesta concluzia",
+   "auditeaza repo-ul",
+   "auditeaza tot repo-ul",
+   "auditeaza tot repo"
+  ],
+  "en": [
+   "critical review",
+   "challenge the conclusion",
+   "poke holes in",
+   "audit the repo",
+   "audit the whole repo"
+  ]
+ },
+ "summary": "Overlay: claim card and disconfirming check before a verdict, ranking or root cause.",
+ "run_in": "main",
+ "tier": {
+  "min": "sonnet",
+  "default": "opus",
+  "max": "opus"
+ },
+ "tools": [
+  "Read",
+  "Bash"
+ ],
+ "authority": {
+  "write": "none",
+  "execute": true,
+  "network": "none",
+  "spawn": false
+ },
+ "acceptance": "Claim card with CHECKED and NOT CHECKED; the headline never exceeds it.",
+ "risk_ceiling": "high",
+ "privacy": "standard",
+ "priority": 5
+}

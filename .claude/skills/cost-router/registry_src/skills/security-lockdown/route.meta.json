@@ -1,0 +1,62 @@
+{
+ "schema_version": 1,
+ "id": "security-lockdown",
+ "kind": "skill",
+ "domain": [
+  "security"
+ ],
+ "task_classes": [
+  "implement",
+  "design",
+  "review",
+  "frontier",
+  "explore"
+ ],
+ "triggers": {
+  "ro": [
+   "audit de securitate",
+   "auditul de securitate",
+   "verificare de securitate",
+   "gata de productie",
+   "gata de lansare",
+   "securitatea inainte de",
+   "securitate inainte de",
+   "audit complet de securitate"
+  ],
+  "en": [
+   "security audit",
+   "pre-production security",
+   "pre-launch security",
+   "production readiness",
+   "ready for production",
+   "security gate",
+   "security lockdown"
+  ]
+ },
+ "summary": "Pre-production security gate: zero-trust audit, fixes, SECURITY_AUDIT.md.",
+ "run_in": "main",
+ "tier": {
+  "min": "sonnet",
+  "default": "opus",
+  "max": "opus"
+ },
+ "tools": [
+  "Read",
+  "Edit",
+  "Write",
+  "Bash"
+ ],
+ "authority": {
+  "write": "workspace",
+  "execute": true,
+  "network": "none",
+  "spawn": true
+ },
+ "acceptance": "SECURITY_AUDIT.md scores the 19 checks with evidence; no open high finding.",
+ "risk_ceiling": "critical",
+ "privacy": "standard",
+ "priority": 72,
+ "not_for": [
+  "the vault repository itself"
+ ]
+}

@@ -11,12 +11,22 @@ Contract (the prompt text is untrusted):
   change authority (it may only name a specialist whose registry floor is higher, which can only raise what is shown);
 - any load/parse failure returns None (fail open: no hint). It never touches the Fable guard.
 
-Order: folded literal trigger match (word-bounded) -> task_class compatibility (a class the policy does not know, i.e.
-"unclassified", is compatible with everything) -> priority desc -> more trigger hits -> id.
+Registry source: the compiled `registry.json` when it is valid and matches the sidecars next to this file; otherwise
+(a fresh clone, an interrupted install) the trusted sidecars next to this file are compiled in memory. Nothing is read
+from the current directory and no registry file is written. An explicit `load(path)` never falls back: a gate that asks
+for one file must be able to see that it is missing.
+
+Order: literal trigger match (word-bounded, on the folded text and on the same text without Romanian clitics) ->
+task_class compatibility (a class the policy does not know, i.e. "unclassified", is compatible with everything) ->
+priority desc -> more trigger hits -> id. The first entry whose skill or agent file exists on this machine wins.
+`select` ignores a refused trigger ("fara X", "nu vreau X"); `local_only_hits` (privacy) never does.
 """
 from __future__ import annotations
 
+import hashlib
+import importlib.util
 import json
+import os
 import re
 import unicodedata
 from pathlib import Path
@@ -36,6 +46,8 @@ _CEDILLA = str.maketrans({"ş": "ș", "Ş": "Ș", "ţ": "ț", "Ţ": "Ț"})
 def normalize(text: str) -> str:
     """NFKC, Unicode format chars (Cf: zero-width space/joiners, soft hyphen, bidi marks) removed, cedilla s/t mapped to
     comma-below, casefold, whitespace collapsed. Diacritics are KEPT (see fold)."""
+    if isinstance(text, str) and text.isascii():
+        return " ".join(text.casefold().split())  # same result: none of the other steps changes an ASCII character
     s = unicodedata.normalize("NFKC", str(text))
     s = "".join(c for c in s if unicodedata.category(c) != "Cf")
     return " ".join(s.translate(_CEDILLA).casefold().split())
@@ -43,7 +55,10 @@ def normalize(text: str) -> str:
 
 def fold(text: str) -> str:
     """normalize() plus diacritics folded: 'Șterge', 'şterge' and 'sterge' compare equal."""
-    s = unicodedata.normalize("NFKD", normalize(text))
+    s = normalize(text)
+    if s.isascii():
+        return s
+    s = unicodedata.normalize("NFKD", s)
     s = "".join(c for c in s if not unicodedata.combining(c))
     return " ".join(unicodedata.normalize("NFKD", s).casefold().split())
 
@@ -68,13 +83,70 @@ def fold_strict(text: str) -> str:
     return fold(unicodedata.normalize("NFKC", str(text)).translate(CONFUSABLES))
 
 
+_CACHE: dict = {}  # registry path -> entries: a prompt hook asks twice (hint, privacy scan) in one process
+
+
 def load(path: Path | None = None) -> dict | None:
-    """The registry as {id: entry}, or None when missing/invalid (fail open)."""
+    """The registry as {id: entry}, or None when missing/invalid (fail open). With an explicit `path`: that file only."""
+    if path is not None:
+        return _read(Path(path))
+    if REGISTRY not in _CACHE:
+        compiled = _read(REGISTRY)
+        if compiled is None or not _matches_sources(compiled):
+            compiled = _compile_in_memory()
+        _CACHE[REGISTRY] = compiled
+    return _CACHE[REGISTRY]
+
+
+def _sources() -> dict:
+    """{id: sidecar path} of the trusted sidecars that ship next to this file."""
+    base = REGISTRY.parent
+    out = {p.parent.name: p for p in (base / "registry_src" / "skills").glob("*/route.meta.json")}
+    out.update({p.stem: p for p in (base / "roles").glob("*.json")})
+    return {i: p for i, p in out.items() if ".bak-" not in i}  # backups are not compiled either
+
+
+def _matches_sources(compiled: dict) -> bool:
+    """True when the trusted entries of `compiled` are the shipped sidecars, by name, and registry.hashes.json (written
+    with it) records each sidecar as it is now. A tree without any sidecar has nothing to compare (or to compile), so
+    its compiled file stands."""
     try:
-        p = Path(path) if path is not None else REGISTRY
+        sources = _sources()
+        if not sources:
+            return True
+        if {i for i, e in compiled.items() if not e.get("untrusted")} != set(sources):
+            return False
+        known = json.loads(REGISTRY.with_name("registry.hashes.json").read_text(encoding="utf-8"))["entries"]
+        return all(known[i]["src_sha256"] == hashlib.sha256(
+            p.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")).hexdigest() for i, p in sources.items())
+    except Exception:
+        return False
+
+
+def _compile_in_memory() -> dict | None:
+    """Trusted entries only, compiled from the sidecars next to this file; None on any failure."""
+    try:
+        src = Path(__file__).resolve().with_name("registry_compile.py")  # by path, never by sys.path
+        spec = importlib.util.spec_from_file_location("cost_router_registry_compile_mem", src)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return _entries(mod.compile_trusted(REGISTRY.parent))
+    except Exception:
+        return None
+
+
+def _read(p: Path) -> dict | None:
+    try:
         if p.stat().st_size > MAX_REGISTRY_BYTES:
             return None
-        data = json.loads(p.read_text(encoding="utf-8"))
+        return _entries(json.loads(p.read_text(encoding="utf-8")))
+    except Exception:
+        return None
+
+
+def _entries(data) -> dict | None:
+    """The {id: entry} view of a registry document, or None when its shape is wrong."""
+    try:
         if not isinstance(data, dict) or data.get("schema_version") != 1 or not isinstance(data.get("entries"), list):
             return None
         out: dict = {}
@@ -92,12 +164,186 @@ def load(path: Path | None = None) -> dict | None:
         return None
 
 
-def _hits(folded_prompt: str, triggers) -> int:
-    n = 0
-    for t in triggers:
-        if isinstance(t, str) and t and re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", folded_prompt):
-            n += 1
-    return n
+# ---- matching ------------------------------------------------------------------------------------------------------
+
+_WORD = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
+STEM_SUFFIX_MAX = 6  # letters a declared stem may be followed by: "legislati" covers legislatia, legislatiei
+# "repara-l" keeps its pronoun in every view: it says that the thing already named is what has to be repaired
+_CLITICS = re.compile(r"(?<=[a-z]{2})(?<!repara)(?<!repar)(?<!corecteaza)(?<!depaneaza)(?:-(?:mi|ne|le|l|i|o))+(?![a-z0-9-])")
+
+
+def without_clitics(folded: str) -> str:
+    """Match-only view of a folded text: "scrie-mi un prompt" also reads "scrie un prompt". Never part of fold(),
+    which has to stay identical to registry_compile.fold and feeds the brief checks."""
+    return _CLITICS.sub("", folded)
+
+
+def _views(folded: str) -> tuple:
+    bare = without_clitics(folded) if "-" in folded else folded
+    return (folded,) if bare == folded else (folded, bare)
+
+
+def _spans(text: str, phrase: str, stem: bool = False):
+    """(start, end) of every word-bounded occurrence of `phrase`; a stem may continue with a short ending."""
+    start = text.find(phrase)
+    while start >= 0:
+        end = start + len(phrase)
+        if stem:
+            while end < len(text) and end - start - len(phrase) < STEM_SUFFIX_MAX and "a" <= text[end] <= "z":
+                end += 1
+        if (start == 0 or text[start - 1] not in _WORD) and (end == len(text) or text[end] not in _WORD):
+            yield start, end
+        start = text.find(phrase, start + 1)
+
+
+def _phrases(entry: dict, key: str) -> list:
+    return [t for t in entry.get(key) or () if isinstance(t, str) and t]
+
+
+def _mentions(views: tuple, entry: dict) -> bool:
+    """Any trigger or stem anywhere in the text, whatever stands around it: the privacy test."""
+    return any(True for text in views for stem, key in ((False, "triggers"), (True, "stems"))
+               for t in _phrases(entry, key) for _ in _spans(text, t, stem))
+
+
+# "fara X", "nu vreau X", "without X", "no X" directly in front of a trigger: the owner rules it out. Another verb in
+# between ("nu merge scriptul Blender") is a real request about X.
+_NEGATED = re.compile(
+    r"(?<![a-z0-9])(?:fara|without|no|not|never|nici|niciun|nicio"
+    r"|nu(?: mai)?(?: (?:vreau|vrem|folosi|folosim|folositi|foloseste|fa|face|am nevoie de|avem nevoie de))?"
+    r"|(?:don['\u2019]?t|do not)(?: (?:want|need|use|make|add))?)"
+    r"(?: (?:un|o|niciun|nicio|vreun|vreo|a|an|any|the))? $")
+# A trigger that states a condition is the subject of its question: "nu e legal sa ...", "not ready for production".
+_STATE = re.compile(r"(?:e|este|is it|gata de|ready for) ")
+# "there is no X", "we have no X": X is missing, which is often the reason for the request, not a refusal of X
+_MISSING = re.compile(r"(?<![a-z0-9])(?:there(?:['\u2019]s| is| are| was| were)?|have|has|had) no(?: \w+)? $")
+# "no X yet", "fara X nu putem lansa", "without X we can't launch": X is needed
+_NEEDED = re.compile(r" yet(?![a-z])| nu (?:se )?(?:pot|poti|poate|putem|puteti)(?![a-z])| (?:we|i|you|it) can(?:['\u2019]t|not)(?![a-z])")
+
+# Is the named thing itself being repaired? A repair verb counts where an order stands; "firma de reparatii",
+# "bug tracker" or "un service care repara telefoane" only describe what the request is about.
+_REPAIR = re.compile(
+    r"(?:^|[.!?,;:)] ?|(?<![a-z0-9])(?:sa|te rog|please|si|and|to|apoi|then|you|hai|let['\u2019]?s|me|acum|now|just|doar|"
+    r"intai|first|ok|rapid|quickly) )"
+    r"(?:repar(?:a|ati)?|corect(?:eaza|ati)|depan(?:eaza|ati)|fix|debug)(?![a-z0-9])"
+    r"|(?<![a-z0-9])sa (?P<it>(?:il|o|ii|le) )?(?:repar(?:i|am)?|corect(?:ezi|ez|am)|depan(?:ezi|ez|am))(?![a-z0-9])")
+# After a repair verb: a pronoun, or nothing of its own ("repara-l", "fix it", "repara, te rog"). "fix the gaps" and
+# "repara ce gasesti" repair something else.
+_ITSELF = re.compile(
+    r"-(?:l|o|i|le)(?![a-z0-9])| (?:it|them)(?![a-z0-9])| ?(?:$|[.!?,;:)\n])| (?:this|that) ?(?:$|[.!?,;:)\n])"
+    r"| (?:acum|azi|rapid|repede|urgent|te rog|please|now|today|asap|apoi|then|pe|in|la|on|for|pentru|pana|before|inainte)"
+    r"(?![a-z0-9])")
+_FAULT = re.compile(
+    r"(?<![a-z0-9])(?:bug|typo)(?:ul|uri|urile|s)? (?:in|din|la|pe|de pe|de la|on|with|from)(?: [^ .!?,;:]+){0,3} $")
+_FAILS = re.compile(
+    r"(?<![a-z0-9])(?:fail(?:s|ed|ing)?|broken|breaks|crash(?:es|ed|ing)?|errors?|bugs?|bug-?ul|"
+    r"(?:not|doesn['\u2019]?t|won['\u2019]?t|isn['\u2019]?t) (?:work|working|load|loading|open|opening|show|showing|render|rendering)|"
+    r"pica|crapa|stricat[ae]?|eroare|erori|eroarea|erorile|"
+    r"nu (?:mai )?(?:merge|merg|functioneaza|porneste|raspunde|apare|se (?:mai )?(?:incarca|afiseaza|vede|vad|deschide)))(?![a-z0-9])")
+# Work ordered on the thing itself: it is made, changed or judged, whatever else gets repaired on the way.
+_WORK = re.compile(
+    r"(?<![a-z0-9])(?:fa|faci|fac|facem|construieste|creeaza|implementeaza|adauga|scrie|proiecteaza|genereaza|realizeaza|"
+    r"dezvolta|actualizeaza|verifica|analizeaza|evalueaza|revizuieste|pregateste|redacteaza|intocmeste|ruleaza|"
+    r"vreau|vrem|doresc|am nevoie de|imi trebuie|build|make|create|add|write|implement|design|generate|develop|draft|"
+    r"prepare|update|run|do|perform|check|review|analy[sz]e|assess|need|want)(?:-[a-z]+)*"
+    r"(?: (?!(?:sa|to|fix|debug|repara?|corecteaza|depaneaza)(?![a-z0-9]))[^ .!?,;:]+){0,2} $")
+_DESCRIBES = re.compile(r"(?<![a-z0-9])(?:care|unde|who|that|which|where) [^.!?,;:]*$")
+_WINDOW = 80  # characters looked at in front of a trigger
+
+
+def _ruled_out(text: str, trigger: str, start: int, end: int) -> bool:
+    """The owner refuses the thing this occurrence names."""
+    before = text[max(0, start - _WINDOW):start]
+    m = _NEGATED.search(before)
+    if not m or _STATE.match(trigger) or _MISSING.search(before):
+        return False
+    return not (m[0].startswith(("no ", "fara ", "without ")) and _NEEDED.match(text, end))
+
+
+def _orders(text: str) -> list:
+    """(end, itself) of every repair order; `itself` = it names no thing of its own to repair."""
+    return [(m.end(), bool(m["it"] or _ITSELF.match(text, m.end()))) for m in _REPAIR.finditer(text)]
+
+
+def _repaired(text: str, orders: list, start: int, end: int) -> bool:
+    """The request repairs the thing named at start:end instead of working on it."""
+    before = text[max(0, start - _WINDOW):start]
+    if _WORK.search(before):
+        return False
+    if _FAULT.search(before) or (orders and orders[0][0] < start):
+        return True
+    after, itself = next((o for o in orders if o[0] >= end), (None, False))
+    if after is None:
+        return False
+    between = text[max(end, after - _WINDOW):after]
+    # "landing page pentru un atelier care vinde si repara biciclete": the verb belongs to the workshop
+    if _DESCRIBES.search(between):
+        return False
+    return itself or bool(_FAILS.search(between)) or text.find(text[start:end], after, after + _WINDOW) >= 0
+
+
+def _hits(views: tuple, entry: dict) -> int:
+    """How many triggers of `entry` the request really uses. Not counted: an occurrence inside one of the entry's
+    `except` phrases, a refused one, and hits that are all `weak` while the thing they name is only being repaired."""
+    found, enough = set(), False
+    weak = set(_phrases(entry, "weak"))
+    for text in views:
+        skip = [s for x in _phrases(entry, "except") for s in _spans(text, x)]
+        orders = None
+        for stem, key in ((False, "triggers"), (True, "stems")):
+            for t in _phrases(entry, key):
+                if t in found and enough:
+                    continue
+                for start, end in _spans(text, t, stem):
+                    if any(a <= start and end <= b for a, b in skip) or _ruled_out(text, t, start, end):
+                        continue
+                    found.add(t)
+                    if t in weak and not enough:
+                        if orders is None:
+                            orders = _orders(text)
+                        enough = not _repaired(text, orders, start, end)
+                    else:
+                        enough = True
+                    if enough:
+                        break
+    return len(found) if enough else 0
+
+
+# ---- is the specialist here? ---------------------------------------------------------------------------------------
+
+_BUILTIN_AGENTS = frozenset({"explore"})  # ships with the runtime: no file to look for
+_AGENT_RE = re.compile(r"^[A-Za-z0-9_-]{1,60}$")
+_MAX_PARENTS = 8
+
+
+def _bases() -> list:
+    """Folders that may hold `.claude/` or `.agents/`: the project (with its parents up to the repository root), the
+    user's home and the tree this file runs from."""
+    here = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    out = []
+    for p in (here, *here.parents)[:_MAX_PARENTS]:
+        out.append(p)
+        if (p / ".git").exists():
+            break
+    out.append(Path.home())
+    own = REGISTRY.parent.parent.parent  # <base>/.claude/skills/cost-router/registry.json
+    if own.name == ".claude":
+        out.append(own.parent)
+    return list(dict.fromkeys(out))
+
+
+def is_present(entry: dict, bases: list) -> bool:
+    """False only when the entry's skill or agent file is in none of `bases`. Kind "external" (a plugin) keeps its
+    files elsewhere: unknown is not missing. Checked per prompt, never compiled in, so it cannot go stale."""
+    if entry["kind"] == "external":
+        return True
+    agent = entry.get("subagent_type")
+    if agent is not None:
+        if not isinstance(agent, str) or not _AGENT_RE.match(agent):
+            return False
+        return agent.lower() in _BUILTIN_AGENTS or any(
+            os.path.isfile(b / ".claude" / "agents" / f"{agent}.md") for b in bases)
+    return any(os.path.isfile(b / d / "skills" / entry["id"] / "SKILL.md") for b in bases for d in (".claude", ".agents"))
 
 
 def _compatible(entry: dict, task_class: str) -> bool:
@@ -105,30 +351,33 @@ def _compatible(entry: dict, task_class: str) -> bool:
 
 
 def select(prompt: str, task_class: str, registry: dict | None = None) -> dict | None:
-    """-> {"id", "kind", "overlay", "acceptance", "tier", "run_in"?} or None. Never raises."""
+    """-> {"id", "kind", "overlay", "acceptance", "tier", "run_in"?} or None. Never raises.
+    With an explicit `registry` the choice is made from the text alone, without looking for files on this machine."""
     try:
         reg = registry if registry is not None else load()
         if not reg:
             return None
-        text = fold(str(prompt)[:MAX_PROMPT])
-        best = {"overlay": None, "other": None}
+        views = _views(fold(str(prompt)[:MAX_PROMPT]))
+        ranked: dict = {"overlay": [], "other": []}
         for e in reg.values():
             if e.get("selectable") is False:
                 continue  # a gated entry (fable-executor): never selected by text, whatever triggers it carries
-            h = _hits(text, e["triggers"])
-            if not h or not _compatible(e, task_class):
+            if e["id"] == "cost-router" or not _compatible(e, task_class):
+                continue  # the overlay "cost-router" is the router itself: naming it adds nothing
+            h = _hits(views, e)
+            if not h:
                 continue
-            slot = "overlay" if e["kind"] == "overlay" else "other"
             untrusted = bool(e.get("untrusted"))
             prio = min(e["priority"], UNTRUSTED_PRIORITY_CAP) if untrusted else e["priority"]
             key = (-prio, untrusted, -h, e["id"])  # trusted entries win a priority tie
-            if best[slot] is None or key < best[slot][0]:
-                best[slot] = (key, e)
-        main = best["other"][1] if best["other"] else None
-        over = best["overlay"][1] if best["overlay"] else None
-        # the overlay "cost-router" is the router itself: naming it adds nothing
-        if over is not None and over["id"] == "cost-router":
-            over = None
+            ranked["overlay" if e["kind"] == "overlay" else "other"].append((key, e))
+        bases = _bases() if registry is None and any(ranked.values()) else None
+
+        def first(slot: str) -> dict | None:
+            return next((e for _, e in sorted(ranked[slot], key=lambda r: r[0])
+                         if bases is None or is_present(e, bases)), None)
+
+        main, over = first("other"), first("overlay")
         lead = main or over
         if lead is None:
             return None
@@ -141,16 +390,17 @@ def select(prompt: str, task_class: str, registry: dict | None = None) -> dict |
 
 
 def local_only_hits(prompt: str, registry: dict | None = None) -> list:
-    """Ids of the trusted local_only (privacy) entries whose trigger appears in `prompt`, whatever the task class.
-    Used to keep the gated fable-executor off privacy work; scans the whole text with fold_strict. [] when the registry cannot be loaded (callers that need
-    a guarantee check the registry themselves)."""
+    """Ids of the trusted local_only (privacy) entries whose trigger appears in `prompt`, whatever the task class and
+    whatever stands around the trigger: a negation or an `except` phrase never hides private material, and neither
+    does a missing agent file. Used to keep the gated fable-executor off privacy work; scans the whole text with
+    fold_strict. [] when the registry cannot be loaded (callers that need a guarantee check the registry themselves)."""
     try:
         reg = registry if registry is not None else load()
         if not reg:
             return []
-        text = fold_strict(str(prompt))  # the WHOLE text (no MAX_PROMPT head), look-alikes folded (M12)
+        views = _views(fold_strict(str(prompt)))  # the WHOLE text (no MAX_PROMPT head), look-alikes folded (M12)
         return sorted(e["id"] for e in reg.values()
-                      if e.get("privacy") == "local_only" and not e.get("untrusted") and _hits(text, e["triggers"]))
+                      if e.get("privacy") == "local_only" and not e.get("untrusted") and _mentions(views, e))
     except Exception:
         return []
 

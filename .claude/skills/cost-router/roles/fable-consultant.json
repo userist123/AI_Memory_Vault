@@ -52,5 +52,9 @@
  "cost": {
   "class": "L",
   "typical_usd": null
- }
+ },
+ "except": [
+  "daca a doua parere",
+  "whether the second opinion"
+ ]
 }

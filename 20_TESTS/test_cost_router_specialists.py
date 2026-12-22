@@ -22,6 +22,13 @@ AGENTS = ROOT / ".claude" / "agents"
 INSTALL = SKILL / "install.py"
 HOOK = SKILL / "hook_prompt_route.py"
 POLICY = ROOT / "04_CONFIG" / "claude_model_routing.json"
+# every shipped entry, by name: a new or a lost one must be a deliberate change here
+SKILL_IDS = {"agent-bridge", "analist-juridic", "animatie-3d", "aplicatie-securizata", "clip", "clips-kitty", "cost-router",
+             "creative-web-director", "critical-review", "designer-ui", "graph-orchestrator", "motion-director",
+             "prompt-director", "security-lockdown", "surse-web", "unslop"}
+ROLE_IDS = {"check-runner", "dfir-analyst", "explore", "fable-consultant", "fable-executor", "repro-debugger", "test-author",
+            "vault-reviewer", "vault-worker"}
+SHIPPED_IDS = SKILL_IDS | ROLE_IDS
 
 
 def _load(name: str, path: Path):
@@ -74,8 +81,7 @@ def test_policy_classes_match_policy_file():
 
 def test_compile_is_byte_identical_twice_and_within_cap(tree):
     s_dir, skills, agents = tree
-    for n in ("analist-juridic", "aplicatie-securizata", "surse-web", "agent-bridge", "animatie-3d", "clips-kitty",
-              "clip", "prompt-director"):  # worst case: every artifact present, so every artifact sha256 is a full hash
+    for n in sorted(SKILL_IDS - {"cost-router"}):  # worst case: every artifact present, so every artifact sha256 is a full hash
         (skills / n).mkdir(parents=True, exist_ok=True)
         (skills / n / "SKILL.md").write_text("x", encoding="utf-8")
     _, a = rc.compile_registry(s_dir, skills, agents)
@@ -84,7 +90,7 @@ def test_compile_is_byte_identical_twice_and_within_cap(tree):
     assert len(a) <= 16384
     reg = json.loads(a)
     ids = [e["id"] for e in reg["entries"]]
-    assert ids == sorted(ids) and len(ids) == 18
+    assert ids == sorted(SHIPPED_IDS)
     assert all("src_sha256" not in e and "artifact_sha256" not in e for e in reg["entries"])  # hashes: own file
     hs = json.loads(rc.compile_full(s_dir, skills, agents).hashes)["entries"]
     assert all(h["artifact_sha256"] and len(h["src_sha256"]) == 64 for h in hs.values())
@@ -196,7 +202,7 @@ def test_bak_dirs_are_ignored(tree):
     shutil.copy2(_meta(s_dir, "surse-web"), dup)  # would be a mismatched id
     (s_dir / "roles" / "vault-worker.json.bak-1").write_text("{", encoding="utf-8")
     reg, _ = rc.compile_registry(s_dir, skills, agents)
-    assert len(reg["entries"]) == 18
+    assert {e["id"] for e in reg["entries"]} == SHIPPED_IDS
 
 
 def test_size_cap_enforced(tree):
@@ -235,10 +241,7 @@ def test_dangling_reference_fails(tree):
 def test_shipped_sidecars_cover_the_required_set(tree):
     s_dir, skills, agents = tree
     reg, _ = rc.compile_registry(s_dir, skills, agents)
-    assert {e["id"] for e in reg["entries"]} == {
-        "vault-worker", "vault-reviewer", "explore", "fable-consultant", "check-runner", "analist-juridic", "aplicatie-securizata",
-        "surse-web", "agent-bridge", "animatie-3d", "clips-kitty", "clip", "prompt-director", "cost-router",
-        "dfir-analyst", "test-author", "repro-debugger", "fable-executor"}
+    assert {e["id"] for e in reg["entries"]} == SHIPPED_IDS
     by = {e["id"]: e for e in reg["entries"]}
     assert by["cost-router"]["kind"] == "overlay" and by["prompt-director"]["kind"] == "overlay"
     assert by["fable-consultant"]["authority"] == {} and by["fable-consultant"]["tier"] == ["fable"] * 3
@@ -468,7 +471,10 @@ def homes(tmp_path_factory):
                            capture_output=True, text=True, env=_env(h), timeout=120, encoding="utf-8")
         assert r.returncode == 0, r.stdout + r.stderr
         out[name] = h
-    (out["without"] / ".claude" / "skills" / "cost-router" / "registry.json").unlink()
+    skill = out["without"] / ".claude" / "skills" / "cost-router"
+    (skill / "registry.json").unlink()  # and nothing to compile it from
+    shutil.rmtree(skill / "registry_src")
+    shutil.rmtree(skill / "roles")
     return out
 
 
@@ -507,14 +513,22 @@ def test_hook_long_form_names_the_specialist_and_its_acceptance(homes):
 
 
 def test_hook_fails_open_on_a_corrupt_registry(homes):
+    prompt = "ce spune legea despre concedierea abuziva a unui angajat"
     reg = homes["with"] / ".claude" / "skills" / "cost-router" / "registry.json"
     good = reg.read_bytes()
     try:
         reg.write_text("{\"schema_version\": 1, \"entries\": 7}", encoding="utf-8")
-        ctx, state, _ = _hook(homes["with"], "ce spune legea despre concedierea abuziva a unui angajat")
-        assert ctx and "spec=" not in ctx and state["task_class"]
+        ctx, state, _ = _hook(homes["with"], prompt)
+        assert "spec=analist-juridic" in ctx and state["task_class"]  # compiled in memory from the shipped sidecars
     finally:
         reg.write_bytes(good)
+    reg = homes["without"] / ".claude" / "skills" / "cost-router" / "registry.json"
+    try:
+        reg.write_text("{\"schema_version\": 1, \"entries\": 7}", encoding="utf-8")
+        ctx, state, _ = _hook(homes["without"], prompt)
+        assert ctx and "spec=" not in ctx and state["task_class"]  # nothing to compile from: no hint, no error
+    finally:
+        reg.unlink()
 
 
 INJECTIONS = [
@@ -633,7 +647,7 @@ def test_malformed_untrusted_json_is_skipped_and_reported(tree):
     (skills / "junk" / "route.meta.json").write_text("{bad", encoding="utf-8")
     report = []
     reg, _ = rc.compile_registry(s_dir, skills, agents, report=report)
-    assert len(reg["entries"]) == 18 and any("junk" in r for r in report)
+    assert {e["id"] for e in reg["entries"]} == SHIPPED_IDS and any("junk" in r for r in report)
 
 
 def test_trusted_priority_wins_ties_and_untrusted_never_outranks(tree):

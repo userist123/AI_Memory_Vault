@@ -17,9 +17,16 @@ TRIGGER = re.compile(
 )
 # cereri care seamănă, dar nu sunt pentru acest skill
 EXCLUDE = re.compile(r"\b(debug|depan|repar|fix)\w*\b.*\b(site|pagin)", re.IGNORECASE)
-# UserPromptSubmit also fires for subagent hand-backs, task notifications and injected reminders
-# (https://code.claude.com/docs/en/hooks); those are not the owner's request, so the hook stays silent.
-SYNTHETIC = ("<agent-message", "<task-notification", "<system-reminder", "[subagent hand-back]")
+# UserPromptSubmit also fires for turns the owner did not type: subagent hand-backs, notifications, messages from other
+# sessions, webhooks, injected reminders, command echoes (https://code.claude.com/docs/en/hooks). The hook stays silent.
+# Same pattern as the designer-ui and prompt-director hooks; each skill is installed alone, so each carries a copy
+# (20_TESTS/test_specialist_registries_agree.py keeps them equal).
+AUTOMATED = re.compile(
+    r"^\s*(<(task-notification|agent-message|teammate-message|child-session-event|webhook-payload|wake|"
+    r"cross-session|scheduled-task|system-reminder|command-name|command-message|command-args|local-command)\b"
+    r"|\[subagent hand-back\])",
+    re.IGNORECASE,
+)
 CONTEXT = ("animatie-3d: the request looks like a new 3D animation (a clip or scene rendered locally in "
            "Blender/three.js, delivered as MP4). The `animatie-3d` skill covers this case; it does not apply to still "
            "images, AI-generated video or debugging an existing website.")
@@ -31,7 +38,7 @@ def main():
         prompt = json.load(sys.stdin).get("prompt", "") or ""
     except Exception:
         return
-    if not isinstance(prompt, str) or prompt.lstrip().lower().startswith(SYNTHETIC):
+    if not isinstance(prompt, str) or AUTOMATED.match(prompt):
         return
     if not TRIGGER.search(prompt) or EXCLUDE.search(prompt):
         return

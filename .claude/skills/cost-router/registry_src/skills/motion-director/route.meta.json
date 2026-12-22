@@ -1,0 +1,64 @@
+{
+ "schema_version": 1,
+ "id": "motion-director",
+ "kind": "skill",
+ "domain": [
+  "media-video"
+ ],
+ "task_classes": [
+  "implement",
+  "design",
+  "review",
+  "frontier",
+  "summarize"
+ ],
+ "triggers": {
+  "ro": [
+   "motion design",
+   "video promo",
+   "video de prezentare",
+   "video explicativ",
+   "animatie 2d",
+   "logo animat 2d",
+   "logo reveal 2d",
+   "tipografie cinetica",
+   "grafica animata"
+  ],
+  "en": [
+   "remotion",
+   "motion graphics",
+   "kinetic typography",
+   "explainer video",
+   "promo video",
+   "2d logo reveal",
+   "2d animation"
+  ]
+ },
+ "summary": "2D and typographic motion graphics in Remotion, rendered to MP4.",
+ "run_in": "main",
+ "tier": {
+  "min": "sonnet",
+  "default": "sonnet",
+  "max": "opus"
+ },
+ "tools": [
+  "Read",
+  "Edit",
+  "Write",
+  "Bash"
+ ],
+ "authority": {
+  "write": "workspace",
+  "execute": true,
+  "network": "none",
+  "spawn": false
+ },
+ "acceptance": "Preview inspected, then the MP4 is rendered and checked.",
+ "risk_ceiling": "medium",
+ "privacy": "standard",
+ "priority": 62,
+ "not_for": [
+  "3D scenes",
+  "cutting existing footage"
+ ]
+}

@@ -8,7 +8,10 @@
  "task_classes": [
   "implement",
   "design",
-  "frontier"
+  "frontier",
+  "review",
+  "explore",
+  "summarize"
  ],
  "triggers": {
   "ro": [
@@ -16,13 +19,20 @@
    "prompt de continuare",
    "prompt pentru agent",
    "brief pentru",
-   "meta-prompt"
+   "meta-prompt",
+   "prompt pentru codex",
+   "prompt pentru gemini",
+   "prompt pentru claude",
+   "da-mi un prompt",
+   "prompt de sistem"
   ],
   "en": [
    "write a prompt",
    "continuation prompt",
    "hand-over brief",
-   "worker brief"
+   "worker brief",
+   "prompt for codex",
+   "system prompt for"
   ]
  },
  "summary": "Overlay: prompts for agents are a META-PROMPT plus TASK PROMPT pair.",

@@ -1,0 +1,94 @@
+{
+ "schema_version": 1,
+ "id": "designer-ui",
+ "kind": "skill",
+ "domain": [
+  "design"
+ ],
+ "task_classes": [
+  "implement",
+  "design",
+  "review",
+  "frontier"
+ ],
+ "triggers": {
+  "ro": [
+   "landing page",
+   "pagina web",
+   "site de prezentare",
+   "pagina de prezentare",
+   "fa un site",
+   "construieste un site",
+   "un site pentru",
+   "vreau un site",
+   "site nou",
+   "magazin online",
+   "un portofoliu",
+   "portofoliu personal",
+   "paleta de culori",
+   "sa arate premium",
+   "interfata pentru",
+   "design pentru",
+   "ecran de aplicatie",
+   "ecran de login",
+   "fa un dashboard",
+   "dashboard pentru",
+   "pagina de preturi",
+   "sa fac un site",
+   "ecranul de login",
+   "faci un site"
+  ],
+  "en": [
+   "build a website",
+   "make a website",
+   "a website for",
+   "web design",
+   "app design",
+   "ui design",
+   "dashboard for",
+   "build a dashboard",
+   "redesign the",
+   "color palette",
+   "pricing page",
+   "onboarding flow",
+   "portfolio site",
+   "online store"
+  ]
+ },
+ "summary": "Entry point for UI work: sites, landing pages, dashboards, app screens; smallest fitting tier.",
+ "run_in": "main",
+ "tier": {
+  "min": "sonnet",
+  "default": "sonnet",
+  "max": "opus"
+ },
+ "tools": [
+  "Read",
+  "Edit",
+  "Write",
+  "Bash"
+ ],
+ "authority": {
+  "write": "workspace",
+  "execute": true,
+  "network": "none",
+  "spawn": true
+ },
+ "acceptance": "QA checklist run; 320-1440 px sweep with no overflow.",
+ "risk_ceiling": "medium",
+ "privacy": "standard",
+ "priority": 64,
+ "weak": [
+  "landing page",
+  "pagina web",
+  "magazin online",
+  "online store",
+  "pricing page",
+  "un portofoliu"
+ ],
+ "not_for": [
+  "Word, Excel or PDF files",
+  "3D animation",
+  "cleaning AI tells from a finished screen"
+ ]
+}

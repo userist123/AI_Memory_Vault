@@ -46,6 +46,19 @@ TASKS = [
     "Poți verifica serverul și ce eroare dă?",
     "Ai putea să muți fișierele pe discul E?",
     "Puteți să trimiteți raportul diseară?",
+    # command verbs in imperative position
+    "Auditează tot repo-ul și raportează",
+    "Auditeaza hookurile si valideaza configul",
+    "auditează complet aplicația mea bancară",
+    "clonează aplicația Notion în Flutter",
+    "reconstruiește aplicația asta de la zero",
+    "proiecteaza ecranul de login al aplicatiei",
+    "Acum îmbunătățește textul din antet",
+    "cere o a doua opinie de la Codex despre plan",
+    "audit de securitate pe aplicația mea",
+    "redesign the dashboard so it is modern",
+    "Review the installer changes from yesterday",
+    "The build is green. Now validate the release notes",
 ]
 NOT_TASKS = [
     "Am skill care face prompturi instalat si este prins in skillul cost-router?",
@@ -80,6 +93,16 @@ NOT_TASKS = [
     "<command-name>/clip</command-name> fă clipuri",
     "!git status și verifică ramura",
     "Poți fi sigur că testele au trecut toate?",
+    # the same words as nouns or third person: not an order
+    "am primit un review bun de la client",
+    "Clientul evalueaza oferta si replica maine",
+    "clientul cere o reducere de preț",
+    "review-ul a fost bun de data asta",
+    "Audit-ul s-a terminat ieri fără probleme",
+    "auditul de anul trecut a fost lung",
+    "their redesign was a big success overall",
+    "clientul a sunat și cere o reducere",
+    "am citit raportul de audit de ieri",
 ]
 
 

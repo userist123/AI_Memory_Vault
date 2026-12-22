@@ -7,20 +7,30 @@
  ],
  "task_classes": [
   "implement",
-  "explore"
+  "explore",
+  "design",
+  "summarize"
  ],
  "triggers": {
   "ro": [
    "clipuri din",
    "clipuri verticale",
    "taie in clipuri",
-   "clips kitty"
+   "clips kitty",
+   "fa clipuri",
+   "scoate clipuri",
+   "shorts din",
+   "reels din",
+   "fa un clip din"
   ],
   "en": [
    "clips from",
    "make shorts",
    "vertical clips",
-   "reels from"
+   "reels from",
+   "into shorts",
+   "into clips",
+   "shorts from"
   ]
  },
  "summary": "Long video to short vertical clips, locally (clips-kitty MCP).",

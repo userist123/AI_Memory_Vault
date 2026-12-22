@@ -10,20 +10,34 @@
   "explore",
   "summarize",
   "design",
-  "review"
+  "review",
+  "implement",
+  "frontier"
  ],
  "triggers": {
   "ro": [
    "trimite la codex",
    "trimite la gemini",
    "agent bridge",
-   "intreaba codex"
+   "intreaba codex",
+   "intreaba gemini",
+   "intreaba chatgpt",
+   "intreaba si codex",
+   "intreaba si gemini",
+   "a doua opinie",
+   "trimite la chatgpt",
+   "intreaba pe codex",
+   "intreaba pe gemini",
+   "intreaba si pe codex"
   ],
   "en": [
    "agent-bridge",
    "ask codex",
    "ask gemini",
-   "send to codex"
+   "send to codex",
+   "ask chatgpt",
+   "opinion from codex",
+   "opinion from gemini"
   ]
  },
  "summary": "Delegate web research to Codex and Gemini via the local bridge.",
