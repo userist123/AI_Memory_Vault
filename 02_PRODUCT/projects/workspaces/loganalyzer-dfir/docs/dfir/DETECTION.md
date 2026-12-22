@@ -21,8 +21,13 @@ O potrivire arată că proba îndeplinește criteriile regulii. Nu dovedește si
 - folderul `Rules/` al cazului: `ioc/*.csv`, `yara/*.yar`, `sigma/*.yml`.
 
 Un fișier de reguli care nu se încarcă devine gol de probă (`Regulă …`) cu eroarea exactă. Nu oprește analiza și nu e sărit în tăcere. Fiecare caz scrie:
-- `Analysis/rules.json` — regulile aplicate, cu hash;
-- `Analysis/detections.json` — potrivirile.
+- `Analysis/rules.json` — regulile încărcate, cu hash;
+- `Analysis/detections.json` — potrivirile;
+- `Analysis/rules_not_checked.json` — regulile care nu au avut ce verifica și ce le lipsea.
+
+La redeschiderea cazului cele trei fișiere sunt citite înapoi. Dacă lipsesc sau nu pot fi citite, pagina și raportul spun acest lucru; nu scriu „nicio potrivire”.
+
+**Reguli fără ce verifica.** O regulă Sigma al cărei jurnal (sau ale cărei ID-uri de eveniment) lipsește din caz și o regulă YARA fără niciun fișier de scanat nu înseamnă „nicio potrivire”. Ele sunt numărate separat, apar ca gol de probă și în secțiunea de detecții a raportului, cu jurnalul lipsă. Raportul tipărește cel mult 25 de reguli cu potriviri, câte 3 potriviri la fiecare, și spune câte au rămas în `detections.json`.
 
 ## IOC (`IocMatcher`)
 
@@ -32,16 +37,21 @@ Un fișier de reguli care nu se încarcă devine gol de probă (`Regulă …`) c
   - `ip`;
   - `domain` (inclusiv subdomenii);
   - `path` (`…\` = prefix de folder; `*` și `?`; cale normalizată);
-  - `filename`, `task`, `registry`.
+  - `filename`, `task`, `registry`, `ja3`.
+- **Alte nume acceptate:** `ipv4`, `ipv6`, `ip-address`, `ip-src`, `ip-dst`, `ipv4-addr`, `ipv6-addr`; `hostname`, `host`, `fqdn`, `domain-name`; `sha-256`, `sha-1`, `hash` (după lungime); `filepath`, `file-path`, `file-name`, `scheduled-task`, `regkey`, `registry-key`.
+- **Refuzate, cu numărul lor:** orice alt tip (de exemplu `url`), o adresă IP sau un nume de gazdă nevalid (de exemplu un interval `10.0.0.0/8`). Dacă nu rămâne niciun indicator folosibil, lista este refuzată.
+- Sunt comparate și câmpurile Sysmon `DestinationIp`, `QueryName` și `Hashes` (MD5, SHA1, SHA256). Un nume de gazdă se potrivește numai pe etichete întregi, o adresă numai întreagă.
 
 ## YARA-lite (`YaraLite`) — subset implementat aici, nu libyara
 
 - **Șiruri:**
-  - text cu `ascii`, `wide`, `nocase`, `fullword`;
-  - hex cu `??` și salturi `[n-m]`;
-  - `/regex/` (regex .NET peste octeți citiți ca Latin-1).
+  - text cu `ascii`, `wide`, `nocase`, `fullword`; secvențele `\"`, `\\`, `\t`, `\n`, `\r`, `\xNN` (un octet). `wide` pune un octet zero după fiecare octet, ca în YARA; cu litere din afara ASCII este refuzat;
+  - hex cu `??` și salturi `[n-m]`, fără modificatori;
+  - `/regex/`, cu indicatorii `i` și `s` și cuvintele `ascii`, `nocase` (regex .NET peste octeți citiți ca Latin-1; `.` nu trece de sfârșit de rând fără `s`). Literele din afara ASCII se scriu `\xNN`;
+  - șiruri anonime `$`, numărate fiecare separat.
+- **Diferențe față de libyara:** `#a` numără potrivirile care nu se suprapun; `\w`, `\b` și `nocase` într-un regex țin cont și de literele Latin-1.
 - **Condiții:** `$a`, `#a op N`, `any|all|N of them`, `any|all|N of ($p*)`, `filesize op N[KB|MB]`, `and`, `or`, `not`, paranteze.
-- **Orice altceva e eroare de parsare:** `xor`, `base64`, `at`, `in`, module, `for … of`.
+- **Orice altceva e eroare de parsare, cu numele lui:** `xor`, `base64`, `private`, `at`, `in`, module, `for … of`, `import`, reguli `global` sau `private`, text între reguli, două șiruri sau două reguli cu același nume.
 - **Ce se scanează:** doar probele de tip `file` (fișiere importate fără parser dedicat), după un preflight care confirmă că nu s-au schimbat. Limita este de 256 MB per fișier; peste ea, fișierul devine gol de probă.
 
 ## Sigma-lite (`SigmaLite`) — subset implementat aici, nu pySigma
@@ -49,6 +59,8 @@ Un fișier de reguli care nu se încarcă devine gol de probă (`Regulă …`) c
 - **logsource:** `product: windows` și `service` ∈ security, system, application, powershell, windefend, taskscheduler, sysmon, firewall. `category` nu este acceptat.
 - **Selecții:** hartă (AND între câmpuri, OR între valorile unei liste) sau listă de hărți (OR).
 - **Modificatori:** `contains`, `startswith`, `endswith`, `all`, `re`.
+- **`Data`:** când evenimentul nu are un câmp cu acest nume, condiția pe `Data` se aplică fiecărei valori fără nume din EventData (`Data0`, `Data1`, …).
+- **Mai multe documente într-un fișier:** un document refuzat este numit (titlu sau poziție), celelalte se aplică. Colecțiile cu `action:` sunt refuzate în întregime.
 - **Metacaractere (specificația Sigma):** `*` = orice șir, și gol; `?` = exact un caracter (o unitate UTF-16); `\*` și `\?` = caracterele ca atare; `\\` = o singură bară inversă; o bară inversă înaintea oricărui alt caracter rămâne bară inversă. Atenție: o cale UNC se scrie `\\\\server`. Valabile și cu `contains`, `startswith`, `endswith`; nu cu `re`. O valoare cu metacaractere are cel mult 2048 de caractere.
 - **`null`:** `câmp: null` (sau valoare goală, fără ghilimele) = câmpul lipsește sau este gol. `'null'` este text. `câmp: ''` = câmpul există și este gol. Orice altă comparație, inclusiv `re` și `*`, cere ca câmpul să existe. `null` nu se combină cu modificatori.
 - **Text sau listă:** `tags` și `falsepositives` pot lipsi, pot fi goale, un text sau o listă.
@@ -109,4 +121,4 @@ Măsurat pe o cronologie sintetică (1.000.000 de evenimente, 200 de reguli, Rel
 ## Limite
 
 - Regulile Sigma și YARA publice (SigmaHQ, colecții YARA) nu sunt incluse și nu sunt descărcate automat. Se pot pune în folderul `Rules/` al cazului; cele care depășesc subsetul sunt raportate ca neîncărcate.
-- Nu există corelare temporală Sigma (`timeframe`, `count`).
+- `timeframe` și `count` în condiție nu sunt acceptate; corelarea se scrie ca document `correlation:` (vezi `RULE_LAB.md`). Același eveniment prezent în două copii ale unui jurnal (același canal, stație, RecordID, ID și oră) se numără o dată.
