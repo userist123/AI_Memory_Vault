@@ -358,8 +358,10 @@ public static partial class ControlEvaluator
             rec: "Criptați discul de sistem cu BitLocker (Panou de control → BitLocker Drive Encryption). Salvați întâi cheia de recuperare și păstrați-o în afara stației: fără ea, datele se pot pierde. Pe Windows Home, BitLocker lipsește: folosiți soluția de criptare aprobată.");
 
         bool smb1 = S("SMB1.Server") == "1" || S("SMB1.ClientDriverStart") is "2" or "3";
-        Add(r, "P12", "Politici", "SMBv1 dezactivat", smb1 ? ControlStatus.Neconform : f.Settings.ContainsKey("SMB1.Server") ? ControlStatus.Conform : ControlStatus.Nedeterminat,
-            smb1 ? "Protocolul învechit SMBv1 este activ." : f.Settings.ContainsKey("SMB1.Server") ? "Dezactivat." : NotRead,
+        // the client driver's start refused: a server side that is off does not make the station conform
+        var smbRead = f.Settings.ContainsKey("SMB1.Server") && !f.Gaps.Any(g => g.Artifact.EndsWith(@"mrxsmb10\Start", StringComparison.Ordinal));
+        Add(r, "P12", "Politici", "SMBv1 dezactivat", smb1 ? ControlStatus.Neconform : smbRead ? ControlStatus.Conform : ControlStatus.Nedeterminat,
+            smb1 ? "Protocolul învechit SMBv1 este activ." : smbRead ? "Dezactivat." : NotRead,
             rec: "Eliminați componenta „SMB 1.0/CIFS File Sharing Support” (optionalfeatures.exe; pe server: Server Manager → Remove Roles and Features) și reporniți stația. Verificați întâi că niciun echipament vechi nu mai are nevoie de ea.");
 
         Add(r, "P13", "Politici", "WDigest nu păstrează parole în memorie", S("WDigest.UseLogonCredential") == "1" ? ControlStatus.Neconform : f.Settings.ContainsKey("WDigest.UseLogonCredential") ? ControlStatus.Conform : ControlStatus.Nedeterminat,
@@ -373,9 +375,14 @@ public static partial class ControlEvaluator
         // medium is not recognised ("Card SD aprobat", "HDD portabil criptat") is never taken as "no USB channel"
         var usbChannel = f.ApprovedTransferMedia?.FirstOrDefault(IsRemovableMedium);
         var unknownChannel = f.ApprovedTransferMedia?.FirstOrDefault(m => !IsRemovableMedium(m) && !IsNonStorageMedium(m));
-        var p14 = usbBlocked ? ControlStatus.Conform : f.ApprovedTransferMedia is null || usbChannel is not null || unknownChannel is not null ? ControlStatus.DeVerificat : ControlStatus.Neconform;
+        // neither value could be read: nobody knows whether the USB storage is blocked
+        var usbUnread = !usbBlocked && (!f.Settings.ContainsKey("USBSTOR.Start") || !f.Settings.ContainsKey("RemovableStorage.DenyAll"))
+            && f.Gaps.Any(g => g.Artifact.StartsWith("Registru:", StringComparison.Ordinal) || g.Artifact == "Setări de securitate");
+        var p14 = usbUnread ? ControlStatus.Nedeterminat
+            : usbBlocked ? ControlStatus.Conform : f.ApprovedTransferMedia is null || usbChannel is not null || unknownChannel is not null ? ControlStatus.DeVerificat : ControlStatus.Neconform;
         Add(r, "P14", "Politici", "Stocare USB blocată prin politică", p14,
-            usbBlocked ? "Accesul la stocare amovibilă este blocat."
+            usbUnread ? "Nu se știe dacă stocarea USB este blocată: valorile din registru nu au putut fi citite (vezi sursele lipsă)."
+                : usbBlocked ? "Accesul la stocare amovibilă este blocat."
                 : f.ApprovedTransferMedia is null ? "Stocarea USB este permisă. Profilul de proceduri nu definește canalele de transfer aprobate, deci nu se poate spune dacă stația are voie să folosească stick-uri."
                 : usbChannel is not null ? $"Stocarea USB este permisă, iar profilul de proceduri aprobă transferul pe suport amovibil („{usbChannel}”). Verificați că se folosesc doar suporturile din registrul mediilor (D01–D04)."
                 : unknownChannel is not null ? $"Stocarea USB este permisă. Profilul de proceduri aprobă canalul „{unknownChannel}”, al cărui mediu aplicația nu îl poate încadra: verificați dacă este un suport de stocare și, dacă da, că se folosesc doar suporturile din registrul mediilor (D01–D04)."
@@ -866,6 +873,8 @@ public static partial class ControlEvaluator
 
         bool profilesKnown = !f.Gaps.Any(g => g.Artifact == "Profiluri de rețea");
         bool eventsKnown = ChannelReadable(f, "Microsoft-Windows-NetworkProfile/Operational") || ChannelReadable(f, "Microsoft-Windows-WLAN-AutoConfig/Operational");
+        // "no active interface now" is said only when the interfaces could be listed
+        bool interfacesKnown = !f.Gaps.Any(g => g.Artifact == "Interfețe de rețea");
         // Owner directive 2026-10-16: on a Standalone station the boundary is the installation date of the application (first chained record of its audit chain).
         // Every connection after it is NECONFORM, whatever the controlled period; a connection only before it is the station's history (DE VERIFICAT).
         bool standalone = f.Posture == LogAnalyzer.Core.Services.Edition.StationPosture.Standalone;
@@ -895,14 +904,14 @@ public static partial class ControlEvaluator
             bool after = profAfter.Count > 0 || evAfter.Count > 0 || f.ConnectedInterfacesNow.Count > 0;
             bool before = profBefore.Count > 0 || evBefore.Count > 0;
             Add(r, "N01", "Rețea", "Stația izolată nu s-a conectat la nicio rețea",
-                after || installViolations.Count > 0 ? ControlStatus.Neconform : before || profilesKnown && eventsKnown ? ControlStatus.DeVerificat : ControlStatus.Nedeterminat,
+                after || installViolations.Count > 0 ? ControlStatus.Neconform : before || profilesKnown && eventsKnown && interfacesKnown ? ControlStatus.DeVerificat : ControlStatus.Nedeterminat,
                 (after
                     ? $"Stația izolată (modulul Insula) a fost conectată la rețea după {at}: {string.Join(", ", found)}. Pe o stație izolată nicio conectare nu este aprobată." +
                       (before ? $" Separat, {Ro.CountFem(profBefore.Count + evBefore.Count, "urmă", "urme")} de conectare sunt dinaintea instalării (istoric, de verificat)." : "")
                     : before
                         ? $"DE VERIFICAT (istoric): există conectări doar înainte de {at} ({Ro.CountMasc(profBefore.Count, "profil", "profiluri")}, {Ro.CountMasc(evBefore.Count, "eveniment", "evenimente")}); " +
                           "nicio conectare după instalare în sursele citite. Verificați că stația a fost pregătită (reinstalată sau curățată) înainte de izolare."
-                        : profilesKnown && eventsKnown
+                        : profilesKnown && eventsKnown && interfacesKnown
                             ? $"Conectare la rețea după {at}: nu s-a observat în sursele colectate (profiluri de rețea, NetworkProfile, WLAN-AutoConfig) și nicio interfață activă acum; jurnalele acoperă doar intervalul lor de retenție."
                             : "Conectare la rețea: nedeterminat. Sursă lipsă: profilurile de rețea (NetworkList) sau jurnalele NetworkProfile / WLAN-AutoConfig, de ce lipsește: nu au putut fi citite la colectare, cum se pornește: rulați controlul ca administrator (canalul WLAN-AutoConfig există doar pe stațiile cu Wi-Fi).") + violationText,
                 installDates.Concat(installViolations.Select(v => "data instalării: " + v)).Concat(installToVerify.Select(v => "de verificat: " + v)).Concat(profAfter.Select(p => $"după instalare: {p.Name} ({p.Kind}) ultima conectare {ReportClock.Wall(p.LastConnectedLocal)}")
@@ -921,10 +930,10 @@ public static partial class ControlEvaluator
             bool connected = inPeriod.Count > 0 || evts.Count > 0 || f.ConnectedInterfacesNow.Count > 0;
             string unknownDate = standalone ? $" Data instalării aplicației nu este cunoscută ({(f.AppInstallBasis.Length > 0 ? ReportClock.Localize(f.AppInstallBasis) : "nu a fost citită")}), deci orice conectare înregistrată vreodată este NECONFORMĂ." : "";
             Add(r, "N01", "Rețea", "Stația izolată nu s-a conectat la nicio rețea",
-                connected || installViolations.Count > 0 ? ControlStatus.Neconform : profilesKnown && eventsKnown ? ControlStatus.DeVerificat : ControlStatus.Nedeterminat,
+                connected || installViolations.Count > 0 ? ControlStatus.Neconform : profilesKnown && eventsKnown && interfacesKnown ? ControlStatus.DeVerificat : ControlStatus.Nedeterminat,
                 (connected
                     ? $"Conectări {(standalone ? "înregistrate" : "în perioada controlată")}: {Ro.CountMasc(inPeriod.Count, "profil", "profiluri")}, {Ro.CountMasc(evts.Count, "eveniment", "evenimente")} de conectare; interfețe active acum: {f.ConnectedInterfacesNow.Count}."
-                    : profilesKnown && eventsKnown
+                    : profilesKnown && eventsKnown && interfacesKnown
                         ? "Conectare la rețea: nu s-a observat în sursele colectate (profiluri de rețea, NetworkProfile, WLAN-AutoConfig) și nicio interfață activă acum; absența observațiilor nu dovedește că stația nu s-a conectat (istorie limitată a jurnalelor, adaptoare fără urme în aceste surse)."
                         : "Conectare la rețea: nedeterminat. Sursă lipsă: profilurile de rețea (NetworkList) sau jurnalele NetworkProfile / WLAN-AutoConfig, de ce lipsește: nu au putut fi citite la colectare, cum se pornește: rulați controlul ca administrator (canalul WLAN-AutoConfig există doar pe stațiile cu Wi-Fi).") + unknownDate + violationText,
                 installDates.Concat(installViolations.Select(v => "data instalării: " + v)).Concat(installToVerify.Select(v => "de verificat: " + v)).Concat(inPeriod.Select(p => $"{p.Name} ({p.Kind}) ultima conectare {ReportClock.Wall(p.LastConnectedLocal)}")
@@ -1128,12 +1137,13 @@ public static partial class ControlEvaluator
         return displayVersion.Length > 0 && name.EndsWith(" " + displayVersion, StringComparison.Ordinal) ? name : $"{name}, versiunea {(displayVersion.Length > 0 ? displayVersion : "necunoscută")}";
     }
 
-    private static string SupportText(int build, string editionId, string installationType, DateTimeOffset collectedUtc)
+    internal static string SupportText(int build, string editionId, string installationType, DateTimeOffset collectedUtc)
     {
-        var ends = !LogAnalyzer.Dfir.Analysis.WindowsLifecycle.IsServer(editionId, installationType) && installationType.Length == 0 && editionId.Length == 0 ? null
-            : LogAnalyzer.Dfir.Analysis.WindowsLifecycle.Evaluate(build, editionId, collectedUtc, installationType).EndOfServicing;
-        return ends is not { } d ? "Data de sfârșit a suportului pentru această versiune și ediție nu este în tabelul aplicației."
-            : d < DateOnly.FromDateTime(collectedUtc.UtcDateTime) ? $"Potrivit tabelului aplicației, suportul s-a încheiat la {ReportClock.Day(d)}."
+        var life = !LogAnalyzer.Dfir.Analysis.WindowsLifecycle.IsServer(editionId, installationType) && installationType.Length == 0 && editionId.Length == 0 ? null
+            : LogAnalyzer.Dfir.Analysis.WindowsLifecycle.Evaluate(build, editionId, collectedUtc, installationType);
+        return life?.EndOfServicing is not { } d ? "Data de sfârșit a suportului pentru această versiune și ediție nu este în tabelul aplicației."
+            : d < DateOnly.FromDateTime(collectedUtc.UtcDateTime) ? $"Potrivit tabelului aplicației, suportul s-a încheiat la {ReportClock.Day(d)}. Actualizări mai pot exista numai printr-o extensie plătită (ESU), pe care aplicația nu a verificat-o."
+            : life.State == LogAnalyzer.Dfir.Analysis.LifecycleState.Near ? $"Potrivit tabelului aplicației, suportul se încheie la {ReportClock.Day(d)}, la {Ro.Days(d.DayNumber - DateOnly.FromDateTime(collectedUtc.UtcDateTime).DayNumber)} după colectare; planificați actualizarea."
             : $"Potrivit tabelului aplicației, primește actualizări de securitate până la {ReportClock.Day(d)}.";
     }
     private const string BitLockerNotInstalled = "Componenta BitLocker nu este instalată pe acest sistem (pe Windows Server este o funcție opțională: „BitLocker Drive Encryption”).";
