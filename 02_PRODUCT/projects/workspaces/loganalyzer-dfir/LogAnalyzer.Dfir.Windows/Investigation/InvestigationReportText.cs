@@ -171,6 +171,17 @@ public static class InvestigationReportText
         return line.Sentence + mark;
     }
 
+    /// <summary>
+    /// „Cine ce a făcut” as it is printed and shown: one text for the report and for the page, told in the zone of the case, each line with the mark of the automatic check
+    /// (<see cref="PeopleLine"/>) and with its severity when it is serious.
+    /// </summary>
+    public static IReadOnlyList<LogAnalyzer.Dfir.Language.PersonStory> PeopleStories(IReadOnlyCollection<Finding> findings, TimeZoneInfo zone, Func<string, string?>? accountOfSid)
+    {
+        string Line(LogAnalyzer.Dfir.Language.PersonStoryLine l) => PeopleLine(l, findings) + (l.Severity >= Severity.High ? $" ({LogAnalyzer.Dfir.Language.RoLabels.Severity(l.Severity).ToLowerInvariant()})" : "");
+        return LogAnalyzer.Dfir.Language.PeopleStory.Build(findings, LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf, f => Plain(f, zone, accountOfSid), accountOfSid)
+            .Select(s => s with { Lines = s.Lines.Select(l => l with { Sentence = Line(l) }).ToList() }).ToList();
+    }
+
     public const string MistakesRule = "Regula de includere: constatările de peste nivelul informativ care nu sunt marcate drept inofensive sau contrazise de verificarea automată; ordinea este gravitatea, apoi ora primei apariții.";
     public const string RuleMistakesRule = "Potrivirile de reguli incluse: Sigma cu nivel high sau critical, YARA cu severitate high sau critical și indicatori IOC de încredere cel puțin medie; câte un bloc pentru fiecare pereche regulă și element de probă (cu numărul repetărilor), după constatările de mai sus.";
     public const string MistakesNone = "Nu s-au găsit greșeli în datele analizate. Absența constatărilor nu dovedește că nu există probleme: vedeți acoperirea și lacunele.";

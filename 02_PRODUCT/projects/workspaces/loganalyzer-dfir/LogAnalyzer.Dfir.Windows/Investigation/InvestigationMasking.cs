@@ -1,0 +1,62 @@
+using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
+
+namespace LogAnalyzer.Dfir.Windows.Investigation;
+
+/// <summary>
+/// The masked outputs of a case (report, timeline, preview): one way to make their masker, so the same person, station, address or medium has the same pseudonym in all of them,
+/// and names of files that do not say which station the case is about.
+/// </summary>
+public static class InvestigationMasking
+{
+    /// <summary>
+    /// The masker of this state of the case. It reads the whole timeline, so it is made on a background thread. Two maskers made from the same analysis number everything the same
+    /// way; after a new analysis the numbers can be others.
+    /// </summary>
+    /// <param name="operatorAccount">The account that makes the export (the report names it as the investigator).</param>
+    /// <param name="runs">The collection runs as they were when the export was asked for; a page passes its own copy, because another command can read them again meanwhile.</param>
+    public static PiiMasker MaskerFor(InvestigationResult r, string operatorAccount = "", IReadOnlyList<AcquisitionRunRow>? runs = null)
+    {
+        var masker = PiiMasker.ForCase(r.Case.Info, r.Timeline, r.Findings, r.Case.LoadEvidence(), RegisterPeople(r));
+        // the operator before the collection runs: the report reads the runs again when it is written, and a run learned then must not move his number
+        masker.KnownUser(operatorAccount);
+        LearnRuns(masker, runs ?? r.AcquisitionRuns);
+        return masker;
+    }
+
+    internal static void LearnRuns(PiiMasker masker, IReadOnlyList<AcquisitionRunRow> runs)
+    {
+        foreach (var run in runs) { masker.KnownUser(run.Operator); masker.KnownHost(run.Station); }
+    }
+
+    /// <summary>The persons of the users register that the sentences of this case name beside the accounts; the register is not in the timeline.</summary>
+    internal static IReadOnlyList<string> RegisterPeople(InvestigationResult r)
+    {
+        if (PlainStory.CurrentPersonOf is not { } personOf) return [];
+        var accountOfSid = AccountResolver.FromEvents(r.Timeline);
+        var people = new List<string>();
+        foreach (var raw in r.Findings.SelectMany(f => (f.User ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            // a SID is asked as itself and as the account the case's events give it (review round 2: a SID-only finding printed the register's surname in clear)
+            var names = new List<string> { raw };
+            if (AccountResolver.IsSid(raw) && accountOfSid(raw) is { Length: > 0 } resolved) names.Add(resolved);
+            foreach (var account in names)
+            {
+                var shortName = account.Contains('\\') ? account[(account.LastIndexOf('\\') + 1)..] : account;
+                if ((personOf(account) ?? personOf(shortName)) is { Length: > 0 } person && !people.Contains(person)) people.Add(person);
+            }
+        }
+        return people;
+    }
+
+    /// <summary>The name proposed for a masked file: the id of the case holds the name of the station, so it is masked like the content (the station of the case is always the first one numbered).</summary>
+    public static string FileName(CaseInfo info, string before, string after, IEnumerable<PiiCategory>? keep = null)
+    {
+        var masker = PiiMasker.FromTimeline([], info.Host, info.User, info.CaseId);
+        foreach (var c in keep ?? []) masker.Keep.Add(c);
+        var id = new string(masker.Mask(info.CaseId).Select(c => Path.GetInvalidFileNameChars().Contains(c) || c is ':' or '\\' or '/' or '*' or '?' or '"' or '<' or '>' or '|' ? '_' : c).ToArray());
+        return before + id + after;
+    }
+}

@@ -185,8 +185,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (SelectedTimelineEvent is not { } e) { BookmarkButtonText = "Marchează evenimentul"; return; }
             var key = TimelineNotebook.EventKey(e);
             BookmarkButtonText = _notes.Bookmarks.ContainsKey(key) ? "Scoate marcajul" : "Marchează evenimentul";
-            if (_notes.Bookmarks.TryGetValue(key, out var b)) SelectedEventNotes.Add($"Marcat de {b.By}, {b.AtUtc.ToLocalTime():yyyy-MM-dd HH:mm}" + (b.Label.Length > 0 ? ": " + b.Label : ""));
-            foreach (var n in _notes.NotesOf(key)) SelectedEventNotes.Add($"{n.By}, {n.AtUtc.ToLocalTime():yyyy-MM-dd HH:mm}: {n.Text}");
+            if (_notes.Bookmarks.TryGetValue(key, out var b)) SelectedEventNotes.Add($"Marcat de {b.By}, {LogAnalyzer.Dfir.Language.CaseClock.At(b.AtUtc)}" + (b.Label.Length > 0 ? ": " + b.Label : ""));
+            foreach (var n in _notes.NotesOf(key)) SelectedEventNotes.Add($"{n.By}, {LogAnalyzer.Dfir.Language.CaseClock.At(n.AtUtc)}: {n.Text}");
         }
 
         private static StateResult Guard(Func<StateResult> act)

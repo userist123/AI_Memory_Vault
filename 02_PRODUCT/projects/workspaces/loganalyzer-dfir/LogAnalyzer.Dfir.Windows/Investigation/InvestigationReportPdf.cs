@@ -64,30 +64,17 @@ public static class InvestigationReportPdf
         }
         var integrity = ReportIntegrity.Check(r);
         if (pre.BlocksConfirmed && integrity.AllIntact) integrity = integrity with { AllIntact = false, Banner = integrity.Banner + " " + pre.Line };
-        // the sentences name the users register's people beside the accounts; the register is not in the timeline, so a masked export learns them first
-        var personOf = LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf;
         var accountOfSid = LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(r.Timeline);
-        if (masker is not null && personOf is not null)
-            foreach (var raw in r.Findings.SelectMany(f => (f.User ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                // a SID is asked as itself and as the account the case's events give it (review round 2: a SID-only finding printed the register's surname in clear)
-                var names = new List<string> { raw };
-                if (LogAnalyzer.Dfir.Language.AccountResolver.IsSid(raw) && accountOfSid(raw) is { Length: > 0 } resolved) names.Add(resolved);
-                foreach (var account in names)
-                {
-                    var shortName = account.Contains('\\') ? account[(account.LastIndexOf('\\') + 1)..] : account;
-                    if ((personOf(account) ?? personOf(shortName)) is { Length: > 0 } person) masker.KnownPerson(person);
-                }
-            }
         if (masker is not null)
         {
+            // the sentences name the users register's people beside the accounts; the register is not in the timeline, so a masked export learns them first
+            foreach (var person in InvestigationMasking.RegisterPeople(r)) masker.KnownPerson(person);
             // what the report prints and the timeline does not carry: the findings, the evidence index, the case and the collection runs
             masker.Learn(info, r.Findings, r.Case.LoadEvidence());
-            foreach (var run in r.AcquisitionRuns) { masker.KnownUser(run.Operator); masker.KnownHost(run.Station); }
-            if (info.Scope?.Approver is { Length: > 0 } approver) masker.MaskSignerLabel(approver);
+            InvestigationMasking.LearnRuns(masker, r.AcquisitionRuns);
         }
         string Plain(Finding f) => InvestigationReportText.Plain(f, zone, accountOfSid);
-        var stories = LogAnalyzer.Dfir.Language.PeopleStory.Build(others, personOf, Plain, accountOfSid);
+        var stories = InvestigationReportText.PeopleStories(others, zone, accountOfSid);
         // where an imported file lay on the machine that did the import is not a fact of the case: its name is enough (station paths are untouched)
         var importPaths = new Lazy<List<EvidenceItem>>(() => r.Case.LoadEvidence().Where(e => e.AcquisitionMethod == "imported" && e.OriginalPath.Length > e.OriginalName.Length)
             .OrderByDescending(e => e.OriginalPath.Length).ToList());
@@ -140,7 +127,7 @@ public static class InvestigationReportPdf
             return list;
         };
 
-        Document.Create(doc => doc.Page(page =>
+        var document = Document.Create(doc => doc.Page(page =>
         {
             page.Size(PageSizes.A4);
             page.Margin(28);
@@ -307,6 +294,7 @@ public static class InvestigationReportPdf
                         .FontSize(8).Bold().FontColor(Ink);
                     if (verification?.Warning is { } warn)
                     {
+                        warn = W(warn);
                         printed.Add(warn);
                         vc.Item().PaddingTop(3).Background("#fef2f2").Border(1).BorderColor("#b91c1c").Padding(4).Text(warn).FontSize(8).Bold().FontColor("#7f1d1d");
                     }
@@ -417,7 +405,7 @@ public static class InvestigationReportPdf
                             {
                                 P(pc, s.Title).Bold().FontSize(8.5f).FontColor(Ink);
                                 foreach (var l in s.Lines)
-                                    P(pc, $"• {InvestigationReportText.PeopleLine(l, others)}{(l.Severity >= Severity.High ? $" ({RoLabels.Severity(l.Severity).ToLowerInvariant()})" : "")}").FontSize(7.5f);
+                                    P(pc, "• " + l.Sentence).FontSize(7.5f);
                                 if (s.Omitted > 0) P(pc, s.OmittedLine).FontSize(7).Italic().FontColor(Muted);
                             });
                     }
@@ -646,8 +634,15 @@ public static class InvestigationReportPdf
                 }
             });
             LogAnalyzer.Dfir.Windows.Audit.ReportFooter.Compose(page.Footer(), "investigation", $"LogAnalyzer {DfirInfo.ApplicationVersion} · {W(info.CaseId)}", seal,
-                markingLine, zone);
-        })).GeneratePdf(path);
+                W(markingLine), zone);
+        }));
+        if (masker is not null)
+        {
+            // the first composition only teaches the masker: a name recognised on the last page is masked on the first one too
+            document.GeneratePdf();
+            printed.Clear(); stepAt.Clear(); numbers = new InvestigationReportText.SectionCounter();
+        }
+        document.GeneratePdf(path);
         TextObserver.Value?.Invoke(string.Join("\n", printed));
     }
 
