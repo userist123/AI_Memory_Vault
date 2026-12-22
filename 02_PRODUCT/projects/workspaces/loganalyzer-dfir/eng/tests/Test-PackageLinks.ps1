@@ -1,4 +1,4 @@
-﻿# Self-test of eng/Test-PackageLinks.ps1, and of the links of the documents the workflow packages.  pwsh eng/tests/Test-PackageLinks.ps1
+﻿# Self-test of eng/Test-PackageLinks.ps1, and of the links of the documents of this tree as they are packaged.  pwsh eng/tests/Test-PackageLinks.ps1
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script = Join-Path $workspace 'eng/Test-PackageLinks.ps1'
@@ -8,30 +8,41 @@ function Assert-Exit([int]$expected, [string]$what, [string]$package) {
     & $script -PackageDirectory $package *> $null
     if ($LASTEXITCODE -ne $expected) { $script:failures++; Write-Host "  FAIL: $what (exit $LASTEXITCODE)" } else { Write-Host "  ok:   $what" }
 }
-function New-Package([string]$name, [string]$guide) {
+$csp = '<meta http-equiv="Content-Security-Policy" content="default-src ''none''">'
+function New-Package([string]$name, [string]$body) {
     $root = Join-Path $tmp $name
     New-Item -ItemType Directory -Force -Path (Join-Path $root 'docs') | Out-Null
-    Set-Content -LiteralPath (Join-Path $root 'LICENTA.md') -Value 'x'
-    Set-Content -LiteralPath (Join-Path $root 'docs/B.md') -Value 'x'
-    Set-Content -LiteralPath (Join-Path $root 'docs/A.md') -Value $guide
+    Set-Content -LiteralPath (Join-Path $root 'LICENTA.html') -Value "$csp<h2 id=`"art`">x</h2>"
+    Set-Content -LiteralPath (Join-Path $root 'THIRD_PARTY_NOTICES.md') -Value 'x'
+    Set-Content -LiteralPath (Join-Path $root 'docs/B.html') -Value "$csp<h2 id=`"s`">x</h2>"
+    Set-Content -LiteralPath (Join-Path $root 'docs/A.html') -Value "$csp<h2 id=`"aici`">x</h2>$body"
     $root
 }
 try {
-    Set-Content -LiteralPath (New-Item -ItemType File -Force -Path (Join-Path $tmp 'outside.md')) -Value 'x'
-    Assert-Exit 0 'links that resolve inside the package' (New-Package 'good' '[b](B.md#s) [l](../LICENTA.md "t") [w](https://exemplu.invalid/x.md) [s](#s)')
-    Assert-Exit 1 'a missing target' (New-Package 'missing' '[x](ANEXA.md)')
-    Assert-Exit 1 'a target outside the package' (New-Package 'outside' '[x](../../outside.md)')
-    Assert-Exit 1 'a broken reference definition' (New-Package 'reference' '[x]: C.md')
+    Set-Content -LiteralPath (New-Item -ItemType File -Force -Path (Join-Path $tmp 'outside.html')) -Value 'x'
+    Assert-Exit 0 'links and anchors that resolve inside the package' (New-Package 'good' '<a href="B.html#s">b</a><a href="../LICENTA.html#art">l</a><a href="https://exemplu.invalid/x.md">w</a><a href="#aici">s</a>')
+    Assert-Exit 1 'a missing target' (New-Package 'missing' '<a href="ANEXA.html">x</a>')
+    Assert-Exit 1 'another letter case' (New-Package 'case' '<a href="b.html">x</a>')
+    Assert-Exit 1 'an anchor that leads nowhere in the same page' (New-Package 'anchor' '<a href="#nimic">x</a>')
+    Assert-Exit 1 'an anchor that leads nowhere in another page' (New-Package 'anchor2' '<a href="B.html#aici">x</a>')
+    Assert-Exit 1 'a target outside the package' (New-Package 'outside' '<a href="../../outside.html">x</a>')
+    Assert-Exit 1 'an absolute path' (New-Package 'absolute' '<a href="/docs/B.html">x</a>')
+    Assert-Exit 1 'a drive path' (New-Package 'drive' '<a href="C:/docs/B.html">x</a>')
+    Assert-Exit 1 'a link to a .md file' (New-Package 'md' '<a href="../THIRD_PARTY_NOTICES.md">x</a>')
+    Assert-Exit 1 'a missing picture' (New-Package 'picture' '<img src="imagini/x.png" alt="x">')
+    Assert-Exit 1 'a picture from the network' (New-Package 'netpicture' '<img src="https://exemplu.invalid/x.png" alt="x">')
+    Assert-Exit 1 'a script' (New-Package 'script' '<script>1</script>')
+    $left = New-Package 'leftmd' 'x'
+    Set-Content -LiteralPath (Join-Path $left 'docs/A.md') -Value 'x'
+    Assert-Exit 1 'a .md document left in the package' $left
 
     # The package as the step "Package layout" of the workflow builds it, from the documents of this tree.
     $real = Join-Path $tmp 'real'
-    New-Item -ItemType Directory -Force -Path (Join-Path $real 'docs') | Out-Null
+    New-Item -ItemType Directory -Force -Path $real | Out-Null
     Copy-Item -LiteralPath (Join-Path $workspace 'THIRD_PARTY_NOTICES.md') -Destination $real
-    Copy-Item -LiteralPath (Join-Path $workspace 'docs/vanzare/LICENTA_UTILIZATOR_FINAL.md') -Destination (Join-Path $real 'LICENTA.md')
-    $workflow = Get-Content -Raw -LiteralPath (Join-Path $workspace '../../../../.github/workflows/loganalyzer-dfir-build.yml')
-    $names = [regex]::Match($workflow, "foreach \(\`$name in ((?:'[A-Z_]+\.md'(?:, )?)+)\)").Groups[1].Value
-    foreach ($name in [regex]::Matches($names, "[A-Z_]+\.md")) { Copy-Item -LiteralPath (Join-Path $workspace "docs/utilizare/$($name.Value)") -Destination (Join-Path $real 'docs') }
-    Assert-Exit 0 'every relative link of the packaged documents of this tree resolves' $real
+    & (Join-Path $workspace 'eng/Convert-PackageDocuments.ps1') -PackageDirectory $real -Version 1.0.0 *> $null
+    if ($LASTEXITCODE -ne 0) { $script:failures++; Write-Host "  FAIL: the documents of this tree do not convert" }
+    Assert-Exit 0 'every link and anchor of the packaged pages of this tree resolves' $real
 }
 finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 if ($script:failures -gt 0) { exit 1 }

@@ -22,6 +22,8 @@ Verificările de control se aplică după postură; ce nu se aplică apare ca �
 | Cumpărător | `docs/vanzare/PREZENTARE_PRODUS.md`, `docs/vanzare/LICENTA_UTILIZATOR_FINAL.md` (proiect, de revizuit de jurist) |
 | Furnizor: chei, licențe, livrare, poarta de lansare | `docs/vanzare/GHID_FURNIZOR_EMITERE_LICENTE_SI_LIVRARE.md` |
 
+În pachet, documentele pentru cumpărător sunt pagini `.html` (`LICENTA.html`, `docs/*.html`), făcute la construire din fișierele de mai sus cu `eng/Convert-PackageDocuments.ps1`. În aplicație, ghidul se deschide din „Despre și licență” → „Ghid de utilizare”.
+
 **Licență de probă:** salvați cererea de licență din fereastra de activare și trimiteți-o furnizorului; el poate emite o licență de 30 de zile. Aplicația nu are o perioadă de probă fără licență.
 
 Licența este semnată ECDSA P-256, legată de Hardware ID, de modul și de capabilități, cu dată de expirare. Licențele noi sunt în formatul `LA2`; formatul vechi `LA1` este acceptat numai de Insula. După expirare aplicația pornește numai în citire. Aplicația conține doar cheia publică; fără ea refuză orice licență. Fereastra „Despre și licență” (bara de stare) arată versiunea, modulul, titularul, expirarea, drepturile, Hardware ID-ul și starea semnăturii; de acolo se reînnoiește licența. Cu cel mult 30 de zile înainte de expirare apare un avertisment.

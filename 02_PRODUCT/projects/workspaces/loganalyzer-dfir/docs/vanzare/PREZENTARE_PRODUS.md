@@ -90,5 +90,5 @@ Aplicația nu pornește fără licență.
 | `intel.online`, `update.online` | rezervate, fără funcție în 1.0; nu se emit implicit | nu | nu | da |
 
 ## Ce cuprinde pachetul
-O arhivă pe modul, cu amprentă `.sha256`: aplicația, `SHA256SUMS`, lista componentelor (SBOM), instalare și dezinstalare, `LICENTA.md`, `THIRD_PARTY_NOTICES.md`, `docs/`.
+O arhivă pe modul, cu amprentă `.sha256`: aplicația, `SHA256SUMS`, lista componentelor (SBOM), instalare și dezinstalare, `LICENTA.html`, `THIRD_PARTY_NOTICES.md` și ghidurile în `docs/`, ca pagini care se deschid cu dublu clic.
 Semnătura digitală a programului există numai dacă furnizorul a configurat-o.

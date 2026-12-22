@@ -149,6 +149,11 @@ jobs:
         shell: pwsh
         run: ./eng/tests/Test-SelfTestReport.ps1
 
+      - name: Package documents self-test (HTML pages)
+        if: always()
+        shell: pwsh
+        run: ./eng/tests/Convert-PackageDocuments.ps1
+
       - name: Package document links self-test
         if: always()
         shell: pwsh
@@ -349,15 +354,11 @@ jobs:
           $m = [regex]::Match((Get-Content -Raw LogAnalyzer.Dfir.Core/Model/CaseInfo.cs), 'public const string ApplicationVersion\s*=\s*"([^"]+)"')
           if (-not $m.Success) { Write-Host "::error::DfirInfo.ApplicationVersion nu a fost găsit"; exit 1 }
           [IO.File]::WriteAllText((Join-Path (Resolve-Path $out) 'VERSIUNE.txt'), $m.Groups[1].Value + "`r`n")
-          # Every document named here is part of the product: a missing one, or a link between them that leads nowhere, fails the build.
-          $documents = @{ 'THIRD_PARTY_NOTICES.md' = 'THIRD_PARTY_NOTICES.md'; 'docs/vanzare/LICENTA_UTILIZATOR_FINAL.md' = 'LICENTA.md' }
-          foreach ($name in 'GHID_DE_UTILIZARE.md', 'GHID_DE_INSTALARE_SI_ACTIVARE.md', 'NOTE_DE_LANSARE.md', 'ANEXA_VERIFICARI_SI_CODURI.md') {
-            $documents["docs/utilizare/$name"] = "docs/$name"
-          }
-          $missing = @($documents.Keys | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
-          if ($missing.Count -gt 0) { Write-Host "::error::Documente lipsă pentru pachet: $($missing -join ', ')"; exit 1 }
-          New-Item -ItemType Directory -Force -Path (Join-Path $out 'docs') | Out-Null
-          foreach ($source in $documents.Keys) { Copy-Item -LiteralPath $source -Destination (Join-Path $out $documents[$source]) -Force }
+          # The documents ship as HTML pages that open with a double click (the list is in the converter); the notices stay as they are, because
+          # the application reads them. A missing document, a markup the pages cannot render, or a link or anchor that leads nowhere fails the build.
+          Copy-Item -LiteralPath THIRD_PARTY_NOTICES.md -Destination $out -Force
+          ./eng/Convert-PackageDocuments.ps1 -PackageDirectory $out -Version $m.Groups[1].Value
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           ./eng/Test-PackageLinks.ps1 -PackageDirectory $out
 
       - name: Sign executable and installer scripts

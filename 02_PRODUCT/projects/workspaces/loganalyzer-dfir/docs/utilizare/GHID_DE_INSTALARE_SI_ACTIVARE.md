@@ -12,7 +12,7 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 | „Arhipelag — Rețea izolată” | Rețea air-gap (`Retea`) | `LogAnalyzer.Retea.exe` | rețea închisă, fără internet |
 | „Continent — Rețea conectată” | Internet | `LogAnalyzer.Internet.exe` | stații conectate |
 
-În arhivă: aplicația, `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.md`, `THIRD_PARTY_NOTICES.md` și folderul `docs/`.
+În arhivă: aplicația, `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md` și folderul `docs/` cu ghidurile. Fișierele `.html` se deschid cu dublu clic, în browser, și se citesc fără rețea.
 
 ## 2. Cerințe
 
