@@ -549,7 +549,7 @@ public sealed class InvestigationPipeline
                     ws.RecordCollection(new CollectionAuditRecord(c.Name, start, end, o.Status, o.ExitCode, o.Source, ws.Root, o.Evidence.Sum(e => e.Size),
                         manifest, o.Tool, o.ToolVersion, string.Join(" && ", o.Commands), string.Join("; ", o.Errors)));
                     if (o.Status is EvidenceStatus.NotAvailable or EvidenceStatus.Failed || o.Errors.Count > 0)
-                        r.Gaps.Add(GapWording.Of(c.Name, o.Status, o.Errors, c.RequiresElevation, elevated));
+                        r.Gaps.Add(GapWording.Of(c.Name, o.Status, o.Errors, c.RequiresElevation, elevated, o.Absence));
                 }
             }
             catch (OperationCanceledException) { runState = OperationState.Cancelled; runReason = "colectare anulată de operator"; throw; }
