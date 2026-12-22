@@ -51,7 +51,7 @@ public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, i
                 ? $"Colectare de pe stația analizată: {ExportedLogs} jurnale exportate (.evtx, EvtExportLog: copie, canalul nu este golit sau modificat), " +
                   $"{SavedHives} copii de hive (reg save: copie, registrul nu este modificat), {OtherCopies} alte copii de fișiere — toate în folderul cazului."
                 : "Nicio colectare live: probele au fost aduse ca fișiere; pe stația de proveniență aplicația nu a scris nimic.",
-            "Foldere de lucru (create la nevoie; niciuna în %TEMP%): " + string.Join("; ", TempFolders) + ".",
+            "Foldere de lucru (create la nevoie; niciunul în %TEMP%): " + string.Join("; ", TempFolders) + ".",
             "Registry: doar citire — " + string.Join("; ", RegistryReads) + ". Aplicația nu creează, nu modifică și nu șterge chei sau valori pe țintă.",
             "Efecte secundare inevitabile: sistemul de operare poate înregistra singur pornirea aplicației și a uneltelor ei (de ex. 4688, Prefetch, jurnalul Application); " +
             "acestea aparțin analizei, nu incidentului, și au ora de după începerea cazului.",

@@ -45,7 +45,9 @@ public static class EvidenceQuote
     private static string TimeSourceOf(TimelineEvent row, bool evtx, bool text)
     {
         if (row.Source == "live system") return SnapshotTime;
-        if (row.Time.Utc is null) return UnknownTimeSource;
+        // a source that keeps no time says why, when the parser said it (MountedDevices keeps the identity, not when)
+        if (row.Time.Utc is null)
+            return LogAnalyzer.Dfir.Language.TimeSources.Ro(row.TimeSemantics) is var why && why.StartsWith("fără oră", StringComparison.Ordinal) ? Truncate("Din sursă: " + why, 160) : UnknownTimeSource;
         // rows of an exported log (JSON) are events too, but their time was not read from an EVTX file
         if (evtx && (row.ParserId.Length == 0 || row.ParserId.StartsWith("Evtx", StringComparison.OrdinalIgnoreCase))) return EvtxTime;
         if (row.Source == "Prefetch") return row.TimeSemantics.StartsWith("previous", StringComparison.OrdinalIgnoreCase) ? PrefetchEarlierTime : PrefetchTime;

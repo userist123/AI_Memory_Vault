@@ -110,7 +110,7 @@ public static class VaultExport
         {
             // A gap is knowledge about what is missing; its "evidence" is the case itself, not a record.
             Add(VaultObjectKind.EvidenceGap, g.Artifact, $"Gol de probă: {g.Artifact}",
-                $"{g.Status.ToSpec()}: {g.Reason}\nImpact: {g.Impact}\nSursă alternativă: {g.AlternativeSource}\nRecuperare: {g.Recoverability}",
+                $"{g.Status.ToSpec()}: {g.Reason}\nImpact: {g.Impact}" + (g.AlternativeSource.Length > 0 ? $"\nSursă alternativă: {g.AlternativeSource}" : "") + $"\nRecuperare: {g.Recoverability}",
                 [], "UNKNOWN", "HIGH", "pipeline", allowNoEvidence: true);
         }
         return (proposals, refused);

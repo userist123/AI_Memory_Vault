@@ -130,7 +130,8 @@ public static class FindingContract
         var producing = refs.SelectMany(r => ProducedBy(r.Channel, ctx.ParsersOf(r.EvidenceId).ToList())).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal);
         foreach (var p in producing)
             if (ParserCapabilities.For(p) is { } cap)
-                foreach (var c in cap.CannotProve) lim.Add($"{ParserLabel(p)} {CannotProveVerb(ParserLabel(p))} dovedi {LowerStart(c)}");
+                // only the limits about the artifacts this finding's evidence comes from: one hive parser reads several, and a UserAssist trace is not limited by ShellBags
+                foreach (var c in cap.CannotProveFor(refs.Select(r => (r.Channel, r.Locator)).ToList())) lim.Add($"{ParserLabel(p)} {CannotProveVerb(ParserLabel(p))} dovedi {LowerStart(c)}");
         if (rule is not null && rule.ContradictionCheck is null)
             lim.Add("Probe contradictorii: regula nu le evaluează; lipsa lor în listă nu înseamnă că nu există.");
         lim.Add("Verificare independentă: neefectuată.");

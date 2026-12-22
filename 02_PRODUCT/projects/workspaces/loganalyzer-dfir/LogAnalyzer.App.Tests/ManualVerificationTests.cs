@@ -47,7 +47,7 @@ public sealed class ManualVerificationTests
         var steps = ManualVerification.For(new EvidenceRef("E-0001", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\Userinit", "x"), item, @"C:\Cazuri\C1");
         var text = All(steps);
         Assert.Contains(@"reg query ""HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"" /v Userinit", text);
-        Assert.Contains(@"Copy-Item -LiteralPath 'C:\Cazuri\C1\Raw\SOFTWARE' -Destination ""$env:TEMP\LA_VERIFY.hive""; reg load HKLM\LA_VERIFY ""$env:TEMP\LA_VERIFY.hive""", text);
+        Assert.Contains(@"Copy-Item -LiteralPath 'C:\Cazuri\C1\Raw\SOFTWARE' -Destination ""$env:TEMP\LA_VERIFY.hive"" -ErrorAction Stop; reg load HKLM\LA_VERIFY ""$env:TEMP\LA_VERIFY.hive""", text);
         Assert.Contains(@"reg query ""HKLM\LA_VERIFY\Microsoft\Windows NT\CurrentVersion\Winlogon"" /v Userinit", text);
         Assert.Contains(@"reg unload HKLM\LA_VERIFY", text);
         Assert.Contains("regedit", text);
@@ -60,7 +60,7 @@ public sealed class ManualVerificationTests
     {
         var steps = ManualVerification.For(new EvidenceRef("E-0001", @"SYSTEM\ControlSet001\Services\Spooler", "x"), Item("Registry", "registry", @"Raw\SYSTEM"), @"C:\C");
         Assert.Contains(steps, s => s.Action == @"reg query ""HKLM\SYSTEM\ControlSet001\Services\Spooler""");
-        Assert.Contains(steps, s => s.Action == @"reg query ""HKLM\LA_VERIFY\ControlSet001\Services\Spooler""");
+        Assert.Contains(steps, s => s.Action.Contains(@"reg query ""HKLM\LA_VERIFY\ControlSet001\Services\Spooler""; reg unload HKLM\LA_VERIFY", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class ManualVerificationTests
     {
         var steps = ManualVerification.For(new EvidenceRef("E-0001", @"Amcache.hve\Root\InventoryApplicationFile\evil.exe|1234", "x"), Item("Amcache", "amcache", @"Raw\Amcache.hve"), @"C:\C");
         Assert.DoesNotContain(steps, s => s.Action.Contains("HKLM\\SYSTEM") || s.Action.Contains("HKCU"));
-        Assert.Contains(steps, s => s.Action.StartsWith(@"reg query ""HKLM\LA_VERIFY\Root\InventoryApplicationFile\evil.exe|1234""", StringComparison.Ordinal));
+        Assert.Contains(steps, s => s.Action.Contains(@"reg query ""HKLM\LA_VERIFY\Root\InventoryApplicationFile\evil.exe|1234""", StringComparison.Ordinal));
     }
 
     [Fact]

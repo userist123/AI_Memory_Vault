@@ -11,6 +11,8 @@ public static class TimeSources
     private static readonly Dictionary<string, string> Table = new(StringComparer.OrdinalIgnoreCase)
     {
         ["recorded"] = "ora înregistrată de sursă",
+        ["Registry LastWrite (cheie)"] = "ultima scriere a cheii de registru",
+        ["Linie de jurnal text"] = "ora scrisă în linia jurnalului",
         ["event recorded"] = "ora la care a fost înregistrat evenimentul",
         ["collection time (snapshot)"] = "ora colectării (instantaneu)",
         ["page visit (visits.visit_time)"] = "vizitarea paginii (visits.visit_time)",

@@ -29,7 +29,7 @@ public static class ContradictionRules
     public static IReadOnlyList<IContradictionRule> Default { get; } =
         [new ExecutionBeforeCreationRule(), new ExecutionOfAbsentFileRule(), new LogClearedWithSpanningRecordsRule()];
 
-    internal static string Time(DateTimeOffset t) => t.ToString("yyyy-MM-dd HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+    internal static string Time(DateTimeOffset t) => LogAnalyzer.Dfir.Analysis.CaseSeconds.At(t);
 
     private static readonly Regex Create = new(@"\bfile\s+create\b|\bFILE_CREATE\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Delete = new(@"\bfile\s+delete\b|\bFILE_DELETE\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);

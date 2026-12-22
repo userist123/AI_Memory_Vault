@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Registers;
 
 namespace LogAnalyzer.Dfir.Case;
@@ -22,8 +23,8 @@ public sealed record PreReportCheck(int Ok, int Changed, int Missing, int Unveri
         get
         {
             if (!Applicable)
-                return $"Reverificarea probelor înainte de raport ({AtUtc:yyyy-MM-dd HH:mm} UTC): nedeterminat — {Scope}.";
-            var line = $"Reverificarea probelor înainte de raport ({AtUtc:yyyy-MM-dd HH:mm} UTC, {Scope}): {Ok} OK · {Changed} modificate · {Missing} lipsă" +
+                return $"Reverificarea probelor înainte de raport, la {CaseClock.At(AtUtc)}: nedeterminat — {Scope}.";
+            var line = $"Reverificarea probelor înainte de raport, la {CaseClock.At(AtUtc)}, {Scope}: {Ok} OK · {Changed} modificate · {Missing} lipsă" +
                        (Unverified > 0 ? $" · {Unverified} neverificabile" : "") + (ChainBroken ? " · lanț de custodie sau audit RUPT" : "") + ".";
             if (BlocksConfirmed)
                 line += " Formularea „confirmat” este blocată în acest raport: cel puțin o probă nu mai este cea achiziționată.";
@@ -56,7 +57,7 @@ public sealed record PreReportCheck(int Ok, int Changed, int Missing, int Unveri
         var now = DateTimeOffset.UtcNow;
         if (last is null) return new(0, 0, 0, 0, false, false, now, "nu a fost rulată „Verifică transferul după conținut”, deci nu există sume SHA-256 de reverificat pe suport");
         if (last.Root.Length == 0 || !Directory.Exists(last.Root))
-            return new(0, 0, 0, 0, false, false, now, $"suportul verificat la {last.StartedUtc:yyyy-MM-dd HH:mm} UTC nu mai este disponibil; conectați-l și refaceți raportul");
+            return new(0, 0, 0, 0, false, false, now, $"suportul verificat la {CaseClock.At(last.StartedUtc)} nu mai este disponibil; conectați-l și refaceți raportul");
         var scope = allTransfers.Where(t => last.TransferNumbers.Contains(t.RegistrationNumber, StringComparer.OrdinalIgnoreCase)).ToList();
         var v = TransferVerifier.Verify(scope, allTransfers, last.Root, new TransferVerifyOptions { ReportUnlisted = false }, null, ct);
         return new(v.Count(DeclaredFileStatus.Identical), v.Count(DeclaredFileStatus.DifferentContent), v.Count(DeclaredFileStatus.NotFound),

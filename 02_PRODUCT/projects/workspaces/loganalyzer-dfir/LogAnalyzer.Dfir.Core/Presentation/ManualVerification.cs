@@ -187,6 +187,9 @@ public static class ManualVerification
             AddHash(steps, stored, sha, item);
             return steps;
         }
+        // „SYSTEM\MountedDevices, valoarea \??\Volume{…}”: the key and the value name are said apart, and the name keeps its backslashes
+        if (MountedValue.Match(loc) is { Success: true } mv)
+            return RegistrySteps(loc, mv.Groups["hive"].Value, mv.Groups["key"].Value, stored, sha, item, QuoteHint(reference), mv.Groups["value"].Value);
         if (Registry.Match(loc) is { Success: true } rg)
             return RegistrySteps(loc, rg.Groups["hive"].Value, rg.Groups["rel"].Value, stored, sha, item, QuoteHint(reference));
         if (TextLine.Match(loc) is { Success: true } tl)
@@ -213,7 +216,15 @@ public static class ManualVerification
 
     // ---- registry ----
 
-    private static IReadOnlyList<VerificationStep> RegistrySteps(string loc, string hive, string rel, string? stored, string sha, EvidenceItem? item, string quoteHint = "")
+    private static readonly Regex ValueUnder = new(@"^(?<key>.*?(\\UserAssist\\\{[^\\]+\}\\Count|\\MuiCache))\\", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex MountedValue = new(@"^(?<hive>SYSTEM|SOFTWARE|NTUSER|UsrClass)\\(?<key>[^,]+), valoarea (?<value>.+)$", RegexOptions.Compiled | RegexOptions.Singleline);
+
+    /// <summary>True for a locator that names a registry key or value (also „cheia, valoarea …”): it is shown as written, never shortened as a file path.</summary>
+    public static bool IsRegistryLocator(string? locator) => Registry.IsMatch(locator ?? "") || MountedValue.IsMatch(locator ?? "");
+
+
+    private static IReadOnlyList<VerificationStep> RegistrySteps(string loc, string hive, string rel, string? stored, string sha, EvidenceItem? item, string quoteHint = "", string? valueName = null)
     {
         var steps = new List<VerificationStep>();
         int deleted = rel.IndexOf("#deleted", StringComparison.Ordinal);
@@ -234,11 +245,14 @@ public static class ManualVerification
 
         string QueryOf(string path, string? tailNote)
         {
+            if (valueName is not null) return $"reg query {Dq(path)} /v {DqIfNeeded(valueName)}";
             if (tailNote is not null) return $"reg query {Dq(path)} /s";
             if (IsKey(hive, rel) || !path.Contains('\\')) return $"reg query {Dq(path)}";
-            int cut = path.LastIndexOf('\\');
+            // a UserAssist or MUICache value name is itself a path: the key ends where the parser's key ends, not at the last backslash
+            var named = ValueUnder.Match(path);
+            int cut = named.Success ? named.Groups["key"].Length : path.LastIndexOf('\\');
             string value = path[(cut + 1)..];
-            return $"reg query {Dq(path[..cut])} /v {(value.Any(char.IsWhiteSpace) ? Dq(value) : DqIfNeeded(value))}";
+            return $"reg query {Dq(path[..cut])} /v {DqIfNeeded(value)}";
         }
         string what = tail is not null ? $"valoarea de sub SID-ul din {tail} trebuie să existe și să aibă conținutul din constatare" : "datele valorii (sau ale cheii) trebuie să fie cele din constatare" + quoteHint;
         // planner #14 E2: the Winlogon DefaultPassword is a secret and the command prints it on screen: the step says to check only that the value exists
@@ -263,15 +277,16 @@ public static class ManualVerification
             steps.Add(new("PowerShell", $"sc.exe qc {Dq(svc.Groups[1].Value)}",
                 "linia BINARY_PATH_NAME trebuie să fie calea din constatare (cu sau fără ghilimele, după cum este scrisă); stația live poate fi diferită de cea de la colectare", true));
         // planner #14 E2: the Quick Winlogon evidence is a small JSON, not a hive: no "reg load"; the live query and the hash of the JSON are the steps
-        if (stored is not null && item?.SourceType is not ("winlogon_autologon_json" or "windows_version_json"))
+        bool offline = stored is not null && item?.SourceType is not ("winlogon_autologon_json" or "windows_version_json");
+        if (offline)
         {
-            steps.Add(new("PowerShell", $"Copy-Item -LiteralPath {Sq(stored)} -Destination \"{WorkingCopy}\"; reg load {HiveKey} \"{WorkingCopy}\"",
-                "comanda trebuie să spună că operațiunea s-a terminat cu succes; se încarcă doar o copie de lucru a copiei din caz, nu originalul (rulați PowerShell ca administrator)", true));
-            steps.Add(new("PowerShell", QueryOf(loaded, tail), what, true));
-            steps.Add(new("PowerShell", $"reg unload {HiveKey}", "comanda trebuie să spună că operațiunea s-a terminat cu succes; copia de lucru din %TEMP% (LA_VERIFY.hive) o puteți șterge apoi din Explorer", true));
-            steps.Add(new("Registry Editor", "alternativ: regedit → HKEY_LOCAL_MACHINE → File → Load Hive… → copia de lucru (nume LA_VERIFY) → răsfoiți cheia → File → Unload Hive…", what, false));
+            // ONE step: a list that shows only some steps, or a reader who runs them out of order, can neither query a hive that was not loaded nor leave one loaded
+            steps.Add(new("PowerShell", $"Copy-Item -LiteralPath {Sq(stored!)} -Destination \"{WorkingCopy}\" -ErrorAction Stop; reg load {HiveKey} \"{WorkingCopy}\"; if ($?) {{ {QueryOf(loaded, tail)}; reg unload {HiveKey} }}",
+                $"{what}. Linia încarcă o copie de lucru a copiei din caz (nu originalul), o interoghează și o descarcă (rulați PowerShell ca administrator); dacă „reg load” dă eroare, interogarea nu se execută. Copia de lucru din %TEMP% (LA_VERIFY.hive) o puteți șterge apoi din Explorer", true));
         }
         AddHash(steps, stored, sha, item);
+        if (offline)
+            steps.Add(new("Registry Editor", "alternativ: regedit → HKEY_LOCAL_MACHINE → File → Load Hive… → copia de lucru (nume LA_VERIFY) → răsfoiți cheia → File → Unload Hive…", what, false));
         return steps;
     }
 
@@ -279,6 +294,9 @@ public static class ManualVerification
     private static bool IsKey(string hive, string rel) =>
         hive == "Amcache.hve" || Regex.IsMatch(rel, @"(^|\\)Services\\[^\\]+$") || rel.Contains(@"\Tree", StringComparison.Ordinal) || Regex.IsMatch(rel, @"\\Actions\[\d+\]$")
         || rel.EndsWith(@"\AppCompatCache", StringComparison.Ordinal)
+        // a device time (Properties\{guid}\0064 holds it in its default value), a device instance, a task entry and a MountPoints2 volume are keys
+        || Regex.IsMatch(rel, @"\\Properties\\\{[0-9A-Fa-f-]{36}\}\\[0-9A-Fa-f]{4}$") || Regex.IsMatch(rel, @"\\Enum\\(USBSTOR|USB|SCSI)\\[^\\]+\\[^\\]+$")
+        || Regex.IsMatch(rel, @"\\TaskCache\\Tasks\\[^\\]+$") || Regex.IsMatch(rel, @"\\MountPoints2\\[^\\]+$")
         || Regex.IsMatch(rel, @"\\Exclusions\\(Paths|Extensions|Processes)$");   // planner #11 A5: Defender exclusions are listed by the NAMES of the values of this key
 
     // ---- shared pieces ----
@@ -350,7 +368,7 @@ public static class ManualVerification
 
     private static string DqParam(string s) => Dq(s);
 
-    private static string DqIfNeeded(string s) => s.Any(c => char.IsWhiteSpace(c) || c is '"' or '$' or '`' or '&' or '(' or ')' or ';' or '|' or '\'' or '{' or '}' or '?') ? Dq(s) : s;
+    private static string DqIfNeeded(string s) => s.Any(c => char.IsWhiteSpace(c) || c is '"' or '$' or '`' or '&' or '(' or ')' or ';' or '|' or '\'' or '{' or '}' or '?' or ',' or '@' or '#' or '<' or '>') ? Dq(s) : s;
 
     /// <summary>WQL string literal body: backslash and quote are escaped with a backslash.</summary>
     private static string Wql(string s) => Clean(s).Replace("\\", "\\\\").Replace("'", "\\'");

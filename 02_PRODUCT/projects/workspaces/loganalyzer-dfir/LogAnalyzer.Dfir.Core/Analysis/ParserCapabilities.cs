@@ -14,6 +14,36 @@ public sealed record ParserCapabilities(
     /// </summary>
     public IReadOnlyList<ChannelCapability> Channels { get; init; } = [];
 
+    /// <summary>
+    /// For a parser that reads several artifacts: which of them each <see cref="CannotProve"/> line speaks about, in the same order (the <c>Channel</c> of an
+    /// evidence reference). An empty entry, or no list at all, means the line is about everything the parser reads.
+    /// </summary>
+    public IReadOnlyList<string[]> About { get; init; } = [];
+
+    // a reference that does not say which artifact it is keeps every limit
+    private static readonly string[] Unsaid = ["", "DeletedRegistryKey", "Necunoscut"];
+
+    /// <summary>The <see cref="CannotProve"/> lines that concern at least one of the references; all of them when a reference does not say what it is.</summary>
+    public IEnumerable<string> CannotProveFor(IReadOnlyList<(string Channel, string Locator)> refs)
+    {
+        var artifacts = refs.SelectMany(r => ArtifactsOf(r.Channel, r.Locator)).ToHashSet(StringComparer.Ordinal);
+        bool all = artifacts.Count == 0 || artifacts.Overlaps(Unsaid);
+        return CannotProve.Where((_, i) => all || i >= About.Count || About[i].Length == 0 || About[i].Any(artifacts.Contains));
+    }
+
+    /// <summary>A setting read from a hive says „Registry”: its key says which artifact it is.</summary>
+    private static IEnumerable<string> ArtifactsOf(string channel, string locator)
+    {
+        if (!channel.Equals("Registry", StringComparison.Ordinal) && !channel.StartsWith("Registry ", StringComparison.Ordinal)) { yield return channel; yield break; }
+        yield return "Registry";
+        if (locator.Contains(@"\Services\", StringComparison.OrdinalIgnoreCase)) yield return "Service";
+        if (locator.Contains(@"\Enum\USB", StringComparison.OrdinalIgnoreCase)) yield return "USB";
+        if (locator.Contains("AppCompatCache", StringComparison.OrdinalIgnoreCase)) yield return "ShimCache";
+        if (locator.Contains(@"\TaskCache\", StringComparison.OrdinalIgnoreCase)) yield return "TaskCache";
+        if (locator.Contains(@"\Run", StringComparison.OrdinalIgnoreCase)) yield return "RunKey";
+        if (locator.Contains(@"\Winlogon\", StringComparison.OrdinalIgnoreCase)) yield return "Winlogon";
+    }
+
     public ChannelCapability? ChannelFor(string channel, int eventId) =>
         Channels.FirstOrDefault(c => c.Channel.Equals(channel, StringComparison.OrdinalIgnoreCase) && c.EventIds.Contains(eventId));
 
@@ -176,17 +206,17 @@ public sealed record ParserCapabilities(
             ["BAM: ultima activitate de execuție per utilizator și cale.", "ShimCache: că o cale a fost văzută de subsistemul de compatibilitate."],
             ["ShimCache: că fișierul a fost executat (ora este a ultimei modificări a fișierului).", "BAM: rulări anterioare ultimei."],
             ["BAM păstrează o singură oră per cale și se curăță la repornire în anumite versiuni.", "ShimCache e scris în memorie și ajunge în hive la oprire."],
-            ["Prefetch, Amcache, EVTX 4688."]),
+            ["Prefetch, Amcache, EVTX 4688."]) with { About = [["ShimCache"], ["BAM"]] },
         C("UserHiveParser",
             ["UserAssist: lansări din Explorer/meniul Start (GUI) de către acel utilizator.", "RecentDocs și Office MRU: că un document sau folder figurează în listele recente ale utilizatorului (Office: ultima deschidere de către aplicația Office).", "ShellBags din NTUSER: că Explorer a înregistrat un folder.", "Liste Deschide/Salvează (OpenSavePidlMRU, LastVisitedPidlMRU, CIDSizeMRU): fișiere, foldere și programe alese în ferestrele comune Deschide/Salvează."],
             ["Rulări din linia de comandă, servicii sau alte metode de pornire.", "Că un document din RecentDocs a fost citit, ce conținea sau unde se afla (RecentDocs păstrează doar numele).", "Că un folder dintr-un ShellBag a fost deschis prima dată atunci."],
             ["Numele sunt codate ROT13; contoarele pot fi resetate de utilizator.", "RecentDocs: doar prima intrare a MRUListEx are ora cheii.", "Liste Deschide/Salvează (ComDlg32): fișier ales într-o fereastră comună sub acest cont, la un moment nedatat; doar intrarea cea mai nouă a cheii are ora cheii; nu dovedește citirea sau scrierea fișierului.", "ShellBags: ora cheii BagMRU este ultima actualizare a intrării de către Explorer; orele din elementul shell sunt DOS, oră locală fără fus orar, rezoluție 2 secunde."],
-            ["Prefetch, BAM, LNK / Jump Lists, UsrClass.dat (ShellBags)."]),
+            ["Prefetch, BAM, LNK / Jump Lists, UsrClass.dat (ShellBags)."]) with { About = [["UserAssist"], ["RecentDocs"], ["ShellBags"]] },
         C("ShellBagsParser",
             ["Că Explorer a înregistrat un folder (local, amovibil sau de rețea) în profilul acelui utilizator, cu calea completă reconstruită din arbore.", "Ordinea intrărilor dintr-o cheie (MRUListEx).", "MUICache: că un program a fost pornit din interfața grafică cel puțin o dată (prezență, nu execuție datată), cu numele și producătorul afișate."],
             ["Că folderul a fost deschis prima dată la ora cheii.", "MUICache: când a fost pornit programul (valorile nu au oră; ora cheii este a întregii liste) sau că a rulat de câte ori.", "Că un fișier din folder a fost citit sau copiat.", "Că folderul mai există.", "Cine a răsfoit, în afara profilului căruia îi aparține hive-ul."],
             ["Ora cheii BagMRU este ultima actualizare a intrării folderului, nu prima deschidere; doar intrarea cea mai nouă a unei chei are ora cheii.", "Orele din elementul shell sunt DOS: oră locală fără fus orar, rezoluție 2 secunde, MAC propriu al folderului, nu moment de acces.", "Tipurile neînțelese sunt raportate ca elemente necunoscute, cu hex."],
-            ["NTUSER.DAT (RecentDocs), LNK, Jump Lists, USBSTOR / MountPoints2 pentru legarea de un suport."]),
+            ["NTUSER.DAT (RecentDocs), LNK, Jump Lists, USBSTOR / MountPoints2 pentru legarea de un suport."]) with { About = [["ShellBags"], ["MUICache"], ["ShellBags"], ["ShellBags"], ["ShellBags"]] },
         C("RecycleBinInfoParser",
             ["Că un element a fost trimis în Coșul de reciclare, cu ora ștergerii (UTC), calea inițială și dimensiunea.", "Dacă fișierul $R de lângă $I mai exista: la colectarea live (colectarea Completă) existența și dimensiunea lui $R se consemnează în momentul colectării, iar conținutul $R nu se copiază; la un import, doar dacă $R a fost adus lângă $I."],
             ["Cine a șters elementul (doar SID-ul profilului din calea $Recycle.Bin, când există).", "Conținutul fișierului șters.", "Că $R lipsă înseamnă că fișierul nu a existat: înseamnă conținut golit sau eliminat."],
@@ -196,7 +226,7 @@ public sealed record ParserCapabilities(
             ["Ce configurație de pornire automată (Run/RunOnce, Winlogon, IFEO) există în hive.", "Ce activități planificate sunt în cache-ul din registru (TaskCache): acțiuni (Exec, ComHandler), ultima rulare și ultimul rezultat, inclusiv activități fără fișier XML."],
             ["Că intrarea a rulat sau că a fost creată de un atacator.", "Cine a scris valoarea.", "Când a fost creată o activitate planificată (ora din TaskCache este înregistrarea în cache, poate o reînregistrare la actualizare)."],
             ["Ora Run/Winlogon este LastWriteTime al cheii, nu al valorii.", "Ora TaskCache este momentul înregistrării în cache (DynamicInfo, octetul 4), altfel LastWriteTime al cheii Tasks.", "TaskCache: cel mult 50 000 de evenimente pe hive; anomalii (SD lipsă, Id duplicat în Tree, cheie fără pereche) sunt câmpuri și lacune.", "Pe stația live hive-ul SOFTWARE se salvează (reg save) cu profilurile Standard și Complet, doar cu drepturi de administrator; profilul Rapid nu salvează hive-ul întreg, ci doar trei subchei (UAC, Defender, politica Defender) pentru constatările de configurație, fără parserele de persistență. O copie din Windows.old / VSS este o probă separată, cu originea ei."],
-            ["Prefetch, EVTX 7045/4697, TaskScheduler."]),
+            ["Prefetch, EVTX 7045/4697, TaskScheduler."]) with { About = [["RunKey", "Winlogon", "IFEO", "TaskCache"], [], ["TaskCache"]] },
         C("AuditPolicyCsvParser",
             ["Ce setare de audit (Success / Failure / No Auditing) avea fiecare subcategorie la colectare, recunoscută după GUID."],
             ["Că un eveniment lipsește din jurnal doar din cauza politicii (poate lipsi și prin ciclarea sau ștergerea jurnalului).", "Când s-a schimbat politica."],
@@ -216,12 +246,12 @@ public sealed record ParserCapabilities(
             ["Ce servicii/drivere sunt configurate în hive-ul SYSTEM (cale, mod de pornire, cont)."],
             ["Că serviciul a pornit vreodată.", "Când a fost instalat (ora e a oricărei modificări a cheii)."],
             ["Un ControlSet inactiv poate diferi de cel curent."],
-            ["EVTX System 7045/7036, Prefetch."]),
+            ["EVTX System 7045/7036, Prefetch."]) with { About = [["Service"], ["Service"]] },
         C("UsbDevicesParser",
             ["Că un dispozitiv de stocare USB a fost recunoscut de sistem (identitate, ore de conectare/deconectare unde există)."],
             ["Că s-au copiat sau citit fișiere de pe/pe dispozitiv.", "Ce utilizator l-a folosit, dacă lipsesc alte surse."],
             ["MountedDevices păstrează identitatea, nu momentul."],
-            ["LNK, JumpList, EVTX (Kernel-PnP), ShellBags."]),
+            ["LNK, JumpList, EVTX (Kernel-PnP), ShellBags."]) with { About = [["USB", "MountedVolume", "MountPoints2"], ["USB", "MountedVolume", "MountPoints2"]] },
         C("LnkParser",
             ["Că există un shortcut către o țintă, cu metadatele țintei la crearea/modificarea lui."],
             ["Că ținta a fost deschisă de utilizator.", "Că ținta mai există."],
