@@ -107,6 +107,20 @@ into it, with the code that library contains itself. Where a licence gives a cho
 Source: https://github.com/rust-lang/rust (tag 1.97.0). The Microsoft C runtime is linked statically into the same program, as distributable
 code of the Microsoft build tools with which it is built.
 
+## Data inside the program
+
+### MITRE ATT&CK
+
+The technique identifiers, names and tactic names are those of MITRE ATT&CK®.
+© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.
+Terms of use: https://attack.mitre.org/resources/legal-and-branding/terms-of-use/
+
+### Windows Security event list
+
+The event list in the folder `Categories` (and `knowledge_base_extins.json`) comes from the project Windows-Security-Event-ID-Helper
+(https://github.com/qbrusa/Windows-Security-Event-ID-Helper), under the MIT License (text below):
+Copyright (c) 2023 Quentin BRUSA. The event titles and audit setting names in it are Microsoft's.
+
 ## Build and test only, not in the package
 
 Microsoft.NET.ILLink.Tasks 10.0.16 (MIT, © Microsoft Corporation), Microsoft.NET.Test.Sdk 17.14.1 (MIT, © Microsoft Corporation), xunit 2.9.3 and

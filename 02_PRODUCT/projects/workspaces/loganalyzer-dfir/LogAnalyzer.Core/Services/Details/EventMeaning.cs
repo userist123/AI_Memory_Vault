@@ -104,6 +104,63 @@ namespace LogAnalyzer.Core.Services.Details
             [5379] = "Au fost citite credențiale salvate în Windows Credential Manager. Apare și la funcționarea normală a programelor; multe citiri la rând, făcute de un program neobișnuit, pot indica furtul parolelor salvate.",
         };
 
+        // Events of the Security log only: unlike the table above, never read for another source (the same number can mean something else there).
+        private static readonly Dictionary<int, string> SecurityOnly = new()
+        {
+            [4608] = "Windows pornește (subsistemul de securitate s-a încărcat).",
+            [4610] = "Autoritatea locală de securitate (LSA) a încărcat un pachet de autentificare. Apare la pornire.",
+            [4611] = "Un proces de autentificare de încredere s-a înregistrat la autoritatea locală de securitate (LSA). Apare la pornire.",
+            [4614] = "Managerul conturilor (SAM) a încărcat un pachet de notificare, care este anunțat la schimbarea parolelor. Unul necunoscut poate fura parole.",
+            [4622] = "Autoritatea locală de securitate (LSA) a încărcat un pachet de securitate. Unul necunoscut poate fura parole.",
+            [4627] = "Lista grupurilor din care face parte contul care s-a autentificat (însoțește 4624).",
+            [4661] = "S-a cerut acces la un obiect din Active Directory sau din baza conturilor (SAM).",
+            [4673] = "A fost apelat un serviciu care cere un privilegiu. Apare des și la funcționarea normală.",
+            [4674] = "S-a încercat o operație asupra unui obiect protejat, cu un privilegiu. Apare des și la funcționarea normală.",
+            [4690] = "Un program a încercat să copieze un identificator (handle) al unui obiect deschis.",
+            [4696] = "Unui proces i s-a atribuit un jeton de securitate (identitatea cu care rulează).",
+            [4701] = "Activitate planificată dezactivată.",
+            [4703] = "Drepturile unui cont au fost activate sau dezactivate într-un proces. Apare des și la funcționarea normală.",
+            [4704] = "Unui cont i s-a dat un drept de utilizator.",
+            [4705] = "Unui cont i s-a retras un drept de utilizator.",
+            [4717] = "Unui cont i s-a dat un drept de conectare la sistem.",
+            [4718] = "Unui cont i s-a retras un drept de conectare la sistem.",
+            [4727] = "Grup global de securitate creat.",
+            [4729] = "Membru eliminat dintr-un grup global de securitate.",
+            [4731] = "Grup local de securitate creat.",
+            [4734] = "Grup local de securitate șters.",
+            [4735] = "Grup local de securitate modificat.",
+            [4737] = "Grup global de securitate modificat.",
+            [4741] = "Contul unui calculator a fost creat în domeniu.",
+            [4743] = "Contul unui calculator a fost șters din domeniu.",
+            [4757] = "Membru eliminat dintr-un grup universal de securitate.",
+            [4767] = "Cont de utilizator deblocat.",
+            [4781] = "Numele unui cont a fost schimbat.",
+            [4902] = "Windows a creat tabela politicii de audit pe utilizatori. Apare la pornire.",
+            [4904] = "S-a încercat înregistrarea unei surse de evenimente în jurnalul Security.",
+            [4905] = "S-a încercat anularea înregistrării unei surse de evenimente din jurnalul Security.",
+            [4945] = "La pornirea firewall-ului Windows a fost listată o regulă existentă.",
+            [4946] = "O regulă a fost adăugată în lista de excepții a firewall-ului Windows.",
+            [4947] = "O regulă din lista de excepții a firewall-ului Windows a fost modificată.",
+            [4948] = "O regulă din lista de excepții a firewall-ului Windows a fost ștearsă.",
+            [4957] = "Firewall-ul Windows nu a aplicat o regulă.",
+            [4985] = "S-a schimbat starea unei tranzacții (o operație pe fișiere sau pe registru).",
+            [5024] = "Serviciul firewall Windows a pornit.",
+            [5025] = "Serviciul firewall Windows a fost oprit.",
+            [5033] = "Driverul firewall-ului Windows a pornit.",
+            [5038] = "Verificarea integrității codului a găsit că amprenta unui fișier nu este cea așteptată: fișierul poate fi modificat sau discul poate avea erori.",
+            [5058] = "Operație cu un fișier care păstrează o cheie criptografică.",
+            [5059] = "Operație de mutare (export sau import) a unei chei criptografice.",
+            [5061] = "Operație criptografică.",
+            [5142] = "Un share de rețea a fost adăugat.",
+            [5143] = "Un share de rețea a fost modificat.",
+            [5144] = "Un share de rețea a fost șters.",
+            [5152] = "Windows Filtering Platform a blocat un pachet de rețea.",
+            [5154] = "Windows Filtering Platform a permis unui program sau serviciu să asculte pe un port.",
+            [5158] = "Windows Filtering Platform a permis legarea la un port local.",
+            [5159] = "Windows Filtering Platform a blocat legarea la un port local.",
+            [5447] = "Un filtru al Windows Filtering Platform (firewall) a fost schimbat.",
+        };
+
         private static readonly Dictionary<int, string> System_ = new()
         {
             [104] = "Un jurnal de evenimente a fost șters.",
@@ -164,7 +221,7 @@ namespace LogAnalyzer.Core.Services.Details
 
         /// <summary>True when any of the tables above has a plain-language meaning for this event ID (for whatever provider).</summary>
         public static bool HasMeaning(int eventId) =>
-            Security.ContainsKey(eventId) || System_.ContainsKey(eventId) || Other.ContainsKey(eventId) ||
+            Security.ContainsKey(eventId) || SecurityOnly.ContainsKey(eventId) || System_.ContainsKey(eventId) || Other.ContainsKey(eventId) ||
             ByProvider.Any(p => p.Id == eventId) || EntraSignInCodes.ContainsKey(eventId);
 
         private static readonly Dictionary<int, string> Other = new()
@@ -196,7 +253,9 @@ namespace LogAnalyzer.Core.Services.Details
         {
             string? text = null;
             if (provider.Contains("Security-Auditing", StringComparison.OrdinalIgnoreCase) || provider.Equals("Security", StringComparison.OrdinalIgnoreCase))
-                Security.TryGetValue(eventId, out text);
+            {
+                if (!Security.TryGetValue(eventId, out text)) SecurityOnly.TryGetValue(eventId, out text);
+            }
             else if (provider.Contains("Eventlog", StringComparison.OrdinalIgnoreCase) || provider.Contains("Service Control Manager", StringComparison.OrdinalIgnoreCase) ||
                      provider.Contains("Kernel-General", StringComparison.OrdinalIgnoreCase) || provider.Equals("User32", StringComparison.OrdinalIgnoreCase))
                 System_.TryGetValue(eventId, out text);

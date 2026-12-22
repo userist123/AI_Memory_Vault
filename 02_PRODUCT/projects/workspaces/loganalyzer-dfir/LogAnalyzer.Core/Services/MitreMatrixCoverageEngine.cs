@@ -110,7 +110,7 @@ namespace LogAnalyzer.Core.Services
 
             MitreTechniqueCell Cell(string tacticId, string tacticName, string id, string name, List<DetectedIssue> alerts) => new()
             {
-                TacticId = tacticId, TacticName = tacticName, TechniqueId = id, TechniqueName = name, Issues = alerts, DetectedCount = alerts.Count,
+                TacticId = tacticId, TacticName = tacticName, TechniqueId = id, TechniqueName = WithNumbers(name, id, alerts), Issues = alerts, DetectedCount = alerts.Count,
                 IsCoveredByRules = ruleTechniques is null ? null : ruleTechniques.Any(r => Under(r, id)),
             };
 
@@ -144,6 +144,14 @@ namespace LogAnalyzer.Core.Services
 
             heatmap.TotalObservedTechniques = heatmap.Columns.Sum(c => c.DetectedTechniquesCount);
             return heatmap;
+        }
+
+        // a revoked number, of the cell or of an alert counted in it, is said with the number used today
+        private static string WithNumbers(string name, string id, List<DetectedIssue> alerts)
+        {
+            var note = Dfir.Analysis.AttackNumbers.Note(alerts.SelectMany(a => a.MitreTechniqueId.Split(['/', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Prepend(id)
+                .Where(t => t.Equals(id, StringComparison.OrdinalIgnoreCase) || t.StartsWith(id + ".", StringComparison.OrdinalIgnoreCase)));
+            return note.Length == 0 ? name : $"{name}\n{note}";
         }
 
         private static string RomanianTactic(string tactic) => tactic switch

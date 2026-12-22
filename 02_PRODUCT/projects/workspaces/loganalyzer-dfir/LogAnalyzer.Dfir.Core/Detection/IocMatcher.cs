@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -5,6 +6,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
+using YamlDotNet.RepresentationModel;
 
 namespace LogAnalyzer.Dfir.Detection;
 
@@ -13,6 +15,31 @@ public enum DetectionKind { Ioc, Hash, Yara, Sigma, Behavior, Correlation }
 /// <summary>A rule or rule set as loaded: identity, version and the SHA-256 of its text, so a result names exactly what matched.</summary>
 public sealed record DetectionRule(string RuleId, string Version, DetectionKind Kind, string Title, string Sha256, string Source,
                                    string MitreTechniqueId = "", string Level = "", string FalsePositives = "");
+
+/// <summary>
+/// The author a rule file names is said beside every match of the rule (the licence of the SigmaHQ rules, DRL 1.1, asks for it). The text
+/// comes from a file of others: no control or formatting characters, at most <see cref="MaxChars"/> characters.
+/// </summary>
+public static class RuleAuthor
+{
+    public const int MaxChars = 200;
+
+    /// <summary>The title a match is shown under: unchanged when the rule names no author.</summary>
+    public static string Sign(string title, YamlMappingNode rule)
+    {
+        rule.Children.TryGetValue(new YamlScalarNode("author"), out var author);
+        var text = author switch
+        {
+            YamlScalarNode s => s.Value,
+            YamlSequenceNode many => string.Join(", ", many.Children.OfType<YamlScalarNode>().Select(s => s.Value)),
+            _ => null,
+        } ?? "";
+        var clean = new string(text.Select(c => char.IsWhiteSpace(c) ? ' ' : c)
+            .Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != UnicodeCategory.Format).ToArray()).Trim();
+        if (clean.Length > MaxChars) clean = clean[..(char.IsHighSurrogate(clean[MaxChars - 1]) ? MaxChars - 1 : MaxChars)] + "…";
+        return clean.Length == 0 || clean is "null" or "~" ? title : $"{title} (regula lui {clean})";
+    }
+}
 
 /// <summary>Spec §10 DetectionResult: which rule (and version / hash) matched which evidence, and how.</summary>
 public sealed record DetectionResult(

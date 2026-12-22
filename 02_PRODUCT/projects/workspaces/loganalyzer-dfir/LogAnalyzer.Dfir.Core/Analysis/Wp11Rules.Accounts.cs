@@ -91,6 +91,16 @@ public static partial class Wp11Rules
     }
 
     /// <summary>
+    /// Windows 11 with „protecția administratorului” makes an account <c>admin_user</c> by itself. Said beside such a name, never instead of
+    /// the finding and never lowering it: an attacker can choose the same name. Nothing is said for an account of another domain.
+    /// </summary>
+    private static string MayBeWindowsOwn(string name, string domain, string host) =>
+        !name.StartsWith("admin_", StringComparison.OrdinalIgnoreCase) || domain.Length > 0 && !domain.Equals(host.Split('.')[0], StringComparison.OrdinalIgnoreCase)
+            ? ""
+            : " Atenție la nume: un cont „admin_…” poate fi cel pe care Windows 11 îl creează singur pentru „protecția administratorului”. Numele nu dovedește aceasta, îl poate alege și un atacator. " +
+              "Verificați pe stație dacă protecția administratorului este pornită (politica „User Account Control: Configure type of Admin Approval Mode”) și dacă există utilizatorul al cărui nume urmează după „admin_”.";
+
+    /// <summary>
     /// Account lifecycle. ACCOUNT-CREATED (4720) says whether the account was used in the collected evidence; ACCOUNT-ADDED-PRIVILEGED-GROUP
     /// (4728/4732/4756) is Medium; ACCOUNT-CREATED-THEN-USED needs a later 4624/4648 for the same SID (or name) and is High only when
     /// the account is also privileged AND was used from another host. "Created" never means "used".
@@ -115,6 +125,8 @@ public static partial class Wp11Rules
             var inCase = created.FirstOrDefault(cr => SameAccount(F(cr, "TargetUserName"), F(cr, "TargetSid"), name, sid));
             // put into the group by Windows itself while it was being installed (lab WS02: labadmin, defaultuser0 → Administrators, Medium)
             bool atSetup = CreatedAtSetup(c, first, F(first, "SubjectUserName")) && (inCase is null || CreatedAtSetup(c, inCase, F(inCase, "SubjectUserName")));
+            // Windows makes only local accounts: the sentence is for a local group (4732) of a station, never for a domain group
+            var own = first.EventId == "4732" ? MayBeWindowsOwn(name, inCase is null ? "" : F(inCase, "TargetDomainName"), first.Host) : "";
             o.Add(new Finding
             {
                 FindingId = c.NextId(), RuleId = "ACCOUNT-ADDED-PRIVILEGED-GROUP", Title = $"Cont adăugat într-un grup privilegiat: {who} → {group}",
@@ -127,12 +139,12 @@ public static partial class Wp11Rules
                             (atSetup ? (AtDomainControllerPromotion(c, first, F(first, "SubjectUserName"))
                                     ? "; asta a făcut Windows când serverul a fost transformat în controler de domeniu"
                                     : "; asta a făcut Windows la instalare (printre primele înregistrări ale jurnalului de securitate)")
-                             : inCase is not null ? "; contul fusese creat chiar în acest caz" : ""),
+                             : inCase is not null ? "; contul fusese creat chiar în acest caz" : "") + own,
                 Description = $"{who}{InBrackets(sid)} a fost adăugat în grupul {group}{InBrackets(F(first, "TargetSid"))} de {by}, eveniment {first.EventId}, {Time(T(first))}." +
                               (inCase is not null ? $" Contul a fost creat în același caz ({Time(T(inCase))})." : "") +
                               (atSetup ? AtDomainControllerPromotion(c, first, F(first, "SubjectUserName"))
                                   ? $" Adăugat de Windows în cel mult {PromotionWindow.TotalMinutes:0} minute de la crearea krbtgt de către ANONYMOUS LOGON (promovarea în controler de domeniu), jurnal Security negolit: de aceea gravitatea este scăzută."
-                                  : $" Adăugat de SYSTEM / contul mașinii printre primele {SetupRecordLimit} înregistrări ale jurnalului Security, care nu a fost golit: instalarea Windows, de aceea gravitatea este scăzută." : ""),
+                                  : $" Adăugat de SYSTEM / contul mașinii printre primele {SetupRecordLimit} înregistrări ale jurnalului Security, care nu a fost golit: instalarea Windows, de aceea gravitatea este scăzută." : "") + own,
                 ClassificationReason = "Eveniment Security 4728/4732/4756 pentru un grup din lista de grupuri privilegiate (după nume sau SID). Arată apartenența acordată, nu folosirea ei.",
                 SemanticType = SemanticType.Observation,
                 SupportingEvidence = g.Take(10).Select(e => Ref(e, $"{e.EventId} {group}")).ToList(),
@@ -150,6 +162,8 @@ public static partial class Wp11Rules
             var by = Account(F(cr, "SubjectUserName"), F(cr, "SubjectDomainName"));
             bool promotion = AtDomainControllerPromotion(c, cr, F(cr, "SubjectUserName"));
             bool provisioning = IsMachineAccount(F(cr, "SubjectUserName")) || F(cr, "SubjectUserName").Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) || promotion;
+
+            var own = MayBeWindowsOwn(name, F(cr, "TargetDomainName"), cr.Host);
 
             var lifecycle = c.Events.Where(e => Ev(e, "Security", 4722, 4724, 4738) && SameAccount(name, sid, F(e, "TargetUserName"), F(e, "TargetSid"))).ToList();
             var lifeText = string.Join(", ", lifecycle.GroupBy(e => e.EventId).OrderBy(g => g.Key).Select(g => $"{g.Count()} × {g.Key}"));
@@ -175,10 +189,10 @@ public static partial class Wp11Rules
                                 : provisioning ? "de Windows (la instalare sau printr-un serviciu)" : $"de contul {PlainPhrases.Q(F(cr, "SubjectUserName"))}") +
                             (uses.Count > 0 ? ", apoi a fost folosit pentru a intra pe calculator"
                                 : allLogonEvents == 0 ? "; nu se știe dacă a fost folosit, pentru că nu s-a colectat lista cu cine a intrat pe calculator"
-                                : "; după creare nu apare nicio intrare cu acest cont în probele colectate"),
+                                : "; după creare nu apare nicio intrare cu acest cont în probele colectate") + own,
                 Description = $"{Account(name, F(cr, "TargetDomainName"))} {InBrackets(sid)} creat de {by}, {Time(createdAt)}." +
                               (lifeText.Length > 0 ? $" Alte evenimente de ciclu de viață: {lifeText}." : "") +
-                              (myGroups.Count > 0 ? $" Grupuri în care a fost adăugat: {Join(myGroups)}." : "") + " " + usage,
+                              (myGroups.Count > 0 ? $" Grupuri în care a fost adăugat: {Join(myGroups)}." : "") + " " + usage + own,
                 ClassificationReason = "Eveniment Security 4720. Arată crearea contului, nu folosirea lui; gravitatea este informativă când creatorul este SYSTEM sau un cont de calculator (aprovizionare), altfel scăzută.",
                 SemanticType = SemanticType.Observation,
                 SupportingEvidence = [Ref(cr, "4720 cont creat"), .. lifecycle.Take(5).Select(e => Ref(e, e.EventId))],

@@ -205,7 +205,8 @@ namespace LogAnalyzer.Core.Services
         private static ForensicEventAssessment Unexplained(ParsedEvent ev)
         {
             // a reference address comes only with a text of the external knowledge base, which is in English; every other stored description was written by this application
-            bool external = !string.IsNullOrWhiteSpace(ev.ReferenceUrl) && !string.IsNullOrWhiteSpace(ev.OfficialDescription), collected = (ev.ProviderName ?? "").StartsWith("Triage-", StringComparison.Ordinal);
+            bool copied = Details.CopiedText.From(ev);
+            bool external = !copied && !string.IsNullOrWhiteSpace(ev.ReferenceUrl) && !string.IsNullOrWhiteSpace(ev.OfficialDescription), collected = (ev.ProviderName ?? "").StartsWith("Triage-", StringComparison.Ordinal);
             var level = ev.Level is { Length: > 0 } ? EventLevelText.Romanian(ev.Level) : "nedeterminat";
             return new ForensicEventAssessment
             {

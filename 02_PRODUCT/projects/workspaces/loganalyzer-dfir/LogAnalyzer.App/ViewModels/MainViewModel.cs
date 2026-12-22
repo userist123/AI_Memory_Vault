@@ -2035,15 +2035,9 @@ namespace LogAnalyzer.UI.ViewModels
                 foreach (var ev in _eventParser.ParseEvtxFile(file)) 
                 {
                     if (run?.EndsHere(n + batch.Count, (_eventParser as EvtxParser)?.LastAnnouncedRecords ?? 0) == true) break;
-                    // The knowledge base describes Security-log events only; its "EventExample" is a sample event from another computer
-                    // and must never be shown as if it came from this station (owner 2026-10-11).
+                    // The knowledge base names Security-log events only. The explanation on screen stays the one of the parser.
                     var kbDetails = (ev.ProviderName ?? "").Contains("Security-Auditing", StringComparison.OrdinalIgnoreCase) ? _kbService.GetDetails(ev.EventId) : null;
-                    if (kbDetails != null)
-                    {
-                        ev.OfficialDescription = kbDetails.ExtendedDescription;
-                        ev.ReferenceUrl = kbDetails.ReferenceUrl;
-                        if (string.IsNullOrWhiteSpace(ev.PotentialCriticality)) ev.PotentialCriticality = kbDetails.PotentialCriticality;
-                    }
+                    if (kbDetails != null && string.IsNullOrWhiteSpace(ev.PotentialCriticality)) ev.PotentialCriticality = kbDetails.PotentialCriticality;
                     batch.Add(ev);
                     
                     timelineBatch.Add(new TimelineItem 
