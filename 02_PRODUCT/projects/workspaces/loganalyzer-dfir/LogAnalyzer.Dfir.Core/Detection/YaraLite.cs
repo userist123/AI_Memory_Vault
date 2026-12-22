@@ -52,10 +52,10 @@ public sealed class YaraLite
     {
         var timeout = matchTimeout ?? DefaultMatchTimeout;
         var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-        var clean = Regex.Replace(text, @"/\*.*?\*/", " ", RegexOptions.Singleline);
-        clean = Regex.Replace(clean, @"(?m)^\s*//.*$", "");
+        var clean = StripComments(Path.GetFileName(source), text);
         var rules = new List<YaraRule>();
-        var header = new Regex(@"\brule\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z0-9_ ]+?))?\s*\{");
+        // NonBacktracking: the header is searched in the whole hostile text
+        var header = new Regex(@"\brule\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z0-9_ ]+?))?\s*\{", RegexOptions.NonBacktracking);
         int pos = 0;
         while (header.Match(clean, pos) is { Success: true } m)
         {
@@ -75,6 +75,49 @@ public sealed class YaraLite
         return new YaraLite(rules, source);
     }
 
+    /// <summary>
+    /// Removes /* */ and // comments in one pass that knows where a comment cannot start: inside a "text" string and inside a /regex/
+    /// (a "/" after "="). A block comment becomes a space; a line comment ends before the line break.
+    /// </summary>
+    private static string StripComments(string name, string text)
+    {
+        var clean = new StringBuilder(text.Length);
+        char previous = '\0';                                         // last character outside comments that is not white space
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i], next = i + 1 < text.Length ? text[i + 1] : '\0';
+            if (c == '/' && next == '*')
+            {
+                int end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                if (end < 0) throw new FormatException($"{name}: comentariu /* neînchis.");
+                clean.Append(' ');
+                i = end + 1;
+                continue;
+            }
+            if (c == '/' && next == '/')
+            {
+                int end = text.IndexOf('\n', i + 2);
+                if (end < 0) break;
+                clean.Append('\n');
+                i = end;
+                continue;
+            }
+            clean.Append(c);
+            if (c == '"' || c == '/' && previous == '=')
+            {
+                // to the closing delimiter; a literal does not cross a line (an unclosed one is refused by the parser below)
+                for (i++; i < text.Length; i++)
+                {
+                    clean.Append(text[i]);
+                    if (text[i] == '\\' && i + 1 < text.Length) clean.Append(text[++i]);
+                    else if (text[i] == c || text[i] == '\n') break;
+                }
+            }
+            if (!char.IsWhiteSpace(c)) previous = c;
+        }
+        return clean.ToString();
+    }
+
     private static YaraRule ParseRule(string name, string tags, string body, string fileSha, string source, TimeSpan timeout)
     {
         var meta = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -84,7 +127,7 @@ public sealed class YaraLite
             switch (section)
             {
                 case "meta":
-                    foreach (Match mm in Regex.Matches(content, @"(\w+)\s*=\s*(""(?:[^""\\]|\\.)*""|\S+)"))
+                    foreach (Match mm in Regex.Matches(content, @"(\w+)\s*=\s*(""(?:[^""\\]|\\.)*""|\S+)", RegexOptions.NonBacktracking))
                         meta[mm.Groups[1].Value] = mm.Groups[2].Value.Trim('"');
                     break;
                 case "strings":
@@ -101,7 +144,7 @@ public sealed class YaraLite
         var version = meta.GetValueOrDefault("version", fileSha[..12]);
         var identity = new DetectionRule($"YARA:{name}", version, DetectionKind.Yara, meta.GetValueOrDefault("description", name), fileSha, source,
             meta.GetValueOrDefault("mitre", ""), meta.GetValueOrDefault("severity", ""));
-        var rule = new YaraRule(name, tags.Split(' ', StringSplitOptions.RemoveEmptyEntries), meta, strings, condition, identity);
+        var rule = new YaraRule(name, tags.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries), meta, strings, condition, identity);
         _ = Evaluate(rule, new Dictionary<string, int>(), 0);      // validates the condition syntax now, not at scan time
         return rule;
     }
@@ -169,10 +212,12 @@ public sealed class YaraLite
 
     private static YaraString ParseString(string rule, string line, TimeSpan timeout)
     {
-        var m = Regex.Match(line, @"^(\$[A-Za-z0-9_]*)\s*=\s*(.+)$");
+        var m = Regex.Match(line, @"^(\$[A-Za-z0-9_]*)\s*=\s*(.+)$", RegexOptions.NonBacktracking | RegexOptions.Singleline);
         if (!m.Success) throw new FormatException($"Regula {rule}: șir invalid „{line}”.");
         var id = m.Groups[1].Value;
         var def = m.Groups[2].Value.Trim();
+        // only a hex string may be written over several lines
+        if (!def.StartsWith('{') && def.Contains('\n')) throw new FormatException($"Regula {rule}: șir invalid „{id}”.");
         var cap = def.StartsWith('/') ? MaxRegexChars : MaxStringChars;
         if (def.Length > cap) throw new FormatException($"Regula {rule}: șirul {id} depășește {cap} de caractere.");
         if (def.StartsWith('"'))
@@ -223,7 +268,10 @@ public sealed class YaraLite
     /// <param name="data">The content to scan.</param>
     /// <param name="timeouts">Receives a <see cref="RuleTimeout"/> for each rule that did not finish. When null, a timeout throws
     /// <see cref="RuleEvaluationTimeoutException"/> instead of being dropped.</param>
-    public IReadOnlyList<YaraMatch> Scan(byte[] data, ICollection<RuleTimeout>? timeouts = null, string evidenceId = "")
+    public IReadOnlyList<YaraMatch> Scan(byte[] data, ICollection<RuleTimeout>? timeouts = null, string evidenceId = "") => Scan(data, timeouts, evidenceId, null);
+
+    /// <param name="meterOf">The time of each rule inside a run; a rule that is out of time is left out, and its meter says so.</param>
+    internal IReadOnlyList<YaraMatch> Scan(byte[] data, ICollection<RuleTimeout>? timeouts, string evidenceId, Func<YaraRule, RuleMeter>? meterOf)
     {
         var text = Latin1(data);
         var result = new List<YaraMatch>();
@@ -231,16 +279,28 @@ public sealed class YaraLite
         {
             var counts = new Dictionary<string, int>();
             var first = new Dictionary<string, long>();
+            var meter = meterOf?.Invoke(rule);
+            meter?.Resume();
+            if (meter?.Expired() == true) continue;
             try
             {
+                bool expired = false;
                 foreach (var s in rule.Strings)
                 {
+                    if (meter?.Expired() == true) { expired = true; break; }
                     // counted without building a match object per hit: a one-byte pattern on a large file must not fill the memory
                     int hits = 0;
                     foreach (var hit in s.Pattern.EnumerateMatches(text))
+                    {
                         if (hits++ == 0) first[s.Id] = hit.Index;
+                        if (meter is not null && hits % 4096 == 0 && meter.Expired()) { expired = true; break; }
+                    }
                     counts[s.Id] = hits;
+                    if (expired) break;
                 }
+                meter?.Pause();
+                // counts cut short must not decide the condition; the file counts as not evaluated
+                if (expired) continue;
             }
             catch (RegexMatchTimeoutException ex)
             {
@@ -248,8 +308,10 @@ public sealed class YaraLite
                     $"un șir al regulii {rule.Name} a depășit {ex.MatchTimeout.TotalSeconds:0.##} s pe {data.LongLength:N0} octeți; regula nu a fost evaluată pe acest conținut", evidenceId, "file");
                 if (timeouts is null) throw new RuleEvaluationTimeoutException(timeout, ex);
                 timeouts.Add(timeout);
+                meter?.Pause();
                 continue;                                                  // neither a match nor a clean result for this rule
             }
+            if (meter is not null) meter.Evaluated++;
             if (Evaluate(rule, counts, data.LongLength)) result.Add(new YaraMatch(rule, counts, first));
         }
         return result;

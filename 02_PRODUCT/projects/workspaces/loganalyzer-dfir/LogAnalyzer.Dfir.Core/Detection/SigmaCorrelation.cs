@@ -191,9 +191,7 @@ public sealed class SigmaCorrelation
         var name = Scalar(root, "name") ?? "";
         var level = Scalar(root, "level") ?? "";
         var version = Scalar(root, "modified") is { Length: > 0 } mod ? mod : Scalar(root, "date") is { Length: > 0 } d ? d : sha[..12];
-        var tags = !root.Children.TryGetValue(new YamlScalarNode("tags"), out var t) ? []
-            : t is YamlSequenceNode ts ? ts.Children.Select(x => SafeYaml.Item(x, "tags", who)).ToList()
-            : throw new FormatException($"{who}: tags trebuie să fie o listă.");
+        var tags = SigmaLite.TextList(root, "tags", who);
         var mitre = tags.FirstOrDefault(x => Regex.IsMatch(x, @"^attack\.t\d{4}", RegexOptions.IgnoreCase))?[7..].ToUpperInvariant() ?? "";
         var identity = new DetectionRule($"SIGMA-CORR:{(id.Length > 0 ? id : name.Length > 0 ? name : file)}", version, DetectionKind.Correlation, title, sha, file, mitre, level);
         return new SigmaCorrelation(title, id, name, level, Scalar(root, "description") ?? "", type, refs, referenced, groupBy, timespan, field, gt, gte, eq, generate, identity);

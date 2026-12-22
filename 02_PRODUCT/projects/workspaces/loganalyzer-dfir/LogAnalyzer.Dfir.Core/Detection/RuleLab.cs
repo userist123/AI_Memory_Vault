@@ -1,6 +1,5 @@
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.IO;
-using YamlDotNet.RepresentationModel;
 using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.Dfir.Detection;
@@ -77,9 +76,9 @@ public static class RuleLab
             {
                 // lab 2026-11-08: a reopened case reads its timeline from timeline.csv, which keeps no parser fields, so a rule on TargetUserName
                 // matched nothing and only "0" was shown. Fields no corpus event carries are named.
-                var missing = SigmaLite.SplitDocuments(ruleText).Where(d => !SigmaCorrelation(d)).SelectMany(SigmaFields).Distinct(StringComparer.OrdinalIgnoreCase).Where(f => !timeline.Any(e => e.Fields.ContainsKey(f))).ToList();
+                var missing = engine.SigmaFields.Where(f => !timeline.Any(e => SigmaLite.Present(e, f) is not null)).ToList();
                 if (missing.Count > 0)
-                    run.Notes.Add($"niciun eveniment al cazului nu are câmpurile {string.Join(", ", missing)}, deci regula nu le poate potrivi; un caz redeschis are cronologia din timeline.csv, fără câmpurile parserelor: reanalizați cazul (tab „Rulări și diferențe”) și testați din nou.");
+                    run.Notes.Add($"niciun eveniment al cazului nu are câmpurile {string.Join(", ", missing)}, deci condițiile pe ele nu pot fi îndeplinite; un caz redeschis are cronologia din timeline.csv, fără câmpurile parserelor: reanalizați cazul (tab „Rulări și diferențe”) și testați din nou.");
             }
             return run;
         }
@@ -88,41 +87,6 @@ public static class RuleLab
             try { Directory.Delete(root, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
-
-    private static readonly HashSet<string> ColumnFields = new(StringComparer.OrdinalIgnoreCase) { "EventID", "Channel", "Provider_Name", "Computer", "Image", "CommandLine", "User" };
-
-    /// <summary>
-    /// Field names a Sigma rule tests: the keys of its detection selections (a map, or a list of maps), without the modifiers, minus those the engine
-    /// reads from the event columns. Read from the YAML structure, so logsource keys (product, service) are never taken for event fields (lab 2026-11-08).
-    /// </summary>
-    private static IEnumerable<string> SigmaFields(string yaml)
-    {
-        var fields = new List<string>();
-        try
-        {
-            if (SafeYaml.Load(yaml, SafeYamlLimits.Rule, "regula") is YamlMappingNode root
-                && root.Children.TryGetValue(new YamlScalarNode("detection"), out var det) && det is YamlMappingNode detection)
-                foreach (var (k, v) in detection.Children)
-                {
-                    if ((k as YamlScalarNode)?.Value == "condition") continue;
-                    var maps = v switch
-                    {
-                        YamlMappingNode m => [m],
-                        YamlSequenceNode s => s.Children.OfType<YamlMappingNode>().ToList(),
-                        _ => new List<YamlMappingNode>(),
-                    };
-                    foreach (var m in maps)
-                        foreach (var key in m.Children.Keys.OfType<YamlScalarNode>())
-                            if ((key.Value ?? "").Split('|')[0] is { Length: > 0 } f && !ColumnFields.Contains(f)) fields.Add(f);
-                }
-        }
-        catch (FormatException) { }   // the engine already reported the rule as not loading
-        return fields.Distinct(StringComparer.OrdinalIgnoreCase);
-    }
-
-    /// <summary>Sigma correlation documents carry a top-level "correlation:" key and no "detection:".</summary>
-    private static bool SigmaCorrelation(string yaml) =>
-        System.Text.RegularExpressions.Regex.IsMatch(yaml, @"^correlation\s*:", System.Text.RegularExpressions.RegexOptions.Multiline);
 
     public static RuleLabDiff Diff(RuleLabRun before, RuleLabRun after)
     {
