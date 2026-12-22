@@ -112,7 +112,7 @@ public static class PlainStory
     public static string Current(Finding f)
     {
         if (f.Plain.Length > 0 && (CurrentPersonOf is null || AccountResolver.IsSid(f.User))) return f.Plain;
-        return Tell(f, CurrentPersonOf, TimeZoneInfo.Local);
+        return Tell(f, CurrentPersonOf, CaseClock.Zone);
     }
 
     /// <summary>Who did it, in words: the person and the account, the account alone, or that the logs do not say.</summary>

@@ -31,18 +31,10 @@ public static class InvestigationReportText
     // ---- The zone of the case and the times ----
 
     /// <summary>The zone the report's times are told in: the zone recorded in the case; when the case does not know it, this computer's zone, and <c>Known</c> is false so the header says it.</summary>
-    public static (TimeZoneInfo Zone, bool Known) CaseZone(LogAnalyzer.Dfir.Model.CaseInfo info)
-    {
-        if (info.Timezone.Length > 0)
-            try { return (TimeZoneInfo.FindSystemTimeZoneById(info.Timezone), true); }
-            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { }
-        return (TimeZoneInfo.Local, false);
-    }
-
-    private static bool IsUtc(TimeZoneInfo zone) => zone.BaseUtcOffset == TimeSpan.Zero && !zone.SupportsDaylightSavingTime;
+    public static (TimeZoneInfo Zone, bool Known) CaseZone(LogAnalyzer.Dfir.Model.CaseInfo info) => CaseClock.Of(info);
 
     /// <summary>"local (UTC …)", or just "… UTC" when the zone itself is UTC (the time is not said twice).</summary>
-    public static string At(DateTimeOffset t, TimeZoneInfo zone) => IsUtc(zone) ? $"{t.ToUniversalTime():yyyy-MM-dd HH:mm} UTC" : RoText.LocalWithUtc(t, zone);
+    public static string At(DateTimeOffset t, TimeZoneInfo zone) => CaseClock.At(t, zone);
 
     /// <summary>One time when the last is missing or prints like the first; "—" without a time.</summary>
     public static string Span(DateTimeOffset? first, DateTimeOffset? last, TimeZoneInfo zone)

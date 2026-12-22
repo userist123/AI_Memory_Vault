@@ -37,6 +37,7 @@ public static class InvestigationReportPdf
         bool S(LogAnalyzer.Dfir.Reporting.ReportSection x) => sec.Contains(x);
         var info = r.Case.Info;
         var (zone, zoneKnown) = InvestigationReportText.CaseZone(info);
+        using var clock = CaseClock.Use(zone);
         string L(DateTimeOffset? t) => t is { } v ? InvestigationReportText.At(v, zone) : "—";
         var chains = r.Findings.Where(f => f.RuleId == "INCIDENT-CHAIN").ToList();
         var others = r.Findings.Where(f => f.RuleId != "INCIDENT-CHAIN").ToList();

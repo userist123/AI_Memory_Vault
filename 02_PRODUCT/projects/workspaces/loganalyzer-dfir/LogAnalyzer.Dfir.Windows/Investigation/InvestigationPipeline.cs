@@ -7,6 +7,7 @@ using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Graph;
 using LogAnalyzer.Dfir.Integrity;
 using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Network;
 using LogAnalyzer.Dfir.Parsing;
@@ -499,6 +500,7 @@ public sealed class InvestigationPipeline
     private InvestigationResult RunCore(InvestigationResult r, CaseWorkspace ws, CollectionProfile profile, bool collect, IProgress<string>? progress, CancellationToken ct, ProcedureProfile? procedureProfile = null,
         MediaRegister? mediaRegister = null, UsersRegister? usersRegister = null, string systemZone = "", LogAnalyzer.Dfir.HashSets.HashSetLibrary? hashSets = null)
     {
+        using var clock = CaseClock.Use(CaseClock.Of(ws.Info).Zone);   // every sentence of this analysis tells its times in the zone of the case
         bool elevated = OperatingSystem.IsWindows() && IsAdministrator();
         var startedUtc = DateTimeOffset.UtcNow;   // master plan 6.16: the run manifest records when the run began
         var recorder = collect ? AcquisitionRunRecorder.Begin(ws, profile.ToString(), elevated) : null;
@@ -800,7 +802,7 @@ public sealed class InvestigationPipeline
         // the plain sentence names the person an account belongs to (users register) and tells the time in the station's zone
         kept = FindingContract.Enrich(kept, new FindingContractContext { ParsersOf = e => parsersByEvidence.GetValueOrDefault(e) ?? [], NowUtc = DateTimeOffset.UtcNow,
             // the saved register when the caller passes none, as the media rules do (Wp14Analysis): the app passed none, so no person was ever named
-            PersonOf = (usersRegister ?? LogAnalyzer.Dfir.Registers.RegisterStore.Load<LogAnalyzer.Dfir.Registers.UsersRegister>().Register) is { } ur ? ur.PersonOf : null, Zone = TimeZoneInfo.Local,
+            PersonOf = (usersRegister ?? LogAnalyzer.Dfir.Registers.RegisterStore.Load<LogAnalyzer.Dfir.Registers.UsersRegister>().Register) is { } ur ? ur.PersonOf : null, Zone = CaseClock.Zone,
             AccountOfSid = LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(r.Timeline) }).ToList();
         r.Findings.AddRange(kept);
         foreach (var dup in kept.GroupBy(x => x.FindingId, StringComparer.Ordinal).Where(x => x.Count() > 1))

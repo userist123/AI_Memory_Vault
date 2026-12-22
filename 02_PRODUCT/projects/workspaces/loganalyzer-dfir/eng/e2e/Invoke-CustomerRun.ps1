@@ -333,13 +333,16 @@ function Wait-Dialog([int] $Seconds, [string] $What) {
     throw "fereastra '$What' nu a apărut în $Seconds s"
 }
 
-# A file or folder dialog that was answered closes by itself after a moment; while it is still there it is not a message of the application.
-function Wait-DialogClosed($Dialog, [int] $Seconds, [string] $What) {
+# Answers the folder dialog of Windows: with a typed path the first OK goes into the folder and the next one takes it, so OK is pressed until the dialog is gone.
+function Submit-FolderDialog($Dialog, [int] $Seconds, [string] $What) {
     $until = (Get-Date).AddSeconds($Seconds)
-    while (Get-AppWindows | Where-Object { $_.Handle -eq $Dialog.Handle }) {
-        if ((Get-Date) -ge $until) { Save-Picture $Dialog 'dialog-deschis'; throw "fereastra '$What' nu s-a închis în $Seconds s" }
-        Start-Sleep -Milliseconds 300
-    }
+    do {
+        [LaDesk]::Accept($Dialog.Handle)
+        Start-Sleep -Milliseconds 1500
+        if (-not (Get-AppWindows | Where-Object { $_.Handle -eq $Dialog.Handle })) { return }
+    } while ((Get-Date) -lt $until)
+    Save-Picture $Dialog 'dialog-deschis'
+    throw "fereastra '$What' nu s-a închis în $Seconds s"
 }
 
 # Answers a message box with its first button.
@@ -648,8 +651,7 @@ if ($ready) {
             Invoke-Click (Find-Element $main 'Deschide un control anterior' $Type::Button)
             $pick = Wait-Dialog 20 'folderul unui caz existent'
             if (-not [LaDesk]::Type($pick.Handle, $case.FullName)) { Save-Picture $pick 'alege-folderul'; throw 'fereastra de alegere a folderului nu are o casetă de text' }
-            [LaDesk]::Accept($pick.Handle)
-            Wait-DialogClosed $pick 20 'folderul unui caz existent'
+            Submit-FolderDialog $pick 20 'folderul unui caz existent'
             Wait-Idle $main {
                 Assert-NoMessage 'deschiderea cazului demonstrativ'
                 $said = Get-Texts $main 200 | Where-Object { $_ -like 'Caz* deschis*' -or $_ -like '*nu a * deschis*' } | Select-Object -First 1
