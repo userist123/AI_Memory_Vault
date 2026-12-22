@@ -50,6 +50,7 @@ namespace LogAnalyzer.Core.Services
             return e.EventId switch
             {
                 4720 when EventFacts.From(e, "Security") => OfNewAccount(e),
+                4740 when EventFacts.From(e, "Security") => OfLockout(e),
                 1102 or 104 when IsLogClear(e) => OfLogClear(e, policy),
                 8 when EventFacts.From(e, "Sysmon") => OfRemoteThread(e),
                 20101 or 20102 or 20103 or 20105 or 20107 or 20109 when EventFacts.From(e, "Triage") => OfCollectedRow(e),
@@ -960,6 +961,19 @@ namespace LogAnalyzer.Core.Services
             var name = account is null ? "un cont al cărui nume nu apare în eveniment" : $"contul „{EventFacts.Shown(EventFacts.Account(account, domain), 120)}”";
             return new EventJudgement("Cont de utilizator nou creat", "Medium", inDomain ? "T1136" : "T1136.001", $"{On(e)} a fost creat {name}{By(e)} (Security 4720).",
                 "Crearea de conturi este și muncă obișnuită de administrare: verificați cererea pentru acest cont.", $"{{who}} a creat {(account is null ? "un cont nou" : $"contul nou „{EventFacts.Shown(account, 120)}”")}") { Item = account ?? "nenumit" };
+        }
+
+        /// <summary>Security 4740. In its XML the caller computer is written under TargetDomainName.</summary>
+        private static EventJudgement OfLockout(ParsedEvent e)
+        {
+            var account = EventFacts.Field(e, "TargetUserName", "Account Name", "Account That Was Locked Out");
+            var from = EventFacts.Field(e, "TargetDomainName", "Caller Computer Name", "Additional Information");
+            var name = account is null ? "un cont al cărui nume nu apare în eveniment" : $"contul „{EventFacts.Shown(account, 120)}”";
+            var caller = from is null ? "Evenimentul nu arată de pe ce calculator au venit încercările."
+                : $"Calculatorul de pe care au venit încercările, după eveniment: „{EventFacts.Shown(from, 120)}”.";
+            return new EventJudgement("Cont blocat de Windows", "Medium", "", $"{On(e)} {name} a fost blocat (Security 4740). {caller}",
+                "Contul se blochează după prea multe parole greșite: poate titularul și-a uitat parola, un program o folosește pe cea veche sau cineva o ghicește. Întrebați titularul contului.",
+                $"Windows a blocat {(account is null ? "un cont" : $"contul „{EventFacts.Shown(account, 120)}”")} după prea multe parole greșite") { Item = account ?? "nenumit" };
         }
 
         /// <summary>The name is this computer's own: a NetBIOS name has at most 15 characters, the event's computer name can be the full DNS name.</summary>

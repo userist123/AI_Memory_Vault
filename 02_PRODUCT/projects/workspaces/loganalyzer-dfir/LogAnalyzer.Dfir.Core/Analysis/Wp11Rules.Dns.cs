@@ -79,10 +79,10 @@ public static partial class Wp11Rules
                 Severity = highInterest ? Severity.Medium : Severity.Low, Category = "Command and Control", Classification = byPid ? Classification.Candidate : Classification.Direct,
                 Confidence = byPid ? Confidence.Low : Confidence.Medium, MitreTechniqueId = "T1071.004",
                 FirstSeenUtc = T(items[0].Event), LastSeenUtc = T(items[^1].Event), Process = file, File = g.First().Image, Domain = domains[0],
-                PlainWhat = $"Programul {PlainPhrases.Q(file)} ({(lolbin ? "o unealtă Windows adesea folosită abuziv" : "pornit dintr-un loc în care utilizatorii pot scrie")}) a căutat în DNS " +
+                PlainWhat = $"Programul {PlainPhrases.Q(file)} ({(lolbin ? "o unealtă Windows adesea folosită abuziv" : "pornit dintr-un loc în care conturi fără drepturi de administrator pot scrie")}) a căutat în DNS " +
                             $"{(domains.Count == 1 ? "adresa rar întâlnită" : "adrese rar întâlnite")} {PlainPhrases.List(domains.Select(PlainPhrases.Q).ToList(), 3, ("adresă", "adrese"))}, fiecare apărând în tot cazul cel mult {PlainPhrases.Times(c.Options.DnsRareMaxCount)}" +
                             (byPid ? " (programul este dedus după numărul procesului, deci nu este sigur)" : "") + "; căutarea unei adrese nu dovedește o conexiune",
-                Description = $"{file} ({(lolbin ? "unealtă Windows abuzată frecvent" : "program rulat dintr-o locație în care utilizatorii pot scrie")}) a rezolvat {Join(domains, 8)}; fiecare domeniu apare cel mult {LogAnalyzer.Dfir.Language.RoText.Times(c.Options.DnsRareMaxCount)} în tot cazul. " +
+                Description = $"{file} ({(lolbin ? "unealtă Windows abuzată frecvent" : "program rulat dintr-o locație în care conturi fără drepturi de administrator pot scrie")}) a rezolvat {Join(domains, 8)}; fiecare domeniu apare cel mult {LogAnalyzer.Dfir.Language.RoText.Times(c.Options.DnsRareMaxCount)} în tot cazul. " +
                               (byPid ? $"Procesul a fost dedus din PID {items.First(q => q.ByPid).Pid} (cel mai recent proces cu acest PID pornit înainte de interogare; PID-urile se reutilizează). " : "Procesul este cel din Sysmon 22. ") +
                               "Rezolvarea unui nume nu dovedește o conexiune sau un transfer.",
                 ClassificationReason = byPid ? "DNS-Client 3006/3008 + proces dedus din PID; atribuire nesigură." : "Sysmon 22: interogare DNS cu imaginea procesului.",

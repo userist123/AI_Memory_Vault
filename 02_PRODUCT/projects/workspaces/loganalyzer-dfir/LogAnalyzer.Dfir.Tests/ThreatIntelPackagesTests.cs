@@ -300,17 +300,40 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         Assert.Equal("depozitul pachetelor are drepturi nesigure", unsafeStore.Stage(Package("u", 1), "ana", Cms, P.Trust(), P.Trusted).Check.Headline);
         Assert.Contains("drepturi nesigure", unsafeStore.Rollback("CERT-TEST", 1, "ioana", "x").Reason);
 
+        var (s, first) = Approved();
+        first.Dispose();
+        s.LoadActive(Cms, P.Trust(), P.Trusted, Path.Combine(_dir, "snap")).Dispose();
+        s.LoadActive(Cms, P.Trust(), P.Trusted, Path.Combine(_dir, "snap")).Dispose();
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(_dir, "snap")));
+    }
+
+    [Fact]
+    public void A_package_approved_while_an_analysis_has_not_read_its_rules_yet_takes_nothing_from_it()
+    {
         var (s, _) = Approved();
-        s.LoadActive(Cms, P.Trust(), P.Trusted, Path.Combine(_dir, "snap"));
-        s.LoadActive(Cms, P.Trust(), P.Trusted, Path.Combine(_dir, "snap"));
-        Assert.Single(Directory.GetDirectories(Path.Combine(_dir, "snap")));
+        var snap = Path.Combine(_dir, "snap");
+        var running = s.LoadActive(Cms, P.Trust(), P.Trusted, snap);
+        var files = Directory.GetFiles(running.RulesRoot!, "*", SearchOption.AllDirectories);
+        Assert.NotEmpty(files);
+        var (_, staged) = s.Stage(Package("v2", 2, s.HistoryEvents().Last(e => e.Kind == "approved").ManifestSha256), "ana", Cms, P.Trust(), P.Trusted);
+        Assert.True(s.Approve(staged!.Id, "ioana", "x", Cms, P.Trust(), P.Trusted).Result.Ok);
+        using (var next = s.LoadActive(Cms, P.Trust(), P.Trusted, snap))
+        {
+            Assert.Equal(2, next.Version);
+            Assert.NotEqual(running.RulesRoot, next.RulesRoot);
+            Assert.All(files, f => Assert.True(File.Exists(f), f));
+        }
+        running.Dispose();
+        Assert.False(Directory.Exists(running.RulesRoot));
+        Assert.Equal([running.RulesRoot!], DetectionEngine.Load(running.RulesRoot!, "").MissingRuleRoots);
     }
 
     [Fact]
     public void A_load_keeps_the_recent_snapshot_of_another_process_and_removes_old_ones()
     {
         // 2026-11-16: the load removed every other snapshot, including the one an analysis in another process was about to read
-        var (s, _) = Approved();
+        var (s, first) = Approved();
+        first.Dispose();
         var other = Directory.CreateDirectory(Path.Combine(_dir, "snap", "CERT-TEST-v1-0000000000000000-p999999")).FullName;
         File.WriteAllText(Path.Combine(other, "rule.csv"), "x");
         var old = Directory.CreateDirectory(Path.Combine(_dir, "snap", "CERT-TEST-v1-1111111111111111-p999998")).FullName;

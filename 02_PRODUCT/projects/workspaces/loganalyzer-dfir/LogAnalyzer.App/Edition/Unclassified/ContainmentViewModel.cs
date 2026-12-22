@@ -188,19 +188,19 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task TrustSelected()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ResponseHost, out var licenseRefusal)) { Status = licenseRefusal; return; }   // planner #9 item 6 review r2: read-only mode
+            if (!LogAnalyzer.Dfir.Auth.OperatorIdentity.MayChangeHost) { Status = LogAnalyzer.Dfir.Auth.OperatorIdentity.HostChangeRefusedMessage; return; }
             if (SelectedSuspect is not { } s) { Status = "Selectați un proces din listă."; return; }
             if (MessageBox.Show($"Marcați programul ca fiind de încredere?\n\n{s.Path}\n\nNu va mai fi izolat automat. Încrederea se leagă de SHA-256-ul fișierului curent: " +
                                 "dacă fișierul se schimbă (actualizare sau înlocuire), trebuie confirmat din nou.",
                     "Program de încredere", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             try
             {
-                var t = _trusted.Trust(s.Path, "aprobat de operator din ecranul de izolare", $"{Environment.UserDomainName}\\{Environment.UserName}");
                 EnsureCase();
-                _case!.Audit("trusted.add", $"{t.Sha256} {t.Path}");
+                var t = _trusted.Trust(s.Path, "aprobat din ecranul de izolare", LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified, _case!.Audit);
                 Status = $"{System.IO.Path.GetFileName(s.Path)} marcat ca de încredere (SHA-256 {t.Sha256[..16]}…).";
                 await ScanSuspects();
             }
-            catch (IOException ex) { Status = "Eroare: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or LogAnalyzer.Dfir.Auth.HostChangeNotAuthorizedException) { Status = "Eroare: " + ex.Message; }
         }
 
         [RelayCommand]

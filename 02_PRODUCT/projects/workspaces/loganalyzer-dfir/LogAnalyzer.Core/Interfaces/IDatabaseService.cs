@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using LogAnalyzer.Core.Models;
 
 namespace LogAnalyzer.Core.Interfaces
@@ -29,5 +30,30 @@ namespace LogAnalyzer.Core.Interfaces
         int GetTimelineCount(string search);
         
         int GetUniqueHostsCount();
+
+        // The same reads for a page: they stop (OperationCanceledException) when the page does not want them any more. Never called on the window's thread.
+        IEnumerable<ParsedEvent> GetEvents(int limit, int offset, string search, string profileName, List<int> targetEventIds, CancellationToken stop)
+        { stop.ThrowIfCancellationRequested(); return GetEvents(limit, offset, search, profileName, targetEventIds); }
+        int GetEventsCount(string search, string profileName, List<int> targetEventIds, CancellationToken stop)
+        { stop.ThrowIfCancellationRequested(); return GetEventsCount(search, profileName, targetEventIds); }
+        IEnumerable<RegistryArtifact> GetRegistryArtifacts(int limit, int offset, string search, CancellationToken stop)
+        { stop.ThrowIfCancellationRequested(); return GetRegistryArtifacts(limit, offset, search); }
+        int GetRegistryArtifactsCount(string search, CancellationToken stop)
+        { stop.ThrowIfCancellationRequested(); return GetRegistryArtifactsCount(search); }
+        IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search, CancellationToken stop)
+        { stop.ThrowIfCancellationRequested(); return GetTimeline(limit, offset, search); }
+        int GetTimelineCount(string search, CancellationToken stop)
+        { stop.ThrowIfCancellationRequested(); return GetTimelineCount(search); }
+        int GetUniqueHostsCount(CancellationToken stop)
+        { stop.ThrowIfCancellationRequested(); return GetUniqueHostsCount(); }
+
+        /// <summary>The totals of what was saved here since the last <see cref="ClearDatabase"/>, known without reading the database; null when there was none.</summary>
+        DatabaseTotals? KnownTotals => null;
+
+        /// <summary>Rows stored by an older version that a read is bringing to the layout of this one right now, so it takes longer (once, after an update); 0 = none.</summary>
+        (long Events, long Timeline) RowsToTakeOver => (0, 0);
     }
+
+    /// <summary>How many events, registry values and distinct stations the working database holds.</summary>
+    public sealed record DatabaseTotals(int Events, int RegistryValues, int Hosts);
 }

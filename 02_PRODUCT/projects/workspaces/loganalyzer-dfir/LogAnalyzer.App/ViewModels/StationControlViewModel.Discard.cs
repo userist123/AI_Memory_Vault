@@ -13,13 +13,24 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Tests: runs inside <see cref="Run"/> before anything is collected (a failure there is a failed run).</summary>
         internal Action? RunStarting { get; set; }
 
-        /// <param name="newControl">„Control nou”: the controller's answers to the manual checks of a finished control go with it.</param>
-        private void DiscardControl(bool newControl)
+        /// <summary>Said after the next control when the answers of a finished one were left out, so an empty list is not a surprise.</summary>
+        private const string AnswersDroppedNote =
+            " Răspunsurile de la verificările manuale, observațiile și numărul de înregistrare ale controlului anterior nu au fost preluate; completați-le pentru acest control.";
+
+        private bool _answersDropped;
+
+        /// <summary>
+        /// Leaves nothing of the previous control. What a person typed for a FINISHED control (manual answers, notes, registration number) goes with it, however
+        /// the next one is started („Control nou”, Ctrl+Enter, „Rulează controlul”); what was typed before the first run of a control stays.
+        /// </summary>
+        private void DiscardControl()
         {
-            if (newControl && _report is not null)
+            if (_report is not null)
             {
+                _answersDropped = Notes.Length > 0 || RegistrationNumber.Length > 0 || ManualItems.Any(m => m.Answer != ManualAnswer.NotAnswered || m.Note.Length > 0);
                 foreach (var m in ManualItems) { m.Answer = ManualAnswer.NotAnswered; m.Note = ""; }
                 Notes = "";
+                RegistrationNumber = "";
             }
             _report = null;
             _lastReportPdf = null;

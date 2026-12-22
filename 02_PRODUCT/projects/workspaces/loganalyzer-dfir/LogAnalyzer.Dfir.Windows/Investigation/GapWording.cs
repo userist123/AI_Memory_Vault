@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Windows.Acquisition;
 
 namespace LogAnalyzer.Dfir.Windows.Investigation;
 
@@ -11,7 +12,7 @@ public static class GapWording
 {
     // the collectors' own words for „there is nothing of this kind here”
     private static readonly string[] Absent =
-        ["indisponibil pe acest sistem", "nu există", "Niciun suport extern", "folderul există, dar este gol", "jurnalizarea firewall-ului"];
+        ["indisponibil pe acest sistem", "nu există", "Niciun suport extern", "jurnalizarea firewall-ului"];
 
     // …which never count when the same line says that reading failed
     private static readonly string[] Unread = ["necopiat", "nu a putut", "refuzat", "eșuat", "timp depășit"];
@@ -19,15 +20,23 @@ public static class GapWording
     public static bool DoesNotExistHere(IReadOnlyList<string> errors) => errors.Count > 0 && errors.All(e =>
         Absent.Any(a => e.Contains(a, StringComparison.OrdinalIgnoreCase)) && !Unread.Any(u => e.Contains(u, StringComparison.OrdinalIgnoreCase)));
 
-    public static EvidenceGap Of(string source, EvidenceStatus status, IReadOnlyList<string> errors, bool requiresElevation, bool elevated)
+    public static EvidenceGap Of(string source, EvidenceStatus status, IReadOnlyList<string> errors, bool requiresElevation, bool elevated,
+        SourceAbsence absence = SourceAbsence.Unstated)
     {
         bool whole = status is EvidenceStatus.NotAvailable or EvidenceStatus.Failed;
         var reason = string.Join("; ", errors.Take(8));
         var shown = whole ? status : EvidenceStatus.Partial;
-        if (DoesNotExistHere(errors))
+        if (absence == SourceAbsence.Missing)
+            return new EvidenceGap(source, shown, reason, "Sursa lipsește, deși ar trebui să existe după configurația stației; poate fi ștearsă", "Import manual al probei (de exemplu dintr-o copie de rezervă)", "Necunoscut");
+        if (absence == SourceAbsence.Undetermined)
+            return new EvidenceGap(source, shown, reason, "Sursa nu a oferit date; aplicația nu poate stabili dacă ar fi trebuit să conțină ceva (motivul este cel de mai sus)", "", "Necunoscut");
+        if (absence == SourceAbsence.NotInConfiguration || absence == SourceAbsence.Unstated && DoesNotExistHere(errors))
             return new EvidenceGap(source, shown, reason,
                 whole ? "Sursa nu există pe această stație (sau stația nu o ține), deci nu are ce analiza" : "O parte din surse nu există pe această stație (sau stația nu le ține)",
                 "", "Nu se aplică");
+        if (absence == SourceAbsence.AccessRefused)
+            return new EvidenceGap(source, shown, reason, "Sursa nu a putut fi citită (acces refuzat); nu se știe ce conține",
+                elevated ? "Import manual al probei" : "Rulare ca administrator sau import manual al probei", elevated ? "Posibil" : "Cu drepturi de administrator");
         var impact = whole ? "Sursa nu a putut fi citită și lipsește din analiză; motivul este cel de mai sus" : "O parte din surse nu a putut fi citită; motivul este cel de mai sus";
         var alternative = !elevated && (requiresElevation || !whole) ? "Rulare ca administrator sau import manual al probei" : "Import manual al probei";
         return new EvidenceGap(source, shown, reason, impact, alternative, elevated ? "Posibil" : "Cu drepturi de administrator");

@@ -148,6 +148,12 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
     public void Apply(string root, DataRootChange change)
     {
         var full = change.Path.Length == 0 ? root : Path.Combine(root, change.Path.Replace('/', Path.DirectorySeparatorChar));
+        if (change.TakeOwnership)
+        {
+            using var owned = Open(full, WriteOwner | ReadAttributes, ShareAll);
+            Check(owned, full);
+            Set(owned, OwnerInfo, Admins, null);
+        }
         using var handle = OpenForRights(full);
         Check(handle, full);
         var sd = Descriptor(handle);

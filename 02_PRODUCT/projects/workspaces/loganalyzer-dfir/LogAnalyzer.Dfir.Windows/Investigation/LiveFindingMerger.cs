@@ -20,7 +20,13 @@ namespace LogAnalyzer.Dfir.Windows.Investigation;
 /// </summary>
 public static class LiveFindingMerger
 {
-    private const string RunTitlePrefix = "Pornire automată dintr-o locație în care utilizatorii pot scrie: ";
+    /// <summary>The value name of a Run title: „Pornire automată … pot scrie: NAME” (the stored and the live title word the location differently).</summary>
+    private static string? RunName(Finding f)
+    {
+        const string mark = "pot scrie: ";
+        var i = f.Title.StartsWith("Pornire automată ", StringComparison.Ordinal) ? f.Title.IndexOf(mark, StringComparison.Ordinal) : -1;
+        return i < 0 ? null : f.Title[(i + mark.Length)..];
+    }
 
     public sealed record Result(List<Finding> Findings, int Merged);
 
@@ -35,16 +41,16 @@ public static class LiveFindingMerger
             var liveName = Locator(live, "Tasks[");
             if (liveName is null) continue;
             var full = NormTask(liveName);
-            var cands = storedTasks.Where(s => SameHost(live, s) && TaskNameOf(s) is { } n && NormTask(n) == full).ToList();
+            // the same object only when the program AND its arguments agree: „cmd /c …” with another script is another task action
+            var cands = storedTasks.Where(s => SameHost(live, s) && TaskNameOf(s) is { } n && NormTask(n) == full && SameCommand(live, s)).ToList();
             if (cands.Count == 0)
             {
                 // the two sources may name the task differently ("\Lenovo\Vantage\Schedule\X" vs "X"): fall back to the leaf, only when it is unique on both sides and the program is the same
                 var leaf = Leaf(full);
                 var sameLeafLive = liveTasks.Count(l => Locator(l, "Tasks[") is { } ln && Leaf(NormTask(ln)) == leaf);
                 var leafCands = storedTasks.Where(s => SameHost(live, s) && TaskNameOf(s) is { } n && Leaf(NormTask(n)) == leaf).ToList();
-                if (sameLeafLive == 1 && leafCands.Count == 1 && ExeMatches(live.File, leafCands[0].File)) cands = leafCands;
+                if (sameLeafLive == 1 && leafCands.Count == 1 && ExeMatches(live.File, leafCands[0].File) && SameCommand(live, leafCands[0])) cands = leafCands;
             }
-            else if (cands.Count > 1) cands = cands.Where(s => ExeMatches(live.File, s.File)).ToList();
             if (cands.Count == 1) Absorb(cands[0], live, drop);
         }
         // --- Run values ---
@@ -52,11 +58,10 @@ public static class LiveFindingMerger
         var storedRuns = all.Where(f => f.RuleId == "PERSIST-RUNKEY-USERPATH").ToList();
         foreach (var live in liveRuns)
         {
-            var name = live.Title.StartsWith(RunTitlePrefix, StringComparison.Ordinal) ? live.Title[RunTitlePrefix.Length..] : null;
+            var name = RunName(live);
             if (name is null) continue;
             // the same value name and the same program; several hives (other profiles) with the same pair make it ambiguous: keep both
-            var cands = storedRuns.Where(s => SameHost(live, s) && s.Title.StartsWith(RunTitlePrefix, StringComparison.Ordinal)
-                                              && string.Equals(s.Title[RunTitlePrefix.Length..], name, StringComparison.OrdinalIgnoreCase) && ExeMatches(live.File, s.File)).ToList();
+            var cands = storedRuns.Where(s => SameHost(live, s) && string.Equals(RunName(s), name, StringComparison.OrdinalIgnoreCase) && ExeMatches(live.File, s.File)).ToList();
             if (cands.Count == 1) Absorb(cands[0], live, drop);
         }
         // --- Startup folder ---
@@ -100,6 +105,26 @@ public static class LiveFindingMerger
         Regex.Replace(name ?? "", @"-?S-1-5-21(?:-\d+){3,4}$", "", RegexOptions.CultureInvariant).Trim().Replace('/', '\\').Trim('\\').ToLowerInvariant();
 
     private static string Leaf(string normalized) { var i = normalized.LastIndexOf('\\'); return i >= 0 ? normalized[(i + 1)..] : normalized; }
+
+    /// <summary>
+    /// The arguments of the live command line are those of the stored definition. Both are read after the program's file name (the stored description goes
+    /// „… rulează COMMAND ARGUMENTS ca USER …” or „…; autor …”); quotes and repeated spaces do not count. A program not found in either keeps both findings.
+    /// </summary>
+    private static bool SameCommand(Finding live, Finding stored)
+    {
+        static string Norm(string s) => Regex.Replace(s.Replace("\"", ""), @"\s+", " ").Trim().ToLowerInvariant();
+        var program = Norm(stored.File);
+        var leaf = program[(program.LastIndexOf('\\') + 1)..];
+        var at = stored.Description.IndexOf(" rulează ", StringComparison.Ordinal);
+        if (at < 0 || leaf.Length == 0) return false;
+        var told = Norm(stored.Description[(at + " rulează ".Length)..]);
+        var line = Norm(live.File);
+        int inTold = told.IndexOf(leaf, StringComparison.Ordinal), inLine = line.IndexOf(leaf, StringComparison.Ordinal);
+        if (inTold < 0 || inLine < 0) return false;
+        var rest = told[(inTold + leaf.Length)..];
+        var args = line[(inLine + leaf.Length)..];
+        return rest == args || rest.StartsWith(args + " ca ", StringComparison.Ordinal) || rest.StartsWith(args + "; ", StringComparison.Ordinal);
+    }
 
     /// <summary>The live value is a whole command line (maybe quoted, with arguments); the stored one is the program path. Unexpanded variables never match, which keeps both findings.</summary>
     private static bool ExeMatches(string liveCommand, string storedPath)

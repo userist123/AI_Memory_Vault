@@ -119,7 +119,12 @@ public static class CaseVerifier
         return v;
     }
 
-    /// <summary>Most severe check effect wins; with none, SUPPORTED, or VERIFIED when at least two independent artifact families agree.</summary>
+    /// <summary>The distinct file or object names (last segment of the path) of the cited timeline rows.</summary>
+    private static List<string> ObjectNames(IReadOnlyList<ResolvedRef> refs) =>
+        refs.SelectMany(r => r.Rows).Select(r => r.Path.Trim().Trim('"').TrimEnd('\\', '/')).Where(p => p.Length > 0)
+            .Select(p => p[(p.LastIndexOfAny(['\\', '/']) + 1)..]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Most severe check effect wins; with none, SUPPORTED, or VERIFIED when at least two independent sources confirm the same fact.</summary>
     private static (StandardState, string) Decide(Finding f, FindingVerdict v, IReadOnlyList<ResolvedRef> refs)
     {
         foreach (var s in Precedence)
@@ -133,14 +138,19 @@ public static class CaseVerifier
         var families = refs.Where(r => r.IsResolved).Select(r => r.Family).Distinct(StringComparer.Ordinal).ToList();
         var sources = ArtifactKinds.Sources(refs);
         string Label(List<string> g) => string.Join(" și ", g.Select(ArtifactKinds.FamilyLabel).Distinct(StringComparer.Ordinal));
-        if (sources.Count >= 2 && f.SemanticType != SemanticType.Correlation)
+        // „coroborată” = independent sources confirm the SAME fact: an association is not a fact, and a finding about several objects (a list) has no one fact to confirm
+        bool association = f.SemanticType == SemanticType.Correlation || f.Classification == Classification.Correlated;
+        var objects = ObjectNames(refs);
+        if (sources.Count >= 2 && !association && objects.Count <= 1)
             return (StandardState.Verified, $"Probe suficiente, intacte și consecvente, din {sources.Count} surse independente: {string.Join("; ", sources.Select(Label))}. Verificare automată, nu externă.");
         var one = sources.Count != 1 ? "un singur tip de artefact (neidentificat)"
             : families.Count == 1 ? $"un singur tip de artefact ({ArtifactKinds.FamilyLabel(families[0])})"
             : $"o singură sursă ({Label(sources[0])}: vederi ale aceleiași configurații sau ale aceluiași fișier)";
         var why = f.SemanticType == SemanticType.Correlation
             ? "o corelație nu devine „coroborată” (corelația nu este dovadă)"
-            : one + "; starea „coroborată” cere cel puțin două surse independente";
+            : association ? "constatarea este o asociere (în timp, în cale sau între surse), iar o asociere nu devine „coroborată”"
+            : sources.Count >= 2 ? $"probele citate numesc obiecte diferite ({string.Join(", ", objects.Take(3))}{(objects.Count > 3 ? $" și încă {objects.Count - 3}" : "")}), deci nu se poate spune că sursele confirmă același fapt"
+            : one + "; starea „coroborată” cere cel puțin două surse independente care arată același fapt";
         return (StandardState.Supported, $"Probe suficiente, intacte și consecvente; rămâne „susținută de o singură sursă”: {why}.");
     }
 }

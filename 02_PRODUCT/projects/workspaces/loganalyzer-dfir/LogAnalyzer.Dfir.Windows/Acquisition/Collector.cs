@@ -37,6 +37,20 @@ public enum CollectionProfile
     StandardAndUp = Standard | FullForensic,
 }
 
+/// <summary>Why a source is not there, as the collector itself could establish it. <see cref="Unstated"/>: only the collector's sentence says it.</summary>
+public enum SourceAbsence
+{
+    Unstated = 0,
+    /// <summary>This configuration does not keep it (feature off or not installed).</summary>
+    NotInConfiguration,
+    /// <summary>The configuration says it should be there and it is not.</summary>
+    Missing,
+    /// <summary>It could not be looked at or read: access refused.</summary>
+    AccessRefused,
+    /// <summary>It is empty or not there, and whether it should hold anything cannot be established.</summary>
+    Undetermined,
+}
+
 public sealed class CollectorOutcome
 {
     public EvidenceStatus Status { get; set; } = EvidenceStatus.Success;
@@ -47,7 +61,8 @@ public sealed class CollectorOutcome
     public string ToolVersion { get; set; } = "";
     public int? ExitCode { get; set; }
     public string Source { get; set; } = "";
+    public SourceAbsence Absence { get; set; }
 
-    public static CollectorOutcome NotAvailable(string reason, string source = "") =>
-        new() { Status = EvidenceStatus.NotAvailable, Source = source, Errors = { reason } };
+    public static CollectorOutcome NotAvailable(string reason, string source = "", SourceAbsence absence = SourceAbsence.Unstated) =>
+        new() { Status = EvidenceStatus.NotAvailable, Source = source, Errors = { reason }, Absence = absence };
 }
