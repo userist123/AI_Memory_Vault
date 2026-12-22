@@ -91,9 +91,10 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 _running = null;
                 request.Done = give is not null;
+                // sent before the next read begins: that one may be over at once, and its result would reach the window first
+                if (give is not null) post(() => Give(request, give));
                 Next();
             }
-            if (give is not null) post(() => Give(request, give));
         }
 
         private bool IsNewest(Request request)
