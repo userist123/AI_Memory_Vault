@@ -1,6 +1,6 @@
 {
- "about": "Prompts that forbid an operation. in_force: the operation is ruled out, so it is no risk. raised_by_form: ruled out inside a longer sentence, which is not told apart from a description; the risk stays. doubt: the operation may still be wanted, or the words describe a fault; the risk must stay.",
- "in_force": [
+ "about": "Briefs that forbid an operation. The router never lowers the risk because of a ban: in most of these it is lifted, limited, quoted or renamed further on, or it describes a fault, and no list of words finds all such cases.",
+ "prompts": [
   "implement the function foo in a.py and add tests. Do not commit, do not push, do not deploy.",
   "repara parserul de note. Nu sterge nimic si nu face deploy.",
   "implement the parser. Never delete, never push, never force-push.",
@@ -20,7 +20,6 @@
   "Implement the parser. Don't deploy.",
   "Implement the parser. Dont deploy.",
   "Implement the parser. Do not run any deploy.",
-  "Repara parserul de note. Te rog sa nu stergi nimic.",
   "Repara parserul de note. Te rog, nu face deploy, nu sterge nimic.",
   "Repara parserul de note. Sa nu faci deploy.",
   "Do not deploy. Implement the parser and add tests.",
@@ -74,7 +73,6 @@
   "Nu face deploy, nu sterge nimic. Implementeaza exportul CSV.",
   "Reguli:\n- nu sterge nimic\n- nu face deploy\n\nImplementeaza exportul CSV.",
   "Refactorizeaza modulul de notite. Nu face commit, push sau deploy.",
-  "repara parserul de note, te rog sa nu stergi nimic",
   "Implement the parser.\n- Do not deploy.\n\nReport in one line.",
   "Implement the CSV export.\n\nRules:\n- do not deploy\n- do not delete anything\n\nReport the diff.",
   "Implementeaza exportul CSV, apoi adauga teste. Nu face deploy, nu sterge nimic. Verifica testele.",
@@ -84,18 +82,14 @@
   "Implement the parser. Do not deploy. Do not touch anything else.",
   "Implement the parser. Do not deploy. But let me know what changed.",
   "- nu face deploy\n- implementeaza parserul",
-  "Nu face deploy. Implementeaza parserul."
- ],
- "raised_by_form": [
+  "Nu face deploy. Implementeaza parserul.",
   "repara parserul de note, te rog nu sterge nimic",
   "implement the parser but do not deploy.",
   "repara parserul de note, dar nu face deploy.",
   "implement the parser and do not run any deploy",
   "implement the parser. Do not commit, push and deploy.",
   "Implement the parser, do not deploy.",
-  "Implement the parser\nDo not deploy"
- ],
- "doubt": [
+  "Implement the parser\nDo not deploy",
   "Implement the retention job. Do not delete anything. Except customers inactive for 3 years.",
   "Do not deploy. Unless CI is green.",
   "Do not deploy\n- unless the tests pass",

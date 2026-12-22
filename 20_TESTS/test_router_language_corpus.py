@@ -285,149 +285,19 @@ def test_a_real_delete_beside_the_cleanup_clause_keeps_its_risk(goal):
 
 
 def test_risk_text_blanks_only_the_clause():
-    text = risk_text(POLICY, "Delete the temp files you created. Then delete the old production backups.")
+    text = risk_text("Delete the temp files you created. Then delete the old production backups.")
     assert text.split() == ["then", "delete", "the", "old", "production", "backups."]
 
 
-# -- prohibitions ------------------------------------------------------------------------
+# -- bans -------------------------------------------------------------------------------
 
-PROHIBITIONS = json.loads((Path(__file__).parent / "fixtures" / "router_prohibitions.json").read_text(encoding="utf-8"))
-BRIEF = "Implement the nightly customer job and add tests. "
-
-
-@pytest.mark.parametrize("goal", PROHIBITIONS["in_force"])
-def test_a_plain_prohibition_raises_no_risk(goal):
-    assert _level(goal) == "medium" and route(POLICY, goal).verifier_model is None
+BANS = json.loads((Path(__file__).parent / "fixtures" / "router_prohibitions.json").read_text(encoding="utf-8"))["prompts"]
 
 
-@pytest.mark.parametrize("goal", PROHIBITIONS["raised_by_form"])
-def test_a_prohibition_inside_a_longer_sentence_keeps_the_risk(goal):
-    assert _level(goal) in RISKY
-
-
-@pytest.mark.parametrize("goal", PROHIBITIONS["doubt"])
-def test_a_prohibition_that_leaves_doubt_keeps_the_risk(goal):
-    assert _level(goal) in RISKY and _level(BRIEF + goal) in RISKY
-
-
-@pytest.mark.parametrize("words", """except|with one exception|that is|apart from|aside from|besides|excluding|unless|until|till|at least|not before
-    not until|not yet|yet|for now|later|tomorrow|only|just|if|when|once|after|as soon as|wait|instead|otherwise|else|or|use|let|leave|actually
-    yes|no, wait|sorry|correction|edit:|however|still|but|others|the others|all others|all the others|the rest|the remaining|everything else
-    everyone else|everybody else|decat|in afara|inafara|cu exceptia|cu o exceptie|cu o singura exceptie|mai putin|doar|numai|abia|cel putin
-    deocamdata|inca|maine|mai tarziu|pana|daca|cand|dupa|imediat ce|asteapta|altfel|in schimb|sau|ori|dar|insa|foloseste|folositi|folosim|lasa
-    de fapt|totusi|scuze|pardon|corectie|ba|in rest|ceilalti|celelalte|celalalt|cealalta|altii|altele|restul|pe ceilalti|toate celelalte
-    toti ceilalti|and if|but only|then use|so when|also when|si daca|iar daca|apoi foloseste|ci foloseste""".replace("\n    ", "|").split("|"))
-def test_the_next_sentence_can_give_the_operation_back(words):
-    for start in (" ", "\n", "\n- ", "\n## "):
-        assert _level(f"{BRIEF}Do not deploy.{start}{words} the weekly one.") in RISKY, start
-
-
-@pytest.mark.parametrize("words", """never mind|nevermind|scratch that|changed my mind|on second thought|just kidding|go ahead|do it anyway
-    this no longer applies|they no longer apply|disregard that|ignore this|forget the above|ignore the previous line|forget the last one
-    disregard the rules|m-am razgandit|ma razgandesc|ba da|glumesc|da-i drumul|las-o balta|nu mai e valabil|nu mai este valabila
-    nu mai sunt valabile""".replace("\n    ", "|").split("|"))
-def test_a_withdrawal_anywhere_gives_the_operation_back(words):
-    filler = "The parser reads one note at a time. " * 12
-    assert _level(f"{BRIEF}Do not deploy. {filler}Well, {words}.") in RISKY
-    assert _level(f"Well, {words}. {filler}Do not deploy. Implement the parser.") in RISKY
-
-
-@pytest.mark.parametrize("ban,again", [
-    *(("Do not delete anything.", w) for w in """remove the old rows|removes them|removing them|erase them|erases them|erasing them|truncate it
-        truncates it|truncating it|get rid of them|clear the table|clear all rows|clear them|clear it|empty out the table|empty every table
-        drop old rows|flush the table|goleste tabela|golesti tabela|golim tabela|elimina clientii|elimini clientii|elimin clientii|scoate clientii
-        scoate-i|scoate-l|scoate-le|scoate-o|scoti clientii|arunca clientii|arunci clientii|curata-le""".replace("\n        ", "|").split("|")),
-    *(("Do not deploy.", w) for w in """ship it|it ships today|it shipped|shipping today|roll it out|roll out the build|rolls them out|rolled out
-        rolling this out|plan the rollout|go live|it goes live|going live|the live site|our live site|to live|in live|on live|pe live|proceed
-        livreaza|livrezi|lanseaza-l|lanseaza in seara asta|publica-o""".replace("\n        ", "|").split("|")),
-])
-def test_the_same_operation_under_another_name_keeps_the_risk(ban, again):
-    for goal in (f"{BRIEF}{ban} Run the tests, {again}.", f"{BRIEF}Run the tests, {again}. {ban} Report."):
-        assert _level(goal) in RISKY
-    other = {"Do not delete anything.": "Do not deploy.", "Do not deploy.": "Do not delete anything."}[ban]
-    assert _level(f"{BRIEF}{other} Run the tests, {again}.") == "medium", "another operation"
-
-
-@pytest.mark.parametrize("ban,again", [
-    *((f"Do not {verb} anything.", "Remove the old rows.") for verb in ("delete", "purge", "wipe", "destroy")),
-    ("Nu sterge nimic, nu face push.", "Scoate-le."),
-    *((f"Do not {verb}.", "Ship it.") for verb in ("deploy", "redeploy", "release", "publish", "migrate")),
-    ("Nu face lansare, nu face push.", "Livreaza."), ("Nu face publicare, nu face push.", "Livreaza."),
-])
-def test_every_operation_is_compared_with_its_other_names(ban, again):
-    text = fold_text(f"{BRIEF}{ban} {again}")
-    assert risk_text(POLICY, text) == text
-    assert risk_text(POLICY, f"{BRIEF}{ban} Report.") != fold_text(f"{BRIEF}{ban} Report.")
-
-
-@pytest.mark.parametrize("next_words", [
-    "Repara-l.", "Corecteaza asta.", "Depaneaza jobul.", "Rezolva.", "Fix it.", "Vezi logul.", "Verifica jobul.", "Afla cauza.",
-    "Gaseste cauza.", "De ce?", "Ce are?", "Why?", "What is wrong?", "Find the cause.", "Check the job.",
-])
-def test_a_lone_romanian_negation_can_describe_the_fault(next_words):
-    assert _level(f"{BRIEF}Nu sterge nimic. {next_words}") in RISKY
-    assert _level(f"{BRIEF}Nu sterge nimic, nu face deploy. {next_words}") == "medium", "two of them are orders"
-
-
-def _words(text: str) -> list[str]:
-    return [w for w in text.split("|") if w]
-
-
-def test_the_forms_of_a_plain_prohibition():
-    """Every word the rule knows, once: a word lost from it would quietly send ordinary briefs back to the dearest tier."""
-    labels = _words("constraint|constraints|rule|rules|restriction|restrictions|limits|boundaries|important|note|notes|safety|reguli|regula"
-                    "|restrictii|constrangeri|limite|atentie|nota")
-    labels += [f"{w} rules" for w in _words("the|our|my|hard|ground|general|strict|owner|owner's|project|repo|repository|working|safety|other")]
-    headings = labels + _words("context|background|task|tasks|task 2|goal|goals|steps|scope|files|requirements|deliverable|deliverables|acceptance"
-                               "|acceptance criteria|output|report|plan|instructions|what to do|to do|todo|checklist|sarcina|pasi|cerinte|fisiere"
-                               "|raport|instructiuni|ce ai de facut")
-    verbs = _words("commit|push|merge|tag|rebase|edit|modify|change|create|write|rename|move|touch|install|upload|add|remove|overwrite|amend"
-                   "|revert|reset|comite|modifica|schimba|scrie|creeaza|muta|redenumeste|instaleaza|adauga|elimina|suprascrie")
-    makes = _words("implementeaza|adauga|scrie|creeaza|construieste|genereaza|refactorizeaza|redenumeste|actualizeaza|documenteaza|fa|fa-mi|vreau"
-                   "|implement|add|write|create|build|refactor|rename|update|document")
-    small = _words("the|a|an|all|only|it|them|in|on|with|every|each|what|back|to|your|any|pytest|test|tests")
-    ordinary = [
-        *(f"Implement the parser. {x}: do not deploy." for x in labels),
-        *(f"{x}: do not deploy." for x in labels),
-        *(f"Implement the parser.\n{x}\nDo not deploy." for x in labels),
-        *(f"Implement the parser.\n{x}:\n- keep it small\n- do not deploy" for x in headings),
-        *(f"Implement the parser. Do not {x} or delete anything." for x in verbs),
-        *(f"Implement the parser. Do not delete, {x} nor deploy." for x in verbs),
-        *(f"Implement the parser. {x} deploy." for x in _words(
-            "Do not|Don't|Dont|Never|You must not|You should not|You may not|Must not|Do not ever|Do not run|Do not do a|Do not make an|Do not run any"
-            "|Do not make a|Sa nu faci|Nu fa|Nu face|Nu faci|Nu faceti|Nu da|Nu dai|Nu dati|Nu face un|Nu face vreun|Nu face niciun")),
-        *(f"Implement the parser. Do not delete{x}" for x in _words(
-            " anything.| anything at all.| any file.| any files.| files.|, please.|, thanks.|, thank you.|!|")),
-        *(f"Implementeaza parserul. Nu face push, nu sterge{x}." for x in _words(
-            " nimic| fisiere| niciun fisier| nici un fisier|, te rog|, va rog|, multumesc| sau muta| nici muta")),
-        *(f"Implement the parser. {x} do not deploy." for x in _words("Please|Please,|Te rog|Va rog")),
-        *(f"{x} the parser. Nu face deploy." for x in makes),
-        *(f"{x} implementeaza parserul. Nu face deploy." for x in _words("Te rog|Va rog|Acum|Apoi")),
-        *(f"{x} implement the parser.\n- do not deploy" for x in _words("Please|Now|Then")),
-        *(f"{x} the parser.\n- do not deploy" for x in makes + _words(
-            "fix|repair|correct|test|run|make|change|return|report|reply|repara|corecteaza|testeaza|ruleaza")),
-        *(f"Implement the parser.\n- do not deploy\n- {verb} {x} parser" for x in small for verb in ("run", "test")),
-        *(f"Implement the parser.\n- do not deploy\n- {x} the notes" for x in _words(
-            "check|review|report|list|note|commit|change|update|read|write|work|fix|return|make|finish|answer|keep|stop|reply|add|ensure|verify"
-            "|implement|follow|stay|explain|ruleaza|raporteaza|opreste|pastreaza|lucreaza|respecta|verifica|testeaza|raspunde|citeste|scrie|adauga"
-            "|implementeaza|repara|noteaza|never")),
-        *(f"Implement the parser. Do not deploy. {x} a.py." for x in _words(
-            "Let me know about|Let us know about|But let me know about|Then only edit") + [f"Only {w}" for w in _words(
-                "edit|touch|change|modify|read|report|work|write|create|return|answer|modifica|citeste|scrie|raporteaza|editeaza|atinge")]),
-        *(f"Implement the parser. Do not deploy. {x} a test fails, stop." for x in _words(
-            "If|When|Once|After|As soon as|Daca|Cand|Dupa|Imediat ce|And if|Iar daca|Dar daca")),
-        *(f"Implement the parser. Do not deploy. If a test fails, {x} me." for x in _words(
-            "report|stop|tell|say|ask|note|let me know|let us know|reply|return|raporteaza|opreste|spune|intreaba|anunta|scrie|then tell|atunci spune"
-            "|apoi spune|please tell|te rog spune")),
-    ]
-    raised = [goal for goal in ordinary if _level(goal) != "medium"]
-    assert not raised
-
-
-def test_only_the_prohibition_is_set_aside():
-    text = risk_text(POLICY, "Do not deploy. Then rotate the secret.")
-    assert text.split() == [".", "then", "rotate", "the", "secret."]
-    assert _level("Do not deploy. " * 60 + "Implement the parser.") in RISKY, "judging stops after a bounded number"
+@pytest.mark.parametrize("goal", BANS)
+def test_a_ban_never_lowers_the_risk(goal):
+    """"Do not deploy" counts like any other mention of a deployment: the text around it can take the ban back."""
+    assert _level(goal) in RISKY and _level(f"Implement the nightly customer job and add tests. {goal}") in RISKY
 
 
 # -- the labelled corpus --------------------------------------------------------------------
