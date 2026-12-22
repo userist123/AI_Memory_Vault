@@ -121,6 +121,23 @@ public sealed class ControlPreviousFixedTests
     }
 
     [Fact]
+    public void An_unreadable_officer_list_is_said_and_nothing_is_signed()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "{ nu e json");
+            var vm = new StationControlViewModel { OfficerList = new LogAnalyzer.Dfir.Reporting.OfficerStore(path) };
+            typeof(StationControlViewModel).GetField("_report", Private)!.SetValue(vm,
+                new ControlReport { Facts = new StationFacts { Host = "LAB-PC", CollectedUtc = DateTimeOffset.UtcNow } });
+            vm.ExportMediaHistoryCommand.Execute(null);
+            Assert.StartsWith("Istoricul mediilor NU a fost exportat.", vm.Status);
+            Assert.Contains(UnreadControlInputs.Sentence(UnreadControlInputs.Officers, "x").Split('(')[0], vm.Status);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Only_the_signed_copies_of_the_same_version_go_to_the_officer()
     {
         var dir = Directory.CreateTempSubdirectory("la-signed-").FullName;
