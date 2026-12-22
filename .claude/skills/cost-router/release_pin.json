@@ -1,5 +1,5 @@
 {
-  "commit": "d949ca4d0f5783cd70b7fd77ab4f6f446f991fe4",
+  "commit": "38e579801dcd6ace3b0e7592218dda23d453d56a",
   "files": {
     ".claude/agents/Explore.md": "071e47fdf97105de10d1169d392c97eb124377908e584234db891354998a5b19",
     ".claude/agents/check-runner.md": "65167c8e85c1d63cc5a08e69b90001eebc7e03ef7b872849fa4c4f5c33d5b74b",
@@ -42,7 +42,7 @@
     ".claude/skills/cost-router/references/context.md": "966e99a83a908f34bee2d95a0ba60ab9568edbc378198622345b40cdfc0abf24",
     ".claude/skills/cost-router/references/enforcement.md": "26c03038c71ec541ae885ab0cf5ff73f0278e99a21e0f6386dafba22c89dceb6",
     ".claude/skills/cost-router/references/escalation.md": "576632ad54c49d5a71f55a712d3a43c0e0dbe26705984f81d78856542c979ee1",
-    ".claude/skills/cost-router/references/fan-out.md": "4861f4a9536e65b601642c8276d3a1b8f39deae2d54a4036e2678c1f76aaa137",
+    ".claude/skills/cost-router/references/fan-out.md": "d39986402950d84aba27047515482024575abbff874ed7b434d87f17ee323a94",
     ".claude/skills/cost-router/registry_src/not_routed.json": "efc9d965b0f2cdf9b52a2a6ece6a3587a57f682ff2d1f9cdf0e55fb6f682c950",
     ".claude/skills/cost-router/registry_src/skills/agent-bridge/route.meta.json": "86f4fd59735caf914fd950e322b35777559f7c8fdeaed4be023792ec1c171cc5",
     ".claude/skills/cost-router/registry_src/skills/analist-juridic/route.meta.json": "34a901f573b586985c6c3e5579141a2c8bc1f488636c247b06d8f7f4b73a0fcf",
@@ -72,7 +72,7 @@
     "03_IMPLEMENTATION/packages/routing/claude_model_router.py": "d229f0df6b2b0e13a287aeb59aee7e2caab96039c5e550651d787b5c1db25274",
     "04_CONFIG/claude_model_routing.json": "a7fdb9a1e2759644bd99360dca5a6875316c0e3b0bc60e31dcc0ed31c6324fe0"
   },
-  "files_sha256": "f6afe4b7a4cd8ee1456bd23537161e32005f5503ebaa429cb592123c677dd707",
+  "files_sha256": "9a859f1473db27049f703149d7134ce7b3d9f3f0f7a62319ca0704a4614c6b49",
   "schema": 1,
-  "seq": 39
+  "seq": 40
 }
