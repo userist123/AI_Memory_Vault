@@ -451,6 +451,22 @@ try {
     Refuses { Invoke-LaInstall -Source $v1 -ProgramFiles $pf2 -Actions $actions } 'reparse' 'instalare: folder părinte redirecționat'
     Check (@([IO.Directory]::GetFileSystemEntries($elsewhere)).Count -eq 0) 'nimic scris prin joncțiune'
 
+    # ---- acțiunea reală de probă (aici cu un script în locul executabilului; pe Windows o exercită pasul de instalare din CI) ----
+    if (-not $windows) {
+        $real = (Get-LaWindowsActions).SelfTest
+        $fake = P $root 'proba reala (x) & co/app.sh'
+        Put $fake "#!/bin/sh`necho `"`$1|`$2|`$(pwd)|`${DOTNET_STARTUP_HOOKS:-fara}`" > `"`${2#--self-test-out=}`"`nexit 7`n"
+        & chmod +x $fake
+        $report = P ([IO.Path]::GetDirectoryName($fake)) 'raport cu spațiu.txt'
+        $env:DOTNET_STARTUP_HOOKS = 'x.dll'
+        try { $run = & $real $fake $report 30 } finally { Remove-Item Env:DOTNET_STARTUP_HOOKS }
+        $line = [IO.File]::ReadAllText($report).Trim()
+        Check ($run.ExitCode -eq 7 -and -not $run.TimedOut -and $line -ceq "--self-test|--self-test-out=$report|$([IO.Path]::GetDirectoryName($fake))|fara") 'probă reală: argumente, folder curent, fără DOTNET_STARTUP_HOOKS, cod de ieșire'
+        Put $fake "#!/bin/sh`nexec sleep 30`n"
+        $run = & $real $fake $report 1
+        Check ($run.TimedOut) 'probă reală: limita de timp oprește procesul'
+    }
+
     # ---- scripturile (proba 5 și PowerShell 5.1) ----
     foreach ($script in 'Install-LogAnalyzer.ps1', 'Uninstall-LogAnalyzer.ps1', 'LogAnalyzer.Installer.psm1') {
         $path = P $install $script
