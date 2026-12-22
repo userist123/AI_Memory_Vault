@@ -233,8 +233,13 @@ public static class AntiForensics
                                  .GroupBy(c => F(c, "FileName"), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(c => c.Time.Utc!.Value), StringComparer.OrdinalIgnoreCase);
                 var recreated = pfDeleted.Count(d => creates.TryGetValue(F(d, "FileName"), out var last) && d.Time.Utc is { } dt && last > dt);
                 var burst = pfDeleted.GroupBy(e => e.Time.Utc).OrderByDescending(g => g.Count()).First();
-                parts.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(pfDeleted.Count, "fișier .pf șters", "fișiere .pf șterse")} (jurnal USN), din care {recreated} recreate ulterior cu același nume; " +
-                          $"cel mai mare grup: {burst.Count()} în aceeași secundă, {(burst.Key is { } second ? LogAnalyzer.Dfir.Language.CaseClock.AtSeconds(second) : "oră necunoscută")}. Jurnalul USN nu arată procesul care a șters.");
+                static string At(DateTimeOffset? t) => t is { } x ? LogAnalyzer.Dfir.Language.CaseClock.AtSeconds(x) : "la o oră necunoscută";
+                // only what says something: no "0 recreated", no "largest group of 1"
+                parts.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(pfDeleted.Count, "fișier .pf șters", "fișiere .pf șterse")} (jurnal USN)" +
+                          (pfDeleted.Count == 1 ? ", " + At(pfDeleted[0].Time.Utc) : "") +
+                          (recreated > 0 ? $", din care {recreated} {(recreated == 1 ? "recreat" : "recreate")} ulterior cu același nume" : "") +
+                          (burst.Count() > 1 ? $"; cel mai mare grup: {burst.Count()} în aceeași secundă, {At(burst.Key)}" : "") +
+                          ". Jurnalul USN nu arată procesul care a șters.");
             }
             if (parts.Count > 0)
                 Add("AF06", "Prefetch dezactivat / șters", "T1070.004", AntiForensicResult.Detected, string.Join(". ", parts),
@@ -268,6 +273,7 @@ public static class AntiForensics
                 absentLetter.Length > 0 && events.Any(e => new[] { e.Path, e.Process, F(e, "NewProcessName"), F(e, "Image"), F(e, "ProcessName"), F(e, "CommandLine") }
                     .Any(p => p.TrimStart('"', ' ').StartsWith(absentLetter + @":\Windows\", StringComparison.OrdinalIgnoreCase)));
             var tolerance = TimeSpan.FromHours(24);
+            var oldestSetAside = evtxTimes.Count < 3 ? "" : "; pentru acest început nu au fost luate în seamă cele mai vechi înregistrări (1%, cel puțin una)";
             if (absent.Count > 0 && IsSystemVolume())
                 Add("AF07", Af07Title, "T1070.004", AntiForensicResult.Detected,
                     $"Gravitate Medie: volumul de sistem nu are jurnal USN activ ({absentLetter}:); Windows îl creează implicit pe volumul de sistem, deci jurnalul a fost oprit sau șters (fsutil usn deletejournal) sau volumul a fost configurat altfel. De verificat: " +
@@ -284,14 +290,19 @@ public static class AntiForensics
                     usn.GroupBy(e => F(e, "JournalId")).Select(g => Ref(g.First(), "ID jurnal")));
             else if (created[0].At is { } at && earliestLog != default && at - earliestLog > tolerance)
                 Add("AF07", Af07Title, "T1070.004", AntiForensicResult.Detected,
-                    $"Gravitate Medie, De verificat: jurnalul USN {ids[0]} a fost creat la {LogAnalyzer.Dfir.Language.CaseClock.At(at)}, la peste {tolerance.TotalHours:0} de ore după începutul jurnalelor de evenimente ({LogAnalyzer.Dfir.Language.CaseClock.At(earliestLog)}, percentila 1 a orelor înregistrărilor): " +
+                    $"Gravitate Medie, De verificat: jurnalul USN {ids[0]} a fost creat la {LogAnalyzer.Dfir.Language.CaseClock.At(at)}, la peste {tolerance.TotalHours:0} de ore după începutul jurnalelor de evenimente ({LogAnalyzer.Dfir.Language.CaseClock.At(earliestLog)}{oldestSetAside}): " +
                     "a fost șters și recreat (sau volumul este nou). Ancora depinde de jurnalele de evenimente: un ceas greșit sau jurnale EVTX rotite (cele vechi șterse de Windows) o mută. Toleranță: un jurnal poate fi recreat și de Windows după un chkdsk sau o actualizare majoră, fără nicio intenție de ascundere.",
                     [Ref(usn[0], "ID jurnal")]);
+            else if (created[0].At is not { } made)
+                Add("AF07", Af07Title, "T1070.004", AntiForensicResult.Undetermined,
+                    $"Un singur jurnal USN ({ids[0]}), dar ora creării lui nu se poate citi din ID, deci nu a fost comparată cu jurnalele de evenimente.", [Ref(usn[0], "ID jurnal")]);
             else
                 Add("AF07", Af07Title, "T1070.004", AntiForensicResult.NotDetected,
-                    $"Un singur jurnal, {ids[0]}, creat la {LogAnalyzer.Dfir.Language.CaseClock.At(created[0].At)}" +
-                    (earliestLog != default ? $", fără mai mult de {tolerance.TotalHours:0} de ore după începutul jurnalelor de evenimente ({LogAnalyzer.Dfir.Language.CaseClock.At(earliestLog)}, percentila 1; un ceas greșit sau jurnale EVTX rotite mută această ancoră)" : "") +
-                    $". Acoperire: {Window()}. Limită: ora formatării sau a instalării volumului nu este în probe, deci un jurnal recreat imediat după instalare nu se vede.", [Ref(usn[0], "ID jurnal")]);
+                    $"Un singur jurnal USN ({ids[0]}), creat la {LogAnalyzer.Dfir.Language.CaseClock.At(made)}. " +
+                    (earliestLog != default
+                        ? $"Am comparat această oră cu începutul jurnalelor de evenimente ({LogAnalyzer.Dfir.Language.CaseClock.At(earliestLog)}{oldestSetAside}): jurnalul USN nu este mai nou cu peste {tolerance.TotalHours:0} de ore, deci comparația nu arată o ștergere urmată de recreare. Un ceas greșit sau jurnale de evenimente rotite pot schimba rezultatul. "
+                        : "Nu există jurnale de evenimente cu oră, deci momentul creării nu a fost comparat cu nimic. ") +
+                    $"Perioada acoperită de jurnalul USN: {Window()}. Limită: ora formatării sau a instalării volumului nu este în probe, deci un jurnal recreat imediat după instalare nu se vede.", [Ref(usn[0], "ID jurnal")]);
         }
 
         // AF08 — timestomp: the NTFS-TIMESTOMP test over $MFT (+ USN), the same one the finding uses (NtfsTimestomp, calibrated on Corpus/NtfsCalib).
@@ -382,7 +393,7 @@ public static class AntiForensics
                 var gone = installed.Where(e => !names.Contains(F(e, "ServiceName")) && !images.Contains(F(e, "ImagePath").Trim())).ToList();
                 Add("AF11", "Ștergerea unui serviciu", "T1070.009", gone.Count > 0 ? AntiForensicResult.Detected : AntiForensicResult.NotDetected,
                     gone.Count > 0
-                        ? $"{gone.Count} din {LogAnalyzer.Dfir.Language.RoText.Count(installed.Count, "serviciu", "servicii")} instalate (7045) nu mai există în configurația curentă (dezinstalare legitimă sau ștergere): " +
+                        ? MissingServices(gone.Count, installed.Count) + " în configurația curentă (dezinstalare legitimă sau ștergere): " +
                           string.Join("; ", gone.Take(15).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {F(e, "ServiceName")} ({F(e, "ImagePath")})"))
                         : InstalledServicesPresent(installed.Count),
                     gone.Select(e => Ref(e, "serviciu instalat, absent din configurație")));
@@ -466,6 +477,13 @@ public static class AntiForensics
             else Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.Undetermined, "Lipsește jurnalul Windows Firewall With Advanced Security/Firewall.");
         }
         return checks;
+    }
+
+    private static string MissingServices(int gone, int installed)
+    {
+        if (installed == 1) return "Singurul serviciu instalat (7045) nu mai există";
+        var all = LogAnalyzer.Dfir.Language.RoText.Count(installed, "serviciu instalat", "servicii instalate");
+        return gone == installed ? $"Toate cele {all} (7045) lipsesc" : $"{gone} din {all} (7045) nu mai există";
     }
 
     internal static string InstalledServicesPresent(int count) => count == 1

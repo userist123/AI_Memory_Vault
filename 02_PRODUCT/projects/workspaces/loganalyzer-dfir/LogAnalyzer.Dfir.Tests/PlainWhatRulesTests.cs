@@ -104,7 +104,7 @@ public class PlainWhatRulesTests
     {
         var install = Sys(7045, 0, "Service Control Manager", ("ServiceName", "UpdSvc"), ("ImagePath", @"C:\ProgramData\upd\updsvc.exe"), ("AccountName", "LocalSystem"), ("StartType", "auto start"));
         var f = One(Correlation.Run([install]), "PERSIST-SERVICE-USERPATH");
-        Assert.Equal("A fost instalat serviciul „UpdSvc”, care pornește programul „updsvc.exe” singur, la fiecare pornire a calculatorului, dintr-un folder în care orice utilizator poate scrie", f.PlainWhat);
+        Assert.Equal("A fost instalat serviciul „UpdSvc”, care pornește programul „updsvc.exe” singur, la fiecare pornire a calculatorului, dintr-un folder în care se poate scrie fără drepturi de administrator", f.PlainWhat);
         NoJargon(f.PlainWhat);
     }
 

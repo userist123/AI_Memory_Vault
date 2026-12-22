@@ -95,7 +95,7 @@ public sealed class UsnJournalTests : IDisposable
         var af = AntiForensics.Evaluate([U("A.pf", "File delete | Close", 27), U("B.pf", "File delete | Close", 27), U("A.pf", "File create | Close", 40)], []).ToDictionary(c => c.Id);
         Assert.Equal(AntiForensicResult.Detected, af["AF06"].Result);
         Assert.Contains("2 fișiere .pf șterse", af["AF06"].Reason);
-        Assert.Contains("1 recreate ulterior", af["AF06"].Reason);
+        Assert.Contains("1 recreat ulterior", af["AF06"].Reason);
         Assert.Contains($"2 în aceeași secundă, {LogAnalyzer.Dfir.Language.CaseClock.AtSeconds(new DateTimeOffset(2026, 10, 3, 13, 54, 27, TimeSpan.Zero))}", af["AF06"].Reason);
         Assert.Equal(AntiForensicResult.NotDetected, AntiForensics.Evaluate([U("x.txt", "Close", 1)], []).Single(c => c.Id == "AF06").Result);
 
