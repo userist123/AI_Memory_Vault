@@ -1,4 +1,4 @@
-title: Urmărire a sesiunii unui alt utilizator fără cererea acordului lui (Security 4688)
+title: Cerere de urmărire a sesiunii unui alt utilizator fără cererea acordului lui (Security 4688)
 id: 3eb5b1af-0427-5a7e-b7a9-a3c809a0bda1
 status: experimental
 description: 'Ce s-a văzut: clientul Remote Desktop în modul de urmărire cu opțiunea care sare peste cererea de acord. Utilizatorul urmărit nu este întrebat. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
@@ -25,7 +25,7 @@ level: high
 tags:
   - attack.t1563
 ---
-title: Urmărire a sesiunii unui alt utilizator fără cererea acordului lui (Sysmon 1)
+title: Cerere de urmărire a sesiunii unui alt utilizator fără cererea acordului lui (Sysmon 1)
 id: 048a216b-7527-5559-8112-d528ef84b16f
 status: experimental
 description: 'Ce s-a văzut: clientul Remote Desktop în modul de urmărire cu opțiunea care sare peste cererea de acord. Utilizatorul urmărit nu este întrebat. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'

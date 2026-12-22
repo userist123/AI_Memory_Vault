@@ -1,4 +1,4 @@
-title: Fișier cu numele unei copii de memorie LSASS (Security 4688)
+title: Comandă care numește o copie de memorie LSASS (Security 4688)
 id: 364040bc-0546-549c-9a76-acbd33c7f020
 status: experimental
 description: 'Ce s-a văzut: un fișier de tip .dmp al cărui nume începe cu lsass, numit într-o linie de comandă sau creat pe disc. Așa numesc Task Manager și alte instrumente copia memoriei LSASS, din care se pot extrage parole. Nu dovedește că fișierul conține parole, că a fost copiat de pe stație sau folosit; numele poate fi ales de oricine. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
@@ -19,7 +19,7 @@ level: medium
 tags:
   - attack.t1003.001
 ---
-title: Fișier cu numele unei copii de memorie LSASS (Sysmon 1)
+title: Comandă care numește o copie de memorie LSASS (Sysmon 1)
 id: 40100d42-f54a-57d9-a6bf-17b792f2fda9
 status: experimental
 description: 'Ce s-a văzut: un fișier de tip .dmp al cărui nume începe cu lsass, numit într-o linie de comandă sau creat pe disc. Așa numesc Task Manager și alte instrumente copia memoriei LSASS, din care se pot extrage parole. Nu dovedește că fișierul conține parole, că a fost copiat de pe stație sau folosit; numele poate fi ales de oricine. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
@@ -40,7 +40,7 @@ level: medium
 tags:
   - attack.t1003.001
 ---
-title: Fișier cu numele unei copii de memorie LSASS (Sysmon 11)
+title: Fișier creat cu numele unei copii de memorie LSASS (Sysmon 11)
 id: be71f6f1-ef13-531e-b3a4-f831516281e7
 status: experimental
 description: 'Ce s-a văzut: un fișier de tip .dmp al cărui nume începe cu lsass, numit într-o linie de comandă sau creat pe disc. Așa numesc Task Manager și alte instrumente copia memoriei LSASS, din care se pot extrage parole. Nu dovedește că fișierul conține parole, că a fost copiat de pe stație sau folosit; numele poate fi ales de oricine. Sursa este Sysmon 11 (creare de fișier), prezentă numai unde Sysmon este instalat și configurat pentru acest fel de fișiere.'

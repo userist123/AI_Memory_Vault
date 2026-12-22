@@ -1,4 +1,4 @@
-title: Script VBS sau JS rulat din Downloads ori dintr-un folder temporar (Security 4688)
+title: Cerere de rulare a unui script VBS sau JS din Downloads ori dintr-un folder temporar (Security 4688)
 id: ad5e202b-2a16-51ef-ab11-7dbd7575e879
 status: experimental
 description: 'Ce s-a văzut: wscript sau cscript rulând un fișier de script aflat în Downloads sau Temp. Așa rulează multe scripturi primite ca atașament ori descărcate. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
@@ -22,7 +22,7 @@ level: medium
 tags:
   - attack.t1059
 ---
-title: Script VBS sau JS rulat din Downloads ori dintr-un folder temporar (Sysmon 1)
+title: Cerere de rulare a unui script VBS sau JS din Downloads ori dintr-un folder temporar (Sysmon 1)
 id: ffeb6b29-1c69-5f51-bb68-f56b33d9a249
 status: experimental
 description: 'Ce s-a văzut: wscript sau cscript rulând un fișier de script aflat în Downloads sau Temp. Așa rulează multe scripturi primite ca atașament ori descărcate. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'

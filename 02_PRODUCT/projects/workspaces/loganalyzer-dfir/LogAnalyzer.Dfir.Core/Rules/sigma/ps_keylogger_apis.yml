@@ -1,4 +1,4 @@
-title: Script PowerShell care citește tastele apăsate prin funcții Windows (PowerShell 4104)
+title: Script PowerShell care conține numele funcțiilor de citire a tastelor (PowerShell 4104)
 id: ad0cfbc5-3569-5265-b945-be00ab37b690
 status: experimental
 description: 'Ce s-a văzut: un bloc de script care declară din user32 funcțiile de citire a stării tastelor sau de interceptare a tastaturii. Asemenea funcții permit înregistrarea a tot ce se tastează. Nu dovedește că s-au înregistrat taste sau că au fost trimise undeva: se vede textul scriptului. Sursa este PowerShell 4104, care există numai pentru blocurile de script înregistrate (Script Block Logging sau marcarea automată făcută de Windows).'

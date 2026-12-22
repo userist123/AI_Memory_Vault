@@ -1,4 +1,4 @@
-title: Program pornit indirect prin forfiles sau pcalua (Security 4688)
+title: Cerere de pornire indirectă a unui program prin forfiles sau pcalua (Security 4688)
 id: bf2e4d32-500a-594a-93d0-c9f91c4c76c9
 status: experimental
 description: 'Ce s-a văzut: forfiles sau pcalua folosite ca să pornească alt program. Lanțul de procese ascunde cine a cerut de fapt pornirea. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
@@ -40,7 +40,7 @@ level: medium
 tags:
   - attack.t1202
 ---
-title: Program pornit indirect prin forfiles sau pcalua (Sysmon 1)
+title: Cerere de pornire indirectă a unui program prin forfiles sau pcalua (Sysmon 1)
 id: 16b86444-871b-5960-a056-b0f7f2fc6ac3
 status: experimental
 description: 'Ce s-a văzut: forfiles sau pcalua folosite ca să pornească alt program. Lanțul de procese ascunde cine a cerut de fapt pornirea. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'

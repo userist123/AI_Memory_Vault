@@ -1,4 +1,4 @@
-title: Fișier trimis cu curl către un server (Security 4688)
+title: Cerere de trimitere a unui fișier către un server cu curl (Security 4688)
 id: cf3850f0-f480-5f0c-ab2b-73c4fcf3aca5
 status: experimental
 description: 'Ce s-a văzut: curl cu o opțiune de încărcare a unui fișier local. Datele din fișier pleacă spre adresa din comandă. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
@@ -22,7 +22,7 @@ level: medium
 tags:
   - attack.t1048
 ---
-title: Fișier trimis cu curl către un server (Sysmon 1)
+title: Cerere de trimitere a unui fișier către un server cu curl (Sysmon 1)
 id: c5a37053-06a3-51d4-a383-99fdcfe46059
 status: experimental
 description: 'Ce s-a văzut: curl cu o opțiune de încărcare a unui fișier local. Datele din fișier pleacă spre adresa din comandă. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'

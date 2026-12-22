@@ -1,4 +1,4 @@
-title: ssh sau plink pornit cu tunel invers (Security 4688)
+title: ssh sau plink pornit cu opțiunea de tunel invers (Security 4688)
 id: 2aa91bf2-9063-5321-9094-1a671053d6f8
 status: experimental
 description: 'Ce s-a văzut: un client SSH cerând ca un port de pe serverul îndepărtat să ajungă înapoi în rețeaua stației (opțiunea -R). Poate da acces din afară trecând de firewall. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
@@ -25,7 +25,7 @@ level: medium
 tags:
   - attack.t1572
 ---
-title: ssh sau plink pornit cu tunel invers (Sysmon 1)
+title: ssh sau plink pornit cu opțiunea de tunel invers (Sysmon 1)
 id: f3b5ba2d-ed86-5887-bd0e-3db88d8f61f1
 status: experimental
 description: 'Ce s-a văzut: un client SSH cerând ca un port de pe serverul îndepărtat să ajungă înapoi în rețeaua stației (opțiunea -R). Poate da acces din afară trecând de firewall. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'

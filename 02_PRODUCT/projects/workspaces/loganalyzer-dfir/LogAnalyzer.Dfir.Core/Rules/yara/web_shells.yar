@@ -5,7 +5,7 @@
 rule WebShell_PHP_RequestExecution : webshell php
 {
     meta:
-        description = "Pagină PHP care execută ce primește în cererea web"
+        description = "Fișier PHP care trimite date din cererea web unei funcții de execuție"
         about = "Fișier PHP în care o funcție de execuție de cod sau de comenzi primește direct date din cererea web. Este forma obișnuită a unui web shell. Nu dovedește că fișierul a fost accesat sau că a rulat vreo comandă."
         falsepositives = "Unelte de administrare sau de depanare PHP lăsate intenționat pe server; exemple didactice despre vulnerabilități."
         mitre = "T1505.003"
@@ -24,7 +24,7 @@ rule WebShell_PHP_RequestExecution : webshell php
 rule WebShell_ASPX_RequestExecution : webshell aspx
 {
     meta:
-        description = "Pagină ASP.NET care pornește comenzi cu date primite în cererea web"
+        description = "Pagină ASP.NET cu cod care rulează comenzi din cererea web"
         about = "Pagină sau handler ASP.NET care citește din cererea web și pornește interpretorul de comenzi ori evaluează textul primit. Este forma obișnuită a unui web shell. Nu dovedește că pagina a fost accesată."
         falsepositives = "Pagini interne de administrare care pornesc comenzi pe baza unor parametri."
         mitre = "T1505.003"
@@ -49,7 +49,7 @@ rule WebShell_ASPX_RequestExecution : webshell aspx
 rule WebShell_JSP_RequestExecution : webshell jsp
 {
     meta:
-        description = "Pagină JSP care rulează comenzi primite în cererea web"
+        description = "Pagină JSP cu cod de pornire a proceselor care citește cererea web"
         about = "Pagină JSP care citește un parametru sau un antet din cerere și pornește un proces pe server. Este forma obișnuită a unui web shell. Nu dovedește că pagina a fost accesată."
         falsepositives = "Pagini interne de diagnostic care rulează comenzi pe baza unor parametri."
         mitre = "T1505.003"

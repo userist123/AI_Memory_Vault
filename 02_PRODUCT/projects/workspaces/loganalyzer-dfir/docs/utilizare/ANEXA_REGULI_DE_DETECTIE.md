@@ -16,26 +16,6 @@
 
 ## Reguli pentru jurnale (Sigma)
 
-### Acces la fișierele de parole dintr-o copie de umbră a volumului
-
-- **Ce caută:** O linie de comandă care numește, într-o copie de umbră a volumului, baza conturilor (ntds.dit) sau fișierele SAM, SYSTEM ori SECURITY. Este o cale de a copia fișiere pe care sistemul le ține blocate. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1003
-- **Nivel:** ridicat
-- **Cauze legitime cunoscute:** Instrumente de backup sau de investigație care lucrează din copii de umbră.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_shadow_copy_credential_files.yml`
-
-### Arhivă creată cu parolă (rar sau 7-Zip)
-
-- **Ce caută:** Rar, WinRAR sau 7-Zip adăugând fișiere într-o arhivă protejată cu parolă. Datele adunate astfel nu mai pot fi inspectate pe traseu. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Ce scapă: parola cerută la tastatură (-p sau -hp fără valoare), care nu apare în linia de comandă.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1560
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Backup protejat cu parolă; Trimiterea de documente în arhivă cu parolă, cerută de procedura organizației.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_archive_with_password.yml`
-
 ### Cerere de afișare în clar a parolei unei rețele Wi-Fi
 
 - **Ce caută:** Netsh cerând profilul unei rețele fără fir împreună cu cheia în clar. Parola rețelei este afișată sau exportată. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
@@ -45,6 +25,16 @@
 - **Cauze legitime cunoscute:** Suport tehnic care recuperează parola unei rețele pentru un alt dispozitiv; Migrarea profilurilor Wi-Fi pe alt calculator.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_netsh_wlan_key_clear.yml`
+
+### Cerere de atașare a unei comenzi la un transfer BITS, de rulat la terminarea lui
+
+- **Ce caută:** Bitsadmin setând o linie de comandă pe care serviciul BITS o rulează la încheierea unui transfer. Poate păstra un program care pornește din nou fără alte urme vizibile. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1197
+- **Nivel:** ridicat
+- **Cauze legitime cunoscute:** Puține aplicații de distribuire folosesc această opțiune; verificați comanda atașată.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_bitsadmin_notify_command.yml`
 
 ### Cerere de copie a bazei de conturi a domeniului cu ntdsutil (mediu de instalare)
 
@@ -86,6 +76,16 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_cloud_sync_tool_upload.yml`
 
+### Cerere de creare a unei arhive cu parolă (rar sau 7-Zip)
+
+- **Ce caută:** Rar, WinRAR sau 7-Zip adăugând fișiere într-o arhivă protejată cu parolă. Datele adunate astfel nu mai pot fi inspectate pe traseu. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Ce scapă: parola cerută la tastatură (-p sau -hp fără valoare), care nu apare în linia de comandă.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1560
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Backup protejat cu parolă; Trimiterea de documente în arhivă cu parolă, cerută de procedura organizației.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_archive_with_password.yml`
+
 ### Cerere de creare a unui proces pe alt calculator prin WMI
 
 - **Ce caută:** Wmic cu un calculator țintă (/node) cerând crearea unui proces pe el. Poate însemna rulare de comenzi în altă stație. Țintele localhost, 127.0.0.1 și punct sunt excluse; o comandă care își numește propria stație prin numele ei se potrivește totuși. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
@@ -95,6 +95,106 @@
 - **Cauze legitime cunoscute:** Administrare de la distanță cu scripturi wmic, în organizațiile care le mai folosesc.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_wmi_remote_process_create.yml`
+
+### Cerere de creare a unui proces prin WMI pe această stație
+
+- **Ce caută:** Wmic cerând crearea unui proces. Fără calculator țintă sau cu ținta localhost, 127.0.0.1 ori punct; o țintă scrisă cu numele stației este socotită alt calculator. Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1047
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Scripturi de administrare și de inventar mai vechi.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_wmi_process_create.yml`
+
+### Cerere de căutare a cuvântului parolă în fișiere, în toate subfolderele
+
+- **Ce caută:** Findstr căutând recursiv cuvinte precum password sau parola în fișiere de configurare și text. Poate însemna strângerea de parole lăsate în clar. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** fără număr (catalogul aplicației nu are încă tehnica potrivită)
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Audit intern al parolelor scrise în fișiere; Dezvoltator care își caută un parametru în configurări.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_findstr_password_files.yml`
+
+### Cerere de căutare a parolelor lăsate în politicile de grup (cpassword)
+
+- **Ce caută:** O căutare a atributului cpassword, în care vechile preferințe din politicile de grup păstrau parole ce pot fi descifrate. Poate însemna căutarea de parole în SYSVOL. Nu dovedește că s-a găsit vreo parolă: se vede cererea de căutare, nu rezultatul.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat); PowerShell 4104 (Script Block Logging)
+- **Tehnica MITRE ATT&CK:** fără număr (catalogul aplicației nu are încă tehnica potrivită)
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Audit de securitate care caută tocmai aceste parole, ca să le elimine.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_gpp_cpassword_search.yml`
+
+### Cerere de decodare a unui fișier cu certutil
+
+- **Ce caută:** Certutil cu opțiunea de decodare Base64 sau hexazecimală. Este folosită pentru a reconstitui un program adus sub formă de text. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1140
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Administrarea certificatelor exportate ca text (Base64); Instalatoare care își despachetează astfel fișiere.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_certutil_decode.yml`
+
+### Cerere de dezactivare a mediului de recuperare Windows sau de ștergere a copiilor de rezervă cu wbadmin
+
+- **Ce caută:** Reagentc cu dezactivarea mediului de recuperare ori wbadmin cerând ștergerea copiilor de rezervă. Face mai grea refacerea stației. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1490
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Pregătirea imaginilor de sistem și operații de partiționare; Rotația copiilor de rezervă de către administrator.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_recovery_environment_off.yml`
+
+### Cerere de listare a parolelor memorate de Windows (cmdkey sau vaultcmd)
+
+- **Ce caută:** Comanda de afișare a intrărilor din depozitul de parole Windows. Poate fi o pregătire pentru folosirea lor; comanda nu afișează parolele. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1555.004
+- **Nivel:** scăzut
+- **Cauze legitime cunoscute:** Depanare de către suport pentru o parolă memorată greșit; Scripturi de inventar.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_stored_credential_listing.yml`
+
+### Cerere de mutare a unei sesiuni de lucru cu tscon
+
+- **Ce caută:** Tscon cerând mutarea unei sesiuni de lucru către altă consolă. Cu drepturi de sistem, permite intrarea în sesiunea altui utilizator fără parola lui. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1563
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Administratori care păstrează deschisă sesiunea propriei mașini virtuale după deconectare.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_tscon_session_takeover.yml`
+
+### Cerere de pornire indirectă a unui program prin forfiles sau pcalua
+
+- **Ce caută:** Forfiles sau pcalua folosite ca să pornească alt program. Lanțul de procese ascunde cine a cerut de fapt pornirea. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1202
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Asistentul de compatibilitate Windows (pcalua) la pornirea unor instalatoare vechi; Scripturi de întreținere care aplică un program pe fiecare fișier.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_indirect_launcher.yml`
+
+### Cerere de preluare a unui fișier de la o adresă cu certutil
+
+- **Ce caută:** Certutil cu opțiunea de preluare a unei adrese web. Ștergerea unei intrări din memoria de adrese (ultimul cuvânt „delete”, cum face curățarea listelor de revocare) nu se potrivește. Utilitarul de certificate poate fi folosit ca să descarce fișiere pe lângă controalele obișnuite. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1105
+- **Nivel:** ridicat
+- **Cauze legitime cunoscute:** Scripturi de administrare care verifică sau descarcă liste de revocare ori certificate de la o adresă.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_certutil_download.yml`
+
+### Cerere de rulare a unui script VBS sau JS din Downloads ori dintr-un folder temporar
+
+- **Ce caută:** Wscript sau cscript rulând un fișier de script aflat în Downloads sau Temp. Așa rulează multe scripturi primite ca atașament ori descărcate. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1059
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Instalatoare care extrag un script în folderul temporar și îl rulează.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_script_host_download_temp.yml`
 
 ### Cerere de salvare a bazei de conturi (SAM) sau a secretelor sistemului (SECURITY) din registru
 
@@ -116,17 +216,57 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_reg_save_system.yml`
 
-### Comandă atașată unui transfer BITS, care rulează la terminarea lui
+### Cerere de scriere în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile)
 
-- **Ce caută:** Bitsadmin setând o linie de comandă pe care serviciul BITS o rulează la încheierea unui transfer. Poate păstra un program care pornește din nou fără alte urme vizibile. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** O comandă, un script sau o scriere în registru care pune o comandă în cheia shell\open\command pentru ms-settings ori mscfile. Programe Windows cu drepturi ridicate citesc aceste chei și pot porni astfel altceva fără întrebare. Nu dovedește că ocolirea a reușit sau că un program a primit drepturi.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat); Sysmon 13 (numai unde Sysmon este instalat); PowerShell 4104 (Script Block Logging)
+- **Tehnica MITRE ATT&CK:** T1548.002
+- **Nivel:** ridicat
+- **Cauze legitime cunoscute:** Instrumente de testare a securității folosite cu aprobare; Scripturi de întreținere care refac asocierea implicită a fișierelor .msc.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_uac_shell_open_keys.yml`
+
+### Cerere de transfer de fișiere cu bitsadmin
+
+- **Ce caută:** Bitsadmin cerând serviciului BITS să transfere un fișier de la o adresă web. Transferul continuă în fundal și după închiderea comenzii. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1197
-- **Nivel:** ridicat
-- **Cauze legitime cunoscute:** Puține aplicații de distribuire folosesc această opțiune; verificați comanda atașată.
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Instalatoare și scripturi de distribuire de software care folosesc BITS.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_bitsadmin_notify_command.yml`
+- **Fișierul regulii:** `sigma/win_bitsadmin_transfer.yml`
 
-### Comandă cu rezultatul scris pe partajarea ADMIN$ a aceleiași stații
+### Cerere de trimitere a unui fișier către un server cu curl
+
+- **Ce caută:** Curl cu o opțiune de încărcare a unui fișier local. Datele din fișier pleacă spre adresa din comandă. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1048
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Scripturi care trimit jurnale sau rezultate către un serviciu propriu; Dezvoltatori care testează o interfață web.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_curl_upload.yml`
+
+### Cerere de urmărire a sesiunii unui alt utilizator (mstsc shadow)
+
+- **Ce caută:** Clientul Remote Desktop pornit în modul de urmărire a unei sesiuni existente. Se poate vedea sau controla ecranul altui utilizator. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1563
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Asistență tehnică acordată cu acordul utilizatorului.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_mstsc_shadow.yml`
+
+### Cerere de urmărire a sesiunii unui alt utilizator fără cererea acordului lui
+
+- **Ce caută:** Clientul Remote Desktop în modul de urmărire cu opțiunea care sare peste cererea de acord. Utilizatorul urmărit nu este întrebat. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1563
+- **Nivel:** ridicat
+- **Cauze legitime cunoscute:** Asistență pe servere unde politica organizației permite urmărirea fără acord.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_mstsc_shadow_no_consent.yml`
+
+### Comandă care cere scrierea rezultatului pe partajarea ADMIN$ a aceleiași stații
 
 - **Ce caută:** O comandă care își trimite ieșirea într-un fișier din ADMIN$ prin adresa locală, cu nume ce începe cu două liniuțe de subliniere. Este forma folosită de unelte care rulează comenzi de la distanță prin WMI. Nu dovedește de unde a venit comanda; căutați autentificările de rețea din același moment.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
@@ -136,27 +276,17 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_wmi_output_to_admin_share.yml`
 
-### Căutare a parolelor lăsate în politicile de grup (cpassword)
+### Comandă care numește fișierele de parole dintr-o copie de umbră a volumului
 
-- **Ce caută:** O căutare a atributului cpassword, în care vechile preferințe din politicile de grup păstrau parole ce pot fi descifrate. Poate însemna căutarea de parole în SYSVOL. Nu dovedește că s-a găsit vreo parolă: se vede cererea de căutare, nu rezultatul.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat); PowerShell 4104 (Script Block Logging)
-- **Tehnica MITRE ATT&CK:** fără număr (catalogul aplicației nu are încă tehnica potrivită)
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Audit de securitate care caută tocmai aceste parole, ca să le elimine.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_gpp_cpassword_search.yml`
-
-### Căutare după cuvântul parolă în fișiere, în toate subfolderele
-
-- **Ce caută:** Findstr căutând recursiv cuvinte precum password sau parola în fișiere de configurare și text. Poate însemna strângerea de parole lăsate în clar. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** O linie de comandă care numește, într-o copie de umbră a volumului, baza conturilor (ntds.dit) sau fișierele SAM, SYSTEM ori SECURITY. Este o cale de a copia fișiere pe care sistemul le ține blocate. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** fără număr (catalogul aplicației nu are încă tehnica potrivită)
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Audit intern al parolelor scrise în fișiere; Dezvoltator care își caută un parametru în configurări.
+- **Tehnica MITRE ATT&CK:** T1003
+- **Nivel:** ridicat
+- **Cauze legitime cunoscute:** Instrumente de backup sau de investigație care lucrează din copii de umbră.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_findstr_password_files.yml`
+- **Fișierul regulii:** `sigma/win_shadow_copy_credential_files.yml`
 
-### Fișier cu numele unei copii de memorie LSASS
+### Comandă care numește o copie de memorie LSASS
 
 - **Ce caută:** Un fișier de tip .dmp al cărui nume începe cu lsass, numit într-o linie de comandă sau creat pe disc. Așa numesc Task Manager și alte instrumente copia memoriei LSASS, din care se pot extrage parole. Nu dovedește că fișierul conține parole, că a fost copiat de pe stație sau folosit; numele poate fi ales de oricine.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat); Sysmon 11 (numai unde Sysmon este instalat)
@@ -166,15 +296,25 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_lsass_dump_file.yml`
 
-### Fișier trimis cu curl către un server
+### Comandă de pornire a unui tunel spre Internet (ngrok, chisel sau frp)
 
-- **Ce caută:** Curl cu o opțiune de încărcare a unui fișier local. Datele din fișier pleacă spre adresa din comandă. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** Ngrok, chisel sau frp pornit cu parametri de tunel. Asemenea programe fac un serviciu local accesibil din afară. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1048
+- **Tehnica MITRE ATT&CK:** T1572
 - **Nivel:** mediu
-- **Cauze legitime cunoscute:** Scripturi care trimit jurnale sau rezultate către un serviciu propriu; Dezvoltatori care testează o interfață web.
+- **Cauze legitime cunoscute:** Dezvoltatori care testează o aplicație web de pe stația proprie; Acces aprobat printr-un server de tunel al organizației.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_curl_upload.yml`
+- **Fișierul regulii:** `sigma/win_tunnel_tools.yml`
+
+### Driver încărcat sau instalat cu numele unuia cunoscut ca abuzat
+
+- **Ce caută:** Un driver al cărui nume de fișier este cunoscut public pentru vulnerabilități folosite la obținerea drepturilor de nucleu sau la oprirea protecțiilor. Lista este scurtă și se bazează numai pe nume. Nu dovedește că driverul este varianta vulnerabilă sau că a fost abuzat; verificați versiunea, semnătura și programul care l-a instalat.
+- **Jurnal necesar:** System 7045; Sysmon 6 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1068
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Programe de monitorizare a plăcii video, a ventilatoarelor sau de actualizare firmware care instalează chiar aceste drivere.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_known_abused_driver.yml`
 
 ### InstallUtil pornit pe un fișier dintr-un folder în care scriu utilizatorii
 
@@ -186,26 +326,6 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_installutil_user_folder.yml`
 
-### Listare a parolelor memorate de Windows (cmdkey sau vaultcmd)
-
-- **Ce caută:** Comanda de afișare a intrărilor din depozitul de parole Windows. Poate fi o pregătire pentru folosirea lor; comanda nu afișează parolele. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1555.004
-- **Nivel:** scăzut
-- **Cauze legitime cunoscute:** Depanare de către suport pentru o parolă memorată greșit; Scripturi de inventar.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_stored_credential_listing.yml`
-
-### Mediu de recuperare Windows dezactivat sau cerere de eliminare a copiilor de rezervă cu wbadmin
-
-- **Ce caută:** Reagentc cu dezactivarea mediului de recuperare ori wbadmin cerând ștergerea copiilor de rezervă. Face mai grea refacerea stației. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1490
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Pregătirea imaginilor de sistem și operații de partiționare; Rotația copiilor de rezervă de către administrator.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_recovery_environment_off.yml`
-
 ### Microsoft Defender a detectat o amenințare
 
 - **Ce caută:** Defender a raportat detectarea (1116) sau acțiunea asupra (1117) unui program malițios sau nedorit.
@@ -215,46 +335,6 @@
 - **Cauze legitime cunoscute:** Fișiere de test antivirus (EICAR) sau instrumente de administrare pe care Defender le încadrează ca nedorite.
 - **Starea regulii:** stabilă
 - **Fișierul regulii:** `sigma/win_defender_threat_detected.yml`
-
-### Preluarea unei sesiuni de utilizator cu tscon
-
-- **Ce caută:** Tscon mutând o sesiune de lucru către altă consolă. Cu drepturi de sistem, permite intrarea în sesiunea altui utilizator fără parola lui. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1563
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Administratori care păstrează deschisă sesiunea propriei mașini virtuale după deconectare.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_tscon_session_takeover.yml`
-
-### Proces creat prin WMI pe această stație
-
-- **Ce caută:** Wmic cerând crearea unui proces. Fără calculator țintă sau cu ținta localhost, 127.0.0.1 ori punct; o țintă scrisă cu numele stației este socotită alt calculator. Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1047
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Scripturi de administrare și de inventar mai vechi.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_wmi_process_create.yml`
-
-### Program de tunelare spre Internet pornit (ngrok, chisel sau frp)
-
-- **Ce caută:** Ngrok, chisel sau frp pornit cu parametri de tunel. Asemenea programe fac un serviciu local accesibil din afară. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1572
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Dezvoltatori care testează o aplicație web de pe stația proprie; Acces aprobat printr-un server de tunel al organizației.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_tunnel_tools.yml`
-
-### Program pornit indirect prin forfiles sau pcalua
-
-- **Ce caută:** Forfiles sau pcalua folosite ca să pornească alt program. Lanțul de procese ascunde cine a cerut de fapt pornirea. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1202
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Asistentul de compatibilitate Windows (pcalua) la pornirea unor instalatoare vechi; Scripturi de întreținere care aplică un program pe fiecare fișier.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_indirect_launcher.yml`
 
 ### RegAsm sau RegSvcs pornit pe un fișier dintr-un folder în care scriu utilizatorii
 
@@ -286,17 +366,7 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_sqlserver_starts_recon.yml`
 
-### Scriere în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile)
-
-- **Ce caută:** O comandă, un script sau o scriere în registru care pune o comandă în cheia shell\open\command pentru ms-settings ori mscfile. Programe Windows cu drepturi ridicate citesc aceste chei și pot porni astfel altceva fără întrebare. Nu dovedește că ocolirea a reușit sau că un program a primit drepturi.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat); Sysmon 13 (numai unde Sysmon este instalat); PowerShell 4104 (Script Block Logging)
-- **Tehnica MITRE ATT&CK:** T1548.002
-- **Nivel:** ridicat
-- **Cauze legitime cunoscute:** Instrumente de testare a securității folosite cu aprobare; Scripturi de întreținere care refac asocierea implicită a fișierelor .msc.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_uac_shell_open_keys.yml`
-
-### Script PowerShell care citește tastele apăsate prin funcții Windows
+### Script PowerShell care conține numele funcțiilor de citire a tastelor
 
 - **Ce caută:** Un bloc de script care declară din user32 funcțiile de citire a stării tastelor sau de interceptare a tastaturii. Asemenea funcții permit înregistrarea a tot ce se tastează. Nu dovedește că s-au înregistrat taste sau că au fost trimise undeva: se vede textul scriptului.
 - **Jurnal necesar:** PowerShell 4104 (Script Block Logging)
@@ -305,16 +375,6 @@
 - **Cauze legitime cunoscute:** Scripturi de automatizare care reacționează la o combinație de taste.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/ps_keylogger_apis.yml`
-
-### Script VBS sau JS rulat din Downloads ori dintr-un folder temporar
-
-- **Ce caută:** Wscript sau cscript rulând un fișier de script aflat în Downloads sau Temp. Așa rulează multe scripturi primite ca atașament ori descărcate. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1059
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Instalatoare care extrag un script în folderul temporar și îl rulează.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_script_host_download_temp.yml`
 
 ### Serviciu sau driver instalat dintr-o locație scriabilă de utilizatori
 
@@ -325,16 +385,6 @@
 - **Cauze legitime cunoscute:** Instrumente de diagnostic și instalatoare care își extrag driverul sau serviciul în Temp ori AppData.
 - **Starea regulii:** stabilă
 - **Fișierul regulii:** `sigma/win_system_service_installed_userpath.yml`
-
-### Transfer de fișiere pornit cu bitsadmin
-
-- **Ce caută:** Bitsadmin cerând serviciului BITS să transfere un fișier de la o adresă web. Transferul continuă în fundal și după închiderea comenzii. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1197
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Instalatoare și scripturi de distribuire de software care folosesc BITS.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_bitsadmin_transfer.yml`
 
 ### Un proces de server web a pornit linia de comandă
 
@@ -386,46 +436,6 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_uac_autoelevated_child.yml`
 
-### Urmărire a sesiunii unui alt utilizator (mstsc shadow)
-
-- **Ce caută:** Clientul Remote Desktop pornit în modul de urmărire a unei sesiuni existente. Se poate vedea sau controla ecranul altui utilizator. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1563
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Asistență tehnică acordată cu acordul utilizatorului.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_mstsc_shadow.yml`
-
-### Urmărire a sesiunii unui alt utilizator fără cererea acordului lui
-
-- **Ce caută:** Clientul Remote Desktop în modul de urmărire cu opțiunea care sare peste cererea de acord. Utilizatorul urmărit nu este întrebat. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1563
-- **Nivel:** ridicat
-- **Cauze legitime cunoscute:** Asistență pe servere unde politica organizației permite urmărirea fără acord.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_mstsc_shadow_no_consent.yml`
-
-### certutil folosit pentru a aduce un fișier de la o adresă
-
-- **Ce caută:** Certutil cu opțiunea de preluare a unei adrese web. Ștergerea unei intrări din memoria de adrese (ultimul cuvânt „delete”, cum face curățarea listelor de revocare) nu se potrivește. Utilitarul de certificate poate fi folosit ca să descarce fișiere pe lângă controalele obișnuite. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1105
-- **Nivel:** ridicat
-- **Cauze legitime cunoscute:** Scripturi de administrare care verifică sau descarcă liste de revocare ori certificate de la o adresă.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_certutil_download.yml`
-
-### certutil folosit pentru a decoda un fișier
-
-- **Ce caută:** Certutil cu opțiunea de decodare Base64 sau hexazecimală. Este folosită pentru a reconstitui un program adus sub formă de text. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1140
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Administrarea certificatelor exportate ca text (Base64); Instalatoare care își despachetează astfel fișiere.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_certutil_decode.yml`
-
 ### mshta pornit cu o adresă web sau cu un script scris în linia de comandă
 
 - **Ce caută:** Mshta primind o adresă web ori un script direct ca parametru. Codul rulează în afara browserului, cu drepturile utilizatorului. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
@@ -446,7 +456,7 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_msiexec_remote_package.yml`
 
-### regsvr32 căruia i se dă un script de la distanță
+### regsvr32 pornit cu adresa unui script de la distanță
 
 - **Ce caută:** Regsvr32 cu o adresă web ca parametru de instalare. Un program semnat al Windows poate astfel să aducă și să ruleze un script. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
@@ -456,7 +466,7 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_regsvr32_remote_scriptlet.yml`
 
-### rundll32 folosit pentru a rula un script scris în linia de comandă
+### rundll32 pornit cu un script scris în linia de comandă
 
 - **Ce caută:** Rundll32 primind cod de tip script ca parametru, nu o bibliotecă obișnuită. Este o cale de a rula cod printr-un program semnat al Windows. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
@@ -466,7 +476,7 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_rundll32_inline_script.yml`
 
-### ssh sau plink pornit cu tunel invers
+### ssh sau plink pornit cu opțiunea de tunel invers
 
 - **Ce caută:** Un client SSH cerând ca un port de pe serverul îndepărtat să ajungă înapoi în rețeaua stației (opțiunea -R). Poate da acces din afară trecând de firewall. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
@@ -475,16 +485,6 @@
 - **Cauze legitime cunoscute:** Administratori care își deschid un tunel de asistență; Unelte de dezvoltare care publică temporar un serviciu local.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_ssh_reverse_tunnel.yml`
-
-### Încărcare sau instalare a unui driver cunoscut ca abuzat
-
-- **Ce caută:** Un driver al cărui nume de fișier este cunoscut public pentru vulnerabilități folosite la obținerea drepturilor de nucleu sau la oprirea protecțiilor. Lista este scurtă și se bazează numai pe nume. Nu dovedește că driverul este varianta vulnerabilă sau că a fost abuzat; verificați versiunea, semnătura și programul care l-a instalat.
-- **Jurnal necesar:** System 7045; Sysmon 6 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1068
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Programe de monitorizare a plăcii video, a ventilatoarelor sau de actualizare firmware care instalează chiar aceste drivere.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_known_abused_driver.yml`
 
 ## Reguli pentru fișiere (YARA)
 
@@ -500,7 +500,7 @@ Se aplică numai fișierelor aduse ca probe fără un cititor dedicat, de cel mu
 - **Starea regulii:** încercată pe date reale
 - **Fișierul regulii:** `yara/msbuild_obfuscation.yar`, regula `MSBuild_PropertyFunction_EntityObfuscation`
 
-### Script PowerShell care descarcă cod și îl rulează din memorie
+### Fișier care conține o comandă de descărcare și rulare de cod din memorie
 
 - **Ce caută:** Fișier în care, pe același rând, o funcție de descărcare de pe web este legată de funcția care execută un text drept cod. Codul rulează fără să fie salvat ca fișier. Nu dovedește că scriptul a fost rulat și nici ce s-ar fi descărcat.
 - **Jurnal necesar:** niciunul; se citește conținutul fișierului
@@ -510,7 +510,7 @@ Se aplică numai fișierelor aduse ca probe fără un cititor dedicat, de cel mu
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `yara/script_download_execute.yar`, regula `Script_Download_And_Run_In_Memory`
 
-### Pagină PHP care execută ce primește în cererea web
+### Fișier PHP care trimite date din cererea web unei funcții de execuție
 
 - **Ce caută:** Fișier PHP în care o funcție de execuție de cod sau de comenzi primește direct date din cererea web. Este forma obișnuită a unui web shell. Nu dovedește că fișierul a fost accesat sau că a rulat vreo comandă.
 - **Jurnal necesar:** niciunul; se citește conținutul fișierului
@@ -520,7 +520,7 @@ Se aplică numai fișierelor aduse ca probe fără un cititor dedicat, de cel mu
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `yara/web_shells.yar`, regula `WebShell_PHP_RequestExecution`
 
-### Pagină ASP.NET care pornește comenzi cu date primite în cererea web
+### Pagină ASP.NET cu cod care rulează comenzi din cererea web
 
 - **Ce caută:** Pagină sau handler ASP.NET care citește din cererea web și pornește interpretorul de comenzi ori evaluează textul primit. Este forma obișnuită a unui web shell. Nu dovedește că pagina a fost accesată.
 - **Jurnal necesar:** niciunul; se citește conținutul fișierului
@@ -530,7 +530,7 @@ Se aplică numai fișierelor aduse ca probe fără un cititor dedicat, de cel mu
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `yara/web_shells.yar`, regula `WebShell_ASPX_RequestExecution`
 
-### Pagină JSP care rulează comenzi primite în cererea web
+### Pagină JSP cu cod de pornire a proceselor care citește cererea web
 
 - **Ce caută:** Pagină JSP care citește un parametru sau un antet din cerere și pornește un proces pe server. Este forma obișnuită a unui web shell. Nu dovedește că pagina a fost accesată.
 - **Jurnal necesar:** niciunul; se citește conținutul fișierului

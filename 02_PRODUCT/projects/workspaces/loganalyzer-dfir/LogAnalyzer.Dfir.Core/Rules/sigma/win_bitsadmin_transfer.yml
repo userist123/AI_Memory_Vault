@@ -1,4 +1,4 @@
-title: Transfer de fișiere pornit cu bitsadmin (Security 4688)
+title: Cerere de transfer de fișiere cu bitsadmin (Security 4688)
 id: 18a47cbd-676a-54f8-9134-ad78cb716861
 status: experimental
 description: 'Ce s-a văzut: bitsadmin cerând serviciului BITS să transfere un fișier de la o adresă web. Transferul continuă în fundal și după închiderea comenzii. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
@@ -30,7 +30,7 @@ level: medium
 tags:
   - attack.t1197
 ---
-title: Transfer de fișiere pornit cu bitsadmin (Sysmon 1)
+title: Cerere de transfer de fișiere cu bitsadmin (Sysmon 1)
 id: fd701e73-6f3e-5408-8991-0f36f1597917
 status: experimental
 description: 'Ce s-a văzut: bitsadmin cerând serviciului BITS să transfere un fișier de la o adresă web. Transferul continuă în fundal și după închiderea comenzii. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'

@@ -1,4 +1,4 @@
-title: Scriere în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile) (Security 4688)
+title: Cerere de scriere în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile) (Security 4688)
 id: 3ed2aab4-3eb6-58e3-a63a-8330199baf7d
 status: experimental
 description: 'Ce s-a văzut: o comandă, un script sau o scriere în registru care pune o comandă în cheia shell\open\command pentru ms-settings ori mscfile. Programe Windows cu drepturi ridicate citesc aceste chei și pot porni astfel altceva fără întrebare. Nu dovedește că ocolirea a reușit sau că un program a primit drepturi. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
@@ -28,7 +28,7 @@ level: high
 tags:
   - attack.t1548.002
 ---
-title: Scriere în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile) (Sysmon 1)
+title: Cerere de scriere în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile) (Sysmon 1)
 id: 66d63b3f-38ff-5e28-b596-24dd232f4bd1
 status: experimental
 description: 'Ce s-a văzut: o comandă, un script sau o scriere în registru care pune o comandă în cheia shell\open\command pentru ms-settings ori mscfile. Programe Windows cu drepturi ridicate citesc aceste chei și pot porni astfel altceva fără întrebare. Nu dovedește că ocolirea a reușit sau că un program a primit drepturi. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
@@ -58,7 +58,7 @@ level: high
 tags:
   - attack.t1548.002
 ---
-title: Scriere în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile) (Sysmon 13)
+title: Scriere în registru în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile) (Sysmon 13)
 id: bb66b04d-d25b-5509-b1c7-27125c02ee1e
 status: experimental
 description: 'Ce s-a văzut: o comandă, un script sau o scriere în registru care pune o comandă în cheia shell\open\command pentru ms-settings ori mscfile. Programe Windows cu drepturi ridicate citesc aceste chei și pot porni astfel altceva fără întrebare. Nu dovedește că ocolirea a reușit sau că un program a primit drepturi. Sursa este Sysmon 13 (scriere în registru), prezentă numai unde Sysmon este instalat și configurat pentru aceste chei.'
@@ -83,7 +83,7 @@ level: high
 tags:
   - attack.t1548.002
 ---
-title: Scriere în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile) (PowerShell 4104)
+title: Script care conține o scriere în cheile folosite pentru ocolirea confirmării UAC (ms-settings sau mscfile) (PowerShell 4104)
 id: 501b2fa4-dd90-5d39-b5d1-3780ee8dcf0c
 status: experimental
 description: 'Ce s-a văzut: o comandă, un script sau o scriere în registru care pune o comandă în cheia shell\open\command pentru ms-settings ori mscfile. Programe Windows cu drepturi ridicate citesc aceste chei și pot porni astfel altceva fără întrebare. Nu dovedește că ocolirea a reușit sau că un program a primit drepturi. Sursa este PowerShell 4104, care există numai pentru blocurile de script înregistrate (Script Block Logging sau marcarea automată făcută de Windows).'

@@ -1,4 +1,4 @@
-title: Program de tunelare spre Internet pornit (ngrok, chisel sau frp) (Security 4688)
+title: Comandă de pornire a unui tunel spre Internet (ngrok, chisel sau frp) (Security 4688)
 id: 60b8baf7-f961-5ec2-bc90-ffd85cc50b7a
 status: experimental
 description: 'Ce s-a văzut: ngrok, chisel sau frp pornit cu parametri de tunel. Asemenea programe fac un serviciu local accesibil din afară. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
@@ -23,7 +23,7 @@ level: medium
 tags:
   - attack.t1572
 ---
-title: Program de tunelare spre Internet pornit (ngrok, chisel sau frp) (Sysmon 1)
+title: Comandă de pornire a unui tunel spre Internet (ngrok, chisel sau frp) (Sysmon 1)
 id: 9433d82b-e15c-5533-9af4-e15e6e95dba1
 status: experimental
 description: 'Ce s-a văzut: ngrok, chisel sau frp pornit cu parametri de tunel. Asemenea programe fac un serviciu local accesibil din afară. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'

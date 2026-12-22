@@ -6,7 +6,7 @@
 rule Script_Download_And_Run_In_Memory : powershell download
 {
     meta:
-        description = "Script PowerShell care descarcă cod și îl rulează din memorie"
+        description = "Fișier care conține o comandă de descărcare și rulare de cod din memorie"
         about = "Fișier în care, pe același rând, o funcție de descărcare de pe web este legată de funcția care execută un text drept cod. Codul rulează fără să fie salvat ca fișier. Nu dovedește că scriptul a fost rulat și nici ce s-ar fi descărcat."
         falsepositives = "Scripturi oficiale de instalare a unor unelte (manageri de pachete, SDK-uri); scripturi de distribuire ale administratorului."
         mitre = "T1059.001"

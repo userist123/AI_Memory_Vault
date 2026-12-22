@@ -510,6 +510,16 @@ public sealed class ShippedRulePackTests(ITestOutputHelper output)
         Assert.All(titles, t => Assert.Contains("între stație și un depozit la distanță", t));
     }
 
+    /// <summary>A command line, or the text of a script, shows what was asked, never what happened: its title may not state a result.</summary>
+    [Fact]
+    public void A_title_states_what_was_seen_not_a_result()
+    {
+        string[] results = ["Arhivă creată", "Fișier trimis", "Proces creat", "Urmărire a sesiunii", "Preluarea", "Acces la", "dezactivat", "Listare a", "Transfer de", "Program pornit",
+            "folosit pentru", "Căutare", "Scriere în cheile", "Script VBS sau JS rulat", "Comandă atașată", "Comandă cu rezultatul scris", "citește tastele", "descarcă cod", "care execută", "pornește comenzi", "rulează comenzi primite"];
+        foreach (var r in Engine.Value.Rules)
+            Assert.False(results.Any(w => r.Title.StartsWith(w, StringComparison.OrdinalIgnoreCase) || (char.IsLower(w[0]) && r.Title.Contains(w))), r.Title);
+    }
+
     [Fact]
     public void Every_shipped_expression_finishes_on_a_32_KB_command_line()
     {
