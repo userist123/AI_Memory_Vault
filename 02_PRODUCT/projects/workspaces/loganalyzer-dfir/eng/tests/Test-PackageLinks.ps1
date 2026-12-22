@@ -37,8 +37,8 @@ try {
     Assert-Exit 1 'a .md document left in the package' $left
 
     $i = 0
-    foreach ($name in 'DEMONSTRATIE/caz.evtx', 'data/Caz-DEMONSTRATIV.zip', 'docs/GHID_DEMONSTRATIE.html', 'license.lic', 'LogAnalyzer.KeyGen.exe', 'tools/LogAnalyzer.LicenseManager.exe', 'chei/licenta.key') {
-        $vendor = New-Package "vendor$($i++)" 'x'
+    foreach ($name in 'DEMONSTRATIE/caz.evtx', 'data/Caz-DEMONSTRATIV.zip', 'docs/GHID_DEMONSTRATIE.html', 'docs/PROCEDURA_VULNERABILITATI.html', 'docs/DE_COMPLETAT_DE_FURNIZOR.html', 'license.lic', 'LogAnalyzer.KeyGen.exe', 'tools/LogAnalyzer.LicenseManager.exe', 'chei/licenta.key') {
+        $vendor = New-Package "vendor$(($i++))" 'x'   # $($i++) alone gives no text: one folder for all, refused because of the first file
         $path = Join-Path $vendor $name
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
         Set-Content -LiteralPath $path -Value "$csp"

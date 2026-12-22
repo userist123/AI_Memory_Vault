@@ -93,7 +93,7 @@ try {
     }
     $i = 0
     foreach ($what in $refused.Keys) {
-        $root = New-Sources "bad$($i++)" @{ 'docs/utilizare/A.md' = $refused[$what]; 'docs/utilizare/B.md' = "# B`n"; 'docs/utilizare/imagini/f.png' = $png }
+        $root = New-Sources "bad$(($i++))" @{ 'docs/utilizare/A.md' = $refused[$what]; 'docs/utilizare/B.md' = "# B`n"; 'docs/utilizare/imagini/f.png' = $png }
         if ($what -eq 'a picture that is not PNG or JPEG') { [IO.File]::WriteAllText((Join-Path $root 'docs/utilizare/imagini/g.png'), 'GIF89a') }
         $code = Invoke-Convert $root @{ 'docs/utilizare/A.md' = 'docs/A.html'; 'docs/utilizare/B.md' = 'docs/B.html' }
         Assert ($code -eq 1 -and -not (Test-Path -LiteralPath (Join-Path $root 'out/docs/A.html'))) "refused: $what"
@@ -116,7 +116,11 @@ try {
         'docs/utilizare/NOTE_DE_LANSARE.md' = 'docs/NOTE_DE_LANSARE.html'
         'docs/utilizare/ANEXA_VERIFICARI_SI_CODURI.md' = 'docs/ANEXA_VERIFICARI_SI_CODURI.html'
         'docs/utilizare/ANEXA_REGULI_DE_DETECTIE.md' = 'docs/ANEXA_REGULI_DE_DETECTIE.html'
+        'docs/utilizare/RAPORTAREA_UNEI_VULNERABILITATI.md' = 'docs/RAPORTAREA_UNEI_VULNERABILITATI.html'
     }
+    # The list of the product holds these documents and no other: a document of the vendor (docs/vanzare, except the contract) must never become a page.
+    $made = @(Get-ChildItem -LiteralPath $real -Recurse -File -Filter *.html | ForEach-Object { [IO.Path]::GetRelativePath($real, $_.FullName).Replace('\', '/') } | Sort-Object -CaseSensitive)
+    Assert (($made -join '|') -ceq (@($pairs.Values | Sort-Object -CaseSensitive) -join '|')) "the package has exactly the documents of the customer: $($made -join ', ')"
     $blocks = 0
     foreach ($source in $pairs.Keys) {
         $expected = @(Get-SourceBlocks (Join-Path $workspace $source))
@@ -133,6 +137,8 @@ try {
     foreach ($source in $pairs.Keys) {
         Assert (Test-Path -LiteralPath (Join-Path $real $pairs[$source])) "packaged: $($pairs[$source])"
         $page = [IO.File]::ReadAllText((Join-Path $real $pairs[$source]), $utf8)
+        # The contract is the same for every customer: what is agreed with one of them stands in the order annex, never as an empty place on a page.
+        Assert ($page -cnotmatch '\[[A-ZĂÂÎȘȚ]{2}[^\]<]*\]|\[(…| *)\]|PROIECT|de confirmat de jurist') "no empty place and no note for the lawyer in $($pairs[$source])"
         Assert ($page -notmatch 'LA_UPDATE|dotnet (test|build|run)|decizia din|decizia [0-9]|audit(ul)? de securitate #|reviewer|\bWP[0-9]+|Tests`?\)|&lt;!--') "no text about the internal work in $($pairs[$source])"
         if ($source -like 'docs/utilizare/*' -and $source -notlike '*GHID_DE_INSTALARE*') { Assert ($guideText.Contains([IO.Path]::GetFileName($pairs[$source]))) "the installation guide names $($pairs[$source])" }
     }

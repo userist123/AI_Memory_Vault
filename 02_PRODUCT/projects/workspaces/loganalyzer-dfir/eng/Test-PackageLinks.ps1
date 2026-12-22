@@ -32,7 +32,7 @@ foreach ($page in $pages) {
 $broken = @()
 $checked = 0
 # The whole tree, not only the documents: what belongs to the vendor never reaches a customer.
-$vendor = '(?i)DEMONSTRATI|(^|/)license\.lic$|LogAnalyzer\.(LicenseManager|KeyGen)|Generate-LicenseKey|GHID_FURNIZOR|private-key|\.(key|pfx|p12)$|Sign-(ReleaseWaiver|EditionPolicy)'
+$vendor = '(?i)DEMONSTRATI|(^|/)license\.lic$|LogAnalyzer\.(LicenseManager|KeyGen)|Generate-LicenseKey|GHID_FURNIZOR|PROCEDURA_VULNERABILITATI|DE_COMPLETAT_DE_FURNIZOR|private-key|\.(key|pfx|p12)$|Sign-(ReleaseWaiver|EditionPolicy)'
 foreach ($item in @(Get-ChildItem -LiteralPath $root -Recurse -Force)) {
     $relative = [IO.Path]::GetRelativePath($root, $item.FullName).Replace('\', '/')
     if ($relative -match $vendor) { $broken += "$($relative): fișier al furnizorului, nu intră în pachetul clientului" }
