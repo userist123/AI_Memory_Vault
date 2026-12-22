@@ -18,8 +18,10 @@ namespace LogAnalyzer.Core.Services.Network
         /// <summary>Approved accounts and maintenance windows from the procedure profile (WP15a); <c>null</c> = no profile, log clears stay NotAssessed.</summary>
         public LogMaintenancePolicy? MaintenancePolicy { get; set; }
 
-        /// <summary>Failed logons kept for <see cref="FailureWindow"/>: (station, source address) → (account, time). Per station and per source, never global.</summary>
-        private readonly Dictionary<string, List<(string? User, DateTime Utc)>> _failures = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Failed logons kept for <see cref="FailureWindow"/>, by station and source address, never global.</summary>
+        private readonly Dictionary<string, Failures> _failures = new(StringComparer.OrdinalIgnoreCase);
+        private const int LeastSources = 500;
+        private int _cleanAt = LeastSources;
         public static readonly TimeSpan FailureWindow = FailedLogons.Window;
         public const int SameAccountThreshold = FailedLogons.SameAccount, SprayAccountsThreshold = FailedLogons.ManyAccounts;
 
@@ -65,18 +67,53 @@ namespace LogAnalyzer.Core.Services.Network
             var user = FailedLogons.User(ev);
             var source = FailedLogons.Source(ev);
             var key = $"{ev.MachineName}|{source}";
-            if (!_failures.TryGetValue(key, out var list)) _failures[key] = list = new();
-            list.RemoveAll(f => at - f.Utc > FailureWindow);
-            list.Add((user, at));
-            if (_failures.Count > 500)
-                foreach (var k in _failures.Where(p => p.Value.Count == 0 || at - p.Value[^1].Utc > FailureWindow).Select(p => p.Key).ToList()) _failures.Remove(k);
+            var failures = Counted(key);
+            if (failures.Newest - at > FailureWindow) failures = Counted(key + "|late");   // came late, or the clock of the station was set back: apart from the newer ones
+            failures.Add(user, at);
+            if (_failures.Count > _cleanAt)
+            {
+                foreach (var k in _failures.Where(p => at - p.Value.Newest > FailureWindow).Select(p => p.Key).ToList()) _failures.Remove(k);
+                _cleanAt = Math.Max(LeastSources, 2 * _failures.Count);   // with many sources at once, not every event reads them all
+            }
 
             var when = $"în ultimele {RoText.Minutes(FailureWindow.TotalMinutes)}";
-            int accounts = list.Where(f => f.User is not null).Select(f => f.User).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-            if (accounts >= SprayAccountsThreshold) return FailedLogons.OnManyAccounts(ev.MachineName ?? "", source, accounts, when).ToIssue(ev);
+            if (failures.Accounts >= SprayAccountsThreshold) return FailedLogons.OnManyAccounts(ev.MachineName ?? "", source, failures.Accounts, when).ToIssue(ev);
             if (user is null) return null;   // without a name nothing can be said about „the same account”
-            int same = list.Count(f => user.Equals(f.User, StringComparison.OrdinalIgnoreCase));
-            return same < SameAccountThreshold ? null : FailedLogons.OnOneAccount(ev.MachineName ?? "", user, source, same, when).ToIssue(ev);
+            return failures.Of(user) is >= SameAccountThreshold and var same ? FailedLogons.OnOneAccount(ev.MachineName ?? "", user, source, same, when).ToIssue(ev) : null;
+        }
+
+        private Failures Counted(string key) => _failures.TryGetValue(key, out var kept) ? kept : _failures[key] = new();
+
+        /// <summary>
+        /// The failed logons of one source on one station, in the <see cref="FailureWindow"/> that ends with the newest. The counts are kept as the failures come and go: an attack
+        /// brings hundreds a second, and they are judged between two refreshes of the window.
+        /// </summary>
+        private sealed class Failures
+        {
+            private readonly PriorityQueue<string?, DateTime> _kept = new();   // the oldest leaves first, in whatever order they came
+            private readonly Dictionary<string, int> _perAccount = new(StringComparer.OrdinalIgnoreCase);
+
+            public DateTime Newest { get; private set; }
+            public int Accounts => _perAccount.Count;
+            public int Of(string user) => _perAccount.GetValueOrDefault(user);
+
+            public void Add(string? user, DateTime at)
+            {
+                if (Newest - at > FailureWindow)   // the clock was set back: what was counted before says nothing about now
+                {
+                    _kept.Clear();
+                    _perAccount.Clear();
+                    Newest = at;
+                }
+                if (at > Newest) Newest = at;
+                _kept.Enqueue(user, at);
+                if (user is not null) _perAccount[user] = Of(user) + 1;
+                while (_kept.TryPeek(out var gone, out var time) && Newest - time > FailureWindow)
+                {
+                    _kept.Dequeue();
+                    if (gone is not null && --_perAccount[gone] == 0) _perAccount.Remove(gone);
+                }
+            }
         }
     }
 }

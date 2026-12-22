@@ -19,6 +19,8 @@ namespace LogAnalyzer.Core.Services.Network
         public int Suppressed { get; private set; }
 
         private readonly Dictionary<string, (DetectedIssue First, DateTime LastUtc)> _open = new(StringComparer.OrdinalIgnoreCase);
+        private const int LeastOpen = 1000;
+        private int _cleanAt = LeastOpen;
 
         public bool Admit(DetectedIssue alert, ParsedEvent ev)
         {
@@ -38,8 +40,11 @@ namespace LogAnalyzer.Core.Services.Network
                 return false;
             }
             _open[key] = (alert, at);
-            if (_open.Count > 1000)
+            if (_open.Count > _cleanAt)
+            {
                 foreach (var old in _open.Where(p => at - p.Value.LastUtc > Window).Select(p => p.Key).ToList()) _open.Remove(old);
+                _cleanAt = Math.Max(LeastOpen, 2 * _open.Count);   // with many alerts at once, not every one reads them all
+            }
             return true;
         }
     }

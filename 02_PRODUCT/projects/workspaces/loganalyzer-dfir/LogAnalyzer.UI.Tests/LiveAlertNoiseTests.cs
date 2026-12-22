@@ -42,6 +42,64 @@ namespace LogAnalyzer.UI.Tests
             Assert.Null(e.EvaluateLiveEvent(Failed("ion", "10.0.0.5", 30, host: "WS-02")));
         }
 
+        /// <summary>The count is the one of the last ten minutes, also after the station wrote one event with its clock a year ahead.</summary>
+        [Fact]
+        public void A_failure_leaves_the_count_with_its_time_and_a_wrong_clock_does_not_keep_it_there()
+        {
+            var e = new LiveSecurityMonitoringEngine();
+            const int day = 24 * 60;
+            Assert.Null(e.EvaluateLiveEvent(Failed("ion", "10.0.0.5", 365 * day)));
+            for (int i = 0; i < 8; i++) Assert.Null(e.EvaluateLiveEvent(Failed("ion", "10.0.0.5", i * day)));
+            for (int i = 0; i < 4; i++) Assert.Null(e.EvaluateLiveEvent(Failed("ion", "10.0.0.5", 20 * day + i)));
+            Assert.Contains("a primit 5 autentificări eșuate", e.EvaluateLiveEvent(Failed("ION", "10.0.0.5", 20 * day + 4))!.Explanation);
+            Assert.Null(e.EvaluateLiveEvent(Failed("ion", "10.0.0.5", 20 * day + 12)));   // minutes 2, 3, 4 and 12
+            Assert.Contains("a primit 5 autentificări eșuate", e.EvaluateLiveEvent(Failed("ion", "10.0.0.5", 20 * day + 12))!.Explanation);
+            for (int i = 0; i < 9; i++) Assert.Null(e.EvaluateLiveEvent(Failed("cont" + i, "10.0.0.7", 0)));
+            for (int i = 9; i < 18; i++) Assert.Null(e.EvaluateLiveEvent(Failed("cont" + i, "10.0.0.7", 11)));
+            Assert.Contains("10 conturi diferite", e.EvaluateLiveEvent(Failed("cont18", "10.0.0.7", 11))!.Explanation);
+        }
+
+        /// <summary>Events may come late (forwarded from another log), or a little out of order: the late ones neither hide an attack that goes on nor stay in its count.</summary>
+        [Fact]
+        public void Failures_that_come_late_neither_hide_the_ones_of_now_nor_are_counted_among_them()
+        {
+            var e = new LiveSecurityMonitoringEngine();
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.Null(e.EvaluateLiveEvent(Failed("ion", "10.0.0.5", 100 + i)));
+                Assert.Null(e.EvaluateLiveEvent(Failed("ion", "10.0.0.5", i)));
+            }
+            Assert.Contains("a primit 5 autentificări eșuate", e.EvaluateLiveEvent(Failed("ion", "10.0.0.5", 104))!.Explanation);
+            Assert.Contains("a primit 5 autentificări eșuate", e.EvaluateLiveEvent(Failed("ion", "10.0.0.5", 4))!.Explanation);
+            foreach (var minute in new[] { 9, 9, 1, 12, 12 }) Assert.Null(e.EvaluateLiveEvent(Failed("ana", "10.0.0.6", minute)));   // the one of minute 1 is no longer in the last ten
+            Assert.Contains("a primit 5 autentificări eșuate", e.EvaluateLiveEvent(Failed("ana", "10.0.0.6", 11))!.Explanation);
+        }
+
+        /// <summary>An attack brings hundreds of failed logons a second, and they are judged between two refreshes of the window: each costs the same, however many came before it.</summary>
+        [Fact]
+        public void A_flood_of_failed_logons_does_not_slow_the_live_rules_down()
+        {
+            const int count = 20_000;
+            string Last(Func<int, string> user, Func<int, string> ip)
+            {
+                var (rules, throttle, last) = (new LiveSecurityMonitoringEngine(), new LiveAlertThrottle(), "");
+                for (int i = 0; i < count; i++)
+                {
+                    var e = Failed(user(i), ip(i), 0);
+                    e.TimeCreated = T0.AddMilliseconds(25 * i);
+                    if (rules.EvaluateLiveEvent(e) is not { } alert) continue;
+                    throttle.Admit(alert, e);
+                    last = alert.Explanation;
+                }
+                return last;
+            }
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Contains("a primit 20.000 de autentificări eșuate", Last(_ => "ion", _ => "10.0.0.5"));
+            Assert.Contains("20.000 de conturi diferite", Last(i => "cont" + i, _ => "10.0.0.5"));
+            Assert.Equal("", Last(i => "cont" + i, i => $"10.{i / 250}.0.{i % 250}"));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"3 x {count} events took {watch.Elapsed.TotalSeconds:0.0} s");
+        }
+
         [Fact]
         public void Ten_accounts_from_one_source_is_password_spraying_nine_is_not()
         {
