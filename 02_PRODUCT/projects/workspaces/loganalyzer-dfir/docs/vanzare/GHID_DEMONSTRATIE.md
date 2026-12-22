@@ -52,16 +52,17 @@ Clientul vede: stickul apare în listă; există coloana „Nr. de înregistrare
 Spuneți: „Fiecare mediu conectat se vede pe loc și poate primi numărul de înregistrare al organizației.”
 
 **Minutul 7–12. Cazul pregătit.** Pe „Acasă”: „Deschide un control anterior”. În fereastra „Folderul unui caz existent (conține case.json)” alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`. Apoi, în meniu, „Investigație completă (caz)”.
-Clientul vede: mesajul „Caz deschis: DEMONSTRATIE-STATIE-DEMO-20261112”, atenție ridicată și 6 constatări de severitate ridicată.
+Clientul vede: mesajul „Caz deschis: DEMONSTRATIE-STATIE-DEMO-20261112”, atenție ridicată, 18 constatări, dintre care 5 de severitate ridicată.
 Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv`, iar verificările anti-forensics și etichetele din seturile de amprente nu se reîncarcă la redeschidere (detecțiile și regulile se reîncarcă). De aceea **fila „Ascunderea sau ștergerea urmelor” este goală**; subiectul se arată în PDF. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”: cazul nu conține fișiere de jurnal Windows.
 Arătați filele „Lanțul incidentului” (stick necunoscut, apoi programul de pe el, apoi persistența și accesul la distanță), „Constatări” (deschideți una și arătați dovada) și „Surse lipsă sau incomplete”.
+Activitatea planificată `SincronizareDemo` apare o singură dată, deși se vede în mai multe locuri (jurnalul de securitate și definiția ei din registru și din fișierul XML): este o singură constatare, cu toate probele, „Coroborată”. În custodie, pașii sunt trecuți pe numele „Operator demonstrativ”.
 Spuneți: „Fiecare constatare trimite la proba din care provine, iar ce nu s-a putut verifica este scris separat.”
 
 **Minutul 12–15. Raportul.** Deschideți `raport-demonstratie-date-sintetice.pdf`.
-Raportul are în jur de 18 pagini. Clientul vede:
+Raportul are în jur de 17 pagini. Clientul vede:
 
 - pagina 1: „Concluzie pe scurt” (ce este grav, ce nu s-a putut verifica, pașii următori, ce poate și ce nu poate dovedi raportul); „DEMONSTRAȚIE – date sintetice” apare în titlu și în antetul paginilor următoare;
-- apoi lanțul incidentului, sursele lipsă și, de la pagina 3, „Greșeli găsite”: fiecare constatare gravă descrisă o singură dată, cu proba și pașii de verificare;
+- de la pagina 2, lanțul incidentului și „Greșeli găsite” (15): fiecare constatare gravă descrisă o singură dată, cu proba și pașii de verificare;
 - spre final: anexa cu amprentele SHA-256 și „Lista de verificare”, unde un specialist bifează fiecare constatare.
 
 Numerele de pagină pot diferi cu una sau două; verificați-le în PDF-ul primit, la pregătire.
@@ -103,7 +104,10 @@ Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentr
 
 ## 4. Ce să spuneți despre rezultate
 
-- Pe prima pagină a PDF-ului scrie că **2 constatări sunt contrazise**. Sunt cele două presupuneri despre cine a folosit stickurile. Nu le prezentați ca fapte.
+- Pe prima pagină a PDF-ului scrie verdictul verificării automate: **8 coroborate, 7 susținute de o singură sursă, 1 nedemonstrată, 2 nedeterminate**; niciuna contrazisă.
+  - „Coroborată” înseamnă cel puțin două surse independente; registrul, definiția unei activități și starea live a aceleiași setări sunt o singură sursă.
+  - „Nedemonstrată” este golul din jurnal: este o deducție, nu o observație.
+  - Cele două „Nedeterminate” sunt presupunerile despre cine a folosit stickurile. Nu le prezentați ca fapte.
 - Suporturile apar ca „NEDETERMINAT”: în demonstrație nu există un registru de medii cu care să fie comparate. Aplicația nu afirmă că un stick este autorizat sau neautorizat. Pagina „Registrul de medii” este dezactivată în versiunea curentă; nu o promiteți.
 - Evenimentele din cazul pregătit au în raport mențiuni care par de jurnal Windows (de exemplu „EVTX TimeCreated”). Sunt date sintetice; nu există fișiere EVTX și nu se pot verifica cu uneltele Windows.
 
