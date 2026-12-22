@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Windows;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.Views
 {
@@ -100,7 +101,7 @@ namespace LogAnalyzer.UI.Views
                 TxtStatus.Text = "Cererea a fost salvată în " + dlg.FileName + ". Duceți fișierul celui care emite licența.";
                 TxtStatus.Foreground = Application.Current.TryFindResource("SuccessBrush") as System.Windows.Media.Brush;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError("Cererea nu a putut fi scrisă: " + ex.Message); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError("Cererea nu a putut fi scrisă: " + ErrorText.Of(ex)); }
         }
 
         /// <summary>Offline activation, step 2: reads a .lic / .txt file and validates it exactly as a pasted licence.</summary>
@@ -115,7 +116,7 @@ namespace LogAnalyzer.UI.Views
                 TxtLicenseKey.Text = text;
                 TryActivate(text);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError("Fișierul nu a putut fi citit: " + ex.Message); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError("Fișierul nu a putut fi citit: " + ErrorText.Of(ex)); }
         }
 
         private void TryActivate(string input)

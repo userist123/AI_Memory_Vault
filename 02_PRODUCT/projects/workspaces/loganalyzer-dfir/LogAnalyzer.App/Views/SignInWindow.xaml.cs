@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.UI.Services;
 
 namespace LogAnalyzer.UI.Views
@@ -165,7 +166,7 @@ namespace LogAnalyzer.UI.Views
             catch (InvalidOperationException) { /* service not initialised: the store check below reports it */ }
             StoreAclResult store;
             try { store = AuthApp.Service.StoreProtection; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { store = new StoreAclResult(false, [ex.Message]); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { store = new StoreAclResult(false, [ErrorText.Of(ex).TrimEnd('.')]); }
             if (store.Protected) return;
             StorePanel.Visibility = Visibility.Visible;
             StoreText.Text = UiSentence.Start(store.Message);
@@ -263,7 +264,7 @@ namespace LogAnalyzer.UI.Views
 
         /// <summary>The auth store or its audit cannot be written: nobody is signed in (fail closed) and the cause is shown instead of crashing.</summary>
         private static string StoreUnwritable(Exception ex) =>
-            "Autentificarea nu poate fi înregistrată: folderul de autentificare nu poate fi scris (" + ex.Message + "). " +
+            "Autentificarea nu poate fi înregistrată: folderul de autentificare nu poate fi scris (" + ErrorText.Of(ex).TrimEnd('.') + "). " +
             "Nimeni nu a fost autentificat. Porniți LogAnalyzer dintr-un cont de administrator Windows (Ghidul de instalare și activare, secțiunea 11).";
 
         private void Finish(SignInResult r)

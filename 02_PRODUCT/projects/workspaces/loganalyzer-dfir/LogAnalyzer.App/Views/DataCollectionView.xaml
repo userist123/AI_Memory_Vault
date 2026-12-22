@@ -57,7 +57,7 @@
             <!-- Left: what is collected, from which target, into which folder -->
             <Border Grid.Column="0" Style="{StaticResource ObsidianCardStyle}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
+                    <StackPanel Margin="0,0,12,0">
                         <TextBlock Text="Tipul țintei" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
                         <ComboBox ItemsSource="{Binding TargetTypes}" SelectedItem="{Binding SelectedTargetType}" AutomationProperties.Name="Tipul țintei" Margin="0,4,0,8"/>
                         <StackPanel Visibility="{Binding IsCollectionNameTyped, Converter={StaticResource BooleanToVisibilityConverter}}">

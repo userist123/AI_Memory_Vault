@@ -204,11 +204,24 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
+                        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                        <DockPanel LastChildFill="False">
                             <TextBlock DockPanel.Dock="Left" Text="Coada de amenințări" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <TextBlock DockPanel.Dock="Right" Text="{Binding IssuesView.Count, StringFormat='{}{0} alerte'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding IssuesView}" SelectedItem="{Binding SelectedIssue}" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="260" MaxHeight="440">
+                        <TextBlock Text="Un clic selectează alerta. Dublu clic sau Enter o deschide; clic dreapta arată meniul tabelului." FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding IssuesView}" SelectedItem="{Binding SelectedIssue}" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="260" MaxHeight="440"
+                                  AutomationProperties.Name="Coada de amenințări" AutomationProperties.HelpText="Enter deschide alerta selectată.">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
+                                    <MenuItem Header="Deschide alerta" InputGestureText="Enter" Command="{Binding OpenIssueCommand}" CommandParameter="{Binding SelectedIssue}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.InputBindings>
+                                <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenIssueCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                <KeyBinding Key="Enter" Command="{Binding OpenIssueCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                            </DataGrid.InputBindings>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="90" MinWidth="90"/>
                                 <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Plain}" Width="3*" MinWidth="220"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxHeight" Value="36"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Plain}"/><Setter Property="ToolTipService.ShowDuration" Value="60000"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>

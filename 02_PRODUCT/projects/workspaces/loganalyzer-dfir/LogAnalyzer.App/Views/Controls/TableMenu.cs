@@ -140,7 +140,7 @@ namespace LogAnalyzer.UI.Views.Controls
         {
             if (items.Count == 0) return;
             var columns = Columns(grid);
-            var rows = items.Count == 1 ? "1 rând" : $"{items.Count} rânduri";
+            var rows = LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "rând", "rânduri");
             Release(grid, items.Count * columns.Count, items.Count, () => ExportAudit.ClipboardSetter(Table(grid, items, columns)), items.Count == 1 ? "S-a copiat 1 rând, cu antetul." : $"S-au copiat {rows}, cu antetul.");
         }
 
@@ -152,13 +152,16 @@ namespace LogAnalyzer.UI.Views.Controls
             var columns = Columns(grid);
             // a note can be selected and copied: rows go there under the same conditions as to the clipboard
             Release(grid, items.Count * columns.Count, items.Count, () => main.AddTableNote(Table(grid, items, columns)),
-                "Rândurile au fost puse în „Notițe”. Nota se păstrează numai după ce apăsați „Salvează” acolo.");
+                NoteDone);
         }
 
         private static string Table(DataGrid grid, IReadOnlyList<object> items, IReadOnlyList<DataGridColumn> columns) =>
             TableText.Rows(columns.Select(Header), items.Select(item => (IReadOnlyList<string>)columns.Select(c => Text(grid, item, c)).ToList()));
 
-        private static void Release(DataGrid grid, int cells, int rows, Action deliver, string done)
+        internal const string NoteDone = "Rândurile au fost puse în „Notițe”. Nota se păstrează numai după ce apăsați „Salvează” acolo.";
+
+        /// <summary>The one way out for the text of rows, also for a list that is not a table (the timeline): the copy guard, the audit line, then the delivery.</summary>
+        internal static void Release(FrameworkElement grid, int cells, int rows, Action deliver, string done)
         {
             var window = Window.GetWindow(grid);
             var main = Main();
@@ -169,7 +172,7 @@ namespace LogAnalyzer.UI.Views.Controls
             Say(grid, refused ?? done);
         }
 
-        private static void Say(DataGrid grid, string sentence)
+        private static void Say(FrameworkElement grid, string sentence)
         {
             if (Window.GetWindow(grid) is GenericDetailWindow detail) detail.ShowStatus(sentence);
             if (Main() is { } main) main.StatusMessage = sentence;

@@ -7,6 +7,7 @@ namespace LogAnalyzer.UI.Views
         public EventExplorerView()
         {
             InitializeComponent();
+            PageWheel.Attach(LeftPane);
         }
     }
 }

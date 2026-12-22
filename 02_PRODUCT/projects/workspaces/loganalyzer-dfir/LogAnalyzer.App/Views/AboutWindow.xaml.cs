@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Windows;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.UI.ViewModels;
 
 namespace LogAnalyzer.UI.Views
@@ -42,7 +43,7 @@ namespace LogAnalyzer.UI.Views
                 TxtNotices.Visibility = Visibility.Visible;
                 TxtNotices.BringIntoView();
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { TxtStatus.Text = "Fișierul nu a putut fi citit: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { TxtStatus.Text = "Fișierul nu a putut fi citit: " + ErrorText.Of(ex); }
         }
 
         private void Close_Click(object sender, RoutedEventArgs e) => Close();

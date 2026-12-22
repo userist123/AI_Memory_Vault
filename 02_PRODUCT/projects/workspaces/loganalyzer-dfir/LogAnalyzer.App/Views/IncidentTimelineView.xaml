@@ -39,16 +39,52 @@
             <Border Grid.Column="0" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,16,0" Padding="16">
                 <Grid>
                 <TextBlock Tag="{Binding TimelineItems.Count}" Style="{StaticResource EmptyTableHintStyle}" TextWrapping="Wrap" Text="{Binding TimelineEmptyText}"/>
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding TimelineItems}" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <VirtualizingStackPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
+                    <!-- a list, not an ItemsControl: a card can be reached with the arrows, chosen, and has the menu the tables have -->
+                    <ListBox x:Name="Cards" ItemsSource="{Binding TimelineItems}" SelectionMode="Extended" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                             AutomationProperties.Name="Cronologia evenimentelor" AutomationProperties.HelpText="Enter deschide evenimentul selectat; tasta Meniu arată copierea și exportul."
+                             ContextMenuOpening="Cards_ContextMenuOpening" MouseDoubleClick="Cards_MouseDoubleClick">
+                        <ListBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
+                        </ListBox.InputBindings>
+                        <ListBox.CommandBindings>
+                            <CommandBinding Command="ApplicationCommands.Copy" Executed="CopySelected_Click"/>
+                        </ListBox.CommandBindings>
+                        <ListBox.ContextMenu>
+                            <ContextMenu Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
+                                <MenuItem x:Name="OpenEntry" Header="Deschide evenimentul" InputGestureText="Enter" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <Separator Background="{StaticResource BorderBrush}"/>
+                                <MenuItem x:Name="CopyEntry" Header="Copiază evenimentele selectate" InputGestureText="Ctrl+C" Click="CopySelected_Click"/>
+                                <MenuItem x:Name="CopyPageEntry" Header="Copiază toate evenimentele din pagină" Click="CopyPage_Click"/>
+                                <MenuItem x:Name="NoteEntry" Header="Adaugă la notițe" Click="AddToNotes_Click"/>
+                                <Separator Background="{StaticResource BorderBrush}"/>
+                                <MenuItem Header="Exportă cronologia, toate paginile (CSV)" Command="{Binding ExportCsvCommand}"/>
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Margin" Value="0,0,8,8"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Frame" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="4">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Frame" Property="Background" Value="{StaticResource BadgeLowBgBrush}"/>
+                                                    <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource PrimaryAccentBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="0,0,0,12">
+                                <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="170"/>
                                         <ColumnDefinition Width="28"/>
@@ -67,7 +103,12 @@
                                     <!-- Event Card -->
                                     <Border Grid.Column="2" Background="{StaticResource Surface3Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                            <!-- the rows of an imported log have no title: no empty line in its place -->
+                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <!-- lab 2026-11-10: a raw Windows message (logon 4624, a PowerShell error) made one card up to 1,900 px tall; the card shows the first lines, the tooltip the rest -->
                                         <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,8"
                                                    MaxHeight="112" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}" ToolTipService.ShowDuration="60000"/>
@@ -83,9 +124,8 @@
                                     </Border>
                                 </Grid>
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </Grid>
             </Border>
 
@@ -130,7 +170,7 @@
                 </WrapPanel>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
                     <TextBlock Text="{Binding TimelineRowsText}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
-                    <TextBlock Text="100 pe pagină, de la cele mai noi." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock Text="100 pe pagină, de la cele mai noi. Dublu clic sau Enter deschide evenimentul; clic dreapta: copiere și export." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
                 </StackPanel>
             </DockPanel>
     </Grid>

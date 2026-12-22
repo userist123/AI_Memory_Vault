@@ -408,19 +408,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         // Full Raw Event Detail Properties for Modal & Inspector
 
-        partial void OnSelectedLiveAlertChanged(DetectedIssue? value)
-        {
-            if (value != null)
-            {
-                OpenAlertModal(value, MachineOf(value));
-            }
-        }
-
-        // A stream row is an event, not an alert: open the standard event detail, never a made-up alert with an invented technique (senior review L13).
-        partial void OnSelectedLiveStreamingEventChanged(ParsedEvent? value)
-        {
-            if (value != null) OpenGenericDetail(value);
-        }
+        // Selecting a row opens nothing, in any table: a right click selects too, and the window would cover the menu of the table. Double click and Enter
+        // open the row (InputBindings of the views). A stream row is an event, not an alert: it opens as an event (senior review L13).
 
         [RelayCommand]
         private void OpenAlertModal(DetectedIssue? alert)
@@ -1297,38 +1286,37 @@ namespace LogAnalyzer.UI.ViewModels
         private bool _isPopupActive = false; 
         private DetectedIssue? _selectedIssue;
         
+        /// <summary>The alert chosen in a table of alerts. Choosing it opens nothing (<see cref="OpenIssue"/> does).</summary>
         public DetectedIssue? SelectedIssue
         {
             get => _selectedIssue;
             set
             {
-                if (_isPopupActive) return;
-                SetProperty(ref _selectedIssue, value);
-                
-                if (value != null)
-                {
+                if (SetProperty(ref _selectedIssue, value) && value != null)
                     UpdateInspector(MachineOf(value), "Alertă Securitate", EvidenceTime(value.CreatedAt), $"{value.Title}\nSev: {value.Severity}\n{value.Explanation}");
-
-                    Application.Current.Dispatcher.InvokeAsync(() => 
-                    {
-                        _isPopupActive = true;
-                        var alertWindow = new LogAnalyzer.UI.Views.AlertDetailWindow(value, _auditService) { Owner = Application.Current.MainWindow };
-                        alertWindow.ShowDialog();
-                        _selectedIssue = null;
-                        OnPropertyChanged(nameof(SelectedIssue));
-                        IssuesView?.Refresh();
-                        ReloadDashboardStats();
-                        _isPopupActive = false;
-                    });
-                }
             }
+        }
+
+        /// <summary>Opens an alert of a table: double click, Enter, or the menu of the table. The row stays selected, so the next one is a key away.</summary>
+        [RelayCommand]
+        private void OpenIssue(DetectedIssue? alert)
+        {
+            if (alert is null || _isPopupActive) return;
+            _isPopupActive = true;
+            Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                try { new LogAnalyzer.UI.Views.AlertDetailWindow(alert, _auditService) { Owner = Application.Current.MainWindow }.ShowDialog(); }
+                finally { _isPopupActive = false; }
+            });
         }
 
         [RelayCommand]
         private void OpenGenericDetail(object item)
         {
             if (item == null) return;
-            Application.Current.Dispatcher.InvokeAsync(() => LogAnalyzer.UI.Views.GenericDetailWindow.ShowFor(item, EscalateToAlert));
+            // an alert is an alert already, and an event of the monitored computer never becomes an alert of the case (the live page says so)
+            Action<object>? escalate = item is DetectedIssue || item is ParsedEvent live && LiveStreamingEvents.Contains(live) ? null : EscalateToAlert;
+            Application.Current.Dispatcher.InvokeAsync(() => LogAnalyzer.UI.Views.GenericDetailWindow.ShowFor(item, escalate));
         }
 
         /// <summary>An alert the analyst adds from a row: it says what the row says; a technique or a severity the row does not have is not invented.</summary>
