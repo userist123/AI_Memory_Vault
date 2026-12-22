@@ -225,7 +225,7 @@ fn a_record_is_one_element() {
 fn markup_in_texts_and_values_is_escaped() {
     let hostile = "<b a='1' c=\"2\">&amp;]]></b>";
     let nodes = vec![Node::Element(element("D").attribute("a", Node::Value(DATA, STRING)).attribute("b", text(hostile)).value(DATA, STRING).text(hostile))];
-    let in_attribute = "&lt;b a=&apos;1&apos; c=\"2\"&gt;&amp;amp;]]&gt;&lt;/b&gt;";
+    let in_attribute = "&lt;b a=&apos;1&apos; c=\"2\">&amp;amp;]]>&lt;/b>";
     let in_element = "&lt;b a='1' c=\"2\"&gt;&amp;amp;]]&gt;&lt;/b&gt;";
     assert_eq!(data_xml(nodes, &[string(hostile)]).unwrap(), format!("<D a='{in_attribute}' b='{in_attribute}'>{in_element}{in_element}</D>"));
     assert_eq!(value(ANSI, hostile.as_bytes()).unwrap(), format!("<Data>{in_element}</Data>"));
