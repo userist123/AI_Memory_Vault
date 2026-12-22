@@ -3,6 +3,8 @@
 Intern. Nu se livrează clienților. `<W>` este folderul `02_PRODUCT/projects/workspaces/loganalyzer-dfir`.
 Pași, în ordine: 1. chei · 2. variabile de depozit · 3. semnare · 4. etichetă de versiune · 5. pachete · 6. licențe · 7. reînnoire.
 
+Alte două pagini, tot interne: [ce hotărâți și ce completați înainte de vânzare](DE_COMPLETAT_DE_FURNIZOR.md) (contractul, Anexa de comandă, data de sfârșit a suportului) și [procedura pentru vulnerabilități](PROCEDURA_VULNERABILITATI.md) (primul termen legal este de 24 de ore).
+
 ## 0. De ce aveți nevoie
 
 - Depozitul de cod pe GitHub, cu drepturi de a seta variabile și secrete.
@@ -30,7 +32,7 @@ LogAnalyzer.KeyGen license-keygen E:\chei\licenta.key E:\chei\licenta-publica.tx
 |---|---|---|
 | `LOGANALYZER_LICENSE_PUBLIC_KEYS` | numai dacă pachetele trebuie construite cu altă cheie decât cea din depozit: cheia publică de licență (base64); mai multe chei pe linii separate sau cu `;` | se folosește cheia din `LogAnalyzer.Core/Licensing/license-public-keys.txt` |
 | `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` | cheia publică a politicii de stație (secțiunea 8) | Arhipelag și Continent nu acceptă nicio politică semnată; Continent rămâne în mod izolat |
-| `LOGANALYZER_SUPPORT_CONTACT` | contactul de suport încorporat la construire | pachetul nu are contactul dumneavoastră |
+| `LOGANALYZER_SUPPORT_CONTACT` | contactul de suport încorporat la construire: apare în „Despre și licență”, iar pagina „Raportarea unei vulnerabilități” din pachet trimite la el | programul nu arată niciun contact; CI dă numai un avertisment. **Pentru pachetul de vânzare este obligatorie** |
 
 Cheia publică de licență este în depozit, în `<W>/LogAnalyzer.Core/Licensing/license-public-keys.txt`, și intră în orice pachet construit, local sau în CI. Un pachet acceptă numai licențele semnate cu perechea ei privată. Verificați perechea înainte de prima livrare: Manager Licențe spune, când încărcați cheia privată, dacă aplicația o acceptă. La schimbarea cheii adăugați linia nouă lângă cea veche; licențele emise cu o cheie scoasă din fișier nu mai sunt acceptate de pachetele noi. Fără nicio cheie, pachetul refuză orice licență, iar o etichetă de versiune eșuează.
 
@@ -99,8 +101,10 @@ CI (`.github/workflows/loganalyzer-dfir-build.yml`) produce pentru fiecare modul
 Listă de verificare înainte de trimitere:
 - [ ] CI verde pentru etichetă; raportul porții arată READY.
 - [ ] Arhiva și `.sha256` corespund (`Get-FileHash -Algorithm SHA256`).
-- [ ] În arhivă: `SHA256SUMS`, SBOM, `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md`, `docs/` (numai pagini `.html`, care se deschid cu dublu clic).
-- [ ] `LICENTA.html` nu mai conține câmpuri între paranteze drepte și a fost revizuit de jurist (textul se completează în `docs/vanzare/LICENTA_UTILIZATOR_FINAL.md`, înainte de construire).
+- [ ] În arhivă: programul modulului, `LogAnalyzer.Motor.exe`, `SHA256SUMS`, SBOM (`.cdx.json`), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md`, folderul `third-party-licenses/`, `docs/` (numai pagini `.html`, care se deschid cu dublu clic).
+- [ ] `LICENTA.html` a fost revizuit de jurist (textul este în `docs/vanzare/LICENTA_UTILIZATOR_FINAL.md`; o schimbare cere reconstruirea). Pagina nu spune că ar fi un proiect, deci verificați aici.
+- [ ] Anexa de comandă este semnată și are **data de sfârșit a suportului** și persoana clientului pentru anunțuri de securitate ([modelul](DE_COMPLETAT_DE_FURNIZOR.md)).
+- [ ] „Despre și licență” arată contactul de suport.
 - [ ] Niciun `license.lic`, nicio cheie privată și niciun instrument de emitere.
 - [ ] Dacă semnați: `Get-AuthenticodeSignature` pe program arată amprenta certificatului dumneavoastră, cu `Status` egal cu `Valid` (autoritate publică) sau `UnknownError` (autoritate proprie), și amprenta certificatului a fost trimisă clientului pe altă cale.
 - [ ] Instalare, activare cu o licență de probă și autotest pe o mașină curată.
@@ -148,7 +152,12 @@ Consola nu scrie în registrul de licențe emise: notați singur.
 
 **Licență de probă:** o licență obișnuită cu expirare scurtă (de exemplu 30 de zile). O licență emisă nu poate fi retrasă de la distanță.
 
+**`LogAnalyzer.Motor.exe`, dacă vă întreabă clientul.** Este partea aplicației care citește, la o investigație, jurnalele de evenimente Windows ale cazului; este scrisă în Rust. Un jurnal poate veni de pe o stație compromisă, de aceea este citit într-un proces separat, fără drepturi de administrator, care nu poate porni alte programe; dacă motorul lipsește sau nu este cel din pachet, aplicația nu îl pornește și citește jurnalele cu componenta Windows.
+
 ## 7. Reînnoire și reemitere
+
+**Suportul.** Corecțiile pentru 1.0.0 se dau până la data din Anexa de comandă, dar nu mai puțin decât ține licența (contract, clauza 11). Înainte de o reînnoire comparați noua dată de expirare cu data de sfârșit a suportului: dacă o depășește, prelungiți întâi suportul, printr-o anexă nouă.
+
 
 - **Reînnoire:** emiteți o licență nouă, cu aceeași cerere (același Hardware ID). Clientul o importă din „Despre și licență” → „Licență nouă / reînnoire”.
 - **Client al cărui ceas a fost cândva dat înainte:** licența folosită deja pe stație rămâne refuzată ca expirată (altfel ar putea fi redeschisă oricând prin mutarea ceasului). Clientul corectează ceasul, apoi îi emiteți o licență **nouă**, obișnuită: aplicația o măsoară de la data emiterii ei. Același fișier trimis din nou nu ajută, iar data de pe calculatorul dumneavoastră trebuie să fie corectă, fiindcă se scrie în licență.
@@ -176,7 +185,8 @@ Cheia publică (`edition-policy-public-key.b64`) se pune în variabila `LOGANALY
 |---|---|
 | Certificat de semnare a codului (autoritate publică sau proprie; secțiunea 3) | Fără semnătură, clientul verifică numai integritatea. Cu autoritate proprie, Windows nu recunoaște editorul. Un certificat public cere o modificare a construirii. |
 | Licența QuestPDF (verificare sau cumpărare) | Licența „Community” nu este permisă entităților publice, societăților listate și organizațiilor cu venit anual de cel puțin 1.000.000 USD. Altfel: licență plătită, înainte de folosire în producție. Vedeți `THIRD_PARTY_NOTICES.md`. |
-| Revizuirea de către jurist a `LICENTA_UTILIZATOR_FINAL.md` | Este un proiect, cu câmpuri necompletate. |
+| Revizuirea de către jurist a `LICENTA_UTILIZATOR_FINAL.md` și a Anexei de comandă | Nu au fost văzute de un jurist. Punctele de confirmat: [aici](DE_COMPLETAT_DE_FURNIZOR.md). |
+| Data de sfârșit a suportului pentru 1.0.0 | Vă obligă la corecții până atunci; se scrie în fiecare Anexă de comandă. |
 | Cheia de licență de producție | Fără ea pachetele nu acceptă nicio licență. |
 | Cheia politicii de stație | Fără ea Continent nu are funcții de rețea. |
 | Rularea pe corpusul real | Validarea criminalistică nu este făcută de CI. |
@@ -190,4 +200,4 @@ Cheia publică (`edition-policy-public-key.b64`) se pune în variabila `LOGANALY
 - cheia privată a pachetelor de date (`datapack-keygen` o scrie criptată, cu DPAPI sau `--passphrase`);
 - certificatul PFX și parola lui (în afara secretelor GitHub) sau tokenul de semnare;
 - `LogAnalyzer.LicenseManager`, `LogAnalyzer.KeyGen`, `Generate-LicenseKey.ps1`;
-- registrul de licențe emise.
+- registrul de licențe emise, Anexele de comandă și dosarele de vulnerabilități.
