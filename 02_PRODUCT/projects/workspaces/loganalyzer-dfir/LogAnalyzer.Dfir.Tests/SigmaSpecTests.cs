@@ -168,3 +168,38 @@ public sealed class SigmaSpecTests
     public void An_unsupported_status_is_refused() =>
         Assert.Throws<FormatException>(() => SigmaLite.Load(("r.yml", Rule("  sel: { EventID: 1 }\n  condition: sel\n", "status: unsupported\n"))));
 }
+
+/// <summary>YARA rule text: comments are removed in one pass that knows literals, and hostile text is refused quickly.</summary>
+public sealed class YaraTextTests
+{
+    [Theory]
+    [InlineData("\"a/*b*/c\"", "a/*b*/c")]
+    [InlineData("\"http://x\"", "http://x")]
+    [InlineData("/a\\/*b/", "a///b")]
+    [InlineData("\"abc\" // text /* not a block", "abc")]
+    [InlineData("/* c */ \"abc\" /* \" */", "abc")]
+    [InlineData("{ 61 /* 7A */ 62 // 7A\n 63 }", "abc")]
+    public void Comments_are_not_cut_out_of_literals(string definition, string data)
+    {
+        var rules = YaraLite.Parse($"rule r {{ // one /*\n strings: $a = {definition}\n condition: $a // trailing\n }}");
+        Assert.Single(rules.Scan(System.Text.Encoding.ASCII.GetBytes(data)));
+    }
+
+    [Theory]
+    [InlineData("/*", "")]
+    [InlineData("rule a : ", " ")]
+    [InlineData("rule a { meta: ", "w")]
+    [InlineData("rule a { strings: $a = ", "\n ")]
+    [InlineData("", "rule ")]
+    [InlineData("", "// x\n\n")]
+    [InlineData("", "= / ")]
+    public void Hostile_text_is_refused_quickly(string start, string filler)
+    {
+        var text = start + string.Concat(Enumerable.Repeat(filler, (YaraLite.MaxTextChars - 64) / Math.Max(1, filler.Length)));
+        if (filler.Length == 0) text = string.Concat(Enumerable.Repeat(start, 500_000));
+        if (start.Contains('{')) text += "x condition: zz }";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Throws<FormatException>(() => YaraLite.Parse(text));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), clock.Elapsed.ToString());
+    }
+}
