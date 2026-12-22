@@ -26,9 +26,9 @@ public sealed class RuleLabRun
     /// <summary>Not empty: no rule of the text had anything to check, and what was missing. "0 matches" is then not a result.</summary>
     public string NothingToCheck { get; set; } = "";
     public string Summary => !Valid ? "regula NU s-a încărcat: " + string.Join("; ", Errors)
-        : (NothingToCheck.Length > 0 && Matches.Count == 0 ? "regula nu a avut ce verifica: " + NothingToCheck
-            : $"{LogAnalyzer.Dfir.Language.RoText.Count(Matches.Count, "potrivire", "potriviri")} în "
-              + (Kind == RuleLabKind.Yara ? LogAnalyzer.Dfir.Language.RoText.Count(CorpusFiles, "fișier scanat", "fișiere scanate") : $"{CorpusEvents:N0} evenimente și {CorpusFiles} fișiere"))
+        : $"{LogAnalyzer.Dfir.Language.RoText.Count(Matches.Count, "potrivire", "potriviri")} în "
+          + (Kind == RuleLabKind.Yara ? LogAnalyzer.Dfir.Language.RoText.Count(CorpusFiles, "fișier scanat", "fișiere scanate") : $"{CorpusEvents:N0} evenimente și {CorpusFiles} fișiere")
+          + (NothingToCheck.Length > 0 && Matches.Count == 0 ? ", dar regula nu a avut ce verifica: " + NothingToCheck : "")
           + (Notes.Count > 0 ? ". ATENȚIE: " + string.Join(" ", Notes) : "");
 }
 

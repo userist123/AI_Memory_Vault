@@ -43,7 +43,7 @@ public sealed class RuleLabScopeTests
         var run = RuleLab.Test(RuleLabKind.Sigma, "r", Sigma(service, selection), [E("System", "1")], [], _ => []);
         Assert.Contains("nu a avut ce verifica", run.Summary);
         Assert.Contains(missing, run.Summary);
-        Assert.DoesNotContain("0 potriviri", run.Summary);
+        Assert.Contains("0 potriviri în 1 evenimente și 0 fișiere, dar regula nu a avut ce verifica", run.Summary);
     }
 
     [Fact]

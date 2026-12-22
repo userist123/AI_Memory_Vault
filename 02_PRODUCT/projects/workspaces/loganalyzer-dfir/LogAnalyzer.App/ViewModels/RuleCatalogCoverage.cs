@@ -17,6 +17,10 @@ namespace LogAnalyzer.UI.ViewModels
     /// </summary>
     internal static class RuleCatalogCoverage
     {
+        /// <summary>The investigation techniques that a rule can really mark: T1564.004 is named only by the anti-forensic check AF14, which is always
+        /// "Undetermined" (alternate data streams are not collected).</summary>
+        public static IReadOnlyList<string> Markable { get; } = InvestigationTechniques.All.Where(t => t != "T1564.004").ToList();
+
         /// <param name="roots">The first root is the shipped catalog; without it there is no coverage statement (null).</param>
         public static RuleCatalog? Read(IReadOnlyList<string> roots, IReadOnlyList<string> builtInTechniques)
         {
@@ -25,7 +29,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 var engine = DetectionEngine.Load(roots.ToArray());
                 if (engine.Rules.Count == 0) return null;
-                var ids = engine.Rules.Select(r => r.MitreTechniqueId).Concat(builtInTechniques).Concat(InvestigationTechniques.All).ToList();
+                var ids = engine.Rules.Select(r => r.MitreTechniqueId).Concat(builtInTechniques).Concat(Markable).ToList();
                 // a Sigma rule may carry several attack.* tags; the engine identity keeps only the first
                 foreach (var file in roots.Select(r => Path.Combine(r, "sigma")).Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.yml")))
                 {
@@ -36,7 +40,7 @@ namespace LogAnalyzer.UI.ViewModels
                     }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { }   // already counted in engine.LoadErrors
                 }
-                return new RuleCatalog(engine.Rules.Count, builtInTechniques.Count, engine.LoadErrors.Count,
+                return new RuleCatalog(engine.Rules.Count, builtInTechniques.Count, engine.LoadErrors.Select(g => g.Artifact).Distinct().Count(),
                     ids.Where(i => !string.IsNullOrWhiteSpace(i)).Select(i => i.Trim().ToUpperInvariant()).Distinct().ToList());
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
@@ -45,7 +49,7 @@ namespace LogAnalyzer.UI.ViewModels
         public static string Describe(RuleCatalog? catalog, MitreMatrixHeatmap map) => catalog is null
             ? "Catalogul de reguli nu este disponibil: acoperirea nu se calculează."
             : $"Acoperire: {map.CoveredTechniques} din {map.MatrixTechniques} de tehnici din matrice ({map.OverallVisibilityCoverage:0.#}%) au cel puțin o regulă: "
-              + $"{catalog.Rules} reguli de catalog (Sigma, YARA), {catalog.BuiltIn} reguli pe evenimente și regulile investigației complete, care pot marca {InvestigationTechniques.All.Count} de tehnici."
+              + $"{catalog.Rules} reguli de catalog (Sigma, YARA), {catalog.BuiltIn} reguli pe evenimente și regulile investigației complete, care pot marca {Markable.Count} de tehnici."
               + (catalog.FailedFiles > 0 ? $" Fișiere de reguli neîncărcate sau încărcate parțial: {catalog.FailedFiles}." : "")
               + " O tehnică acoperită nu înseamnă că orice folosire a ei este detectată.";
     }
