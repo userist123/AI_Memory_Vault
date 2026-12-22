@@ -45,6 +45,14 @@ public sealed class LicenseSavedRefusalTests : IDisposable
     public void The_activation_window_uses_it() =>
         Assert.Contains("_licenseService.ExplainSaved() is { } refusal", File.ReadAllText(Source("LogAnalyzer.App", "Views", "ActivationWindow.xaml.cs")));
 
+    [Fact]
+    public void The_licence_is_flushed_to_disk_before_it_replaces_the_old_one()
+    {
+        var code = File.ReadAllText(Source("LogAnalyzer.Core", "Services", "LicenseService.cs"));
+        var write = code.IndexOf("stream.Flush(flushToDisk: true)", StringComparison.Ordinal);
+        Assert.True(write > 0 && write < code.IndexOf("File.Move(temp, path, overwrite: true)", StringComparison.Ordinal));
+    }
+
     internal static string Source(params string[] parts)
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);

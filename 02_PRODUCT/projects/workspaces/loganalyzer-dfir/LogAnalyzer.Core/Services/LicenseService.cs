@@ -510,7 +510,11 @@ namespace LogAnalyzer.Core.Services
             var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, content);
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(new UTF8Encoding(false).GetBytes(content));
+                    stream.Flush(flushToDisk: true);   // on the disk before it takes the old licence's place
+                }
                 File.Move(temp, path, overwrite: true);
             }
             finally
