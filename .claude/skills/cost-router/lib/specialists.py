@@ -182,6 +182,10 @@ def without_clitics(folded: str) -> str:
     return _CLITICS.sub("", folded)
 
 
+# A line that ends without a mark and is followed by an empty line, a list item or a capital letter ends a sentence.
+_LINE_END = re.compile("(?<=[^\\s.!?,;:])[ \t]*\r?\n(?:[ \t]*\r?\n\\s*|[ \t]*(?=[*\u2022-]|\\d+[.)]|[A-Z\u0102\u00c2\u00ce\u0218\u021a\u015e\u0162]))")
+
+
 def _views(folded: str) -> tuple:
     bare = without_clitics(folded) if "-" in folded else folded
     return (folded,) if bare == folded else (folded, bare)
@@ -247,23 +251,29 @@ _FAILS = re.compile(
 # Work ordered on the thing itself: it is made, changed or judged, whatever else gets repaired on the way.
 _WORK = re.compile(
     r"(?<![a-z0-9])(?:fa|faci|fac|facem|construieste|creeaza|implementeaza|adauga|scrie|proiecteaza|genereaza|realizeaza|"
-    r"dezvolta|actualizeaza|verifica|analizeaza|evalueaza|revizuieste|pregateste|redacteaza|intocmeste|ruleaza|"
+    r"dezvolta|actualizeaza|verifica|analizeaza|evalueaza|revizuieste|pregateste|redacteaza|intocmeste|ruleaza|da|"
     r"vreau|vrem|doresc|am nevoie de|imi trebuie|build|make|create|add|write|implement|design|generate|develop|draft|"
-    r"prepare|update|run|do|perform|check|review|analy[sz]e|assess|need|want)(?:-[a-z]+)*"
-    r"(?: (?!(?:sa|to|fix|debug|repara?|corecteaza|depaneaza)(?![a-z0-9]))[^ .!?,;:]+){0,2} $")
-# The thing named is a rule to keep ("nu respecta GDPR", "GDPR compliant", "ce cere GDPR"), or what is missing from it is
-# what gets repaired ("the gaps in our threat model"): that is work on it too.
-_RULE = re.compile(
-    r"(?<![a-z0-9])(?:respect(?:a|e|i|am|s)?|incalc(?:a|am|i)|cere|prevede|spune|zice|impune|interzice|permite|conform[ae]?|potrivit|"
-    r"violat(?:e|es|ing)|breach(?:es|ing)?|compl(?:y|ies|ying)|compliant|according to|required by|(?:ok|allowed|legal|fix|change) under|"
-    r"gaps?|holes?|lipsuri(?:le)?|goluri(?:le)?)(?: (?!(?:the|a|an) )[^ .!?,;:]+){0,2} $")
-_RULE_SAYS = re.compile(r" (?:requires?|says?|allows?|forbids?|demands?|complian(?:t|ce)|cere|prevede|spune|zice|impune|interzice|permite)(?![a-z0-9])")
+    r"prepare|update|run|do|perform|check|review|analy[sz]e|assess|need|want|give)(?:-[a-z]+)*"
+    r"(?: (?!(?:sa|to|fix|debug|repara?|corecteaza|depaneaza)(?![a-z0-9]))[^ .!?,;:]+){0,2} $"
+    # what is missing from it gets repaired: "the gaps in our threat model"
+    r"|(?<![a-z0-9])(?:gaps?|holes?|missing (?:parts?|pieces?)|lipsuri(?:le)?|goluri(?:le)?)(?: (?!(?:a|an) )[^ .!?,;:]+){0,3} $")
+_INCOMPLETE = re.compile(r" (?:misses|lacks|omits|does not cover|nu acopera|omite)(?![a-z0-9])")
+# After another repair, a thing counts only when it is asked for by itself: a sentence, a list item or a next step that
+# opens with it ("2) threat model for the API", "then a landing page"), or a question about it.
+_ASKED = re.compile(
+    r"(?:(?:^|[.!?:;] )(?:[*-] |\d+[.)] )?(?:(?:and|also|si) )?|(?<![a-z0-9])(?=(?:then|next|after that|afterwards|separately|plus|apoi|dupa aceea|separat)[, ]))"
+    r"(?:(?:then|next|now|after that|afterwards|separately|also|plus|apoi|acum|dupa aceea|separat),? )*"
+    r"(?P<article>(?:(?:a|an|un|o|another|alt|alta|new|nou|noua|inca un|inca o) )*)$")
+_DEFINITE = re.compile(r"(?:-(?:ul|ului|uri|urile)|['\u2019]s)(?![a-z0-9])")
+_WHY = re.compile(r"(?<![a-z0-9])(?:why|de ce)(?![a-z0-9])")
+# A rule is kept or broken, never repaired: only what shows it on a screen is ("bannerul GDPR", "the GDPR page").
+_RULES = ("gdpr",)
+_SHOWS_RULE = re.compile(
+    r"(?<![a-z0-9])(?:banner|buton|button|bifa|checkbox|casuta|caseta|pagina|page|fereastra|popup|pop-up|modal|link|formular|form|text|ecran)[a-z]*"
+    r"(?: (?:de|despre|about|cu|with|care spune|care zice|that says|cookies?|for|pentru))* $")
+_SHOWN_RULE = re.compile(r" (?:cookies? )?(?:banner|button|checkbox|page|popup|pop-up|modal|link|form|text|notice|screen)s?(?![a-z0-9])")
 _DESCRIBES = re.compile(r"(?<![a-z0-9])(?:care|unde|who|that|which|where|ce (?:trebuie |pot )?sa|cum sa) [^.!?,;:]*$")
-# What stands between a repair verb and the thing it repairs. A new sentence, the next step or a purpose is about
-# something else ("fix the tests, then a threat model"); "then the footer" goes on with the same repair.
-_ELSEWHERE = re.compile(
-    r"[.!?] |[;\n]|(?<![a-z0-9])(?:(?:then|next|after that|afterwards)(?! (?:the|our|my) )|separately|apoi|dupa aceea|separat"
-    r"|so that|so it|ca sa|astfel incat)(?![a-z0-9])")
+_SENTENCE_END = re.compile(r"[.!?](?: |$)")
 _WINDOW = 80  # characters looked at in front of a trigger
 
 
@@ -281,16 +291,34 @@ def _orders(text: str) -> list:
     return [(m.end(), bool(m["it"] or _ITSELF.match(text, m.end()))) for m in _REPAIR.finditer(text)]
 
 
-def _repaired(text: str, orders: list, start: int, end: int) -> bool:
+def _asked_for(text: str, trigger: str, start: int, end: int) -> bool:
+    """After another repair: the thing named at start:end is a request of its own."""
+    stop = _SENTENCE_END.search(text, end)
+    stop = stop.end() if stop else len(text)
+    m = _ASKED.search(text, max(0, start - _WINDOW), start)
+    # "apoi scena 3d" is "then THE 3d scene": the Romanian -a is an article, so such a trigger needs "o" in front
+    if m and not _DEFINITE.match(text, end) and (m["article"] or not trigger.split()[0].endswith("a")):
+        return not _FAILS.search(text, m.start(), stop)
+    opens = [e.end() for e in _SENTENCE_END.finditer(text, 0, start)]
+    sentence = text[opens[-1]:stop] if opens else ""
+    return sentence.rstrip().endswith("?") and not (_WHY.search(sentence) or _FAILS.search(sentence))
+
+
+def _repaired(text: str, orders: list, trigger: str, start: int, end: int) -> bool:
     """The request repairs the thing named at start:end instead of working on it."""
-    before = text[max(0, start - _WINDOW):start]
-    if _WORK.search(before) or _RULE.search(before) or _RULE_SAYS.match(text, end):
+    if not orders and not _FAULT.search(text, 0, start):
         return False
-    i = bisect_right(orders, start, key=itemgetter(0))
-    order = orders[i - 1][0] if i else -_WINDOW
-    if _FAULT.search(before) or start - order < _WINDOW and not _ELSEWHERE.search(text, order, start):
+    before = text[max(0, start - _WINDOW):start]
+    if trigger in _RULES:
+        return bool(_FAULT.search(before) or _SHOWS_RULE.search(before) or _SHOWN_RULE.match(text, end))
+    if _WORK.search(before) or _INCOMPLETE.match(text, end):
+        return False
+    if _FAULT.search(before):
         return True
-    i = bisect_left(orders, end, i, key=itemgetter(0))
+    i = bisect_right(orders, start, key=itemgetter(0))
+    if i:
+        return not _asked_for(text, trigger, start, end)
+    i = bisect_left(orders, end, key=itemgetter(0))
     if i == len(orders):
         return False
     after, itself = orders[i]
@@ -320,7 +348,7 @@ def _hits(views: tuple, entry: dict) -> int:
                     if t in weak and not enough:
                         if orders is None:
                             orders = _orders(text)
-                        enough = not _repaired(text, orders, start, end)
+                        enough = not _repaired(text, orders, t, start, end)
                     else:
                         enough = True
                     if enough:
@@ -376,7 +404,7 @@ def select(prompt: str, task_class: str, registry: dict | None = None) -> dict |
         reg = registry if registry is not None else load()
         if not reg:
             return None
-        views = _views(fold(str(prompt)[:MAX_PROMPT]))
+        views = _views(fold(_LINE_END.sub(". ", str(prompt)[:MAX_PROMPT])))
         ranked: dict = {"overlay": [], "other": []}
         for e in reg.values():
             if e.get("selectable") is False:

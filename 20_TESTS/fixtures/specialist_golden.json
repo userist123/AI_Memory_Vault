@@ -240,6 +240,25 @@
   {"lang": "en", "prompt": "Fix the hardening script", "skill": null},
   {"lang": "ro", "prompt": "Scriptul de hardening pica, vezi ce are si repara-l", "skill": null},
   {"lang": "en", "prompt": "Please debug the hardening script", "skill": null},
-  {"lang": "ro", "prompt": "te rog sa repari scriptul de hardening", "skill": null}
+  {"lang": "ro", "prompt": "te rog sa repari scriptul de hardening", "skill": null},
+  {"lang": "ro", "prompt": "1) repara testele\n2) threat model pentru API-ul de plati", "skill": "aplicatie-securizata"},
+  {"lang": "ro", "prompt": "Formularul nu indeplineste cerintele GDPR, repara-l", "skill": "analist-juridic"},
+  {"lang": "ro", "prompt": "Formularul contravine GDPR, repara-l", "skill": "analist-juridic"},
+  {"lang": "ro", "prompt": "Repara testele.\n- un magazin online pentru florarie", "skill": "designer-ui"},
+  {"lang": "ro", "prompt": "Repara testele, apoi o scena 3d cu un glob", "skill": "animatie-3d"},
+  {"lang": "ro", "prompt": "Repara eroarea. Scena three.js pica pe telefon", "skill": null},
+  {"lang": "en", "prompt": "Fix the header\nA landing page for the bakery", "skill": "designer-ui"},
+  {"lang": "en", "prompt": "Fix the bug in checkout\n\nThree.js scene with a rotating planet for the hero", "skill": "animatie-3d"},
+  {"lang": "en", "prompt": "Our form breaks GDPR, fix it", "skill": "analist-juridic"},
+  {"lang": "en", "prompt": "Our form does not meet the GDPR requirements, fix it", "skill": "analist-juridic"},
+  {"lang": "en", "prompt": "Fix our GDPR violations", "skill": "analist-juridic"},
+  {"lang": "en", "prompt": "Fix the GDPR issues in our signup form", "skill": "analist-juridic"},
+  {"lang": "en", "prompt": "Our threat model misses the login flow, fix it", "skill": "aplicatie-securizata"},
+  {"lang": "en", "prompt": "Fix the missing parts in the threat model", "skill": "aplicatie-securizata"},
+  {"lang": "en", "prompt": "Fix the tests and give me a threat model for the API", "skill": "aplicatie-securizata"},
+  {"lang": "en", "prompt": "Fix the footer, plus a new landing page for the bakery", "skill": "designer-ui"},
+  {"lang": "en", "prompt": "Fix the tests and explain GDPR to me", "skill": "analist-juridic"},
+  {"lang": "en", "prompt": "Fix the build. Is a landing page enough for the launch?", "skill": "designer-ui"},
+  {"lang": "en", "prompt": "Fix the script so that hardening runs again", "skill": null}
  ]
 }
