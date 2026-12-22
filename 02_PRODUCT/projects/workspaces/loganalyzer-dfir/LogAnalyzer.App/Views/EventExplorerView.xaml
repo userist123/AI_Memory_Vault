@@ -56,13 +56,13 @@
                     <!-- the two groups wrap, so no filter is cut off at the usual or the smallest window size -->
                     <WrapPanel Grid.Row="1">
                         <!-- Severity Toggles -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,4">
+                        <WrapPanel VerticalAlignment="Center" Margin="0,0,16,4">
                             <TextBlock Text="Severitate:" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
                             <CheckBox IsChecked="{Binding FilterCritical}" Content="Critică" Foreground="{StaticResource CriticalBrush}" Margin="0,0,10,0"/>
                             <CheckBox IsChecked="{Binding FilterHigh}" Content="Ridicată" Foreground="{StaticResource HighBrush}" Margin="0,0,10,0"/>
                             <CheckBox IsChecked="{Binding FilterMedium}" Content="Medie" Foreground="{StaticResource MediumBrush}" Margin="0,0,10,0"/>
                             <CheckBox IsChecked="{Binding FilterInfo}" Content="Informativă" Foreground="{StaticResource SuccessBrush}" Margin="0,0,10,0"/>
-                        </StackPanel>
+                        </WrapPanel>
                         
                         <!-- Quick Threat Use Cases -->
                         <WrapPanel VerticalAlignment="Center">

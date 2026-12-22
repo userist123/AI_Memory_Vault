@@ -65,12 +65,13 @@
                         <TextBlock Text="Procese de verificat" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock Text="{Binding Suspects.Count, StringFormat='  ({0})'}" Foreground="{StaticResource TextSecondaryBrush}"/>
                     </DockPanel>
-                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">
-                        <CheckBox DockPanel.Dock="Left" Content="Suspendă și procesul" IsChecked="{Binding SuspendOnContain}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        <Button DockPanel.Dock="Right" Content="Izolează și scanează" Command="{Binding ContainSelectedCommand}" Style="{StaticResource DangerButtonStyle}"/>
-                        <Button DockPanel.Dock="Right" Content="E de încredere" Command="{Binding TrustSelectedCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"
+                    <!-- wraps, so no button is cut at the smallest window size -->
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <CheckBox Content="Suspendă și procesul" IsChecked="{Binding SuspendOnContain}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Button Content="E de încredere" Command="{Binding TrustSelectedCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"
                                 ToolTip="Programul (după SHA-256) nu va mai fi izolat automat"/>
-                    </DockPanel>
+                        <Button Content="Izolează și scanează" Command="{Binding ContainSelectedCommand}" Style="{StaticResource DangerButtonStyle}"/>
+                    </WrapPanel>
                     <DataGrid ItemsSource="{Binding Suspects}" SelectedItem="{Binding SelectedSuspect}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Header="Încredere mare" Binding="{Binding HighConfidence}" Width="Auto" MinWidth="105"/>

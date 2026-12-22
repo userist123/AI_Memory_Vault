@@ -46,60 +46,60 @@
             <!-- Metric 1: Total SAM & Local Events -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Evenimente SAM / locale" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
+                    <TextBlock Text="Evenimente SAM / locale" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
                     <TextBlock Text="{Binding SamEventsTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="Jurnale de securitate stație" FontSize="8.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="Jurnale de securitate stație" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
             <!-- Metric 2: Local Administrators Changes -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Administratori locali SAM" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
+                    <TextBlock Text="Administratori locali SAM" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
                     <TextBlock Text="{Binding SamAdminTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource DangerBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="BUILTIN\Administrators" FontSize="8.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="BUILTIN\Administrators" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
             <!-- Metric 3: Removable USB Storage Devices -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Medii USB removabile" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource HighBrush}"/>
+                    <TextBlock Text="Medii USB removabile" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource HighBrush}"/>
                     <TextBlock Text="{Binding SamUsbTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource HighBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="USBSTOR / PnP conectate" FontSize="8.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="USBSTOR / PnP conectate" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
             <!-- Metric 4: Audit Policy & Log Tampering -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Alterare politici de audit" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource WarningBrush}"/>
+                    <TextBlock Text="Alterare politici de audit" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource WarningBrush}"/>
                     <TextBlock Text="{Binding SamAuditTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource WarningBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="EID 4719 / 1102 (auditpol)" FontSize="8.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="EID 4719 / 1102 (auditpol)" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
             <!-- Metric 5: Special Privilege Abuse -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Abuz de drepturi speciale" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                    <TextBlock Text="Abuz de drepturi speciale" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                     <TextBlock Text="{Binding SamPrivilegeTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="SeDebugPrivilege (EID 4672)" FontSize="8.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="SeDebugPrivilege (EID 4672)" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
             <!-- Metric 6: Local LOLBAS Executions -->
             <Border Style="{StaticResource ObsidianCardStyle}" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Execuții locale LOLBAS" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource CyanAccentBrush}"/>
+                    <TextBlock Text="Execuții locale LOLBAS" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource CyanAccentBrush}"/>
                     <TextBlock Text="{Binding LolbasTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource CyanAccentBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="Binare de sistem și %TEMP%" FontSize="8.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="Binare de sistem și %TEMP%" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
         </UniformGrid>

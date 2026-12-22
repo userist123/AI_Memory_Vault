@@ -53,3 +53,23 @@ public sealed class UiEmptyStateTests
         Assert.Equal("0,0,16,0", Attr(scroll.Elements().Single(), "Margin"));
     }
 }
+
+/// <summary>Found by the walk through the pages (finding 20).</summary>
+public sealed class UiWalkTests
+{
+    [Fact]
+    public void The_quick_jump_panel_covers_the_window_and_not_only_the_header_row()
+    {
+        var palette = Xaml("MainWindow.xaml").Descendants().Single(e => e.Name.LocalName == "CommandPalette");
+        Assert.Equal("3", Attr(palette, "Grid.RowSpan"));
+    }
+
+    [Theory]
+    [InlineData("Views/EventExplorerView.xaml", "Modificări de conturi (4720/4732)")]
+    [InlineData("Edition/Unclassified/ProcessContainmentView.xaml", "E de încredere")]
+    public void The_controls_that_were_cut_off_wrap(string view, string content)
+    {
+        var control = Xaml(view).Descendants().Single(e => Attr(e, "Content") == content);
+        Assert.Equal("WrapPanel", control.Parent!.Name.LocalName);
+    }
+}
