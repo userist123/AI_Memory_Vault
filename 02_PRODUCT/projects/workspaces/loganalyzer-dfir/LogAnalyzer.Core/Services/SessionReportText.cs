@@ -17,7 +17,8 @@ namespace LogAnalyzer.Core.Services
         public const string IntegrityHeading = "1. Amprentele SHA-256 ale fișierelor încărcate";
 
         public const string NoHashes =
-            "Neverificat: pentru această sesiune nu este disponibil niciun hash de fișier. Integritatea datelor din raport nu a fost verificată.";
+            "Neverificat: pentru fișierele încărcate în această sesiune nu este disponibil niciun hash, deci integritatea lor nu a fost verificată. " +
+            "Fraza nu privește probele unui caz: reverificarea lor este cea din pagina Investigație.";
 
         public const string HashesPreamble = "SHA-256 calculate la import. Nu au fost verificate din nou pentru acest raport.";
 

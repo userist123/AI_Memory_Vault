@@ -1418,7 +1418,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             using var held = HoldDataForExport();
             if (held is null) return;
-            var dialog = new SaveFileDialog { Filter = "Raport PDF (*.pdf)|*.pdf", FileName = $"Raport_Forenzic_{DateTime.Now:yyyyMMdd_HHmmss}.pdf" };
+            var dialog = new SaveFileDialog { Filter = "Raport PDF (*.pdf)|*.pdf", FileName = $"Raport_sesiune_{DateTime.Now:yyyyMMdd_HHmmss}.pdf" };
             if (dialog.ShowDialog() == true)
             {
                 try 
@@ -1432,7 +1432,7 @@ namespace LogAnalyzer.UI.ViewModels
                 } 
                 catch (Exception ex) 
                 { 
-                    StatusMessage = $"Eroare PDF: {ex.Message}"; 
+                    StatusMessage = $"Eroare PDF: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}"; 
                 }
             }
         }
