@@ -4,7 +4,7 @@
 .DESCRIPTION
   Activation with a licence issued by LogAnalyzer.KeyGen for the hardware ID shown by the application, the first administrator, the first-run
   guide, every page of the menu, the station control with its PDF report, an investigation of this station with its report, the demonstration
-  case when there is one, then a second start. Everything
+  case when there is one, a very large log when asked, then a second start. Everything
   goes through the windows of the application (UI Automation for reading and typing, the real mouse for clicking), nothing through its code.
   Exit 0 = every step passed. A step that fails is an error annotation, a picture in the output folder and exit code 1; the later steps still run
   when they can. Runs under Windows PowerShell 5.1 (UI Automation is part of the .NET Framework there).
@@ -20,7 +20,8 @@ param(
     [Parameter(Mandatory)] [string] $OutputDirectory,
     [string] $DemoFolder = '',      # the seller's demonstration folder (with the subfolder 'caz'), opened as a saved case
     [int] $ControlMinutes = 10,
-    [int] $InvestigationMinutes = 15
+    [int] $InvestigationMinutes = 15,
+    [int] $LargeLogEvents = 0       # above 0: a log with that many events is written, imported on the log page and timed
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
@@ -28,9 +29,11 @@ try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
-Add-Type -IgnoreWarnings -ReferencedAssemblies System.Drawing -TypeDefinition @'
+Add-Type -IgnoreWarnings -ReferencedAssemblies System.Drawing, System.Core -TypeDefinition @'
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -140,7 +143,7 @@ public static class LaDesk
     {
         LaWindow box = null;
         foreach (LaWindow child in Children(dialog))
-            if (child.Class == "Edit" && (box == null || GetDlgCtrlID(child.Handle) == 1152)) box = child;
+            if (child.Class == "Edit" && (box == null || GetDlgCtrlID(child.Handle) == 1152 || GetDlgCtrlID(child.Handle) == 1148)) box = child;
         if (box == null) return false;
         SendMessageW(box.Handle, 0x000C, UIntPtr.Zero, text);
         return true;
@@ -163,6 +166,47 @@ public static class LaDesk
             try { PrintWindow(window, dc, 2); } finally { g.ReleaseHdc(dc); }
         }
         return bitmap;
+    }
+}
+
+public static class LaLog
+{
+    /// <summary>Fills a log the way a busy station does: a few kinds of events, texts with accounts, files and stations.</summary>
+    public static void Fill(string log, int events, int threads)
+    {
+        var writers = new System.Threading.Thread[threads];
+        for (int t = 0; t < threads; t++)
+        {
+            int first = t;
+            writers[t] = new System.Threading.Thread(delegate()
+            {
+                using (var writer = new EventLog(log, ".", log))
+                    for (int i = first; i < events; i += threads)
+                        writer.WriteEntry("Contul proba" + (i % 40) + " a deschis fișierul C:\\Lucru\\dosar" + (i % 500) + "\\document" + i + ".docx de pe stația LAB-PC" + (i % 25) +
+                                          " în sesiunea 0x" + i.ToString("x"), i % 50 == 0 ? EventLogEntryType.Warning : EventLogEntryType.Information, 1000 + i % 20);
+            });
+            writers[t].Start();
+        }
+        foreach (var writer in writers) writer.Join();
+    }
+
+    /// <summary>What the reader of Windows needs for the file: the records alone, with their XML, with their XML and their description.</summary>
+    public static string Cost(string path)
+    {
+        var said = new StringBuilder();
+        for (int how = 0; how < 3; how++)
+        {
+            Stopwatch clock = Stopwatch.StartNew(); int records = 0; long characters = 0;
+            using (var reader = new EventLogReader(path, PathType.FilePath))
+                for (EventRecord record; (record = reader.ReadEvent()) != null; records++)
+                    using (record)
+                    {
+                        if (how > 0) characters += record.ToXml().Length;
+                        if (how > 1) characters += (record.FormatDescription() ?? "").Length;
+                    }
+            said.AppendFormat("{0}{1} {2:0.0} s", how == 0 ? records + " înregistrări: " : ", ", how == 0 ? "numai citite" : how == 1 ? "cu XML" : "cu XML și descriere", clock.Elapsed.TotalSeconds);
+        }
+        return said.ToString();
     }
 }
 '@
@@ -449,6 +493,18 @@ function Set-Expert($Main, [bool] $On) {
     if ($On) { Open-Expander $Main 'Avansat: toate paginile aplicației' }
 }
 
+# A log with many events, written through Windows, exported to a file and removed again.
+function New-LargeLog([string] $Path, [int] $Events) {
+    $log = 'LogAnalyzerProba'
+    New-EventLog -LogName $log -Source $log
+    try {
+        Limit-EventLog -LogName $log -MaximumSize 1GB -OverflowAction OverwriteAsNeeded
+        [LaLog]::Fill($log, $Events, 4)
+        & "$env:SystemRoot\System32\wevtutil.exe" epl $log $Path /ow:true
+        if ($LASTEXITCODE -ne 0) { throw "wevtutil s-a oprit cu codul $LASTEXITCODE" }
+    } finally { Remove-EventLog -LogName $log }
+}
+
 # The text of an element found by its AutomationId (a text block has its text as its name).
 function Get-IdText($Window, [string] $Id) {
     $e = (Get-Root $Window).FindFirst($Below, (New-Object Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $Id)))
@@ -664,6 +720,41 @@ if ($ready) {
             Set-Expert $main $true
             Visit-Pages $main 'demo'
             Set-Expert $main $false
+        })
+    }
+
+    if ($LargeLogEvents -gt 0) {
+        [void](Step 'Un jurnal foarte mare' {
+            $file = Join-Path $env:TEMP 'jurnal-mare.evtx'
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            New-LargeLog $file $LargeLogEvents
+            Write-Host ('  jurnalul: {0} evenimente, {1:0} MB, scris în {2:0} s' -f $LargeLogEvents, ((Get-Item -LiteralPath $file).Length / 1MB), $clock.Elapsed.TotalSeconds)
+            Write-Host "  cititorul Windows, $([LaLog]::Cost($file))"
+            Set-Expert $main $true
+            Invoke-Click (Find-Element $main 'Jurnale Windows (EVTX)' $Type::RadioButton)
+            # the buttons under the menu wait hidden while the long list of pages is open
+            (Find-Element $main 'Avansat: toate paginile aplicației').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+            Start-Sleep -Seconds 1
+            Invoke-Click (Find-Element $main 'Încarcă jurnale Windows' $Type::Button)
+            $pick = Wait-Dialog 20 'alegerea jurnalelor'
+            if (-not [LaDesk]::Type($pick.Handle, $file)) { Save-Picture $pick 'alege-jurnalul'; throw 'fereastra de alegere a fișierelor nu are o casetă de text' }
+            [LaDesk]::Accept($pick.Handle)
+            $clock.Restart()
+            Wait-Idle $main {
+                Assert-NoMessage 'importul jurnalului mare'
+                if ($clock.Elapsed.TotalSeconds -lt 3) { return 'se importă' }
+                $busy = (Get-Root $main).FindFirst($Below, (New-Condition 'Încărcare și analiză probe' $Type::Text))
+                return (-not $busy -or $busy.Current.IsOffscreen)
+            } 20 'importul jurnalului mare'
+            Write-Host ('  importat în {0:0.0} s' -f $clock.Elapsed.TotalSeconds)
+            $clock.Restart()
+            Set-Expert $main $true
+            Invoke-Click (Find-Element $main 'Jurnale Windows (EVTX)' $Type::RadioButton); Start-Sleep -Seconds 1
+            Wait-Idle $main { return $true } 5 'pagina jurnalelor după import'
+            Save-Picture $main 'jurnal-mare'
+            Read-Page 'Jurnale Windows (EVTX), jurnal mare' $main | Select-Object -First 60 | ForEach-Object { Write-Host "    | $_" }
+            Set-Expert $main $false
+            Remove-Item -LiteralPath $file
         })
     }
 

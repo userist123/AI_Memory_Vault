@@ -2,7 +2,7 @@ name: LogAnalyzer customer run
 
 # The published application on a real Windows desktop, driven through its own windows the way a customer does: activation with a licence issued by
 # the vendor's tool, the first administrator, every page, the station control with its report, an investigation of the station, the demonstration case,
-# a second start; with the regional settings and the time zone of a Romanian customer.
+# a very large event log (one edition), a second start; with the regional settings and the time zone of a Romanian customer.
 # The licence key pair is made for this run and dies with the runner; the package built here is never delivered (the delivered one comes from
 # loganalyzer-dfir-build.yml, with the vendor's public key).
 
@@ -42,6 +42,7 @@ jobs:
           - edition: LogAnalyzer.Standalone
             project: LogAnalyzer.App.Classified/LogAnalyzer.App.Classified.csproj
             module: insula
+            large-log: 150000      # one edition is enough: the reader is the same in all three
           - edition: LogAnalyzer.Retea
             project: LogAnalyzer.App.Network/LogAnalyzer.App.Network.csproj
             module: arhipelag
@@ -52,6 +53,7 @@ jobs:
       EDITION: ${{ matrix.edition }}
       PROJECT: ${{ matrix.project }}
       MODULE: ${{ matrix.module }}
+      LARGE_LOG: ${{ matrix.large-log || 0 }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,7 +103,7 @@ jobs:
           Copy-Item -Path "publish/$env:EDITION/win-x64" -Destination $target -Recurse
           & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File eng/e2e/Invoke-CustomerRun.ps1 `
             -Exe (Join-Path $target "$env:EDITION.exe") -KeyGen "$env:RUNNER_TEMP/keygen/LogAnalyzer.KeyGen.exe" -PrivateKey "$env:RUNNER_TEMP/licence.key" `
-            -Module $env:MODULE -OutputDirectory "$env:RUNNER_TEMP\customer-run" -DemoFolder 'C:\Demo'
+            -Module $env:MODULE -OutputDirectory "$env:RUNNER_TEMP\customer-run" -DemoFolder 'C:\Demo' -LargeLogEvents $env:LARGE_LOG
           exit $LASTEXITCODE
 
       - name: Upload pictures and reports
