@@ -296,7 +296,7 @@ class CommandAdapter:
         # durable receipts).
         text=self._brief(p)
         facts={"brief_sha256":_digest(text),"folder_sha256":_digest(str(self.working_directory)),"mode":"write" if p.write_required else "read-only","model":model,
-               **{k:p.metadata[k] for k in ("tier","model_alias","model_note","route_sha256") if p.metadata.get(k)}}
+               **{k:p.metadata[k] for k in ("tier","model_alias","model_note","proposal","route_sha256") if p.metadata.get(k)}}
         result=run/"result.json"
         def finish(status,exit_code,final,error=None,**extra):
             record={"schema":"agent-dispatch.result.v1","task_id":p.task_id,"route_id":p.route_id,"runtime":p.target_runtime,"agent":p.target_agent,
@@ -414,6 +414,14 @@ def _verdict(answer:str,token:str)->str|None:
     stated={line for line in lines if line in (f"VERDICT {token}: PASS",f"VERDICT {token}: FAIL")}
     return lines[-1].rsplit(" ",1)[1] if len(stated)==1 and lines[-1] in stated else None
 
+def _earlier_verdicts(path:Path)->list[dict]:
+    """The verdicts that a new check would write over, newest last: a FAIL stays on record when verify runs again."""
+    try: old=json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError): return []
+    if not isinstance(old,dict): return []
+    kept=old.get("earlier") if isinstance(old.get("earlier"),list) else []
+    return [*kept,{k:old[k] for k in ("verdict","reason","verifier_runtime","model") if old.get(k)}][-20:]
+
 class AgentDispatcher:
     def __init__(self,registry:RouteRegistry,adapters:dict[str,RuntimeAdapter]|None=None,artifact_root:str|Path|None=None):
         self.registry=registry; self.adapters=adapters or {}
@@ -435,11 +443,16 @@ class AgentDispatcher:
         agent=self.registry.agents[decision.primary.agent_id]
         read=decision.classification
         verifier=decision.verifier
+        write=bool(read.get("write",False))
+        # The router may give a private change to a model that only answers in text, and says so in its warnings: the
+        # work is then a proposal to apply by hand, not a write task that no program can do.
+        proposal=write and not self.registry.runtimes[decision.primary.runtime_id].writable
         return WorkPacket(f"task_{uuid.uuid4().hex[:12]}",decision.route_id,source_agent,agent.id,decision.primary.runtime_id,agent.prompt_profile,decision.primary.transport,goal,acceptance_criteria,constraints,memory_refs,timeout_seconds,
             metadata={"profile_ref":agent.profile_ref,"selected_skills":list(decision.primary.selected_skills),"route_status":decision.status.value,
                       **self._worker_model(goal,decision.primary.runtime_id,str(read.get("risk","medium"))),
-                      **({"verifier":f"{verifier.agent_id} on {verifier.runtime_id}, in a separate step"} if verifier else {})},
-            write_required=bool(read.get("write",False)))
+                      **({"verifier":f"{verifier.agent_id} on {verifier.runtime_id}, in a separate step"} if verifier else {}),
+                      **({"proposal":"the change is only described; nothing was written"} if proposal else {})},
+            write_required=write and not proposal)
     def _adapter(self,rt:RuntimeDescriptor,timeout_seconds:int)->RuntimeAdapter|None:
         if rt.id in self.adapters: return self.adapters[rt.id]
         if rt.transport=="command": return CommandAdapter(rt.id, rt.adapter_ref, rt.model, executable=rt.executable or None, dispatch_root_path=self.artifact_root, endpoint=rt.endpoint, allow_write=self.registry.allow_write)
@@ -492,7 +505,8 @@ class AgentDispatcher:
         run=_existing_run_dir(self.artifact_root,task_id)
         record={"schema":"agent-verification.v1","task_id":task_id,"goal_sha256":_digest(goal)}
         def close(verdict,reason,shown=None,**facts):
-            stored={**record,**facts,"verdict":verdict,"reason":reason}
+            earlier=_earlier_verdicts(run/"verification.json")
+            stored={**record,**facts,"verdict":verdict,"reason":reason,**({"earlier":earlier} if earlier else {})}
             (run/"verification.json").write_text(json.dumps(stored,ensure_ascii=False,indent=2),encoding="utf-8")
             return {**stored,**(shown or {})}
         def blocked(reason,**more): return close("BLOCKED",reason,**more)

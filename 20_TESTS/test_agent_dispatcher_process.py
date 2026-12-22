@@ -368,6 +368,28 @@ def test_a_private_goal_is_not_handed_to_a_cloud_runtime_even_with_a_routed_deci
     assert result.status is DispatchStatus.BLOCKED and "local-only" in result.error
 
 
+def test_a_private_change_comes_back_as_a_proposal_from_the_local_model(tmp_path, monkeypatch):
+    """The router sends it to the model on this machine, which only answers in text: no write task, and it says so."""
+    asked = []
+    monkeypatch.setattr(D.shutil, "which", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(D, "resolve_program", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(D, "run_program", lambda cmd, stdin, *a, **k: asked.append(stdin) or D.ProgramRun(0, "--- a/parser.py", ""))
+    goal = "fix the bug in the parser, nothing may leave this machine"
+    decision = AgentRouter(REG).route(TaskRequest(goal=goal), {"local_llm": True, "claude_code": True})
+    assert decision.primary.runtime_id == "local_llm" and any(w.startswith("text_only_runtime") for w in decision.warnings)
+    d = AgentDispatcher(REG, artifact_root=tmp_path)
+    packet = d.make_packet(decision, goal, "test")
+    assert packet.write_required is False
+    result = d.dispatch(decision, packet)
+    assert result.status in (DispatchStatus.COMPLETED, DispatchStatus.PENDING_VERIFICATION), result.error
+    assert result.metadata["mode"] == "read-only" and "nothing was written" in result.metadata["proposal"]
+    assert "describe changes instead of making them" in asked[0]
+    # a program that can change files is not turned into a text answer: the owner's switch decides
+    decision = AgentRouter(REG).route(TaskRequest(goal="fix the bug in the parser", requested_runtime="codex"), {"codex": True})
+    packet = d.make_packet(decision, "fix the bug in the parser", "test")
+    assert packet.write_required is True and "proposal" not in packet.metadata
+
+
 # -- availability ---------------------------------------------------------------------------------
 
 @pytest.fixture
@@ -495,6 +517,20 @@ def test_the_verifier_decides_and_the_verdict_is_recorded(finished, verdict):
     assert packet.write_required is False and packet.acceptance_criteria == ("the tests pass",)
     assert packet.metadata["tier"] == "heavy" and GOAL in packet.goal and "looks fine" in packet.goal
     assert GOAL not in json.dumps({k: v for k, v in stored.items() if k != "answer"})
+
+
+def test_a_second_check_keeps_the_first_verdict_on_record(finished):
+    said = iter(["FAIL", "PASS", "PASS"])
+    d, task, run_dir, _ = finished(lambda goal: f"VERDICT {token_of(goal)}: {next(said)}")
+    assert "earlier" not in d.verify(task, GOAL, UP)
+    d.verify(task, GOAL + " ", UP)  # refused, and on record too
+    answer = d.verify(task, GOAL, UP)
+    stored = json.loads((run_dir / "verification.json").read_text(encoding="utf-8"))
+    assert answer["verdict"] == "PASS" and [x["verdict"] for x in answer["earlier"]] == ["FAIL", "BLOCKED"]
+    assert stored["earlier"] == answer["earlier"] and stored["earlier"][0]["reason"] == "the verifier's own verdict"
+    assert GOAL not in json.dumps(stored["earlier"])
+    (run_dir / "verification.json").write_text("[1", encoding="utf-8")
+    assert d.verify(task, GOAL, UP)["verdict"] == "PASS"
 
 
 @pytest.mark.parametrize("says", [
