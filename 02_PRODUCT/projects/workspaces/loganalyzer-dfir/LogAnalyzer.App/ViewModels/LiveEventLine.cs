@@ -20,18 +20,28 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (EventFacts.Process(ev) is { } start)
             {
-                var account = EventFacts.ActorName(ev);
                 var program = start.Image.Length > 0 ? start.Image : start.Command.Program;
                 var what = $"a pornit programul „{EventFacts.Shown(program, 160)}”";
                 var line = start.Command.Text.Length > 0 ? $"Linia de comandă: {EventFacts.Shown(start.Command.Text, 300)}" : "Linia de comandă nu este în eveniment.";
-                var who = account is null ? "Cineva (evenimentul nu arată contul)" : PlainStory.Who(account, null, ev.MachineName ?? "");
+                var who = Account(ev) ?? "cineva (evenimentul nu arată contul)";
                 return $"{char.ToUpperInvariant(who[0])}{who[1..]} {what}. {line}";
             }
             var said = new List<string>();
             EventMeaning.Explain(ev.EventId, ev.ProviderName ?? "", Fields(ev.XmlData), said);
+            // a script block carries no account name, only the identifier of the account PowerShell ran under
+            if (ev.EventId == 4104 && said.Count > 0 && Account(ev) is { } ran) said.Insert(0, $"Scriptul a rulat sub: {ran}");
             return said.Count > 0
                 ? EventFacts.Shown(string.Join(" ", said.Take(3).Select(s => s.TrimEnd('.') + ".")), 400)
                 : $"Evenimentul {ev.EventId} al sursei „{ev.ProviderName}” nu are o explicație în aplicație; mesajul Windows este dedesubt.";
+        }
+
+        /// <summary>Who the event names, by account or, failing that, by identifier; null when it shows neither.</summary>
+        private static string? Account(ParsedEvent ev)
+        {
+            var (name, sid) = (EventFacts.ActorName(ev), EventFacts.ActorSid(ev));
+            if (name is not null) return PlainStory.Who(name, null, ev.MachineName ?? "");
+            if (sid is null or "S-1-0-0") return null;
+            return EventFacts.IsSystemAccount(sid, null) ? "Windows (un cont al sistemului, nu o persoană)" : $"contul cu identificatorul {EventFacts.Shown(sid, 80)}";
         }
 
         private static Dictionary<string, string> Fields(string? xml)

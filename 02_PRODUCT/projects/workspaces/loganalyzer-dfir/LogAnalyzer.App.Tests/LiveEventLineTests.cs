@@ -33,6 +33,17 @@ public sealed class LiveEventLineTests
     }
 
     [Fact]
+    public void An_identifier_is_told_when_the_event_has_no_account_name()
+    {
+        var process = LiveEventLine.Plain(Event(4688, "Microsoft-Windows-Security-Auditing", ("SubjectUserSid", "S-1-5-21-0-0-0-1001"), ("NewProcessName", "C:\\a.exe")));
+        Assert.StartsWith("Contul cu identificatorul S-1-5-21-0-0-0-1001 a pornit", process);
+
+        var script = Event(4104, "Microsoft-Windows-PowerShell", ("ScriptBlockText", "Get-Date"));
+        script.XmlData = "<Event><System><Security UserID='S-1-5-21-0-0-0-1001'/></System><EventData><Data Name='ScriptBlockText'>Get-Date</Data></EventData></Event>";
+        Assert.StartsWith("Scriptul a rulat sub: contul cu identificatorul S-1-5-21-0-0-0-1001.", LiveEventLine.Plain(script));
+    }
+
+    [Fact]
     public void An_unknown_or_damaged_event_is_still_said_in_Romanian()
     {
         Assert.Contains("nu are o explicație", LiveEventLine.Plain(Event(59999, "Vendor")));
