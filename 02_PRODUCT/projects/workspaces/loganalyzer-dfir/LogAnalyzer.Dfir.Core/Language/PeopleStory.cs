@@ -90,7 +90,7 @@ public static class PeopleStory
             var all = (f.User ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(u => u != "-")
                                      .Select(u => (Raw: u, Name: AccountResolver.IsSid(u) && accountOfSid?.Invoke(u) is { Length: > 0 } n ? n : u)).ToList();
             var people = all.Where(a => !PlainStory.IsStationAccount(a.Name) && !PlainStory.IsOwnMachineAccount(a.Name, f.Host))
-                            .Select(a => Identify(a.Raw, a.Name, f.Host, personOf)).ToList();
+                            .Select(a => Canonical(a.Raw, a.Name, f.Host, personOf, accountOfSid?.Target as AccountNames)).ToList();
             var keys = people.Select(p => p.Key).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (keys.Count == 1)
             {
@@ -105,6 +105,7 @@ public static class PeopleStory
             else G("~none", PersonStoryKind.NoAuthor).Items.Add(f);
         }
 
+        JoinShortNames(groups, accountOfSid?.Target as AccountNames);
         var headed = groups.Values.Select(g => (g, Heading: Heading(g))).ToList();
         // two accounts the logs write differently but that read the same („Administrator” of WS01 and of WS02): the heading says which is which
         var repeated = headed.GroupBy(h => h.Heading, StringComparer.Ordinal).Where(x => x.Count() > 1).Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
@@ -118,6 +119,34 @@ public static class PeopleStory
             .OrderBy(s => s.Kind)
             .ThenByDescending(s => s.Serious).ThenByDescending(s => s.Lines.Count + s.Omitted).ThenBy(s => s.Heading, StringComparer.CurrentCulture)
             .ToList();
+    }
+
+    /// <summary>One account under several names is one paragraph, headed by the present name; the users register still wins.</summary>
+    private static (string Key, string? Person, string Account, string Name, string Qualifier) Canonical(string raw, string name, string host, Func<string, string?>? personOf, AccountNames? names)
+    {
+        var sid = names is null ? null : AccountResolver.IsSid(raw) ? raw : names.SidOf(raw);
+        if (sid is null || !names!.WasRenamed(sid) || names.Resolve(sid) is not { } now) return Identify(raw, name, host, personOf);
+        var id = Identify(sid, now, host, personOf);
+        return id.Person is null ? ("sid:" + sid, null, now, now, "") : id;
+    }
+
+    /// <summary>
+    /// „operator.demo” written without a domain is the only full account of that name on the station („STATIE-DEMO\operator.demo”): one paragraph. Two
+    /// accounts of the same short name, in the findings or in the events, are never joined.
+    /// </summary>
+    private static void JoinShortNames(Dictionary<string, Group> groups, AccountNames? names)
+    {
+        foreach (var key in groups.Keys.Where(k => k.StartsWith("name:", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            var bare = groups[key];
+            var shortName = key["name:".Length..];
+            var full = groups.Where(g => (g.Key.StartsWith("dom:", StringComparison.OrdinalIgnoreCase) || g.Key.StartsWith("local:", StringComparison.OrdinalIgnoreCase))
+                                         && g.Key.EndsWith("\\" + shortName, StringComparison.OrdinalIgnoreCase)).Select(g => g.Value).Take(2).ToList();
+            if (full.Count != 1 || (names?.DomainsOf(shortName, bare.Host).Count ?? 0) > 1) continue;
+            if (bare.Items.Any(f => f.Host.Length > 0 && full[0].Host.Length > 0 && !f.Host.Equals(full[0].Host, StringComparison.OrdinalIgnoreCase))) continue;
+            full[0].Items.AddRange(bare.Items);
+            groups.Remove(key);
+        }
     }
 
     /// <summary>The account as the logs write it, and the person the users register gives it (the register alone joins two accounts into one person).</summary>
