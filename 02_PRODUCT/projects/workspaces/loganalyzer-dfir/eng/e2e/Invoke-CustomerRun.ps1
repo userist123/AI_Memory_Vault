@@ -192,7 +192,7 @@ public static class LaLog
 
     public static int Records;
 
-    /// <summary>What the reader of Windows needs for the file: the records alone, and with their XML.</summary>
+    /// <summary>What the reader of Windows needs for the file: the records alone, with their XML, and going to the beginning of every part (cheap only while Windows does not walk there).</summary>
     public static string Cost(string path)
     {
         var said = new StringBuilder();
@@ -205,7 +205,14 @@ public static class LaLog
             Records = records;
             said.AppendFormat("{0} {1:0.0} s", how == 0 ? records + " înregistrări: numai citite" : ", cu XML", clock.Elapsed.TotalSeconds);
         }
-        return said.ToString();
+        Stopwatch seeks = Stopwatch.StartNew(); int parts = 0;
+        using (var reader = new EventLogReader(new EventLogQuery(path, PathType.FilePath)))
+            for (long first = 0; first < Records && seeks.Elapsed.TotalSeconds < 20; first += 1000, parts++)
+            {
+                reader.Seek(System.IO.SeekOrigin.Begin, first);
+                using (reader.ReadEvent()) { }
+            }
+        return said.AppendFormat(", {0} poziționări {1:0.00} s", parts, seeks.Elapsed.TotalSeconds).ToString();
     }
 
     /// <summary>
@@ -226,11 +233,14 @@ public static class LaLog
             {
                 try
                 {
+                    long at = 0;
                     using (var reader = new EventLogReader(new EventLogQuery(path, PathType.FilePath)))
                         for (int part; clock.Elapsed.TotalSeconds < seconds && (part = System.Threading.Interlocked.Increment(ref next)) < parts; )
                         {
-                            reader.Seek(System.IO.SeekOrigin.Begin, (long)part * Part);
                             EventRecord record;
+                            long first = (long)part * Part;
+                            if (first != at) { reader.Seek(System.IO.SeekOrigin.Begin, first - 1); using (record = reader.ReadEvent()) record.ToXml(); }    // the record in front of the part
+                            at = first + Part;
                             for (int here = 0; here < Part && (record = reader.ReadEvent()) != null; here++)
                                 using (record)
                                 {
@@ -539,7 +549,7 @@ function Set-Expert($Main, [bool] $On) {
 }
 
 # A log with many events, written through Windows and exported to a file; the readers are timed while its source is registered (Windows has the descriptions) and after its
-# removal (it has none). The log and its source are gone when this returns, also after an error; at most 6 x 25 s of measuring, so that the whole step stays under 6 minutes.
+# removal (it has none). The log and its source are gone when this returns, also after an error; at most 6 x 25 s + 20 s of measuring, so that the whole step stays under 6 minutes.
 function New-LargeLog([string] $Path, [int] $Events) {
     $log = 'LogAnalyzerProba'
     $clock = [Diagnostics.Stopwatch]::StartNew()
