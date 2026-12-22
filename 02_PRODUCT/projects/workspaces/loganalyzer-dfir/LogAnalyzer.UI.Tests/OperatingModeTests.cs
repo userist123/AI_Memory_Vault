@@ -64,6 +64,14 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
+        public void An_adapter_list_that_cannot_be_read_becomes_a_detail_and_does_not_stop_the_start()
+        {
+            static IEnumerable<string> Broken() { yield return "Ethernet"; throw new System.Net.NetworkInformation.NetworkInformationException(1); }
+            Assert.StartsWith("NetworkInterface indisponibil: ", Assert.Single(WindowsConnectivityProbe.OrReason(Broken)));
+            Assert.Equal(["Ethernet"], WindowsConnectivityProbe.OrReason(() => ["Ethernet"]));
+        }
+
+        [Fact]
         public void Probe_runs_on_this_station_without_throwing()
         {
             var s = new WindowsConnectivityProbe().Probe();

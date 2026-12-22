@@ -320,8 +320,9 @@ public sealed partial class AuthService
             bool reinit = File.Exists(AuditPath) && new FileInfo(AuditPath).Length > 0;
             var now = _clock();
             Directory.CreateDirectory(Dir);
-            WriteAccounts(new AccountsFile { Accounts = [new AuthAccount { Account = account, Person = person.Trim(), Role = AuthRole.Administrator, IsPrimaryAdmin = true, CreatedUtc = now }] });
+            // The password first: a first start interrupted between the two files is a first start again, never an account without a password („recuperare parolă”).
             Json.Write(PasswordPath, PasswordRules.Create(account, password, now));
+            WriteAccounts(new AccountsFile { Accounts = [new AuthAccount { Account = account, Person = person.Trim(), Role = AuthRole.Administrator, IsPrimaryAdmin = true, CreatedUtc = now }] });
             if (!File.Exists(PolicyPath)) Json.Write(PolicyPath, AuthPolicy.DefaultFor(_classified));
             if (reinit) Audit("auth.store_reinitialised", "(neautentificat)", account, "ok", "accounts.json absent; magazinul de autentificare a fost reinițializat offline", accountsChanged: true);
             Audit("auth.primary_admin_created", "(neautentificat)", account, "ok", "creat cu cont + parolă la prima rulare", accountsChanged: true);

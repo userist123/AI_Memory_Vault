@@ -2227,22 +2227,27 @@ namespace LogAnalyzer.UI.ViewModels
                     return list;
                 });
                 var pids = rows.Select(r => r.Pid).ToHashSet();
-                var nodes = rows.ToDictionary(r => r.Pid, r => new ProcessNode
-                {
-                    ProcessName = r.Path.Length > 0 ? $"{r.Name}  —  {r.Path}" : r.Name,
-                    PID = r.Pid,
-                    RiskColor = LogAnalyzer.Dfir.Analysis.Correlation.IsUserWritable(r.Path) ? ThemeColors.Medium : ThemeColors.TextMuted,
-                    ProcessIcon = "•",
-                });
-                foreach (var r in rows.OrderBy(r => r.Pid))
+                var nodes = new Dictionary<int, ProcessNode>();
+                foreach (var r in rows)
+                    nodes.TryAdd(r.Pid, new ProcessNode
+                    {
+                        ProcessName = r.Path.Length > 0 ? $"{r.Name}  —  {r.Path}" : r.Name,
+                        PID = r.Pid,
+                        RiskColor = LogAnalyzer.Dfir.Analysis.Correlation.IsUserWritable(r.Path) ? ThemeColors.Medium : ThemeColors.TextMuted,
+                        ProcessIcon = "•",
+                    });
+                foreach (var r in rows.DistinctBy(r => r.Pid).OrderBy(r => r.Pid))
                 {
                     if (r.Pid != r.Ppid && pids.Contains(r.Ppid) && r.Pid != 0) nodes[r.Ppid].Children.Add(nodes[r.Pid]);
                     else ProcessTreeNodes.Add(nodes[r.Pid]);
                 }
             }
-            catch (Exception ex) when (ex is System.Management.ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+            // Any failure of WMI (service damaged, .NET Framework modules missing): the list stays empty and the reason is shown. Nothing awaits this method,
+            // so an exception let out of it would close the application right after sign-in.
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                StatusMessage = "Arborele de procese nu a putut fi citit: " + ex.Message;
+                ProcessTreeNodes.Clear();
+                StatusMessage = "Arborele de procese nu a putut fi citit: " + ex.GetBaseException().Message;
             }
         }
 

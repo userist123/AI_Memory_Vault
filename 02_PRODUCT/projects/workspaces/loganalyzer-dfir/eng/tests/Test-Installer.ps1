@@ -299,6 +299,7 @@ try {
     Check ([IO.File]::Exists((P $target 'SHA256SUMS')) -and $script:registry['LogAnalyzer.Retea'].Version -eq '1.0') 'instalare: manifest și înregistrare'
     Put (P $target 'license.lic') 'LICENTA-TEST'
     Put (P $target 'AuditLogs/audit.log') 'jurnal'
+    Put (P $target 'startup_debug_selftest.log') 'timpii unei probe rulate de operator în folderul instalat'
     $v2 = New-Package 'pachet v2' '2.0' 'v2'
 
     function Hidden { [IO.Directory]::GetDirectories((P $pf 'LogAnalyzer')) | Where-Object { [IO.Path]::GetFileName($_).StartsWith('.') } }

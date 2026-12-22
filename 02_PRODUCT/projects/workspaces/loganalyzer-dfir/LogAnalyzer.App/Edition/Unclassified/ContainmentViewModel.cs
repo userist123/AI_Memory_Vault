@@ -171,12 +171,17 @@ namespace LogAnalyzer.UI.ViewModels
             EnsureCase();
             // A Failed partial containment still holds active rules: it is skipped too, never re-contained every tick.
             var contained = ContainmentAutoPolicy.AlreadyHandled(Incidents);
-            var suspects = await Task.Run(() => SuspiciousProcessDetector.Scan(_trusted));
-            foreach (var s in suspects.Where(s => s.EligibleForAutoContainment && !contained.Contains(s.Path)))
+            try
             {
-                contained.Add(s.Path);
-                await ContainAsync(s.Path, s.Pid, $"automat: {string.Join("; ", s.Reasons)}", suspend: false);
+                var suspects = await Task.Run(() => SuspiciousProcessDetector.Scan(_trusted));
+                foreach (var s in suspects.Where(s => s.EligibleForAutoContainment && !contained.Contains(s.Path)))
+                {
+                    contained.Add(s.Path);
+                    await ContainAsync(s.Path, s.Pid, $"automat: {string.Join("; ", s.Reasons)}", suspend: false);
+                }
             }
+            // Nothing awaits a timer tick: an exception let out of it would close the application while it watches the station. The next tick tries again.
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Status = "Izolarea automată nu a putut verifica procesele la această trecere: " + ex.GetBaseException().Message; }
         }
 
         [RelayCommand]

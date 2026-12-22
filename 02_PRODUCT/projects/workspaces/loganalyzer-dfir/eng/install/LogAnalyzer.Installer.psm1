@@ -19,6 +19,7 @@ $script:TrustedOwners = @('S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-341852
 $script:MaxManifestBytes = 2MB
 $script:MaxManifestEntries = 5000
 $script:SelfTestSeconds = 300
+# Jurnal de timpi scris lângă executabil de versiunile dinainte de 1.0.0 la --self-test; fără valoare, nu se reia și nu se păstrează.
 $script:SelfTestLogName = 'startup_debug_selftest.log'
 # Fișierele de acest fel, apărute în folderul instalat fără să fie din pachet, nu se reiau în versiunea nouă (se păstrează deoparte).
 $script:CodeExtensions = @('.exe', '.dll', '.sys', '.com', '.scr', '.ps1', '.psm1', '.psd1', '.cmd', '.bat', '.vbs', '.js', '.msi', '.msc', '.lnk')
@@ -304,7 +305,7 @@ function Get-LaUpgradePlan {
     $carry = New-Object 'Collections.Generic.List[object]'
     $preserve = New-Object 'Collections.Generic.List[object]'
     foreach ($f in @($Existing)) {
-        if ($null -eq $f -or $f.Path -ieq $script:ManifestName -or $f.Path -ieq $script:SignatureName) { continue }
+        if ($null -eq $f -or $f.Path -ieq $script:ManifestName -or $f.Path -ieq $script:SignatureName -or $f.Path -ieq $script:SelfTestLogName) { continue }
         $isLicense = $f.Path -ieq $script:LicenseName
         if (-not $isLicense -and $old.ContainsKey($f.Path) -and $old[$f.Path] -eq $f.Hash) { continue }
         if ($new.ContainsKey($f.Path)) {
@@ -323,7 +324,7 @@ function Get-LaUninstallPlan {
     param($OldEntries, $Existing)
     $old = ConvertTo-LaHashMap $OldEntries
     return @(@($Existing) | Where-Object {
-        $null -ne $_ -and $_.Path -ine $script:ManifestName -and $_.Path -ine $script:SignatureName -and
+        $null -ne $_ -and $_.Path -ine $script:ManifestName -and $_.Path -ine $script:SignatureName -and $_.Path -ine $script:SelfTestLogName -and
         ($_.Path -ieq $script:LicenseName -or -not $old.ContainsKey($_.Path) -or $old[$_.Path] -ne $_.Hash)
     })
 }

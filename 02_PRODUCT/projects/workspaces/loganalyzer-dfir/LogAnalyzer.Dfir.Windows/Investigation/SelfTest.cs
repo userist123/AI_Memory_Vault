@@ -102,16 +102,12 @@ public static class SelfTest
         return steps;
     }
 
-    public static string FormatTimings(IEnumerable<Step> steps) =>
-        string.Join(Environment.NewLine, steps.Select(s => $"{s.Ms,7} ms  {(s.Ok ? "OK  " : "FAIL")} {s.Name}")) + Environment.NewLine +
-        $"{steps.Sum(s => s.Ms),7} ms  total" + Environment.NewLine;
-
-    /// <summary>The step lines and the verdict. <paramref name="refusal"/> is why the run fails although the steps may pass: then the verdict is FAILED.</summary>
+    /// <summary>The step lines (with their duration) and the verdict. <paramref name="refusal"/> is why the run fails although the steps may pass: then the verdict is FAILED.</summary>
     public static string Format(IEnumerable<Step> steps, string? refusal = null)
     {
         var failed = steps.Where(s => !s.Ok).Select(s => s.Name).ToList();
         var reason = refusal ?? (failed.Count > 0 ? "failed steps: " + string.Join(", ", failed) : null);
-        return string.Join(Environment.NewLine, steps.Select(s => $"{(s.Ok ? "OK  " : "FAIL")} {s.Name} {s.Detail}")) + Environment.NewLine +
+        return string.Join(Environment.NewLine, steps.Select(s => $"{(s.Ok ? "OK  " : "FAIL")} {s.Name} {s.Detail} ({s.Ms} ms)")) + Environment.NewLine +
             (reason is null ? "SELF-TEST PASSED" : $"REASON {reason.ReplaceLineEndings(" ")}{Environment.NewLine}SELF-TEST FAILED") + Environment.NewLine;
     }
 
@@ -130,9 +126,7 @@ public static class SelfTest
             try { Console.Error.WriteLine(writeProblem); } catch (IOException) { }
         }
         try { Console.Out.Write(text); } catch (IOException) { }
-        // The step timings, next to the executable like startup_debug.log (best effort: the folder may be read-only).
-        try { File.WriteAllText(Path.Combine(baseDirectory, "startup_debug_selftest.log"), FormatTimings(steps), new UTF8Encoding(false)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        // Nothing is written next to the executable: the installer compares that folder with the verified package, and a file left there stopped every later update.
         return startupExit != 0 ? startupExit : writeProblem is not null ? OutputRefusedExitCode : steps.All(s => s.Ok) ? 0 : 1;
     }
 

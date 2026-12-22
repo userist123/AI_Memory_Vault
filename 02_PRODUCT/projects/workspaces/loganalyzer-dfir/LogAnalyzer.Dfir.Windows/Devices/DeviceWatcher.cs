@@ -48,9 +48,9 @@ public sealed class DeviceWatcher : IDisposable
             _watchers.Add(w);
             return true;
         }
-        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException or TypeInitializationException or PlatformNotSupportedException)
         {
-            Failed?.Invoke("Supravegherea în timp real nu a putut porni (" + query.Split(' ')[3] + "): " + ex.Message);
+            Failed?.Invoke("Supravegherea în timp real nu a putut porni (" + query.Split(' ')[3] + "): " + ex.GetBaseException().Message);
             return false;
         }
     }

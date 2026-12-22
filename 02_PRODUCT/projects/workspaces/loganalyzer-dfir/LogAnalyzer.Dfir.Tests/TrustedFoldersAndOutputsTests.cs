@@ -116,6 +116,8 @@ public sealed class TrustedFoldersAndOutputsTests : IDisposable
         Assert.Equal("REASON the start-up was refused (exit 5): " + lines[0], report[^2]);
         Assert.DoesNotContain("SELF-TEST PASSED", report);
         Assert.Null(SelfTest.WriteReport(path, "SELF-TEST PASSED"));   // still recognised as a report of the application
+        // The folder of the program holds only the package: a file left there by the self-test stopped every later update of the installation.
+        Assert.Equal([path], Directory.EnumerateFiles(_dir));
     }
 
     [Fact]
@@ -123,6 +125,7 @@ public sealed class TrustedFoldersAndOutputsTests : IDisposable
     {
         SelfTest.Step[] ok = [new("pdf", true, "1 bytes")];
         Assert.EndsWith("SELF-TEST PASSED" + Environment.NewLine, SelfTest.Format(ok));
+        Assert.StartsWith("OK   pdf 1 bytes (0 ms)", SelfTest.Format(ok));
         Assert.DoesNotContain("REASON", SelfTest.Format(ok));
         var failed = SelfTest.Format([.. ok, new SelfTest.Step("sqlcipher", false, "x")]);
         Assert.Contains("REASON failed steps: sqlcipher" + Environment.NewLine + "SELF-TEST FAILED", failed);

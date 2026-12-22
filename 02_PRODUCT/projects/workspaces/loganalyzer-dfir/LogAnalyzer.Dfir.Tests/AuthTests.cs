@@ -224,6 +224,23 @@ public sealed class AuthTests : IDisposable
         Assert.Equal(ChainStatus.Valid, svc.VerifyAudit().Status);
     }
 
+    [Theory]
+    [InlineData(AuthService.PasswordFileName)]
+    [InlineData(AuthService.AccountsFileName)]
+    public void A_first_start_interrupted_while_writing_a_file_is_a_first_start_again_never_a_password_recovery(string refused)
+    {
+        var svc = Svc();
+        Directory.CreateDirectory(Path.Combine(_dir, refused));                                // the write of this file fails
+        Assert.ThrowsAny<Exception>(() => svc.CreatePrimaryAdmin(Admin, "Admin", Pw));
+        Directory.Delete(Path.Combine(_dir, refused));
+
+        var again = Svc();
+        Assert.Equal(AuthSetupState.FirstRun, again.SetupState);
+        Assert.True(again.CreatePrimaryAdmin(Admin, "Admin", Pw).Ok);
+        Assert.True(again.SignInWithPassword(Admin, Pw).Ok);
+        Assert.DoesNotContain("auth.store_reinitialised", AuditText);                         // nothing had been set up, so nothing was reinitialised
+    }
+
     [Fact]
     public void Reinitialising_the_store_offline_is_detected_and_audited_and_the_old_audit_chain_is_kept()
     {

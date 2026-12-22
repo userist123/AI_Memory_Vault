@@ -42,6 +42,14 @@ public class Wp6aXamlTests
     }
 
     [Fact]
+    public void No_screen_carries_a_version_number_written_by_hand()
+    {
+        foreach (var f in AllXaml())
+            Assert.False(Regex.IsMatch(File.ReadAllText(f), @"(Text|Content|Header|Title)=""[^""]*\bv\d+\.\d+"), $"{Path.GetFileName(f)}: the version comes from DfirInfo.ApplicationVersion");
+        Assert.Contains("TxtVersion.Text = LogAnalyzer.Dfir.Model.DfirInfo.ApplicationVersion", Read("Views", "SplashWindow.xaml.cs"));
+    }
+
+    [Fact]
     public void Sidebar_shows_human_phrases_for_the_glossary_terms_and_keeps_the_technical_name_as_tooltip()
     {
         var main = Read("MainWindow.xaml");
