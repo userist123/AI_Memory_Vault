@@ -229,7 +229,8 @@ public static partial class ControlEvaluator
         var admins = f.Accounts.Where(a => a.IsAdministrator && !a.Disabled).ToList();
         Add(r, "C02", "Conturi", "Administratori locali activi", ControlStatus.DeVerificat,
             $"{Ro.Capitalize(Ro.CountMasc(admins.Count, "cont activ", "conturi active"))} cu drepturi de administrator: {string.Join(", ", admins.Select(a => a.Name))}. Comparați cu lista aprobată."
-            + (gap is null ? "" : $" Atenție: lista conturilor locale este incompletă ({gap.Reason}); pot exista și alți administratori."),
+            + (gap is null ? "" : $" Atenție: lista conturilor locale este incompletă ({gap.Reason}); pot exista și alți administratori.")
+            + WindowsAdminAccountNote(admins.Select(a => a.Name)),
             admins.Select(a => $"{a.Name} ({a.Sid}), ultima autentificare {ReportClock.Stamp(a.LastLogonUtc, "necunoscută")}"),
             "Fiecare administrator trebuie să aibă aprobare scrisă; conturile de administrator nu se folosesc pentru lucrul zilnic.");
 
@@ -326,8 +327,8 @@ public static partial class ControlEvaluator
         var fw = new[] { "Domain", "Private", "Public" }.Select(p => (p, FirewallProfile(f, p))).ToList();
         Add(r, "P07", "Politici", "Firewall Windows activ pe toate profilurile",
             fw.Any(x => x.Item2.State == "inactiv") ? ControlStatus.Neconform : fw.All(x => x.Item2.State == "activ") ? ControlStatus.Conform : ControlStatus.Nedeterminat,
-            string.Join("; ", fw.Select(x => $"profilul {(x.p == "Domain" ? "de domeniu" : x.p == "Private" ? "privat" : "public")}: {(x.Item2.State == "" ? "necunoscut" : x.Item2.State)}")),
-            fw.Select(x => x.Item2.Evidence),
+            string.Join("; ", fw.Select(x => $"profilul {FirewallProfileName(x.p)}: {(x.Item2.State == "" ? "necunoscut" : x.Item2.State)}")),
+            fw.SelectMany(x => x.Item2.Evidence),
             "Porniți firewall-ul Windows pe toate cele trei profiluri (domeniu, privat, public): Securitate Windows → Firewall și protecția rețelei; dacă este oprit prin politică, schimbați politica.");
 
         var av = S("Defender.AntivirusEnabled");
@@ -455,7 +456,7 @@ public static partial class ControlEvaluator
             "Cereți administratorului să pornească auditarea eșecurilor pentru „Kerberos Authentication Service” și „Credential Validation” (GPO-ul controlerelor de domeniu sau auditpol).");
     }
 
-    // research 2026-11-07 (Acoperirea auditului pe stații izolate): CIS Windows 11 v5.0.1 asks at least 196,608 KB; the old 128 MB was below it
+    // the Microsoft security baseline for Windows 11 asks at least 196,608 KB for the Security log; the old 128 MB was below it
     internal const int SecurityLogMinMB = 192;
 
     /// <summary>
@@ -509,7 +510,7 @@ public static partial class ControlEvaluator
         Add(r, "A02", "Audit", title, mb >= SecurityLogMinMB ? ControlStatus.Conform : ControlStatus.Neconform,
             $"Jurnalul Security are cel mult {mb} MB{(fromPolicy ? " (stabilit prin politică)" : "")}{(mb >= SecurityLogMinMB ? "" : $"; cerut: cel puțin {SecurityLogMinMB} MB")}. La umplere: {(mode switch { "Circular" => "suprascrie cele mai vechi evenimente", "AutoBackup" => "se arhivează automat", "Retain" => "nu se mai scriu evenimente noi", _ => "comportament necitit" })}.",
             [fromPolicy ? $"{policyKey} → MaxSize = {kb} KB (politică; are prioritate)" : $"Configurația jurnalului Security → {mb} MB (nu există politică pentru mărime)"],
-            $"Minimum {SecurityLogMinMB} MB (CIS: 196.608 KB; DISA STIG cere cât să încapă cel puțin o săptămână de evenimente); arhivare înainte de suprascriere pe stațiile care nu trimit jurnalele centralizat. Mărirea: eventvwr.msc → Windows Logs → Security → Properties → Maximum log size (KB) = 196608.");
+            $"Minimum {SecurityLogMinMB} MB (linia de bază de securitate Microsoft pentru Windows 11: 196.608 KB; DISA STIG cere cât să încapă cel puțin o săptămână de evenimente); arhivare înainte de suprascriere pe stațiile care nu trimit jurnalele centralizat. Mărirea: eventvwr.msc → Windows Logs → Security → Properties → Maximum log size (KB) = 196608.");
     }
 
     private static void AuditAndLogs(StationFacts f, ControlReport r)
@@ -1246,12 +1247,13 @@ public static partial class ControlEvaluator
             int cams = N("Hardware.Cameras"), mics = N("Hardware.Microphones"), spk = N("Hardware.Speakers");
             string camera = Consent(f, "Privacy.PolicyCamera", "Privacy.Webcam"), microphone = Consent(f, "Privacy.PolicyMicrophone", "Privacy.Microphone");
             bool camDeny = camera.Equals("Deny", StringComparison.OrdinalIgnoreCase), micDeny = microphone.Equals("Deny", StringComparison.OrdinalIgnoreCase);
-            bool exposed = cams > 0 && !camDeny || mics > 0 && !micDeny;
+            bool unread = cams > 0 && camera == "" || mics > 0 && microphone == "";   // not read is neither blocked nor allowed
+            bool exposed = cams > 0 && !camDeny && camera != "" || mics > 0 && !micDeny && microphone != "";
             Add(r, "P31", "Politici", "Cameră, microfon și difuzoare prezente și active",
                 cams + mics + spk == 0 ? ControlStatus.Conform : exposed && isolated ? ControlStatus.Neconform : ControlStatus.DeVerificat,
                 cams + mics + spk == 0 ? "Nu a fost găsită nicio cameră, niciun microfon și nicio ieșire audio activă."
-                    : $"Active: {Ro.CountFem(cams, "cameră", "camere")} ({S("Hardware.CameraNames")}), {Ro.CountMasc(mics, "microfon", "microfoane")} ({S("Hardware.MicrophoneNames")}), {Ro.CountFem(spk, "ieșire audio", "ieșiri audio")}. Politica de acces (P19): cameră {(camDeny ? "blocată" : "NEblocată")}, microfon {(micDeny ? "blocat" : "NEblocat")}. " +
-                      (exposed ? "Cel puțin una dintre ele este lăsată aplicațiilor." : "Politica blochează aplicațiile, dar dispozitivele rămân pornite în driver.") + " Acoperirea fizică a camerei și a microfonului se verifică separat (verificarea manuală M09).",
+                    : $"Active: {Ro.CountFem(cams, "cameră", "camere")} ({S("Hardware.CameraNames")}), {Ro.CountMasc(mics, "microfon", "microfoane")} ({S("Hardware.MicrophoneNames")}), {Ro.CountFem(spk, "ieșire audio", "ieșiri audio")}. Politica de acces (P19): cameră {(camera == "" ? "necitită" : camDeny ? "blocată" : "NEblocată")}, microfon {(microphone == "" ? "necitit" : micDeny ? "blocat" : "NEblocat")}. " +
+                      (exposed ? "Cel puțin una dintre ele este lăsată aplicațiilor." : unread ? "Setarea de acces nu a putut fi citită, deci nu se știe dacă aplicațiile au acces." : "Politica blochează aplicațiile, dar dispozitivele rămân pornite în driver.") + " Acoperirea fizică a camerei și a microfonului se verifică separat (verificarea manuală M09).",
                 [$"WMI Win32_PnPEntity (clasele Camera, Image, MEDIA, AudioEndpoint): {cams} + {mics} + {spk}", @"…\ConsentStore\webcam → Value = " + Shown(S("Privacy.Webcam")), @"…\ConsentStore\microphone → Value = " + Shown(S("Privacy.Microphone"))],
                 "Dezactivați în BIOS camera și microfonul neaprobate, acoperiți camera și completați verificarea manuală M09.");
         }
@@ -1375,11 +1377,10 @@ public static partial class ControlEvaluator
         var mic = Consent(f, "Privacy.PolicyMicrophone", "Privacy.Microphone");
         Add(r, "P19", "Politici", "Camera și microfonul blocate prin politică",
             cam == "" || mic == "" ? ControlStatus.Nedeterminat : cam.Equals("Deny", StringComparison.OrdinalIgnoreCase) && mic.Equals("Deny", StringComparison.OrdinalIgnoreCase) ? ControlStatus.Conform : ControlStatus.DeVerificat,
-            cam == "" || mic == "" ? "Setările pentru cameră și microfon nu au putut fi citite." + NoRead
-                : $"Acces la cameră: {ConsentText(cam)}; acces la microfon: {ConsentText(mic)}. „Blocat” înseamnă blocat pentru toate aplicațiile. Aplicația nu poate spune dacă stația are fizic cameră sau microfon.",
-            [@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam → Value = " + Shown(cam),
-             @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone → Value = " + Shown(mic),
-             @"HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy → LetAppsAccessCamera = " + Shown(f.Settings.GetValueOrDefault("Privacy.PolicyCamera", Absent)) + ", LetAppsAccessMicrophone = " + Shown(f.Settings.GetValueOrDefault("Privacy.PolicyMicrophone", Absent)) + " (1 = forțat permis, are prioritate)"],
+            cam == "" || mic == "" ? $"Nu se știe dacă accesul este blocat; nu s-a putut citi: {string.Join(", ", new[] { ConsentUnread(f, "cameră", "Privacy.Webcam", "Privacy.PolicyCamera"), ConsentUnread(f, "microfon", "Privacy.Microphone", "Privacy.PolicyMicrophone") }.Where(x => x.Length > 0))}." + NoRead
+                : $"Acces la cameră: {ConsentText(cam)}{(S("Privacy.PolicyCamera") == "1" ? " prin politică" : "")}; acces la microfon: {ConsentText(mic)}{(S("Privacy.PolicyMicrophone") == "1" ? " prin politică" : "")}. „Blocat” înseamnă blocat pentru toate aplicațiile. Aplicația nu poate spune dacă stația are fizic cameră sau microfon.",
+            [.. ConsentEvidence(f, "Camera", "webcam", "Privacy.Webcam", "LetAppsAccessCamera", "Privacy.PolicyCamera"),
+             .. ConsentEvidence(f, "Microfonul", "microphone", "Privacy.Microphone", "LetAppsAccessMicrophone", "Privacy.PolicyMicrophone")],
             "Camera și microfonul se acoperă, se deconectează sau se dezactivează din BIOS; verificați fizic stația.");
 
         static string ConsentText(string v) => v == Absent ? "nesetat" : v.Equals("Deny", StringComparison.OrdinalIgnoreCase) ? "blocat" : v.Equals("Allow", StringComparison.OrdinalIgnoreCase) ? "permis" : v;

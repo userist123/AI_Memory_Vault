@@ -40,6 +40,7 @@ public static partial class ControlEvaluator
         var evidence = new List<string>();
         var nonConform = new List<string>();
         var toVerify = new List<string>();
+        var unlisted = new List<string>();   // active accounts without a row in the register
 
         // clearance state of one row at the control date: valid / expired / future (not yet valid) / unreadable date / none
         (string State, string Why) Clearance(UserRow row)
@@ -99,7 +100,7 @@ public static partial class ControlEvaluator
             {
                 var rows = reg.ForAccount(a.Name, a.Sid).ToList();
                 var who = $"cont {a.Name}{(a.Sid.Length > 0 ? $" ({a.Sid})" : "")}";
-                if (rows.Count == 0) { nonConform.Add($"NECONFORM: {who}: activ pe stație, fără niciun rând în Registrul utilizatori"); continue; }
+                if (rows.Count == 0) { unlisted.Add(a.Name); nonConform.Add($"NECONFORM: {who}: activ pe stație, fără niciun rând în Registrul utilizatori"); continue; }
                 foreach (var x in rows) matched.Add(x);
                 var states = rows.Select(Clearance).ToList();
                 var person = string.Join(", ", rows.Select(x => x.Person).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase));
@@ -137,7 +138,8 @@ public static partial class ControlEvaluator
         const string noLocal = "Stația nu are niciun cont local de persoană de comparat cu registrul (stație de domeniu sau doar conturi încorporate); s-au verificat instruirea și angajamentul persoanelor din registru cu abilitare valabilă.";
         if (nonConform.Count > 0)
             Add(r, id, area, title, ControlStatus.Neconform,
-                $"{Ro.Capitalize(Ro.Count(nonConform.Count, "neconformitate", "neconformități"))} între conturile active și Registrul utilizatori: cont activ fără rând sau fără abilitare valabilă." + limit, shown, rec);
+                $"{Ro.Capitalize(Ro.Count(nonConform.Count, "neconformitate", "neconformități"))} între conturile active și Registrul utilizatori: cont activ fără rând sau fără abilitare valabilă." + limit
+                + (WindowsAdminAccountNote(unlisted) is { Length: > 0 } note ? note + " Dacă este contul făcut de Windows, treceți-l în registru la persoana pentru care a fost creat." : ""), shown, rec);
         else if (!accountsKnown)
             Add(r, id, area, title, ControlStatus.Nedeterminat, unread + limit, shown, rec);
         else if (people == 0)

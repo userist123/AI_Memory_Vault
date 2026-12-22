@@ -105,6 +105,36 @@ public sealed class ConfigurationHardeningTests
         Assert.DoesNotContain(none.Findings, f => f.RuleId == ConfigurationAudit.RuleFirewallOff);
     }
 
+    /// <summary>The policy of the private profile stands in PrivateProfile (StandardProfile = the old template): off in either is off, and the finding names the key (R11B, H3).</summary>
+    [Theory]
+    [InlineData(0, null, 1, "PrivateProfile")]
+    [InlineData(null, 0, 1, "StandardProfile")]
+    [InlineData(1, 0, 1, "StandardProfile")]
+    [InlineData(0, 1, 1, "PrivateProfile")]
+    [InlineData(1, null, 0, "")]                 // the policy switches on what is off locally
+    [InlineData(1, 1, 0, "")]
+    [InlineData(null, 1, 0, "local")]            // „on” in the old key alone does not hide a local „off”
+    [InlineData(null, null, 0, "local")]
+    [InlineData(null, null, 1, "")]
+    public void The_private_firewall_policy_is_read_from_both_keys(int? privateKey, int? oldKey, int local, string decided)
+    {
+        var sys = Sys(r => Dw(r, @"ControlSet001\" + FwKey + "StandardProfile", "EnableFirewall", local));
+        var res = Evaluate(sys, Soft(r =>
+        {
+            if (privateKey is { } p) Dw(r, PolKey + "PrivateProfile", "EnableFirewall", p);
+            if (oldKey is { } o) Dw(r, PolKey + "StandardProfile", "EnableFirewall", o);
+        }));
+        Assert.Empty(res.Gaps);
+        if (decided.Length == 0) { Assert.DoesNotContain(res.Findings, f => f.RuleId == ConfigurationAudit.RuleFirewallOff); return; }
+        var f = One(res, ConfigurationAudit.RuleFirewallOff);
+        Assert.EndsWith("pentru profilurile: Private (Standard)", f.Title);
+        var e = Assert.Single(f.SupportingEvidence);
+        Assert.Equal(decided == "local" ? @"SYSTEM\ControlSet001\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile\EnableFirewall"
+                                        : $@"SOFTWARE\Policies\Microsoft\WindowsFirewall\{decided}\EnableFirewall", e.Locator);
+        if (decided != "local") Assert.Contains($@"politica (SOFTWARE\Policies\Microsoft\WindowsFirewall\{decided})", f.Description);
+        Assert.Equal(decided == "local" && oldKey == 1, f.Limitations.Any(l => l.Contains("modelul administrativ vechi")));
+    }
+
     [Fact]
     public void Quick_without_the_firewall_policy_subkey_is_a_gap_and_the_local_off_finding_says_the_policy_was_not_confirmed()
     {

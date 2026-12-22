@@ -102,8 +102,13 @@ public static class ConfigurationAudit
     public const int Win11ReleaseBuild = 26100;
     public static readonly ConfigProbe TokenFilter = new("SOFTWARE", Sys, "LocalAccountTokenFilterPolicy");
     public static readonly ConfigProbe AlwaysInstall = new("SOFTWARE", @"Policies\Microsoft\Windows\Installer", "AlwaysInstallElevated");
-    /// <summary>Firewall profiles: (name in both the local FirewallPolicy key and the policy key, readable label).</summary>
-    public static readonly (string Name, string Label)[] FirewallProfiles = [("DomainProfile", "Domain"), ("StandardProfile", "Private (Standard)"), ("PublicProfile", "Public")];
+    /// <summary>
+    /// Firewall profiles: (name in the local FirewallPolicy key, readable label, policy keys). The local setting of a private network is in StandardProfile, its
+    /// policy in PrivateProfile (Windows Defender Firewall); <see cref="OldPolicyKey"/> under the policy key is the one of the old administrative template.
+    /// </summary>
+    public static readonly (string Name, string Label, string[] Policies)[] FirewallProfiles =
+        [("DomainProfile", "Domain", ["DomainProfile"]), ("StandardProfile", "Private (Standard)", ["PrivateProfile", OldPolicyKey]), ("PublicProfile", "Public", ["PublicProfile"])];
+    private const string OldPolicyKey = "StandardProfile";
     public static ConfigProbe FwPolicy(string profile) => new("SOFTWARE", @"Policies\Microsoft\WindowsFirewall\" + profile, "EnableFirewall");
     public static ConfigProbe FwLocal(string cs, string profile) => new("SYSTEM", $@"{cs}\Services\SharedAccess\Parameters\FirewallPolicy\{profile}", "EnableFirewall");
     public static ConfigProbe RemoteRegistry(string cs) => new("SYSTEM", $@"{cs}\Services\RemoteRegistry", "Start");
@@ -123,7 +128,7 @@ public static class ConfigurationAudit
     public static IReadOnlyList<ConfigProbe> Probes(string hive, string controlSet) => hive switch
     {
         "SOFTWARE" => [UacEnable, UacConsent, RtpLocal, RtpPolicy, AvPolicy, TokenFilter, AlwaysInstall, AutoAdminLogon, DefaultUserName, DefaultPassword,
-            ProductName, EditionId, DisplayVersion, CurrentBuild, Ubr, InstallationType, InsiderBranch, InsiderRing, InsiderContent, .. FirewallProfiles.Select(x => FwPolicy(x.Name))],
+            ProductName, EditionId, DisplayVersion, CurrentBuild, Ubr, InstallationType, InsiderBranch, InsiderRing, InsiderContent, .. FirewallProfiles.SelectMany(x => x.Policies).Select(FwPolicy)],
         "SYSTEM" => [Smb1(controlSet), WDigest(controlSet), Lsa(controlSet), RdpDeny(controlSet), RdpNla(controlSet), RemoteRegistry(controlSet), SmbSigning(controlSet),
             .. FirewallProfiles.Select(x => FwLocal(controlSet, x.Name))],
         _ => [],
@@ -497,40 +502,46 @@ public static class ConfigurationAudit
                 [.. HklmLimit, "Se arată doar serverul; semnarea cerută de client (LanmanWorkstation) și valoarea EnableSecuritySignature nu sunt citite aici."]));
     }
 
-    /// <summary>CFG-FIREWALL-OFF: per profile the policy value (SOFTWARE\Policies\Microsoft\WindowsFirewall\&lt;profile&gt;) wins over the local one (SYSTEM FirewallPolicy); the finding says which source decided.</summary>
+    /// <summary>
+    /// CFG-FIREWALL-OFF: per profile the policy value (SOFTWARE\Policies\Microsoft\WindowsFirewall\&lt;profile&gt;) wins over the local one (SYSTEM FirewallPolicy); the finding
+    /// names the key that decided. The private profile has two policy keys: off in either is off, and „on” in the old one alone does not hide a local setting that is off.
+    /// </summary>
     private static void Firewall(ConfigHive sys, ConfigHive? soft, string host, Func<string> nextId, ConfigAuditResult res)
     {
         var off = new List<(string Label, ConfigProbe P, ConfigValue V, bool ByPolicy)>();
         var policyUnknown = new List<string>();
-        foreach (var (name, label) in FirewallProfiles)
+        var oldKeyOn = new List<string>();
+        foreach (var (name, label, policies) in FirewallProfiles)
         {
             var local = FwLocal(sys.ControlSet, name);
             bool localRead = Read(sys, local, res, out var lv, out var lval);
-            var pol = FwPolicy(name);
-            bool policyRead = false, policyAbsent = false; uint pv = 0; ConfigValue? pval = null;
-            if (soft is not null)
+            bool decided = false, policyAbsent = soft is not null, oldOn = false;
+            foreach (var key in soft is null ? [] : policies)
             {
-                policyRead = Read(soft, pol, res, out pv, out pval);   // a policy probe that was not read is already a gap
-                policyAbsent = !policyRead && soft.Values.TryGetValue(pol.Locator, out var rec) && rec.Data is null;
+                var pol = FwPolicy(key);
+                if (Read(soft!, pol, res, out var pv, out var pval))   // a policy probe that was not read is already a gap
+                {
+                    if (pv == 0) off.Add((label, pol, pval! with { EvidenceId = pval.EvidenceId ?? soft!.EvidenceId, Sha256 = pval.Sha256 ?? soft!.Sha256 }, true));
+                    if (pv == 0 || key != OldPolicyKey) decided = true; else oldOn = true;
+                }
+                else if (!(soft!.Values.TryGetValue(pol.Locator, out var rec) && rec.Data is null)) policyAbsent = false;
             }
-            if (policyRead)
-            {
-                if (pv == 0) off.Add((label, pol, pval! with { EvidenceId = pval.EvidenceId ?? soft!.EvidenceId, Sha256 = pval.Sha256 ?? soft!.Sha256 }, true));
-                continue;   // the policy decides, on or off
-            }
+            if (decided) continue;   // the policy decides, on or off
             if (localRead && lv == 0)
             {
                 off.Add((label, local, lval!, false));
+                if (oldOn) oldKeyOn.Add(label);
                 if (!policyAbsent) policyUnknown.Add(label);
             }
         }
         if (off.Count == 0) return;
-        string names = string.Join(", ", off.Select(x => x.Label));
-        string sources = string.Join("; ", off.Select(x => $"{x.Label}: {(x.ByPolicy ? @"politica (SOFTWARE\Policies\Microsoft\WindowsFirewall)" : @"setarea locală (SYSTEM\…\FirewallPolicy)")}"));
+        string names = string.Join(", ", off.Select(x => x.Label).Distinct());
+        string sources = string.Join("; ", off.Select(x => $"{x.Label}: {(x.ByPolicy ? $@"politica ({x.P.Hive}\{x.P.Key})" : @"setarea locală (SYSTEM\…\FirewallPolicy)")}"));
         var evidence = off.Select(x => new EvidenceRef(x.V.EvidenceId ?? sys.EvidenceId, x.P.Locator, $"valoarea EnableFirewall (profil {x.Label}) din hive-ul {x.P.Hive} păstrat în caz", x.V.Sha256 ?? sys.Sha256, "EnableFirewall = 0", TimeSource, Channel)).ToList();
         var times = off.Where(x => x.V.KeyLastWriteUtc is not null).Select(x => x.V.KeyLastWriteUtc!.Value).ToList();
         var limits = new List<string> { "Se arată registrul, nu starea efectivă: un produs de securitate poate înlocui Windows Firewall, iar politica aplicată la pornire poate diferi.", "Valoarea este starea din hive la colectare; nu arată de când este așa." };
         if (policyUnknown.Count > 0) limits.Add($"Pentru profilurile {string.Join(", ", policyUnknown)} nu s-a putut confirma lipsa unei politici care să înlocuiască setarea locală (hive-ul SOFTWARE sau cheia de politică nu a fost citită).");
+        if (oldKeyOn.Count > 0) limits.Add($@"Pentru profilurile {string.Join(", ", oldKeyOn)} politica din modelul administrativ vechi (SOFTWARE\Policies\Microsoft\WindowsFirewall\{OldPolicyKey}) cere firewall-ul pornit, dar setarea locală este oprită; din registru nu se poate stabili care dintre ele se aplică.");
         res.Findings.Add(Build(sys, host, nextId, RuleFirewallOff, Severity.High, Confidence.Medium,
             "Windows Firewall este oprit în registru pentru profilurile: " + names,
             $@"Registrul arată EnableFirewall = 0 pentru profilurile {names}. Sursa care a decis, pe profil: {sources}. O valoare din politică (SOFTWARE\Policies\Microsoft\WindowsFirewall) are prioritate față de cea locală.",

@@ -74,18 +74,7 @@ public sealed class OfficerStore(string? path = null)
 
     public string RequestsDir => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "requests");
 
-    public OfficerStoreData Load()
-    {
-        try
-        {
-            var d = File.Exists(Path) ? JsonSerializer.Deserialize<OfficerStoreData>(File.ReadAllText(Path), LogAnalyzer.Dfir.IO.Json.Options) ?? new() : new();
-            d.Officers ??= []; d.Pending ??= [];
-            return d;
-        }
-        catch (JsonException) { return new(); }
-    }
-
-    /// <summary><see cref="Load"/> that also says when the list is there but cannot be read: an unreadable list is not an empty one.</summary>
+    /// <summary>The list (empty when there is no file). <paramref name="problem"/> says when it is there but cannot be read: an unreadable list is not an empty one.</summary>
     public OfficerStoreData TryLoad(out string? problem)
     {
         problem = null;

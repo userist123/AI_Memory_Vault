@@ -498,13 +498,20 @@ public static class StationFactCollector
     }
 
     /// <summary>
+    /// The keys under SOFTWARE\Policies\Microsoft\WindowsFirewall. The policy of a private network is in PrivateProfile (Windows Defender Firewall); StandardProfile
+    /// is the key of the old administrative template („Standard Profile”). Both are read: a firewall switched off in either must be seen.
+    /// </summary>
+    internal static readonly (string Profile, string Key)[] FirewallPolicyKeys =
+        [("Domain", "DomainProfile"), ("Private", "PrivateProfile"), ("Standard", "StandardProfile"), ("Public", "PublicProfile")];
+
+    /// <summary>
     /// The policy values that win over a local setting read elsewhere, kept raw (<see cref="Absent"/> = no policy, "" = not readable); the evaluator chooses
     /// (ControlEvaluator.Effective). The reader is a parameter so the exact keys can be tested.
     /// </summary>
     internal static void ReadPolicyOverrides(Dictionary<string, string> s, Func<string, string, string> hklm)
     {
         s["RDP.PolicyDenyTSConnections"] = hklm(@"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services", "fDenyTSConnections");
-        foreach (var (profile, key) in new[] { ("Domain", "DomainProfile"), ("Private", "StandardProfile"), ("Public", "PublicProfile") })
+        foreach (var (profile, key) in FirewallPolicyKeys)
             s["Firewall.Policy." + profile] = hklm(@"SOFTWARE\Policies\Microsoft\WindowsFirewall\" + key, "EnableFirewall");
         const string log = @"SOFTWARE\Policies\Microsoft\Windows\EventLog\Security";
         s["SecurityLog.PolicyMaxSizeKB"] = hklm(log, "MaxSize");
