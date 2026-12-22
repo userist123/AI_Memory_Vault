@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -36,11 +37,13 @@ DFIR_DENIED = [
     "git clone https://x/y", "echo hi > out.txt", "echo hi >> out.txt", "Get-Content a | Out-File b",
     "Set-Content b hi", "Add-Content b hi", "cat a | tee b", "cp a b", "mv a b", "rm a", "del a", "Remove-Item a",
     "New-Item x", "cd C:/x && curl http://y", "ls; wget http://y",  # hygiene: intentional-absolute-path
+    "ls\ncurl http://y", "ls\r\n  wget http://y", "A=1 curl http://y", "ls; A='1 2' B=2 sudo C=3 curl http://y",
+    "A=1;curl http://y", "echo A=1\ncurl http://y",
 ]
 DFIR_ALLOWED = [
     "ls -la", "cat evidence/a.evtx.json", "grep -r 4624 logs", "git status", "git log --oneline",
     "python -c \"print(1)\"", "sha256sum a.bin", "Get-FileHash a.bin", "grep -c 'a>b' file",
-    "git diff 2>&1", "echo 2>/dev/null",
+    "git diff 2>&1", "echo 2>/dev/null", "ls\ngrep curl log", "A=curl ls", "python -c \"a = 1\ncopy = 2\"",
 ]
 
 
@@ -52,6 +55,14 @@ def test_dfir_bash_network_and_writes_are_denied(tmp_path, cmd):
 @pytest.mark.parametrize("cmd", DFIR_ALLOWED)
 def test_dfir_read_only_bash_is_allowed(tmp_path, cmd):
     assert _call(tmp_path, "dfir-analyst", "Bash", {"command": cmd}) is None
+
+
+@pytest.mark.parametrize("tool, unit", [("Bash", ";a="), ("Bash", '\\"'), ("Bash", "\n"), ("PowerShell", '`"')])
+def test_a_very_long_command_is_judged_in_time_and_not_let_through(tmp_path, tool, unit):
+    long = "echo " + unit * (120_000 // len(unit))
+    start = time.monotonic()
+    assert _call(tmp_path, "dfir-analyst", tool, {"command": long + "\ncurl http://y"}) == "deny"
+    assert time.monotonic() - start < 5  # the quoted text alone once took 1.7 s per 20,000 characters, growing with the square
 
 
 def test_other_agents_and_main_session_bash_is_untouched_by_the_dfir_guard(tmp_path):

@@ -231,13 +231,14 @@ def test_session_id_cannot_escape_the_cache_dir(home):
 
 # -- review fixes ------------------------------------------------------------------
 
-@pytest.mark.parametrize("field", ["agent_id", "agent_type"])
-def test_subagent_tool_calls_are_never_counted_or_blocked(home, field):
+@pytest.mark.parametrize("extra", [{"agent_id": "vault-worker-1"},
+                                   {"agent_type": "vault-worker", "transcript_path": "/p/s1/subagents/agent-a1.jsonl"}])
+def test_subagent_tool_calls_are_never_counted_or_blocked(home, extra):
     _prompt(home, IMPLEMENT)
     for _ in range(3):
         _tool(home)
     before = _state(home)
-    assert all(_tool(home, extra={field: "vault-worker-1"}) is None for _ in range(5))
+    assert all(_tool(home, extra=extra) is None for _ in range(5))
     assert _state(home) == before
     assert _tool(home)["permissionDecision"] == "deny"  # the main session is still bound
 
@@ -320,6 +321,8 @@ def test_worker_with_the_same_brief_stays_cheap(home):
     "python -m routing.route_cli route `touch x`",
     "python -m routing.route_cli route > out.txt",
     "python -m routing.other route",
+    "python -m cognitive_core.recall_cli route",
+    "python -m cognitive_core.route_cli probe",
     "python -m routing.route_cli status",
 ])
 def test_mentioning_the_router_does_not_mark_vault_routed(home, command):
@@ -333,6 +336,7 @@ def test_mentioning_the_router_does_not_mark_vault_routed(home, command):
     "PYTHONPATH=03_IMPLEMENTATION/packages python3 -m routing.route_cli dispatch --goal x --execute",
     "/usr/bin/python3 -m routing.route_cli route --goal x",
     'python -m routing.route_cli route --goal "a; b & c | d"',  # separators inside quotes are data
+    "python -m cognitive_core.route_cli route --goal x",  # the launcher that needs no PYTHONPATH
 ])
 def test_invoking_the_router_marks_vault_routed(home, command):
     _prompt(home, IMPLEMENT)

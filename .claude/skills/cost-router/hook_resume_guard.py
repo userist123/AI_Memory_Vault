@@ -12,16 +12,19 @@ For a SendMessage whose `to` names a subagent of this session (its transcript is
   - a second resume of the same agent is denied, with the checkpoint recipe in the reason;
   - a first resume of an agent whose context exceeds RESUME_WARN_TOKENS (150k; env
     COST_ROUTER_RESUME_MAX_TOKENS) is allowed with a warning suggesting a fresh agent.
-Anything else (a teammate, another session, "main", an unknown name) is left alone when the session's
-subagents directory exists; when it cannot be resolved (no transcript path, no directory) the resume is
-counted by the named agent id, so a second resume is still denied instead of failing open. Every call is
-left alone when COST_ROUTER_ENFORCE=0 or the prompt carries "#direct". Any error: no output, exit 0.
+Not a resume, so neither counted nor denied: a message to an agent that is still working (see still_running), and
+anything that is not a subagent of this session (a teammate, another session, "main", an unknown name). A session
+whose transcript exists without a subagents directory has no subagent to resume. When the transcript itself cannot be
+found the message is counted by the named agent id, so a second resume is still denied instead of failing open. Every
+call is left alone when COST_ROUTER_ENFORCE=0 or the prompt carries "#direct" on its first line. Any error: no
+output, exit 0.
 """
 from __future__ import annotations
 
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
@@ -39,6 +42,44 @@ def threshold() -> int:
         return RESUME_WARN_TOKENS
 
 
+TAIL_BYTES = 256 * 1024
+RUNNING_SECONDS = 15 * 60  # longer than any single tool call: an older open turn belongs to an agent that was stopped
+
+
+def still_running(transcript) -> bool:
+    """True when the agent's own transcript shows an open turn: its last message is a tool call or something it has
+    not answered yet, written a short while ago. False when the turn is finished or when it cannot be told (no
+    message, an unknown shape, an old file): the message then counts as a resume."""
+    try:
+        with open(transcript, "rb") as fh:
+            info = os.fstat(fh.fileno())
+            if time.time() - info.st_mtime > RUNNING_SECONDS:
+                return False
+            fh.seek(max(0, info.st_size - TAIL_BYTES))
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return False
+    for line in reversed(lines):
+        try:
+            rec = json.loads(line)
+        except (ValueError, RecursionError):
+            continue  # the first line of the tail may be cut
+        kind = rec.get("type") if isinstance(rec, dict) else None
+        attachment = rec.get("attachment") if kind == "attachment" else None
+        if isinstance(attachment, dict) and attachment.get("type") == "max_turns_reached":
+            return False  # stopped by its turn limit: the open tool result will never be answered
+        message = rec.get("message") if kind in ("user", "assistant") else None
+        if not isinstance(message, dict):
+            continue  # other attachments and progress records say nothing about the turn
+        content = message.get("content")
+        blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+        if kind == "assistant":
+            return message.get("stop_reason") == "tool_use" or any(b.get("type") == "tool_use" for b in blocks)
+        text = content if isinstance(content, str) else " ".join(str(b.get("text") or "") for b in blocks)
+        return not rec.get("toolEndsTurn") and "[Request interrupted" not in text
+    return False
+
+
 def decide(data: dict):
     """Return (decision, reason) with decision in {"deny", "warn"}, or None to stay silent."""
     import route_state  # noqa: E402
@@ -49,9 +90,10 @@ def decide(data: dict):
     to = str(tool_input.get("to") or "")
     found = transcript_usage.resolve_subagent(data.get("transcript_path"), to)
     if found is None:
-        d = transcript_usage.subagents_dir(data.get("transcript_path")) if data.get("transcript_path") else None
-        if d is not None and d.is_dir():
-            return None  # the session's subagents are known and `to` is not one of them (teammate, "main")
+        path = data.get("transcript_path")
+        d = transcript_usage.subagents_dir(path) if path else None
+        if d is not None and (d.is_dir() or os.path.isfile(path)):
+            return None  # the session's subagents are known (maybe none) and `to` is not one of them
         # Audit B LOW-6: the transcript cannot be resolved -> count by the named agent id instead of failing
         # open, so a second resume of the same id is still denied (owner override: #direct).
         bare = to.split(" [", 1)[0].strip()
@@ -60,6 +102,8 @@ def decide(data: dict):
             return None
         found = (aid, None)
     agent_id, transcript = found
+    if transcript is not None and still_running(transcript):
+        return None
     sid = data.get("session_id")
     state = route_state.load(sid) or {}
     if state.get("direct"):
@@ -74,7 +118,7 @@ def decide(data: dict):
         done = max(0, done - 1)  # exclude the resume this very call already counted
     if done >= MAX_RESUMES:
         return "deny", (f"cost-router: subagent {agent_id} was already resumed {done}x ({size}); a subagent is"
-                        f" resumed at most once. Instead {CHECKPOINT}. Owner override: #direct.")
+                        f" resumed at most once. Instead {CHECKPOINT}. Owner override: #direct on the first line of the prompt.")
     if not replay:
         route_state.record_resume(sid, agent_id)
         if tid:
@@ -93,8 +137,8 @@ def main() -> int:
     except Exception:
         pass
     try:
-        data = json.load(sys.stdin)
-        if not isinstance(data, dict) or data.get("tool_name") != "SendMessage":
+        data = _rs.read_payload()
+        if data.get("tool_name") != "SendMessage":
             return 0
         from route import is_shadowed  # noqa: E402
         if is_shadowed(Path(__file__)):

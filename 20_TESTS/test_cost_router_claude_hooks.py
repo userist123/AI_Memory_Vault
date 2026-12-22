@@ -512,7 +512,7 @@ def test_inhook_router_blocked_denies_then_direct_allowance_is_capped(tmp_path):
     assert outs[4].stdout == ""
     msg = json.loads(outs[cap].stdout)["hookSpecificOutput"]["permissionDecisionReason"]
     assert msg == ("cost-router: direct-work allowance after a refused dispatch is used up (9 calls); fix the"
-                   " blocker named by the Agent gate or put #direct in the prompt")
+                   " blocker named by the Agent gate or put #direct on the first line of the prompt")
 
 
 @pytest.mark.parametrize("mode", ["CRASH", "HANG"])

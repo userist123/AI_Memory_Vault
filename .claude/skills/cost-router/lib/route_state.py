@@ -7,19 +7,23 @@ function here swallows its own errors: a broken state file must never block a to
 
 `delegated`, `vault_routed` and `delegation_denied` (the Agent gate refused a spawn) are monotonic
 within one prompt: each is a separate marker file (route-<sid>.delegated, ...) that a concurrent counter write of the JSON can
-never clear. load() ORs them in; only reset() (a new non-trivial prompt) removes them. Each marker
-holds the `epoch` (a random nonce reset() puts in the state) of the prompt that set it; a marker
-whose content differs from the current epoch is void, so a marker reset() could not delete never
-leaks into the next prompt. reset() also prunes cache files older than CACHE_MAX_AGE_SECONDS.
+never clear. load() ORs them in and save() leaves them out; only reset() (a new prompt) removes
+them. Each marker holds the `epoch` (a random nonce reset() puts in the state) of the prompt that
+set it; a marker whose content differs from the current epoch is void, so a marker reset() could
+not delete never leaks into the next prompt. reset() also prunes cache files older than
+CACHE_MAX_AGE_SECONDS.
+
+A load/change/save goes inside `state_lock()`, so parallel tool calls lose no count.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
-import tempfile
+import sys
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -28,6 +32,20 @@ DIRECT_MARK = "#direct"
 FREE_MAIN_CALLS = 3  # one-minute work stays in the main session
 MARKERS = ("delegated", "vault_routed", "delegation_denied")
 CACHE_MAX_AGE_SECONDS = 7 * 86400
+STATE_FORMAT = 1  # written by save(); a state with another number is unknown, one without the field predates it
+
+
+def read_payload() -> dict:
+    """The hook input on stdin as a dict; {} when it is JSON but not an object. ValueError when it is not JSON.
+    Read as bytes: the harness writes UTF-8 whatever code page Python picks for stdin (cp1252 on Windows), and one
+    undecodable byte must not cost the whole payload."""
+    stream = getattr(sys.stdin, "buffer", None)
+    if stream is None:  # a text stream put in place of stdin
+        text = sys.stdin.read().removeprefix("\ufeff")
+    else:
+        text = stream.read().removeprefix(b"\xef\xbb\xbf").decode("utf-8", "replace")
+    data = json.loads(text)
+    return data if isinstance(data, dict) else {}
 
 
 def state_dir() -> Path:
@@ -79,7 +97,8 @@ def load(session_id) -> Optional[dict]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or type(data.get("format", STATE_FORMAT)) is not int \
+            or data.get("format", STATE_FORMAT) != STATE_FORMAT:
         return None
     epoch = str(data.get("epoch") or "")
     for name in MARKERS:
@@ -105,41 +124,41 @@ def prune_cache(keep: Optional[Path] = None, max_age: float = CACHE_MAX_AGE_SECO
 
 def reset(session_id, state: dict) -> bool:
     """Replace the state for a new prompt. A fresh epoch voids every marker of the previous prompt
-    even when deleting it fails; deletion is only tidiness. Old cache files are pruned."""
+    even when deleting it fails; deletion is only tidiness. The new prompt has its own budget: no main-session call
+    is counted yet and a refused dispatch is forgotten. A follow-up passes the state it continues: `delegated` stays
+    true in it, because the session is still integrating what the subagent returned and a second spawn for the same
+    task would only cost more (`vault_routed` likewise); new_state() has both false. Old cache files are pruned."""
     state = dict(state)
     state["epoch"] = uuid.uuid4().hex
-    for name in MARKERS:
-        path = marker_path(session_id, name)
-        if path is not None:
+    state["main_calls"] = 0
+    with state_lock(session_id):
+        for name in MARKERS:
+            path = marker_path(session_id, name)
+            wanted, state[name] = name != "delegation_denied" and bool(state.get(name)), False
             try:
-                path.unlink()
+                if path is None:
+                    continue
+                if wanted:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(state["epoch"], encoding="utf-8")
+                else:
+                    path.unlink()
             except Exception:
                 pass  # void anyway: its content is the old epoch
-    ok = save(session_id, state)
+        ok = save(session_id, state)
     prune_cache(keep=state_path(session_id))
     return ok
 
 
 def save(session_id, state: dict) -> bool:
-    """Atomic write (temp file + os.replace in the same directory). Returns False on any error."""
-    path = state_path(session_id)
-    if path is None:
-        return False
-    tmp = None
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(state, fh)
-        os.replace(tmp, path)
-        return True
-    except Exception:
-        if tmp:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-        return False
+    """Atomic write (temp file + os.replace in the same directory). Returns False on any error. A flag that load()
+    read from a marker file is not copied into the JSON, where it would outlive the marker's prompt."""
+    epoch = str(state.get("epoch") or "")
+    out = {**state, "format": STATE_FORMAT}
+    for name in MARKERS:
+        if out.get(name) and _marker_valid(session_id, name, epoch):
+            out[name] = False
+    return _write_json(state_path(session_id), out)
 
 
 def _session_json(session_id, suffix: str) -> Optional[Path]:
@@ -287,6 +306,7 @@ def resume_count(session_id, agent_id: str) -> int:
 
 LOCK_STALE_SECONDS = 10.0  # a lock file older than this belongs to a hook process that was killed
 LOCK_WAIT_SECONDS = 3.0
+STATE_LOCK_WAIT_SECONDS = 0.3  # a tool call waits for this long at most
 
 
 class _Locked:
@@ -310,7 +330,9 @@ class _Locked:
                 self.fd = os.open(str(self.lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 self.acquired = True
                 return self
-            except (FileExistsError, PermissionError):  # Windows: PermissionError while a delete is pending
+            except (FileExistsError, PermissionError) as exc:  # Windows: PermissionError while a delete is pending
+                if os.name != "nt" and not isinstance(exc, FileExistsError):
+                    return self  # a directory we may not write to: waiting changes nothing
                 try:
                     if time.time() - self.lock.stat().st_mtime > LOCK_STALE_SECONDS:
                         self.lock.unlink(missing_ok=True)
@@ -334,6 +356,29 @@ class _Locked:
             except OSError:
                 pass
         return False
+
+
+_HELD: set = set()  # lock paths this process already holds, so that reset() can run inside a caller's lock
+
+
+@contextmanager
+def _short_lock(path: Optional[Path]):
+    """Best effort: hold the lock of `path`, or go on without it after STATE_LOCK_WAIT_SECONDS. For state whose
+    loss costs a miscounted call; budgets use _Locked and fail when the lock cannot be had."""
+    if path is None or path in _HELD:
+        yield
+        return
+    with _Locked(path, STATE_LOCK_WAIT_SECONDS):
+        _HELD.add(path)
+        try:
+            yield
+        finally:
+            _HELD.discard(path)
+
+
+def state_lock(session_id):
+    """Context manager around a load/change/save of the route state (see _short_lock)."""
+    return _short_lock(state_path(session_id))
 
 
 def record_resume(session_id, agent_id: str) -> bool:
@@ -428,11 +473,13 @@ def seen_event(session_id, key: str, value=True, record: bool = True) -> bool:
     path = _session_json(session_id, ".seen")
     if path is None:
         return False
-    seen = _read_json(path, {})
     key = str(key)
-    if key in seen:
-        return True
-    if record:
+    if not record:
+        return key in _read_json(path, {})
+    with _short_lock(path):
+        seen = _read_json(path, {})
+        if key in seen:
+            return True
         seen[key] = value
         while len(seen) > SEEN_MAX:
             seen.pop(next(iter(seen)))
