@@ -291,6 +291,7 @@ namespace LogAnalyzer.UI.Tests
                 Assert.Equal(("Medium", "T1068"), (j.Severity, j.Technique));
                 Assert.Contains("RTCore64.sys", j.Seen);
                 Assert.Contains("MSI Afterburner", j.Caution);
+                Assert.Contains("versiunea lui nu se vede aici", j.Seen);   // the product has repaired versions of the same name
             }
             var dropped = EventRules.Judge(ServiceInstalled("x", @"\??\C:\Users\Public\RTCore64.sys", "kernel mode driver", "demand start"))!;
             Assert.Equal(("High", "T1068"), (dropped.Severity, dropped.Technique));
@@ -314,6 +315,8 @@ namespace LogAnalyzer.UI.Tests
             var userFolder = EventRules.Judge(ServiceInstalledAudit("upd", @"C:\Users\Public\upd.exe"))!;
             Assert.Equal(("Medium", "T1543.003"), (userFolder.Severity, userFolder.Technique));
             Assert.Contains(@"din contul „LAB\ana”", userFolder.Seen);
+            Assert.StartsWith("Serviciu nou al cărui program", userFolder.Title);
+            Assert.StartsWith("Driver nou al cărui fișier", EventRules.Judge(ServiceInstalled("cpuz158", @"\??\C:\Windows\temp\cpuz158\cpuz158_x64.sys", "kernel mode driver", "demand start"))!.Title);
             var psexec = EventRules.Judge(ServiceInstalled("PSEXESVC", @"%SystemRoot%\PSEXESVC.exe", start: "demand start"))!;
             Assert.Equal(("Medium", "T1569.002"), (psexec.Severity, psexec.Technique));
             Assert.DoesNotContain("s-a mai găsit", psexec.Seen);

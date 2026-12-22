@@ -571,10 +571,10 @@ namespace LogAnalyzer.Core.Services
             if (!AbusedDrivers.TryGetValue(EventFacts.FileName(file), out var known)) return null;
             bool odd = !known.Portable && EventFacts.IsUserFolder(file);
             return new EventJudgement("Driver cu vulnerabilități cunoscute", odd ? "High" : "Medium", "T1068",
-                $"Driverul „{EventFacts.FileName(file)}” ({known.Product}) are vulnerabilități publicate, prin care un program poate ajunge la drepturile nucleului Windows" +
-                (odd ? "; aici stă într-un folder în care poate scrie orice utilizator, nu în cel al produsului." : "."),
+                $"Driverul „{EventFacts.FileName(file)}” ({known.Product}) are versiuni cu vulnerabilități publicate, prin care un program poate ajunge la drepturile nucleului Windows; versiunea lui nu se vede aici." +
+                (odd ? " Fișierul stă într-un folder în care poate scrie orice utilizator, nu în cel al produsului." : ""),
                 $"Driverul ține de un produs cinstit; atacatorii îl aduc separat, ca să oprească antivirusul. Verificați dacă produsul ({known.Product}) este instalat și aprobat pe stație. Recunoașterea este după numele fișierului.",
-                $"a fost încărcat un driver cu slăbiciuni cunoscute („{EventFacts.FileName(file)}”), pe care îl folosesc și atacatorii") { Item = EventFacts.Shown(file, 200) };
+                $"a fost încărcat un driver care are versiuni cu slăbiciuni cunoscute („{EventFacts.FileName(file)}”), folosite și de atacatori") { Item = EventFacts.Shown(file, 200) };
         }
 
         private static EventJudgement? OfDriver(ParsedEvent e, string file) =>
@@ -599,7 +599,7 @@ namespace LogAnalyzer.Core.Services
                 hits.Add(Hit("Medium", "T1543.003", "Serviciu nou care pornește un interpretor de comenzi", $"Serviciul pornește {s.Command.Program}, nu un program de serviciu.",
                     "Unii administratori fac astfel de servicii pentru scripturi; la fel fac și uneltele de atac de la distanță. Verificați comanda și cine a cerut serviciul."));
             if (EventFacts.IsUserFolder(s.Command.Image))
-                hits.Add(Hit("Medium", "T1543.003", "Serviciu nou al cărui program stă într-un folder de utilizator", "Folderul programului este unul în care poate scrie orice utilizator.",
+                hits.Add(Hit("Medium", "T1543.003", s.IsDriver ? "Driver nou al cărui fișier stă într-un folder de utilizator" : "Serviciu nou al cărui program stă într-un folder de utilizator", "Folderul fișierului este unul în care poate scrie orice utilizator.",
                     "Unele programe cinstite își pun acolo serviciul sau driverul. Verificați semnătura fișierului și cine a instalat programul."));
             if (ordinaryToo && hits.Count == 0)
                 hits.Add(Hit("Low", "T1543.003", s.IsDriver ? "Driver nou instalat în Windows" : "Serviciu nou instalat în Windows", "",
@@ -610,7 +610,7 @@ namespace LogAnalyzer.Core.Services
             return hit with
             {
                 Seen = $"{On(e)} a fost instalat {name}{(installer ? By(e) : "")}{(file.Length > 0 ? $", cu fișierul „{file}”" : "; evenimentul nu arată fișierul lui")} ({s.Where}). {hit.Seen}".TrimEnd(),
-                Plain = ServicePlain(e, s, installer) + (hit.Technique == "T1068" ? "; driverul are slăbiciuni cunoscute, folosite și de atacatori" : ""),
+                Plain = ServicePlain(e, s, installer) + (hit.Technique == "T1068" ? "; driverul are versiuni cu slăbiciuni cunoscute, folosite și de atacatori" : ""),
                 Item = $"{(s.Name.Length > 0 ? EventFacts.Shown(s.Name, 120) : "fără nume")}{(file.Length > 0 ? $" ({file})" : "")}",
             };
         }
