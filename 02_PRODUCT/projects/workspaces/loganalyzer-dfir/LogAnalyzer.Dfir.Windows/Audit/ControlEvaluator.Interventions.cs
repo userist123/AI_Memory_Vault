@@ -66,7 +66,7 @@ public static partial class ControlEvaluator
             .Where(l => { var day = DateOnly.FromDateTime(l.TimeUtc.UtcDateTime); return !Near(inPeriodDates, day) && !Near(updateDates, day); })
             .Select(l => $"DE VERIFICAT: operație Windows Installer fără intervenție în registru: {Ev(l)}: {string.Join(" ", l.Data.Values.Take(2))}").ToList();
         check.AddRange(uncovered);
-        var counts = $"{inPeriod} {(inPeriod == 1 ? "intervenție în perioadă" : "intervenții în perioadă")}, {bad.Count} neconforme, {check.Count} de verificat";
+        var counts = $"{LogAnalyzer.Dfir.Language.RoText.CountFem(inPeriod, "intervenție", "intervenții")} în perioadă, {(bad.Count == 1 ? "1 neconformă" : $"{bad.Count} neconforme")}, {check.Count} de verificat";
         var evidence = bad.Concat(check).Concat(ok);
         if (bad.Count > 0)
             Add(r, id, area, title, ControlStatus.Neconform, $"{counts}. O intervenție nu are martor diferit de executant sau nu are verificarea după intervenție în termen." + limit, evidence, rec);

@@ -433,7 +433,7 @@ public static class ControlReportPdf
         var to = f.PeriodEndUtc == default ? DateTimeOffset.MaxValue : f.PeriodEndUtc;
         var s = LogAnalyzer.Dfir.Devices.DeviceMonitorReport.Build(journal, from, to, isolated);
         var alerts = LogAnalyzer.Dfir.Devices.DeviceAlertComparison.Of(journal, s, f.DeviceAudit, from, to);
-        l.Add(($"Medii de stocare și dispozitive conectate extern, văzute în perioadă: {s.Devices.Count} ({s.Devices.Count(d => d.Present)} conectate acum) · încalcă regula: {s.Offending.Count} · alerte: {s.Alerts.Count} ({s.Critical} critice){alerts.CountNote}. " +
+        l.Add(($"Medii de stocare și dispozitive conectate extern, văzute în perioadă: {s.Devices.Count} ({(s.Devices.Count(d => d.Present) == 1 ? "1 conectat acum" : $"{s.Devices.Count(d => d.Present)} conectate acum")}) · încalcă regula: {s.Offending.Count} · alerte: {s.Alerts.Count} ({(s.Critical == 1 ? "1 critică" : $"{s.Critical} critice")}){alerts.CountNote}. " +
                "Se listează doar mediile de stocare și dispozitivele conectate extern (aceeași listă ca în pagina monitorului și în verificarea D05); componentele interne nu se numără. " +
                "Monitorul vede doar cât timp aplicația este pornită; orele sunt cele la care a observat schimbarea.", false, Ink));
         if (f.DeviceJournalUntrusted.Length > 0) l.Add((f.DeviceJournalUntrusted, false, Amber));
@@ -453,7 +453,7 @@ public static class ControlReportPdf
         var offending = new HashSet<LogAnalyzer.Dfir.Devices.DeviceJournalEntry>(s.Offending);
         foreach (var d in s.Offending.Concat(s.Devices.Where(d => !offending.Contains(d))).Take(maxDevices))
             l.Add(((offending.Contains(d) ? "ÎNCALCĂ REGULA: " : "") + LogAnalyzer.Dfir.Devices.DeviceMonitorReport.Line(d, f.DeviceAudit, journal.PendingSeals), false, offending.Contains(d) ? Red : Ink));
-        if (s.Devices.Count > maxDevices) l.Add(($"… încă {s.Devices.Count - maxDevices} dispozitive (în jurnalul monitorului).", false, Muted));
+        if (s.Devices.Count > maxDevices) l.Add(($"… încă {LogAnalyzer.Dfir.Language.RoText.Count(s.Devices.Count - maxDevices, "dispozitiv", "dispozitive")} (în jurnalul monitorului).", false, Muted));
         return l;
     }
 
@@ -473,7 +473,7 @@ public static class ControlReportPdf
                    ": ce urmează vine numai din jurnalul monitorului, un fișier pe care îl poate modifica orice cont, și nu este confirmat.", false, Amber));
             if (alerts.Unconfirmed.Count == 0) l.Add(("Nicio alertă în jurnalul monitorului pentru perioadă.", false, Muted));
             foreach (var a in alerts.Unconfirmed.Take(max)) l.Add((LogAnalyzer.Dfir.Devices.DeviceMonitorReport.AlertLine(a), false, ColorOf(a)));
-            if (alerts.Unconfirmed.Count > max) l.Add(($"… încă {alerts.Unconfirmed.Count - max} alerte (în jurnalul monitorului).", false, Muted));
+            if (alerts.Unconfirmed.Count > max) l.Add(($"… încă {LogAnalyzer.Dfir.Language.RoText.Count(alerts.Unconfirmed.Count - max, "alertă", "alerte")} (în jurnalul monitorului).", false, Muted));
             return l;
         }
         foreach (var a in alerts.Confirmed) l.Add((LogAnalyzer.Dfir.Devices.DeviceMonitorReport.AlertLine(a), false, ColorOf(a)));
@@ -481,7 +481,7 @@ public static class ControlReportPdf
             l.Add(($"ALERTĂ CRITICĂ {LogAnalyzer.Dfir.Devices.DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (din jurnalul sigilat; în jurnalul monitorului nu apare la această oră)", false, Red));
         foreach (var a in alerts.UnconfirmedCritical.Take(max))
             l.Add((LogAnalyzer.Dfir.Devices.DeviceMonitorReport.AlertLine(a) + " — NECONFIRMATĂ: apare numai în jurnalul monitorului; jurnalul sigilat nu o are la această oră", false, Amber));
-        if (alerts.UnconfirmedCritical.Count > max) l.Add(($"… încă {alerts.UnconfirmedCritical.Count - max} alerte critice neconfirmate (în jurnalul monitorului).", false, Amber));
+        if (alerts.UnconfirmedCritical.Count > max) l.Add(($"… încă {LogAnalyzer.Dfir.Language.RoText.Count(alerts.UnconfirmedCritical.Count - max, "alertă critică neconfirmată", "alerte critice neconfirmate")} (în jurnalul monitorului).", false, Amber));
         if (alerts.MissingInfo > 0)
             l.Add(($"Alerte informative aflate numai în jurnalul sigilat: {alerts.MissingInfo}. În jurnalul monitorului (care păstrează cel mult {LogAnalyzer.Dfir.Devices.DeviceJournal.MaxInfoAlerts} de alerte informative) rândurile lor lipsesc sau au altă oră.", false, Muted));
         if (alerts.UnconfirmedInfoText.Length > 0) l.Add((alerts.UnconfirmedInfoText, false, Amber));
@@ -524,7 +524,7 @@ public static class ControlReportPdf
             }
             foreach (var a in f.Accesses.OrderBy(a => a.TimeUtc).Take(maxAccessesPerFile))
                 l.Add(($"  Acces {(a.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")} · {a.Who} · {a.Process} · {a.Access}{(a.Weak ? " (dovadă mai slabă)" : "")} [{a.Evidence}]", false, Muted));
-            if (f.Accesses.Count > maxAccessesPerFile) l.Add(($"  … încă {f.Accesses.Count - maxAccessesPerFile} accese (în fișierul JSON al raportului)", false, Muted));
+            if (f.Accesses.Count > maxAccessesPerFile) l.Add(($"  … încă {LogAnalyzer.Dfir.Language.RoText.Count(f.Accesses.Count - maxAccessesPerFile, "acces", "accese")} (în fișierul JSON al raportului)", false, Muted));
         }
         AddUserActivity(r, l);
         return l;

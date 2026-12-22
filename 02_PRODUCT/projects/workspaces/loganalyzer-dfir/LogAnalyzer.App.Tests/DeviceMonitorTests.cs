@@ -838,7 +838,7 @@ public sealed class DeviceMonitorTests
         j.Devices.Add(new DeviceJournalEntry { Identity = "ID|ACPI\\BATTERY", Class = DeviceClass.Internal, Name = "Old internal battery row", Present = true, FirstSeenUtc = T0 });
         var r = ControlEvaluator.Evaluate(f);
         var lines = ControlReportPdf.DeviceSectionLines(r).Select(l => l.Text).ToList();
-        Assert.Contains(lines, l => l.StartsWith("Medii de stocare și dispozitive conectate extern, văzute în perioadă: 3 (2 conectate acum) · încalcă regula: 1 · alerte: 1 (1 critice)"));
+        Assert.Contains(lines, l => l.StartsWith("Medii de stocare și dispozitive conectate extern, văzute în perioadă: 3 (2 conectate acum) · încalcă regula: 1 · alerte: 1 (1 critică)"));
         Assert.Contains(lines, l => l.StartsWith("Acoperire: monitorul a rulat pe toată perioada"));
         Assert.Contains(lines, l => l.StartsWith("ALERTĂ CRITICĂ") && l.Contains("Fake Stick USB Device"));
         Assert.Contains(lines, l => l.StartsWith("ÎNCALCĂ REGULA: Stare: ") && l.Contains(" · Stick USB · ") && l.Contains("SN FAKESN0001") && l.Contains(DeviceMonitorReport.NoRegistration) && l.Contains("utilizator la conectare: LAB-PC\\user"));

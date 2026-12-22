@@ -125,6 +125,16 @@ Sus apare fișa rezultatului, cu patru răspunsuri: „Există o problemă?”, 
 - **„Deschide folderul rapoartelor”**;
 - **„Control nou”**.
 
+**„Sunt probele de încredere?”** spune doar ce s-a verificat: fie „Sursele citite acoperă toată perioada controlului (… zile).”, fie „Probe parțiale:” urmat de cel mult trei motive, cel mai important primul (fără drepturi de administrator, surse necitite, jurnale care acoperă doar o parte din perioadă, jurnale șterse, verificări nefăcute). La NEDETERMINAT aplicația spune și cauza: regula instituției necompletată în Profilul de proceduri, registru lipsă, sursă care nu a putut fi citită, control anterior făcut cu un cod mai vechi sau cauză necunoscută.
+
+### 4.2.1 Măsurile pentru neconformități
+
+Raportul pentru procesul-verbal nu se poate face cât timp o neconformitate nu are măsură, responsabil și termen: aplicația spune într-o singură frază câte sunt, iar butonul **„Completează măsurile”** (și pe pagina „Acasă”) duce la tabel. Celulele care lipsesc sunt marcate.
+
+1. **„Completează măsurile propuse”** completează doar măsurile goale, din recomandarea verificării. Fiecare rămâne marcată ca propunere până o acceptați (**„Acceptă”** pe rând sau **„Acceptă propunerile”**, care se consemnează în jurnalul aplicației) ori o modificați. O propunere neacceptată nu intră în raport ca măsură hotărâtă. O verificare fără recomandare rămâne goală și o scrieți dumneavoastră.
+2. La **„Responsabil pentru mai multe rânduri”** și **„Termen pentru mai multe rânduri”** (sau **„30 / 60 / 90 de zile”**) scrieți o singură dată, apoi **„Aplică la rândurile necompletate”** sau **„Aplică la rândurile selectate”**. Un termen din trecut este refuzat.
+3. **„Lista neconformităților (document de lucru)”** tipărește neconformitățile, proba pe scurt, măsura propusă și loc pentru responsabil și termen. Pe fiecare pagină scrie **„DOCUMENT DE LUCRU — nu este raportul pentru procesul-verbal”**. Se salvează în caz, în folderul „Documente_de_lucru”, nu se semnează și nu ține locul raportului.
+
 ### 4.3 Verificările: listă în stânga, explicație în dreapta
 
 În fila **„Verificări”** fiecare rând este o verificare (codul ei, de exemplu `P04`, titlul și ce s-a găsit). Prima verificare este deja aleasă; **dați clic pe oricare rând** și în dreapta apare:
@@ -151,7 +161,7 @@ Apăsați **„Raport pentru proces-verbal (PDF)”**. **Prima dată** pe o sta�
 
 **Marcaj raport.** În aceeași fereastră puteți scrie, la „Marcaj raport”, marcajul de clasificare pe care îl cere unitatea (de exemplu SECRET DE SERVICIU). Aplicația îl tipărește exact cum l-ați scris, în antetul și în subsolul fiecărei pagini a rapoartelor (investigație, verificări, confruntare între stații, incident, control, transfer). Marcajul este introdus de dumneavoastră și **nu este verificat de aplicație** (nu se potrivește automat cu conținutul și nu se aplică pe paragrafe). Dacă lăsați câmpul gol, rapoartele spun „fără marcaj introdus”; cuvinte precum „neclasificat” sau „NESECRET” nu sunt acceptate ca marcaj. Raportul de investigație poartă „Document în lucru — cazul nu este închis” până la închiderea cazului.
 
-Raportul se salvează în cazul stației, cu amprenta lui; vi se oferă și salvarea unei copii unde doriți (originalul rămâne în caz). Raportul conține verificările, pe ce se bazează fiecare și golurile de probă (sursele care nu au putut fi citite și ce înseamnă asta pentru control).
+Raportul se salvează în cazul stației, cu amprenta lui; vi se oferă și salvarea unei copii unde doriți (originalul rămâne în caz). Raportul conține verificările, pe ce se bazează fiecare și golurile de probă (sursele care nu au putut fi citite și ce înseamnă asta pentru control). Prima pagină spune pe scurt dacă stația respectă regulile, ce nu este conform, cine răspunde de măsuri și până când, și ce nu s-a putut verifica.
 
 ### 4.6 Colectarea pentru investigație: ce aduce profilul „Complet”
 

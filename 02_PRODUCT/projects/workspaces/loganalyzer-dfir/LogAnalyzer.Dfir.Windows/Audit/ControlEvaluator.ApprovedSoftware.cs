@@ -43,7 +43,7 @@ public static partial class ControlEvaluator
                 else bad.Add($"NECONFORM: {row.Name}, {file.Path}: așteptat {Short(row.ExpectedSha256)}, observat {Short(file.Sha256)}");
             }
         }
-        var counts = $"{s.Rows.Count} {(s.Rows.Count == 1 ? "rând verificat" : "rânduri verificate")}, {files} {(files == 1 ? "fișier citit" : "fișiere citite")}: {ok.Count} cu amprenta corespunzătoare, {bad.Count} modificate";
+        var counts = $"{LogAnalyzer.Dfir.Language.RoText.Count(s.Rows.Count, "rând verificat", "rânduri verificate")}, {LogAnalyzer.Dfir.Language.RoText.Count(files, "fișier citit", "fișiere citite")}: {ok.Count} cu amprenta corespunzătoare, {(bad.Count == 1 ? "1 modificat" : $"{bad.Count} modificate")}";
         var evidence = bad.Concat(check).Concat(ok);
         if (bad.Count > 0)
             Add(r, id, area, title, ControlStatus.Neconform, $"{counts}. Un program aprobat are altă amprentă SHA-256 decât cea din profil: a fost modificat sau este altă versiune." + notes, evidence, rec);

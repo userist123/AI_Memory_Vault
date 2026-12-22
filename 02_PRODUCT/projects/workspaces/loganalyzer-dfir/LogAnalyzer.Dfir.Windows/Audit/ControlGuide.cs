@@ -98,8 +98,10 @@ public sealed record ControlComparison(DateTimeOffset PreviousUtc, IReadOnlyList
     public const string NoLongerApplies = "nu se mai aplică (ediție diferită)", AppliesNow = "se aplică acum (ediție diferită)";
 
     public string Summary =>
-        $"Față de controlul din {PreviousUtc.ToLocalTime():yyyy-MM-dd}: {Worse.Count} înrăutățite, {Better.Count} îmbunătățite, {New.Count} noi, {Removed.Count} dispărute, {Unchanged} neschimbate"
+        $"Față de controlul din {PreviousUtc.ToLocalTime():yyyy-MM-dd}: {N(Worse.Count, "înrăutățită", "înrăutățite")}, {N(Better.Count, "îmbunătățită", "îmbunătățite")}, {N(New.Count, "nouă", "noi")}, {N(Removed.Count, "dispărută", "dispărute")}, {N(Unchanged, "neschimbată", "neschimbate")}"
         + (ApplicabilityChanged.Count > 0 ? $", {ApplicabilityChanged.Count} cu aplicabilitate schimbată (ediție diferită)." : ".");
+
+    private static string N(int n, string one, string many) => n == 1 ? "1 " + one : n == 0 ? "0 " + many : LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);
 
     public const string SectionTitle = "3e. Față de controlul anterior";
 
@@ -296,7 +298,7 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
         string trust = ControlTrust.Sentence(r);
         var top = r.Checks.Where(c => c.Status == ControlStatus.Neconform).Take(3).Select(c => c.Title).ToList();
         // plain counts, no score (docs/dfir/RESEARCH_2026-10-11_UX_NESPECIALISTI.md R9); what could not be checked is never counted as „în regulă”
-        string found = $"{LogAnalyzer.Dfir.Language.RoText.CountFem(nc, "problemă", "probleme")} · {dv} de lămurit cu organizația · {nd} nu s-au putut verifica · {ok} în regulă" + (top.Count > 0 ? $". De exemplu: {string.Join("; ", top)}." : ".")
+        string found = $"{LogAnalyzer.Dfir.Language.RoText.CountFem(nc, "problemă", "probleme")} · {dv} de lămurit cu organizația · {(nd == 1 ? "1 nu s-a putut verifica" : $"{nd} nu s-au putut verifica")} · {ok} în regulă" + (top.Count > 0 ? $". De exemplu: {string.Join("; ", top)}." : ".")
             + (comparison is null ? "" : " " + comparison.Summary);
 
         var steps = new List<string>();

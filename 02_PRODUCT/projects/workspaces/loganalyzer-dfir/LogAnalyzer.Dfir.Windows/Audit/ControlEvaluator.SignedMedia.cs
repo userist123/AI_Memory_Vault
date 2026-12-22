@@ -31,7 +31,7 @@ public static partial class ControlEvaluator
             Add(r, id, area, title, ControlStatus.Nedeterminat, "Registrul de medii semnat nu a fost verificat la acest control.", seen.Select(m => $"{m.Description} SN {m.Serial}"), rec, UndeterminedCause.Necunoscuta);
             return;
         }
-        var regLine = reg.Usable ? $"Registrul semnat în vigoare: versiunea {reg.Doc!.Version}, emis de „{reg.Doc.StationId}” la {reg.Doc.IssuedUtc}, {reg.Doc.Active.Count()} medii active (SHA-256 {reg.Sha256})." : "";
+        var regLine = reg.Usable ? $"Registrul semnat în vigoare: versiunea {reg.Doc!.Version}, emis de „{reg.Doc.StationId}” la {reg.Doc.IssuedUtc}, {LogAnalyzer.Dfir.Language.RoText.Count(reg.Doc.Active.Count(), "mediu activ", "medii active")} (SHA-256 {reg.Sha256})." : "";
         if (!reg.Usable)
         {
             var why = reg.Problem.Length > 0 ? reg.Problem : "registrul nu poate fi folosit";
@@ -56,8 +56,8 @@ public static partial class ControlEvaluator
         var status = bad.Count > 0 ? (isolated ? ControlStatus.Neconform : ControlStatus.DeVerificat) : check.Count > 0 || seen.Count == 0 ? ControlStatus.DeVerificat : ControlStatus.Conform;
         string detail = regLine + " " + (seen.Count == 0
             ? "Nu s-a văzut niciun mediu amovibil în ce s-a putut citi; absența observațiilor nu dovedește că nu au fost folosite."
-            : $"{matches.Count} {(matches.Count == 1 ? "mediu văzut" : "medii văzute")}: {ok.Count} în registru" +
-              (bad.Count > 0 ? $", {bad.Count(b => b.Kind == SignedMediaMatchKind.NotRegistered)} mediu neînregistrat, {bad.Count(b => b.Kind == SignedMediaMatchKind.UsedAfterRetirement)} retrase sau distruse folosite după data lor" : "") +
+            : $"{LogAnalyzer.Dfir.Language.RoText.Count(matches.Count, "mediu văzut", "medii văzute")}: {ok.Count} în registru" +
+              (bad.Count > 0 ? $", {LogAnalyzer.Dfir.Language.RoText.Count(bad.Count(b => b.Kind == SignedMediaMatchKind.NotRegistered), "mediu neînregistrat", "medii neînregistrate")}, {LogAnalyzer.Dfir.Language.RoText.Count(bad.Count(b => b.Kind == SignedMediaMatchKind.UsedAfterRetirement), "mediu retras sau distrus folosit după data lui", "medii retrase sau distruse folosite după data lor")}" : "") +
               (check.Count > 0 ? $", {check.Count} de verificat (posibilă clonare a serialului, dată necunoscută sau istoric dinaintea registrului semnat)" : "") + ".");
         detail += toleranceNote;
         Add(r, id, area, title, status, detail.Trim(),

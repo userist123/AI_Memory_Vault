@@ -107,13 +107,13 @@ public static partial class ControlEvaluator
         foreach (var d in runDisagreements) evidence.Add("NECONFORM: " + d);
         foreach (var x in resets)
             evidence.Add($"JURNAL RESETAT {DeviceMonitorReport.UtcText(x.TimeUtc)}: jurnalul monitorului era deteriorat și a fost pus deoparte ({x.File}, SHA-256 {x.Sha256}); rândurile de dinainte nu se mai compară");
-        if (unreadable > 0) evidence.Add($"ÎNREGISTRĂRI SIGILATE NECITIBILE: {unreadable} înregistrări ale monitorului din jurnalul sigilat nu au putut fi citite");
+        if (unreadable > 0) evidence.Add($"ÎNREGISTRĂRI SIGILATE NECITIBILE: {Ro.Count(unreadable, "înregistrare a monitorului din jurnalul sigilat nu a putut fi citită", "înregistrări ale monitorului din jurnalul sigilat nu au putut fi citite")}");
         evidence.AddRange(volumeAlerts);
         if (untrusted) evidence.Add("JURNALUL MONITORULUI NU ESTE DE ÎNCREDERE: " + f.DeviceJournalUntrusted);
         evidence.AddRange(forbiddenSealed.Select(x => "ÎNCALCĂ REGULA (jurnal sigilat): " + x));
         if (noSealRights) evidence.Add(SealingHealth.Evidence(journal.SealingRefused!));
         if (pendingSeals > 0)
-            evidence.Add($"ÎNREGISTRĂRI ÎN AȘTEPTARE: {pendingSeals} înregistrări ale monitorului nu au putut fi trecute încă în jurnalul sigilat (se reîncearcă); până atunci jurnalul monitorului nu este dovedit");
+            evidence.Add($"ÎNREGISTRĂRI ÎN AȘTEPTARE: {Ro.Count(pendingSeals, "înregistrare a monitorului nu a putut fi trecută încă în jurnalul sigilat", "înregistrări ale monitorului nu au putut fi trecute încă în jurnalul sigilat")} (se reîncearcă); până atunci jurnalul monitorului nu este dovedit");
         evidence.AddRange(s.Offending.Select(e => "ÎNCALCĂ REGULA: " + DeviceMonitorReport.Line(e, audit, journal.PendingSeals)));
         foreach (var a in sealedAlerts)
             evidence.Add($"ALERTĂ CRITICĂ {DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (jurnal sigilat)" +
@@ -142,10 +142,10 @@ public static partial class ControlEvaluator
         var parts = new List<string>();
         parts.Add(devices.Count == 0
             ? "Monitorul nu a văzut niciun mediu de stocare sau dispozitiv conectat extern în perioada controlată; absența observațiilor nu dovedește că nu s-a conectat nimic"
-            : $"{Ro.Capitalize(Ro.CountMasc(devices.Count, "dispozitiv văzut", "dispozitive văzute"))} în perioadă ({connected} conectate acum), dintre care {Ro.CountMasc(storage, "mediu de stocare", "medii de stocare")}" +
+            : $"{Ro.Capitalize(Ro.CountMasc(devices.Count, "dispozitiv văzut", "dispozitive văzute"))} în perioadă ({(connected == 1 ? "1 conectat acum" : $"{connected} conectate acum")}), dintre care {Ro.CountMasc(storage, "mediu de stocare", "medii de stocare")}" +
               (noNumber > 0 ? $", {noNumber} {DeviceMonitorReport.NoRegistration}" : "") + (forbidden > 0 ? $"; {forbidden} dintr-o clasă interzisă pe o stație izolată" : "") +
               (duplicate > 0 ? $"; {duplicate} cu serie duplicată (posibilă clonă)" : "") +
-              $"; {Ro.CountFem(s.Alerts.Count, "alertă", "alerte")} în perioadă ({s.Critical} critice){alerts.CountNote}");
+              $"; {Ro.CountFem(s.Alerts.Count, "alertă", "alerte")} în perioadă ({(s.Critical == 1 ? "1 critică" : $"{s.Critical} critice")}){alerts.CountNote}");
         var detail = parts[0] + ".";
         if (blind.Count > 0) detail += " " + string.Join(". ", blind.Select(x => x.Text)) + " (absența dispozitivelor de acest fel nu înseamnă că nu s-au conectat).";
         if (deviceFindings.Count > 0)
@@ -157,7 +157,7 @@ public static partial class ControlEvaluator
         if (volumeAlerts.Count > 0)
             detail += auditUsable ? " Un dispozitiv a revenit cu altă serie de volum (reformatat sau clonă)."
                 : " Jurnalul monitorului arată un dispozitiv revenit cu altă serie de volum (reformatat sau clonă), neconfirmat de jurnalul sigilat.";
-        if (unreadable > 0) detail += $" {unreadable} înregistrări sigilate ale monitorului nu au putut fi citite.";
+        if (unreadable > 0) detail += $" {Ro.Capitalize(Ro.Count(unreadable, "înregistrare sigilată a monitorului nu a putut fi citită", "înregistrări sigilate ale monitorului nu au putut fi citite"))}.";
         if (mismatches.Count > 0)
             detail += $" Numărul de înregistrare din jurnal nu corespunde jurnalului sigilat pentru {Ro.CountMasc(mismatches.Count, "dispozitiv", "dispozitive")} (jurnalul monitorului este un fișier simplu; jurnalul sigilat este înregistrarea care contează).";
         if (runDisagreements.Count > 0)
@@ -165,7 +165,7 @@ public static partial class ControlEvaluator
         if (forbiddenSealed.Count > 0)
             detail += $" Jurnalul sigilat arată {Ro.CountMasc(forbiddenSealed.Count, "dispozitiv dintr-o clasă interzisă", "dispozitive dintr-o clasă interzisă")} pe o stație izolată, activ în perioadă, oricum arată rândul din jurnalul monitorului.";
         if (pendingSeals > 0)
-            detail += $" {pendingSeals} înregistrări ale monitorului așteaptă să fie trecute în jurnalul sigilat (verificarea nu poate fi Conform).";
+            detail += $" {Ro.Capitalize(Ro.Count(pendingSeals, "înregistrare a monitorului așteaptă să fie trecută", "înregistrări ale monitorului așteaptă să fie trecute"))} în jurnalul sigilat (verificarea nu poate fi Conform).";
         if (noSealRights) detail += " Monitorul a rulat fără drept de sigilare (aplicația nu a fost pornită ca administrator): înregistrările lui nu au intrat în jurnalul sigilat, deci verificarea nu poate fi Conform până nu rulează ca administrator.";
         if (untrusted) detail += " " + f.DeviceJournalUntrusted;
         if (cloneAlerts.Count + journalCloneAlerts.Count > 0)
