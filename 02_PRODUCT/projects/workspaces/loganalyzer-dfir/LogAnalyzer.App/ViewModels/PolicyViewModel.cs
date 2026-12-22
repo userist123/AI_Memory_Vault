@@ -181,9 +181,14 @@ namespace LogAnalyzer.UI.ViewModels
         public static bool OpeningWrites(string path) =>
             Directory.Exists(path) || Path.GetExtension(path).ToLowerInvariant() is not (".lapolicy" or ".yaml" or ".yml" or ".json");
 
-        private void Open(string path) => Step(() =>
+        private void Open(string path)
         {
-            if (OpeningWrites(path) && !LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) return licenseRefusal;
+            if (OpeningWrites(path) && !LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            Import(path);
+        }
+
+        private void Import(string path) => Step(() =>
+        {
             var opened = _bench.Open(path);
             _policy = opened.Policy;
             _plan = null;
