@@ -26,10 +26,10 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _reportStatus = "";
 
         // ---- F3: signing settings (per Windows user, %APPDATA%\LogAnalyzer\report_signing.json; the private key file stays where the operator keeps it) ----
-        [ObservableProperty] private string _signingKeyPath = ReportSigningSettings.Load().PrivateKeyPath;
-        [ObservableProperty] private string _signerName = ReportSigningSettings.Load().Signer;
+        [ObservableProperty] private string _signingKeyPath = ReportSigningSettings.Load(SigningSettingsPathOverride).PrivateKeyPath;
+        [ObservableProperty] private string _signerName = ReportSigningSettings.Load(SigningSettingsPathOverride).Signer;
         /// <summary>Trusted public keys (base64 SubjectPublicKeyInfo), one per line.</summary>
-        [ObservableProperty] private string _trustedKeysText = string.Join(Environment.NewLine, ReportSigningSettings.Load().TrustedPublicKeys);
+        [ObservableProperty] private string _trustedKeysText = string.Join(Environment.NewLine, ReportSigningSettings.Load(SigningSettingsPathOverride).TrustedPublicKeys);
 
         /// <summary>The manifest SHA-256 the operator copies from the custody register to authenticate an archive being imported.</summary>
         [ObservableProperty] private string _expectedArchiveSha256 = "";
@@ -44,6 +44,33 @@ namespace LogAnalyzer.UI.ViewModels
             catch (System.Text.Json.JsonException) { return false; }
         });
 
+        /// <summary>True while the fields do not say what the settings file holds, because it could not be read when the page was made.</summary>
+        private bool _signingUnread;
+
+        /// <summary>
+        /// A settings file that could not be read when the page was made is asked again before a save is refused: this page has no „Reîncarcă”. The first „Salvează” after that only
+        /// shows what the file says (the fields left empty and the trusted keys are filled from it), so nothing the operator did not see is written over. Null = nothing to show.
+        /// </summary>
+        private string? ReadSigningSettingsAgain()
+        {
+            if (!_signingUnread) return null;
+            var inFile = ReportSigningSettings.Load(SigningSettingsPath);
+            if (SigningFileProblem() is not null) return null;   // still locked or damaged: the refusal says so
+            _signingUnread = false;
+            _signingGuard.Loaded(SigningSettingsPath, true);
+            if (!File.Exists(SigningSettingsPath)) return null;
+            var typed = CurrentSigning();
+            if (typed.PrivateKeyPath.Length == 0) SigningKeyPath = inFile.PrivateKeyPath;
+            if (typed.Signer.Length == 0) SignerName = inFile.Signer;
+            TrustedKeysText = string.Join(Environment.NewLine, inFile.TrustedPublicKeys.Concat(typed.TrustedPublicKeys).Distinct(StringComparer.Ordinal));
+            var replaced = new System.Collections.Generic.List<string>();
+            if (inFile.PrivateKeyPath.Length > 0 && SigningKeyPath.Trim() != inFile.PrivateKeyPath) replaced.Add($"fișierul cheii este „{inFile.PrivateKeyPath}”");
+            if (inFile.Signer.Length > 0 && SignerName.Trim() != inFile.Signer) replaced.Add($"semnatarul este „{inFile.Signer}”");
+            return "Nu s-a salvat încă nimic: setările semnăturii nu au putut fi citite la deschiderea paginii și au fost citite acum. Câmpurile lăsate goale și cheile de încredere au fost completate din fișier."
+                + (replaced.Count > 0 ? $" În fișier {string.Join(" și ", replaced)}; la salvare rămâne ce ați scris dumneavoastră." : "")
+                + " Verificați câmpurile, apoi apăsați din nou „Salvează setările semnăturii”.";
+        }
+
         private ReportSigningSettings CurrentSigning() => new()
         {
             PrivateKeyPath = SigningKeyPath.Trim(), Signer = SignerName.Trim(),
@@ -54,8 +81,13 @@ namespace LogAnalyzer.UI.ViewModels
         private void SaveSigningSettings()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Log = licenseRefusal; return; }
+            if (ReadSigningSettingsAgain() is { } readNow) { ReportStatus = readNow; return; }
             var s = CurrentSigning();
-            if (_signingGuard.Refusal(SigningSettingsPath, SigningFileProblem(), out var kept) is { } refused) { ReportStatus = refused; return; }
+            if (_signingGuard.Refusal(SigningSettingsPath, SigningFileProblem(), out var kept) is { } refused)
+            {
+                ReportStatus = refused.Replace("apăsați „Reîncarcă”", "apăsați din nou „Salvează setările semnăturii”", StringComparison.Ordinal);   // the button of this page
+                return;
+            }
             s.Save(SigningSettingsPathOverride);
             ReportStatus = kept.TrimStart() + (kept.Length > 0 ? " " : "") + $"Setările semnăturii au fost salvate: {(s.CanSign ? "cheia de semnare este accesibilă" : "fără cheie de semnare accesibilă (rapoartele nu vor fi semnate)")}, {s.TrustedPublicKeys.Count} chei de încredere.";
             // Security audit #20: a legacy bare key is accepted but never silently; the warning names the re-protection command.
@@ -95,46 +127,85 @@ namespace LogAnalyzer.UI.ViewModels
 
         // ---- F10: export with personal data masked ----
 
+        /// <summary>The account that makes the export, without its domain, as a masked report names the investigator.</summary>
+        private static string OperatorAccount => LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified.Split('\\').Last();
+
+        /// <summary>
+        /// The masker of every masked output of this page. The report, the timeline and the preview each make their own, but all are taught the same things in the same order
+        /// (<see cref="InvestigationMasking.MaskerFor"/>), so one analysis has one set of pseudonyms, whichever file is made first.
+        /// </summary>
+        private static Task<PiiMasker> MaskerOf(InvestigationResult result, RedactionPolicy policy)
+        {
+            var runs = result.AcquisitionRuns.ToList();   // „Reverifică” can fill the list again meanwhile
+            return Task.Run(() => policy.Apply(InvestigationMasking.MaskerFor(result, OperatorAccount, runs)));
+        }
+
+        /// <summary>What can go wrong while a masked file is made: a file of the case that cannot be read, or the output that cannot be written.</summary>
+        private static bool IsFileProblem(Exception ex) => ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException;
+
+        /// <summary>The case a finished file is of, said when another case was opened while the file was made: a line of one case never reads as one of the case on the page.</summary>
+        private string CaseBeside(InvestigationResult result) => ReferenceEquals(result, _result) ? "" : $"Cazul {result.Case.Info.CaseId}: ";
+
+        /// <summary>What may be said about the pseudonyms of two files: the same only while the analysis is the same.</summary>
+        internal const string SamePseudonyms =
+            "același pseudonim pentru aceeași valoare în raportul și în cronologia mascată ale aceleiași analize; după o analiză nouă, probe noi sau schimbări în registrul de utilizatori numerotarea poate fi alta";
+
         [RelayCommand]
-        private void ExportMaskedPdf()
+        private async Task ExportMaskedPdf()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { ReportStatus = licenseRefusal; return; }
             if (_result is null) { ReportStatus = "Rulați întâi o investigație sau deschideți un caz."; return; }
             if (_result.Case.IsReadOnly && RedactionReversible) { ReportStatus = "Cazul este doar pentru citire: tabela unei pseudonimizări reversibile nu se poate păstra în el. Alegeți mascarea ireversibilă."; return; }
-            var dlg = new SaveFileDialog { FileName = $"Raport_{_result.Case.Info.CaseId}_mascat.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = "Raport cu date personale mascate (pentru partajare)" };
-            if (dlg.ShowDialog() != true) return;
+            var result = _result;   // another case can be opened while this file is made
             var policy = CurrentRedactionPolicy();
-            var masker = policy.Apply(PiiMasker.FromTimeline(_result.Timeline, _result.Case.Info.Host, _result.Case.Info.User));
+            var dlg = new SaveFileDialog { FileName = InvestigationMasking.FileName(result.Case.Info, "Raport_", "_mascat.pdf", policy.Kept), Filter = "PDF (*.pdf)|*.pdf", Title = "Raport cu date personale mascate (pentru partajare)" };
+            if (dlg.ShowDialog() != true) return;
+            var file = dlg.FileName;
             var audience = (LogAnalyzer.Dfir.Reporting.ReportAudience)Math.Clamp(ReportAudienceIndex, 0, ReportAudienceLabels.Length - 1);
-            InvestigationReportPdf.Write(_result, dlg.FileName, masker.User(LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified.Split('\\').Last()), audience: audience, masker: masker);
-            _result.Case.Audit("report.pdf_masked", $"{Path.GetFileName(dlg.FileName)} pseudonime={masker.Mapping.Count}");
-            var signed = SignReport(dlg.FileName, _result.Case, MaskedSigner(masker));
-            ReportStatus = $"Raport cu date personale mascate salvat ({policy.Describe()}; {masker.Counts.Values.Sum()} valori înlocuite cu pseudonime consecvente). " + RecordRedaction(policy, masker, "raport PDF", dlg.FileName) + " " + signed;
+            ReportStatus = "Se face raportul mascat…";
+            PiiMasker masker;
+            try
+            {
+                masker = await MaskerOf(result, policy);
+                InvestigationReportPdf.Write(result, file, masker.User(OperatorAccount), audience: audience, masker: masker);
+            }
+            catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Raportul mascat nu a putut fi făcut: " + ex.Message; return; }
+            result.Case.Audit("report.pdf_masked", $"{Path.GetFileName(file)} pseudonime={masker.Mapping.Count}");
+            var signed = SignReport(file, result.Case, MaskedSigner(masker));
+            ReportStatus = CaseBeside(result) + $"Raport cu date personale mascate salvat ({policy.Describe()}; {masker.Counts.Values.Sum()} valori înlocuite cu pseudonime; {SamePseudonyms}). " + RecordRedaction(result, policy, masker, "raport PDF", file) + " " + signed;
         }
 
         /// <summary>The signer written into the .sig of a masked export: the configured signer label passed through the masker, else the operator's pseudonym. Never the raw Windows user name.</summary>
         public string MaskedSigner(PiiMasker masker)
         {
             var label = SignerName.Trim();
-            var op = LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified.Split('\\').Last();
+            var op = OperatorAccount;
             masker.KnownUser(op);
             return label.Length > 0 ? masker.MaskSignerLabel(label) : masker.User(op);   // a person's display name becomes a pseudonym; an organisation label stays
         }
 
         [RelayCommand]
-        private void ExportMaskedTimeline()
+        private async Task ExportMaskedTimeline()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { ReportStatus = licenseRefusal; return; }
             if (_result is null) { ReportStatus = "Rulați întâi o investigație sau deschideți un caz."; return; }
             if (_result.Case.IsReadOnly && RedactionReversible) { ReportStatus = "Cazul este doar pentru citire: tabela unei pseudonimizări reversibile nu se poate păstra în el. Alegeți mascarea ireversibilă."; return; }
-            var dlg = new SaveFileDialog { FileName = $"Cronologie_{_result.Case.Info.CaseId}_mascata.csv", Filter = "CSV (*.csv)|*.csv", Title = "Cronologie cu date personale mascate" };
-            if (dlg.ShowDialog() != true) return;
+            var result = _result;   // another case can be opened while this file is made
             var policy = CurrentRedactionPolicy();
-            var masker = policy.Apply(PiiMasker.FromTimeline(_result.Timeline, _result.Case.Info.Host, _result.Case.Info.User));
-            LogAnalyzer.Dfir.IO.TimelineCsv.Write(dlg.FileName, _result.Timeline.Select(masker.Mask).ToList());
-            _result.Case.Audit("timeline.export_masked", $"{Path.GetFileName(dlg.FileName)} rows={_result.Timeline.Count} pseudonime={masker.Mapping.Count}");
-            ReportStatus = $"Cronologie mascată salvată: {_result.Timeline.Count.ToString("N0", Ro)} rânduri, {policy.Describe()}, {masker.Counts.Values.Sum()} valori înlocuite (același pseudonim pentru aceeași valoare, ca în raportul mascat). "
-                + RecordRedaction(policy, masker, "cronologie CSV", dlg.FileName);
+            var dlg = new SaveFileDialog { FileName = InvestigationMasking.FileName(result.Case.Info, "Cronologie_", "_mascata.csv", policy.Kept), Filter = "CSV (*.csv)|*.csv", Title = "Cronologie cu date personale mascate" };
+            if (dlg.ShowDialog() != true) return;
+            var file = dlg.FileName;
+            ReportStatus = "Se face cronologia mascată…";
+            PiiMasker masker;
+            try
+            {
+                masker = await MaskerOf(result, policy);
+                await Task.Run(() => LogAnalyzer.Dfir.IO.TimelineCsv.Write(file, result.Timeline.Select(masker.Mask).ToList()));
+            }
+            catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Cronologia mascată nu a putut fi făcută: " + ex.Message; return; }
+            result.Case.Audit("timeline.export_masked", $"{Path.GetFileName(file)} rows={result.Timeline.Count} pseudonime={masker.Mapping.Count}");
+            ReportStatus = CaseBeside(result) + $"Cronologie mascată salvată: {result.Timeline.Count.ToString("N0", Ro)} rânduri, {policy.Describe()}, {masker.Counts.Values.Sum()} valori înlocuite ({SamePseudonyms}). "
+                + RecordRedaction(result, policy, masker, "cronologie CSV", file);
         }
 
         // ---- master plan 6.15: redaction policy, preview, record and reveal ----
@@ -166,12 +237,11 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>Writes the redaction record of a finished export; the export itself is already on disk, so a failure here is said, not hidden.</summary>
-        private string RecordRedaction(RedactionPolicy policy, PiiMasker masker, string kind, string output)
+        private string RecordRedaction(InvestigationResult result, RedactionPolicy policy, PiiMasker masker, string kind, string output)
         {
-            if (_result is null) return "";
             try
             {
-                var rec = Redactions.Record(_result.Case, policy, masker, kind, output, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified);
+                var rec = Redactions.Record(result.Case, policy, masker, kind, output, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified);
                 FillRedactionRecords();
                 return $"Înregistrarea {rec.Id} păstrează politica și amprenta exportului" + (rec.MappingFile.Length > 0 ? "; tabela pseudonimelor este criptată pentru contul dumneavoastră." : "; nu există tabelă: exportul nu se poate inversa.");
             }
@@ -186,18 +256,26 @@ namespace LogAnalyzer.UI.ViewModels
             RedactionRecords.Clear();
             if (_result is null) return;
             foreach (var r in Redactions.List(_result.Case))
-                RedactionRecords.Add($"{r.Id} · {r.Utc[..19].Replace('T', ' ')} UTC · {r.Kind} {r.OutputName} · {(r.Mode == RedactionMode.Reversible ? "reversibilă" : "ireversibilă")} · "
+                RedactionRecords.Add($"{r.Id} · {LogAnalyzer.Dfir.Language.CaseClock.AtText(r.Utc)} · {r.Kind} {r.OutputName} · {(r.Mode == RedactionMode.Reversible ? "reversibilă" : "ireversibilă")} · "
                     + string.Join(", ", r.Masked.Select(RedactionPolicy.Name)) + $" · {r.Counts.Values.Sum()} valori · de {r.Operator}");
         }
 
         [RelayCommand]
-        private void PreviewRedaction()
+        private async Task PreviewRedaction()
         {
             RedactionPreviewRows.Clear();
-            if (_result is null) { RedactionPreviewLine = "Rulați întâi o investigație sau deschideți un caz."; return; }
+            if (_result is not { } result) { RedactionPreviewLine = "Rulați întâi o investigație sau deschideți un caz."; return; }
             var policy = CurrentRedactionPolicy();
-            var masker = policy.Apply(PiiMasker.FromTimeline(_result.Timeline, _result.Case.Info.Host, _result.Case.Info.User));
-            foreach (var row in Redactions.Preview(_result.Timeline, _result.Findings, masker)) RedactionPreviewRows.Add(row);
+            RedactionPreviewLine = "Se face previzualizarea…";
+            System.Collections.Generic.List<RedactionPreviewRow> rows;
+            try
+            {
+                var masker = await MaskerOf(result, policy);
+                rows = await Task.Run(() => Redactions.Preview(result.Timeline, result.Findings, masker));
+            }
+            catch (Exception ex) when (IsFileProblem(ex)) { RedactionPreviewLine = "Previzualizarea nu a putut fi făcută: " + ex.Message; return; }
+            if (!ReferenceEquals(result, _result)) return;   // another case is on the page now
+            foreach (var row in rows) RedactionPreviewRows.Add(row);
             RedactionPreviewLine = RedactionPreviewRows.Count == 0
                 ? $"Previzualizare ({policy.Describe()}): nimic de înlocuit în primele rânduri."
                 : $"Previzualizare ({policy.Describe()}): primele {RedactionPreviewRows.Count} rânduri care se schimbă. Probele și analiza cazului nu se modifică; se schimbă doar fișierul exportat.";

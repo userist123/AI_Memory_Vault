@@ -20,15 +20,15 @@ namespace LogAnalyzer.Core.Services
 
         /// <summary>
         /// The first and the last event of an alert, in UTC; null when the alert has no dated event (never the time of the export). The attached
-        /// events of a capped alert always include its first and its last one.
+        /// events of a capped alert always include its first and its last one; an alert made from a finding of a case has no attached events and
+        /// says itself when it was last seen (<see cref="DetectedIssue.LastSeenUtc"/>).
         /// </summary>
         public static (DateTime First, DateTime Last)? Times(DetectedIssue issue)
         {
-            var dated = issue.RelatedEvents?.Where(e => e.TimeCreated != default).Select(e => EventTimeText.ToUtc(e.TimeCreated)).ToList() ?? [];
-            var first = issue.CreatedAt;
-            if (first == default) return null;
-            first = EventTimeText.ToUtc(first);
-            var last = dated.Count > 0 && dated.Max() > first ? dated.Max() : first;
+            if (issue.CreatedAt == default) return null;
+            var first = EventTimeText.ToUtc(issue.CreatedAt);
+            var last = (issue.RelatedEvents ?? []).Select(e => e.TimeCreated).Append(issue.LastSeenUtc ?? default)
+                .Where(t => t != default).Select(EventTimeText.ToUtc).Append(first).Max();
             return (first, last);
         }
 

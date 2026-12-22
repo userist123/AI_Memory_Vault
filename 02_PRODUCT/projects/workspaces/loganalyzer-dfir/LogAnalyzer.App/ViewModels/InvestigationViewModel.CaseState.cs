@@ -41,9 +41,11 @@ namespace LogAnalyzer.UI.ViewModels
 
         private bool IsShown(LogAnalyzer.Dfir.Case.CaseWorkspace ws) => ReferenceEquals(_result?.Case, ws);
 
-        /// <summary>Called by <see cref="ShowResult"/> before the new result is put in place; nothing here reads or writes a case.</summary>
+        /// <summary>Called by <see cref="ShowResult"/> before the new result is put in place; nothing here writes a case.</summary>
         private void ResetCaseState(InvestigationResult next)
         {
+            // from here on every page tells its times in the zone recorded in this case, not in the zone of the case shown before
+            LogAnalyzer.Dfir.Language.CaseClock.ShowCase(next.Case.Info);
             // every result is new: the verdict, the read-only state and the opened case of the earlier one never carry over
             Loaded = null;
             IsReadOnlyCase = false;

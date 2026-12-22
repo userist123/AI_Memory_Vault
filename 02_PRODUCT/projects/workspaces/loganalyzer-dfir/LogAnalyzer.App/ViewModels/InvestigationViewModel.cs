@@ -107,8 +107,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             PeopleStories.Clear();
             if (_result is null) return;
-            foreach (var s in LogAnalyzer.Dfir.Language.PeopleStory.Build(_result.Findings, LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf,
-                         LogAnalyzer.Dfir.Windows.Investigation.InvestigationReportText.Plain, LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(_result.Timeline)))
+            foreach (var s in InvestigationReportText.PeopleStories(_result.Findings, InvestigationReportText.CaseZone(_result.Case.Info).Zone, LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(_result.Timeline)))
                 PeopleStories.Add(s);
         }
         [ObservableProperty] private string _sequenceSummary = "Secvențe combinate: nedefinite (nicio analiză încă).";
@@ -222,7 +221,8 @@ namespace LogAnalyzer.UI.ViewModels
         public InvestigationViewModel(Func<InvestigationViewModel, object?>? aiFactory = null)
         {
             AiAnalysis = aiFactory?.Invoke(this);
-            _signingGuard.Loaded(SigningSettingsPath, SigningFileProblem() is null);   // an unread settings file left the fields empty
+            _signingUnread = SigningFileProblem() is not null;   // an unread settings file left the fields empty
+            _signingGuard.Loaded(SigningSettingsPath, !_signingUnread);
             // a person written in the users register after the analysis is named in „Cine ce a făcut” too (review 2026-11-07); weak, so a closed screen is not kept alive
             var weak = new WeakReference<InvestigationViewModel>(this);
             Action? onRegister = null;
@@ -604,7 +604,7 @@ namespace LogAnalyzer.UI.ViewModels
             SequenceSteps = string.Join(Environment.NewLine + Environment.NewLine, SequenceFindings.Select(f =>
                 $"{f.Title} [{LogAnalyzer.Dfir.Language.RoLabels.Severity(f.Severity).ToLower(Ro)}] — {f.FindingId}{Environment.NewLine}" +
                 string.Join(Environment.NewLine, (f.Sequence?.Steps ?? []).Select(st => st.Observed
-                    ? $"  {st.Order}. {st.WhenUtc:yyyy-MM-dd HH:mm} UTC — {st.Name}: {st.Note} [cont: {(st.Account.Length > 0 ? st.Account : "necunoscut în sursă")}; sursa: {st.Source}]"
+                    ? $"  {st.Order}. {LogAnalyzer.Dfir.Language.CaseClock.At(st.WhenUtc)} — {st.Name}: {st.Note} [cont: {(st.Account.Length > 0 ? st.Account : "necunoscut în sursă")}; sursa: {st.Source}]"
                     : $"  {st.Order}. {st.Name}: {st.Note}")) +
                 $"{Environment.NewLine}  Legătură: {f.Sequence?.Link}{Environment.NewLine}  Constatări componente: {string.Join(", ", f.RelatedFindingIds)}"));
             FillUserActivity(_result.UserActivityView());
