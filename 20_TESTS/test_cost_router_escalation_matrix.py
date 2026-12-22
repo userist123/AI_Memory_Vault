@@ -32,7 +32,9 @@ NEEDS_OPUS_BRIEFS = {"review-high"}
 # Owner rule 2026-10-16 (policy rules.implementer_risk_floor): a risk-high implementer (non-review brief, any
 # non-reviewer subagent_type) stays on its class model (sonnet) because the Opus reviewer pass is mandatory.
 IMPLEMENTER_FLOOR_BRIEFS = {"implement-high"}
-SESSIONS = ["haiku", "sonnet", "opus", None]  # None: unknown session model
+# None: unknown session model; the ids are what a real session reports, an Opus newer than the policy card included.
+SESSIONS = ["haiku", "sonnet", "opus", None, "claude-opus-5-6", "claude-fable-5-2"]
+CAP = {"claude-opus-5-6": "opus", "claude-fable-5-2": "opus"}  # what such a session may hand to a subagent at most
 
 
 def _run(hook: str, payload: dict, home: Path, proj: Path, extra_env: dict | None = None):
@@ -96,7 +98,7 @@ def test_matrix(env, session, brief, stype, escalate):
     owner_text = BRIEFS[brief] + (" #escalate" if escalate else "")
     prompt(env, owner_text, session)
     out = spawn(env, session, brief, stype)
-    s_rank = RANK[session] if session else 0  # R5: unknown -> cheapest
+    s_rank = RANK[CAP.get(session, session)] if session else 0  # R5: unknown -> cheapest
     needs = brief in NEEDS_OPUS_BRIEFS or stype == "vault-reviewer"
     if not needs and brief in IMPLEMENTER_FLOOR_BRIEFS:
         if s_rank < RANK["sonnet"] and not escalate:

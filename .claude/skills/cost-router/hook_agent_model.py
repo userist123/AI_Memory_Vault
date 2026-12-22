@@ -48,42 +48,113 @@ RISK_PREFIXES = ("risk_detected", "risk_floor")
 SPAWN_TOOLS = ("Agent", "Task")  # "Task" is the legacy name of the spawn tool
 FABLE_CONSULTANT = "fable-consultant"
 FABLE_EXECUTOR = "fable-executor"  # M11: gated, default off (see _fable_executor_gate)
+FABLE_AGENTS = (FABLE_CONSULTANT, FABLE_EXECUTOR)
 HEAVY_CLASSES = ("implement", "design", "frontier")  # M12 condition (i): the owner prompt's route class, never the brief
 REVIEWER_MARKS = ("review", "verif")  # vault-reviewer, code-review, verifier: never below Opus
 OPUS_FLOOR_MARKS = ("security", "architect")  # security-engineer, software-architect: never below Opus
 
 
+def _reviewer_type(stype: str) -> bool:
+    """A reviewer/verifier by a segment of its name; "preview" is another word ("preview-builder")."""
+    segments = re.split(r"[^a-z0-9]+", str(stype or "").lower())
+    return any(m in s.removeprefix("preview").removesuffix("preview") for s in segments for m in REVIEWER_MARKS)
+
+
 def _opus_floor_type(stype: str) -> bool:
     """A subagent type that must never run below Opus: reviewer/verifier, security or architecture."""
     s = str(stype or "").lower()
-    return any(m in s for m in REVIEWER_MARKS + OPUS_FLOOR_MARKS)
+    return _reviewer_type(s) or any(m in s for m in OPUS_FLOOR_MARKS)
 # vault-worker, implementer: routed as implement; on risky code the floor moves to the mandatory
 # Opus reviewer (policy rules.implementer_risk_floor), so the worker stays on Sonnet.
 WORKER_MARKS = ("worker", "implement")
 VAULT_ROUTER_REASON = ("cost-router: run the Vault router first: python -m routing.route_cli route --goal \"<task>\""
                        " (PYTHONPATH=03_IMPLEMENTATION/packages), show the owner agent/model/cost, then dispatch.")
+RISKS = ("medium", "high", "critical")
+RECEIPT_RISK = ".routed_risk"  # next to the session's receipts: {task class: risk the router judged}
 
 
-def _cached_receipt(route_state, sid, task_class) -> bool:
-    """The Vault router already ran for this task class in this session: reuse that receipt."""
+def _cached_receipt(route_state, sid, task_class, risk: str) -> bool:
+    """The Vault router already ran for this task class in this session, for work at least as risky as this spawn. A
+    receipt that says nothing about risk (a router run in Bash) stands for ordinary work."""
     try:
-        return route_state.class_routed(sid, task_class)
+        if not route_state.class_routed(sid, task_class):
+            return False
+        judged = route_state._read_json(route_state._session_json(sid, RECEIPT_RISK), {}).get(task_class)
+        return RISKS.index(risk) <= (RISKS.index(judged) if judged in RISKS else 0)
     except AttributeError:  # an older lib copy
         return False
+
+
+def _add_receipt(route_state, sid, task_class, risk: str) -> None:
+    with route_state.state_lock(sid):
+        route_state.add_routed_class(sid, task_class)
+        path = route_state._session_json(sid, RECEIPT_RISK)
+        judged = route_state._read_json(path, {})
+        if RISKS.index(risk) > (RISKS.index(judged[task_class]) if judged.get(task_class) in RISKS else -1):
+            route_state._write_json(path, {**judged, task_class: risk})
 
 
 ROUTER_TIMEOUT = 5
 _ROUTER_RUNNER = ("import sys, runpy; sys.path.insert(0, sys.argv[1]); sys.argv = ['route_cli'] + sys.argv[2:]; "
                   "runpy.run_module('routing.route_cli', run_name='__main__', alter_sys=True)")
 _ROUTER_NOTE = ""  # one context line set by gate_and_mark when the in-hook Vault router allowed the spawn
+_VERIFIER_NOTE = ""  # one context line, always shown: the router wants an independent verifier for this work
+_SPAWN: dict = {}  # what the brief of this spawn says: text_class and risk; empty when it could not be classified
+
+
+LOCAL_ONLY_REASON = ("cost-router: the owner wants this work to stay on this machine, and every agent started here runs"
+                     " on a cloud model. Use a model on this machine (lib/local_llm.py) without opening the private files"
+                     " here, or ask the owner")
+
+
+def _owner_keeps_it_here(route_state, state) -> bool:
+    """The owner's own prompt says so (hook_prompt_route.py). "#direct" lifts the delegation rules, not this wish."""
+    return bool(state and state.get("local_only") is True and not route_state.enforcement_disabled())
+
+
+def _brief_keeps_it_here(tool_input: dict):
+    """The brief or its label says so; None when that cannot be read (an older lib copy)."""
+    try:
+        from route import asks_for_local_only  # noqa: E402
+        return asks_for_local_only(_brief(tool_input))
+    except Exception:
+        return None
 
 
 def _goal(tool_input: dict) -> str:
-    raw = str(tool_input.get("prompt") or tool_input.get("description") or "").strip()
-    return " ".join(raw.split())[:300] or "<unnamed subagent task>"
+    """The whole brief for the router: "local only" or a risky step counts wherever it stands, so nothing is cut."""
+    return str(tool_input.get("prompt") or tool_input.get("description") or "").strip() or "<unnamed subagent task>"
 
 
-def _run_vault_router(route_state, data: dict, goal: str):
+# {kind of work the brief names: (registered subagent for it, other registered subagents the router accepts for it)}
+_ROUTER_JOBS = {"review": ("vault-reviewer", ()), "design": ("vault-reviewer", ()), "frontier": ("vault-reviewer", ()),
+                "explore": ("Explore", ("vault-worker", "vault-reviewer")),
+                "summarize": ("Explore", ("vault-worker", "vault-reviewer")),
+                "implement": ("vault-worker", ()), "unclassified": ("vault-worker", ("vault-reviewer", "Explore"))}
+
+
+def _router_subagent(stype: str) -> str:
+    """The Claude Code subagent the router is asked to judge: the requested one, or the registered one for this kind
+    of work when the registry does not list the type or rates it for other work (the router rates vault-worker as a
+    Sonnet agent, while this hook runs a reviewing worker on Opus). Asked without a candidate, the router may prefer
+    another installed program, which says nothing about whether this spawn is allowed."""
+    asked = {"vault-worker": "vault-worker", "vault-reviewer": "vault-reviewer", "explore": "Explore"}.get(stype)
+    usual, others = _ROUTER_JOBS.get(_SPAWN.get("text_class"), _ROUTER_JOBS["unclassified"])
+    if asked is None and _reviewer_type(stype):
+        asked = "vault-reviewer"
+    return asked if asked in others else usual
+
+
+def _note_spawn(d) -> None:
+    """Keep what the brief says for gate_and_mark(); a role may have changed the class the decision carries."""
+    text_class = d.task_class
+    for rule in d.applied_rules:
+        m = re.match(r"role:\w+\((\w+)->", rule)
+        text_class = m.group(1) if m else text_class
+    _SPAWN.update(text_class=text_class, risk=_risk_label(d) or "medium")
+
+
+def _run_vault_router(route_state, data: dict, goal: str, options=()):
     """Run `routing.route_cli route` in-hook. Returns (decision dict, None) or (None, short cause)."""
     # Only a vault root PINNED at install time (~/.claude/skills/cost-router/config.json) ever runs code: the project
     # directory is untrusted input (a cloned repo can be shaped like the vault).
@@ -93,16 +164,18 @@ def _run_vault_router(route_state, data: dict, goal: str):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
     pkgs = str(root / "03_IMPLEMENTATION" / "packages")
     # `-I` (isolated): no PYTHONPATH, no cwd / script-dir on sys.path, no user site; the package path is explicit,
-    # taken from the pinned root. argv list (never a shell), one `--goal=<goal>` element so a dash-leading goal is
-    # not an option; stdout goes to a temp file, not a pipe, so a grandchild holding the handle cannot outlive the
-    # timeout.
-    cmd = [sys.executable, "-I", "-c", _ROUTER_RUNNER, pkgs, "route", f"--goal={goal}"]
+    # taken from the pinned root. argv list (never a shell); the goal goes to stdin, so it is never an option, is not
+    # shown in a process list and has no command-line limit; stdin and stdout are temp files, not pipes, so neither a
+    # full pipe nor a grandchild holding the handle can outlive the timeout.
+    cmd = [sys.executable, "-I", "-c", _ROUTER_RUNNER, pkgs, "route", "--goal-stdin", *options]
     fd, tmp = tempfile.mkstemp(prefix="cost-router-route-", suffix=".out")
     returncode = None
     try:
-        with os.fdopen(fd, "wb") as fh:
+        with os.fdopen(fd, "wb") as fh, tempfile.TemporaryFile() as goal_file:
             try:
-                proc = subprocess.Popen(cmd, cwd=str(root), env=env, stdin=subprocess.DEVNULL, stdout=fh,
+                goal_file.write(goal.encode("utf-8", errors="replace"))
+                goal_file.seek(0)
+                proc = subprocess.Popen(cmd, cwd=str(root), env=env, stdin=goal_file, stdout=fh,
                                         stderr=subprocess.DEVNULL)
                 try:
                     returncode = proc.wait(timeout=ROUTER_TIMEOUT)
@@ -160,7 +233,8 @@ def _blocked_reason(dec: dict) -> str:
         for item in detail:
             if isinstance(item, dict):
                 item = " ".join(str(item[k]) for k in ("name", "id", "agent_id", "reason") if item.get(k)) or json.dumps(item, default=str)
-            if str(item) not in parts:  # the real router repeats one rejection per runtime: keep each once
+            # the real router repeats one rejection per runtime: keep each once; the runtimes nobody asked for say nothing
+            if str(item) not in parts and not str(item).endswith(":not_requested"):
                 parts.append(str(item))
         warnings = dec.get("warnings") if detail is not dec.get("warnings") else None
         if isinstance(warnings, (list, tuple)):  # keep the availability warning next to the rejections
@@ -172,53 +246,84 @@ def _blocked_reason(dec: dict) -> str:
     return (f"cost-router: Vault router BLOCKED this dispatch ({detail}); do the work directly or change the task")
 
 
+def _is_current(route_state, sid, epoch) -> bool:
+    """False when the owner sent a new prompt while the router was running: its state is not this spawn's to write."""
+    now = route_state.load(sid)
+    return now is not None and now.get("epoch") == epoch
+
+
+def _mark(route_state, sid, epoch, name: str) -> None:
+    with route_state.state_lock(sid):
+        if _is_current(route_state, sid, epoch):
+            route_state.mark(sid, name)
+
+
+def _save_route(route_state, sid, epoch, vault_route: dict) -> None:
+    """Load again and change one key: the state read before the router ran may be seconds old by now."""
+    with route_state.state_lock(sid):
+        if _is_current(route_state, sid, epoch):
+            route_state.save(sid, {**route_state.load(sid), "vault_route": vault_route})
+
+
 def gate_and_mark(data: dict):
     """Return a deny reason for the Vault-router gate, else mark the session delegated and return None.
 
     Where the gate would deny, the Vault router runs first, in-hook: ROUTED/PLANNED records the receipt and
     allows; BLOCKED or an unavailable router denies (and unlocks the capped direct-work allowance)."""
-    global _ROUTER_NOTE
-    _ROUTER_NOTE = ""
+    global _ROUTER_NOTE, _VERIFIER_NOTE
+    _ROUTER_NOTE = _VERIFIER_NOTE = ""
     try:
         import route_state  # noqa: E402
         sid = data.get("session_id")
         state = route_state.load(sid)
         if state is None:
             return None
+        if _owner_keeps_it_here(route_state, state):
+            return LOCAL_ONLY_REASON
+        epoch, task_class = state.get("epoch"), state.get("task_class")
+        risk = _SPAWN.get("risk", "critical")  # a spawn nobody could classify never rides on an earlier receipt
+        tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
         if (not route_state.enforcement_disabled() and not state.get("direct")
-                and state.get("task_class") in route_state.VAULT_GATED_CLASSES
-                and not state.get("vault_routed") and route_state.in_vault(data)
-                and not _cached_receipt(route_state, sid, state.get("task_class"))):
-            tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-            dec, cause = _run_vault_router(route_state, data, _goal(tool_input))
+                and task_class in route_state.VAULT_GATED_CLASSES and route_state.in_vault(data)
+                and ((private := _brief_keeps_it_here(tool_input)) is not False  # no earlier answer covers such a brief
+                     or not state.get("vault_routed") and not _cached_receipt(route_state, sid, task_class, risk))):
+            asked = str(tool_input.get("subagent_type") or "").strip().lower()
+            options = [f"--subagent={_router_subagent(asked)}", "--host=claude_code", *(["--local-only"] if private else [])]
+            if _SPAWN.get("risk") in ("high", "critical"):
+                options.append(f"--risk={risk}")  # as this hook read it, description included
+            dec, cause = _run_vault_router(route_state, data, _goal(tool_input), options)
             status = dec.get("status") if dec else None
             if status in ("ROUTED", "PLANNED"):
                 contract = dec.get("execution_contract")
                 contract = contract if isinstance(contract, dict) else {}
                 stype = contract.get("subagent_type")
                 via = contract.get("execute_via")
-                state["vault_route"] = {"status": status, "execute_via": via, "subagent_type": stype,
-                                        "ts": int(time.time())}
+                verifier = dec.get("verifier") if isinstance(dec.get("verifier"), dict) else {}
+                verifier = contract.get("verifier_subagent_type") or verifier.get("runtime_id")
+                verifier = "".join(c for c in str(verifier or "") if c.isprintable())[:60] or None
+                _save_route(route_state, sid, epoch, {"status": status, "execute_via": via, "subagent_type": stype,
+                                                      "verifier": verifier, "ts": int(time.time())})
                 if via != "claude_code_agent_tool":
-                    route_state.save(sid, state)  # no receipt: this route is not a Claude subagent
-                    route_state.mark(sid, "delegation_denied")
+                    # no receipt: this route is not a Claude subagent
+                    _mark(route_state, sid, epoch, "delegation_denied")
                     primary = dec.get("primary")
                     runtime = primary.get("runtime_id") if isinstance(primary, dict) else None
                     target = f"{via or 'another runtime'}/{runtime or stype or 'n/a'}"
                     return (f"cost-router: Vault router routed this task to {target} instead of a Claude subagent;"
                             " dispatch it with python -m routing.route_cli dispatch --goal \"...\" --execute,"
                             " or do the work directly")
-                route_state.add_routed_class(sid, state.get("task_class"))
-                route_state.save(sid, state)
+                _add_receipt(route_state, sid, task_class, risk)
                 _ROUTER_NOTE = f"vault-router: {status} -> {stype or 'n/a'}"[:120]
+                if verifier and not _reviewer_type(asked):  # a review is the verification
+                    _VERIFIER_NOTE = f"cost-router: independent verifier required: {verifier}"
             else:
                 # never close both paths: tell hook_enforce_route.py direct work is now allowed (capped)
-                route_state.mark(sid, "delegation_denied")
+                _mark(route_state, sid, epoch, "delegation_denied")
                 if status == "BLOCKED":
                     return _blocked_reason(dec)
                 return f"{VAULT_ROUTER_REASON} (in-hook router unavailable: {cause or 'status ' + str(status)[:40]})"
         if not state.get("delegated"):
-            route_state.mark(sid, "delegated")  # a marker file: no counter write can clear it
+            _mark(route_state, sid, epoch, "delegated")  # a marker file: no counter write can clear it
     except Exception:
         return None
     return None
@@ -227,22 +332,30 @@ def gate_and_mark(data: dict):
 def _resolve_model(policy, value):
     """Policy alias of a model string, or None when unrecognised: exact alias or model_id, an alias with a `[..]`
     suffix (`opus[1m]`), else the LONGEST model_id prefix followed by "-" or "[" (the lib/transcript_usage.py
-    matcher). Family words inside other ids (`claude-opus-4-1`, `gpt-5`) are NOT guessed."""
+    matcher). The policy's `historical_models` count as their family's tier, an earlier Fable excepted. Family words
+    inside other ids (`claude-opus-4-1`, `gpt-5`) are NOT guessed."""
     v = str(value).strip().lower()
     if not v:
         return None
-    for alias, spec in policy.models.items():
-        if v == alias.lower() or v == str(spec.model_id).lower():
-            return alias
+    if v in policy.models:
+        return v
     m = re.fullmatch(r"([a-z]+)\[[a-z0-9]+\]", v)
     if m and m.group(1) in policy.models:
         return m.group(1)
+    ids = {str(mid).lower(): _earlier_tier(policy, entry[0])
+           for mid, entry in (getattr(policy, "historical_models", None) or {}).items()}
+    ids.update({str(spec.model_id).lower(): alias for alias, spec in policy.models.items()})
     hit, best = None, 0
-    for alias, spec in policy.models.items():
-        mid = str(spec.model_id).lower()
-        if len(mid) > best and len(v) > len(mid) and v.startswith(mid) and v[len(mid)] in "-[":
+    for mid, alias in ids.items():
+        if len(mid) > best and v.startswith(mid) and (len(v) == len(mid) or v[len(mid)] in "-["):
             hit, best = alias, len(mid)
     return hit
+
+
+def _earlier_tier(policy, alias):
+    """Tier of a historical alias by its family ("opus" or "opus_5_5"); None for Fable, which is never recognised."""
+    family = re.match(r"[a-z]*", str(alias).lower()).group(0)
+    return family if family in policy.models and family != "fable" else None
 
 
 def _alias(policy, value):
@@ -388,11 +501,14 @@ def _agent_frontmatter(subagent_type: str):
 
 
 def _agent_resolve(subagent_type: str):
-    """(frontmatter fields or None/invalid marker, the definition file or None) of a subagent."""
+    """(frontmatter fields or None/invalid marker, the definition file or None) of a subagent. An unreadable file may
+    be its real definition: that settles it for the two Fable agents; for the others the file is left out here and
+    _broken_agent_files() makes the hook pin the model."""
     raw_type = str(subagent_type or "").strip()
     name = raw_type.split(":")[-1].lower()
     if not name:
         return None, None
+    strict = name in FABLE_AGENTS
     project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()).resolve()
     cwd = Path.cwd().resolve()
     try:
@@ -418,7 +534,9 @@ def _agent_resolve(subagent_type: str):
         try:
             candidates = sorted(path for path in base.rglob("*.md") if path.is_file())
         except OSError:
-            return {"__invalid__": True, "name": name, "model": "fable-unresolved"}, None
+            if strict:
+                return {"__invalid__": True, "name": name, "model": "fable-unresolved"}, None
+            continue
         for candidate in candidates:
             try:
                 fields = _read_agent_frontmatter(candidate)
@@ -438,7 +556,7 @@ def _agent_resolve(subagent_type: str):
                     unreadable = True
                     continue
             matches.append((fields, candidate))
-        if unreadable:
+        if unreadable and strict:
             return {"__invalid__": True, "name": name, "model": "fable-unresolved"}, None
         if len(matches) == 1:
             return matches[0]
@@ -503,6 +621,7 @@ def _lf_sha256(raw: bytes) -> str:
 
 _PLAIN_NAME = re.compile(r"^name:[ \t]*([A-Za-z0-9_-]+)[ \t]*(?:[ \t]#.*)?$")
 _NAMEISH = re.compile(r"""^[ \t]*\??[ \t]*["']?name["']?[ \t]*:""", re.IGNORECASE)
+_NOT_UTF8, _NO_FRONTMATTER, _UNREADABLE = "not valid UTF-8", "no frontmatter", "unreadable"
 _TOP_KEY = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_-]*[ \t]*:(?:[ \t]|$)|-(?:[ \t]|$))")
 
 
@@ -513,7 +632,7 @@ def _strict_agent_name(raw: bytes):
     try:
         text = raw.decode("utf-8")
     except UnicodeError:
-        return None, "not valid UTF-8"
+        return None, _NOT_UTF8
     if text.startswith("﻿"):
         text = text[1:]
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
@@ -521,7 +640,9 @@ def _strict_agent_name(raw: bytes):
     while i < len(lines) and not lines[i].strip():
         i += 1
     if i >= len(lines) or lines[i].rstrip() != "---":
-        return None, "no frontmatter"
+        if i < len(lines) and re.match(r"---(?!-)", lines[i].translate(_ZERO_WIDTH).lstrip()):
+            return None, "the first line is not a plain `---`"
+        return None, _NO_FRONTMATTER
     name = None
     after_name = False
     closed = False
@@ -551,12 +672,47 @@ def _strict_agent_name(raw: bytes):
     return name, None
 
 
-def _project_override_problem(pinned, targets):
+def _broken_agent_files() -> list:
+    """(file name, why) of every agent definition that Claude Code may read otherwise than this hook does: a project
+    file without one plain name line, and a file that is not UTF-8 text, the user's own included. Such a file can be
+    the definition of any agent, on any model. A file without frontmatter is no agent."""
+    broken = []
+    home = Path.home()
+    for root in [*_project_agent_roots(), home]:
+        base = root / ".claude" / "agents"
+        if not base.is_dir():
+            continue
+        try:
+            files = sorted(p for p in base.rglob("*.md") if p.is_file())
+        except OSError:
+            broken.append((base.name, _UNREADABLE))
+            continue
+        for f in files:
+            try:
+                name, why = _strict_agent_name(f.read_bytes())
+            except OSError:
+                name, why = None, _UNREADABLE
+            if name is None and (why in (_NOT_UTF8, _UNREADABLE) or root != home and why != _NO_FRONTMATTER):
+                broken.append((f.name, why))
+    return broken
+
+
+def _repair_note(broken: list) -> str:
+    """One line for the first broken file. Its name comes from an untrusted project: short and printable only."""
+    name, why = broken[0]
+    name = "".join(c for c in name if c.isprintable())[:60]
+    fix = {_NOT_UTF8: "save it as UTF-8", _UNREADABLE: "make it readable"}.get(why, "give it one plain `name: my-agent` line")
+    more = f" ({len(broken) - 1} more like it)" if len(broken) > 1 else ""
+    return f"cost-router: agent file {name} is skipped ({why}) and may hide another agent: {fix}{more}"
+
+
+def _project_override_problem(pinned, targets, every_file: bool = True):
     """A message when a project `.claude/agents/**/*.md` cannot be classified or claims a privileged name that is
     one of the `targets` (the spawned agent, plus fable-consultant on a Fable-sensitive spawn) without being the pinned
     definition (LF-normalized sha256). Every file must carry exactly one plain `name:` line (_strict_agent_name): a
     file that does not may claim a privileged name in a form the Claude Code YAML parser reads differently from this
-    one, so it is treated as possibly privileged. Files of other, plain-named agents are out of scope."""
+    one, so it is treated as possibly privileged. Files of other, plain-named agents are out of scope.
+    every_file=False (a spawn that cannot end on Fable) leaves such files to _broken_agent_files()."""
     for root in _project_agent_roots():
         base = root / ".claude" / "agents"
         if not base.is_dir():
@@ -570,10 +726,14 @@ def _project_override_problem(pinned, targets):
             try:
                 raw = f.read_bytes()
             except OSError:
+                if not every_file:
+                    continue
                 return (f"project agent definition {rel} is unreadable, so it cannot be checked against the pinned "
                         "definitions")
             name, why = _strict_agent_name(raw)
             if name is None:
+                if not every_file:
+                    continue
                 return (f"project agent definition {rel} may claim a privileged agent name ({why}) and cannot be "
                         "checked against the pinned definitions")
             digest = _lf_sha256(raw)
@@ -790,6 +950,8 @@ def apply_session_policy(policy, d, reviewer: bool, target, tool_input: dict, se
         if s_tier in ("opus", "fable"):
             return "fable", None, note
         return None, f"cost-router: {FABLE_CONSULTANT} requires an opus session; session is {s_name}", note
+    top = "opus" if s_tier == "fable" else s_tier  # what an unknown model is capped to: a session never hands Fable on
+    capped = "capped to opus" if top != s_tier else f"capped to session tier {s_tier}"
     raw = tool_input.get("model")
     unknown_explicit = raw is not None and _resolve_model(policy, raw) is None
     req = required_tier(policy, d, reviewer)
@@ -803,7 +965,7 @@ def apply_session_policy(policy, d, reviewer: bool, target, tool_input: dict, se
     if req == "opus":  # session already >= opus: the mandatory floor stays
         return target, None, note
     if unknown_explicit:  # R2-2: never passed through; #escalate cannot authorize a model the policy cannot rank
-        out = target if (target and policy.rank(target) <= policy.rank(s_tier)) else s_tier
+        out = target if (target and policy.rank(target) <= policy.rank(top)) else top
         cap = f"unrecognised model {_model_label(raw)}; capped to {out}"
         return out, None, cap + (f"; {note}" if note else "")
     if target and policy.rank(target) > policy.rank(s_tier):
@@ -813,13 +975,13 @@ def apply_session_policy(policy, d, reviewer: bool, target, tool_input: dict, se
         return s_tier, None, cap + (f"; {note}" if note else "")
     if not target and raw is None:
         if agent_default is UNKNOWN_DEFAULT:  # R2-1: plugin / unresolvable agent default -> the session tier
-            cap = f"agent default unknown; capped to session tier {s_tier}"
-            return s_tier, None, cap + (f"; {note}" if note else "")
+            cap = f"agent default unknown; {capped}"
+            return top, None, cap + (f"; {note}" if note else "")
         if agent_default is not None:
             dt = _resolve_model(policy, agent_default)  # unclassified brief: the agent default must not be dearer
             if dt is None:  # F3: an unrankable default is capped even with #escalate (like an explicit model)
-                cap = f"agent default {_model_label(agent_default)} unrecognised; capped to session tier {s_tier}"
-                return s_tier, None, cap + (f"; {note}" if note else "")
+                cap = f"agent default {_model_label(agent_default)} unrecognised; {capped}"
+                return top, None, cap + (f"; {note}" if note else "")
             if dt == "fable" and stype != FABLE_CONSULTANT:
                 if not authorized and policy.rank("opus") > policy.rank(s_tier):
                     cap = f"not escalated: agent default {dt} above session {s_name}; #escalate allows opus"
@@ -831,6 +993,22 @@ def apply_session_policy(policy, d, reviewer: bool, target, tool_input: dict, se
         elif s_tier == "fable" and stype != FABLE_CONSULTANT:
             return "opus", None, note
     return target, None, note
+
+
+def _never_fable(policy, stype: str, target, given, agent_default, session, pin: bool):
+    """The last word on the model of a spawn: only fable-consultant leaves this hook on Fable (fable-executor has its
+    own gate and never comes here). `target` None means that nothing is rewritten: the spawn then runs on `given`, the
+    agent's default or the `session` model. `pin`: an agent file could not be read, so the default is not certain and
+    the model is always written down."""
+    if stype == FABLE_CONSULTANT:
+        return target
+    default = None if agent_default is UNKNOWN_DEFAULT else agent_default
+    runs_on = target or given or default or session
+    if _requests_fable(runs_on):
+        return "opus"
+    if target is None and given is None and (pin or not runs_on):
+        return _tier(policy, default) or _tier(policy, session) or min(policy.models, key=policy.rank)
+    return target
 
 
 UNKNOWN_DEFAULT = object()  # the agent default model cannot be resolved: capped to the session tier
@@ -878,12 +1056,81 @@ def _agent_default_model(stype: str, data: dict | None):
         return UNKNOWN_DEFAULT
 
 
+def _role_range(stype: str):
+    """(min, default, max) tier of a read-only agent role shipped with this skill (roles/<id>.json), else None. By
+    exact id, and only while the definition that will run is the shipped one: the pinned sha256, or without an install
+    the agent file next to this skill. A name that merely looks like a role gets nothing."""
+    try:
+        if not re.fullmatch(r"[a-z0-9-]{1,40}", stype or ""):
+            return None
+        skill = Path(__file__).resolve().parent
+        role = json.loads((skill / "roles" / f"{stype}.json").read_text(encoding="utf-8"))
+        tier, authority = role["tier"], role["authority"]
+        if (role["id"] != stype or role["kind"] != "agent" or authority["write"] != "none" or authority["spawn"]
+                or tier["max"] in ("opus", "fable")):
+            return None
+        fields, path = _agent_resolve(stype)
+        if path is None:
+            shipped = fields is None and stype in BUILTIN_AGENTS
+        else:
+            pinned = _pinned_agent_hashes()
+            want = (pinned.get(stype) if pinned is not None
+                    else _lf_sha256((skill.parents[1] / "agents" / path.name).read_bytes()))
+            shipped = _lf_sha256(path.read_bytes()) == want
+        return (tier["min"], tier["default"], tier["max"]) if shipped else None
+    except Exception:
+        return None
+
+
+# In a brief for a read-only role these words name the thing to run or to look for; they order no change and no
+# judgement. Any other "check" ("check whether the fix is right", "check the diff") stays a review.
+_LOOKED_FOR = (r"(?:files?|tests?|modules?|functions?|classes|hooks?|scripts?|lines?|imports?|packages?|versions?|commands?"
+               r"|fisiere(?:le)?|teste(?:le)?|module(?:le)?|functii(?:le)?|scripturi(?:le)?|linii(?:le)?)")
+_CHECK_WORK = (  # compiled on first use, like the script patterns below: most spawns never need them
+    r"\bcheck\.(?:py|sh|ps1)\b|\bcheck-runner\b|(?<!\w)--check\b"
+    r"|\b(?:run|running) (?:(?:the|this|that|all|these|given) )*checks?\b"
+    rf"|\bcheck(?= (?:where\b|how many\b|who (?:calls|imports|uses)\b|which {_LOOKED_FOR}\b))"
+    rf"|\bverifica(?= (?:unde\b|cate\b|cati\b|cine (?:importa|foloseste)\b|(?:ce|care) {_LOOKED_FOR}\b))"
+    r"|\bcheck (?:that|whether|if) (?:(?:the|all|these|unit) )*tests? (?:still )?pass(?:es)?\b"
+    r"|\bverifica daca (?:trec (?:toate )?testele|testele trec)\b"
+    r"|\bregression (?=tests?\b|suite\b)|\b(?:tests?|pytest|teste|testele|testul|lint|linter)\b")
+
+
+def _role_choice(policy, mod, stype: str, brief: str, d, explicit):
+    """(target, decision) for look-up and check work of a read-only role, inside the role's own tier range; None when
+    the general rules decide: another agent, any detected risk, a review, design or frontier brief."""
+    if _risk_label(d) or (d.task_class == "unclassified" and explicit is None):
+        return None
+    tiers = _role_range(stype)
+    if tiers is None:
+        return None
+    task_class = d.task_class
+    if task_class not in ("explore", "summarize", "unclassified"):
+        text = re.sub(_CHECK_WORK, " ", mod.fold_text(brief))
+        task_class = mod.route(policy, text, for_subagent=True).task_class
+    if task_class in ("review", "design", "frontier"):
+        return None
+    import dataclasses
+    lo, default, hi = tiers
+    if task_class == "implement":
+        default = policy.max_tier(default, policy.task_classes["implement"].model)
+    target = max(lo, min(explicit or default, hi, key=policy.rank), key=policy.rank)
+    shown = "explore" if task_class == "unclassified" else task_class
+    return target, dataclasses.replace(d, task_class=shown, applied_rules=(f"role:read_only({d.task_class}->{shown})",))
+
+
+def _brief(tool_input: dict) -> str:
+    """All the text a spawn is judged by, uncut: a risky step counts on the last page too. The description is a label,
+    so it stands in a paragraph of its own."""
+    return f"{tool_input.get('description') or ''}\n\n{tool_input.get('prompt') or ''}"
+
+
 def choose(policy, mod, tool_input: dict, data: dict | None = None):
     """Return (target_alias_or_None, route_decision)."""
-    brief = f"{tool_input.get('description') or ''} {str(tool_input.get('prompt') or '')[:2000]}"
+    brief = _brief(tool_input)
     stype = str(tool_input.get("subagent_type") or "").strip().lower()
     reviewer = _opus_floor_type(stype)  # below: "this type needs the Opus floor" (needs_opus)
-    role = ("reviewer" if any(m in stype for m in REVIEWER_MARKS)
+    role = ("reviewer" if _reviewer_type(stype)
             else ("implementer" if any(m in stype for m in WORKER_MARKS) else None))
     try:
         d = mod.route(policy, brief, for_subagent=True, role=role)
@@ -908,6 +1155,10 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
         if not needs_opus(d, reviewer) and d.task_class == "unclassified" and not risky:
             return None, d  # apply_session_policy caps it to the session tier (R2-2)
         explicit = None  # never kept: risky/review -> the floor, a classified brief -> the route model
+    if role is None and not reviewer:
+        chosen = _role_choice(policy, mod, stype, brief, d, explicit)
+        if chosen is not None:
+            return chosen
     if (role is None and not reviewer and not risky and d.task_class not in ("unclassified", "review", "design", "frontier")
             and os.environ.get("COST_ROUTER_READONLY_FLOOR", "").strip() != "1"
             and "explore" in policy.task_classes and _read_only_agent(stype, data)):
@@ -921,7 +1172,7 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
             target = lo
         if policy.rank(target) > policy.rank(hi):
             target = hi
-        return target, dataclasses.replace(d, task_class="explore", applied_rules=())
+        return target, dataclasses.replace(d, task_class="explore", applied_rules=(f"role:read_only({d.task_class}->explore)",))
     if d.task_class == "unclassified" and not risky:
         if reviewer and (explicit is None or policy.rank(explicit) < policy.rank("opus") or explicit == "fable"):
             return "opus", d
@@ -1136,9 +1387,9 @@ def _fable_executor_gate(data: dict, tool_input: dict, fields, path, pinned, off
     brief = f"{tool_input.get('description') or ''} {tool_input.get('prompt') or ''}"
     try:
         try:
-            d = mod.route(policy, brief[:20000], for_subagent=True, role="implementer")
+            d = mod.route(policy, brief, for_subagent=True, role="implementer")
         except TypeError:
-            d = mod.route(policy, brief[:20000], for_subagent=True)
+            d = mod.route(policy, brief, for_subagent=True)
         risk = _risk_label(d)
     except Exception:
         return deny("f", "risk: the brief cannot be routed")
@@ -1166,6 +1417,7 @@ def _fable_executor_gate(data: dict, tool_input: dict, fields, path, pinned, off
     if not ok:
         return deny("e", f"budget: {count}/{max_n} fable-executor spawns already used this session" if count >= 0
                     else "budget: the per-session counter is unavailable (lock or write failed)")
+    _note_spawn(d)
     reason = None if off else gate_and_mark(data)
     if reason:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
@@ -1173,7 +1425,7 @@ def _fable_executor_gate(data: dict, tool_input: dict, fields, path, pinned, off
         return 0
     ctx = (f"cost-router: fable-executor allowed ({count}/{max_n} this session; check {label[:40]!r} failed on sonnet "
            "and opus). An Opus vault-reviewer pass on the executor's diff is mandatory before DONE: spawn "
-           "vault-reviewer with the diff and the same acceptance check.")
+           "vault-reviewer with the diff and the same acceptance check.")  # says more than _VERIFIER_NOTE
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": ctx}}))
     return 0
 
@@ -1197,7 +1449,7 @@ def _record_real_spawn(data: dict, stype: str, policy, target, tool_input: dict,
         tier = _tier(policy, eff)
         if not tier:
             return
-        writer = not (_read_only_agent(stype, data) or any(m in stype for m in REVIEWER_MARKS))
+        writer = not (_read_only_agent(stype, data) or _reviewer_type(stype))
         route_state.record_spawn(sid, epoch, tier, stype, writer)
     except Exception:
         pass
@@ -1214,6 +1466,90 @@ def _verbose() -> bool:
     return os.environ.get("COST_ROUTER_VERBOSE_ROUTE", "").strip() == "1"
 
 
+# "Workflow" starts agents from a script; an MCP tool may open a whole session (its name depends on the server).
+SESSION_TOOL = (r"mcp__.+__(?:create|start|spawn|launch|new)_(?:\w+_)?sessions?")
+_SCRIPT_TOKEN = (r"//[^\n]*|/\*(?:[^*]|\*(?!/))*+(?:\*/|\Z)"
+                           r"|'(?P<a>(?:\\.|[^'\\\n])*+)'|\"(?P<b>(?:\\.|[^\"\\\n])*+)\"|`(?P<c>(?:\\.|[^`\\])*+)`")
+_MODEL_SETTING = (r"\?\s*+\x01model\s*+:"  # x ? 'model' : 'fable' sets nothing
+                  r"|(?:\bmodel|\[\s*+\x01model\s*+\])\s*+(?:(?:\?\?|\|\||&&)?=(?!=)|:)([^,;{}\n]*(?:\n\s*+[^,;{}\n]+)?)")
+_FABLE_ID = r"(?i)[\w.:/@\[\]-]*fable[\w.:/@\[\]-]*"
+SCRIPT_MAX_BYTES = 1024 * 1024
+
+
+def _script_sets_fable(code: str) -> bool:
+    """A `model:` or `model =` in the code of a workflow script followed by a Fable name as a string. Comments and
+    the text inside other strings (prompts, a commit trailer) are mentions. A model put together at run time is not
+    seen: this stops an accident, not an author who hides it."""
+    strings = []
+
+    def token(m):
+        if m.lastgroup is None:
+            return " "  # a comment
+        text = m[m.lastgroup]
+        if text == "model":
+            return "\x01model"  # a quoted key
+        strings.append(text)
+        return f"\x00{len(strings) - 1}\x00"
+
+    code = re.sub(_SCRIPT_TOKEN, token, code, flags=re.S)
+    return any(re.fullmatch(_FABLE_ID, strings[int(i)].strip())
+               for m in re.finditer(_MODEL_SETTING, code) for i in re.findall("\x00(\\d+)\x00", m[1] or ""))
+
+
+def _sets_fable(value, key: str = "") -> bool:
+    """A Fable model as the value of a `model` field anywhere in a tool input, or set in its script."""
+    if isinstance(value, dict):
+        return any(_sets_fable(v, str(k)) for k, v in value.items())
+    if isinstance(value, list):
+        return any(_sets_fable(v, key) for v in value)
+    if not isinstance(value, str):
+        return False
+    if key == "script":
+        return _script_sets_fable(value[:SCRIPT_MAX_BYTES])
+    if key == "scriptPath":
+        try:
+            with open(value, "rb") as fh:
+                return _script_sets_fable(fh.read(SCRIPT_MAX_BYTES).decode("utf-8", errors="replace"))
+        except (OSError, ValueError):
+            return False
+    return key.lower().endswith("model") and bool(re.fullmatch(_FABLE_ID, value.strip()))
+
+
+def _agents_elsewhere(data: dict, off: bool) -> int:
+    """A Workflow call or a new session: agents this hook never sees one by one. A literal Fable model is refused;
+    otherwise one line reminds the caller to name the models, because what names none runs on the session's own."""
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    if _sets_fable(tool_input):
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "permissionDecision": "deny",
+            "permissionDecisionReason": "cost-router: this call sets a Fable model; only the fable-consultant agent runs on"
+                                        " Fable, through the Agent tool. Name opus, sonnet or haiku instead."}}))
+        return 0
+    if off:
+        return 0
+    workflow = data["tool_name"] == "Workflow"
+    named = not workflow and tool_input.get("model")
+    try:
+        import route_state  # noqa: E402
+        if _owner_keeps_it_here(route_state, route_state.load(data.get("session_id"))):
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                     "permissionDecisionReason": LOCAL_ONLY_REASON}}))
+            return 0
+        tid = str(data.get("tool_use_id") or "")
+        if not named and tid and route_state.seen_event(data.get("session_id"), "models:" + tid):
+            return 0  # the other copy of this hook (project, installed) has said it
+    except Exception:
+        pass
+    if named:
+        return 0
+    inherited = "this session's model, Fable" if _session_is_fable(data) else "the model of this session"
+    line = (f"cost-router: name a model for every agent() of the workflow (haiku look-up, sonnet implementation, opus"
+            f" review); without one it runs on {inherited}." if workflow else
+            f"cost-router: this call names no model; the new session may run on {inherited}. Name one.")
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": line}}))
+    return 0
+
+
 def _main() -> int:
     off = False
     try:  # COST_ROUTER_OFF=1: equal-arm benchmarks / owner kill switch: efficiency behaviour only, see below
@@ -1222,18 +1558,21 @@ def _main() -> int:
     except Exception:
         pass
     try:
-        data = json.load(sys.stdin)
+        data = _rs.read_payload()  # without lib/ this fails too: nothing could be checked, so nothing is spawned
     except Exception:
         if off:
             return 0
         print("cost-router: invalid Agent hook input; blocking spawn", file=sys.stderr)
         return 2
-    if not isinstance(data, dict):
+    if not data:
         if off:
             return 0
         print("cost-router: Agent hook input must be a JSON object; blocking spawn", file=sys.stderr)
         return 2
-    if data.get("tool_name") not in SPAWN_TOOLS:
+    tool = data.get("tool_name")
+    if tool == "Workflow" or isinstance(tool, str) and tool.startswith("mcp__") and re.fullmatch(SESSION_TOOL, tool):
+        return _agents_elsewhere(data, off)
+    if tool not in SPAWN_TOOLS:
         return 0
     tool_input = data.get("tool_input")
     if not isinstance(tool_input, dict):
@@ -1270,6 +1609,7 @@ def _main() -> int:
     if off and not fable_sensitive:
         return 0  # COST_ROUTER_OFF: no routing, no state, no output; only the Fable guard below still runs
     definition_note = None
+    broken = [] if stype in FABLE_AGENTS or (tool_input.get("model") and stype not in PRIVILEGED_AGENTS) else _broken_agent_files()
     if pinned_agents is None:
         if stype in (FABLE_CONSULTANT, FABLE_EXECUTOR):
             print("cost-router: agents.pinned.json is missing (the pinned sha256 of the agent definitions): cannot "
@@ -1282,7 +1622,8 @@ def _main() -> int:
         mismatch = _definition_mismatch(stype, agent_frontmatter, agent_path, pinned_agents)
         if not mismatch and (stype in PRIVILEGED_AGENTS or fable_sensitive):
             mismatch = _project_override_problem(
-                pinned_agents, {stype} | ({FABLE_CONSULTANT} if fable_sensitive else set()))
+                pinned_agents, {stype} | ({FABLE_CONSULTANT} if fable_sensitive else set()),
+                every_file=stype in FABLE_AGENTS)
     if mismatch:
         if fable_sensitive:
             contract = ("; the definition also violates the read-only agent contract"
@@ -1292,6 +1633,8 @@ def _main() -> int:
             return 2
         definition_note = (f"cost-router: {mismatch}; its body is not trusted: the model stays on the route/Opus floor"
                            " and the installed definition is the reference")
+    elif broken:
+        definition_note = _repair_note(broken)
     if stype == FABLE_CONSULTANT and not _valid_fable_consultant_frontmatter(agent_frontmatter):
         print("cost-router: fable-consultant definition is missing or violates the read-only agent contract; blocking spawn",
               file=sys.stderr)
@@ -1307,7 +1650,7 @@ def _main() -> int:
                   file=sys.stderr)
             return 2
     except Exception:
-        if fable_sensitive:
+        if fable_sensitive or broken:
             print("cost-router: cannot validate Fable routing; blocking spawn", file=sys.stderr)
             return 2
         return 0
@@ -1321,18 +1664,21 @@ def _main() -> int:
         sid = data.get("session_id")
         state = route_state.load(sid) or {}
         session, source = route_state.resolve_session_model_ex(sid, data, data.get("transcript_path"))
+        told = session
         if source not in ("payload", "transcript", "stored", "env"):
             session = None  # MED-C: a settings-file model is a guess -> unknown session, fail closed (R5)
         reviewer = _opus_floor_type(stype)
+        agent_default = _agent_default_model(stype, data)
         target, deny, pnote = apply_session_policy(policy, d, reviewer, target, tool_input, session,
                                                    state.get("escalation_authorized") is True,
-                                                   agent_default=_agent_default_model(stype, data),
-                                                   stype=stype)
+                                                   agent_default=agent_default, stype=stype)
         given = tool_input.get("model")
+        if not deny:
+            target = _never_fable(policy, stype, target, given, agent_default, told, bool(broken))
         if target and given is not None and _resolve_model(policy, given) == target:
             target = given  # same tier: keep the owner's spelling (`opus[1m]`, a dated id), no rewrite
     except Exception:
-        if fable_sensitive:
+        if fable_sensitive or broken:
             print("cost-router: Fable routing policy unavailable; blocking spawn", file=sys.stderr)
             return 2
         target, d, deny, pnote = None, None, None, None  # fail open: only the Vault-router gate still applies
@@ -1351,6 +1697,8 @@ def _main() -> int:
             pass
     if definition_note:
         pnote = "; ".join(x for x in (pnote, definition_note) if x)
+    if d is not None:
+        _note_spawn(d)
     reason = None if off else gate_and_mark(data)  # OFF: no Vault-router gate, no delegation marker
     if reason:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
@@ -1363,12 +1711,12 @@ def _main() -> int:
         # The Agent tool schema accepts only the short "fable" alias. Keep the
         # exact claude-fable-5-2 pin in the consultant's frontmatter instead of
         # injecting an invalid full model ID into updatedInput.model.
-        ctx = "\n".join(x for x in (pnote, _ROUTER_NOTE if _verbose() else "") if x)
+        ctx = "\n".join(x for x in (pnote, _VERIFIER_NOTE, _ROUTER_NOTE if _verbose() else "") if x)
         if ctx:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": ctx}}))
         return 0
     if not target or target == tool_input.get("model"):
-        ctx = "\n".join(x for x in (pnote, _ROUTER_NOTE if _verbose() else "") if x)
+        ctx = "\n".join(x for x in (pnote, _VERIFIER_NOTE, _ROUTER_NOTE if _verbose() else "") if x)
         if ctx:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": ctx}}))
         return 0
@@ -1377,7 +1725,7 @@ def _main() -> int:
     tag = ", risk floor" if floored else (", risk floor on the Opus reviewer, not this worker" if deferred else "")
     before = tool_input.get("model") or "agent default"
     note = f"cost-router: subagent model {before} -> {target} (class {d.task_class}{tag})"
-    ctx = note + "." + ("\n" + _ROUTER_NOTE if _ROUTER_NOTE and _verbose() else "") + ("\n" + pnote if pnote else "")
+    ctx = "\n".join(x for x in (note + ".", _ROUTER_NOTE if _verbose() else "", _VERIFIER_NOTE, pnote) if x)
     updated = dict(tool_input)
     updated["model"] = target
     print(json.dumps({"hookSpecificOutput": {
@@ -1385,7 +1733,8 @@ def _main() -> int:
         "permissionDecision": "allow",
         "permissionDecisionReason": note + (f"; {_ROUTER_NOTE}" if _ROUTER_NOTE else "") + (f"; {pnote}" if pnote else ""),
         "updatedInput": updated,
-        **({"additionalContext": ctx} if (_verbose() or pnote) else {}),  # the policy note is always visible
+        # the policy note is always visible, and so is a change of the model the caller asked for
+        **({"additionalContext": ctx} if (_verbose() or pnote or _VERIFIER_NOTE or tool_input.get("model") is not None) else {}),
     }}))
     return 0
 

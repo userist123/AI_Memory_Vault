@@ -8,7 +8,7 @@ SKILL.md 4C and the `fable-executor` gate of 4G are enforced by the hooks and ar
 | Failure | Action |
 | --- | --- |
 | Lint, syntax or type error | One self-fix on the same tier. No escalation. |
-| A test fails against a clear spec | Next tier, one notch only (Haiku -> Sonnet -> Opus), with the failing command and output in the brief. |
+| A test fails against a clear spec | Next tier, one notch only (an implementer starts on Sonnet: Sonnet -> Opus), with the failing command and output in the brief. |
 | Spec contradiction, missing requirement, security-boundary ambiguity | Stop implementing. Opus (or `fable-consultant`, read-only) fixes the spec/checkpoint first; then a NEW executor gets the corrected brief. |
 
 - A higher tier does not fix a wrong spec; escalating on a spec problem only buys a more expensive

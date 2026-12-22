@@ -36,7 +36,8 @@ Default: one implementation agent at a time. Several writers may run at once onl
 
 | Slice kind | Tier / agent |
 | --- | --- |
-| Mechanical: rename, docs, config, formatting | Haiku |
+| Mechanical: rename, docs, config, formatting | Sonnet `vault-worker` (the Agent hook raises a Haiku writer to Sonnet) |
+| Look-up, inventory, running a given check | Haiku `Explore` / `check-runner` |
 | Spec'd logic with tests | Sonnet `vault-worker` |
 | Ambiguous or risky decision (design, security boundary, migration) | stays Opus (main session) |
 

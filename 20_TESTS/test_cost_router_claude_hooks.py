@@ -39,9 +39,10 @@ SID = "sess-1"
 
 
 def run(hook, payload, home: Path, args=(), env_extra=None):
-    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home), **(env_extra or {}))
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home))
     env.pop("CLAUDE_PROJECT_DIR", None)
     env.pop("COST_ROUTER_ENFORCE", None)
+    env.update(env_extra or {})
     stdin = payload if isinstance(payload, str) else json.dumps(payload)
     return subprocess.run([sys.executable, str(hook), *args], input=stdin, capture_output=True, text=True,
                           timeout=60, env=env, encoding="utf-8")
@@ -236,6 +237,16 @@ def test_estimate_cost_matches_the_policy_card_and_never_invents_prices():
     assert transcript_usage.estimate_cost_usd("opus", usage, POLICY) == pytest.approx(expected)
     assert transcript_usage.estimate_cost_usd("banana-9", usage, POLICY) is None
     assert transcript_usage.estimate_cost_usd(None, usage, POLICY) is None
+
+
+def test_estimate_cost_prices_a_version_that_has_left_the_table():
+    f, usage = transcript_usage.estimate_cost_usd, {"input_tokens": 1_000_000, "output_tokens": 100_000}
+    assert POLICY["historical_models"]
+    for model_id, card in POLICY["historical_models"].items():
+        price = card["usd_per_mtok"]
+        for name in (model_id, model_id + "-20261001", model_id + "[1m]", card["alias"]):
+            assert f(name, usage, POLICY) == pytest.approx(price["input"] + price["output"] / 10), name
+        assert f(model_id + "1", usage, POLICY) is None
 
 
 def test_estimate_cost_prices_one_hour_cache_writes_at_the_1h_card():
@@ -561,13 +572,85 @@ def test_inhook_router_non_claude_route_denies_without_receipt(tmp_path):
     assert not denied(ok) and "vault-router: ROUTED -> vault-worker" in ok.stdout
 
 
-def test_inhook_router_goal_is_one_argv_element_even_when_dash_leading(tmp_path):
+def test_inhook_router_goal_is_never_an_argument_even_when_dash_leading(tmp_path):
     proj = fake_vault(tmp_path)
     write_route(tmp_path)
     spawn = agent_spawn(proj)
     spawn["tool_input"]["prompt"] = "--help"
     run_in_vault(AGENT, spawn, tmp_path, proj, "ROUTED")
-    assert json.loads((tmp_path / "argv.json").read_text()) == ["route", "--goal=--help"]
+    argv = json.loads((tmp_path / "argv.json").read_text())
+    assert argv == ["route", "--goal-stdin", "--subagent=vault-worker", "--host=claude_code"]
+
+
+# Work that has to stay on this machine: every Claude agent is a cloud model ------------------
+
+LOCAL = "Rezumă notițele. Doar local, nu trimite nimic în cloud."
+WORKFLOW = {"script": "await agent('summarize', {model: 'haiku'})"}
+
+
+def deny_reason(r) -> str:
+    out = json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else {}
+    return out["permissionDecisionReason"] if out.get("permissionDecision") == "deny" else ""
+
+
+def workflow_call(tool_input, tid="wf1", tool="Workflow"):
+    return {"session_id": SID, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_use_id": tid, "tool_input": tool_input}
+
+
+@pytest.mark.parametrize("stype", ["Explore", "vault-reviewer", "general-purpose", "a-plugin:helper"])
+@pytest.mark.parametrize("over", [{"task_class": "summarize"}, {"task_class": "implement", "vault_routed": True}, {"direct": True},
+                                  {"task_class": "unrouted", "followup": True}])
+def test_no_agent_starts_when_the_owner_keeps_the_work_on_this_machine(tmp_path, stype, over):
+    proj = fake_vault(tmp_path)
+    write_route(tmp_path, local_only=True, subagent=None, **over)
+    call = {**agent_spawn(proj), "model": "claude-opus-5-6"}
+    call["tool_input"].update(subagent_type=stype, prompt="Summarize the notes in docs/")
+    for payload in (call, {**call, "cwd": str(tmp_path)}):  # in the vault and outside it
+        reason = deny_reason(run_in_vault(AGENT, payload, tmp_path, proj))
+        assert "stay on this machine" in reason and "local_llm.py" in reason, (stype, over)
+    assert router_calls(tmp_path) == 0
+    assert "stay on this machine" in deny_reason(run(AGENT, workflow_call(WORKFLOW), tmp_path))
+    session = workflow_call({"prompt": "Summarize", "model": "haiku"}, tool="mcp__claude-code-remote__create_session")
+    assert "stay on this machine" in deny_reason(run(AGENT, session, tmp_path))
+
+
+def test_the_local_only_refusal_follows_the_owners_prompts_and_switches(tmp_path):
+    prompt = {"session_id": SID, "hook_event_name": "UserPromptSubmit", "prompt": LOCAL, "prompt_id": "p1", "cwd": str(tmp_path)}
+    spawn = {**agent_spawn(tmp_path), "tool_use_id": "s1"}
+    run(PROMPT_HOOK, prompt, tmp_path)
+    assert "stay on this machine" in deny_reason(run(AGENT, spawn, tmp_path))
+    run(PROMPT_HOOK, {**prompt, "prompt": "continua", "prompt_id": "p2"}, tmp_path)
+    assert "stay on this machine" in deny_reason(run(AGENT, spawn, tmp_path))
+    assert not denied(run(AGENT, spawn, tmp_path, env_extra={"COST_ROUTER_ENFORCE": "0"}))
+    assert not denied(run(AGENT, spawn, tmp_path, env_extra={"COST_ROUTER_OFF": "1"}))
+    run(PROMPT_HOOK, {**prompt, "prompt": "Implement the parser for the csv export and add tests", "prompt_id": "p3"}, tmp_path)
+    assert not denied(run(AGENT, spawn, tmp_path)) and not denied(run(AGENT, workflow_call(WORKFLOW), tmp_path))
+
+
+def test_a_brief_that_keeps_its_work_here_never_rides_on_an_earlier_receipt(tmp_path):
+    proj = fake_vault(tmp_path)
+    write_route(tmp_path)
+    assert not denied(run_in_vault(AGENT, agent_spawn(proj), tmp_path, proj))
+    assert router_calls(tmp_path) == 1  # the receipt stands for ordinary work of this class
+    for n, (description, prompt) in enumerate((("notes", LOCAL), ("local only, no cloud", "Summarize the notes in docs/")), 2):
+        call = agent_spawn(proj)
+        call["tool_input"].update(description=description, prompt=prompt)
+        assert denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
+        assert router_calls(tmp_path) == n and "--local-only" in json.loads((tmp_path / "argv.json").read_text())
+    write_route(tmp_path, vault_routed=True)  # a router run in Bash says nothing about this brief either
+    assert denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
+    assert not denied(run_in_vault(AGENT, agent_spawn(proj), tmp_path, proj, "BLOCKED"))
+
+
+@pytest.mark.parametrize("script,fable", [
+    ("opts.model ??= 'fable'", True), ("opts.model ||= 'claude-fable-5-2'", True), ("opts['model'] ??= \"fable\"", True),
+    ("agent('x', {'model': 'fable'})", True), ("agent('x', {label: 'a', \"model\": 'fable'})", True),
+    ("agent('x', {model: hard ? 'opus' : 'fable'})", True), ("const name = byModel ? 'model' : 'fable'", False),
+    ("log(x ? \"model\" : \"fable\"); agent('x', {model: 'opus'})", False), ("if (m.model == 'fable') skip()", False),
+    ("if (m.model !== 'fable' && m.model <= 'fable') agent('x')", False),
+])
+def test_a_fable_model_in_a_workflow_script_is_a_setting_not_a_mention(tmp_path, script, fable):
+    assert ("Fable" in deny_reason(run(AGENT, workflow_call({"script": script}), tmp_path))) is fable
 
 
 def test_inhook_router_timeout_kills_a_grandchild_holding_the_handles(tmp_path):
@@ -954,16 +1037,18 @@ def test_plain_explore_with_the_same_inventory_brief_still_gets_haiku(tmp_path):
     assert _agent_model(tmp_path, bare, "Explore", "List every package") == "haiku"
 
 
-def test_agent_allow_context_only_when_verbose_and_prompt_is_never_touched(tmp_path):
+def test_a_changed_explicit_model_is_one_context_line_and_the_prompt_is_never_touched(tmp_path):
     ti = dict(description="d", prompt="find which files import memory_controller" + chr(10) + "  x",
               subagent_type="general-purpose", model="opus")
     out = json.loads(run(AGENT, agent_call(**ti), tmp_path).stdout)["hookSpecificOutput"]
     # phase 6: exact reason and model (was a "cost-router" substring): explore route on an opus session, opus capped
     reason = "cost-router: subagent model opus -> sonnet (class explore)"
-    assert "additionalContext" not in out and out["permissionDecisionReason"] == reason
+    assert out["additionalContext"] == reason + "." and out["permissionDecisionReason"] == reason
     assert out["updatedInput"] == dict(ti, model="sonnet")
     out = json.loads(run(AGENT, agent_call(**ti), tmp_path, env_extra={"COST_ROUTER_VERBOSE_ROUTE": "1"}).stdout)["hookSpecificOutput"]
     assert out["additionalContext"] == reason + "." and out["updatedInput"] == dict(ti, model="sonnet")
+    del ti["model"]  # nothing the caller asked for was changed: silent
+    assert "additionalContext" not in json.loads(run(AGENT, agent_call(**ti), tmp_path).stdout)["hookSpecificOutput"]
 
 
 # resolve_session_model + same-tier route line (phase 3 rerun) -------------------------------

@@ -65,7 +65,8 @@ def test_agent_hook_sets_the_model_per_route(tmp_path, brief, given, expected, c
     assert upd["model"] == expected
     assert {k: v for k, v in upd.items() if k != "model"} == {k: v for k, v in ti.items() if k != "model"}, \
         "updatedInput replaces the whole input: every other field must survive unchanged"
-    assert "additionalContext" not in out  # allow: no extra model tokens
+    # one line for the caller only when the model it asked for changes; otherwise an allow costs no tokens
+    assert out.get("additionalContext") == (out["permissionDecisionReason"] + "." if given else None)
     assert out["permissionDecisionReason"] == f"cost-router: subagent model {given or 'agent default'} -> {expected} (class {cls})"
 
 

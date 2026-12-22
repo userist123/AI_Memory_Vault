@@ -76,11 +76,15 @@ def routing():
     return mod, mod.ClaudeModelPolicy.from_file(policy_path())
 
 
+def asks_for_local_only(text: str) -> bool:
+    return _load("privacy_signals", HERE / "privacy_signals.py").asks_for_local_only(text)
+
+
 def decide(goal: str, *, risk: str = "medium", for_subagent: bool = False, local_only: bool = False, using=None):
     mod, policy = using or routing()
     d = mod.route(policy, goal, risk=risk, for_subagent=for_subagent)
     # An order stands at the start or the end of a long text; what lies between is pasted: a log, a page, a contract.
-    if local_only or _load("privacy_signals", HERE / "privacy_signals.py").asks_for_local_only(mod.class_window(goal)):
+    if local_only or asks_for_local_only(mod.class_window(goal)):
         d = dataclasses.replace(d, subagent=None, applied_rules=(*d.applied_rules, LOCAL_ONLY))
     return d
 
