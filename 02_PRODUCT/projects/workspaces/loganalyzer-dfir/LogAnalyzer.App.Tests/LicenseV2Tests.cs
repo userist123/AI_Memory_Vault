@@ -68,8 +68,8 @@ public sealed class LicenseV2Tests : IDisposable
         Assert.Equal("Unitatea X", c.Holder);
         Assert.Equal("LIC0001", c.LicenseId);
         Assert.Equal(Expiry, c.ExpiresUtcDate);
-        Assert.Equal(LicenseFeatures.DefaultFor(Id(p)), c.Features);
-        Assert.All(LicenseFeatures.DefaultFor(Id(p)), f => Assert.True(c.Has(f)));
+        Assert.Equal(LicenseFeatures.IssueDefaultFor(Id(p)), c.Features);
+        Assert.All(LicenseFeatures.IssueDefaultFor(Id(p)), f => Assert.True(c.Has(f)));
     }
 
     [Fact]
@@ -201,10 +201,23 @@ public sealed class LicenseV2Tests : IDisposable
     [InlineData(StationPosture.Standalone)]
     [InlineData(StationPosture.IsolatedNetwork)]
     [InlineData(StationPosture.Internet)]
-    public void P5_existing_la1_stays_valid_in_every_module_as_legacy_with_the_module_base_set(StationPosture p)
+    public void P5_existing_la1_stays_valid_in_insula_only(StationPosture p)
     {
         var la1 = LicenseService.Sign(_key, Hwid, Expiry, "LEG1");
         Assert.StartsWith("LA1.", la1, StringComparison.Ordinal);
+        if (p != StationPosture.Standalone)
+        {
+            // one LA1 licence must not open every product: it names no module, so only Insula takes it (expired or not)
+            Assert.Equal(LicenseCheck.LegacyModule, Edition(p).Check(Hwid, la1, Now, out _));
+            Assert.Equal(LicenseCheck.LegacyModule, Edition(p).Check(Hwid, la1, Expiry.AddDays(5), out _));
+            Assert.Contains("licență nouă pentru acest modul", LicenseService.Explain(LicenseCheck.LegacyModule), StringComparison.Ordinal);
+            var file = Path.Combine(_dir, "legacy.lic");
+            File.WriteAllText(file, LicenseService.Sign(_key, Hwid, new DateTime(2020, 1, 1), "OLD"));
+            var svc = new LicenseService([Pub], file, () => Hwid, p);
+            Assert.Equal(LicenseCheck.LegacyModule, svc.CheckSaved());
+            Assert.Null(svc.ExpiredClaims);   // no read-only start on another module
+            return;
+        }
         Assert.Equal(LicenseCheck.Valid, Edition(p).Check(Hwid, la1, Now, out var c));
         Assert.True(c!.IsLegacy);
         Assert.Equal(Id(p), c.Module);
@@ -382,7 +395,7 @@ public sealed class LicenseV2Tests : IDisposable
     private static string Future => DateTime.UtcNow.Date.AddYears(1).ToString("yyyy-MM-dd");
 
     [Fact]
-    public void Cli_with_module_issues_an_la2_the_module_accepts_and_without_module_still_issues_la1()
+    public void Cli_with_module_issues_an_la2_the_module_accepts_and_without_module_issues_nothing()
     {
         var (priv, pub) = CliKey();
         var outFile = Path.Combine(_dir, "l2.lic");
@@ -396,8 +409,10 @@ public sealed class LicenseV2Tests : IDisposable
         Assert.Equal(LicenseCheck.WrongModule, new LicenseService([pub], null, null, StationPosture.Standalone).Check(Hwid, lic, DateTime.UtcNow, out _));
 
         var out1 = Path.Combine(_dir, "l1.lic");
-        Assert.Equal(0, LicenseCli.Sign(["license-sign", priv, "--hardware-id", Hwid, "--expires", Future, "--out", out1], new StringWriter()));
-        Assert.StartsWith("LA1.", File.ReadAllText(out1), StringComparison.Ordinal);
+        var refused = new StringWriter();
+        Assert.Equal(1, LicenseCli.Sign(["license-sign", priv, "--hardware-id", Hwid, "--expires", Future, "--out", out1], refused));
+        Assert.Contains("--module este obligatoriu", refused.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(out1));
 
         // no --feature = the base set of the module
         var out3 = Path.Combine(_dir, "l3.lic");
@@ -421,13 +436,37 @@ public sealed class LicenseV2Tests : IDisposable
         Assert.DoesNotContain("LA2.", o.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Cli_without_module_is_refused_and_with_module_signs_la2_from_a_passphrase_key()
+    {
+        var priv = Path.Combine(_dir, "pass.key");
+        File.WriteAllText(priv, ReportKeyProtection.ProtectWithPassphrase(Convert.ToBase64String(_key.ExportPkcs8PrivateKey()), "parola de test"));
+        var o = new StringWriter();
+        Assert.Equal(1, LicenseCli.Sign(["license-sign", priv, "--hardware-id", Hwid, "--expires", Future], o, new StringReader("parola de test\n")));
+        Assert.DoesNotContain("LA1.", o.ToString(), StringComparison.Ordinal);
+        Assert.Contains("--module este obligatoriu", o.ToString(), StringComparison.Ordinal);
+        var bad = new StringWriter();
+        Assert.Equal(1, LicenseCli.Sign(["license-sign", priv, "--hardware-id", Hwid, "--expires", Future, "--module", "insula", "--holder", "A\u0007B"], bad, new StringReader("parola de test\n")));
+        var ok = new StringWriter();
+        Assert.Equal(0, LicenseCli.Sign(["license-sign", priv, "--hardware-id", Hwid, "--expires", Future, "--module", "insula", "--holder", "H"], ok, new StringReader("parola de test\n")));
+        Assert.Contains("LA2.", ok.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("parola de test", ok.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_signed_holder_with_control_characters_is_refused()
+    {
+        Assert.Equal(LicenseCheck.Malformed, Edition(StationPosture.Standalone).Check(Hwid, SignRaw(Json(holder: "A\\u0007B")), Now, out _));
+        Assert.Throws<ArgumentException>(() => LicenseService.SignV2(_key, Hwid, Expiry, "insula", "A\nB"));
+    }
+
     // ---- F: messages ----
 
     [Fact]
     public void New_results_have_their_own_romanian_explanations()
     {
         var generic = LicenseService.Explain((LicenseCheck)999);
-        foreach (var r in new[] { LicenseCheck.WrongModule, LicenseCheck.FeatureNotAllowed })
+        foreach (var r in new[] { LicenseCheck.WrongModule, LicenseCheck.FeatureNotAllowed, LicenseCheck.LegacyModule })
         {
             var t = LicenseService.Explain(r);
             Assert.NotEqual(generic, t);

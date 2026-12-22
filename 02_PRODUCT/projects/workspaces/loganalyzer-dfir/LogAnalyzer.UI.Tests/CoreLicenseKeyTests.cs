@@ -38,8 +38,8 @@ namespace LogAnalyzer.UI.Tests
 
         /// <summary>
         /// Review of the remediations #5: an empty value or a firmware placeholder identifies no station. When neither the processor nor the
-        /// base board gives a real value, every such station would share one Hardware ID, so activation is refused. One real value is enough
-        /// (the id is computed exactly as before, so licences issued for such stations stay valid).
+        /// base board gives a real value, every such station would share one Hardware ID, so activation is refused. A real board serial is enough
+        /// (the id is computed exactly as before). A real processor id alone is NOT: it is the same on every machine with that model.
         /// </summary>
         [Theory]
         [InlineData("")]
@@ -60,9 +60,8 @@ namespace LogAnalyzer.UI.Tests
             Assert.True(CoreLicenseService.IsPlaceholderHardwareValue(placeholder));
             Assert.Throws<LogAnalyzer.Core.Services.HardwareIdUnavailableException>(() => CoreLicenseService.ComputeHardwareId(placeholder, placeholder));
             Assert.Throws<LogAnalyzer.Core.Services.HardwareIdUnavailableException>(() => CoreLicenseService.ComputeHardwareId(placeholder, "Default string"));
-            // one real component remains: the id is the same as computed before this change
-            Assert.Equal(CoreLicenseService.ComputeHardwareId("BFEBFBFF000906EA", placeholder),
-                Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("BFEBFBFF000906EA" + placeholder)))[..16]);
+            // a processor id with a placeholder board serial is one id for many stations: refused without a real second factor
+            Assert.Throws<LogAnalyzer.Core.Services.HardwareIdUnavailableException>(() => CoreLicenseService.ComputeHardwareId("BFEBFBFF000906EA", placeholder));
             Assert.True(CoreLicenseService.IsHardwareId(CoreLicenseService.ComputeHardwareId(placeholder, "PM1A2B3C4D5E6F")));
         }
 

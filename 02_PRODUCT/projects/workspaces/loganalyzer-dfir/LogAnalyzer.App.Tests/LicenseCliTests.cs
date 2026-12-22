@@ -47,7 +47,7 @@ public sealed class LicenseCliTests : IDisposable
         var expires = DateTime.UtcNow.Date.AddYears(1);
         var outFile = Path.Combine(_dir, "license.lic");
         var o = new StringWriter();
-        Assert.Equal(0, LicenseCli.Sign(["license-sign", priv, "--hardware-id", Hwid.ToLowerInvariant(), "--expires", expires.ToString("yyyy-MM-dd"), "--out", outFile], o));
+        Assert.Equal(0, LicenseCli.Sign(["license-sign", priv, "--hardware-id", Hwid.ToLowerInvariant(), "--expires", expires.ToString("yyyy-MM-dd"), "--module", "insula", "--holder", "H", "--out", outFile], o));
         var lic = File.ReadAllText(outFile).Trim();
         Assert.Contains(lic, o.ToString(), StringComparison.Ordinal);
 
@@ -69,8 +69,8 @@ public sealed class LicenseCliTests : IDisposable
     {
         var (priv, _) = Keygen();
         var o = new StringWriter();
-        Assert.Equal(1, LicenseCli.Sign(["license-sign", priv, "--hardware-id", hw, "--expires", expires], o));
-        Assert.DoesNotContain("LA1.", o.ToString(), StringComparison.Ordinal);
+        Assert.Equal(1, LicenseCli.Sign(["license-sign", priv, "--hardware-id", hw, "--expires", expires, "--module", "insula", "--holder", "H"], o));
+        Assert.DoesNotContain("LA2.", o.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

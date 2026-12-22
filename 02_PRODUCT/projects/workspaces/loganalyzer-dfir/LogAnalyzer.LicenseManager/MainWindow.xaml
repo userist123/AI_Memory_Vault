@@ -49,9 +49,9 @@
 
                 <TextBlock Grid.Row="2" Text="Valabilitate" VerticalAlignment="Center"/>
                 <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,10">
+                    <RadioButton x:Name="Rb30" Content="Probă 30 de zile" VerticalAlignment="Center"/>
                     <RadioButton x:Name="Rb1" Content="1 an" IsChecked="True" VerticalAlignment="Center"/>
-                    <RadioButton x:Name="Rb3" Content="3 ani" VerticalAlignment="Center"/>
-                    <RadioButton x:Name="Rb10" Content="10 ani" VerticalAlignment="Center"/>
+                    <RadioButton x:Name="Rb2" Content="2 ani" VerticalAlignment="Center"/>
                     <RadioButton x:Name="RbCustom" Content="Până la:" VerticalAlignment="Center"/>
                     <DatePicker x:Name="DpCustom" Width="140" SelectedDateFormat="Short"/>
                 </StackPanel>
@@ -66,7 +66,7 @@
                 <TextBlock Grid.Row="4" Text="Titular" VerticalAlignment="Center"/>
                 <TextBox x:Name="TxtHolder" Grid.Row="4" Grid.Column="1" Margin="0,0,0,10" FontFamily="Segoe UI" MaxLength="120"/>
 
-                <TextBlock Grid.Row="5" Text="Capabilități" VerticalAlignment="Top"/>
+                <TextBlock Grid.Row="5" Text="Drepturi" VerticalAlignment="Top"/>
                 <WrapPanel x:Name="PnlFeatures" Grid.Row="5" Grid.Column="1" Margin="0,0,0,10">
                     <CheckBox x:Name="Chk0" Content="control.station" Tag="control.station" Margin="0,0,14,4"/>
                     <CheckBox x:Name="Chk1" Content="case.local" Tag="case.local" Margin="0,0,14,4"/>

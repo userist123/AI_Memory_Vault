@@ -20,7 +20,15 @@ namespace LogAnalyzer.UI.Views
             ModuleText.Text = LogAnalyzer.Core.Services.Edition.ModuleCatalog.DisplayName(posture);
             ModulePurposeText.Text = LogAnalyzer.Core.Services.Edition.ModuleCatalog.Purpose(posture);
 
-            try { TxtHardwareId.Text = _licenseService.GetHardwareId(); }
+            try
+            {
+                TxtHardwareId.Text = _licenseService.GetHardwareId();
+                if (_licenseService.HardwareIdUsesSmbiosUuid)
+                {
+                    TxtHardwareIdNotice.Text = LicenseService.HardwareIdChangedNotice;
+                    TxtHardwareIdNotice.Visibility = Visibility.Visible;
+                }
+            }
             catch (LogAnalyzer.Core.Services.HardwareIdUnavailableException ex)
             {
                 // Independent review #6 + review of the remediations #5: no placeholder id; activation is refused with the exact reason
@@ -33,6 +41,16 @@ namespace LogAnalyzer.UI.Views
                 ShowError(LicenseService.Explain(LicenseCheck.NoTrustedKey));
             else if (_licenseService.CheckSaved() == LicenseCheck.LegacyScheme)
                 ShowError("Licența salvată pe această stație este din schema veche și nu mai este valabilă. " + LicenseService.Explain(LicenseCheck.LegacyScheme));
+        }
+
+        private bool _fromApplication;
+
+        /// <summary>Opened from the running application (renewal): „Ieșire” becomes „Închide” and only closes this window, never the application.</summary>
+        public void OpenedFromApplication()
+        {
+            _fromApplication = true;
+            BtnExit.Content = "Închide";
+            BtnExit.IsCancel = true;
         }
 
         /// <summary>True when the window was closed with „Continuă în mod doar citire” (only offered for an expired, otherwise valid licence).</summary>
@@ -107,7 +125,7 @@ namespace LogAnalyzer.UI.Views
             }
             else
             {
-                ShowError(LicenseService.Explain(result, _licenseService.LastClaims, _licenseService.CompiledPosture));
+                ShowError(_licenseService.ExplainRefusal(result));
             }
         }
 
@@ -119,7 +137,8 @@ namespace LogAnalyzer.UI.Views
 
         private void Exit_Click(object sender, RoutedEventArgs e)
         {
-            Application.Current.Shutdown();
+            if (_fromApplication) Close();
+            else Application.Current.Shutdown();
         }
     }
 }

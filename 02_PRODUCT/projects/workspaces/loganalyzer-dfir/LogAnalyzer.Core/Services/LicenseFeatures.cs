@@ -58,6 +58,35 @@ namespace LogAnalyzer.Core.Services
 
         public static IReadOnlyList<string> DefaultFor(StationPosture posture) => DefaultFor(ModuleId(posture));
 
+        /// <summary>Capabilities the licence format accepts (compatibility) but no function of version 1.0 uses; no tool issues them by default.</summary>
+        public static IReadOnlyList<string> Reserved { get; } = [IntelOnline, UpdateOnline];
+
+        public const string ReservedNote = "rezervat, fără funcție în versiunea 1.0";
+
+        public static bool IsReserved(string feature) => Reserved.Contains(feature, StringComparer.Ordinal);
+
+        /// <summary>What a new licence of the module carries when the seller names nothing: the base set without the reserved capabilities.</summary>
+        public static IReadOnlyList<string> IssueDefaultFor(string? module) => DefaultFor(module).Where(f => !IsReserved(f)).ToList();
+
+        /// <summary>The Romanian name of a capability, with the reserved ones marked; an unknown name is returned as it is.</summary>
+        public static string DisplayName(string feature)
+        {
+            var name = feature switch
+            {
+                ControlStation => "Controlul stației",
+                CaseLocal => "Cazuri pe stația locală",
+                ReportPv => "Proces-verbal de control",
+                Registers => "Registre",
+                CollectLan => "Colectare din rețeaua locală",
+                AuthAd => "Autentificare prin Active Directory",
+                IntelOnline => "Informații online despre amenințări",
+                UpdateOnline => "Actualizare online",
+                ResponseHost => "Răspuns la incident pe stație",
+                _ => feature,
+            };
+            return IsReserved(feature) ? $"{name} ({ReservedNote})" : name;
+        }
+
         /// <summary>What a licence for the module may carry (the base set of the module).</summary>
         public static bool IsAllowedFor(string module, string feature) => DefaultFor(module).Contains(feature, StringComparer.Ordinal);
     }

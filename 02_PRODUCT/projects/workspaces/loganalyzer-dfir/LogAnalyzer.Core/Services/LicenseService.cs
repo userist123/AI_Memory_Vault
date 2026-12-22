@@ -14,7 +14,7 @@ using LogAnalyzer.Core.Services.Edition;
 namespace LogAnalyzer.Core.Services
 {
     /// <summary>Outcome of a licence check. Only <see cref="Valid"/> activates the application.</summary>
-    public enum LicenseCheck { Valid, Malformed, LegacyScheme, NoTrustedKey, BadSignature, WrongHardware, Expired, WrongProduct, HardwareIdUnavailable, WrongModule, FeatureNotAllowed }
+    public enum LicenseCheck { Valid, Malformed, LegacyScheme, NoTrustedKey, BadSignature, WrongHardware, Expired, WrongProduct, HardwareIdUnavailable, WrongModule, FeatureNotAllowed, LegacyModule, SaveFailed }
 
     /// <summary>
     /// The processor or base-board identity could not be read through WMI (independent review, finding 6). There is no fallback id: a constant
@@ -23,8 +23,8 @@ namespace LogAnalyzer.Core.Services
     public sealed class HardwareIdUnavailableException(string message) : InvalidOperationException(message);
 
     /// <summary>
-    /// What a signed licence states. <c>Module</c> is "insula" | "arhipelag" | "continent"; for a legacy LA1 licence it is the compiled module of this
-    /// executable, <c>Features</c> is the base set of that module and <c>IsLegacy</c> is true.
+    /// What a signed licence states. <c>Module</c> is "insula" | "arhipelag" | "continent"; a legacy LA1 licence names no module and is treated as
+    /// Insula (the product it was issued for before modules existed): <c>Features</c> is the base set of Insula and <c>IsLegacy</c> is true.
     /// </summary>
     public sealed record LicenseClaims(string LicenseId, string HardwareId, DateTime ExpiresUtcDate, string Product,
         string Module = "", IReadOnlyList<string>? FeatureList = null, string Holder = "", bool IsLegacy = true)
@@ -104,16 +104,33 @@ namespace LogAnalyzer.Core.Services
         }
 
         /// <summary>The hardware id of this PC; throws <see cref="HardwareIdUnavailableException"/> when WMI cannot be read.</summary>
-        public string GetHardwareId() => ComputeHardwareId(GetWmiProperty("Win32_Processor", "ProcessorId"), GetWmiProperty("Win32_BaseBoard", "SerialNumber"));
+        public string GetHardwareId()
+        {
+            var cpu = GetWmiProperty("Win32_Processor", "ProcessorId");
+            var board = GetWmiProperty("Win32_BaseBoard", "SerialNumber");
+            var fallback = board is not null && IsPlaceholderBoardSerial(board);
+            var id = ComputeHardwareId(cpu, board, fallback ? GetWmiProperty("Win32_ComputerSystemProduct", "UUID") : null);
+            HardwareIdUsesSmbiosUuid = fallback;
+            return id;
+        }
+
+        /// <summary>True after <see cref="GetHardwareId"/> when the base board reports no usable serial, so the id was computed with the SMBIOS UUID.</summary>
+        public bool HardwareIdUsesSmbiosUuid { get; private set; }
+
+        /// <summary>Shown by the activation window on a station whose id is computed with the SMBIOS UUID.</summary>
+        public const string HardwareIdChangedNotice =
+            "Placa de bază a acestei stații nu raportează un număr de serie propriu, deci Hardware ID-ul este calculat și din identificatorul SMBIOS al calculatorului. " +
+            "Dacă stația a avut o licență emisă de o versiune anterioară, Hardware ID-ul ei s-a schimbat: cereți vânzătorului o licență nouă pentru ID-ul afișat aici.";
 
         public const string HardwareIdUnavailableMessage =
             "Hardware ID-ul acestei stații nu poate fi citit (interogarea WMI a procesorului sau a plăcii de bază a eșuat), deci licența nu poate fi activată " +
             "sau verificată. Reporniți stația sau serviciul Windows Management Instrumentation și încercați din nou; dacă problema rămâne, contactați administratorul.";
 
         public const string HardwareIdPlaceholderMessage =
-            "Hardware ID-ul acestei stații nu poate fi calculat: nici procesorul, nici placa de bază nu raportează o valoare care identifică stația " +
-            "(valoare goală sau text generic al producătorului, de exemplu „To be filled by O.E.M.” sau „Default string”). Un astfel de Hardware ID ar fi " +
-            "același pe multe stații, deci licența nu poate fi activată sau verificată. Contactați administratorul sau furnizorul stației.";
+            "Hardware ID-ul acestei stații nu poate fi calculat: nici placa de bază, nici identificatorul SMBIOS al calculatorului nu raportează o valoare " +
+            "care identifică stația (valoare goală sau text generic al producătorului, de exemplu „To be filled by O.E.M.” sau „Default string”); procesorul " +
+            "singur este același pe toate stațiile cu același model. Un astfel de Hardware ID ar fi același pe multe stații, deci licența nu poate fi activată " +
+            "sau verificată. Contactați administratorul sau furnizorul stației.";
 
         /// <summary>
         /// Values firmware reports when the real one was never written (review of the remediations #5): empty, a known placeholder text, or only
@@ -122,7 +139,7 @@ namespace LogAnalyzer.Core.Services
         public static bool IsPlaceholderHardwareValue(string? value)
         {
             if (value is null) return true;
-            var v = value.Trim();
+            var v = string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
             if (v.Length == 0) return true;
             if (PlaceholderHardwareValues.Contains(v)) return true;
             var compact = new string(v.Where(c => c is not (' ' or '-' or '.' or ':' or '_')).ToArray());
@@ -135,16 +152,43 @@ namespace LogAnalyzer.Core.Services
             "Base Board Serial Number", "Not Specified", "Not Applicable", "Not Available", "N/A", "NA", "Unknown", "Invalid", "Serial", "SerialNumber",
         };
 
+        /// <summary>A base-board serial that identifies no board: a placeholder, one character repeated, or the usual counting filler.</summary>
+        public static bool IsPlaceholderBoardSerial(string? value)
+        {
+            if (IsPlaceholderHardwareValue(value)) return true;
+            var v = value!.Trim();
+            return v.Length >= 4 && v.Distinct().Count() == 1 || v is "123456789" or "1234567890" or "0123456789";
+        }
+
+        /// <summary>A SMBIOS UUID that identifies no computer: not a GUID, all zeros, all F, one digit repeated, or a value vendors ship unchanged.</summary>
+        public static bool IsPlaceholderSmbiosUuid(string? value)
+        {
+            if (IsPlaceholderHardwareValue(value) || !Guid.TryParse(value!.Trim(), out var g)) return true;
+            var compact = g.ToString("N").ToUpperInvariant();
+            return compact.Distinct().Count() == 1 || VendorConstantUuids.Contains(compact);
+        }
+
+        private static readonly HashSet<string> VendorConstantUuids = new(StringComparer.Ordinal)
+        {
+            "03000200040005000006000700080009",   // AMI firmware default, shipped by several board makers
+            "00020003000400050006000700080009",
+            "12345678123456781234567812345678",
+            "123456781234567890ABCDDEEFAABBCC",
+        };
+
         /// <summary>
-        /// The 16-hex-character id from the processor and base-board values. A value that could not be read (null) is refused, never replaced; when
-        /// both values are empty or placeholders the id would be the same on many stations and is refused too. Otherwise the id is computed exactly
-        /// as before from both raw values, so licences already issued stay valid.
+        /// The 16-hex-character id of a station. With a real base-board serial it is computed exactly as before (processor id + serial), so licences
+        /// already issued stay valid. With a placeholder serial the processor id is not enough (it is the same on every machine with that model), so
+        /// the SMBIOS UUID is the second factor; without one the id is refused. A value that could not be read (null) is refused, never replaced.
         /// </summary>
-        public static string ComputeHardwareId(string? cpuId, string? boardId)
+        public static string ComputeHardwareId(string? cpuId, string? boardId, string? smbiosUuid = null)
         {
             if (cpuId is null || boardId is null) throw new HardwareIdUnavailableException(HardwareIdUnavailableMessage);
-            if (IsPlaceholderHardwareValue(cpuId) && IsPlaceholderHardwareValue(boardId)) throw new HardwareIdUnavailableException(HardwareIdPlaceholderMessage);
-            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cpuId + boardId)))[..16];
+            string source;
+            if (!IsPlaceholderBoardSerial(boardId)) source = cpuId + boardId;
+            else if (!IsPlaceholderSmbiosUuid(smbiosUuid)) source = "smbios|" + cpuId + "|" + Guid.Parse(smbiosUuid!.Trim()).ToString("D").ToUpperInvariant();
+            else throw new HardwareIdUnavailableException(HardwareIdPlaceholderMessage);
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)))[..16];
         }
 
         /// <summary>Runs the hardware-id provider; null when it cannot be read.</summary>
@@ -179,8 +223,8 @@ namespace LogAnalyzer.Core.Services
             if (!IsHardwareId(hw)) throw new ArgumentException("Hardware ID invalid: 16 caractere hexazecimale, exact cum apare în fereastra de activare.", nameof(hardwareId));
             if (!LicenseFeatures.IsKnownModule(module)) throw new ArgumentException("Modul necunoscut: insula, arhipelag sau continent.", nameof(module));
             holder = (holder ?? "").Trim();
-            if (holder.Length == 0 || holder.Length > MaxHolderLength) throw new ArgumentException($"Titularul trebuie să aibă între 1 și {MaxHolderLength} caractere.", nameof(holder));
-            var feat = (features ?? LicenseFeatures.DefaultFor(module)).ToArray();
+            if (holder.Length == 0 || holder.Length > MaxHolderLength || holder.Any(char.IsControl)) throw new ArgumentException($"Titularul trebuie să aibă între 1 și {MaxHolderLength} caractere, fără caractere de control.", nameof(holder));
+            var feat = (features ?? LicenseFeatures.IssueDefaultFor(module)).ToArray();
             if (feat.Length == 0 || feat.Distinct(StringComparer.Ordinal).Count() != feat.Length) throw new ArgumentException("Lista de capabilități este goală sau are duplicate.", nameof(features));
             foreach (var f in feat)
             {
@@ -193,7 +237,7 @@ namespace LogAnalyzer.Core.Services
             return $"{PrefixV2}.{B64Url(payload)}.{B64Url(sig)}";
         }
 
-        /// <summary>Signs a licence (KeyGen / License Manager, offline). Expiry is a calendar date: the licence is valid through that whole day (UTC).</summary>
+        /// <summary>Signs a legacy LA1 licence. No tool issues it any more; kept so that the verification of licences already issued stays tested. Expiry is a calendar date: the licence is valid through that whole day (UTC).</summary>
         public static string Sign(ECDsa privateKey, string hardwareId, DateTime expiryDate, string? licenseId = null)
         {
             var hw = NormaliseHardwareId(hardwareId);
@@ -231,10 +275,11 @@ namespace LogAnalyzer.Core.Services
             catch (JsonException) { return LicenseCheck.Malformed; }
             if (p is null || p.V != 1 || p.Hw is null || p.Exp is null || p.Id is null) return LicenseCheck.Malformed;
             if (!DateTime.TryParseExact(p.Exp, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var exp)) return LicenseCheck.Malformed;
-            var compiled = CompiledModule;
-            claims = new LicenseClaims(p.Id, p.Hw, exp, p.Product ?? "", compiled, LicenseFeatures.DefaultFor(compiled), "", true);
+            claims = new LicenseClaims(p.Id, p.Hw, exp, p.Product ?? "", LicenseFeatures.ModuleInsula, LicenseFeatures.DefaultFor(LicenseFeatures.ModuleInsula), "", true);
             if (!string.Equals(p.Product, Product, StringComparison.Ordinal)) return LicenseCheck.WrongProduct;
             if (!string.Equals(NormaliseHardwareId(p.Hw), NormaliseHardwareId(hardwareId), StringComparison.Ordinal)) return LicenseCheck.WrongHardware;
+            // an LA1 licence carries no module: only the Insula build accepts it (and never offers its read-only start to another module)
+            if (CompiledModule != LicenseFeatures.ModuleInsula) return LicenseCheck.LegacyModule;
             if (utcNow >= exp.Date.AddDays(1)) return LicenseCheck.Expired;
             return LicenseCheck.Valid;
         }
@@ -287,7 +332,7 @@ namespace LogAnalyzer.Core.Services
             if (v != 2 || id is null || hw is null || exp is null || product is null || mod is null || feat is null || holder is null) return LicenseCheck.Malformed;
             if (!DateTime.TryParseExact(exp, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry)) return LicenseCheck.Malformed;
             if (!LicenseFeatures.IsKnownModule(mod)) return LicenseCheck.Malformed;
-            if (holder.Trim().Length == 0 || holder.Length > MaxHolderLength) return LicenseCheck.Malformed;
+            if (holder.Trim().Length == 0 || holder.Length > MaxHolderLength || holder.Any(char.IsControl)) return LicenseCheck.Malformed;
             if (feat.Count == 0 || feat.Distinct(StringComparer.Ordinal).Count() != feat.Count || feat.Any(f => !LicenseFeatures.IsKnown(f))) return LicenseCheck.Malformed;
             if (feat.Any(f => !LicenseFeatures.IsAllowedFor(mod, f))) return LicenseCheck.FeatureNotAllowed;
 
@@ -340,7 +385,7 @@ namespace LogAnalyzer.Core.Services
             LicenseCheck.Valid => "Licența este validă pentru această stație.",
             LicenseCheck.LegacyScheme =>
                 "Această cheie este din schema veche de licențiere (cheie de 20 de caractere urmată de „|” și dată). Cheile din schema veche nu mai sunt valabile, " +
-                "pentru că oricine le putea calcula. Trimiteți Hardware ID-ul de mai sus celui care v-a dat licența și cereți o licență nouă, semnată (începe cu „LA1.”).",
+                "pentru că oricine le putea calcula. Trimiteți Hardware ID-ul de mai sus celui care v-a dat licența și cereți o licență nouă, semnată (începe cu „LA2.”).",
             LicenseCheck.NoTrustedKey =>
                 "Această versiune a aplicației nu conține nicio cheie publică de licență, deci nu poate accepta nicio licență. " +
                 "Cereți o versiune a aplicației construită cu cheia publică a celui care emite licențele.",
@@ -351,7 +396,11 @@ namespace LogAnalyzer.Core.Services
             LicenseCheck.HardwareIdUnavailable => HardwareIdUnavailableMessage,
             LicenseCheck.WrongModule => "Licența este pentru alt modul decât cel al acestui program. Cereți o licență pentru modulul acestui program.",
             LicenseCheck.FeatureNotAllowed => "Licența conține o capabilitate pe care modulul ei nu o permite, deci nu este acceptată. Cereți o licență nouă celui care o emite.",
-            _ => "Textul introdus nu este o licență: o licență începe cu „LA1.” sau „LA2.” și se copiază întreagă, exact cum a fost primită.",
+            LicenseCheck.LegacyModule =>
+                "Licența este în formatul vechi (LA1), care nu indică modulul și este acceptată numai de modulul Insula. " +
+                "Cereți vânzătorului o licență nouă pentru acest modul, pentru Hardware ID-ul afișat mai sus.",
+            LicenseCheck.SaveFailed => "Licența este validă, dar fișierul license.lic nu a putut fi salvat. Verificați drepturile de scriere în folderul aplicației.",
+            _ => "Textul introdus nu este o licență: o licență începe cu „LA2.” (sau „LA1.”, pentru licențele vechi ale modulului Insula) și se copiază întreagă, exact cum a fost primită.",
         };
 
         /// <summary>Like <see cref="Explain(LicenseCheck)"/>, but WrongModule names both modules: "Licența este pentru modulul X; acest program este modulul Y."</summary>
@@ -377,8 +426,39 @@ namespace LogAnalyzer.Core.Services
             result = Check(hw, fullInput, EffectiveNow(), out var claims);
             LastClaims = claims;
             if (result != LicenseCheck.Valid) return false;
-            try { File.WriteAllText(_licenseFilePath, fullInput.Trim()); _savedClaims = null; VerifiedClaims = claims; ExpiredClaims = null; return true; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { result = LicenseCheck.Malformed; return false; }
+            LastSaveError = null;
+            try { WriteReplacing(_licenseFilePath, fullInput.Trim()); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                result = LicenseCheck.SaveFailed;
+                LastSaveError = $"Licența este validă, dar fișierul nu a putut fi salvat în {_licenseFilePath}: {ex.Message}";
+                return false;
+            }
+            _savedClaims = null; VerifiedClaims = claims; ExpiredClaims = null;
+            return true;
+        }
+
+        /// <summary>Why the last valid licence could not be saved (path and the system's reason, never the licence); null otherwise.</summary>
+        public string? LastSaveError { get; private set; }
+
+        /// <summary>The message for the refusal of the last <see cref="ValidateAndSaveKey(string, out LicenseCheck)"/>.</summary>
+        public string ExplainRefusal(LicenseCheck result) =>
+            result == LicenseCheck.SaveFailed && LastSaveError is { } saveError ? saveError : Explain(result, LastClaims, CompiledPosture);
+
+        /// <summary>Writes a temporary file in the same folder and then replaces the target with it, so a failed write never loses the old licence.</summary>
+        private static void WriteReplacing(string path, string content)
+        {
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, content);
+                File.Move(temp, path, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a leftover temporary file must not hide the real error */ }
+            }
         }
 
         /// <summary>Checked at every start: license.lic exists and holds a licence valid for this PC now.</summary>

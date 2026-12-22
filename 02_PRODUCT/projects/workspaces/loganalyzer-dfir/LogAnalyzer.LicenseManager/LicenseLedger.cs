@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text;
+using LogAnalyzer.Dfir.IO;
 
 namespace LogAnalyzer.LicenseManager;
 
@@ -22,11 +23,12 @@ public sealed class LicenseLedger
         bool newFile = !File.Exists(_path);
         using var w = new StreamWriter(_path, append: true, new UTF8Encoding(true));
         if (newFile) w.WriteLine(Header);
+        // one writer for every cell: quoting, formula neutralisation and removal of hidden characters (as the application's own exports)
         w.WriteLine(string.Join(',', new[]
         {
-            l.IssuedUtc.ToString("o", CultureInfo.InvariantCulture), Esc(l.Client), l.HardwareId,
-            l.ExpiryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), l.License, Esc(l.Notes),
-        }));
+            l.IssuedUtc.ToString("o", CultureInfo.InvariantCulture), l.Client, l.HardwareId,
+            l.ExpiryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), l.License, l.Notes,
+        }.Select(c => CsvWriter.Escape(c.ReplaceLineEndings(" ")))));
     }
 
     public IEnumerable<IssuedLicense> ReadAll()
@@ -41,8 +43,6 @@ public sealed class LicenseLedger
             yield return new IssuedLicense(issued, f[1], f[2], exp, f[4], f[5]);
         }
     }
-
-    private static string Esc(string s) => s.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
 
     private static List<string> Split(string line)
     {
