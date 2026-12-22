@@ -8,7 +8,8 @@ namespace LogAnalyzer.Dfir.Analysis;
 /// <summary>
 /// Which medium a file trace on a drive letter belongs to. A letter is not a medium: two sticks get the same one, one after the other. A trace is given to a
 /// medium only when (a) its volume serial (LNK / Jump List) is the medium's, a different one excluding it; or else (b) it has a time that is not before a
-/// connection of that medium and no other medium with the letter connected in between. Anything else stays unattributed, and the report says so.
+/// connection of that medium, no other medium with the letter connected in between, that medium was not removed in between, and no medium whose letter is
+/// not known connected in between. Anything else stays unattributed, and the report says so.
 /// This sentence decides about a person: when in doubt, no medium.
 /// </summary>
 public static partial class Wp14Rules
@@ -89,6 +90,8 @@ public static partial class Wp14Rules
     {
         private readonly List<(Observed Medium, List<DateTimeOffset> Connections)> _media;
         private readonly string _letter;
+        /// <summary>Proved arrivals of media whose letter is not known (a registry key's write time proves none): any of them may have taken the letter.</summary>
+        private readonly List<(Observed Medium, DateTimeOffset At)> _letterless;
         private readonly Dictionary<string, DateTimeOffset> _serialFirstSeen = new(StringComparer.OrdinalIgnoreCase);
 
         public LetterTraces(IReadOnlyList<Observed> media, IReadOnlyList<TimelineEvent> events, string letter)
@@ -96,6 +99,8 @@ public static partial class Wp14Rules
             _letter = letter;
             _media = media.Select(m => (m, ConnectionTimes(m))).ToList();
             All = ActivityOn(events, letter);
+            _letterless = media.Where(m => m.Letter.Length == 0)
+                .SelectMany(m => ConnectionTimes(m).Where(t => m.Events.Any(e => T(e) == t && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase))).Select(t => (m, t))).ToList();
             foreach (var e in events.Where(e => e.Source is "LNK" or "JumpList"))
                 if (F(e, "VolumeSerial").Trim() is { Length: > 0 } s && UsedAt(e) is { } t && (!_serialFirstSeen.TryGetValue(s, out var first) || t < first))
                     _serialFirstSeen[s] = t;
@@ -124,7 +129,10 @@ public static partial class Wp14Rules
                 .Select(x => (x.Medium, x.Connections, At: x.Connections.Where(t => t <= at).Select(t => (DateTimeOffset?)t).LastOrDefault()))
                 .Where(x => x.At is not null).OrderByDescending(x => x.At).ToList();
             if (last.Count == 0 || (last.Count > 1 && last[0].At == last[1].At)) return null;
-            var (medium, connections, _) = last[0];
+            var (medium, connections, since) = last[0];
+            // removed before the use (the same second included), or a medium of unknown letter arrived meanwhile and may have taken the letter
+            if (RemovalTimes(medium).Any(r => r > since && r.ToUnixTimeSeconds() <= at.ToUnixTimeSeconds())) return null;
+            if (_letterless.Any(x => !ReferenceEquals(x.Medium, medium) && x.At > since && x.At <= at)) return null;
             if (serial.Length == 0) return medium;
             // the trace names a volume: not a medium with other known volumes, nor one that first connected after that volume was already in use
             if (medium.VolumeSerials.Count > 0) return null;
