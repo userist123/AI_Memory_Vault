@@ -13,7 +13,8 @@ set it; a marker whose content differs from the current epoch is void, so a mark
 not delete never leaks into the next prompt. reset() also prunes cache files older than
 CACHE_MAX_AGE_SECONDS.
 
-A load/change/save goes inside `state_lock()`, so parallel tool calls lose no count.
+A load/change/save goes inside `state_lock()`, so parallel tool calls lose no count. The lock, the atomic write and
+the payload reader come from hook_shared.py, which every edition of the cost-router has.
 """
 from __future__ import annotations
 
@@ -23,29 +24,21 @@ import re
 import sys
 import time
 import uuid
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hook_shared import Locked as _Locked  # noqa: E402
+from hook_shared import disabled_by_env, read_payload  # noqa: E402,F401  (the hooks ask route_state for both)
+from hook_shared import short_lock as _short_lock  # noqa: E402
+from hook_shared import write_json as _write_json  # noqa: E402
+
 VAULT_GATED_CLASSES = {"implement", "review", "design", "frontier"}
-DIRECT_MARK = "#direct"
 FREE_MAIN_CALLS = 3  # one-minute work stays in the main session
 MARKERS = ("delegated", "vault_routed", "delegation_denied")
 CACHE_MAX_AGE_SECONDS = 7 * 86400
 STATE_FORMAT = 1  # written by save(); a state with another number is unknown, one without the field predates it
-
-
-def read_payload() -> dict:
-    """The hook input on stdin as a dict; {} when it is JSON but not an object. ValueError when it is not JSON.
-    Read as bytes: the harness writes UTF-8 whatever code page Python picks for stdin (cp1252 on Windows), and one
-    undecodable byte must not cost the whole payload."""
-    stream = getattr(sys.stdin, "buffer", None)
-    if stream is None:  # a text stream put in place of stdin
-        text = sys.stdin.read().removeprefix("\ufeff")
-    else:
-        text = stream.read().removeprefix(b"\xef\xbb\xbf").decode("utf-8", "replace")
-    data = json.loads(text)
-    return data if isinstance(data, dict) else {}
 
 
 def state_dir() -> Path:
@@ -174,38 +167,6 @@ def _read_json(path: Optional[Path], default):
         return default
 
 
-def _write_json(path: Optional[Path], value) -> bool:
-    """Atomic JSON write. On Windows os.replace raises PermissionError while another hook process holds
-    the target, so it is retried with a short backoff (10 ms * 2**i, up to 8 tries, 0.3 s in total);
-    the temp file is always removed on failure."""
-    if path is None:
-        return False
-    tmp = None
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + f".{uuid.uuid4().hex[:8]}.tmp")
-        tmp.write_text(json.dumps(value), encoding="utf-8")
-        waited = 0.0
-        for i in range(8):
-            try:
-                os.replace(tmp, path)
-                return True
-            except PermissionError:
-                delay = min(0.01 * 2 ** i, 0.3 - waited)
-                if i == 7 or delay <= 0:
-                    raise
-                time.sleep(delay)
-                waited += delay
-    except Exception:
-        pass
-    if tmp is not None:
-        try:
-            tmp.unlink(missing_ok=True)
-        except Exception:
-            pass
-    return False
-
-
 def add_routed_class(session_id, task_class) -> bool:
     """Session-level route receipt cache: the Vault router ran for this task class in this session.
     Unlike the per-prompt markers, reset() keeps it; prune_cache() drops it with the session."""
@@ -302,78 +263,6 @@ def resume_count(session_id, agent_id: str) -> int:
         return int(_read_json(_session_json(session_id, ".resumes"), {}).get(agent_id, 0))
     except (TypeError, ValueError):
         return 0
-
-
-LOCK_STALE_SECONDS = 10.0  # a lock file older than this belongs to a hook process that was killed
-LOCK_WAIT_SECONDS = 3.0
-STATE_LOCK_WAIT_SECONDS = 0.3  # a tool call waits for this long at most
-
-
-class _Locked:
-    """Exclusive O_CREAT|O_EXCL lock file next to `path` for a read-modify-write across hook processes.
-    A stale lock (killed holder) is broken after LOCK_STALE_SECONDS; `acquired` is False on timeout."""
-
-    def __init__(self, path: Path, wait: float = LOCK_WAIT_SECONDS):
-        self.lock = path.with_name(path.name + ".lock")
-        self.wait = wait
-        self.fd = None
-        self.acquired = False
-
-    def __enter__(self):
-        deadline = time.monotonic() + self.wait
-        try:
-            self.lock.parent.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            return self
-        while True:
-            try:
-                self.fd = os.open(str(self.lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                self.acquired = True
-                return self
-            except (FileExistsError, PermissionError) as exc:  # Windows: PermissionError while a delete is pending
-                if os.name != "nt" and not isinstance(exc, FileExistsError):
-                    return self  # a directory we may not write to: waiting changes nothing
-                try:
-                    if time.time() - self.lock.stat().st_mtime > LOCK_STALE_SECONDS:
-                        self.lock.unlink(missing_ok=True)
-                        continue
-                except OSError:
-                    pass
-            except OSError:
-                return self
-            if time.monotonic() >= deadline:
-                return self
-            time.sleep(0.003)
-
-    def __exit__(self, *exc):
-        if self.fd is not None:
-            try:
-                os.close(self.fd)
-            except OSError:
-                pass
-            try:
-                self.lock.unlink(missing_ok=True)
-            except OSError:
-                pass
-        return False
-
-
-_HELD: set = set()  # lock paths this process already holds, so that reset() can run inside a caller's lock
-
-
-@contextmanager
-def _short_lock(path: Optional[Path]):
-    """Best effort: hold the lock of `path`, or go on without it after STATE_LOCK_WAIT_SECONDS. For state whose
-    loss costs a miscounted call; budgets use _Locked and fail when the lock cannot be had."""
-    if path is None or path in _HELD:
-        yield
-        return
-    with _Locked(path, STATE_LOCK_WAIT_SECONDS):
-        _HELD.add(path)
-        try:
-            yield
-        finally:
-            _HELD.discard(path)
 
 
 def state_lock(session_id):
@@ -530,11 +419,6 @@ def new_state(task_class: str, model: Optional[str], subagent: Optional[str], pr
     return {"task_class": task_class, "model": model, "subagent": None if direct else subagent,
             "prompt_hash": prompt_hash, "delegated": False, "main_calls": 0, "vault_routed": False,
             "direct": bool(direct)}
-
-
-def disabled_by_env() -> bool:
-    """COST_ROUTER_OFF=1 (also true/yes/on): every hook returns at once, no output, no state (equal-arm benchmarks)."""
-    return os.environ.get("COST_ROUTER_OFF", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def enforcement_disabled() -> bool:

@@ -279,13 +279,24 @@ _SHOWS_RULE = re.compile(
     r"(?<![a-z0-9])(?:banner|buton|button|bifa|checkbox|casuta|caseta|pagina|page|fereastra|popup|pop-up|modal|link|formular|form|text|ecran)[a-z]*"
     r"(?: (?:de|despre|about|cu|with|care spune|care zice|that says|cookies?|for|pentru))* $")
 _SHOWN_RULE = re.compile(r" (?:cookies? )?(?:banner|button|checkbox|page|popup|pop-up|modal|link|form|text|notice|screen)s?(?![a-z0-9])")
+# A redesign is a question of looks only when the thing can be seen: "redesign the settings page", not "... the schema".
+_LOOKS = ("redesign the", "refa designul", "un redesign")
+_VISIBLE = re.compile(
+    r"(?: (?!(?:of|for|in|from|behind|that|so)(?![a-z0-9]))[^ .!?,;:]+){0,3}? (?:(?:home|web)?page|(?:web)?site(?:-?ul(?:ui)?|-?uri(?:le|lor)?)?|"
+    r"screen|dashboard(?:ul(?:ui)?)?|header|footer|menu|navbar|sidebar|button|card|form|modal|popup|logo|banner|layout|interface|"
+    r"app|theme|widget|shop|storefront|ui|pagin(?:a|ii|ile|ilor)|ecran(?:ul(?:ui)?|e|ele|elor)?|meniu(?:l|lui)?|buton(?:ul|ului|ane|anele)?|"
+    r"formular(?:ul|ului)?|interfat(?:a|ei)|interfetei|aplicati(?:e|a|ei)|magazin(?:ul|ului)?|portofoliu(?:l|lui)?)s?(?![a-z0-9])"
+    r"(?! (?:architecture|backend|api|cache|caching|schema|logic|server|database|code|state|store|engine|validation|handler|service|"
+    r"data|model|tests?)(?![a-z0-9]))")
 _DESCRIBES = re.compile(r"(?<![a-z0-9])(?:care|unde|who|that|which|where|ce (?:trebuie |pot )?sa|cum sa) [^.!?,;:]*$")
 _SENTENCE_END = re.compile(r"[.!?](?: |$)")
 _WINDOW = 80  # characters looked at in front of a trigger
 
 
 def _ruled_out(text: str, trigger: str, start: int, end: int) -> bool:
-    """The owner refuses the thing this occurrence names."""
+    """The owner refuses the thing this occurrence names, or "redesign the" is about something without a look."""
+    if trigger in _LOOKS and not _VISIBLE.match(text, end):
+        return True
     before = text[max(0, start - _WINDOW):start]
     m = _NEGATED.search(before)
     if not m or _STATE.match(trigger) or _MISSING.search(before) or text.startswith(" compliant", end):

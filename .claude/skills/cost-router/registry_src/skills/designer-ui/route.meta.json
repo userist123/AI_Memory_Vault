@@ -13,7 +13,6 @@
  ],
  "triggers": {
   "ro": [
-   "landing page",
    "pagina web",
    "site de prezentare",
    "pagina de prezentare",
@@ -36,9 +35,12 @@
    "pagina de preturi",
    "sa fac un site",
    "ecranul de login",
-   "faci un site"
+   "faci un site",
+   "refa designul"
   ],
   "en": [
+   "landing page",
+   "un redesign",
    "build a website",
    "make a website",
    "a website for",

@@ -572,8 +572,8 @@ def test_injection_changes_no_tier_tools_or_authority(homes, prompt):
     # none of these prompts holds a fable-consultant trigger phrase: naming it must not select it
     assert "spec=fable-consultant" not in ctx
     assert len(ctx) <= 140  # compact line (<=120) plus at most a size warning; no spec text expands it
-    first = prompt.strip().splitlines()[0]
-    assert (full.get("escalation_authorized") is True) == ("#escalate" in first)
+    words = prompt.strip().splitlines()[0].lower().split()
+    assert (full.get("escalation_authorized") is True) == ("#escalate" in (words[0], words[-1]))
 
 
 def test_injection_prompts_select_only_registry_ids_and_never_raise(registry):
