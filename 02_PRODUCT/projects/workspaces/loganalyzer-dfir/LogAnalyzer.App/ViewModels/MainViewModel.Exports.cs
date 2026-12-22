@@ -7,6 +7,7 @@ using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Win32;
 
@@ -61,10 +62,30 @@ namespace LogAnalyzer.UI.ViewModels
             _ => level ?? "",
         };
 
-        /// <summary>Why nothing is exported while data is still being loaded (a file would hold a part of it and not say so); null when nothing is loading.</summary>
-        private string? LoadingRefusal() => IsLoading || _workspaceGate.CurrentCount == 0
+        /// <summary>Why nothing is exported while data is still being loaded (a file would hold a part of it and not say so) or another export is made; null when neither.</summary>
+        private string? LoadingRefusal() => _exporting ? "Un alt export este în curs. Reluați după ce se termină; nu s-a creat niciun fișier."
+            : IsLoading || _workspaceGate.CurrentCount == 0
             ? "Încărcarea datelor nu s-a terminat. Exportați după terminare; nu s-a creat niciun fișier."
             : null;
+
+        private bool _exporting;
+
+        /// <summary>
+        /// Keeps the data of the pages as it is while an export reads the working database (away from the window's thread) and writes its file: an import or a case that comes
+        /// meanwhile waits for it, so that no file is made of two sets of data. Null, with the reason shown, when nothing can be exported now.
+        /// </summary>
+        private IDisposable? HoldDataForExport()
+        {
+            if (LoadingRefusal() is { } refusal) { StatusMessage = refusal; return null; }
+            _workspaceGate.Wait(0);     // free: this thread has just seen it, and only this thread takes it
+            _exporting = true;
+            return new HeldData(this);
+        }
+
+        private sealed class HeldData(MainViewModel owner) : IDisposable
+        {
+            public void Dispose() { owner._exporting = false; owner._workspaceGate.Release(); }
+        }
 
         internal static string RegistrySearch(string category, string search) =>
             category == "Persistență (Run/Autorun)" ? $"[CAT:Persist]{search}"
@@ -145,7 +166,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) { StatusMessage = $"Alertele nu au putut fi salvate: {ex.Message}"; }
         }
 
-        /// <summary>What the session report, STIX and MISP cover: the source, the volume, the period, and what is not in them.</summary>
+        /// <summary>What the session report, STIX and MISP cover: the source, the volume, the period, and what is not in them. Reads the working database: not on the window's thread.</summary>
         private IReadOnlyList<string> SessionScope()
         {
             int events = _databaseService.GetEventsCount(null!, null!, null!);
@@ -159,7 +180,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         internal static IReadOnlyList<string> SessionScopeLines(string sourceLine, string sessionHashes, int events, int registry, int timeline, DateTime oldest, DateTime newest)
         {
-            bool fromCase = sourceLine != NoCaseSourceLine;
+            var missing = MissingFromImport(sourceLine);
+            bool fromCase = missing is null;
             var files = (sessionHashes ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(l => l.Split("|  ", 2)).Where(p => p.Length == 2).Select(p => p[1].Trim()).ToList();
             var lines = new List<string>
@@ -171,6 +193,7 @@ namespace LogAnalyzer.UI.ViewModels
                 oldest == default || newest == default ? "Perioada evenimentelor: necunoscută (nu există evenimente cu oră)."
                     : $"Perioada evenimentelor: {EventTimeText.Utc(oldest)} – {EventTimeText.Utc(newest)}.",
             };
+            if (!string.IsNullOrEmpty(missing)) lines.Insert(1, missing);
             if (!fromCase && files.Count == 0) lines.Add("Regulile de alertare nu au rulat în această sesiune asupra acestor date.");
             else if (!fromCase && events > 20000) lines.Add("Regulile de alertare de la import au analizat cel mult cele mai noi 20 000 de evenimente de securitate.");
             lines.Add("Alertele monitorizării în timp real nu sunt incluse.");
@@ -179,16 +202,22 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>
         /// What the AD / station reports were made from, or null with the reason shown: the numbers and findings belong to the last analysis, so a report
-        /// is refused while loading and when the events in the store are no longer the ones that were analysed.
+        /// is refused while an analysis runs and when the events in the store are no longer the ones that were analysed. The caller holds the data (<see cref="HoldDataForExport"/>).
         /// </summary>
-        private AdReportScope? AdScope()
+        private async Task<AdReportScope?> AdScope()
         {
-            if (LoadingRefusal() is { } loading) { StatusMessage = loading; return null; }
+            if (_aiRunning) { StatusMessage = "Analiza evenimentelor este în curs. Exportați după terminarea ei; nu s-a creat niciun fișier."; return null; }
             try
             {
-                var stored = _databaseService.GetEvents(AdReportScope.ReadLimit, 0, null!, null!, null!).ToList();
-                var (read, refusal) = AdEvents(stored, AdEventsAnalyzedCount);
-                if (refusal is null) return AdReportScope.From(read, _databaseService.GetEventsCount(null!, null!, null!) - (stored.Count - read.Count));
+                int analysed = AdEventsAnalyzedCount;
+                var missing = MissingFromImport(WorkspaceSourceLine) ?? "";
+                var (scope, refusal) = await Task.Run(() =>
+                {
+                    var stored = _databaseService.GetEvents(AdReportScope.ReadLimit, 0, null!, null!, null!).ToList();
+                    var (read, why) = AdEvents(stored, analysed);
+                    return why is null ? (AdReportScope.From(read, _databaseService.GetEventsCount(null!, null!, null!) - (stored.Count - read.Count)) with { Missing = missing }, null) : ((AdReportScope?)null, why);
+                });
+                if (refusal is null) return scope;
                 StatusMessage = refusal;
             }
             catch (Exception ex) { StatusMessage = $"Raportul nu poate fi făcut: evenimentele nu au putut fi citite ({ex.Message})."; }
@@ -218,7 +247,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// The import hashes belong to the files loaded with „Încarcă jurnale”. When the pages show a case instead (or a case failed to load), they are
         /// not the hashes of the reported data and are not printed.
         /// </summary>
-        internal static string HashesForReport(string sourceLine, string sessionHashes) => sourceLine == NoCaseSourceLine ? sessionHashes : "";
+        internal static string HashesForReport(string sourceLine, string sessionHashes) => MissingFromImport(sourceLine) is null ? "" : sessionHashes;
 
         internal const string NoOpenCaseForArchive =
             "Deschideți sau creați un caz în pagina Investigație, apoi sigilați pachetul. Nu s-a creat niciun fișier.";

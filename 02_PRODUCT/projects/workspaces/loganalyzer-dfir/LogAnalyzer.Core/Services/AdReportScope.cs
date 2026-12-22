@@ -22,6 +22,9 @@ namespace LogAnalyzer.Core.Services
         /// <summary>Events that show access to files or shares (4663, 5140, 5145).</summary>
         public int FileEvents { get; init; }
 
+        /// <summary>What an import that was stopped or broke off left out, in a sentence; empty when nothing is known to be missing.</summary>
+        public string Missing { get; init; } = "";
+
         public static bool IsDeviceEvent(ParsedEvent e) => EventFacts.Device(e) is not null;
 
         /// <summary>Whether a figure may be printed: something was counted, or the log that could show it was read.</summary>
@@ -56,6 +59,7 @@ namespace LogAnalyzer.Core.Services
         [
             $"Evenimente citite pentru acest raport: {EventsRead} din {EventsInStore} din baza de lucru"
                 + (EventsInStore > EventsRead ? $". A fost atinsă limita de {ReadLimit} (cele mai noi); restul evenimentelor nu intră în raport." : $" (limita: {ReadLimit})."),
+            .. Missing.Length > 0 ? [Missing] : Array.Empty<string>(),
             FirstUtc == default ? "Perioada evenimentelor citite: necunoscută."
                 : $"Perioada evenimentelor citite: {EventTimeText.Utc(FirstUtc)} – {EventTimeText.Utc(LastUtc)}.",
             SecurityLoaded ? "Toate orele sunt în UTC." : NotLoaded + " Toate orele sunt în UTC.",
