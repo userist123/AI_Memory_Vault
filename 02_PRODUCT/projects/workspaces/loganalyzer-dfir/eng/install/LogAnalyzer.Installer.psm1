@@ -16,6 +16,8 @@ $script:VersionName = 'VERSIUNE.txt'
 $script:PreservedName = '_Pastrate'
 $script:MaxManifestBytes = 2MB
 $script:MaxManifestEntries = 5000
+$script:SelfTestSeconds = 300
+$script:SelfTestLogName = 'startup_debug_selftest.log'
 # Fișierele de acest fel, apărute în folderul instalat fără să fie din pachet, nu se reiau în versiunea nouă (se păstrează deoparte).
 $script:CodeExtensions = @('.exe', '.dll', '.sys', '.com', '.scr', '.ps1', '.psm1', '.psd1', '.cmd', '.bat', '.vbs', '.js', '.msi', '.msc', '.lnk')
 
@@ -419,6 +421,49 @@ function Get-LaUninstallString {
         (ConvertTo-LaArgument (Join-LaPath $Target 'Uninstall-LogAnalyzer.ps1')) + " -Edition $Edition -Pause"
 }
 
+# ---------------------------------------------------------------- proba copiei pregătite -----------------------------------------------
+
+function Assert-LaStagedCopy {
+    # Folderul pregătit are exact fișierele așteptate, cu hash-urile lor, plus manifestul și semnătura scrise din octeții verificați.
+    param([Parameter(Mandatory)][string] $Staging, [Parameter(Mandatory)] $Expected, [Parameter(Mandatory)] $Package)
+    $staged = @(Get-LaTreeFiles -Root $Staging | Where-Object { $_ -ine $script:ManifestName -and $_ -ine $script:SignatureName })
+    if ($staged.Count -ne $Expected.Count) { throw 'Copia nu are exact fișierele așteptate.' }
+    foreach ($file in $staged) {
+        if (-not $Expected.ContainsKey($file) -or (Get-LaFileSha256 -Path (Join-LaPath $Staging $file)) -cne $Expected[$file]) {
+            throw "Copia diferă de pachetul verificat: $file"
+        }
+    }
+    if (-not (Test-LaBytesEqual ([IO.File]::ReadAllBytes((Join-LaPath $Staging $script:ManifestName))) $Package.ManifestBytes)) { throw 'Copia SHA256SUMS diferă de cea verificată.' }
+    $signaturePath = Join-LaPath $Staging $script:SignatureName
+    if ($null -eq $Package.SignatureBytes) { if ([IO.File]::Exists($signaturePath)) { throw 'Copia nu are exact fișierele așteptate.' } }
+    elseif (-not (Test-LaBytesEqual ([IO.File]::ReadAllBytes($signaturePath)) $Package.SignatureBytes)) { throw 'Copia SHA256SUMS.p7s diferă de cea verificată.' }
+}
+
+function Invoke-LaSelfTest {
+    # Rulează executabilul pregătit (deja verificat) cu --self-test. Reușita cere codul 0 și raportul care se termină cu SELF-TEST PASSED.
+    # Ce scrie rularea în folderul pregătit (raportul și jurnalul de timpi) se șterge.
+    param([Parameter(Mandatory)][string] $Staging, [Parameter(Mandatory)][string] $Edition, [Parameter(Mandatory)] $Expected, [Parameter(Mandatory)][hashtable] $Actions)
+    $report = Join-LaPath $Staging ('autotest-instalare-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+    Write-Host 'Se probează versiunea nouă pe această stație (cel mult 5 minute)...'
+    $reason = $null
+    $lines = @()
+    try {
+        $run = & $Actions.SelfTest (Join-LaPath $Staging "$Edition.exe") $report $script:SelfTestSeconds
+        if ($run.TimedOut) { $reason = 'Proba nu s-a terminat în 5 minute și a fost oprită.' }
+        elseif ($run.ExitCode -ne 0) { $reason = "Proba s-a încheiat cu codul $($run.ExitCode)." }
+    } catch { $reason = "Programul nu a putut fi pornit: $($_.Exception.Message)" }
+    if ([IO.File]::Exists($report) -and ([IO.FileInfo]$report).Length -le 1MB) { $lines = @([IO.File]::ReadAllLines($report) | Where-Object { $_.Trim() }) }
+    if (-not $reason -and ($lines.Count -eq 0 -or $lines[-1] -cne 'SELF-TEST PASSED')) { $reason = 'Proba nu a scris un raport care să confirme reușita.' }
+    foreach ($written in $report, (Join-LaPath $Staging $script:SelfTestLogName)) {
+        if ([IO.File]::Exists($written) -and -not $Expected.ContainsKey([IO.Path]::GetFileName($written))) { [IO.File]::Delete($written) }
+    }
+    if ($reason) {
+        foreach ($line in @($lines | Where-Object { $_ -cmatch '^FAIL |^CHECK .*(REFUSED|unprotected)' })) { Write-Host "  $line" }
+        throw "Versiunea nouă nu trece proba pe această stație; nu s-a schimbat nimic. $reason"
+    }
+    Write-Host 'Proba versiunii noi a reușit.'
+}
+
 # ---------------------------------------------------------------- instalare și dezinstalare --------------------------------------------
 
 function Save-LaPreservedFiles {
@@ -442,7 +487,8 @@ function Invoke-LaInstall {
         [Parameter(Mandatory)][hashtable] $Actions,
         [string] $Publisher = 'LogAnalyzer',
         [string] $ExpectedThumbprint,
-        [switch] $PlanOnly
+        [switch] $PlanOnly,
+        [switch] $SkipSelfTest
     )
     $expectedSigner = $null
     if ($ExpectedThumbprint) { $expectedSigner = ConvertTo-LaThumbprint $ExpectedThumbprint }
@@ -514,25 +560,23 @@ function Invoke-LaInstall {
         [IO.File]::WriteAllBytes((Join-LaPath $staging $script:ManifestName), $package.ManifestBytes)
         if ($null -ne $package.SignatureBytes) { [IO.File]::WriteAllBytes((Join-LaPath $staging $script:SignatureName), $package.SignatureBytes) }
         foreach ($f in $carry) { Copy-LaFile -Source (Join-LaPath $target $f.Path) -Destination (Join-LaPath $staging $f.Path) }
-        $result.PreservedIn = Save-LaPreservedFiles -Files $preserve -Target $target -Root $root -Edition $edition
         & $Actions.SetOwner $staging
 
         # Verificarea care contează (sursa poate fi un stick pe care se poate scrie): hash-urile la DESTINAȚIE, înainte de înlocuire.
         $expected = ConvertTo-LaHashMap $package.Entries
         foreach ($f in $carry) { $expected[$f.Path] = $f.Hash }
-        $staged = @(Get-LaTreeFiles -Root $staging | Where-Object { $_ -ine $script:ManifestName -and $_ -ine $script:SignatureName })
-        # Manifestul și semnătura sunt scrise din octeții deja verificați; se compară și la destinație.
-        if (-not (Test-LaBytesEqual ([IO.File]::ReadAllBytes((Join-LaPath $staging $script:ManifestName))) $package.ManifestBytes)) { throw 'Copia SHA256SUMS diferă de cea verificată.' }
-        if ($null -ne $package.SignatureBytes -and -not (Test-LaBytesEqual ([IO.File]::ReadAllBytes((Join-LaPath $staging $script:SignatureName))) $package.SignatureBytes)) { throw 'Copia SHA256SUMS.p7s diferă de cea verificată.' }
-        if ($staged.Count -ne $expected.Count) { throw 'Copia nu are exact fișierele așteptate.' }
-        foreach ($file in $staged) {
-            if (-not $expected.ContainsKey($file) -or (Get-LaFileSha256 -Path (Join-LaPath $staging $file)) -cne $expected[$file]) {
-                throw "Copia diferă de pachetul verificat: $file"
-            }
-        }
+        Assert-LaStagedCopy -Staging $staging -Expected $expected -Package $package
         Assert-LaSecure -Path $staging -GetAcl $Actions.GetAcl -Recurse
         $signature = & $Actions.Signature (Join-LaPath $staging "$edition.exe")
         Write-Host (Get-LaSignatureVerdict -Signature $signature -ExpectedThumbprint $ExpectedThumbprint)
+
+        # Se pornește numai copia verificată, dintr-un folder în care scriu doar administratorii.
+        if ($SkipSelfTest) { Write-Host 'ATENȚIE: proba a fost sărită (-SkipSelfTest); nu s-a verificat că versiunea nouă pornește pe această stație.' }
+        else {
+            Invoke-LaSelfTest -Staging $staging -Edition $edition -Expected $expected -Actions $Actions
+            Assert-LaStagedCopy -Staging $staging -Expected $expected -Package $package
+        }
+        $result.PreservedIn = Save-LaPreservedFiles -Files $preserve -Target $target -Root $root -Edition $edition
 
         if (& $Actions.Running $target $edition) { throw "Aplicația $edition rulează. Închideți-o și reluați instalarea." }
         $previous = & $Actions.GetRegistration $edition
@@ -644,6 +688,28 @@ function Get-LaWindowsActions {
             Subject    = $(if ($certificate) { $certificate.Subject } else { '' })
         }
     }
+    $selfTest = {
+        param($exe, $report, $seconds)
+        $start = New-Object Diagnostics.ProcessStartInfo
+        $start.FileName = $exe
+        $start.Arguments = '--self-test ' + (ConvertTo-LaArgument "--self-test-out=$report")
+        $start.WorkingDirectory = [IO.Path]::GetDirectoryName($exe)
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        # Procesul este ridicat: variabilele de mediu care încarcă cod în .NET nu trec din sesiunea utilizatorului.
+        foreach ($name in @($start.EnvironmentVariables.Keys)) {
+            if ($name -match '\A(DOTNET_|CORECLR_|COR_|COMPlus_)') { $start.EnvironmentVariables.Remove($name) }
+        }
+        $process = [Diagnostics.Process]::Start($start)
+        try {
+            if (-not $process.WaitForExit([int]$seconds * 1000)) {
+                $process.Kill()
+                [void]$process.WaitForExit(10000)
+                return [pscustomobject]@{ ExitCode = -1; TimedOut = $true }
+            }
+            return [pscustomobject]@{ ExitCode = $process.ExitCode; TimedOut = $false }
+        } finally { $process.Dispose() }
+    }
     $running = {
         param($target, $edition)
         $processes = @(Get-Process | ForEach-Object { [pscustomobject]@{ Name = $_.ProcessName; Path = $_.Path } })
@@ -687,7 +753,7 @@ function Get-LaWindowsActions {
         [pscustomobject]@{ Edition = $edition; Version = $p.DisplayVersion; Publisher = $p.Publisher; Target = $p.InstallLocation }
     }
 
-    return @{ GetAcl = $getAcl; SetOwner = $setOwner; Signature = $signature; Running = $running
+    return @{ GetAcl = $getAcl; SetOwner = $setOwner; Signature = $signature; SelfTest = $selfTest; Running = $running
               Register = $register; Unregister = $unregister; GetRegistration = $getRegistration }
 }
 

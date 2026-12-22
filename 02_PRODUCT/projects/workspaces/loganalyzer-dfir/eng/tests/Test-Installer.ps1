@@ -52,6 +52,8 @@ $script:failRegister = $false
 $script:running = $false
 $script:signature = [pscustomobject]@{ Status = 'NotSigned'; Thumbprint = ''; Subject = '' }
 $script:insecure = @()
+$script:selfTest = 'pass'
+$script:probe = $null
 $actions = @{
     GetAcl          = { param($path)
         $aces = @([pscustomobject]@{ Sid = 'S-1-5-32-545'; Rights = 0x1200a9 })
@@ -59,6 +61,19 @@ $actions = @{
         [pscustomobject]@{ Owner = 'S-1-5-32-544'; Aces = $aces } }
     SetOwner        = { param($path) }
     Signature       = { param($exe) $script:signature }
+    SelfTest        = { param($exe, $report, $seconds)
+        $script:probe = [pscustomobject]@{ Exe = $exe; Report = $report; Seconds = $seconds; Content = [IO.File]::ReadAllText($exe) }
+        Put (P ([IO.Path]::GetDirectoryName($exe)) 'startup_debug_selftest.log') 'timpi'
+        switch ($script:selfTest) {
+            'fail'    { Put $report "LogAnalyzer self-test report`nOK   pdf 1`nFAIL sqlcipher DllNotFoundException`nSELF-TEST FAILED`n"; return [pscustomobject]@{ ExitCode = 1; TimedOut = $false } }
+            'timeout' { return [pscustomobject]@{ ExitCode = -1; TimedOut = $true } }
+            'blocked' { throw 'blocat de politica stației' }
+            'silent'  { return [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
+            'tamper'  { Put (P ([IO.Path]::GetDirectoryName($exe)) 'e_sqlcipher.dll') 'schimbat de probă' }
+            'extra'   { Put (P ([IO.Path]::GetDirectoryName($exe)) 'nou.dll') 'x' }
+        }
+        Put $report "LogAnalyzer self-test report`nOK   pdf 1`nSELF-TEST PASSED`n"
+        [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
     Running         = { param($target, $edition) $script:running }
     Register        = { param($info) if ($script:failRegister -and $info.Version -eq '2.0') { throw 'registru indisponibil' }; $script:registry[$info.Edition] = $info }
     Unregister      = { param($edition) $script:registry.Remove($edition) }
@@ -326,13 +341,35 @@ try {
     [IO.Directory]::Delete((P $target 'spre-afara'))
     Check ([IO.File]::Exists((P $outside 'evil.dll'))) 'joncțiunea nu a fost urmată'
 
+    # ---- proba versiunii noi înainte de înlocuire ----
     Put (P $target 'Categories/a.json') 'categorii modificate de operator'
+    $before = State
+    $kept = P $pf 'LogAnalyzer/_Pastrate'
+    foreach ($case in @(@('fail', 'nu trece proba.*codul 1'), @('timeout', '5 minute'), @('blocked', 'blocat de politica'), @('silent', 'raport'), @('tamper', 'diferă'), @('extra', 'exact fișierele'))) {
+        $script:selfTest = $case[0]
+        Refuses { Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions } $case[1] "proba $($case[0]): refuzată"
+        Unchanged "proba $($case[0])"
+    }
+    Check (-not [IO.Directory]::Exists($kept)) 'probă eșuată: nimic copiat în _Pastrate'
+    $script:selfTest = 'fail'
+    $out = (& { try { Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions } catch { } } 6>&1 | Out-String)
+    Check ($out -match 'FAIL sqlcipher DllNotFoundException') 'proba eșuată: liniile eșuate sunt afișate'
+    $empty = P $root 'pf gol'; [void][IO.Directory]::CreateDirectory($empty)
+    Refuses { Invoke-LaInstall -Source $v1 -ProgramFiles $empty -Actions $actions } 'nu trece proba' 'prima instalare cu proba eșuată: refuzată'
+    Check (-not [IO.Directory]::Exists((P $empty 'LogAnalyzer'))) 'prima instalare cu proba eșuată: nimic instalat'
+    $out = (Invoke-LaInstall -Source $v1 -ProgramFiles $empty -Actions $actions -SkipSelfTest 6>&1 | Out-String)
+    Check ($out -match 'ATENȚIE.*-SkipSelfTest' -and [IO.File]::Exists((P $empty 'LogAnalyzer/LogAnalyzer.Retea/LogAnalyzer.Retea.exe'))) '-SkipSelfTest: instalează și avertizează'
+    $script:selfTest = 'pass'
+    $script:registry['LogAnalyzer.Retea'] = [pscustomobject]@{ Edition = 'LogAnalyzer.Retea'; Version = '1.0' }
+
     $r = Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions
     Check ($r.Mode -eq 'upgrade' -and [IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v2' -and $script:registry['LogAnalyzer.Retea'].Version -eq '2.0') 'actualizare'
     Check ([IO.File]::ReadAllText((P $target 'license.lic')) -eq 'LICENTA-TEST') 'actualizare: license.lic păstrat'
     Check ([IO.File]::ReadAllText((P $target 'AuditLogs/audit.log')) -eq 'jurnal') 'actualizare: fișierele aplicației păstrate'
     Check ($r.PreservedIn -and [IO.File]::ReadAllText((P $r.PreservedIn 'Categories/a.json')) -match 'operator') 'actualizare: fișierul modificat copiat în _Pastrate'
     Check (@(Hidden).Count -eq 0) 'actualizare: fără foldere temporare rămase'
+    Check ($script:probe.Exe -match '\.staging-' -and $script:probe.Content -eq 'exe v2' -and $script:probe.Seconds -eq 300) 'proba rulează copia pregătită, cu limită de 5 minute'
+    Check (@(Get-LaTreeFiles -Root $target | Where-Object { $_ -match 'autotest|selftest' }).Count -eq 0) 'ce scrie proba nu ajunge în instalare'
 
     # înlocuire întreruptă: ținta lipsește, versiunea veche este în .old-*
     [IO.Directory]::Move($target, (P $pf 'LogAnalyzer/.old-LogAnalyzer.Retea-abcd1234'))

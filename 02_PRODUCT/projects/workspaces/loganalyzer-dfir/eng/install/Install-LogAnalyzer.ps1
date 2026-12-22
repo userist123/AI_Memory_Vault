@@ -11,13 +11,17 @@
   Amprenta certificatului de semnare primită de la furnizor pe alt canal. Se cere SHA256SUMS.p7s semnat cu acel certificat și executabilul
   semnat cu același certificat; altfel instalarea este refuzată.
 
+.PARAMETER SkipSelfTest
+  Sare proba (--self-test) a versiunii noi. Fără probă, o versiune care nu pornește pe stație o înlocuiește pe cea care mergea.
+
 .EXAMPLE
   .\Install-LogAnalyzer.ps1 -WhatIf
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string] $ExpectedThumbprint,
-    [string] $Publisher = 'LogAnalyzer'
+    [string] $Publisher = 'LogAnalyzer',
+    [switch] $SkipSelfTest
 )
 
 Set-StrictMode -Version Latest
@@ -35,7 +39,7 @@ try {
     [Environment]::CurrentDirectory = [Environment]::SystemDirectory
 
     $result = Invoke-LaInstall -Source $PSScriptRoot -ProgramFiles ([Environment]::GetFolderPath('ProgramFiles')) -Actions (Get-LaWindowsActions) `
-        -Publisher $Publisher -ExpectedThumbprint $ExpectedThumbprint -PlanOnly:$planOnly
+        -Publisher $Publisher -ExpectedThumbprint $ExpectedThumbprint -PlanOnly:$planOnly -SkipSelfTest:$SkipSelfTest
 
     if ($planOnly) {
         Write-Host "Simulare ($($result.Mode)): $($result.Edition) $($result.Version) -> $($result.Target). Nu s-a modificat nimic."
