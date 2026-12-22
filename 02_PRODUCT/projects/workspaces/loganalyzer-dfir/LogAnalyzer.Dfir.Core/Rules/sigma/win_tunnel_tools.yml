@@ -10,11 +10,11 @@ detection:
   event:
     EventID: '4688'
   ngrok:
-    CommandLine|re: '(?i)ngrok(\.exe)?"?\s+(.*\s)?(http|tcp|tls|start|authtoken|add-authtoken)(\s|$)'
+    CommandLine|re: '(?is)^(?>.*?ngrok(\.exe)?"?(?=\s)).*\s(http|tcp|tls|start|authtoken|add-authtoken)(\s|$)'
   chisel:
-    CommandLine|re: '(?i)chisel[^\s"\\]*"?\s+(.*\s)?(server|client)\s.*(R:|--reverse|--socks5|https?:|:[0-9]{2,5})'
+    CommandLine|re: '(?is)^(?>.*?chisel[^\s"\\]{0,60}"?(?=\s))(?>.*?\s(server|client)(?=\s)).*(R:|--reverse|--socks5|https?:|:[0-9]{2,5})'
   frp:
-    CommandLine|re: '(?i)\bfrp[cs](\.exe)?"?\s+(.*\s)?(-c\s|\S+\.(toml|ini)\b|(tcp|http|stcp)\s)'
+    CommandLine|re: '(?is)^(?>.*?\bfrp[cs](\.exe)?"?(?=\s)).*\s(-c\s|\S+\.(toml|ini)\b|(tcp|http|stcp)\s)'
   condition: event and (ngrok or chisel or frp)
 falsepositives:
   - 'Dezvoltatori care testează o aplicație web de pe stația proprie.'
@@ -35,11 +35,11 @@ detection:
   event:
     EventID: '1'
   ngrok:
-    CommandLine|re: '(?i)ngrok(\.exe)?"?\s+(.*\s)?(http|tcp|tls|start|authtoken|add-authtoken)(\s|$)'
+    CommandLine|re: '(?is)^(?>.*?ngrok(\.exe)?"?(?=\s)).*\s(http|tcp|tls|start|authtoken|add-authtoken)(\s|$)'
   chisel:
-    CommandLine|re: '(?i)chisel[^\s"\\]*"?\s+(.*\s)?(server|client)\s.*(R:|--reverse|--socks5|https?:|:[0-9]{2,5})'
+    CommandLine|re: '(?is)^(?>.*?chisel[^\s"\\]{0,60}"?(?=\s))(?>.*?\s(server|client)(?=\s)).*(R:|--reverse|--socks5|https?:|:[0-9]{2,5})'
   frp:
-    CommandLine|re: '(?i)\bfrp[cs](\.exe)?"?\s+(.*\s)?(-c\s|\S+\.(toml|ini)\b|(tcp|http|stcp)\s)'
+    CommandLine|re: '(?is)^(?>.*?\bfrp[cs](\.exe)?"?(?=\s)).*\s(-c\s|\S+\.(toml|ini)\b|(tcp|http|stcp)\s)'
   condition: event and (ngrok or chisel or frp)
 falsepositives:
   - 'Dezvoltatori care testează o aplicație web de pe stația proprie.'

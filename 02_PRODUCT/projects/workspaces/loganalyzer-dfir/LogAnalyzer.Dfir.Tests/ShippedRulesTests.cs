@@ -182,16 +182,18 @@ public sealed class ShippedRulePackTests(ITestOutputHelper output)
             [P("cmd.exe", @"cmd /c dir \\127.0.0.1\ADMIN$\Temp"), P("cmd.exe", @"cmd /c echo x > \\server\ADMIN$\__a")]),
         C("win_webserver_starts_recon",
             [P("whoami.exe", "whoami /all", Web), P("powershell.exe", "powershell -c x", @"C:\Apache24\bin\httpd.exe"), P("cmd.exe", "cmd /c whoami", Web)],
-            [P("csc.exe", "csc.exe /noconfig", Web), P("whoami.exe", "whoami", "cmd.exe"), P("cmd.exe", "cmd /c convert a.png b.jpg", Web)]),
+            [P("csc.exe", "csc.exe /noconfig", Web), P("whoami.exe", "whoami", "cmd.exe"), P("cmd.exe", "cmd /c convert a.png b.jpg", Web),
+             P("net.exe", @"net use \\server\share", Web), P("cmd.exe", @"cmd /c net use Z: \\server\share", Web),
+             P("cmd.exe", @"cmd /c copy C:\inetpub\internet users\a.txt D:\", Web), P("cmd.exe", @"cmd /c type C:\logs\whoami\a.log", Web)]),
         C("win_webserver_starts_shell",
             [P("cmd.exe", "cmd /c convert a.png b.jpg", Web)],
             [P("cmd.exe", "cmd /c whoami", Web), P("cmd.exe", "cmd /c convert a.png b.jpg", "services.exe")]),
         C("win_sqlserver_starts_recon",
-            [P("cmd.exe", "cmd /c ipconfig /all", Sql), P("powershell.exe", "powershell x", Sql)],
-            [P("cmd.exe", @"cmd /c del D:\backup\old.bak", Sql), P("powershell.exe", "powershell x", "services.exe")]),
+            [P("cmd.exe", "cmd /c ipconfig /all", Sql), P("powershell.exe", "powershell -c whoami", Sql), P("net.exe", "net user", Sql)],
+            [P("cmd.exe", @"cmd /c del D:\backup\old.bak", Sql), P("powershell.exe", "powershell x", "services.exe"), P("powershell.exe", "powershell x", Sql)]),
         C("win_sqlserver_starts_shell",
-            [P("cmd.exe", @"cmd /c del D:\backup\old.bak", Sql)],
-            [P("cmd.exe", "cmd /c ipconfig", Sql), P("cmd.exe", @"cmd /c del D:\backup\old.bak", "services.exe")]),
+            [P("cmd.exe", @"cmd /c del D:\backup\old.bak", Sql), P("powershell.exe", @"powershell -File C:\jobs\nightly.ps1", Sql)],
+            [P("cmd.exe", "cmd /c ipconfig", Sql), P("cmd.exe", @"cmd /c del D:\backup\old.bak", "services.exe"), P("powershell.exe", "powershell -c whoami", Sql)]),
         C("win_archive_with_password",
             [P(@"C:\Program Files\WinRAR\Rar.exe", "rar a -hpSecret1 d.rar C:\\Docs"), P("7z.exe", "7z.exe a -pSecret1 -mhe d.7z C:\\Docs")],
             [P("7z.exe", "7z a backup.7z C:\\Docs"), P("7z.exe", "7z x -pSecret1 d.7z"), P("7z.exe", "7z a -t7z out.7z -Path")]),
@@ -406,7 +408,12 @@ public sealed class ShippedRulePackTests(ITestOutputHelper output)
         ("cmd.exe", "cscript //nologo C:\\Windows\\System32\\slmgr.vbs /xpr", "", ""),
         ("cmd.exe", "cmd /c dism /online /get-features", "", ""),
         ("explorer.exe", "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\Scripts\\inventory.ps1", "", ""),
-        // what this application itself runs while collecting and containing
+        // honest activity of agents, jobs, application pools and administrators
+        ("sqlservr.exe", @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -File C:\Jobs\nightly.ps1", "win_sqlserver_starts_shell.yml", "job care rulează PowerShell (nivel mediu)"),
+        ("sqlservr.exe", @"C:\Windows\System32\cmd.exe /c ""\\internet-fs\netstatistics\copy.cmd""", "win_sqlserver_starts_shell.yml", "linia de comandă pornită de SQL Server (nivel mediu)"),
+        ("w3wp.exe", @"C:\Windows\System32\net.exe use Z: \\server\share", "", ""),
+        ("w3wp.exe", @"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /noconfig /fullpaths @""C:\Windows\Temp\x.cmdline""", "", ""),
+        ("w3wp.exe", @"C:\Windows\System32\cmd.exe /c net use \\internet\share", "win_webserver_starts_shell.yml", "linia de comandă pornită de serverul web (nivel mediu)"),
         ("LogAnalyzer.exe", @"C:\Windows\System32\reg.exe save HKLM\SYSTEM C:\Cases\C1\Raw\Registry\SYSTEM /y", "win_reg_save_system.yml", "colectarea de probe a aplicației (nivel scăzut)"),
         ("LogAnalyzer.exe", @"C:\Windows\System32\reg.exe save HKLM\SOFTWARE C:\Cases\C1\Raw\Registry\SOFTWARE /y", "", ""),
         ("LogAnalyzer.exe", @"C:\Windows\System32\reg.exe save HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System C:\Cases\C1\Raw\Registry\uac /y", "", ""),
@@ -424,6 +431,50 @@ public sealed class ShippedRulePackTests(ITestOutputHelper output)
     {
         var first = line.StartsWith('"') ? line[1..line.IndexOf('"', 1)] : line.Split(' ')[0];
         return first.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? first : first + ".exe";
+    }
+
+    private static bool Fires(string file, string image, string line, string parent) => P(image, line, parent).All(e => Matched([e]).Contains(file));
+    private static bool Silent(string file, string image, string line, string parent) => P(image, line, parent).All(e => !Matched([e]).Contains(file));
+
+    [Theory]
+    [InlineData("cmd /c WHOAMI")]
+    [InlineData("cmd /c \"whoami\"")]
+    [InlineData("cmd /cwhoami.exe /all")]
+    [InlineData("cmd /c   net    user")]
+    [InlineData("cmd /c net1 localgroup administrators")]
+    [InlineData("cmd /c \"C:\\Windows\\System32\\net.exe\" group /domain")]
+    [InlineData("cmd /c dir&ipconfig>out.txt")]
+    public void Recon_words_are_found_however_they_are_written(string line)
+    {
+        Assert.True(Fires("win_sqlserver_starts_recon.yml", "cmd.exe", line, Sql), line);
+        Assert.True(Fires("win_webserver_starts_recon.yml", "cmd.exe", line, Web), line);
+    }
+
+    [Theory]
+    [InlineData("cmd /c ping internet.example.invalid")]
+    [InlineData("cmd /c del C:\\data\\whoami\\a.txt")]
+    [InlineData("cmd /c net use Z: \\\\server\\share")]
+    [InlineData("cmd /c copy quser-report.txt d:\\")]
+    public void A_recon_word_inside_another_word_or_folder_is_not_recon(string line)
+    {
+        Assert.True(Silent("win_sqlserver_starts_recon.yml", "cmd.exe", line, Sql), line);
+        Assert.True(Silent("win_webserver_starts_recon.yml", "cmd.exe", line, Web), line);
+    }
+
+    [Fact]
+    public void Every_shipped_expression_finishes_on_a_32_KB_command_line()
+    {
+        foreach (var unit in new[] { " ", "a ", "\" ", " -a ", " -s", " /node:", "\\Temp\\", "-pa \"", " net  ", "net.exe\" ", "ngrok ", "ngrok", "chisel ", "chisel", "chisel client ", "frpc ", "frpc", "lsass", "C:\\a ", " -O", "\"a\\Downloads\\" })
+        {
+            var line = "7z.exe " + string.Concat(Enumerable.Repeat(unit, 32 * 1024 / unit.Length));
+            foreach (var image in new[] { "7z.exe", "cmd.exe", "curl.exe", "rclone.exe", "wscript.exe", "wmic.exe", "certutil.exe", "reg.exe", "ssh.exe", "InstallUtil.exe" })
+            {
+                var events = P(image, line, Sql);
+                var engine = DetectionEngine.Load(TimeSpan.FromSeconds(1), Shipped);
+                engine.Run(events, [], _ => []);
+                Assert.True(engine.Timeouts.Count == 0, $"{image} {unit}: {string.Join("; ", engine.Timeouts.Select(t => t.Title))}");
+            }
+        }
     }
 
     [Fact]

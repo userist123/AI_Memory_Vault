@@ -266,19 +266,19 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_regasm_regsvcs_user_folder.yml`
 
-### SQL Server a pornit linia de comandă
+### SQL Server a pornit linia de comandă sau PowerShell
 
-- **Ce caută:** Procesul SQL Server a pornit cmd, de obicei prin xp_cmdshell. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
+- **Ce caută:** Procesul SQL Server a pornit cmd sau PowerShell, de obicei prin xp_cmdshell, fără o comandă de recunoaștere cunoscută în textul comenzii. Joburile și întreținerea fac adesea același lucru. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1505
+- **Tehnica MITRE ATT&CK:** T1059.003, T1059.001
 - **Nivel:** mediu
-- **Cauze legitime cunoscute:** Sarcini de întreținere care mută sau șterg fișiere de backup.
+- **Cauze legitime cunoscute:** Sarcini de întreținere care mută sau șterg fișiere de backup; Joburi ale bazei de date care rulează scripturi PowerShell.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_sqlserver_starts_shell.yml`
 
-### SQL Server a pornit o comandă de recunoaștere sau PowerShell
+### SQL Server a pornit o comandă de recunoaștere
 
-- **Ce caută:** Procesul SQL Server a pornit PowerShell ori o comandă care află contul, sistemul sau rețeaua, de obicei prin xp_cmdshell. Poate însemna comenzi rulate printr-o injecție SQL sau cu un cont de bază de date compromis. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
+- **Ce caută:** Procesul SQL Server a pornit (direct sau prin cmd ori PowerShell) o comandă care află contul, sistemul sau rețeaua, de obicei prin xp_cmdshell. Poate însemna comenzi rulate printr-o injecție SQL sau cu un cont de bază de date compromis. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1505
 - **Nivel:** ridicat

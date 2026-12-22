@@ -26,8 +26,6 @@ detection:
       - '\whoami.exe'
       - '\systeminfo.exe'
       - '\ipconfig.exe'
-      - '\net.exe'
-      - '\net1.exe'
       - '\nltest.exe'
       - '\tasklist.exe'
       - '\quser.exe'
@@ -39,20 +37,13 @@ detection:
   cmd:
     NewProcessName|endswith:
       - '\cmd.exe'
+  net:
+    NewProcessName|endswith:
+      - '\net.exe'
+      - '\net1.exe'
   words:
-    CommandLine|contains:
-      - 'whoami'
-      - 'systeminfo'
-      - 'ipconfig'
-      - 'net user'
-      - 'net group'
-      - 'net localgroup'
-      - 'nltest'
-      - 'tasklist'
-      - 'quser'
-      - 'netstat'
-      - 'powershell'
-  condition: event and (srv and (disc or (cmd and words)))
+    CommandLine|re: '(?i)((^|[\s"''&|(;\\/^]|/[ck])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat|powershell|pwsh)(\.exe)?([\s"''&|<>);]|$)|(^|[\s"''&|(;\\/^]|/[ck])net1?(\.exe)?"?\s+(user|group|localgroup|view|accounts|session)\b)'
+  condition: event and (srv and (disc or ((cmd or net) and words)))
 falsepositives:
   - 'Aplicații web de administrare care rulează intenționat asemenea comenzi.'
 level: high
@@ -87,8 +78,6 @@ detection:
         - '\whoami.exe'
         - '\systeminfo.exe'
         - '\ipconfig.exe'
-        - '\net.exe'
-        - '\net1.exe'
         - '\nltest.exe'
         - '\tasklist.exe'
         - '\quser.exe'
@@ -101,8 +90,6 @@ detection:
         - 'whoami.exe'
         - 'sysinfo.exe'
         - 'ipconfig.exe'
-        - 'net.exe'
-        - 'net1.exe'
         - 'nltestrk.exe'
         - 'tasklist.exe'
         - 'quser.exe'
@@ -116,20 +103,16 @@ detection:
         - '\cmd.exe'
     - OriginalFileName:
         - 'Cmd.Exe'
+  net:
+    - Image|endswith:
+        - '\net.exe'
+        - '\net1.exe'
+    - OriginalFileName:
+        - 'net.exe'
+        - 'net1.exe'
   words:
-    CommandLine|contains:
-      - 'whoami'
-      - 'systeminfo'
-      - 'ipconfig'
-      - 'net user'
-      - 'net group'
-      - 'net localgroup'
-      - 'nltest'
-      - 'tasklist'
-      - 'quser'
-      - 'netstat'
-      - 'powershell'
-  condition: event and (srv and (disc or (cmd and words)))
+    CommandLine|re: '(?i)((^|[\s"''&|(;\\/^]|/[ck])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat|powershell|pwsh)(\.exe)?([\s"''&|<>);]|$)|(^|[\s"''&|(;\\/^]|/[ck])net1?(\.exe)?"?\s+(user|group|localgroup|view|accounts|session)\b)'
+  condition: event and (srv and (disc or ((cmd or net) and words)))
 falsepositives:
   - 'Aplicații web de administrare care rulează intenționat asemenea comenzi.'
 level: high

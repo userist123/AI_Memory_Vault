@@ -1,7 +1,7 @@
-title: SQL Server a pornit linia de comandă (Security 4688)
+title: SQL Server a pornit linia de comandă sau PowerShell (Security 4688)
 id: 7f9418a7-4a92-51f4-b73a-8c8118409da0
 status: experimental
-description: 'Ce s-a văzut: procesul SQL Server a pornit cmd, de obicei prin xp_cmdshell. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
+description: 'Ce s-a văzut: procesul SQL Server a pornit cmd sau PowerShell, de obicei prin xp_cmdshell, fără o comandă de recunoaștere cunoscută în textul comenzii. Joburile și întreținerea fac adesea același lucru. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
 date: 2026-12-22
 logsource:
   product: windows
@@ -15,30 +15,25 @@ detection:
   cmd:
     NewProcessName|endswith:
       - '\cmd.exe'
+  ps:
+    NewProcessName|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
   words:
-    CommandLine|contains:
-      - 'whoami'
-      - 'systeminfo'
-      - 'ipconfig'
-      - 'net user'
-      - 'net group'
-      - 'net localgroup'
-      - 'nltest'
-      - 'tasklist'
-      - 'quser'
-      - 'netstat'
-      - 'powershell'
-  condition: event and (srv and cmd and not words)
+    CommandLine|re: '(?i)((^|[\s"''&|(;\\/^]|/[ck])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat)(\.exe)?([\s"''&|<>);]|$)|(^|[\s"''&|(;\\/^]|/[ck])net1?(\.exe)?"?\s+(user|group|localgroup|view|accounts|session)\b)'
+  condition: event and (srv and (cmd or ps) and not words)
 falsepositives:
   - 'Sarcini de întreținere care mută sau șterg fișiere de backup.'
+  - 'Joburi ale bazei de date care rulează scripturi PowerShell.'
 level: medium
 tags:
-  - attack.t1505
+  - attack.t1059.003
+  - attack.t1059.001
 ---
-title: SQL Server a pornit linia de comandă (Sysmon 1)
+title: SQL Server a pornit linia de comandă sau PowerShell (Sysmon 1)
 id: c24d2929-5214-574d-bd3e-baee1a236ef6
 status: experimental
-description: 'Ce s-a văzut: procesul SQL Server a pornit cmd, de obicei prin xp_cmdshell. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+description: 'Ce s-a văzut: procesul SQL Server a pornit cmd sau PowerShell, de obicei prin xp_cmdshell, fără o comandă de recunoaștere cunoscută în textul comenzii. Joburile și întreținerea fac adesea același lucru. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
 date: 2026-12-22
 logsource:
   product: windows
@@ -54,22 +49,20 @@ detection:
         - '\cmd.exe'
     - OriginalFileName:
         - 'Cmd.Exe'
+  ps:
+    - Image|endswith:
+        - '\powershell.exe'
+        - '\pwsh.exe'
+    - OriginalFileName:
+        - 'PowerShell.EXE'
+        - 'pwsh.dll'
   words:
-    CommandLine|contains:
-      - 'whoami'
-      - 'systeminfo'
-      - 'ipconfig'
-      - 'net user'
-      - 'net group'
-      - 'net localgroup'
-      - 'nltest'
-      - 'tasklist'
-      - 'quser'
-      - 'netstat'
-      - 'powershell'
-  condition: event and (srv and cmd and not words)
+    CommandLine|re: '(?i)((^|[\s"''&|(;\\/^]|/[ck])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat)(\.exe)?([\s"''&|<>);]|$)|(^|[\s"''&|(;\\/^]|/[ck])net1?(\.exe)?"?\s+(user|group|localgroup|view|accounts|session)\b)'
+  condition: event and (srv and (cmd or ps) and not words)
 falsepositives:
   - 'Sarcini de întreținere care mută sau șterg fișiere de backup.'
+  - 'Joburi ale bazei de date care rulează scripturi PowerShell.'
 level: medium
 tags:
-  - attack.t1505
+  - attack.t1059.003
+  - attack.t1059.001

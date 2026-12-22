@@ -13,7 +13,7 @@ detection:
     NewProcessName|endswith:
       - '\installutil.exe'
   path:
-    CommandLine|re: '(?i)("[^"]*(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%)[^"]*\.(dll|exe)"|(^|\s)[^\s"]*(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%)[^\s"]*\.(dll|exe))'
+    CommandLine|re: '(?i)("(?>[^"]*?(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%))[^"]*\.(dll|exe)"|(^|\s)(?>[^\s"]*?(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%))[^\s"]*\.(dll|exe))'
   condition: event and (tool and path)
 falsepositives:
   - 'Stații de dezvoltare .NET.'
@@ -39,7 +39,7 @@ detection:
     - OriginalFileName:
         - 'InstallUtil.exe'
   path:
-    CommandLine|re: '(?i)("[^"]*(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%)[^"]*\.(dll|exe)"|(^|\s)[^\s"]*(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%)[^\s"]*\.(dll|exe))'
+    CommandLine|re: '(?i)("(?>[^"]*?(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%))[^"]*\.(dll|exe)"|(^|\s)(?>[^\s"]*?(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%))[^\s"]*\.(dll|exe))'
   condition: event and (tool and path)
 falsepositives:
   - 'Stații de dezvoltare .NET.'

@@ -1,7 +1,7 @@
-title: SQL Server a pornit o comandă de recunoaștere sau PowerShell (Security 4688)
+title: SQL Server a pornit o comandă de recunoaștere (Security 4688)
 id: 8806d481-b822-59b7-8cef-ecbd84f40276
 status: experimental
-description: 'Ce s-a văzut: procesul SQL Server a pornit PowerShell ori o comandă care află contul, sistemul sau rețeaua, de obicei prin xp_cmdshell. Poate însemna comenzi rulate printr-o injecție SQL sau cu un cont de bază de date compromis. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
+description: 'Ce s-a văzut: procesul SQL Server a pornit (direct sau prin cmd ori PowerShell) o comandă care află contul, sistemul sau rețeaua, de obicei prin xp_cmdshell. Poate însemna comenzi rulate printr-o injecție SQL sau cu un cont de bază de date compromis. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
 date: 2026-12-22
 logsource:
   product: windows
@@ -17,43 +17,36 @@ detection:
       - '\whoami.exe'
       - '\systeminfo.exe'
       - '\ipconfig.exe'
-      - '\net.exe'
-      - '\net1.exe'
       - '\nltest.exe'
       - '\tasklist.exe'
       - '\quser.exe'
       - '\qwinsta.exe'
       - '\netstat.exe'
       - '\arp.exe'
-      - '\powershell.exe'
-      - '\pwsh.exe'
   cmd:
     NewProcessName|endswith:
       - '\cmd.exe'
+  net:
+    NewProcessName|endswith:
+      - '\net.exe'
+      - '\net1.exe'
+  ps:
+    NewProcessName|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
   words:
-    CommandLine|contains:
-      - 'whoami'
-      - 'systeminfo'
-      - 'ipconfig'
-      - 'net user'
-      - 'net group'
-      - 'net localgroup'
-      - 'nltest'
-      - 'tasklist'
-      - 'quser'
-      - 'netstat'
-      - 'powershell'
-  condition: event and (srv and (disc or (cmd and words)))
+    CommandLine|re: '(?i)((^|[\s"''&|(;\\/^]|/[ck])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat)(\.exe)?([\s"''&|<>);]|$)|(^|[\s"''&|(;\\/^]|/[ck])net1?(\.exe)?"?\s+(user|group|localgroup|view|accounts|session)\b)'
+  condition: event and (srv and (disc or ((cmd or net or ps) and words)))
 falsepositives:
   - 'Sarcini de întreținere ale bazei de date care rulează asemenea comenzi.'
 level: high
 tags:
   - attack.t1505
 ---
-title: SQL Server a pornit o comandă de recunoaștere sau PowerShell (Sysmon 1)
+title: SQL Server a pornit o comandă de recunoaștere (Sysmon 1)
 id: 38d1e840-174c-53e2-b32f-34836e52894d
 status: experimental
-description: 'Ce s-a văzut: procesul SQL Server a pornit PowerShell ori o comandă care află contul, sistemul sau rețeaua, de obicei prin xp_cmdshell. Poate însemna comenzi rulate printr-o injecție SQL sau cu un cont de bază de date compromis. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+description: 'Ce s-a văzut: procesul SQL Server a pornit (direct sau prin cmd ori PowerShell) o comandă care află contul, sistemul sau rețeaua, de obicei prin xp_cmdshell. Poate însemna comenzi rulate printr-o injecție SQL sau cu un cont de bază de date compromis. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
 date: 2026-12-22
 logsource:
   product: windows
@@ -69,49 +62,44 @@ detection:
         - '\whoami.exe'
         - '\systeminfo.exe'
         - '\ipconfig.exe'
-        - '\net.exe'
-        - '\net1.exe'
         - '\nltest.exe'
         - '\tasklist.exe'
         - '\quser.exe'
         - '\qwinsta.exe'
         - '\netstat.exe'
         - '\arp.exe'
-        - '\powershell.exe'
-        - '\pwsh.exe'
     - OriginalFileName:
         - 'whoami.exe'
         - 'sysinfo.exe'
         - 'ipconfig.exe'
-        - 'net.exe'
-        - 'net1.exe'
         - 'nltestrk.exe'
         - 'tasklist.exe'
         - 'quser.exe'
         - 'qwinsta.exe'
         - 'netstat.exe'
         - 'arp.exe'
-        - 'PowerShell.EXE'
-        - 'pwsh.dll'
   cmd:
     - Image|endswith:
         - '\cmd.exe'
     - OriginalFileName:
         - 'Cmd.Exe'
+  net:
+    - Image|endswith:
+        - '\net.exe'
+        - '\net1.exe'
+    - OriginalFileName:
+        - 'net.exe'
+        - 'net1.exe'
+  ps:
+    - Image|endswith:
+        - '\powershell.exe'
+        - '\pwsh.exe'
+    - OriginalFileName:
+        - 'PowerShell.EXE'
+        - 'pwsh.dll'
   words:
-    CommandLine|contains:
-      - 'whoami'
-      - 'systeminfo'
-      - 'ipconfig'
-      - 'net user'
-      - 'net group'
-      - 'net localgroup'
-      - 'nltest'
-      - 'tasklist'
-      - 'quser'
-      - 'netstat'
-      - 'powershell'
-  condition: event and (srv and (disc or (cmd and words)))
+    CommandLine|re: '(?i)((^|[\s"''&|(;\\/^]|/[ck])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat)(\.exe)?([\s"''&|<>);]|$)|(^|[\s"''&|(;\\/^]|/[ck])net1?(\.exe)?"?\s+(user|group|localgroup|view|accounts|session)\b)'
+  condition: event and (srv and (disc or ((cmd or net or ps) and words)))
 falsepositives:
   - 'Sarcini de întreținere ale bazei de date care rulează asemenea comenzi.'
 level: high
