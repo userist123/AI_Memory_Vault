@@ -19,8 +19,9 @@
             </StackPanel>
             <!-- lab 2026-11-07: under the title and wrapping, so at 1024 px no button is cut off -->
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                <Button Content="Reîncarcă" Command="{Binding Investigation.RefreshCustodyCommand}" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Margin="0,0,8,0"
+                <Button Content="Reîncarcă" Command="{Binding Investigation.RefreshCustodyCommand}" ToolTip="Citește din nou lanțul de custodie (F5)" Style="{StaticResource AccentButtonStyle}" Padding="16,8" Margin="0,0,8,0"
                         AutomationProperties.Name="Reîncarcă lanțul de custodie al cazului"/>
+                <Button Content="Deschide „Investigație completă (caz)”" Command="{Binding NavigateCommand}" CommandParameter="16" Padding="16,8" Margin="0,0,8,0"/>
                 <Button Content="Deschide dosarul cazului" Command="{Binding Investigation.OpenCaseCommand}" Padding="16,8" Margin="0,0,8,0"/>
                 <Button AutomationProperties.Name="Sigilează pachetul cazului" Command="{Binding SealDfirCaseBundleCommand}" Padding="16,8" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72E;" FontFamily="{StaticResource IconFontFamily}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Sigilează pachetul cazului" VerticalAlignment="Center"/></StackPanel></Button>
                 <Button AutomationProperties.Name="Raport de suprascriere (PDF)" Command="{Binding SanitizeMediaAndGenerateCertPdfCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="14,8" Margin="0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE83D;" FontFamily="{StaticResource IconFontFamily}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Raport de suprascriere (PDF)" VerticalAlignment="Center"/></StackPanel></Button>

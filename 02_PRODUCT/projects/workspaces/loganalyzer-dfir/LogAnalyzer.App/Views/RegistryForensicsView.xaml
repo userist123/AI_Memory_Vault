@@ -1,5 +1,5 @@
 <UserControl x:Class="LogAnalyzer.UI.Views.RegistryForensicsView"
-             xmlns:views="clr-namespace:LogAnalyzer.UI.Views"
+             xmlns:views="clr-namespace:LogAnalyzer.UI.Views" xmlns:controls="clr-namespace:LogAnalyzer.UI.Views.Controls"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <DockPanel Margin="20">
@@ -25,7 +25,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Grid Margin="0,0,10,0">
-                    <TextBox x:Name="RegistryFilterBox" Text="{Binding SearchArtifactsText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filtrează cheile de registru"/>
+                    <TextBox x:Name="RegistryFilterBox" Text="{Binding SearchArtifactsText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filtrează cheile de registru" ToolTip="Filtrează cheile de registru (Ctrl+F)"/>
                     <TextBlock Text="Filtrează după calea cheii, numele valorii, date sau categorie" Tag="{Binding Text, ElementName=RegistryFilterBox}" Style="{StaticResource InputHintStyle}"/>
                 </Grid>
                 <Button Grid.Column="1" Content="Șterge filtrul" Command="{Binding ClearRegistryFilterCommand}" Width="100"/>
@@ -33,7 +33,7 @@
         </Border>
 
         <!-- Main Registry DataGrid -->
-        <DataGrid Grid.Row="1" ItemsSource="{Binding RegistryArtifacts}" SelectedItem="{Binding SelectedArtifact}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
+        <DataGrid Grid.Row="1" ItemsSource="{Binding RegistryArtifacts}" controls:TableMenu.SearchText="{Binding SearchArtifactsText}" controls:TableMenu.SearchColumns="Category,KeyPath,ValueName" SelectedItem="{Binding SelectedArtifact}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
                   VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
             <DataGrid.ContextMenu>
                 <ContextMenu Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
