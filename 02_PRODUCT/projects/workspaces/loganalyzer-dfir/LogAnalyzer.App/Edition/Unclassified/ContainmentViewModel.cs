@@ -201,6 +201,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task RefreshBlocked()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ResponseHost, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (SelectedIncident is not { } inc || _service is null) return;
             IsBusy = true;
             try
@@ -228,6 +229,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportPdf()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ResponseHost, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (SelectedIncident is not { } inc || _case is null) { Status = "Selectați un incident."; return; }
             var dlg = new SaveFileDialog
             {

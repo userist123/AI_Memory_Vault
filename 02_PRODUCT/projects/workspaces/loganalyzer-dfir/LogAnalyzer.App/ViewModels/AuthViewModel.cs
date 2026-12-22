@@ -172,6 +172,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ToggleAccountDisabled()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (Session is not { } s || SelectedAccount is not { } a) return;
             Report(AuthApp.Service.SetAccountDisabled(s, a.Account, a.State == "activ"), a.State == "activ" ? "Cont dezactivat (imediat)." : "Cont reactivat.");
         }
@@ -179,6 +180,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ToggleCardDisabled()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (Session is not { } s || SelectedAccount is not { } a || SelectedCard is not { } c) return;
             Report(AuthApp.Service.SetCardDisabled(s, a.Account, c.Thumbprint, c.State == "activ"), c.State == "activ" ? "Card dezactivat (imediat)." : "Card reactivat.");
         }
@@ -195,6 +197,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ImportCrl()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (Session is not { } s) return;
             var dlg = new OpenFileDialog { Title = "Listă de revocare (CRL, DER sau PEM) obținută offline", Filter = "CRL (*.crl;*.pem)|*.crl;*.pem|Toate fișierele|*.*" };
             if (dlg.ShowDialog() == true) Report(AuthApp.Service.ImportCrl(s, File.ReadAllBytes(dlg.FileName), dlg.FileName), "CRL importat.");
@@ -214,6 +217,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void AcceptIntegrity()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (Session is not { } s) return;
             Report(AuthApp.Service.AcceptCurrentAccountsState(s), "Starea curentă a conturilor a fost acceptată și auditată.");
         }

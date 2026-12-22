@@ -57,6 +57,7 @@ namespace LogAnalyzer.UI.Views
 
         private void ExportPdf_Click(object sender, RoutedEventArgs e)
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { StatusText.Text = licenseRefusal; return; }
             var safe = new string(_sheet.Title.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray());
             var dlg = new SaveFileDialog { FileName = (safe.Length > 80 ? safe[..80] : safe) + ".pdf", Filter = "PDF (*.pdf)|*.pdf" };
             if (dlg.ShowDialog(this) != true) return;

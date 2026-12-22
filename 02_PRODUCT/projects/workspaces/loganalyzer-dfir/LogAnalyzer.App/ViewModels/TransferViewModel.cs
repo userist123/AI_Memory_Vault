@@ -348,6 +348,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void Report()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             var dlg = new SaveFileDialog { FileName = $"Registru_transferuri_{DateTime.Now:yyyyMMdd}.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = "Raportul registrului de transferuri" };
             if (dlg.ShowDialog() != true) return;
             var findings = TransferChecks.Check(_register, _media.Register.Snapshot());
