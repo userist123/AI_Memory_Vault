@@ -65,7 +65,7 @@ $narrow = [Text.Encoding]::GetEncoding(28591).GetString($bytes); $wide = [Text.E
 foreach ($path in @($Machine) + 'C:\Users\', '\a\_work', '.cargo\registry' | Where-Object { $_ }) {
     $found = $false
     foreach ($form in $path, $path.Replace('\', '/')) { foreach ($text in $narrow, $wide, $odd) { if ($text.IndexOf($form, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $found = $true } } }
-    Check (-not $found) 'nicio cale a masinii de construire'
+    Check (-not $found) "nicio cale a masinii de construire$(if ($env:GITHUB_ACTIONS) { ": $path" })"
 }
 Check ($narrow.Contains('requestedExecutionLevel level="asInvoker"') -and $narrow.Contains('longPathAware')) 'manifestul'
 Write-Host "$($file.Length) octeti, SHA-256 $((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant())"
