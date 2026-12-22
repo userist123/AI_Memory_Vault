@@ -129,9 +129,13 @@ and from the applier.
 ## Session lock
 - Inactivity lock (default 10 min, 1..480) for **every** session.
 - A **card session also locks when the card is removed** from the keyboard slot. A **password session** (primary administrator) locks on inactivity only.
-- Activity means a key, a mouse button, the wheel or a pointer that moved. Mouse and focus events that the interface raises by itself (a table that refreshes under a still pointer) do not count.
-- While locked, every window of the application is hidden, also one that background work opens meanwhile; they come back after the unlock. Unlock repeats the session's own method (card + PIN, or the password); another person's card cannot unlock it.
-- If `accounts.json` cannot be read for five checks in a row (about ten seconds), the session is locked (`accounts_unreadable`), not ended.
+- Inactivity is counted with the Windows counter since start-up, not with the clock: correcting the clock does not stop the lock, and time spent in sleep or hibernation is inactivity.
+- Activity means a key, a mouse button, the wheel or a pointer that moved. A key that repeats because something lies on it counts once. Mouse and focus events that the interface raises by itself (a table that refreshes under a still pointer) do not count.
+- While locked, every window of the application is hidden, also one that background work opens meanwhile; they come back after the unlock. No window but the lock window can become active meanwhile, so a key pressed on a locked station answers no message box. Unlock repeats the session's own method (card + PIN, or the password); another person's card cannot unlock it.
+- If `accounts.json` cannot be read for five checks in a row (about ten seconds), the session is locked (`accounts_unreadable`), not ended. The lock window says which of these happened.
+- A session signed in on an unprotected auth folder with the warning accepted keeps that acceptance for its own unlock only.
+- The session can lock while the PIN window of a card enrolment is open; the card is then not enrolled.
+- If the periodic session check itself fails, the session ends and the application closes, with a message.
 
 ## Audit
 `%PROGRAMDATA%\LogAnalyzer\auth\auth_audit.jsonl` is a hash chain (the same `HashChain` as the case custody). Each line: event, who, account, card

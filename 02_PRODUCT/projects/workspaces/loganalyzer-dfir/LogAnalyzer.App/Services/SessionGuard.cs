@@ -133,4 +133,26 @@ namespace LogAnalyzer.UI.Services
         private struct Point { public int X, Y; }
         [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
     }
+
+    /// <summary>What the lock window says (a plain class, so that it can be tested without a window).</summary>
+    internal static class SessionTexts
+    {
+        /// <summary>Why the session is locked (<see cref="AuthSession.LockReason"/>): only the reason that happened, never a guess.</summary>
+        internal static string LockedText(string? reason) => reason switch
+        {
+            "idle" => "Sesiunea s-a blocat după inactivitate.",
+            "card_removed" => "Cardul nu mai este găsit în cititor (a fost scos sau nu poate fi citit). Reintroduceți cardul și apăsați „Autentificare cu card”.",
+            AuthService.AccountsUnreadableReason =>
+                "Lista conturilor nu a putut fi citită de mai multe ori la rând, așa că sesiunea s-a blocat. Deblocarea reușește după ce fișierul poate fi citit din nou.",
+            _ => "Sesiunea este blocată.",
+        };
+
+        /// <summary>Why the session was ended; "account_disabled" is also the reason for an account that is no longer in the list.</summary>
+        internal static string EndedText(string? reason) => reason switch
+        {
+            "account_disabled" => "Contul a fost dezactivat sau nu mai este în lista conturilor.",
+            "card_disabled" => "Cardul acestei sesiuni a fost dezactivat sau nu mai este înrolat pentru cont.",
+            _ => "Sesiunea s-a încheiat.",
+        } + " Ce era deja scris rămâne pe disc.";
+    }
 }

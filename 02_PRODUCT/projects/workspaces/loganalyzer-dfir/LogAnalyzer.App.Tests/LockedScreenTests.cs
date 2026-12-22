@@ -201,6 +201,19 @@ public sealed class LockedScreenTests
         Assert.Null(seen);
     }
 
+    [Fact]
+    public void The_lock_window_says_the_reason_that_happened()
+    {
+        Assert.Contains("inactivitate", SessionTexts.LockedText("idle"));
+        Assert.Contains("Cardul", SessionTexts.LockedText("card_removed"));
+        var unreadable = SessionTexts.LockedText(LogAnalyzer.Dfir.Auth.AuthService.AccountsUnreadableReason);
+        Assert.Contains("Lista conturilor", unreadable);
+        Assert.DoesNotContain("inactivitate", unreadable);
+        Assert.DoesNotContain("inactivitate", SessionTexts.LockedText("card_removed"));
+        Assert.Contains("Contul", SessionTexts.EndedText("account_disabled"));
+        Assert.Contains("Cardul", SessionTexts.EndedText("card_disabled"));
+    }
+
     /// <summary>Source check, also where no window can be opened: a repetition is not yet marked when PreProcessInput runs.</summary>
     [Fact]
     public void The_guard_listens_after_the_input_was_notified_and_fails_closed()
