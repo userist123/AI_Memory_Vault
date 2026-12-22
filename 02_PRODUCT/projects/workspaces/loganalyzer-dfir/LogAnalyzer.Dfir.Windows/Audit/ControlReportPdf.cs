@@ -615,11 +615,26 @@ public static class ControlReportPdf
             suffix = Suffix(++version);
         var earlier = Enumerable.Range(1, version - 1).Select(n => pdfName + Suffix(n) + ".pdf").Where(n => File.Exists(Path.Combine(dir, n))).ToList();
         var json = Path.Combine(dir, $"control_report{suffix}.json");
-        File.WriteAllText(json, JsonSerializer.Serialize(new { r.Facts, r.Checks, r.Users, r.Actions, Classified = ClassifiedJson(r), UserActivity = UserActivityJson(r), ManualChecks = manual ?? [], CorrectiveActions = actions, Comparison = comparison },
-            new JsonSerializerOptions { WriteIndented = true, Converters = { new JsonStringEnumConverter() } }));
+        // every file is written under a temporary name and renamed when whole, the JSON last: a save that fails halfway leaves no truncated report behind
         var pdf = Path.Combine(dir, $"{pdfName}{suffix}.pdf");
+        var (jsonTemp, pdfTemp) = (Path.Combine(dir, $"~control_report{suffix}.json.tmp"), Path.Combine(dir, $"~{pdfName}{suffix}.pdf.tmp"));
+        var content = JsonSerializer.Serialize(new { r.Facts, r.Checks, r.Users, r.Actions, Classified = ClassifiedJson(r), UserActivity = UserActivityJson(r), ManualChecks = manual ?? [], CorrectiveActions = actions, Comparison = comparison },
+            new JsonSerializerOptions { WriteIndented = true, Converters = { new JsonStringEnumConverter() } });
         var pre = LogAnalyzer.Dfir.Case.PreReportCheck.ForCase(ws);   // F2: re-verify the case evidence first; its audit entry is inside the printed chain heads
-        Write(r, pdf, inspector, notes, Investigation.InvestigationReportPdf.ReadVerification(ws.Root), LogAnalyzer.Dfir.Case.ReportSeal.For(ws), header, result, manual, ws.Info.Scope.AuthorizingAct, pre, actions, comparison, VersionNote(version, earlier));
+        try
+        {
+            Write(r, pdfTemp, inspector, notes, Investigation.InvestigationReportPdf.ReadVerification(ws.Root), LogAnalyzer.Dfir.Case.ReportSeal.For(ws), header, result, manual, ws.Info.Scope.AuthorizingAct, pre, actions, comparison, VersionNote(version, earlier));
+            File.WriteAllText(jsonTemp, content);
+            File.Move(pdfTemp, pdf);
+            try { File.Move(jsonTemp, json); }
+            catch { File.Delete(pdf); throw; }
+        }
+        finally
+        {
+            foreach (var temp in new[] { pdfTemp, jsonTemp })
+                try { File.Delete(temp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // never hides the failure of the save itself
+        }
         ws.RegisterStored(json, "live:" + r.Facts.Host, "control", "control_report", TemporalType.CurrentSnapshot, "StationFactCollector", DfirInfo.ApplicationVersion);
         ws.RegisterStored(pdf, "live:" + r.Facts.Host, "control", "control_report_pdf", TemporalType.Derived, "ControlReportPdf", DfirInfo.ApplicationVersion);
         // WP3b: the report files are also outputs in the custody chain, listed with the chain heads in a manifest next to them.
