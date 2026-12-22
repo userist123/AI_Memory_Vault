@@ -62,6 +62,23 @@ public static class AntiForensics
     };
 
     /// <summary>
+    /// True when a system utility carries another name. Not a rename: the case of the letters; the ".mui" of a language resource; a .NET program,
+    /// whose OriginalFileName is its own dll (pwsh.dll in pwsh.exe); PsExec, whose OriginalFileName is the source file psexec.c, under its own names.
+    /// </summary>
+    internal static bool IsRenamedUtility(string originalFileName, string fileName)
+    {
+        var original = originalFileName.Trim();
+        if (original.EndsWith(".mui", StringComparison.OrdinalIgnoreCase)) original = original[..^4];
+        if (!SystemUtilities.Contains(original)) return false;
+        if (original.Equals(fileName, StringComparison.OrdinalIgnoreCase)) return false;
+        int dot = original.LastIndexOf('.');
+        var (name, kind) = dot < 0 ? (original, "") : (original[..dot], original[dot..].ToLowerInvariant());
+        bool builtAsExe = kind is ".dll" or ".c" && (fileName.Equals(name + ".exe", StringComparison.OrdinalIgnoreCase)
+                                                     || kind == ".c" && fileName.Equals(name + "64.exe", StringComparison.OrdinalIgnoreCase));
+        return !builtAsExe;
+    }
+
+    /// <summary>
     /// Where Windows keeps its own core processes (the "Hunt Evil" locations). A process with one of these names elsewhere
     /// matches T1036.005. Paths are compared after removing the volume and drive.
     /// </summary>
@@ -112,7 +129,7 @@ public static class AntiForensics
                     maintenancePolicy, otherHighFindingTimesUtc ?? []);
                 string lifecycle = assessed.Count == 0 ? "" : " Ciclu de viață: " + string.Join(" ", assessed.Select(a => a.Reason).Distinct().Take(5));
                 Add("AF01", "Jurnal EVTX golit", "T1070.001", AntiForensicResult.Detected,
-                    $"{LogAnalyzer.Dfir.Language.RoText.CountFem(hits.Count, "golire", "goliri")}: " + string.Join("; ", hits.Take(10).Select(e => $"{e.Time.UtcIso} {(e.EventId == "1102" ? "Security" : F(e, "Channel"))} de {F(e, "SubjectDomainName")}\\{F(e, "SubjectUserName")}")) + "." + lifecycle + LogClearAssessment.NamesSentence(hits, events),
+                    $"{LogAnalyzer.Dfir.Language.RoText.CountFem(hits.Count, "golire", "goliri")}: " + string.Join("; ", hits.Take(10).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {(e.EventId == "1102" ? "Security" : F(e, "Channel"))} de {F(e, "SubjectDomainName")}\\{F(e, "SubjectUserName")}")) + "." + lifecycle + LogClearAssessment.NamesSentence(hits, events),
                     hits.Select(e => Ref(e, "eveniment de golire a jurnalului")));
             }
             else if (Has(Security) && Has(System))
@@ -146,8 +163,8 @@ public static class AntiForensics
                     {
                         var at = inOrder[i].Time.Utc;
                         var crash = unclean.Where(u => u.Time.Utc is { } t && at is { } a && t >= a.AddMinutes(-10) && t <= a.AddMinutes(2)).ToList();
-                        holes.Add($"{g.Key.Source["EventLog:".Length..]}: RecordID reutilizat — după {RecordId(inOrder[i - 1])} ({inOrder[i - 1].Time.UtcIso}) urmează {RecordId(inOrder[i])} ({inOrder[i].Time.UtcIso})" +
-                                  (crash.Count > 0 ? $"; coincide cu o oprire necurată ({string.Join(", ", crash.Select(c => $"System {c.EventId} {c.Time.UtcIso}"))})" : "; nicio oprire necurată înregistrată în System în jurul acestei ore"));
+                        holes.Add($"{g.Key.Source["EventLog:".Length..]}: RecordID reutilizat — după {RecordId(inOrder[i - 1])} ({LogAnalyzer.Dfir.Language.CaseClock.At(inOrder[i - 1].Time.Utc)}) urmează {RecordId(inOrder[i])} ({LogAnalyzer.Dfir.Language.CaseClock.At(inOrder[i].Time.Utc)})" +
+                                  (crash.Count > 0 ? $"; coincide cu o oprire necurată ({string.Join(", ", crash.Select(c => $"System {c.EventId} {LogAnalyzer.Dfir.Language.CaseClock.At(c.Time.Utc)}"))})" : "; nicio oprire necurată înregistrată în System în jurul acestei ore"));
                         refs.Add(Ref(inOrder[i - 1], "ultima înregistrare înainte de reluarea numerotării"));
                         refs.Add(Ref(inOrder[i], "prima înregistrare cu un ID deja folosit"));
                         refs.AddRange(crash.Select(c => Ref(c, "oprire necurată")));
@@ -156,7 +173,7 @@ public static class AntiForensics
                 for (int i = 1; i < ids.Count; i++)
                     if (ids[i].Id > ids[i - 1].Id + 1)
                     {
-                        holes.Add($"{g.Key.Source["EventLog:".Length..]}: lipsesc RecordID {ids[i - 1].Id + 1}–{ids[i].Id - 1} ({ids[i - 1].Event.Time.UtcIso} → {ids[i].Event.Time.UtcIso})");
+                        holes.Add($"{g.Key.Source["EventLog:".Length..]}: lipsesc RecordID {ids[i - 1].Id + 1}–{ids[i].Id - 1} ({LogAnalyzer.Dfir.Language.CaseClock.At(ids[i - 1].Event.Time.Utc)} → {LogAnalyzer.Dfir.Language.CaseClock.At(ids[i].Event.Time.Utc)})");
                         refs.Add(Ref(ids[i - 1].Event, "ultima înregistrare înainte de gol"));
                         refs.Add(Ref(ids[i].Event, "prima înregistrare după gol"));
                     }
@@ -178,7 +195,7 @@ public static class AntiForensics
             // One filter for AF05 and for TimeReliability, so the report never says the clock was changed while AF05 says it was not.
             var manual = events.Where(TimeReliability.IsClockChange).ToList();
             string Mag(TimelineEvent e) => tm.Jumps.FirstOrDefault(j => j.Evidence.EvidenceId == e.EvidenceId && j.Evidence.Locator == e.Locator && j.EventId == e.EventId) is { Magnitude.Length: > 0 } j ? $" [{j.Magnitude}]" : "";
-            string zones = tm.ZoneChanges.Count == 0 ? "" : $" Schimbări de fus orar: {tm.ZoneChanges.Count} ({string.Join("; ", tm.ZoneChanges.Take(5).Select(z => $"{z.TimeUtc:yyyy-MM-dd HH:mm} UTC {z.Detail}"))}); nu sunt, singure, manipulare.";
+            string zones = tm.ZoneChanges.Count == 0 ? "" : $" Schimbări de fus orar: {tm.ZoneChanges.Count} ({string.Join("; ", tm.ZoneChanges.Take(5).Select(z => $"{LogAnalyzer.Dfir.Language.CaseClock.At(z.TimeUtc)} {z.Detail}"))}); nu sunt, singure, manipulare.";
             string inversions = tm.Inversions.Count == 0 ? "" : $" Ordinea înregistrărilor contrazice ora: {tm.Inversions.Count} ({string.Join("; ", tm.Inversions.Take(5).Select(v => $"{v.Source["EventLog:".Length..]} RecordID {v.PreviousRecordId} → {v.RecordId}, ora înapoi cu {TimeManipulation.Human(v.Back)}"))}).";
             var refs = manual.Select(e => Ref(e, "schimbare a orei sistemului")).Concat(tm.Inversions.Select(v => v.Evidence)).ToList();
             if (manual.Count > 0 || tm.Inversions.Count > 0)
@@ -187,12 +204,12 @@ public static class AntiForensics
                     (manual.Count > 0
                         ? $"{manual.Count(e => e.EventId == "4616")} în Security 4616 și {manual.Count(e => e.EventId == "1")} în Kernel-General 1 (aceeași schimbare apare în ambele jurnale), făcute de alt proces decât sincronizarea (svchost): " +
                           string.Join("; ", manual.Take(10).Select(e => e.EventId == "4616"
-                              ? $"4616 {F(e, "PreviousTime")} → {F(e, "NewTime")}{Mag(e)} de {F(e, "SubjectUserName")} ({WinPath.GetFileName(F(e, "ProcessName"))})"
-                              : $"Kernel-General {F(e, "OldTime")} → {F(e, "NewTime")}{Mag(e)} ({WinPath.GetFileName(F(e, "ProcessName"))})")) + "."
+                              ? $"4616 {LogAnalyzer.Dfir.Language.CaseClock.AtText(F(e, "PreviousTime"))} → {LogAnalyzer.Dfir.Language.CaseClock.AtText(F(e, "NewTime"))}{Mag(e)} de {F(e, "SubjectUserName")} ({WinPath.GetFileName(F(e, "ProcessName"))})"
+                              : $"Kernel-General {LogAnalyzer.Dfir.Language.CaseClock.AtText(F(e, "OldTime"))} → {LogAnalyzer.Dfir.Language.CaseClock.AtText(F(e, "NewTime"))}{Mag(e)} ({WinPath.GetFileName(F(e, "ProcessName"))})")) + "."
                         : "Nicio schimbare manuală a ceasului în Security 4616 / Kernel-General 1.") + inversions + zones,
                     refs);
                 var jumps = manual.Select(e => tm.Jumps.FirstOrDefault(j => j.Evidence.EvidenceId == e.EvidenceId && j.Evidence.Locator == e.Locator && j.EventId == e.EventId)).OfType<ClockJump>().ToList();
-                checks[^1] = checks[^1] with { Plain = ClockPlain(jumps, tm.Inversions.Count, TimeZoneInfo.Local) };
+                checks[^1] = checks[^1] with { Plain = ClockPlain(jumps, tm.Inversions.Count, LogAnalyzer.Dfir.Language.CaseClock.Zone) };
             }
             else if (Has(System))
                 Add("AF05", "Manipularea orei sistemului", "", AntiForensicResult.NotDetected,
@@ -202,7 +219,7 @@ public static class AntiForensics
 
         // AF06 — Prefetch disabled (registry) or .pf files deleted (change journal).
         var usn = events.Where(e => e.Source == "USN").ToList();
-        string Window() => usn.Count == 0 ? "" : $"{usn.Min(e => e.Time.Utc):yyyy-MM-dd HH:mm} – {usn.Max(e => e.Time.Utc):yyyy-MM-dd HH:mm} UTC";
+        string Window() => usn.Count == 0 ? "" : LogAnalyzer.Dfir.Language.CaseClock.Span(usn.Min(e => e.Time.Utc), usn.Max(e => e.Time.Utc));
         {
             var cfg = events.Where(e => e.Source == "SystemConfig" && e.Fields.ContainsKey("EnablePrefetcher")).ToList();
             var off = cfg.Where(e => F(e, "EnablePrefetcher") == "0").ToList();
@@ -216,8 +233,8 @@ public static class AntiForensics
                                  .GroupBy(c => F(c, "FileName"), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(c => c.Time.Utc!.Value), StringComparer.OrdinalIgnoreCase);
                 var recreated = pfDeleted.Count(d => creates.TryGetValue(F(d, "FileName"), out var last) && d.Time.Utc is { } dt && last > dt);
                 var burst = pfDeleted.GroupBy(e => e.Time.Utc).OrderByDescending(g => g.Count()).First();
-                parts.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(pfDeleted.Count, "fișier", "fișiere")} .pf șterse (jurnal USN), din care {recreated} recreate ulterior cu același nume; " +
-                          $"cel mai mare grup: {burst.Count()} în aceeași secundă, {burst.Key:yyyy-MM-ddTHH:mm:ssZ}. Jurnalul USN nu arată procesul care a șters.");
+                parts.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(pfDeleted.Count, "fișier .pf șters", "fișiere .pf șterse")} (jurnal USN), din care {recreated} recreate ulterior cu același nume; " +
+                          $"cel mai mare grup: {burst.Count()} în aceeași secundă, {(burst.Key is { } second ? LogAnalyzer.Dfir.Language.CaseClock.AtSeconds(second) : "oră necunoscută")}. Jurnalul USN nu arată procesul care a șters.");
             }
             if (parts.Count > 0)
                 Add("AF06", "Prefetch dezactivat / șters", "T1070.004", AntiForensicResult.Detected, string.Join(". ", parts),
@@ -263,17 +280,17 @@ public static class AntiForensics
                         : "Jurnalul USN nu a fost analizat (export fsutil usn readjournal).");
             else if (ids.Count > 1)
                 Add("AF07", Af07Title, "T1070.004", AntiForensicResult.Detected,
-                    "Exporturi cu ID-uri de jurnal diferite (jurnal șters și recreat între ele): " + string.Join("; ", created.Select(c => $"{c.Id} creat {c.At:yyyy-MM-ddTHH:mm:ssZ}")),
+                    "Exporturi cu ID-uri de jurnal diferite (jurnal șters și recreat între ele): " + string.Join("; ", created.Select(c => $"{c.Id} creat {LogAnalyzer.Dfir.Language.CaseClock.At(c.At)}")),
                     usn.GroupBy(e => F(e, "JournalId")).Select(g => Ref(g.First(), "ID jurnal")));
             else if (created[0].At is { } at && earliestLog != default && at - earliestLog > tolerance)
                 Add("AF07", Af07Title, "T1070.004", AntiForensicResult.Detected,
-                    $"Gravitate Medie, De verificat: jurnalul USN {ids[0]} a fost creat la {at:yyyy-MM-ddTHH:mm:ssZ}, la peste {tolerance.TotalHours:0} de ore după începutul jurnalelor de evenimente ({earliestLog:yyyy-MM-ddTHH:mm:ssZ}, percentila 1 a orelor înregistrărilor): " +
+                    $"Gravitate Medie, De verificat: jurnalul USN {ids[0]} a fost creat la {LogAnalyzer.Dfir.Language.CaseClock.At(at)}, la peste {tolerance.TotalHours:0} de ore după începutul jurnalelor de evenimente ({LogAnalyzer.Dfir.Language.CaseClock.At(earliestLog)}, percentila 1 a orelor înregistrărilor): " +
                     "a fost șters și recreat (sau volumul este nou). Ancora depinde de jurnalele de evenimente: un ceas greșit sau jurnale EVTX rotite (cele vechi șterse de Windows) o mută. Toleranță: un jurnal poate fi recreat și de Windows după un chkdsk sau o actualizare majoră, fără nicio intenție de ascundere.",
                     [Ref(usn[0], "ID jurnal")]);
             else
                 Add("AF07", Af07Title, "T1070.004", AntiForensicResult.NotDetected,
-                    $"Un singur jurnal, {ids[0]}, creat la {created[0].At:yyyy-MM-ddTHH:mm:ssZ}" +
-                    (earliestLog != default ? $", fără mai mult de {tolerance.TotalHours:0} de ore după începutul jurnalelor de evenimente ({earliestLog:yyyy-MM-ddTHH:mm:ssZ}, percentila 1; un ceas greșit sau jurnale EVTX rotite mută această ancoră)" : "") +
+                    $"Un singur jurnal, {ids[0]}, creat la {LogAnalyzer.Dfir.Language.CaseClock.At(created[0].At)}" +
+                    (earliestLog != default ? $", fără mai mult de {tolerance.TotalHours:0} de ore după începutul jurnalelor de evenimente ({LogAnalyzer.Dfir.Language.CaseClock.At(earliestLog)}, percentila 1; un ceas greșit sau jurnale EVTX rotite mută această ancoră)" : "") +
                     $". Acoperire: {Window()}. Limită: ora formatării sau a instalării volumului nu este în probe, deci un jurnal recreat imediat după instalare nu se vede.", [Ref(usn[0], "ID jurnal")]);
         }
 
@@ -325,7 +342,7 @@ public static class AntiForensics
             var hits = regAudit.Where(e => keys.Any(k => (F(e, "TargetObject") + F(e, "ObjectName")).ToUpperInvariant().Contains(k))).ToList();
             if (hits.Count > 0)
                 Add("AF09", "Modificări în registru ale jurnalizării", "T1112", AntiForensicResult.Detected,
-                    string.Join("; ", hits.Take(10).Select(e => $"{e.Time.UtcIso} {F(e, "TargetObject")}{F(e, "ObjectName")}")), hits.Select(e => Ref(e, "modificare de registru")));
+                    string.Join("; ", hits.Take(10).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {F(e, "TargetObject")}{F(e, "ObjectName")}")), hits.Select(e => Ref(e, "modificare de registru")));
             else if (regAudit.Count > 0)
                 Add("AF09", "Modificări în registru ale jurnalizării", "T1112", AntiForensicResult.NotDetected, $"{LogAnalyzer.Dfir.Language.RoText.Count(regAudit.Count, "eveniment", "evenimente")} de audit al registrului, niciunul pe cheile de jurnalizare.");
             else Add("AF09", "Modificări în registru ale jurnalizării", "T1112", AntiForensicResult.Undetermined, "Nu există audit al registrului (Sysmon 12–14 sau Security 4657).");
@@ -344,7 +361,7 @@ public static class AntiForensics
                 var parts = new List<string>();
                 if (removed.Count > 0)
                     parts.Add($"{LogAnalyzer.Dfir.Language.RoText.CountFem(removed.Count, "eliminare", "eliminări")} din politica de audit (4719): " + string.Join("; ", removed.GroupBy(Sub).Take(15)
-                        .Select(g => $"{g.Key} ×{g.Count()} ({Change(F(g.First(), "AuditPolicyChanges"))}, de {F(g.First(), "SubjectUserName")}, prima {g.Min(x => x.Time.UtcIso)})")));
+                        .Select(g => $"{g.Key} ×{g.Count()} ({Change(F(g.First(), "AuditPolicyChanges"))}, de {F(g.First(), "SubjectUserName")}, prima {LogAnalyzer.Dfir.Language.CaseClock.At(g.Min(x => x.Time.Utc))})")));
                 if (svc.Count > 0) parts.Add($"serviciul EventLog: modul de pornire schimbat de {LogAnalyzer.Dfir.Language.RoText.Times(svc.Count)} ({string.Join("; ", svc.Take(5).Select(e => $"{F(e, "param2")} → {F(e, "param3")}"))})");
                 if (disabled.Count > 0) parts.Add("serviciul EventLog este dezactivat (Start = 4) în hive-ul SYSTEM");
                 Add("AF10", "Slăbirea politicii de jurnalizare", "T1562.002", AntiForensicResult.Detected, string.Join(". ", parts), all.Select(e => Ref(e, "schimbare a jurnalizării")));
@@ -366,8 +383,8 @@ public static class AntiForensics
                 Add("AF11", "Ștergerea unui serviciu", "T1070.009", gone.Count > 0 ? AntiForensicResult.Detected : AntiForensicResult.NotDetected,
                     gone.Count > 0
                         ? $"{gone.Count} din {LogAnalyzer.Dfir.Language.RoText.Count(installed.Count, "serviciu", "servicii")} instalate (7045) nu mai există în configurația curentă (dezinstalare legitimă sau ștergere): " +
-                          string.Join("; ", gone.Take(15).Select(e => $"{e.Time.UtcIso} {F(e, "ServiceName")} ({F(e, "ImagePath")})"))
-                        : $"Toate cele {LogAnalyzer.Dfir.Language.RoText.Count(installed.Count, "serviciu", "servicii")} instalate (7045) există în hive-ul SYSTEM.",
+                          string.Join("; ", gone.Take(15).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {F(e, "ServiceName")} ({F(e, "ImagePath")})"))
+                        : InstalledServicesPresent(installed.Count),
                     gone.Select(e => Ref(e, "serviciu instalat, absent din configurație")));
             }
             else Add("AF11", "Ștergerea unui serviciu", "T1070.009", AntiForensicResult.Undetermined,
@@ -379,7 +396,7 @@ public static class AntiForensics
             var hits = events.Where(e => Ev(e, Security, "4699") || Ev(e, TaskOps, "141")).ToList();
             if (hits.Count > 0)
                 Add("AF12", "Ștergerea unei activități planificate", "T1070.009", AntiForensicResult.Detected,
-                    $"{LogAnalyzer.Dfir.Language.RoText.CountFem(hits.Count, "ștergere", "ștergeri")}: " + string.Join("; ", hits.Take(15).Select(e => $"{e.Time.UtcIso} {F(e, "TaskName")} de {F(e, "SubjectUserName")}{F(e, "UserName")}")),
+                    $"{LogAnalyzer.Dfir.Language.RoText.CountFem(hits.Count, "ștergere", "ștergeri")}: " + string.Join("; ", hits.Take(15).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {F(e, "TaskName")} de {F(e, "SubjectUserName")}{F(e, "UserName")}")),
                     hits.Select(e => Ref(e, "activitate planificată ștearsă")));
             else if (Has(TaskOps))
                 Add("AF12", "Ștergerea unei activități planificate", "T1070.009", AntiForensicResult.NotDetected, "TaskScheduler/Operational analizat: niciun eveniment 141.");
@@ -409,8 +426,7 @@ public static class AntiForensics
         // AF15 — renamed system utility: Amcache OriginalFileName of a system utility under another name.
         {
             var amcache = events.Where(e => e.Source == "Amcache").ToList();
-            var hits = amcache.Where(e => SystemUtilities.Contains(F(e, "OriginalFileName"))
-                                          && !F(e, "OriginalFileName").Equals(WinPath.GetFileName(e.Path), StringComparison.OrdinalIgnoreCase)).ToList();
+            var hits = amcache.Where(e => IsRenamedUtility(F(e, "OriginalFileName"), WinPath.GetFileName(e.Path))).ToList();
             if (hits.Count > 0)
                 Add("AF15", "Executabil de sistem redenumit", "T1036.003", AntiForensicResult.Detected,
                     string.Join("; ", hits.Take(15).Select(e => $"{e.Path} (OriginalFileName {F(e, "OriginalFileName")})")), hits.Select(e => Ref(e, "utilitar redenumit")));
@@ -424,7 +440,9 @@ public static class AntiForensics
         {
             // the firewall service deleting all rules as it starts for the first times is Windows' own doing, not a sign of hiding (customer run 2026-12-22)
             var deletions = events.Where(e => Ev(e, Firewall, "2059")).ToList();
-            bool BySystem(TimelineEvent e) => F(e, "ModifyingApplication").Trim().Trim('"').ToLowerInvariant() is @"c:\windows\system32\svchost.exe" or @"%systemroot%\system32\svchost.exe"
+            // the stores that hold the rules the firewall applies from a person or a policy (FW_STORE_TYPE: 1 RSOP, 2 local, 6 group policy): emptying one is never the service's housekeeping
+            static bool InternalStore(string store) => int.TryParse(store.Trim(), out var kind) && kind > 0 && kind is not (1 or 2 or 6);
+            bool BySystem(TimelineEvent e) => InternalStore(F(e, "Store Type")) && F(e, "ModifyingApplication").Trim().Trim('"').ToLowerInvariant() is @"c:\windows\system32\svchost.exe" or @"%systemroot%\system32\svchost.exe"
                                               && F(e, "ModifyingUser").Trim().ToUpperInvariant() is "S-1-5-18" or "S-1-5-19" or "NT AUTHORITY\\SYSTEM" or "NT AUTHORITY\\LOCAL SERVICE";
             var bySystem = deletions.Where(BySystem).ToList();
             var allDeleted = deletions.Where(e => !BySystem(e)).ToList();
@@ -433,13 +451,13 @@ public static class AntiForensics
             var hits = allDeleted.Concat(allowUser).ToList();
             if (hits.Count > 0)
                 Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.Detected,
-                    string.Join("; ", allDeleted.Take(5).Select(e => $"{e.Time.UtcIso} toate regulile șterse (Store Type {F(e, "Store Type")}) de {F(e, "ModifyingApplication")}")
-                        .Concat(allowUser.Take(10).Select(e => $"{e.Time.UtcIso} regulă Allow pentru {F(e, "ApplicationPath")}"))),
+                    string.Join("; ", allDeleted.Take(5).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} toate regulile șterse ({StoreName(F(e, "Store Type"))}) de {F(e, "ModifyingApplication")}")
+                        .Concat(allowUser.Take(10).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} regulă Allow pentru {F(e, "ApplicationPath")}"))),
                     hits.Select(e => Ref(e, "modificare a firewall-ului")));
             else if (bySystem.Count > 0)
                 Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.NotDetected,
-                    $"Există {LogAnalyzer.Dfir.Language.RoText.CountFem(bySystem.Count, "ștergere", "ștergeri")} a tuturor regulilor, făcută de serviciul de sistem al Windows (C:\\Windows\\System32\\svchost.exe, cont de sistem), cum se întâmplă la primele porniri sau la actualizări; " +
-                    $"nu este un semn de ascundere. Momente: {string.Join(", ", bySystem.Take(10).Select(e => e.Time.UtcIso))}{(bySystem.Count > 10 ? $" și încă {bySystem.Count - 10}" : "")}. " +
+                    $"Există {LogAnalyzer.Dfir.Language.RoText.CountFem(bySystem.Count, "ștergere", "ștergeri")} a tuturor regulilor dintr-un depozit intern al firewall-ului (nu cel local și nu cel al politicii de grup), făcută de serviciul de sistem al Windows (C:\\Windows\\System32\\svchost.exe, cont de sistem), cum se întâmplă la primele porniri sau la actualizări; " +
+                    $"nu este un semn de ascundere. Momente: {string.Join(", ", bySystem.Take(10).Select(e => LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)))}{(bySystem.Count > 10 ? $" și încă {bySystem.Count - 10}" : "")}. " +
                     "Momentul instalării Windows nu este comparat. Nicio regulă Allow pentru programe din foldere în care utilizatorii pot scrie.",
                     bySystem.Select(e => Ref(e, "ștergerea regulilor de către serviciul de sistem")));
             else if (Has(Firewall))
@@ -449,6 +467,17 @@ public static class AntiForensics
         }
         return checks;
     }
+
+    internal static string InstalledServicesPresent(int count) => count == 1
+        ? "Singurul serviciu instalat (7045) există în hive-ul SYSTEM."
+        : $"Toate cele {LogAnalyzer.Dfir.Language.RoText.Count(count, "serviciu instalat", "servicii instalate")} (7045) există în hive-ul SYSTEM.";
+
+    private static string StoreName(string store) => store.Trim() switch
+    {
+        "2" => "depozitul local de reguli",
+        "1" or "6" => "depozitul politicii de grup",
+        var other => other.Length > 0 ? $"depozitul de reguli nr. {other}" : "depozit de reguli neprecizat",
+    };
 
     /// <summary>
     /// AF05 in plain words: who moved the clock, which way, by how much, with what program and when. The Security and Kernel-General records of one

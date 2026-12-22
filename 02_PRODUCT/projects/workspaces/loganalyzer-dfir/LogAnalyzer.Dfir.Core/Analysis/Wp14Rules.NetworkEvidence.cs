@@ -37,7 +37,7 @@ public static partial class Wp14Rules
     // The remedy is described, never given as a ready command line: the Standalone build contains no text that would change the station's audit policy.
     internal const string HowToEnableWfpAudit = "cum se pornește: administratorul activează auditul subcategoriei „Filtering Platform Connection” (succes și eșec) prin politica de grup (Advanced Audit Policy → Object Access) sau cu auditpol";
 
-    private static string Hm(DateTimeOffset? t) => t is { } x ? x.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC" : "oră necunoscută";
+    private static string Hm(DateTimeOffset? t) => t is null ? "oră necunoscută" : LogAnalyzer.Dfir.Language.CaseClock.At(t);
 
     private static string Top(IEnumerable<string> values, int n = 5)
     {

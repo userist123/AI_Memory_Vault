@@ -45,7 +45,7 @@ public static partial class Wp11Rules
     private static bool RdpNetworkAddress(string ip) =>
         ip.Length > 0 && !ip.Equals("LOCAL", StringComparison.OrdinalIgnoreCase) && IpClassifier.Classify(ip) != IpScope.Invalid;
 
-    private static string RdpWhen(DateTimeOffset t) => t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC";
+    private static string RdpWhen(DateTimeOffset t) => LogAnalyzer.Dfir.Language.CaseClock.At(t);
 
     /// <summary>The EventRecordID from a locator such as "EventRecordID=123", or 0 when there is none (tie-break for equal timestamps).</summary>
     private static long RdpRecordId(TimelineEvent e)

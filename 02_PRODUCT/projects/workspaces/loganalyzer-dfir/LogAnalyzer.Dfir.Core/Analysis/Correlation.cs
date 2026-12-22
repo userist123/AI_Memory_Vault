@@ -356,7 +356,7 @@ public static class Correlation
             int detCount = detections.Count > 0 ? detections.Count : ordered.Count;
             var outcome = DefenderOutcome(ordered, threats);
             bool buildPath = kind == "file" && (IsBuildPath(value) || excludedPaths.Any(x => value.StartsWith(x, StringComparison.OrdinalIgnoreCase)));
-            var span = detCount > 1 ? $" ({LogAnalyzer.Dfir.Language.RoText.Count(detCount, "detecție", "detecții")}, prima {first.Time.Utc:yyyy-MM-dd HH:mm}, ultima {ordered.Max(e => e.Time.Utc):yyyy-MM-dd HH:mm} UTC)" : "";
+            var span = detCount > 1 ? $" ({LogAnalyzer.Dfir.Language.RoText.Count(detCount, "detecție", "detecții")}, prima {LogAnalyzer.Dfir.Language.CaseClock.At(first.Time.Utc)}, ultima {LogAnalyzer.Dfir.Language.CaseClock.At(ordered.Max(e => e.Time.Utc))})" : "";
             var alt = new List<string>();
             if (buildPath) alt.Add("fișier produs de compilare; detecțiile ML pe binare proprii pot fi fals pozitive");
             var moreEv = ordered.Count - 50;
@@ -392,15 +392,15 @@ public static class Correlation
                 var de = te.Where(e => DefenderDetectionIds.Contains(e.EventId)).ToList();
                 return (Threat: t, First: te.Min(e => e.Time.Utc), Last: te.Max(e => e.Time.Utc), Count: de.Count > 0 ? de.Count : te.Count);
             }).ToList();
-            string Span(DateTimeOffset? d) => d is { } x ? x.ToString("yyyy-MM-dd HH:mm") : "?";
-            var threatLines = string.Join("; ", perThreat.Take(15).Select(t => $"{t.Threat} ({LogAnalyzer.Dfir.Language.RoText.Count(t.Count, "detecție", "detecții")}, prima {Span(t.First)}, ultima {Span(t.Last)} UTC)")) + (perThreat.Count > 15 ? $"; și încă {perThreat.Count - 15} amenințări" : "");
+            string Span(DateTimeOffset? d) => d is null ? "?" : LogAnalyzer.Dfir.Language.CaseClock.At(d);
+            var threatLines = string.Join("; ", perThreat.Take(15).Select(t => $"{t.Threat} ({LogAnalyzer.Dfir.Language.RoText.Count(t.Count, "detecție", "detecții")}, prima {Span(t.First)}, ultima {Span(t.Last)})")) + (perThreat.Count > 15 ? $"; și încă {perThreat.Count - 15} amenințări" : "");
             int detTotal = items.Sum(d => d.DetCount), handled = items.Count(d => d.Outcome.Resolved), builds = items.Count(d => d.Build);
             var threatText = threats.Count == 1 ? threats[0] : threats.Count is > 1 and <= 3 ? string.Join(", ", threats) : $"{threats.Count} amenințări";
             var sev = items.Max(d => d.Outcome.Resolved ? Severity.Medium : Severity.High);
             var locs = items.Select(d => d.Path).ToList();
             var alt = new List<string>();
             int moreLoc = locs.Count - 20, moreEv = all.Count - 50;
-            var when = $"prima {all[0].Time.Utc:yyyy-MM-dd HH:mm}, ultima {all[^1].Time.Utc:yyyy-MM-dd HH:mm} UTC";
+            var when = $"prima {LogAnalyzer.Dfir.Language.CaseClock.At(all[0].Time.Utc)}, ultima {LogAnalyzer.Dfir.Language.CaseClock.At(all[^1].Time.Utc)}";
             var evNote = moreEv > 0 ? $" Primele 50 de evenimente sunt atașate ca probă; și încă {moreEv} sunt în cronologie." : "";
             var user = F(first.Events[0], "Detection User");
             if (kind != "file")
@@ -518,7 +518,7 @@ public static class Correlation
                 // A gap with a time going backwards or a large hole inside an exported log means records were removed.
                 if (diff > 50)
                 {
-                    gaps.Add($"RecordID {ordered[i - 1].id} ({ordered[i - 1].e.Time.Utc:yyyy-MM-dd HH:mm}) → {ordered[i].id} ({ordered[i].e.Time.Utc:yyyy-MM-dd HH:mm}): lipsesc {diff - 1}");
+                    gaps.Add($"RecordID {ordered[i - 1].id} ({LogAnalyzer.Dfir.Language.CaseClock.At(ordered[i - 1].e.Time.Utc)}) → {ordered[i].id} ({LogAnalyzer.Dfir.Language.CaseClock.At(ordered[i].e.Time.Utc)}): lipsesc {diff - 1}");
                     refs.Add(Ref(ordered[i].e, $"după golul de {diff - 1} înregistrări"));
                     missingTotal += diff - 1;
                 }
@@ -574,7 +574,7 @@ public static class Correlation
                 FirstSeenUtc = created.Time.Utc, User = user,
                 PlainWhat = $"a programat în Windows activitatea {PlainPhrases.Q(PlainPhrases.Leaf(taskName))}, care rulează singură un script sau un program dintr-un folder în care orice utilizator poate scrie",
                 Description = $"Activitatea planificată {taskName} a fost creată {(user.Length > 0 ? "de " + user : "(creatorul nu apare în jurnal)")}" +
-                              (ran?.Time.Utc is { } at ? $"; a rulat la {at:yyyy-MM-dd HH:mm} UTC" : "") +
+                              (ran?.Time.Utc is { } at ? $"; a rulat la {LogAnalyzer.Dfir.Language.CaseClock.At(at)}" : "") +
                               ". Acțiunea indică un script sau o cale în care utilizatorii pot scrie. Ce verificați: ce rulează activitatea planificată, cine a creat-o și dacă a pornit (TaskScheduler 200).",
                 ClassificationReason = "Eveniment de creare a activității planificate (106 / 4698) și acțiunea lui (4698 TaskContent, 200, 129): indică un script sau o cale în care utilizatorii pot scrie.",
                 SupportingEvidence = g.Take(6).Select(e => Ref(e, $"eveniment {e.EventId} al activității planificate")).ToList(),
@@ -802,7 +802,7 @@ public static class Correlation
                 PlainWhat = (PlainPhrases.KnownActor(F(e, "ModifyingUser")) ? "a adăugat sau a modificat" : "S-a adăugat sau s-a modificat") +
                             $" {(rules.Count > 1 ? $"{rules.Count} reguli ale" : "o regulă a")} firewall-ului care lasă programul {PlainPhrases.Q(PlainPhrases.Leaf(g.Key))} să {(inbound && outbound ? "primească conexiuni din rețea și să se conecteze la rețea" : inbound ? "primească conexiuni din rețea" : "se conecteze la rețea")}, deși se află într-un folder în care orice utilizator poate scrie",
                 Description = $"{(rules.Count > 1 ? $"{rules.Count} reguli" : "Regula")} „{string.Join("”, „", names.Take(8))}”{(names.Count > 8 ? $" și încă {names.Count - 8}" : "")} ({(inbound && outbound ? "Inbound și Outbound" : inbound ? "Inbound" : "Outbound")}, Allow) pentru {g.Key}, adăugate/modificate de {string.Join(", ", rules.Select(r => F(r, "ModifyingApplication")).Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(5))}; " +
-                              $"prima {e.Time.Utc:yyyy-MM-dd HH:mm}, ultima {rules[^1].Time.Utc:yyyy-MM-dd HH:mm} UTC." +
+                              $"prima {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)}, ultima {LogAnalyzer.Dfir.Language.CaseClock.At(rules[^1].Time.Utc)}." +
                               (moreEv > 0 ? $" Primele 50 de evenimente sunt atașate ca probă; și încă {moreEv} sunt în cronologie." : ""),
                 ClassificationReason = "Evenimentul de firewall arată o regulă de tip Allow pentru o cale în care utilizatorii pot scrie. Evenimentul nu conține semnătura programului, deci severitatea urmează doar direcția (intrare = High, ieșire = Medium).",
                 SupportingEvidence = rules.Take(50).Select(r => Ref(r, "regulă firewall")).ToList(),
@@ -913,7 +913,7 @@ public static class Correlation
                     FindingId = "", RuleId = "EXEC-USERPATH", Title = $"Program rulat dintr-o locație în care utilizatorii pot scrie: {e.Process}",
                     Severity = Severity.Medium, Category = "Execution", Classification = Classification.Direct, Confidence = Confidence.High,
                     LastSeenUtc = e.Time.Utc, File = exePath, Process = e.Process,
-                    Description = $"{exePath} a rulat {(long.TryParse(F(e, "RunCount"), out var times) ? PlainPhrases.Times((int)Math.Min(times, int.MaxValue)) : "de un număr necunoscut de ori")}; ultima rulare {e.Time.Utc:yyyy-MM-dd HH:mm} UTC.",
+                    Description = $"{exePath} a rulat {(long.TryParse(F(e, "RunCount"), out var times) ? PlainPhrases.Times((int)Math.Min(times, int.MaxValue)) : "de un număr necunoscut de ori")}; ultima rulare {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)}.",
                     ClassificationReason = "Fișierul Prefetch al programului (execuție dovedită).", SemanticType = SemanticType.Execution,
                     SupportingEvidence = [Ref(e, "Prefetch")],
                     AlternativeExplanations = ["Instalator sau aplicație legitimă instalată per utilizator."],
@@ -943,8 +943,8 @@ public static class Correlation
                 Severity = Severity.Medium, Category = "Execution", Classification = Classification.Direct,
                 Confidence = e.Source == "BAM" ? Confidence.High : Confidence.Medium, LastSeenUtc = e.Time.Utc, File = e.Path, Process = e.Process, User = e.User,
                 Description = e.Source == "BAM"
-                    ? $"{e.Path}: ultima rulare {e.Time.Utc:yyyy-MM-dd HH:mm} UTC (BAM, utilizator {e.User})."
-                    : $"{e.Path}: prezent în Amcache (SHA-1 {e.Hash}, {F(e, "Publisher")} {F(e, "Version")}), intrare scrisă {e.Time.Utc:yyyy-MM-dd HH:mm} UTC.",
+                    ? $"{e.Path}: ultima rulare {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} (BAM, utilizator {e.User})."
+                    : $"{e.Path}: prezent în Amcache (SHA-1 {e.Hash}, {F(e, "Publisher")} {F(e, "Version")}), intrare scrisă {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)}.",
                 ClassificationReason = e.Source == "BAM" ? "BAM înregistrează ultima execuție per utilizator." : "Amcache înregistrează prezența/instalarea programului.",
                 SemanticType = AntiOverclaim.SemanticForArtifact(e.Source),
                 SupportingEvidence = [Ref(e, e.Source)],
@@ -970,7 +970,7 @@ public static class Correlation
                     PlainWhat = $"Programul {PlainPhrases.Q(exe)} ({(Lolbins.Contains(exe) ? "o unealtă Windows adesea folosită abuziv" : "pornit dintr-un folder în care orice utilizator poate scrie")}) a trimis în rețea circa {BytesText(sent)} și a primit circa {BytesText(recv)}" +
                                 (prefetch.Count > 0 ? "; faptul că a rulat este confirmat și de lista programelor pornite" : "") + "; probele nu arată cu ce adrese a comunicat",
                     Description = $"SRUM: {sent:N0} B trimiși, {recv:N0} B primiți, în {LogAnalyzer.Dfir.Language.RoText.Count(g.Count(), "interval orar", "intervale orare")}." +
-                                  (prefetch.Count > 0 ? $" Prefetch confirmă execuția (ultima {prefetch.Max(p => p.Time.Utc):yyyy-MM-dd HH:mm} UTC)." : ""),
+                                  (prefetch.Count > 0 ? $" Prefetch confirmă execuția (ultima {LogAnalyzer.Dfir.Language.CaseClock.At(prefetch.Max(p => p.Time.Utc))})." : ""),
                     ClassificationReason = prefetch.Count > 0 ? "Două surse independente: SRUM (trafic) și Prefetch (execuție)." : "O singură sursă (SRUM).",
                     SupportingEvidence = g.OrderByDescending(e => long.TryParse(F(e, "BytesSent"), out var s) ? s : 0).Take(10).Select(e => Ref(e, $"SRUM {F(e, "BytesSent")} B trimiși"))
                                           .Concat(prefetch.Take(3).Select(p => Ref(p, "Prefetch"))).ToList(),
@@ -1015,7 +1015,7 @@ public static class Correlation
                                 (g.Key.Item1.Trim() is "" or "-" ? "" : $" (adresa {g.Key.Item1.Trim()})")
                               : g.Key.Item1.Trim() is "" or "-" ? "" : $", de la adresa {g.Key.Item1.Trim()}") +
                             (atDc ? "; controlerul de domeniu a refuzat parola" : ""),
-                Description = $"Între {inWindow[0].Time.Utc:yyyy-MM-dd HH:mm} și {inWindow[^1].Time.Utc:yyyy-MM-dd HH:mm} UTC (cel puțin {CredentialThreshold} încercări în {CredentialWindow.TotalMinutes:0} minute; în total {g.Count()} în probe).",
+                Description = $"Între {LogAnalyzer.Dfir.Language.CaseClock.At(inWindow[0].Time.Utc)} și {LogAnalyzer.Dfir.Language.CaseClock.At(inWindow[^1].Time.Utc)} (cel puțin {CredentialThreshold} încercări în {CredentialWindow.TotalMinutes:0} minute; în total {g.Count()} în probe).",
                 ClassificationReason = "Autentificări eșuate repetate pentru același cont și aceeași adresă, într-o fereastră scurtă (4625 pe calculator; 4771 Kerberos sau 4776 NTLM pe controlerul de domeniu).",
                 SupportingEvidence = inWindow.Take(15).Select(e => Ref(e, e.EventId)).ToList(),
                 AlternativeExplanations = psDirect
@@ -1039,7 +1039,7 @@ public static class Correlation
                 Severity = Severity.High, Category = "Credential Access", Classification = Classification.Direct, Confidence = Confidence.Medium, MitreTechniqueId = "T1110.003",
                 FirstSeenUtc = inWindow[0].Time.Utc, LastSeenUtc = inWindow[^1].Time.Utc, Ip = g.Key,
                 PlainWhat = $"Cineva a încercat parole pe {LogAnalyzer.Dfir.Language.RoText.Count(users.Count, "cont", "conturi")} diferite ({PlainPhrases.List(users.Select(PlainPhrases.Q).ToList(), 3, ("cont", "conturi"))}), de la adresa {g.Key}, într-un interval scurt, puține pe fiecare cont, așa cum se face ca să nu se blocheze conturile",
-                Description = $"Între {inWindow[0].Time.Utc:yyyy-MM-dd HH:mm} și {inWindow[^1].Time.Utc:yyyy-MM-dd HH:mm} UTC, de la {g.Key} au eșuat autentificări pentru {LogAnalyzer.Dfir.Language.RoText.Count(users.Count, "cont diferit", "conturi diferite")} ({string.Join(", ", users.Take(10))}{(users.Count > 10 ? ", …" : "")}). " +
+                Description = $"Între {LogAnalyzer.Dfir.Language.CaseClock.At(inWindow[0].Time.Utc)} și {LogAnalyzer.Dfir.Language.CaseClock.At(inWindow[^1].Time.Utc)}, de la {g.Key} au eșuat autentificări pentru {LogAnalyzer.Dfir.Language.RoText.Count(users.Count, "cont diferit", "conturi diferite")} ({string.Join(", ", users.Take(10))}{(users.Count > 10 ? ", …" : "")}). " +
                               "Ce s-a întâmplat: aceeași adresă a încercat puține parole pe multe conturi. De ce contează: așa se evită blocarea contului și se găsesc conturi cu parole slabe. Ce verificați: dacă după serie există o autentificare reușită (4624) de la aceeași adresă.",
                 ClassificationReason = $"Cel puțin {CredentialThreshold} conturi distincte cu autentificări eșuate (4625, 4771, 4776) de la aceeași adresă în {CredentialWindow.TotalMinutes:0} minute.",
                 SupportingEvidence = inWindow.Take(15).Select(e => Ref(e, e.EventId)).ToList(),
@@ -1121,7 +1121,7 @@ public static class Correlation
                         $" (cuvinte găsite în script: {string.Join(", ", hitKw.OrderByDescending(k => k.Weight).Take(3).Select(k => k.Text.Trim()))})" + (runs > 1 ? $"; același script a rulat {PlainPhrases.Times(runs)}" : "")
                     : "a rulat un script PowerShell pe care Windows însuși l-a marcat ca suspect" + (runs > 1 ? $"; același script a rulat {PlainPhrases.Times(runs)}" : ""),
                 Description = $"Ce s-a întâmplat: un script PowerShell conține {(hitKw.Count > 0 ? "tehnici folosite des la descărcare, ofuscare sau dezactivarea protecției (" + string.Join(", ", hitKw.Select(k => k.Text.Trim())) + ")" : "apeluri pe care Windows însuși le marchează ca suspecte (nivel Warning)")}" +
-                              (runs > 1 ? $"; același script a rulat {PlainPhrases.Times(runs)} (prima {first.Time.Utc:yyyy-MM-dd HH:mm}, ultima {last:yyyy-MM-dd HH:mm} UTC)" : "") + "." + variantNote + (runs > 50 ? $" Primele 50 de rulări sunt atașate; și încă {runs - 50} sunt în cronologie." : "") + " " +
+                              (runs > 1 ? $"; același script a rulat {PlainPhrases.Times(runs)} (prima {LogAnalyzer.Dfir.Language.CaseClock.At(first.Time.Utc)}, ultima {LogAnalyzer.Dfir.Language.CaseClock.At(last)})" : "") + "." + variantNote + (runs > 50 ? $" Primele 50 de rulări sunt atașate; și încă {runs - 50} sunt în cronologie." : "") + " " +
                               $"De ce contează: aceste tehnici apar în atacuri fără fișiere, dar și în scripturi de administrare. Ce verificați: contul, procesul părinte și scopul scriptului. Începutul: {Trunc(text, 200)}",
                 ClassificationReason = hitKw.Count > 0 ? $"Cuvinte-cheie ponderate în textul scriptului (scor {score}); Script Block Logging nu arată rezultatul execuției."
                     : cim ? "Doar nivelul Warning al Windows, pe un text care începe ca modulele CDXML generate pentru comenzile CIM (Get-Disk, Get-NetAdapter...): de obicei administrare, de aceea Low; prologul poate fi copiat, deci textul se citește."
@@ -1130,7 +1130,9 @@ public static class Correlation
                 AlternativeExplanations = psAlt,
                 RecommendedNextSteps = ["Citiți scriptul complet și identificați contul și procesul care l-au lansat."],
             };
-            if (cim) cimModules.Add((first.User, first.Host, CimClassName(text), runs, last, first, make));
+            // a generated module is never a .ps1 file and never runs from a folder any user can write: such a block is not one of the group
+            if (cim && paths.Any(x => x.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) || IsUserWritable(x))) psFindings.Add((0, true, first.Time.Utc, Ref(first, "4104"), make));
+            else if (cim) cimModules.Add((first.User, first.Host, CimClassName(text), runs, last, first, make));
             else psFindings.Add((score, cim, first.Time.Utc, Ref(first, "4104"), make));
         }
         foreach (var g in cimModules.GroupBy(m => (m.User.ToLowerInvariant(), m.Host.ToLowerInvariant())))
@@ -1192,7 +1194,7 @@ public static class Correlation
                             (decoded.Length > 0 ? $", cu o comandă codificată care face: {PlainPhrases.Cut(shownDecoded, 160)}"
                               : $", cu o comandă care conține: {string.Join(", ", labels.Take(3))}") + (runs.Count > 1 ? $" ({PlainPhrases.Times(runs.Count)})" : ""),
                 Description = $"Ce s-a întâmplat: PowerShell a pornit de {LogAnalyzer.Dfir.Language.RoText.Count(runs.Count, "dată", "ori")}" +
-                              (runs.Count > 1 ? $" (prima {runs[0].Time.Utc:yyyy-MM-dd HH:mm}, ultima {runs[^1].Time.Utc:yyyy-MM-dd HH:mm} UTC)" : "") +
+                              (runs.Count > 1 ? $" (prima {LogAnalyzer.Dfir.Language.CaseClock.At(runs[0].Time.Utc)}, ultima {LogAnalyzer.Dfir.Language.CaseClock.At(runs[^1].Time.Utc)})" : "") +
                               (variants > 1 ? $", în {LogAnalyzer.Dfir.Language.RoText.Count(variants, "variantă", "variante")} care diferă numai prin identificatori (GUID), nume aleatorii de fișiere temporare sau majuscule. Toate pornirile sunt în cronologie (Analysis/timeline.csv, evenimentul 400). Un exemplu, prima pornire, cu linia de comandă: {shownCmd}."
                                             : $" cu linia de comandă: {shownCmd}.") +
                               (shownDecoded.Length > 0 ? $" Comanda codificată, decodată: {shownDecoded}." : "") +
@@ -1389,7 +1391,7 @@ public static class Correlation
                                 : rest.All(Ran) ? "care au rulat" : rest.Any(Ran) ? "care au rulat sau sunt doar prezente" : "doar prezente, fără dovadă că au rulat,") +
                             " în foldere în care orice utilizator poate scrie, fără alte semne grave; asta se întâmplă adesea cu instalatoare și aplicații instalate pentru un singur utilizator",
                 Description = string.Join("; ", rest.GroupBy(x => x.Process, StringComparer.OrdinalIgnoreCase).Select(g => (Last: g.OrderByDescending(T).First(), N: g.Count())).OrderByDescending(g => T(g.Last)).Take(60)
-                    .Select(g => $"{g.Last.Process} ({T(g.Last):yyyy-MM-dd HH:mm}{(Ran(g.Last) ? "" : $", doar prezent ({ExecSource(g.Last)})")}{(g.N > 1 ? $", {g.N} apariții" : "")})")),
+                    .Select(g => $"{g.Last.Process} ({LogAnalyzer.Dfir.Language.CaseClock.At(T(g.Last))}{(Ran(g.Last) ? "" : $", doar prezent ({ExecSource(g.Last)})")}{(g.N > 1 ? $", {g.N} apariții" : "")})")),
                 ClassificationReason = string.Join("; ", new[]
                 {
                     rest.Count(Ran) is var ran and > 0 ? $"execuție dovedită pentru {ran} ({string.Join("/", rest.Where(Ran).Select(ExecSource).Distinct())})" : "",
@@ -1431,8 +1433,8 @@ public static class Correlation
                             $", iar după {PlainPhrases.Duration(first.Time.Utc!.Value - start)} a pornit, din același folder, programul {PlainPhrases.Q(first.Process)}" +
                             (hits.Count > 1 ? $" (și încă {LogAnalyzer.Dfir.Language.RoText.CountMasc(hits.Count - 1, "program", "programe")})" : "") +
                             (tied ? "; numele lor conțin același număr" : ""),
-                Description = $"{d.Path} descărcat la {start:yyyy-MM-dd HH:mm:ss} UTC din {F(d, "TabUrl")} (lanț: {Trunc(F(d, "UrlChain"), 200)}); " +
-                              $"apoi {string.Join(", ", hits.Take(5).Select(h => $"{h.Event.Process} ({h.Event.Source}, {h.Event.Time.Utc:HH:mm:ss})"))}.",
+                Description = $"{d.Path} descărcat la {LogAnalyzer.Dfir.Language.CaseClock.At(start)} din {F(d, "TabUrl")} (lanț: {Trunc(F(d, "UrlChain"), 200)}); " +
+                              $"apoi {string.Join(", ", hits.Take(5).Select(h => $"{h.Event.Process} ({h.Event.Source}, {LogAnalyzer.Dfir.Language.CaseClock.At(h.Event.Time.Utc)})"))}.",
                 ClassificationReason = tied
                     ? "Programul rulează din folderul descărcării, în următoarele 6 ore, iar calea lui conține numărul din numele fișierului descărcat."
                     : "Programul rulează din folderul descărcării, în următoarele 6 ore.",
@@ -1454,7 +1456,7 @@ public static class Correlation
                 f.Add(new Finding
                 {
                     FindingId = Id(), RuleId = "INCIDENT-CHAIN",
-                    Title = $"Lanț de incident {T(cluster[0]):yyyy-MM-dd HH:mm} – {T(cluster[^1]):HH:mm} UTC ({LogAnalyzer.Dfir.Language.RoText.Count(cluster.Count, "constatare", "constatări")} legate)",
+                    Title = $"Lanț de incident {LogAnalyzer.Dfir.Language.CaseClock.Span(T(cluster[0]), T(cluster[^1]))} ({LogAnalyzer.Dfir.Language.RoText.Count(cluster.Count, "constatare", "constatări")} legate)",
                     Severity = cluster.Any(c => c.RuleId == "DEF-DETECTION") && cluster.Any(c => c.RuleId is "EXEC-SCRIPT-VIA-LOLBIN" or "NET-LOLBIN-TRAFFIC" or "PERSIST-TASK" or "LOG-TAMPER")
                         ? Severity.Critical : Severity.High,
                     Category = "Incident", Classification = Classification.Correlated, Confidence = Confidence.Medium,
@@ -1498,7 +1500,7 @@ public static class Correlation
             assessed.Add(LogClearAssessment.AssessAuditPolicyChange(new AuditPolicyChangeEvent(e.Time.Utc!.Value, F(e, "SubjectUserName"), F(e, "SubjectDomainName"), F(e, "SubjectUserSid"), F(e, "AuditPolicyChanges")), policy));
         var severity = assessed.Count > 0 ? LogClearAssessment.Overall(assessed) : Severity.Medium;
         var lines = clears.OrderBy(e => e.Time.Utc).Take(15).Select(e =>
-            $"{e.Time.Utc:yyyy-MM-dd HH:mm} {e.Source[9..]} {e.EventId} {(e.EventId == "1102" ? "de " + F(e, "SubjectUserName") : F(e, "Channel"))}").ToList();
+            $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {e.Source[9..]} {e.EventId} {(e.EventId == "1102" ? "de " + F(e, "SubjectUserName") : F(e, "Channel"))}").ToList();
         var verdict = assessed.Select(a => a.Reason).Distinct().ToList();
         List<string> SubjectsOf(IEnumerable<TimelineEvent> evs) => evs.Where(e => !PlainPhrases.IsStationAccount(F(e, "SubjectUserName"), e.Host, F(e, "SubjectUserSid")))
             .Select(e => PlainPhrases.ShortAccount(F(e, "SubjectUserName"))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -1559,7 +1561,7 @@ public static class Correlation
         return "Mai multe lucruri grave s-au petrecut unul după altul pe calculator: " + string.Join("; ", told) + (steps.Count > 8 ? $"; și încă {steps.Count - 8} pași" : "");
     }
 
-    /// <summary>The chain's steps, "[08:44 UTC] title", separated by " → " (the PDF splits on it); the same title in consecutive steps is one step with the count.</summary>
+    /// <summary>The chain's steps, "[time on the case's clock] title", separated by " → " (the PDF splits on it); the same title in consecutive steps is one step with the count.</summary>
     internal static string ChainSteps(IReadOnlyList<Finding> steps)
     {
         var told = new List<(string Title, DateTimeOffset? First, DateTimeOffset? Last, int Count)>();
@@ -1569,7 +1571,7 @@ public static class Correlation
             if (told.Count > 0 && told[^1].Title == s.Title) told[^1] = (s.Title, told[^1].First, at, told[^1].Count + 1);
             else told.Add((s.Title, at, at, 1));
         }
-        return string.Join(" → ", told.Select(t => $"[{t.First:HH:mm} UTC] {t.Title}" + (t.Count > 1 ? $" ({LogAnalyzer.Dfir.Language.RoText.Times(t.Count)}, ultima la {t.Last:HH:mm} UTC)" : "")));
+        return string.Join(" → ", told.Select(t => $"[{LogAnalyzer.Dfir.Language.CaseClock.At(t.First)}] {t.Title}" + (t.Count > 1 ? $" ({LogAnalyzer.Dfir.Language.RoText.Times(t.Count)}, ultima la {LogAnalyzer.Dfir.Language.CaseClock.At(t.Last)})" : "")));
     }
 
     /// <summary>What a cleared log is, in a few words.</summary>

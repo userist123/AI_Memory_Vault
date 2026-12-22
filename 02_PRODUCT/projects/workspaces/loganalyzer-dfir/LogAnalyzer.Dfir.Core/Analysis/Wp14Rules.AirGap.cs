@@ -23,7 +23,7 @@ public static partial class Wp14Rules
             return (AirGapAuthorization.NotAuthorized, StandaloneNoApproval);
         var p = c.Profile;
         if (p is null || (p.NetworkDestinations.Count == 0 && p.TransferChannels.Count == 0))
-            return (AirGapAuthorization.Undefined, "profilul de proceduri nu definește destinații autorizate sau canale de transfer: conectivitate observată, necesită explicație (decizia 19)");
+            return (AirGapAuthorization.Undefined, "profilul de proceduri nu definește destinații autorizate sau canale de transfer: conectivitate observată, necesită explicație");
         foreach (var dest in destinations.Where(x => x.Length > 0))
             foreach (var row in p.NetworkDestinations)
                 if (DestinationMatches(row.Address, dest))

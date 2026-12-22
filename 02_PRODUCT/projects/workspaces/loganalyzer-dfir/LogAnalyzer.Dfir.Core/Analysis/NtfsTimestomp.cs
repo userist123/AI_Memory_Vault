@@ -290,5 +290,5 @@ public static class NtfsTimestomp
         return $"{(int)d.TotalMinutes} minute";
     }
 
-    public static string Iso(DateTime t) => t.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC";
+    public static string Iso(DateTime t) => LogAnalyzer.Dfir.Language.CaseClock.AtSeconds(new DateTimeOffset(DateTime.SpecifyKind(t, DateTimeKind.Utc)));
 }

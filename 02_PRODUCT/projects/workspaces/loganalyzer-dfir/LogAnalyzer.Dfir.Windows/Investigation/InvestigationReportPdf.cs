@@ -15,7 +15,16 @@ namespace LogAnalyzer.Dfir.Windows.Investigation;
 /// </summary>
 public static class InvestigationReportPdf
 {
-    private static readonly System.Text.RegularExpressions.Regex StepTime = new(@"^\[(\d{2}:\d{2})\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex StepTime = new(@"^\[[^\]]*\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>One step of a chain without technical words; its time stays as the analysis wrote it (an older case wrote „[08:44 UTC]”).</summary>
+    public static string ChainStepText(string step)
+    {
+        var time = StepTime.Match(step).Value;
+        var rest = LogAnalyzer.Dfir.Language.PlainStory.WithoutTechnicalTerms(RoText.StripVolumes(step[time.Length..]));
+        // „[08:44]” of a case analysed before the steps carried their zone was a UTC time
+        return (time.Length == 7 ? time[..^1] + " UTC] " : time.Length > 0 ? time + " " : "") + rest;
+    }
 
     // WP18 S5: "Pentru cine este raportul?" chooses sections, never facts.
     private const string Ink = "#0f172a", Muted = "#64748b", Line = "#cbd5e1";
@@ -197,8 +206,9 @@ public static class InvestigationReportPdf
                 {
                     if (members.Count < 2) return;
                     P(col, $"Celelalte constatări de același fel ({members.Count - 1}), cu ce diferă:").FontSize(7.5f).Bold();
-                    Table(col, [5, 0.9f, 1.6f, 1.2f, 2.6f], ["Ce diferă", "Cod", "Când", "Cont", "Probă și loc"],
-                        members.Skip(1).Select(m => InvestigationReportText.MemberRowOf(members[0], m, zone)).Select(x => new[] { x.What, x.Code, x.When, x.Who, x.Evidence }));
+                    // the evidence is long (paths, registry keys): under what differs, in the widest column, never squeezed into one of its own
+                    Table(col, [8, 1, 1.8f, 1.4f], ["Ce diferă, apoi proba și locul", "Cod", "Când", "Cont"],
+                        members.Skip(1).Select(m => InvestigationReportText.MemberRowOf(members[0], m, zone)).Select(x => new[] { $"{x.What} · probă și loc: {x.Evidence}", x.Code, x.When, x.Who }));
                 }
                 void FindingCard(FindingGroup g, ColumnDescriptor? into = null)
                 {
@@ -313,9 +323,8 @@ public static class InvestigationReportPdf
                         {
                             cc.Spacing(1);
                             P(cc, $"{Plain(c)}  [{RoLabels.Severity(c.Severity)} · {RoLabels.Classification(c.Classification)} · {c.FindingId}]").Bold();
-                            // the steps' clock times are built in UTC by the correlation rule; said beside each, so they are not read in the case's zone
                             foreach (var step in c.Description.Split(" → "))
-                                P(cc, "→ " + StepTime.Replace(LogAnalyzer.Dfir.Language.PlainStory.WithoutTechnicalTerms(RoText.StripVolumes(step)), "[$1 UTC]")).FontSize(7.5f);
+                                P(cc, "→ " + ChainStepText(step)).FontSize(7.5f);
                             P(cc, "Atenție: " + string.Join(" ", c.AlternativeExplanations)).FontSize(7).Italic().FontColor(Muted);
                             foreach (var m in c.MissingEvidence) P(cc, "Lipsește: " + m).FontSize(7).Italic().FontColor(Muted);
                             foreach (var x in c.ContradictingEvidence) P(cc, "Contrazice: " + x).FontSize(7).Italic().FontColor("#92400e");
@@ -327,7 +336,7 @@ public static class InvestigationReportPdf
                     Head("Surse lipsă sau incomplete (înaintea constatărilor: limitează ce se poate afirma)");
                     if (r.Gaps.Count == 0) P(col, "Nicio sursă lipsă raportată.").FontColor(Muted);
                     foreach (var g in r.Gaps)
-                        P(col, RoText.FixSentences($"{LogAnalyzer.Dfir.Language.SourceNames.WithId(RoText.CleanPathsInText(g.Artifact))} — {RoLabels.Source(g.Status)}: {Sentence(RoText.CleanPathsInText(g.Reason))} Impact: {Sentence(g.Impact)} Sursă alternativă: {Sentence(g.AlternativeSource)}")).FontSize(7.5f);
+                        P(col, RoText.FixSentences($"{LogAnalyzer.Dfir.Language.SourceNames.WithId(RoText.CleanPathsInText(g.Artifact))} — {RoLabels.Source(g.Status)}: {Sentence(RoText.CleanPathsInText(g.Reason))} Impact: {Sentence(g.Impact)} {(g.AlternativeSource.Length > 0 ? "Sursă alternativă: " + Sentence(g.AlternativeSource) : "")}".TrimEnd())).FontSize(7.5f);
                 }
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.Findings))
                 {

@@ -109,7 +109,7 @@ public sealed class TimeManipulationTests
         var jump = AntiForensics.Evaluate([Clock4616(T0, T0, T0.AddHours(-3)), E("EventLog:System", "7036")], []);
         var af = Assert.Single(jump, c => c.Id == "AF05");
         Assert.Equal(AntiForensicResult.Detected, af.Result);
-        Assert.Contains("înapoi", af.Reason); Assert.Contains("3h", af.Reason.Replace(" ", ""));
+        Assert.Contains("înapoi", af.Reason); Assert.Contains("3 ore", af.Reason);
 
         var inv = AntiForensics.Evaluate([E("EventLog:System", "7036", T0, record: 1), E("EventLog:System", "7036", T0.AddHours(-2), record: 2)], []);
         var afInv = Assert.Single(inv, c => c.Id == "AF05");

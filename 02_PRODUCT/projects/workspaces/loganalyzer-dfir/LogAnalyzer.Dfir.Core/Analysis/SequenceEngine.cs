@@ -77,7 +77,7 @@ public static class SequenceEngine
     public static SeqStep Missing(string name, string sourceLabel, bool sourceCollected) =>
         new(name, sourceLabel, null, "", "", "", [], [], false, NotObserved(sourceLabel, sourceCollected));
 
-    public static string Stamp(DateTimeOffset? t) => t is { } x ? x.UtcDateTime.ToString("yyyy-MM-dd HH:mm") + " UTC" : "oră necunoscută";
+    public static string Stamp(DateTimeOffset? t) => t is null ? "oră necunoscută" : LogAnalyzer.Dfir.Language.CaseClock.At(t);
 
     /// <summary>The numbered, ordered steps as text. The account is shown as the evidence gives it, or says that the sources do not give it.</summary>
     public static string Describe(IReadOnlyList<SeqStep> ordered)

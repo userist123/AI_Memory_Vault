@@ -18,6 +18,18 @@ public static partial class Wp14Rules
         var hits = NtfsTimestomp.Detect(c.Events);
         if (hits.Count == 0) return;
         var (bursts, single) = NtfsTimestomp.Bursts(hits);
+        // a file that is not like the rest of its burst is not explained by the burst: it is told on its own, and first, so the cap never drops it
+        var apart = new List<NtfsTimestomp.Hit>();
+        for (int i = bursts.Count - 1; i >= 0; i--)
+        {
+            var outliers = BurstOutliers(bursts[i].Hits, c.Events, o);
+            if (outliers.Count == 0) continue;
+            apart.AddRange(outliers);
+            var others = bursts[i].Hits.Except(outliers).ToList();
+            if (others.Count == 0) bursts.RemoveAt(i);
+            else bursts[i] = new NtfsTimestomp.Burst(bursts[i].Folder, others);
+        }
+        single = [.. apart.OrderBy(h => h.Path, StringComparer.Ordinal), .. single];
         foreach (var h in single.Take(TimestompFindingCap)) o.Add(TimestompFinding(c, h));
         foreach (var b in bursts) o.Add(TimestompBurstFinding(c, b));
         hits = single;
@@ -28,7 +40,7 @@ public static partial class Wp14Rules
         o.Add(new Finding
         {
             FindingId = c.NextId(), RuleId = TimestompRuleId, Title = "Încă fișiere cu orele de creare care par schimbate",
-            PlainWhat = $"are încă {LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere")} cu orele de creare mai vechi decât momentul în care Windows le-a creat; nu sunt detaliate aici",
+            PlainWhat = $"Mai {(rest.Count == 1 ? "este un fișier" : "sunt " + LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere"))} cu orele de creare mai vechi decât momentul în care Windows {(rest.Count == 1 ? "l-a creat; nu este detaliat" : "le-a creat; nu sunt detaliate")} aici",
             Severity = Severity.Low, Category = "Defense Evasion", Classification = Classification.Candidate, Confidence = Confidence.Low, MitreTechniqueId = "T1070.006",
             Description = $"Pe lângă cele {TimestompFindingCap} constatări de mai sus mai sunt {LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere")} cu același tipar ({high} confirmate de jurnalul USN, {medium} doar din $MFT, {low} doar din $MFT cu nume scurt, posibil tunelare). " +
                           "Au fost numărate, nu detaliate: plafonul constatărilor este " + TimestompFindingCap + ". Ele sunt în aceleași evenimente $MFT și USN.",
@@ -39,6 +51,29 @@ public static partial class Wp14Rules
     }
 
     private static readonly string[] ProgramExtensions = [".exe", ".dll", ".sys", ".scr", ".com", ".cpl", ".ps1", ".bat", ".cmd", ".vbs", ".js", ".hta", ".msi", ".lnk", ".jar"];
+
+    /// <summary>
+    /// The members of a burst that the burst does not explain: a program or script among files that are mostly something else; a file with a trace that it
+    /// ran; a file another finding already names.
+    /// </summary>
+    internal static List<NtfsTimestomp.Hit> BurstOutliers(IReadOnlyList<NtfsTimestomp.Hit> hits, IReadOnlyList<TimelineEvent> events, IReadOnlyList<Finding> found)
+    {
+        static bool IsProgram(string path) => ProgramExtensions.Any(x => path.EndsWith(x, StringComparison.OrdinalIgnoreCase));
+        // the last folder and the name: sources write the volume differently (a letter, a volume id, nothing)
+        static string Tail(string path) => string.Join('\\', path.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries).TakeLast(2));
+        bool fewPrograms = hits.Count(h => IsProgram(h.Path)) * 4 < hits.Count;
+        var programs = hits.Where(h => IsProgram(h.Path)).Select(h => Tail(h.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ran = programs.Count == 0 ? [] : events
+            .Where(e => e.Source is "Prefetch" or "BAM" or "UserAssist" || e.EventId is "4688" || e.EventId == "1" && e.Provider.Contains("Sysmon", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(e => new[] { e.Path, e.Process }).Where(x => x.Length > 0).Select(Tail).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var named = found.Where(f => f.File.Length > 0).Select(f => Tail(f.File)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return hits.Where(h => IsProgram(h.Path) && (fewPrograms || ran.Contains(Tail(h.Path))) || named.Contains(Tail(h.Path))).ToList();
+    }
+
+    /// <summary>"Dintre ele, unul este program sau script." / "Dintre ele, 188 de programe sau scripturi."</summary>
+    internal static string ProgramsAmong(int programs) => programs == 1
+        ? "Dintre ele, unul este program sau script."
+        : $"Dintre ele, {LogAnalyzer.Dfir.Language.RoText.Count(programs, "program sau script", "programe sau scripturi")}.";
 
     /// <summary>One Low finding for the files an installer or an archive tool explains together; every one of them stays in the timeline.</summary>
     private static Finding TimestompBurstFinding(Ctx c, NtfsTimestomp.Burst b)
@@ -52,16 +87,16 @@ public static partial class Wp14Rules
         {
             FindingId = c.NextId(), RuleId = TimestompRuleId,
             Title = $"Orele de creare păstrate la {count} create într-o singură rafală: {folder}",
-            PlainWhat = $"are în folderul «{folder}» {count} create în câteva minute, cu ore de creare mai vechi decât momentul în care au fost scrise; așa lasă un program de instalare sau o arhivă care păstrează orele fișierelor",
+            PlainWhat = $"În folderul „{folder}” {(b.Hits.Count == 1 ? "a fost creat" : "au fost create")} în câteva minute {count} cu ore de creare mai vechi decât momentul în care {(b.Hits.Count == 1 ? "a fost scris" : "au fost scrise")}; așa lasă un program de instalare sau o arhivă care păstrează orele fișierelor",
             Severity = Severity.Low, Category = "Defense Evasion", Classification = Classification.Candidate, Confidence = Confidence.Low, MitreTechniqueId = "T1070.006",
             File = b.Folder, FirstSeenUtc = new DateTimeOffset(from, TimeSpan.Zero), LastSeenUtc = new DateTimeOffset(to, TimeSpan.Zero),
             Description = $"Folder: {folder}. {count} cu ora de creare din $STANDARD_INFORMATION cu mult înaintea celei din $FILE_NAME, toate create ($FILE_NAME) între {NtfsTimestomp.Iso(from)} și {NtfsTimestomp.Iso(to)}. " +
                           $"Cea mai veche oră de „creare”: {NtfsTimestomp.Iso(byAge[0].SiCreated)} ({MftParser.SafeText(byAge[0].Path)}); cea mai nouă: {NtfsTimestomp.Iso(byAge[^1].SiCreated)} ({MftParser.SafeText(byAge[^1].Path)}). " +
                           $"Exemple: {string.Join("; ", byAge.Take(5).Select(h => MftParser.SafeText(h.Path)))}. " +
-                          (programs > 0 ? $"Dintre ele, {LogAnalyzer.Dfir.Language.RoText.Count(programs, "este program sau script", "sunt programe sau scripturi")}. " : "") +
+                          (programs > 0 ? ProgramsAmong(programs) + " " : "") +
                           "Explicația obișnuită: un program de instalare sau o arhivă care scrie fișierele și le păstrează orele proprii. Nu dovedește că sunt legitime: aceeași unealtă poate aduce și fișiere nedorite. " +
                           "Lista completă este în cronologia cazului (Analysis/timeline.csv, sursa MFT).",
-            ClassificationReason = $"Un singur indicator ($MFT), comun la cel puțin {NtfsTimestomp.BurstMinFiles} fișiere din același arbore de foldere, create fără pauze mai mari de {(int)NtfsTimestomp.BurstMaxPause.TotalSeconds} de secunde; jurnalul USN nu confirmă o schimbare separată a orelor.",
+            ClassificationReason = $"Un singur indicator ($MFT), comun la cel puțin {LogAnalyzer.Dfir.Language.RoText.Count(NtfsTimestomp.BurstMinFiles, "fișier", "fișiere")} din același arbore de foldere, create fără pauze mai mari de {LogAnalyzer.Dfir.Language.RoText.Count((int)NtfsTimestomp.BurstMaxPause.TotalSeconds, "secundă", "secunde")}; jurnalul USN nu confirmă o schimbare separată a orelor.",
             SemanticType = SemanticType.Observation,
             SupportingEvidence = GroupKeys.FirstAndLast(byAge).Select(h => Ref(h.Mft, "înregistrare $MFT: orele $STANDARD_INFORMATION și $FILE_NAME")).ToList(),
             AlternativeExplanations = ["Program de instalare, actualizare sau dezarhivare care păstrează orele fișierelor."],
@@ -99,7 +134,7 @@ public static partial class Wp14Rules
         {
             FindingId = c.NextId(), RuleId = TimestompRuleId,
             Title = "Orele de creare ale unui fișier par schimbate după crearea lui",
-            PlainWhat = $"are fișierul «{name}» cu ora de creare mai veche decât momentul în care Windows l-a creat; orele par să fi fost schimbate după crearea fișierului",
+            PlainWhat = $"Fișierul „{name}” are ora de creare mai veche decât momentul în care Windows l-a creat; orele par să fi fost schimbate după crearea fișierului",
             Severity = high ? Severity.High : low ? Severity.Low : Severity.Medium, Category = "Defense Evasion",
             Classification = Classification.Candidate, Confidence = high ? Confidence.Medium : Confidence.Low,
             MitreTechniqueId = "T1070.006", File = h.Path,
