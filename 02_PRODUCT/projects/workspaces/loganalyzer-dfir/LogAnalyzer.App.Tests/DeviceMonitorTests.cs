@@ -528,8 +528,8 @@ public sealed class DeviceMonitorTests
     {
         var bad = D05(StationPosture.Standalone, JournalWithStick(""));
         Assert.Equal(ControlStatus.Neconform, bad.Status);
-        Assert.Contains(bad.Evidence, e => e.StartsWith("ÎNCALCĂ REGULA: ") && e.Contains("Stick USB") && e.Contains("fără număr de înregistrare") && e.Contains("Stare: deconectat") && e.Contains("ultima deconectare 2026-10-16 10:00:00 UTC"));
-        Assert.Contains(bad.Evidence, e => e.StartsWith("ALERTĂ CRITICĂ 2026-10-16 09:00:00 UTC"));
+        Assert.Contains(bad.Evidence, e => e.StartsWith("ÎNCALCĂ REGULA: ") && e.Contains("Stick USB") && e.Contains("fără număr de înregistrare") && e.Contains("Stare: deconectat") && e.Contains("ultima deconectare " + LogAnalyzer.Dfir.Windows.Audit.ReportClock.Seconds(new DateTimeOffset(2026, 10, 16, 10, 0, 0, TimeSpan.Zero))));
+        Assert.Contains(bad.Evidence, e => e.StartsWith("ALERTĂ CRITICĂ " + LogAnalyzer.Dfir.Windows.Audit.ReportClock.Seconds(new DateTimeOffset(2026, 10, 16, 9, 0, 0, TimeSpan.Zero))));
         Assert.Contains(bad.Evidence, e => e.Contains("Mouse extern") && e.Contains("Stare: conectat") && e.Contains("ultima conectare") && e.Contains("utilizator la conectare: —") && e.Contains("registru: Neînregistrat"));
         Assert.Contains(bad.Evidence, e => e.Contains("Imprimantă") && e.Contains("nu funcționează (fără driver)"));
         Assert.Contains(bad.Evidence, e => e.Contains("utilizator la conectare: LAB-PC\\user"));
@@ -586,8 +586,8 @@ public sealed class DeviceMonitorTests
         j.Runs = runs.Select(r => r.Copy()).ToList();                                // the journal agrees with the sealed windows
         var d = D05(Facts(StationPosture.Standalone, j, AuditFor(j, runs)));
         Assert.Equal(ControlStatus.DeVerificat, d.Status);
-        Assert.Contains(d.Evidence, e => e.StartsWith("INTERVAL NEACOPERIT") && e.Contains("2026-09-16 08:00") && e.Contains("2026-09-18 08:00"));
-        Assert.Contains(d.Evidence, e => e.StartsWith("INTERVAL NEACOPERIT") && e.Contains("2026-09-26 08:00") && e.Contains("2026-09-28 08:00"));
+        Assert.Contains(d.Evidence, e => e.StartsWith("INTERVAL NEACOPERIT") && e.Contains(LogAnalyzer.Dfir.Windows.Audit.ReportClock.Stamp(new DateTimeOffset(2026, 9, 16, 8, 0, 0, TimeSpan.Zero))) && e.Contains(LogAnalyzer.Dfir.Windows.Audit.ReportClock.Stamp(new DateTimeOffset(2026, 9, 18, 8, 0, 0, TimeSpan.Zero))));
+        Assert.Contains(d.Evidence, e => e.StartsWith("INTERVAL NEACOPERIT") && e.Contains(LogAnalyzer.Dfir.Windows.Audit.ReportClock.Stamp(new DateTimeOffset(2026, 9, 26, 8, 0, 0, TimeSpan.Zero))) && e.Contains(LogAnalyzer.Dfir.Windows.Audit.ReportClock.Stamp(new DateTimeOffset(2026, 9, 28, 8, 0, 0, TimeSpan.Zero))));
         Assert.Contains("Acoperire incompletă", d.Detail);
     }
 

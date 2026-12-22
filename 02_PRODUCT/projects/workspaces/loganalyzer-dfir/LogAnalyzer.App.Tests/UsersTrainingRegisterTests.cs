@@ -330,8 +330,8 @@ public sealed class UsersTrainingRegisterTests : IDisposable
         var c = U07(Facts(reg, accounts: [Acc("ion"), Acc("maria", "1002")]));
         Assert.Equal(ControlStatus.Conform, c.Status);
         Assert.Equal(2, c.Evidence.Count);
-        Assert.Contains(c.Evidence, e => e.Contains("cont ion") && e.Contains("Ion Popescu") && e.Contains("instruire 2026-06-01") && e.Contains("angajament 2026-01-10"));
-        Assert.Contains(c.Evidence, e => e.Contains("cont maria") && e.Contains("instruire 2026-10-01"));
+        Assert.Contains(c.Evidence, e => e.Contains("cont ion") && e.Contains("Ion Popescu") && e.Contains("instruire 01.06.2026") && e.Contains("angajament 10.01.2026"));
+        Assert.Contains(c.Evidence, e => e.Contains("cont maria") && e.Contains("instruire 01.10.2026"));
     }
 
     [Fact]
@@ -355,7 +355,7 @@ public sealed class UsersTrainingRegisterTests : IDisposable
         var over = U07(Facts(Reg(Row(training: "2025-11-18"))));
         Assert.Equal(ControlStatus.DeVerificat, over.Status);
         Assert.Contains(over.Evidence, e => e.Contains("este de 366 zile"));
-        Assert.Contains(over.Evidence, e => e.Contains("instruire 2025-11-18") && e.Contains("366 zile"));
+        Assert.Contains(over.Evidence, e => e.Contains("instruire 18.11.2025") && e.Contains("366 zile"));
     }
 
     [Fact]
@@ -395,7 +395,7 @@ public sealed class UsersTrainingRegisterTests : IDisposable
         Assert.Equal(ControlStatus.Conform, U07(Facts(Reg(Row(clearance: "NATO SECRET", validTo: "2026-11-19")))).Status);
         var expired = U07(Facts(Reg(Row(clearance: "NATO SECRET", validTo: "2026-11-18"))));
         Assert.Equal(ControlStatus.Neconform, expired.Status);
-        Assert.Contains(expired.Evidence, e => e.Contains("NECONFORM") && e.Contains("cont ion") && e.Contains("expirată la 2026-11-18"));
+        Assert.Contains(expired.Evidence, e => e.Contains("NECONFORM") && e.Contains("cont ion") && e.Contains("expirată la 18.11.2026"));
         // not yet valid is no valid clearance either; valid from today is valid
         Assert.Equal(ControlStatus.Neconform, U07(Facts(Reg(Row(validFrom: "2026-11-20")))).Status);
         Assert.Equal(ControlStatus.Conform, U07(Facts(Reg(Row(validFrom: "2026-11-19")))).Status);

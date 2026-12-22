@@ -69,7 +69,7 @@ public static class ReportFooter
                 if (marking == LogAnalyzer.Dfir.Reporting.MarkingText.None) m.FontColor("#64748b"); else m.Bold().FontColor("#b91c1c");
             }
             var heads = chain.Anchor is { } a
-                ? $"Custodie, ultima înregistrare nr. {a.CustodySeq}: {a.CustodyHead} · audit, ultima înregistrare nr. {a.AuditSeq}: {a.AuditHead}"
+                ? $"{(a.CustodySeq == 0 ? "Custodie: nicio înregistrare în caz" : $"Custodie, ultima înregistrare nr. {a.CustodySeq}: {a.CustodyHead}")} · audit, ultima înregistrare nr. {a.AuditSeq}: {a.AuditHead}"
                 : chain.Lines()[0];
             col.Item().AlignCenter().Text(heads).FontSize(5.2f).FontColor("#64748b");
             if (chain.ScopeNote is { Length: > 0 } note) col.Item().AlignCenter().Text(note).Bold().FontSize(5.8f).FontColor("#b91c1c");

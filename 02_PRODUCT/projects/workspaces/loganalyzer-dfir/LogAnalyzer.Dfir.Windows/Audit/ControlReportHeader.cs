@@ -13,6 +13,8 @@ public sealed record ControlReportHeader(
 {
     public const string MarkingNote = LogAnalyzer.Dfir.Reporting.MarkingText.Note;
     public const string NoMarking = LogAnalyzer.Dfir.Reporting.MarkingText.None;
+    /// <summary>The line printed where the organisation writes by hand.</summary>
+    public const string Blank = "........................................";
 
     /// <summary>"Ediție nepotrivită" (see <see cref="EditionFit"/>), or empty. Printed as a header line; it never changes a check result.</summary>
     public string EditionWarning { get; init; } = "";
@@ -30,7 +32,8 @@ public sealed record ControlReportHeader(
     /// <summary>Label: value lines of the header block, in print order; empty values are printed as "—" so the form stays complete.</summary>
     public IReadOnlyList<(string Label, string Value)> Lines()
     {
-        string V(string s) => string.IsNullOrWhiteSpace(s) ? "—" : s.Trim();
+        // a value nobody typed becomes a line to fill in by hand on the printed form
+        string V(string s) => string.IsNullOrWhiteSpace(s) || s.Trim() == "—" ? Blank : s.Trim();
         var l = new List<(string, string)>
         {
             ("Unitatea", V(Unit)), ("Structura", V(Structure)), ("Stația", V(Station)), ("Identificatorul stației (Hardware ID)", V(HardwareId)),
@@ -57,15 +60,19 @@ public sealed record ControlReportHeader(
     public static ControlReportHeader From(ReportHeaderProfile profile, StationFacts facts, string hardwareId, string inspector, string inspectorFunction,
         string stationRole, string registrationNumber, string marking)
     {
-        string L(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, TimeZoneInfo.Local).ToString("yyyy-MM-dd HH:mm");
-        return new ControlReportHeader(profile.Unit, profile.Structure, facts.Host, hardwareId, $"{L(facts.PeriodStartUtc)} – {L(facts.PeriodEndUtc)} (ora locală)",
+        string L(DateTimeOffset t) => ReportClock.Stamp(t);
+        // how the date was found, as its own sentence
+        var basis = ReportClock.Localize(facts.AppInstallBasis);
+        const string prefix = "data instalării aplicației = ";
+        if (basis.StartsWith(prefix, StringComparison.Ordinal)) basis = basis[prefix.Length..];
+        return new ControlReportHeader(profile.Unit, profile.Structure, facts.Host, hardwareId, $"{L(facts.PeriodStartUtc)} – {L(facts.PeriodEndUtc)}",
             inspector, string.IsNullOrWhiteSpace(inspectorFunction) ? profile.InspectorFunction : inspectorFunction, stationRole, registrationNumber, marking,
             profile.SignatureLeft, profile.SignatureRight, profile.ExtraFields)
         {
             // an unread egress source: no guess, no warning
             EditionWarning = EditionFit.Warning(facts.Posture, facts.EgressUnread.Count > 0 ? null : facts.EgressPaths) ?? "",
-            AppInstallDate = facts.AppInstalledUtc is { } ai ? $"{L(ai)} (ora locală); {facts.AppInstallBasis}" : facts.AppInstallBasis.Length > 0 ? "necunoscută: " + facts.AppInstallBasis : "",
-            AppChainFirst = facts.AppInstallChainFirstUtc is { } cf ? $"{L(cf)} (ora locală)" : "",
+            AppInstallDate = facts.AppInstalledUtc is { } ai ? L(ai) + (basis.Length > 0 ? $". Cum s-a stabilit: {basis}." : "") : basis.Length > 0 ? "necunoscută: " + basis : "",
+            AppChainFirst = facts.AppInstallChainFirstUtc is { } cf ? L(cf) : "",
         };
     }
 }

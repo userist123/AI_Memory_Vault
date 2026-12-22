@@ -32,9 +32,22 @@ public static class ControlReportPdf
         // F2: without a case (preCheck null) there is no evidence to re-verify and the line says so; SaveToCase passes the case re-check.
         var pre = preCheck ?? LogAnalyzer.Dfir.Case.PreReportCheck.ForCase(null);
         string W(string s) => pre.Unconfirm(s);
-        string L(DateTimeOffset? t) => t is { } v ? TimeZoneInfo.ConvertTime(v, TimeZoneInfo.Local).ToString("yyyy-MM-dd HH:mm") : "—";
+        string L(DateTimeOffset? t) => ReportClock.Stamp(t, "—");
         // every text printed through P is also given to TextObserver (tests read the page-1 box without parsing the PDF)
         TextBlockDescriptor P(ColumnDescriptor c, string text) { TextObserver.Value?.Invoke(text); return c.Item().Text(text); }
+
+        // a section heading goes to the next page unless room for the first lines under it is left
+        void Section(ColumnDescriptor col, string title, IEnumerable<(string Text, bool Head, string Color)> lines) =>
+            col.Item().EnsureSpace(70).Column(block =>
+            {
+                block.Spacing(8);
+                P(block, title).Bold().FontSize(11).FontColor(Ink);
+                foreach (var (text, head, color) in lines)
+                {
+                    var t = P(block, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
+                    if (head) t.Bold();
+                }
+            });
 
         var generated = Document.Create(doc => { doc.Page(page =>
         {
@@ -46,8 +59,8 @@ public static class ControlReportPdf
                 if (header is not null) h.Item().AlignCenter().Text(header.MarkingLine).Bold().FontSize(8).FontColor("#b91c1c");
                 h.Item().AlignCenter().Text(OfficialLabel).Bold().FontSize(9).FontColor("#b91c1c");
                 h.Item().Text(header is null ? $"Raport de control — stația {f.Host}" : $"Raport de control pentru proces-verbal — stația {f.Host}").Bold().FontSize(14).FontColor(Ink);
-                h.Item().Text($"Perioada controlată: {L(f.PeriodStartUtc)} – {L(f.PeriodEndUtc)} (ora locală) · colectat {L(f.CollectedUtc)} · " +
-                              $"Ediția: {LogAnalyzer.Core.Services.Edition.StationPostures.EditionLabel(f.Posture)} · nivelul stației: {LogAnalyzer.Dfir.Profile.StationLevelRules.Describe(f.StationLevel)} · drepturi de administrator: {(f.IsAdministrator ? "da" : "NU (rezultate incomplete)")}")
+                h.Item().Text($"Perioada controlată: {L(f.PeriodStartUtc)} – {L(f.PeriodEndUtc)}  · colectat {L(f.CollectedUtc)} · " +
+                              $"Modulul: {LogAnalyzer.Core.Services.Edition.ModuleCatalog.DisplayName(f.Posture)} · nivelul stației: {LogAnalyzer.Dfir.Profile.StationLevelRules.Describe(f.StationLevel)} · drepturi de administrator: {(f.IsAdministrator ? "da" : "NU (rezultate incomplete)")}")
                     .FontSize(7.5f).FontColor(Muted);
                 h.Item().Text($"Verificator: {inspector}").FontSize(7.5f).FontColor(Muted);
                 h.Item().PaddingTop(4).LineHorizontal(1).LineColor(Ink);
@@ -56,8 +69,11 @@ public static class ControlReportPdf
             page.Content().PaddingVertical(8).Column(col =>
             {
                 col.Spacing(8);
-                col.Item().Text(pre.Line).FontSize(8).Bold().FontColor(pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable ? "#065f46" : "#78350f");
-                PrintedLines.Value?.Invoke(pre.Line);
+                P(col, ReportClock.ZoneSentence(f.CollectedUtc)).FontSize(8).Bold();
+                // a case with nothing acquired has nothing to re-check: three zeros would read as a result
+                var preLine = pre.Applicable && pre.Total == 0 && !pre.BlocksConfirmed ? "Cazul nu conține probe achiziționate de reverificat." : ReportClock.Localize(pre.Line);
+                col.Item().Text(preLine).FontSize(8).Bold().FontColor(pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable ? "#065f46" : "#78350f");
+                PrintedLines.Value?.Invoke(preLine);
                 // page 1: "Concluzie pe scurt", as in the investigation report (review 2026-10-12)
                 var box = ControlConclusion.Build(r);
                 col.Item().Background("#f8fafc").Border(1.2f).BorderColor(Ink).Padding(8).Column(sc =>
@@ -103,7 +119,7 @@ public static class ControlReportPdf
                         rc.Item().Text(W(result.Headline)).Bold().FontSize(11).FontColor(Ink);
                         rc.Item().Text(W("Există o problemă? " + result.Problem)).FontSize(8.5f);
                         rc.Item().Text(W("Cât de grav? " + result.Seriousness)).FontSize(8.5f);
-                        rc.Item().Text(W("Sunt probele de încredere? " + (pre.BlocksConfirmed ? "NU — " + pre.Line + " " : "") + result.Trust)).FontSize(8.5f);
+                        rc.Item().Text(W("Sunt probele de încredere? " + (pre.BlocksConfirmed ? "NU — " + preLine + " " : "") + result.Trust)).FontSize(8.5f);
                         rc.Item().Text(W("Ce s-a găsit? " + result.Found)).FontSize(8.5f);
                         rc.Item().Text("Ce urmează?").Bold().FontSize(8.5f);
                         foreach (var st in result.NextSteps) rc.Item().Text(W("• " + st)).FontSize(8);
@@ -128,9 +144,15 @@ public static class ControlReportPdf
                 P(col, "1. Verificări").Bold().FontSize(11).FontColor(Ink);
                 foreach (var area in r.Checks.GroupBy(c => c.Area))
                 {
-                    col.Item().Text(area.Key).Bold().FontSize(9.5f);
+                    var first = true;
                     foreach (var c in area)
-                        col.Item().EnsureSpace(70).Border(0.5f).BorderColor(Line).Padding(5).Column(cc =>
+                    {
+                        // the area's name travels with its first check, so it is never left alone at the foot of a page
+                        var heading = first ? area.Key : null; first = false;
+                        col.Item().EnsureSpace(heading is null ? 70 : 90).Column(block =>
+                        {
+                        if (heading is not null) block.Item().PaddingBottom(4).Text(heading).Bold().FontSize(9.5f);
+                        block.Item().Border(0.5f).BorderColor(Line).Padding(5).Column(cc =>
                         {
                             cc.Item().Row(rr =>
                             {
@@ -140,8 +162,11 @@ public static class ControlReportPdf
                             cc.Item().Text(W(c.Detail));
                             foreach (var e in c.Evidence.Take(25)) cc.Item().Text("– " + W(e)).FontSize(7).FontColor(Muted);
                             if (c.Evidence.Count > 25) cc.Item().Text($"… încă {LogAnalyzer.Dfir.Language.RoText.Count(c.Evidence.Count - 25, "intrare", "intrări")} (în fișierul JSON al raportului)").FontSize(7).FontColor(Muted);
-                            if (c.Recommendation.Length > 0) cc.Item().Text(W("Recomandare: " + c.Recommendation)).FontSize(7.5f).Italic();
+                            // an older report may carry a recommendation on a CONFORM check: nothing is to be done there
+                            if (c.Recommendation.Length > 0 && c.Status is not (ControlStatus.Conform or ControlStatus.NuSeAplica)) cc.Item().Text(W("Recomandare: " + c.Recommendation)).FontSize(7.5f).Italic();
                         });
+                        });
+                    }
                 }
 
                 // checks only the controller can do (physical, documents): every question is printed; unanswered ones as „Neverificat”
@@ -171,13 +196,16 @@ public static class ControlReportPdf
                             t.Cell().BorderBottom(0.4f).BorderColor(Line).Padding(2).Text(v).FontSize(7.5f);
                 });
 
-                col.Item().Text($"3. Cronologia acțiunilor importante ({r.Actions.Count})").Bold().FontSize(11).FontColor(Ink);
-                col.Item().Table(t =>
+                col.Item().EnsureSpace(70).Column(chrono =>
+                {
+                chrono.Spacing(8);
+                chrono.Item().Text($"3. Cronologia acțiunilor importante ({r.Actions.Count})").Bold().FontSize(11).FontColor(Ink);
+                chrono.Item().Table(t =>
                 {
                     t.ColumnsDefinition(c => { c.ConstantColumn(70); c.RelativeColumn(1.3f); c.RelativeColumn(1.4f); c.RelativeColumn(3); });
                     t.Header(h =>
                     {
-                        foreach (var head in new[] { "Ora locală", "Cine", "Ce", "Detalii / probă" })
+                        foreach (var head in new[] { "Ora stației", "Cine", "Ce", "Detalii / probă" })
                             h.Cell().Background("#e2e8f0").Padding(2).Text(head).Bold().FontSize(7.5f);
                     });
                     foreach (var a in r.Actions.Take(1500))
@@ -188,22 +216,13 @@ public static class ControlReportPdf
                         t.Cell().BorderBottom(0.3f).BorderColor(Line).Padding(2).Text($"{a.Detail}  [{a.Source}]").FontSize(7);
                     }
                 });
+                });
 
                 // classified information: per file, accesses and exits (approved / unjustified / to verify), worst first
-                P(col, ClassifiedSectionTitle).Bold().FontSize(11).FontColor(Ink);
-                foreach (var (text, head, color) in ClassifiedSectionLines(r))
-                {
-                    var t = P(col, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
-                    if (head) t.Bold();
-                }
+                Section(col, ClassifiedSectionTitle, ClassifiedSectionLines(r));
 
                 // owner decision 2026-10-16: every device the real-time monitor saw in the period (check D05), with state, registration number and alerts
-                P(col, DeviceSectionTitle).Bold().FontSize(11).FontColor(Ink);
-                foreach (var (text, head, color) in DeviceSectionLines(r))
-                {
-                    var t = P(col, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
-                    if (head) t.Bold();
-                }
+                Section(col, DeviceSectionTitle, DeviceSectionLines(r));
 
                 // matrix HG 585 rows 38 and 39: the measures with their deadlines and the difference from the previous control belong to the "document de constatare"
                 var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime);
@@ -218,25 +237,29 @@ public static class ControlReportPdf
                             if (head) t.Bold();
                         }
                     });
-                P(col, ControlComparison.SectionTitle).Bold().FontSize(11).FontColor(Ink);
-                foreach (var (text, head, color) in ControlComparison.SectionLines(comparison))
-                {
-                    var t = P(col, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
-                    if (head) t.Bold();
-                }
+                Section(col, ControlComparison.SectionTitle, ControlComparison.SectionLines(comparison));
 
-                col.Item().Text("4. Acoperirea jurnalelor și surse lipsă sau incomplete").Bold().FontSize(11).FontColor(Ink);
-                foreach (var c in f.Coverage)
-                    col.Item().Text($"{c.Channel}: {(c.Readable ? $"{LogAnalyzer.Dfir.Language.RoText.Count(c.Records, "eveniment", "evenimente")} citite, cel mai vechi {L(c.OldestUtc)}" : "NECITIT")} {c.Note}").FontSize(7.5f);
+                // the heading keeps its first lines with it (EnsureSpace), so it is not left alone at the foot of a page
+                col.Item().EnsureSpace(60).Column(cov =>
+                {
+                    cov.Spacing(8);
+                    cov.Item().Text("4. Acoperirea jurnalelor și surse lipsă sau incomplete").Bold().FontSize(11).FontColor(Ink);
+                    foreach (var c in f.Coverage)
+                        cov.Item().Text(CoverageLine(c)).FontSize(7.5f);
+                });
                 foreach (var g in f.Gaps)
                     col.Item().Text($"Gol: {g.Artifact} — {g.Status.ToSpec()}: {g.Reason}. Impact: {g.Impact}").FontSize(7.5f).FontColor("#b45309");
                 col.Item().PaddingTop(6).Text("„DE VERIFICAT” înseamnă că faptele sunt prezentate, dar numai organizația poate spune dacă au fost autorizate. " +
                                               "„NEDETERMINAT” înseamnă că verificarea nu s-a putut face, din motivul scris în dreptul ei; nu înseamnă că activitatea nu a avut loc.").FontSize(7).Italic().FontColor(Muted);
 
                 // mandatory "Limitări" (legal research G7): what this report can and cannot prove, stated every time
-                col.Item().PaddingTop(6).Text("5. Limitări").Bold().FontSize(11).FontColor(Ink);
-                foreach (var lim in Limitations(f))
-                    col.Item().Text("• " + lim).FontSize(7.5f);
+                col.Item().EnsureSpace(60).Column(limits =>
+                {
+                    limits.Spacing(8);
+                    limits.Item().PaddingTop(6).Text("5. Limitări").Bold().FontSize(11).FontColor(Ink);
+                    foreach (var lim in Limitations(f))
+                        limits.Item().Text("• " + lim).FontSize(7.5f);
+                });
                 // usability 2026-10-16: every technical word, result and check id printed in this report, explained in plain Romanian (only those that appear)
                 var terms = TermCatalog.AppendixLines(Corpus(r, inspector, notes, header, result, manual, actions, comparison));
                 if (terms.Count > 0)
@@ -332,6 +355,16 @@ public static class ControlReportPdf
         return l;
     }
 
+    /// <summary>One source of section 4: how much was read, how far back the log goes, and what limits it.</summary>
+    public static string CoverageLine(ChannelCoverage c)
+    {
+        var read = !c.Readable ? "necitit"
+            : (c.Records == 0 ? "niciun eveniment dintre cele căutate" : $"{LogAnalyzer.Dfir.Language.RoText.Count(c.Records, "eveniment citit", "evenimente citite")}")
+              + (c.OldestUtc is { } o ? $"; cel mai vechi eveniment din jurnal: {ReportClock.Stamp(o)}" : "");
+        var note = ReportClock.Localize(c.Note);
+        return $"{c.Channel}: {read}{(note.Length > 0 ? "; " + note : "")}.";
+    }
+
     /// <summary>What limits the sources, before the checks; the reassuring sentence only when nothing at all limits them.</summary>
     public static IReadOnlyList<(string Text, bool Warn)> SourceLines(StationFacts f)
     {
@@ -370,9 +403,9 @@ public static class ControlReportPdf
         // the install date is recorded with the anchor and compared at the next control (A16): it goes on the paper next to the code
         // the values STORED in the anchored state entry (read back from the log), never a fresh computation
         l.Add(r.AnchoredState is { } st
-            ? "Data instalării aplicației (din starea ancorată): " + (st.Utc is { } inst ? inst.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " UTC" : "necunoscută") +
-              (st.Basis.Length > 0 ? $" ({st.Basis})" : "") +
-              (st.Chain is { } c ? $"; identitatea jurnalului: prima înregistrare {c.FirstKind} la {c.FirstWhenUtc}, amprenta {(c.FirstHash.Length > 16 ? c.FirstHash[..16] : c.FirstHash)}" : "") +
+            ? "Data instalării aplicației (din starea ancorată): " + (st.Utc is { } inst ? ReportClock.Stamp(inst) : "necunoscută") +
+              (st.Basis.Length > 0 ? $" ({ReportClock.Localize(st.Basis)})" : "") +
+              (st.Chain is { } c ? $"; identitatea jurnalului: prima înregistrare {c.FirstKind} la {ReportClock.Localize(c.FirstWhenUtc.ToString())}, amprenta {(c.FirstHash.Length > 16 ? c.FirstHash[..16] : c.FirstHash)}" : "") +
               ". Treceți-le pe procesul-verbal lângă cod."
             : "Data instalării aplicației: indisponibilă (starea ancorată nu a fost scrisă).");
         // review of PR #295: the register in force goes on the paper, so the officer compares it across stations
@@ -443,7 +476,7 @@ public static class ControlReportPdf
             var cov = LogAnalyzer.Dfir.Devices.DeviceMonitorCoverage.Analyze(audit.Runs, audit.Gaps, from, to);
             l.Add((!cov.AnyCoverage ? "Acoperire: nicio rulare sigilată a monitorului nu acoperă perioada."
                 : cov.Gaps.Count == 0 ? "Acoperire: monitorul a rulat pe toată perioada (din înregistrările sigilate)."
-                : "Acoperire incompletă: " + string.Join("; ", cov.Gaps.Take(8).Select(g => $"{LogAnalyzer.Dfir.Devices.DeviceMonitorReport.UtcText(g.FromUtc)} – {LogAnalyzer.Dfir.Devices.DeviceMonitorReport.UtcText(g.ToUtc)}")) + ".", false, cov.Complete ? Ink : Amber));
+                : "Acoperire incompletă: " + string.Join("; ", cov.Gaps.Take(8).Select(g => $"{ReportClock.Stamp(g.FromUtc)} – {ReportClock.Stamp(g.ToUtc)}")) + ".", false, cov.Complete ? Ink : Amber));
         }
         foreach (var x in journal.Radios.Where(x => x.BlindNow || x.LastBlindUtc >= from && x.FirstBlindUtc <= to)) l.Add((x.Text, false, Amber));
         if (f.DeviceAudit is { ChainValid: true } reclassAudit)
@@ -455,7 +488,7 @@ public static class ControlReportPdf
         foreach (var d in s.Offending.Concat(s.Devices.Where(d => !offending.Contains(d))).Take(maxDevices))
             l.Add(((offending.Contains(d) ? "ÎNCALCĂ REGULA: " : "") + LogAnalyzer.Dfir.Devices.DeviceMonitorReport.Line(d, f.DeviceAudit, journal.PendingSeals), false, offending.Contains(d) ? Red : Ink));
         if (s.Devices.Count > maxDevices) l.Add(($"… încă {LogAnalyzer.Dfir.Language.RoText.Count(s.Devices.Count - maxDevices, "dispozitiv", "dispozitive")} (în jurnalul monitorului).", false, Muted));
-        return l;
+        return l.Select(x => (ReportClock.Localize(x.Item1), x.Item2, x.Item3)).ToList();
     }
 
     /// <summary>
@@ -550,7 +583,7 @@ public static class ControlReportPdf
             "Lipsa unei urme nu dovedește că un fapt nu a avut loc: jurnalele au o capacitate limitată, se suprascriu și pot fi șterse.",
             "Windows păstrează pentru fiecare dispozitiv doar ultima conectare; istoricul complet depinde de jurnale.",
             "Faptele „DE VERIFICAT” trebuie confirmate cu documentele organizației (aprobări, registre); aplicația nu le poate califica singură.",
-            "Orele cu „UTC” sunt în timp universal, restul în ora stației; ora locală a stației și fusul ei orar sunt trecute în subsolul fiecărei pagini.",
+            "Orele sunt cele ale stației (fusul orar este trecut la începutul raportului și în subsolul fiecărei pagini); unde apare „UTC”, ora este în timp universal.",
         };
         if (!f.IsAdministrator) l.Insert(0, "Controlul a rulat FĂRĂ drepturi de administrator: jurnalul Security, politica de audit și o parte din setări nu au putut fi citite.");
         if (f.Gaps.Count > 0) l.Add($"{(f.Gaps.Count == 1 ? "Există o sursă lipsă sau incompletă" : "Există " + LogAnalyzer.Dfir.Language.RoText.Count(f.Gaps.Count, "sursă lipsă sau incompletă", "surse lipsă sau incomplete"))} (punctul 4); verificările care depind de {(f.Gaps.Count == 1 ? "ea" : "ele")} pot fi NEDETERMINATE sau incomplete.");

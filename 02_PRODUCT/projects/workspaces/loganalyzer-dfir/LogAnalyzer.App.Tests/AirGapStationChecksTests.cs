@@ -99,7 +99,7 @@ public class AirGapStationChecksTests
         Assert.Equal(ControlStatus.DeVerificat, def.Status);
         Assert.Contains("ActivitiesCache.db", def.Detail);
         Assert.Equal(ControlStatus.Conform, Check(true, "P30", ("Clipboard.HistoryUser", "1"), ("Clipboard.HistoryPolicy", "0"), ("Activity.FeedPolicy", "0"), ("Activity.CachePresent", "da")).Status);
-        Assert.Equal(ControlStatus.Conform, Check(true, "P30", ("Clipboard.HistoryUser", Absent), ("Clipboard.HistoryPolicy", Absent), ("Activity.FeedPolicy", Absent), ("Activity.CachePresent", "nu")).Status);
+        Assert.Equal(ControlStatus.DeVerificat, Check(true, "P30", ("Clipboard.HistoryUser", Absent), ("Clipboard.HistoryPolicy", Absent), ("Activity.FeedPolicy", Absent), ("Activity.CachePresent", "nu")).Status);   // not set is not the same as switched off by policy
         Assert.Equal(ControlStatus.Nedeterminat, Check(true, "P30").Status);
     }
 

@@ -54,18 +54,18 @@ public static partial class ControlEvaluator
         {
             int age = Math.Max(0, today.DayNumber - nc.DayNumber);
             var by = newestRow!;
-            evidence.Add($"Ultima copie: {nc:yyyy-MM-dd}, {age} zile (termen {maxAge} zile): {(by.What.Length > 0 ? by.What : "fără descriere")}, suport {(by.Medium.Length > 0 ? by.Medium : "necompletat")}{(by.MediumNumber.Length > 0 ? $" ({by.MediumNumber})" : "")}, făcută de {(by.MadeBy.Length > 0 ? by.MadeBy : "necompletat")}, păstrată la {(by.StoredAt.Length > 0 ? by.StoredAt : "necompletat")}");
+            evidence.Add($"Ultima copie: {ReportClock.Day(nc)}, {age} zile (termen {maxAge} zile): {(by.What.Length > 0 ? by.What : "fără descriere")}, suport {(by.Medium.Length > 0 ? by.Medium : "necompletat")}{(by.MediumNumber.Length > 0 ? $" ({by.MediumNumber})" : "")}, făcută de {(by.MadeBy.Length > 0 ? by.MadeBy : "necompletat")}, păstrată la {(by.StoredAt.Length > 0 ? by.StoredAt : "necompletat")}");
             if (age > maxAge)
             {
                 Add(r, id, area, title, ControlStatus.Neconform,
-                    $"Ultima copie de siguranță este din {nc:yyyy-MM-dd}, adică de {age} zile; termenul din profil este {maxAge} zile." + limit, evidence.Concat(check), rec);
+                    $"Ultima copie de siguranță este din {ReportClock.Day(nc)}, adică de {age} zile; termenul din profil este {maxAge} zile." + limit, evidence.Concat(check), rec);
                 return;
             }
         }
         if (newestTest is { } nt)
         {
             int testAge = Math.Max(0, today.DayNumber - nt.DayNumber);
-            evidence.Add($"Ultimul test de restaurare: {nt:yyyy-MM-dd}, {testAge} zile (termen {maxTestAge} zile)");
+            evidence.Add($"Ultimul test de restaurare: {ReportClock.Day(nt)}, {testAge} zile (termen {maxTestAge} zile)");
             if (testAge > maxTestAge) check.Insert(0, $"DE VERIFICAT: ultimul test de restaurare este de {testAge} zile; termenul din profil este {maxTestAge} zile");
         }
         else

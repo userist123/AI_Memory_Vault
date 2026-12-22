@@ -29,9 +29,9 @@ public static class OfficerRequestPdf
                 c.Spacing(8);
                 c.Item().AlignCenter().Text(MarkingText.Line(marking)).Bold().FontSize(9).FontColor("#b91c1c");
                 c.Item().Text("Cerere de înregistrare a unui ofițer de securitate").Bold().FontSize(15);
-                c.Item().Text($"Stația: {station}. Data: {TimeZoneInfo.ConvertTime(nowUtc, TimeZoneInfo.Local):yyyy-MM-dd HH:mm} (ora stației).");
+                c.Item().Text($"Stația: {station}. Data: {ReportClock.Stamp(nowUtc)} (ora stației).");
                 c.Item().Text($"Ofițerul care se înregistrează: {candidate.Name}");
-                c.Item().Text($"Certificatul calificat: {cert.Subject}; emis de {cert.Issuer}; valabil {cert.NotBefore:yyyy-MM-dd} – {cert.NotAfter:yyyy-MM-dd}; seria {cert.SerialNumber}.");
+                c.Item().Text($"Certificatul calificat: {cert.Subject}; emis de {cert.Issuer}; valabil {cert.NotBefore:dd.MM.yyyy} – {cert.NotAfter:dd.MM.yyyy}; seria {cert.SerialNumber}.");
                 c.Item().Text($"Amprenta certificatului (SHA-256): {candidate.Fingerprint}").Bold();
                 c.Item().PaddingTop(10).Text("Semnând acest document cu certificatul meu calificat, eu, ofițer de securitate deja înregistrat pe această stație, aprob ca titularul certificatului de mai sus să poată semna rapoartele oficiale de control.");
             });

@@ -38,7 +38,7 @@ public static class ControlPeriods
                 if (previous is null) { note = "Nu există un control anterior pe această stație; se verifică ultimele 90 de zile."; return DefaultDays; }
                 var days = (int)Math.Ceiling((nowUtc - previous.CollectedUtc).TotalDays) + 1;
                 if (days > MaxDays) { note = $"Ultimul control este mai vechi de {LogAnalyzer.Dfir.Language.RoText.Count(MaxDays, "zi", "zile")}; se verifică {LogAnalyzer.Dfir.Language.RoText.Count(MaxDays, "zi", "zile")}."; return MaxDays; }
-                note = $"De la controlul din {previous.CollectedUtc.ToLocalTime():yyyy-MM-dd HH:mm} (cu o zi de suprapunere).";
+                note = $"De la controlul din {ReportClock.Stamp(previous.CollectedUtc)} (cu o zi de suprapunere).";
                 return Math.Max(1, days);
         }
     }
@@ -47,7 +47,7 @@ public static class ControlPeriods
 /// <summary>A control saved earlier in the station's case (Control/CONTROL_&lt;date&gt;/control_report.json), as far as the checks are concerned.</summary>
 public sealed record PreviousControl(string Folder, DateTimeOffset CollectedUtc, string Host, IReadOnlyList<ControlCheck> Checks, IReadOnlyList<CorrectiveAction>? Actions = null)
 {
-    public string Label => $"{CollectedUtc.ToLocalTime():yyyy-MM-dd HH:mm} · {LogAnalyzer.Dfir.Language.RoText.CountFem(Checks.Count(c => c.Status != ControlStatus.NuSeAplica), "verificare", "verificări")}";
+    public string Label => $"{ReportClock.Stamp(CollectedUtc)} · {LogAnalyzer.Dfir.Language.RoText.CountFem(Checks.Count(c => c.Status != ControlStatus.NuSeAplica), "verificare", "verificări")}";
 }
 
 public static class ControlArchive
@@ -98,7 +98,7 @@ public sealed record ControlComparison(DateTimeOffset PreviousUtc, IReadOnlyList
     public const string NoLongerApplies = "nu se mai aplică (ediție diferită)", AppliesNow = "se aplică acum (ediție diferită)";
 
     public string Summary =>
-        $"Față de controlul din {PreviousUtc.ToLocalTime():yyyy-MM-dd}: {N(Worse.Count, "înrăutățită", "înrăutățite")}, {N(Better.Count, "îmbunătățită", "îmbunătățite")}, {N(New.Count, "nouă", "noi")}, {N(Removed.Count, "dispărută", "dispărute")}, {N(Unchanged, "neschimbată", "neschimbate")}"
+        $"Față de controlul din {ReportClock.Day(PreviousUtc)}: {N(Worse.Count, "înrăutățită", "înrăutățite")}, {N(Better.Count, "îmbunătățită", "îmbunătățite")}, {N(New.Count, "nouă", "noi")}, {N(Removed.Count, "dispărută", "dispărute")}, {N(Unchanged, "neschimbată", "neschimbate")}"
         + (ApplicabilityChanged.Count > 0 ? $", {ApplicabilityChanged.Count} cu aplicabilitate schimbată (ediție diferită)." : ".");
 
     private static string N(int n, string one, string many) => n == 1 ? "1 " + one : n == 0 ? "0 " + many : LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);
@@ -296,7 +296,7 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
             : nd > 0 ? $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare NEDETERMINATĂ", "verificări NEDETERMINATE"))}: {causes}, deci nu se poate spune nici că totul este în ordine."
             : ok > 0 ? $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(ok, "verificare CONFORMĂ", "verificări CONFORME"))}, {dv} DE VERIFICAT." : "Nu există verificări evaluate.";
         string trust = ControlTrust.Sentence(r);
-        var top = r.Checks.Where(c => c.Status == ControlStatus.Neconform).Take(3).Select(c => c.Title).ToList();
+        var top = r.Checks.Where(c => c.Status == ControlStatus.Neconform).Take(3).Select(c => ControlConclusion.Finding(c).TrimEnd('.')).ToList();
         // plain counts, no score (docs/dfir/RESEARCH_2026-10-11_UX_NESPECIALISTI.md R9); what could not be checked is never counted as „în regulă”
         string found = $"{LogAnalyzer.Dfir.Language.RoText.CountFem(nc, "problemă", "probleme")} · {dv} de lămurit cu organizația · {(nd == 1 ? "1 nu s-a putut verifica" : $"{nd} nu s-au putut verifica")} · {ok} în regulă" + (top.Count > 0 ? $". De exemplu: {string.Join("; ", top)}." : ".")
             + (comparison is null ? "" : " " + comparison.Summary);

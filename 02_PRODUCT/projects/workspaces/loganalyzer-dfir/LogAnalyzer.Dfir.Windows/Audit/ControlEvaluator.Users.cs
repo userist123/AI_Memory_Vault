@@ -49,8 +49,8 @@ public static partial class ControlEvaluator
             bool okFrom = row.ClearanceValidFrom.Length == 0 || RegisterRulesDate(row.ClearanceValidFrom, out from);
             bool okTo = row.ClearanceValidTo.Length == 0 || RegisterRulesDate(row.ClearanceValidTo, out to);
             if (!okFrom || !okTo) return ("unreadable", $"{row.Clearance}: data de început sau de sfârșit a abilitării nu este yyyy-MM-dd");
-            if (row.ClearanceValidTo.Length > 0 && to < today) return ("expired", $"{row.Clearance} expirată la {to:yyyy-MM-dd}");
-            if (row.ClearanceValidFrom.Length > 0 && from > today) return ("future", $"{row.Clearance} valabilă abia de la {from:yyyy-MM-dd}");
+            if (row.ClearanceValidTo.Length > 0 && to < today) return ("expired", $"{row.Clearance} expirată la {ReportClock.Day(to)}");
+            if (row.ClearanceValidFrom.Length > 0 && from > today) return ("future", $"{row.Clearance} valabilă abia de la {ReportClock.Day(from)}");
             return ("valid", "");
         }
 
@@ -77,11 +77,11 @@ public static partial class ControlEvaluator
             if (training is { } t)
             {
                 int age = Math.Max(0, today.DayNumber - t.DayNumber);
-                trainingText = $"instruire {t:yyyy-MM-dd} ({age} zile, termen {maxTraining})";
+                trainingText = $"instruire {ReportClock.Day(t)} ({age} zile, termen {maxTraining})";
                 if (age > maxTraining) problems.Add($"ultima instruire este de {age} zile; termenul din profil este {maxTraining} zile");
             }
             else problems.Add("nu este trecută nicio dată de instruire care să poată fi numărată");
-            if (pledge is { } p) pledgeText = $"angajament {p:yyyy-MM-dd}";
+            if (pledge is { } p) pledgeText = $"angajament {ReportClock.Day(p)}";
             else problems.Add("nu este trecută nicio dată a angajamentului de confidențialitate care să poată fi numărată");
             evidence.Add($"{(problems.Count > 0 ? "DE VERIFICAT" : "în regulă")}: {who}, persoana {(person.Length > 0 ? person : "necompletată")}: {trainingText}, {pledgeText}");
             foreach (var pr in problems) toVerify.Add($"DE VERIFICAT: {who}: {pr}");
@@ -106,7 +106,7 @@ public static partial class ControlEvaluator
                 if (states.Any(s => s.State == "valid")) { /* at least one valid clearance: in order; expired rows are history */ }
                 else if (states.All(s => s.State == "none")) toVerify.Add($"DE VERIFICAT: {who}: fără abilitare înregistrată în registru (rândurile nu au nivel de abilitare)");
                 else if (states.Any(s => s.State == "unreadable")) toVerify.Add($"DE VERIFICAT: {who}: {string.Join("; ", states.Where(s => s.State == "unreadable").Select(s => s.Why))}");
-                else nonConform.Add($"NECONFORM: {who}: nicio abilitare valabilă la {today:yyyy-MM-dd} ({string.Join("; ", states.Where(s => s.Why.Length > 0).Select(s => s.Why))})");
+                else nonConform.Add($"NECONFORM: {who}: nicio abilitare valabilă la {ReportClock.Day(today)} ({string.Join("; ", states.Where(s => s.Why.Length > 0).Select(s => s.Why))})");
                 TrainingAndPledge(who, person, rows);
             }
             if (people == 0) evidence.Add("Niciun cont local activ de persoană de comparat cu registrul (conturile dezactivate, cele încorporate Guest și ale sistemului și conturile de mașină nu se numără).");
