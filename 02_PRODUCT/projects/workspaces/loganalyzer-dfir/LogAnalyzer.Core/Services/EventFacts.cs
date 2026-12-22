@@ -45,6 +45,17 @@ namespace LogAnalyzer.Core.Services
         public static string? ActorName(ParsedEvent e) =>
             Field(e, "SubjectUserName", "Account Name", "Subject") ?? Field(e, "SubjectUserName", "Account Name", "Creator Subject") ?? Field(e, "User", "User") ?? Field(e, "SourceUser", "SourceUser");
 
+        /// <summary>
+        /// The account a program was started for (4688 <c>TargetUserName</c>), when it is another one than the account that started it; null otherwise. Who did it and for
+        /// whom are two things.
+        /// </summary>
+        public static (string Name, string Account)? StartedFor(ParsedEvent e)
+        {
+            if (e.EventId != 4688 || !From(e, "Security") || Field(e, "TargetUserName") is not { } name) return null;
+            var domain = Field(e, "TargetDomainName");
+            return name.Equals(Field(e, "SubjectUserName", "Account Name", "Creator Subject"), StringComparison.OrdinalIgnoreCase) ? null : (name, Account(name, domain));
+        }
+
         /// <summary>The account an event is about (created, changed, logging on).</summary>
         public static string? Target(ParsedEvent e, string section) =>
             Field(e, "TargetUserName", "Account Name", section) is { } name ? Account(name, Field(e, "TargetDomainName", "Account Domain", section)) : null;

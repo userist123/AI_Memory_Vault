@@ -77,7 +77,16 @@ namespace LogAnalyzer.Core.Services
 
         internal static string On(ParsedEvent e) => string.IsNullOrWhiteSpace(e.MachineName) ? "Pe o stație nenumită în eveniment" : $"Pe [{e.MachineName}]";
 
-        internal static string By(ParsedEvent e) => EventFacts.Actor(e) is { } account ? $", din contul „{EventFacts.Shown(account, 120)}”" : "";
+        internal static string By(ParsedEvent e)
+        {
+            var actor = EventFacts.Actor(e) is { } account ? $"„{EventFacts.Shown(account, 120)}”" : null;
+            if (EventFacts.StartedFor(e) is not { } target) return actor is null ? "" : $", din contul {actor}";
+            var forWhom = $", pornit pentru contul „{EventFacts.Shown(target.Account, 120)}”";
+            if (actor is null) return forWhom;
+            var name = EventFacts.ActorName(e)!;
+            return PlainStory.IsStationAccount(name) || PlainStory.IsOwnMachineAccount(name, e.MachineName ?? "")
+                ? $"{forWhom}, de Windows (contul {actor})" : $"{forWhom}, de contul {actor}";
+        }
 
         private static EventJudgement? OfProcess(ParsedEvent e, EventFacts.ProcessStart p, LogMaintenancePolicy? policy)
         {
@@ -86,6 +95,8 @@ namespace LogAnalyzer.Core.Services
             var program = p.Command.Program.Length > 0 ? p.Command.Program : "un program";
             var parent = EventFacts.FileName(p.ParentImage) is { Length: > 0 } f ? $", pornit de {f}" : "";
             var line = hit.Item.Length > 0 ? $"Comanda: „{hit.Item}”." : "Evenimentul nu conține linia de comandă.";
+            if (EventFacts.StartedFor(e) is { } target && hit.Plain.Length > 0)
+                hit = hit with { Plain = $"{hit.Plain}; programul a fost pornit pentru contul „{EventFacts.Shown(target.Name, 120)}”" };
             return hit with { Seen = $"{On(e)} a pornit {program}{By(e)}{parent} ({p.Where}). {line} {hit.Seen}" };
         }
 
