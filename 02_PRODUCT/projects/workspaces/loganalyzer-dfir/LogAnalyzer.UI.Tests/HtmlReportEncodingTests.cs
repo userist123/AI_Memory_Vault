@@ -30,39 +30,6 @@ namespace LogAnalyzer.UI.Tests
             Assert.Contains("default-src 'none'", html);
         }
 
-        [Fact]
-        public void ForensicHtmlReport_EncodesEveryEvidenceField_AndCarriesCsp()
-        {
-            var issue = new DetectedIssue
-            {
-                Title = ScriptPayload,
-                Severity = AttributePayload,
-                Explanation = AttributePayload,
-                MitreTechniqueId = QuotePayload,
-                ComplianceTag = ScriptPayload,
-            };
-            var item = new TimelineItem
-            {
-                Timestamp = DateTime.UtcNow,
-                Source = ScriptPayload,
-                Category = AttributePayload,
-                UserOrHost = ScriptPayload,
-                Description = AttributePayload + QuotePayload,
-            };
-            var path = Path.Combine(Path.GetTempPath(), "la-html-enc-" + Guid.NewGuid().ToString("N") + ".html");
-            try
-            {
-                HtmlReportService.GenerateReport(path, new List<DetectedIssue> { issue }, new List<TimelineItem> { item },
-                    ScriptPayload, 1, 1, 1, AttributePayload);
-                var html = File.ReadAllText(path);
-                AssertNoRawPayload(html);
-            }
-            finally
-            {
-                if (File.Exists(path)) File.Delete(path);
-            }
-        }
-
         [Theory]
         [InlineData(true)]
         [InlineData(false)]

@@ -8,7 +8,7 @@ and the unclassified edition keeps all of it.
 | | P1 classified | P2 / P3 unclassified |
 |---|---|---|
 | Project / executable | `LogAnalyzer.App.Classified` / `LogAnalyzer.Classified.exe` | `LogAnalyzer.App` / `LogAnalyzer.exe` |
-| Network code (HTTP clients, syslog receiver, SIEM forwarder, LDAP, domain-controller logs, remote/live event-log sessions, connectivity probe) | **not compiled in** | `LogAnalyzer.Connectors` |
+| Network code (HTTP clients, syslog receiver, LDAP, domain-controller logs, remote/live event-log sessions, connectivity probe) | **not compiled in** | `LogAnalyzer.Connectors` |
 | Any AI (local loopback model included) | **not compiled in** (option below) | `LogAnalyzer.Ai` |
 | Host-modifying actions (per-program containment, firewall isolation / IoC blocking, `auditpol /set`, registry writes of the policy executor, process suspension, audit collection script) | **not compiled in** | `LogAnalyzer.Response` |
 | Updates | none exist in either edition today | none |
@@ -22,7 +22,7 @@ Both editions require sign-in (card + PIN; the primary administrator may also us
 administrator/operator model; the only difference is the default of the missing-CRL policy (classified: refuse, unclassified: warn).
 See `AUTHENTICATION.md`.
 
-**Not available in 1.0:** SIEM forwarding and syslog reception are present as code in `LogAnalyzer.Connectors`, but no screen of the product uses them. There is no self-update.
+**Not available in 1.0:** there is no SIEM forwarding. Syslog reception is present as code in `LogAnalyzer.Connectors`, but no screen of the product uses it. There is no self-update.
 
 ## How the code is organised
 - Shared: `LogAnalyzer.Core`, `.Infrastructure`, `.Dfir.Core`, `.Dfir.Windows` (parsers, analysis, evidence, timeline, case, read-only

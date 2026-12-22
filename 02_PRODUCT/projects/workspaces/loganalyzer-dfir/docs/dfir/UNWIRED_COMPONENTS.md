@@ -1,15 +1,21 @@
-# LogAnalyzer - unwired components (stage 2, WP1)
+# LogAnalyzer - unwired components
 
-Components below have **no production consumer** (no use outside tests in the compiled projects `LogAnalyzer.App`, `Core`, `Infrastructure`, `Dfir.Core`, `Dfir.Windows`), re-checked on 2026-10-08 with a whole-word search. They are not production-ready and nothing is built on them. Per owner decision 4 they are left untouched in stage 2: not deleted, not finished. Each source file carries a one-line `// UNWIRED` comment; no behaviour changed.
+Re-checked on 2026-12-22, when the code with no production consumer was removed from the product.
 
-The authoritative list, with what each would need in order to be wired, is section 5 of `CONTRACT_AUDIT_STAGE1.md`.
+**Removed** (they were compiled into the program and nothing called them), with the tests that tested only them:
 
-Marked in code in this change:
+- Parsers (`LogAnalyzer.Infrastructure/Parsers`): `AmcacheShimcacheParser`, `AntiForensicsArtifactsParser`, `BrowserForensicsParser`, `CrossPlatformLogsParser`, `EvtxCarverEngine`, `LnkParserPlugin`, `M365EntraIdLogsParser`, the legacy `MftParser`, `PrefetchParserPlugin`, `RdpBitmapCacheParser`, `RegistryParser`, `ShimcacheParserPlugin`, `SrumParser`, `UsbForensicsParser`, `UserActivityParser`, `VolatilityBridgeParser`.
+- Services (`LogAnalyzer.Core/Services`): `CaseSnapshotService`, `CaseUcoExportService`, `DfirCasePackagingService`, `DnsTunnelingClassifier`, `EntropyFeatureExtractor`, `HtmlReportService`, `Nis2NotificationService`, `ProcessLineageCorrelator`, `SecurityEventIngestionService`, `SigmaTranspilerService`, `StixBundleExportService`, `SuperTimelineExportService`.
+- Models (`LogAnalyzer.Core/Models`): `CopilotInvestigationResult`, `KnowledgeBaseEntry`, `CorrelatedProcessNode`, `SecurityEventRecord`.
+- `LogAnalyzer.Connectors/Network/SiemForwarderService.cs`: the product sends nothing to a SIEM and has no code for it.
 
-- Parsers (`LogAnalyzer.Infrastructure/Parsers`): `MftParser`, `AntiForensicsArtifactsParser`, `UsbForensicsParser`, `BrowserForensicsParser`, `SrumParser`, `AmcacheShimcacheParser`, `LnkParserPlugin`, `PrefetchParserPlugin`, `ShimcacheParserPlugin`, `UserActivityParser`, `VolatilityBridgeParser`, `RdpBitmapCacheParser`, `CrossPlatformLogsParser`, `EvtxCarverEngine`, `M365EntraIdLogsParser`, `RegistryParser`, and the legacy `PrefetchParser` (same simple name as the wired `LogAnalyzer.Dfir.Windows.Parsers.PrefetchParser`).
-- Services (`LogAnalyzer.Core/Services`): `DnsTunnelingClassifier`, `LivingOffTheCloudEngine`, `ProcessInjectionDetector`, `SysmonCorrelationEngine`, `StixBundleExportService`, `CaseSnapshotService`, `AutomatedRuleGenerator`, `OfflineThreatFeedMatcher`, `SecurityEventIngestionService`.
+The product therefore has no NIS2 notification draft, no CASE/UCO, STIX-bundle or Plaso export, no KQL/SPL rule conversion and no SIEM forwarding. Bringing any of them back means writing it again, with a production consumer from the start (Global Production-Consumer Rule).
+
+**Still in the source and looking unused to a word search, but alive:** `TermExtension` (used from XAML), `DllSearchOrder` (module initialiser), `ReportPdfText` (global using), `SpecNames` (global using).
 
 Not edited, noted only:
 
-- The workspace-root legacy tree (`Views/`, `ViewModels/`, `Services/`, `App.xaml.cs`, `MainWindow.xaml`, the root `*.csproj`) is not part of `LogAnalyzer.slnx` and is not built by `loganalyzer-dfir-build.yml`. Its `MainWindow.xaml` and `Views/DashboardView.xaml` still contain the static strings (`ALL SYSTEMS NORMAL`, `SHIELD ARMED & SECURE`, `EVIDENCE VAULT SECURED`) that WP1 removed from `LogAnalyzer.App`. They stay as they are until the owner decides wire-or-retire; they must not be shipped or presented as the product UI.
+- `_recovered/` holds the retired legacy application. It is not part of `LogAnalyzer.slnx`, is not built and is not shipped.
 - `LogAnalyzer.Dfir.Cli` (`ladfir`) does not exist.
+
+Sections 1-7 of `CONTRACT_AUDIT_STAGE1.md` are the audit as it was on 2026-10-08.

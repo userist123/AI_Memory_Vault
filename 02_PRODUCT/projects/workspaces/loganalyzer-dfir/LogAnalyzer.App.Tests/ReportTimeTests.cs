@@ -21,29 +21,6 @@ public class ReportTimeTests
     }
 
     [Fact]
-    public void The_html_timeline_writes_utc()
-    {
-        var path = Path.Combine(Path.GetTempPath(), "la-l-" + Guid.NewGuid().ToString("N") + ".html");
-        try
-        {
-            HtmlReportService.GenerateReport(path, new List<DetectedIssue>(), [new TimelineItem { Timestamp = Utc.ToLocalTime() }, new TimelineItem()], "", 2, 0, 0, "op");
-            var html = File.ReadAllText(path);
-            Assert.Contains(">2026-03-01 23:30:00 UTC<", html);
-            Assert.Contains(">fără oră<", System.Net.WebUtility.HtmlDecode(html));
-        }
-        finally { File.Delete(path); }
-    }
-
-    [Fact]
-    public void The_nis2_draft_never_prints_an_empty_stage_time()
-    {
-        var story = new AttackStoryline { Nodes = [new AttackStorylineNode { StageName = "1. Execuție", Title = "t" }] };
-        var text = new Nis2NotificationService().GenerateDnscDraft(Nis2Stage.Notification_72h, new Nis2Entity(), "", "T", "", null, story, 1, 1);
-        Assert.Contains("Prima activitate observată în probe: fără oră", text);
-        Assert.Contains("• fără oră — 1. Execuție: t", text);
-    }
-
-    [Fact]
     public void The_pdf_and_the_storyline_button_say_what_they_are()
     {
         var dir = AppContext.BaseDirectory;

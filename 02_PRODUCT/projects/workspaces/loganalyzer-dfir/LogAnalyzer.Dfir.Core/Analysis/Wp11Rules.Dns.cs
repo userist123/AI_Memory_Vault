@@ -24,7 +24,7 @@ public static partial class Wp11Rules
     /// latest earlier process start (a Candidate: ids are reused). One finding per process. A lookup is not a connection.
     /// DNS-SERVER-CHANGED: a different name-server set for the same interface among registry NameServer rows (Source "SystemConfig", fields
     /// Interface and NameServer, produced by a collector that reads Tcpip\Parameters\Interfaces); the NetworkProfile log carries no DNS
-    /// server data and is only attached as context. DnsTunnelingClassifier (LogAnalyzer.Core) is not wired here: it lives in another layer.
+    /// server data and is only attached as context. No tunnelling classification is done.
     /// </summary>
     private static void Dns(Ctx c, List<Finding> o)
     {

@@ -354,7 +354,7 @@ public static class RuleContracts
         R("DNS-RARE-DOMAIN", W11, SemanticType.Observation, "Un domeniu rar în caz a fost rezolvat de o unealtă Windows abuzată frecvent sau de un proces dintr-o locație în care utilizatorii pot scrie.",
             ["Rezolvarea unui nume nu dovedește o conexiune sau un transfer.", "Rar înseamnă rar în dovezile acestui caz (cel mult N apariții), nu rar în general.",
              "În DNS-Client 3006/3008/3020 procesul este dedus din PID și poate fi greșit (PID-urile se reutilizează); Sysmon 22 numește procesul direct.",
-             "Pragul este un număr de apariții, nu un model statistic; nu clasifică tunelarea DNS (DnsTunnelingClassifier nu este conectat aici)."],
+             "Pragul este un număr de apariții, nu un model statistic; nu clasifică tunelarea DNS."],
             ["Conexiunea efectivă (firewall 5156, Sysmon 3, PCAP) și răspunsul DNS.", "Reputația domeniului și proprietarul lui."],
             ["Verificați domeniul și adresa rezolvată.", "Căutați conexiuni ale procesului către adresa rezolvată."]),
         R("DNS-SERVER-CHANGED", W11, SemanticType.Configuration, "Serverele DNS configurate pentru o interfață au fost diferite în valorile NameServer colectate.",
