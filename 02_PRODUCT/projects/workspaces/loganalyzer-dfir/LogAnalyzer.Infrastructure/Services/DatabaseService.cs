@@ -82,12 +82,23 @@ namespace LogAnalyzer.Infrastructure.Services
         }
 
         /// <summary>
-        /// The tables of this version, the blocks empty, unless they are there. The rows of version 1.0.0 stay in its tables until they are taken over; its indexes would only slow
-        /// that down.
+        /// Makes the tables of this version in the database of version 1.0.0. Its rows stay in its tables until they are taken over; its indexes would only slow that down. Those of a
+        /// large log take a second each to drop, so an import can come in between.
+        /// </summary>
+        private void Update(SqliteConnection connection)
+        {
+            Execute(connection, "PRAGMA secure_delete = OFF");   // what the indexes hold stays in the rows
+            foreach (var index in new[] { "idx_events_time", "idx_events_machine", "idx_timeline_time", "idx_reg_key" })
+                Writing.WriteInBetween(() => Execute(connection, "DROP INDEX IF EXISTS " + index));
+            Writing.WriteInBetween(() => MakeTables(connection));
+        }
+
+        /// <summary>
+        /// The tables of this version, the blocks empty, unless they are there. SQLite tells by schema_version alone that the tables another connection knows are gone. An emptied file
+        /// begins that number anew, so the same one would come back and a page that is being read or converted would go on in the places of the old tables: each time a new one is drawn.
         /// </summary>
         private void MakeTables(SqliteConnection connection)
         {
-            Execute(connection, "PRAGMA secure_delete = OFF");   // for the pages of the indexes: what they hold stays in the rows
             using var transaction = connection.BeginTransaction();
             if (IsCurrent(connection)) return;                   // asked here, where nobody else writes: made a second time (the application may be open twice) they would lose their rows
             Execute(connection, @"
@@ -124,16 +135,13 @@ namespace LogAnalyzer.Infrastructure.Services
                     UserOrHost TEXT,
                     Description TEXT
                 );
-                DROP INDEX IF EXISTS idx_events_eid;
-                DROP INDEX IF EXISTS idx_events_time;
-                DROP INDEX IF EXISTS idx_reg_key;
-                DROP INDEX IF EXISTS idx_timeline_time;
-                DROP INDEX IF EXISTS idx_events_machine;
+                DROP INDEX IF EXISTS idx_events_eid;   -- the mark of version 1.0.0 (IsCurrent): it goes when the blocks are made anew, not before
                 " + _events.CreateSql + _timeline.CreateSql + $@"
                 DROP TABLE IF EXISTS DataSet;
                 CREATE TABLE DataSet (Id INTEGER NOT NULL);
                 INSERT INTO DataSet VALUES ({BitConverter.ToInt64(RandomNumberGenerator.GetBytes(8))});
-                PRAGMA user_version = {Layout};");
+                PRAGMA user_version = {Layout};
+                PRAGMA schema_version = {RandomNumberGenerator.GetInt32(10_000_000, int.MaxValue / 2)};");
             transaction.Commit();
         }
 
@@ -530,7 +538,7 @@ namespace LogAnalyzer.Infrastructure.Services
             var connection = OpenEncryptedConnection(_dbPath);
             try
             {
-                if (!IsCurrent(connection)) Writing.WriteInBetween(() => MakeTables(connection));
+                if (!IsCurrent(connection)) Update(connection);
                 return connection;
             }
             catch

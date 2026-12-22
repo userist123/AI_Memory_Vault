@@ -16,7 +16,8 @@ namespace LogAnalyzer.App.Tests;
 /// </summary>
 public sealed class DatabaseConversionTests : IDisposable
 {
-    private const int EventRows = 5000, TimelineRows = 4500, AtOnce = 2040;   // three transactions each
+    private const int EventRows = 5000, TimelineRows = 4500, AtOnce = 2040;   // three transactions each,
+    private const int TablesMade = 5;                                         // after four that drop an index each and the one that makes the tables
     private static readonly byte[] Key = [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "la-conversion-" + Guid.NewGuid().ToString("N"));
     private readonly DatabaseOfVersion100 _old;
@@ -76,7 +77,7 @@ public sealed class DatabaseConversionTests : IDisposable
     private static (long Layout, long Events, long Timeline) OldRows(string directory) =>
         (Run(directory, "PRAGMA user_version"), Run(directory, "SELECT count(*) FROM Events"), Run(directory, "SELECT count(*) FROM Timeline"));
 
-    /// <summary>Calls back after every transaction that changed the database: the first makes the tables, each of the next ones takes some of the old rows.</summary>
+    /// <summary>Calls back with every transaction that changes the database.</summary>
     private DatabaseService Watched(Action<int> committed)
     {
         var commits = 0;
@@ -111,7 +112,7 @@ public sealed class DatabaseConversionTests : IDisposable
         using var stop = new CancellationTokenSource();
         long left = 0;
         DatabaseService db = null!;
-        db = Watched(commit => { if (commit == 3) { left = db.RowsToTakeOver.Events; stop.Cancel(); } });
+        db = Watched(commit => { if (commit == TablesMade + 2) { left = db.RowsToTakeOver.Events; stop.Cancel(); } });
         Assert.ThrowsAny<OperationCanceledException>(() => db.GetEventsCount(null!, null!, null!, stop.Token));
         Assert.Equal(EventRows - AtOnce, left);                       // what the page says while the second part runs
         Assert.Equal((2, EventRows - 2 * AtOnce, TimelineRows), OldRows(_dir));
@@ -174,14 +175,15 @@ public sealed class DatabaseConversionTests : IDisposable
         Assert.Equal(expected, Shown(other));
     }
 
-    [Fact]
-    public void An_import_that_begins_during_the_conversion_leaves_only_its_own_rows()
+    [Theory]
+    [InlineData(1), InlineData(2), InlineData(3), InlineData(4), InlineData(TablesMade), InlineData(TablesMade + 1), InlineData(TablesMade + 2)]
+    public void An_import_that_begins_during_the_conversion_leaves_only_its_own_rows(int step)
     {
         Filled();
         using var begun = new ManualResetEventSlim();
         DatabaseService db = null!;
-        // the import comes while the first rows are taken over and waits for its turn: it is the next one, not the last (the window waits for it)
-        db = Watched(commit => { if (commit == 2) { begun.Set(); SpinWait.SpinUntil(() => db.Writing.Wanted, TimeSpan.FromSeconds(20)); } });
+        // the import comes in the middle of this step and waits for its turn: it is the next one, not the last (the window waits for it)
+        db = Watched(commit => { if (commit == step) { begun.Set(); SpinWait.SpinUntil(() => db.Writing.Wanted, TimeSpan.FromSeconds(20)); } });
         var page = Task.Factory.StartNew(() => db.GetEvents(20_000, 0, null!, null!, null!).Select(e => e.Message).ToList(), TaskCreationOptions.LongRunning);
         Assert.True(begun.Wait(TimeSpan.FromSeconds(20)));
         db.ClearDatabase();
@@ -189,6 +191,35 @@ public sealed class DatabaseConversionTests : IDisposable
         Assert.All(page.Result, message => Assert.Equal("importul nou", message));   // empty when the page was read between the two
         Assert.Equal((10, 0), (db.GetEventsCount(null!, null!, null!), db.GetTimelineCount(null!)));
         Assert.Equal((2, 0, 0), OldRows(_dir));
+        Assert.Equal("ok", Checked());
+    }
+
+    /// <summary>What SQLite says of the whole file.</summary>
+    private string Checked()
+    {
+        using var connection = Open(_dir);
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA integrity_check";
+        return (string)command.ExecuteScalar()!;
+    }
+
+    [Fact]
+    public void The_tables_made_for_an_import_never_look_like_the_ones_before()
+    {
+        // SQLite tells by one number that the tables a connection knows are not there any more. Emptying the file begins it anew: with the same number again, a page that was
+        // being read or converted would go on in the places of the old tables, and destroy the new ones
+        _old.InitializeDatabase();
+        var db = new DatabaseService(_dir, Key);
+        var seen = new List<long> { Run(_dir, "PRAGMA schema_version") };
+        db.GetEventsCount(null!, null!, null!);
+        seen.Add(Run(_dir, "PRAGMA schema_version"));
+        for (var import = 0; import < 5; import++)
+        {
+            db.ClearDatabase();
+            seen.Add(Run(_dir, "PRAGMA schema_version"));
+        }
+        Assert.Equal(seen.Count, seen.Distinct().Count());
+        Assert.All(seen.Skip(1), number => Assert.True(number > 1_000_000, $"near the numbers that are counted up from 1: {number}"));
     }
 
     [Fact]
@@ -240,7 +271,7 @@ public sealed class DatabaseConversionTests : IDisposable
         {
             Opened = connection =>
             {
-                raw.sqlite3_commit_hook(connection.Handle, _ => { if (Interlocked.Increment(ref commits) == 2) stop.Cancel(); return 0; }, null);
+                raw.sqlite3_commit_hook(connection.Handle, _ => { if (Interlocked.Increment(ref commits) == TablesMade + 1) stop.Cancel(); return 0; }, null);
                 raw.sqlite3_trace(connection.Handle, (_, sql) =>
                 {
                     if (sql != "VACUUM" || compacting.IsSet) return;
