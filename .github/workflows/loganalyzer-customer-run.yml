@@ -1,0 +1,160 @@
+name: LogAnalyzer customer run
+
+# The published application on a real Windows desktop, driven through its own windows the way a customer does: activation with a licence issued by
+# the vendor's tool, the first administrator, every page, the station control with its report, an investigation of the station, a second start.
+# The licence key pair is made for this run and dies with the runner; the package built here is never delivered (the delivered one comes from
+# loganalyzer-dfir-build.yml, with the vendor's public key).
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '02_PRODUCT/projects/workspaces/loganalyzer-dfir/**'
+      - '.github/workflows/loganalyzer-customer-run.yml'
+  pull_request:
+    paths:
+      - '02_PRODUCT/projects/workspaces/loganalyzer-dfir/**'
+      - '.github/workflows/loganalyzer-customer-run.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: 02_PRODUCT/projects/workspaces/loganalyzer-dfir
+
+jobs:
+  customer-run:
+    name: Run ${{ matrix.edition }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: LogAnalyzer.Standalone
+            project: LogAnalyzer.App.Classified/LogAnalyzer.App.Classified.csproj
+            module: insula
+          - edition: LogAnalyzer.Retea
+            project: LogAnalyzer.App.Network/LogAnalyzer.App.Network.csproj
+            module: arhipelag
+          - edition: LogAnalyzer.Internet
+            project: LogAnalyzer.App/LogAnalyzer.App.csproj
+            module: continent
+    env:
+      EDITION: ${{ matrix.edition }}
+      PROJECT: ${{ matrix.project }}
+      MODULE: ${{ matrix.module }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/global.json
+
+      - name: Licence key of this run
+        shell: pwsh
+        run: |
+          dotnet build LogAnalyzer.KeyGen/LogAnalyzer.KeyGen.csproj -c Release -o "$env:RUNNER_TEMP/keygen" -nologo -v q
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:RUNNER_TEMP/keygen/LogAnalyzer.KeyGen.exe" license-keygen "$env:RUNNER_TEMP/licence.key" "$env:RUNNER_TEMP/licence.pub"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory -Force -Path LogAnalyzer.Core/Licensing | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/licence.pub" LogAnalyzer.Core/Licensing/license-public-keys.txt -Force
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          dotnet publish $env:PROJECT -c Release -p:PublishProfile=win-x64-singlefile -nologo -v q
+          exit $LASTEXITCODE
+
+      - name: Use the application
+        shell: pwsh
+        env:
+          # Only while the run is being written: the pictures are in the artifact.
+          E2E_PRINT_PICTURES: 'true'
+        run: |
+          $target = Join-Path $env:ProgramFiles "LogAnalyzer/$env:EDITION"
+          New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+          Copy-Item -Path "publish/$env:EDITION/win-x64" -Destination $target -Recurse
+          & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File eng/e2e/Invoke-CustomerRun.ps1 `
+            -Exe (Join-Path $target "$env:EDITION.exe") -KeyGen "$env:RUNNER_TEMP/keygen/LogAnalyzer.KeyGen.exe" -PrivateKey "$env:RUNNER_TEMP/licence.key" `
+            -Module $env:MODULE -OutputDirectory "$env:RUNNER_TEMP/customer-run"
+          exit $LASTEXITCODE
+
+      - name: Upload pictures and reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: customer-run-${{ matrix.edition }}
+          path: ${{ runner.temp }}/customer-run
+          if-no-files-found: warn
+          retention-days: 14
+
+  probe:
+    name: Data folder on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/global.json
+
+      - name: What a file opened without sharing refuses
+        shell: pwsh
+        run: |
+          Add-Type -TypeDefinition @'
+          using System; using System.IO; using System.Runtime.InteropServices; using Microsoft.Win32.SafeHandles;
+          public static class Probe {
+            [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern SafeFileHandle CreateFileW(string n, uint a, uint s, IntPtr sec, uint d, uint f, IntPtr t);
+            [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+            [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint a, out IntPtr t);
+            [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool LookupPrivilegeValueW(string s, string n, out long l);
+            [StructLayout(LayoutKind.Sequential, Pack = 4)] struct TP { public uint Count; public long Luid; public uint Attr; }
+            [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr t, bool d, ref TP n, uint l, IntPtr p, IntPtr r);
+            public static int Enable(string name) {
+              IntPtr t; long l; OpenProcessToken(GetCurrentProcess(), 0x28, out t); LookupPrivilegeValueW(null, name, out l);
+              var tp = new TP { Count = 1, Luid = l, Attr = 2 }; AdjustTokenPrivileges(t, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero); return Marshal.GetLastWin32Error();
+            }
+            public static int Open(string path, uint access, uint flags) {
+              using (var h = CreateFileW(path, access, 7, IntPtr.Zero, 3, flags, IntPtr.Zero)) return h.IsInvalid ? Marshal.GetLastWin32Error() : 0;
+            }
+          }
+          '@
+          Write-Host ([Environment]::OSVersion.VersionString)
+          $folder = Join-Path $env:TEMP 'la-probe'; New-Item -ItemType Directory -Force $folder | Out-Null
+          foreach ($round in 'without privileges', 'with backup and restore privileges') {
+            if ($round -like 'with backup*') { 'SeBackupPrivilege', 'SeRestorePrivilege', 'SeTakeOwnershipPrivilege' | ForEach-Object { Write-Host "enable $_ $([Probe]::Enable($_))" } }
+            foreach ($holder in 'Read', 'ReadWrite') {
+              $file = Join-Path $folder "$holder.txt"; Set-Content $file 'x'
+              $held = [IO.FileStream]::new($file, 'Open', $holder, 'None')
+              foreach ($flags in 0, 0x02000000, 0x02200000) {
+                Write-Host ("{0}; held for {1} without sharing; flags 0x{2:x8}: read data -> {3}, attributes and rights -> {4}, delete -> {5}" -f $round, $holder, $flags,
+                  [Probe]::Open("\\?\$file", 0x81, $flags), [Probe]::Open("\\?\$file", 0x20080, $flags), [Probe]::Open("\\?\$file", 0x10080, $flags))
+              }
+              $held.Dispose()
+            }
+          }
+          Remove-Item $folder -Recurse -Force
+
+      - name: Tests of the data folder
+        shell: pwsh
+        run: |
+          dotnet test LogAnalyzer.Dfir.Tests/LogAnalyzer.Dfir.Tests.csproj -c Release -nologo -v q --filter "FullyQualifiedName~WindowsDataRootSystemTests|FullyQualifiedName~DataRootGuardTests"
+          exit $LASTEXITCODE

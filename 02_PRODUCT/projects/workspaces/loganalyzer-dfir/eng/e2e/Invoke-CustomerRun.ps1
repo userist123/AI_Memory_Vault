@@ -1,0 +1,518 @@
+﻿<#
+.SYNOPSIS
+  Runs a published edition on a real Windows desktop the way a customer does and says what it saw.
+.DESCRIPTION
+  Activation with a licence issued by LogAnalyzer.KeyGen for the hardware ID shown by the application, the first administrator, the first-run
+  guide, every page of the menu, the station control with its PDF report, an investigation of this station, then a second start. Everything
+  goes through the windows of the application (UI Automation for reading and typing, the real mouse for clicking), nothing through its code.
+  Exit 0 = every step passed. A step that fails is an error annotation, a picture in the output folder and exit code 1; the later steps still run
+  when they can. Runs under Windows PowerShell 5.1 (UI Automation is part of the .NET Framework there).
+.EXAMPLE
+  ./eng/e2e/Invoke-CustomerRun.ps1 -Exe $exe -KeyGen $keygen -PrivateKey $key -Module insula -OutputDirectory $out
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $Exe,
+    [Parameter(Mandatory)] [string] $KeyGen,
+    [Parameter(Mandatory)] [string] $PrivateKey,
+    [Parameter(Mandatory)] [ValidateSet('insula', 'arhipelag', 'continent')] [string] $Module,
+    [Parameter(Mandatory)] [string] $OutputDirectory,
+    [int] $ControlMinutes = 10,
+    [int] $InvestigationMinutes = 15
+)
+Set-StrictMode -Version 2
+$ErrorActionPreference = 'Stop'
+try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
+New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+Add-Type -IgnoreWarnings -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public sealed class LaWindow { public IntPtr Handle; public string Title; public string Class; public Rectangle Bounds; }
+
+public static class LaDesk
+{
+    delegate bool EnumProc(IntPtr window, IntPtr value);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        public ushort SpecVersion, DriverVersion, Size, DriverExtra;
+        public uint Fields;
+        public int PositionX, PositionY;
+        public uint DisplayOrientation, DisplayFixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string FormName;
+        public ushort LogPixels;
+        public uint BitsPerPel, PelsWidth, PelsHeight, DisplayFlags, DisplayFrequency;
+        public uint ICMMethod, ICMIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr value);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT bounds);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr context, uint flags);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr window, uint message, UIntPtr w, IntPtr l, uint flags, uint milliseconds, out UIntPtr result);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int mode, ref DEVMODE value);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref DEVMODE value, uint flags);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+
+    public static string Screen { get { return GetSystemMetrics(0) + "x" + GetSystemMetrics(1); } }
+
+    /// <summary>The largest mode up to the asked size; the runner starts at 1024x768.</summary>
+    public static string Enlarge(int width, int height)
+    {
+        DEVMODE best = new DEVMODE(); bool found = false; string seen = "";
+        for (int i = 0; ; i++)
+        {
+            DEVMODE m = new DEVMODE(); m.Size = (ushort)Marshal.SizeOf(typeof(DEVMODE));
+            if (!EnumDisplaySettingsW(null, i, ref m)) break;
+            string name = m.PelsWidth + "x" + m.PelsHeight;
+            if (!seen.Contains(name + " ")) seen += name + " ";
+            if (m.PelsWidth > width || m.PelsHeight > height) continue;
+            if (!found || (long)m.PelsWidth * m.PelsHeight > (long)best.PelsWidth * best.PelsHeight) { best = m; found = true; }
+        }
+        int code = found ? ChangeDisplaySettingsW(ref best, 0) : -99;
+        return "moduri: " + seen + "; ales " + best.PelsWidth + "x" + best.PelsHeight + " (cod " + code + ")";
+    }
+
+    public static List<LaWindow> Windows(int process)
+    {
+        var list = new List<LaWindow>();
+        EnumWindows(delegate(IntPtr w, IntPtr v)
+        {
+            uint pid; GetWindowThreadProcessId(w, out pid);
+            if (pid != (uint)process || !IsWindowVisible(w)) return true;
+            var title = new StringBuilder(512); GetWindowTextW(w, title, 512);
+            var name = new StringBuilder(256); GetClassNameW(w, name, 256);
+            RECT r; GetWindowRect(w, out r);
+            if (r.Right - r.Left < 40 || r.Bottom - r.Top < 20) return true;
+            list.Add(new LaWindow { Handle = w, Title = title.ToString(), Class = name.ToString(), Bounds = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) });
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+
+    public static bool Responds(IntPtr window, int milliseconds)
+    {
+        UIntPtr result;
+        return SendMessageTimeoutW(window, 0, UIntPtr.Zero, IntPtr.Zero, 0x0002, (uint)milliseconds, out result) != IntPtr.Zero;
+    }
+
+    public static void Front(IntPtr window) { SetForegroundWindow(window); }
+
+    public static void Click(int x, int y)
+    {
+        SetCursorPos(x, y); System.Threading.Thread.Sleep(60);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(40);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    public static Bitmap Picture(IntPtr window)
+    {
+        RECT r; GetWindowRect(window, out r);
+        var bitmap = new Bitmap(Math.Max(1, r.Right - r.Left), Math.Max(1, r.Bottom - r.Top));
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            IntPtr dc = g.GetHdc();
+            try { PrintWindow(window, dc, 2); } finally { g.ReleaseHdc(dc); }
+        }
+        return bitmap;
+    }
+}
+'@
+
+$AE = [Windows.Automation.AutomationElement]
+$Type = [Windows.Automation.ControlType]
+$Below = [Windows.Automation.TreeScope]::Descendants
+$script:App = $null
+$script:Problems = New-Object Collections.ArrayList
+$script:Shots = 0
+
+# ---- windows and elements -----------------------------------------------------------------------------------------------------------
+
+function Get-AppWindows { if ($null -eq $script:App -or $script:App.HasExited) { return @() }; return @([LaDesk]::Windows($script:App.Id)) }
+
+function Wait-Window([string] $Title, [int] $Seconds = 60) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $until) {
+        $w = Get-AppWindows | Where-Object { $_.Title -like $Title } | Select-Object -First 1
+        if ($w) { return $w }
+        if ($script:App.HasExited) { throw "aplicația s-a închis singură (cod $($script:App.ExitCode)) înainte de fereastra '$Title'" }
+        Start-Sleep -Milliseconds 300
+    }
+    throw "fereastra '$Title' nu a apărut în $Seconds s; ferestre deschise: $((Get-AppWindows | ForEach-Object { "[$($_.Class)] $($_.Title)" }) -join ' | ')"
+}
+
+# The splash window has the same title as the main window; the main one is wide.
+function Wait-Main([int] $Seconds = 120) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $until) {
+        $w = Get-AppWindows | Where-Object { $_.Title -eq 'LogAnalyzer' -and $_.Bounds.Width -ge 900 } | Select-Object -First 1
+        if ($w) { return $w }
+        if ($script:App.HasExited) { throw "aplicația s-a închis singură (cod $($script:App.ExitCode)) înainte de fereastra principală" }
+        Start-Sleep -Milliseconds 300
+    }
+    throw "fereastra principală nu a apărut în $Seconds s; ferestre deschise: $((Get-AppWindows | ForEach-Object { "[$($_.Class)] $($_.Title)" }) -join ' | ')"
+}
+
+function Wait-NoWindow([string] $Title, [int] $Seconds = 30) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $until) {
+        if (-not (Get-AppWindows | Where-Object { $_.Title -like $Title })) { return $true }
+        Start-Sleep -Milliseconds 300
+    }
+    return $false
+}
+
+function Get-Root($Window) { return $AE::FromHandle($Window.Handle) }
+
+function New-Condition([string] $Name, $ControlType) {
+    $byName = New-Object Windows.Automation.PropertyCondition($AE::NameProperty, $Name)
+    if ($null -eq $ControlType) { return $byName }
+    return New-Object Windows.Automation.AndCondition($byName, (New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $ControlType)))
+}
+
+function Find-Element($Window, [string] $Name, $ControlType = $null, [int] $Seconds = 15, [switch] $Optional) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    do {
+        try { $e = (Get-Root $Window).FindFirst($Below, (New-Condition $Name $ControlType)); if ($e) { return $e } } catch [Windows.Automation.ElementNotAvailableException] { }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $until)
+    if ($Optional) { return $null }
+    throw "elementul '$Name' nu a fost găsit în fereastra '$($Window.Title)'"
+}
+
+function Get-Texts($Window, [int] $Max = 400) {
+    $found = (Get-Root $Window).FindAll($Below, (New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $Type::Text)))
+    $texts = New-Object Collections.ArrayList
+    foreach ($e in $found) {
+        try { if (-not $e.Current.IsOffscreen -and $e.Current.Name) { [void]$texts.Add(($e.Current.Name -replace '\s+', ' ')) } } catch { }
+        if ($texts.Count -ge $Max) { break }
+    }
+    return @($texts)
+}
+
+function Invoke-Click($Element) {
+    try { $Element.SetFocus() } catch { }
+    Start-Sleep -Milliseconds 120
+    $r = $Element.Current.BoundingRectangle
+    if ($r.IsEmpty -or $r.Width -lt 1) { throw "'$($Element.Current.Name)' nu este pe ecran" }
+    if (-not $Element.Current.IsEnabled) { throw "'$($Element.Current.Name)' este dezactivat" }
+    [LaDesk]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+    Start-Sleep -Milliseconds 200
+}
+
+function Set-Value($Element, [string] $Value) { $Element.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Value) }
+function Get-Value($Element) { return $Element.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value }
+
+# ---- report -------------------------------------------------------------------------------------------------------------------------
+
+function Save-Picture($Window, [string] $Name) {
+    if ($null -eq $Window) { return }
+    $script:Shots++
+    $file = Join-Path $OutputDirectory ('{0:00}-{1}.png' -f $script:Shots, ($Name -replace '[^\w\-]+', '-'))
+    try {
+        $bitmap = [LaDesk]::Picture($Window.Handle)
+        try {
+            $bitmap.Save($file, [Drawing.Imaging.ImageFormat]::Png)
+            if ($env:E2E_PRINT_PICTURES -eq 'true') { Write-Picture $bitmap ([IO.Path]::GetFileNameWithoutExtension($file)) }
+        } finally { $bitmap.Dispose() }
+    } catch { Write-Host "  (imaginea $Name nu a putut fi făcută: $($_.Exception.Message))" }
+}
+
+# The pictures are also an artifact; printing them (a small JPEG as text) is only for a place that can read the log and not the artifact.
+function Write-Picture($Bitmap, [string] $Name) {
+    $width = [Math]::Min(1200, $Bitmap.Width)
+    $small = New-Object Drawing.Bitmap($Bitmap, $width, [int]($Bitmap.Height * $width / $Bitmap.Width))
+    $stream = New-Object IO.MemoryStream
+    try {
+        $codec = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+        $options = New-Object Drawing.Imaging.EncoderParameters(1)
+        $options.Param[0] = New-Object Drawing.Imaging.EncoderParameter([Drawing.Imaging.Encoder]::Quality, [long]55)
+        $small.Save($stream, $codec, $options)
+        $text = [Convert]::ToBase64String($stream.ToArray())
+        for ($i = 0; $i -lt $text.Length; $i += 3000) { Write-Host ('PIC|{0}|{1}' -f $Name, $text.Substring($i, [Math]::Min(3000, $text.Length - $i))) }
+    } finally { $small.Dispose(); $stream.Dispose() }
+}
+
+function Add-Problem([string] $Text) { [void]$script:Problems.Add($Text); Write-Host "::error::$Text" }
+
+function Step([string] $Name, [scriptblock] $Body) {
+    Write-Host "::group::$Name"
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $ok = $false
+    try { & $Body; $ok = $true }
+    catch {
+        Add-Problem "$Name`: $($_.Exception.Message)"
+        Write-Host $_.ScriptStackTrace
+        foreach ($w in Get-AppWindows) {
+            Write-Host "  fereastră: [$($w.Class)] '$($w.Title)' $($w.Bounds)"
+            Save-Picture $w "esec-$Name"
+            try { Get-Texts $w 60 | ForEach-Object { Write-Host "    | $_" } } catch { }
+        }
+    }
+    Write-Host '::endgroup::'
+    Write-Host ('{0} {1} ({2:0.0} s)' -f $(if ($ok) { 'OK    ' } else { 'EȘEC  ' }), $Name, $clock.Elapsed.TotalSeconds)
+    return $ok
+}
+
+# A message box the step did not ask for: its text is a finding; it is closed so that the run can go on.
+function Assert-NoMessage([string] $Where) {
+    foreach ($w in @(Get-AppWindows | Where-Object { $_.Class -eq '#32770' })) {
+        $text = (Get-Texts $w 10) -join ' '
+        Save-Picture $w "mesaj-$Where"
+        Add-Problem "mesaj neașteptat ($Where): [$($w.Title)] $text"
+        $button = (Get-Root $w).FindFirst($Below, (New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $Type::Button)))
+        if ($button) { Invoke-Click $button; Start-Sleep -Milliseconds 500 }
+    }
+}
+
+# What must never be read on a screen: names of types, exceptions, unresolved bindings.
+$Leak = 'System\.[A-Z]\w+\.|NullReference|InvalidOperation|Exception\b|\{Binding|\bNaN\b|LogAnalyzer\.\w+\.\w+'
+
+function Read-Page([string] $Name, $Main) {
+    $texts = Get-Texts $Main
+    Write-Host "  $Name`: $($texts.Count) texte pe ecran"
+    foreach ($t in $texts | Where-Object { $_ -match $Leak }) { Add-Problem "pagina '$Name' arată un text intern: $($t.Substring(0, [Math]::Min(200, $t.Length)))" }
+    return $texts
+}
+
+function Start-App {
+    $script:App = Start-Process -FilePath $Exe -PassThru
+    $null = $script:App.Handle      # keeps the handle, so the exit code can be read later
+    Write-Host "  pornit: PID $($script:App.Id)"
+}
+
+function Wait-Idle($Window, [scriptblock] $Done, [int] $Minutes, [string] $What) {
+    $until = (Get-Date).AddMinutes($Minutes); $frozen = 0.0; $longest = 0.0; $last = ''
+    while ((Get-Date) -lt $until) {
+        if ($script:App.HasExited) { throw "aplicația s-a închis (cod $($script:App.ExitCode)) în timpul: $What" }
+        $c = [Diagnostics.Stopwatch]::StartNew()
+        while (-not [LaDesk]::Responds($Window.Handle, 1000) -and $c.Elapsed.TotalMinutes -lt $Minutes) { }
+        if ($c.Elapsed.TotalSeconds -gt 1) { $frozen += $c.Elapsed.TotalSeconds; $longest = [Math]::Max($longest, $c.Elapsed.TotalSeconds) }
+        $state = & $Done
+        if ($state -is [string]) { if ($state -and $state -ne $last) { $last = $state; Write-Host "  $((Get-Date).ToString('HH:mm:ss')) $($state.Substring(0, [Math]::Min(300, $state.Length)))" } }
+        elseif ($state) { Write-Host ('  fereastra nu a răspuns {0:0.0} s în total, cel mai mult {1:0.0} s la rând' -f $frozen, $longest); if ($longest -gt 10) { Add-Problem "$What`: fereastra a înghețat $([int]$longest) s la rând" }; return }
+        Start-Sleep -Milliseconds 700
+    }
+    throw "$What nu s-a terminat în $Minutes minute; ultima stare: $last"
+}
+
+function Get-NewFiles([datetime] $Since, [string] $Filter) {
+    $roots = @([Environment]::GetFolderPath('MyDocuments'), "$env:ProgramData\LogAnalyzer", "$env:LOCALAPPDATA\LogAnalyzer", "$env:APPDATA\LogAnalyzer", $OutputDirectory) | Where-Object { Test-Path -LiteralPath $_ }
+    return @($roots | ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -File -Filter $Filter -ErrorAction SilentlyContinue } | Where-Object { $_.LastWriteTime -ge $Since })
+}
+
+# ---- the run ------------------------------------------------------------------------------------------------------------------------
+
+Write-Host "Ecran: $([LaDesk]::Screen); $([LaDesk]::Enlarge(1920, 1080)); acum $([LaDesk]::Screen)"
+$account = 'admin.proba'
+$password = 'Proba-' + [guid]::NewGuid().ToString('N').Substring(0, 16) + '!'
+$runStarted = Get-Date
+
+$activated = Step 'Prima pornire și activarea licenței' {
+    Start-App
+    $w = Wait-Window '*activarea licen*' 120
+    Start-Sleep -Milliseconds 800
+    Save-Picture $w 'activare'
+    $hardwareId = Get-Value (Find-Element $w 'Hardware ID' $Type::Edit)
+    if ($hardwareId -notmatch '^[0-9A-F]{16}$') { throw "Hardware ID neașteptat: '$hardwareId'" }
+    $licences = @{}
+    foreach ($m in 'insula', 'arhipelag', 'continent') {
+        $file = Join-Path $env:TEMP "e2e-$m.lic"
+        $lines = & $KeyGen license-sign $PrivateKey --hardware-id $hardwareId --expires (Get-Date).ToUniversalTime().AddDays(30).ToString('yyyy-MM-dd') --module $m --holder 'Probă automată' --out $file
+        if ($LASTEXITCODE -ne 0) { throw "KeyGen nu a semnat licența: $($lines -join ' ')" }
+        $licences[$m] = [IO.File]::ReadAllText($file).Trim(); Remove-Item -LiteralPath $file
+    }
+    $box = Find-Element $w 'Licența' $Type::Edit
+    $verify = Find-Element $w 'Verifică și activează' $Type::Button
+    foreach ($wrong in @($licences.Keys | Where-Object { $_ -ne $Module })) {
+        Set-Value $box $licences[$wrong]; Invoke-Click $verify; Start-Sleep -Milliseconds 700
+        if (-not (Get-AppWindows | Where-Object { $_.Title -like '*activarea licen*' })) { throw "a fost acceptată o licență pentru modulul '$wrong'" }
+    }
+    Write-Host "  refuz pentru alt modul: $((Get-Texts $w | Where-Object { $_ -match 'modul' } | Select-Object -Last 1))"
+    Save-Picture $w 'activare-refuz-alt-modul'
+    Set-Value $box $licences[$Module]; Invoke-Click $verify
+    if (-not (Wait-NoWindow '*activarea licen*' 20)) { throw 'licența bună nu a fost acceptată' }
+}
+
+$ready = $activated -and (Step 'Administratorul principal' {
+    $w = Wait-Window '*autentificare*' 60
+    Start-Sleep -Milliseconds 800
+    Save-Picture $w 'prima-autentificare'
+    $notice = (Get-Root $w).FindFirst($Below, (New-Object Windows.Automation.PropertyCondition($AE::AutomationIdProperty, 'NoticeAck')))
+    if ($notice -and -not $notice.Current.IsOffscreen) { Invoke-Click $notice }
+    Set-Value (Find-Element $w 'Cont' $Type::Edit) $account
+    Set-Value (Find-Element $w 'Nume și prenume' $Type::Edit) 'Probă Automată'
+    Set-Value (Find-Element $w 'Parolă' $Type::Edit) 'scurta'
+    Set-Value (Find-Element $w 'Confirmare parolă' $Type::Edit) 'scurta'
+    $create = Find-Element $w 'Creează administratorul principal' $Type::Button
+    Invoke-Click $create; Start-Sleep -Seconds 1
+    if (-not (Get-AppWindows | Where-Object { $_.Title -like '*autentificare*' })) { throw 'a fost acceptată o parolă de 6 caractere' }
+    Set-Value (Find-Element $w 'Parolă' $Type::Edit) $password
+    Set-Value (Find-Element $w 'Confirmare parolă' $Type::Edit) $password
+    Invoke-Click $create
+    [void](Wait-Main)
+    Start-Sleep -Seconds 3
+    Assert-NoMessage 'după autentificare'
+})
+
+if ($ready) {
+    $main = Wait-Main
+
+    [void](Step 'Ghidul de început' {
+        $guide = Wait-Window 'Ghid de început' 15
+        Save-Picture $guide 'ghid-1'
+        for ($i = 0; $i -lt 6 -and (Get-AppWindows | Where-Object { $_.Title -eq 'Ghid de început' }); $i++) {
+            $next = Find-Element $guide 'Înainte' $Type::Button 1 -Optional
+            if (-not $next) { $next = Find-Element $guide 'Am înțeles' $Type::Button 2 }
+            Invoke-Click $next; Start-Sleep -Milliseconds 400
+        }
+        if (-not (Wait-NoWindow 'Ghid de început' 5)) { throw 'ghidul nu s-a închis' }
+    })
+
+    [void](Step 'Pagina de pornire' {
+        Save-Picture $main 'acasa'
+        Read-Page 'Acasă' $main | Select-Object -First 40 | ForEach-Object { Write-Host "    | $_" }
+    })
+
+    [void](Step 'Toate paginile' {
+        Invoke-Click (Find-Element $main 'Limbaj expert' $Type::RadioButton); Start-Sleep -Milliseconds 600
+        $advanced = Find-Element $main 'Avansat: toate paginile aplicației'
+        $pattern = $advanced.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+        if ($pattern.Current.ExpandCollapseState -ne 'Expanded') { $pattern.Expand(); Start-Sleep -Milliseconds 600 }
+        $radio = New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $Type::RadioButton)
+        $names = @((Get-Root $main).FindAll($Below, $radio) | Where-Object { $_.Current.BoundingRectangle.X -lt ($main.Bounds.X + 260) -and $_.Current.Name -notmatch '^Limbaj' } |
+            ForEach-Object { [pscustomobject]@{ Name = $_.Current.Name; Enabled = $_.Current.IsEnabled } })
+        Write-Host "  $($names.Count) intrări în meniu: $(($names | ForEach-Object { $_.Name + $(if (-not $_.Enabled) { ' (indisponibilă)' }) }) -join '; ')"
+        if ($names.Count -lt 12) { Add-Problem "meniul are numai $($names.Count) pagini" }
+        $seen = @{}
+        foreach ($page in $names) {
+            if ($seen[$page.Name] -or -not $page.Enabled) { continue }
+            $seen[$page.Name] = $true
+            try {
+                Invoke-Click (Find-Element $main $page.Name $Type::RadioButton)
+                Start-Sleep -Milliseconds 1200
+                $hung = [Diagnostics.Stopwatch]::StartNew()
+                while (-not [LaDesk]::Responds($main.Handle, 1000) -and $hung.Elapsed.TotalSeconds -lt 60) { }
+                if ($hung.Elapsed.TotalSeconds -gt 3) { Add-Problem ('pagina {0} blochează fereastra {1:0} s la deschidere' -f $page.Name, $hung.Elapsed.TotalSeconds) }
+                Assert-NoMessage $page.Name
+                $texts = @(Read-Page $page.Name $main)
+                if ($texts.Count -lt 8) { Add-Problem "pagina '$($page.Name)' este aproape goală ($($texts.Count) texte)" }
+                Save-Picture $main "pagina-$($page.Name)"
+            } catch { Add-Problem "pagina '$($page.Name)': $($_.Exception.Message)" }
+            if ($script:App.HasExited) { throw "aplicația s-a închis la pagina '$($page.Name)'" }
+        }
+        Invoke-Click (Find-Element $main 'Limbaj simplu' $Type::RadioButton); Start-Sleep -Milliseconds 400
+    })
+
+    [void](Step 'Controlul stației' {
+        $since = Get-Date
+        Invoke-Click (Find-Element $main 'Acasă' $Type::RadioButton); Start-Sleep -Seconds 1
+        Invoke-Click (Find-Element $main 'Fă controlul stației' $Type::Button)
+        $scope = Wait-Window 'Scopul cazului stației' 20
+        Set-Value (Find-Element $scope 'Scopul cazului' $Type::Edit) 'Probă automată a produsului pe un Windows curat'
+        Set-Value (Find-Element $scope 'Aprobator' $Type::Edit) 'Probă Automată'
+        Save-Picture $scope 'scopul-cazului'
+        Invoke-Click (Find-Element $scope 'Confirmă scopul' $Type::Button); Start-Sleep -Seconds 1
+        if (Get-AppWindows | Where-Object { $_.Title -eq 'Scopul cazului stației' }) { throw "scopul nu a fost acceptat: $((Get-Texts $scope | Where-Object { $_ -like 'Câmpuri*' }) -join ' ')" }
+        Wait-Idle $main {
+            Assert-NoMessage 'control'
+            $r = (Get-Root $main).FindFirst($Below, (New-Condition 'Rezultatele controlului' $null))
+            if ($r -and -not $r.Current.IsOffscreen) { return $true }
+            return ((Get-Texts $main 120 | Where-Object { $_ -match 'Control|control|citesc|Citesc|verific' } | Select-Object -Last 1) + '')
+        } $ControlMinutes 'controlul stației'
+        Save-Picture $main 'control-rezultat-acasa'
+        Read-Page 'Acasă, după control' $main | Select-Object -First 60 | ForEach-Object { Write-Host "    | $_" }
+        Invoke-Click (Find-Element $main 'Control stație' $Type::RadioButton); Start-Sleep -Seconds 2
+        Save-Picture $main 'control-pagina'
+        Read-Page 'Control stație, după control' $main | Select-Object -First 160 | ForEach-Object { Write-Host "    | $_" }
+        Invoke-Click (Find-Element $main 'Raport pentru proces-verbal (PDF)' $Type::Button)
+        $until = (Get-Date).AddSeconds(90); $pdf = @()
+        while ((Get-Date) -lt $until -and $pdf.Count -eq 0) { Start-Sleep -Seconds 1; Assert-NoMessage 'raportul controlului'; $pdf = @(Get-NewFiles $since '*.pdf') }
+        if ($pdf.Count -eq 0) { throw 'raportul PDF al controlului nu a apărut în 90 s' }
+        foreach ($p in $pdf) { Write-Host "  raport: $($p.Name), $([int]($p.Length / 1KB)) KB"; Copy-Item -LiteralPath $p.FullName -Destination $OutputDirectory -ErrorAction SilentlyContinue }
+        Save-Picture $main 'control-raport'
+    })
+
+    [void](Step 'Investigația acestei stații' {
+        Invoke-Click (Find-Element $main 'Investigație' $Type::RadioButton); Start-Sleep -Seconds 2
+        Invoke-Click (Find-Element $main 'Probele se colectează de pe această stație' $Type::RadioButton)
+        $next = Find-Element $main 'Înainte sau Pornește analiza' $Type::Button
+        Invoke-Click $next; Start-Sleep -Seconds 2
+        Save-Picture $main 'investigatie-pasul-2'
+        Invoke-Click $next; Start-Sleep -Seconds 1
+        Set-Value (Find-Element $main 'Scopul cazului' $Type::Edit) 'Probă automată a produsului pe un Windows curat'
+        Set-Value (Find-Element $main 'Aprobator' $Type::Edit) 'Probă Automată'
+        Save-Picture $main 'investigatie-pasul-3'
+        Invoke-Click $next
+        $log = Find-Element $main 'Jurnalul investigației (progres)' $null 30
+        $started = Get-Date
+        Wait-Idle $main {
+            Assert-NoMessage 'investigație'
+            $busy = (Get-Root $main).FindFirst($Below, (New-Condition 'Oprește analiza' $Type::Button))
+            if (((Get-Date) - $started).TotalSeconds -gt 10 -and (-not $busy -or $busy.Current.IsOffscreen)) { return $true }
+            return (((Get-Value $log) -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 1) + '')
+        } $InvestigationMinutes 'investigația'
+        Write-Host '  jurnalul investigației:'
+        (Get-Value $log) -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 60 | ForEach-Object { Write-Host "    | $_" }
+        Save-Picture $main 'investigatie-gata'
+        Read-Page 'Investigație, după analiză' $main | Select-Object -First 200 | ForEach-Object { Write-Host "    | $_" }
+    })
+
+    [void](Step 'A doua pornire' {
+        (Get-Root $main).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
+        if (-not $script:App.WaitForExit(30000)) {
+            foreach ($w in Get-AppWindows) { Save-Picture $w 'inchidere'; Write-Host "  la închidere: [$($w.Class)] '$($w.Title)' $((Get-Texts $w 10) -join ' ')" }
+            throw 'aplicația nu s-a închis în 30 s'
+        }
+        Write-Host "  închisă, cod $($script:App.ExitCode)"
+        Start-App
+        $w = Wait-Window '*autentificare*' 60      # no licence window and no question about the data folder in between
+        Save-Picture $w 'a-doua-autentificare'
+        $notice = (Get-Root $w).FindFirst($Below, (New-Object Windows.Automation.PropertyCondition($AE::AutomationIdProperty, 'NoticeAck')))
+        if ($notice -and -not $notice.Current.IsOffscreen) { Invoke-Click $notice }
+        Set-Value (Find-Element $w 'Cont' $Type::Edit) $account
+        Set-Value (Find-Element $w 'Parolă' $Type::Edit) $password
+        Invoke-Click (Find-Element $w 'Autentificare cu parolă' $Type::Button)
+        $again = Wait-Main
+        Start-Sleep -Seconds 5
+        Assert-NoMessage 'a doua pornire'
+        Save-Picture $again 'a-doua-pornire'
+        Read-Page 'Acasă, a doua pornire' $again | Select-Object -First 40 | ForEach-Object { Write-Host "    | $_" }
+        (Get-Root $again).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
+        if (-not $script:App.WaitForExit(30000)) { throw 'aplicația nu s-a închis în 30 s' }
+    })
+}
+
+# ---- what is left behind ------------------------------------------------------------------------------------------------------------
+
+if ($script:App -and -not $script:App.HasExited) { Add-Problem 'aplicația a rămas deschisă la sfârșit'; $script:App.Kill() }
+$logs = "$env:LOCALAPPDATA\LogAnalyzer\logs"
+foreach ($name in 'startup_debug.log', 'startup_crash.log') {
+    $file = Join-Path $logs $name
+    if (-not (Test-Path -LiteralPath $file)) { continue }
+    Write-Host "::group::$name"; $lines = @(Get-Content -LiteralPath $file -Encoding UTF8); $lines | Select-Object -Last 120 | ForEach-Object { Write-Host $_ }; Write-Host '::endgroup::'
+    if ($name -eq 'startup_crash.log' -or ($lines -match 'unhandled exception')) { Add-Problem "$name conține o eroare" }
+}
+Write-Host '::group::Fișiere scrise de aplicație'
+foreach ($root in "$env:ProgramData\LogAnalyzer", "$env:LOCALAPPDATA\LogAnalyzer", "$env:APPDATA\LogAnalyzer") {
+    if (Test-Path -LiteralPath $root) { Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 80 | ForEach-Object { Write-Host "$($_.FullName.Substring($root.Length)) $($_.Length)" } }
+}
+Write-Host '::endgroup::'
+
+Write-Host ('Durata: {0:0} minute; {1} imagini; {2} probleme' -f ((Get-Date) - $runStarted).TotalMinutes, $script:Shots, $script:Problems.Count)
+if ($script:Problems.Count -gt 0) { $script:Problems | ForEach-Object { Write-Host " - $_" }; exit 1 }
+exit 0

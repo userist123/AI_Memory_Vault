@@ -167,7 +167,8 @@ public sealed class WindowsDataRootSystemTests : IDisposable
         {
             var start = Start(true);
             Assert.False(start.Outcome.Continue);
-            Assert.Equal("officers/o.json", Assert.Single(start.Asked.Single().Refused).Path);
+            Assert.True(start.Asked.Count == 1, Text(start));
+            Assert.Equal("officers/o.json", Assert.Single(start.Asked[0].Refused).Path);
             Assert.Contains("ținut deschis", start.Asked[0].Refused[0].Why);
         }
         using (new FileStream(Path.Combine(Root, "officers", "o.json"), FileMode.Open, FileAccess.Read, FileShare.Read))      // it can be read, not renamed

@@ -226,9 +226,12 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
         if (!Final(handle).Equals(Long(path), StringComparison.OrdinalIgnoreCase)) throw new IOException("nu mai este la locul lui (un folder de deasupra a devenit o legătură)");
     }
 
-    /// <summary>The form of a path that has no length limit and is taken as it is written (a name may end in a dot or a space).</summary>
-    private static string Long(string path) =>
-        path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path : path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
+    /// <summary>The form of a path that has no length limit and is taken as it is written (a name may end in a dot or a space). Windows does not accept „/” in this form.</summary>
+    private static string Long(string path)
+    {
+        path = path.Replace('/', '\\');      // never part of a name
+        return path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path : path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
+    }
 
     private static SafeFileHandle Open(string path, uint access, uint share, uint flags = BackupSemantics | OpenReparsePoint)
     {
