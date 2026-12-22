@@ -149,6 +149,11 @@ jobs:
         shell: pwsh
         run: ./eng/tests/Test-SelfTestReport.ps1
 
+      - name: Package document links self-test
+        if: always()
+        shell: pwsh
+        run: ./eng/tests/Test-PackageLinks.ps1
+
       - name: Release gate self-test
         if: always()
         shell: pwsh
@@ -344,13 +349,16 @@ jobs:
           $m = [regex]::Match((Get-Content -Raw LogAnalyzer.Dfir.Core/Model/CaseInfo.cs), 'public const string ApplicationVersion\s*=\s*"([^"]+)"')
           if (-not $m.Success) { Write-Host "::error::DfirInfo.ApplicationVersion nu a fost găsit"; exit 1 }
           [IO.File]::WriteAllText((Join-Path (Resolve-Path $out) 'VERSIUNE.txt'), $m.Groups[1].Value + "`r`n")
-          Copy-Item -LiteralPath THIRD_PARTY_NOTICES.md -Destination $out -Force
-          if (Test-Path docs/vanzare/LICENTA_UTILIZATOR_FINAL.md) { Copy-Item docs/vanzare/LICENTA_UTILIZATOR_FINAL.md (Join-Path $out 'LICENTA.md') -Force }
-          else { Write-Host "::warning::Pachet fără LICENTA.md (lipsește docs/vanzare/LICENTA_UTILIZATOR_FINAL.md)" }
-          New-Item -ItemType Directory -Force -Path (Join-Path $out 'docs') | Out-Null
-          foreach ($name in 'GHID_DE_UTILIZARE.md', 'GHID_DE_INSTALARE_SI_ACTIVARE.md', 'NOTE_DE_LANSARE.md') {
-            if (Test-Path "docs/utilizare/$name") { Copy-Item "docs/utilizare/$name" (Join-Path $out 'docs') -Force }
+          # Every document named here is part of the product: a missing one, or a link between them that leads nowhere, fails the build.
+          $documents = @{ 'THIRD_PARTY_NOTICES.md' = 'THIRD_PARTY_NOTICES.md'; 'docs/vanzare/LICENTA_UTILIZATOR_FINAL.md' = 'LICENTA.md' }
+          foreach ($name in 'GHID_DE_UTILIZARE.md', 'GHID_DE_INSTALARE_SI_ACTIVARE.md', 'NOTE_DE_LANSARE.md', 'ANEXA_VERIFICARI_SI_CODURI.md') {
+            $documents["docs/utilizare/$name"] = "docs/$name"
           }
+          $missing = @($documents.Keys | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
+          if ($missing.Count -gt 0) { Write-Host "::error::Documente lipsă pentru pachet: $($missing -join ', ')"; exit 1 }
+          New-Item -ItemType Directory -Force -Path (Join-Path $out 'docs') | Out-Null
+          foreach ($source in $documents.Keys) { Copy-Item -LiteralPath $source -Destination (Join-Path $out $documents[$source]) -Force }
+          ./eng/Test-PackageLinks.ps1 -PackageDirectory $out
 
       - name: Sign executable and installer scripts
         if: steps.signing.outputs.thumbprint != ''
