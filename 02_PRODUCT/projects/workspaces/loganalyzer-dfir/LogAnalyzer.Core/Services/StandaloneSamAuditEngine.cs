@@ -127,7 +127,7 @@ namespace LogAnalyzer.Core.Services
                 var user = EventFacts.Field(e, "SubjectUserName", "Account Name", "Subject") ?? "";
                 var assessed = LogClearAssessment.AssessAuditPolicyChange(new AuditPolicyChangeEvent(new DateTimeOffset(EventTimeText.ToUtc(e.TimeCreated)), user,
                     EventFacts.Field(e, "SubjectDomainName", "Account Domain", "Subject") ?? "", EventFacts.Field(e, "SubjectUserSid") ?? "", removes ? "%%8448" : ""), MaintenancePolicy);
-                yield return new PolicyChange(e, EventFacts.Actor(e) ?? "", PlainStory.IsStationAccount(user) || user.EndsWith('$'), removes, SubcategoryName(EventFacts.Field(e, "SubcategoryGuid", "Subcategory GUID", "Audit Policy Change")), assessed);
+                yield return new PolicyChange(e, EventFacts.Actor(e) ?? "", EventFacts.IsSystemAccount(EventFacts.Field(e, "SubjectUserSid"), user) || user.EndsWith('$'), removes, SubcategoryName(EventFacts.Field(e, "SubcategoryGuid", "Subcategory GUID", "Audit Policy Change")), assessed);
             }
         }
 
@@ -307,7 +307,7 @@ namespace LogAnalyzer.Core.Services
                 var held = Privilege.Matches(EventFacts.Field(e, "PrivilegeList") ?? (EventFields.HasXml(e) ? "" : e.Message ?? "")).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
                 var rights = Special.Where(held.Contains).ToList();
                 var account = EventFacts.Actor(e) ?? "";
-                if (rights.Count == 0 || PlainStory.IsStationAccount(account) || PlainStory.IsOwnMachineAccount(account, e.MachineName ?? "")) continue;
+                if (rights.Count == 0 || EventFacts.IsSystemAccount(EventFacts.Field(e, "SubjectUserSid"), account) || PlainStory.IsOwnMachineAccount(account, e.MachineName ?? "")) continue;
                 yield return (e, account, string.Join(", ", rights));
             }
         }

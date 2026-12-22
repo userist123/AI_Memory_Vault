@@ -20,7 +20,7 @@ namespace LogAnalyzer.Core.Services.Network
             string? F(string name) => EventFields.Xml(ev.XmlData, name);
             var when = ev.TimeCreated == default ? "" : PlainStory.When(new DateTimeOffset(ev.TimeCreated.ToUniversalTime(), TimeSpan.Zero), null, zone);
             var where = string.IsNullOrWhiteSpace(ev.MachineName) ? "" : $"pe calculatorul {ev.MachineName}";
-            var who = PlainStory.Who(EventFacts.ActorName(ev) ?? "", null, ev.MachineName ?? "");
+            var who = Who(ev);
             string what = issue.IsTestAlert ? "A sosit un mesaj de TEST al alertelor; nu este o detecție și nu spune nimic despre starea calculatorului" : issue.MitreTechniqueId switch
             {
                 // lab 2026-11-10: PowerShell Direct from the Hyper-V host leaves failed logons for this placeholder account inside the virtual machine
@@ -38,6 +38,15 @@ namespace LogAnalyzer.Core.Services.Network
             var lead = string.Join(", ", new[] { when, where }.Where(s => s.Length > 0));
             if (lead.Length == 0) return Upper(what) + ".";
             return $"{lead}, {PlainStory.LowerFirst(what)}.";
+        }
+
+        private static string Who(ParsedEvent ev)
+        {
+            var (name, sid) = (EventFacts.ActorName(ev), EventFacts.ActorSid(ev));
+            if (EventFacts.IsSystemAccount(sid, name)) name = sid == "S-1-5-7" ? "ANONYMOUS LOGON" : "SYSTEM";
+            // the event names no account but gives its identifier: saying that nothing shows the account would be wrong
+            else if (name is null && sid is not null && sid != "S-1-0-0") return $"contul cu identificatorul {EventFacts.Shown(sid, 80)}";
+            return PlainStory.Who(name ?? "", null, ev.MachineName ?? "");
         }
 
         private static string Source(Func<string, string?> f) =>

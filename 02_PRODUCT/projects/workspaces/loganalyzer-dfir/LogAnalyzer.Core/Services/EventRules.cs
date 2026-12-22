@@ -84,7 +84,7 @@ namespace LogAnalyzer.Core.Services
             var forWhom = $", pornit pentru contul „{EventFacts.Shown(target.Account, 120)}”";
             if (actor is null) return forWhom;
             var name = EventFacts.ActorName(e)!;
-            return PlainStory.IsStationAccount(name) || PlainStory.IsOwnMachineAccount(name, e.MachineName ?? "")
+            return EventFacts.IsSystemAccount(EventFacts.ActorSid(e), name) || PlainStory.IsOwnMachineAccount(name, e.MachineName ?? "")
                 ? $"{forWhom}, de Windows (contul {actor})" : $"{forWhom}, de contul {actor}";
         }
 
