@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.Analysis;
+﻿using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
 using Xunit;
 using static LogAnalyzer.Dfir.Tests.W11;
@@ -68,6 +68,30 @@ public class A4FindingTests
         Assert.Contains("să nu mai verifice discul C:", text);
         Assert.Contains(@"folderul „C:\Temp”", text);
     }
+
+    [Fact]
+    public void Removing_an_exclusion_is_never_told_as_adding_it()
+    {
+        var text = Excluded(@"Set-MpPreference -DisableRealtimeMonitoring $true; Remove-MpPreference -ExclusionPath 'C:\Build'");
+        Assert.DoesNotContain("să nu mai verifice", text);
+        Assert.Contains("a cerut oprirea: protecția în timp real", text);
+        Assert.Contains(@"scoaterea din lista de excluderi a: „C:\Build”", text);
+    }
+
+    [Fact]
+    public void Switching_off_stays_in_the_sentence_beside_an_added_exclusion()
+    {
+        var text = Excluded(@"Set-MpPreference -DisableRealtimeMonitoring $true; Add-MpPreference -ExclusionPath C:\Temp");
+        Assert.Contains(@"folderul „C:\Temp”", text);
+        Assert.Contains("protecția în timp real", text);
+    }
+
+    [Theory]
+    [InlineData("sc.exe stop WinDefend", "DEF-TAMPER")]
+    [InlineData("netsh advfirewall set allprofiles state off", "FIREWALL-OFF-COMMAND")]
+    public void Commands_the_session_rules_judge_are_findings_here_too(string command, string rule) =>
+        Assert.Equal(rule, Assert.Single(Correlation.Run([Sec(4688, 0, ("NewProcessName", @"C:\Windows\System32\cmd.exe"), ("CommandLine", command))]),
+            f => f.RuleId is "DEF-TAMPER" or "FIREWALL-OFF-COMMAND").RuleId);
 
     [Fact]
     public void Every_excluded_program_and_extension_is_told()
