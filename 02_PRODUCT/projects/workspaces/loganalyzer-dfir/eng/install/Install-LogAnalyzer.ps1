@@ -8,7 +8,14 @@
   license.lic existent se păstrează la actualizare.
 
 .PARAMETER ExpectedThumbprint
-  Amprenta certificatului de semnare primită de la furnizor pe alt canal. Fără o semnătură validă a lui, instalarea este refuzată.
+  Amprenta certificatului de semnare primită de la furnizor pe alt canal. Se cere SHA256SUMS.p7s semnat cu acel certificat și executabilul
+  semnat cu același certificat; altfel instalarea este refuzată.
+
+.PARAMETER SkipSelfTest
+  Sare proba (--self-test) a versiunii noi. Fără probă, o versiune care nu pornește pe stație o înlocuiește pe cea care mergea.
+
+.PARAMETER AllowDowngrade
+  Permite instalarea unei versiuni mai vechi decât cea instalată.
 
 .EXAMPLE
   .\Install-LogAnalyzer.ps1 -WhatIf
@@ -16,7 +23,9 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string] $ExpectedThumbprint,
-    [string] $Publisher = 'LogAnalyzer'
+    [string] $Publisher = 'LogAnalyzer',
+    [switch] $SkipSelfTest,
+    [switch] $AllowDowngrade
 )
 
 Set-StrictMode -Version Latest
@@ -34,7 +43,8 @@ try {
     [Environment]::CurrentDirectory = [Environment]::SystemDirectory
 
     $result = Invoke-LaInstall -Source $PSScriptRoot -ProgramFiles ([Environment]::GetFolderPath('ProgramFiles')) -Actions (Get-LaWindowsActions) `
-        -Publisher $Publisher -ExpectedThumbprint $ExpectedThumbprint -PlanOnly:$planOnly
+        -Publisher $Publisher -ExpectedThumbprint $ExpectedThumbprint -PlanOnly:$planOnly -SkipSelfTest:$SkipSelfTest -AllowDowngrade:$AllowDowngrade `
+        -ProgramData ([Environment]::GetFolderPath('CommonApplicationData'))
 
     if ($planOnly) {
         Write-Host "Simulare ($($result.Mode)): $($result.Edition) $($result.Version) -> $($result.Target). Nu s-a modificat nimic."

@@ -9,11 +9,17 @@ Set-StrictMode -Version Latest
 
 $script:Editions = @('LogAnalyzer.Standalone', 'LogAnalyzer.Retea', 'LogAnalyzer.Internet')
 $script:ManifestName = 'SHA256SUMS'
+$script:SignatureName = 'SHA256SUMS.p7s'
+$script:MaxSignatureBytes = 256KB
 $script:LicenseName = 'license.lic'
 $script:VersionName = 'VERSIUNE.txt'
 $script:PreservedName = '_Pastrate'
+# Administrators, SYSTEM, TrustedInstaller.
+$script:TrustedOwners = @('S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
 $script:MaxManifestBytes = 2MB
 $script:MaxManifestEntries = 5000
+$script:SelfTestSeconds = 300
+$script:SelfTestLogName = 'startup_debug_selftest.log'
 # Fișierele de acest fel, apărute în folderul instalat fără să fie din pachet, nu se reiau în versiunea nouă (se păstrează deoparte).
 $script:CodeExtensions = @('.exe', '.dll', '.sys', '.com', '.scr', '.ps1', '.psm1', '.psd1', '.cmd', '.bat', '.vbs', '.js', '.msi', '.msc', '.lnk')
 
@@ -64,6 +70,7 @@ function ConvertFrom-LaHashManifest {
         $problem = Get-LaPathProblem -Path $path
         if ($problem) { throw "SHA256SUMS: linia $number refuzată ($problem)." }
         if ($path -ieq $script:ManifestName) { throw "SHA256SUMS: linia $number listează chiar manifestul." }
+        if ($path -ieq $script:SignatureName) { throw "SHA256SUMS: linia $number listează semnătura manifestului." }
         if (-not $seen.Add($path)) { throw "SHA256SUMS: intrare dublă (sau diferită doar prin majuscule): $path" }
         $entries.Add([pscustomobject]@{ Path = $path; Hash = $m.Groups[1].Value.ToLowerInvariant() })
     }
@@ -187,6 +194,48 @@ function Remove-LaTree {
     [IO.Directory]::Delete($Path, $true)
 }
 
+# ---------------------------------------------------------------- semnătura manifestului ------------------------------------------------
+
+function ConvertTo-LaThumbprint {
+    param([Parameter(Mandatory)][string] $Value)
+    $thumbprint = ($Value -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
+    if ($thumbprint.Length -ne 40) { throw 'Amprenta așteptată (-ExpectedThumbprint) trebuie să aibă 40 de cifre hexazecimale.' }
+    return $thumbprint
+}
+
+function Test-LaBytesEqual {
+    param([AllowNull()][byte[]] $Left, [AllowNull()][byte[]] $Right)
+    if ($null -eq $Left -or $null -eq $Right -or $Left.Length -ne $Right.Length) { return $false }
+    for ($i = 0; $i -lt $Left.Length; $i++) { if ($Left[$i] -ne $Right[$i]) { return $false } }
+    return $true
+}
+
+function Get-LaManifestSigner {
+    # Semnătură CMS detașată peste exact octeții din SHA256SUMS. Se verifică numai semnătura (nu lanțul de încredere): identitatea se
+    # stabilește prin amprentă. Orice abatere = refuz.
+    param([Parameter(Mandatory)][byte[]] $ManifestBytes, [Parameter(Mandatory)][byte[]] $SignatureBytes)
+    if ($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security }
+    if ($SignatureBytes.Length -eq 0 -or $SignatureBytes.Length -gt $script:MaxSignatureBytes) { throw 'Refuz: SHA256SUMS.p7s este gol sau prea mare.' }
+    try {
+        # O semnătură cu conținut atașat ar înlocui la decodare octeții pe care îi verificăm: se cere una detașată.
+        $probe = New-Object Security.Cryptography.Pkcs.SignedCms
+        $probe.Decode($SignatureBytes)
+        $attached = $probe.ContentInfo.Content.Length
+        $content = New-Object Security.Cryptography.Pkcs.ContentInfo (, $ManifestBytes)
+        $cms = New-Object Security.Cryptography.Pkcs.SignedCms ($content, $true)
+        $cms.Decode($SignatureBytes)
+    } catch { throw "Refuz: SHA256SUMS.p7s nu este o semnătură CMS validă. $($_.Exception.Message)" }
+    if ($attached -ne 0 -or -not (Test-LaBytesEqual $cms.ContentInfo.Content $ManifestBytes)) { throw 'Refuz: SHA256SUMS.p7s nu este o semnătură detașată a SHA256SUMS (are alt conținut în el).' }
+    if ($cms.SignerInfos.Count -ne 1) { throw "Refuz: SHA256SUMS.p7s trebuie să aibă exact un semnatar (are $($cms.SignerInfos.Count))." }
+    $signer = $cms.SignerInfos[0]
+    if ($cms.Certificates.Count -eq 0 -or $null -eq $signer.Certificate) { throw 'Refuz: SHA256SUMS.p7s nu conține certificatul semnatarului.' }
+    if (@('2.16.840.1.101.3.4.2.1', '2.16.840.1.101.3.4.2.2', '2.16.840.1.101.3.4.2.3') -notcontains $signer.DigestAlgorithm.Value) { throw 'Refuz: SHA256SUMS.p7s nu folosește SHA-256 sau mai puternic.' }
+    try { $cms.CheckSignature($true) }
+    catch { throw "Refuz: semnătura din SHA256SUMS.p7s nu corespunde fișierului SHA256SUMS din pachet (modificat sau luat din alt pachet). $($_.Exception.Message)" }
+    # Numele din certificat vine din fișierul verificat: fără caractere de control care ar putea falsifica rândurile de pe ecran.
+    return [pscustomobject]@{ Thumbprint = $signer.Certificate.Thumbprint.ToUpperInvariant(); Subject = ($signer.Certificate.Subject -replace '\p{C}', ' ') }
+}
+
 # ---------------------------------------------------------------- pachet ----------------------------------------------------------------
 
 function Get-LaPackageEdition {
@@ -211,8 +260,16 @@ function Test-LaPackage {
         $listed.Add($e.Path, $e.Hash)
     }
     $present = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $signatureBytes = $null
     foreach ($file in @(Get-LaTreeFiles -Root $Source)) {
         if ($file -ieq $script:ManifestName) { continue }
+        if ($file -ieq $script:SignatureName) {
+            $signaturePath = Join-LaPath $Source $file
+            if ($null -ne $signatureBytes) { throw 'Pachet refuzat: două fișiere SHA256SUMS.p7s.' }
+            if (([IO.FileInfo]$signaturePath).Length -gt $script:MaxSignatureBytes) { throw 'Refuz: SHA256SUMS.p7s este prea mare.' }
+            $signatureBytes = [IO.File]::ReadAllBytes($signaturePath)
+            continue
+        }
         if (@($file.Split('/'))[-1] -ieq $script:LicenseName) { throw 'Pachet refuzat: conține license.lic (o licență nu se livrează niciodată în pachet).' }
         if (-not $listed.ContainsKey($file)) { throw "Pachet modificat: fișier care nu este în SHA256SUMS: $file" }
         if (-not $present.Add($file)) { throw "Pachet refuzat: două fișiere care diferă doar prin majuscule: $file" }
@@ -226,7 +283,7 @@ function Test-LaPackage {
     if (-not $listed.ContainsKey($script:VersionName)) { throw 'Pachet incomplet: lipsește VERSIUNE.txt.' }
     $version = [IO.File]::ReadAllText((Join-LaPath $Source $script:VersionName)).Trim()
     if ($version -notmatch '\A[0-9A-Za-z.+\-]{1,64}\z') { throw 'VERSIUNE.txt nu conține o versiune validă.' }
-    return [pscustomobject]@{ Edition = $edition; Version = $version; Entries = $entries; ManifestBytes = $bytes }
+    return [pscustomobject]@{ Edition = $edition; Version = $version; Entries = $entries; ManifestBytes = $bytes; SignatureBytes = $signatureBytes }
 }
 
 # ---------------------------------------------------------------- planuri ---------------------------------------------------------------
@@ -247,7 +304,7 @@ function Get-LaUpgradePlan {
     $carry = New-Object 'Collections.Generic.List[object]'
     $preserve = New-Object 'Collections.Generic.List[object]'
     foreach ($f in @($Existing)) {
-        if ($null -eq $f -or $f.Path -ieq $script:ManifestName) { continue }
+        if ($null -eq $f -or $f.Path -ieq $script:ManifestName -or $f.Path -ieq $script:SignatureName) { continue }
         $isLicense = $f.Path -ieq $script:LicenseName
         if (-not $isLicense -and $old.ContainsKey($f.Path) -and $old[$f.Path] -eq $f.Hash) { continue }
         if ($new.ContainsKey($f.Path)) {
@@ -266,7 +323,7 @@ function Get-LaUninstallPlan {
     param($OldEntries, $Existing)
     $old = ConvertTo-LaHashMap $OldEntries
     return @(@($Existing) | Where-Object {
-        $null -ne $_ -and $_.Path -ine $script:ManifestName -and
+        $null -ne $_ -and $_.Path -ine $script:ManifestName -and $_.Path -ine $script:SignatureName -and
         ($_.Path -ieq $script:LicenseName -or -not $old.ContainsKey($_.Path) -or $old[$_.Path] -ne $_.Hash)
     })
 }
@@ -289,7 +346,7 @@ function Get-LaAclProblems {
     # Aceeași regulă ca aplicația la pornire (AuthStoreProtection): proprietar Administrators / SYSTEM / TrustedInstaller și niciun alt
     # cont cu drept de scriere, adăugare, ștergere sau schimbare de drepturi. Users, Authenticated Users, Everyone, INTERACTIVE intră aici.
     param([string] $Name, [string] $OwnerSid, $Aces)
-    $trusted = @('S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+    $trusted = $script:TrustedOwners
     $mask = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x40000000 -bor 0x10000000
     $problems = @()
     if ($trusted -notcontains $OwnerSid) { $problems += "${Name}: proprietarul nu este Administrators sau SYSTEM" }
@@ -320,19 +377,24 @@ function Assert-LaSecure {
 }
 
 function Get-LaSignatureVerdict {
-    # Raportează starea Authenticode; refuză o semnătură care nu corespunde conținutului și, cu -ExpectedThumbprint, orice altceva
-    # decât o semnătură validă a acelui certificat.
+    # Raportează starea Authenticode a executabilului. Refuză o semnătură care nu corespunde conținutului și, cu -ExpectedThumbprint,
+    # un executabil care nu este semnat cu acel certificat. UnknownError = de regulă lanțul de încredere lipsește de pe stație.
     param([Parameter(Mandatory)] $Signature, [string] $ExpectedThumbprint)
     if ($Signature.Status -eq 'HashMismatch') { throw 'Refuz: semnătura executabilului nu corespunde conținutului (fișier modificat după semnare).' }
     if ($ExpectedThumbprint) {
-        $expected = ($ExpectedThumbprint -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
-        if ($expected.Length -ne 40) { throw 'Amprenta așteptată (-ExpectedThumbprint) trebuie să aibă 40 de cifre hexazecimale.' }
-        if ($Signature.Status -ne 'Valid') { throw "Refuz: se cere semnătura certificatului $expected, iar executabilul nu are o semnătură validă (stare: $($Signature.Status))." }
+        $expected = ConvertTo-LaThumbprint $ExpectedThumbprint
+        if ($Signature.Status -eq 'NotSigned' -or -not $Signature.Thumbprint) { throw "Refuz: se cere semnătura certificatului $expected, iar executabilul nu are semnătură." }
         if ($Signature.Thumbprint -ine $expected) { throw "Refuz: executabilul este semnat cu alt certificat ($($Signature.Thumbprint))." }
+        if (@('Valid', 'UnknownError') -notcontains $Signature.Status) { throw "Refuz: Windows nu acceptă semnătura executabilului (stare: $($Signature.Status))." }
     }
     if ($Signature.Status -eq 'Valid') { return "Semnătură Authenticode validă: $($Signature.Subject) (amprenta $($Signature.Thumbprint))." }
-    if ($Signature.Status -eq 'NotSigned') { return 'Executabil nesemnat. Integritate verificată; autenticitatea se verifică doar cu semnătură.' }
-    return "Semnătura nu poate fi confirmată (stare: $($Signature.Status)). Integritate verificată; autenticitatea se verifică doar cu semnătură."
+    if ($Signature.Status -eq 'NotSigned') { return 'Executabil nesemnat (Authenticode).' }
+    if ($Signature.Status -eq 'UnknownError' -and $Signature.Thumbprint) {
+        $reason = ''
+        if ($Signature.PSObject.Properties.Name -contains 'StatusMessage' -and $Signature.StatusMessage) { $reason = " Răspunsul Windows: $($Signature.StatusMessage)" }
+        return "Executabil: semnătura este a certificatului $($Signature.Subject) (amprenta $($Signature.Thumbprint)), dar lanțul de încredere nu este instalat pe această stație.$reason"
+    }
+    return "Semnătura executabilului nu poate fi confirmată (stare: $($Signature.Status))."
 }
 
 function Test-LaRunningFromTarget {
@@ -361,6 +423,49 @@ function Get-LaUninstallString {
         (ConvertTo-LaArgument (Join-LaPath $Target 'Uninstall-LogAnalyzer.ps1')) + " -Edition $Edition -Pause"
 }
 
+# ---------------------------------------------------------------- proba copiei pregătite -----------------------------------------------
+
+function Assert-LaStagedCopy {
+    # Folderul pregătit are exact fișierele așteptate, cu hash-urile lor, plus manifestul și semnătura scrise din octeții verificați.
+    param([Parameter(Mandatory)][string] $Staging, [Parameter(Mandatory)] $Expected, [Parameter(Mandatory)] $Package)
+    $staged = @(Get-LaTreeFiles -Root $Staging | Where-Object { $_ -ine $script:ManifestName -and $_ -ine $script:SignatureName })
+    if ($staged.Count -ne $Expected.Count) { throw 'Copia nu are exact fișierele așteptate.' }
+    foreach ($file in $staged) {
+        if (-not $Expected.ContainsKey($file) -or (Get-LaFileSha256 -Path (Join-LaPath $Staging $file)) -cne $Expected[$file]) {
+            throw "Copia diferă de pachetul verificat: $file"
+        }
+    }
+    if (-not (Test-LaBytesEqual ([IO.File]::ReadAllBytes((Join-LaPath $Staging $script:ManifestName))) $Package.ManifestBytes)) { throw 'Copia SHA256SUMS diferă de cea verificată.' }
+    $signaturePath = Join-LaPath $Staging $script:SignatureName
+    if ($null -eq $Package.SignatureBytes) { if ([IO.File]::Exists($signaturePath)) { throw 'Copia nu are exact fișierele așteptate.' } }
+    elseif (-not (Test-LaBytesEqual ([IO.File]::ReadAllBytes($signaturePath)) $Package.SignatureBytes)) { throw 'Copia SHA256SUMS.p7s diferă de cea verificată.' }
+}
+
+function Invoke-LaSelfTest {
+    # Rulează executabilul pregătit (deja verificat) cu --self-test. Reușita cere codul 0 și raportul care se termină cu SELF-TEST PASSED.
+    # Ce scrie rularea în folderul pregătit (raportul și jurnalul de timpi) se șterge.
+    param([Parameter(Mandatory)][string] $Staging, [Parameter(Mandatory)][string] $Edition, [Parameter(Mandatory)] $Expected, [Parameter(Mandatory)][hashtable] $Actions)
+    $report = Join-LaPath $Staging ('autotest-instalare-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+    Write-Host 'Se probează versiunea nouă pe această stație (cel mult 5 minute)...'
+    $reason = $null
+    $lines = @()
+    try {
+        $run = & $Actions.SelfTest (Join-LaPath $Staging "$Edition.exe") $report $script:SelfTestSeconds
+        if ($run.TimedOut) { $reason = 'Proba nu s-a terminat în 5 minute și a fost oprită.' }
+        elseif ($run.ExitCode -ne 0) { $reason = "Proba s-a încheiat cu codul $($run.ExitCode)." }
+    } catch { $reason = "Programul nu a putut fi pornit: $($_.Exception.Message)" }
+    if ([IO.File]::Exists($report) -and ([IO.FileInfo]$report).Length -le 1MB) { $lines = @([IO.File]::ReadAllLines($report) | Where-Object { $_.Trim() }) }
+    if (-not $reason -and ($lines.Count -eq 0 -or $lines[-1] -cne 'SELF-TEST PASSED')) { $reason = 'Proba nu a scris un raport care să confirme reușita.' }
+    foreach ($written in $report, (Join-LaPath $Staging $script:SelfTestLogName)) {
+        if ([IO.File]::Exists($written) -and -not $Expected.ContainsKey([IO.Path]::GetFileName($written))) { [IO.File]::Delete($written) }
+    }
+    if ($reason) {
+        foreach ($line in @($lines | Where-Object { $_ -cmatch '^FAIL |^CHECK .*(REFUSED|unprotected)' })) { Write-Host "  $line" }
+        throw "Versiunea nouă nu trece proba pe această stație; nu s-a schimbat nimic. $reason"
+    }
+    Write-Host 'Proba versiunii noi a reușit.'
+}
+
 # ---------------------------------------------------------------- instalare și dezinstalare --------------------------------------------
 
 function Save-LaPreservedFiles {
@@ -377,6 +482,95 @@ function Save-LaPreservedFiles {
     return $destination
 }
 
+function Compare-LaNumber {
+    param([string] $Left, [string] $Right)
+    $l = $Left.TrimStart([char]'0'); $r = $Right.TrimStart([char]'0')
+    if ($l.Length -ne $r.Length) { return [Math]::Sign($l.Length - $r.Length) }
+    return [Math]::Sign([string]::CompareOrdinal($l, $r))
+}
+
+function Compare-LaVersion {
+    # -1, 0 sau 1 după regulile versiunilor semantice (părți numerice, apoi pre-lansare mai mică decât lansarea; „+…” se ignoră).
+    # $null când una dintre versiuni nu are această formă.
+    param([Parameter(Mandatory)][string] $Left, [Parameter(Mandatory)][string] $Right)
+    $pattern = '\A([0-9]+(?:\.[0-9]+)*)(?:-([0-9A-Za-z\-]+(?:\.[0-9A-Za-z\-]+)*))?(?:\+[0-9A-Za-z.\-]+)?\z'
+    $l = [regex]::Match($Left, $pattern); $r = [regex]::Match($Right, $pattern)
+    if (-not $l.Success -or -not $r.Success) { return $null }
+    $a = @($l.Groups[1].Value.Split('.')); $b = @($r.Groups[1].Value.Split('.'))
+    for ($i = 0; $i -lt [Math]::Max($a.Count, $b.Count); $i++) {
+        $x = '0'; if ($i -lt $a.Count) { $x = $a[$i] }
+        $y = '0'; if ($i -lt $b.Count) { $y = $b[$i] }
+        $c = Compare-LaNumber $x $y
+        if ($c -ne 0) { return $c }
+    }
+    $preLeft = $l.Groups[2].Value; $preRight = $r.Groups[2].Value
+    if (-not $preLeft -or -not $preRight) { return [int][bool]$preRight - [int][bool]$preLeft }
+    $a = @($preLeft.Split('.')); $b = @($preRight.Split('.'))
+    for ($i = 0; $i -lt [Math]::Min($a.Count, $b.Count); $i++) {
+        $numberLeft = $a[$i] -match '\A[0-9]+\z'; $numberRight = $b[$i] -match '\A[0-9]+\z'
+        if ($numberLeft -and $numberRight) { $c = Compare-LaNumber $a[$i] $b[$i] }
+        elseif ($numberLeft) { $c = -1 } elseif ($numberRight) { $c = 1 }
+        else { $c = [Math]::Sign([string]::CompareOrdinal($a[$i], $b[$i])) }
+        if ($c -ne 0) { return $c }
+    }
+    return [Math]::Sign($a.Count - $b.Count)
+}
+
+function Assert-LaVersionOrder {
+    # Refuză o versiune mai veche decât cea instalată (fără -AllowDowngrade). O versiune instalată necitibilă este spusă, nu ghicită.
+    param([Parameter(Mandatory)][string] $Target, [Parameter(Mandatory)][string] $Version, [switch] $AllowDowngrade)
+    $path = Join-LaPath $Target $script:VersionName
+    $installed = ''
+    if ([IO.File]::Exists($path) -and ([IO.FileInfo]$path).Length -le 1KB) { $installed = [IO.File]::ReadAllText($path).Trim() }
+    if ($installed -notmatch '\A[0-9A-Za-z.+\-]{1,64}\z' -or $null -eq (Compare-LaVersion $installed $installed)) {
+        Write-Host 'Atenție: versiunea instalată nu poate fi citită din VERSIUNE.txt; nu se poate verifica dacă pachetul este mai vechi.'
+        return
+    }
+    $order = Compare-LaVersion $Version $installed
+    if ($order -eq 0) { Write-Host "Reinstalare: aceeași versiune ($installed)."; return }
+    if ($order -eq 1) { Write-Host "Actualizare de la versiunea $installed la $Version."; return }
+    $problem = "pachetul are versiunea $Version, mai veche decât cea instalată ($installed)"
+    if ($null -eq $order) { $problem = "versiunea pachetului ($Version) nu poate fi comparată cu cea instalată ($installed)" }
+    if (-not $AllowDowngrade) { throw "Refuz: $problem. Dacă vreți intenționat această versiune, adăugați -AllowDowngrade." }
+    Write-Host "Atenție: $problem; se continuă pentru că ați cerut -AllowDowngrade."
+}
+
+function Get-LaDataRootWarning {
+    # $null când folderul de date lipsește sau este în regulă; altfel avertismentul. Conținutul nu este atins.
+    param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][scriptblock] $GetAcl)
+    $problem = $null
+    if (Test-LaReparsePoint -Path $Path) { $problem = 'este o joncțiune sau o legătură' }
+    elseif ([IO.File]::Exists($Path)) { $problem = 'este un fișier, nu un folder' }
+    elseif ([IO.Directory]::Exists($Path) -and $script:TrustedOwners -notcontains (& $GetAcl $Path).Owner) { $problem = 'nu este deținut de Administratori, SYSTEM sau TrustedInstaller' }
+    if (-not $problem) { return $null }
+    return "Atenție: folderul de date $Path $problem. Aplicația vă va întreba despre el la prima pornire. Instalatorul nu îi modifică și nu îi șterge conținutul."
+}
+
+function Remove-LaLeftovers {
+    # Resturile .old-<ediție>-* ale unei înlocuiri TERMINATE se șterg și nu se pun niciodată la loc. Sunt resturi: cele însemnate
+    # „.done” după o înlocuire reușită și, când aplicația este instalată, toate. Întoarce cele neînsemnate (înlocuire întreruptă).
+    param([Parameter(Mandatory)][string] $Root, [Parameter(Mandatory)][string] $Edition, [Parameter(Mandatory)][bool] $Installed,
+        [Parameter(Mandatory)][scriptblock] $GetAcl)
+    if (-not [IO.Directory]::Exists($Root)) { return @() }
+    $interrupted = @()
+    foreach ($old in @([IO.Directory]::GetDirectories($Root, ".old-$Edition-*"))) {
+        $marker = "$old.done"
+        if (-not $Installed -and -not [IO.File]::Exists($marker)) { $interrupted += $old; continue }
+        try {
+            if (-not [IO.File]::Exists($marker)) { [IO.File]::WriteAllText($marker, '') }
+            Assert-LaNoReparsePoint -Path $old
+            Assert-LaSecure -Path $old -GetAcl $GetAcl -Recurse
+            Remove-LaTree -Path $old
+            [IO.File]::Delete($marker)
+            Write-Host "Restul unei versiuni vechi a fost șters: $old"
+        } catch { Write-Host "Atenție: restul unei versiuni vechi nu a putut fi șters: $old. $($_.Exception.Message)" }
+    }
+    foreach ($marker in @([IO.Directory]::GetFiles($Root, ".old-$Edition-*.done"))) {
+        if (-not [IO.Directory]::Exists($marker.Substring(0, $marker.Length - 5))) { [IO.File]::Delete($marker) }
+    }
+    return $interrupted
+}
+
 function Invoke-LaInstall {
     param(
         [Parameter(Mandatory)][string] $Source,
@@ -384,12 +578,28 @@ function Invoke-LaInstall {
         [Parameter(Mandatory)][hashtable] $Actions,
         [string] $Publisher = 'LogAnalyzer',
         [string] $ExpectedThumbprint,
-        [switch] $PlanOnly
+        [switch] $PlanOnly,
+        [switch] $SkipSelfTest,
+        [switch] $AllowDowngrade,
+        [string] $ProgramData
     )
+    $expectedSigner = $null
+    if ($ExpectedThumbprint) { $expectedSigner = ConvertTo-LaThumbprint $ExpectedThumbprint }
     $package = Test-LaPackage -Source $Source
     $edition = $package.Edition
     Write-Host "Pachet $edition, versiunea $($package.Version): integritate verificată ($($package.Entries.Count) fișiere)."
-    Write-Host 'Integritate verificată; autenticitatea se verifică doar cu semnătură.'
+    if ($null -ne $package.SignatureBytes) {
+        $signer = Get-LaManifestSigner -ManifestBytes $package.ManifestBytes -SignatureBytes $package.SignatureBytes
+        if ($expectedSigner) {
+            if ($signer.Thumbprint -ne $expectedSigner) { throw "Refuz: SHA256SUMS.p7s este semnat cu alt certificat ($($signer.Thumbprint)) decât cel cerut ($expectedSigner)." }
+            Write-Host "Pachet autentic: SHA256SUMS, deci fiecare fișier listat, este semnat de $($signer.Subject), amprenta $($signer.Thumbprint), egală cu cea cerută. Lanțul de încredere și revocarea certificatului nu sunt verificate."
+        } else {
+            Write-Host "Pachetul are o semnătură a certificatului $($signer.Subject), amprenta $($signer.Thumbprint). Comparați amprenta cu cea primită de la furnizor pe altă cale; fără această comparație, semnătura nu spune cine a făcut pachetul."
+        }
+    } else {
+        if ($expectedSigner) { throw "Refuz: se cere semnătura certificatului $expectedSigner, iar pachetul nu are semnătură (lipsește SHA256SUMS.p7s)." }
+        Write-Host 'Integritate verificată; autenticitatea se verifică doar cu semnătură.'
+    }
 
     $target = Get-LaTargetPath -ProgramFiles $ProgramFiles -Edition $edition
     $root = [IO.Path]::GetDirectoryName($target)
@@ -400,8 +610,8 @@ function Invoke-LaInstall {
     if (& $Actions.Running $target $edition) { throw "Aplicația $edition rulează. Închideți-o și reluați instalarea (instalatorul nu o oprește)." }
 
     # O înlocuire întreruptă (de exemplu pană de curent) lasă versiunea veche sub .old-*: se pune la loc.
-    if (-not $PlanOnly -and -not [IO.Directory]::Exists($target) -and [IO.Directory]::Exists($root)) {
-        $orphans = @([IO.Directory]::GetDirectories($root, ".old-$edition-*"))
+    if (-not $PlanOnly) {
+        $orphans = @(Remove-LaLeftovers -Root $root -Edition $edition -Installed ([IO.Directory]::Exists($target)) -GetAcl $Actions.GetAcl)
         if ($orphans.Count -gt 1) { throw "Refuz: mai multe versiuni vechi rămase în $root; verificați-le manual." }
         if ($orphans.Count -eq 1) {
             Assert-LaNoReparsePoint -Path $orphans[0]
@@ -415,6 +625,7 @@ function Invoke-LaInstall {
     if ($upgrade) {
         [void](Get-LaTreeFiles -Root $target)
         Assert-LaSecure -Path $target -GetAcl $Actions.GetAcl -Recurse
+        Assert-LaVersionOrder -Target $target -Version $package.Version -AllowDowngrade:$AllowDowngrade
         $state = Get-LaInstalledState -Target $target
         $plan = Get-LaUpgradePlan -NewEntries $package.Entries -OldEntries $state.OldEntries -Existing $state.Existing
         $carry = @($plan.Carry); $preserve = @($plan.Preserve)
@@ -423,8 +634,16 @@ function Invoke-LaInstall {
         Mode = $(if ($upgrade) { 'upgrade' } else { 'install' }); Edition = $edition; Version = $package.Version; Target = $target
         Carry = @($carry | ForEach-Object { $_.Path }); Preserve = @($preserve | ForEach-Object { $_.Path }); PreservedIn = $null
     }
+    $dataRoot = $null
+    if ($ProgramData) {
+        $dataRoot = [IO.Path]::Combine((Get-LaFullPath $ProgramData), 'LogAnalyzer')
+        $warning = Get-LaDataRootWarning -Path $dataRoot -GetAcl $Actions.GetAcl
+        if ($warning) { Write-Host $warning }
+    }
     if ($PlanOnly) { return $result }
 
+    $createdData = $false
+    $installed = $false
     $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
     $staging = [IO.Path]::Combine($root, ".staging-$edition-$id")
     $old = [IO.Path]::Combine($root, ".old-$edition-$id")
@@ -441,23 +660,32 @@ function Invoke-LaInstall {
         [void][IO.Directory]::CreateDirectory($staging)
         foreach ($e in $package.Entries) { Copy-LaFile -Source (Join-LaPath $Source $e.Path) -Destination (Join-LaPath $staging $e.Path) }
         [IO.File]::WriteAllBytes((Join-LaPath $staging $script:ManifestName), $package.ManifestBytes)
+        if ($null -ne $package.SignatureBytes) { [IO.File]::WriteAllBytes((Join-LaPath $staging $script:SignatureName), $package.SignatureBytes) }
         foreach ($f in $carry) { Copy-LaFile -Source (Join-LaPath $target $f.Path) -Destination (Join-LaPath $staging $f.Path) }
-        $result.PreservedIn = Save-LaPreservedFiles -Files $preserve -Target $target -Root $root -Edition $edition
         & $Actions.SetOwner $staging
 
         # Verificarea care contează (sursa poate fi un stick pe care se poate scrie): hash-urile la DESTINAȚIE, înainte de înlocuire.
         $expected = ConvertTo-LaHashMap $package.Entries
         foreach ($f in $carry) { $expected[$f.Path] = $f.Hash }
-        $staged = @(Get-LaTreeFiles -Root $staging | Where-Object { $_ -ine $script:ManifestName })
-        if ($staged.Count -ne $expected.Count) { throw 'Copia nu are exact fișierele așteptate.' }
-        foreach ($file in $staged) {
-            if (-not $expected.ContainsKey($file) -or (Get-LaFileSha256 -Path (Join-LaPath $staging $file)) -cne $expected[$file]) {
-                throw "Copia diferă de pachetul verificat: $file"
-            }
-        }
+        Assert-LaStagedCopy -Staging $staging -Expected $expected -Package $package
         Assert-LaSecure -Path $staging -GetAcl $Actions.GetAcl -Recurse
+        # La prima instalare folderul de date se creează restricționat, înainte ca vreun program să-l creeze cu drepturile moștenite.
+        if ($dataRoot -and -not $upgrade -and -not [IO.Directory]::Exists($dataRoot) -and -not [IO.File]::Exists($dataRoot) -and -not (Test-LaReparsePoint -Path $dataRoot)) {
+            & $Actions.CreateDataRoot $dataRoot
+            $createdData = $true
+            $warning = Get-LaDataRootWarning -Path $dataRoot -GetAcl $Actions.GetAcl
+            if ($warning) { Write-Host $warning }
+        }
         $signature = & $Actions.Signature (Join-LaPath $staging "$edition.exe")
         Write-Host (Get-LaSignatureVerdict -Signature $signature -ExpectedThumbprint $ExpectedThumbprint)
+
+        # Se pornește numai copia verificată, dintr-un folder în care scriu doar administratorii.
+        if ($SkipSelfTest) { Write-Host 'ATENȚIE: proba a fost sărită (-SkipSelfTest); nu s-a verificat că versiunea nouă pornește pe această stație.' }
+        else {
+            Invoke-LaSelfTest -Staging $staging -Edition $edition -Expected $expected -Actions $Actions
+            Assert-LaStagedCopy -Staging $staging -Expected $expected -Package $package
+        }
+        $result.PreservedIn = Save-LaPreservedFiles -Files $preserve -Target $target -Root $root -Edition $edition
 
         if (& $Actions.Running $target $edition) { throw "Aplicația $edition rulează. Închideți-o și reluați instalarea." }
         $previous = & $Actions.GetRegistration $edition
@@ -478,11 +706,17 @@ function Invoke-LaInstall {
             throw "Instalarea a eșuat; $(if ($upgrade) { 'versiunea anterioară a rămas' } else { 'nu s-a instalat nimic' }). $reason"
         }
         if ($upgrade) {
-            try { Remove-LaTree -Path $old }
-            catch { Write-Host "Atenție: versiunea veche nu a putut fi ștearsă complet: $old" }
+            # Înlocuirea s-a terminat: se însemnează vechea versiune înainte de ștergere, ca să nu poată fi pusă la loc.
+            try { [IO.File]::WriteAllText("$old.done", '') } catch { Write-Host "Atenție: versiunea veche nu a putut fi însemnată: $old" }
+            try { Remove-LaTree -Path $old; [IO.File]::Delete("$old.done") }
+            catch { Write-Host "Atenție: versiunea veche nu a putut fi ștearsă complet: $old (se șterge la următoarea rulare)" }
         }
+        $installed = $true
         return $result
     } finally {
+        if ($createdData -and -not $installed -and [IO.Directory]::Exists($dataRoot) -and [IO.Directory]::GetFileSystemEntries($dataRoot).Length -eq 0) {
+            try { [IO.Directory]::Delete($dataRoot) } catch { Write-Host "Atenție: folderul gol a rămas: $dataRoot" }
+        }
         if ([IO.Directory]::Exists($staging)) {
             try { Remove-LaTree -Path $staging } catch { Write-Host "Atenție: folderul temporar a rămas: $staging" }
         }
@@ -508,7 +742,13 @@ function Invoke-LaUninstall {
     $result = [pscustomobject]@{ Edition = $Edition; Target = $target; Installed = [IO.Directory]::Exists($target); Preserve = @(); PreservedIn = $null }
     if (& $Actions.Running $target $Edition) { throw "Aplicația $Edition rulează. Închideți-o și reluați dezinstalarea." }
     if (-not $result.Installed) {
-        if (-not $PlanOnly) { & $Actions.Unregister $Edition }
+        if (-not $PlanOnly) {
+            if ([IO.Directory]::Exists($root)) {
+                Assert-LaSecure -Path $root -GetAcl $Actions.GetAcl
+                [void]@(Remove-LaLeftovers -Root $root -Edition $Edition -Installed $false -GetAcl $Actions.GetAcl)
+            }
+            & $Actions.Unregister $Edition
+        }
         return $result
     }
     [void](Get-LaTreeFiles -Root $target)
@@ -519,6 +759,7 @@ function Invoke-LaUninstall {
 
     Assert-LaSecure -Path $root -GetAcl $Actions.GetAcl
     $result.PreservedIn = Save-LaPreservedFiles -Files $preserve -Target $target -Root $root -Edition $Edition
+    [void]@(Remove-LaLeftovers -Root $root -Edition $Edition -Installed $true -GetAcl $Actions.GetAcl)
     $removing = [IO.Path]::Combine($root, ".removing-$Edition-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     try { [IO.Directory]::Move($target, $removing) }
     catch { throw "Folderul programului nu poate fi mutat (fișier deschis?). Nu s-a șters nimic. $($_.Exception.Message)" }
@@ -564,9 +805,46 @@ function Get-LaWindowsActions {
         $certificate = $s.SignerCertificate
         [pscustomobject]@{
             Status     = [string]$s.Status
+            StatusMessage = [string]$s.StatusMessage
             Thumbprint = $(if ($certificate) { $certificate.Thumbprint } else { '' })
             Subject    = $(if ($certificate) { $certificate.Subject } else { '' })
         }
+    }
+    $createDataRoot = {
+        # Proprietar Administrators; Administrators și SYSTEM control total, Users citire și executare; fără moștenire din ProgramData.
+        param($path)
+        $security = New-Object Security.AccessControl.DirectorySecurity
+        $security.SetAccessRuleProtection($true, $false)
+        $security.SetOwner((New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
+        foreach ($grant in @(@('S-1-5-32-544', 'FullControl'), @('S-1-5-18', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {
+            $sid = New-Object Security.Principal.SecurityIdentifier $grant[0]
+            $security.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid, $grant[1], 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+        }
+        # Folderul apare direct cu aceste drepturi (fără o clipă în care le are pe cele moștenite).
+        if ($PSVersionTable.PSEdition -eq 'Desktop') { [void][IO.Directory]::CreateDirectory($path, $security) }
+        else { [IO.FileSystemAclExtensions]::Create((New-Object IO.DirectoryInfo $path), $security) }
+    }
+    $selfTest = {
+        param($exe, $report, $seconds)
+        $start = New-Object Diagnostics.ProcessStartInfo
+        $start.FileName = $exe
+        $start.Arguments = '--self-test ' + (ConvertTo-LaArgument "--self-test-out=$report")
+        $start.WorkingDirectory = [IO.Path]::GetDirectoryName($exe)
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        # Procesul este ridicat: variabilele de mediu care încarcă cod în .NET nu trec din sesiunea utilizatorului.
+        foreach ($name in @($start.EnvironmentVariables.Keys)) {
+            if ($name -match '\A(DOTNET_|CORECLR_|COR_|COMPlus_)') { $start.EnvironmentVariables.Remove($name) }
+        }
+        $process = [Diagnostics.Process]::Start($start)
+        try {
+            if (-not $process.WaitForExit([int]$seconds * 1000)) {
+                $process.Kill()
+                [void]$process.WaitForExit(10000)
+                return [pscustomobject]@{ ExitCode = -1; TimedOut = $true }
+            }
+            return [pscustomobject]@{ ExitCode = $process.ExitCode; TimedOut = $false }
+        } finally { $process.Dispose() }
     }
     $running = {
         param($target, $edition)
@@ -611,7 +889,7 @@ function Get-LaWindowsActions {
         [pscustomobject]@{ Edition = $edition; Version = $p.DisplayVersion; Publisher = $p.Publisher; Target = $p.InstallLocation }
     }
 
-    return @{ GetAcl = $getAcl; SetOwner = $setOwner; Signature = $signature; Running = $running
+    return @{ GetAcl = $getAcl; SetOwner = $setOwner; Signature = $signature; SelfTest = $selfTest; CreateDataRoot = $createDataRoot; Running = $running
               Register = $register; Unregister = $unregister; GetRegistration = $getRegistration }
 }
 

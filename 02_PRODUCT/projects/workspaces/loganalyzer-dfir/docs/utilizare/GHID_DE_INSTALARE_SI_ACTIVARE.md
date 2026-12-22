@@ -12,7 +12,7 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 | „Arhipelag — Rețea izolată” | Rețea air-gap (`Retea`) | `LogAnalyzer.Retea.exe` | rețea închisă, fără internet |
 | „Continent — Rețea conectată” | Internet | `LogAnalyzer.Internet.exe` | stații conectate |
 
-În arhivă: aplicația, `SHA256SUMS`, lista componentelor software (SBOM), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.md`, `THIRD_PARTY_NOTICES.md` și folderul `docs/`.
+În arhivă: aplicația, `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.md`, `THIRD_PARTY_NOTICES.md` și folderul `docs/`.
 
 ## 2. Cerințe
 
@@ -25,35 +25,125 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 
 ## 3. Verificați pachetul înainte de instalare
 
-1. Primiți arhiva și fișierul `.sha256` pe un suport. Dacă se poate, primiți amprenta și pe altă cale (hârtie, proces-verbal).
-2. În PowerShell, în folderul cu arhiva:
+**De la furnizor, pe altă cale decât suportul cu arhiva** (hârtie, proces-verbal, telefon), cereți:
+
+- amprenta SHA-256 a arhivei (64 de caractere);
+- dacă versiunea este semnată: amprenta certificatului de semnare (40 de caractere, numită și „Thumbprint”).
+
+Valorile aflate lângă arhivă, pe același suport, nu dovedesc nimic: cine schimbă arhiva le poate schimba și pe ele.
+
+**Cum deschideți PowerShell.** Meniul Start, scrieți `PowerShell`, apăsați „Windows PowerShell”. Apoi mergeți în folderul cu arhiva (înlocuiți `E:\livrare` cu folderul dumneavoastră):
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\LogAnalyzer-Standalone-1.0.0-win-x64.zip
-Get-Content .\LogAnalyzer-Standalone-1.0.0-win-x64.zip.sha256
+cd "E:\livrare"
 ```
 
-   Cele două amprente trebuie să fie identice. Înlocuiți `Standalone` cu ediția dumneavoastră.
-3. Extrageți arhiva. Instalatorul verifică fișierele extrase după `SHA256SUMS`.
-4. Dacă versiunea a fost semnată digital (Authenticode), verificați semnătura programului:
+1. Comparați arhiva cu amprenta primită. Lipiți amprenta între ghilimelele din dreapta și înlocuiți `Standalone` cu ediția dumneavoastră. Răspunsul trebuie să fie `True`. La `False`, nu instalați.
 
 ```powershell
-Get-AuthenticodeSignature .\LogAnalyzer.Standalone.exe | Format-List Status, SignerCertificate
+(Get-FileHash -Algorithm SHA256 .\LogAnalyzer-Standalone-1.0.0-win-x64.zip).Hash -eq "LIPIȚI-AMPRENTA-PRIMITĂ"
 ```
 
-   `Status` trebuie să fie `Valid`, iar semnatarul trebuie să fie furnizorul dumneavoastră. O versiune semnată nu pornește dacă programul a fost modificat.
+2. Extrageți arhiva într-un folder gol (clic dreapta, „Extract All…” / „Extragere completă…”). În PowerShell intrați în folderul extras, cu `cd`.
+3. Numai la versiunile semnate: verificați semnătura scripturilor de instalare și a programului **înainte** de a rula ceva din pachet.
 
-**Fără semnătură digitală se verifică numai integritatea** (fișierele nu s-au schimbat față de amprentele primite), **nu și cine le-a făcut**. Windows SmartScreen poate afișa un avertisment. Luați arhiva numai de la furnizor.
+```powershell
+Get-AuthenticodeSignature .\Install-LogAnalyzer.ps1, .\LogAnalyzer.Installer.psm1, .\LogAnalyzer.Standalone.exe | Format-List Path, Status, @{n='Amprenta';e={$_.SignerCertificate.Thumbprint}}
+```
+
+   La toate trei, `Amprenta` trebuie să fie cea primită de la furnizor. `Status` trebuie să fie `Valid`; pe o stație fără certificatul rădăcină apare `UnknownError` (vedeți „Stație izolată fără certificatul rădăcină”). `HashMismatch`, `NotSigned` sau altă amprentă: nu instalați.
+
+**Ce dovedește fiecare verificare.**
+
+- Instalatorul compară fiecare fișier extras cu `SHA256SUMS`. Singură, această comparație arată că fișierele nu sunt stricate, **nu** cine le-a făcut.
+- `SHA256SUMS.p7s` este semnătura furnizorului peste `SHA256SUMS`. Cu `-ExpectedThumbprint` (secțiunea 4), instalatorul cere ca ea să fie a certificatului cu amprenta dată; atunci toate fișierele listate sunt cele semnate de furnizor. Nu se verifică lanțul de încredere și revocarea certificatului: contează amprenta.
+- Instalatorul face parte din pachet. Un pachet modificat poate conține un instalator modificat, care să afișeze orice. De aceea pașii 1 și 3 se fac înainte, cu uneltele din Windows.
+- O semnătură validă nu spune că pachetul este cel mai nou: un pachet vechi, întreg, al aceluiași furnizor se verifică la fel. Comparați versiunea din `VERSIUNE.txt` cu cea pe care o așteptați.
+
+**Fără semnătură digitală** rămâne numai comparația de la pasul 1. Windows SmartScreen poate afișa un avertisment. Luați arhiva numai de la furnizor.
 
 ## 4. Instalare, actualizare, dezinstalare
 
-**Instalare.** Rulați `Instaleaza.cmd` ca administrator. Programul verifică pachetul după `SHA256SUMS` și îl instalează în `%ProgramFiles%\LogAnalyzer\<Ediție>`.
+### Instalare
+
+Varianta simplă: în folderul extras, clic dreapta pe `Instaleaza.cmd`, apoi „Executare ca administrator”.
+
+Varianta cu verificarea semnăturii (recomandată la versiunile semnate): Meniul Start, scrieți `cmd`, clic dreapta pe „Command Prompt”, „Executare ca administrator”. Apoi (folderul și amprenta sunt exemple):
+
+```bat
+cd /d "E:\livrare\pachet"
+Instaleaza.cmd -ExpectedThumbprint "0123456789ABCDEF0123456789ABCDEF01234567"
+```
+
+Ca să vedeți ce s-ar întâmpla, fără nicio modificare: `Instaleaza.cmd -WhatIf`.
+
+Instalatorul:
+
+1. verifică fiecare fișier după `SHA256SUMS` și, dacă există, semnătura `SHA256SUMS.p7s`;
+2. copiază în `%ProgramFiles%\LogAnalyzer\<Ediție>` și verifică din nou copia;
+3. **probează versiunea nouă pe această stație** (`--self-test`, fără ferestre, cel mult 5 minute). Dacă proba nu reușește, nu instalează nimic, iar versiunea existentă rămâne;
+4. la prima instalare creează `%ProgramData%\LogAnalyzer`, în care scriu numai administratorii (utilizatorii pot citi).
+
+Dacă nu dați `-ExpectedThumbprint` și pachetul este semnat, instalatorul afișează semnatarul și amprenta. **Comparați-le dumneavoastră** cu amprenta primită.
 
 Nu rulați aplicația dintr-un folder în care orice utilizator poate scrie (Descărcări, stick USB). La pornirea ca administrator, aplicația refuză un astfel de folder.
 
-**Actualizare.** Faceți întâi copia de siguranță (secțiunea 10). Închideți aplicația și rulați `Instaleaza.cmd` din pachetul nou. Fișierul `license.lic` se păstrează. Aplicația nu se actualizează singură.
+### Actualizare
 
-**Dezinstalare.** Rulați `Dezinstaleaza.cmd` ca administrator. Cazurile, registrele și jurnalul sigilat **nu se șterg**. `license.lic` și fișierele care nu vin din pachet sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`.
+Faceți întâi copia de siguranță (secțiunea 10). Închideți aplicația și rulați `Instaleaza.cmd` din pachetul nou, la fel ca la instalare. Fișierul `license.lic` se păstrează. Fișierele modificate de dumneavoastră care nu se reiau sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`. Aplicația nu se actualizează singură.
+
+### Revenire la o versiune mai veche
+
+O versiune mai veche decât cea instalată este refuzată. Dacă o vreți intenționat, faceți copia de siguranță, apoi, din folderul pachetului vechi:
+
+```bat
+Instaleaza.cmd -AllowDowngrade
+```
+
+Datele scrise de versiunea mai nouă pot să nu fie citite de cea veche. Aceeași versiune se poate reinstala fără parametri.
+
+### Sărirea probei
+
+`Instaleaza.cmd -SkipSelfTest` instalează fără probă și afișează un avertisment. Folosiți-l numai la cererea furnizorului: o versiune care nu pornește o poate înlocui astfel pe cea care mergea.
+
+### Stație izolată fără certificatul rădăcină
+
+La o versiune semnată, stația trebuie să aibă certificatul rădăcină al semnatarului. Altfel instalatorul scrie „…dar lanțul de încredere nu este instalat pe această stație”, programul refuză să pornească, iar proba oprește instalarea. Cereți furnizorului fișierul certificatului rădăcină (`.cer`) și amprenta lui pe altă cale. Regulile unității decid cine îl poate importa. În PowerShell pornit ca administrator:
+
+```powershell
+(New-Object Security.Cryptography.X509Certificates.X509Certificate2 "E:\livrare\radacina.cer").Thumbprint
+Import-Certificate -FilePath "E:\livrare\radacina.cer" -CertStoreLocation Cert:\LocalMachine\Root
+```
+
+Rulați a doua comandă numai dacă prima afișează amprenta primită. Apoi reluați instalarea.
+
+### Când instalatorul refuză
+
+După `EROARE:` apare motivul. La un refuz versiunea instalată rămâne cum era.
+
+| Textul conține | Ce înseamnă și ce faceți |
+|---|---|
+| „cere drepturi de administrator” | Porniți „Executare ca administrator”. |
+| „Pachet modificat”, „Pachet incomplet”, „Pachet refuzat”, „SHA256SUMS: linia” | Pachetul nu mai este cel livrat. Extrageți din nou arhiva într-un folder gol. Dacă se repetă, nu instalați și anunțați furnizorul și responsabilul de securitate. |
+| „SHA256SUMS.p7s este semnat cu alt certificat”, „nu corespunde fișierului SHA256SUMS”, „nu este o semnătură”, „exact un semnatar”, „nu conține certificatul” | Semnătura nu este a furnizorului sau nu este pentru acest pachet. Nu instalați; anunțați furnizorul și responsabilul de securitate. |
+| „pachetul nu are semnătură (lipsește SHA256SUMS.p7s)” | Ați cerut semnătură, iar pachetul nu este semnat. Verificați că ați primit versiunea semnată. |
+| „semnătura executabilului nu corespunde conținutului”, „semnat cu alt certificat”, „iar executabilul nu are semnătură”, „Windows nu acceptă semnătura” | Programul a fost modificat, este semnat de altcineva ori certificatul este respins de stație. Nu instalați. |
+| „trebuie să aibă 40 de cifre” | Amprenta dată este incompletă. Copiați-o întreagă, între ghilimele. |
+| „Versiunea nouă nu trece proba pe această stație” | Citiți rândurile `FAIL` sau `REFUSED` de deasupra. Cauze obișnuite: certificatul rădăcină lipsă, o regulă de blocare a programelor (AppLocker, WDAC, antivirus), fișier stricat. După remediere reluați; dacă persistă, trimiteți furnizorului textul afișat. |
+| „mai veche decât cea instalată”, „nu poate fi comparată” | Vedeți „Revenire la o versiune mai veche”. |
+| „rulează” | Închideți aplicația (pentru toți utilizatorii) și reluați. |
+| „drepturi nesigure” | Alt cont decât Administratorii și SYSTEM poate scrie în folderul programului. Administratorul stației corectează drepturile. |
+| „joncțiune sau o legătură” | Folderul de instalare sau pachetul conține o redirecționare. Nu o urmați; anunțați responsabilul de securitate. |
+| „nu poate fi instalat din folderul de instalare” | Mutați pachetul extras în alt loc. |
+| „mai multe versiuni vechi rămase” | Au rămas două foldere `.old-…` după întreruperi. Cereți ajutorul furnizorului; nu le ștergeți fără copie. |
+
+„Atenție: folderul de date … nu este deținut de Administratori…” nu oprește instalarea. Folderul `%ProgramData%\LogAnalyzer` exista deja și poate fi creat de alt cont. Verificați cine l-a creat și ce conține; instalatorul nu îl modifică.
+
+**Întrerupere (pană de curent).** Rulați din nou `Instaleaza.cmd`. Dacă înlocuirea s-a întrerupt, instalatorul pune întâi la loc versiunea anterioară.
+
+### Dezinstalare
+
+Clic dreapta pe `Dezinstaleaza.cmd` (din folderul programului sau din pachet), „Executare ca administrator”; sau din „Aplicații instalate” din Windows. Cazurile, registrele și jurnalul sigilat **nu se șterg**. `license.lic` și fișierele care nu vin din pachet sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`.
 
 | Date | Unde sunt |
 |---|---|
@@ -65,13 +155,14 @@ Nu rulați aplicația dintr-un folder în care orice utilizator poate scrie (Des
 | Registre, profil de proceduri, istoricul monitorului de dispozitive | `%ProgramData%\LogAnalyzer` (`registers`, `profile`, `device_monitor`) |
 | Licența | `license.lic`, lângă program |
 
-**Verificare opțională după instalare** (din folderul instalat, într-o fereastră de administrator):
+**Verificare opțională după instalare.** În PowerShell pornit ca administrator (înlocuiți `Standalone` cu ediția dumneavoastră):
 
 ```powershell
-.\LogAnalyzer.Standalone.exe --self-test --self-test-out=C:\Temp\autotest.txt
+Start-Process -FilePath "$env:ProgramFiles\LogAnalyzer\LogAnalyzer.Standalone\LogAnalyzer.Standalone.exe" -ArgumentList '--self-test', "--self-test-out=$env:TEMP\autotest.txt" -Wait
+Get-Content "$env:TEMP\autotest.txt"
 ```
 
-În fișier trebuie să apară `SELF-TEST PASSED`.
+La final trebuie să apară `SELF-TEST PASSED`.
 
 ## 5. Activarea licenței (fără internet)
 

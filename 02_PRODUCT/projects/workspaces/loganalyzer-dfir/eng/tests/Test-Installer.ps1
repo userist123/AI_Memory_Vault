@@ -33,7 +33,7 @@ function Put([string] $path, [string] $text) {
 function P([string] $base, [string] $rel) { Join-LaPath $base $rel }
 function Bytes([string] $text) { , [Text.Encoding]::UTF8.GetBytes($text) }
 function Write-Manifest([string] $dir) {
-    $lines = @(Get-LaTreeFiles -Root $dir | Where-Object { $_ -cne 'SHA256SUMS' } | Sort-Object | ForEach-Object { "$(Get-LaFileSha256 -Path (P $dir $_)) *$_" })
+    $lines = @(Get-LaTreeFiles -Root $dir | Where-Object { $_ -cne 'SHA256SUMS' -and $_ -cne 'SHA256SUMS.p7s' } | Sort-Object | ForEach-Object { "$(Get-LaFileSha256 -Path (P $dir $_)) *$_" })
     [IO.File]::WriteAllText((P $dir 'SHA256SUMS'), (($lines -join "`n") + "`n"))
 }
 function New-Package([string] $name, [string] $version, [string] $content, [string] $edition = 'LogAnalyzer.Retea') {
@@ -52,13 +52,31 @@ $script:failRegister = $false
 $script:running = $false
 $script:signature = [pscustomobject]@{ Status = 'NotSigned'; Thumbprint = ''; Subject = '' }
 $script:insecure = @()
+$script:selfTest = 'pass'
+$script:probe = $null
+$script:testKeys = @()
+$script:createdData = @()
 $actions = @{
     GetAcl          = { param($path)
         $aces = @([pscustomobject]@{ Sid = 'S-1-5-32-545'; Rights = 0x1200a9 })
         foreach ($bad in $script:insecure) { if ($path -like $bad) { $aces += [pscustomobject]@{ Sid = 'S-1-5-32-545'; Rights = 0x2 } } }
         [pscustomobject]@{ Owner = 'S-1-5-32-544'; Aces = $aces } }
     SetOwner        = { param($path) }
+    CreateDataRoot  = { param($path) $script:createdData += @($path); [void][IO.Directory]::CreateDirectory($path) }
     Signature       = { param($exe) $script:signature }
+    SelfTest        = { param($exe, $report, $seconds)
+        $script:probe = [pscustomobject]@{ Exe = $exe; Report = $report; Seconds = $seconds; Content = [IO.File]::ReadAllText($exe) }
+        Put (P ([IO.Path]::GetDirectoryName($exe)) 'startup_debug_selftest.log') 'timpi'
+        switch ($script:selfTest) {
+            'fail'    { Put $report "LogAnalyzer self-test report`nOK   pdf 1`nFAIL sqlcipher DllNotFoundException`nSELF-TEST FAILED`n"; return [pscustomobject]@{ ExitCode = 1; TimedOut = $false } }
+            'timeout' { return [pscustomobject]@{ ExitCode = -1; TimedOut = $true } }
+            'blocked' { throw 'blocat de politica stației' }
+            'silent'  { return [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
+            'tamper'  { Put (P ([IO.Path]::GetDirectoryName($exe)) 'e_sqlcipher.dll') 'schimbat de probă' }
+            'extra'   { Put (P ([IO.Path]::GetDirectoryName($exe)) 'nou.dll') 'x' }
+        }
+        Put $report "LogAnalyzer self-test report`nOK   pdf 1`nSELF-TEST PASSED`n"
+        [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
     Running         = { param($target, $edition) $script:running }
     Register        = { param($info) if ($script:failRegister -and $info.Version -eq '2.0') { throw 'registru indisponibil' }; $script:registry[$info.Edition] = $info }
     Unregister      = { param($edition) $script:registry.Remove($edition) }
@@ -151,6 +169,114 @@ try {
     $outside = P $root 'outside'; Put (P $outside 'evil.dll') 'x'
     Tampered 'pachet: joncțiune înăuntru' { param($d) New-Link (P $d 'legatura') $outside } 'reparse'
 
+    # ---- semnătura manifestului (SHA256SUMS.p7s) ----
+    if ($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security }
+    function New-TestCertificate([string] $name, [string] $usage = '1.3.6.1.5.5.7.3.3') {
+        # Pe Windows PowerShell 5.1 SignedCms cere o cheie dintr-un furnizor CSP care știe SHA-256 (tip 24).
+        if ($PSVersionTable.PSEdition -eq 'Desktop') {
+            $parameters = New-Object Security.Cryptography.CspParameters 24
+            $parameters.KeyContainerName = 'la-test-' + [guid]::NewGuid().ToString('N')
+            $key = New-Object Security.Cryptography.RSACryptoServiceProvider (2048, $parameters)
+        } else { $key = [Security.Cryptography.RSA]::Create(2048) }
+        $request = New-Object Security.Cryptography.X509Certificates.CertificateRequest ("CN=$name", $key, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        $oids = New-Object Security.Cryptography.OidCollection
+        [void]$oids.Add((New-Object Security.Cryptography.Oid $usage))
+        $request.CertificateExtensions.Add((New-Object Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension ($oids, $false)))
+        if ($PSVersionTable.PSEdition -eq 'Desktop') { $script:testKeys += $key }
+        return $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddDays(30))
+    }
+    function New-Cms([byte[]] $data, $certificates, [bool] $detached = $true, $include = 'EndCertOnly') {
+        $info = New-Object Security.Cryptography.Pkcs.ContentInfo (, $data)
+        $cms = New-Object Security.Cryptography.Pkcs.SignedCms ($info, $detached)
+        foreach ($certificate in @($certificates)) {
+            $signer = New-Object Security.Cryptography.Pkcs.CmsSigner $certificate
+            $signer.DigestAlgorithm = New-Object Security.Cryptography.Oid '2.16.840.1.101.3.4.2.1'
+            $signer.IncludeOption = [Security.Cryptography.X509Certificates.X509IncludeOption]$include
+            $cms.ComputeSignature($signer)
+        }
+        return , $cms.Encode()
+    }
+    $publisher = New-TestCertificate 'Furnizor de test'
+    $other = New-TestCertificate 'Altcineva'
+    $manifestBytes = [IO.File]::ReadAllBytes((P $v1 'SHA256SUMS'))
+    $good = New-Cms $manifestBytes $publisher
+    Check ((Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes $good).Thumbprint -eq $publisher.Thumbprint) 'p7s: semnătură detașată acceptată'
+    Refuses { Get-LaManifestSigner -ManifestBytes (Bytes 'alt manifest') -SignatureBytes $good } 'nu corespunde' 'p7s: din alt pachet'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (Bytes 'gunoi') } 'CMS' 'p7s: gunoi'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (New-Object byte[] (300KB)) } 'mare' 'p7s: enorm'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (New-Cms $manifestBytes @($publisher, $other)) } 'exact un semnatar' 'p7s: doi semnatari'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (New-Cms $manifestBytes $publisher $true 'None') } 'certificatul' 'p7s: fără certificat'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (New-Cms (Bytes 'alt conținut') $publisher $false) } 'detașată' 'p7s: cu alt conținut atașat'
+    Refuses { Get-LaManifestSigner -ManifestBytes $manifestBytes -SignatureBytes (New-Cms $manifestBytes $publisher $false) } 'detașată' 'p7s: atașată, chiar cu același conținut'
+
+    function New-SignedPackage([string] $name, [string] $version, $certificate) {
+        $dir = New-Package $name $version $name
+        [IO.File]::WriteAllBytes((P $dir 'SHA256SUMS.p7s'), (New-Cms ([IO.File]::ReadAllBytes((P $dir 'SHA256SUMS'))) $certificate))
+        return $dir
+    }
+    $signed = New-SignedPackage 'semnat' '1.0' $publisher
+    Check ($null -ne (Test-LaPackage -Source $signed).SignatureBytes) 'pachet: SHA256SUMS.p7s permis fără a fi listat'
+    $script:signature = [pscustomobject]@{ Status = 'UnknownError'; Thumbprint = $publisher.Thumbprint; Subject = 'CN=Furnizor de test'; StatusMessage = 'rădăcină necunoscută' }
+    $verdict = Get-LaSignatureVerdict -Signature $script:signature -ExpectedThumbprint $publisher.Thumbprint
+    Check ($verdict -match 'lanțul de încredere nu este instalat' -and $verdict -notmatch 'validă|invalid') 'semnătură: rădăcină lipsă spusă corect'
+    Refuses { Get-LaSignatureVerdict -Signature ([pscustomobject]@{ Status = 'NotTrusted'; Thumbprint = $publisher.Thumbprint; Subject = 'x' }) -ExpectedThumbprint $publisher.Thumbprint } 'Refuz' 'semnătură: certificat respins de Windows'
+    $pfS = P $root 'pf semnat'; [void][IO.Directory]::CreateDirectory($pfS)
+    $signedTarget = Get-LaTargetPath -ProgramFiles $pfS -Edition 'LogAnalyzer.Retea'
+    Refuses { Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $other.Thumbprint } 'SHA256SUMS.p7s este semnat cu alt certificat' 'instalare: p7s cu alt certificat'
+    Refuses { Invoke-LaInstall -Source $v1 -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $publisher.Thumbprint } 'lipsește SHA256SUMS.p7s' 'instalare: amprentă cerută fără p7s'
+    $script:signature = [pscustomobject]@{ Status = 'UnknownError'; Thumbprint = $other.Thumbprint; Subject = 'CN=Altcineva' }
+    Refuses { Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $publisher.Thumbprint } 'alt certificat' 'instalare: executabil semnat de altcineva decât p7s'
+    $bad = New-SignedPackage 'semnat modificat' '1.0' $publisher
+    Put (P $bad 'e_sqlcipher.dll') 'rescris'; Write-Manifest $bad
+    Refuses { Invoke-LaInstall -Source $bad -ProgramFiles $pfS -Actions $actions } 'nu corespunde' 'instalare: SHA256SUMS rescris, p7s vechi (și fără amprentă cerută)'
+    Check (-not [IO.Directory]::Exists((P $pfS 'LogAnalyzer'))) 'refuzurile de semnătură nu lasă niciun folder'
+    $script:signature = [pscustomobject]@{ Status = 'UnknownError'; Thumbprint = $publisher.Thumbprint; Subject = 'CN=Furnizor de test' }
+    $out = (Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $publisher.Thumbprint 6>&1 | Out-String)
+    Check ($out -match 'Pachet autentic' -and $out -match 'Furnizor de test' -and [IO.File]::Exists((P $signedTarget 'SHA256SUMS.p7s'))) 'instalare semnată: spune semnatarul, p7s instalat'
+    $script:signature = [pscustomobject]@{ Status = 'NotSigned'; Thumbprint = ''; Subject = '' }
+    $out = (Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions 6>&1 | Out-String)
+    Check ($out -match $publisher.Thumbprint -and $out -match 'pe altă cale' -and $out -notmatch 'Pachet autentic') 'fără amprentă cerută: semnatarul este arătat, fără verdict'
+    $r = Invoke-LaInstall -Source $v1 -ProgramFiles $pfS -Actions $actions
+    Check (-not [IO.File]::Exists((P $signedTarget 'SHA256SUMS.p7s')) -and @($r.Carry) -notcontains 'SHA256SUMS.p7s') 'actualizare nesemnată: p7s vechi nu se reia'
+    [void](Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions)
+    $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pfS -Actions $actions
+    Check (@($r.Preserve) -notcontains 'SHA256SUMS.p7s') 'dezinstalare: p7s nu este păstrat ca fișier al operatorului'
+
+    # ---- eng/New-PackageSignature.ps1 (numai PowerShell 7) ----
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        $tool = [IO.Path]::Combine([IO.Path]::GetDirectoryName($PSScriptRoot), 'New-PackageSignature.ps1')
+        $pkg = New-Package 'de semnat' '1.0' 'sig'
+        & $tool -PackageDirectory $pkg -Certificate $publisher 6>$null
+        $info = Test-LaPackage -Source $pkg
+        Check ((Get-LaManifestSigner -ManifestBytes $info.ManifestBytes -SignatureBytes $info.SignatureBytes).Thumbprint -eq $publisher.Thumbprint) 'New-PackageSignature: semnătură verificată de instalator'
+        Refuses { & $tool -PackageDirectory $pkg -Certificate $publisher } 'există deja' 'New-PackageSignature: nu suprascrie'
+        Refuses { & $tool -PackageDirectory (New-Package 'fără eku' '1.0' 'e') -Certificate (New-TestCertificate 'TLS' '1.3.6.1.5.5.7.3.1') } 'code signing' 'New-PackageSignature: fără utilizarea code signing'
+        Refuses { & $tool -PackageDirectory $root -Certificate $publisher } 'Lipsește SHA256SUMS' 'New-PackageSignature: fără manifest'
+        $unstamped = New-Package 'marcă refuzată' '1.0' 'm'
+        Refuses { & $tool -PackageDirectory $unstamped -Certificate $publisher -TimestampUrl 'http://tsa.invalid' -TimestampTransport { param($q) [byte[]](1, 2, 3) } } '.' 'New-PackageSignature: răspuns de marcă temporală greșit'
+        Check (-not [IO.File]::Exists((P $unstamped 'SHA256SUMS.p7s'))) 'New-PackageSignature: la eșec nu scrie p7s'
+        # Numai în afara Windows: openssl de pe un Windows oarecare nu are mereu configurația lui; în CI marca reală o cere semnarea.
+        $openssl = Get-Command openssl -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($openssl -and -not $windows) {
+            # Un serviciu de marcă temporală local, cu openssl: răspunsul real este verificat de New-PackageSignature.
+            $tsa = P $root 'tsa'; [void][IO.Directory]::CreateDirectory($tsa)
+            & $openssl.Source req -x509 -newkey rsa:2048 -nodes -keyout (P $tsa 'k.pem') -out (P $tsa 'c.pem') -days 2 -subj '/CN=TSA' -addext 'extendedKeyUsage=critical,timeStamping' 2>$null | Out-Null
+            Put (P $tsa 'ts.cnf') "[tsa]`ndefault_tsa=t`n[t]`nserial=$(P $tsa 'serial')`nsigner_cert=$(P $tsa 'c.pem')`nsigner_key=$(P $tsa 'k.pem')`nsigner_digest=sha256`ndefault_policy=1.2.3.4`ndigests=sha256`n"
+            Put (P $tsa 'serial') "01`n"
+            $transport = { param($query)
+                [IO.File]::WriteAllBytes((P $tsa 'q.tsq'), $query)
+                & $openssl.Source ts -reply -config (P $tsa 'ts.cnf') -queryfile (P $tsa 'q.tsq') -out (P $tsa 'r.tsr') 2>$null | Out-Null
+                , [IO.File]::ReadAllBytes((P $tsa 'r.tsr')) }
+            $stamped = New-Package 'cu marcă' '1.0' 't'
+            & $tool -PackageDirectory $stamped -Certificate $publisher -TimestampUrl 'http://tsa.invalid' -TimestampTransport $transport 6>$null
+            $cms = New-Object Security.Cryptography.Pkcs.SignedCms
+            $cms.Decode([IO.File]::ReadAllBytes((P $stamped 'SHA256SUMS.p7s')))
+            Check (@($cms.SignerInfos[0].UnsignedAttributes | Where-Object { $_.Oid.Value -eq '1.2.840.113549.1.9.16.2.14' }).Count -eq 1) 'New-PackageSignature: marca temporală RFC 3161 atașată'
+            $info = Test-LaPackage -Source $stamped
+            Check ((Get-LaManifestSigner -ManifestBytes $info.ManifestBytes -SignatureBytes $info.SignatureBytes).Thumbprint -eq $publisher.Thumbprint) 'New-PackageSignature: semnătura cu marcă se verifică'
+        }
+    }
+
     # ---- planul (instalare / actualizare / dezinstalare) ----
     function F($path, $hash) { [pscustomobject]@{ Path = $path; Hash = $hash } }
     $new = @((F 'app.exe' '2'), (F 'c/a.json' '2'), (F 'same.txt' 's'))
@@ -220,18 +346,75 @@ try {
     [IO.Directory]::Delete((P $target 'spre-afara'))
     Check ([IO.File]::Exists((P $outside 'evil.dll'))) 'joncțiunea nu a fost urmată'
 
+    # ---- proba versiunii noi înainte de înlocuire ----
     Put (P $target 'Categories/a.json') 'categorii modificate de operator'
+    $before = State
+    $kept = P $pf 'LogAnalyzer/_Pastrate'
+    foreach ($case in @(@('fail', 'nu trece proba.*codul 1'), @('timeout', '5 minute'), @('blocked', 'blocat de politica'), @('silent', 'raport'), @('tamper', 'diferă'), @('extra', 'exact fișierele'))) {
+        $script:selfTest = $case[0]
+        Refuses { Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions } $case[1] "proba $($case[0]): refuzată"
+        Unchanged "proba $($case[0])"
+    }
+    Check (-not [IO.Directory]::Exists($kept)) 'probă eșuată: nimic copiat în _Pastrate'
+    $script:selfTest = 'fail'
+    $out = (& { try { Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions } catch { } } 6>&1 | Out-String)
+    Check ($out -match 'FAIL sqlcipher DllNotFoundException') 'proba eșuată: liniile eșuate sunt afișate'
+    $empty = P $root 'pf gol'; [void][IO.Directory]::CreateDirectory($empty)
+    Refuses { Invoke-LaInstall -Source $v1 -ProgramFiles $empty -Actions $actions } 'nu trece proba' 'prima instalare cu proba eșuată: refuzată'
+    Check (-not [IO.Directory]::Exists((P $empty 'LogAnalyzer'))) 'prima instalare cu proba eșuată: nimic instalat'
+    $out = (Invoke-LaInstall -Source $v1 -ProgramFiles $empty -Actions $actions -SkipSelfTest 6>&1 | Out-String)
+    Check ($out -match 'ATENȚIE.*-SkipSelfTest' -and [IO.File]::Exists((P $empty 'LogAnalyzer/LogAnalyzer.Retea/LogAnalyzer.Retea.exe'))) '-SkipSelfTest: instalează și avertizează'
+    $script:selfTest = 'pass'
+    $script:registry['LogAnalyzer.Retea'] = [pscustomobject]@{ Edition = 'LogAnalyzer.Retea'; Version = '1.0' }
+
     $r = Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions
     Check ($r.Mode -eq 'upgrade' -and [IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v2' -and $script:registry['LogAnalyzer.Retea'].Version -eq '2.0') 'actualizare'
     Check ([IO.File]::ReadAllText((P $target 'license.lic')) -eq 'LICENTA-TEST') 'actualizare: license.lic păstrat'
     Check ([IO.File]::ReadAllText((P $target 'AuditLogs/audit.log')) -eq 'jurnal') 'actualizare: fișierele aplicației păstrate'
     Check ($r.PreservedIn -and [IO.File]::ReadAllText((P $r.PreservedIn 'Categories/a.json')) -match 'operator') 'actualizare: fișierul modificat copiat în _Pastrate'
     Check (@(Hidden).Count -eq 0) 'actualizare: fără foldere temporare rămase'
+    Check ($script:probe.Exe -match '\.staging-' -and $script:probe.Content -eq 'exe v2' -and $script:probe.Seconds -eq 300) 'proba rulează copia pregătită, cu limită de 5 minute'
+    Check (@(Get-LaTreeFiles -Root $target | Where-Object { $_ -match 'autotest|selftest' }).Count -eq 0) 'ce scrie proba nu ajunge în instalare'
 
     # înlocuire întreruptă: ținta lipsește, versiunea veche este în .old-*
     [IO.Directory]::Move($target, (P $pf 'LogAnalyzer/.old-LogAnalyzer.Retea-abcd1234'))
     $r = Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions
     Check ($r.Mode -eq 'upgrade' -and [IO.File]::ReadAllText((P $target 'license.lic')) -eq 'LICENTA-TEST') 'instalare întreruptă recuperată, licența păstrată'
+
+    # ---- resturi .old-* ----
+    $appRoot = P $pf 'LogAnalyzer'
+    $stale = P $appRoot '.old-LogAnalyzer.Retea-11112222'; Put (P $stale 'LogAnalyzer.Retea.exe') 'exe vechi'
+    [void](Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions)
+    Check (-not [IO.Directory]::Exists($stale) -and -not [IO.File]::Exists("$stale.done") -and [IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v2') 'rest .old cu aplicația instalată: șters'
+    Put (P $stale 'LogAnalyzer.Retea.exe') 'exe vechi'
+    $script:insecure = @('*.old-*')
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String)
+    $script:insecure = @()
+    Check ($out -match 'nu a putut fi șters' -and [IO.Directory]::Exists($stale) -and [IO.File]::Exists("$stale.done")) 'rest .old cu drepturi nesigure: păstrat, însemnat și anunțat'
+    # restul însemnat rămâne, iar aplicația dispare: nu se pune la loc
+    $aside = P $root 'aside'; [IO.Directory]::Move($target, $aside)
+    $r = Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions
+    Check ($r.Mode -eq 'install' -and -not [IO.Directory]::Exists($stale) -and -not [IO.File]::Exists((P $target 'license.lic'))) 'rest dintr-o instalare terminată: nu este pus la loc'
+    Remove-LaTree -Path $target; [IO.Directory]::Move($aside, $target)
+    Put (P $stale 'LogAnalyzer.Retea.exe') 'exe vechi'
+
+    # ---- versiuni ----
+    foreach ($c in @(@('1.0.0', '1.0', 0), @('1.2.0', '1.10.0', -1), @('2.0', '1.9.9', 1), @('1.0.0-rc.1', '1.0.0', -1), @('1.0.0', '1.0.0-rc.1', 1),
+            @('1.0.0-rc.2', '1.0.0-rc.10', -1), @('1.0.0-alpha', '1.0.0-beta', -1), @('1.0.0-1', '1.0.0-alpha', -1), @('1.0.0+a', '1.0.0+b', 0), @('007', '7', 0))) {
+        Check ((Compare-LaVersion $c[0] $c[1]) -eq $c[2]) "versiune: $($c[0]) față de $($c[1])"
+    }
+    Check ($null -eq (Compare-LaVersion 'abc' '1.0')) 'versiune necitibilă: fără verdict'
+    $older = New-Package 'pachet vechi' '1.5' 'v1'
+    Refuses { Invoke-LaInstall -Source $older -ProgramFiles $pf -Actions $actions } 'mai veche.*-AllowDowngrade' 'versiune mai veche: refuzată'
+    Refuses { Invoke-LaInstall -Source $older -ProgramFiles $pf -Actions $actions -PlanOnly } 'mai veche' 'versiune mai veche: refuzată și la simulare'
+    Check ([IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v2') 'versiune mai veche refuzată: instalarea neschimbată'
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String)
+    Check ($out -match 'Reinstalare: aceeași versiune') 'aceeași versiune: reinstalare, spusă'
+    [void](Invoke-LaInstall -Source $older -ProgramFiles $pf -Actions $actions -AllowDowngrade)
+    Check ([IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v1') '-AllowDowngrade: instalează versiunea mai veche'
+    Put (P $target 'VERSIUNE.txt') '???'
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions 6>&1 | Out-String)
+    Check ($out -match 'versiunea instalată nu poate fi citită') 'versiune instalată necitibilă: spusă'
 
     $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pf -Actions $actions -PlanOnly
     Check ([IO.Directory]::Exists($target) -and @($r.Preserve) -contains 'license.lic') 'WhatIf la dezinstalare nu șterge'
@@ -239,6 +422,30 @@ try {
     Check (-not [IO.Directory]::Exists($target) -and -not $script:registry.ContainsKey('LogAnalyzer.Retea')) 'dezinstalare: program și înregistrare eliminate'
     Check ([IO.File]::ReadAllText((P $r.PreservedIn 'license.lic')) -eq 'LICENTA-TEST' -and [IO.File]::Exists((P $r.PreservedIn 'AuditLogs/audit.log'))) 'dezinstalare: licența și jurnalul păstrate'
     Check ([IO.File]::ReadAllText($data) -eq 'probă') 'dezinstalare: datele din afara programului neatinse'
+    Check (-not [IO.Directory]::Exists($stale)) 'dezinstalare: restul .old este șters, deci nu poate fi pus la loc'
+
+    # ---- folderul de date din ProgramData ----
+    $pf3 = P $root 'pf3'; $pd = P $root 'ProgramData'; [void][IO.Directory]::CreateDirectory($pf3); [void][IO.Directory]::CreateDirectory($pd)
+    $dataRoot = P $pd 'LogAnalyzer'
+    [void](Invoke-LaInstall -Source $v1 -ProgramFiles $pf3 -ProgramData $pd -Actions $actions -PlanOnly)
+    Check (-not [IO.Directory]::Exists($dataRoot)) 'date: simularea nu creează folderul'
+    $script:selfTest = 'fail'
+    Refuses { Invoke-LaInstall -Source $v1 -ProgramFiles $pf3 -ProgramData $pd -Actions $actions } 'nu trece proba' 'date: prima instalare eșuată'
+    Check (-not [IO.Directory]::Exists($dataRoot)) 'date: instalarea eșuată nu lasă folderul gol'
+    $script:selfTest = 'pass'
+    $script:createdData = @()
+    [void](Invoke-LaInstall -Source $v1 -ProgramFiles $pf3 -ProgramData $pd -Actions $actions)
+    Check (($script:createdData -join ',') -eq $dataRoot) 'date: la prima instalare folderul este creat restricționat'
+    Put (P $dataRoot 'registers/r.json') 'date'
+    $foreign = $actions.Clone()
+    $foreign.GetAcl = { param($path) $acl = & $actions.GetAcl $path; if ($path -like '*ProgramData*') { $acl.Owner = 'S-1-5-21-1-2-3-1001' }; $acl }
+    $script:createdData = @()
+    $out = (Invoke-LaInstall -Source $v2 -ProgramFiles $pf3 -ProgramData $pd -Actions $foreign 6>&1 | Out-String)
+    Check ($out -match 'Atenție: folderul de date .*LogAnalyzer nu este deținut' -and $script:createdData.Count -eq 0 -and [IO.File]::ReadAllText((P $dataRoot 'registers/r.json')) -eq 'date') 'date: proprietar străin: avertisment, conținut neatins'
+    $pf4 = P $root 'pf4'; $pd4 = P $root 'pd4'; [void][IO.Directory]::CreateDirectory($pf4); [void][IO.Directory]::CreateDirectory($pd4)
+    New-Link (P $pd4 'LogAnalyzer') $outside
+    $out = (Invoke-LaInstall -Source $v1 -ProgramFiles $pf4 -ProgramData $pd4 -Actions $actions 6>&1 | Out-String)
+    Check ($out -match 'joncțiune sau o legătură' -and $script:createdData.Count -eq 0 -and [IO.File]::Exists((P $outside 'evil.dll'))) 'date: legătură: avertisment, fără modificări'
 
     # folderul LogAnalyzer care este o joncțiune (proba 3)
     $pf2 = P $root 'pf2'; [void][IO.Directory]::CreateDirectory($pf2)
@@ -246,6 +453,22 @@ try {
     New-Link (P $pf2 'LogAnalyzer') $elsewhere
     Refuses { Invoke-LaInstall -Source $v1 -ProgramFiles $pf2 -Actions $actions } 'reparse' 'instalare: folder părinte redirecționat'
     Check (@([IO.Directory]::GetFileSystemEntries($elsewhere)).Count -eq 0) 'nimic scris prin joncțiune'
+
+    # ---- acțiunea reală de probă (aici cu un script în locul executabilului; pe Windows o exercită pasul de instalare din CI) ----
+    if (-not $windows) {
+        $real = (Get-LaWindowsActions).SelfTest
+        $fake = P $root 'proba reala (x) & co/app.sh'
+        Put $fake "#!/bin/sh`necho `"`$1|`$2|`$(pwd)|`${DOTNET_STARTUP_HOOKS:-fara}`" > `"`${2#--self-test-out=}`"`nexit 7`n"
+        & chmod +x $fake
+        $report = P ([IO.Path]::GetDirectoryName($fake)) 'raport cu spațiu.txt'
+        $env:DOTNET_STARTUP_HOOKS = 'x.dll'
+        try { $run = & $real $fake $report 30 } finally { Remove-Item Env:DOTNET_STARTUP_HOOKS }
+        $line = [IO.File]::ReadAllText($report).Trim()
+        Check ($run.ExitCode -eq 7 -and -not $run.TimedOut -and $line -ceq "--self-test|--self-test-out=$report|$([IO.Path]::GetDirectoryName($fake))|fara") 'probă reală: argumente, folder curent, fără DOTNET_STARTUP_HOOKS, cod de ieșire'
+        Put $fake "#!/bin/sh`nexec sleep 30`n"
+        $run = & $real $fake $report 1
+        Check ($run.TimedOut) 'probă reală: limita de timp oprește procesul'
+    }
 
     # ---- scripturile (proba 5 și PowerShell 5.1) ----
     foreach ($script in 'Install-LogAnalyzer.ps1', 'Uninstall-LogAnalyzer.ps1', 'LogAnalyzer.Installer.psm1') {
@@ -264,6 +487,7 @@ try {
         Check ($text.Contains('"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile') -and $text.Contains('-File "%LA_DIR%') -and $text.Contains('set "LA_DIR=%~dp0"')) "$cmd : cale completă, -NoProfile, ghilimele"
     }
 } finally {
+    foreach ($key in $script:testKeys) { try { $key.PersistKeyInCsp = $false; $key.Clear() } catch { Write-Host 'cheie de test rămasă în CSP' } }
     foreach ($link in $links) { try { if ([IO.Directory]::Exists($link)) { [IO.Directory]::Delete($link) } } catch { Write-Host "legătură rămasă: $link" } }
     [IO.Directory]::Delete($root, $true)
 }
