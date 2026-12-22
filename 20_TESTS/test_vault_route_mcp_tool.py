@@ -247,19 +247,22 @@ def test_parallel_calls_each_get_their_own_answer(server):
         assert answer == unified_route(call["goal"], runtime="codex", local_only=call.get("local_only", False))
 
 
-ONE = {"server/fastmcp.py": "class Context: pass\nclass FastMCP:\n    def tool(self, name=None, annotations=None): pass\n"}
-TWO = {"server/mcpserver/__init__.py": "class Context: pass\nclass MCPServer:\n    def tool(self, name=None, annotations=None): pass\n",
+MEMBERS = "    def __init__(self, name, instructions=None): pass\n    def tool(self, name=None, annotations=None): pass\n"
+ONE = {"server/fastmcp.py": f"class Context: pass\nclass FastMCP:\n{MEMBERS}"}
+TWO = {"server/mcpserver/__init__.py": f"class Context: pass\nclass MCPServer:\n{MEMBERS}",
        "server/mcpserver/exceptions.py": "class ToolError(Exception): pass\n"}
 TYPES = {"types.py": "class ToolAnnotations: pass\n"}
 
 
-def _without_annotations(files: dict) -> dict:
-    return {name: text.replace(", annotations=None", "") for name, text in files.items()}
+def _without(what: str, files: dict) -> dict:
+    return {name: text.replace(what, "") for name, text in files.items()} | TYPES
 
 
 @pytest.mark.parametrize("files", [
-    {}, TYPES, ONE, TWO, {**_without_annotations(ONE), **TYPES}, {**_without_annotations(TWO), **TYPES},
-], ids=["empty", "no server class", "1.x without hints", "2.x without hints", "1.x tool() without hints", "2.x tool() without hints"])
+    {}, TYPES, ONE, TWO, *(_without(what, files) for what in (
+        ", annotations=None", ", instructions=None", "    def tool(self, name=None, annotations=None): pass\n") for files in (ONE, TWO)),
+], ids=["empty", "no server class", "1.x without hints", "2.x without hints", "1.x tool() without hints", "2.x tool() without hints",
+        "1.x without instructions", "2.x without instructions", "1.x without tool()", "2.x without tool()"])
 def test_an_incompatible_mcp_package_gives_one_line_with_the_remedy(tmp_path, files):
     """A package without a server class, or one that cannot declare what a tool may do: say what to run, not a traceback."""
     for name, text in {"__init__.py": "", "server/__init__.py": "", **files}.items():

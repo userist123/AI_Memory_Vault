@@ -64,9 +64,10 @@ try:
     except ImportError:
         from mcp.server.mcpserver import Context, MCPServer  # noqa: E402
         from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
-    # Without them a client asks about, or cancels, every look-up and nobody learns why.
-    if "annotations" not in inspect.signature((MCPServer or FastMCP).tool).parameters:
-        raise ImportError("tools cannot declare annotations")
+    # Without annotations a client asks about, or cancels, every look-up and nobody learns why.
+    for part, needed in ((MCPServer or FastMCP, "instructions"), (getattr(MCPServer or FastMCP, "tool", None), "annotations")):
+        if part is None or needed not in inspect.signature(part).parameters:
+            raise ImportError(f"the server class takes no {needed}")
 except ImportError as exc:
     _REMEDY = (f"vault-memory: the Python package mcp is missing or incompatible ({type(exc).__name__}); "
                "run: python -m pip install -r requirements.txt")
