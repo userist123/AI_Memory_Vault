@@ -86,7 +86,7 @@ namespace LogAnalyzer.UI.Tests
             Assert.Equal("analyst_john", a.Username);
             Assert.Equal(1, a.LockCount);
             Assert.Equal(1, a.UnlockCount);
-            Assert.Equal("Closed", a.SessionStatus);
+            Assert.Equal("Închisă", a.SessionStatus);
             Assert.True(a.ActiveHours > 0);
         }
 

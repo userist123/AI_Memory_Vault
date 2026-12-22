@@ -1,0 +1,48 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using LogAnalyzer.Core.Models;
+using LogAnalyzer.Dfir.Detection;
+
+namespace LogAnalyzer.UI.ViewModels
+{
+    internal sealed record RuleCatalog(int Rules, int BuiltIn, int FailedFiles, IReadOnlyCollection<string> Techniques);
+
+    /// <summary>The MITRE technique ids of the rules that are really loaded: the shipped Rules folder (plus the case's), and the built-in event rules.</summary>
+    internal static class RuleCatalogCoverage
+    {
+        /// <param name="roots">The first root is the shipped catalog; without it there is no coverage statement (null).</param>
+        public static RuleCatalog? Read(IReadOnlyList<string> roots, IReadOnlyList<string> builtInTechniques)
+        {
+            if (roots.Count == 0 || !Directory.Exists(roots[0])) return null;
+            try
+            {
+                var engine = DetectionEngine.Load(roots.ToArray());
+                if (engine.Rules.Count == 0) return null;
+                var ids = engine.Rules.Select(r => r.MitreTechniqueId).Concat(builtInTechniques).ToList();
+                // a Sigma rule may carry several attack.* tags; the engine identity keeps only the first
+                foreach (var file in roots.Select(r => Path.Combine(r, "sigma")).Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.yml")))
+                {
+                    try
+                    {
+                        foreach (var tag in SigmaLite.Load((Path.GetFileName(file), File.ReadAllText(file))).Rules.SelectMany(r => r.Tags))
+                            if (Regex.IsMatch(tag, @"^attack\.t\d{4}(\.\d{3})?$", RegexOptions.IgnoreCase)) ids.Add(tag[7..]);
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { }   // already counted in engine.LoadErrors
+                }
+                return new RuleCatalog(engine.Rules.Count, builtInTechniques.Count, engine.LoadErrors.Count,
+                    ids.Where(i => !string.IsNullOrWhiteSpace(i)).Select(i => i.Trim().ToUpperInvariant()).Distinct().ToList());
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        public static string Describe(RuleCatalog? catalog, MitreMatrixHeatmap map) => catalog is null
+            ? "Catalogul de reguli nu este disponibil: acoperirea nu se calculează."
+            : $"Acoperire: {map.CoveredTechniques} din {map.MatrixTechniques} tehnici din matrice ({map.OverallVisibilityCoverage:0.#}%) au cel puțin o regulă încărcată, "
+              + $"din {catalog.Rules} reguli de catalog și {catalog.BuiltIn} reguli integrate cu etichetă MITRE."
+              + (catalog.FailedFiles > 0 ? $" Fișiere de reguli neîncărcate sau încărcate parțial: {catalog.FailedFiles}." : "")
+              + " O tehnică acoperită nu înseamnă că orice folosire a ei este detectată.";
+    }
+}

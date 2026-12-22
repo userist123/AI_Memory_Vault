@@ -34,6 +34,32 @@ public sealed class DeadControlsTests
         Assert.True(dead.Count == 0, "buttons that do nothing:\n" + string.Join("\n", dead));
     }
 
+    /// <summary>
+    /// A check box, radio button, toggle button, combo box or text box does something only if it is bound, is read by name from the code-behind,
+    /// or has an event handler (or a command).
+    /// </summary>
+    [Fact]
+    public void Every_input_control_is_bound_named_in_code_or_handled()
+    {
+        var dead = new List<string>();
+        foreach (var f in Files("*.xaml"))
+        {
+            var behind = File.Exists(f + ".cs") ? File.ReadAllText(f + ".cs") : "";
+            foreach (var c in XDocument.Load(f).Descendants().Where(e => e.Name.LocalName is "CheckBox" or "RadioButton" or "ToggleButton" or "ComboBox" or "TextBox"))
+            {
+                if (c.Ancestors().Any(e => e.Name.LocalName == "ControlTemplate")) continue;   // template parts are wired by their control
+                var attributes = c.Attributes().Where(a => !a.IsNamespaceDeclaration).ToList();
+                bool bound = attributes.Any(a => a.Value.StartsWith("{Binding", StringComparison.Ordinal) && a.Name.LocalName is "IsChecked" or "Text" or "SelectedItem" or "SelectedIndex" or "SelectedValue" or "Command")
+                    || c.Elements().Any(e => e.Name.LocalName.Split('.').Last() is "IsChecked" or "Text" or "SelectedItem" or "SelectedIndex" or "SelectedValue");
+                bool handled = attributes.Any(a => a.Name.LocalName is "Checked" or "Unchecked" or "Click" or "SelectionChanged" or "TextChanged" or "KeyDown" or "PreviewKeyDown" or "LostFocus" or "DropDownClosed");
+                bool named = attributes.FirstOrDefault(a => a.Name.LocalName == "Name" && a.Name.Namespace != XNamespace.None) is { } n && Regex.IsMatch(behind, $@"\b{Regex.Escape(n.Value)}\b");
+                if (!bound && !handled && !named)
+                    dead.Add($"{Path.GetFileName(f)}: {c.Name.LocalName} {c.Attribute("Content")?.Value ?? attributes.FirstOrDefault(a => a.Name.LocalName == "Name")?.Value ?? ""}");
+            }
+        }
+        Assert.True(dead.Count == 0, "controls that do nothing:\n" + string.Join("\n", dead));
+    }
+
     [Fact]
     public void Every_bound_command_exists_and_is_not_a_placeholder()
     {
