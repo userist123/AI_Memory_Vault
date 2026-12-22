@@ -259,6 +259,27 @@ def test_a_weak_trigger_alone_is_not_enough_for_a_repair(prompt, skill):
     ("Fix the login. Landing page broken on Safari", None),
     ("Fix the login. Is the landing page broken too?", None),
     ("Fix the typo in the GDPR section", None),
+    # what follows the name tells what is wrong with it
+    ("Fix these bugs:\n- landing page has no title\n- pricing page shows NaN", None),
+    ("Fix the cache. Pricing page still shows old values.", None),
+    ("Repara bugul. Pasi:\n1. landing page se deschide\n2. meniul se suprapune", None),
+    ("Repara lampa. Landing page devine neagra.", None),
+    ("Fix the shader. Three.js throws a warning.", None),
+    ("Fix the crash. Landing page only.", None),
+    # a list of things to repair, and questions about the page that is there
+    ("Fix these:\n- landing page\n- pricing page", None),
+    ("Repara astea:\n- threat model\n- footerul", None),
+    ("Fix the bugs below, then:\n- landing page for the webinar", "designer-ui"),
+    ("Fix the login bug:\n- threat model for the API", "aplicatie-securizata"),
+    ("Fix the header. Is the landing page affected?", None),
+    ("Fix the login. Does the landing page use it too?", None),
+    # asked for
+    ("Fix the build. Landing page for the webinar.", "designer-ui"),
+    ("1) fix the CI\n2) threat model for the API", "aplicatie-securizata"),
+    ("Repara CSS-ul. Threat model.", "aplicatie-securizata"),
+    ("Repara footerul, apoi un landing page nou pentru atelier", "designer-ui"),
+    ("Fix the bug. Then landing page with three sections", "designer-ui"),
+    ("Repara CI-ul. Avem nevoie de un threat model?", "aplicatie-securizata"),
 ])
 def test_a_repair_verb_counts_only_for_the_thing_it_repairs(prompt, want, route_class):
     assert _skill_of(sp.select(prompt, route_class(prompt), REG)) == want

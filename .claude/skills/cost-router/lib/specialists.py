@@ -259,12 +259,19 @@ _WORK = re.compile(
     r"|(?<![a-z0-9])(?:gaps?|holes?|missing (?:parts?|pieces?)|lipsuri(?:le)?|goluri(?:le)?)(?: (?!(?:a|an) )[^ .!?,;:]+){0,3} $")
 _INCOMPLETE = re.compile(r" (?:misses|lacks|omits|does not cover|nu acopera|omite)(?![a-z0-9])")
 # After another repair, a thing counts only when it is asked for by itself: a sentence, a list item or a next step that
-# opens with it ("2) threat model for the API", "then a landing page"), or a question about it.
+# opens with it ("2) threat model for the API", "then a landing page"), or a question about one ("do we need a ...?").
 _ASKED = re.compile(
-    r"(?:(?:^|[.!?:;] )(?:[*-] |\d+[.)] )?(?:(?:and|also|si) )?|(?<![a-z0-9])(?=(?:then|next|after that|afterwards|separately|plus|apoi|dupa aceea|separat)[, ]))"
-    r"(?:(?:then|next|now|after that|afterwards|separately|also|plus|apoi|acum|dupa aceea|separat),? )*"
+    r"(?:(?:^|[.!?:;] )(?P<item>[*-] |\d+[.)] )?(?:(?:and|also|si) )?|(?<![a-z0-9])(?=(?:then|next|after that|afterwards|separately|plus|apoi|dupa aceea|separat)[, ]))"
+    r"(?P<next>(?:(?:then|next|now|after that|afterwards|separately|also|plus|apoi|acum|dupa aceea|separat),? )*)"
     r"(?P<article>(?:(?:a|an|un|o|another|alt|alta|new|nou|noua|inca un|inca o) )*)$")
+# "fix these bugs: - the header - landing page": such a list names what to repair ("fix the CI, then: - ..." does not).
+_THESE = re.compile(
+    r"(?: all)?(?: of)? (?:these|those|(?:the )?following|this list|astea|acestea|aceste|urmatoarele|lista)(?![a-z0-9])"
+    r"(?:(?! (?:then|apoi)(?![a-z0-9]))[^.!?:])*:")
+# "Landing page for the launch" asks for one; "Landing page has no title" tells what is wrong with it.
+_NOTHING_SAID = re.compile(r" ?(?:$|[.!?])|(?: [^ .!?,;:]+)? (?:for|with|about|pentru|cu|despre)(?![a-z0-9])")
 _DEFINITE = re.compile(r"(?:-(?:ul|ului|uri|urile)|['\u2019]s)(?![a-z0-9])")
+_THE = re.compile(r"(?<![a-z0-9])(?:the|this|that|these|those) $")
 _WHY = re.compile(r"(?<![a-z0-9])(?:why|de ce)(?![a-z0-9])")
 # A rule is kept or broken, never repaired: only what shows it on a screen is ("bannerul GDPR", "the GDPR page").
 _RULES = ("gdpr",)
@@ -291,17 +298,21 @@ def _orders(text: str) -> list:
     return [(m.end(), bool(m["it"] or _ITSELF.match(text, m.end()))) for m in _REPAIR.finditer(text)]
 
 
-def _asked_for(text: str, trigger: str, start: int, end: int) -> bool:
-    """After another repair: the thing named at start:end is a request of its own."""
+def _asked_for(text: str, trigger: str, repair: int, start: int, end: int) -> bool:
+    """After another repair, ordered at `repair`: the thing named at start:end is a request of its own."""
+    if _DEFINITE.match(text, end):
+        return False
     stop = _SENTENCE_END.search(text, end)
     stop = stop.end() if stop else len(text)
     m = _ASKED.search(text, max(0, start - _WINDOW), start)
     # "apoi scena 3d" is "then THE 3d scene": the Romanian -a is an article, so such a trigger needs "o" in front
-    if m and not _DEFINITE.match(text, end) and (m["article"] or not trigger.split()[0].endswith("a")):
-        return not _FAILS.search(text, m.start(), stop)
+    if m and (m["article"] or not trigger.split()[0].endswith("a")):
+        if m["item"] and _THESE.match(text, repair, start):
+            return False
+        return bool(m["article"] or m["next"] or _NOTHING_SAID.match(text, end)) and not _FAILS.search(text, m.start(), stop)
     opens = [e.end() for e in _SENTENCE_END.finditer(text, 0, start)]
     sentence = text[opens[-1]:stop] if opens else ""
-    return sentence.rstrip().endswith("?") and not (_WHY.search(sentence) or _FAILS.search(sentence))
+    return sentence.rstrip().endswith("?") and not (_THE.search(text, max(0, start - 6), start) or _WHY.search(sentence) or _FAILS.search(sentence))
 
 
 def _repaired(text: str, orders: list, trigger: str, start: int, end: int) -> bool:
@@ -317,7 +328,7 @@ def _repaired(text: str, orders: list, trigger: str, start: int, end: int) -> bo
         return True
     i = bisect_right(orders, start, key=itemgetter(0))
     if i:
-        return not _asked_for(text, trigger, start, end)
+        return not _asked_for(text, trigger, orders[i - 1][0], start, end)
     i = bisect_left(orders, end, key=itemgetter(0))
     if i == len(orders):
         return False
