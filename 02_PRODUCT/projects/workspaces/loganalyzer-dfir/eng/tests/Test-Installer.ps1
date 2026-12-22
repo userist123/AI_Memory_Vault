@@ -87,6 +87,7 @@ $actions = @{
             'blocked' { throw 'blocat de politica stației' }
             'silent'  { return [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
             'tamper'  { Put (P ([IO.Path]::GetDirectoryName($exe)) 'e_sqlcipher.dll') 'schimbat de probă' }
+            'note'    { Put $report "LogAnalyzer self-test report`nOK   pdf 1`nNOTE motor motorul rapid nu poate fi folosit pe această stație: blocat (12 ms)`nSELF-TEST PASSED`n"; return [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
             'extra'   { Put (P ([IO.Path]::GetDirectoryName($exe)) 'nou.dll') 'x' }
         }
         Put $report "LogAnalyzer self-test report`nOK   pdf 1`nSELF-TEST PASSED`n"
@@ -465,6 +466,45 @@ try {
     Check ([IO.File]::ReadAllText((P $r.PreservedIn 'license.lic')) -eq 'LICENTA-TEST' -and [IO.File]::Exists((P $r.PreservedIn 'AuditLogs/audit.log'))) 'dezinstalare: licența și jurnalul păstrate'
     Check ([IO.File]::ReadAllText($data) -eq 'probă') 'dezinstalare: datele din afara programului neatinse'
     Check (-not [IO.Directory]::Exists($stale)) 'dezinstalare: restul .old este șters, deci nu poate fi pus la loc'
+
+    # ---- motorul de citire a jurnalelor: al doilea executabil al pachetului, pornit numai de aplicație ----
+    function Add-Engine([string] $dir, [string] $content) { Put (P $dir 'LogAnalyzer.Motor.exe') $content; Write-Manifest $dir; return $dir }
+    $m0 = New-Package 'fără motor' '0.9' 'v0'
+    $m1 = Add-Engine (New-Package 'motor v1' '1.0' 'v1') 'motor v1'
+    $m2 = Add-Engine (New-Package 'motor v2' '2.0' 'v2') 'motor v2'
+    $info = Test-LaPackage -Source $m1
+    Check ($info.Edition -ceq 'LogAnalyzer.Retea' -and @($info.Entries | Where-Object { $_.Path -ceq 'LogAnalyzer.Motor.exe' }).Count -eq 1) 'motor: este în listă și nu trece drept ediție'
+    Tampered 'motor: adăugat fără să fie în listă' { param($d) Put (P $d 'LogAnalyzer.Motor.exe') 'x' } 'nu este în SHA256SUMS'
+    Tampered 'motor: schimbat după scrierea listei' { param($d) [void](Add-Engine $d 'motor'); Put (P $d 'LogAnalyzer.Motor.exe') 'altul' } 'diferit'
+    Tampered 'motor: în listă, dar lipsă' { param($d) [void](Add-Engine $d 'motor'); [IO.File]::Delete((P $d 'LogAnalyzer.Motor.exe')) } 'lips'
+
+    $pfM = P $root 'pf motor'; [void][IO.Directory]::CreateDirectory($pfM)
+    $targetM = Get-LaTargetPath -ProgramFiles $pfM -Edition 'LogAnalyzer.Retea'
+    $engine = P $targetM 'LogAnalyzer.Motor.exe'
+    $script:processes = @()
+    $live = $actions.Clone()                      # regula adevărată, pe o listă simulată de procese
+    $live.Running = { param($t, $e) Test-LaRunningFromTarget -Processes $script:processes -Target $t -Edition $e }
+    [void](Invoke-LaInstall -Source $m0 -ProgramFiles $pfM -Actions $live)
+    Put $engine 'pus de altcineva'
+    $r = Invoke-LaInstall -Source $m1 -ProgramFiles $pfM -Actions $live
+    Check ($r.Mode -eq 'upgrade' -and [IO.File]::ReadAllText($engine) -ceq 'motor v1') 'motor: actualizarea de la o versiune fără motor îl instalează pe cel din pachet'
+    Check ([IO.File]::ReadAllText((P $r.PreservedIn 'LogAnalyzer.Motor.exe')) -ceq 'pus de altcineva') 'motor: un fișier străin cu numele lui nu rămâne în instalare'
+    foreach ($p in @(@('cu calea lui', $engine), @('cu calea necitibilă', $null))) {
+        $script:processes = @([pscustomobject]@{ Name = 'LogAnalyzer.Motor'; Path = $p[1] })
+        Refuses { Invoke-LaInstall -Source $m2 -ProgramFiles $pfM -Actions $live } 'rulează' "motor pornit ($($p[0])): actualizare refuzată"
+        Refuses { Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pfM -Actions $live } 'rulează' "motor pornit ($($p[0])): dezinstalare refuzată"
+        Check ([IO.File]::ReadAllText($engine) -ceq 'motor v1' -and $script:registry['LogAnalyzer.Retea'].Version -eq '1.0') "motor pornit ($($p[0])): instalarea neschimbată"
+    }
+    $script:processes = @()
+    $script:selfTest = 'note'
+    $out = (Invoke-LaInstall -Source $m1 -ProgramFiles $pfM -Actions $live 6>&1 | Out-String -Width 1000)
+    $script:selfTest = 'pass'
+    Check ($out -match 'ATENȚIE: motorul rapid nu poate fi folosit pe această stație: blocat\.' -and [IO.File]::ReadAllText($engine) -ceq 'motor v1') 'motor oprit de politica stației: instalat, cu motivul spus'
+    $script:processes = @([pscustomobject]@{ Name = 'LogAnalyzer.Motor'; Path = (P $pfM 'LogAnalyzer/LogAnalyzer.Internet/LogAnalyzer.Motor.exe') })
+    $r = Invoke-LaInstall -Source $m2 -ProgramFiles $pfM -Actions $live
+    Check ($r.Mode -eq 'upgrade' -and [IO.File]::ReadAllText($engine) -ceq 'motor v2') 'motor: actualizat, și cât rulează motorul altei ediții'
+    $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pfM -Actions $live
+    Check (-not [IO.Directory]::Exists($targetM) -and -not $r.PreservedIn) 'motor: dezinstalarea îl șterge, fără copie în _Pastrate'
 
     # ---- folderul de date din ProgramData ----
     $sddl = Get-LaDataRootSddl

@@ -434,12 +434,12 @@ function Get-LaSignatureVerdict {
 }
 
 function Test-LaRunningFromTarget {
-    # Fail-closed: un proces cu numele ediției a cărui cale nu poate fi citită este socotit ca rulând din folder.
+    # Fail-closed: un proces cu numele ediției sau al motorului de citire a jurnalelor, a cărui cale nu poate fi citită, este socotit ca rulând din folder.
     param($Processes, [Parameter(Mandatory)][string] $Target, [Parameter(Mandatory)][string] $Edition)
     foreach ($p in @($Processes)) {
         if ($null -eq $p) { continue }
         if ($p.Path) { if (Test-LaUnderPath -Child $p.Path -Parent $Target) { return $true } }
-        elseif ($p.Name -ieq $Edition) { return $true }
+        elseif ($p.Name -ieq $Edition -or $p.Name -ieq 'LogAnalyzer.Motor') { return $true }
     }
     return $false
 }
@@ -500,6 +500,9 @@ function Invoke-LaSelfTest {
         throw "Versiunea nouă nu trece proba pe această stație; nu s-a schimbat nimic. $reason"
     }
     Write-Host 'Proba versiunii noi a reușit.'
+    # NOTE: un pas fără greșeli, dar care nu și-a putut face treaba (motorul de citire a jurnalelor, oprit de politica stației). Instalarea merge mai
+    # departe, fiindcă aplicația lucrează și așa, dar administratorul află acum.
+    foreach ($line in $lines) { if ($line -cmatch '^NOTE \S+ (.+?)( \(\d+ ms\))?$') { Write-Host "ATENȚIE: $($Matches[1])." } }
 }
 
 # ---------------------------------------------------------------- instalare și dezinstalare --------------------------------------------

@@ -100,6 +100,47 @@ try {
     Check ($sel.Uncovered.Count -eq 1 -and $sel.Uncovered[0] -eq 'Microsoft.WindowsDesktop.App.WPF') 'packs: a referenced framework no pack covers is reported (incomplete inventory)'
     $sel = Select-ShippedRuntimePacks -Frameworks @('Microsoft.NETCore.App') -ResolvedPacks @($resolved[0], $resolved[0])
     Check (@($sel.Packs).Count -eq 1) 'packs: duplicate pack listed once'
+
+    # THIRD_PARTY_NOTICES.md: a row with the name and the version of every shipped component.
+    $notices = "# Titlu`n`n| Componentă | Versiune | Licență |`n|---|---|---|`n| ``Zeta`` | 1 | MIT |`n| ``Alpha`` (nota) | 1 | MIT |`n"
+    Check ((Test-NoticesCoverSbom -Bom (New-TestBom) -Notices $notices).Count -eq 0) 'notices: every component has its row'
+    $p = Test-NoticesCoverSbom -Bom (New-TestBom) -Notices ($notices -replace 'Alpha` \(nota\) \| 1', 'Alpha` | 1.1')
+    Check ($p.Count -eq 1 -and $p[0] -match 'Alpha 1\z') 'notices: another version is reported'
+    $p = Test-NoticesCoverSbom -Bom (New-TestBom) -Notices 'Zeta 1 și Alpha 1, pomenite în text, fără rând în tabel'
+    Check ($p.Count -eq 2) 'notices: words outside the tables do not count'
+    $n = New-TestBom; $n.components[0] | Add-Member -NotePropertyName scope -NotePropertyValue 'excluded'; $n.components[1].name = 'LogAnalyzer.Motor'
+    Check ((Test-NoticesCoverSbom -Bom $n -Notices '').Count -eq 0) 'notices: build-only packages and the parts of the product itself need no row'
+
+    # The engine and the Rust standard library inside it.
+    Import-Module (Join-Path $PSScriptRoot '..\Motor.psm1') -Force
+    $library = [pscustomobject]@{ Version = '1.97.0'; Sha256 = 'c' * 64; Url = 'https://x/std.tar.xz' }
+    $e = New-TestBom
+    Add-SbomComponents -Bom $e -Components (New-MotorComponents -MotorVersion '1.0.0' -MotorSha256 ('a' * 64) -Library $library)
+    Set-SbomReproducible -Bom $e -Timestamp ([DateTimeOffset]'2026-01-01Z')
+    Check ((Test-SbomComplete -Bom $e -ExpectedVersion '1.0' -RequiredComponents 'LogAnalyzer.Motor', 'rust-std').Count -eq 0) 'engine and Rust standard library: complete components'
+    $json = ConvertTo-SbomJson -Bom $e | ConvertFrom-Json
+    $engine = @($json.components | Where-Object name -eq 'LogAnalyzer.Motor'); $std = @($json.components | Where-Object name -eq 'rust-std')
+    Check ($engine.Count -eq 1 -and $engine[0].version -eq '1.0.0' -and $engine[0].hashes[0].alg -eq 'SHA-256' -and $engine[0].hashes[0].content -eq 'a' * 64) 'engine: version and SHA-256'
+    Check ($std.Count -eq 1 -and $std[0].version -eq '1.97.0' -and $std[0].licenses[0].expression -eq 'MIT OR Apache-2.0' -and $std[0].hashes[0].content -eq 'c' * 64) 'Rust standard library: version, licence, SHA-256'
+    Check ((Test-NoticesCoverSbom -Bom $e -Notices $notices) -join '|' -match 'rust-std 1\.97\.0') 'notices: the Rust standard library needs its row'
+
+    # Licence files taken from the packages of the components.
+    $one = Join-Path $root 'one'; $two = Join-Path $root 'two'; $out = Join-Path $root 'out'
+    foreach ($d in "$one/lib", "$two/ExternalDependencyLicenses", "$two/LatoFont") { New-Item -ItemType Directory -Force $d | Out-Null }
+    Set-Content -LiteralPath "$one/LICENSE" 'licența unu'; Set-Content -LiteralPath "$one/THIRD-PARTY-NOTICES.TXT" 'comun'; Set-Content -LiteralPath "$one/README.md" 'nu'
+    Set-Content -LiteralPath "$one/lib/License.dll" 'nu este text'
+    Set-Content -LiteralPath "$two/License.md" 'licența doi'; Set-Content -LiteralPath "$two/ThirdPartyNotices.txt" 'comun'
+    Set-Content -LiteralPath "$two/ExternalDependencyLicenses/skia.txt" 'skia'; Set-Content -LiteralPath "$two/LatoFont/OFL.txt" 'font'; Set-Content -LiteralPath "$two/LatoFont/Lato.ttf" 'nu'
+    $written = Copy-ComponentLicenses -Components @([pscustomobject]@{ Name = 'Unu'; Directory = $one }, [pscustomobject]@{ Name = 'Doi'; Directory = $two }) -Destination $out
+    $expected = 'Unu/LICENSE.txt', 'Unu/THIRD-PARTY-NOTICES.TXT', 'Doi/ExternalDependencyLicenses/skia.txt', 'Doi/LatoFont/OFL.txt', 'Doi/License.txt'
+    Check (($written -join '|') -ceq ($expected -join '|')) 'licence files: only texts, a text already copied is not repeated, .md and no extension become .txt'
+    $disk = @(Get-ChildItem -LiteralPath $out -Recurse -File | ForEach-Object { [IO.Path]::GetRelativePath($out, $_.FullName).Replace('\', '/') } | Sort-Object)
+    Check (($disk -join '|') -ceq (($expected | Sort-Object) -join '|') -and (Get-Content -Raw -LiteralPath "$out/Doi/License.txt").Trim() -ceq 'licența doi') 'licence files: exactly those files, with their content'
+    New-Item -ItemType Directory "$root/pk/third-party-licenses" -Force | Out-Null; Copy-Item -Recurse "$out/Unu" "$root/pk/third-party-licenses/Unu"
+    $text = 'vezi `third-party-licenses/Unu/LICENSE.txt` și `third-party-licenses/Unu`'
+    Check ((Get-MissingNoticeFiles -Notices $text -PackageDirectory "$root/pk").Count -eq 0) 'licence files: what the notices name is there'
+    $p = Get-MissingNoticeFiles -Notices "$text; ``third-party-licenses/Doi/License.txt``" -PackageDirectory "$root/pk"
+    Check ($p.Count -eq 1 -and $p[0] -ceq 'third-party-licenses/Doi/License.txt') 'licence files: a missing one is reported'
 } finally {
     Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 }
