@@ -21,7 +21,7 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   the main session: its words give the class, the risk and a hint, never a binding route. `delegated` and
   `vault_routed` are marker files next to it, so a concurrent counter write never clears them; each
   holds the prompt's epoch nonce, so a marker that could not be deleted is void for the next
-  prompt. Cache files older than 7 days are pruned on each new prompt.
+  prompt. Cache files older than 7 days are pruned on each new prompt, except a state under a typed `#local`.
 - **Main session dispatches**: when the route names a subagent, `hook_enforce_route.py`
   (PreToolUse on Edit/Write/NotebookEdit/Bash/Read/Grep/Glob) allows 3 direct tool calls, then
   denies until the work is delegated with the Agent tool (any Agent/Task spawn unlocks it for the
@@ -79,14 +79,16 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   is a read-modify-write under a lock file (`route-<sid>.resumes.lock`), so concurrent hooks lose no increment.
 - **Work that stays on this machine**: when the owner's prompt says so ("nu trimite nimic în cloud"; the readers are in
   `lib/privacy_signals.py`), the route gets no subagent, the route line reads `local only`, and the Agent hook refuses
-  every agent, because each one runs on a cloud model. `#direct` does not lift this; `COST_ROUTER_ENFORCE=0` does. Private is
+  every agent, because each one runs on a cloud model; `hook_resume_guard.py` refuses messages to one, except a report (to
+  `main`, or from a subagent) and a bare `shutdown_request`. `#direct` does not lift this; `COST_ROUTER_ENFORCE=0` does. Private is
   an order about where the work or its material is processed; what the code may contact, where a product keeps its users'
   data, a release step ("do not push yet, keep it local") and a message that is not sent yet are ordinary work.
   Reading words is best effort, so there are two sure words. `#local` makes the work private; as the first or the last word
-  of the first line it counts in every text (prompt, goal, brief) and for every router. `#cloud` allows cloud agents whatever
-  the words say; it counts only in what the owner typed, holds for the short follow-ups (`cloud_ok` in the route state) and
-  ends with the next full prompt, with `#local` or with a follow-up that gives a private order. A short prompt with `#cloud` lifts
-  a private reading that is in force. While it holds, a brief is judged by `#local` only, and the sentences that read as
+  of the first line it counts in every text (prompt, goal, brief, message) and for every router. Typed by the owner it holds
+  for every prompt of the session (`local_mark` in the route state, `#local on` in the route line) until the owner types
+  `#cloud`; words that read as private, and a `#local` nobody typed, count for their prompt and its short follow-ups.
+  `#cloud` allows cloud agents whatever this prompt or the one before it says; it counts only in what the owner typed, holds for the short follow-ups
+  (`cloud_ok`) and ends with the next full prompt, with `#local` or with a follow-up that gives a private order. While it holds, a brief is judged by `#local` only, and the sentences that read as
   private are left out of the goal the Vault router gets. It lifts neither the local-only specialists of the Fable gate nor
   the delegation rule. A private order in the middle of a text over 4,500 characters is not followed, because it may be
   pasted; the prompt hook says so in one line.

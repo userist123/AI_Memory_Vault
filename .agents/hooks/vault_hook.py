@@ -88,7 +88,7 @@ DIALECTS = {
                      "request_user_input", "wait", "wait_agent", "list_agents", "close_agent"),
             "fetch": ("web_fetch", "WebFetch"),
             "search": ("web_search", "WebSearch"),
-            "spawn": ("spawn_agent", "send_input", "send_message", "resume_agent", "Agent"),
+            "spawn": ("spawn_agent", "send_input", "followup_task", "send_message", "resume_agent", "Agent"),
         },
         # `ask` is not an answer Codex knows: it would let the call through
         "deny": lambda event, d: _hook_output(event, permissionDecision=DENY, permissionDecisionReason=d.reason),
@@ -947,6 +947,14 @@ def _codex_asks(payload: dict) -> bool:
     return found
 
 
+def _marked_local(runtime: str, call: Call) -> bool:
+    """The owner's mark #local on any text of a call that hands work to a helper."""
+    if (runtime, call.tool) == ("antigravity", "send_message"):
+        return False  # its own hook judges it: that one knows a report to the parent
+    marked_local = _load("_vault_privacy", ROUTER_LIB / "privacy_signals.py").marked_local
+    return any(map(marked_local, _load("_vault_route", ROUTER_LIB / "route.py").texts(call.args)))
+
+
 def decide(runtime: str, call: Call, payload: dict) -> Decision:
     """The guard's answer in what this runtime can say; see the table in README.md."""
     dialect = DIALECTS[runtime]
@@ -958,7 +966,7 @@ def decide(runtime: str, call: Call, payload: dict) -> Decision:
     if len(call.files) + len(call.urls) > MAX_TARGETS:
         return Decision(DENY, f"vault hook: a call with more than {MAX_TARGETS} files or addresses is not checked. "
                               "Split the work by folder.")
-    if call.kind == "spawn" and _load("_vault_privacy", ROUTER_LIB / "privacy_signals.py").marked_local(call.text):
+    if call.kind == "spawn" and _marked_local(runtime, call):
         return Decision(DENY, "vault hook: `#local` in this brief keeps the work on this machine, and every helper agent runs "
                               "on a cloud model. Use a model on this machine, or ask the owner.")
     own, folders = touches_own_files(call, _folders(payload, call))
@@ -1002,22 +1010,30 @@ def session_context(runtime: str) -> str:
 
 
 def prompt_context(runtime: str, call: Call) -> str:
-    """The route of the owner's prompt as one line, or "" (short answers, slash commands, machine-made turns)."""
+    """The route of the owner's prompt as one line, or "" (short answers, slash commands, machine-made turns). With the
+    mark #local there is always a line: nothing else tells these runtimes that the work stays here."""
     if call.agent:  # a helper agent's brief is not a prompt of the owner
         return ""
     shared = _load("_vault_hook_shared", ROUTER_LIB / "hook_shared.py")
     if shared.disabled_by_env():
         return ""
     prompt, typed = shared.owner_text(call.text)
-    if prompt.startswith("/") or len(prompt.split()) < 4:
+    text = _load("_vault_route", ROUTER_LIB / "route.py").without_command(prompt)[0]
+    local = _load("_vault_privacy", ROUTER_LIB / "privacy_signals.py").marked_local(text)
+    if not local and (prompt.startswith("/") or len(prompt.split()) < 4):
         return ""
-    marks = shared.owner_marks(prompt, typed)[0]
-    sys.path.insert(0, str(PACKAGES))
-    from routing.unified_route import render_line, unified_route  # noqa: E402
-    answer = unified_route(prompt, runtime=DIALECTS[runtime]["router_name"],
-                           cloud_ok="#cloud" in marks and "#local" not in marks)
-    if answer.get("status") == "error":
-        raise ValueError(answer.get("reason"))
+    try:
+        sys.path.insert(0, str(PACKAGES))
+        from routing.unified_route import render_line, unified_route  # noqa: E402
+        answer = unified_route(text, runtime=DIALECTS[runtime]["router_name"], local_only=local,
+                               cloud_ok=not local and "#cloud" in shared.owner_marks(text, typed)[0])
+        if answer.get("status") == "error":
+            raise ValueError(answer.get("reason"))
+    except Exception as exc:  # noqa: BLE001 - the mark does not need the router
+        if not local:
+            raise
+        return (f"vault-route: run_in=local (#local: no helper agent and no cloud model for this work; class unknown:"
+                f" {type(exc).__name__})")
     skill = answer.get("skill") or {}
     return render_line(answer) + (f" (read {skill['path']})" if skill.get("path") else "")
 

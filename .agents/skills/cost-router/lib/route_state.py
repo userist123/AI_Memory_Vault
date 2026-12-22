@@ -94,14 +94,16 @@ def load(session_id) -> Optional[dict]:
 
 
 def prune_cache(keep: Optional[Path] = None, max_age: float = CACHE_MAX_AGE_SECONDS) -> None:
-    """Best effort: delete route-* files older than max_age seconds. Never raises."""
+    """Best effort: delete route-* files older than max_age seconds. Never raises. A state under the owner's typed #local
+    stays: only the owner ends that, not a pause."""
     try:
         cutoff = time.time() - max_age
         for path in state_dir().glob("route-*"):
             try:
                 if keep is not None and path.stem == keep.stem:
                     continue
-                if path.is_file() and path.stat().st_mtime < cutoff:
+                if path.is_file() and path.stat().st_mtime < cutoff \
+                        and not (path.suffix == ".json" and _read_json(path, {}).get("local_mark") is True):
                     path.unlink()
             except Exception:
                 continue

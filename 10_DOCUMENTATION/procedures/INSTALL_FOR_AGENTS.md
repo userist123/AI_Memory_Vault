@@ -136,12 +136,16 @@ folder instead of `<VAULT>`. In this repository `AGENTS.md` says the same, longe
 
 | Marcaj | Ce face | Unde |
 |---|---|---|
-| `#local` | lucrarea rămâne pe calculatorul tău: niciun agent ajutător și niciun model din cloud recomandat | peste tot |
-| `#cloud` | ruterul a crezut greșit că lucrarea e privată: agenții au voie | peste tot |
+| `#local` | lucrare privată: niciun agent ajutător, niciun mesaj către unul și niciun model din cloud recomandat | peste tot |
+| `#cloud` | încheie `#local` sau îndreaptă ruterul care a crezut greșit că lucrarea e privată: agenții au voie | peste tot |
 | `#direct` | fără agenți ajutători la acest mesaj | Claude Code, Antigravity |
 | `#escalate` | la acest mesaj agenții au voie pe un model mai puternic decât cel al sesiunii; costă mai mult | Claude Code |
 
-An agent never writes `#cloud` itself; `#local` it may put in a goal or a brief.
+**Cât ține `#local`:** în Claude Code și Antigravity, toată sesiunea, până scrii `#cloud`. Codex și Gemini CLI nu țin minte nimic
+între mesaje: scrie-l la fiecare mesaj privat; acolo ruterul doar îi spune agentului și oprește numai ajutoarele al căror text
+poartă marcajul. Agentul cu care vorbești rulează și el în cloud: ce scrii sau deschizi în sesiune ajunge la el.
+
+An agent never writes `#cloud` itself; `#local` it may put in a goal, a brief or a message to a helper.
 
 What the router answers (checked by `20_TESTS/test_install_guides.py`), and what a good agent does with it:
 

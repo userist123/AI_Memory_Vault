@@ -17,8 +17,10 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import sys
 from pathlib import Path
+from typing import Iterator
 
 HERE = Path(__file__).resolve().parent
 SKILL_DIR = HERE.parent
@@ -80,17 +82,56 @@ def asks_for_local_only(text: str) -> bool:
     return _load("privacy_signals", HERE / "privacy_signals.py").asks_for_local_only(text)
 
 
+def reads_private(goal: str) -> bool:
+    """An order stands at the start or the end of a long text; what lies between is pasted: a log, a page, a contract."""
+    return asks_for_local_only(_load_router().class_window(goal))
+
+
 def decide(goal: str, *, risk: str = "medium", for_subagent: bool = False, local_only: bool = False, using=None):
     mod, policy = using or routing()
     d = mod.route(policy, goal, risk=risk, for_subagent=for_subagent)
-    # An order stands at the start or the end of a long text; what lies between is pasted: a log, a page, a contract.
-    if local_only or asks_for_local_only(mod.class_window(goal)):
+    if local_only or reads_private(goal):
         d = dataclasses.replace(d, subagent=None, applied_rules=(*d.applied_rules, LOCAL_ONLY))
     return d
 
 
 def is_local_only(d) -> bool:
     return LOCAL_ONLY in d.applied_rules
+
+
+def unread_wish(goal: str) -> bool:
+    """A privacy order in the part of a long text that reads_private() leaves out."""
+    try:
+        return _load_router().class_window(goal) != goal and asks_for_local_only(goal)
+    except Exception:
+        return False
+
+
+_COMMAND = re.compile(r"/[A-Za-z][\w:.-]*(?=\s|\Z)")  # a command, not a path ("/home/x/a.py is broken")
+
+
+def without_command(prompt: str) -> tuple[str, bool]:
+    """(the prompt without the slash command at its start, whether there was one)."""
+    command = _COMMAND.match(prompt)
+    return (prompt[command.end():].strip(), True) if command else (prompt, False)
+
+
+def texts(value) -> Iterator[str]:
+    """Every text in the arguments of a tool call, however deep it stands, also inside a JSON text."""
+    rest = [value]
+    while rest:
+        value = rest.pop()
+        if isinstance(value, str) and value.lstrip()[:1] in ("{", "["):
+            try:
+                value = json.loads(value)
+            except (ValueError, RecursionError):
+                pass
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            rest.extend(value.values())
+        elif isinstance(value, (list, tuple)):
+            rest.extend(value)
 
 
 def policy_identity(path=None) -> dict:

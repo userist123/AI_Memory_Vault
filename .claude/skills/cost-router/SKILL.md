@@ -181,8 +181,9 @@ executor of 4G). When the route names a subagent, `hook_enforce_route.py` allows
 denies until you delegate; same-tier routes get one advisory note instead. `hook_resume_guard.py`
 denies a second resume. `#direct` / `COST_ROUTER_ENFORCE=0` bypass only the Vault router gate;
 `COST_ROUTER_OFF=1` never makes the Fable guard inert. `#local`, first or last word of the first line of a
-prompt, goal or brief, keeps the work on this machine: no subagent, no cloud model. `#cloud` there lifts a wrong
-private reading for this prompt and its short follow-ups; only the owner types it. `#local` wins.
+prompt, goal, brief or message, keeps the work on this machine: no subagent, no message to one, no cloud model.
+Typed by the owner it holds for the session until the owner types `#cloud` there. `#cloud` also lifts a wrong private
+reading for this prompt and its short follow-ups; only the owner types it. `#local` wins.
 (details: references/enforcement.md#4a-enforcement)
 
 ### 4A.1. Subagent usage and idempotency

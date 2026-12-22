@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (matcher "SendMessage") for the cost-router skill: bounded subagent resumes.
+"""PreToolUse hook (matcher "SendMessage") for the cost-router skill: bounded subagent resumes, no message that carries
+private work to an agent in the cloud (see keeps_it_here).
 
 Measured 2026-10-14..16: workers and reviewers resumed with SendMessage for 3-5 rounds grew to
 600k-900k context tokens, and every further call re-read all of it (78% of 1.9 B cache-read
@@ -16,8 +17,8 @@ Not a resume, so neither counted nor denied: a message to an agent that is still
 anything that is not a subagent of this session (a teammate, another session, "main", an unknown name). A session
 whose transcript exists without a subagents directory has no subagent to resume. When the transcript itself cannot be
 found the message is counted by the named agent id, so a second resume is still denied instead of failing open. Every
-call is left alone when COST_ROUTER_ENFORCE=0 or the prompt carries "#direct" on its first line. Any error: no
-output, exit 0.
+call is left alone when COST_ROUTER_ENFORCE=0; "#direct" on the first line of the prompt lifts the limit of resumes, not
+the privacy. Any error: no output, exit 0.
 """
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 
 RESUME_WARN_TOKENS = 150_000
 MAX_RESUMES = 1
+STOP = {"type": "shutdown_request"}
 CHECKPOINT = ("start a NEW agent (Agent tool) seeded with a <=40-line checkpoint: task, branch/PR, head SHA,"
               " findings to fix, files, test commands")
 
@@ -80,6 +82,30 @@ def still_running(transcript) -> bool:
     return False
 
 
+def keeps_it_here(data: dict, to: str, state: dict) -> str:
+    """Why this message may not leave the machine, "" when it may: the work is private, or the message carries #local.
+    A report always goes through: to the main session, or from a subagent (its call carries `agent_id`)."""
+    if data.get("agent_id") or to.split(" [", 1)[0].strip().lower() == "main":
+        return ""
+    from privacy_signals import marked_local  # noqa: E402
+    from route import texts  # noqa: E402
+    given = data.get("tool_input")
+    if isinstance(given, dict):
+        given = {key: value for key, value in given.items() if key != "to"}  # a name is no text
+    if given == {"message": STOP}:  # carries no work, and ends the agent in the cloud
+        return ""
+    if state.get("local_only") is True:
+        why, end = "the owner wants this work to stay on this machine", ("; if that is a misreading or over, the owner"
+                                                                      " writes #cloud as the first word of a prompt")
+    elif any(map(marked_local, texts(given))):
+        why, end = "#local in this message keeps its content on this machine", ""
+    else:
+        return ""
+    return (f"cost-router: {why}, and the agent it is for runs on a cloud model. Send it nothing but the message"
+            f" {json.dumps(STOP)}, which ends it: use a model on this machine (lib/local_llm.py) without opening the private"
+            f" files here, or ask the owner{end}.")
+
+
 def decide(data: dict):
     """Return (decision, reason) with decision in {"deny", "warn"}, or None to stay silent."""
     import route_state  # noqa: E402
@@ -88,6 +114,10 @@ def decide(data: dict):
         return None
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     to = str(tool_input.get("to") or "")
+    sid = data.get("session_id")
+    state = route_state.load(sid) or {}
+    if private := keeps_it_here(data, to, state):
+        return "deny", private
     found = transcript_usage.resolve_subagent(data.get("transcript_path"), to)
     if found is None:
         path = data.get("transcript_path")
@@ -104,8 +134,6 @@ def decide(data: dict):
     agent_id, transcript = found
     if transcript is not None and still_running(transcript):
         return None
-    sid = data.get("session_id")
-    state = route_state.load(sid) or {}
     if state.get("direct"):
         return None
     tokens = transcript_usage.context_tokens(transcript) if transcript is not None else 0

@@ -4,7 +4,7 @@
 Routing: names the route of each prompt, asks for the vault router before a gated class is delegated, limits resumes,
 and enforces that subagents spawned via `invoke_subagent` ALWAYS use a different (cheaper/lighter) model tier
 (`flash_lite` or `flash`) than the main chat model (`pro` / `inherit`), whatever name the heavy model was given by.
-Work that must stay on this machine starts no subagent: they all run on cloud models.
+Work that must stay on this machine starts no subagent and sends none a message: they all run on cloud models.
 Guard: in the vault's own checkout every tool call goes to `.agents/hooks/vault_hook.py` first; what it denies or
 asks about is answered before any routing. A copy installed elsewhere only routes.
 Stdlib only; exits 0. A routing error lets the call through, a guard that cannot answer does not (`_guard_answer`).
@@ -34,7 +34,6 @@ import transcript_usage  # noqa: E402
 MAIN_CONTEXT_WARN_TOKENS = 250_000
 MAX_RESUMES_PER_AGENT = 1
 MAX_SUBAGENT_CONTEXT_TOKENS = 150_000
-TRIVIAL = {"da", "nu", "yes", "no", "ok", "continua", "continue", "merci", "thanks", "mulțumesc", "multumesc"}
 
 # Main chat runs on the primary model (`pro`); subagents MUST use a different model (`flash_lite` / `flash`).
 MAIN_CHAT_MODELS = frozenset({"inherit", "pro"})
@@ -69,7 +68,10 @@ ADVISE_OPTIONS = {"--goal": (), "--host": (), "--local-only": None}
 ROUTE_TOOL = ("vault-memory", "vault_route")  # MCP server and tool
 MAX_LOG_BYTES = 1_000_000
 READ_TOOLS = frozenset({"read_file", "view_file", "list_dir", "grep_search", "find_by_name"})
-PRIVACY = ("local_only", "cloud_ok")  # what the state may hold: the work stays on this machine, or #cloud says it need not
+# What the state may hold: the work stays on this machine, #cloud says it need not, the owner typed #local.
+PRIVACY = ("local_only", "cloud_ok", "local_mark")
+USE_LOCAL = "Use a model on this machine (lib/local_llm.py) without opening the private files here, or ask the owner"
+LIFTED = "if that is a misreading, the owner writes #cloud as the first word of a prompt"
 
 
 def _workspace_cwd(payload: dict) -> str:
@@ -87,23 +89,43 @@ def _transcript_path(payload: dict) -> str:
     return str(payload.get("transcriptPath") or payload.get("transcript_path") or "").strip()
 
 
-def _marks(prompt: str, typed: bool) -> set:
-    """The owner's marks in their places (hook_shared.owner_marks); #local counts in any text, and wins over #cloud."""
-    marks = hook_shared.owner_marks(prompt, typed)[0]
-    return marks | {"#local"} if privacy_signals.marked_local(prompt) else marks
+def _read(prompt: str, typed: bool) -> tuple[str, set, bool]:
+    """(the prompt without its slash command, the owner's marks in it, whether it gets no route of its own: a command, or
+    fewer than four words beside the marks). #local counts in any text, the others only where the owner typed them."""
+    text, command = route.without_command(prompt)
+    marks = hook_shared.owner_marks(text, typed)[0]
+    if privacy_signals.marked_local(text):
+        marks.add("#local")
+    words = [word for word in text.split() if word.lower().rstrip(".,:;!") not in marks]
+    return text, marks, command or len(words) < 4
 
 
-def _follows(state: dict | None, marks: set) -> str | None:
-    """The privacy of a short prompt: its own mark, else that of the work it goes on with."""
-    return ("local_only" if "#local" in marks else "cloud_ok" if "#cloud" in marks
-            else next((key for key in PRIVACY if (state or {}).get(key)), None))
+def _reads_private(text: str) -> bool:
+    try:
+        return route.reads_private(text)
+    except Exception:  # without the router the marks still count
+        return False
+
+
+def _privacy(text: str, marks: set, typed: bool, state: dict, follows: bool) -> dict:
+    """What the state will hold of PRIVACY. A typed #local holds until the owner types #cloud; everything else counts
+    for this prompt and its short follow-ups."""
+    if "#cloud" in marks and "#local" not in marks:
+        return {"cloud_ok": True}
+    if "#local" in marks and typed or state.get("local_mark"):
+        return {"local_only": True, "local_mark": True}
+    if "#local" in marks or _reads_private(text):
+        return {"local_only": True}
+    if not typed and text.startswith("<"):  # perhaps an event with a line behind it: it never ends private work
+        return {"local_only": True} if state.get("local_only") else {}
+    return {key: True for key in PRIVACY if state.get(key)} if follows else {}
 
 
 def _digest(prompt: str) -> str:
     return hashlib.sha256(prompt.encode("utf-8", "replace")).hexdigest()[:16]
 
 
-def _persist(session_id: str, prompt: str, d=None, direct: bool = False, privacy: str | None = None) -> bool:
+def _persist(session_id: str, prompt: str, privacy: dict, d=None, direct: bool = False) -> bool:
     """True when the state of the new prompt is on disk."""
     if not session_id:
         return False
@@ -112,15 +134,15 @@ def _persist(session_id: str, prompt: str, d=None, direct: bool = False, privacy
         state = route_state.new_state("direct" if direct else "unrouted", None, None, digest, direct=direct)
     else:
         state = route_state.new_state(d.task_class, d.model, d.subagent, digest, direct=direct)
-    return route_state.reset(session_id, {**state, privacy: True} if privacy else state)
+    return route_state.reset(session_id, {**state, **privacy})
 
 
-def _note(session_id: str, state: dict | None, prompt: str, privacy: str | None) -> bool:
+def _note(session_id: str, state: dict, prompt: str, privacy: dict) -> bool:
     """Remember a prompt that gets no route of its own; the route and what was noted under it stay."""
     if not state:
-        return _persist(session_id, prompt, privacy=privacy)
+        return _persist(session_id, prompt, privacy)
     kept = {k: v for k, v in state.items() if k not in ("warned", *PRIVACY)}  # the warning belongs to the prompt
-    return route_state.save(session_id, {**kept, "prompt_hash": _digest(prompt), **({privacy: True} if privacy else {})})
+    return route_state.save(session_id, {**kept, "prompt_hash": _digest(prompt), **privacy})
 
 
 def _inject(text: str) -> dict | None:
@@ -154,10 +176,6 @@ def _prompt_of(payload: dict) -> tuple[str, bool]:
     return hook_shared.owner_text(prompt)
 
 
-def _gets_no_route(prompt: str) -> bool:
-    return prompt.startswith("/") or len(prompt.split()) < 4 or prompt.lower().rstrip(".!") in TRIVIAL
-
-
 def _long_session_warning(payload: dict) -> str:
     tpath = _transcript_path(payload)
     tok = transcript_usage.context_tokens(tpath) if tpath else None
@@ -186,42 +204,46 @@ def handle_pre_invocation(payload: dict) -> dict | None:
         return None
     first = payload.get("invocationNum") in (None, 0)
     state = route_state.load(session_id) if session_id else None
-    if state and state.get("prompt_hash") == _digest(prompt):  # known: only the limit may be new
+    state = state or {}
+    if state.get("prompt_hash") == _digest(prompt):  # known: only the limit may be new
         warning = "" if state.get("warned") else _long_session_warning(payload)
         return _inject(warning) if warning and (_flag_warned(session_id) or first) else None
 
-    marks = _marks(prompt, typed)
+    text, marks, follows = _read(prompt, typed)
     direct = "#direct" in marks
+    privacy = _privacy(text, marks, typed, state, follows)
+    private = "local_only" in privacy
     warning = _long_session_warning(payload)
+    wish = ("cost-router: a privacy wish in the middle of this long text is not followed; if it is yours, write #local"
+            if not privacy and route.unread_wish(text) else "")
 
-    def tell(text: str, saved: bool) -> dict | None:
+    def tell(msg: str, saved: bool) -> dict | None:
         if saved and warning:
             _flag_warned(session_id)
-        return _inject(text) if saved or first else None
+        return _inject(" ".join(filter(None, (msg, wish, warning)))) if saved or first else None
 
-    if direct and len(prompt.split()) < 4:
-        return tell(warning, _persist(session_id, prompt, None, direct=True, privacy=_follows(state, marks)))
+    ends = "#local holds: the owner's #cloud ends it" if "local_mark" in privacy else LIFTED
+    brief = ""  # what a prompt without a route is told
+    if private:
+        brief = f"[cost-router:antigravity] local only: no subagent and no cloud model for this work. {USE_LOCAL}; {ends}."
+    elif "#cloud" in marks:
+        brief = "[cost-router:antigravity] #cloud: agents may do this work."
 
-    if _gets_no_route(prompt):
-        return tell(warning, _note(session_id, state, prompt, _follows(state, marks)))
-
-    privacy = "local_only" if "#local" in marks else "cloud_ok" if "#cloud" in marks else None
-    if not typed and prompt.startswith("<") and (state or {}).get("local_only"):
-        privacy = "local_only"  # perhaps an event with a line behind it: it never ends private work
+    if follows:
+        return tell(brief, _persist(session_id, prompt, privacy, direct=True) if direct
+                    else _note(session_id, state, prompt, privacy))
     try:
-        d = route.decide(prompt, local_only=privacy == "local_only")
-        if privacy == "cloud_ok" and route.is_local_only(d):
+        d = route.decide(text, local_only=private)
+        if "cloud_ok" in privacy and route.is_local_only(d):
             router, policy = route.routing()
-            d = router.route(policy, prompt)  # the same decision without the reading of privacy
+            d = router.route(policy, text)  # the same decision without the reading of privacy
     except Exception:
-        return tell(warning, _persist(session_id, prompt, privacy=privacy))
-    if route.is_local_only(d):
-        privacy = "local_only"
+        return tell(brief, _persist(session_id, prompt, privacy))
 
-    saved = _persist(session_id, prompt, d, direct=direct, privacy=privacy)
+    saved = _persist(session_id, prompt, privacy, d, direct=direct)
     msg = f"[cost-router:antigravity] {route.one_line(d)}"
-    if privacy == "local_only":
-        msg += "; if that is a misreading, the owner writes #cloud as the first word of a prompt. "
+    if private:
+        msg += f"; {ends}. "
     else:
         sub_model = SUBAGENT_MODEL_BY_CLASS.get(d.task_class, "flash")
         msg += (f" (subagent_model={sub_model}, distinct from main chat). "
@@ -231,14 +253,12 @@ def handle_pre_invocation(payload: dict) -> dict | None:
         "Keep file contents and internal text in English: code, skills, prompts, .md files, subagent briefs. "
         "Apply cost-router: read_file with StartLine/EndLine (excerpts not whole files), prove before DONE."
     )
-    if privacy != "local_only" and d.verifier_model:
+    if not private and d.verifier_model:
         msg += " The sign-off stays in the main session: a reviewer subagent runs on the light tier."
-    if (privacy != "local_only" and not direct and d.task_class in route_state.VAULT_GATED_CLASSES
+    if (not private and not direct and d.task_class in route_state.VAULT_GATED_CLASSES
             and route_state.in_vault(payload)):
         msg += (f" Before a subagent other than `research`, call the tool vault_route or run `{ROUTER_COMMAND}` on its own,"
                 " from the repository root, with the task filled in.")
-    if warning:
-        msg += " " + warning
     return tell(msg, saved)
 
 
@@ -298,21 +318,21 @@ def _gate_state(payload: dict) -> dict | None:
     if state or not _is_helper(payload):
         return state
     prompt, typed = _prompt_of(payload)
-    marks = _marks(prompt, typed)
-    if not prompt or _gets_no_route(prompt) and "#local" not in marks:
+    text, marks, follows = _read(prompt, typed)
+    private = "#local" in marks or _reads_private(text)  # a brief carries no #cloud of the owner
+    if not prompt or follows and not private:
         return None
     try:
-        d = route.decide(prompt)
-        return {"task_class": d.task_class, "local_only": route.is_local_only(d), "direct": "#direct" in marks}
+        d = route.decide(text)
+        return {"task_class": d.task_class, "local_only": private, "direct": "#direct" in marks}
     except Exception:
         return None
 
 
-def _stays_here(state: dict | None, subagents: list) -> bool:
-    """The owner's prompt or one of the briefs keeps the work on this machine. After #cloud only the mark #local in a
+def _stays_here(state: dict | None, args: dict) -> bool:
+    """The owner's prompt or a text of the call keeps the work on this machine. After #cloud only the mark #local in a
     brief counts: the words are the ones the owner has already judged."""
-    state = state or {}
-    briefs = [str(s.get(key) or "") for s in subagents if isinstance(s, dict) for key in ("Role", "Prompt")]
+    state, briefs = state or {}, list(route.texts(args))
     return bool(state.get("local_only") or any(map(privacy_signals.marked_local, briefs))
                 or not state.get("cloud_ok") and any(map(privacy_signals.asks_for_local_only, briefs)))
 
@@ -322,6 +342,9 @@ def _handle_invoke_subagent(payload: dict, tool_args: dict) -> dict | None:
         return {"decision": "allow"}
     session_id = _session_id(payload)
     state = _gate_state(payload)
+    if _stays_here(state, tool_args):  # before the shape of the arguments is looked at
+        return {"decision": "deny", "reason": ("cost-router: this work must stay on this machine, and every subagent runs on a"
+                                               f" cloud model. {USE_LOCAL}; {LIFTED}.")}
 
     # Support both native Antigravity single-subagent args and batch subagent lists
     subagents = tool_args.get("Subagents")
@@ -330,11 +353,6 @@ def _handle_invoke_subagent(payload: dict, tool_args: dict) -> dict | None:
         if not any(k in tool_args for k in ("Model", "TypeName", "Role", "Prompt")):
             return {"decision": "allow"}
         subagents = [tool_args]
-    if _stays_here(state, subagents):
-        return {"decision": "deny", "reason": (
-            "cost-router: this work must stay on this machine, and every subagent runs on a cloud model. Use a model on this "
-            "machine (lib/local_llm.py) without opening the private files here, or ask the owner; if that is a misreading, "
-            "the owner writes #cloud as the first word of a prompt.")}
 
     t_cls = str((state or {}).get("task_class") or "")
     routed = bool((state or {}).get("vault_routed")) or route_state.class_routed(session_id, t_cls)
@@ -395,11 +413,21 @@ def _handle_send_message(payload: dict, tool_args: dict) -> dict | None:
     session_id = _session_id(payload)
     tpath = _transcript_path(payload)
     recipient = str(tool_args.get("Recipient") or tool_args.get("to") or "").strip()
-    if not recipient:
-        return {"decision": "allow"}
 
-    # Completion reporting from subagent back to invoking parent is always allowed
-    if tpath and transcript_usage.is_parent_session(tpath, recipient):
+    to_parent = bool(tpath) and transcript_usage.is_parent_session(tpath, recipient)
+    # A helper's own message is not judged by privacy: it may be its report, and not every call shows who the parent is.
+    # The log alone does not tell a helper: one that has reported stands in the main session's log as a parent does in a
+    # helper's. The main session has a route state, a helper has none.
+    state = route_state.load(session_id) or {}
+    if not (_is_helper(payload) or recipient.lower() == "main" or to_parent and not state):
+        private = bool(state.get("local_only"))
+        message = {key: value for key, value in tool_args.items() if key not in ("Recipient", "to")}
+        if private or any(map(privacy_signals.marked_local, route.texts(message))):
+            why = "this work must stay" if private else "#local in this message keeps its content"
+            return {"decision": "deny", "reason": (
+                f"cost-router: {why} on this machine, and the subagent it is for runs on a cloud model. Send it nothing."
+                f" {USE_LOCAL}" + (f"; {LIFTED}." if private else "."))}
+    if to_parent or not recipient:  # a report to the parent is no resume
         return {"decision": "allow"}
 
     agent_key = recipient
@@ -563,15 +591,15 @@ def handle_pre_tool_use(payload: dict) -> dict | None:
     tool_call = payload.get("toolCall")
     if isinstance(tool_call, dict):
         tool_name = str(tool_call.get("name") or "").strip()
-        tool_args = tool_call.get("args") if isinstance(tool_call.get("args"), dict) else {}
+        given = tool_call.get("args")
     else:
         tool_name = str(payload.get("tool_name") or "").strip()
-        tool_args = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+        given = payload.get("tool_input")
+    tool_args = given if isinstance(given, dict) else {}
 
-    if tool_name == "invoke_subagent":
-        return _handle_invoke_subagent(payload, tool_args)
-    if tool_name == "send_message":
-        return _handle_send_message(payload, tool_args)
+    if tool_name in ("invoke_subagent", "send_message"):
+        handle = _handle_invoke_subagent if tool_name == "invoke_subagent" else _handle_send_message
+        return handle(payload, tool_args or {"input": given})  # a text or a list may carry a brief too
     if tool_name == "run_command":
         return _handle_run_command(payload, tool_args)
     if _is_route_tool(tool_name, tool_args):
