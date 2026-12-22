@@ -93,6 +93,13 @@ def _has(needle: str, text: str) -> bool:
     return next(_spans(needle, text), None) is not None
 
 
+def _starts_a_word(stem: str, text: str) -> bool:
+    i = text.find(stem)
+    while i > 0 and text[i - 1].isalnum():
+        i = text.find(stem, i + 1)
+    return i >= 0
+
+
 @dataclass(frozen=True)
 class ModelPrice:
     input: float
@@ -125,7 +132,10 @@ class TaskClass:
 
     @cached_property
     def folded_keywords(self) -> dict[str, tuple[str, ...]]:
-        return _by_folded_form(self.keywords)
+        """A listed phrase is also known in the plural and negated ("root causes", "why doesn't")."""
+        listed = _by_folded_form(self.keywords)
+        phrases = {kw: spellings for kw, spellings in listed.items() if " " in kw or "-" in kw}
+        return {kw + tail: spellings for tail in ("s", "n't", "nt") for kw, spellings in phrases.items()} | listed
 
 
 @dataclass(frozen=True)
@@ -253,7 +263,7 @@ class ClaudeModelPolicy:
         floor_rule = self.rules.get("implementer_risk_floor") or {}
         self.live_stems = tuple(dict.fromkeys(f for k in floor_rule.get("never_for_stems", ()) if (f := fold_text(k))))
         verbs = "|".join(re.escape(k) for k in self.live_stems if re.fullmatch(r"(?!prod)[a-z][a-z-]*", k))
-        self.negated_operation = re.compile(_negated_form(verbs)) if verbs else None
+        self.prohibition = re.compile(_prohibition(verbs)) if verbs else None
         self.escalation_order: tuple[str, ...] = tuple(self.rules.get("escalation_order", ()))
         for alias in self.escalation_order:
             if alias not in self.models:
@@ -358,7 +368,9 @@ def _change_after_lookup(text: str) -> Optional[str]:
         word, clitic, after = m["verb"], m["clitic"], text[m.end("clitic"):m.end("clitic") + 60]
         if _NO_CHANGE.match(word + clitic + after):
             continue
-        if word in _CHANGE_ORDERS or word in _NOUN_OR_ORDER and not _NOUN_AHEAD.match(after):
+        # "corecteaz-o": the verb loses its last vowel before the pronoun
+        if (word in _CHANGE_ORDERS or clitic == "-o" and word + "a" in _CHANGE_ORDERS or _WITH_ITS_OBJECT.fullmatch(word + clitic)
+                or word in _NOUN_OR_ORDER and not _NOUN_AHEAD.match(after)):
             return word
         if word in _LIGHT_ORDERS and not _READ_ONLY_PRODUCT.match(clitic + after):
             return word
@@ -385,39 +397,117 @@ def classify_hits(tc: TaskClass, goal: str) -> tuple[str, ...]:
 # -- risk ---------------------------------------------------------------------
 # Read from the WHOLE text: a critical operation is as critical on page three of a brief.
 
-# "Do not commit, do not push, do not deploy.", "nu sterge nimic": live operations that the brief plainly rules out.
-# Only this closed form is set aside: negated verbs, bare or with a universal object, up to the end of the sentence.
-# With one more word ("... by hand", "... user 5", "...; use the pipeline") the work may go on another way: the risk
-# stays. What the rest of the text orders is judged on its own words.
-_CLAUSE_START = r"(?:^ ?|(?<=\n)|(?<=\n[*-] )|(?<=[.,;:!?] )|(?<=\b(?:or|si) )|(?<=\b(?:and|but|sau|dar|rog) )|(?<=\bplease ))"
-_NOT = (r"(?:do not|don't|dont|never|must not|(?:sa )?nu)"
-        r"(?: (?:ever|run|do|make|a|an|any|mai|se|fa|face|faci|faceti|da|dai|dati|un|vreun|niciun)\b){0,4}+ ")
-_ALSO_RULED_OUT = ("commit|push|merge|tag|rebase|edit|modify|change|create|write|rename|move|touch|install|upload"
-                   "|modific|schimb|scri|cre|mut|redenum|instal")
-_UNIVERSAL = r"(?: (?:anything|any files?|files|nimic|fisiere|niciun fisier|nici un fisier)\b)?+"
-_CLOSED_END = re.compile(r"[.!](?:\s|$)|\n(?:[*>-] |\d+[.)] |$)|$")  # a bare line break may be a wrapped sentence
-_CLOSED_NEXT = re.compile(r"[,;]? (?:(?:and|or|si|sau) )?|[.,;]?\n(?:[*-] )?")  # ... or one more of the same
+# "Do not commit, do not push, do not deploy.", "- nu sterge nimic": live operations that the brief plainly rules out.
+# Set aside only when a whole sentence or list item is nothing but such prohibitions: negated verbs, bare or with a
+# universal object. One more word on either side ("admins: do not delete", "it starts and does not delete", "... by
+# hand"), an exception right after it, or the same operation under another name elsewhere, and the risk stays.
+# What the rest of the text orders is judged on its own words.
+_ITEM = r"(?:[*-]|\d+[.)]) "
+_LABEL = (r"(?:(?:the|our|my|hard|ground|general|strict|owner|owner's|project|repo|repository|working|safety|other) ){0,2}+"
+          r"(?:constraints?|rules?|restrictions?|limits|boundaries|important|notes?|safety"
+          r"|reguli|regula|restrictii|constrangeri|limite|atentie|nota)(?: \([^()\n]{0,40}\))?")
+_HEADING = (rf"(?:{_LABEL}|(?:context|background|tasks?|goals?|steps|scope|files|requirements|deliverables?|acceptance(?: criteria)?|output"
+            r"|report|plan|instructions|what to do|to ?do|checklist|sarcina|pasi|cerinte|fisiere|raport|instructiuni|ce ai de facut)(?: \d+)?)")
+_NOT = (r"(?:(?:you )?(?:must|should|may) not|do not|don't|dont|never|(?:sa )?nu)"
+        r"(?: (?:ever|run|do|make|a|an|any|fa|face|faci|faceti|da|dai|dati|un|vreun|niciun)\b){0,4}+ ")
+_ALSO_RULED_OUT = ("commit|push|merge|tag|rebase|edit|modify|change|write|rename|move|touch|upload|add|remove|overwrite"
+                   "|amend|revert|reset|comit|modific|schimb|scri|cre|mut|redenum|instal|adaug|elimin|suprascri")
+_UNIVERSAL = r"(?: (?:anything(?: at all)?|any files?|files|nimic|fisiere|niciun fisier|nici un fisier)\b)?+"
 
 
-def _negated_form(verbs: str) -> str:
-    verb = rf"(?:{verbs}|{_ALSO_RULED_OUT})\w*+(?!-){_UNIVERSAL}"
-    return rf"{_CLAUSE_START}{_NOT}{verb}(?:(?:, {verb}){{0,8}}+,? (?:and|or|nor|si|sau|nici) {verb})?+"
+def _prohibition(verbs: str) -> str:
+    """Pattern of one sentence made of negated `verbs` only. "never deletes" describes, it does not order; "do not
+    merge, rebase and push" may mean "rebase and push instead", so only an "or" list is read as all negated."""
+    verb = rf"(?:{verbs}|{_ALSO_RULED_OUT})\w*+(?<!s)(?<!ed)(?<!ing)(?!-){_UNIVERSAL}"
+    clause = rf"{_NOT}{verb}(?:(?:, {verb}){{0,8}}+,? (?:or|nor|sau|nici) {verb}|(?: ?/ ?{verb}){{1,8}}+)?+"
+    return (rf"(?<!\S)\**(?:{_LABEL}\**:\** )?(?:(?:please|te rog|va rog),? )?{clause}(?:[,;]? (?:(?:and|si) )?{clause}){{0,12}}+"
+            r"(?:,? (?:please|te rog|va rog|thanks|thank you|multumesc)\b)?\**")
 
 
-# A condition, an exception or a quoted rule before it in the same sentence: the operation may be wanted after all.
-_CONDITION = re.compile(
-    r"\b(?:if|unless|until|till|before|after|when|while|once|except|other|apart|outside|without|instead|else|otherwise"
-    r"|why|rule|ignore|forget|says?|said|states|reads|daca|pana|inainte|dupa|cand|cat timp|decat|fara|exceptia|afara"
-    r"|altfel|regula|ignora|uita|scrie|zice|spune)\b|\?"
+_SENTENCE_REACH = 240  # characters read on each side of a sentence; past them the risk stays
+_MOST_EXEMPT = 40  # sentences judged per text, more than any brief holds; past them the risk stays and time is bounded
+_ENDED = re.compile(r"[.!?][*)]*[ \n]\Z")
+_CLOSED = re.compile(r"[.!][*)]*(?=\s|\Z)|\s*\Z")
+_BETWEEN = re.compile(rf"[.!]?[\s*)]*(?:{_ITEM})?")
+_ITEM_LINE = re.compile(_ITEM)
+_LABEL_LINE = re.compile(rf"(?:^|\n)[#* ]*{_LABEL}[:.* ]*\n\Z")
+_HEADING_LINE = re.compile(rf"(?:^|\n)[#* ]*{_HEADING}[:* ]*\n\Z")
+# An item without a full stop ends where the next line starts with an order; a bare noun there may be its sublist, and
+# "read", "run" or "test" is a noun as well unless a small word follows.
+_NEXT_ORDER = re.compile(
+    rf"\**\n(?:{_ITEM})?\**(?:{_NOT}|(?:run|test|check|review|report|list|note|commit|change|update|read|write|work|fix|return|make|finish|answer)"
+    r" (?:the|an?|all|only|it|them|in|on|with|every|each|what|back|to|your|any|pytest|tests?)\b|(?:keep|stop|reply|add|ensure|verify"
+    r"|implement|follow|stay|explain|ruleaza|raporteaza|opreste|pastreaza|lucreaza|respecta|verifica|testeaza|raspunde|citeste|scrie"
+    r"|adauga|implementeaza|repara|noteaza) )"
 )
-# ... or it is taken back, or replaced by another way, in what follows.
+# What gives the operation back: right after it an exception, a condition, the other objects or another way ...
+_NEXT = rf"[.!]?[\s*)#]*(?:{_ITEM})?\**(?:(?:and|but|then|so|also|si|dar|iar|apoi|ci) )?"
+_GIVEN_BACK = re.compile(
+    rf"{_NEXT}(?:except\w*|with (?:\w+ ){{0,3}}exception|that is|apart|aside|besides|excluding|unless|until|till|at least|not (?:before|until|yet)"
+    r"|yet|for now|later|tomorrow|only|just|if|when|once|after|as soon as|wait|instead|otherwise|else|or|use|let|leave|actually|yes"
+    r"|no,? wait|sorry|correction|edit:|however|still|but|(?:all )?(?:the )?(?:others?|rest|remaining)|every(?:thing|one|body) else"
+    r"|decat|in ?afara|cu (?:o )?(?:singura )?excepti\w*|mai putin|doar|numai|abia|cel putin|deocamdata|inca|maine|mai tarziu|pana|daca"
+    r"|cand|dupa|imediat ce|asteapta|altfel|in schimb|sau|ori|dar|insa|foloseste|folositi|folosim|lasa|de fapt|totusi|scuze|pardon"
+    r"|corectie|ba|in rest|(?:pe |toate |toti )?(?:ceilalti|celelalte|celalalt|cealalta|altii|altele|restul))(?!\w)"
+)
+# ... unless it only says what the agent edits or when it reports ...
+_AND_REPORT = re.compile(
+    rf"{_NEXT}(?:let (?:me|us) know\b|(?:only|just|doar|numai) (?:edit|touch|change|modify|read|report|work|write|create|return|answer"
+    r"|modifica|citeste|scrie|raporteaza|editeaza|atinge)\b|(?:if|when|once|after|as soon as|daca|cand|dupa|imediat ce) [^,.!?;:\n]{1,80}, "
+    r"(?:then |atunci |apoi )?(?:please |te rog )?(?:report|stop|tell|say|ask|note|let (?:me|us) know|reply|return"
+    r"|raporteaza|opreste|spune|intreaba|anunta|scrie)\b)"
+)
+# ... or anywhere a withdrawal, or the same operation under a name that is no risk word by itself.
 _TAKEN_BACK = re.compile(
-    r"\b(?:actually|anyway|on second thought|changed my mind|after all|instead|yes|go ahead|do it|de fapt|totusi|fa-o"
-    r"|da-i drumul)\b"
+    r"\b(?:never ?mind|scratch that|changed my mind|on second thoughts?|kidding|go ahead|anyway|no longer appl(?:y|ies)"
+    r"|(?:disregard|ignore|forget) (?:that|this|the (?:above|previous|last|rules?))|razgand\w*|ba da|glumesc|da-i drumul|las-o balta"
+    r"|nu mai (?:e|este|sunt) valabil[aei]?)\b"
 )
-_OTHER_WAY = re.compile(r"[.!\s]*(?:use|let|foloseste|folositi|lasa)\b")
-_SENTENCE_REACH = 240  # characters read on each side of a clause; a longer sentence is not judged: the risk stays
-_MOST_EXEMPT = 40  # clauses judged per text, more than any brief holds; past them the risk stays and time is bounded
+_BY_ANOTHER_NAME = (
+    (re.compile(r"delet|sterg|purg|wipe|destroy"),
+     re.compile(r"\b(?:remov(?:e|es|ing)|eras(?:e|es|ing)|truncat(?:e|es|ing)|get rid|(?:clear|empty|drop|flush) (?:the|all|them|it|out|every|old)"
+                r"|golest[ei]|golim|elimin[aiu]?|scoate(?:-i|-l|-le|-o)?|scoti|arunc[aio]?|curata-\w+)\b")),
+    (re.compile(r"deploy|release|publi|migrat|lans"),
+     re.compile(r"\b(?:ship(?:s|ping|ped)?|roll(?:s|ing|ed)? (?:it |them |this )?out|rollout|go(?:es|ing)? live|(?:the|our|to|in|on|pe) live|proceed"
+                r"|livreaz[ai]|livrezi|lanseaz[ai](?:-\w+| in\b)|publica-\w+)\b")),
+)
+# Romanian drops the subject: "nu sterge nimic" on its own is an order only after another one; it may as well be the
+# fault reported ("it deletes nothing").
+_LONE_NU = re.compile(r"\**nu (?:(?!\bnu\b).)*")
+_MAKE = (r"implementeaza|adauga|scrie|creeaza|construieste|genereaza|refactorizeaza|redenumeste|actualizeaza|documenteaza|fa|vreau"
+         r"|implement|add|write|create|build|refactor|rename|update|document")
+_LAST_ORDER = r"(?:^|[.!?\n] ?)(?:please |te rog |va rog |acum |now |apoi |then )?(?:{})\b[^.!?\n]*[.!?]?[*)]*[ \n]\Z"
+_MAKE_ORDER = re.compile(_LAST_ORDER.format(_MAKE))
+_ANY_ORDER = re.compile(_LAST_ORDER.format(_MAKE + "|fix|repair|correct|test|run|make|change|return|report|reply|repara|corecteaza|testeaza|ruleaza"))
+_FAULT_NEXT = re.compile(rf"{_NEXT}(?:repar|corect|depan|rezolv|fix|vezi|verific|afl|gases|de ce|ce |why|what|find|check)")
+
+
+def _stands_alone(text: str, start: int) -> bool:
+    """Whether the prohibition at `start` opens a sentence or a list item that nothing above it governs."""
+    line = text.rfind("\n", 0, start) + 1
+    item = _ITEM_LINE.fullmatch(text, line, start)
+    if start - line > 1 and not item:
+        return bool(_ENDED.search(text, max(line, start - 6), start))
+    if not line or _LABEL_LINE.search(text, max(0, line - 120), line):
+        return True
+    if not item:
+        return bool(_ENDED.search(text, max(0, line - 6), line))
+    intro = text.rfind(":\n", 0, line)  # the list, or a line wrapped inside it, can hang on what a line with a colon says
+    if intro >= 0 and not _HEADING_LINE.search(text, max(0, intro - 120), intro + 2):
+        return False
+    for _ in range(_MOST_EXEMPT):  # up to the line above the list
+        above = text.rfind("\n", 0, line - 1) + 1
+        if not _ITEM_LINE.match(text, above):
+            break
+        if not above:
+            return True
+        line = above
+    else:
+        return False
+    if _HEADING_LINE.search(text, max(0, line - 120), line):
+        return True
+    return bool(_ENDED.search(text, max(0, line - 6), line) and _ANY_ORDER.search(text, max(0, line - _SENTENCE_REACH), line))
+
 
 # "delete every temporary file you created": the agent's own leftovers, a clause every brief carries. The object
 # may hold only these harmless words, must name files, and each part of it must say that they are temporary or
@@ -464,18 +554,34 @@ def _blank(text: str, spans: Iterable[tuple[int, int]]) -> str:
 
 
 def _negated_spans(policy: ClaudeModelPolicy, text: str) -> list[tuple[int, int]]:
-    spans, closed = [], -1  # closed: where the closed clause to the right starts
-    clauses = islice(policy.negated_operation.finditer(text), _MOST_EXEMPT) if policy.negated_operation else ()
-    for m in reversed(list(clauses)):
-        if not _CLOSED_END.match(text, m.end()) and not (closed > 0 and _CLOSED_NEXT.fullmatch(text, m.end(), closed)):
-            continue
-        closed, reach = m.start(), max(0, m.start() - _SENTENCE_REACH)
-        start = max(text.rfind(mark, reach, m.start()) + 1 for mark in (". ", "! ", "? ", "; ", "\n"))
-        if ((start or not reach) and not _CONDITION.search(text, start, m.start())
-                and not _TAKEN_BACK.search(text, m.end(), m.end() + _SENTENCE_REACH)
-                and not _OTHER_WAY.match(text, m.end())):
-            spans.append(m.span())
-    return spans[::-1]
+    """Prohibitions that are plainly in force. Those that follow each other are judged as one: what gives back the
+    last of them gives back all."""
+    if not policy.prohibition or not any(w in text for w in ("not ", "n't ", "dont ", "never ", "nu ")) or _TAKEN_BACK.search(text):
+        return []
+    runs: list[list[tuple[int, int]]] = []
+    for m in islice(policy.prohibition.finditer(text), _MOST_EXEMPT):
+        start, end = m.span()
+        closed = _CLOSED.match(text, end) or (
+            _NEXT_ORDER.match(text, end) and _ITEM_LINE.fullmatch(text, text.rfind("\n", 0, start) + 1, start))
+        if closed and _stands_alone(text, start):
+            if not runs or not _BETWEEN.fullmatch(text, runs[-1][-1][1], start):
+                runs.append([])
+            runs[-1].append((start, end))
+    runs = [run for run in runs if not _given_back(text, run)]
+    if not runs:
+        return []
+    rest = _blank(text, (span for run in runs for span in run))
+    rest = _blank(rest, _cleanup_spans(rest))
+    renamed = [kind for kind, names in _BY_ANOTHER_NAME if names.search(rest)]
+    return [span for run in runs if not any(kind.search(text, run[0][0], run[-1][1]) for kind in renamed) for span in run]
+
+
+def _given_back(text: str, run: list[tuple[int, int]]) -> bool:
+    start, end = run[0][0], run[-1][1]
+    if _GIVEN_BACK.match(text, end) and not _AND_REPORT.match(text, end):
+        return True
+    return bool(len(run) == 1 and _LONE_NU.fullmatch(text, start, end) and (
+        _FAULT_NEXT.match(text, end) or not _MAKE_ORDER.search(text, max(0, start - _SENTENCE_REACH), start)))
 
 
 def _cleanup_spans(text: str) -> Iterator[tuple[int, int]]:
@@ -578,11 +684,12 @@ _CHANGE_WORDS = frozenset({"add", "make", "fa", "set", "put", "drop", "wipe", "k
 # same stem ("the writer", "created last week", "instalarile"). Kept apart from the prefixes above, which guard a
 # downgrade and may be generous.
 _ORDER_START = re.compile(
-    r"(?:(?:\b(?:and|then|also|please|si|apoi|rog|sa)\b(?!-[a-z]+-)(?:-(?:mi|ti|l|i|o|le|ne|va)\b)?|[,;.!?)]) |\n(?:[-*] )?)"
+    r"(?:(?:\b(?:and|then|also|please|si|apoi|rog|sa|s(?=-o\b))\b(?!-[a-z]+-)(?:-(?:mi|ti|l|i|o|le|ne|va)\b)?|[,;.!?)]|[-=]>) |\n(?:[-*] )?)"
     r"(?=(?P<verb>[a-z]+)(?P<clitic>(?:-(?:mi|ti|l|i|o|le|ne|va))*)(?![\w-]))"
 )
 _CHANGE_ORDERS = frozenset(
     "add adjust apply create delete deploy edit implement insert install migrate modify optimize optimise overwrite refactor "
+    "activeaza activezi dezactiveaza dezactivezi indreapta indrepti mareste maresti micsoreaza micsorezi "
     "purge remove rename repair replace resolve rewrite rotate solve truncate write fix "
     "adauga adaugi actualizeaza actualizezi ajusteaza ajustezi aplica aplici construieste construiesti corecteaza corectezi "
     "creeaza creezi elimina elimini extinde extinzi implementeaza implementezi inlocuieste inlocuiesti instaleaza instalezi "
@@ -590,11 +697,13 @@ _CHANGE_ORDERS = frozenset(
     "repari rescrie rescrii reseteaza resetezi rezolva rezolvi rezolv roteste rotesti schimba schimbi schimb scrie scrii "
     "sterge stergi".split())
 # Also nouns or adjectives: an order unless the clause ends there or a list or compound goes on.
-_NOUN_OR_ORDER = frozenset("alter build change clear correct drop extend kill merge move patch push reset set tweak update upgrade wipe".split())
+_NOUN_OR_ORDER = frozenset("alter build change clear correct decrease disable drop enable extend increase kill merge move patch push reset "
+                            "revert set tweak update upgrade wipe".split())
 _NOUN_AHEAD = re.compile(
     r"(?:-[a-z]+)*(?: ?(?:[.,;:!?)\n]|$)| (?:and|or|by|value|version|one|script|file|log|note|step|histor|set|list|folder|target|config"
-    r"|system|command|job|date|time ?stamp|order|request|entr|hook)[a-z]*\b)"
+    r"|system|command|job|date|time ?stamp|order|request|entr|hook|flag|option|switch|button|state)[a-z]*\b)"
 )
+_WITH_ITS_OBJECT = re.compile(r"scoa?t[ei]-(?:l|o|i|le)")  # "scoate-l" takes it out, "scoate totalul" reads it out
 _LIGHT_ORDERS = frozenset(("make", "put", "fa", "faci", "pune", "pui"))
 _READ_ONLY_PRODUCT = re.compile(
     r"(?:-(?:mi|ne|ti|va))?(?: (?:sure|me|us|a|an|the|un|o|short|brief|scurt|scurta|mic|mica))*"
@@ -703,7 +812,7 @@ def _implementer_deferral(policy: ClaudeModelPolicy, task_class: str, risk: str,
     if not (policy.verifier_model and policy.rules.get("security_requires_independent_verifier")
             and policy.rank(policy.verifier_model) >= policy.rank(floor)):
         return False
-    return not any(re.search(rf"(?<![^\W_]){re.escape(k)}", t) for k in policy.live_stems for t in texts)
+    return not any(_starts_a_word(k, t) for k in policy.live_stems for t in texts)
 
 
 def route(
