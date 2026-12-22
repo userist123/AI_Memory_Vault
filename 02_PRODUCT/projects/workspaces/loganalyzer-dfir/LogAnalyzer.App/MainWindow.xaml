@@ -373,9 +373,12 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding StatusMessage, FallbackValue='Stare: nicio analiză rulată'}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" FontSize="11.5"
                            TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusMessage}"/>
+                <Button Grid.Column="2" Content="Despre și licență" Click="About_Click" Style="{StaticResource OutlineButtonStyle}" Padding="10,1" Margin="12,0,0,0"
+                        FontSize="11.5" VerticalAlignment="Center" AutomationProperties.Name="Despre și licență"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">

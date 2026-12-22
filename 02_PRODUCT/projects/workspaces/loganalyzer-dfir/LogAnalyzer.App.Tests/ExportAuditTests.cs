@@ -431,6 +431,7 @@ public sealed class ExportAuditTests : IDisposable
     {
         ["StationControlViewModel.CopyAnchorCode"] = "anchor code of the application audit, no case data",
         ["ActivationWindow.CopyHwid_Click"] = "hardware id of the station for activation, no case data",
+        ["AboutWindow.CopyHwid_Click"] = "hardware id of the station for a licence renewal, no case data",
     };
 
     [Fact]

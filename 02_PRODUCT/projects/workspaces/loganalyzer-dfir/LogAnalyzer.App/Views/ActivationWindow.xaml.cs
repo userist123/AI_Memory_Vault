@@ -43,6 +43,16 @@ namespace LogAnalyzer.UI.Views
                 ShowError("Licența salvată pe această stație este din schema veche și nu mai este valabilă. " + LicenseService.Explain(LicenseCheck.LegacyScheme));
         }
 
+        private bool _fromApplication;
+
+        /// <summary>Opened from the running application (renewal): „Ieșire” becomes „Închide” and only closes this window, never the application.</summary>
+        public void OpenedFromApplication()
+        {
+            _fromApplication = true;
+            BtnExit.Content = "Închide";
+            BtnExit.IsCancel = true;
+        }
+
         /// <summary>True when the window was closed with „Continuă în mod doar citire” (only offered for an expired, otherwise valid licence).</summary>
         public bool ReadOnlyChosen { get; private set; }
 
@@ -127,7 +137,8 @@ namespace LogAnalyzer.UI.Views
 
         private void Exit_Click(object sender, RoutedEventArgs e)
         {
-            Application.Current.Shutdown();
+            if (_fromApplication) Close();
+            else Application.Current.Shutdown();
         }
     }
 }

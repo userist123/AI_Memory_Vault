@@ -45,6 +45,9 @@ namespace LogAnalyzer.Core.Services
 
         private static DateTime Now() { lock (Sync) { var n = _utcNow(); return n > _seenFloor ? n : _seenFloor; } }
 
+        /// <summary>The time the gate measures expiry against: max(clock, latest time the station has recorded).</summary>
+        public static DateTime EffectiveUtcNow => Now();
+
         /// <summary>True when the licence regime applies in this process.</summary>
         public static bool IsConfigured { get { lock (Sync) return _service is not null; } }
 
