@@ -41,31 +41,56 @@ public static class DeviceJournalStore
 
     /// <summary>Notes an in-place save (called by <see cref="Save"/>; public so a test can simulate it).</summary>
     public static void NoteInPlaceSave() => Interlocked.Increment(ref _inPlaceSaves);
-    private static Mutex? _ownerMutex;
+    private static FileStream? _ownerLock;
+
+    /// <summary>The file whose exclusive opening makes an instance the owner of the monitor, beside the journal.</summary>
+    public const string OwnerLockName = "monitor.lock";
 
     /// <summary>
     /// Only one application instance on the machine runs the monitor (writes the journal, its running windows and the audit entries): the first to ask owns it
-    /// for the life of the process; a second instance shows the journal without writing it. When the mutex cannot even be created the state is
-    /// <see cref="MonitorOwnership.Failed"/> with the reason: the caller shows „monitor nepornit” and logs it, the monitor never silently runs nowhere.
+    /// for the life of the process; a second instance shows the journal without writing it. Ownership is a file held open without sharing in the journal's folder,
+    /// which only Administrators and SYSTEM can open: a name that any process may create first (the named mutex of the earlier versions) let a standard user stop the
+    /// monitor. When the file cannot be opened for any other reason the state is <see cref="MonitorOwnership.Failed"/> with the reason: the caller shows „monitor
+    /// nepornit” and seals a gap, the monitor never silently runs nowhere.
     /// </summary>
     public static OwnResult TryOwnMonitor()
     {
         lock (SaveGate)
         {
-            if (_ownerMutex is not null) return new(MonitorOwnership.Owner);
+            if (_ownerLock is not null) return new(MonitorOwnership.Owner);
+            var result = TryLock(Path.Combine(Path.GetDirectoryName(DefaultPath)!, OwnerLockName), out var held);
+            _ownerLock = held;
+            return result;
+        }
+    }
+
+    /// <summary>One attempt to own the lock file: <paramref name="held"/> is open (and keeps the ownership) only when the result is <see cref="MonitorOwnership.Owner"/>.</summary>
+    public static OwnResult TryLock(string lockPath, out FileStream? held)
+    {
+        held = null;
+        for (int attempt = 0; ; attempt++)
+        {
             try
             {
-                var m = new Mutex(true, @"Global\LogAnalyzer.DeviceMonitor", out var created);
-                if (!created) { m.Dispose(); return new(MonitorOwnership.OtherInstance); }
-                _ownerMutex = m;
+                Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
+                held = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 return new(MonitorOwnership.Owner);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or WaitHandleCannotBeOpenedException or IOException or ArgumentException or NotSupportedException)
+            catch (IOException ex) when (InUse(ex))
+            {
+                // a virus scanner or a backup holds a file for a moment; another instance of the application holds it for as long as it runs
+                if (attempt == 10) return new(MonitorOwnership.OtherInstance);
+                Thread.Sleep(100);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or ArgumentException or NotSupportedException)
             {
                 return new(MonitorOwnership.Failed, ex.Message);
             }
         }
     }
+
+    /// <summary>ERROR_SHARING_VIOLATION or ERROR_LOCK_VIOLATION; elsewhere (tests) the error of a refused lock.</summary>
+    private static bool InUse(IOException ex) => OperatingSystem.IsWindows() ? (ex.HResult & 0xFFFF) is 32 or 33 : ex.HResult == 11;
 
     /// <summary>The SIDs whose ownership of the journal folder and file is trusted: SYSTEM, Administrators, TrustedInstaller.</summary>
     public static bool IsTrustedOwnerSid(string sid) =>
