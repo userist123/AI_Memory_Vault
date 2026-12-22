@@ -47,6 +47,15 @@ Colectarea de probe din pagina „Investigație completă (caz)” merge în toa
 | „Cum verifici tu” | Pași cu unelte Windows obișnuite pentru a reverifica o dovadă. |
 | Lucru fără internet | Activarea și analiza nu cer internet. Insula nu conține cod de rețea. |
 
+## Date personale și asistență
+- Raportul și cronologia unei investigații se pot exporta cu utilizatorii, stațiile, adresele și seriile înlocuite cu pseudonime.
+- Pachetul pentru asistență se citește pe ecran înainte de salvare. Nu conține nume, numere de serie sau date din cazuri, iar programul nu îl trimite nicăieri.
+- Corecțiile și anunțurile de securitate se dau până la data scrisă în Anexa de comandă (contract, clauza 11).
+
+## Ce s-a măsurat
+- Un jurnal Windows cu 150.000 de evenimente (64 MB) s-a importat în **33 de secunde**. În timpul importului, al căutării și al trecerii de la o pagină la alta, fereastra a răspuns fără întrerupere.
+- Sursa: rularea automată a programului din 22.12.2026, modulul Insula, pe Windows Server 2025 (mașină virtuală). Pe alt calculator timpul poate fi altul: arătați clientului o măsurătoare pe stația lui.
+
 ## Ce nu face
 - **Nu este certificat și nu este acreditat.** Nu înlocuiește acreditarea unui sistem.
 - Nu blochează dispozitive și nu este antivirus sau EDR.

@@ -33,10 +33,10 @@ Rezultatele arată ce a făcut un om pe stație, deci sunt date cu caracter pers
 
 | Când | Ce citește |
 |---|---|
-| „Verifică această stație” | conturile, autentificările, sesiunile cu drepturi de administrator, programele pornite, dispozitivele conectate; numele documentelor tipărite și cine le-a tipărit, dacă Windows ține jurnalul de tipărire; scurtăturile spre fișiere deschise recent din folderele clasificate sau de pe suporturi amovibile |
+| Controlul stației | conturile, autentificările, sesiunile cu drepturi de administrator, programele pornite, dispozitivele conectate; numele documentelor tipărite și cine le-a tipărit, dacă Windows ține jurnalul de tipărire; scurtăturile spre fișiere deschise recent din folderele clasificate sau de pe suporturi amovibile |
 | Colectarea „Rapid” | jurnalele Windows, urmele programelor pornite, starea de acum a stației; din contul în care rulează programul, și numele capturilor de ecran salvate și ale arhivelor folosite |
-| Colectarea „Standard” | în plus: istoricul de navigare (Chrome, Edge, Brave, Firefox), comenzile scrise în PowerShell, fișierele deschise recent, numele fișierelor de pe discul sistemului, și ale unora șterse, indexul Windows Search, în care pot fi fragmente din conținutul fișierelor |
-| Colectarea „Complet” | în plus: folderele deschise, documentele Office recente, ce s-a șters în Coșul de reciclare (fără conținut), filele nesalvate din Notepad, cu textul lor |
+| Colectarea „Standard”; „Colectează tot” pe o stație de control | în plus: istoricul de navigare (Chrome, Edge, Brave, Firefox), comenzile scrise în PowerShell, fișierele deschise recent, numele fișierelor de pe discul sistemului (și ale unora șterse), indexul Windows Search, în care pot fi fragmente din conținutul fișierelor |
+| Colectarea „Complet”; „Colectează tot” pe o stație de sprijin | în plus: folderele deschise, documentele Office recente, ce s-a șters în Coșul de reciclare (fără conținut), filele nesalvate din Notepad, cu textul lor |
 | „Monitor dispozitive” | ce s-a conectat și contul care lucra atunci la stație, cât timp programul rulează |
 
 Programul nu înregistrează tastele și nu face capturi de ecran. În afară de monitorul dispozitivelor, citește ce păstrează deja Windows și programele instalate: și fapte mai vechi decât controlul, și conturile altor persoane care au folosit stația.
@@ -75,7 +75,7 @@ La informații clasificate, legea cere o păstrare mai lungă a evidenței acces
 - **După analiză:** rezumatul descris mai sus, cu „Raport de incident (PDF)”, „Vezi constatările”, „Folder caz”, „Închidere caz” și „Investigație nouă”. Formularul se strânge într-un rând cu colectarea; „Arată formularul” îl deschide, „Înapoi la rezultat” îl închide.
 - **Dacă analiza se oprește sau dă eroare:** pagina spune ce a rămas pe disc și ce aveți de făcut.
 
-Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul incidentului, Constatări, Cine ce a făcut, Reguli potrivite), **Probele** (Colectări, Acoperire în timp, Surse lipsă sau incomplete, Executabile, Memorie, Colectare la distanță), **Analize** (Identități, Secvențe, Activitatea utilizatorului, Cronologie, Legături între evenimente, Ascunderea sau ștergerea urmelor, Cronologie politici, Integritate air-gap, Analiză AI unde există) și **Lucrul la caz** (Flux de lucru, Rulări și diferențe, Laborator de reguli, Semnătură, arhivă, partajare). La nivelul „Simplu” apar „Rezultatul” și „Colectări”; bifați „Arată toate secțiunile” pentru restul. Lista se parcurge și cu săgețile.
+Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul incidentului, Constatări, Cine ce a făcut, Reguli potrivite), **Probele** (Colectări, Acoperire în timp, Surse lipsă sau incomplete, Executabile, Memorie (Volatility), Colectare la distanță), **Analize** (Identități, Secvențe, Activitatea utilizatorului, Cronologie, Legături între evenimente, Ascunderea sau ștergerea urmelor, Cronologie politici, Integritate air-gap, Analiză AI unde există) și **Lucrul la caz** (Flux de lucru, Rulări și diferențe, Laborator de reguli, Semnătură, arhivă, partajare). La nivelul „Simplu” apar „Rezultatul” și „Colectări”; bifați „Arată toate secțiunile” pentru restul. Lista se parcurge și cu săgețile.
 
 „Reguli potrivite” spune câte reguli de detecție au fost încărcate, câte nu au avut ce verifica și care s-au potrivit. O potrivire este un indiciu de verificat, nu o constatare.
 
@@ -113,6 +113,31 @@ Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul in
 
 **Orele lucrate** se calculează numai din perechi reale de evenimente de început și sfârșit; altfel apar ca „necunoscut”.
 
+## Importul jurnalelor și „Oprește importul”
+
+„Încarcă jurnale Windows” și „Încarcă un folder de probe” aduc fișierele în paginile avansate. Cât durează citirea, vedeți etapa, fișierul și câte evenimente s-au citit din el.
+
+**„Oprește importul”** oprește citirea. Ce s-a citit până atunci rămâne în pagini. Aplicația spune ce fișier a fost citit numai în parte și care nu au fost citite deloc, iar paginile și rapoartele repetă avertismentul până încărcați alte date. În etapele 3 și 4 fișierele sunt deja citite și nu mai este nimic de oprit.
+
+După un import oprit nu trageți nicio concluzie din ce lipsește: poate fi în partea necitită.
+
+## Tabelele: copiere, filtrare, căutare
+
+Clic dreapta într-un tabel deschide meniul lui. De la tastatură: tasta Meniu sau Shift + F10.
+
+| Comanda | Ce face |
+|---|---|
+| „Copiază celula” | copiază textul celulei, așa cum se vede |
+| „Copiază rândul”, „Copiază rândurile selectate” | copiază rândurile, cu antetul coloanelor |
+| „Arată numai rândurile cu această valoare” | ascunde rândurile care au altă valoare în coloana aleasă |
+| „Arată tot” | scoate filtrul; apare numai cât timp există unul |
+| „Caută această valoare (în toate paginile)” | ține locul filtrului în „Jurnale Windows (EVTX)” și „Analiza registrului Windows”: pune valoarea în câmpul de căutare al paginii; merge pentru coloanele în care pagina poate căuta |
+| „Adaugă la notițe” | pune rândurile în „Notițe”; se păstrează numai după ce apăsați „Salvează” acolo |
+
+Cât timp tabelul este filtrat, titlul coloanei începe cu „Filtrat: ”, iar aplicația spune câte rânduri se văd din câte sunt. Filtrul nu șterge nimic și dispare când plecați de pe pagină sau se încarcă alte date.
+
+Copierea unui rând întreg este un export: cere o sesiune deschisă și dreptul de raportare din licență și se trece în jurnalul de audit (pagina și numărul de rânduri, nu conținutul). O singură celulă se copiază liber.
+
 ---
 
 ## 1. Ce face aplicația, pe scurt
@@ -144,17 +169,23 @@ Folderul `auth` își păstrează propria verificare la autentificare. O legătu
 
 ## 3. Ecranul „Acasă”
 
-Sus vedeți numele stației și întrebarea **„Ce doriți să faceți?”**. Dedesubt e o listă scurtă de acțiuni; fiecare rând spune într-o propoziție ce face. Restul acțiunilor sunt sub **„Alte acțiuni”**.
+Sus vedeți numele stației și întrebarea **„Ce doriți să faceți?”**.
 
-Pe stația de control, principalele acțiuni sunt:
+**„Fă controlul stației”** (sau Ctrl + Enter) face controlul dintr-un clic, de la ultimul control; la primul, pe ultimele 90 de zile. Rezultatul apare tot pe „Acasă”, cu butoanele care urmează: „Deschide raportul”, „Semnează ca ofițer”, „Exportă pentru ofițer” și „Vezi toate detaliile”. Pentru altă perioadă sau pentru controlul pas cu pas apăsați „Schimbă perioada” (secțiunea 4).
+
+Dedesubt e o listă scurtă de acțiuni; fiecare rând spune într-o propoziție ce face. Restul acțiunilor sunt sub **„Alte acțiuni”**. Pe stația de control, principalele acțiuni sunt:
 
 | Acțiune | Ce face |
 |---|---|
-| „Verifică această stație” | Rulează controlul pe perioada aleasă. Aplicația doar citește. |
+| „Verifică această stație” | Deschide controlul pas cu pas. La nivelul „Simplu” rândul lipsește, fiindcă există butonul mare. |
 | „Verifică un suport (USB, CD/DVD)” | Ce suporturi au fost conectate și dacă sunt în registrul de medii. |
 | „Cine a lucrat și când” | Conturi, autentificări locale și de la distanță, sesiuni cu drepturi de administrator, cu dovada fiecăreia. |
 | „Deschide un control anterior” | Un control salvat mai devreme; probele se reverifică la deschidere. |
 | „Raport pentru proces-verbal” | PDF-ul controlului, salvat în caz cu amprentă SHA-256. |
+
+Pe o stație de sprijin pentru răspunsul la incidente, acțiunile sunt „Primește probe de la o stație”, „Ce s-a întâmplat?”, „Ce fac acum?”, „Raport de incident” și „Cazuri deschise”. Rolul acesta îl dă numai o politică de stație semnată de furnizor; fără ea, stația este de control.
+
+La nivelul „Expert”, **„Colectează tot”** din antet face o colectare și analiza ei completă: „Standard”, urmată de controlul stației, pe o stație de control; „Complet” pe una de sprijin. „Colectează acum”, de pe paginile fără date, face același lucru.
 
 Dacă o acțiune nu este disponibilă pe stația dumneavoastră, la clic aplicația spune **de ce** (de exemplu „necesită modul conectat; această stație este izolată”).
 
@@ -162,7 +193,7 @@ Dacă o acțiune nu este disponibilă pe stația dumneavoastră, la clic aplica�
 
 ### 4.1 Pașii controlului
 
-Apăsați **„Verifică această stație”**. Pe ecran apare o singură întrebare odată; mergeți cu **„Înainte”**, reveniți cu **„Înapoi”** sau renunțați cu **„Oprește”**.
+Deschideți **„Control stație”** din meniu sau apăsați „Schimbă perioada” pe „Acasă”. Pe ecran apare o singură întrebare odată; mergeți cu **„Înainte”**, reveniți cu **„Înapoi”** sau renunțați cu **„Oprește”**.
 
 1. **„Ce stație?”**: numele stației, ce înseamnă (de exemplu cod unitate, compartiment, număr de înregistrare) și dacă rulează fără rețea. Regulile aplicate depind de ediție; nu se aleg aici.
 2. **„Procesul-verbal anterior (opțional)”**: scrieți codul de ancorare de pe procesul-verbal anterior. Puteți lăsa gol, de exemplu la primul control.
@@ -178,9 +209,11 @@ Sus apare fișa rezultatului, cu patru răspunsuri: „Există o problemă?”, 
 - **„Raport pentru proces-verbal (PDF)”**;
 - **„Compară cu controlul anterior”**: ce s-a schimbat de la ultimul control;
 - **„Deschide folderul rapoartelor”**;
-- **„Control nou”**.
+- **„Control nou”**: golește pagina pentru controlul următor (vedeți mai jos ce se pierde).
 
 **„Sunt probele de încredere?”** spune doar ce s-a verificat: fie „Sursele citite acoperă toată perioada controlului (… zile).”, fie „Probe parțiale:” urmat de cel mult trei motive, cel mai important primul (fără drepturi de administrator, surse necitite, jurnale care acoperă doar o parte din perioadă, jurnale șterse, verificări nefăcute). La NEDETERMINAT aplicația spune și cauza: regula instituției necompletată în Profilul de proceduri, registru lipsă, sursă care nu a putut fi citită, control anterior făcut cu un cod mai vechi sau cauză necunoscută.
+
+**„Control nou” golește pagina imediat, fără întrebare.** Se pierd rezultatul de pe ecran, măsurile completate, răspunsurile și notele de la verificările manuale, observațiile, numărul de înregistrare și marcajul, ca să nu ajungă în raportul altui control. La fel se întâmplă când porniți alt control cu „Fă controlul stației” (Ctrl + Enter) sau cu „Rulează controlul”. Un control rămâne în caz numai dacă ați salvat raportul lui: apăsați întâi **„Raport pentru proces-verbal (PDF)”**. Ce ați scris înainte de a porni primul control rămâne.
 
 ### 4.2.1 Măsurile pentru neconformități
 
@@ -205,18 +238,24 @@ Butonul **„Copiază explicația (pentru procesul-verbal)”** copiază totul c
 
 Cu lista **„Filtru după rezultat”** vedeți doar NECONFORM, doar DE VERIFICAT etc.
 
-### 4.4 Utilizatori și cronologie
+### 4.4 Celelalte file
 
+- **„Verificări făcute de dumneavoastră”**: lucruri care nu se pot vedea din calculator. Uitați-vă și răspundeți „Da”, „NU” sau „Nu am putut verifica”; răspunsurile intră în raport.
+- **„Informații clasificate”**: fișierele din folderele clasificate ale profilului de proceduri, cine le-a accesat și pe unde au ieșit. Rândurile cu ieșiri nejustificate sunt primele; la clic apar ieșirile, probele și accesele.
 - **„Utilizatori”**: pentru fiecare persoană, autentificările la tastatură, cele de la distanță (RDP), eșecurile, sesiunile cu drepturi de administrator, prima și ultima activitate.
 - **„Cronologia acțiunilor”**: cine a făcut ce și când (conturi create, jurnale șterse, suporturi conectate, programe instalate). La clic pe un rând, dedesubt apare ce înseamnă codul din coloana „Probă”.
 
 ### 4.5 Raportul pentru procesul-verbal
 
-Apăsați **„Raport pentru proces-verbal (PDF)”**. **Prima dată** pe o stație se deschide fereastra **„Scopul cazului stației”**: scop, aprobator, sisteme în scop, perioada, temei, categoria sistemului, clasificare, observații. Completați-o o singură dată; fără ea raportul nu se salvează, iar aplicația vă spune asta.
+Apăsați **„Raport pentru proces-verbal (PDF)”**.
+
+**Scopul cazului.** La primul control pe o stație se deschide fereastra **„Scopul cazului stației”**: scop, aprobator, sisteme în scop, perioada, temei, categoria sistemului, clasificare, observații, actul care autorizează. Completați-o o singură dată. Dacă o închideți, se deschide din nou la salvarea raportului: fără ea raportul nu se salvează, iar aplicația vă spune asta.
 
 **Marcaj raport.** În aceeași fereastră puteți scrie, la „Marcaj raport”, marcajul de clasificare pe care îl cere unitatea (de exemplu SECRET DE SERVICIU). Aplicația îl tipărește exact cum l-ați scris, în antetul și în subsolul fiecărei pagini a rapoartelor (investigație, verificări, confruntare între stații, incident, control, transfer). Marcajul este introdus de dumneavoastră și **nu este verificat de aplicație** (nu se potrivește automat cu conținutul și nu se aplică pe paragrafe). Dacă lăsați câmpul gol, rapoartele spun „fără marcaj introdus”; cuvinte precum „neclasificat” sau „NESECRET” nu sunt acceptate ca marcaj. Raportul de investigație poartă „Document în lucru — cazul nu este închis” până la închiderea cazului.
 
 Raportul se salvează în cazul stației, cu amprenta lui; vi se oferă și salvarea unei copii unde doriți (originalul rămâne în caz). Raportul conține verificările, pe ce se bazează fiecare și golurile de probă (sursele care nu au putut fi citite și ce înseamnă asta pentru control). Prima pagină spune pe scurt dacă stația respectă regulile, ce nu este conform, cine răspunde de măsuri și până când, și ce nu s-a putut verifica.
+
+**Semnătura ofițerului.** Pe fiecare raport scrie: „Fără semnătura electronică calificată a ofițerului de securitate acesta NU este raport oficial”. Pentru semnare apăsați „Semnează ca ofițer de securitate”; ofițerul introduce cardul, iar Windows cere PIN-ul. „Exportă pentru ofițer” pune raportul și copia jurnalului pentru CD-R într-un folder nou. „Verifică raport semnat…” controlează un raport primit.
 
 ### 4.6 Colectarea pentru investigație: ce aduce profilul „Complet”
 
@@ -270,7 +309,7 @@ Pagina **„Medii de stocare și dispozitive”** (din meniu, „Monitor dispozi
 - **„Monitor în timp real”** (prima filă): pornește singur cu aplicația, fără niciun buton. Arată **doar mediile de stocare și dispozitivele conectate extern**: stick USB, card de memorie, disc extern, unitate optică, telefon sau tabletă (MTP, PTP, ADB), cameră foto/video, scaner, imprimantă, adaptor de rețea, Wi-Fi sau modem USB, dispozitiv Bluetooth, tastatură și mouse externe, cititor de carduri (cardul introdus are rândul lui) și cititor de carduri smart. Nu apar hub-urile și controlerele USB, discurile interne, camera, tastatura și touchpad-ul integrate, radioul Bluetooth, adaptoarele virtuale (Hyper-V, VPN) și celelalte componente interne; un telefon, un mouse sau o tastatură care apare în Windows ca mai multe dispozitive (interfețe, colecții HID) este un singur rând, de tipul funcției principale (un mouse cu colecții de tastatură pentru macro-uri este „Mouse extern”), iar adaptorul USB-SATA al unui disc extern face parte din rândul discului. Orice dispozitiv conectat sau scos apare imediat în listă. **Lista arată implicit dispozitivele conectate sau deconectate care au fost conectate la stație ca medii de stocare sau dispozitive externe**, câte un rând pe dispozitiv fizic, cu istoricul conectărilor; dispozitivele care nu au apărut niciodată ca dispozitive externe (interne, integrate, virtuale, noduri de sistem, fiecare interfață HID în parte) nu apar. Filtrul „Conectate acum” le arată doar pe cele prezente; nimic nu se șterge din jurnalul monitorului sau din jurnalul sigilat. Cercul din rând este **verde** cât timp dispozitivul este conectat și **roșu** după ce a fost scos; rândul rămâne, și după repornirea aplicației (jurnalul monitorului se păstrează în `%ProgramData%\LogAnalyzer\device_monitor`, comun tuturor conturilor Windows ale stației; înregistrările care nu au putut fi încă sigilate se păstrează separat, în folderul `auth`, pe care îl pot modifica doar Administrators și SYSTEM). Coloanele sunt, în ordine: **Stare** (cerc verde sau roșu și starea scrisă alături: **Conectat**, **Deconectat**, **Nu funcționează (fără driver)**, **Dezactivat**; nu există coloane de driver), **Nume**, **Tip**, **Producător**, **Model**, **VID**, **PID**, **Serie** (sau „fără serie unică” când Windows a inventat-o, respectiv „fără serie unică (serie generică)” când dispozitivul raportează o serie care este același caracter repetat, de exemplu 000000000000: o astfel de serie nu se compară pentru clone), **Capacitate** (întâi cum o arată Windows Explorer, apoi cum scrie pe etichetă, de exemplu „14,9 GB (16 GB pe etichetă)”), **Literă** și **Etichetă** (ultimele trei doar pentru mediile de stocare), **Utilizator** (contul conectat la consolă în momentul conectării, „—” când nu era nimeni), **Prima apariție**, **Ultima conectare**, **Ultima deconectare** (ora locală a stației, zz.LL.aaaa oo:mm:ss), **Nr. de înregistrare**, **Registru** (**Înregistrat** sau **Neînregistrat**) și **Alertă**. Coloanele se sortează cu un clic pe antet; ordinea inițială este conectatele întâi, apoi cea mai recentă conectare. Când aplicația își schimbă regula de clasificare și tipul unui dispozitiv deja cunoscut se schimbă (dispozitivul rămâne același), monitorul scrie în jurnalul sigilat nota „device.reclassified”, vizibilă în **Istoric** („Tip reclasificat”); verificarea D05 o arată ca informație, nu ca „alt tip”. Butonul **Istoric** de pe fiecare rând deschide o fereastră cu evenimentele dispozitivului **din jurnalul sigilat** (Data și ora, Eveniment, Utilizator, Detalii): prima apariție, conectări, deconectări, schimbări ale numărului de înregistrare (vechi → nou, cu operatorul), alerte și schimbări de stare; ce nu a putut fi sigilat încă este marcat „în așteptare (nesigilat)”. Butonul **Export CSV** salvează lista afișată, în ordinea sortării curente, într-un fișier CSV (UTF-8, separator „;”, se deschide direct în Excel); în jurnalul sigilat se trece nota „device.export_csv” cu operatorul, numărul de rânduri și amprenta SHA-256 a fișierului (nu și calea). Un card dintr-un cititor este recunoscut după seria volumului și capacitate: același card introdus de mai multe ori este același rând, își păstrează numărul și, odată înregistrat, nu mai dă alertă. O aceeași serie cu altă capacitate sau alt producător apare ca rând separat marcat „serie duplicată – posibilă clonă” și dă alertă critică. În coloana **„Nr. de înregistrare”** scrieți numărul fiecărui mediu de stocare (se poate și pentru orice alt dispozitiv); fiecare schimbare se trece în jurnalul de audit al aplicației, cu valoarea veche, cea nouă, operatorul și ora. La fiecare conectare apare sus, pe orice pagină, un mesaj: albastru pentru informare, **roșu cu sunet** pentru un mediu de stocare fără număr de înregistrare, o serie dublă sau, pe o stație izolată, un telefon, un dispozitiv Bluetooth, un adaptor Wi-Fi, un modem sau un adaptor de rețea USB. Același dispozitiv și același fel de alertă dau cel mult un mesaj la 10 minute, iar la peste 20 de mesaje pe minut restul se rețin; pagina arată „N alerte suprimate”, dar fiecare alertă (cele critice mereu) rămâne în jurnalul monitorului și în jurnalul de audit sigilat. LogAnalyzer cere mereu drepturi de administrator la pornire (pe un cont standard, Windows cere parola unui administrator). Dacă totuși rulează fără ele, jurnalul sigilat nu poate fi scris: pagina arată sus, cât timp durează, un banner roșu „Monitorul nu poate sigila evenimentele: porniți LogAnalyzer ca administrator. Până atunci D05 rămâne DE VERIFICAT.”, iar raportul listează dovada „monitorul a rulat fără drept de sigilare”. Dacă radioul Bluetooth este oprit sau absent sau adaptorul Wi-Fi este dezactivat, pagina și raportul spun „Bluetooth oprit – dispozitivele Bluetooth nu pot fi observate” (la fel pentru Wi-Fi), nu „niciun dispozitiv”. Monitorul își trece în jurnalul de audit pornirea, un puls la 15 minute, oprirea și intervalele pierdute (eroare la evenimente, stația în repaus); după un interval pierdut citește din nou tot și marchează ce a apărut sau a dispărut „observat la reluare”. Raportul de control are secțiunea „3c” și verificarea D05 cu aceleași dispozitive, acoperirea monitorului (calculată numai din jurnalul de audit sigilat) și alertele date.
 - **Medii fără serie unică** (stick-uri ieftine cu serie generică, ex. 000000000000): numărul de înregistrare este legat de capacitatea și de seria volumului mediului pentru care a fost introdus; un alt mediu de același model pe același rând nu moștenește numărul, apare „neînregistrat” cu alertă critică sigilată.
 - **„Acum”**: ce este conectat în acest moment și, dedesubt, tot ce s-a conectat sau s-a scos de la pornirea aplicației, cu ora. Dacă se conectează un suport care **nu este în registru**, pe orice pagină apare sus un mesaj roșu, cu un sunet: „Vezi dispozitivul” vă duce la el, „Am văzut” închide mesajul.
-- **„Toate dispozitivele”**: fiecare dispozitiv cunoscut de stație, inclusiv cele conectate în trecut. La clic, în dreapta apar toate datele lui, fiecare cu explicația: ce este, dacă e în registru, ce faceți, producător, model, serie, VID:PID, capacitate, literă, etichetă (descifrată după convenția `xxxx-yyyyL`), criptare, prima și ultima conectare, ultima deconectare, istoricul conectărilor din jurnal, sursele. „Copiază datele” le pune gata de lipit în procesul-verbal.
+- **„Toate dispozitivele”**: fiecare dispozitiv cunoscut de stație, inclusiv cele conectate în trecut. La clic, în dreapta apar toate datele lui, fiecare cu explicația: ce este, dacă e în registru, ce faceți, producător, model, serie, VID:PID, capacitate, literă, etichetă (descifrată după convenția `xxxx-yyyyL`), criptare, prima și ultima conectare, ultima deconectare, istoricul conectărilor din jurnal, sursele. „Copiază datele (pentru procesul-verbal)” le pune gata de lipit în document.
 - **„Protecțiile Windows”**: dacă Windows însuși blochează stick-urile, CD/DVD-urile sau telefoanele, dacă cere stick-uri criptate și dacă **înregistrează copierea fișierelor** pe suporturi. Dacă nu o înregistrează, controlul nu poate spune ce fișiere au ieșit, iar pagina spune asta.
 - **„Registrul de medii”** și **„Registrul semnat”** nu mai apar în această pagină: registrul semnat al mediilor nu este folosit, iar verificarea D04 apare „Nu se aplică”. Numărul de înregistrare al fiecărui mediu se scrie în monitor.
 - **Registrul de transferuri** nu mai este o filă a acestei pagini: are pagina lui, „Registrul de transferuri”, lângă „Monitor dispozitive” în meniu. Citește din registrul de medii și din mediile conectate acum, fără să deschideți întâi pagina de medii. Din „Medii de stocare” îl deschideți cu butonul „Deschide registrul de transferuri”.
