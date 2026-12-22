@@ -1,5 +1,5 @@
 {
-  "commit": "8e2de68e2e02374bc49c01ce7b11ddfea363fd27",
+  "commit": "d49693444e222b3343b662064bac77023687277b",
   "files": {
     ".claude/agents/Explore.md": "071e47fdf97105de10d1169d392c97eb124377908e584234db891354998a5b19",
     ".claude/agents/check-runner.md": "65167c8e85c1d63cc5a08e69b90001eebc7e03ef7b872849fa4c4f5c33d5b74b",
@@ -19,7 +19,7 @@
     ".claude/skills/cost-router/hook_repo_map.py": "32047abe07808b36b62f4bace5ce18455c5b9cc766c9b44ae16950725a37c3c5",
     ".claude/skills/cost-router/hook_resume_guard.py": "0b1973a0c504ef8312770f990f2f69a502ea28cd5cd8e2bf6fbee1d7ac78a284",
     ".claude/skills/cost-router/hook_self_update.py": "dc54134545c90facb77bcb12ec74ceb063360479f5a626de826c81efd86168cd",
-    ".claude/skills/cost-router/install.py": "37bb7ffebdebb63765f56ced8ef4eee253db10ec72646fe6ce08ae081044a5fc",
+    ".claude/skills/cost-router/install.py": "a1b8bcc9f876fd35950d32aefc44b4f7ceba6752efe1d01dedc7c1886c96ed78",
     ".claude/skills/cost-router/lib/cache_report.py": "28477942fdbf7041083d9d40d69cf9230d6fbf656efd088cfc6715b90bf6e30a",
     ".claude/skills/cost-router/lib/check.py": "887aab92a2d754d9f35880910cc7dd26e132bd9441be490251d52e706ae6d2c9",
     ".claude/skills/cost-router/lib/hook_shared.py": "b5383ba51c041fb9be362f90f3dac0df3a82248a615a3b3ccd2466cb881fbb8f",
@@ -69,10 +69,10 @@
     ".claude/skills/cost-router/roles/test-author.json": "3ae20bbaf5cfb6a64f5159ec630f118034298e2c1fe084e0764d7b312f23b2ce",
     ".claude/skills/cost-router/roles/vault-reviewer.json": "b25fe5439aa56f34a53d3b83f5a88918aee478019ad44941e27e7fca2ded7ef5",
     ".claude/skills/cost-router/roles/vault-worker.json": "ca8a40a719c3b3934a38feb30796aa89f876c9e14bb0e590df91f211b629ce1a",
-    "03_IMPLEMENTATION/packages/routing/claude_model_router.py": "10eab7207a0b0ca2422af4a9c40602b6e628707d7a1d1a8607ac8e11db04f5f7",
-    "04_CONFIG/claude_model_routing.json": "4edb2ce9c76f59bd2efe96d4011a014f8be22eeb4a688e07ca0bcef337554f49"
+    "03_IMPLEMENTATION/packages/routing/claude_model_router.py": "7e3df2b40d08d63110cce9288d338c797d1919ca77812262fc17a72c64760c59",
+    "04_CONFIG/claude_model_routing.json": "51e3b4209e48424ac671e33da108146514cae68bd9bde87875215aee85214f4c"
   },
-  "files_sha256": "1bb577fd63cea40b87ca5fec2028fda30423eba02a4b3e6f32cb73de3a82afd2",
+  "files_sha256": "67c60aad0ce2512c28868638a487a31d9dc9382fd68a00cb151e7951f5b1655b",
   "schema": 1,
-  "seq": 41
+  "seq": 42
 }
