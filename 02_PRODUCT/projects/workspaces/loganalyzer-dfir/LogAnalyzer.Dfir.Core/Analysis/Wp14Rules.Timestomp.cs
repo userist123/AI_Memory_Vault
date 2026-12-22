@@ -28,9 +28,9 @@ public static partial class Wp14Rules
         o.Add(new Finding
         {
             FindingId = c.NextId(), RuleId = TimestompRuleId, Title = "Încă fișiere cu orele de creare care par schimbate",
-            PlainWhat = $"are încă {rest.Count} fișiere cu orele de creare mai vechi decât momentul în care Windows le-a creat; nu sunt detaliate aici",
+            PlainWhat = $"are încă {LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere")} cu orele de creare mai vechi decât momentul în care Windows le-a creat; nu sunt detaliate aici",
             Severity = Severity.Low, Category = "Defense Evasion", Classification = Classification.Candidate, Confidence = Confidence.Low, MitreTechniqueId = "T1070.006",
-            Description = $"Pe lângă cele {TimestompFindingCap} constatări de mai sus mai sunt {rest.Count} fișiere cu același tipar ({high} confirmate de jurnalul USN, {medium} doar din $MFT, {low} doar din $MFT cu nume scurt, posibil tunelare). " +
+            Description = $"Pe lângă cele {TimestompFindingCap} constatări de mai sus mai sunt {LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere")} cu același tipar ({high} confirmate de jurnalul USN, {medium} doar din $MFT, {low} doar din $MFT cu nume scurt, posibil tunelare). " +
                           "Au fost numărate, nu detaliate: plafonul constatărilor este " + TimestompFindingCap + ". Ele sunt în aceleași evenimente $MFT și USN.",
             SupportingEvidence = rest.Take(20).Select(h => Ref(h.Mft, "înregistrare $MFT cu orele $SI mai vechi decât $FILE_NAME")).ToList(),
             SemanticType = SemanticType.Observation,

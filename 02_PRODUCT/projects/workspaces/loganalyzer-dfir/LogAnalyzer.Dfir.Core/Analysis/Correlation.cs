@@ -1330,7 +1330,8 @@ public static class Correlation
             // System 1074 / 6006 / 6005 pair a Security 1100 with an ordinary shutdown or restart (owner decision 27).
             var systemEvents = events.Where(e => e.Time.Utc is not null && e.EventId is "1074" or "6006" or "6005" && e.Source.Equals("EventLog:System", StringComparison.OrdinalIgnoreCase))
                                      .Select(e => new SystemLifecycleEvent(e.Time.Utc!.Value, "System", int.Parse(e.EventId))).ToList();
-            f.Add(BuildLogTamper(logTamperId, clears, f, maintenancePolicy, systemEvents, (e, k) => F(e, k)));
+            var names = LogClearAssessment.NamesSentence(clears.Where(e => e.EventId is "1102" or "104").ToList(), events);
+            f.Add(BuildLogTamper(logTamperId, clears, f, maintenancePolicy, systemEvents, (e, k) => F(e, k), names));
         }
 
         // 8. Executions from user-writable locations: individual findings only when another signal touches them.
@@ -1484,7 +1485,7 @@ public static class Correlation
     /// Service stop (1100) and audit-policy change (4719) follow the same lifecycle (owner decision 27): a stop during a shutdown/restart
     /// or a Group Policy audit change is Info, a removal of success/failure auditing that is not routine is High.
     /// </summary>
-    private static Finding BuildLogTamper(string id, List<TimelineEvent> clears, List<Finding> found, LogMaintenancePolicy? policy, IReadOnlyList<SystemLifecycleEvent> systemEvents, Func<TimelineEvent, string, string> F)
+    private static Finding BuildLogTamper(string id, List<TimelineEvent> clears, List<Finding> found, LogMaintenancePolicy? policy, IReadOnlyList<SystemLifecycleEvent> systemEvents, Func<TimelineEvent, string, string> F, string names)
     {
         var logClears = clears.Where(e => e.EventId is "1102" or "104").Where(e => e.Time.Utc is not null).OrderBy(e => e.Time.Utc).ToList();
         var others = found.Where(x => x.Severity >= Severity.High && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList();
@@ -1528,8 +1529,9 @@ public static class Correlation
             Classification = Classification.Direct, Confidence = Confidence.High, MitreTechniqueId = "T1070.001",
             FirstSeenUtc = clears.Min(e => e.Time.Utc), LastSeenUtc = clears.Max(e => e.Time.Utc),
             User = subjects.Count == 1 ? subjects[0] : "",
-            PlainWhat = LogTamperPlain(clears, logClears.Select(e => e.EventId == "1102" ? "Security" : F(e, "Channel") is { Length: > 0 } ch ? ch : "System").ToList(), SubjectsOf),
-            Description = string.Join("; ", lines) + (verdict.Count > 0 ? ". Evaluare: " + string.Join(" ", verdict.Take(5)) : ""),
+            PlainWhat = LogTamperPlain(clears, logClears.Select(e => e.EventId == "1102" ? "Security" : F(e, "Channel") is { Length: > 0 } ch ? ch : "System").ToList(), SubjectsOf)
+                        + (names.Length > 0 ? "." + names.TrimEnd('.') : ""),
+            Description = string.Join("; ", lines) + (verdict.Count > 0 ? ". Evaluare: " + string.Join(" ", verdict.Take(5)) : "") + (names.Length > 0 ? (verdict.Count > 0 ? "" : ".") + names : ""),
             ClassificationReason = "Evenimente 1102/104/1100/4719 înregistrate de Windows. Severitatea ține de ciclul de viață al golirii (planificată / neașteptată / neevaluată) și de factori de corelare, nu de ora din zi.",
             SupportingEvidence = clears.Take(30).Select(e => new EvidenceRef(e.EvidenceId, e.Locator, $"{e.Source} {e.EventId}")).ToList(),
             MissingEvidence = ["Activitatea anterioară ștergerii nu mai este în jurnal; surse alternative: SRUM, Prefetch, Amcache, copii VSS."],

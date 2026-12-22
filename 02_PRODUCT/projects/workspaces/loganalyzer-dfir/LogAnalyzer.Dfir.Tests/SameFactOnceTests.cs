@@ -247,4 +247,71 @@ public class SameFactOnceTests
         ], []).Findings);
         Assert.Equal(("F-0004", Severity.High), (merged.FindingId, merged.Severity));
     }
+
+    private const string Firewall = "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall";
+
+    [Fact]
+    public void Rules_deleted_by_the_firewall_service_itself_are_told_but_not_detected_and_by_anything_else_are()
+    {
+        TimelineEvent D(double m, string app, string user) => Ev(Firewall, 2059, m, "", ("ModifyingApplication", app), ("ModifyingUser", user), ("Store Type", "12"));
+        var own = D(0, @"C:\Windows\System32\svchost.exe", "S-1-5-19");
+        AntiForensicCheck Check(params TimelineEvent[] e) => AntiForensics.Evaluate(e, []).Single(c => c.Id == "AF16");
+        var check = Check(own, D(1, @"C:\Windows\System32\svchost.exe", "S-1-5-18"));
+        Assert.Equal(AntiForensicResult.NotDetected, check.Result);
+        Assert.Contains("2 ștergeri", check.Reason);
+        Assert.Contains("svchost.exe", check.Reason);
+        Assert.Equal(2, check.Evidence.Count);
+        foreach (var odd in new[] { D(2, @"C:\Windows\System32\netsh.exe", "S-1-5-18"), D(2, @"C:\ProgramData\svchost.exe", "S-1-5-18"), D(2, @"C:\Windows\System32\svchost.exe", "S-1-5-21-1-2-3-1001") })
+            Assert.Equal(AntiForensicResult.Detected, Check(own, odd).Result);
+    }
+
+    [Fact]
+    public void With_no_EVTX_file_nothing_is_said_about_every_file()
+    {
+        var events = new[] { Sec(4624, 0) };
+        foreach (var id in new[] { "AF02", "AF03", "AF04" })
+        {
+            var c = AntiForensics.Evaluate(events, [], evtxFiles: 0).Single(x => x.Id == id);
+            Assert.Equal((AntiForensicResult.Undetermined, "Nedeterminat: niciun fișier EVTX în caz."), (c.Result, c.Reason));
+            Assert.Equal(AntiForensicResult.NotDetected, AntiForensics.Evaluate(events, [], evtxFiles: 1).Single(x => x.Id == id).Result);
+        }
+    }
+
+    private static TimelineEvent OnHost(TimelineEvent e, string host) => new()
+    {
+        Time = e.Time, Source = e.Source, EventId = e.EventId, Provider = e.Provider, EvidenceId = e.EvidenceId, Locator = e.Locator, Fields = e.Fields, Summary = e.Summary, Host = host,
+    };
+
+    [Fact]
+    public void A_clear_made_under_the_former_name_is_told_with_both_names_and_counted_apart()
+    {
+        var old = OnHost(Sec(1102, 0, ("SubjectUserName", "packer")), "OLDNAME");
+        var now = OnHost(Sec(4624, 3 * 24 * 60 + 5), "NEWNAME");
+        var mine = OnHost(Sec(1102, 4 * 24 * 60, ("SubjectUserName", "x")), "NEWNAME");
+        var f = Assert.Single(Correlation.Run([old, now, mine]), x => x.RuleId == "LOG-TAMPER");
+        Assert.Contains("o ștergere făcută pe când stația se numea OLDNAME", f.Description);
+        Assert.Contains("cu 3 zile înainte de primul eveniment sub numele de acum, NEWNAME", f.Description);
+        Assert.Contains("Sub numele de acum: o ștergere", f.Description);
+        // records of two stations mixed in one file are not a rename
+        var mixed = Correlation.Run([OnHost(Sec(4624, -5), "NEWNAME"), old, now, mine]);
+        Assert.DoesNotContain("se numea", Assert.Single(mixed, x => x.RuleId == "LOG-TAMPER").Description);
+    }
+
+    private static TimelineEvent Pnp(int minute, string instance, string name) => Ev("Microsoft-Windows-Kernel-PnP/Configuration", 400, minute, "Microsoft-Windows-Kernel-PnP",
+        ("DeviceInstanceId", instance), ("ClassGuid", "{4d36e972-e325-11ce-bfc1-08002be10318}"), ("DriverName", name));
+
+    [Fact]
+    public void One_virtual_adapter_is_one_finding_with_the_count_and_the_debug_adapter_is_not_a_card_somebody_added()
+    {
+        var events = Enumerable.Range(0, 5).Select(i => Pnp(i, $@"VMBUS\{{f8615163}}\{{{i}}}", "wnetvsc.inf"))
+            .Append(Pnp(6, @"ROOT\KDNIC\0000", "kdnic.inf")).Append(Pnp(7, @"ROOT\KDNIC\0000", "kdnic.inf"))
+            .Append(Pnp(8, @"USB\VID_0BDA&PID_8153\1", "rtl.inf")).Append(Pnp(9, @"USB\VID_0BDA&PID_8153\2", "rtl.inf")).ToList();
+        var found = Wp14Rules.Run(events, () => $"F-{Guid.NewGuid():N}", new Wp14Input { Scope = new CaseScope { Network = NetworkCategory.StandalonePc } })
+            .Where(x => x.RuleId == "AIRGAP-NIC-ADDED").ToList();
+        Assert.Equal(4, found.Count);
+        Assert.Contains("de 5 ori", Assert.Single(found, x => x.Title.EndsWith("wnetvsc.inf", StringComparison.Ordinal)).Description);
+        var debug = Assert.Single(found, x => x.Title.Contains("kdnic", StringComparison.Ordinal));
+        Assert.Equal(Severity.Info, debug.Severity);
+        Assert.Contains("orice Windows", debug.PlainWhat);
+    }
 }

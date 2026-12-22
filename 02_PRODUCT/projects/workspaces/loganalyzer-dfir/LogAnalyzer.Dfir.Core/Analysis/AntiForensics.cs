@@ -82,9 +82,10 @@ public static class AntiForensics
     private static readonly string[] ComponentStores = [@"\WINDOWS\WINSXS\", @"\WINDOWS\SERVICING\", @"\WINDOWS\SOFTWAREDISTRIBUTION\"];
 
     /// <param name="maintenancePolicy">Approved log-clearing accounts and windows (procedure profile); <c>null</c> = not defined yet.</param>
+    /// <param name="evtxFiles">EVTX files of the case that were read; with none, nothing is said about "each file". <c>null</c> = not known (events are the only sign).</param>
     /// <param name="otherHighFindingTimesUtc">Times of other High/Critical findings in the case, used to corroborate a log clear.</param>
     public static List<AntiForensicCheck> Evaluate(IReadOnlyList<TimelineEvent> events, IReadOnlyList<EvidenceGap> gaps,
-        LogMaintenancePolicy? maintenancePolicy = null, IReadOnlyList<DateTimeOffset>? otherHighFindingTimesUtc = null)
+        LogMaintenancePolicy? maintenancePolicy = null, IReadOnlyList<DateTimeOffset>? otherHighFindingTimesUtc = null, int? evtxFiles = null)
     {
         var sources = events.Select(e => e.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
         bool Has(string s) => sources.Contains(s);
@@ -93,6 +94,8 @@ public static class AntiForensics
         EvidenceRef Ref(TimelineEvent e, string d) => new(e.EvidenceId, e.Locator, d, e.SourceSha256);
         var evtxSources = events.Where(e => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase)).ToList();
         var checks = new List<AntiForensicCheck>();
+        bool anyEvtx = evtxFiles is { } files ? files > 0 : evtxSources.Count > 0;
+        const string NoEvtx = "Nedeterminat: niciun fișier EVTX în caz.";
         void Add(string id, string technique, string attack, AntiForensicResult r, string reason, IEnumerable<EvidenceRef>? ev = null, string detail = "") =>
             checks.Add(new AntiForensicCheck(id, technique, attack, r, reason, (ev ?? []).Take(200).ToList(), detail));
         string Missing(params string[] s) => "lipsește " + string.Join(" și ", s.Where(x => !Has(x)).Select(x => x["EventLog:".Length..]));
@@ -109,7 +112,7 @@ public static class AntiForensics
                     maintenancePolicy, otherHighFindingTimesUtc ?? []);
                 string lifecycle = assessed.Count == 0 ? "" : " Ciclu de viață: " + string.Join(" ", assessed.Select(a => a.Reason).Distinct().Take(5));
                 Add("AF01", "Jurnal EVTX golit", "T1070.001", AntiForensicResult.Detected,
-                    $"{hits.Count} goliri: " + string.Join("; ", hits.Take(10).Select(e => $"{e.Time.UtcIso} {(e.EventId == "1102" ? "Security" : F(e, "Channel"))} de {F(e, "SubjectDomainName")}\\{F(e, "SubjectUserName")}")) + "." + lifecycle,
+                    $"{LogAnalyzer.Dfir.Language.RoText.CountFem(hits.Count, "golire", "goliri")}: " + string.Join("; ", hits.Take(10).Select(e => $"{e.Time.UtcIso} {(e.EventId == "1102" ? "Security" : F(e, "Channel"))} de {F(e, "SubjectDomainName")}\\{F(e, "SubjectUserName")}")) + "." + lifecycle + LogClearAssessment.NamesSentence(hits, events),
                     hits.Select(e => Ref(e, "eveniment de golire a jurnalului")));
             }
             else if (Has(Security) && Has(System))
@@ -122,8 +125,8 @@ public static class AntiForensics
         {
             var hits = gaps.Where(g => g.Reason.Contains(marker, StringComparison.Ordinal) || g.Artifact.Contains(marker, StringComparison.Ordinal)).ToList();
             if (hits.Count > 0) Add(id, technique, "T1070.001", AntiForensicResult.Detected, string.Join("; ", hits.Select(g => $"{g.Artifact}: {g.Reason}")));
-            else if (evtxSources.Count > 0) Add(id, technique, "T1070.001", AntiForensicResult.NotDetected, "Toate fișierele EVTX parsate au trecut verificarea structurii (antet, chunk-uri, CRC).");
-            else Add(id, technique, "T1070.001", AntiForensicResult.Undetermined, "Niciun fișier EVTX analizat.");
+            else if (anyEvtx) Add(id, technique, "T1070.001", AntiForensicResult.NotDetected, "Toate fișierele EVTX parsate au trecut verificarea structurii (antet, chunk-uri, CRC).");
+            else Add(id, technique, "T1070.001", AntiForensicResult.Undetermined, NoEvtx);
         }
 
         // AF04 — RecordID gaps inside one EVTX file (records removed from the middle of a log) and RecordIDs used twice.
@@ -163,8 +166,8 @@ public static class AntiForensics
                     $"{LogAnalyzer.Dfir.Language.RoText.Count(holes.Count, "anomalie", "anomalii")}" + (holes.Count > 3 ? $"; primele 3: " : ": ") + string.Join("; ", holes.Take(3)) +
                     (holes.Count > 3 ? $"; lista completă ({holes.Count}) este în Analysis/anti_forensics.json, câmpul Detail" : "") +
                     (gaps.Any(x => x.Reason.Contains(CorruptChunksMarker, StringComparison.Ordinal)) ? ". Unele pot proveni din chunk-urile corupte eliminate (AF02)." : ""), refs, string.Join("\n", holes));
-            else if (evtxSources.Count > 0) Add("AF04", "Goluri în RecordID", "T1070.001", AntiForensicResult.NotDetected, "RecordID continuu și fără repetări în fiecare fișier EVTX analizat.");
-            else Add("AF04", "Goluri în RecordID", "T1070.001", AntiForensicResult.Undetermined, "Niciun fișier EVTX analizat.");
+            else if (anyEvtx) Add("AF04", "Goluri în RecordID", "T1070.001", AntiForensicResult.NotDetected, "RecordID continuu și fără repetări în fiecare fișier EVTX analizat.");
+            else Add("AF04", "Goluri în RecordID", "T1070.001", AntiForensicResult.Undetermined, NoEvtx);
         }
 
         // AF05 — system clock changed by something other than time synchronization (W32Time runs in svchost.exe). WP15b: magnitude and direction of every
@@ -340,7 +343,7 @@ public static class AntiForensics
                 string Change(string c) => c.Replace("%%8448", "Success removed").Replace("%%8449", "Success added").Replace("%%8450", "Failure removed").Replace("%%8451", "Failure added");
                 var parts = new List<string>();
                 if (removed.Count > 0)
-                    parts.Add($"{removed.Count} eliminări din politica de audit (4719): " + string.Join("; ", removed.GroupBy(Sub).Take(15)
+                    parts.Add($"{LogAnalyzer.Dfir.Language.RoText.CountFem(removed.Count, "eliminare", "eliminări")} din politica de audit (4719): " + string.Join("; ", removed.GroupBy(Sub).Take(15)
                         .Select(g => $"{g.Key} ×{g.Count()} ({Change(F(g.First(), "AuditPolicyChanges"))}, de {F(g.First(), "SubjectUserName")}, prima {g.Min(x => x.Time.UtcIso)})")));
                 if (svc.Count > 0) parts.Add($"serviciul EventLog: modul de pornire schimbat de {LogAnalyzer.Dfir.Language.RoText.Times(svc.Count)} ({string.Join("; ", svc.Take(5).Select(e => $"{F(e, "param2")} → {F(e, "param3")}"))})");
                 if (disabled.Count > 0) parts.Add("serviciul EventLog este dezactivat (Start = 4) în hive-ul SYSTEM");
@@ -376,7 +379,7 @@ public static class AntiForensics
             var hits = events.Where(e => Ev(e, Security, "4699") || Ev(e, TaskOps, "141")).ToList();
             if (hits.Count > 0)
                 Add("AF12", "Ștergerea unei activități planificate", "T1070.009", AntiForensicResult.Detected,
-                    $"{hits.Count} ștergeri: " + string.Join("; ", hits.Take(15).Select(e => $"{e.Time.UtcIso} {F(e, "TaskName")} de {F(e, "SubjectUserName")}{F(e, "UserName")}")),
+                    $"{LogAnalyzer.Dfir.Language.RoText.CountFem(hits.Count, "ștergere", "ștergeri")}: " + string.Join("; ", hits.Take(15).Select(e => $"{e.Time.UtcIso} {F(e, "TaskName")} de {F(e, "SubjectUserName")}{F(e, "UserName")}")),
                     hits.Select(e => Ref(e, "activitate planificată ștearsă")));
             else if (Has(TaskOps))
                 Add("AF12", "Ștergerea unei activități planificate", "T1070.009", AntiForensicResult.NotDetected, "TaskScheduler/Operational analizat: niciun eveniment 141.");
@@ -419,7 +422,12 @@ public static class AntiForensics
 
         // AF16 — firewall manipulation: all rules deleted (2059), or an allow rule for a program in a user-writable folder.
         {
-            var allDeleted = events.Where(e => Ev(e, Firewall, "2059")).ToList();
+            // the firewall service deleting all rules as it starts for the first times is Windows' own doing, not a sign of hiding (customer run 2026-12-22)
+            var deletions = events.Where(e => Ev(e, Firewall, "2059")).ToList();
+            bool BySystem(TimelineEvent e) => F(e, "ModifyingApplication").Trim().Trim('"').ToLowerInvariant() is @"c:\windows\system32\svchost.exe" or @"%systemroot%\system32\svchost.exe"
+                                              && F(e, "ModifyingUser").Trim().ToUpperInvariant() is "S-1-5-18" or "S-1-5-19" or "NT AUTHORITY\\SYSTEM" or "NT AUTHORITY\\LOCAL SERVICE";
+            var bySystem = deletions.Where(BySystem).ToList();
+            var allDeleted = deletions.Where(e => !BySystem(e)).ToList();
             var allowUser = events.Where(e => Ev(e, Firewall, "2004", "2005", "2097", "2099") && F(e, "Action") == "3"
                                               && F(e, "ApplicationPath").Length > 0 && Correlation.IsUserWritable(F(e, "ApplicationPath"))).ToList();
             var hits = allDeleted.Concat(allowUser).ToList();
@@ -428,6 +436,12 @@ public static class AntiForensics
                     string.Join("; ", allDeleted.Take(5).Select(e => $"{e.Time.UtcIso} toate regulile șterse (Store Type {F(e, "Store Type")}) de {F(e, "ModifyingApplication")}")
                         .Concat(allowUser.Take(10).Select(e => $"{e.Time.UtcIso} regulă Allow pentru {F(e, "ApplicationPath")}"))),
                     hits.Select(e => Ref(e, "modificare a firewall-ului")));
+            else if (bySystem.Count > 0)
+                Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.NotDetected,
+                    $"Există {LogAnalyzer.Dfir.Language.RoText.CountFem(bySystem.Count, "ștergere", "ștergeri")} a tuturor regulilor, făcută de serviciul de sistem al Windows (C:\\Windows\\System32\\svchost.exe, cont de sistem), cum se întâmplă la primele porniri sau la actualizări; " +
+                    $"nu este un semn de ascundere. Momente: {string.Join(", ", bySystem.Take(10).Select(e => e.Time.UtcIso))}{(bySystem.Count > 10 ? $" și încă {bySystem.Count - 10}" : "")}. " +
+                    "Momentul instalării Windows nu este comparat. Nicio regulă Allow pentru programe din foldere în care utilizatorii pot scrie.",
+                    bySystem.Select(e => Ref(e, "ștergerea regulilor de către serviciul de sistem")));
             else if (Has(Firewall))
                 Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.NotDetected,
                     "Jurnalul firewall analizat: nicio ștergere a tuturor regulilor și nicio regulă Allow pentru programe din foldere în care utilizatorii pot scrie.");

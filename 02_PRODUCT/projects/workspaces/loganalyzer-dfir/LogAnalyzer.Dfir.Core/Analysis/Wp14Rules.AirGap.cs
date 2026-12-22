@@ -333,31 +333,44 @@ public static partial class Wp14Rules
     private static void NicAdded(Ctx c, List<Finding> o)
     {
         var netGuid = c.Data.Network.NetClassGuid;
+        // One adapter, one finding. A software or virtual bus (VMBus, ROOT, SWD) creates a new instance id for the same adapter again and again (customer run
+        // 2026-12-22: wnetvsc.inf five times), so there the driver name is the adapter; on USB and PCI every instance is a device of its own.
+        static string AdapterOf(TimelineEvent e)
+        {
+            var id = Instance(e);
+            var name = F(e, "DriverDescription", "DeviceDescription", "DriverName");
+            var bus = id.Split('\\')[0].ToUpperInvariant();
+            return id.Length > 0 && name.Length > 0 && bus is "VMBUS" or "ROOT" or "SWD" ? bus + "|" + name.ToUpperInvariant() : id;
+        }
         foreach (var g in c.Events.Where(e => InChannel(e, "Kernel-PnP", 400) && (F(e, "ClassGuid").Equals(netGuid, StringComparison.OrdinalIgnoreCase) || IsBluetoothRadio(c, e)))
-                                   .GroupBy(e => Instance(e), StringComparer.OrdinalIgnoreCase).Where(g => g.Key.Length > 0))
+                                   .Where(e => Instance(e).Length > 0).GroupBy(AdapterOf, StringComparer.OrdinalIgnoreCase))
         {
             var items = g.OrderBy(e => T(e)).ToList();
             bool radio = IsBluetoothRadio(c, items[0]);
+            var instance = Instance(items[0]);
+            var instances = items.Select(e => Instance(e)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            bool kernelDebug = AdapterKinds.IsKernelDebug(instance);
             var name = F(items[0], "DriverDescription", "DeviceDescription", "DriverName");
-            var (kindOf, kindWhy) = AdapterKinds.Classify(name, g.Key, SplitIds(F(items[0], "CompatibleIds", "HardwareIds")), F(items[0], "Service", "DriverName"), "Net", c.Data.Network.VirtualAdapterWords);
+            var (kindOf, kindWhy) = AdapterKinds.Classify(name, instance, SplitIds(F(items[0], "CompatibleIds", "HardwareIds")), F(items[0], "Service", "DriverName"), "Net", c.Data.Network.VirtualAdapterWords);
             bool virt = !radio && kindOf == AdapterKind.Virtual;
             bool outbound = !radio && kindOf is AdapterKind.PhoneTethering or AdapterKind.Cellular;
-            var sev = virt ? Sev(c, Severity.Low) : outbound ? Sev(c, Severity.High) : Sev(c, Severity.Medium);
+            var sev = kernelDebug ? Severity.Info : virt ? Sev(c, Severity.Low) : outbound ? Sev(c, Severity.High) : Sev(c, Severity.Medium);
             var kind = radio ? "adaptor Bluetooth" : virt ? "adaptor de rețea virtual" : outbound || kindOf == AdapterKind.UsbEthernet ? "adaptor de rețea: " + AdapterKinds.Describe(kindOf) : "adaptor de rețea fizic";
-            var desc = $"Kernel-PnP a configurat {kind} {(name.Length > 0 ? "„" + name + "” " : "")}({g.Key}) {Time(T(items[0]))}{(items.Count > 1 ? " – " + Time(T(items[^1])) : "")} pe un sistem " +
+            var desc = $"Kernel-PnP a configurat {kind} {(name.Length > 0 ? "„" + name + "” " : "")}({string.Join(", ", instances.Take(10))}{(instances.Count > 10 ? $" și încă {instances.Count - 10}" : "")}) {Time(T(items[0]))}{(items.Count > 1 ? " – " + Time(T(items[^1])) : "")}{(items.Count > 1 ? $" ({PlainPhrases.Times(items.Count)})" : "")} pe un sistem " +
                        (c.Scope.Network == NetworkCategory.StandalonePc ? "autonom" : "air-gapped") + ". Evenimentul 400 apare la prima instalare și la schimbări de driver: nu dovedește un adaptor nou fizic și nu arată dacă a fost activat sau folosit. " +
+                       (kernelDebug ? "Este adaptorul de depanare a nucleului pe care Windows îl instalează pe orice calculator, nu o placă de rețea adăugată de cineva. " : "") +
                        (virt ? "Adaptorul pare virtual (listă de date), deci nu este neapărat o ieșire din sistem. " : "") +
                        (outbound ? $"Tip stabilit: {kindWhy}; un astfel de adaptor poate da stației acces la internet independent de rețeaua stației. " : kindOf == AdapterKind.UsbEthernet && !radio ? $"Tip stabilit: {kindWhy}; un cablu de rețea poate fi legat fără a trece prin placa integrată. " : "") +
                        "Activarea/dezactivarea adaptorului nu este înregistrată separat în sursele colectate.";
-            o.Add(Net(c, "AIRGAP-NIC-ADDED", $"{(radio ? "Adaptor Bluetooth" : "Adaptor de rețea")} configurat pe un sistem izolat: {(name.Length > 0 ? name : g.Key)}{(outbound || kindOf == AdapterKind.UsbEthernet && !radio ? " (" + AdapterKinds.Describe(kindOf) + ")" : "")}", sev, radio ? "BLUETOOTH" : kindOf == AdapterKind.PhoneTethering && !radio ? "PHONE" : "NETWORK INTERFACE", "Kernel-PnP/Configuration 400", AirGapAuthorization.Undefined,
-                "profilul de proceduri nu conține o listă de adaptoare autorizate", $"{kind} configurat ({items.Count}×)", items, g.Key, "necunoscută: adaptorul nu indică o destinație", desc,
+            o.Add(Net(c, "AIRGAP-NIC-ADDED", $"{(kernelDebug ? "Adaptorul de depanare Windows" : radio ? "Adaptor Bluetooth" : "Adaptor de rețea")} configurat pe un sistem izolat: {(name.Length > 0 ? name : instance)}{(outbound || kindOf == AdapterKind.UsbEthernet && !radio ? " (" + AdapterKinds.Describe(kindOf) + ")" : "")}", sev, radio ? "BLUETOOTH" : kindOf == AdapterKind.PhoneTethering && !radio ? "PHONE" : "NETWORK INTERFACE", "Kernel-PnP/Configuration 400", AirGapAuthorization.Undefined,
+                "profilul de proceduri nu conține o listă de adaptoare autorizate", $"{kind} configurat ({items.Count}×)", items, instance, "necunoscută: adaptorul nu indică o destinație", desc,
                 "Eveniment Kernel-PnP 400 pentru un dispozitiv din clasa Net (sau radio Bluetooth) pe un sistem air-gapped sau autonom.",
                 ["Reinstalarea driverului, o actualizare Windows sau prima pornire a unui adaptor integrat produc același eveniment.", "Adaptorul poate fi dezactivat în BIOS sau în Windows fără a lăsa alte urme în aceste surse."],
                 // the name first, then what kind of card it is (lab WS02: „…care nu iese neapărat din calculator „kdnic.inf” pe calculatorul izolat”)
-                plain: "Windows a configurat pe calculatorul izolat " + (name.Length > 0 ? $"placa {PlainPhrases.Q(name)}: " : "") + (radio ? "un adaptor Bluetooth (radio fără fir)" : virt ? "o placă de rețea virtuală, care nu iese neapărat din calculator"
+                plain: "Windows a configurat pe calculatorul izolat " + (name.Length > 0 ? $"placa {PlainPhrases.Q(name)}: " : "") + (kernelDebug ? "adaptorul de depanare pe care îl are orice Windows, nu o placă de rețea adăugată" : radio ? "un adaptor Bluetooth (radio fără fir)" : virt ? "o placă de rețea virtuală, care nu iese neapărat din calculator"
                         : outbound ? "o placă de rețea de tip telefon sau modem celular, care poate da calculatorului acces la Internet pe lângă rețeaua lui"
                         : kindOf == AdapterKind.UsbEthernet ? "o placă de rețea pe USB, care poate lega un cablu de rețea fără să treacă prin placa obișnuită" : "o placă de rețea nouă sau reinstalată") +
-                       ""));
+                       (items.Count > 1 ? $" ({PlainPhrases.Times(items.Count)})" : "")));
         }
     }
 }

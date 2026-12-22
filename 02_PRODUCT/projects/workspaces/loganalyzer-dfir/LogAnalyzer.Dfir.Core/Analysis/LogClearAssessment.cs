@@ -115,6 +115,54 @@ public static class LogClearAssessment
         return System.Net.WebUtility.HtmlDecode(x[start..end]).Trim();
     }
 
+    /// <summary>
+    /// The clears made while the station had another name (an image prepared with sysprep, or a renamed station). Only when the log itself shows it: in the
+    /// same evidence file, every record under the clear's name is older than the first record under the name the file ends with, and no event log of the case
+    /// has a record under that name before the clear. Several stations whose records are mixed in one file do not qualify. Severity is not changed.
+    /// </summary>
+    public static IReadOnlyList<(TimelineEvent Clear, string Now, DateTimeOffset FirstNow)> UnderFormerName(IReadOnlyList<TimelineEvent> clears, IEnumerable<TimelineEvent> events)
+    {
+        var found = new List<(TimelineEvent, string, DateTimeOffset)>();
+        if (clears.Count == 0) return found;
+        static string Short(string host) => host.Split('.')[0].ToUpperInvariant();
+        var logs = events.Where(e => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) && e.Host.Length > 0 && e.Time.Utc is not null).ToList();
+        var byFile = logs.ToLookup(e => e.EvidenceId);
+        var firstUnder = logs.GroupBy(e => Short(e.Host)).ToDictionary(g => g.Key, g => g.Min(e => e.Time.Utc!.Value));
+        var names = new Dictionary<string, (string Now, Dictionary<string, (DateTimeOffset First, DateTimeOffset Last)> Span)>(StringComparer.Ordinal);
+        foreach (var clear in clears)
+        {
+            if (clear.Host.Length == 0 || clear.Time.Utc is not { } at) continue;
+            if (!names.TryGetValue(clear.EvidenceId, out var file))
+            {
+                var span = byFile[clear.EvidenceId].GroupBy(e => Short(e.Host)).ToDictionary(g => g.Key, g => (g.Min(e => e.Time.Utc!.Value), g.Max(e => e.Time.Utc!.Value)));
+                var now = span.Count == 0 ? "" : byFile[clear.EvidenceId].MaxBy(e => e.Time.Utc)!.Host.Split('.')[0];
+                names[clear.EvidenceId] = file = (now, span);
+            }
+            var mine = Short(clear.Host);
+            if (file.Now.Length == 0 || mine == Short(file.Now) || !file.Span.TryGetValue(mine, out var old) || old.Last >= file.Span[Short(file.Now)].First) continue;
+            var firstNow = firstUnder[Short(file.Now)];
+            if (firstNow > at) found.Add((clear, file.Now, firstNow));
+        }
+        return found;
+    }
+
+    /// <summary>The sentence that tells clears under a former name apart from those under the present one; empty when there are none.</summary>
+    public static string NamesSentence(IReadOnlyList<TimelineEvent> clears, IEnumerable<TimelineEvent> events)
+    {
+        var former = UnderFormerName(clears, events);
+        if (former.Count == 0) return "";
+        var groups = former.GroupBy(f => (Old: f.Clear.Host.Split('.')[0], f.Now, f.FirstNow)).Select(g =>
+        {
+            var last = g.Max(f => f.Clear.Time.Utc!.Value);
+            var before = g.Key.FirstNow - last;
+            return $"{LogAnalyzer.Dfir.Language.RoText.CountFem(g.Count(), "ștergere făcută", "ștergeri făcute")} pe când stația se numea {g.Key.Old} (ultima la {last:yyyy-MM-dd HH:mm} UTC), " +
+                   $"cu {LogAnalyzer.Dfir.Language.RoText.Days(Math.Floor(before.TotalDays))} înainte de primul eveniment sub numele de acum, {g.Key.Now} ({g.Key.FirstNow:yyyy-MM-dd HH:mm} UTC)";
+        });
+        int present = clears.Count - former.Count;
+        return $" Nume de stație: {string.Join("; ", groups)}: așa rămâne de obicei după pregătirea unei imagini (sysprep) sau după redenumire; verificați. " +
+               $"Sub numele de acum: {(present == 0 ? "nicio ștergere" : LogAnalyzer.Dfir.Language.RoText.CountFem(present, "ștergere", "ștergeri"))}.";
+    }
+
     /// <summary>Highest severity of the assessed clears; Info when there is none.</summary>
     public static Severity Overall(IReadOnlyList<LogClearAssessmentItem> items) => items.Count == 0 ? Severity.Info : items.Max(i => i.Severity);
 

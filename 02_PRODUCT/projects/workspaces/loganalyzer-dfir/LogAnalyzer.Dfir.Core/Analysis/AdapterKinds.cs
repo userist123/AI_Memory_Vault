@@ -34,6 +34,11 @@ public static class AdapterKinds
         return (AdapterKind.Physical, "adaptor de rețea fizic (integrat sau PCI)");
     }
 
+    /// <summary>
+    /// The kernel-debug network adapter (kdnic) every Windows installs for itself. Decided by the device instance alone: a driver name can be imitated.
+    /// </summary>
+    public static bool IsKernelDebug(string instanceId) => instanceId.StartsWith("ROOT\\KDNIC\\", StringComparison.OrdinalIgnoreCase);
+
     public static string Describe(AdapterKind k) => k switch
     {
         AdapterKind.PhoneTethering => "telefon folosit ca modem (RNDIS)",
