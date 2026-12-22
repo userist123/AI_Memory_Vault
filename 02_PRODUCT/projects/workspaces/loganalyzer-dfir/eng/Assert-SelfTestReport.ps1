@@ -3,15 +3,18 @@
   Checks the report of `--self-test` of a published executable. Exit 0 = accepted, 1 = refused (with the reason as a GitHub error annotation).
 .DESCRIPTION
   Accepted only when the exit code is 0, the file is a self-test report that ends with SELF-TEST PASSED, no check is REFUSED and no step failed;
-  with -RequireSignature (a signed build) the report must also contain "CHECK release-signature: ok". Works on PowerShell 7 and 5.1.
+  with -RequireSignature (a signed build) the report must also contain "CHECK release-signature: ok". With -RequireMotor the step "motor" must have
+  passed: the application started LogAnalyzer.Motor.exe and read a log through it. Without the engine the application still works and its self-test may
+  pass, with the words "motorul rapid lipsește"; a package must not. Works on PowerShell 7 and 5.1.
 .EXAMPLE
-  ./eng/Assert-SelfTestReport.ps1 -Report $report -ExitCode $p.ExitCode -RequireSignature
+  ./eng/Assert-SelfTestReport.ps1 -Report $report -ExitCode $p.ExitCode -RequireSignature -RequireMotor
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Report,
     [Parameter(Mandatory)][int]$ExitCode,
-    [switch]$RequireSignature
+    [switch]$RequireSignature,
+    [switch]$RequireMotor
 )
 $ErrorActionPreference = 'Stop'
 function Fail([string]$message) { Write-Host "::error::Self-test: $message"; exit 1 }
@@ -25,6 +28,11 @@ if ($lines[-1] -cne 'SELF-TEST PASSED') { Fail 'raportul nu se încheie cu SELF-
 if (@($lines | Where-Object { $_ -cmatch '^CHECK \S+: REFUSED' -or $_ -cmatch '^FAIL ' }).Count -gt 0) { Fail 'raportul conține o verificare refuzată sau un pas eșuat' }
 if ($RequireSignature -and @($lines | Where-Object { $_.StartsWith('CHECK release-signature: ok ', [StringComparison]::Ordinal) }).Count -eq 0) {
     Fail 'build semnat, dar raportul nu conține "CHECK release-signature: ok"'
+}
+if ($RequireMotor) {
+    $motor = @($lines | Where-Object { $_ -cmatch '^(OK  |FAIL) motor( |$)' })
+    if ($motor.Count -ne 1) { Fail "raportul are $($motor.Count) pași 'motor', se aștepta unul: motorul de citire a jurnalelor nu a fost probat" }
+    if ($motor[0] -cnotmatch '^OK   motor ' -or $motor[0] -match 'motorul rapid lipse') { Fail "motorul de citire a jurnalelor nu a pornit: $($motor[0])" }
 }
 Write-Host 'OK: self-test acceptat'
 exit 0

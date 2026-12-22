@@ -75,10 +75,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path LogAnalyzer.Core/Licensing | Out-Null
           Copy-Item "$env:RUNNER_TEMP/licence.pub" LogAnalyzer.Core/Licensing/license-public-keys.txt -Force
 
+      # The engine that reads event logs, unsigned like the rest of this package; the run is worth nothing if the application does not have it.
+      - name: Engine (Rust)
+        shell: pwsh
+        run: |
+          $motor = ./eng/Build-Motor.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'motor')
+          "MOTOR_FILE=$motor" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
       - name: Publish
         shell: pwsh
         run: |
-          dotnet publish $env:PROJECT -c Release -p:PublishProfile=win-x64-singlefile -nologo -v q
+          dotnet publish $env:PROJECT -c Release -p:PublishProfile=win-x64-singlefile "-p:LaMotorPath=$env:MOTOR_FILE" -nologo -v q
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./eng/Assert-MotorInPackage.ps1 -PackageDirectory "publish/$env:EDITION/win-x64" -Edition $env:EDITION
           exit $LASTEXITCODE
 
       - name: Demonstration case

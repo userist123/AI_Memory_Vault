@@ -4,11 +4,11 @@ $script = Join-Path (Split-Path -Parent $PSScriptRoot) 'Assert-SelfTestReport.ps
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('selftest_report_' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 $script:failures = 0
-function Assert-Exit([int]$expected, [string]$what, [string[]]$lines, [int]$exitCode = 0, [switch]$signed, [switch]$missing) {
+function Assert-Exit([int]$expected, [string]$what, [string[]]$lines, [int]$exitCode = 0, [switch]$signed, [switch]$missing, [switch]$motor) {
     $report = Join-Path $tmp 'report (x) & y.txt'
     if (Test-Path -LiteralPath $report) { Remove-Item -LiteralPath $report -Force }
     if (-not $missing) { Set-Content -LiteralPath $report -Value $lines -Encoding UTF8 }
-    & $script -Report $report -ExitCode $exitCode -RequireSignature:$signed *> $null
+    & $script -Report $report -ExitCode $exitCode -RequireSignature:$signed -RequireMotor:$motor *> $null
     if ($LASTEXITCODE -ne $expected) { $script:failures++; Write-Host "  FAIL: $what (exit $LASTEXITCODE)" } else { Write-Host "  ok:   $what" }
 }
 try {
@@ -24,6 +24,14 @@ try {
     Assert-Exit 1 'a REFUSED check is refused' @($head, 'CHECK release-signature: REFUSED (exit 5) x', 'SELF-TEST PASSED')
     Assert-Exit 1 'a failed step is refused' @($head, 'FAIL pdf x', 'SELF-TEST PASSED')
     Assert-Exit 1 'the ok line must be a line of its own' @($head, "OK   x $signedLine", 'SELF-TEST PASSED') -signed
+    # The engine: a package is refused when the application did not start it, also when the application itself is content without it.
+    $engine = 'OK   motor 3 înregistrări citite, cele așteptate (41 ms)'
+    Assert-Exit 0 'the engine was started: accepted' @($head, $engine, 'OK   pdf 1 bytes', 'SELF-TEST PASSED') -motor
+    Assert-Exit 1 'no step of the engine is refused' @($head, 'OK   pdf 1 bytes', 'SELF-TEST PASSED') -motor
+    Assert-Exit 1 'a build without the engine is refused' @($head, 'OK   motor motorul rapid lipsește din această versiune (0 ms)', 'SELF-TEST PASSED') -motor
+    Assert-Exit 1 'a failed step of the engine is refused' @($head, 'FAIL motor MotorException: x (3 ms)', 'SELF-TEST PASSED') -motor
+    Assert-Exit 1 'the words in another step do not count' @($head, 'OK   pdf OK   motor x', 'SELF-TEST PASSED') -motor
+    Assert-Exit 0 'without -RequireMotor a build without the engine is accepted' @($head, 'OK   motor motorul rapid lipsește din această versiune (0 ms)', 'SELF-TEST PASSED')
     Assert-Exit 1 'another file is refused' @('date', 'SELF-TEST PASSED')
     Assert-Exit 1 'an empty report is refused' @()
     Assert-Exit 1 'a missing report is refused' @() -missing
