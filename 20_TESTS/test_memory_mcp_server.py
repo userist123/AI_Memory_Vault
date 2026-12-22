@@ -70,6 +70,22 @@ def test_the_server_exposes_exactly_the_memory_and_route_tools_and_no_attest():
     assert not any("attest" in n or "slot" in n or "verify" in n for n in names)
 
 
+def test_look_up_tools_say_that_they_only_read_and_the_proposal_does_not():
+    """Clients decide from these hints whether to ask before a call. Without them a non-interactive Codex run
+    cancels every vault call, reads included; a hint on the proposal would let it write without being asked."""
+    async def go(env):
+        async with _session(env) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                return {t.name: compat.hints(t) for t in (await session.list_tools()).tools}
+
+    declared = asyncio.run(go({**os.environ, vault_runtime.SECRET_ENV: SECRET, "VAULT_ACCESS_WARM": "0"}))
+    proposal = declared.pop("memory_propose")
+    assert proposal == {"read_only_hint": False, "destructive_hint": None, "idempotent_hint": None, "open_world_hint": None}
+    assert declared and all(h == {"read_only_hint": True, "destructive_hint": False, "idempotent_hint": True,
+                                  "open_world_hint": False} for h in declared.values()), declared
+
+
 def test_search_propose_get_over_stdio_and_the_usage_log(setup):
     vault, state, env = setup
     query = "bugetul grafului valoarea implicita expansiune"

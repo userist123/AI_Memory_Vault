@@ -23,3 +23,11 @@ def answer(result):
 
 def server_name(info) -> str:
     return _field(info, "serverInfo", "server_info").name
+
+
+def hints(tool) -> dict:
+    """What the server declares about a tool; None where it declares nothing."""
+    notes = tool.annotations
+    return {name: None if notes is None else _field(notes, v1, name) for name, v1 in (
+        ("read_only_hint", "readOnlyHint"), ("destructive_hint", "destructiveHint"),
+        ("idempotent_hint", "idempotentHint"), ("open_world_hint", "openWorldHint"))}
