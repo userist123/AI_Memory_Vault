@@ -27,7 +27,8 @@ Se parcurge în ordine, înainte de orice distribuție externă. Există trei ex
 - [ ] Se livrează `LogAnalyzer-<Ediție>-<versiune>-win-x64.zip` cu `.zip.sha256`; hash-ul se comunică clientului pe alt canal decât arhiva (la pachetul semnat, și amprenta certificatului)
 - [ ] Pe o stație curată: dezarhivare, `Instaleaza.cmd` ca administrator (verificare strictă: `-ExpectedThumbprint <amprentă>`), actualizare peste versiunea anterioară, `Dezinstaleaza.cmd`
 - [ ] Datele și probele rămân după dezinstalare; `license.lic` și fișierele care nu vin din pachet sunt în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`
-- [ ] Pachetul conține `LICENTA.md`, `THIRD_PARTY_NOTICES.md` și folderul `docs\`
+- [ ] Pachetul conține `LICENTA.md`, `THIRD_PARTY_NOTICES.md` și folderul `docs\` (ghidurile, notele de lansare și `ANEXA_VERIFICARI_SI_CODURI.md`); CI eșuează dacă un document lipsește sau o legătură dintre ele nu duce nicăieri în pachet
+- [ ] La pachetul semnat există și `SHA256SUMS.p7s` (semnătură CMS separată a listei de amprente)
 
 ## 3. Fluxuri funcționale (smoke test pe mașină curată, pe fiecare modul)
 

@@ -388,6 +388,19 @@ jobs:
         shell: pwsh
         run: ./eng/New-EditionSbom.ps1 -Project '${{ matrix.project }}' -Edition $env:EDITION -OutputDirectory sbom -PackageDirectory "publish/$env:EDITION/win-x64"
 
+      # Package authenticity: with a signing certificate, SHA256SUMS itself is signed (detached CMS, SHA256SUMS.p7s), after it is written and
+      # before the package is installed and zipped. Without a certificate there is nothing to sign with and the step does not run.
+      - name: Sign SHA256SUMS
+        if: steps.signing.outputs.thumbprint != ''
+        shell: pwsh
+        env:
+          SIGNER_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+          TIMESTAMP_URL: ${{ vars.LOGANALYZER_TIMESTAMP_URL }}
+        run: |
+          $out = "publish/$env:EDITION/win-x64"
+          ./eng/New-PackageSignature.ps1 -PackageDirectory $out -CertificateThumbprint $env:SIGNER_THUMBPRINT -TimestampUrl $env:TIMESTAMP_URL
+          if (-not (Test-Path -LiteralPath "$out/SHA256SUMS.p7s" -PathType Leaf)) { Write-Host "::error::SHA256SUMS.p7s nu a fost creat"; exit 1 }
+
       # Decision 14: the package must run on a bare PC. The package is installed with its own installer under Windows PowerShell 5.1,
       # then self-tested with no .NET on PATH, DOTNET_ROOT unset and outbound traffic blocked, upgraded and uninstalled.
       - name: Install, self-test (no .NET, no network), upgrade, uninstall
