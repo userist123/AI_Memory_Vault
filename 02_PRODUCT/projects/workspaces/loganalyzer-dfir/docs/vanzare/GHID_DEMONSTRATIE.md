@@ -104,8 +104,8 @@ Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentr
 
 ## 4. Ce să spuneți despre rezultate
 
-- Pe prima pagină a PDF-ului scrie verdictul verificării automate: **8 coroborate, 7 susținute de o singură sursă, 1 nedemonstrată, 2 nedeterminate**; niciuna contrazisă.
-  - „Coroborată” înseamnă cel puțin două surse independente; registrul, definiția unei activități și starea live a aceleiași setări sunt o singură sursă.
+- Pe prima pagină a PDF-ului scrie verdictul verificării automate: **4 coroborate, 11 susținute, 1 nedemonstrată, 2 nedeterminate**; niciuna contrazisă.
+  - „Coroborată” înseamnă cel puțin două surse independente care arată același fapt despre același obiect; registrul, definiția unei activități și starea live a aceleiași setări sunt o singură sursă. „Susținută” are probe, dar nu această confirmare.
   - „Nedemonstrată” este golul din jurnal: este o deducție, nu o observație.
   - Cele două „Nedeterminate” sunt presupunerile despre cine a folosit stickurile. Nu le prezentați ca fapte.
 - Suporturile apar ca „NEDETERMINAT”: în demonstrație nu există un registru de medii cu care să fie comparate. Aplicația nu afirmă că un stick este autorizat sau neautorizat. Pagina „Registrul de medii” este dezactivată în versiunea curentă; nu o promiteți.
