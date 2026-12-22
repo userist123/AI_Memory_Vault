@@ -58,7 +58,7 @@ namespace LogAnalyzer.UI.ViewModels
                 _autoTimer.Tick -= AutoTick;
                 _autoTimer.Tick += AutoTick;
                 _autoTimer.Start();
-                Status = "Izolare automată activă: la fiecare minut, procesele cu încredere mare (nesemnate, din locații în care orice utilizator poate scrie, cu conexiuni în Internet) sunt izolate de rețea. Nu sunt suspendate.";
+                Status = "Izolare automată activă: la fiecare minut, procesele cu încredere mare (nesemnate, din locații în care se poate scrie fără drepturi de administrator, cu conexiuni în Internet) sunt izolate de rețea. Nu sunt suspendate.";
                 AutoTick(this, EventArgs.Empty);
             }
             else
