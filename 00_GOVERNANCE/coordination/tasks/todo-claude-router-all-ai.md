@@ -1,7 +1,7 @@
 # todo-claude-router-all-ai
-STATUS: IN_PROGRESS        UPDATED: 2026-12-22T06:00:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-22T06:30:00Z
 TASK: audit cost-router, the orchestrators and every skill hooked to them; fix the defects; make routing/guard rules apply to every AI runtime (Claude Code, Codex CLI, Gemini CLI, Antigravity, chat, local workers).
-BRANCH / PR: claude/eloquent-gates-b1qyd0 (integration) / none yet    BASE: origin/main 0a9e5f04
+BRANCH / PR: claude/eloquent-gates-b1qyd0 (integration) / draft PR #447    BASE: origin/main 0a9e5f04
 SPEC: owner request 2026-12-21, whole scope approved the same day; rules of `.claude/skills/cost-router/references/fan-out.md` (max 3 writers, disjoint files, own worktrees, one integrator).
 DONE:
 - Audit of 9 subsystems + adversarial verification: 142 findings, none refuted, 25 more found by the verifiers.
@@ -17,17 +17,20 @@ OWNERSHIP (wave: slice = files):
 - 3: WP4 agent gate + telemetry | WP8A contracts and docs | WP8B provider builder, skill pointers
 - 4: WP7 Codex/Gemini/Antigravity adapters | WP9 CI + validators | WP12 native fast path for the per-call hook (after WP2) | WP11 proposals for the owner-only files, as patches the owner applies
 MEASURED WITH THE REAL CLIENTS (Codex CLI 0.179.0, Gemini CLI 0.74.1, local mock model, 2026-12-22):
-- Codex shows its model only the first ~480 names of `.agents/skills` (2,689 folders), alphabetical, without descriptions: no owner skill is visible, for about 39 KB of context.
-- Gemini puts all 2,682 skills with descriptions into the system prompt of every request: 1.1 million characters.
+- Codex shows its model only the first 330 to 600 names of `.agents/skills` (2,689 folders), alphabetical, without descriptions: no owner skill is visible, for 22 to 40 KB of context. `[skills] include_instructions = false` in the project `.codex/config.toml` removes that list; an explicit `$name` still loads a skill, if the name exists in one skill root only. Hiding skills one by one and pointers in `.codex/skills` do not help.
+- Gemini puts all 2,682 skills with descriptions into the system prompt: 1,143,521 characters per request; 46,896 with `{"skills": {"enabled": false}}` in the project `.gemini/settings.json`.
+- So both lists go off (WP7) and `AGENTS.md` carries the table of the owner's skills (WP8A).
+- The memory server did not start at all where the `mcp` library is 2.x (this environment included); it does since WP10.
 - Hooks fire for shell commands, patches (also from Codex code mode) and helper agents; tool names and payloads recorded for the adapter tests.
 - `04_CONFIG/provider_native_catalogues.json` is out of date for Codex (`gpt-5.4-mini` is unknown to the client, `codex-auto-review` is its internal approval model) and gives Gemini CLI the model names of Antigravity.
 - `hook_enforce_route.py` costs about 52 ms of CPU per tool call, a native program about 2 ms.
 OWNER 2026-12-22: Python parts may move to Rust where that is justified. Decision: only the per-tool-call path (WP12), as a dependency-free program that answers the no-decision cases and calls the Python hook for the rest, so there is still one set of rules.
 PROGRESS (each slice: implementer in its own worktree, independent Opus review, one fix round, delta review):
 - WP10: integrated here (shared router `unified_route`, MCP tool `vault_route`, server on mcp 1.x and 2.x).
-- WP1, WP5, WP3: being implemented; WP2 and WP6 start when WP1 is in.
+- WP1, WP5: fix round after the first review. WP3: first review. WP6: being implemented. WP2 starts when WP1 is in.
+- The policy file `04_CONFIG/claude_model_routing.json` (word lists, model table) is not changed by any slice; its update waits for the owner.
 NEXT (in order):
-1. Integrate WP1, WP5, WP3; then WP2, WP6; then waves 3 and 4. Run the affected tests after each integration.
+1. Integrate WP1, WP5, WP3, WP6; then WP2; then waves 3 and 4. Run the affected tests after each integration.
 2. Smoke-test the adapters on the real Codex and Gemini CLIs against a local mock model.
 3. Full suite once, independent review, PR out of draft only at the owner's word.
 BLOCKERS / OWNER QUESTIONS:
@@ -35,4 +38,4 @@ BLOCKERS / OWNER QUESTIONS:
 - Release seq 34 needs the owner's signed `rel/34` tag.
 - Owner rules to confirm in the PR: wording on parallel implementers and on `fable-executor` in CLAUDE.md; Antigravity `pro` for review/design.
 KEY FILES: see OWNERSHIP.
-VERIFICATION SO FAR: baseline and audit only.
+VERIFICATION SO FAR: baseline, audit, WP10 (403 affected tests here; CI on the first push: 7131 passed, 1 failed = two notes unreadable for the storage engine, fixed after it).

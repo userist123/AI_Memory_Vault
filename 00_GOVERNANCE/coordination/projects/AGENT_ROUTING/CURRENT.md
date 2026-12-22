@@ -24,7 +24,7 @@ verification:
 non_obvious_findings:
   - the earlier dispatcher tests passed program names as `adapter_ref` and mocked `shutil.which` to always succeed, which hid the broken real-config path
   - agent_bridge still has no transport (the named pipe server does not exist) and no production consumer
-  - `route` has production consumers: the cost-router spawn hook (pinned vault roots, Claude Code only, can deny a spawn), its helper `lib/vault_router.py`, and `vault_route` (advice only); `dispatch` and `FeedbackStore` remain manual
+  - the `route` command has production consumers - the cost-router spawn hook (pinned vault roots, Claude Code only, can deny a spawn), its helper `lib/vault_router.py`, and `vault_route` (advice only); `dispatch` and `FeedbackStore` remain manual
   - the verifier a route selects is never dispatched, so PENDING_VERIFICATION is terminal
 next:
   - owner decision on whether to merge #213 into #211, then squash #211 into main
