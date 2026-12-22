@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using YamlDotNet.RepresentationModel;
 
@@ -60,7 +61,7 @@ public sealed class SigmaLite
 
     public static SigmaLite LoadDirectory(string dir) =>
         Load(Directory.GetFiles(dir, "*.yml").Concat(Directory.GetFiles(dir, "*.yaml")).Order(StringComparer.Ordinal)
-             .Select(f => (Path.GetFileName(f), File.ReadAllText(f))).ToArray());
+             .Select(f => (Path.GetFileName(f), SafeYaml.ReadFile(f, SafeYamlLimits.Rule))).ToArray());
 
     /// <summary>
     /// Splits a YAML text at lines that are exactly <c>---</c>; segments with no content (blank or comments only) are dropped.
@@ -86,6 +87,7 @@ public sealed class SigmaLite
 
     private void Add(string name, string yaml)
     {
+        if (yaml.Length > SafeYamlLimits.Rule.MaxChars) throw new FormatException($"{name}: fișierul depășește limita de {SafeYamlLimits.Rule.MaxChars:N0} de caractere.");
         var segments = SplitDocuments(yaml);
         if (segments.Count == 0) throw new FormatException($"{name}: nu este o regulă Sigma.");
         foreach (var seg in segments) AddDocument(name, seg);
@@ -100,10 +102,8 @@ public sealed class SigmaLite
 
     private void AddDocument(string name, string yaml)
     {
-        var stream = new YamlStream();
-        stream.Load(new StringReader(yaml));
-        if (stream.Documents.Count == 0 || stream.Documents[0].RootNode is not YamlMappingNode root) throw new FormatException($"{name}: nu este o regulă Sigma.");
-        string S(YamlMappingNode m, string k) => m.Children.TryGetValue(new YamlScalarNode(k), out var v) && v is YamlScalarNode sc ? sc.Value ?? "" : "";
+        if (SafeYaml.Load(yaml, SafeYamlLimits.Rule, name) is not YamlMappingNode root) throw new FormatException($"{name}: nu este o regulă Sigma.");
+        string S(YamlMappingNode m, string k) => SafeYaml.Text(m, k, name) ?? "";
         var title = S(root, "title");
         if (title.Length == 0) throw new FormatException($"{name}: lipsește title.");
         if (root.Children.ContainsKey(new YamlScalarNode("correlation")))
@@ -126,17 +126,20 @@ public sealed class SigmaLite
             var key = ((YamlScalarNode)k).Value!;
             if (key == "condition") { condition = v is YamlScalarNode c ? c.Value ?? "" : throw new FormatException($"{name}: condiția trebuie să fie un text."); continue; }
             if (key == "timeframe") throw new FormatException($"{name}: timeframe nu este acceptat.");
+            if (v is YamlMappingNode { Children.Count: 0 } or YamlSequenceNode { Children.Count: 0 }) throw new FormatException($"{name}: selecția {key} este goală.");
             selections[key] = new Selection(key, v switch
             {
                 YamlMappingNode m => [Fields(name, m)],
-                YamlSequenceNode seq => seq.Children.Select(x => x is YamlMappingNode mm ? Fields(name, mm) : throw new FormatException($"{name}: selecția {key} conține un element care nu e hartă.")).ToList(),
+                YamlSequenceNode seq => seq.Children.Select(x => x is YamlMappingNode { Children.Count: > 0 } mm ? Fields(name, mm) : throw new FormatException($"{name}: selecția {key} conține un element care nu este o hartă cu câmpuri.")).ToList(),
                 _ => throw new FormatException($"{name}: selecția {key} are o formă neacceptată."),
             });
         }
         if (condition.Length == 0) throw new FormatException($"{name}: lipsește condition.");
         var falsePositives = root.Children.TryGetValue(new YamlScalarNode("falsepositives"), out var fpNode)
-            ? fpNode switch { YamlSequenceNode fs => string.Join("; ", fs.Children.OfType<YamlScalarNode>().Select(x => x.Value ?? "").Where(x => x.Length > 0)), YamlScalarNode fv => fv.Value ?? "", _ => "" } : "";
-        var tags = root.Children.TryGetValue(new YamlScalarNode("tags"), out var t) && t is YamlSequenceNode ts ? ts.Children.Select(x => ((YamlScalarNode)x).Value ?? "").ToList() : [];
+            ? fpNode switch { YamlSequenceNode fs => string.Join("; ", fs.Children.Select(x => SafeYaml.Item(x, "falsepositives", name)).Where(x => x.Length > 0)), YamlScalarNode fv => fv.Value ?? "", _ => throw new FormatException($"{name}: falsepositives trebuie să fie un text sau o listă.") } : "";
+        var tags = !root.Children.TryGetValue(new YamlScalarNode("tags"), out var t) ? []
+            : t is YamlSequenceNode ts ? ts.Children.Select(x => SafeYaml.Item(x, "tags", name)).ToList()
+            : throw new FormatException($"{name}: tags trebuie să fie o listă.");
         var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(yaml)));
         var mitre = tags.FirstOrDefault(x => Regex.IsMatch(x, @"^attack\.t\d{4}", RegexOptions.IgnoreCase))?[7..].ToUpperInvariant() ?? "";
         var rule = new SigmaRule(title, S(root, "id"), S(root, "level"), channel, condition, tags,
@@ -152,11 +155,12 @@ public sealed class SigmaLite
         var parts = ((YamlScalarNode)kv.Key).Value!.Split('|');
         var mods = parts.Skip(1).Select(p => p.ToLowerInvariant()).ToList();
         if (mods.Except(["contains", "startswith", "endswith", "all", "re"]).FirstOrDefault() is { } bad) throw new FormatException($"{rule}: modificatorul „{bad}” nu este acceptat.");
+        if (mods.Count(x => x != "all") > 1) throw new FormatException($"{rule}: câmpul {parts[0]} are mai mulți modificatori care nu se pot combina.");
         var values = kv.Value switch
         {
             YamlScalarNode s => [s.Value ?? ""],
-            YamlSequenceNode seq => seq.Children.Select(x => ((YamlScalarNode)x).Value ?? "").ToList(),
-            _ => throw new FormatException($"{rule}: valoare neacceptată pentru {parts[0]}."),
+            YamlSequenceNode { Children.Count: > 0 } seq => seq.Children.Select(x => SafeYaml.Item(x, parts[0], rule)).ToList(),
+            _ => throw new FormatException($"{rule}: valoare neacceptată pentru {parts[0]} (un text sau o listă de texte, cu cel puțin un element)."),
         };
         var modifier = mods.FirstOrDefault(x => x != "all") ?? "equals";
         var patterns = modifier == "re" ? values.Select(v => RuleRegex.Create(rule, $"câmpul {parts[0]}", v, RegexOptions.None, _matchTimeout)).ToList() : [];

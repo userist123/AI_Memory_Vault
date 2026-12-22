@@ -1,4 +1,6 @@
 using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.IO;
+using YamlDotNet.RepresentationModel;
 using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.Dfir.Detection;
@@ -98,29 +100,23 @@ public static class RuleLab
         var fields = new List<string>();
         try
         {
-            var stream = new YamlDotNet.RepresentationModel.YamlStream();
-            stream.Load(new StringReader(yaml));
-            foreach (var doc in stream.Documents)
-            {
-                if (doc.RootNode is not YamlDotNet.RepresentationModel.YamlMappingNode root
-                    || !root.Children.TryGetValue(new YamlDotNet.RepresentationModel.YamlScalarNode("detection"), out var det)
-                    || det is not YamlDotNet.RepresentationModel.YamlMappingNode detection) continue;
+            if (SafeYaml.Load(yaml, SafeYamlLimits.Rule, "regula") is YamlMappingNode root
+                && root.Children.TryGetValue(new YamlScalarNode("detection"), out var det) && det is YamlMappingNode detection)
                 foreach (var (k, v) in detection.Children)
                 {
-                    if ((k as YamlDotNet.RepresentationModel.YamlScalarNode)?.Value == "condition") continue;
+                    if ((k as YamlScalarNode)?.Value == "condition") continue;
                     var maps = v switch
                     {
-                        YamlDotNet.RepresentationModel.YamlMappingNode m => [m],
-                        YamlDotNet.RepresentationModel.YamlSequenceNode s => s.Children.OfType<YamlDotNet.RepresentationModel.YamlMappingNode>().ToList(),
-                        _ => new List<YamlDotNet.RepresentationModel.YamlMappingNode>(),
+                        YamlMappingNode m => [m],
+                        YamlSequenceNode s => s.Children.OfType<YamlMappingNode>().ToList(),
+                        _ => new List<YamlMappingNode>(),
                     };
                     foreach (var m in maps)
-                        foreach (var key in m.Children.Keys.OfType<YamlDotNet.RepresentationModel.YamlScalarNode>())
+                        foreach (var key in m.Children.Keys.OfType<YamlScalarNode>())
                             if ((key.Value ?? "").Split('|')[0] is { Length: > 0 } f && !ColumnFields.Contains(f)) fields.Add(f);
                 }
-            }
         }
-        catch (YamlDotNet.Core.YamlException) { }   // the engine already reported the rule as not loading
+        catch (FormatException) { }   // the engine already reported the rule as not loading
         return fields.Distinct(StringComparer.OrdinalIgnoreCase);
     }
 

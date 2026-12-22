@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using YamlDotNet.RepresentationModel;
@@ -71,10 +72,8 @@ public sealed class SigmaCorrelation
     /// <param name="correlationRefs">Ids and names of every correlation document loaded, to refuse chaining with a clear message.</param>
     public static SigmaCorrelation Parse(string file, string yaml, IReadOnlyList<SigmaLite.SigmaRule> baseRules, IReadOnlyCollection<string> correlationRefs)
     {
-        var stream = new YamlStream();
-        stream.Load(new StringReader(yaml));
-        if (stream.Documents.Count == 0 || stream.Documents[0].RootNode is not YamlMappingNode root) throw new FormatException($"{file}: nu este o regulă de corelare Sigma.");
-        string? Scalar(YamlMappingNode m, string k) => m.Children.TryGetValue(new YamlScalarNode(k), out var v) && v is YamlScalarNode sc ? sc.Value : null;
+        if (SafeYaml.Load(yaml, SafeYamlLimits.Rule, file) is not YamlMappingNode root) throw new FormatException($"{file}: nu este o regulă de corelare Sigma.");
+        string? Scalar(YamlMappingNode m, string k) => SafeYaml.Text(m, k, file);
         var title = Scalar(root, "title") ?? "";
         if (title.Length == 0) throw new FormatException($"{file}: lipsește title.");
         var who = $"{file} „{title}”";
@@ -188,7 +187,9 @@ public sealed class SigmaCorrelation
         var name = Scalar(root, "name") ?? "";
         var level = Scalar(root, "level") ?? "";
         var version = Scalar(root, "modified") is { Length: > 0 } mod ? mod : Scalar(root, "date") is { Length: > 0 } d ? d : sha[..12];
-        var tags = root.Children.TryGetValue(new YamlScalarNode("tags"), out var t) && t is YamlSequenceNode ts ? ts.Children.Select(x => ((x as YamlScalarNode)?.Value) ?? "").ToList() : [];
+        var tags = !root.Children.TryGetValue(new YamlScalarNode("tags"), out var t) ? []
+            : t is YamlSequenceNode ts ? ts.Children.Select(x => SafeYaml.Item(x, "tags", who)).ToList()
+            : throw new FormatException($"{who}: tags trebuie să fie o listă.");
         var mitre = tags.FirstOrDefault(x => Regex.IsMatch(x, @"^attack\.t\d{4}", RegexOptions.IgnoreCase))?[7..].ToUpperInvariant() ?? "";
         var identity = new DetectionRule($"SIGMA-CORR:{(id.Length > 0 ? id : name.Length > 0 ? name : file)}", version, DetectionKind.Correlation, title, sha, file, mitre, level);
         return new SigmaCorrelation(title, id, name, level, Scalar(root, "description") ?? "", type, refs, referenced, groupBy, timespan, field, gt, gte, eq, generate, identity);
