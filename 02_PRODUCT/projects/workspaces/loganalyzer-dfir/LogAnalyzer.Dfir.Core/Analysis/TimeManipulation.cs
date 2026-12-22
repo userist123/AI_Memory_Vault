@@ -66,7 +66,7 @@ public static class TimeManipulation
             {
                 r.ZoneChanges.Add(new(at, e.Source, e.EventId, kg && e.EventId == "22" ? "Kernel-General 22" : $"{(kg1 ? "Kernel-General 1" : "Security 4616")}, motiv 3 (fus orar)", Ref(e, "schimbare de fus orar")));
                 r.Windows.Add(new(at - ZoneChangeMargin, at + ZoneChangeMargin, "TIMEZONE_CHANGE",
-                        $"fusul orar a fost schimbat la {at:yyyy-MM-dd HH:mm} UTC ({e.Source["EventLog:".Length..]} {e.EventId}); conversiile orelor locale din jur sunt nesigure", e.EvidenceId, e.Locator));
+                        $"fusul orar a fost schimbat la {LogAnalyzer.Dfir.Language.CaseClock.At(at)} ({e.Source["EventLog:".Length..]} {e.EventId}); conversiile orelor locale din jur sunt nesigure", e.EvidenceId, e.Locator));
                 continue;
             }
             if (!(sec4616 || kg1)) continue;
@@ -85,7 +85,7 @@ public static class TimeManipulation
             {
                 var (lo, hi) = a < b ? (a, b) : (b, a);
                 r.Windows.Add(new(lo, hi, "CLOCK_JUMP",
-                    $"ceasul a fost mutat {jump.Magnitude} ({a:yyyy-MM-dd HH:mm:ss} → {b:yyyy-MM-dd HH:mm:ss} UTC) de {(jump.Actor.Length > 0 ? jump.Actor : "cont necunoscut")}; orele din acest interval nu ordonează fiabil evenimentele",
+                    $"ceasul a fost mutat {jump.Magnitude} ({LogAnalyzer.Dfir.Language.CaseClock.At(a)} → {LogAnalyzer.Dfir.Language.CaseClock.At(b)}) de {(jump.Actor.Length > 0 ? jump.Actor : "cont necunoscut")}; orele din acest interval nu ordonează fiabil evenimentele",
                     e.EvidenceId, e.Locator));
             }
         }
@@ -105,7 +105,7 @@ public static class TimeManipulation
                     Ref(ordered[i], "înregistrare cu oră mai veche decât cea precedentă"));
                 r.Inversions.Add(inv);
                 r.Windows.Add(new(inv.TimeUtc, inv.PreviousTimeUtc, "RECORD_ORDER_INVERSION",
-                    $"{g.Key.Source["EventLog:".Length..]}: RecordID {inv.PreviousRecordId} → {inv.RecordId} dar ora a coborât cu {Human(back)} ({inv.PreviousTimeUtc:yyyy-MM-dd HH:mm:ss} → {inv.TimeUtc:yyyy-MM-dd HH:mm:ss} UTC)",
+                    $"{g.Key.Source["EventLog:".Length..]}: RecordID {inv.PreviousRecordId} → {inv.RecordId} dar ora a coborât cu {Human(back)} ({LogAnalyzer.Dfir.Language.CaseClock.At(inv.PreviousTimeUtc)} → {LogAnalyzer.Dfir.Language.CaseClock.At(inv.TimeUtc)})",
                     inv.EvidenceId, ordered[i].Locator));
             }
         }
@@ -115,10 +115,11 @@ public static class TimeManipulation
     public static string Human(TimeSpan d)
     {
         var parts = new List<string>();
-        if (d.Days > 0) parts.Add($"{d.Days}d");
-        if (d.Hours > 0) parts.Add($"{d.Hours}h");
-        if (d.Minutes > 0) parts.Add($"{d.Minutes}m");
-        if (parts.Count == 0 || d.Days == 0 && d.Hours == 0 && d.Minutes < 5 && d.Seconds > 0) parts.Add($"{d.Seconds}s");
-        return string.Join(" ", parts);
+        static string N(int n, string one, string many) => n == 1 ? one : LogAnalyzer.Dfir.Language.RoText.Count(n, "", many);
+        if (d.Days > 0) parts.Add(N(d.Days, "o zi", "zile"));
+        if (d.Hours > 0) parts.Add(N(d.Hours, "o oră", "ore"));
+        if (d.Minutes > 0) parts.Add(N(d.Minutes, "un minut", "minute"));
+        if (parts.Count == 0 || d.Days == 0 && d.Hours == 0 && d.Minutes < 5 && d.Seconds > 0) parts.Add(N(d.Seconds, "o secundă", "secunde"));
+        return parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " și " + parts[^1];
     }
 }

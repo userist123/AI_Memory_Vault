@@ -482,7 +482,7 @@ public static class PolicyTimeline
             if (first.Count > 0)
             {
                 appState = LevelState.Observed;
-                appReason = $"Prima aplicare după modificare: {string.Join("; ", first.OrderBy(f => f.Host).Select(f => $"{f.Host} la {f.TimeUtc:yyyy-MM-dd HH:mm} UTC"))}. Stații fără aplicare în dovezi: " +
+                appReason = $"Prima aplicare după modificare: {string.Join("; ", first.OrderBy(f => f.Host).Select(f => $"{f.Host} la {LogAnalyzer.Dfir.Language.CaseClock.At(f.TimeUtc)}"))}. Stații fără aplicare în dovezi: " +
                             (hosts.Except(first.Select(f => f.Host), StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } rest ? string.Join(", ", rest) : "niciuna") + ".";
             }
             else
@@ -508,7 +508,7 @@ public static class PolicyTimeline
                         applied.Take(5).Select(e => Ref(e, "politică de audit aplicată prin GPO")).ToList());
             var last = security.LastOrDefault(e => e.Time.Utc is not null);
             if (last is not null && last.Time.Utc >= c.TimeUtc + RefreshObservation)
-                return (BehaviorState.NotObserved, $"GPO-ul a adăugat extensia de audit, dar niciun 4719 aplicat de sistem nu apare în {ApplicationWindow.TotalHours:0}h după modificare, deși jurnalul Security continuă până la {last.Time.Utc:yyyy-MM-dd HH:mm} UTC (peste intervalul de reîmprospătare ~2h). Un 4719 apare doar dacă setarea de audit se schimbă efectiv.",
+                return (BehaviorState.NotObserved, $"GPO-ul a adăugat extensia de audit, dar niciun 4719 aplicat de sistem nu apare în {ApplicationWindow.TotalHours:0}h după modificare, deși jurnalul Security continuă până la {LogAnalyzer.Dfir.Language.CaseClock.At(last.Time.Utc)} (peste intervalul de reîmprospătare ~2h). Un 4719 apare doar dacă setarea de audit se schimbă efectiv.",
                         [Ref(last, "ultimul eveniment Security din jurnal")]);
             return (BehaviorState.NotEvaluable, "GPO-ul adaugă extensia de audit, dar jurnalul Security nu continuă după modificare cel puțin 2h (interval de reîmprospătare): nu se poate vedea dacă s-a aplicat.", []);
         }
@@ -577,9 +577,9 @@ public static class PolicyTimeline
             var errEvents = gpEvents.Where(IsError).ToList();
             var lastOk = okEvents.LastOrDefault(); var lastErr = errEvents.LastOrDefault();
             if (lastErr is not null && (lastOk is null || lastErr.Time.Utc > lastOk.Time.Utc))
-                applied = new() { State = LevelState.NotObserved, Reason = $"Ultima procesare a politicii pe {lastErr.Host} (la {lastErr.Time.Utc:yyyy-MM-dd HH:mm} UTC) a raportat eroare (GroupPolicy {lastErr.EventId}{(F(lastErr, "ErrorCode") is { Length: > 0 } c ? ", ErrorCode " + c : "")}), fără o procesare reușită ulterioară.", Evidence = [Ref(lastErr, "eroare de procesare GroupPolicy")] };
+                applied = new() { State = LevelState.NotObserved, Reason = $"Ultima procesare a politicii pe {lastErr.Host} (la {LogAnalyzer.Dfir.Language.CaseClock.At(lastErr.Time.Utc)}) a raportat eroare (GroupPolicy {lastErr.EventId}{(F(lastErr, "ErrorCode") is { Length: > 0 } c ? ", ErrorCode " + c : "")}), fără o procesare reușită ulterioară.", Evidence = [Ref(lastErr, "eroare de procesare GroupPolicy")] };
             else if (lastOk is not null)
-                applied = new() { State = LevelState.Observed, Reason = $"{(audit ? "Extensia de audit" : "Extensia de politică")} a fost procesată fără eroare (ultima la {lastOk.Time.Utc:yyyy-MM-dd HH:mm} UTC pe {lastOk.Host}). Arată procesarea extensiei, nu valoarea setării.", Evidence = [Ref(lastOk, "extensie procesată")] };
+                applied = new() { State = LevelState.Observed, Reason = $"{(audit ? "Extensia de audit" : "Extensia de politică")} a fost procesată fără eroare (ultima la {LogAnalyzer.Dfir.Language.CaseClock.At(lastOk.Time.Utc)} pe {lastOk.Host}). Arată procesarea extensiei, nu valoarea setării.", Evidence = [Ref(lastOk, "extensie procesată")] };
             else
                 applied = new() { Reason = audit ? "GroupPolicy/Operational nu menționează extensia de audit ({F3CCC681…}) în intervalul analizat: setarea nu poate fi legată de o aplicare." : "GroupPolicy/Operational nu conține evenimente de extensie procesată pentru această setare." };
         }
@@ -655,7 +655,7 @@ public static class PolicyTimeline
         var sev = disablesAuditing && highs > 0 ? Severity.High : Severity.Medium;
         var levels = string.Join(", ", SettingLevels.Names.Select(n => $"{n}={l.Level(n).State.ToString().Aggregate("", (acc, ch) => acc + (acc.Length > 0 && char.IsUpper(ch) ? "_" : "") + char.ToUpperInvariant(ch))}"));
         string summary = $"„{s.Title}” ({s.Source}) cere {s.DesiredDisplay}. Niveluri: {levels}. Se rupe la nivelul „{broken}”: {l.Level(broken).Reason}" +
-                         (sev == Severity.High ? $" Auditarea e dezactivată în fereastra {start:yyyy-MM-dd HH:mm} – {end:yyyy-MM-dd HH:mm} UTC și {LogAnalyzer.Dfir.Language.RoText.Count(highs, "constatare", "constatări")} High cad în ea." : disablesAuditing ? " Nicio constatare High nu cade în fereastra decalajului." : "");
+                         (sev == Severity.High ? $" Auditarea e dezactivată în fereastra {LogAnalyzer.Dfir.Language.CaseClock.Span(start, end)} și {LogAnalyzer.Dfir.Language.RoText.Count(highs, "constatare", "constatări")} High cad în ea." : disablesAuditing ? " Nicio constatare High nu cade în fereastra decalajului." : "");
         var missing = SettingLevels.Names.Where(n => l.Level(n).State == LevelState.Unknown).Select(n => n switch
         {
             "applied" => "Microsoft-Windows-GroupPolicy/Operational de la stație (5016/5312)",

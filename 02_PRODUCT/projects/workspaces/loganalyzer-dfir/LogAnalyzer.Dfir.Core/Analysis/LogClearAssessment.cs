@@ -155,8 +155,8 @@ public static class LogClearAssessment
         {
             var last = g.Max(f => f.Clear.Time.Utc!.Value);
             var before = g.Key.FirstNow - last;
-            return $"{LogAnalyzer.Dfir.Language.RoText.CountFem(g.Count(), "ștergere făcută", "ștergeri făcute")} pe când stația se numea {g.Key.Old} (ultima la {last:yyyy-MM-dd HH:mm} UTC), " +
-                   $"cu {LogAnalyzer.Dfir.Language.RoText.Days(Math.Floor(before.TotalDays))} înainte de primul eveniment sub numele de acum, {g.Key.Now} ({g.Key.FirstNow:yyyy-MM-dd HH:mm} UTC)";
+            return $"{LogAnalyzer.Dfir.Language.RoText.CountFem(g.Count(), "ștergere făcută", "ștergeri făcute")} pe când stația se numea {g.Key.Old} (ultima la {LogAnalyzer.Dfir.Language.CaseClock.At(last)}), " +
+                   $"cu {LogAnalyzer.Dfir.Language.RoText.Days(Math.Floor(before.TotalDays))} înainte de primul eveniment sub numele de acum, {g.Key.Now} ({LogAnalyzer.Dfir.Language.CaseClock.At(g.Key.FirstNow)})";
         });
         int present = clears.Count - former.Count;
         return $" Nume de stație: {string.Join("; ", groups)}: așa rămâne de obicei după pregătirea unei imagini (sysprep) sau după redenumire; verificați. " +
@@ -209,15 +209,15 @@ public static class LogClearAssessment
         var pair = ShutdownPair(stop.TimeUtc, systemEvents);
         if (pair is not null)
             return new(clear, LogClearLifecycle.Routine, [], Severity.Info,
-                $"Serviciul de jurnalizare oprit (Security 1100) la {stop.TimeUtc:yyyy-MM-dd HH:mm} UTC, în cadrul unei opriri/reporniri a sistemului (System {pair.EventId} la {pair.TimeUtc:yyyy-MM-dd HH:mm} UTC): planificată.");
+                $"Serviciul de jurnalizare oprit (Security 1100) la {LogAnalyzer.Dfir.Language.CaseClock.At(stop.TimeUtc)}, în cadrul unei opriri/reporniri a sistemului (System {pair.EventId} la {LogAnalyzer.Dfir.Language.CaseClock.At(pair.TimeUtc)}): planificată.");
         if (policy is not null && ApprovedInWindow(stop.TimeUtc, stop.SubjectUser, stop.SubjectDomain, policy))
             return new(clear, LogClearLifecycle.Routine, [], Severity.Info,
-                $"Serviciul de jurnalizare oprit (Security 1100) la {stop.TimeUtc:yyyy-MM-dd HH:mm} UTC de un cont aprobat, în fereastra de mentenanță: planificată.");
+                $"Serviciul de jurnalizare oprit (Security 1100) la {LogAnalyzer.Dfir.Language.CaseClock.At(stop.TimeUtc)} de un cont aprobat, în fereastra de mentenanță: planificată.");
         return policy is null
             ? new(clear, LogClearLifecycle.NotAssessed, [], Severity.Medium,
-                $"Serviciul de jurnalizare oprit (Security 1100) la {stop.TimeUtc:yyyy-MM-dd HH:mm} UTC fără o oprire/repornire a sistemului în ±10 min; necesită verificare: nu există profil de procedură care să arate dacă oprirea a fost planificată.")
+                $"Serviciul de jurnalizare oprit (Security 1100) la {LogAnalyzer.Dfir.Language.CaseClock.At(stop.TimeUtc)} fără o oprire/repornire a sistemului în ±10 min; necesită verificare: nu există profil de procedură care să arate dacă oprirea a fost planificată.")
             : new(clear, LogClearLifecycle.Unexpected, [], Severity.High,
-                $"Serviciul de jurnalizare oprit (Security 1100) la {stop.TimeUtc:yyyy-MM-dd HH:mm} UTC fără o oprire/repornire a sistemului în ±10 min și fără un cont aprobat în fereastra de mentenanță: neașteptată.");
+                $"Serviciul de jurnalizare oprit (Security 1100) la {LogAnalyzer.Dfir.Language.CaseClock.At(stop.TimeUtc)} fără o oprire/repornire a sistemului în ±10 min și fără un cont aprobat în fereastra de mentenanță: neașteptată.");
     }
 
     /// <summary>
@@ -228,7 +228,7 @@ public static class LogClearAssessment
     {
         var clear = new LogClearEvent("Security (4719)", change.TimeUtc, change.SubjectUser, change.SubjectDomain);
         string who = change.SubjectUser.Length > 0 ? $"{(change.SubjectDomain.Length > 0 ? change.SubjectDomain + "\\" : "")}{change.SubjectUser}" : "utilizator necunoscut";
-        string head = $"politica de audit modificată (Security 4719) la {change.TimeUtc:yyyy-MM-dd HH:mm} UTC de {who}";
+        string head = $"politica de audit modificată (Security 4719) la {LogAnalyzer.Dfir.Language.CaseClock.At(change.TimeUtc)} de {who}";
         bool removes = change.AuditPolicyChanges.Contains("%%8448", StringComparison.Ordinal) || change.AuditPolicyChanges.Contains("%%8450", StringComparison.Ordinal);
         string what = removes ? " (elimină auditarea de succes/eșec)" : "";
         bool gpo = change.SubjectUser.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) || change.SubjectUser.EndsWith('$')

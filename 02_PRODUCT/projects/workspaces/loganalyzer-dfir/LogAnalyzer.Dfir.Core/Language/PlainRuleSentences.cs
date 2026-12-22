@@ -29,7 +29,7 @@ internal static class PlainRuleSentences
     public static readonly string[] Openings =
         ["A ", "Un ", "O ", "Unei ", "Unui ", "Pe ", "În ", "Au ", "Antivirusul ", "Jurnalele ", "Numerele ", "Orele ", "Fișierul ", "Fișiere ", "Aceeași ", "Același ",
          "Contul ", "Conturile ", "Serverul ", "Sesiunile ", "Politica ", "Protecția ", "Scurtătura ", "Urme ", "Istoricul ", "Data ", "Calea ", "Există ", "Clientul ",
-         "Stația ", "Permisiunile ", "Scanarea ", "Programul ", "Versiunea "];
+         "Stația ", "Permisiunile ", "Scanarea ", "Programul ", "Versiunea ", "Mai "];
 
     private static readonly Dictionary<string, string> Sentences = new(StringComparer.Ordinal)
     {

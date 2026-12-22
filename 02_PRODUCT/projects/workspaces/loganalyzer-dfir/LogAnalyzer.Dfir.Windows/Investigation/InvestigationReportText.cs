@@ -105,14 +105,32 @@ public static class InvestigationReportText
         var relevant = f.Provenance?.Parsers.Select(FindingContract.ParserLabel).ToHashSet(StringComparer.Ordinal);
         var specific = new List<string>();
         int parserShown = 0, omitted = 0;
+        // a limit about Amcache says nothing about a finding none of whose evidence is Amcache (it rests on BAM, Prefetch or a log)
+        bool amcache = f.SupportingEvidence.Count == 0 || f.SupportingEvidence.Any(r => (r.Channel + " " + r.Description + " " + r.Locator).Contains("Amcache", StringComparison.OrdinalIgnoreCase));
+        var said = new List<HashSet<string>>();
         foreach (var l in f.Limitations.Where(l => l.Length > 0 && !IsGenericLimitation(l)).Distinct(StringComparer.Ordinal))
         {
+            if (!amcache && l.Contains("Amcache", StringComparison.Ordinal) && (l.Contains("prezența", StringComparison.Ordinal) || l.StartsWith("Amcache", StringComparison.Ordinal))) continue;
+            if (SaysAgain(l, said)) continue;
             var m = ParserLimit.Match(l);
             if (!m.Success) { specific.Add(l); continue; }
             if (relevant is not null && !relevant.Contains(m.Groups["p"].Value)) { omitted++; continue; }
             if (parserShown++ < maxParserLimits) specific.Add(l); else omitted++;
         }
         return (specific, omitted);
+    }
+
+    /// <summary>The same limit worded twice (the finding's own and the rule's): nearly all the words of the shorter are in the longer, and the two are of one size.</summary>
+    private static bool SaysAgain(string limit, List<HashSet<string>> said)
+    {
+        var words = System.Text.RegularExpressions.Regex.Matches(limit.ToLowerInvariant(), @"[\p{L}\p{N}]+").Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+        foreach (var other in said)
+        {
+            int common = words.Count(other.Contains);
+            if (common >= 0.9 * Math.Min(words.Count, other.Count) && common >= 0.75 * Math.Max(words.Count, other.Count)) return true;
+        }
+        said.Add(words);
+        return false;
     }
 
     // ---- Grouping findings of the same kind ----
@@ -222,7 +240,7 @@ public static class InvestigationReportText
         var lines = new List<string> { "Ce s-a întâmplat: " + what };
         string when = d.TimeUtc is { } t ? At(t, zone) : "oră necunoscută";
         string ts = row is null ? LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.From(row).TimeSource;
-        lines.Add($"Când: {when} · sursa orei: {ts}");
+        lines.Add(d.TimeUtc is null ? $"Când: {when}" : $"Când: {when} · sursa orei: {TimeOrigin(ts)}");
         var where = new List<string>();
         if (row is { Host.Length: > 0 }) where.Add("stația " + row.Host);
         if (item is { OriginalName.Length: > 0 }) where.Add("fișierul " + item.OriginalName);
@@ -245,6 +263,9 @@ public static class InvestigationReportText
         return new MistakeBlock(d.RuleId + "|" + d.EvidenceId + "|" + d.Locator, lines);
     }
 
+    /// <summary>The evidence says „Din sursă: …” where it stands alone; after „sursa orei:” or „Ora din:” the two words are not said again.</summary>
+    private static string TimeOrigin(string source) => source.StartsWith("Din sursă: ", StringComparison.Ordinal) ? source["Din sursă: ".Length..] : source;
+
     private static string ConfidenceWord(Confidence c) => c switch { Confidence.High => "ridicată", Confidence.Medium => "medie", _ => "scăzută" };
 
     /// <summary>
@@ -260,7 +281,7 @@ public static class InvestigationReportText
         lines.Add($"{RoLabels.Severity(f.Severity)} · {RoLabels.Classification(f.Classification)} · {RoLabels.Confidence(f.Confidence)} · {RoLabels.Category(f.Category)}{(f.MitreTechniqueId.Length > 0 ? " · MITRE " + f.MitreTechniqueId : "")} · tip: {RoLabels.Semantic(f.SemanticType)} · stare: {StateLabels.Romanian(f.Status)}");
         var first = refs.FirstOrDefault();
         string ts = first is { TimeSource.Length: > 0 } ? first.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource;
-        lines.Add($"Când: {(f.FirstSeenUtc is null && f.LastSeenUtc is null ? "oră necunoscută" : Span(f.FirstSeenUtc, f.LastSeenUtc, zone))} · sursa orei: {ts}");
+        lines.Add(f.FirstSeenUtc is null && f.LastSeenUtc is null ? "Când: oră necunoscută" : $"Când: {Span(f.FirstSeenUtc, f.LastSeenUtc, zone)} · sursa orei: {TimeOrigin(ts)}");
         var where = new List<string>();
         if (f.Host.Length > 0) where.Add("stația " + f.Host);
         if (f.User.Length > 0) where.Add("contul " + f.User);
@@ -277,7 +298,7 @@ public static class InvestigationReportText
         foreach (var e in refs.Take(MaxEvidencePerFinding))
         {
             lines.Add($"  {e.EvidenceId} · {RoText.CleanPathsInText(e.Locator)} · Citat: " + (e.Quote.Length > 0 ? $"„{e.Quote}”" : LogAnalyzer.Dfir.Presentation.EvidenceLevels.QuoteUnavailable));
-            lines.Add($"    {(e.Description.Length > 0 ? RoText.CleanPathsInText(e.Description) + " · " : "")}Ora din: {(e.TimeSource.Length > 0 ? e.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource)}{(e.Channel.Length > 0 ? " · canal: " + e.Channel : "")}");
+            lines.Add($"    {(e.Description.Length > 0 ? RoText.CleanPathsInText(e.Description) + " · " : "")}Ora din: {TimeOrigin(e.TimeSource.Length > 0 ? e.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource)}{(e.Channel.Length > 0 ? " · canal: " + e.Channel : "")}");
             how.AddRange(steps(e).Take(3));
         }
         if (refs.Count > MaxEvidencePerFinding) lines.Add($"  … încă {RoText.Count(refs.Count - MaxEvidencePerFinding, "referință", "referințe")} la elemente de probă (în Analysis/findings.json)");
@@ -314,7 +335,7 @@ public static class InvestigationReportText
     /// <summary>Marks, among the manual steps of a reference, one already printed at another finding; <see cref="MistakeBlockOf"/> gathers these into one line.</summary>
     public static string StepElsewhere(string evidenceId, string findingId) => $"{ElsewherePrefix}{evidenceId}|{findingId}";
 
-    public static string OmittedLimits(int n) => $"Încă {RoText.CountFem(n, "limită", "limite")} ale citirii surselor: Analysis/parsers.json.";
+    public static string OmittedLimits(int n) => n == 1 ? "Încă o limită a citirii surselor: Analysis/parsers.json." : $"Încă {RoText.CountFem(n, "limită", "limite")} ale citirii surselor: Analysis/parsers.json.";
 
     /// <summary>One row of the table of findings of the same kind: what differs from the one printed in full, so nothing is lost by not repeating it.</summary>
     public sealed record MemberRow(string What, string Code, string When, string Who, string Evidence);

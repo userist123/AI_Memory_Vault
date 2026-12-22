@@ -43,6 +43,16 @@ public static class CaseClock
         return IsUtc(z) ? $"{time.ToUniversalTime():yyyy-MM-dd HH:mm} UTC" : RoText.LocalWithUtc(time, z);
     }
 
+    /// <summary><see cref="At"/> with the seconds, for a sentence that compares two times of one file.</summary>
+    public static string AtSeconds(DateTimeOffset t, TimeZoneInfo? zone = null)
+    {
+        var z = zone ?? Zone;
+        var utc = t.ToUniversalTime();
+        if (IsUtc(z)) return $"{utc:yyyy-MM-dd HH:mm:ss} UTC";
+        var local = TimeZoneInfo.ConvertTime(t, z);
+        return $"{local:yyyy-MM-dd HH:mm:ss} (UTC {(local.Date == utc.Date ? "" : utc.ToString("yyyy-MM-dd "))}{utc:HH:mm:ss})";
+    }
+
     /// <summary>The first and the last time; one of them when the other is missing or prints the same; "ora necunoscută" without any.</summary>
     public static string Span(DateTimeOffset? first, DateTimeOffset? last, TimeZoneInfo? zone = null)
     {
@@ -53,6 +63,11 @@ public static class CaseClock
 
     /// <summary>The same moment as the clock of the case shows it, for a day, a night or a working-hours question.</summary>
     public static DateTimeOffset Local(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, Zone);
+
+    /// <summary>A time a source wrote as text (ISO 8601, UTC), told on the clock of the case; text that is no time is kept as written.</summary>
+    public static string AtText(string written) =>
+        DateTimeOffset.TryParse(written, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var t) && written.Contains('-') && written.Contains(':')
+            ? At(t) : written;
 
     private static bool IsUtc(TimeZoneInfo zone) => zone.BaseUtcOffset == TimeSpan.Zero && !zone.SupportsDaylightSavingTime;
 }

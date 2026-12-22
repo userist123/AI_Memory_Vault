@@ -157,7 +157,7 @@ public static class FindingContract
         var rule = RuleContracts.For(f.RuleId);
         var viol = AntiOverclaim.Violations(f);
         f.AuditTrail.Add(new("anti_overclaim.check", Actor, viol.Count == 0 ? "fără încălcări" : string.Join("; ", viol)));
-        f.Plain = LogAnalyzer.Dfir.Language.PlainStory.Tell(f, ctx.PersonOf, ctx.Zone ?? TimeZoneInfo.Local, ctx.AccountOfSid);
+        f.Plain = LogAnalyzer.Dfir.Language.PlainStory.Tell(f, ctx.PersonOf, ctx.Zone ?? LogAnalyzer.Dfir.Language.CaseClock.Zone, ctx.AccountOfSid);
         f.HumanSummary = $"{f.Title}. {rule?.Meaning ?? "Regulă fără descriere în catalog."} Stare: {StateLabels.Romanian(f.Status)}.";
         f.TechnicalSummary = $"{f.RuleId} v{RuleContract.RuleVersion} · severitate {f.Severity.ToSpec()} · încredere {f.Confidence.ToSpec()} · " +
                              $"{f.Classification.ToSpec()} → {f.Status.ToSpec()} · {f.SemanticType.ToSpec()} · {f.SupportingEvidence.Count} referințe de probă" +

@@ -49,7 +49,78 @@ public class Y8SentenceTests
         Assert.DoesNotContain("operator.demo", told);
     }
 
+    [Theory]
+    [InlineData(1, "Dintre ele, unul este program sau script.")]
+    [InlineData(2, "Dintre ele, 2 programe sau scripturi.")]
+    [InlineData(19, "Dintre ele, 19 programe sau scripturi.")]
+    [InlineData(20, "Dintre ele, 20 de programe sau scripturi.")]
+    [InlineData(101, "Dintre ele, 101 programe sau scripturi.")]
+    public void Programs_among_the_files_are_counted_in_Romanian(int n, string expected) => Assert.Equal(expected, Wp14Rules.ProgramsAmong(n));
+
+    [Theory]
+    [InlineData(1, "Singurul serviciu instalat (7045)")]
+    [InlineData(2, "Toate cele 2 servicii instalate (7045)")]
+    [InlineData(20, "Toate cele 20 de servicii instalate (7045)")]
+    public void Installed_services_are_counted_in_Romanian(int n, string start) => Assert.StartsWith(start, AntiForensics.InstalledServicesPresent(n));
+
+    [Theory]
+    [InlineData(1, "o zi")]
+    [InlineData(8, "8 zile, 8 ore și 5 minute")]
+    [InlineData(21, "21 de zile")]
+    public void A_clock_jump_is_told_in_words(int days, string expected) =>
+        Assert.Equal(expected, TimeManipulation.Human(days == 8 ? new TimeSpan(8, 8, 5, 0) : TimeSpan.FromDays(days)));
+
+    [Theory]
+    [InlineData("pwsh.dll", "pwsh.exe", false)]
+    [InlineData("Cmd.Exe", "cmd.exe", false)]
+    [InlineData("cmd.exe.mui", "cmd.exe", false)]
+    [InlineData("psexec.c", "PsExec.exe", false)]
+    [InlineData("psexec.c", "PsExec64.exe", false)]
+    [InlineData("psexec.c", "svchost.exe", true)]
+    [InlineData("cmd.exe", "svchost.exe", true)]
+    [InlineData("pwsh.dll", "update.exe", true)]
+    [InlineData("cmd.exe", "cmd.scr", true)]
+    public void A_dotnet_host_or_PsExec_under_its_own_name_is_not_a_renamed_utility(string original, string file, bool renamed) =>
+        Assert.Equal(renamed, AntiForensics.IsRenamedUtility(original, file));
+
+    [Theory]
+    [InlineData("12", @"C:\Windows\System32\svchost.exe", AntiForensicResult.NotDetected)]
+    [InlineData("2", @"C:\Windows\System32\svchost.exe", AntiForensicResult.Detected)]   // the local store: injected svchost is still seen
+    [InlineData("6", @"C:\Windows\System32\svchost.exe", AntiForensicResult.Detected)]
+    [InlineData("", @"C:\Windows\System32\svchost.exe", AntiForensicResult.Detected)]
+    [InlineData("12", @"C:\Windows\System32\netsh.exe", AntiForensicResult.Detected)]
+    public void The_firewall_service_emptying_an_internal_store_is_not_manipulation(string store, string program, AntiForensicResult expected)
+    {
+        var e = W11.Ev("Microsoft-Windows-Windows Firewall With Advanced Security/Firewall", 2059, 0, "", ("ModifyingApplication", program), ("ModifyingUser", "S-1-5-19"), ("Store Type", store));
+        Assert.Equal(expected, AntiForensics.Evaluate([e], []).Single(c => c.Id == "AF16").Result);
+    }
+
+    [Fact]
+    public void An_old_chain_step_without_a_zone_is_still_told_as_UTC() =>
+        Assert.StartsWith("[08:44 UTC] primul", LogAnalyzer.Dfir.Windows.Investigation.InvestigationReportPdf.ChainStepText("[08:44] primul"));
+
     [Fact]
     public void One_omitted_finding_is_told_in_the_singular() =>
         Assert.Equal("… și încă o constatare, nelistată aici.", new PersonStory("x", PersonStoryKind.Person, [], 0, 1).OmittedLine);
+
+    [Theory]
+    [InlineData("UTC")]
+    [InlineData("America/New_York")]
+    public void The_same_evidence_gives_the_same_texts_on_any_computer_when_the_case_is_in_Bucharest(string machine)
+    {
+        using var clock = CaseClock.Use(Bucharest);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(machine);
+        var events = new[] { Sec(4720, 0), Sec(4720, 90) };
+        var texts = Texts(events);
+        Assert.Contains("(UTC", texts);
+        Assert.DoesNotMatch(@"\d{2}:\d{2}(:\d{2})? UTC", texts);
+        using (CaseClock.Use(zone)) Assert.NotEqual(texts, Texts(events));   // the texts do follow the case's clock
+    }
+
+    private static TimelineEvent Sec(int id, double minutes) => W11.Sec(id, minutes, ("TargetUserName", "labbackup"), ("TargetDomainName", "LAB"),
+        ("TargetSid", "S-1-5-21-1-2-3-1105"), ("SubjectUserName", "admin1"), ("SubjectDomainName", "LAB"));
+
+    private static string Texts(IEnumerable<TimelineEvent> events) =>
+        string.Join("\n", W11.Run(events.ToList()).Select(f => f.Title + " | " + f.Description + " | " + f.PlainWhat))
+        + CaseClock.At(T) + Correlation.ChainSteps([F("PERSIST-TASK", "x")]);
 }

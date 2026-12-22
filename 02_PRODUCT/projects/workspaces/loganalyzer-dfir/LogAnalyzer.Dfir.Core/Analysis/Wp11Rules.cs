@@ -67,7 +67,7 @@ public static partial class Wp11Rules
 
     internal static DateTimeOffset? T(TimelineEvent e) => e.Time.Utc;
 
-    internal static string Time(DateTimeOffset? t) => t is { } x ? x.ToString("yyyy-MM-dd HH:mm") + " UTC" : "oră necunoscută";
+    internal static string Time(DateTimeOffset? t) => t is null ? "oră necunoscută" : LogAnalyzer.Dfir.Language.CaseClock.At(t);
 
     internal static string Join(IEnumerable<string> items, int max = 10)
     {

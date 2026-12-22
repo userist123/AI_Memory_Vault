@@ -15,7 +15,16 @@ namespace LogAnalyzer.Dfir.Windows.Investigation;
 /// </summary>
 public static class InvestigationReportPdf
 {
-    private static readonly System.Text.RegularExpressions.Regex StepTime = new(@"^\[(\d{2}:\d{2})\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex StepTime = new(@"^\[[^\]]*\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>One step of a chain without technical words; its time stays as the analysis wrote it (an older case wrote „[08:44 UTC]”).</summary>
+    public static string ChainStepText(string step)
+    {
+        var time = StepTime.Match(step).Value;
+        var rest = LogAnalyzer.Dfir.Language.PlainStory.WithoutTechnicalTerms(RoText.StripVolumes(step[time.Length..]));
+        // „[08:44]” of a case analysed before the steps carried their zone was a UTC time
+        return (time.Length == 7 ? time[..^1] + " UTC] " : time.Length > 0 ? time + " " : "") + rest;
+    }
 
     // WP18 S5: "Pentru cine este raportul?" chooses sections, never facts.
     private const string Ink = "#0f172a", Muted = "#64748b", Line = "#cbd5e1";
@@ -313,9 +322,8 @@ public static class InvestigationReportPdf
                         {
                             cc.Spacing(1);
                             P(cc, $"{Plain(c)}  [{RoLabels.Severity(c.Severity)} · {RoLabels.Classification(c.Classification)} · {c.FindingId}]").Bold();
-                            // the steps' clock times are built in UTC by the correlation rule; said beside each, so they are not read in the case's zone
                             foreach (var step in c.Description.Split(" → "))
-                                P(cc, "→ " + StepTime.Replace(LogAnalyzer.Dfir.Language.PlainStory.WithoutTechnicalTerms(RoText.StripVolumes(step)), "[$1 UTC]")).FontSize(7.5f);
+                                P(cc, "→ " + ChainStepText(step)).FontSize(7.5f);
                             P(cc, "Atenție: " + string.Join(" ", c.AlternativeExplanations)).FontSize(7).Italic().FontColor(Muted);
                             foreach (var m in c.MissingEvidence) P(cc, "Lipsește: " + m).FontSize(7).Italic().FontColor(Muted);
                             foreach (var x in c.ContradictingEvidence) P(cc, "Contrazice: " + x).FontSize(7).Italic().FontColor("#92400e");

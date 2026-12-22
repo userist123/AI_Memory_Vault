@@ -139,7 +139,9 @@ public class SameFactOnceTests
         Finding S(double m, string title) => Other("X", Severity.High, m, description: title);
         var steps = new[] { S(0, "a"), S(1, "a"), S(2, "a") };
         var text = Correlation.ChainSteps(steps);
-        Assert.Matches(@"^\[\d\d:\d\d UTC\] .* \(3 ori, ultima la \d\d:\d\d UTC\)$", text);
+        // wave 8: the steps tell the time of the case's clock, with its day
+        using var clock = LogAnalyzer.Dfir.Language.CaseClock.Use(TimeZoneInfo.Utc);
+        Assert.Matches(@"^\[\d{4}-\d\d-\d\d \d\d:\d\d UTC\] .* \(3 ori, ultima la \d{4}-\d\d-\d\d \d\d:\d\d UTC\)$", Correlation.ChainSteps(steps));
     }
 
     private static readonly DateTime Install = new(2026, 12, 14, 0, 10, 0, DateTimeKind.Utc);
