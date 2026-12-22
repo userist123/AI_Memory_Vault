@@ -132,7 +132,7 @@ folder instead of `<VAULT>`. In this repository `AGENTS.md` says the same, longe
    `heavy`: the strongest one, in the main session. You cannot switch your own model: use a helper agent, or tell the owner.
 5. **Finish with proof:** the command you ran, its result, what you did not check.
 
-What the router answered on 2026-12-22, and what a good agent does with it:
+What the router answers (checked by `20_TESTS/test_install_guides.py`), and what a good agent does with it:
 
 | The owner says | Skill | Tier | Review | What you do |
 |---|---|---|---|---|
