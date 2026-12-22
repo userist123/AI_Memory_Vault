@@ -1,4 +1,4 @@
-"""cost-router native Claude Code hooks: PostToolUse telemetry, idempotency keys, fail-open behaviour."""
+"""cost-router native Claude Code hooks: the usage report, idempotency keys, fail-open behaviour."""
 from __future__ import annotations
 
 import json
@@ -52,9 +52,18 @@ def state_dir(home: Path) -> Path:
     return home / ".claude" / "cache" / "cost-router"
 
 
-def usage_entries(home: Path, sid=SID):
-    f = state_dir(home) / f"route-{sid}.agent_usage.jsonl"
-    return [json.loads(ln) for ln in f.read_text(encoding="utf-8").splitlines() if ln] if f.exists() else []
+def one_agent(home: Path) -> Path:
+    """A session in which one agent sent two requests; the path of its transcript."""
+    main = home / "projects" / f"{SID}.jsonl"
+    sub = main.with_suffix("") / "subagents"
+    sub.mkdir(parents=True)
+    main.write_text("", encoding="utf-8")
+    (sub / "agent-a1.jsonl").write_text("".join(json.dumps(
+        {"type": "assistant", "message": {"id": i, "model": "claude-haiku-5-5", "content": "SECRET",
+                                          "usage": {"input_tokens": 1000, "output_tokens": 200}}}) + "\n" for i in "xy"),
+        encoding="utf-8")
+    (sub / "agent-a1.meta.json").write_text(json.dumps({"agentType": "Explore", "description": "SECRET"}), encoding="utf-8")
+    return main
 
 
 def post_payload(tool_use_id="toolu_1", **over):
@@ -83,33 +92,11 @@ def bash(tid, **extra):
             "tool_input": {"command": "ls -la src"}, **extra}
 
 
-# a. telemetry -------------------------------------------------------------------------
-
-def test_agent_usage_recorded_once_and_idempotent(tmp_path):
-    for _ in range(2):
-        r = run(USAGE_HOOK, post_payload(), tmp_path)
-        assert r.returncode == 0 and r.stdout == ""
-    entries = usage_entries(tmp_path)
-    assert len(entries) == 1
-    e = entries[0]
-    assert e["resolved_model"] == "claude-haiku-5-5" and e["requested_model"] == "opus"
-    assert (e["input_tokens"], e["cache_creation_input_tokens"], e["cache_read_input_tokens"],
-            e["output_tokens"]) == (2, 43818, 100, 5)
-    assert e["agent_id"] == "a1b2c3" and e["total_tokens"] == 43825 and e["duration_ms"] == 1234
-    assert e["est_cost_usd"] > 0
-    raw = (state_dir(tmp_path) / f"route-{SID}.agent_usage.jsonl").read_text(encoding="utf-8")
-    assert "SECRET" not in raw
-
-
-def test_distinct_tool_use_ids_are_both_recorded(tmp_path):
-    run(USAGE_HOOK, post_payload("t1"), tmp_path)
-    run(USAGE_HOOK, post_payload("t2"), tmp_path)
-    assert len(usage_entries(tmp_path)) == 2
-
-
-# b. fail open -------------------------------------------------------------------------
+# b. the former usage hook does nothing, whatever it is given ------------------------------
 
 @pytest.mark.parametrize("payload", [
+    post_payload(),
+    "\ufeff" + json.dumps(post_payload()),
     post_payload(tool_name="Bash"),
     post_payload(tool_response="plain string"),
     "{not json",
@@ -117,18 +104,16 @@ def test_distinct_tool_use_ids_are_both_recorded(tmp_path):
     post_payload(hook_event_name="Weird", tool_name="Other"),
     post_payload(tool_use_id=""),
 ])
-def test_usage_hook_ignores_bad_input(tmp_path, payload):
+def test_usage_hook_writes_and_says_nothing(tmp_path, payload):
     r = run(USAGE_HOOK, payload, tmp_path)
-    assert r.returncode == 0 and r.stdout == ""
-    assert usage_entries(tmp_path) == []
+    assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
+    assert list(tmp_path.iterdir()) == []
 
 
 # c. unwritable state --------------------------------------------------------------------
 
 def test_unwritable_state_dir_is_fail_open(tmp_path):
     (tmp_path / ".claude").write_text("i am a file, not a directory", encoding="utf-8")
-    r = run(USAGE_HOOK, post_payload(), tmp_path)
-    assert r.returncode == 0 and r.stdout == ""
     r = run(ENFORCE, bash("t1"), tmp_path)
     assert r.returncode == 0 and r.stdout == ""
 
@@ -259,7 +244,7 @@ def test_estimate_cost_prices_one_hour_cache_writes_at_the_1h_card():
     assert transcript_usage.estimate_cost_usd(spec["model_id"], usage, POLICY) == pytest.approx(expected)
 
 
-def test_usage_split_and_entry_carry_the_cache_creation_breakdown(tmp_path):
+def test_usage_split_carries_the_cache_creation_breakdown(tmp_path):
     probe = ROOT / "07_EVALUATION" / "reports" / "cost_router_claude_native_probe_2026-10-21" / "posttooluse_agent.jsonl"
     rec = json.loads(probe.read_text(encoding="utf-8").splitlines()[0])
     assert rec["usage"]["cache_creation"]["ephemeral_5m_input_tokens"] == 43818  # probe payload shape
@@ -268,14 +253,6 @@ def test_usage_split_and_entry_carry_the_cache_creation_breakdown(tmp_path):
     t.write_text(json.dumps({"message": {"usage": usage}}) + "\n", encoding="utf-8")
     s = transcript_usage.usage_split(t)
     assert (s["cache_creation_1h_input_tokens"], s["cache_creation_5m_input_tokens"]) == (40000, 3818)
-    card = POLICY["models"]["opus"]["usd_per_mtok"]
-    resp = {"resolvedModel": "claude-opus-5-5", "usage": usage}
-    assert run(USAGE_HOOK, post_payload("tcc", tool_response=resp), tmp_path).returncode == 0
-    e = usage_entries(tmp_path)[0]
-    assert (e["cache_creation_1h_input_tokens"], e["cache_creation_5m_input_tokens"]) == (40000, 3818)
-    expected = (2 * card["input"] + 40000 * card["cache_write_1h"] + 3818 * card["cache_write_5m"]
-                + 5 * card["output"]) / 1e6
-    assert e["est_cost_usd"] == pytest.approx(expected)
 
 
 def test_estimate_cost_uses_the_longest_model_id_prefix_never_the_first_entry():
@@ -361,12 +338,6 @@ def run_parallel(hook, payloads, home):
     return [p.communicate(json.dumps(pl), timeout=120)[0] for p, pl in zip(procs, payloads)]
 
 
-def test_parallel_usage_hooks_record_everything_and_leave_no_tmp(tmp_path):
-    run_parallel(USAGE_HOOK, [post_payload(f"par{i}") for i in range(10)], tmp_path)
-    assert sorted(e["tool_use_id"] for e in usage_entries(tmp_path)) == sorted(f"par{i}" for i in range(10))
-    assert list(state_dir(tmp_path).glob("*.tmp")) == []
-
-
 def test_parallel_enforce_hooks_leave_no_tmp_and_reach_a_deny(tmp_path):
     write_route(tmp_path)
     outs = run_parallel(ENFORCE, [bash(f"pe{i}") for i in range(20)], tmp_path)
@@ -374,18 +345,6 @@ def test_parallel_enforce_hooks_leave_no_tmp_and_reach_a_deny(tmp_path):
     decisions = [json.loads(o)["hookSpecificOutput"].get("permissionDecision") if o.strip() else "allow" for o in outs]
     assert decisions.count("allow") >= 1  # the free calls are never denied
     assert decisions.count("deny") >= 4  # best effort by design: counts may race
-
-
-def test_agent_usage_sidecar_skips_corrupt_lines_and_caps_strings(tmp_path, monkeypatch):
-    run(USAGE_HOOK, post_payload("c1", tool_input={"model": "m" * 200}), tmp_path)
-    with (state_dir(tmp_path) / f"route-{SID}.agent_usage.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write("{corrupt\n")
-    run(USAGE_HOOK, post_payload("c2"), tmp_path)
-    import route_state
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    es = route_state.agent_usage(SID)
-    assert [e["tool_use_id"] for e in es] == ["c1", "c2"] and len(es[0]["requested_model"]) == 64
 
 
 # F-DEADLOCK -----------------------------------------------------------------------------
@@ -804,48 +763,25 @@ def test_compact_route_line_names_a_high_risk(tmp_path):
 
 # h. settings ----------------------------------------------------------------------------
 
-def test_project_settings_reference_existing_hook_files_and_post_tool_use():
+def test_project_settings_reference_existing_hook_files():
     s = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
     commands = [h["command"] for entries in s["hooks"].values() for e in entries for h in e["hooks"]]
     files = {m for c in commands for m in re.findall(r"\.claude/skills/cost-router/([\w./-]+\.py)", c)}
-    assert "hook_agent_usage.py" in files
+    assert files
     for f in files:
         assert (SKILL / f).is_file(), f
-    post = s["hooks"]["PostToolUse"]
-    assert post[0]["matcher"] == "Agent|Task" and "hook_agent_usage.py" in post[0]["hooks"][0]["command"]
-    assert post[0]["hooks"][0]["timeout"] == 10
 
 
-def test_report_runs_on_empty_state_and_lists_recorded_usage(tmp_path):
-    r = run(USAGE_HOOK, "", tmp_path, args=["--report"])
-    assert r.returncode == 0
-    run(USAGE_HOOK, post_payload(), tmp_path)
-    r = run(USAGE_HOOK, "", tmp_path, args=["--report", SID])
-    assert r.returncode == 0 and "claude-haiku-5-5" in r.stdout and "sum est_cost_usd" in r.stdout
-
-
-def test_missing_usage_is_stored_as_unknown_not_zero_and_reported_unknown(tmp_path):
-    """Audit D / T1: a tool_response without usage categories must not become 0 tokens / a priced 0-cost spawn."""
-    payload = post_payload("t_missing")
-    payload["tool_response"]["usage"] = {"input_tokens": 2, "output_tokens": 5}   # cache categories absent
-    run(USAGE_HOOK, payload, tmp_path)
-    nousage = post_payload("t_nousage")
-    del nousage["tool_response"]["usage"], nousage["tool_response"]["totalTokens"]
-    run(USAGE_HOOK, nousage, tmp_path)
-    run(USAGE_HOOK, post_payload("t_full"), tmp_path)
-    e1, e2, e3 = usage_entries(tmp_path)
-    assert e1["usage_complete"] is False
-    assert e1["missing_fields"] == ["cache_read_input_tokens", "cache_creation_input_tokens"]
-    assert e1["cache_read_input_tokens"] is None and e1["cache_creation_input_tokens"] is None
-    assert (e1["input_tokens"], e1["output_tokens"]) == (2, 5) and e1["est_cost_usd"] is None
-    assert e2["usage_complete"] is False and e2["total_tokens"] is None and len(e2["missing_fields"]) == 4
-    assert all(e2[k] is None for k in e2["missing_fields"])
-    assert e3["usage_complete"] is True and e3["missing_fields"] == [] and e3["est_cost_usd"] > 0
-    out = run(USAGE_HOOK, "", tmp_path, args=["--report", SID]).stdout
-    assert out.count("unknown") >= 5                                     # unknown cells, never 0
-    first = [ln for ln in out.splitlines() if ln.startswith("claude-haiku-5-5")][0]
-    assert first.split()[2:6] == ["2", "unknown", "unknown", "5"]        # in, cache_r, cache_w, out
-    assert "lower bound: 2 spawn(s) with unknown usage" in out
+def test_report_reads_the_transcripts_of_the_agents(tmp_path):
+    r = run(USAGE_HOOK, "", tmp_path, args=["--report", "no-such-session"])
+    assert r.returncode == 1 and r.stdout == "" and r.stderr.startswith("no transcript")
+    r = run(USAGE_HOOK, "", tmp_path, args=["--report", str(one_agent(tmp_path))])
+    price = POLICY["models"]["haiku"]["usd_per_mtok"]
+    usd = (2000 * price["input"] + 400 * price["output"]) / 1e6  # both requests, not only the last
+    row = next(line for line in r.stdout.splitlines() if line.startswith("Explore"))
+    assert r.returncode == 0 and "1 agents, 2 requests" in r.stdout and "list prices" in r.stdout
+    assert row.split() == ["Explore", "claude-haiku-5-5", "2", "2,000", "0", "400", f"{usd:.4f}"]
+    assert "SECRET" not in r.stdout
 
 
 # i. repo map ----------------------------------------------------------------------------
@@ -853,12 +789,13 @@ def test_missing_usage_is_stored_as_unknown_not_zero_and_reported_unknown(tmp_pa
 def test_repo_map_adds_state_line_only_on_compact(tmp_path):
     write_route(tmp_path)
     base = {"session_id": SID, "hook_event_name": "SessionStart", "cwd": str(tmp_path)}
-    run(USAGE_HOOK, post_payload(), tmp_path)
-    out = run(REPO_MAP, {**base, "source": "compact"}, tmp_path)
-    assert out.returncode == 0
-    ctx = json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"]
-    line = [ln for ln in ctx.splitlines() if ln.startswith("cost-router:")][0]
-    assert "class=implement" in line and "subagents=1" in line and len(line) < 200
+    for extra, end in (({"transcript_path": str(one_agent(tmp_path))}, " subagents=1"), ({}, " main_calls=0"),
+                       ({"transcript_path": str(tmp_path / "gone.jsonl")}, " main_calls=0")):
+        out = run(REPO_MAP, {**base, "source": "compact", **extra}, tmp_path)
+        assert out.returncode == 0
+        ctx = json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"]
+        line = [ln for ln in ctx.splitlines() if ln.startswith("cost-router:")][0]
+        assert "class=implement" in line and line.endswith(end) and len(line) < 200  # the count, and no dollars
     out = run(REPO_MAP, {**base, "source": "startup"}, tmp_path)
     assert out.returncode == 0 and "cost-router:" not in out.stdout
 
@@ -936,8 +873,9 @@ def test_cost_router_off_makes_every_hook_inert(tmp_path, hook):
 
 
 def test_cost_router_off_is_off_by_default_and_unset_hooks_still_work(tmp_path):
-    r = run(SKILL / "hook_agent_usage.py", post_payload(), tmp_path)
-    assert r.returncode == 0 and len(usage_entries(tmp_path)) == 1
+    write_route(tmp_path)
+    assert run(ENFORCE, bash("t1"), tmp_path).returncode == 0
+    assert json.loads((state_dir(tmp_path) / f"route-{SID}.json").read_text(encoding="utf-8"))["main_calls"] == 1
 
 
 # phase 3: fewer model tokens per task (behavioural defaults, each env-switchable) -----------------

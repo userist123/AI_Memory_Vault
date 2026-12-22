@@ -131,10 +131,10 @@ HOOK_SPECS = (  # (event, script, matcher)
     ("PreToolUse", "hook_agent_model.py", "Agent|Task"),
     ("PreToolUse", "hook_enforce_route.py", "Edit|Write|NotebookEdit|Bash|Read|Grep|Glob"),
     ("PreToolUse", "hook_resume_guard.py", "SendMessage"),
-    ("PostToolUse", "hook_agent_usage.py", "Agent|Task"),
     ("SessionStart", "hook_repo_map.py", "startup|clear|compact"),
     ("SessionStart", "hook_self_update.py", "startup|resume"),
 )
+OUR_EVENTS = tuple(dict.fromkeys([spec[0] for spec in HOOK_SPECS] + ["PostToolUse"]))  # the last: only in old installs
 HOOK_TIMEOUT = {"hook_self_update.py": 60}  # seconds; a fetch is about two, the rest is margin
 PRIVILEGED_AGENTS = ("fable-consultant", "fable-executor", "vault-reviewer")  # also pinned for the Agent hook
 SHIPPED_AGENTS = ("Explore.md", "vault-worker.md", "vault-reviewer.md", "fable-consultant.md", "check-runner.md",
@@ -333,7 +333,7 @@ def load_settings(settings_path: Path) -> dict:
         raise InstallError(f"{settings_path} must contain a JSON object", "settings-invalid")
     hooks, perms = data.get("hooks", {}), data.get("permissions", {})
     if not (isinstance(hooks, dict) and isinstance(perms, dict) and isinstance(perms.get("deny", []), list)
-            and all(isinstance(hooks.get(event, []), list) for event, _, _ in HOOK_SPECS)):
+            and all(isinstance(hooks.get(event, []), list) for event in OUR_EVENTS)):
         raise InstallError(f"{settings_path}: \"hooks\" or \"permissions\" does not have the shape Claude Code uses; "
                            "fix it by hand", "settings-invalid")
     return data
@@ -359,7 +359,7 @@ def _without_ours(entries: list) -> list:
 
 def _apply_hooks(settings: dict, skill_dir: Path, remove: bool) -> None:
     hooks = settings.get("hooks", {})
-    for event in dict.fromkeys(spec[0] for spec in HOOK_SPECS):  # an event may carry several of our hooks
+    for event in OUR_EVENTS:  # an event may carry several of our hooks
         entries = _without_ours(hooks.get(event, []))
         if not remove:
             entries += [hook_entry(skill_dir, script, matcher) for ev, script, matcher in HOOK_SPECS if ev == event]

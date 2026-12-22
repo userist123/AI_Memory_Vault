@@ -110,15 +110,20 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   Fable session) is still validated and rewritten. `hook_agent_usage.py --report` still works.
 
 <a id="4a1-telemetry"></a>
-### 4A.1. Subagent usage telemetry and idempotency
+### 4A.1. Subagent usage and idempotency
 
-- **Telemetry**: `hook_agent_usage.py` (PostToolUse on `Agent|Task`) records per subagent, in
-  `route-<sid>.agent_usage.jsonl` (append-only JSON lines, last 200): resolved model, requested model, the 4-way token split
-  (input, cache_read, cache_creation, output), total tokens, duration, tool-use count and an
-  estimated USD cost from the policy rate card (`transcript_usage.estimate_cost_usd`; unknown model
-  -> `null`, never an invented price). Prompt and subagent content are never stored; it prints nothing.
-- **Idempotency keys** (`route_state.seen_event`, sidecar `route-<sid>.seen`, last 500 keys): `post:<tool_use_id>`
-  (telemetry), `pre:<tool_use_id>` (main-session call counter; a replay returns the same decision),
+- **Usage**: Claude Code keeps a transcript of every agent, also of background, workflow and resumed ones
+  (`<session>/subagents/**/agent-<id>.jsonl`). The report below reads those; no hook records anything. An older
+  registration of `hook_agent_usage.py` under `PostToolUse` does nothing; `install.py` removes it from the user settings.
+- **Report**: `python .claude/skills/cost-router/hook_agent_usage.py --report [session]` (a session id, the path of a
+  transcript, or nothing: the newest session of the current folder) prints the 20 agents with the highest cost, one line
+  for the rest, the totals by model and by agent type and the sum: requests, tokens, dollars at the policy's list prices.
+  A model without a price is named as unpriced. Read-only; no description, brief or answer is printed.
+- **State line**: after a compaction `hook_repo_map.py` adds one `cost-router:` line with the route, the main-session
+  calls and the number of agents; the dollars are only in the report, because they need every transcript read
+  (over 100 MB in a long session).
+- **Idempotency keys** (`route_state.seen_event`, sidecar `route-<sid>.seen`, last 500 keys):
+  `pre:<tool_use_id>` (main-session call counter; a replay returns the same decision),
   `resume:<tool_use_id>` (resume counter), `prompt:<prompt_id>` (prompt routing). Hooks of one event
   run in parallel and an identical command in several settings files runs once, but a copy under a
   different path (a global install) runs twice, so a repeated id must not count twice.
@@ -129,9 +134,6 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   an unknown event, an unwritable state directory or any exception means exit 0 with no output.
 - **context_tokens** = `input_tokens + cache_read_input_tokens + cache_creation_input_tokens` of the
   last assistant message (output excluded); `transcript_usage.usage_split()` returns all parts.
-- **Report**: `python .claude/skills/cost-router/hook_agent_usage.py --report [session_id]` prints the
-  recorded subagents with per-model totals and the summed estimated cost (read-only). After a
-  compaction `hook_repo_map.py` also adds one `cost-router:` state line to the context.
 
 <a id="4a2-context-size"></a>
 ## 4A.2. Context-size switches (environment)

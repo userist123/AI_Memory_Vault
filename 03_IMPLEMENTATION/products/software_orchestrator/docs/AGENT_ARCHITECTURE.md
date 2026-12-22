@@ -50,7 +50,6 @@ This project defines no hooks of its own.
 | PreToolUse | Agent\|Task | hook_agent_model.py | sets the real subagent model from the brief's route; can block a spawn |
 | PreToolUse | Edit\|Write\|NotebookEdit\|Bash\|Read\|Grep\|Glob | hook_enforce_route.py | enforces the route per tool call |
 | PreToolUse | SendMessage | hook_resume_guard.py | limits resuming a subagent |
-| PostToolUse | Agent\|Task | hook_agent_usage.py | records subagent usage |
 | SessionStart | startup\|clear\|compact | hook_repo_map.py | injects the repo map |
 | SessionStart | startup\|resume | hook_self_update.py | cost-router self-update |
 

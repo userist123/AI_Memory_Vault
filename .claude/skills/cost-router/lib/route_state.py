@@ -346,7 +346,6 @@ def spawns(session_id) -> list:
 
 
 SEEN_MAX = 500
-USAGE_MAX = 200
 
 
 def seen_get(session_id, key: str):
@@ -374,44 +373,6 @@ def seen_event(session_id, key: str, value=True, record: bool = True) -> bool:
             seen.pop(next(iter(seen)))
         _write_json(path, seen)
     return False
-
-
-def record_agent_usage(session_id, entry: dict) -> bool:
-    """Append one per-subagent usage entry as one JSON line to route-<sid>.agent_usage.jsonl.
-    Append-only on purpose: no read-modify-write, so parallel hooks cannot lose or tmp-leak entries;
-    a single small O_APPEND write is atomic enough for this purpose."""
-    path = _session_json(session_id, ".agent_usage.jsonl")
-    if path is None:
-        return False
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        prefix = ""
-        if path.exists() and path.stat().st_size:  # a torn last line (crash mid-write) must not swallow this entry
-            with path.open("rb") as fh:
-                fh.seek(-1, os.SEEK_END)
-                prefix = "" if fh.read(1) == b"\n" else "\n"
-        with path.open("a", encoding="utf-8") as fh:
-            fh.write(prefix + json.dumps(entry) + "\n")
-        return True
-    except Exception:
-        return False
-
-
-def agent_usage(session_id) -> list:
-    """Recorded entries (last USAGE_MAX); corrupt lines are skipped."""
-    path = _session_json(session_id, ".agent_usage.jsonl")
-    out: list = []
-    try:
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                e = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(e, dict):
-                out.append(e)
-    except Exception:
-        return []
-    return out[-USAGE_MAX:]
 
 
 def new_state(task_class: str, model: Optional[str], subagent: Optional[str], prompt_hash: str,

@@ -462,7 +462,7 @@ def test_a_failure_at_any_step_leaves_the_old_install_in_place(src, home, monkey
               "settings": _settings(home), "rules": home / ".claude" / "CLAUDE.md"}[fail_at]
     if fail_at == "settings":  # force a settings write: drop one of our hooks first
         data = json.loads(_settings(home).read_text(encoding="utf-8"))
-        data["hooks"].pop("PostToolUse")
+        data["hooks"].pop("SessionStart")
         _settings(home).write_text(json.dumps(data), encoding="utf-8")
         before = _tree(home)
     failed = []

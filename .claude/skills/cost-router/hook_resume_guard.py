@@ -56,7 +56,7 @@ def still_running(transcript) -> bool:
             if time.time() - info.st_mtime > RUNNING_SECONDS:
                 return False
             fh.seek(max(0, info.st_size - TAIL_BYTES))
-            lines = fh.read().decode("utf-8", "replace").splitlines()
+            lines = fh.read().decode("utf-8", "replace").split("\n")  # a string may hold U+2028 raw
     except OSError:
         return False
     for line in reversed(lines):

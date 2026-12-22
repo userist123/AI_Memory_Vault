@@ -185,10 +185,10 @@ prompt, goal or brief, keeps the work on this machine: no subagent, no cloud mod
 private reading for this prompt and its short follow-ups; only the owner types it. `#local` wins.
 (details: references/enforcement.md#4a-enforcement)
 
-### 4A.1. Subagent usage telemetry and idempotency
+### 4A.1. Subagent usage and idempotency
 
-`hook_agent_usage.py` records per-subagent tokens and estimated cost (never content); replayed tool ids
-count once; these hooks fail open. Report: `hook_agent_usage.py --report [session_id]`.
+`hook_agent_usage.py --report [session]` sums every agent's tokens and list-price cost from the
+transcripts (never content). Replayed tool ids count once; these hooks fail open.
 (details: references/enforcement.md#4a1-telemetry)
 
 ## 4A.2. Context-size switches (environment)

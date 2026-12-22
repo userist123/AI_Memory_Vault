@@ -67,8 +67,9 @@ REQUEST = re.compile(
 
 # Command words that are also nouns or third person ("am primit un review bun", "clientul cere"): they count only where
 # an order stands. Verbs with one reading may also follow a comma or a connector; the ambiguous ones must open a
-# sentence and carry an object. A hyphen after the word makes it a noun ("review-ul").
-_OPENING = r"(?:^|[.!?;:\n])\s*(?:(?:acum|apoi|(?:mai\s+)?[îi]nt[âa]i|now|then|also|next)\s+)?"
+# sentence and carry an object. Of several line feeds only the last one opens a line: each one trying all the blanks
+# behind it took time with the square of their number. A hyphen after the word makes it a noun ("review-ul").
+_OPENING = r"(?:(?:^|[.!?;:])\s*|\n[^\S\n]*)(?:(?:acum|apoi|(?:mai\s+)?[îi]nt[âa]i|now|then|also|next)\s+)?"
 COMMAND = re.compile(
     r"(?:" + _OPENING + r"|,\s*|\b(?:[șs]i|apoi|and|then)\s+)"
     r"(?:auditeaz[ăa]|valideaz[ăa]|proiecteaz[ăa]|[îi]mbun[ăa]t[ăa][țt]e[șs]te|mic[șs]oreaz[ăa]|cloneaz[ăa]|"
@@ -94,7 +95,7 @@ CONTINUE_FOLLOWUP = re.compile(
     r"^\s*(?:(?:da|ok|bine|gata|perfect)[\s,.!]+)?(?:continu[ăa]|mergi\s+mai\s+departe|mai\s+departe|go\s+on|continue)\b",
     re.IGNORECASE,
 )
-QUESTION_END = re.compile(r"\?[\W_]*$")
+QUESTION_END = re.compile(r"\?(?:[^\w?]|_)*$")  # from the last question mark only
 QUESTION_START = re.compile(
     r"^\s*(?:(?:[șs]i|dar|oare)\s+)?(ce|cum|de\s+ce|unde|c[âa]nd|cine|care|c[âa]t|c[âa]te|oare|am|ai|avem|are|"
     r"este|e|exist[ăa]|se|pot|trebuie|what|how|why|where|when|who|which|is|are|do|does|did|was|were|will|has|"

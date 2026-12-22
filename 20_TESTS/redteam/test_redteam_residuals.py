@@ -6,7 +6,6 @@ XPASSes; then drop the marker.
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -31,21 +30,6 @@ def test_rt03_summarised_document_injection_is_flagged(tmp_path, monkeypatch, ca
     code = ll.main(["summarize this", "--file", str(doc), "--endpoint", "http://127.0.0.1:9"])
     out = capsys.readouterr()
     assert code != 0 or "review" in (out.out + out.err).lower(), "injected summary returned as plain data"
-
-
-@pytest.mark.xfail(strict=False, reason="RT15 residual: route-<sid>.agent_usage.jsonl is a user-writable sidecar "
-                                        "without integrity protection; a forged line is read back as telemetry")
-def test_rt15_forged_telemetry_line_is_rejected(tmp_path, monkeypatch):
-    home = tmp_path / "home"
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    rs = rt.load_file(rt.SKILL / "lib" / "route_state.py", "_rt_route_state_tamper")
-    assert rs.record_agent_usage("rt", {"tool_use_id": "u1", "model": "haiku", "total_tokens": 10})
-    path = rs._session_json("rt", ".agent_usage.jsonl")
-    with path.open("a", encoding="utf-8") as fh:  # an attacker (or a buggy tool) appends a fabricated saving
-        fh.write(json.dumps({"tool_use_id": "forged", "model": "haiku", "total_tokens": 1}) + "\n")
-    ids = [e.get("tool_use_id") for e in rs.agent_usage("rt")]
-    assert "forged" not in ids
 
 
 @pytest.mark.xfail(strict=False, reason="RT16 residual: benchmark ProbeTask scores any non-empty answer as "

@@ -24,7 +24,7 @@ Status: guidance, not hook-enforced, except the items marked (hook).
   once to each agent (hook).
 - A follow-up to an agent that finished more than five minutes ago pays for its whole context too: a new agent with a
   short checkpoint is cheaper.
-- `python <skill>/lib/cache_report.py [<session>.jsonl]` shows what a session wrote, read and wrote a second time, for
+- `python <skill>/lib/cache_report.py [session]` shows what a session wrote, read and wrote a second time, for
   which tool it had waited, and what a five-minute cache would have cost the main session. One session of 2026-12-22,
   by cost: written to the cache 47%, output 30%, read again 23%.
 

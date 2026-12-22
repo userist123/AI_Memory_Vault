@@ -1,6 +1,6 @@
 """What a session paid for its prompt cache, read from its transcripts. Started by hand; changes nothing, prints no content.
 
-    python cache_report.py [<session>.jsonl]        without a file: the newest session of the current folder
+    python cache_report.py [session]     a session id, the path of a transcript, or nothing: the newest of this folder
 
 It answers where the money went, what was written a second time because a cache had ended during a wait, and what a
 five-minute cache would have cost the main session (the setting `promptCacheTtl`; on a subscription it is one hour).
@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from transcript_usage import estimate_cost_usd, subagents_dir  # noqa: E402
+from transcript_usage import agent_files, estimate_cost_usd  # noqa: E402
 
 FIVE_MINUTES, ONE_HOUR = 300, 3600
 NO_TOOL = "a person or a notice"
@@ -32,7 +32,12 @@ def _time(record: dict) -> float:
 
 
 def _split(usage: dict) -> dict:
-    n = lambda source, key: int(source.get(key) or 0)  # noqa: E731
+    def n(source, key) -> int:
+        value = int(source.get(key) or 0)
+        if not 0 <= value < 10**12:
+            raise ValueError("not a number of tokens")
+        return value
+
     written, by_life = n(usage, "cache_creation_input_tokens"), usage.get("cache_creation") or {}
     hour = n(by_life, "ephemeral_1h_input_tokens")
     return {"input_tokens": n(usage, "input_tokens"), "cache_read_input_tokens": n(usage, "cache_read_input_tokens"),
@@ -120,7 +125,7 @@ def report(session: Path, policy: dict) -> str:
         return f"{len(lost):4} times  ${dollars:7.2f}  {why or tools}"
 
     main = requests(session)
-    agents = [rows for f in sorted(subagents_dir(session).rglob("agent-*.jsonl")) if (rows := requests(f))]
+    agents = [rows for f in agent_files(session) if (rows := requests(f))]
     lines = []
     for name, group in (("main session", main), (f"{len(agents)} subagents", [r for rows in agents for r in rows])):
         total = usd(group)
@@ -149,18 +154,27 @@ def report(session: Path, policy: dict) -> str:
     return "\n".join(lines)
 
 
+def find_session(name: str = "") -> Path | None:
+    """The transcript with this session id or path; without a name the newest session of the current folder."""
+    try:
+        projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+        if not name:
+            found = [f for f in (projects / re.sub(r"[^A-Za-z0-9]", "-", os.getcwd())).glob("*.jsonl") if f.is_file()]
+            return max(found, key=lambda f: f.stat().st_mtime, default=None)
+        by_id = re.fullmatch(r"[A-Za-z0-9_-]{1,128}", name)
+        found = projects.glob(f"*/{name}.jsonl") if by_id else [Path(name)]
+        return next((f for f in found if f.suffix.lower() == ".jsonl" and f.is_file()), None)
+    except (OSError, ValueError):
+        return None
+
+
 def main(argv: list) -> int:
     if len(argv) > 1 or argv and argv[0].startswith("-"):
         print(__doc__, file=sys.stderr)
         return 64
-    if argv:
-        session = Path(argv[0])
-    else:
-        config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-        folder = config / "projects" / re.sub(r"[^A-Za-z0-9]", "-", os.getcwd())
-        session = max(folder.glob("*.jsonl"), key=lambda f: f.stat().st_mtime, default=folder / "*.jsonl")
-    if not session.is_file():
-        print(f"no transcript: {session}", file=sys.stderr)
+    session = find_session(*argv)
+    if session is None:
+        print(f"no transcript: {ascii(argv[0][:200]) if argv else 'the current folder has no session'}", file=sys.stderr)
         return 1
     from route import policy_path  # noqa: E402
     print(report(session, json.loads(Path(policy_path()).read_text(encoding="utf-8"))))

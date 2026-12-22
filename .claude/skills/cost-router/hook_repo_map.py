@@ -16,18 +16,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 
 
-def state_line(session_id) -> str:
-    """One line (<200 chars) of cost-router state for the context after a compaction; '' if absent."""
+def state_line(session_id, transcript_path=None) -> str:
+    """One line (<200 chars) of cost-router state for the context after a compaction; '' if absent. It counts the agents;
+    their cost would mean reading every transcript and is in hook_agent_usage.py --report."""
     try:
         import route_state  # noqa: E402
         state = route_state.load(session_id)
         if not state:
             return ""
-        entries = route_state.agent_usage(session_id)
-        costs = [e["est_cost_usd"] for e in entries if isinstance(e.get("est_cost_usd"), (int, float))]
-        cost = f"{sum(costs):.4f}" if costs else "n/a"
+        from transcript_usage import agent_files  # noqa: E402
+        known = isinstance(transcript_path, str) and transcript_path and Path(transcript_path).is_file()
+        agents = f" subagents={len(agent_files(transcript_path))}" if known else ""
         return (f"cost-router: route class={state.get('task_class')} model={state.get('model')} "
-                f"main_calls={state.get('main_calls', 0)} subagents={len(entries)} est_cost_usd={cost}")[:199]
+                f"main_calls={state.get('main_calls', 0)}{agents}")[:199]
     except Exception:
         return ""
 
@@ -93,7 +94,7 @@ def main() -> int:
                 cwd = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or "."
                 lines.append(get_map(Path(cwd), max_chars()))
             if source == "compact":  # the map is usually still in the prefix: one state line only
-                lines.append(state_line(data.get("session_id")))
+                lines.append(state_line(data.get("session_id"), data.get("transcript_path")))
         _emit("\n".join(x for x in lines if x))
     except Exception:
         return 0

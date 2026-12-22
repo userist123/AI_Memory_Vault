@@ -102,7 +102,7 @@ def test_records_of_an_unexpected_shape_are_skipped(tmp_path, rep):
     odd += [{**one, "message": {**one["message"], **change}} for change in (
         {"id": ["x"]}, {"usage": 7}, {"usage": {"input_tokens": "many"}}, {"usage": {"output_tokens": [1]}},
         {"usage": {"cache_creation": "x", "input_tokens": 1}}, {"usage": {"input_tokens": float("nan")}},
-        {"usage": {"input_tokens": float("inf")}}, {"content": [{"type": "tool_use", "id": [1]}]})]
+        {"usage": {"input_tokens": float("inf")}}, {"usage": {"input_tokens": -5}}, {"usage": {"output_tokens": 10**30}}, {"content": [{"type": "tool_use", "id": [1]}]})]
     odd.append({"type": "user", "timestamp": _at(1), "message": {"content": [{"type": "tool_result", "tool_use_id": {}}]}})
     rows = rep.requests(_write(tmp_path / "s.jsonl", *odd, *MAIN))
     assert [row["context"] for row in rows] == [10 * M, 11 * M, 12 * M]
@@ -121,4 +121,7 @@ def test_the_command_line(tmp_path):
     _write(folder / "new.jsonl", *MAIN)
     out = run(cwd=work)
     assert out.returncode == 0 and "    3 requests" in out.stdout and "SECRET" not in out.stdout
-    assert run(folder / "new.jsonl").stdout == out.stdout
+    assert run(folder / "new.jsonl").stdout == out.stdout == run("new").stdout  # by path, and by id from another folder
+    for no_session in ("gone", "*", "../../x", folder, __file__):
+        refused = run(no_session)
+        assert refused.returncode == 1 and refused.stdout == "" and refused.stderr.startswith("no transcript: ")

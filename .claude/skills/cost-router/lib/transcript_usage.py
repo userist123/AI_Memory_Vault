@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-TAIL_BYTES = 512 * 1024
+TAIL_BYTES = 512 * 1024  # split on line feeds only: a string in a record may hold U+2028 or U+0085 raw
 
 
 USAGE_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")
@@ -75,7 +75,7 @@ def last_assistant_model(path) -> Optional[str]:
             tail = fh.read().decode("utf-8", errors="replace")
     except Exception:
         return None
-    for line in reversed(tail.splitlines()):
+    for line in reversed(tail.split("\n")):
         if '"model"' not in line:
             continue
         try:
@@ -103,7 +103,7 @@ def usage_split(path) -> Optional[dict]:
             tail = fh.read().decode("utf-8", errors="replace")
     except Exception:
         return None
-    for line in reversed(tail.splitlines()):
+    for line in reversed(tail.split("\n")):
         if '"usage"' not in line:
             continue
         try:
@@ -136,6 +136,16 @@ def subagents_dir(transcript_path) -> Optional[Path]:
         return p.with_suffix("") / "subagents"
     except Exception:
         return None
+
+
+def agent_files(transcript_path) -> list:
+    """The transcripts of all agents of a session, those of its workflows (subfolders) too. Only regular files, and no
+    link that leads out of the session's folder."""
+    d = subagents_dir(transcript_path)
+    if d is None or not d.is_dir():
+        return []
+    root = Path(os.path.realpath(d.parent.parent)) / d.parent.name / d.name
+    return sorted(f for f in d.rglob("agent-*.jsonl") if f.is_file() and root in Path(os.path.realpath(f)).parents)
 
 
 def resolve_subagent(transcript_path, to: str) -> Optional[tuple[str, Path]]:

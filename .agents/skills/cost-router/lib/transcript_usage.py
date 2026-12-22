@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-TAIL_BYTES = 512 * 1024
+TAIL_BYTES = 512 * 1024  # split on line feeds only: a string in a record may hold U+2028 or U+0085 raw
 _USER_REQUEST_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL)
 
 
@@ -38,7 +38,7 @@ def context_tokens(path) -> Optional[int]:
     tail = _read_tail(path)
     if not tail:
         return None
-    for line in reversed(tail.splitlines()):
+    for line in reversed(tail.split("\n")):
         if '"usage"' not in line and '"input_tokens"' not in line:
             continue
         try:
@@ -68,7 +68,7 @@ def last_step_index(path) -> Optional[int]:
     tail = _read_tail(path)
     if not tail:
         return None
-    for line in reversed(tail.splitlines()):
+    for line in reversed(tail.split("\n")):
         if '"step_index"' not in line and '"stepIdx"' not in line:
             continue
         try:
@@ -91,7 +91,7 @@ def last_user_prompt(path) -> str:
     tail = _read_tail(path)
     if not tail:
         return ""
-    for line in reversed(tail.splitlines()):
+    for line in reversed(tail.split("\n")):
         if '"USER_INPUT"' not in line and '"user"' not in line:
             continue
         try:
