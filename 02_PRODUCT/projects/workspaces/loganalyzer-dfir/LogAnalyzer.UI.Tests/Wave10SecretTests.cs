@@ -45,7 +45,130 @@ namespace LogAnalyzer.UI.Tests
         [InlineData("Get-ChildItem x | Select-Object -PassThru", "Get-ChildItem x | Select-Object -PassThru")]
         [InlineData(@"$path = 'C:\a'; $c = Get-Credential", @"$path = 'C:\a'; $c = Get-Credential")]
         [InlineData(@"net use Z: /delete /y", @"net use Z: /delete /y")]
-        public void The_password_is_hidden_and_nothing_else(string input, string expected) => Assert.Equal(expected, EventFacts.Shown(input));
+        public void The_password_is_hidden_and_nothing_else(string input, string expected) => Hides(input, expected);
+
+        /// <summary>Also a second time: a text passes the mask again in the outputs, and must not change any more.</summary>
+        private static void Hides(string input, string expected)
+        {
+            Assert.Equal(expected, EventFacts.Shown(input, 2000));
+            Assert.Equal(expected, EventFacts.Shown(expected, 2000));
+        }
+
+        // review R11B, H1: a program glued to an operator or a bracket
+        [Theory]
+        [InlineData("cmd /c whoami&net user ana Parola1 /add", "cmd /c whoami&net user ana " + M + " /add")]
+        [InlineData("cmd /c whoami&&net user ana Parola1 /add", "cmd /c whoami&&net user ana " + M + " /add")]
+        [InlineData("echo a|net user ana Parola1 /add", "echo a|net user ana " + M + " /add")]
+        [InlineData("hostname||net user ana Parola1", "hostname||net user ana " + M)]
+        [InlineData("hostname;net user ana Parola1 /add", "hostname;net user ana " + M + " /add")]
+        [InlineData("Invoke-Command -ScriptBlock {net user ana Parola1 /add}", "Invoke-Command -ScriptBlock {net user ana " + M + " /add}")]
+        [InlineData("Invoke-Command -ScriptBlock {net user ana Parola1}", "Invoke-Command -ScriptBlock {net user ana " + M + "}")]
+        [InlineData("iex('net user ana Parola1 /add')", "iex('net user ana " + M + " /add')")]
+        [InlineData("$(net user ana Parola1 /add)", "$(net user ana " + M + " /add)")]
+        [InlineData("$(net user ana Parola1)", "$(net user ana " + M + ")")]
+        [InlineData("@net user ana Parola1 /add", "@net user ana " + M + " /add")]
+        [InlineData("cd x&7z a a.7z -pParola1", "cd x&7z a a.7z -p" + M)]
+        [InlineData("cd x&&curl -uuser:Parola1 http://192.0.2.7", "cd x&&curl -uuser:" + M + " http://192.0.2.7")]
+        [InlineData(@"whoami&net use \\srv\d Parola1", @"whoami&net use \\srv\d " + M)]
+        // an @ inside a word is a letter of the password
+        [InlineData("net user ana P@ssw0rd /add", "net user ana " + M + " /add")]
+        // PowerShell passes 'Par&ola1' on without its quotation marks: the second half is not shown either
+        [InlineData("net user ana Par&ola1 /add", "net user ana " + M + "&" + M + " /add")]
+        [InlineData("net user ana Par^&ola1 /add", "net user ana " + M + "^&" + M + " /add")]
+        [InlineData("net user ana Par(ola)1 /add", "net user ana " + M + "(" + M + ")" + M + " /add")]
+        [InlineData("net user ana \"Par&ola 1\" /add", "net user ana " + M + " /add")]
+        [InlineData("net user ana \"Par ola1", "net user ana " + M)]
+        public void An_operator_glued_to_a_command_hides_nothing_from_the_mask(string input, string expected) => Hides(input, expected);
+
+        // review R11B, L3 and L4: the mask covers the password, not the command after it and not an address
+        [Theory]
+        [InlineData(@"net user admin x&C:\Users\Public\evil.exe&whoami", "net user admin " + M + @"&C:\Users\Public\evil.exe&whoami")]
+        [InlineData(@"net user admin x;C:\Users\Public\evil.exe", "net user admin " + M + @";C:\Users\Public\evil.exe")]
+        [InlineData("net user admin x|whoami", "net user admin " + M + "|whoami")]
+        [InlineData("net user admin x & evil.exe", "net user admin " + M + " & evil.exe")]
+        [InlineData("net user admin \"x\\\" & evil.exe", "net user admin " + M + " & evil.exe")]
+        [InlineData("net user admin \"x & evil.exe", "net user admin " + M + " & evil.exe")]
+        [InlineData("net user admin ^\"x & evil.exe", "net user admin " + M + " & evil.exe")]
+        [InlineData("psexec \\\\srv -u a -p \"x\\\"y\" C:\\evil.exe", "psexec \\\\srv -u a -p " + M + " C:\\evil.exe")]
+        [InlineData("start http://a:b&C:\\evil.exe&rem@x", "start http://a:" + M + "&C:\\evil.exe&rem@x")]
+        [InlineData("net user ana Parola1>nul", "net user ana " + M + ">nul")]
+        [InlineData("net >nul user ana Parola1 2>&1", "net >nul user ana " + M + " 2>&1")]
+        [InlineData("tool --password=http://203.0.113.9/evil.ps1", "tool --password=http://203.0.113.9/evil.ps1")]
+        [InlineData(@"tool --password C:\Users\Public\evil.exe", @"tool --password C:\Users\Public\evil.exe")]
+        public void A_second_command_or_an_address_does_not_disappear_behind_the_mask(string input, string expected) => Hides(input, expected);
+
+        // review R11B, M2
+        [Theory]
+        [InlineData("sqlcmd -S srv -U sa -PParola1 -Q x", "sqlcmd -S srv -U sa -P" + M + " -Q x")]
+        [InlineData("osql -U sa -P Parola1", "osql -U sa -P " + M)]
+        [InlineData("bcp db.dbo.t out f.txt -U sa -PParola1 -c", "bcp db.dbo.t out f.txt -U sa -P" + M + " -c")]
+        [InlineData(@"psexec \\srv -u adm -pParola1 cmd", @"psexec \\srv -u adm -p" + M + " cmd")]
+        [InlineData(@"psexec \\srv -u adm -p 1234 cmd", @"psexec \\srv -u adm -p " + M + " cmd")]
+        [InlineData("powershell -Command \"ConvertTo-SecureString \\\"Parola1\\\" -AsPlainText -Force\"", "powershell -Command \"ConvertTo-SecureString " + M + " -AsPlainText -Force\"")]
+        [InlineData("powershell -Command \"$password = \\\"Parola1\\\"; x\"", "powershell -Command \"$password = " + M + "; x\"")]
+        [InlineData("powershell \"ConvertTo-SecureString \"\"Parola1\"\" -AsPlainText\"", "powershell \"ConvertTo-SecureString " + M + " -AsPlainText\"")]
+        [InlineData("New-Object Net.NetworkCredential('adm','Parola1')", "New-Object Net.NetworkCredential('adm'," + M + ")")]
+        [InlineData("[System.Net.NetworkCredential]::new(\"adm\", \"Parola1\", \"dom\")", "[System.Net.NetworkCredential]::new(\"adm\", " + M + ", \"dom\")")]
+        [InlineData("set PGPASSWORD=Parola1&&psql -h srv", "set PGPASSWORD=" + M + "&&psql -h srv")]
+        [InlineData("set PGPASSWORD=Par ola1& psql -h srv", "set PGPASSWORD=" + M + "& psql -h srv")]
+        [InlineData("$env:PGPASSWORD='Parola1'; psql", "$env:PGPASSWORD=" + M + "; psql")]
+        [InlineData("setx PGPASSWORD Parola1 /m", "setx PGPASSWORD " + M + " /m")]
+        [InlineData(@"reg add HKLM\SOFTWARE\x\Winlogon /v DefaultPassword /t REG_SZ /d Parola1 /f", @"reg add HKLM\SOFTWARE\x\Winlogon /v DefaultPassword /t REG_SZ /d " + M + " /f")]
+        [InlineData(@"reg add HKLM\SOFTWARE\x\Winlogon /d Parola1 /v DefaultPassword /f", @"reg add HKLM\SOFTWARE\x\Winlogon /d " + M + " /v DefaultPassword /f")]
+        [InlineData(@"Set-ItemProperty -Path HKLM:\x -Name DefaultPassword -Value 'Parola1'", @"Set-ItemProperty -Path HKLM:\x -Name DefaultPassword -Value " + M)]
+        [InlineData("curl -H \"Authorization: Basic YWRtOlBhcm9sYTE=\" http://192.0.2.7", "curl -H \"Authorization: Basic " + M + "\" http://192.0.2.7")]
+        [InlineData("rar a -hpParola1 a.rar x", "rar a -hp" + M + " a.rar x")]
+        [InlineData("7z a \"-pPar ola1\" a.7z x", "7z a \"-p" + M + "\" a.7z x")]
+        [InlineData("curl -su ana:Parola1 http://192.0.2.7", "curl -su ana:" + M + " http://192.0.2.7")]
+        [InlineData("curl -d '{\"user\":\"ana\",\"password\":\"Parola1\"}' http://192.0.2.7", "curl -d '{\"user\":\"ana\",\"password\":\"" + M + "\"}' http://192.0.2.7")]
+        [InlineData("curl -d \"{\\\"password\\\":\\\"Parola1\\\"}\" http://192.0.2.7", "curl -d \"{\\\"password\\\":\\\"" + M + "\\\"}\" http://192.0.2.7")]
+        [InlineData("wmiexec.py dom/adm:P@rola1@192.0.2.5 whoami", "wmiexec.py dom/adm:" + M + "@192.0.2.5 whoami")]
+        [InlineData("net users ana Parola1 /add", "net users ana " + M + " /add")]
+        [InlineData("cmd /c n^et user ana Parola1", "cmd /c n^et user ana " + M)]
+        [InlineData("cmd /c \"powershell -Command \\\"net user ana Parola1\\\"\"", "cmd /c \"powershell -Command \\\"net user ana " + M + "\\\"\"")]
+        [InlineData("schtasks /create /tn x /tr \"C:\\a b\\x.exe -p Parola1\" /ru ana /rp Parola2", "schtasks /create /tn x /tr \"C:\\a b\\x.exe -p " + M + "\" /ru ana /rp " + M)]
+        [InlineData("docker login -u ana -p Parola1 reg.lab", "docker login -u ana -p " + M + " reg.lab")]
+        // a command quoted inside a sentence of a finding
+        [InlineData("a rulat „cmd /c \"net user ana Parola1\"” (ana, 12:33)", "a rulat „cmd /c \"net user ana " + M + "\"” (ana, 12:33)")]
+        public void The_other_ways_to_write_a_password_in_a_command_are_hidden(string input, string expected) => Hides(input, expected);
+
+        /// <summary>„-p” is a port, a folder, a property or a setting in most programs; and our own sentences name these commands.</summary>
+        [Theory]
+        [InlineData("tool -p 443")]
+        [InlineData("nmap -p 80,443 192.0.2.0/24")]
+        [InlineData("nc -l -p 4444")]
+        [InlineData("docker run -p 127.0.0.1:8080:80 -u 1000:1000 nginx")]
+        [InlineData("python -m http.server -p 8000")]
+        [InlineData("psql -h srv -p 5432 -U ana")]
+        [InlineData("mkdir -p dir")]
+        [InlineData("cmd /c mkdir -p dir/a")]
+        [InlineData("foo /p:Configuration=Release")]
+        [InlineData("Get-ChildItem -Path logs -Recurse")]
+        [InlineData("route -p add 10.1.0.0 mask 255.255.0.0 10.0.0.1")]
+        [InlineData("del /p fisier.txt")]
+        [InlineData("netstat -p tcp")]
+        [InlineData("sqlcmd -E -p 1")]
+        [InlineData("mysql -u root -p baza")]
+        [InlineData("powershell -ExecutionPolicy Bypass -File a.ps1")]
+        [InlineData("net user ana")]
+        [InlineData("net user ana *")]
+        [InlineData("net user ana /passwordreq:yes")]
+        [InlineData("net localgroup administrators ana /add")]
+        [InlineData("net use \\\\srv\\ipc$ \"\" /user:\"\"")]          // an empty password is a fact of its own
+        [InlineData(@"reg query HKLM\x /v DefaultPassword")]
+        [InlineData(@"reg add HKLM\x /v fPromptForPassword /t REG_DWORD /d 1 /f")]
+        [InlineData("ClearTextPassword = 0")]
+        [InlineData("DefaultPassword = (prezentă, nu se afișează)")]
+        [InlineData("$password = Get-Content x.txt")]
+        [InlineData("git clone git@example.com:a/b.git")]
+        [InlineData("docker pull a/b:1.2@sha256:0123456789abcdef")]
+        [InlineData("cont:ana@firma.local")]
+        [InlineData("http://192.0.2.7:8080/a?m=ana@firma.ro")]
+        [InlineData("Rulați „net user Guest” (sau numele tradus al contului) și verificați linia „Account active”.")]
+        [InlineData("PowerShell: net user \"ana\" → linia „Account active”")]
+        [InlineData("comanda de creare a unui cont nou („net user … /add”); rezultatul nu se vede")]
+        [InlineData("„net user <numele contului> /active:no”.")]
+        public void What_only_looks_like_a_password_stays_readable(string text) => Hides(text, text);
 
         private static string Encoded(string script) => Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
 
@@ -56,6 +179,12 @@ namespace LogAnalyzer.UI.Tests
             Assert.Equal("powershell -enc " + M, EventFacts.Shown(secret));
             var plain = "powershell -enc " + Encoded("Get-Process | Out-Null");
             Assert.Equal(plain, EventFacts.Shown(plain));
+            // also inside quotation marks
+            foreach (var (before, after) in new[] { ("cmd /c \"", "\""), ("schtasks /create /tn x /tr \"", "\" /sc once") })
+            {
+                Assert.Equal(before + "powershell -enc " + M + after, EventFacts.Shown(before + secret + after, 2000));
+                Assert.Equal(before + plain + after, EventFacts.Shown(before + plain + after, 2000));
+            }
             var judged = EventRules.Judge(Started(@"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", secret))!;
             var all = judged.Explanation + judged.Plain + judged.Item;
             Assert.DoesNotContain("Parola", all);
@@ -82,6 +211,19 @@ namespace LogAnalyzer.UI.Tests
         [InlineData("\"")]
         [InlineData("' ")]
         [InlineData("ConvertTo-SecureString ")]
+        [InlineData("set password=")]
+        [InlineData("\"\"a ")]
+        [InlineData("-p \"x\\\" ")]
+        [InlineData("net user a \"b&")]
+        [InlineData("net user a b&c")]
+        [InlineData("{net user a b")]
+        [InlineData("(")]
+        [InlineData("^")]
+        [InlineData("a/b:c@d ")]
+        [InlineData("\"password\":\"")]
+        [InlineData("NetworkCredential('a',")]
+        [InlineData("PSCredential ")]
+        [InlineData("-enc AAAA ")]
         public void A_hundred_thousand_characters_are_masked_in_linear_time(string piece)
         {
             var text = "cmd /c " + string.Concat(Enumerable.Repeat(piece, 100_000 / piece.Length + 1));
