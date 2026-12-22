@@ -172,6 +172,16 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
+        public void The_local_accounts_page_does_not_count_a_planned_clear_and_counts_an_unexpected_one()
+        {
+            var sam = new StandaloneSamAuditEngine { MaintenancePolicy = ProfilePolicy() };
+            Assert.Equal(0, sam.GetSummary([Clear1102("alice")]).AuditPolicyTamperingCount);
+            Assert.Equal("Info", Assert.Single(sam.Analyze([Clear1102("alice")])).Severity);
+            Assert.Equal(1, sam.GetSummary([Clear1102("mallory")]).AuditPolicyTamperingCount);
+            Assert.Equal("High", Assert.Single(sam.Analyze([Clear1102("mallory")])).Severity);
+        }
+
+        [Fact]
         public void Subject_is_read_from_event_data_and_from_user_data_xml()
         {
             Assert.Equal(("alice", "CORP"), LogClearAssessment.SubjectFromXml(Clear1102("alice").XmlData));

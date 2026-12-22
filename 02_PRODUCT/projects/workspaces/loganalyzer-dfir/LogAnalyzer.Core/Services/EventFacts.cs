@@ -247,8 +247,8 @@ namespace LogAnalyzer.Core.Services
 
         // ---------------------------------------------------------------- connected devices
 
-        /// <summary>A device Windows recognised (6416) or installed a driver or service for (UserPnp 20001 / 20003).</summary>
-        public sealed record ConnectedDevice(string Id, string Name, string ClassName, string ClassId, string CompatibleIds, string Service)
+        /// <summary>A device Windows recognised (Security 6416, Kernel-PnP 400 / 410), installed a driver or a service for (UserPnp 20001 / 20003) or remembers (the USB history of a triage).</summary>
+        public sealed record ConnectedDevice(string Id, string Name, string ClassName, string ClassId, string CompatibleIds, string Service, string Where)
         {
             /// <summary>USB mass storage or a portable device (phone, camera), as the event itself shows it.</summary>
             public bool IsUsbStorage =>
@@ -256,10 +256,11 @@ namespace LogAnalyzer.Core.Services
                 || UsbMassStorage.IsMatch(CompatibleIds) || Service.Equals("USBSTOR", StringComparison.OrdinalIgnoreCase) || Service.Equals("UASPStor", StringComparison.OrdinalIgnoreCase)
                 || Id.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) && IsPortable;
 
-            /// <summary>A disk or a portable device, without a sign in the event that it is on USB: it can be an internal disk.</summary>
-            public bool IsOtherStorage => !IsUsbStorage && (IsPortable || ClassName.Equals("DiskDrive", StringComparison.OrdinalIgnoreCase) || SameClass("4d36e967-e325-11ce-bfc1-08002be10318"));
+            /// <summary>A disk without a sign in the event that it is on USB: it can be the internal one.</summary>
+            public bool IsOtherStorage => !IsUsbStorage && (ClassName.Equals("DiskDrive", StringComparison.OrdinalIgnoreCase) || SameClass("4d36e967-e325-11ce-bfc1-08002be10318"));
 
-            private bool IsPortable => ClassName.Equals("WPD", StringComparison.OrdinalIgnoreCase) || SameClass("eec5ad98-8080-425f-922a-dabf3de3f69a");
+            /// <summary>The class of phones and cameras; Windows also gives it to the volumes of a stick.</summary>
+            public bool IsPortable => ClassName.Equals("WPD", StringComparison.OrdinalIgnoreCase) || SameClass("eec5ad98-8080-425f-922a-dabf3de3f69a");
             private bool SameClass(string guid) => ClassId.Trim('{', '}', ' ').Equals(guid, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -267,18 +268,28 @@ namespace LogAnalyzer.Core.Services
         private static readonly Regex UsbMassStorage = new(@"USB\\Class_08(?![0-9a-f])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex InstanceInMessage = new(@"Device Instance ID\s+(\S+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+        /// <summary>Where the rows of the station's USB history come from; they do not carry the time of the connection.</summary>
+        public const string UsbHistory = "istoricul USB din registrul Windows";
+
         public static ConnectedDevice? Device(ParsedEvent e)
         {
             if (e.EventId == 6416 && From(e, "Security"))
                 return Field(e, "DeviceId", "Device ID") is { } id
-                    ? new ConnectedDevice(id, Field(e, "DeviceDescription", "Device Name") ?? "", Field(e, "ClassName", "Class Name") ?? "", Field(e, "ClassId", "Class ID") ?? "", Field(e, "CompatibleIds", "Compatible IDs") ?? "", "") : null;
+                    ? new ConnectedDevice(id, Field(e, "DeviceDescription", "Device Name") ?? "", Field(e, "ClassName", "Class Name") ?? "", Field(e, "ClassId", "Class ID") ?? "", Field(e, "CompatibleIds", "Compatible IDs") ?? "", "", "Security 6416") : null;
             if (e.EventId is 20001 or 20003 && From(e, "UserPnp"))
             {
                 var instance = Field(e, "DeviceInstanceID")
                                ?? (!EventFields.HasXml(e) && InstanceInMessage.Match(e.Message ?? "") is { Success: true } m ? m.Groups[1].Value : null);
                 return instance is null ? null
-                    : new ConnectedDevice(instance, Field(e, "DriverDescription") ?? "", "", Field(e, "SetupClass") ?? "", "", e.EventId == 20003 ? Field(e, "ServiceName") ?? "" : "");
+                    : new ConnectedDevice(instance, Field(e, "DriverDescription") ?? "", "", Field(e, "SetupClass") ?? "", "", e.EventId == 20003 ? Field(e, "ServiceName") ?? "" : "", $"UserPnp {e.EventId}");
             }
+            if (e.EventId is 400 or 410 && From(e, "Kernel-PnP") && Field(e, "DeviceInstanceId") is { } node)
+                return new ConnectedDevice(node, "", "", Field(e, "ClassGuid") ?? "", "", Field(e, "ServiceName") ?? "", $"Kernel-PnP {e.EventId}");
+            if (e.EventId is 2003 or 2100 or 2102 && From(e, "DriverFrameworks-UserMode") && Field(e, "InstanceId") is { } hosted)
+                return new ConnectedDevice(hosted, "", "", "", "", "", $"DriverFrameworks-UserMode {e.EventId}");
+            // a row this application made from the USB history of a triage table: the key and the serial under HKLM\…\Enum\USBSTOR
+            if (e.EventId == 20110 && EventFields.Xml(e.XmlData, "Device") is { } key)
+                return new ConnectedDevice($@"USBSTOR\{key}\{EventFields.Xml(e.XmlData, "Serial")}", EventFields.Xml(e.XmlData, "FriendlyName") ?? "", "", "", "", "", UsbHistory);
             return null;
         }
 

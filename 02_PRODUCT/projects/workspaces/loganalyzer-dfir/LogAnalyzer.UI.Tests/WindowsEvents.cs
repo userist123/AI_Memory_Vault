@@ -108,6 +108,18 @@ namespace LogAnalyzer.UI.Tests
             Event(4720, Security, "Security", "A user account was created.\r\n\r\n" + Subject(by) + $"New Account:\r\n\tSecurity ID:\t\t{domain}\\{name}\r\n\tAccount Name:\t\t{name}\r\n\tAccount Domain:\t\t{domain}\r\n\r\nAttributes:\r\n\tSAM Account Name:\t{name}",
                 Data([("TargetUserName", name), ("TargetDomainName", domain), ("TargetSid", "S-1-5-21-1-2-3-1105"), .. SubjectData(by), ("PrivilegeList", "-"), ("SamAccountName", name)]));
 
+        /// <summary>Security 4726.</summary>
+        public static ParsedEvent AccountDeleted(string name, string by = "admin.lab", string domain = Host) =>
+            Event(4726, Security, "Security", "A user account was deleted.\r\n\r\n" + Subject(by) + $"Target Account:\r\n\tSecurity ID:\t\tS-1-5-21-1-2-3-1105\r\n\tAccount Name:\t\t{name}\r\n\tAccount Domain:\t\t{domain}\r\n\r\nAdditional Information:\r\n\tPrivileges\t-",
+                Data([("TargetUserName", name), ("TargetDomainName", domain), ("TargetSid", "S-1-5-21-1-2-3-1105"), .. SubjectData(by), ("PrivilegeList", "-")]));
+
+        /// <summary>Security 4719: %%8448 / %%8450 = success / failure removed, %%8449 / %%8451 = added.</summary>
+        public static ParsedEvent AuditPolicyChanged(string by, string changes, string subcategory = "{0cce922b-69ae-11d9-bed3-505054503030}", int minute = 0) =>
+            Event(4719, Security, "Security", "System audit policy was changed.\r\n\r\n" + Subject(by) +
+                $"Audit Policy Change:\r\n\tCategory:\t\tDetailed Tracking\r\n\tSubcategory:\t\tProcess Creation\r\n\tSubcategory GUID:\t{subcategory}\r\n\tChanges:\t\t" +
+                changes.Replace("%%8448", "Success removed").Replace("%%8449", "Success Added").Replace("%%8450", "Failure removed").Replace("%%8451", "Failure added"),
+                Data([.. SubjectData(by), ("CategoryId", "%%8276"), ("SubcategoryId", "%%13312"), ("SubcategoryGuid", subcategory), ("AuditPolicyChanges", changes)]), minute);
+
         /// <summary>System 104 / Security 1102: their fields are in UserData.</summary>
         public static ParsedEvent LogCleared(int id, string channel, string by = "ana") =>
             Event(id, "Microsoft-Windows-Eventlog", id == 104 ? "System" : "Security", id == 104 ? $"The {channel} log file was cleared." : "The audit log was cleared.\r\n" + Subject(by),
@@ -131,6 +143,18 @@ namespace LogAnalyzer.UI.Tests
             Event(20003, "Microsoft-Windows-UserPnp", "System", $"Driver Management has concluded the process to add Service {service} for Device Instance ID {instanceId} with the following status: 0.",
                 $"<UserData><AddServiceID xmlns='http://manifests.microsoft.com/win/2004/08/windows/userpnp'><ServiceName>{service}</ServiceName><DriverFileName>\\SystemRoot\\System32\\drivers\\{service}.sys</DriverFileName><DeviceInstanceID>{WebUtility.HtmlEncode(instanceId)}</DeviceInstanceID>" +
                 "<PrimaryService>true</PrimaryService><UpdateService>true</UpdateService><AddServiceStatus>0</AddServiceStatus></AddServiceID></UserData>");
+
+        /// <summary>Kernel-PnP 400 / 410: a device was configured / started.</summary>
+        public static ParsedEvent DeviceConfigured(string instanceId, string classGuid, string service = "", int id = 410, int minute = 0) =>
+            Event(id, "Microsoft-Windows-Kernel-PnP", "Microsoft-Windows-Kernel-PnP/Configuration", $"Device {instanceId} was {(id == 400 ? "configured" : "started")}.",
+                Data(("DeviceInstanceId", instanceId), ("DriverName", "disk.inf"), ("ClassGuid", classGuid), ("ServiceName", service), ("LowerFilters", null), ("UpperFilters", null), ("Problem", "0x0"), ("Status", "0x0")), minute);
+
+        /// <summary>A row this application makes from the USB history of a triage table.</summary>
+        public static ParsedEvent UsbHistoryRow(string key, string serial, string name) => new()
+        {
+            EventId = 20110, ProviderName = "Triage-UsbHistory", MachineName = Host, TimeCreated = T0.AddDays(3), Level = "Info", Message = $"[USB Stor] Dispozitiv: {name} | ID: {key} | Serial: {serial}",
+            XmlData = $"<UsbDevice><Device>{key}</Device><Serial>{serial}</Serial><FriendlyName>{name}</FriendlyName></UsbDevice>",
+        };
 
         /// <summary>Security 4672: what Windows writes at every logon with administrator rights, SYSTEM included.</summary>
         public static ParsedEvent PrivilegesAssigned(string user, int minute = 0) =>

@@ -669,20 +669,23 @@ namespace LogAnalyzer.Core.Services
         }
 
         /// <summary>The name is this computer's own: a NetBIOS name has at most 15 characters, the event's computer name can be the full DNS name.</summary>
-        private static bool IsThisComputer(string name, string? machine)
+        internal static bool IsThisComputer(string name, string? machine)
         {
             var host = (machine ?? "").Split('.')[0];
             if (host.Length == 0) return true;   // nothing to compare with: not called a domain
             return name.Equals(host, StringComparison.OrdinalIgnoreCase) || host.Length > 15 && name.Equals(host[..15], StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>Without a name the SID tells only whether the account is of a domain or of this computer; neither is guessed: a well-known domain group is named.</summary>
+        internal static string MemberOf(EventFacts.GroupChange g, string? name) =>
+            name is not null ? $"contul „{EventFacts.Shown(name, 120)}”"
+            : Wp11Rules.DomainGroupOfSid(g.MemberSid) is { Length: > 0 } domainGroup ? $"grupul de domeniu „{domainGroup}”"
+            : "un cont al cărui nume nu apare în eveniment";
+
         private static EventJudgement OfMembership(ParsedEvent e, EventFacts.GroupChange g)
         {
             var group = g.Group is null ? "într-un grup" : $"în grupul „{EventFacts.Shown(g.Group, 120)}”";
-            // without a name the SID tells only whether the account is of a domain or of this computer; neither is guessed: a well-known domain group is named
-            var known = g.Member is not null ? $"contul „{EventFacts.Shown(g.Member, 120)}”"
-                : Wp11Rules.DomainGroupOfSid(g.MemberSid) is { Length: > 0 } domainGroup ? $"grupul de domeniu „{domainGroup}”"
-                : "un cont al cărui nume nu apare în eveniment";
+            var known = MemberOf(g, g.Member);
             var member = g.Member is null && g.MemberSid.Length > 0 ? $"{known} (SID {g.MemberSid})" : known;
             var (severity, title, rights) = g.IsAdministrators ? ("Medium", "Cont adăugat în grupul administratorilor", "Membrii acestui grup au drepturi depline pe calculator.")
                 : g.IsDomainAdministrators ? ("Medium", "Cont adăugat într-un grup de administratori ai domeniului", "Membrii acestui grup au drepturi depline în domeniu.")

@@ -2339,6 +2339,7 @@ namespace LogAnalyzer.UI.ViewModels
                     var anomalies = ae.AnomalyEngine.DetectAnomalies(ev);
                     var yara = ae.YaraEngine.Evaluate(ev);
                     var ad = _kerberosEngine.GetAuditSummary(ev);
+                    _samAuditEngine.MaintenancePolicy = StationMaintenancePolicy(ev);
                     var samSummary = _samAuditEngine.GetSummary(ev);
                     return new
                     {
@@ -2428,6 +2429,7 @@ namespace LogAnalyzer.UI.ViewModels
                 {
                     StandaloneSamFindings.Add(sf);
                 }
+                ShowStandaloneFindings();
 
                 // Analiză: DNS Server & Zone Changes
                 var dnsFindings = bg.Dns;
