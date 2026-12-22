@@ -54,14 +54,13 @@ public class EventLevelTests
             var key = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
             var db = new DatabaseService(dir, key);
             db.InitializeDatabase();
-            db.SaveEvents([new ParsedEvent { EventId = 1, TimeCreated = DateTime.UtcNow }]);
             using (var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(dir, "LogAnalyzer.db")};Pooling=False"))
             {
                 c.Open();
                 using var cmd = c.CreateCommand();
                 cmd.CommandText = $"PRAGMA key = \"x'{Convert.ToHexString(key).ToLowerInvariant()}'\";";
                 cmd.ExecuteNonQuery();
-                cmd.CommandText = "UPDATE Events SET Level = $l";
+                cmd.CommandText = "INSERT INTO Events (EventId, TimeCreated, Level) VALUES (1, '2026-12-01T10:00:00.0000000Z', $l)";   // as version 1.0.0 wrote it
                 cmd.Parameters.AddWithValue("$l", stored);
                 cmd.ExecuteNonQuery();
             }
