@@ -14,9 +14,9 @@ namespace LogAnalyzer.Dfir.Privacy;
 public static partial class SecretMask
 {
     public const string Hidden = "•••";
-    /// <summary>Said once in every document that shows commands.</summary>
-    public const string Notice = "Parolele scrise în comenzi nu se arată: în locul lor apare „•••”. Textul original rămâne neschimbat în probele cazului.";
-    public const string NotChecked = "(text neafișat: nu s-a putut verifica la timp dacă conține o parolă; textul original este în probele cazului)";
+    /// <summary>Said once in every document that shows commands. True for a case and for a session of live logs that has no case: it names the evidence, not the case.</summary>
+    public const string Notice = "Parolele scrise în comenzi nu se arată: în locul lor apare „•••”. Textul original rămâne neschimbat în probe (jurnalele și fișierele din care provine).";
+    public const string NotChecked = "(text neafișat: nu s-a putut verifica la timp dacă conține o parolă; textul original este în jurnalul din care provine)";
 
     /// <summary>A text in quotation marks, also escaped („\"x\"”) or doubled („""x""”) inside another one; never an empty one, which hides nothing.</summary>
     private const string Quoted = @"(?:""""(?=[^\s""])[^""\r\n]*""""|[\\`]?""[^""]+""|''(?=[^\s'])[^'\r\n]*''|[\\`]?'[^']+'|[“„][^“”„]+”|‘[^‘’]+’)";

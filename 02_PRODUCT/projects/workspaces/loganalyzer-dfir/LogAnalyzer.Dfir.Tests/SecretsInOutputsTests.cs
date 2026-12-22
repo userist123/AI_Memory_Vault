@@ -167,7 +167,8 @@ public sealed class SecretsInOutputsTests : IDisposable
         r.Findings.Clear();
         r.Detections.Add(hit);
         Assert.Equal(SecretMask.Notice, InvestigationReportText.PasswordNotice(r));
-        Assert.Contains("probele cazului", SecretMask.Notice);
+        // the same sentence is written for a session of live logs, which has no case
+        Assert.DoesNotContain("caz", SecretMask.Notice + SecretMask.NotChecked);
         Assert.Contains(Password, row.Fields["CommandLine"]);
     }
 
