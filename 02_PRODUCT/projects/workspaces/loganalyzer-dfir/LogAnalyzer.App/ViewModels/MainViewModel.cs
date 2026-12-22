@@ -641,7 +641,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 finally { state.EndCollectAll(); }
             };
-            Policy = new PolicyViewModel(registryWriter);
+            Policy = new PolicyViewModel(registryWriter, edition);
             ProcedureProfile = new ProcedureProfileViewModel();
             MediaRegister = new MediaRegisterViewModel();
             MediaCenter = new MediaCenterViewModel(MediaRegister);
