@@ -11,8 +11,8 @@ namespace LogAnalyzer.Core.Services
         /// <summary>What a screen reader announces for the item (the default was the class name, lab 2026-11-10).</summary>
         public override string ToString() => ActorName;
         public string ActorName { get; set; } = string.Empty;
-        /// <summary>The public page of the group in MITRE ATT&amp;CK.</summary>
-        public string SourceUrl { get; set; } = string.Empty;
+        /// <summary>The public source: the group number in MITRE ATT&amp;CK (no web address in the product: air-gapped editions).</summary>
+        public string Source { get; set; } = string.Empty;
         public List<string> MatchedTechniques { get; set; } = new();
         public string TechniquesText => $"Tehnici raportate public și pentru {ActorName}: {string.Join(", ", MatchedTechniques)}";
     }
@@ -41,7 +41,7 @@ namespace LogAnalyzer.Core.Services
                 .Select(a => new AptActorProfile
                 {
                     ActorName = a.Name,
-                    SourceUrl = $"https://attack.mitre.org/groups/{a.Id}/",
+                    Source = $"MITRE ATT&CK, pagina grupului {a.Id}",
                     // the listed technique itself, or one of its sub-techniques: a parent observed does not prove a sub-technique
                     MatchedTechniques = a.Techniques.Split(' ').Where(t => observed.Any(o => o == t || o.StartsWith(t + ".", StringComparison.Ordinal))).ToList(),
                 })

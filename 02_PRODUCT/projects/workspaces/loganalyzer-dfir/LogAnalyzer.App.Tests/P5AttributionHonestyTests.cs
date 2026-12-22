@@ -21,7 +21,7 @@ public sealed class P5AttributionHonestyTests
         Assert.Empty(engine.EvaluateAttribution([Issue("T1059")]));
         var rows = engine.EvaluateAttribution([Issue("T1621")]);
         var row = Assert.Single(rows);
-        Assert.StartsWith("https://attack.mitre.org/groups/G", row.SourceUrl);
+        Assert.StartsWith("MITRE ATT&CK, pagina grupului G", row.Source);
         Assert.Contains("T1621", row.TechniquesText);
         Assert.StartsWith("Tehnici raportate public și pentru", row.TechniquesText);
         Assert.DoesNotContain("%", row.ToString());

@@ -123,6 +123,11 @@ namespace LogAnalyzer.Core.Services.Details
         // Senior review E1: providers the engines read that none of the dictionaries above covers. Provider is matched by a fragment of its name.
         private static readonly (string Provider, int Id, string Text)[] ByProvider =
         [
+            ("DNSServer", 513, "O zonă DNS a fost ștearsă."),
+            ("DNSServer", 515, "O înregistrare DNS a fost creată."),
+            ("DNSServer", 516, "O înregistrare DNS a fost ștearsă."),
+            ("DNSServer", 519, "O înregistrare DNS a fost creată prin actualizare dinamică."),
+            ("DNSServer", 520, "O înregistrare DNS a fost ștearsă prin actualizare dinamică."),
             // the ScreenConnect (ConnectWise Control) client writes its sessions to the Application log with ID 0 and source "ScreenConnect Client (<thumbprint>)"
             ("ScreenConnect Client", 0, "ScreenConnect (aplicație de acces de la distanță): un rând din jurnalul sesiunilor clientului, de exemplu o conectare, o deconectare, un transfer de fișiere sau o comandă executată de la distanță. Textul arată ce s-a întâmplat; cine s-a conectat nu reiese întotdeauna din el."),
             ("Kernel-Power", 41,"Stația a repornit fără o oprire corectă (pană de curent, blocare, buton de pornire ținut apăsat). Ce rula atunci s-a întrerupt brusc."),
