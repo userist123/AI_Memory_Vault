@@ -24,8 +24,6 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
 
     private static readonly SecurityIdentifier System_ = new(WellKnownSidType.LocalSystemSid, null);
     private static readonly SecurityIdentifier Admins = new(WellKnownSidType.BuiltinAdministratorsSid, null);
-    private static readonly SecurityIdentifier Users = new(WellKnownSidType.BuiltinUsersSid, null);
-    private static readonly SecurityIdentifier Authenticated = new(WellKnownSidType.AuthenticatedUserSid, null);
 
     /// <summary>
     /// Backup, restore and take-ownership rights let the elevated administrator read and take back an item whose owner removed every right of the administrators.
@@ -71,14 +69,7 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
             return;
         }
         var sec = new DirectorySecurity();
-        sec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        const InheritanceFlags all = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-        sec.AddAccessRule(new FileSystemAccessRule(System_, FileSystemRights.FullControl, all, PropagationFlags.None, AccessControlType.Allow));
-        sec.AddAccessRule(new FileSystemAccessRule(Admins, FileSystemRights.FullControl, all, PropagationFlags.None, AccessControlType.Allow));
-        sec.AddAccessRule(rights == DataRootRights.Monitor
-            ? new FileSystemAccessRule(Authenticated, FileSystemRights.ReadAndExecute, InheritanceFlags.None, PropagationFlags.None, AccessControlType.Allow)
-            : new FileSystemAccessRule(Users, FileSystemRights.ReadAndExecute, all, PropagationFlags.None, AccessControlType.Allow));
-        sec.SetOwner(Admins);
+        sec.SetSecurityDescriptorSddlForm(DataRootGuard.RootSddl);      // DataRootRights.Root
         new DirectoryInfo(fullPath).Create(sec);     // does nothing when someone made it meanwhile: the scan that follows judges it
     }
 
@@ -161,7 +152,6 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
         Check(handle, full);
         var sd = Descriptor(handle);
         var rights = DataRootGuard.RightsOf(change.Path);
-        bool auth = DataRootGuard.Under(change.Path, DataRootGuard.Auth);
         bool protect = rights != DataRootRights.Inherited || !change.Inherit && sd.ControlFlags.HasFlag(ControlFlags.DiscretionaryAclProtected);
 
         var acl = new RawAcl(GenericAcl.AclRevision, 8);
@@ -173,10 +163,8 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
             Add(System_, (int)FileSystemRights.FullControl, inherit);
             Add(Admins, (int)FileSystemRights.FullControl, inherit);
         }
-        if (rights == DataRootRights.Root) Add(Users, (int)FileSystemRights.ReadAndExecute | (int)FileSystemRights.Synchronize, inherit);
-        if (rights == DataRootRights.Monitor)      // the journal's folder: list and traverse only
-            Add(Authenticated, (int)FileSystemRights.ReadAndExecute | (int)FileSystemRights.Synchronize, AceFlags.None);
-        else if (rights != DataRootRights.AdministratorsOnly && !change.Inherit && sd.DiscretionaryAcl is not null)
+        // no account that is not trusted keeps anything: who may read a file may hold it open
+        if (rights != DataRootRights.AdministratorsOnly && !change.Inherit && sd.DiscretionaryAcl is not null)
             foreach (var ace in sd.DiscretionaryAcl.OfType<CommonAce>())
             {
                 // a protected list keeps its inherited entries as its own; an unprotected one gets them again from the parent
@@ -190,8 +178,7 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
                     acl.InsertAce(0, new CommonAce(ace.AceFlags & ~AceFlags.Inherited, ace.AceQualifier, ace.AccessMask, sid, false, null));
                     continue;
                 }
-                var kept = trusted ? ace.AccessMask : auth ? 0 : DataRootGuard.ReadOnlyRights(ace.AccessMask);
-                if (kept != 0) Add(sid, kept, ace.AceFlags);
+                if (trusted) Add(sid, ace.AccessMask, ace.AceFlags);
             }
         Set(handle, DaclInfo | (protect ? ProtectedDacl : UnprotectedDacl), null, acl);
         // Windows adds the entries of the folder above to an unprotected list. If it did not, nobody could open the item any more: the administrators then get an entry of their own.

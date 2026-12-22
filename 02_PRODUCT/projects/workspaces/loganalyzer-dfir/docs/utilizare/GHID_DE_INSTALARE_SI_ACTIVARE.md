@@ -84,7 +84,7 @@ Instalatorul:
 1. verifică fiecare fișier după `SHA256SUMS` și, dacă există, semnătura `SHA256SUMS.p7s`;
 2. copiază în `%ProgramFiles%\LogAnalyzer\<Ediție>` și verifică din nou copia;
 3. **probează versiunea nouă pe această stație** (`--self-test`, fără ferestre, cel mult 5 minute). Dacă proba nu reușește, nu instalează nimic, iar versiunea existentă rămâne;
-4. la prima instalare creează `%ProgramData%\LogAnalyzer`, în care scriu numai administratorii (utilizatorii pot citi; folderul conturilor, `auth`, nu poate fi citit de ei, vedeți secțiunea 11).
+4. la prima instalare creează `%ProgramData%\LogAnalyzer`, la care au acces numai Administratorii și SYSTEM (conturile standard nu îl pot nici citi, vedeți secțiunea 11).
 
 Dacă nu dați `-ExpectedThumbprint` și pachetul este semnat, instalatorul afișează semnatarul și amprenta. **Comparați-le dumneavoastră** cu amprenta primită.
 
@@ -305,12 +305,13 @@ Aplicația se închide și nu scrie nimic peste listă.
 
 ### Drepturile folderului de date
 
-| Folder din `%ProgramData%\LogAnalyzer` | Administratori și SYSTEM | Utilizatori (Users) |
+| Folder | Administratori și SYSTEM | Utilizatori (Users), Authenticated Users, Everyone |
 |---|---|---|
-| `auth` (conturi, parola, jurnalul de autentificare) | control total | **niciun drept**, nici citire |
-| celelalte (`registers`, `profile`, `device_monitor` și folderul însuși) | control total | citire |
+| `%ProgramData%\LogAnalyzer` și tot ce este în el | control total | **niciun drept**, nici citire |
 
-Folderul `auth` este închis și pentru citire pentru că în el se află amprenta (hash-ul) parolei administratorului principal.
+Aplicația rulează numai ca administrator, deci nimic din folder nu trebuie să fie accesibil altor conturi. Un cont care poate citi un fișier îl poate și ține deschis, iar aplicația nu l-ar mai putea citi; în `auth` se află în plus amprenta (hash-ul) parolei administratorului principal. La prima pornire după actualizare, aplicația retrage singură drepturile mai largi ale versiunii anterioare și trece schimbarea în jurnalul de audit.
+
+Dacă în locul jurnalului monitorului de dispozitive (`device_monitor\device_monitor.json`) se află o legătură, un folder, un fișier al altui cont sau un fișier prea mare, aplicația îl înlocuiește la pornire, trece faptul în audit (`data_root.journal_replaced`) și pornește.
 
 ### „Magazia de conturi neprotejată”
 

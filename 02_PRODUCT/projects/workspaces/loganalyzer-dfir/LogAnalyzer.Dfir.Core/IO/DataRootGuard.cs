@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.Devices;
 
 namespace LogAnalyzer.Dfir.IO;
 
@@ -19,20 +20,23 @@ public sealed record DataRootScan(IReadOnlyList<DataRootEntry> Entries, IReadOnl
 public enum DataRootAction { Ok, Tighten, Ask, NotVerified }
 
 /// <summary><c>Foreign</c>: owned by an account that is not trusted. <c>Links</c>: junctions, symbolic links and files with more than one hard link.
-/// <c>Writable</c>: trusted owner, but the rights let others change it (in the auth folder: read it).</summary>
+/// <c>Writable</c>: trusted owner, but the rights let others read or change it.</summary>
 public sealed record DataRootDecision(DataRootAction Action, IReadOnlyList<DataRootEntry> Foreign, IReadOnlyList<DataRootEntry> Links,
-    IReadOnlyList<DataRootEntry> Writable, IReadOnlyList<DataRootProblem> Failures);
+    IReadOnlyList<DataRootEntry> Writable, IReadOnlyList<DataRootProblem> Failures)
+{
+    /// <summary>What stands in the place of the monitor's journal and cannot be used as it is: a link, a folder, a file too large or of another account. It never keeps the
+    /// application closed: the start replaces it (<see cref="DataRootGuard"/>) and records that.</summary>
+    public IReadOnlyList<DataRootEntry> BadJournal { get; init; } = [];
+}
 
 /// <summary>The rights of a folder or file: those of the folder it is in, or a protected list of its own.</summary>
 public enum DataRootRights
 {
     Inherited,
-    /// <summary>The data folder: SYSTEM and Administrators full control, Users read and execute, inherited by everything below.</summary>
+    /// <summary>The data folder: <see cref="DataRootGuard.RootSddl"/>, SYSTEM and Administrators only, inherited by everything below.</summary>
     Root,
     /// <summary>The auth folder: SYSTEM and Administrators only (<see cref="AuthStoreProtection.OnlyAdministrators(IEnumerable{ValueTuple{string, int}})"/>).</summary>
     AdministratorsOnly,
-    /// <summary>The folder of the monitor's journal: SYSTEM and Administrators, and every account may list and traverse the folder itself.</summary>
-    Monitor,
 }
 
 /// <summary>One change of rights. <c>Inherit</c>: the item's own rules are dropped and it takes those of the folder it is in (what a take-over has just put in place).</summary>
@@ -75,14 +79,19 @@ public sealed record DataRootOutcome(bool Continue, IReadOnlyList<(string Event,
 
 /// <summary>
 /// The one start-up check of the application's machine-wide data folder (%ProgramData%\LogAnalyzer), before anything is used from it. A folder made by a standard
-/// user, or a file added by one, is never used silently: <see cref="DataRootTakeOver"/> replaces it with copies when the administrator accepts it. The auth folder is
-/// for Administrators and SYSTEM only; what another account owns in it is refused at sign-in (<see cref="AuthStoreProtection"/>). The device monitor's journal file
-/// stays writable by every account; links are refused everywhere.
+/// user, or a file added by one, is never used silently: <see cref="DataRootTakeOver"/> replaces it with copies when the administrator accepts it. The whole folder is
+/// for Administrators and SYSTEM only: the application always runs elevated, and whoever may read a file may also hold it open and keep the application from it.
+/// What another account owns in the auth folder is refused at sign-in (<see cref="AuthStoreProtection"/>). Links are refused everywhere except in the place of the monitor's
+/// journal, where they are removed: the journal's content is never trusted by itself, so it is no reason to keep the application closed.
 /// </summary>
 public static class DataRootGuard
 {
-    public const string RestrictedEvent = "data_root.restricted", AcceptedEvent = "data_root.accepted", NotVerifiedEvent = "data_root.not_verified";
+    public const string RestrictedEvent = "data_root.restricted", AcceptedEvent = "data_root.accepted", NotVerifiedEvent = "data_root.not_verified",
+        JournalReplacedEvent = "data_root.journal_replaced";
     public const int MaxListed = 100;
+    /// <summary>The one description of the rights of the data folder: owner Administrators, nothing inherited, full control for SYSTEM and Administrators only. The installer
+    /// creates the folder from the same text (eng/install/LogAnalyzer.Installer.psm1; a test compares the two).</summary>
+    public const string RootSddl = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
     internal const string Auth = "auth";
     private const string Monitor = "device_monitor", Journal = "device_monitor/device_monitor.json";
 
@@ -90,7 +99,6 @@ public static class DataRootGuard
     public static DataRootRights RightsOf(string path) =>
         path.Length == 0 ? DataRootRights.Root
         : path.Equals(Auth, StringComparison.OrdinalIgnoreCase) ? DataRootRights.AdministratorsOnly
-        : path.Equals(Monitor, StringComparison.OrdinalIgnoreCase) ? DataRootRights.Monitor
         : DataRootRights.Inherited;
 
     public static DataRootScan Scan(string root, IDataRootSystem system)
@@ -142,11 +150,20 @@ public static class DataRootGuard
         var links = new List<DataRootEntry>();
         var writable = new List<DataRootEntry>();
         var foreignInAuth = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var badJournal = new List<DataRootEntry>();
+        bool journalParentsTrusted = true;
         foreach (var e in scan.Entries)      // a folder always comes before what is in it
         {
+            if ((e.Path.Length == 0 || e.Path.Equals(Monitor, StringComparison.OrdinalIgnoreCase)) && e.Facts is { } above && !AuthStoreProtection.IsTrusted(above.OwnerSid))
+                journalParentsTrusted = false;
+            if (e.Path.StartsWith(Journal, StringComparison.OrdinalIgnoreCase))
+            {
+                if (badJournal.Any(b => Under(e.Path, b.Path))) continue;      // inside a folder that is going to be moved aside: judged after that
+                if (JournalProblem(e, journalParentsTrusted) is not null) { badJournal.Add(e); continue; }
+            }
             if (e.IsLink || !e.IsDirectory && e.Facts is { HardLinks: > 1 }) { links.Add(e); continue; }
-            if (e.Facts is not { } facts || e.Path.StartsWith(Journal, StringComparison.OrdinalIgnoreCase)) continue;
-            bool trusted = AuthStoreProtection.IsTrusted(facts.OwnerSid);
+            if (e.Facts is not { } facts) continue;
+            bool trusted = AuthStoreProtection.IsTrusted(facts.OwnerSid) || e.Path.StartsWith(Journal, StringComparison.OrdinalIgnoreCase);
             if (InAuth(e))
             {
                 // what another account owns there (and what is in such a folder) is left as it is found: the sign-in is refused and says so
@@ -154,16 +171,86 @@ public static class DataRootGuard
                 else if (!AuthStoreProtection.OnlyAdministrators(facts.AllowAces)) writable.Add(e);
             }
             else if (!trusted || InPlaceOfFolder(e)) foreign.Add(e);
-            // the same rule as the sealed store: the owner is trusted here, so what is left are the write rights of other accounts
-            else if (!Under(e.Path, Monitor) && AuthStoreProtection.Evaluate(e.Path, facts.OwnerSid, facts.AllowAces).Count > 0)
-                (DataRootRecords.IsOwn(e.Path) ? foreign : writable).Add(e);      // what others could write is not a record of this application any more
+            // the owner is trusted here: what is left are the rights of other accounts, to read (and so to hold open) as much as to write
+            else if (!AuthStoreProtection.OnlyAdministrators(facts.AllowAces))
+                // what others could write is not a record of this application any more
+                (DataRootRecords.IsOwn(e.Path) && AuthStoreProtection.Evaluate(e.Path, facts.OwnerSid, facts.AllowAces).Count > 0 ? foreign : writable).Add(e);
         }
         // an item that cannot be read does not keep the others open to everyone: they are restricted first, then the start says what was not verified
         var action = foreign.Count > 0 || links.Count > 0 ? DataRootAction.Ask
             : writable.Count > 0 ? DataRootAction.Tighten
             : scan.Failures.Count > 0 ? DataRootAction.NotVerified
             : DataRootAction.Ok;
-        return new(action, foreign, links, writable, scan.Failures);
+        return new(action, foreign, links, writable, scan.Failures) { BadJournal = badJournal };
+    }
+
+    /// <summary>Why this item of the journal's place cannot stay (null = it can). Under a folder of another account only a link counts: the rest is part of what the
+    /// administrator is asked about, and is copied with it.</summary>
+    private static string? JournalProblem(DataRootEntry e, bool parentsTrusted)
+    {
+        if (e.IsLink) return "este o legătură";
+        if (!e.IsDirectory && e.Facts is { HardLinks: > 1 }) return "are mai multe legături fizice (hard link)";
+        if (!parentsTrusted || !e.Path.Equals(Journal, StringComparison.OrdinalIgnoreCase)) return null;
+        if (e.IsDirectory) return "este un folder, nu un fișier";
+        if (e.Facts is not { } facts) return null;
+        if (facts.Length > DeviceJournalStore.MaxJournalBytes) return $"are {facts.Length} octeți, peste cât citește aplicația";
+        return AuthStoreProtection.IsTrusted(facts.OwnerSid) ? null : "aparține altui cont";
+    }
+
+    /// <summary>
+    /// Puts a new file, owned by Administrators, in the place of a journal that cannot stay. A file (also a hard link) keeps its content in the new one: it is compared with
+    /// the sealed audit like before. What cannot be copied gets a text that is not a journal, so the monitor seals a reset and rebuilds the rows from the sealed audit. A
+    /// folder or a file too large is kept beside it; a link is removed (never what it leads to).
+    /// </summary>
+    private static void ReplaceJournal(string root, DataRootEntry e, IDataRootSystem system, DataRootRecords records, List<string> notices)
+    {
+        var full = System.IO.Path.Combine(root, e.Path.Replace('/', System.IO.Path.DirectorySeparatorChar));
+        var why = JournalProblem(e, parentsTrusted: true)!;
+        bool link = e.IsLink || !e.IsDirectory && e.Facts is { HardLinks: > 1 };
+        void Record(bool copied, string kept)
+        {
+            var detail = $"file={Field(e.Path)}; reason={why}; copied={(copied ? "da" : "nu")}; kept={(kept.Length > 0 ? Field(kept) : "-")}; utc={Time(DateTimeOffset.UtcNow)}";
+            try { records.Keep(root, JournalReplacedEvent, detail); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { notices.Add($"Înlocuirea jurnalului monitorului a fost făcută, dar înregistrarea ei nu a putut fi păstrată pe disc ({Why(ex)})."); }
+        }
+        try
+        {
+            if (!e.Path.Equals(Journal, StringComparison.OrdinalIgnoreCase))      // a link among the files the monitor left beside the journal
+            {
+                system.Delete(full);
+                Record(false, "");
+                return;
+            }
+            byte[]? content = null;
+            if (!e.IsLink && !e.IsDirectory && e.Facts is { } f && f.Length <= DeviceJournalStore.MaxJournalBytes)
+                try
+                {
+                    using var from = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (from.Length <= DeviceJournalStore.MaxJournalBytes) { content = new byte[from.Length]; from.ReadExactly(content); }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { content = null; }
+            var aside = full + (link ? ".inlocuit-" : ".deteriorat-") + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
+            var fresh = full + ".inlocuit.nou";
+            if (DataRootTakeOver.Exists(fresh)) system.Delete(fresh);
+            using (var file = system.CreateFile(fresh, DataRootRights.Inherited))
+            {
+                file.Write(content ?? System.Text.Encoding.UTF8.GetBytes($"Jurnalul anterior a fost înlocuit la pornire ({why}) și nu a putut fi copiat.\n"));
+                file.Flush(flushToDisk: true);
+            }
+            system.Rename(full, aside);      // renaming also works on a file somebody holds open and lets others delete
+            system.Rename(fresh, full);
+            Record(content is not null, link ? "" : System.IO.Path.GetFileName(aside));
+            if (!link) return;
+            try { system.Delete(aside); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }      // still a link: the next start deletes it
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            var said = $"Jurnalul monitorului de dispozitive ({Short(e.Path)}) {why} și nu a putut fi înlocuit: {Why(ex)}";
+            records.Note(NotVerifiedEvent, $"reason={Flat(said)}; utc={Time(DateTimeOffset.UtcNow)}");
+            notices.Add(said + ". Aplicația pornește; reporniți calculatorul, iar dacă mesajul se repetă, un administrator șterge fișierul.");
+        }
     }
 
     /// <summary>The changes, parents before children (once a parent is restricted nothing below it can be replaced).</summary>
@@ -205,7 +292,7 @@ public static class DataRootGuard
             system.Privileged(() => at = system.Resolve(root));
             var takeOver = new DataRootTakeOver(at, system, records);
             var refused = new Dictionary<string, string>(StringComparer.Ordinal);
-            bool tightened = false;
+            bool tightened = false, journalReplaced = false;
             void Create(string path, DataRootRights rights) => system.Privileged(() =>
             {
                 try { system.CreateFolder(path, rights); }
@@ -269,6 +356,10 @@ public static class DataRootGuard
                     }
                     system.Privileged(() => failure = takeOver.Take(scan, d, hashes, notices));
                     if (takeOver.Stuck) return End(false);
+                    // a link in the journal's place inside a folder that was taken over is not copied: that is said in the audit too
+                    if (failure.Length == 0)
+                        foreach (var gone in d.BadJournal)
+                            records.Note(JournalReplacedEvent, $"file={Field(gone.Path)}; reason=legătură în conținutul preluat; copied=nu; kept=-; utc={Time(DateTimeOffset.UtcNow)}");
                     tightened = false;
                     continue;
                 }
@@ -277,6 +368,14 @@ public static class DataRootGuard
                     if (!elevated) return NotVerified("alte conturi pot modifica folderul, iar aplicația nu rulează ca administrator.");
                     tightened = true;
                     Tighten(d);
+                    continue;
+                }
+                if (d.BadJournal.Count > 0 && !journalReplaced)
+                {
+                    if (!elevated) return NotVerified("jurnalul monitorului nu poate fi folosit, iar aplicația nu rulează ca administrator.");
+                    journalReplaced = true;
+                    system.Privileged(() => { foreach (var bad in d.BadJournal) ReplaceJournal(at, bad, system, records, notices); });
+                    tightened = false;      // what was moved aside is restricted like the rest
                     continue;
                 }
                 bool IsAuth(string path) => path.Equals(Auth, StringComparison.OrdinalIgnoreCase);
@@ -314,17 +413,4 @@ public static class DataRootGuard
 
     /// <summary>The reason of a failure as part of a sentence: what Windows says ends in a full stop, and may repeat a very long path.</summary>
     internal static string Why(Exception ex) => Short(Shown(ex.Message).TrimEnd('.', ' '));
-
-    // ── rights arithmetic (pure) ──
-
-    private const int ReadBits = 0x1 | 0x8 | 0x20 | 0x80 | 0x20000 | 0x100000 | unchecked((int)0x80000000) | 0x20000000;
-    private const int ReadAndExecute = 0x1200A9, GenericAll = 0x10000000;
-
-    /// <summary>The rights an account that is not trusted keeps: whatever let it read, nothing that lets it change (0 = the rule is dropped).</summary>
-    public static int ReadOnlyRights(int rights)
-    {
-        if ((rights & GenericAll) != 0) return ReadAndExecute;
-        var kept = rights & ReadBits;
-        return (kept & ~0x100000) == 0 ? 0 : kept;
-    }
 }

@@ -467,6 +467,10 @@ try {
     Check (-not [IO.Directory]::Exists($stale)) 'dezinstalare: restul .old este șters, deci nu poate fi pus la loc'
 
     # ---- folderul de date din ProgramData ----
+    $sddl = Get-LaDataRootSddl
+    $guard = [IO.File]::ReadAllText([IO.Path]::Combine($PSScriptRoot, '..', '..', 'LogAnalyzer.Dfir.Core', 'IO', 'DataRootGuard.cs'))
+    Check ($guard.Contains('RootSddl = "' + $sddl + '";')) 'date: instalatorul și aplicația descriu aceleași drepturi'
+    Check ($sddl -ceq 'O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)') 'date: numai SYSTEM și Administratori, fără moștenire'
     $pf3 = P $root 'pf3'; $pd = P $root 'ProgramData'; [void][IO.Directory]::CreateDirectory($pf3); [void][IO.Directory]::CreateDirectory($pd)
     $dataRoot = P $pd 'LogAnalyzer'
     [void](Invoke-LaInstall -Source $v1 -ProgramFiles $pf3 -ProgramData $pd -Actions $actions -PlanOnly)

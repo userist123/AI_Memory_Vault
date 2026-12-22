@@ -571,6 +571,11 @@ function Assert-LaVersionOrder {
     Write-Host "Atenție: $problem; se continuă pentru că ați cerut -AllowDowngrade."
 }
 
+function Get-LaDataRootSddl {
+    # Trebuie să fie identic cu DataRootGuard.RootSddl din aplicație (un test le compară).
+    return 'O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)'
+}
+
 function Get-LaDataRootWarning {
     # $null când folderul de date lipsește sau este în regulă; altfel avertismentul. Conținutul nu este atins.
     param([Parameter(Mandatory)][string] $Path, [Parameter(Mandatory)][scriptblock] $GetAcl)
@@ -727,6 +732,9 @@ function Invoke-LaInstall {
         if ($warning) { Write-Host $warning }
     }
     if ($PlanOnly) { return $result }
+    if ($dataRoot -and [IO.Directory]::Exists($dataRoot)) {
+        Write-Host "Folderul de date $dataRoot este numai pentru Administratori și SYSTEM: dacă mai dă drepturi altor conturi (versiunile anterioare lăsau citire), aplicația le retrage la prima pornire și consemnează schimbarea."
+    }
 
     $createdData = $false
     $installed = $false
@@ -760,6 +768,7 @@ function Invoke-LaInstall {
         if ($dataRoot -and -not $upgrade -and -not [IO.Directory]::Exists($dataRoot) -and -not [IO.File]::Exists($dataRoot) -and -not (Test-LaReparsePoint -Path $dataRoot)) {
             & $Actions.CreateDataRoot $dataRoot
             $createdData = $true
+            Write-Host "Folderul de date $dataRoot este creat numai pentru Administratori și SYSTEM; conturile standard nu au niciun drept în el."
             $warning = Get-LaDataRootWarning -Path $dataRoot -GetAcl $Actions.GetAcl
             if ($warning) { Write-Host $warning }
         }
@@ -925,15 +934,10 @@ function Get-LaWindowsActions {
         }
     }
     $createDataRoot = {
-        # Proprietar Administrators; Administrators și SYSTEM control total, Users citire și executare; fără moștenire din ProgramData.
+        # Proprietar Administrators; numai Administrators și SYSTEM (control total); fără moștenire din ProgramData. Aceeași descriere ca în aplicație.
         param($path)
         $security = New-Object Security.AccessControl.DirectorySecurity
-        $security.SetAccessRuleProtection($true, $false)
-        $security.SetOwner((New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
-        foreach ($grant in @(@('S-1-5-32-544', 'FullControl'), @('S-1-5-18', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {
-            $sid = New-Object Security.Principal.SecurityIdentifier $grant[0]
-            $security.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sid, $grant[1], 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
-        }
+        $security.SetSecurityDescriptorSddlForm((Get-LaDataRootSddl))
         # Folderul apare direct cu aceste drepturi (fără o clipă în care le are pe cele moștenite).
         if ($PSVersionTable.PSEdition -eq 'Desktop') { [void][IO.Directory]::CreateDirectory($path, $security) }
         else { [IO.FileSystemAclExtensions]::Create((New-Object IO.DirectoryInfo $path), $security) }

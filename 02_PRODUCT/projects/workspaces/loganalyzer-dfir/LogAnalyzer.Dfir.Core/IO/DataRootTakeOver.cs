@@ -51,7 +51,7 @@ internal sealed class DataRootTakeOver(string root, IDataRootSystem system, Data
         var items = new List<Item>();
         foreach (var e in scan.Entries)
         {
-            if (DataRootGuard.InAuth(e) || DataRootRecords.IsOwn(e.Path)) continue;
+            if (DataRootGuard.InAuth(e) || DataRootRecords.IsOwn(e.Path) || d.BadJournal.Any(b => b.Path == e.Path)) continue;
             if (e.Path.Length == 0 || !inside.TryGetValue(DataRootGuard.Parent(e.Path), out var item))
             {
                 if (!foreign.Contains(e.Path)) continue;

@@ -352,13 +352,22 @@ public sealed class ThreatIntelStore
 
     public ActiveThreatIntel LoadActive(ICmsDetachedVerifier verifier, QualifiedSignatureTrust trust, IReadOnlyList<string> trustedPublishers, string? snapshotRoot = null)
     {
+        // a file of the store that cannot be read is said as such, never as „no package”
+        try { return LoadActiveCore(verifier, trust, trustedPublishers, snapshotRoot); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { return ActiveThreatIntel.None("pachetul de informații despre amenințări nu poate fi citit: " + ex.Message); }
+    }
+
+    private ActiveThreatIntel LoadActiveCore(ICmsDetachedVerifier verifier, QualifiedSignatureTrust trust, IReadOnlyList<string> trustedPublishers, string? snapshotRoot)
+    {
         if (Refusal.Length > 0) return ActiveThreatIntel.None(Refusal);
         if (!File.Exists(ActivePath)) return ActiveThreatIntel.None("niciun pachet de informații despre amenințări activ");
         if (!File.Exists(HistoryPath) || ReadHistory().Count == 0) return ActiveThreatIntel.None("există un pachet activ, dar istoricul pachetelor lipsește; nu se folosește");
         if (History.Verify() is { Status: ChainStatus.Broken } h) return ActiveThreatIntel.None("istoricul pachetelor este compromis (" + h.Reason + "); pachetul nu se folosește");
         ActiveRecord? a;
         try { a = Json.Read<ActiveRecord>(ActivePath); }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException) { return ActiveThreatIntel.None("pointerul pachetului activ nu poate fi citit"); }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException) { a = null; }
+        if (a is null) return ActiveThreatIntel.None("pointerul pachetului activ nu poate fi citit");
         var hist = ReadHistory();
         var last = hist.LastOrDefault(e => e.Kind is "approved" or "rolled_back");
         if (last is null || last.PackageId != a.PackageId || last.Version != a.Version || last.ManifestSha256 != a.ManifestSha256)
@@ -375,7 +384,8 @@ public sealed class ThreatIntelStore
         // without holding them open, so deleting "every other snapshot" removed the rules of an analysis running in ANOTHER process (two app instances,
         // or parallel test runs) between its load and its use. A snapshot is now per process; a load removes this process' older snapshots and only
         // the snapshots of other processes that are more than a day old.
-        var snapBase = snapshotRoot ?? Path.Combine(Path.GetTempPath(), "LogAnalyzer-ti");
+        // beside the store, in the folder only administrators can write (in %TEMP% another process of the same account could swap the rules before the engine read them)
+        var snapBase = snapshotRoot ?? Path.Combine(Root, "Snapshot");
         var mine = $"-p{Environment.ProcessId}";
         var snap = Path.Combine(snapBase, $"{a.PackageId}-v{a.Version}-{a.ManifestSha256[..16]}{mine}");
         if (Directory.Exists(snapBase))

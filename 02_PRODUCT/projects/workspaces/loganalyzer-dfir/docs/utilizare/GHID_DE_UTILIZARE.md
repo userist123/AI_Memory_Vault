@@ -91,12 +91,12 @@ Pe ecran apare doar **numele stației** (de exemplu `1234DOC5143SV` sau `NETWS01
 
 **Folderul de date al aplicației (`%ProgramData%\LogAnalyzer`).** Aici stau profilul, persoanele autorizate, registrele și uneltele. La fiecare pornire, înainte de a citi ceva din el, aplicația îl verifică:
 
-- dacă lipsește, îl creează cu drepturi de scriere numai pentru Administrators și SYSTEM (ceilalți doar citesc);
-- dacă totul aparține acelor conturi, dar drepturile lasă și alte conturi să modifice, le restrânge singură și trece faptul în jurnalul de audit;
+- dacă lipsește, îl creează numai pentru Administrators și SYSTEM (celelalte conturi nu au niciun drept, nici citire);
+- dacă totul aparține acelor conturi, dar drepturile lasă și alte conturi să citească sau să modifice, le restrânge singură și trece faptul în jurnalul de audit;
 - dacă ceva aparține altui cont sau este o legătură (junction, legătură simbolică sau fizică), apare o fereastră cu lista. „Închide aplicația” este alegerea implicită. „Am verificat conținutul: preia folderul” apare activ doar când nu există legături; el închide întâi folderul pentru celelalte conturi, apoi înlocuiește fiecare fișier acceptat cu o copie verificată (octet cu octet, după amprenta SHA-256), deținută de Administrators, și trece în audit căile și amprentele. Un fișier care nu poate fi copiat și verificat oprește preluarea și este numit în mesaj. O legătură se șterge de mână;
 - dacă verificarea însăși nu reușește, aplicația spune că folderul **nu a fost verificat**, trece faptul în audit și pornește.
 
-Folderul `auth` își păstrează propria verificare la autentificare, iar fișierul jurnalului monitorului rămâne modificabil de orice cont.
+Folderul `auth` își păstrează propria verificare la autentificare. O legătură, un folder sau un fișier prea mare pus în locul jurnalului monitorului nu oprește pornirea: este înlocuit, iar faptul se trece în audit.
 
 ## 3. Ecranul „Acasă”
 

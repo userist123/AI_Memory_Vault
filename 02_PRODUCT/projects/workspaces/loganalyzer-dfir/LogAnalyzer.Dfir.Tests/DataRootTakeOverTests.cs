@@ -128,7 +128,7 @@ public sealed class DataRootTakeOverTests : IDisposable
         Assert.True(outcome.Continue, outcome.Notice);
         Assert.Equal(before, Content(_root));
         Assert.Equal(Planted.OwnerSid, s.Of("auth/accounts.json").OwnerSid);                    // whose accounts they are stays visible to the sign-in check
-        Assert.Equal([("", DataRootRights.Root), ("device_monitor", DataRootRights.Monitor), ("profile", DataRootRights.Inherited)],
+        Assert.Equal([("", DataRootRights.Root), ("device_monitor", DataRootRights.Inherited), ("profile", DataRootRights.Inherited)],
             s.Folders.Where(f => f.Path.Contains("nou-0")).Select(f => (f.Path[(f.Path.IndexOf("nou-0", StringComparison.Ordinal) + 5)..].TrimStart(Path.DirectorySeparatorChar), f.Rights)).Order());
         Assert.DoesNotContain(s.Files, f => f.Contains("auth"));                                                  // not copied
         Assert.StartsWith("items=.; items_total=1; files_total=2; files_listed=2; files=device_monitor/device_monitor.json=", Assert.Single(Accepted(outcome)));

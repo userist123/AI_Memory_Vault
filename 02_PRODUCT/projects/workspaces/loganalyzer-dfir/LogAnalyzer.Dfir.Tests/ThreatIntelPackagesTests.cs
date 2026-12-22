@@ -13,7 +13,7 @@ using Xunit;
 namespace LogAnalyzer.Dfir.Tests;
 
 /// <summary>Master plan 6.12: signed offline threat-intelligence packages, staged, approved, rolled back, verified again on every load.</summary>
-public sealed class ThreatIntelPackagesTests : IDisposable
+public sealed partial class ThreatIntelPackagesTests : IDisposable
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
 

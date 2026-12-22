@@ -62,7 +62,7 @@ internal sealed class FakeDataRootSystem(string root) : IDataRootSystem
         if (ReadFails is not null) throw ReadFails;
         if (fullPath == Unreadable) throw UnreadableIs;
         if (fullPath == Gone) throw new FileNotFoundException("nu mai există");
-        var facts = _facts.GetValueOrDefault(fullPath, fullPath.StartsWith(Path.Combine(root, "auth"), StringComparison.Ordinal) ? AdministratorsOnly : Readable);
+        var facts = _facts.GetValueOrDefault(fullPath, AdministratorsOnly);
         if (!File.Exists(fullPath)) return facts;
         return facts with { Length = Lengths.TryGetValue(Path.GetRelativePath(root, fullPath).Replace(Path.DirectorySeparatorChar, '/'), out var length) ? length : new FileInfo(fullPath).Length };
     }

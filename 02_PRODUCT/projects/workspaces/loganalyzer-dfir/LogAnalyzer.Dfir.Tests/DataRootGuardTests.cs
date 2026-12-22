@@ -79,13 +79,13 @@ public sealed class DataRootGuardTests : IDisposable
         Assert.True(first.Continue);
         Assert.Empty(asked);
         Assert.Equal("", s.Applied[0].Path);                       // the data folder first
-        Assert.Equal(["", "auth", "auth/accounts.json", "profile"], s.Applied.Select(c => c.Path).Order(StringComparer.Ordinal));      // the monitor keeps its own rule
+        Assert.Equal(["", "auth", "auth/accounts.json", "device_monitor", "device_monitor/device_monitor.json", "profile"], s.Applied.Select(c => c.Path).Order(StringComparer.Ordinal));
         Assert.All(s.Applied, c => Assert.False(c.Inherit));
         var record = Assert.Single(first.Audit);
         Assert.Equal(DataRootGuard.RestrictedEvent, record.Event);
         Assert.Contains("profile", record.Detail);
         Assert.Contains("auth", record.Detail);
-        Assert.Contains("folders_total=3; items=4", record.Detail);
+        Assert.Contains("folders_total=4; items=6", record.Detail);
         s.Applied.Clear();
         Run(s);
         Assert.Empty(s.Applied);
@@ -265,15 +265,6 @@ public sealed class DataRootGuardTests : IDisposable
         Assert.Equal(DataRootGuard.NotVerifiedEvent, Assert.Single(outcome.Audit).Event);
     }
 
-    [Theory]
-    [InlineData(0x1F01FF, 0x1200A9)]
-    [InlineData(0x10000000, 0x1200A9)]
-    [InlineData(0x40000000, 0)]
-    [InlineData(0x1301BF, 0x1200A9)]
-    [InlineData(0x2, 0)]
-    public void Another_account_keeps_what_let_it_read_and_nothing_else(int before, int after) =>
-        Assert.Equal(after, DataRootGuard.ReadOnlyRights(before));
-
     private static string AppSource()
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);
@@ -325,7 +316,7 @@ public sealed class DataRootGuardTests : IDisposable
     }
 
     [Fact]
-    public void On_Windows_a_folder_writable_by_users_is_tightened_and_a_reader_keeps_reading()
+    public void On_Windows_a_folder_writable_by_users_is_tightened_and_users_keep_nothing()
     {
         if (!OperatingSystem.IsWindows()) return;   // real ACLs; needs an elevated test process to change the owner
         using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
@@ -343,7 +334,8 @@ public sealed class DataRootGuardTests : IDisposable
         Assert.True(outcome.Continue, outcome.Notice);
         Assert.Equal(DataRootGuard.RestrictedEvent, Assert.Single(outcome.Audit).Event);
         Assert.Equal(DataRootAction.Ok, DataRootGuard.Decide(DataRootGuard.Scan(root, system)).Action);
-        Assert.Contains(system.Read(sub.FullName).AllowAces, a => a.Sid == users.Value && (a.Rights & 0x1) != 0);
+        Assert.DoesNotContain(system.Read(sub.FullName).AllowAces, a => a.Sid == users.Value);
+        Assert.DoesNotContain(system.Read(root).AllowAces, a => a.Sid == users.Value);
     }
 
     /// <summary>Review round 2: the structure was read 4 bytes too far, so the number of links of every ordinary file was its record number and the second start was refused.</summary>

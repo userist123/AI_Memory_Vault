@@ -20,8 +20,8 @@ public sealed record JournalFolderState(bool Trusted, string Warning);
 /// Where the device monitor's journal lives and how it is read and written. The journal is machine-wide (%ProgramData%\LogAnalyzer\device_monitor): a per-user
 /// folder would give every Windows account its own journal, and the control run by one account would not see what another account's monitor recorded.
 /// <para>
-/// The folder is created with an explicit ACL: SYSTEM and Administrators have full control, Authenticated Users may only list and traverse it. The journal FILE
-/// gives Authenticated Users modify, so a second account can save its changes (a save replaces the file and keeps its ACL; see <see cref="Save"/>). A folder or file that already
+/// The folder is created with an explicit ACL: SYSTEM and Administrators only, like the whole data folder (the application always runs elevated; a standard user
+/// who could write the file could also make a hard link to it or hold it open). A folder or file that already
 /// exists with an owner other than SYSTEM or Administrators is not trusted: the journal is shown with a warning and the sealed audit wins (check D05 compares
 /// the registration numbers and the monitor's running windows with it).
 /// </para>
@@ -41,38 +41,63 @@ public static class DeviceJournalStore
 
     /// <summary>Notes an in-place save (called by <see cref="Save"/>; public so a test can simulate it).</summary>
     public static void NoteInPlaceSave() => Interlocked.Increment(ref _inPlaceSaves);
-    private static Mutex? _ownerMutex;
+    private static FileStream? _ownerLock;
+
+    /// <summary>The file whose exclusive opening makes an instance the owner of the monitor, beside the journal.</summary>
+    public const string OwnerLockName = "monitor.lock";
 
     /// <summary>
     /// Only one application instance on the machine runs the monitor (writes the journal, its running windows and the audit entries): the first to ask owns it
-    /// for the life of the process; a second instance shows the journal without writing it. When the mutex cannot even be created the state is
-    /// <see cref="MonitorOwnership.Failed"/> with the reason: the caller shows „monitor nepornit” and logs it, the monitor never silently runs nowhere.
+    /// for the life of the process; a second instance shows the journal without writing it. Ownership is a file held open without sharing in the journal's folder,
+    /// which only Administrators and SYSTEM can open: a name that any process may create first (the named mutex of the earlier versions) let a standard user stop the
+    /// monitor. When the file cannot be opened for any other reason the state is <see cref="MonitorOwnership.Failed"/> with the reason: the caller shows „monitor
+    /// nepornit” and seals a gap, the monitor never silently runs nowhere.
     /// </summary>
     public static OwnResult TryOwnMonitor()
     {
         lock (SaveGate)
         {
-            if (_ownerMutex is not null) return new(MonitorOwnership.Owner);
+            if (_ownerLock is not null) return new(MonitorOwnership.Owner);
+            var result = TryLock(Path.Combine(Path.GetDirectoryName(DefaultPath)!, OwnerLockName), out var held);
+            _ownerLock = held;
+            return result;
+        }
+    }
+
+    /// <summary>One attempt to own the lock file: <paramref name="held"/> is open (and keeps the ownership) only when the result is <see cref="MonitorOwnership.Owner"/>.</summary>
+    public static OwnResult TryLock(string lockPath, out FileStream? held)
+    {
+        held = null;
+        for (int attempt = 0; ; attempt++)
+        {
             try
             {
-                var m = new Mutex(true, @"Global\LogAnalyzer.DeviceMonitor", out var created);
-                if (!created) { m.Dispose(); return new(MonitorOwnership.OtherInstance); }
-                _ownerMutex = m;
+                Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
+                held = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 return new(MonitorOwnership.Owner);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or WaitHandleCannotBeOpenedException or IOException or ArgumentException or NotSupportedException)
+            catch (IOException ex) when (InUse(ex))
+            {
+                // a virus scanner or a backup holds a file for a moment; another instance of the application holds it for as long as it runs
+                if (attempt == 10) return new(MonitorOwnership.OtherInstance);
+                Thread.Sleep(100);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or ArgumentException or NotSupportedException)
             {
                 return new(MonitorOwnership.Failed, ex.Message);
             }
         }
     }
 
+    /// <summary>ERROR_SHARING_VIOLATION or ERROR_LOCK_VIOLATION; elsewhere (tests) the error of a refused lock.</summary>
+    private static bool InUse(IOException ex) => OperatingSystem.IsWindows() ? (ex.HResult & 0xFFFF) is 32 or 33 : ex.HResult == 11;
+
     /// <summary>The SIDs whose ownership of the journal folder and file is trusted: SYSTEM, Administrators, TrustedInstaller.</summary>
     public static bool IsTrustedOwnerSid(string sid) =>
         sid is "S-1-5-18" or "S-1-5-32-544" || sid.StartsWith("S-1-5-80-956008885-", StringComparison.Ordinal);
 
     /// <summary>
-    /// Creates the journal folder with its ACL (and an empty journal file that Authenticated Users may modify) when they do not exist; checks the owner when they
+    /// Creates the journal folder with its ACL (and an empty journal file) when they do not exist; checks the owner when they
     /// do. Never throws: a problem comes back as an untrusted state with the reason.
     /// </summary>
     public static JournalFolderState EnsureSecure(string path, bool create = true)
@@ -92,7 +117,6 @@ public static class DeviceJournalStore
         var folder = Path.GetDirectoryName(full)!;
         var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-        var authenticated = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
         string warning = "";
         if (!Directory.Exists(folder))
         {
@@ -101,8 +125,6 @@ public static class DeviceJournalStore
             sec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
             sec.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
             sec.AddAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-            // list and traverse only, on the folder itself (not inherited by the journal file)
-            sec.AddAccessRule(new FileSystemAccessRule(authenticated, FileSystemRights.ReadAndExecute, InheritanceFlags.None, PropagationFlags.None, AccessControlType.Allow));
             // An elevated process (the folder is then owned by Administrators) needs no rule of its own. A process that is not elevated cannot make Administrators the
             // owner and would lock itself out of the protected folder, so it gets an explicit rule for itself; the folder is then owned by that account, which the
             // owner rule below reports as untrusted (the sealed audit wins).
@@ -125,10 +147,6 @@ public static class DeviceJournalStore
             try
             {
                 File.WriteAllText(full, JsonSerializer.Serialize(new DeviceJournal(), LogAnalyzer.Dfir.IO.Json.Options));
-                var fi = new FileInfo(full);
-                var fsec = fi.GetAccessControl();
-                fsec.AddAccessRule(new FileSystemAccessRule(authenticated, FileSystemRights.Modify, AccessControlType.Allow));
-                fi.SetAccessControl(fsec);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a non-owner cannot create it: the first save reports the reason */ }
         }
@@ -144,7 +162,7 @@ public static class DeviceJournalStore
     /// <summary>
     /// Writes the journal crash-safely: a temporary file in the same folder, flushed to disk, then <see cref="File.Replace(string, string, string?)"/> over the
     /// journal (the journal keeps its ACL, so any account the file allows can still save it; a crash leaves the old or the new file, never half of one). An account
-    /// that may modify the file but not create one in the folder (a standard user: the folder gives Authenticated Users list and traverse only) cannot make the
+    /// that may modify the file but not create one in the folder cannot make the
     /// temporary file; it rewrites the journal in place, flushed, as before. Serialised inside the process. Returns null when written, otherwise the reason (the
     /// caller shows it: a journal that could not be saved is never reported as saved).
     /// </summary>
@@ -156,7 +174,7 @@ public static class DeviceJournalStore
             {
                 var full = Path.GetFullPath(path);
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-                // pending records never go into this file (every account may modify it): they live in PendingSealStore
+                // pending records never go into this file (older versions let every account modify it): they live in PendingSealStore
                 var stored = journal.Copy();
                 stored.PendingSeals = [];
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(stored, LogAnalyzer.Dfir.IO.Json.Options);
