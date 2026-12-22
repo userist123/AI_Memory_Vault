@@ -12,7 +12,12 @@ namespace LogAnalyzer.UI.Tests
     /// <summary>The page „Conectări de verificat”: which logons are worth a question, and that an ordinary working day is not one of them.</summary>
     public class LogonRowsTests
     {
-        private static List<UbaAnomalyItem> Rows(params ParsedEvent[] events) => new UserBehaviorAnalyticsEngine().Evaluate(events);
+        /// <summary>The events happen at nine in the morning of the computer that runs the test, whatever its time zone: the hour of a logon is judged in local time.</summary>
+        private static List<UbaAnomalyItem> Rows(params ParsedEvent[] events)
+        {
+            foreach (var e in events.Where(e => e.TimeCreated.Kind == DateTimeKind.Utc)) e.TimeCreated = DateTime.SpecifyKind(e.TimeCreated, DateTimeKind.Local);
+            return new UserBehaviorAnalyticsEngine().Evaluate(events);
+        }
         private static ParsedEvent[] Failures(int count, string user, string ip, int from = 0, int every = 0, int logonType = 3) =>
             Enumerable.Range(0, count).Select(i => LogonFailed(user, ip, from + i * every, logonType: logonType)).ToArray();
         private static ParsedEvent AtNight(ParsedEvent e, int hour)
