@@ -152,7 +152,7 @@ Consola nu scrie în registrul de licențe emise: notați singur.
 
 **Licență de probă:** o licență obișnuită cu expirare scurtă (de exemplu 30 de zile). O licență emisă nu poate fi retrasă de la distanță.
 
-**`LogAnalyzer.Motor.exe`, dacă vă întreabă clientul.** Este partea aplicației care citește, la o investigație, jurnalele de evenimente Windows ale cazului; este scrisă în Rust. Un jurnal poate veni de pe o stație compromisă, de aceea este citit într-un proces separat, fără drepturi de administrator, care nu poate porni alte programe; dacă motorul lipsește sau nu este cel din pachet, aplicația nu îl pornește și citește jurnalele cu componenta Windows.
+**`LogAnalyzer.Motor.exe`, dacă vă întreabă clientul.** Este partea aplicației care citește, la o investigație, jurnalele de evenimente Windows ale cazului; este scrisă în Rust. Un jurnal poate veni de pe o stație compromisă, de aceea este citit într-un proces separat, cu drepturi reduse (fără drepturile de administrator), care nu poate porni alte programe; unele înregistrări sunt citite de componenta Windows, în aplicație; dacă motorul lipsește sau nu este cel din pachet, aplicația nu îl pornește și citește jurnalele cu componenta Windows.
 
 ## 7. Reînnoire și reemitere
 
