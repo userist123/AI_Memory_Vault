@@ -30,9 +30,9 @@ public sealed record EvidenceLevels(string Summary, IReadOnlyList<EvidenceLine> 
             var ev = ctx.EventOf(r);
             var parse = ctx.ParseOf(r.EvidenceId);
             string source = item is { Source.Length: > 0 } ? item.Source : r.EvidenceId;
-            string time = ev?.Time.Utc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + " UTC" : Unknown;
+            string time = ev?.Time.Utc is { } t ? LogAnalyzer.Dfir.Analysis.CaseSeconds.At(t) : Unknown;
             list.Add(new EvidenceLine(r.EvidenceId, source, time, r.Description, r.Quote.Length > 0 ? r.Quote : QuoteUnavailable,
-                (r.TimeSource.Length > 0 ? r.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource) + (r.Channel.Length > 0 ? " · canal: " + r.Channel : "")));
+                (r.TimeSource.Length > 0 ? r.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource) + (IsWindowsLog(r.Channel) ? " · canal: " + r.Channel : "")));
 
             string sha = First(r.Sha256, item?.Sha256, ev?.SourceSha256);
             string path = First(item?.OriginalPath, item?.StoredPath);
@@ -44,6 +44,10 @@ public sealed record EvidenceLevels(string Summary, IReadOnlyList<EvidenceLine> 
         int sources = f.SupportingEvidence.Select(r => r.EvidenceId).Distinct(StringComparer.Ordinal).Count();
         return new EvidenceLevels(SummaryLine(f.SupportingEvidence.Count, sources), list, tech);
     }
+
+    // only the name of a Windows event log is for the reader; any other channel is the application's own label of a source already named on the line
+    private static bool IsWindowsLog(string channel) =>
+        channel is "Security" or "System" or "Application" or "Setup" || channel.StartsWith("Microsoft-Windows-", StringComparison.OrdinalIgnoreCase);
 
     private static string First(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? Unknown;
 

@@ -34,7 +34,7 @@ public static class RuleContracts
         R(id, "LogAnalyzer.Dfir.Analysis.ConfigurationAudit", SemanticType.Configuration, meaning,
             ["Arată starea setării în copia de registru păstrată în caz la colectare, nu de când este așa și nici cine a setat-o.", "O politică de grup sau un produs de administrare poate înlocui valoarea."],
             ["Politicile de grup aplicate (gpresult), starea efectivă pe stație și jurnalul de audit al modificării (Security 4657) dacă a fost activat."],
-            [step, "Comparați valoarea cu comanda „reg query” din secțiunea „Cum verifici tu”."]);
+            [step, "Comparați valoarea cu comanda „reg query” din secțiunea „Cum se verifică”."]);
 
     /// <summary>Planner #12 B3: rules of LocalSecurityAudit (stored auditpol CSV / local accounts JSON snapshot).</summary>
     private static RuleContract L(string id, string meaning, string[] limits, string[] missing, string[] steps) =>
@@ -42,7 +42,9 @@ public static class RuleContracts
 
     private static readonly string[] SnapshotLimit = ["Arată starea la colectare (instantaneu), nu de când este așa și nici cine a setat-o."];
 
-    public static IReadOnlyList<RuleContract> All { get; } =
+    public static IReadOnlyList<RuleContract> All => LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled ? Signed : UnitRecord.Value;
+
+    private static IReadOnlyList<RuleContract> Signed { get; } =
     [
         R("DEF-DETECTION", Corr, SemanticType.Observation, "Antivirusul Windows a înregistrat o detecție; asta nu arată că programul a rulat.",
             ["O detecție de către Defender nu dovedește execuția și nu exclude fals-pozitive."],
@@ -257,13 +259,13 @@ public static class RuleContracts
             ["Arată apartenența acordată, nu folosirea ei și nici cine a cerut-o.", "Lista grupurilor privilegiate este o listă de date; un grup necunoscut ei nu este semnalat."],
             ["Aprobarea modificării, autentificările contului după adăugare."],
             ["Verificați aprobarea pentru adăugare.", "Căutați folosirea contului după adăugare (4624, 4672)."]),
-        R("ACCOUNT-CREATED-THEN-USED", W11, SemanticType.Observation, "Un cont creat în caz a fost folosit ulterior (4624/4648); High doar dacă este și privilegiat și folosit de la distanță.",
+        R("ACCOUNT-CREATED-THEN-USED", W11, SemanticType.Observation, "Un cont creat în caz a fost folosit ulterior (4624/4648); gravitate ridicată doar dacă este și privilegiat și folosit de la distanță.",
             ["Corelație în timp și după SID/nume în același jurnal; nu dovedește că utilizatorul nu este cel legitim.", "Dacă SID-ul lipsește, legătura după nume nu exclude refolosirea numelui.", "Folosirea de la distanță se deduce din tipul de logon și adresa sursă din 4624."],
             ["Sursa independentă (stația de unde s-a autentificat contul), cererea de creare."],
             ["Confirmați cu proprietarul contului.", "Verificați activitatea din sesiunile contului."]),
         R("REMOTE-RDP-INTERNAL", W11, SemanticType.Observation, "Au fost înregistrate sesiuni RDP din rețeaua internă (4624 tip 10, TerminalServices 21/22/25/1149).",
             ["Sesiunea RDP internă este administrare obișnuită; evenimentul nu arată ce s-a făcut în sesiune.", "Adresa sursă poate fi un gateway sau un tunel (loopback); nu identifică persoana.",
-             "Sursele publice sunt tratate de REMOTE-RDP-PUBLIC."],
+             "Sursele publice sunt tratate separat, în constatarea despre autentificări RDP de la adrese publice."],
             ["Activitatea din sesiune (procese, fișiere), jurnalele stației sursă."],
             ["Confirmați cu utilizatorul legitimitatea sesiunilor.", "Verificați procesele pornite în sesiunile respective."]),
         R("RDP-SESSIONS", W11, SemanticType.Observation, "Sesiunile RDP au fost reconstituite din TerminalServices 21/22/23/24/25, legate prin numărul sesiunii, cu coroborare din 1149, 4624 și 4778/4779.",
@@ -276,12 +278,12 @@ public static class RuleContracts
         R("DISCOVERY-BURST", W11, SemanticType.Observation, "Același cont a rulat în scurt timp mai multe comenzi diferite de recunoaștere (cine sunt, ce drepturi am, ce este în domeniu și în rețea).",
             ["Comenzile sunt cele obișnuite ale administrării; seria indică, nu dovedește, recunoaștere rău-voitoare.", "Rezultatul comenzilor nu este înregistrat.",
              "Fără audit de creare a proceselor (4688 cu linia de comandă) sau Sysmon 1, regula nu vede nimic.",
-             "Seriile conturilor stației (SYSTEM, servicii, contul mașinii) sunt Low: agenții de inventar le rulează zilnic, dar așa arată și recunoașterea rulată ca SYSTEM.",
+             "Seriile conturilor stației (SYSTEM, servicii, contul mașinii) au gravitate scăzută: agenții de inventar le rulează zilnic, dar așa arată și recunoașterea rulată ca SYSTEM.",
              "Sunt listate cel mult 20 de serii, cel puțin una pentru fiecare cont; restul sunt într-un rezumat."],
             ["Linia de comandă completă (auditul cu linia de comandă), procesul părinte, sesiunea de autentificare."],
             ["Identificați sesiunea și sursa ei (4624).", "Căutați ce a urmat: autentificări spre alte stații, unelte noi, persistență."]),
-        R("KERBEROAST-RC4", W11, SemanticType.Observation, "Același cont a primit în scurt timp tichete Kerberos de serviciu cu criptare RC4 pentru cel puțin trei servicii diferite (tiparul Kerberoasting): 5 sau mai multe High, 3-4 Medium.",
-            ["Un singur tichet RC4 nu este constatare: conturile de serviciu vechi, fără AES, îl cer în mod normal; RC4 este încă implicit pentru conturile de serviciu de utilizator fără msDS-SupportedEncryptionTypes, de aceea 3-4 servicii sunt doar Medium.", "Evenimentul arată tichetele emise, nu spargerea lor.",
+        R("KERBEROAST-RC4", W11, SemanticType.Observation, "Același cont a primit în scurt timp tichete Kerberos de serviciu cu criptare RC4 pentru cel puțin trei servicii diferite (tiparul Kerberoasting): 5 sau mai multe dau gravitate ridicată, 3-4 medie.",
+            ["Un singur tichet RC4 nu este constatare: conturile de serviciu vechi, fără AES, îl cer în mod normal; RC4 este încă implicit pentru conturile de serviciu de utilizator fără msDS-SupportedEncryptionTypes, de aceea 3-4 servicii dau doar gravitate medie.", "Evenimentul arată tichetele emise, nu spargerea lor.",
              "Fără auditul „Kerberos Service Ticket Operations” pe controlerul de domeniu (4769), regula nu vede nimic.", "Conturile de mașină și krbtgt sunt excluse; sunt listate cel mult 20 de serii, restul într-un rezumat."],
             ["Dacă hash-urile au fost sparte, stația sursă și procesele ei."],
             ["Identificați stația de la adresa sursă.", "Schimbați parolele conturilor de serviciu vizate sau treceți-le pe AES / gMSA."]),
@@ -306,14 +308,14 @@ public static class RuleContracts
              "Conexiunile blocate se văd doar cu auditul „Filtering Platform Connection” (5157), care produce volum mare și este oprit implicit.", "Numele „Custom Outbound Filter” este cel implicit al EDRSilencer; o unealtă cu alt nume nu este văzută de partea cu filtre."],
             ["Procesul care a creat filtrul, aplicațiile vizate, starea agentului în consola EDR."],
             ["Listați filtrele WFP active.", "Verificați dacă agentul EDR a raportat în interval."]),
-        R("DEF-HISTORY-ONLY", W11, SemanticType.Observation, "Istoricul de detecții Defender (DetectionHistory) conține o detecție al cărei Detection ID nu apare în niciun eveniment 1116-1119 din jurnalul Defender colectat. High doar când jurnalul a fost golit după detecție (System 104) sau acoperă momentul ei; Low când detecția e în afara intervalului jurnalului; Medium când ora lipsește sau jurnalul nu apare în caz.",
-            ["Rotirea normală a jurnalului (dimensiunea maximă implicită este mică) produce același tipar; lipsa din jurnal nu dovedește golirea lui.", "Tehnica T1070.001 este atribuită doar în cazurile High; un jurnal colectat gol fără System 104 pentru canal este tratat ca absent din caz (Medium).",
+        R("DEF-HISTORY-ONLY", W11, SemanticType.Observation, "Istoricul de detecții Defender (DetectionHistory) conține o detecție al cărei Detection ID nu apare în niciun eveniment 1116-1119 din jurnalul Defender colectat. Gravitate ridicată doar când jurnalul a fost golit după detecție (System 104) sau acoperă momentul ei; gravitate scăzută când detecția e în afara intervalului jurnalului; medie când ora lipsește sau jurnalul nu apare în caz.",
+            ["Rotirea normală a jurnalului (dimensiunea maximă implicită este mică) produce același tipar; lipsa din jurnal nu dovedește golirea lui.", "Tehnica T1070.001 este atribuită doar în cazurile de gravitate ridicată; un jurnal colectat gol fără System 104 pentru canal este tratat ca absent din caz (gravitate medie).",
              "O colectare parțială a jurnalului poate omite evenimentele detecției.", "Fișierul DetectionHistory arată că Defender a înregistrat detecția, nu că programul a rulat și nici ce a făcut Defender după aceea; sunt listate cel mult 20 de detecții, restul într-un rezumat."],
             ["Evenimentul 1116-1119 cu același Detection ID, dovada golirii jurnalului (Security 1102, System 104), starea fișierului detectat."],
             ["Colectați jurnalul Defender/Operational și arhivele lui.", "Verificați golirea jurnalelor în jurul orei detecției."]),
         R("WSEARCH-GATHER-ONLY", W11, SemanticType.Observation, "Un rând din Windows-gather.db (indexatorul Windows Search a cunoscut fișierul) are un DocumentID care nu apare ca WorkId în Windows.db copiat în același moment: fișierul nu mai are intrare în magazinul de proprietăți. Posibil șters sau mutat după indexare, ori încă neprocesat.",
             ["Nu dovedește ștergerea: un fișier nou, încă neprocesat de indexator, un fișier mutat sau o intrare Windows.db fără cale dau același tipar.", "Se emite doar când Windows.db și Windows-gather.db au fost copiate din aceeași copie de umbră (cheie de moment comună, scrisă de colector sau de importul pachetului la distanță); fără cheie comună sau cu citirea Windows.db incompletă (plafon, bază deteriorată, jurnal neaplicat) nu se emite nimic.",
-             "Rândurile cu model de domeniu (nume cu *) sunt excluse; baza vine de pe stația analizată și un atacator poate planta rânduri; severitate Low, fără tehnică MITRE.", "Cât timp rămâne un rând gather după ștergerea fișierului nu se știe; sunt listate cel mult 20 de fișiere, restul într-un rezumat."],
+             "Rândurile cu model de domeniu (nume cu *) sunt excluse; baza vine de pe stația analizată și un atacator poate planta rânduri; gravitate scăzută, fără tehnică MITRE.", "Cât timp rămâne un rând gather după ștergerea fișierului nu se știe; sunt listate cel mult 20 de fișiere, restul într-un rezumat."],
             ["Dovada ștergerii sau mutării ($MFT, $UsnJrnl, Coșul de reciclare), starea actuală a fișierului."],
             ["Căutați calea în $MFT, $UsnJrnl și în Coșul de reciclare.", "Verificați dacă fișierul există sub alt nume."]),
         R("REMOTE-WINRM", W11, SemanticType.Observation, "Au fost înregistrate sesiuni WinRM (WinRM/Operational 6/91/142) sau pornirea gazdei de sesiune wsmprovhost.exe.",
@@ -332,13 +334,13 @@ public static class RuleContracts
             ["Verificați contul și sursa.", "Verificați authorized_keys și configurația sshd."]),
         R("SECURITY-AGENT-STOPPED", W11, SemanticType.Observation, "Un produs de securitate cunoscut (antivirus, EDR, Sysmon) a fost oprit, dezactivat, dezinstalat sau reconfigurat.",
             ["Evenimentul nu arată cine sau de ce; actualizările, repornirile și dezinstalările planificate produc aceleași evenimente.", "Lista produselor este o listă de date; un produs necunoscut ei nu este semnalat.",
-             "Este distinctă de DEF-TAMPER (jurnalul Defender): aici se citesc evenimentele de serviciu și de instalare."],
+             "Este distinctă de constatarea despre protecția dezactivată din jurnalul Defender: aici se citesc evenimentele de serviciu și de instalare."],
             ["Contul și procesul care au oprit serviciul (Security 4688/4656), starea actuală a produsului.", "Dovezi de activitate a produsului după eveniment (telemetrie EDR)."],
             ["Stabiliți cine a oprit produsul și dacă a fost o mentenanță.", "Verificați dacă produsul rulează acum și când a transmis ultima dată telemetrie."],
             "oprirea coincide cu o oprire/repornire a sistemului sau serviciul a fost pornit din nou în fereastra de repornire"),
         R("VSS-SNAPSHOT-DELETED", W11, SemanticType.Execution, "A fost înregistrată o comandă care șterge copiile shadow (VSS); comanda lansată nu înseamnă ștergere reușită.",
             ["Linia de comandă arată lansarea comenzii, nu rezultatul ei și nici ce copii existau.", "Evenimentele volsnap 25/33 au și cauze benigne (limita de spațiu); erorile VSS 8193/8194 sunt doar probe de sprijin.",
-             "High numai cu dovezi de impact deja existente în caz (constatare de impact, T1486/T1485 sau detecție Defender de ransomware în ±24 h); nu există un detector propriu de criptare."],
+             "Gravitate ridicată numai cu dovezi de impact deja existente în caz (constatare de impact, T1486/T1485 sau detecție Defender de ransomware în ±24 h); nu există un detector propriu de criptare."],
             ["Existența copiilor înainte și după (vssadmin list shadows, copii în VSS), activitatea de modificare în masă a fișierelor (USN)."],
             ["Verificați dacă copiile mai există.", "Căutați modificări în masă sau redenumiri de fișiere în aceeași fereastră."]),
         R(RulePatterns.NotEvaluatedRuleId, "LogAnalyzer.Dfir.Analysis.RulePatterns", SemanticType.Observation, "Un tipar dintr-o listă de reguli nu și-a terminat potrivirea pe unele intrări; pentru ele rezultatul regulii este „neevaluat”, nu „curat”.",
@@ -356,22 +358,22 @@ public static class RuleContracts
              "Schimbarea rețelei (DHCP, VPN) schimbă legitim serverele DNS."],
             ["Istoricul configurației DNS (DHCP-Client, copii ale registrului), politica de rețea așteptată."],
             ["Comparați serverele cu cele ale organizației.", "Verificați dacă schimbarea coincide cu o mutare între rețele sau cu o conexiune VPN."]),
-        R("REMOTE-TOOL-PRESENT", W11, SemanticType.Presence, "Există artefacte (Amcache/ShimCache, serviciu 7045/4697, instalare, fișiere de log, interogări DNS Sysmon 22 / DNS-Client 3006, 3008 către domeniul uneltei) ale unei aplicații de acces de la distanță; prezent nu înseamnă executat. Low în mod obișnuit; Medium când unealta este serviciu dintr-un folder în care utilizatorul poate scrie sau când cel puțin două unelte distincte au dovezi pe aceeași stație în 24 de ore (nu contează: Quick Assist, uneltele aprobate în profil, interogările DNS singure, dovezile fără nume de stație într-un caz cu mai multe stații); Quick Assist prezent rămâne Low, iar ca serviciu dintr-un folder de utilizator devine Medium.",
-            ["Prezența unui artefact nu dovedește execuția sau o sesiune.", "Lista aplicațiilor este o listă de date; o aplicație necunoscută ei nu este semnalată.", "Programele aprobate în profil apar doar informativ; o aprobare doar pe nume acoperă numai rulările și serviciile din Program Files și Windows de pe discul de sistem, în afara subfolderelor în care poate scrie utilizatorul; orice altă rulare sau serviciu este Medium (un artefact doar de prezență, de exemplu Amcache, rămâne Info).", "Identificarea este după nume (fișier, serviciu, domeniu DNS), nu după semnătură; o interogare DNS arată că stația a căutat domeniul, nu că unealta este instalată."],
+        R("REMOTE-TOOL-PRESENT", W11, SemanticType.Presence, "Există artefacte (Amcache/ShimCache, serviciu 7045/4697, instalare, fișiere de log, interogări DNS Sysmon 22 / DNS-Client 3006, 3008 către domeniul uneltei) ale unei aplicații de acces de la distanță; prezent nu înseamnă executat. Gravitate scăzută în mod obișnuit; medie când unealta este serviciu dintr-un folder în care utilizatorul poate scrie sau când cel puțin două unelte distincte au dovezi pe aceeași stație în 24 de ore (nu contează: Quick Assist, uneltele aprobate în profil, interogările DNS singure, dovezile fără nume de stație într-un caz cu mai multe stații); Quick Assist prezent rămâne cu gravitate scăzută, iar ca serviciu dintr-un folder de utilizator devine de gravitate medie.",
+            ["Prezența unui artefact nu dovedește execuția sau o sesiune.", "Lista aplicațiilor este o listă de date; o aplicație necunoscută ei nu este semnalată.", "Programele aprobate în profil apar doar informativ; o aprobare doar pe nume acoperă numai rulările și serviciile din Program Files și Windows de pe discul de sistem, în afara subfolderelor în care poate scrie utilizatorul; orice altă rulare sau serviciu are gravitate medie (un artefact doar de prezență, de exemplu Amcache, rămâne informativ).", "Identificarea este după nume (fișier, serviciu, domeniu DNS), nu după semnătură; o interogare DNS arată că stația a căutat domeniul, nu că unealta este instalată."],
             ["Artefacte de execuție (Prefetch, BAM, 4688, Sysmon 1), jurnalele propriei unelte, conexiunile de rețea."],
             ["Verificați dacă unealta este aprobată și instalată de organizație.", "Căutați artefacte de execuție și sesiuni în jurnalele uneltei."]),
-        R("REMOTE-TOOL-EXECUTED", W11, SemanticType.Execution, "Un artefact de execuție sau o sesiune din jurnalul propriu al uneltei (AnyDesk, TeamViewer, ScreenConnect) arată că o aplicație de acces de la distanță a rulat. High; o unealtă aprobată în profil care are o sesiune de intrare acceptată de la un ID/IP din afara profilului este Medium („de verificat”), la fel RustDesk aprobat cu o conexiune de intrare de la o adresă din afara profilului (acceptarea nu reiese din jurnalul lui) și o unealtă aprobată doar într-o cale când cazul are numai jurnalul ei de sesiune, fără calea programului; Quick Assist rulat din locul lui normal (System32, WindowsApps) este Medium, iar o unealtă aprobată doar pe nume care rulează din afara Program Files / Windows este Medium.",
+        R("REMOTE-TOOL-EXECUTED", W11, SemanticType.Execution, "Un artefact de execuție sau o sesiune din jurnalul propriu al uneltei (AnyDesk, TeamViewer, ScreenConnect) arată că o aplicație de acces de la distanță a rulat. Gravitate ridicată; o unealtă aprobată în profil care are o sesiune de intrare acceptată de la un ID/IP din afara profilului are gravitate medie („de verificat”), la fel RustDesk aprobat cu o conexiune de intrare de la o adresă din afara profilului (acceptarea nu reiese din jurnalul lui) și o unealtă aprobată doar într-o cale când cazul are numai jurnalul ei de sesiune, fără calea programului; Quick Assist rulat din locul lui normal (System32, WindowsApps) are gravitate medie, iar o unealtă aprobată doar pe nume care rulează din afara Program Files / Windows are gravitate medie.",
             ["Execuția unealtei nu arată o sesiune, un partener conectat sau cine a pornit-o; sesiunile se văd doar când jurnalul propriu al uneltei (AnyDesk connection_trace.txt / ad.trace, TeamViewer Connections*.txt și TeamViewer<NN>_Logfile.log, RustDesk rustdesk_r*.log) sau evenimentele ScreenConnect din Application au fost colectate.", "Jurnalele de sesiune pot fi falsificate sau șterse de cine are acces la stația analizată: o sesiune din ele este dovadă de folosire cu încredere Medie, iar absența lor nu dovedește absența sesiunilor; AnyDesk și TeamViewer scriu ora locală a stației, RustDesk scrie decalajul față de UTC pe fiecare rând.", "Lista uneltelor este o listă de date; software aprobat în profil este Info (aprobat în profil).",
              "O copie portabilă într-o altă cale decât cea aprobată în profil nu este considerată aprobată."],
             ["Jurnalele propriei unelte (sesiuni, parteneri), conexiunile de rețea, contul care a pornit-o."],
             ["Confirmați cu utilizatorul și cu suportul IT.", "Obțineți jurnalele uneltei pentru lista sesiunilor."]),
         R("POLICY-CONTROL-GAP", Pol, SemanticType.Correlation, "O setare cerută de politica așteptată nu este observată la unul din nivelurile aplicat, impus sau observat.",
-            ["Compară politica așteptată cu dovezi de aplicare (GroupPolicy/Operational), de stare efectivă și cu evenimente; un nivel necolectat e UNKNOWN și nu produce decalaj.",
+            ["Se compară politica așteptată cu dovezi de aplicare (GroupPolicy/Operational), de stare efectivă și cu evenimente; un nivel necolectat este necunoscut și nu produce decalaj.",
              "Absența evenimentelor poate însemna absența activității auditate, nu absența auditului.", "Nu arată cine sau de ce, nici dacă decalajul e intenționat."],
             ["Starea efectivă a setării (auditpol /get, AuditQuerySystemPolicy).", "GroupPolicy/Operational de la stație și conținutul GPO din SYSVOL (gpresult / RSoP)."],
             ["Rulați gpresult /h și auditpol /get pe stație.", "Verificați replicarea SYSVOL, filtrarea de securitate, filtrul WMI și politica loopback."]),
         R("MEDIA-AUTHORIZED", W14, SemanticType.Presence, "Un suport de stocare amovibil observat este în registrul de medii, activ, valabil la momentul observat, iar utilizatorul și zona se potrivesc (sau registrul nu le cere).",
-            ["Compară seria observată cu registrul; nu arată ce s-a făcut cu mediul (prezență, nu copiere).", "Utilizatorul se știe doar când o sursă îl conține (de exemplu Security 6416); altfel starea nu poate fi AUTHORIZED dacă registrul atribuie un utilizator.",
+            ["Se compară seria observată cu registrul; nu arată ce s-a făcut cu mediul (prezență, nu copiere).", "Utilizatorul se știe doar când o sursă îl conține (de exemplu Security 6416); altfel starea nu poate fi „autorizat” dacă registrul atribuie un utilizator.",
              "Registrul este introdus de operator; nu este verificat față de un inventar fizic."],
             ["Activitatea pe volum (LNK/JumpList, 4663, USN) și hash-urile fișierelor.", "Dovada că registrul era în vigoare la momentul observat (istoricul registrului este în jurnalul de audit al registrelor)."],
             ["Confirmați că registrul de medii este actual.", "Verificați activitatea pe volum dacă mediul este clasificat."]),
@@ -382,7 +384,7 @@ public static class RuleContracts
         R("MEDIA-UNREGISTERED", W14, SemanticType.Presence, "Un suport de stocare amovibil observat nu are seria în registrul de medii (definit).",
             ["Seria vine din USBSTOR / Partition/Diagnostic / PnP; serii duplicate sau reutilizate de unii producători pot da potriviri false.", "Un registru incomplet produce aceeași constatare pentru un mediu legitim.", "Prezența nu este copiere."],
             ["Inventarul fizic al mediilor, aprobarea de utilizare, activitatea pe volum."],
-            ["Identificați mediul și proprietarul.", "Căutați activitatea pe volum (MEDIA-FILE-ACTIVITY)."]),
+            ["Identificați mediul și proprietarul.", "Căutați urmele de activitate pe unitatea suportului."]),
         R("MEDIA-UNAUTHORIZED", W14, SemanticType.Presence, "Un mediu observat este în registru, dar retras / distrus sau observat în afara perioadei de valabilitate.",
             ["Registrul nu are data retragerii: observația poate fi anterioară retragerii.", "Valabilitatea se compară în zile UTC cu orele observațiilor.", "Prezența nu este copiere."],
             ["Data retragerii sau distrugerii, documentul de predare, activitatea pe volum."],
@@ -443,11 +445,11 @@ public static class RuleContracts
             ["Traficul în fereastră, BSSID-ul, adaptorul și cine l-a activat."],
             ["Identificați SSID-ul și proprietarul lui.", "Verificați activitatea de rețea în fereastră."]),
         R("AIRGAP-BLUETOOTH-PAIRED", W14, SemanticType.Observation, "Un dispozitiv Bluetooth are nod de dispozitiv (BTHENUM / BTHLE) sau eveniment de asociere pe un sistem air-gapped sau autonom.",
-            ["Nodul arată că dispozitivul a fost asociat sau descoperit, nu ce s-a transmis.", "Evenimentele de asociere sunt colectate doar dacă canalele Bluetooth există și sunt activate.", "Radioul Bluetooth în sine este raportat de AIRGAP-NIC-ADDED."],
+            ["Nodul arată că dispozitivul a fost asociat sau descoperit, nu ce s-a transmis.", "Evenimentele de asociere sunt colectate doar dacă canalele Bluetooth există și sunt activate.", "Radioul Bluetooth în sine este raportat separat, în constatarea despre adaptoarele de rețea configurate."],
             ["Tipul dispozitivului (tastatură, telefon), transferurile Bluetooth."],
             ["Identificați dispozitivul după adresă.", "Verificați dacă un telefon sau un modem era asociat."]),
         R("AIRGAP-PORTABLE-DEVICE", W14, SemanticType.Observation, "Un telefon, o cameră sau un player a fost conectat prin MTP/PTP (nod Windows Portable Devices sau eveniment al driverului MTP) pe un sistem air-gapped sau autonom.",
-            ["Arată conectarea, nu fișierele copiate: Windows nu jurnalizează transferurile MTP/PTP și auditul Removable Storage nu acoperă dispozitivele fără literă de disc.", "Evenimentele driverului MTP sunt colectate doar dacă canalul există pe stație.", "Vederea SWD\\WPDBUSENUM a unui stick nu intră aici (este raportată de MEDIA-*)."],
+            ["Arată conectarea, nu fișierele copiate: Windows nu jurnalizează transferurile MTP/PTP și auditul Removable Storage nu acoperă dispozitivele fără literă de disc.", "Evenimentele driverului MTP sunt colectate doar dacă canalul există pe stație.", "Vederea SWD\\WPDBUSENUM a unui stick nu intră aici (este raportată în constatările despre suporturi)."],
             ["Fișierele copiate pe dispozitiv, conținutul dispozitivului, persoana care l-a conectat."],
             ["Identificați dispozitivul după VID/PID și serie.", "Cereți dispozitivul și examinați-l separat.", "Comparați cu fișierele deschise în aceeași fereastră de timp (LNK, Jump Lists)."]),
         R("AIRGAP-DHCP-LEASE", W14, SemanticType.Observation, "Clientul DHCP a înregistrat activitate (50036, 50037, 50065, 1103) pe un sistem air-gapped sau autonom.",
@@ -484,7 +486,7 @@ public static class RuleContracts
             ["Porniți jurnalul PrintService/Operational.", "Cereți registrul de tipărire."]),
         R("AIRGAP-SCREENSHOTS", W14, SemanticType.Presence, "Există fișiere de capturi de ecran sau urme ale aplicațiilor de decupare create în perioada cazului.",
             ["Fișierul arată că imaginea există, nu ce conține și nici că a fost scoasă din stație.", "Data fișierului poate fi schimbată de copiere sau restaurare.", "Capturile pot fi șterse; absența lor nu dovedește că nu s-au făcut."],
-            ["Conținutul imaginilor, transferul lor pe un mediu (MEDIA-*), Recall."],
+            ["Conținutul imaginilor, transferul lor pe un mediu de stocare, Recall."],
             ["Examinați imaginile.", "Verificați dacă au ajuns pe un mediu sau în e-mail."]),
         R("AIRGAP-CLIPBOARD-TIMELINE", W14, SemanticType.Configuration, "Istoricul clipboard sau istoricul de activitate Windows (Timeline) este pornit pe un sistem air-gapped sau autonom.",
             ["Setarea arată posibilitatea de a păstra fragmente de conținut, nu că ceva a fost extras.", "ActivitiesCache.db poate fi gol."],
@@ -509,7 +511,7 @@ public static class RuleContracts
         R("MEDIA-ARCHIVER-REMOVABLE", W14, SemanticType.Presence, "Istoricul WinRAR sau 7-Zip conține căi pe o unitate care este amovibilă pe această stație.",
             ["Istoricul nu arată dacă arhiva a fost creată sau doar deschisă, ce conținea sau când (registrul nu păstrează ora fiecărei intrări).", "Litera unității poate fi reatribuită."],
             ["Arhivele de pe mediu, fișierele conținute, jurnalul USN, ora ultimei modificări a cheii de registru."],
-            ["Examinați arhivele de pe mediu dacă este disponibil.", "Corelați cu MEDIA-FILE-ACTIVITY pentru aceeași literă."]),
+            ["Examinați arhivele de pe mediu dacă este disponibil.", "Comparați cu urmele de activitate pe aceeași literă de unitate."]),
         R("AIRGAP-OPTICAL-WRITE-UNBLOCKED", W14, SemanticType.Configuration, "Stația are o unitate care poate scrie discuri, iar scrierea pe CD/DVD nu este refuzată prin politica de stocare amovibilă.",
             ["Arată o posibilitate, nu că un disc a fost scris.", "NoCDBurning oprește doar inscripționarea din Explorer, nu un program terț sau IMAPI.", "Politica poate veni dintr-un GPO de domeniu care nu s-a putut citi local."],
             ["IMAPI, programe de inscripționare executate, folderul Burn, discurile predate."],
@@ -528,31 +530,31 @@ public static class RuleContracts
             ["Aflați unde a fost folosit mediul.", "Verificați registrul de transfer pentru acel mediu."]),
         R("SEQ-CONTROL-GAP-MEDIA", Seq, SemanticType.Correlation, "Un decalaj de control (USB, instalare de dispozitive, audit, Defender) este urmat, în interiorul decalajului sau în fereastra de după el, de un suport de stocare amovibil observat.",
             ["Ordinea este cea din timp; nu dovedește o legătură între dezactivarea controlului și folosirea mediului și nu spune cine a modificat controlul.", "Constatarea de decalaj nu poartă momentul restabilirii: pasul „control restabilit” este întotdeauna neobservat, iar sfârșitul ferestrei este ultima înregistrare colectată.",
-             "Prezența mediului nu este copiere; scrierile pe volum vin din MEDIA-FILE-ACTIVITY și nu arată conținutul."],
+             "Prezența mediului nu este copiere; scrierile pe volum vin din constatarea „Urme de activitate pe unitatea …” și nu arată conținutul."],
             ["Momentul și autorul modificării controlului (Security 4719/4657, GroupPolicy/Operational), restabilirea controlului, activitatea pe volumul mediului."],
-            ["Verificați gpresult și starea efectivă a controlului.", "Examinați constatările componente (POLICY-CONTROL-GAP, MEDIA-*)."]),
+            ["Verificați gpresult și starea efectivă a controlului.", "Examinați constatările componente: decalajul de control și cele despre suport."]),
         R("SEQ-SMB-STAGING-USB", Seq, SemanticType.Correlation, "Acces la o partajare de la distanță, urme de fișiere create local și scrieri pe un suport de stocare amovibil, în această ordine și în ferestrele din date.",
             ["Fără legătură de nume de fișier, secvența este doar o corelare temporală; un nume egal nu dovedește același conținut (fără hash).", "Pasul de staging cere căi cu literă de unitate (un rând USN fără literă nu se deosebește de volumul mediului).",
              "Nu arată conținutul transferat și nu stabilește scopul; sursele care nu au fost colectate dau „pas neobservat”, nu absență."],
             ["Hash-urile fișierelor, 4663 cu SACL pe fișierele sensibile, jurnalul USN al volumului mediului, jurnalele serverului de fișiere."],
-            ["Examinați constatările componente (SMB, MEDIA-FILE-ACTIVITY).", "Comparați fișierele de pe mediu cu cele accesate pe partajare, după hash, dacă mediul este disponibil."]),
+            ["Examinați constatările componente: accesul la partajare și urmele de activitate pe suport.", "Comparați fișierele de pe mediu cu cele accesate pe partajare, după hash, dacă mediul este disponibil."]),
         R("SEQ-PORTABLE-USB-ARCHIVE", Seq, SemanticType.Correlation, "Software portabil sau rulat de pe un suport de stocare amovibil, apărut în perioadă, o arhivă creată și scrieri pe un suport de stocare amovibil, în ferestrele din date.",
             ["Prima apariție este prima din artefactele colectate, nu dovada că programul nu exista înainte; Amcache arată prezență, nu execuție.", "Dimensiunea arhivei se știe doar când o sursă o conține; fără ea arhiva se raportează cu dimensiune necunoscută.",
              "Legătura program → arhivă → mediu este temporală; numele de fișier egale nu dovedesc același conținut."],
             ["Hash-urile arhivei și ale fișierelor de pe mediu, jurnalele programului, contul care a pornit programul (Prefetch nu îl conține)."],
-            ["Examinați constatările componente (MEDIA-*, REMOTE-TOOL-*).", "Verificați arhiva și conținutul ei dacă mai există."]),
+            ["Examinați constatările componente: cele despre suport și despre programele de acces la distanță.", "Verificați arhiva și conținutul ei dacă mai există."]),
         // ---- P1 payload rules (research 2026-10-11 §4) ----
         R("MEDIA-LNK-PAYLOAD", W14, SemanticType.Presence, "Pe un suport amovibil se află o scurtătură care, în loc să deschidă un document, pornește un program de sistem (interpretor sau program care rulează cod din alt fișier) ori un program dintr-un folder ascuns al suportului.",
             ["Scurtătura arată ce ar porni, nu că a fost deschisă pe această stație.", "Ținta este decodată din fișierul .lnk fără a-l deschide; o scurtătură deteriorată nu poate fi decodată și nu apare.", "Un suport infectat pe altă stație arată la fel."],
             ["Urme de execuție pentru ținta scurtăturii (Prefetch, Security 4688, Sysmon 1), conținutul folderului ascuns, celelalte stații pe care a fost folosit suportul."],
-            ["Nu deschideți suportul pe o stație de lucru; examinați-l pe o stație de analiză.", "Căutați EXEC-FROM-REMOVABLE și 4688 pentru programul pornit.", "Verificați pe ce stații a mai fost conectat suportul (registrul de medii)."]),
+            ["Nu deschideți suportul pe o stație de lucru; examinați-l pe o stație de analiză.", "Căutați constatarea „Program rulat de pe un suport amovibil” și evenimentul 4688 pentru programul pornit.", "Verificați pe ce stații a mai fost conectat suportul (registrul de medii)."]),
         R("LNK-ARGS-PADDED", W14, SemanticType.Observation, "Argumentele unei scurtături încep cu multe caractere invizibile (spații, sfârșituri de rând, caractere de lățime zero), care ascund comanda în fereastra Proprietăți.",
             ["Umplutura arată intenția de a ascunde comanda, nu că scurtătura a fost deschisă.", "Pragul (număr de caractere invizibile la început și proporția lor) vine din fișierul de date; o umplutură mai scurtă nu este raportată."],
             ["Urme de execuție pentru ținta scurtăturii, originea fișierului .lnk (descărcare, arhivă, suport)."],
             ["Citiți comanda afișată fără umplutură.", "Căutați ținta și fișierele numite în comandă.", "Stabiliți de unde a venit scurtătura (Zone.Identifier, arhivă, suport)."]),
         R("MEDIA-HIDDEN-MAILBOX", W14, SemanticType.Presence, "Pe un suport amovibil există un folder ascuns (altul decât folderele sistemului) cu fișiere de date modificate recent, ca o „cutie poștală” folosită pentru a trece date peste granița unei rețele izolate.",
             ["Listarea arată fișierele și datele lor, nu ce stație le-a scris și nici conținutul.", "Datele fișierelor se pot schimba la copiere sau pot fi falsificate.", "Listarea suportului este limitată (adâncime și număr de fișiere)."],
-            ["Conținutul fișierelor, jurnalul USN al suportului, stațiile pe care a fost folosit suportul, urme de scriere de pe stația analizată (MEDIA-FILE-ACTIVITY)."],
+            ["Conținutul fișierelor, jurnalul USN al suportului, stațiile pe care a fost folosit suportul, urme de scriere de pe stația analizată (constatarea „Urme de activitate pe unitatea …”)."],
             ["Examinați folderul pe o stație de analiză.", "Comparați fișierele cu documentele stației (hash).", "Aflați pe ce stații conectate a mai fost folosit suportul."]),
         R("MEDIA-SAME-DROP", W14, SemanticType.Presence, "Același fișier (același SHA-256, sau același nume și aceeași dimensiune) se află pe mai multe suporturi amovibile, sau pe un suport și în Downloads / Desktop.",
             ["Fără hash comun, numele și dimensiunea egale nu dovedesc același conținut.", "Listarea nu arată cine a copiat fișierul, în ce ordine și pe ce stație.", "Fișierele mici (sub pragul din fișierul de date) nu sunt comparate."],
@@ -573,7 +575,7 @@ public static class RuleContracts
         R("MEDIA-HISTORY", W14, SemanticType.Presence, "Istoricul conectărilor unui suport amovibil, adunat din toate sursele (registrul SYSTEM, jurnale, jurnale arhivate, Windows.old, copii de umbră), cu cea mai veche dovadă găsită numită.",
             ["Cea mai veche urmă găsită nu este neapărat prima conectare: jurnalele mai vechi pot fi suprascrise, șterse sau neaduse.", "Unele urme (instalarea driverului, proprietățile dispozitivului) se reînnoiesc fără o conectare nouă.", "Istoricul arată prezența suportului pe stație, nu cine l-a folosit și nici ce s-a copiat."],
             ["Jurnalele arhivate (Archive-*.evtx), Windows.old și copiile de umbră, dacă nu au fost aduse."],
-            ["Aduceți sursele istorice lipsă și reluați analiza.", "Corelați perioada cu registrul de medii (MEDIA-AUTHORIZED / MEDIA-UNREGISTERED).", "Căutați activitatea pe volum (MEDIA-FILE-ACTIVITY)."]),
+            ["Aduceți sursele istorice lipsă și reluați analiza.", "Corelați perioada cu registrul de medii (constatarea despre starea suportului).", "Căutați urmele de activitate pe unitatea suportului."]),
         R("MEDIA-USAGE", W14, SemanticType.Observation, "Cine a folosit suportul amovibil: corelație între MountPoints2 al fiecărui profil, MountedDevices, sesiunile de logon la momentul conectării și scurtăturile LNK care poartă seria volumului.",
             ["MountPoints2 arată cine a montat volumul, nu ora conectării; un profil poate fi folosit de mai multe persoane.", "O sesiune deschisă la conectare nu dovedește că persoana a conectat suportul.", "Un LNK după literă de unitate poate veni de la un alt suport cu aceeași literă; doar seria volumului este o legătură sigură."],
             ["Seria volumului (Partition/Diagnostic 1006), MountPoints2 al tuturor profilurilor, sesiunile de logon din jurul conectării."],
@@ -581,12 +583,12 @@ public static class RuleContracts
         R("MEDIA-AFTER-CONNECT", W14, SemanticType.Observation, "Execuții, fișiere deschise și descărcări apărute în fereastra de timp din jurul conectării unui suport amovibil (de la 10 minute înainte până la 2 ore după), ordonate după scor.",
             ["Apropierea în timp nu dovedește legătura: activitatea putea avea loc și fără suport.", "Când utilizatorul sesiunii nu este cunoscut, evenimentele altor conturi nu pot fi excluse.", "Scorul este o euristică de ordonare, nu o probă."],
             ["Conținutul și destinația copierilor, hash-urile fișierelor, sesiunea exactă a utilizatorului."],
-            ["Deschideți pagina suportului și verificați evenimentele cu scor mare.", "Corelați cu MEDIA-FILE-ACTIVITY și EXEC-FROM-REMOVABLE.", "Verificați dacă activitatea este aprobată prin procedură."]),
+            ["Verificați întâi evenimentele cu scor mare din această constatare.", "Comparați cu urmele de activitate pe unitatea suportului și cu programele rulate de pe el.", "Verificați dacă activitatea este aprobată prin procedură."]),
         // ---- classified folders: access and exits (owner request 2026-10-15; HG 585 art. 291, 294) ----
         R("CLASSIFIED-ACCESS", W14, SemanticType.Observation, "Cronologia acceselor la un fișier dintr-un folder clasificat: cine, cu ce program, ce fel de acces, când (auditul Windows al fișierelor și, separat, urmele stației).",
             ["Windows înregistrează accesul doar dacă folderul avea reguli de audit (SACL) și subcategoria „File System” era pornită ÎNAINTE de acces; nu se poate recupera retroactiv.",
              "Scurtăturile (LNK), Jump Lists și jurnalul USN arată că fișierul a fost deschis sau schimbat, nu cine a făcut-o: sunt dovezi mai slabe.",
-             "RecentDocs, Office MRU, ShellBags și metadatele Coșului de reciclare ($I) nu intră în această cronologie a acceselor: ele sunt evaluate separat de regulile USER-ACTIVITY-*; ora ShellBags este ultima actualizare a intrării de către Explorer, nu momentul accesului."],
+             "RecentDocs, Office MRU, ShellBags și metadatele Coșului de reciclare ($I) nu intră în această cronologie a acceselor: ele sunt evaluate separat de regulile despre urmele din profilul utilizatorului; ora ShellBags este ultima actualizare a intrării de către Explorer, nu momentul accesului."],
             ["Regulile de audit ale folderului la data accesului, jurnalul Security complet al perioadei."],
             ["Comparați conturile cu lista persoanelor autorizate pentru informațiile clasificate.", "Verificați dacă accesele în afara programului au justificare."]),
         R("CLASSIFIED-EXPORT-UNJUSTIFIED", W14, SemanticType.Correlation, "Un fișier clasificat (sau unul cu același nume) a ieșit din folderul lui sau de pe stație — scris pe un suport amovibil, tipărit, arhivat sau copiat spre un suport, mutat în afara folderului, citit prin rețea — și registrul transferurilor nu are o intrare care să acopere ieșirea (fișier, suport, oră).",
@@ -625,12 +627,12 @@ public static class RuleContracts
             ["Legătura cu suportul este după litera unității, nu după seria volumului: o literă poate fi reutilizată de alt volum (alt stick, disc intern, unitate de rețea).", "Pentru o literă fără suport cunoscut în caz, concluzia este doar „posibil amovibil”.",
              "ShellBags arată că Explorer a afișat folderul, nu că un fișier a fost citit sau copiat; ora este ultima actualizare a intrării, nu momentul accesului.", "O listă Deschide/Salvează arată că un fișier a fost ales într-o fereastră a unui program, nu că a fost citit, scris sau copiat.", "Severitatea este provizorie (DE VERIFICAT, niciodată NECONFORM din aceste urme singure); o stabilește proprietarul procedurii."],
             ["Seria volumului din LNK / ShellBags, registrul de medii, conținutul și destinația oricărei copieri."],
-            ["Deschideți pagina suportului și verificați litera și seria.", "Corelați cu MEDIA-FILE-ACTIVITY și MEDIA-AFTER-CONNECT.", "Cereți registrul de medii și aprobarea utilizării."]),
+            ["Verificați litera și seria suportului în constatarea despre acel suport.", "Comparați cu urmele de activitate pe unitate și cu ce a urmat după conectare.", "Cereți registrul de medii și aprobarea utilizării."]),
         R("USER-ACTIVITY-DELETED", W14, SemanticType.Observation, "Coșul de reciclare ($I) arată elemente șterse dintr-un folder clasificat sau de pe un volum amovibil (sau posibil amovibil): calea originală, ora ștergerii (UTC), dimensiunea și dacă conținutul ($R) mai există.",
             ["$R lipsă înseamnă conținut golit sau eliminat (sau neadus împreună cu $I), nu că elementul nu a existat.", "Ștergerea poate fi legitimă (distrugere aprobată); doar documentele organizației o pot spune.",
              "Ora este a ștergerii (mutarea în Coș), nu a accesării; ștergerea definitivă (Shift+Del) nu lasă $I.", "Legătura cu un volum amovibil este după litera unității. Severitatea este provizorie (DE VERIFICAT, niciodată NECONFORM din aceste urme singure)."],
             ["Procesul-verbal de distrugere, conținutul din copii de umbră, auditul ștergerii (4660)."],
-            ["Cereți procesul-verbal de distrugere.", "Verificați copiile de umbră și backup-urile pentru conținut.", "Corelați cu CLASSIFIED-DELETED (audit 4663 / 4660)."]),
+            ["Cereți procesul-verbal de distrugere.", "Verificați copiile de umbră și backup-urile pentru conținut.", "Comparați cu ștergerile de fișiere clasificate din auditul 4663 / 4660."]),
         // Planner #11 A5: configuration findings from the stored SOFTWARE / SYSTEM hives (facts: a value and its registry path; never a verdict about a procedure).
         C("CFG-UAC-OFF", "Controlul contului de utilizator (UAC) este oprit în registru (EnableLUA = 0).", "Verificați dacă setarea vine dintr-o politică de grup (gpresult /h) și dacă are o justificare documentată."),
         C("CFG-UAC-NOPROMPT", "Administratorii primesc drepturi ridicate fără întrebare (ConsentPromptBehaviorAdmin = 0).", "Verificați politica de grup „Comportamentul solicitării de ridicare pentru administratori”."),
@@ -685,7 +687,7 @@ public static class RuleContracts
             ["Starea din manage-bde -status, politica de grup BitLocker, unde este salvată cheia de recuperare."],
             ["Rulați manage-bde -status <litera volumului> într-o consolă de administrator (etichetele sunt localizate) și comparați „Protection Status” cu citatul.", "Deschideți Setări → Confidențialitate și securitate → Criptarea dispozitivului (numele paginii depinde de limbă și de ediție)."]),
         // Planner #14 E4: OS end of servicing (dated table) and stale quality updates (System log, WindowsUpdateClient 19).
-        C("CFG-OS-EOL", "Versiunea Windows din registru (CurrentBuild, EditionID) are sfârșitul serviciului înainte de data colectării (gravitate ridicată) sau în cel mult 60 de zile după ea (gravitate medie), conform tabelului de cicluri de viață al aplicației, care are o dată proprie și poate fi depășit.", "Comparați CurrentBuild și EditionID cu pagina Microsoft Lifecycle a versiunii și verificați dacă stația are actualizări extinse (ESU)."),
+        C("CFG-OS-EOL", "Versiunea Windows din registru (CurrentBuild, EditionID) are sfârșitul serviciului înainte de data colectării (gravitate ridicată) sau în cel mult 60 de zile după ea (gravitate medie), conform tabelului de cicluri de viață al aplicației, care are o dată proprie și poate fi depășit.", "Comparați CurrentBuild și EditionID cu pagina Microsoft Lifecycle a versiunii (consultată de pe o stație conectată sau din documentația unității) și verificați dacă stația are actualizări extinse (ESU)."),
         C("CFG-PSV2", "Pachetul CBS Microsoft-Windows-PowerShell-V2-Client-Package (~amd64~~) are CurrentState = 0x70, adică motorul Windows PowerShell 2.0 este instalat (gravitate scăzută). Valoarea PowerShell\\1\\PowerShellEngine nu se folosește, pentru că rămâne în registru după eliminare.", "Rulați ca administrator dism /online /get-featureinfo /featurename:MicrosoftWindowsPowerShellV2: „State : Enabled” înseamnă prezent, eroarea 0x800f080c înseamnă eliminat."),
         C("CFG-OS-INSIDER", "Cheia Microsoft\\WindowsSelfHost\\Applicability (BranchName, Ring, ContentType) arată că stația rulează o versiune Windows Insider, care nu are date de sfârșit de suport în tabelul aplicației (constatare informativă).", "Verificați cu reg query \"HKLM\\SOFTWARE\\Microsoft\\WindowsSelfHost\\Applicability\" și cu Setări → Windows Update → Programul Windows Insider."),
         R("CFG-UPDATES-STALE", "LogAnalyzer.Dfir.Analysis.WindowsUpdateAudit", SemanticType.Observation, "Jurnalul System nu conține nicio instalare reușită a unei actualizări de calitate (WindowsUpdateClient, eveniment 19) în cele 60 de zile dinaintea colectării; ultima, dacă există, este citată cu titlul ei. Un jurnal mai scurt de 60 de zile fără eveniment 19 dă o lacună, nu o constatare.",
@@ -699,7 +701,35 @@ public static class RuleContracts
             ["Rulați sc qc \"<serviciu>\" și comparați BINARY_PATH_NAME cu citatul.", "Verificați cu icacls dacă utilizatorii obișnuiți pot scrie în folderele din cale."]),
     ];
 
-    private static readonly Dictionary<string, RuleContract> ById = All.ToDictionary(r => r.RuleId, StringComparer.Ordinal);
+    private static readonly Lazy<IReadOnlyList<RuleContract>> UnitRecord = new(() => Signed.Select(WithoutSignedRegister).ToList());
 
-    public static RuleContract? For(string ruleId) => ById.GetValueOrDefault(ruleId);
+    /// <summary>The same contract for a station where the application does not know the unit's record of media.</summary>
+    private static RuleContract WithoutSignedRegister(RuleContract c) => c.RuleId switch
+    {
+        "MEDIA-UNKNOWN" => c with
+        {
+            Meaning = "Un mediu observat nu poate fi comparat cu evidența unității: aplicația nu o cunoaște sau mediul nu are serie.",
+            Limitations = ["Aplicația nu spune dacă mediul este autorizat: aceasta se vede numai din evidența unității.", "Fără serie, mediul nu poate fi identificat."],
+            MissingEvidence = ["Evidența suporturilor ținută de unitate și seria mediului (din Partition/Diagnostic sau Security 6416)."],
+            NextSteps = [MediaWording.CompareBySerial, "Recolectați sursele care conțin seria (Partition/Diagnostic, Security 6416)."],
+        },
+        "MEDIA-HISTORY" => c with { NextSteps = Replace(c.NextSteps, "Corelați perioada cu registrul de medii", "Comparați perioada și seria cu evidența suporturilor ținută de unitate.") },
+        "MEDIA-LNK-PAYLOAD" => c with { NextSteps = Replace(c.NextSteps, "registrul de medii", "Verificați în evidența unității pe ce stații a mai fost folosit suportul.") },
+        "MEDIA-TRACES-DELETED" => c with { NextSteps = Replace(c.NextSteps, "registrul de medii", "Verificați dacă dispozitivul apare în evidența suporturilor ținută de unitate.") },
+        "USER-ACTIVITY-REMOVABLE" => c with
+        {
+            MissingEvidence = Replace(c.MissingEvidence, "registrul de medii", "Seria volumului din LNK / ShellBags, evidența suporturilor ținută de unitate, conținutul și destinația oricărei copieri."),
+            NextSteps = Replace(c.NextSteps, "registrul de medii", "Comparați cu evidența suporturilor ținută de unitate și cereți aprobarea utilizării."),
+        },
+        _ => c,
+    };
+
+    private static IReadOnlyList<string> Replace(IReadOnlyList<string> texts, string containing, string with) =>
+        texts.Select(t => t.Contains(containing, StringComparison.Ordinal) ? with : t).ToList();
+
+    private static readonly Lazy<Dictionary<string, RuleContract>> SignedById = new(() => Signed.ToDictionary(r => r.RuleId, StringComparer.Ordinal));
+    private static readonly Lazy<Dictionary<string, RuleContract>> UnitById = new(() => UnitRecord.Value.ToDictionary(r => r.RuleId, StringComparer.Ordinal));
+
+    public static RuleContract? For(string ruleId) =>
+        (LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled ? SignedById : UnitById).Value.GetValueOrDefault(ruleId);
 }

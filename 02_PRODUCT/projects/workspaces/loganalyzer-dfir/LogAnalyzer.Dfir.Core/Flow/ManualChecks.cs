@@ -14,7 +14,25 @@ public sealed record ManualCheckResult(string Id, ManualAnswer Answer, string No
 
 public static class ManualChecks
 {
-    public static readonly IReadOnlyList<ManualCheck> All =
+    public static IReadOnlyList<ManualCheck> All => LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled ? Signed : UnitRecord.Value;
+
+    private static readonly Lazy<IReadOnlyList<ManualCheck>> UnitRecord = new(() => Signed!.Select(c => c.Id switch
+    {
+        "M03" => c with
+        {
+            Question = "Fiecare suport din evidența unității este prezent fizic, cu eticheta corectă și cu un responsabil?",
+            How = "Luați fiecare suport din evidența unității (pe hârtie sau în sistemul unității), comparați eticheta și seria; notați lipsurile.",
+            ComparedWith = "Pagina „Monitor dispozitive”: dispozitivele văzute pe stație, cu seria lor.",
+        },
+        "M14" => c with
+        {
+            How = "Pentru suporturile marcate în evidența unității ca retrase sau distruse, cereți procesul-verbal.",
+            ComparedWith = "Evidența suporturilor ținută de unitate.",
+        },
+        _ => c,
+    }).ToList());
+
+    private static IReadOnlyList<ManualCheck> Signed { get; } =
     [
         new("M01", "Stația figurează în documentele de acreditare ale sistemului, la nivelul de clasificare corect?",
             "O stație care nu este în perimetrul acreditat nu are voie să prelucreze informații clasificate.",

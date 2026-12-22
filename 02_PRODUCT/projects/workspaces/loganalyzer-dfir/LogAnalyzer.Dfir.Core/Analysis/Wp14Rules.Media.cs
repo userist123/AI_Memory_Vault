@@ -92,6 +92,9 @@ public static partial class Wp14Rules
     private static Verdict Compare(Ctx c, Observed o)
     {
         var reg = c.Input.Media;
+        if (!MediaWording.RegisterInUse(reg)) return new(ObservedMediaStatus.Unknown, [o.Serial.Length == 0
+            ? "stick-ul nu are serie, deci nu poate fi identificat în evidența suporturilor ținută de unitate"
+            : $"{MediaWording.UnknownRecord}: comparați seria {o.Serial} cu această evidență"], null);
         if (reg is null || !reg.IsDefined) return new(ObservedMediaStatus.Unknown, ["registrul de evidență a suporturilor nu este definit: nu există un registru cu rânduri, deci observația nu poate fi comparată (un registru gol nu dovedește autorizarea)"], null);
         if (o.Serial.Length == 0) return new(ObservedMediaStatus.Unknown, ["fără serie: suportul nu poate fi regăsit în registru"], null);
         var rows = reg.Rows.Where(r => MediaRegister.NormalizeSerial(r.Serial) == o.Serial).ToList();
@@ -196,21 +199,27 @@ public static partial class Wp14Rules
 
     /// <param name="openAccounts">Real accounts open when the stick was connected, when the traces do not say who connected it: the sentence then is a clause of its own, never „cineva”.</param>
     private static string MediaStory(Observed m, ObservedMediaStatus status, List<Activity> activity, IReadOnlyList<TimelineEvent> events, IReadOnlyList<string>? openAccounts = null,
-        bool unattributed = false, bool sayUnattributed = false)
+        bool unattributed = false, bool sayUnattributed = false, bool registerInUse = true)
     {
         var name = PlainName(Kind(m));
+        var (count, detail) = Moments(m);
+        // one connection is „a fost conectat”; more are counted, so the sentence's interval is never read as one long connection
+        var n = Connections(m).Count;
+        var times = n > 1 ? $" de {(n < 20 ? n.ToString() : n + " de")} ori" : "";
         var head = openAccounts is { Count: > 0 }
             // neutral: the accounts come from a profile that mounted it or from the sessions open then; neither proves who connected it (round-2 review)
-            ? $"Stick-ul {PlainPhrases.Q(name)} a fost conectat; probele îl leagă de {(openAccounts.Count == 1 ? "contul " : "conturile ")}{PlainPhrases.List(openAccounts.Select(PlainPhrases.Q).ToList(), 5, ("cont", "conturi"))}, fără să arate sigur cine l-a conectat"
+            ? $"Stick-ul {PlainPhrases.Q(name)} a fost conectat{times}; probele îl leagă de {(openAccounts.Count == 1 ? "contul " : "conturile ")}{PlainPhrases.List(openAccounts.Select(PlainPhrases.Q).ToList(), 5, ("cont", "conturi"))}, fără să arate sigur cine l-a conectat"
             : $"a conectat stick-ul {PlainPhrases.Q(name)}";
-        var s = head + (m.Letter.Length > 0 ? $" (apărut în calculator ca unitatea {m.Letter}:)" : "");
+        var s = head + (m.Letter.Length > 0 ? $" (apărut în calculator ca unitatea {m.Letter}:)" : "") + (n > 1 ? $"; {detail}" : $"; {count}: {detail}");
         s += status switch
         {
             ObservedMediaStatus.Unregistered => "; acest stick NU este trecut în registrul de medii",
             ObservedMediaStatus.Unauthorized => "; acest stick NU are voie să fie folosit (în registru este retras, distrus sau cu termenul expirat)",
             ObservedMediaStatus.Registered => "; stick-ul este în registru, dar nu pentru această persoană, zonă sau perioadă",
             ObservedMediaStatus.Authorized => "; stick-ul este în registru și are voie să fie folosit",
-            _ => "; nu se poate verifica în registrul de medii (stick fără serie sau registru necompletat)",
+            _ when registerInUse => "; nu se poate verifica în registrul de medii (stick fără serie sau registru necompletat)",
+            _ => m.Serial.Length == 0 ? "; stick-ul nu are serie, deci nu poate fi identificat în evidența suporturilor a unității"
+                : $"; {MediaWording.UnknownRecord}: comparați seria {m.Serial} cu această evidență",
         };
         if (m.Letter.Length == 0) return s + "; nu se poate spune ce fișiere s-au folosit pe el (nu se știe ce literă a primit)";
         var files = FilesStory(name, m.Letter, activity, events, impersonal: openAccounts is { Count: > 0 });
@@ -297,6 +306,7 @@ public static partial class Wp14Rules
             bool unattributed = m.Letter.Length > 0 && traces[m.Letter].HasUnattributed;
             bool write = activity.Any(a => a.Write);
             var status = v.Status;
+            var inUse = MediaWording.RegisterInUse(c.Input.Media);
             var sev = status switch
             {
                 ObservedMediaStatus.Unauthorized => Sev(c, Severity.High),
@@ -310,19 +320,19 @@ public static partial class Wp14Rules
                 ObservedMediaStatus.Registered => "ÎNREGISTRAT (înregistrat, dar utilizatorul, zona, valabilitatea sau VID/PID nu se potrivesc)",
                 ObservedMediaStatus.Unregistered => "NEÎNREGISTRAT (seria nu este în registru)",
                 ObservedMediaStatus.Unauthorized => "NEAUTORIZAT (retras / distrus sau în afara valabilității)",
-                _ => "NEDETERMINAT (fără serie sau registru nedefinit)",
+                _ => inUse ? "NEDETERMINAT (fără serie sau registru nedefinit)" : m.Serial.Length == 0 ? "NEDETERMINAT (fără serie)" : "NEDETERMINAT (evidența unității nu este cunoscută aplicației)",
             };
             var regLine = v.Row is { } r ? $"Registru: {r.RegistrationNumber} (tip {r.Type}, nivel {SecrecyLevels.Describe(r.Classification)}, atribuit {(r.AssignedUser.Length > 0 ? r.AssignedUser : "nespecificat")}, zona {(r.Zone.Length > 0 ? r.Zone : "nespecificată")})."
-                : c.Input.Media is { IsDefined: true } ? "Registru: niciun rând pentru această serie." : "Registru: nedefinit.";
+                : c.Input.Media is { IsDefined: true } ? "Registru: niciun rând pentru această serie." : inUse ? "Registru: nedefinit." : "";
             var copyLine = m.Letter.Length == 0
                 ? "Prezență, nu copiere: litera de unitate nu este cunoscută, deci activitatea pe volum nu poate fi atribuită acestui suport."
                 : activity.Count == 0
                     ? unattributed ? $"Prezență, nu copiere: urmele de fișiere de pe unitatea {m.Letter}: nu pot fi legate de acest suport (altă serie de volum, oră dinaintea conectării, alt suport cu aceeași literă sau urmă fără oră)."
                     : $"Prezență, nu copiere: nu există dovezi de scriere sau de acces la fișiere (LNK/JumpList, 4663, USN) pe unitatea {m.Letter}: în sursele colectate."
-                    : $"Există urme de activitate pe unitatea {m.Letter}: (vezi MEDIA-FILE-ACTIVITY); ele nu stabilesc singure o copiere.";
+                    : $"Există urme de activitate pe unitatea {m.Letter}: (vezi constatarea „Urme de activitate pe unitatea {m.Letter}:”); ele nu stabilesc singure o copiere.";
             var clearanceNote = v.Row?.Level is not null && c.Input.Users is not { IsDefined: true } ? " Registrul de utilizatori este nedefinit: abilitarea utilizatorului nu a putut fi verificată." : "";
             var desc = $"{Kind(m)} (seria {(m.Serial.Length > 0 ? m.Serial : "necunoscută")}{(m.VidPid.Length > 0 ? ", " + m.VidPid : "")}): {LogAnalyzer.Dfir.Language.RoText.Count(m.Events.Count, "observație", "observații")} în {string.Join(", ", m.Channels)}; " +
-                       $"{(times.Count > 0 ? Time(times[0]) + " – " + Time(times[^1]) : "oră necunoscută")}. Stare: {word}. " +
+                       $"{Moments(m).Count}: {Moments(m).Detail}. Stare: {word}. " +
                        (v.Reasons.Count > 0 ? string.Join("; ", v.Reasons) + ". " : "") + regLine + clearanceNote + " " + copyLine;
             // who: the accounts the traces of the medium itself carry; when none is a real account, the accounts MEDIA-USAGE lists for the same stick
             var hostName = PlainPhrases.HostOf(c.Events);
@@ -338,12 +348,12 @@ public static partial class Wp14Rules
                 FindingId = c.NextId(), RuleId = status switch { ObservedMediaStatus.Authorized => "MEDIA-AUTHORIZED", ObservedMediaStatus.Registered => "MEDIA-REGISTERED", ObservedMediaStatus.Unregistered => "MEDIA-UNREGISTERED", ObservedMediaStatus.Unauthorized => "MEDIA-UNAUTHORIZED", _ => "MEDIA-UNKNOWN" },
                 Title = $"Suport de stocare amovibil {(m.Serial.Length > 0 ? m.Serial : Kind(m))}: {status switch { ObservedMediaStatus.Authorized => "AUTORIZAT", ObservedMediaStatus.Registered => "ÎNREGISTRAT", ObservedMediaStatus.Unregistered => "NEÎNREGISTRAT", ObservedMediaStatus.Unauthorized => "NEAUTORIZAT", _ => "NEDETERMINAT" }}",
                 Severity = sev, Category = c.FindingCategory, Classification = Classification.Direct, Confidence = Confidence.High,
-                PlainWhat = MediaStory(m, status, activity, c.Events, openAccounts, unattributed, unattributed && said.Add(m.Letter)),
+                PlainWhat = MediaStory(m, status, activity, c.Events, openAccounts, unattributed, unattributed && said.Add(m.Letter), inUse),
                 // T1052.001 (exfiltration over a physical medium) only for statuses that indicate it; presence of an UNKNOWN / AUTHORIZED medium is not exfiltration.
                 MitreTechniqueId = status is ObservedMediaStatus.Registered or ObservedMediaStatus.Unregistered or ObservedMediaStatus.Unauthorized ? "T1052.001" : "",
                 FirstSeenUtc = times.Count > 0 ? times[0] : null, LastSeenUtc = times.Count > 0 ? times[^1] : null, User = users,
                 Description = desc,
-                ClassificationReason = "Dispozitivul de stocare amovibil apare în sursele colectate (USBSTOR, Partition/Diagnostic, Security 6416, Kernel-PnP, DriverFrameworks) și a fost comparat cu registrul de medii; starea vine din comparație, nu dintr-o dovadă de utilizare.",
+                ClassificationReason = "Dispozitivul de stocare amovibil apare în sursele colectate (USBSTOR, Partition/Diagnostic, Security 6416, Kernel-PnP, DriverFrameworks), " + (inUse ? "și a fost comparat cu registrul de medii; starea vine din comparație, nu dintr-o dovadă de utilizare." : "dar aplicația nu cunoaște evidența unității, deci nu spune dacă este autorizat; prezența nu este o dovadă de utilizare."),
                 SemanticType = SemanticType.Presence,
                 SupportingEvidence = m.Events.Take(20).Select(e => Ref(e, $"{(e.EventId.Length > 0 ? e.EventId + " " : "")}{e.Summary}".Trim())).ToList(),
                 AlternativeExplanations = ["Dispozitivul poate fi un mediu legitim al unității a cărui înregistrare lipsește sau nu a fost actualizată.", "Prezența în registrul Windows nu arată dacă s-au citit sau scris fișiere."],
@@ -351,14 +361,15 @@ public static partial class Wp14Rules
                     status switch
                     {
                         ObservedMediaStatus.Authorized => v.Row is { } rr ? $"registrul de medii: {rr.RegistrationNumber} activ și valabil" : "registrul de medii",
-                        ObservedMediaStatus.Unknown => c.Input.Media is { IsDefined: true } ? "mediul nu are serie: nu poate fi comparat cu registrul" : "registru nedefinit: autorizarea nu poate fi stabilită",
+                        ObservedMediaStatus.Unknown => c.Input.Media is { IsDefined: true } ? "mediul nu are serie: nu poate fi comparat cu registrul"
+                            : inUse ? "registru nedefinit: autorizarea nu poate fi stabilită" : $"{MediaWording.UnknownRecord}: autorizarea nu poate fi stabilită",
                         _ => string.Join("; ", v.Reasons),
                     },
                     $"{Kind(m)} prezent pe stație ({LogAnalyzer.Dfir.Language.RoText.Count(m.Events.Count, "observație", "observații")})", times.Count > 0 ? times[0] : null,
                     users.Length > 0 ? users : "necunoscut: sursele colectate pentru acest mediu nu conțin contul care l-a folosit",
                     $"mediu {(m.Serial.Length > 0 ? m.Serial : "fără serie")}" + (v.Row is { } r2 ? $" ({r2.RegistrationNumber})" : ""),
-                    c.CaseClassText, v.Row is { } r3 ? SecrecyLevels.Describe(r3.Classification) : "nu se aplică (mediul nu este în registru)",
-                    write ? "scriere pe mediu (vezi MEDIA-FILE-ACTIVITY)" : "necunoscută: prezența mediului nu arată direcția transferului",
+                    c.CaseClassText, v.Row is { } r3 ? SecrecyLevels.Describe(r3.Classification) : (inUse ? "nu se aplică (mediul nu este în registru)" : "necunoscut: " + MediaWording.UnknownRecord),
+                    write ? "scriere pe mediu (vezi urmele de activitate pe unitate)" : "necunoscută: prezența mediului nu arată direcția transferului",
                     $"suport de stocare amovibil {(m.Letter.Length > 0 ? m.Letter + ":" : "(literă necunoscută)")}",
                     m.Events.Take(5).Select(e => $"{e.Source} {e.EventId} {e.Locator}".Trim()).ToList()),
             });
@@ -385,9 +396,9 @@ public static partial class Wp14Rules
                     SemanticType = SemanticType.Observation,
                     SupportingEvidence = activity.Take(20).Select(a => Ref(a.Event, a.What)).ToList(),
                     AlternativeExplanations = ["Litera de unitate poate fi folosită de alt volum în alt moment (MountedDevices păstrează ultima asociere).", "Un LNK sau o intrare JumpList apare și la deschiderea fișierelor, nu doar la copiere."],
-                    AirGap = new AirGapDetail("USB", "LNK / JumpList / Security 4663 / USN", auth, "vezi starea mediului în constatarea MEDIA-*", $"activitate pe unitatea {m.Letter}: ({(write ? "cu scriere" : "fără scriere dovedită")})",
+                    AirGap = new AirGapDetail("USB", "LNK / JumpList / Security 4663 / USN", auth, "vezi constatarea despre acest suport", $"activitate pe unitatea {m.Letter}: ({(write ? "cu scriere" : "fără scriere dovedită")})",
                         actTimes.Count > 0 ? actTimes[0] : null, users.Length > 0 ? users : "necunoscut: urmele de fișier nu conțin contul decât în 4663",
-                        $"mediu {m.Serial}", c.CaseClassText, v.Row is { } r4 ? SecrecyLevels.Describe(r4.Classification) : "nu se aplică (mediul nu este în registru)",
+                        $"mediu {m.Serial}", c.CaseClassText, v.Row is { } r4 ? SecrecyLevels.Describe(r4.Classification) : (inUse ? "nu se aplică (mediul nu este în registru)" : "necunoscut: " + MediaWording.UnknownRecord),
                         write ? "scriere pe mediu" : "necunoscută: acces fără dovadă de scriere", $"suport de stocare amovibil {m.Letter}:", activity.Take(5).Select(a => a.What).ToList()),
                 });
             }

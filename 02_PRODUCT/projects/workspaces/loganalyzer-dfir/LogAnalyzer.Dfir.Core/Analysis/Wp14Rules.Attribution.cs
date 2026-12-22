@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
 using static LogAnalyzer.Dfir.Analysis.Wp11Rules;
@@ -27,6 +28,60 @@ public static partial class Wp14Rules
             && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102)).ToList();
         var exact = arrivals.Where(e => !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase)).ToList();
         return (exact.Count > 0 ? exact : arrivals).Select(e => T(e)!.Value).OrderBy(t => t).ToList();
+    }
+
+    /// <summary>Sources that log one arrival within this time of each other (1006, 6416, PnP, the registry) are one connection.</summary>
+    private static readonly TimeSpan OneArrival = TimeSpan.FromMinutes(1);
+
+    /// <summary>The removals Windows dated (DEVPKEY 0067). Driver framework operations are not taken: they are also written at an arrival.</summary>
+    internal static List<DateTimeOffset> RemovalTimes(Observed m) =>
+        m.Events.Where(e => T(e) is not null && e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)).Select(e => T(e)!.Value).Distinct().OrderBy(t => t).ToList();
+
+    /// <summary>The connections of a medium: one per arrival, closed by the removal recorded between it and the next arrival, when there is one.</summary>
+    internal static List<MediumConnection> Connections(Observed m)
+    {
+        var removals = RemovalTimes(m);
+        var starts = new List<DateTimeOffset>();
+        foreach (var t in ConnectionTimes(m))
+            if (starts.Count == 0 || t - starts[^1] > OneArrival || removals.Any(r => r > starts[^1] && r < t)) starts.Add(t);
+        return starts.Select((s, i) => new MediumConnection(s,
+            removals.Where(r => r >= s && (i + 1 == starts.Count || r <= starts[i + 1])).Select(r => (DateTimeOffset?)r).FirstOrDefault())).ToList();
+    }
+
+    /// <summary>"pe 3 noiembrie 2026, la ora 09:00", on the clock of the case.</summary>
+    internal static string PlainMoment(DateTimeOffset t)
+    {
+        var s = LogAnalyzer.Dfir.Language.PlainStory.When(t, t, LogAnalyzer.Dfir.Language.CaseClock.Zone);
+        return char.ToLowerInvariant(s[0]) + s[1..];
+    }
+
+    /// <summary>
+    /// What is proved about when the medium was connected: how many connections have a time of their own, the first trace (and what it is), the last
+    /// connection and the last removal. Never a span read as „connected all that time”. A registry key's write time proves no connection.
+    /// </summary>
+    internal static (string Count, string Detail) Moments(Observed m)
+    {
+        bool Proves(TimelineEvent e) => T(e) is not null && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
+            && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102);
+        var starts = m.Events.Any(Proves) ? Connections(m).Select(c => c.ConnectUtc).ToList() : [];
+        var removals = RemovalTimes(m);
+        var parts = new List<string>();
+        if (starts.Count > 0)
+        {
+            var install = m.Events.Any(e => T(e) is { } t && t == starts[0] && e.TimeSemantics.Contains("first install", StringComparison.OrdinalIgnoreCase));
+            parts.Add($"prima urmă, {(install ? "instalarea driverului" : "o conectare consemnată")}, {PlainMoment(starts[0])}");
+            parts.AddRange(starts.Skip(1).SkipLast(1).Take(4).Select(t => $"conectare {PlainMoment(t)}"));
+            if (starts.Count > 6) parts.Add($"și încă {LogAnalyzer.Dfir.Language.RoText.Count(starts.Count - 6, "conectare", "conectări")}");
+            if (starts.Count > 1) parts.Add($"ultima conectare {PlainMoment(starts[^1])}");
+        }
+        if (removals.Count > 0) parts.Add($"ultima scoatere {PlainMoment(removals[^1])}");
+        var count = starts.Count switch
+        {
+            0 => "urme fără o oră de conectare dovedită",
+            1 => "o conectare dovedită",
+            _ => LogAnalyzer.Dfir.Language.RoText.Count(starts.Count, "conectare dovedită", "conectări dovedite"),
+        };
+        return (count, parts.Count > 0 ? string.Join("; ", parts) : "sursele nu dau o oră");
     }
 
     /// <summary>Attribution of the traces of one set of events over its media. Built once per letter and reused for every medium that had it.</summary>

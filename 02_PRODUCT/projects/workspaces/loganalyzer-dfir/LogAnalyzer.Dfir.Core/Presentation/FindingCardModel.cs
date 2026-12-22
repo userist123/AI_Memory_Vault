@@ -29,7 +29,7 @@ public sealed record FindingCardModel(
 {
     public const string NoNextStep = "Niciun pas recomandat nu este înregistrat pentru această constatare.";
 
-    /// <summary>The „Cum verifici tu” steps (manual, with standard Windows tools), as printable lines; never empty text is shown as a step.</summary>
+    /// <summary>The „Cum se verifică” steps (manual, with standard Windows tools), as printable lines; never empty text is shown as a step.</summary>
     public IReadOnlyList<string> ManualSteps => ManualStepsOrNull ?? [];
     public bool HasManualSteps => ManualSteps.Count > 0;
     public string ManualStepsText => string.Join(Environment.NewLine, ManualSteps);

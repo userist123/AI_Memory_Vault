@@ -848,7 +848,7 @@
             <TabItem Header="Integritate air-gap" Style="{StaticResource NavExpertItemStyle}">
                 <DockPanel Margin="8">
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <TextBlock Text="Zona sistemului analizat (pentru compararea cu registrul de medii):" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock xmlns:mw="clr-namespace:LogAnalyzer.Dfir.Analysis;assembly=LogAnalyzer.Dfir.Core" Text="{x:Static mw:MediaWording.SystemZoneLabel}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox AutomationProperties.Name="Zona sistemului analizat" Text="{Binding SystemZone, UpdateSourceTrigger=PropertyChanged}" Width="160"/>
                     </WrapPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding AirGapSummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>

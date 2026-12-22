@@ -78,7 +78,7 @@ public static class TransferReportPdf
                 if (rows.Count == 0) col.Item().Text("Nu există transferuri în perioada aleasă.").FontColor("#4b5563");
 
                 col.Item().PaddingTop(4).Text("Verificări automate").Bold().FontSize(9.5f);
-                if (findings.Count == 0) col.Item().Text("Fiecare transfer a folosit un mediu din registrul de medii, activ și valabil, cu nivel cel puțin egal cu al conținutului.");
+                if (findings.Count == 0) col.Item().Text(TransferChecks.NoFindingLine(rows.Count));
                 foreach (var f in findings) col.Item().Text($"• {f.RegistrationNumber}: {f.Message}").FontColor(f.IsError ? "#b91c1c" : "#92400e");
 
                 if (verification is not null)

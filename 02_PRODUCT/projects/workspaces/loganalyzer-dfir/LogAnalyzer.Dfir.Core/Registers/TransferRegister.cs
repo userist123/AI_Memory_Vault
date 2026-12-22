@@ -119,7 +119,7 @@ public sealed class TransferRegister : IRegisterData
         if (Empty(c[4])) Err("sursa lipsește");
         if (Empty(c[6])) Err("destinația lipsește");
         if (Empty(c[8])) Err("persoana care face transferul lipsește");
-        if (Empty(c[11]) && Empty(c[12])) Err("mediul de stocare nu este identificat (serie sau număr din registrul de medii)");
+        if (Empty(c[11]) && Empty(c[12])) Err(LogAnalyzer.Dfir.Analysis.MediaWording.Pick("mediul de stocare nu este identificat (serie sau număr din registrul de medii)", "mediul de stocare nu este identificat (serie sau numărul din evidența unității)"));
         if (Empty(c[13])) Err("conținutul transferat lipsește");
         var hashes = c[14].Split([';', ',', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (hashes.Length == 0) Err("amprenta SHA-256 a conținutului lipsește");
@@ -147,6 +147,15 @@ public sealed record TransferFinding(string RegistrationNumber, string Message, 
 
 public static class TransferChecks
 {
+    /// <summary>The register the transfers page and its report check against: none while the signed register is switched off.</summary>
+    public static MediaRegister? CheckedAgainst(MediaRegister register) => MediaRegisterFeature.Enabled ? register : null;
+
+    /// <summary>The line of the report when no check line is listed: what was checked, and what was not.</summary>
+    public static string NoFindingLine(int transfersInPeriod) =>
+        transfersInPeriod == 0 ? "Nu există transferuri înregistrate în perioada aleasă; nu a fost nimic de verificat."
+        : MediaRegisterFeature.Enabled ? "Fiecare transfer a folosit un mediu din registrul de medii, activ și valabil, cu nivel cel puțin egal cu al conținutului."
+        : "Mediul folosit nu a fost verificat: " + LogAnalyzer.Dfir.Analysis.MediaWording.UnknownRecord + ". Comparați seriile cu această evidență.";
+
     /// <summary>
     /// Cross-checks: the medium must be in the media register, active and valid on the transfer date; the content's level may not exceed the medium's;
     /// a medium seen on the station is matched by serial. Pure; nothing is written.
@@ -154,6 +163,8 @@ public static class TransferChecks
     public static List<TransferFinding> Check(TransferRegister transfers, MediaRegister? media)
     {
         var r = new List<TransferFinding>();
+        // the signed register switched off and none supplied: there is nothing to check the medium against, so nothing is said about it
+        if (!LogAnalyzer.Dfir.Analysis.MediaWording.RegisterInUse(media)) return r;
         foreach (var t in transfers.Rows)
         {
             var serial = MediaRegister.NormalizeSerial(t.MediumSerial);

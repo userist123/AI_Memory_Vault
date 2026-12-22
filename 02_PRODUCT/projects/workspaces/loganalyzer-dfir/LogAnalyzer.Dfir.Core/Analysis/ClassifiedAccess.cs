@@ -392,7 +392,7 @@ public static class ClassifiedAccess
                     {
                         var list = File(closed.Path).Accesses;
                         var i = list.FindLastIndex(a => ReferenceEquals(a.Origin, closed.Rec.Origin) && a.Evidence == closed.Rec.Evidence);
-                        if (i >= 0 && r.TimeUtc is { } tc) list[i] = list[i] with { Access = list[i].Access + $"; închis la {tc:HH:mm:ss} UTC (4658)" };
+                        if (i >= 0 && r.TimeUtc is { } tc) list[i] = list[i] with { Access = list[i].Access + $"; închis la {CaseSeconds.At(tc)} (4658)" };
                     }
                     break;
                 case 4670 or 4907:
@@ -604,7 +604,7 @@ public static class ClassifiedAccess
         return t >= w.StartUtc - slack && t <= w.EndUtc + slack && Normalize(r.V("ProcessName")).Equals(Normalize(w.ImagePath), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string T(DateTimeOffset? t) => t is { } v ? v.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC" : "ora necunoscută";
+    private static string T(DateTimeOffset? t) => CaseSeconds.At(t);
 
     /// <summary>The stick a write on <paramref name="drive"/> can be said to have gone to: the last one that connected with that letter in the day before.
     /// When no medium's letter is known, only a single medium in that day is named; two are never chosen between.</summary>
@@ -704,7 +704,7 @@ public static class ClassifiedAccess
                                       : row.MediumSerial.Trim().Length == 0 && row.MediumRegistration.Trim().Length == 0 && row.Destination.Trim().Length == 0)
                     missing.Add(MediumChannel(ch) ? "seria sau numărul suportului" : "imprimanta sau destinația");
                 if (MediumChannel(ch) && row.MediumSerial.Trim().Length == 0 && row.MediumRegistration.Trim().Length > 0 && serial.Length > 0)
-                    missing.Add("seria suportului (doar numărul din registrul de medii nu se poate compara cu seria observată)");
+                    missing.Add(MediaWording.Pick("seria suportului (doar numărul din registrul de medii nu se poate compara cu seria observată)", "seria suportului (numai numărul din evidența unității nu se poate compara cu seria observată)"));
                 if (missing.Count > 0) { incompleteRows.Add($"{row.RegistrationNumber}: lipsesc: {string.Join(", ", missing)}"); continue; }
 
                 // 2. the row must fit this exit
@@ -724,7 +724,7 @@ public static class ClassifiedAccess
                 var rowHashes = RowHashes(row);
                 if (rowHashes.Count > 0 && hash.Length == 64 && !rowHashes.Contains(hash, StringComparer.OrdinalIgnoreCase)) reasons.Add("amprenta din registru nu corespunde fișierului");
                 if (t is { } at && regTimes.Count > 0 && regTimes.All(u => (u - at).Duration() > RegisterTolerance))
-                    reasons.Add($"ora diferă (registru {row.DateTime}, observat {at:yyyy-MM-dd HH:mm} UTC, toleranță {RegisterTolerance.TotalHours:0} ore)");
+                    reasons.Add($"ora diferă (registru {row.DateTime}, observat {LogAnalyzer.Dfir.Language.CaseClock.At(at)}, toleranță {RegisterTolerance.TotalHours:0} ore)");
                 if (reasons.Count > 0) { mismatch.Add($"În registrul transferurilor există {row.RegistrationNumber} pentru acest fișier, dar nu acoperă această ieșire: {string.Join("; ", reasons)}."); continue; }
 
                 // 3. what was OBSERVED must be known for the row to be confirmed; only this gives DE VERIFICAT

@@ -122,7 +122,8 @@ public class Wp14MediaTests
     {
         var f = Go([Usb("AA001")], media: emptyRegister ? new LogAnalyzer.Dfir.Registers.MediaRegister() : null);
         var x = Only(f, "MEDIA-UNKNOWN");
-        Assert.Contains("registru nedefinit", x.Description);
+        // the signed register is switched off by default: the reason is what the application does not know, not a register to define
+        Assert.Contains("aplicația nu cunoaște evidența suporturilor", x.Description);
         Assert.DoesNotContain(f, y => y.RuleId is "MEDIA-AUTHORIZED" or "MEDIA-UNREGISTERED" or "MEDIA-UNAUTHORIZED");
         Assert.DoesNotContain("conform", x.Description, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(AirGapAuthorization.Undefined, x.AirGap!.Authorized);

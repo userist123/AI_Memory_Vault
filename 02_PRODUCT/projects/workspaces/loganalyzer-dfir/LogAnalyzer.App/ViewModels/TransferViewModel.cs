@@ -110,26 +110,37 @@ namespace LogAnalyzer.UI.ViewModels
             MediumRegistration = value.RegistrationNumber;
             var row = _media.Register.Snapshot().Rows.FirstOrDefault(r => r.RegistrationNumber == value.RegistrationNumber);
             if (row?.Level is { } l) Classification = l.Name;
-            _mediumStatus = MediumStatus(value, LogAnalyzer.UI.Services.LanguageLevelState.Instance.IsSimple);
+            _mediumStatus = MediumStatus(value, LogAnalyzer.UI.Services.LanguageLevelState.Instance.IsSimple, RegisterInUse);
             Status = _mediumStatus;
             OnPropertyChanged(nameof(StatusIsWarning));
         }
 
         /// <summary>True while <see cref="Status"/> is the warning about the chosen medium (the page colours it).</summary>
-        public bool StatusIsWarning => SelectedMedium is { Match: not RegisterMatch.Registered } && Status == _mediumStatus;
+        public bool StatusIsWarning => RegisterInUse && SelectedMedium is { Match: not RegisterMatch.Registered } && Status == _mediumStatus;
+
+        /// <summary>Whether the signed media register is used (<see cref="LogAnalyzer.Dfir.Registers.MediaRegisterFeature"/>).</summary>
+        public bool RegisterInUse { get; init; } = LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled;
+
+        /// <summary>Empty when the medium has no number: no label of an empty field (and no register that is switched off).</summary>
+        public string MediumRegistrationText => MediumRegistration.Length > 0 ? " · nr. de evidență " + MediumRegistration : "";
+        partial void OnMediumRegistrationChanged(string value) => OnPropertyChanged(nameof(MediumRegistrationText));
         partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(StatusIsWarning));
         private string _mediumStatus = "";
         private void OnLevelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             // the medium's status text follows the level; any other status message is left alone
             if (SelectedMedium is null || Status != _mediumStatus) return;
-            _mediumStatus = MediumStatus(SelectedMedium, LogAnalyzer.UI.Services.LanguageLevelState.Instance.IsSimple);
+            _mediumStatus = MediumStatus(SelectedMedium, LogAnalyzer.UI.Services.LanguageLevelState.Instance.IsSimple, RegisterInUse);
             Status = _mediumStatus;
         }
 
         /// <summary>The line under the form about the chosen medium. Simplu: sentence case ("Atenție: mediul nu este în registru. …"); Expert: as before.</summary>
-        internal static string MediumStatus(DeviceAssessment value, bool simple)
+        internal static string MediumStatus(DeviceAssessment value, bool simple, bool? registerInUse = null)
         {
+            if (!(registerInUse ?? LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled))
+                return value.Device.Serial.Length > 0
+                    ? $"Mediu ales, seria {value.Device.Serial}. Comparați seria cu evidența suporturilor ținută de unitate."
+                    : "Mediul ales nu are serie: identificați-l după eticheta din evidența unității.";
             if (value.Match == RegisterMatch.Registered) return $"Mediu din registru: {value.RegistrationNumber}.";
             if (!simple) return $"ATENȚIE: {value.MatchText}. {value.WhatToDo}";
             var what = value.Match switch
@@ -170,7 +181,7 @@ namespace LogAnalyzer.UI.ViewModels
             TransfersEmptyText = Transfers.Count > 0 ? ""
                 : issues.Count > 0 ? "Registrul de transferuri nu a putut fi citit complet; vedeți problemele de lângă formular."
                 : "Niciun transfer înregistrat încă. Completați formularul și apăsați „Înregistrează transferul”.";
-            foreach (var f in TransferChecks.Check(_register, _media.Register.Snapshot())) Problems.Add($"{f.RegistrationNumber}: {f.Message}");
+            foreach (var f in TransferChecks.Check(_register, TransferChecks.CheckedAgainst(_media.Register.Snapshot()))) Problems.Add($"{f.RegistrationNumber}: {f.Message}");
             RefreshUnregistered();
         }
 
@@ -357,7 +368,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             var dlg = new SaveFileDialog { FileName = $"Registru_transferuri_{DateTime.Now:yyyyMMdd}.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = "Raportul registrului de transferuri" };
             if (dlg.ShowDialog() != true) return;
-            var findings = TransferChecks.Check(_register, _media.Register.Snapshot());
+            var findings = TransferChecks.Check(_register, TransferChecks.CheckedAgainst(_media.Register.Snapshot()));
             // F2: the declared SHA-256 are re-verified on the medium just before the report; F3: then the PDF is signed when a key is configured.
             var pre = LogAnalyzer.Dfir.Case.PreReportCheck.ForTransfer(_lastVerification, _register.Rows);
             if (LogAnalyzer.UI.Services.ExportAudit.Run(LogAnalyzer.UI.Services.ExportAudit.LiveCaseId, "pdf-transfers", _register.Rows.Count, dlg.FileName,

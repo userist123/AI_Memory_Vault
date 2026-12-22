@@ -31,7 +31,7 @@
         <StackPanel Grid.Row="0">
         <StackPanel>
             <TextBlock Style="{StaticResource PageTitleStyle}" Text="Registrul de transferuri"/>
-            <TextBlock Style="{StaticResource PageLeadStyle}" Text="Transferurile de date pe medii de stocare: un singur formular, aproape totul completat. Mediile conectate și registrul de medii se citesc din pagina „Monitor dispozitive”; aici nu se modifică."
+            <TextBlock Style="{StaticResource PageLeadStyle}" Text="Transferurile de date pe medii de stocare: un singur formular, aproape totul completat. Mediile conectate se citesc din pagina „Monitor dispozitive”; aici nu se modifică."
                        local:SimpleLevel.HideInSimple="True"/>
             <TextBlock Style="{StaticResource PageLeadStyle}" Text="Fiecare transfer de date pe un mediu de stocare se înregistrează aici."
                        local:SimpleLevel.OnlyInSimple="True"/>
@@ -63,7 +63,7 @@
                     <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8">
                         <!-- no medium chosen: no line of empty labels -->
                         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding MediumType}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                        <Run Text="{Binding MediumType, Mode=OneWay}"/><Run Text=" · S/N "/><Run Text="{Binding MediumSerial, Mode=OneWay}"/><Run Text=" · nr. registru "/><Run Text="{Binding MediumRegistration, Mode=OneWay}"/>
+                        <Run Text="{Binding MediumType, Mode=OneWay}"/><Run Text=" · S/N "/><Run Text="{Binding MediumSerial, Mode=OneWay}"/><Run Text="{Binding MediumRegistrationText, Mode=OneWay}"/>
                     </TextBlock>
         
                     <TextBlock Text="Fișierele transferate" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
