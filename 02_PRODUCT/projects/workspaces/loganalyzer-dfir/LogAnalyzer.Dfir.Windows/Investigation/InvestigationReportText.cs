@@ -266,13 +266,10 @@ public static class InvestigationReportText
     /// <summary>The evidence says „Din sursă: …” where it stands alone; after „sursa orei:” or „Ora din:” the two words are not said again.</summary>
     private static string TimeOrigin(string source) => source.StartsWith("Din sursă: ", StringComparison.Ordinal) ? source["Din sursă: ".Length..] : source;
 
-    /// <summary>A channel as a reader can follow it: an event log keeps its Windows name; „Artifact:…” is an internal name and is told by the source's own.</summary>
-    private static string ChannelText(string channel)
-    {
-        if (!channel.StartsWith("Artifact:", StringComparison.Ordinal)) return channel;
-        var parser = channel["Artifact:".Length..] + "Parser";
-        return LogAnalyzer.Dfir.Language.SourceNames.Knows(parser) ? LogAnalyzer.Dfir.Language.SourceNames.Of(parser) : "";
-    }
+    /// <summary>Only a Windows event log keeps its name after „canal:”. Every other channel is an internal name (RunKey, Artifact:…); the artifact is already told by its description.</summary>
+    private static string ChannelText(string channel) =>
+        channel is "Security" or "System" or "Application" or "Setup" or "ForwardedEvents" or "Windows PowerShell"
+        || channel.StartsWith("Microsoft-", StringComparison.Ordinal) ? channel : "";
 
     private static string ConfidenceWord(Confidence c) => c switch { Confidence.High => "ridicată", Confidence.Medium => "medie", _ => "scăzută" };
 
@@ -306,7 +303,13 @@ public static class InvestigationReportText
         foreach (var e in refs.Take(MaxEvidencePerFinding))
         {
             lines.Add($"  {e.EvidenceId} · {RoText.CleanPathsInText(e.Locator)} · Citat: " + (e.Quote.Length > 0 ? $"„{e.Quote}”" : LogAnalyzer.Dfir.Presentation.EvidenceLevels.QuoteUnavailable));
-            lines.Add($"    {(e.Description.Length > 0 ? RoText.CleanPathsInText(e.Description) + " · " : "")}Ora din: {TimeOrigin(e.TimeSource.Length > 0 ? e.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource)}{(ChannelText(e.Channel) is { Length: > 0 } c ? " · canal: " + c : "")}");
+            var origin = TimeOrigin(e.TimeSource.Length > 0 ? e.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource);
+            var about = new List<string>();
+            if (e.Description.Length > 0) about.Add(RoText.CleanPathsInText(e.Description));
+            // no „Ora din:” for evidence of a finding that has no time at all
+            if (origin != LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource || f.FirstSeenUtc is not null || f.LastSeenUtc is not null) about.Add("Ora din: " + origin);
+            if (ChannelText(e.Channel) is { Length: > 0 } c) about.Add("canal: " + c);
+            if (about.Count > 0) lines.Add("    " + string.Join(" · ", about));
             how.AddRange(steps(e).Take(3));
         }
         if (refs.Count > MaxEvidencePerFinding) lines.Add($"  … încă {RoText.Count(refs.Count - MaxEvidencePerFinding, "referință", "referințe")} la elemente de probă (în Analysis/findings.json)");

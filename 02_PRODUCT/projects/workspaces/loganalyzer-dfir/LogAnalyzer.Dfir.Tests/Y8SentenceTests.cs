@@ -2,6 +2,7 @@ using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Privacy;
+using LogAnalyzer.Dfir.Windows.Investigation;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -166,6 +167,25 @@ public class Y8SentenceTests
         var masked = PiiMasker.FromTimeline([], caseUser: "ionescu").Mask(sentence);
         Assert.DoesNotContain("ionescu", masked);
         Assert.Contains("folderul de pornire automată", masked);
+    }
+
+    [Theory]
+    [InlineData("RunKey", false)]
+    [InlineData("HostsFile", false)]
+    [InlineData("Artifact:AnyDeskConnectionTrace", false)]
+    [InlineData("Security", true)]
+    [InlineData("Microsoft-Windows-PowerShell/Operational", true)]
+    public void Only_an_event_log_is_named_as_the_channel_and_no_time_source_is_told_without_a_time(string channel, bool shown)
+    {
+        var f = new Finding
+        {
+            FindingId = "F-1", RuleId = "HOSTS-ENTRY", Title = "t", Severity = Severity.Medium, Classification = Classification.Candidate, Confidence = Confidence.Medium, Description = "", Category = "x",
+        };
+        f.SupportingEvidence.Add(new EvidenceRef("EV-1", "line=5", "Fișierul hosts, rândul 5", Channel: channel));
+        var text = string.Join("\n", InvestigationReportText.MistakeBlockOf(f, Bucharest, _ => []).Lines);
+        Assert.Contains("Fișierul hosts, rândul 5", text);
+        Assert.Equal(shown, text.Contains("canal: " + channel));
+        Assert.DoesNotContain("Ora din:", text);
     }
 
     [Fact]
