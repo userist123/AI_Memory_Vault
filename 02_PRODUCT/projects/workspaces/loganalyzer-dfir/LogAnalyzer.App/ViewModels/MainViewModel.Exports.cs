@@ -72,19 +72,37 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>
         /// Keeps the data of the pages as it is while an export reads the working database (away from the window's thread) and writes its file: an import or a case that comes
-        /// meanwhile waits for it, so that no file is made of two sets of data. Null, with the reason shown, when nothing can be exported now.
+        /// meanwhile waits for it, so that no file is made of two sets of data. Null, with the reason shown, when nothing can be exported now: also while the rows of an older
+        /// version change their layout, which may take minutes.
         /// </summary>
         private IDisposable? HoldDataForExport()
         {
             if (LoadingRefusal() is { } refusal) { StatusMessage = refusal; return null; }
+            if (WaitsForOlderRows is { } waits) { StatusMessage = waits + " Exportați după ce se termină; nu s-a creat niciun fișier."; return null; }
             _workspaceGate.Wait(0);     // free: this thread has just seen it, and only this thread takes it
             _exporting = true;
-            return new HeldData(this);
+            var held = new HeldData(this);
+            _ = SayWhatTheExportWaitsFor(held);
+            return held;
         }
 
         private sealed class HeldData(MainViewModel owner) : IDisposable
         {
-            public void Dispose() { owner._exporting = false; owner._workspaceGate.Release(); }
+            private volatile bool _over;
+            public bool Over => _over;
+            public void Dispose() { _over = true; owner._exporting = false; owner._workspaceGate.Release(); }
+        }
+
+        private string? WaitsForOlderRows => SlowText is var text && text != SearchingText ? text : null;
+
+        /// <summary>The read of an export may be the one that finds the rows of an older version. It then waits for all of them, in the background, and the status line says so.</summary>
+        private async Task SayWhatTheExportWaitsFor(HeldData held)
+        {
+            while (!held.Over)
+            {
+                await Task.Delay(500).ConfigureAwait(false);
+                if (WaitsForOlderRows is { } waits) ToWindow(() => { if (!held.Over) StatusMessage = waits + " Exportul se face după aceea."; });
+            }
         }
 
         internal static string RegistrySearch(string category, string search) =>
@@ -92,8 +110,11 @@ namespace LogAnalyzer.UI.ViewModels
             : category == "Configurație (Sistem)" ? $"[CAT:Config]{search}"
             : search;
 
-        /// <summary>The table the current page shows, with the filters of the screen said in words; no table on other pages.</summary>
-        private (TableCsv? Table, string Filters) ScreenTable()
+        /// <summary>
+        /// The table the current page shows, with the filters of the screen said in words; no table on other pages. What the screen holds is taken here; what is returned counts the
+        /// rows in the working database, so it is run away from the window's thread.
+        /// </summary>
+        private Func<(TableCsv? Table, string Filters)> ScreenTable()
         {
             var search = GetFilteredSearchText(SearchEventsText);
             var levels = new[] { (FilterCritical, "Critic"), (FilterHigh, "Ridicat"), (FilterMedium, "Mediu"), (FilterInfo, "Informativ") };
@@ -104,32 +125,39 @@ namespace LogAnalyzer.UI.ViewModels
             string Said(List<string> parts, string order) => (parts.Count == 0 ? "Fără filtre." : "Filtre: " + string.Join("; ", parts) + ".") + " " + order;
             const string newest = "Ordinea: cele mai noi primele.";
 
-            switch (SelectedTabIndex)
+            var eventParts = new List<string>(filters);
+            if (!string.IsNullOrWhiteSpace(FilterEventId)) eventParts.Add("ID-uri " + FilterEventId);
+            if (FilterFailedLogins) eventParts.Add("autentificări eșuate");
+            if (FilterPrivEsc) eventParts.Add("conturi și privilegii");
+            var ids = SelectedProfile?.TargetEventIds ?? new List<int>();
+            if (ids.Count > 0) eventParts.Add($"profil „{SelectedProfile!.Name}”");
+            var registry = new List<string>();
+            if (!string.IsNullOrWhiteSpace(SearchArtifactsText)) registry.Add($"căutare „{SearchArtifactsText}”");
+            if (RegistrySearch(SelectedRegistryCategory, "").Length > 0) registry.Add($"categoria „{SelectedRegistryCategory}”");
+            var registrySearch = RegistrySearch(SelectedRegistryCategory, SearchArtifactsText);
+            var tab = SelectedTabIndex;
+            var alerts = tab == 3 ? IssuesView.Cast<DetectedIssue>().ToList() : [];
+            var alertFilter = HideVerifiedAlerts ? "Alertele verificate sunt ascunse. Ordinea: cea din tabel." : "Toate alertele sesiunii. Ordinea: cea din tabel.";
+
+            return () =>
             {
-                case 1:
-                    var eventParts = new List<string>(filters);
-                    if (!string.IsNullOrWhiteSpace(FilterEventId)) eventParts.Add("ID-uri " + FilterEventId);
-                    if (FilterFailedLogins) eventParts.Add("autentificări eșuate");
-                    if (FilterPrivEsc) eventParts.Add("conturi și privilegii");
-                    var ids = SelectedProfile?.TargetEventIds ?? new List<int>();
-                    if (ids.Count > 0) eventParts.Add($"profil „{SelectedProfile!.Name}”");
-                    return (TableCsv.Events(_databaseService, search, ids), Said(eventParts, newest));
-                case 2:
-                    var registry = new List<string>();
-                    if (!string.IsNullOrWhiteSpace(SearchArtifactsText)) registry.Add($"căutare „{SearchArtifactsText}”");
-                    if (RegistrySearch(SelectedRegistryCategory, "").Length > 0) registry.Add($"categoria „{SelectedRegistryCategory}”");
-                    return (TableCsv.Registry(_databaseService, RegistrySearch(SelectedRegistryCategory, SearchArtifactsText)), Said(registry, "Ordinea: cea a importului."));
-                case 3:
-                    var rows = IssuesView.Cast<DetectedIssue>().ToList();
-                    return (TableCsv.Alerts(rows), HideVerifiedAlerts ? "Alertele verificate sunt ascunse. Ordinea: cea din tabel." : "Toate alertele sesiunii. Ordinea: cea din tabel.");
-                case 4:
-                    return (TableCsv.Timeline(_databaseService, search), Said(filters, newest));
-                default:
-                    return (null, "");
-            }
+                switch (tab)
+                {
+                    case 1:
+                        return (TableCsv.Events(_databaseService, search, ids), Said(eventParts, newest));
+                    case 2:
+                        return (TableCsv.Registry(_databaseService, registrySearch), Said(registry, "Ordinea: cea a importului."));
+                    case 3:
+                        return (TableCsv.Alerts(alerts), alertFilter);
+                    case 4:
+                        return (TableCsv.Timeline(_databaseService, search), Said(filters, newest));
+                    default:
+                        return (null, "");
+                }
+            };
         }
 
-        private void SaveTableCsv(TableCsv table, string filters)
+        private async Task SaveTableCsvAsync(TableCsv table, string filters)
         {
             var dialog = new SaveFileDialog
             {
@@ -137,16 +165,22 @@ namespace LogAnalyzer.UI.ViewModels
                 FileName = $"{table.FileStem}_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
             };
             if (dialog.ShowDialog() != true) return;
+            var (caseId, file) = (LiveCaseId, dialog.FileName);
+            var unfinished = file + ".incomplet";
             int written = 0;
-            if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv", table.Count, dialog.FileName, () =>
+            StatusMessage = $"Se scrie tabelul „{table.Title}” ({LogAnalyzer.Dfir.Language.RoText.Count(table.Count, "rând", "rânduri")})…";
+            var refused = await Task.Run(() => LogAnalyzer.UI.Services.ExportAudit.Run(caseId, "csv", table.Count, file, () =>
+            {
+                try
                 {
-                    try
-                    {
-                        using var writer = new StreamWriter(dialog.FileName, false, Encoding.UTF8);
-                        written = table.Write(writer, filters);
-                    }
-                    catch { File.Delete(dialog.FileName); throw; }   // a half-written file would be a silent cut
-                }) is { } refused) { ShowExportRefused(refused); return; }
+                    if (File.Exists(file)) using (File.Open(file, FileMode.Open, FileAccess.Write, FileShare.None)) { }   // open in another program: said now, not after the last row
+                    // the application can be closed meanwhile: a half-written file would be a silent cut, so the name that was chosen appears with the last row
+                    using (var writer = new StreamWriter(unfinished, false, Encoding.UTF8)) written = table.Write(writer, filters);
+                    File.Move(unfinished, file, overwrite: true);
+                }
+                catch { File.Delete(unfinished); throw; }
+            }));
+            if (refused is not null) { ShowExportRefused(refused); return; }
             StatusMessage = $"Export CSV, tabelul „{table.Title}”: {written} rânduri (toate paginile)."
                 + (written != table.Count ? " Datele s-au schimbat în timpul exportului: fișierul poate avea rânduri lipsă sau repetate." : "");
             MessageBox.Show(StatusMessage, "Export reușit", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -154,13 +188,13 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>The alerts of live monitoring are not part of the session report, STIX or MISP: this is how they are kept.</summary>
         [RelayCommand]
-        private void ExportLiveAlertsCsv()
+        private async Task ExportLiveAlertsCsv()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             if (LiveAlerts.Count == 0) { StatusMessage = "Nu există alerte în timp real de salvat; nu s-a creat niciun fișier."; return; }
             try
             {
-                SaveTableCsv(TableCsv.Alerts(LiveAlerts.ToList(), "Alerte_timp_real", "Alerte ale monitorizării în timp real"),
+                await SaveTableCsvAsync(TableCsv.Alerts(LiveAlerts.ToList(), "Alerte_timp_real", "Alerte ale monitorizării în timp real"),
                     $"Alertele păstrate în pagină (cel mult {LiveAlertRows}). Nu fac parte din datele cazului. {_liveAlertList.Note}".TrimEnd());
             }
             catch (Exception ex) { StatusMessage = $"Alertele nu au putut fi salvate: {ex.Message}"; }

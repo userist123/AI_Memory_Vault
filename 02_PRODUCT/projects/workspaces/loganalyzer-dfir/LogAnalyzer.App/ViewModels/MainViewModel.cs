@@ -876,13 +876,14 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         [RelayCommand]
-        private void ExportCsv()
+        private async Task ExportCsv()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
-            if (LoadingRefusal() is { } loading) { StatusMessage = loading; return; }
+            using var held = HoldDataForExport();
+            if (held is null) return;
             try
             {
-                var (table, filters) = ScreenTable();
+                var (table, filters) = await Task.Run(ScreenTable());
                 if (table is null) { StatusMessage = "Pagina aceasta nu are un tabel de exportat; nu s-a creat niciun fișier."; return; }
                 if (table.Count == 0)
                 {
@@ -890,7 +891,7 @@ namespace LogAnalyzer.UI.ViewModels
                     MessageBox.Show(StatusMessage, "Nimic de exportat", MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
-                SaveTableCsv(table, filters);
+                await SaveTableCsvAsync(table, filters);
             }
             catch (Exception ex)
             {

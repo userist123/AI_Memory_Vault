@@ -149,6 +149,27 @@ public sealed class PageReaderTests
     }
 
     [Fact]
+    public void The_results_reach_the_window_in_the_order_of_the_reads()
+    {
+        // the way to the window of the first result takes a moment (the processors are busy): the read after it may not overtake it
+        using var overtaken = new ManualResetEventSlim();
+        var threadOfTheFirst = 0;
+        var reader = new PageReader(action =>
+        {
+            var first = Environment.CurrentManagedThreadId == threadOfTheFirst;
+            if (first) overtaken.Wait(TimeSpan.FromSeconds(1));
+            _window.Add(action);
+            if (!first) overtaken.Set();
+        }, _ => 0, Never);
+        using var both = new ManualResetEventSlim();
+        Ask(reader, "events", "first", _ => { threadOfTheFirst = Environment.CurrentManagedThreadId; both.Wait(TimeSpan.FromSeconds(20)); return "first"; });
+        Ask(reader, "timeline", "second");
+        both.Set();
+        while (_shown.Count < 2) Handle();
+        Assert.Equal(["first", "second"], _shown);
+    }
+
+    [Fact]
     public void Reads_run_one_at_a_time_and_the_page_in_view_goes_first()
     {
         using var started = new ManualResetEventSlim();

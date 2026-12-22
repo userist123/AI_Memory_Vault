@@ -52,6 +52,10 @@ namespace LogAnalyzer.Core.Interfaces
 
         /// <summary>Rows stored by an older version that a read is bringing to the layout of this one right now, so it takes longer (once, after an update); 0 = none.</summary>
         (long Events, long Timeline) RowsToTakeOver => (0, 0);
+
+        /// <summary>True once after a read or a save found that an older version of the application, started on the same Windows account, imported data of its own: the database holds that
+        /// now, and what this version had stored is gone.</summary>
+        bool OlderVersionReplacedTheData() => false;
     }
 
     /// <summary>How many events, registry values and distinct stations the working database holds.</summary>

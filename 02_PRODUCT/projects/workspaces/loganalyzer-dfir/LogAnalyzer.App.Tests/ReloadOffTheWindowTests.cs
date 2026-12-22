@@ -249,6 +249,96 @@ public sealed class ReloadOffTheWindowTests
         HandleUntil(() => _vm.StatusMessage == "Statisticile nu au putut fi calculate: motiv");
     }
 
+    /// <summary>What follows an await comes back to the thread of the window, as in the application.</summary>
+    private sealed class WindowContext(BlockingCollection<Action> window) : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => window.Add(() => d(state));
+    }
+
+    private void ReadyToReplaceTheDatabase()
+    {
+        SynchronizationContext.SetSynchronizationContext(new WindowContext(_window));   // of this test alone: xUnit puts its own back
+        Set("_workspaceGate", new SemaphoreSlim(1, 1));
+        Set("_auditService", new AuditLogService());
+        foreach (var line in new[] { "_workspaceSourceLine", "_eventsCaption", "_alertsCaption", "_hostsCaption", "_timelineBadge", "_databaseSize" }) Set(line, "");
+        Set("_currentSessionHashes", "00|  Security.evtx");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_damaged_database_is_offered_to_be_set_aside_once_and_only_with_the_agreement_of_the_operator(bool agreed)
+    {
+        ReadyToReplaceTheDatabase();
+        var asked = new List<string>();
+        _vm.Ask = (question, _) => { asked.Add(question); return agreed; };
+        _db.Unreadable = "fișierul bazei de lucru este deteriorat";
+        _db.Failure = new IOException(_db.Unreadable);
+        foreach (var page in new[] { "ReloadEvtxFromDb", "ReloadRegistryFromDb", "ReloadTimelineFromDb", "ReloadDashboardStats" }) Call(page);
+        HandleUntil(() => asked.Count > 0);
+        if (agreed) HandleUntil(() => _vm.StatusMessage.StartsWith("Baza de lucru care nu se mai putea citi a fost pusă deoparte (nu s-a șters nimic)", StringComparison.Ordinal));
+        HandleWhatComesWithin(300);
+        Assert.Contains("Motiv: fișierul bazei de lucru este deteriorat.", Assert.Single(asked));     // four pages found it: one question
+        Assert.Contains("nu se șterge", asked[0]);
+        Assert.Contains("nimic nu se schimbă", asked[0]);
+        Assert.Equal(agreed ? 1 : 0, _db.SetAside);
+        if (agreed)
+        {
+            HandleUntil(() => _vm.Events.Count > 0);                                                 // the pages read the new one
+            Assert.Equal((MainViewModel.NoCaseSourceLine, ""), (_vm.WorkspaceSourceLine, (string)typeof(MainViewModel).GetField("_currentSessionHashes", Hidden)!.GetValue(_vm)!));
+            return;
+        }
+        // "Nu": nothing changes and it is not asked again, until an import or a case puts other data there
+        Call("ReloadEvtxFromDb");
+        HandleWhatComesWithin(300);
+        Assert.Single(asked);
+        _vm.RegistryArtifacts.Clear();
+        Call("ReloadEvtxFromDb");
+        HandleUntil(() => asked.Count == 2);
+    }
+
+    [Fact]
+    public void A_database_that_cannot_be_set_aside_says_why_and_what_to_do()
+    {
+        ReadyToReplaceTheDatabase();
+        _vm.Ask = (_, _) => true;
+        _db.Unreadable = "fișierul bazei de lucru este deteriorat";
+        _db.Failure = new IOException(_db.Unreadable);
+        _db.InUse = true;
+        Call("ReloadTimelineFromDb");
+        HandleUntil(() => _vm.StatusMessage.StartsWith("Baza de lucru nu a putut fi înlocuită cu una nouă: fișier folosit.", StringComparison.Ordinal));
+        Assert.Contains("Închideți celelalte ferestre ale aplicației", _vm.StatusMessage);
+        Assert.Equal(1, ((SemaphoreSlim)typeof(MainViewModel).GetField("_workspaceGate", Hidden)!.GetValue(_vm)!).CurrentCount);
+    }
+
+    [Theory]
+    [InlineData("", "Paginile avansate arată fișierele încărcate cu „Încarcă jurnale” (niciun caz deschis). O versiune mai veche a aplicației")]
+    [InlineData("CAZ-7", "Paginile avansate nu mai arată cazul CAZ-7. O versiune mai veche a aplicației")]
+    public void Data_that_an_older_version_replaced_is_never_shown_as_the_data_of_before(string openCase, string sourceLine)
+    {
+        ReadyToReplaceTheDatabase();
+        Set("_workspaceCaseId", openCase);
+        Set("_workspaceSourceLine", MainViewModel.NoCaseSourceLine);
+        Set("_timelineHosts", 7);                                      // counted in the timeline of the case
+        Call("ReloadRegistryFromDb");
+        Call("ReloadDashboardStats");
+        HandleUntil(() => _vm.RegistryArtifacts.Count > 0 && _vm.TotalHostsCount == 7);
+        Assert.Equal(openCase.Length > 0, _vm.RegistrySourceLine.Contains("cazului CAZ-7", StringComparison.Ordinal));
+        Assert.Equal(("", MainViewModel.NoCaseSourceLine), (_vm.StatusMessage, _vm.WorkspaceSourceLine));
+
+        _db.ReplacedByAnOlderVersion = true;
+        Set("_aiRunning", true);                                       // the analysis at the start writes its own line when it ends
+        Call("ReloadEvtxFromDb");
+        HandleUntil(() => _vm.StatusMessage.Length > 0);
+        Assert.Equal(MainViewModel.OlderVersionNotice, _vm.StatusMessage);
+        Assert.StartsWith(sourceLine, _vm.WorkspaceSourceLine);
+        Assert.Equal("", typeof(MainViewModel).GetField("_currentSessionHashes", Hidden)!.GetValue(_vm));
+        _vm.StatusMessage = "Nicio analiză încă.";
+        Set("_aiRunning", false);
+        HandleUntil(() => _vm.StatusMessage == MainViewModel.OlderVersionNotice);
+        HandleUntil(() => _vm.RegistrySourceLine is "" && _vm.TotalHostsCount == 1);   // the other pages were read again and do not name the case either
+    }
+
     [Fact]
     public void The_tiles_show_a_number_only_when_it_was_counted()
     {
@@ -362,8 +452,18 @@ public sealed class ReloadOffTheWindowTests
         public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search) => GetTimeline(limit, offset, search, default);
         public int GetUniqueHostsCount() => GetUniqueHostsCount(default);
         public void InitializeDatabase() { }
-        public string? WhyUnreadable(Exception error) => null;
-        public void SetAsideUnreadable() { }
+        public string? Unreadable { get; set; }
+        public bool InUse { get; set; }
+        public int SetAside { get; private set; }
+        public bool ReplacedByAnOlderVersion { get; set; }
+        public string? WhyUnreadable(Exception error) => ReferenceEquals(error, Failure) ? Unreadable : null;
+        public void SetAsideUnreadable()
+        {
+            if (InUse) throw new IOException("fișier folosit.");
+            SetAside++;
+            Failure = null;
+        }
+        public bool OlderVersionReplacedTheData() => ReplacedByAnOlderVersion && !(ReplacedByAnOlderVersion = false);
         public void ClearDatabase() { }
         public void SaveEvents(IEnumerable<ParsedEvent> events) { }
         public void SaveRegistryArtifacts(IEnumerable<RegistryArtifact> artifacts) { }

@@ -504,7 +504,7 @@ public sealed class LicenseGateTests : IDisposable
         yield return S("ViewModels/MainViewModel.cs", "private async Task LoadFolderAsync()", Req + "CaseLocal");
         yield return S("ViewModels/MainViewModel.cs", "private async Task LoadFilesAsync()", Req + "CaseLocal");
         yield return S("ViewModels/MainViewModel.cs", "private async Task ProcessFilesAsync(string[] allFiles)", Req + "CaseLocal");
-        yield return S("ViewModels/MainViewModel.cs", "private void ExportCsv()", Req + "ReportPv");
+        yield return S("ViewModels/MainViewModel.cs", "private async Task ExportCsv()", Req + "ReportPv");
         yield return S("ViewModels/MainViewModel.cs", "private async Task ExportPdfReport()", Req + "ReportPv");
         yield return S("ViewModels/MainViewModel.cs", "private async Task ExportStixJson()", Req + "ReportPv");
         yield return S("ViewModels/MainViewModel.cs", "private async Task ExportMispJson()", Req + "ReportPv");

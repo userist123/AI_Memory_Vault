@@ -217,7 +217,7 @@ namespace LogAnalyzer.UI.ViewModels
                 Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
                 try
                 {
-                    _databaseService.ClearDatabase();
+                    await Task.Run(_databaseService.ClearDatabase);
                     ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats();
                     await RunAnalysisAsync(announce: false);
                 }

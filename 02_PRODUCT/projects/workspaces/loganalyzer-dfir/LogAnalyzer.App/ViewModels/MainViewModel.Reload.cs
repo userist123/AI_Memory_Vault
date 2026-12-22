@@ -71,6 +71,7 @@ namespace LogAnalyzer.UI.ViewModels
             _showingRead = true;
             try { rows(); }
             finally { _showingRead = false; }
+            SayWhatAnOlderVersionDid();
         }
 
         private void ReloadEvtxFromDb()
@@ -98,6 +99,7 @@ namespace LogAnalyzer.UI.ViewModels
                 Events.Clear();
                 EvtxRowsText = "Evenimentele nu au putut fi citite din baza locală.";
                 StatusMessage = $"Evenimentele nu au putut fi citite din baza locală: {ex.Message}";
+                AskAboutDamage(ex);
             }),
             () => EvtxRowsText = SlowText);
         }
@@ -130,6 +132,7 @@ namespace LogAnalyzer.UI.ViewModels
                 RegistryRowsText = "Artefactele de registru nu au putut fi citite din baza locală.";
                 IsRegistryEmpty = false;
                 StatusMessage = $"Artefactele de registru nu au putut fi citite din baza locală: {ex.Message}";
+                AskAboutDamage(ex);
             }),
             () => RegistryRowsText = RegistryEmptyText = SearchingText);
         }
@@ -164,6 +167,7 @@ namespace LogAnalyzer.UI.ViewModels
                 TimelineItems.Clear();
                 TimelineRowsText = TimelineEmptyText = "Cronologia nu a putut fi citită din baza locală.";
                 StatusMessage = $"Cronologia nu a putut fi citită din baza locală: {ex.Message}";
+                AskAboutDamage(ex);
             }),
             () => TimelineRowsText = TimelineEmptyText = SlowText);
         }
@@ -215,12 +219,14 @@ namespace LogAnalyzer.UI.ViewModels
             TotalRegistryCount = totals.RegistryValues;
             TotalHostsCount = _timelineHosts ?? totals.Hosts;
             ShowTotalTiles(read: true);
+            SayWhatAnOlderVersionDid();
         }
 
         private void TotalsFailed(Exception ex)
         {
             ShowTotalTiles(read: false);
             StatisticsFailed(ex);
+            AskAboutDamage(ex);
         }
 
         private void StatisticsFailed(Exception ex)
