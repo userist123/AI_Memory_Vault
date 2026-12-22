@@ -54,6 +54,7 @@ public static class LaDesk
         public uint ICMMethod, ICMIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
     }
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr value);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc callback, IntPtr value);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
@@ -87,6 +88,14 @@ public static class LaDesk
         return "moduri: " + seen + "; ales " + best.PelsWidth + "x" + best.PelsHeight + " (cod " + code + ")";
     }
 
+    static LaWindow Describe(IntPtr w)
+    {
+        var title = new StringBuilder(4096); GetWindowTextW(w, title, 4096);
+        var name = new StringBuilder(256); GetClassNameW(w, name, 256);
+        RECT r; GetWindowRect(w, out r);
+        return new LaWindow { Handle = w, Title = title.ToString(), Class = name.ToString(), Bounds = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) };
+    }
+
     public static List<LaWindow> Windows(int process)
     {
         var list = new List<LaWindow>();
@@ -94,13 +103,18 @@ public static class LaDesk
         {
             uint pid; GetWindowThreadProcessId(w, out pid);
             if (pid != (uint)process || !IsWindowVisible(w)) return true;
-            var title = new StringBuilder(512); GetWindowTextW(w, title, 512);
-            var name = new StringBuilder(256); GetClassNameW(w, name, 256);
-            RECT r; GetWindowRect(w, out r);
-            if (r.Right - r.Left < 40 || r.Bottom - r.Top < 20) return true;
-            list.Add(new LaWindow { Handle = w, Title = title.ToString(), Class = name.ToString(), Bounds = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) });
+            LaWindow found = Describe(w);
+            if (found.Bounds.Width >= 40 && found.Bounds.Height >= 20) list.Add(found);
             return true;
         }, IntPtr.Zero);
+        return list;
+    }
+
+    /// <summary>The controls of a message box: they are windows of their own, which UI Automation does not describe to PowerShell.</summary>
+    public static List<LaWindow> Children(IntPtr parent)
+    {
+        var list = new List<LaWindow>();
+        EnumChildWindows(parent, delegate(IntPtr w, IntPtr v) { if (IsWindowVisible(w)) list.Add(Describe(w)); return true; }, IntPtr.Zero);
         return list;
     }
 
@@ -195,6 +209,7 @@ function Find-Element($Window, [string] $Name, $ControlType = $null, [int] $Seco
 }
 
 function Get-Texts($Window, [int] $Max = 400) {
+    if ($Window.Class -eq '#32770') { return @([LaDesk]::Children($Window.Handle) | Where-Object { $_.Class -eq 'Static' -and $_.Title } | ForEach-Object { $_.Title -replace '\s+', ' ' }) }
     $found = (Get-Root $Window).FindAll($Below, (New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $Type::Text)))
     $texts = New-Object Collections.ArrayList
     foreach ($e in $found) {
@@ -270,8 +285,10 @@ function Step([string] $Name, [scriptblock] $Body) {
 
 # Answers a message box with its first button.
 function Close-Message($Window) {
-    $button = (Get-Root $Window).FindFirst($Below, (New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $Type::Button)))
-    if ($button) { Invoke-Click $button; Start-Sleep -Milliseconds 500 }
+    $button = [LaDesk]::Children($Window.Handle) | Where-Object { $_.Class -eq 'Button' } | Select-Object -First 1
+    if (-not $button) { Write-Host "  mesajul '$($Window.Title)' nu are niciun buton"; return }
+    [LaDesk]::Click([int]($button.Bounds.X + $button.Bounds.Width / 2), [int]($button.Bounds.Y + $button.Bounds.Height / 2))
+    Start-Sleep -Milliseconds 500
 }
 
 # A message box the step did not ask for: its text is a finding; it is closed so that the run can go on.
