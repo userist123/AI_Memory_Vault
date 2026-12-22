@@ -190,7 +190,7 @@ namespace LogAnalyzer.Core.Services
         /// already issued stay valid. With a placeholder serial the processor id is not enough (it is the same on every machine with that model), so
         /// the SMBIOS UUID is the second factor; without one the id is refused. A value that could not be read (null) is refused, never replaced.
         /// </summary>
-        public static string ComputeHardwareId(string? cpuId, string? boardId, string? smbiosUuid = null)
+        public static string ComputeHardwareId(string? cpuId, string? boardId, string? smbiosUuid)
         {
             if (cpuId is null || boardId is null || smbiosUuid is null && IsPlaceholderBoardSerial(boardId))
                 throw new HardwareIdUnavailableException(HardwareIdUnavailableMessage);
@@ -200,6 +200,9 @@ namespace LogAnalyzer.Core.Services
             else throw new HardwareIdUnavailableException(HardwareIdPlaceholderMessage);
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)))[..16];
         }
+
+        /// <summary>The id when no SMBIOS UUID is offered at all (an explicit null above means that it could not be read).</summary>
+        public static string ComputeHardwareId(string? cpuId, string? boardId) => ComputeHardwareId(cpuId, boardId, "");
 
         /// <summary>Runs the hardware-id provider; null when it cannot be read.</summary>
         private string? TryHardwareId()
