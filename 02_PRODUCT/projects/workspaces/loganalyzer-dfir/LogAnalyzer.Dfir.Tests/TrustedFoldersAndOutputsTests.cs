@@ -104,6 +104,31 @@ public sealed class TrustedFoldersAndOutputsTests : IDisposable
     }
 
     [Fact]
+    public void A_refused_start_never_ends_the_report_with_passed()
+    {
+        var path = Path.Combine(_dir, "refused.txt");
+        string[] lines = ["CHECK release-signature: REFUSED (exit 5) semnătura nu este validă"];
+        var exit = SelfTest.Execute(["--self-test", "--self-test-out=" + path], _dir, lines, startupExit: 5);
+        var report = File.ReadAllText(path).ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+        Assert.Equal(5, exit);
+        Assert.Equal(SelfTest.ReportMarker, report[0]);
+        Assert.Equal("SELF-TEST FAILED", report[^1]);
+        Assert.Equal("REASON the start-up was refused (exit 5): " + lines[0], report[^2]);
+        Assert.DoesNotContain("SELF-TEST PASSED", report);
+        Assert.Null(SelfTest.WriteReport(path, "SELF-TEST PASSED"));   // still recognised as a report of the application
+    }
+
+    [Fact]
+    public void The_verdict_follows_the_steps_and_names_the_failed_ones()
+    {
+        SelfTest.Step[] ok = [new("pdf", true, "1 bytes")];
+        Assert.EndsWith("SELF-TEST PASSED" + Environment.NewLine, SelfTest.Format(ok));
+        Assert.DoesNotContain("REASON", SelfTest.Format(ok));
+        var failed = SelfTest.Format([.. ok, new SelfTest.Step("sqlcipher", false, "x")]);
+        Assert.Contains("REASON failed steps: sqlcipher" + Environment.NewLine + "SELF-TEST FAILED", failed);
+    }
+
+    [Fact]
     public void The_cross_station_table_neutralises_formulas_and_keeps_the_separator_inside_the_cell()
     {
         var r = new CrossStationResult();
