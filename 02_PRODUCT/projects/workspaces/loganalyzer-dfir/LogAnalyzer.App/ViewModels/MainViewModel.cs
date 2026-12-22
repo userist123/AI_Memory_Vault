@@ -1761,11 +1761,11 @@ namespace LogAnalyzer.UI.ViewModels
                 try 
                 {
                     var timeline = _databaseService.GetTimeline(500, 0, null).ToList();
-                    string sessionHashes = !string.IsNullOrWhiteSpace(_currentSessionHashes) 
-                        ? _currentSessionHashes 
-                        : "Integritate probatorie confirmată (Fără fișiere externe modificate).";
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "pdf-forensic", DetectedIssues.Count, dialog.FileName,
-                            () => PdfReportService.GenerateReport(dialog.FileName, DetectedIssues.ToList(), timeline, sessionHashes)) is { } refused) { ShowExportRefused(refused); return; }
+                    var total = _databaseService.GetTimelineCount(null);
+                    var issues = ReportableIssues();
+                    var hashes = ReportHashes();
+                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "pdf-forensic", issues.Count, dialog.FileName,
+                            () => PdfReportService.GenerateReport(dialog.FileName, issues, timeline, hashes, total)) is { } refused) { ShowExportRefused(refused); return; }
                     StatusMessage = $"Raport PDF generat cu succes!";
                 } 
                 catch (Exception ex) 

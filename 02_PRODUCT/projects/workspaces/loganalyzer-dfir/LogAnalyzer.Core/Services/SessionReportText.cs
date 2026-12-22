@@ -1,0 +1,35 @@
+using System;
+using System.Globalization;
+
+namespace LogAnalyzer.Core.Services
+{
+    /// <summary>
+    /// The wording of the two working reports of an analysis session (PDF and HTML). A report states only what this run established: nothing here
+    /// says that integrity was confirmed, because neither report reads the evidence again.
+    /// </summary>
+    public static class SessionReportText
+    {
+        public const string Title = "RAPORT DE LUCRU AL SESIUNII DE ANALIZĂ (DFIR)";
+
+        public const string Scope =
+            "Raport de lucru al sesiunii curente de analiză. Nu este raportul cazului din pagina Investigație, care reverifică probele.";
+
+        public const string IntegrityHeading = "1. Amprentele SHA-256 ale fișierelor încărcate";
+
+        public const string NoHashes =
+            "Neverificat: pentru această sesiune nu este disponibil niciun hash de fișier. Integritatea datelor din raport nu a fost verificată.";
+
+        public const string HashesPreamble = "SHA-256 calculate la import. Nu au fost verificate din nou pentru acest raport.";
+
+        public const string NoAlerts =
+            "Nicio alertă în această sesiune. Aceasta nu dovedește absența unui incident.";
+
+        public static string Integrity(string? sessionHashes) =>
+            string.IsNullOrWhiteSpace(sessionHashes) ? NoHashes : HashesPreamble + "\n" + sessionHashes.TrimEnd();
+
+        /// <summary>The line printed under a list that holds fewer rows than exist; null when every row is shown.</summary>
+        public static string? CutNotice(int shown, int total) => total > shown
+            ? string.Format(CultureInfo.InvariantCulture, "Lista este trunchiată: sunt afișate {0} din {1} rânduri din cronologie (cele mai recente).", shown, total)
+            : null;
+    }
+}
