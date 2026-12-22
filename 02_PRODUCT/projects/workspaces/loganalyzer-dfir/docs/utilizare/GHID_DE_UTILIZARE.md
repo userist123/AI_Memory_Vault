@@ -40,8 +40,8 @@ Lipsa unei constatări nu dovedește că un fapt nu a avut loc. Verificați ce s
 | „Tehnici de atac (MITRE ATT&CK)” | alerte pe tehnică și tehnicile pentru care există o regulă | zero nu dovedește că tehnica nu a fost folosită |
 | „Conturi locale și USB” (mod izolat) / „Active Directory” (mod rețea) | evenimente și conturi din datele încărcate | matricea de conformitate este orientativă, neatestată |
 | „Investigație completă (caz)” | caz, probe, cronologie, constatări, flux de lucru, acoperire în timp, laborator de reguli | o sursă necitită apare ca lacună |
-| „Colectare date” | scriptul de audit și raportul de suprascriere | scriptul nu este disponibil în Insula |
-| „Istoricul probelor” | lanțul de custodie al cazului deschis | numai cazul deschis |
+| „Colectare date” (Arhipelag, Continent) | scriptul de audit | doar pe acest calculator |
+| „Istoricul probelor” | lanțul de custodie al cazului deschis; „Sigilează pachetul cazului” și „Raport de suprascriere (PDF)” | lanțul: numai cazul deschis; suprascrierea este ireversibilă |
 | „Control stație” | verificările stației | secțiunile 4 și 5 |
 | „Monitor dispozitive” | medii de stocare și dispozitive | vede numai cât timp aplicația rulează; nu blochează |
 | „Registru utilizatori”, „Registrul de transferuri” | registrele | ce s-a scris în ele |

@@ -273,6 +273,11 @@
                         Visibility="{Binding HasRuntimeWarning, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <TextBlock Text="{Binding RuntimeWarning}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"/>
                 </Border>
+                <!-- a page this edition does not have was asked for (start argument): Home opens and says why -->
+                <Border Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,8"
+                        Visibility="{Binding HasPageNotice, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Text="{Binding PageNotice}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Pagina cerută nu există"/>
+                </Border>
                 <!-- expired licence: the application is read-only (planner #9 item 6) -->
                 <Border Background="{StaticResource BadgeHighBgBrush}" BorderBrush="{StaticResource WarningBrush}" BorderThickness="0,0,0,1" Padding="16,8"
                         AutomationProperties.Name="Licență expirată — mod doar citire"

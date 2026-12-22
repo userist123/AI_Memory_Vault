@@ -33,6 +33,8 @@ namespace LogAnalyzer.UI.Views
                 : "Nu există o explicație predefinită pentru acest tip de element. Consultați câmpurile și forma brută.";
             RelatedGrid.ItemsSource = _sheet.Related;
             RelatedTab.Header = $"Corelate ({_sheet.Related.Count})";
+            RelatedScopeText.Text = _sheet.RelatedScope.Length > 0 || _sheet.Related.Count > 0 ? _sheet.RelatedScope
+                : "Pentru acest tip de element aplicația nu caută elemente corelate.";
             RawBox.Text = _sheet.Raw;
             EscalateButton.Visibility = escalateAction is null ? Visibility.Collapsed : Visibility.Visible;
         }

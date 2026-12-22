@@ -96,7 +96,8 @@ namespace LogAnalyzer.Core.Services.Edition
             new("9", 9, "Istoricul probelor", All, false, Capability: LicenseFeatures.CaseLocal) { Term = "chain_of_custody" },
             new("10", 10, "Tehnici de atac (MITRE ATT&CK)", All, false),
             new("11", 11, "Monitorizare în timp real", Networked, true, Capability: LicenseFeatures.CollectLan),
-            new("12", 12, "Colectare date", All, false, Capability: LicenseFeatures.CaseLocal),
+            // the collection script is not in the isolated edition: a page that could only say so is not listed there (its two other actions are on page 9)
+            new("12", 12, "Colectare date", Networked, false, Capability: LicenseFeatures.CaseLocal),
             // isolating a process acts on hosts of the network; the isolated workstation edition has no response actions (EditionFeature.HostResponse)
             new("13", 13, "Izolare procese suspecte", Networked, false, Capability: LicenseFeatures.ResponseHost),
             new("14", 14, "Control stație", All, false, Capability: LicenseFeatures.ControlStation),
