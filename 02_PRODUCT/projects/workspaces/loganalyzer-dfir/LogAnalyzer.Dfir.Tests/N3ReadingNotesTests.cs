@@ -2,6 +2,7 @@ using System.Text.Json;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Coverage;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Network;
 using LogAnalyzer.Dfir.Windows.Investigation;
 using Xunit;
 
@@ -101,5 +102,27 @@ public sealed class N3ReadingNotesTests : IDisposable
         Assert.Equal("", JsonSerializer.Deserialize<ParseResult>("""{"EvidenceId":"EV-1","Parser":"EvtxParser","ParserVersion":"1.1"}""")!.Reader);
         Assert.DoesNotContain("IsNote", JsonSerializer.Serialize(Note()));
         Assert.Equal(Note(), JsonSerializer.Deserialize<EvidenceGap>(JsonSerializer.Serialize(Note())));
+    }
+
+    [Fact]
+    public void A_file_where_no_record_could_be_read_is_partial_not_empty()
+    {
+        var path = Path.Combine(_dir, "pfirewall.log");
+        var item = new EvidenceItem { EvidenceId = "EV-FW", CaseId = "C", Source = "Firewall", SourceType = FirewallLogParser.SourceTypeName, StoredPath = path, Timezone = "UTC" };
+        ParseResult Read(string lines)
+        {
+            File.WriteAllText(path, "#Version: 1.5\n#Time Format: UTC\n#Fields: date time action protocol src-ip dst-ip src-port dst-port size\n" + lines);
+            return new FirewallLogParser().Parse(item, path, new ListSink(), CancellationToken.None);
+        }
+        string Coverage(ParseResult r) => CoverageMatrix.Build(new CoverageInputs([item], [r], [], [], Windows.Parsers.WindowsParsers.Registry.Descriptors))
+            .Rows.Single(x => x.FamilyId == "firewall_log").Reason;
+
+        var lost = Read("2026-01-01 rupt\n2026-01-02 rupt\n");
+        Assert.Equal((EvidenceStatus.Partial, 0, 2), (lost.Status, lost.Records, lost.MalformedRecords));
+        Assert.DoesNotContain("nu conține înregistrări", Coverage(lost));   // it held two, and neither could be read
+        var none = Read("");
+        Assert.Equal((EvidenceStatus.Empty, 0, 0), (none.Status, none.Records, none.MalformedRecords));
+        Assert.Contains("nu conține înregistrări", Coverage(none));
+        Assert.Equal(EvidenceStatus.Success, Read("2026-01-01 10:00:00 DROP TCP 192.0.2.1 192.0.2.2 1 2 40\n").Status);
     }
 }

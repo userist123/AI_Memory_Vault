@@ -192,7 +192,8 @@ public sealed class ParseResult
     public ParseResult Finish()
     {
         if (Status is EvidenceStatus.Failed or EvidenceStatus.NotAvailable or EvidenceStatus.SkippedByDesign) return this;
-        Status = Records == 0 ? EvidenceStatus.Empty : MalformedRecords > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
+        // records that could not be read are not „no records”: a file where none could be read is partial, never empty
+        Status = MalformedRecords > 0 ? EvidenceStatus.Partial : Records == 0 ? EvidenceStatus.Empty : EvidenceStatus.Success;
         return this;
     }
 }
