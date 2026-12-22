@@ -22,8 +22,15 @@
             <ColumnDefinition Width="1*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Left 2 Panes: Filter/Query Bar, Main Virtualized DataGrid, Process Tree -->
-        <Grid Grid.Column="0">
+        <!-- Left 2 Panes: Filter/Query Bar, Main Virtualized DataGrid, Process Tree. On a low window (1366x768 with a case open) the pane scrolls: the last rows of the table lay under the page buttons. -->
+        <ScrollViewer x:Name="LeftPane" Grid.Column="0" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <Grid Height="{Binding ViewportHeight, ElementName=LeftPane}" Margin="0,0,12,0">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="MinHeight" Value="540"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding IsExpanded, ElementName=ProcessTreeExpander}" Value="True"><Setter Property="MinHeight" Value="790"/></DataTrigger></Style.Triggers>
+                </Style>
+            </Grid.Style>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -92,13 +99,25 @@
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding TimeCreated, Converter={x:Static conv:EventTimeConverter.Instance}}" SortMemberPath="TimeCreated" Width="180" MinWidth="180"/>
                     <DataGridTextColumn Header="EID" Binding="{Binding EventId}" Width="60" MinWidth="60"/>
-                    <DataGridTextColumn Header="Nivel" Binding="{Binding Level, Converter={x:Static conv:LiveLevelLabelConverter.Instance}}" Width="100" MinWidth="100"/>
-                    <DataGridTextColumn Header="Sursă" Binding="{Binding ProviderName}" Width="140" MinWidth="140"/>
-                    <DataGridTextColumn Header="Stație" Binding="{Binding MachineName}" Width="110" MinWidth="110"/>
+                    <DataGridTextColumn Header="Nivel" Binding="{Binding Level, Converter={x:Static conv:LiveLevelLabelConverter.Instance}}" Width="100" MinWidth="100">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource OneLineCellTextStyle}">
+                                <Style.Triggers>
+                                    <!-- a row of a case timeline (no .evtx in the case) has no level: said in the cell, explained here -->
+                                    <DataTrigger Binding="{Binding Level, Converter={x:Static conv:LiveLevelLabelConverter.Instance}}" Value="{x:Static conv:LiveLevelLabelConverter.Unknown}">
+                                        <Setter Property="ToolTip" Value="Nivelul nu este în datele din care s-a citit evenimentul. Cronologia unui caz păstrează ora, sursa, ID-ul și textul evenimentului, nu și nivelul lui; nivelul se citește numai din fișierele de jurnal Windows (.evtx). Un astfel de rând apare numai când toate severitățile sunt bifate."/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Sursă" Binding="{Binding ProviderName}" Width="140" MinWidth="140" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                    <DataGridTextColumn Header="Stație" Binding="{Binding MachineName}" Width="110" MinWidth="110" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                     <DataGridTextColumn Header="Mesaj / rezumat" Binding="{Binding Message}" Width="*" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                 </DataGrid.Columns>
                 <DataGrid.InputBindings>
                     <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                    <KeyBinding Key="Enter" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                 </DataGrid.InputBindings>
             </DataGrid>
             
@@ -115,7 +134,7 @@
                 </WrapPanel>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
                     <TextBlock Text="{Binding EvtxRowsText}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
-                    <TextBlock Text="100 pe pagină, de la cele mai noi. Sortarea din antet ordonează doar rândurile paginii afișate." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock Text="100 pe pagină, de la cele mai noi. Sortarea din antet ordonează doar rândurile paginii afișate. Dublu clic sau Enter deschide evenimentul." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
                 </StackPanel>
             </DockPanel>
 
@@ -139,6 +158,7 @@
                 </Expander>
             </Border>
         </Grid>
+        </ScrollViewer>
 
         <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{StaticResource BorderBrush}" Margin="6,0"/>
 
@@ -193,7 +213,7 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <TextBlock Text="Conținut brut și ScriptBlock" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
-                        <TextBox AutomationProperties.Name="Conținut brut și ScriptBlock" Grid.Row="1" Text="{Binding InspectorMessage}" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" FontFamily="{StaticResource CodeFontFamily}" FontSize="11.5" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+                        <TextBox AutomationProperties.Name="Conținut brut și ScriptBlock" Grid.Row="1" Text="{Binding SelectedEvent.Message, Mode=OneWay, FallbackValue='Dați clic pe un eveniment din listă: aici apare mesajul lui complet.', TargetNullValue='Evenimentul nu are un mesaj.'}" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" FontFamily="{StaticResource CodeFontFamily}" FontSize="11.5" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
                     </Grid>
                 </TabItem>
             </TabControl>

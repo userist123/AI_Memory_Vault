@@ -1,5 +1,5 @@
 using System.Windows;
-using System.Windows.Media;
+using System.Windows.Controls;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 
@@ -7,34 +7,34 @@ namespace LogAnalyzer.UI.Views
 {
     public partial class AlertDetailWindow : Window
     {
+        private readonly DetectedIssue _alert;
+
         public AlertDetailWindow(DetectedIssue alert, AuditLogService audit)
         {
             InitializeComponent();
+            _alert = alert;
             TitleBlock.Text = alert.Title;
-            SeverityText.Text = alert.Severity.ToLowerInvariant() switch
-            {
-                "critical" => "Critică", "high" => "Ridicată", "medium" => "Medie", "low" => "Scăzută", "info" or "informational" => "Informativă", _ => alert.Severity,
-            };
-            MitreBlock.Text = string.IsNullOrWhiteSpace(alert.MitreTechniqueId) ? "necunoscută" : alert.MitreTechniqueId;
-            ComplianceBlock.Text = string.IsNullOrWhiteSpace(alert.ComplianceTag) ? "nespecificat" : alert.ComplianceTag;
+            SeverityBadge.Severity = alert.Severity;
+            Show(MitreBlock, alert.MitreTechniqueId, "necunoscută");
+            Show(ComplianceBlock, alert.ComplianceTag, "nespecificat");
             DetailsTextBox.Text = alert.Explanation;
 
-            // Dynamically color severity badge
-            if (alert.Severity.Equals("Critical", System.StringComparison.OrdinalIgnoreCase) || 
-                alert.Severity.Equals("High", System.StringComparison.OrdinalIgnoreCase))
-            {
-                SeverityBadge.Background = new SolidColorBrush(Color.FromRgb(239, 68, 68)); // DangerRed
-            }
-            else if (alert.Severity.Equals("Medium", System.StringComparison.OrdinalIgnoreCase))
-            {
-                SeverityBadge.Background = new SolidColorBrush(Color.FromRgb(245, 158, 11)); // WarningOrange
-            }
-            else
-            {
-                SeverityBadge.Background = new SolidColorBrush(Color.FromRgb(34, 197, 94)); // SuccessGreen
-            }
-
             audit.LogAction("ALERT_VIEWED", $"Analistul a investigat alerta: {alert.Title}");
+        }
+
+        /// <summary>A value, or the word that says it is not known: in the grey of a remark, never in the colour of a result.</summary>
+        private static void Show(TextBlock block, string? value, string unknown)
+        {
+            var known = !string.IsNullOrWhiteSpace(value);
+            block.Text = known ? value : unknown;
+            if (!known) block.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        }
+
+        /// <summary>The full sheet of the alert (meaning, related events, raw form, copy, PDF) takes the place of this window.</summary>
+        private void Details_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+            GenericDetailWindow.ShowFor(_alert);
         }
 
         private void TitleBar_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)

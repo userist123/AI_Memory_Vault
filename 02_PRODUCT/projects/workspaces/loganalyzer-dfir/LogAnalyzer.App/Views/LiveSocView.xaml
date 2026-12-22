@@ -63,9 +63,15 @@
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                     <TextBlock DockPanel.Dock="Left" Text="Flux de telemetrie în timp real" Margin="0,0,12,0" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    <TextBlock DockPanel.Dock="Bottom" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Text="Dublu clic sau Enter pe un rând, în oricare dintre cele două tabele, îl deschide cu toate detaliile."/>
                     <TextBlock DockPanel.Dock="Bottom" Text="{Binding LiveFeedLimitText}" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}"/>
                 </DockPanel>
-                <DataGrid Grid.Row="1" MinHeight="120" ItemsSource="{Binding LiveStreamingEvents}" SelectedItem="{Binding SelectedLiveStreamingEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                <DataGrid Grid.Row="1" MinHeight="120" ItemsSource="{Binding LiveStreamingEvents}" SelectedItem="{Binding SelectedLiveStreamingEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
+                          AutomationProperties.Name="Fluxul de evenimente" AutomationProperties.HelpText="Enter deschide evenimentul selectat.">
+                    <DataGrid.InputBindings>
+                        <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                        <KeyBinding Key="Enter" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                    </DataGrid.InputBindings>
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Marcaj de timp" Binding="{Binding TimeCreated, StringFormat={}{0:HH:mm:ss.fff}}" Width="130" MinWidth="130"/>
                         <DataGridTextColumn Header="EID" Binding="{Binding EventId}" Width="60" MinWidth="60"/>
@@ -96,6 +102,7 @@
                     </DataGrid.Columns>
                     <DataGrid.InputBindings>
                         <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenAlertModalCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                        <KeyBinding Key="Enter" Command="{Binding OpenAlertModalCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                     </DataGrid.InputBindings>
                 </DataGrid>
             </DockPanel>

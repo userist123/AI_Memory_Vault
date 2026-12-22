@@ -51,20 +51,16 @@ namespace LogAnalyzer.UI.Views
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
     }
 
-    /// <summary>Romanian screen wording of a Windows event level ("Information" is shown as "Informativ"); the stored value is not changed.</summary>
+    /// <summary>
+    /// Romanian screen wording of a Windows event level ("Information" is shown as "Informativ"); the stored value is not changed. An event without a level says so:
+    /// an empty cell reads as a fault of the page (a case with a timeline and no .evtx file has a whole column of them).
+    /// </summary>
     public sealed class LiveLevelLabelConverter : IValueConverter
     {
         public static readonly LiveLevelLabelConverter Instance = new();
+        public const string Unknown = "necunoscut";
 
-        public static string Label(string? level) => (level ?? "").Trim().ToLowerInvariant() switch
-        {
-            "information" or "informational" => "Informativ",
-            "warning" => "Avertisment",
-            "error" => "Eroare",
-            "critical" => "Critic",
-            "verbose" => "Detaliat",
-            _ => level ?? "",
-        };
+        public static string Label(string? level) => string.IsNullOrWhiteSpace(level) ? Unknown : LogAnalyzer.Core.Services.EventLevelText.Romanian(level);
 
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => Label(value as string);
 
@@ -188,6 +184,15 @@ namespace LogAnalyzer.UI.Views
             : value?.ToString() ?? "";
 
         private static string Text(LogAnalyzer.Dfir.Model.Severity s) => LogAnalyzer.Dfir.Presentation.SeverityLabels.Icon(s) + " " + LogAnalyzer.Dfir.Presentation.SeverityLabels.Romanian(s);
+
+        /// <summary>The severity as the badge shows it, and whether it is one the application knows; a word it does not know is shown as it is.</summary>
+        internal static (string Text, bool Known) Said(string? severity)
+        {
+            var word = (severity ?? "").Trim();
+            if (word.Length == 0) return ("severitate necunoscută", false);
+            if (word.StartsWith("Info", StringComparison.OrdinalIgnoreCase)) word = "Info";
+            return Enum.TryParse<LogAnalyzer.Dfir.Model.Severity>(word, true, out var level) && Enum.IsDefined(level) && !int.TryParse(word, out _) ? (Text(level), true) : (word, false);
+        }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
     }
