@@ -80,7 +80,7 @@
             <!-- Bottom Action Footer -->
             <Border Grid.Row="2" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,0">
                 <DockPanel LastChildFill="False">
-                    <Button DockPanel.Dock="Right" Content="Închide" Click="Close_Click" Style="{StaticResource AccentButtonStyle}" Padding="16,6" VerticalAlignment="Center"/>
+                    <Button DockPanel.Dock="Right" Content="Închide" Click="Close_Click" IsCancel="True" Style="{StaticResource AccentButtonStyle}" Padding="16,6" VerticalAlignment="Center"/>
                 </DockPanel>
             </Border>
         </Grid>

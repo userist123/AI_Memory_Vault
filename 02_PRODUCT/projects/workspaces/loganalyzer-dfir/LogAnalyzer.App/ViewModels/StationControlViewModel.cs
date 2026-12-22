@@ -41,10 +41,13 @@ namespace LogAnalyzer.UI.ViewModels
             LogAnalyzer.Core.Services.Edition.StationPosture.IsolatedNetwork => "Ediția: Rețea air-gap (rețea închisă, fără internet).",
             _ => "Ediția: Internet (stație conectată la internet).",
         };
-        /// <summary>The naming rule the station name is checked against, said once for the tooltip.</summary>
-        public const string NamingRuleHelp = "Regula de denumire: stație izolată = cod de unitate (cifre) + compartiment (litere) + număr de înregistrare (cifre) + clasificare (1–3 litere), de exemplu 1234DOC5143SV; stație în rețea = prefixul rețelei + WS + număr, de exemplu NETWS01. Doar informativ: nu schimbă controlul.";
+        /// <summary>The application's naming format the station name is compared with, said once for the tooltip.</summary>
+        public const string NamingRuleHelp = "Formatul de denumire cunoscut de aplicație: stație izolată = cod de unitate (cifre) + compartiment (litere) + număr de înregistrare (cifre) + clasificare (1–3 litere), de exemplu 1234DOC5143SV; stație în rețea = prefixul rețelei + WS + număr, de exemplu NETWS01. Doar informativ: nu schimbă controlul.";
         public static string PlainStationDescription(LogAnalyzer.Dfir.Registers.StationName n) =>
-            n.Kind == LogAnalyzer.Dfir.Registers.StationNameKind.Unknown ? "Numele stației nu respectă regula de denumire a unității" : n.Describe();
+            n.Kind == LogAnalyzer.Dfir.Registers.StationNameKind.Unknown ? "Numele stației nu are formatul cunoscut de aplicație (nicio regulă a unității nu este definită)" : n.Describe();
+        /// <summary>Expert: the same fact with the format spoken of as the application's own; no unit ever defined a rule.</summary>
+        public static string ExpertStationDescription(LogAnalyzer.Dfir.Registers.StationName n) =>
+            n.Kind == LogAnalyzer.Dfir.Registers.StationNameKind.Unknown ? "Nume în afara formatului de denumire al aplicației (nicio regulă a unității definită)" : n.Describe();
         [ObservableProperty] private string _inspector = LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified;
         [ObservableProperty] private string _notes = "";
         [ObservableProperty] private bool _isBusy;
@@ -130,7 +133,7 @@ namespace LogAnalyzer.UI.ViewModels
                 new FlowStep("procedures", "Ce proceduri?", "Acestea sunt procedurile după care se judecă stația. O secțiune nedefinită nu poate da CONFORM."),
             ]);
             PeriodOptions = Enum.GetValues<ControlPeriodChoice>().Select(c => new PeriodOption(c, ControlPeriods.Label(c))).ToList();
-            StationLine = $"{Environment.MachineName} · {LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName).Describe()} · " +
+            StationLine = $"{Environment.MachineName} · {ExpertStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName))} · " +
                           (AppModeContext.IsAirGapped ? "fără rețea (izolată)" : "conectată");
             StationLineSimple = $"{Environment.MachineName} · {PlainStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName))} · " +
                                 (AppModeContext.IsAirGapped ? "fără rețea (izolată)" : "conectată");

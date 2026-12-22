@@ -158,7 +158,7 @@ namespace LogAnalyzer.UI.Views
                 if (AuthApp.Service.WitnessMovedAside is not null) warnings.Add(LogAnalyzer.Dfir.Auth.AuthService.WitnessMovedMessage);
                 if (warnings.Count > 0)
                 {
-                    SealText.Text = string.Join(Environment.NewLine, warnings);
+                    SealText.Text = string.Join(Environment.NewLine, warnings.Select(UiSentence.Start));
                     SealText.Visibility = Visibility.Visible;
                 }
             }
@@ -168,7 +168,7 @@ namespace LogAnalyzer.UI.Views
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { store = new StoreAclResult(false, [ex.Message]); }
             if (store.Protected) return;
             StorePanel.Visibility = Visibility.Visible;
-            StoreText.Text = store.Message;
+            StoreText.Text = UiSentence.Start(store.Message);
         }
 
         private bool Acknowledged => StorePanel.Visibility == Visibility.Visible && StoreAck.IsChecked == true;
@@ -185,7 +185,7 @@ namespace LogAnalyzer.UI.Views
                     ? new[] { "Niciun card cu certificat găsit. Introduceți cardul în slotul tastaturii (un badge RFID doar cu UID nu este acceptat)." }
                     : _choices.Select(Describe).ToArray();
             }
-            catch (CardException ex) { StatusText.Text = ex.Message; }
+            catch (CardException ex) { StatusText.Text = UiSentence.Start(ex.Message); }
         }
 
         private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshCardsAsync();
@@ -201,7 +201,7 @@ namespace LogAnalyzer.UI.Views
                 {
                     var u = await Task.Run(() => AuthApp.Service.Unlock(_locked!, AuthApp.Cards));
                     if (u.Ok) { DialogResult = true; return; }
-                    StatusText.Text = u.Message;
+                    StatusText.Text = UiSentence.Start(u.Message);
                     return;
                 }
                 var ack = Acknowledged;
@@ -241,7 +241,7 @@ namespace LogAnalyzer.UI.Views
                         var r = _mode == SignInWindowMode.FirstRun
                             ? await Task.Run(() => AuthApp.Service.CreatePrimaryAdmin(accountText, personText, pw))
                             : await Task.Run(() => AuthApp.Service.RecoverPrimaryPassword(pw));
-                        if (!r.Ok) { StatusText.Text = r.Message; return; }
+                        if (!r.Ok) { StatusText.Text = UiSentence.Start(r.Message); return; }
                         var account = _mode == SignInWindowMode.FirstRun ? accountText : AuthApp.Service.PrimaryAdmin!.Account;
                         Finish(await Task.Run(() => AuthApp.Service.SignInWithPassword(account, pw, ack, acceptance)));
                         break;
@@ -249,7 +249,7 @@ namespace LogAnalyzer.UI.Views
                     case SignInWindowMode.Unlock:
                     {
                         var u = await Task.Run(() => AuthApp.Service.Unlock(_locked!, null, pw));
-                        if (u.Ok) DialogResult = true; else StatusText.Text = u.Message;
+                        if (u.Ok) DialogResult = true; else StatusText.Text = UiSentence.Start(u.Message);
                         break;
                     }
                     default:
@@ -268,7 +268,7 @@ namespace LogAnalyzer.UI.Views
 
         private void Finish(SignInResult r)
         {
-            if (!r.Ok) { StatusText.Text = r.Message; return; }
+            if (!r.Ok) { StatusText.Text = UiSentence.Start(r.Message); return; }
             if (r.AllWarnings.Count > 0) MessageBox.Show(string.Join("\n\n", r.AllWarnings), "Avertismente autentificare", MessageBoxButton.OK, MessageBoxImage.Warning);
             Session = r.Session;
             DialogResult = true;

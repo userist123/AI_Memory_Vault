@@ -115,7 +115,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!value && RoleProfile is not null) SelectedTabIndex = AdvancedNav.TabAfterLevelChange(RoleNavigation, SelectedTabIndex, simple: true);
         }
         /// <summary>The sidebar „Avansat (toate paginile)” menu is open (two-way bound).</summary>
-        [ObservableProperty] private bool _advancedPagesOpen;
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowEventTableButtonsVisibility))] private bool _advancedPagesOpen;
         /// <summary>Simplu: „Toate paginile (nivelul Expert)” switches to Expert and opens the menu.</summary>
         [RelayCommand]
         private void ShowAllPages() { IsExpertLevel = true; AdvancedPagesOpen = true; }
@@ -306,7 +306,7 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         // Dashboard stats
-        [ObservableProperty, NotifyPropertyChangedFor(nameof(IsLegacyDataPage), nameof(ShowEventTableButtons))] private int _selectedTabIndex = HomeViewModel.HomeTabIndex;   // WP5: the app opens on Home
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(IsLegacyDataPage), nameof(ShowEventTableButtons), nameof(ShowEventTableButtonsVisibility))] private int _selectedTabIndex = HomeViewModel.HomeTabIndex;   // WP5: the app opens on Home
 
         /// <summary>G3: the older pages under "Avansat" that load their own events (dashboard, events, registry, alerts, timeline, risk, attack chain,
         /// threat intelligence, MITRE); on them the window shows the empty offer while neither "Colectează tot" nor the page has data.</summary>
@@ -597,6 +597,9 @@ namespace LogAnalyzer.UI.ViewModels
         internal static readonly int[] EventTablePages = [1, 3, 4];
         internal static bool IsEventTablePage(int tab) => EventTablePages.Contains(tab);
         public bool ShowEventTableButtons => IsEventTablePage(SelectedTabIndex);
+        public string ShowEventTableButtonsVisibility => EventTableButtonsVisibility(ShowEventTableButtons, AdvancedPagesOpen);
+        /// <summary>While the long page list is open the hidden buttons keep their room, so the list never jumps under the pointer.</summary>
+        public static string EventTableButtonsVisibility(bool shown, bool listOpen) => shown ? "Visible" : listOpen ? "Hidden" : "Collapsed";
 
         public MainViewModel(
             IEventParser eventParser, IAnalysisEngine analysisEngine, IRegistryParser registryParser,
@@ -2473,6 +2476,7 @@ namespace LogAnalyzer.UI.ViewModels
                 {
                     LolbasFindings.Add(lf);
                 }
+                ShowStandaloneTiles(eventsForAnalysis.Count > 0);
 
                 var multiCorrelations = bg.Multi;
 

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Xml.Linq;
+using LogAnalyzer.UI.ViewModels;
 using Xunit;
 
 namespace LogAnalyzer.App.Tests;
@@ -33,7 +34,7 @@ public sealed class UiFrameAndSidebarTests
         var box = Xaml("MainWindow.xaml").Descendants().Single(e => e.Name.LocalName == "TextBox" && Attr(e, "Text").Contains("SearchText"));
         Assert.Equal("{StaticResource FrameSearchBoxStyle}", Attr(box, "Style"));
         Assert.Equal("Caută în evenimente, reguli și artefacte", Attr(box, "Tag"));
-        Assert.Equal("Căutare", Attr(box, "Name"));
+        Assert.Equal("Căutare", Attr(box, "AutomationProperties.Name"));
         var style = Xaml("Themes/Components/Frame.xaml").Descendants().Single(e => e.Name.LocalName == "Style" && Attr(e, "Key") == "FrameSearchBoxStyle");
         Assert.Contains(style.Descendants(), e => e.Name.LocalName == "TextBlock" && Attr(e, "Text") == "{TemplateBinding Tag}");
         Assert.Contains(style.Descendants(), e => e.Name.LocalName == "Trigger" && Attr(e, "Property") == "Text" && Attr(e, "Value") == "");
@@ -50,11 +51,9 @@ public sealed class UiFrameAndSidebarTests
     [Fact]
     public void Quick_actions_keep_their_room_while_the_page_list_is_open()
     {
-        var doc = Xaml("MainWindow.xaml");
-        var panel = doc.Descendants().Single(e => e.Name.LocalName == "StackPanel" && Attr(e, "AutomationProperties.Name") == "Acțiunile tabelului de evenimente");
-        var triggers = panel.Descendants().Where(e => e.Name.LocalName == "DataTrigger")
-            .Select(t => (Attr(t, "Binding"), Attr(t.Elements().Single(), "Value"))).ToList();
-        // the last matching trigger wins: Visible must come after Hidden
-        Assert.Equal(new[] { ("{Binding AdvancedPagesOpen}", "Hidden"), ("{Binding ShowEventTableButtons}", "Visible") }, triggers);
+        Assert.Equal("Visible", MainViewModel.EventTableButtonsVisibility(shown: true, listOpen: true));
+        Assert.Equal("Hidden", MainViewModel.EventTableButtonsVisibility(shown: false, listOpen: true));
+        Assert.Equal("Collapsed", MainViewModel.EventTableButtonsVisibility(shown: false, listOpen: false));
+        Assert.Single(Xaml("MainWindow.xaml").Descendants(), e => Attr(e, "Visibility") == "{Binding ShowEventTableButtonsVisibility}");
     }
 }

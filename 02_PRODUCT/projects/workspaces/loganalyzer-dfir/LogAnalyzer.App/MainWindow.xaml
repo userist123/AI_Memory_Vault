@@ -239,16 +239,7 @@
                             </StackPanel>
                         </Border>
                         <!-- while the long page list is open the buttons keep their room (Hidden), so the list never jumps under the pointer -->
-                        <StackPanel AutomationProperties.Name="Acțiunile tabelului de evenimente">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding AdvancedPagesOpen}" Value="True"><Setter Property="Visibility" Value="Hidden"/></DataTrigger>
-                                        <DataTrigger Binding="{Binding ShowEventTableButtons}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
+                        <StackPanel Visibility="{Binding ShowEventTableButtonsVisibility}">
                             <Button Content="Încarcă un folder de probe" Command="{Binding LoadFolderCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
                             <Button Content="Încarcă jurnale Windows" Command="{Binding LoadFilesCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
                             <Button Content="Exportă tabelul (CSV)" Command="{Binding ExportCsvCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
