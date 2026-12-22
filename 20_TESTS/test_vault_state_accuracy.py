@@ -251,7 +251,8 @@ def test_homonym_in_the_wrong_directory_does_not_satisfy_a_citation(tmp_path):
 
 
 def _production_importers(package: str, allowed_dirs: tuple[str, ...]) -> list[str]:
-    """Non-test .py files outside `allowed_dirs` that import `package` (the CLAUDE.md rule)."""
+    """Non-test .py files outside `allowed_dirs` that import `package` (the CLAUDE.md rule), sorted: the order in
+    which a disk lists its folders differs from machine to machine."""
     skip = ("20_TESTS", "07_EVALUATION", "benchmarks", ".git", ".claude", "node_modules", ".venv")
     pat = re.compile(rf"^\s*(from|import)\s+{package}\b", re.M)
     hits = []
@@ -263,7 +264,7 @@ def _production_importers(package: str, allowed_dirs: tuple[str, ...]) -> list[s
             continue
         if pat.search(path.read_text(encoding="utf-8", errors="ignore")):
             hits.append(rel)
-    return hits
+    return sorted(hits)
 
 
 def _row(text: str, first_cell: str) -> str:
@@ -286,7 +287,7 @@ def test_the_routing_row_names_exactly_the_consumers_the_code_has(state_text):
     """`route` is consulted by the cost-router spawn hook and helper (as a child process, so no import
     shows it) and by the MCP server. If one appears or disappears, the row must change in the same commit."""
     row = _row(state_text, "packages/routing/")
-    assert _production_importers("routing", ("routing", "agent_bridge")) == [_ROUTE_LAUNCHER, _MCP_SERVER], "update VAULT_STATE.md section 3"
+    assert _production_importers("routing", ("routing", "agent_bridge")) == sorted([_ROUTE_LAUNCHER, _MCP_SERVER]), "update VAULT_STATE.md section 3"
     assert "`python -m cognitive_core.route_cli`" in row
     skill = REPO / ".claude" / "skills" / "cost-router"
     children = {p.relative_to(REPO).as_posix() for p in skill.rglob("*.py")
