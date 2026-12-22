@@ -9,6 +9,13 @@
             <Setter Property="Visibility" Value="Collapsed"/>
             <Style.Triggers><DataTrigger Binding="{Binding StandaloneDataRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
         </Style>
+        <Style x:Key="NoSecurityStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers><DataTrigger Binding="{Binding SecurityLogRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+        </Style>
     </UserControl.Resources>
     <Grid Margin="24">
         <Grid.RowDefinitions>
@@ -59,7 +66,7 @@
                 <StackPanel>
                     <TextBlock Text="Schimbări la administratorii locali" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
                     <TextBlock Text="{Binding SamAdminTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource DangerBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
+                    <TextBlock Text="necitit" ToolTip="Jurnalul Security nu a fost încărcat." Style="{StaticResource NoSecurityStyle}"/>
                     <TextBlock Text="conturi adăugate sau scoase din grup (4732, 4733)" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
@@ -79,7 +86,7 @@
                 <StackPanel>
                     <TextBlock Text="Audit schimbat sau jurnal golit" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource WarningBrush}"/>
                     <TextBlock Text="{Binding SamAuditTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource WarningBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
+                    <TextBlock Text="necitit" ToolTip="Jurnalul Security nu a fost încărcat." Style="{StaticResource NoSecurityStyle}"/>
                     <TextBlock Text="4719 / 1102, fără cele planificate sau făcute de Windows" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
@@ -89,7 +96,7 @@
                 <StackPanel>
                     <TextBlock Text="Autentificări cu drepturi speciale" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                     <TextBlock Text="{Binding SamPrivilegeTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
+                    <TextBlock Text="necitit" ToolTip="Jurnalul Security nu a fost încărcat." Style="{StaticResource NoSecurityStyle}"/>
                     <TextBlock Text="drepturi avute, nu folosite (4672)" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
@@ -117,7 +124,7 @@
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Left" Text="Conturi locale, grupul administratorilor, politica de audit, jurnalul de securitate și drepturi la autentificare" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
-                            <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2" Visibility="{Binding StandaloneDataRead, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2" Visibility="{Binding SecurityLogRead, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <TextBlock Text="{Binding LocalAccountFindingsText}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
@@ -180,7 +187,7 @@
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Left" Text="Monitorizare activitate sesiuni utilizatori locali (durata sesiunilor, blocare / deblocare ecran)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
-                            <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2" Visibility="{Binding StandaloneDataRead, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2" Visibility="{Binding SecurityLogRead, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <TextBlock Text="{Binding EmployeeActivities.Count, StringFormat='{}{0} rânduri'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>

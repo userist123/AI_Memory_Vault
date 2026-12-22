@@ -25,9 +25,9 @@
         <!-- 2-Pane Split: Left Alert Queue, Right Sigma Workbench Editor -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1*"/>
+                <ColumnDefinition Width="3*"/>
                 <ColumnDefinition Width="4"/>
-                <ColumnDefinition Width="1*"/>
+                <ColumnDefinition Width="2*"/>
             </Grid.ColumnDefinitions>
 
             <!-- Left: Correlated Security Alerts Queue -->
@@ -43,10 +43,10 @@
                     </DockPanel>
                     <DataGrid Grid.Row="1" ItemsSource="{Binding IssuesView}" SelectedItem="{Binding SelectedIssue}" AutoGenerateColumns="False" IsReadOnly="True">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
-                            <DataGridTextColumn Header="Tehnică" Binding="{Binding MitreTechniqueId}" Width="110" MinWidth="110" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
-                            <DataGridTextColumn Header="Titlul alertei" Binding="{Binding Title}" Width="160" MinWidth="160" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
-                            <DataGridTextColumn Header="Analiză și context" Binding="{Binding Explanation}" Width="*" MinWidth="160"/>
+                            <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Tehnică" Binding="{Binding MitreTechniqueId}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Titlul alertei" Binding="{Binding Title}" Width="3*" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Analiză și context" Binding="{Binding Explanation}" Width="2*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                         </DataGrid.Columns>
                         <DataGrid.InputBindings>
                             <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenAlertModalCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>

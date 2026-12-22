@@ -1,24 +1,48 @@
+using System.Collections.Generic;
+using System.Linq;
 using LogAnalyzer.UI.Views;
 
 namespace LogAnalyzer.UI.ViewModels
 {
-    /// <summary>The tiles of „Conturi locale și USB”: 0 only when events were read and nothing was found; "—" (necitit) before that.</summary>
+    /// <summary>
+    /// The tiles of „Conturi locale și USB” and of „Active Directory”: 0 only when the events that could show it were read and nothing was found; "—" before that.
+    /// Accounts, groups, audit policy, privileges and logons are written in the Security log: without it they are not read, whatever else was loaded.
+    /// </summary>
     public partial class MainViewModel
     {
+        /// <summary>Event IDs only the Security log carries in quantity; one of them among the loaded events means that log was loaded.</summary>
+        internal static readonly int[] SecurityLogEventIds = [1102, 4608, 4616, 4624, 4625, 4634, 4647, 4648, 4672, 4688, 4689, 4719, 4720, 4726, 4732, 4738, 4768, 4769, 4907, 5379];
+
         private bool _standaloneDataRead;
+        private bool _securityLogRead;
         public bool StandaloneDataRead => _standaloneDataRead;
+        public bool SecurityLogRead => _securityLogRead;
         public string SamEventsTile => TileText.Count(AdEventsAnalyzedCount, StandaloneDataRead);
-        public string SamAdminTile => TileText.Count(SamAdminGroupModificationsCount, StandaloneDataRead);
+        public string SamAdminTile => TileText.Count(SamAdminGroupModificationsCount, SecurityLogRead);
         public string SamUsbTile => TileText.Count(SamUsbStorageEventsCount, StandaloneDataRead);
-        public string SamAuditTile => TileText.Count(SamAuditPolicyTamperingCount, StandaloneDataRead);
-        public string SamPrivilegeTile => TileText.Count(SamHighPrivilegeAssignmentsCount, StandaloneDataRead);
+        public string SamAuditTile => TileText.Count(SamAuditPolicyTamperingCount, SecurityLogRead);
+        public string SamPrivilegeTile => TileText.Count(SamHighPrivilegeAssignmentsCount, SecurityLogRead);
         public string LolbasTile => TileText.Count(LolbasFindings.Count, StandaloneDataRead);
+        public string AdGroupTile => TileText.Count(AdPrivilegedGroupChangesCount, SecurityLogRead);
+        public string AdKerberosTile => TileText.Count(AdKerberosAttacksCount, SecurityLogRead);
+        public string AdPolicyTile => TileText.Count(AdGpoPolicyChangesCount, SecurityLogRead);
+        public string AdLogonsTile => TileText.Count(UbaAnomalies.Count, SecurityLogRead);
 
         /// <summary>Called after the analysis filled the counts.</summary>
-        private void ShowStandaloneTiles(bool eventsWereRead)
+        private void ShowStandaloneTiles(bool eventsWereRead) => ShowStandaloneTiles(eventsWereRead, eventsWereRead && SecurityLogLoaded());
+
+        private bool SecurityLogLoaded()
+        {
+            try { return _databaseService.GetEvents(1, 0, "", null!, SecurityLogEventIds.ToList()).Any(); }
+            catch (Microsoft.Data.Sqlite.SqliteException) { return false; }   // unknown is shown as not read, never as zero
+        }
+
+        private void ShowStandaloneTiles(bool eventsWereRead, bool securityRead)
         {
             _standaloneDataRead = eventsWereRead;
-            foreach (var name in new[] { nameof(StandaloneDataRead), nameof(SamEventsTile), nameof(SamAdminTile), nameof(SamUsbTile), nameof(SamAuditTile), nameof(SamPrivilegeTile), nameof(LolbasTile) })
+            _securityLogRead = securityRead;
+            foreach (var name in new[] { nameof(StandaloneDataRead), nameof(SecurityLogRead), nameof(SamEventsTile), nameof(SamAdminTile), nameof(SamUsbTile), nameof(SamAuditTile),
+                         nameof(SamPrivilegeTile), nameof(LolbasTile), nameof(AdGroupTile), nameof(AdKerberosTile), nameof(AdPolicyTile), nameof(AdLogonsTile) })
                 OnPropertyChanged(name);
         }
     }

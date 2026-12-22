@@ -85,4 +85,37 @@ public sealed class PagesTruthW7Tests
         Assert.DoesNotContain(xaml.Descendants(), e => (string?)e.Attribute("Header") == "Ora");
         Assert.Contains("RelatedScopeText.Text = _sheet.RelatedScope", Src("Views", "GenericDetailWindow.xaml.cs"));
     }
+
+    [Theory]
+    [InlineData("ActiveDirectoryAuditView.xaml", "SamEventsTile", "AdGroupTile", "AdKerberosTile", "AdPolicyTile", "AdLogonsTile")]
+    [InlineData("KerberosAndLateralMovementView.xaml", "SamAdminTile", "SamAuditTile", "SamPrivilegeTile")]
+    public void The_account_tiles_are_not_zero_before_the_Security_log_was_read(string view, params string[] tiles)
+    {
+        var xaml = Src("Views", view);
+        foreach (var tile in tiles) Assert.Contains("{Binding " + tile + "}", xaml);
+        Assert.Contains("{Binding SecurityLogRead}", xaml);
+        Assert.DoesNotContain("FallbackValue=0", xaml);
+        var code = Src("ViewModels", "MainViewModel.StandaloneTiles.cs");
+        foreach (var tile in new[] { "SamAdminTile", "SamAuditTile", "SamPrivilegeTile", "AdGroupTile", "AdKerberosTile", "AdPolicyTile", "AdLogonsTile" })
+            Assert.Matches(tile + @" => TileText\.Count\([^;]*SecurityLogRead\);", code);
+        Assert.Contains(4624, MainViewModel.SecurityLogEventIds);
+    }
+
+    [Fact]
+    public void The_alert_title_has_room_two_lines_and_a_tooltip()
+    {
+        var xaml = Src("Views", "AlertsAndRulesView.xaml");
+        Assert.Contains("Header=\"Titlul alertei\" Binding=\"{Binding Title}\" Width=\"3*\" MinWidth=\"200\" ElementStyle=\"{StaticResource TwoLineCellTextStyle}\"", xaml);
+    }
+
+    [Theory]
+    [InlineData("GlossaryWindow")]
+    [InlineData("FirstRunGuideWindow")]
+    public void The_full_guide_is_offered_from_the_help_windows_only_where_it_is_installed(string window)
+    {
+        Assert.Contains("Content=\"Ghidul complet\"", Src("Views", window + ".xaml"));
+        var code = Src("Views", window + ".xaml.cs");
+        Assert.Contains("FullGuideButton.Visibility = LogAnalyzer.UI.Services.ProductGuide.Exists", code);
+        Assert.Contains("ProductGuide.Open()", code);
+    }
 }
