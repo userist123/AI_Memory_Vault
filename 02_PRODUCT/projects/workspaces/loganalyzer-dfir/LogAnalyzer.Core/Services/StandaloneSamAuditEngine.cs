@@ -201,22 +201,51 @@ namespace LogAnalyzer.Core.Services
         private static List<StorageDevice> StorageDevices(IEnumerable<ParsedEvent> events)
         {
             var devices = new List<StorageDevice>();
+            var byKey = new Dictionary<string, StorageDevice>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in events)
             {
                 if (EventFacts.Device(e) is not { } node || !node.IsUsbStorage && !node.IsOtherStorage) continue;
                 var key = $"{e.MachineName}|{KeyOf(node.Id)}";
-                var device = devices.Find(d => d.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
-                if (device is null) devices.Add(device = new StorageDevice(key));
+                if (!byKey.TryGetValue(key, out var device)) devices.Add(byKey[key] = device = new StorageDevice(key));
                 device.Nodes.Add((e, node));
             }
             // without a serial Windows makes up unrelated ids for the USB device and for its disk
-            foreach (var usb in devices.Where(d => d.Key.Contains(@"|ID|USB\", StringComparison.OrdinalIgnoreCase)).ToList())
-                if (devices.Find(d => d.Key.StartsWith($"{usb.Nodes[0].Event.MachineName}|ID|USBSTOR", StringComparison.OrdinalIgnoreCase)
-                                      && d.Nodes.Any(n => usb.Nodes.Any(u => (u.Event.TimeCreated - n.Event.TimeCreated).Duration() <= TimeSpan.FromMinutes(2)))) is { } disk)
+            var usbs = devices.Where(d => d.Key.Contains(@"|ID|USB\", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (usbs.Count == 0) return devices;
+            // the disks of one station without a serial, by the time of their events: the first of the list that has one within two minutes takes the USB device
+            var order = new Dictionary<StorageDevice, int>(devices.Count);
+            foreach (var d in devices) order[d] = order.Count;
+            var disks = new Dictionary<string, SortedSet<(long Ticks, int Order)>>(StringComparer.OrdinalIgnoreCase);
+            void Index(StorageDevice disk, string machine, IEnumerable<(ParsedEvent Event, EventFacts.ConnectedDevice Node)> nodes)
+            {
+                if (!disks.TryGetValue(machine, out var times)) disks[machine] = times = [];
+                foreach (var n in nodes) times.Add((n.Event.TimeCreated.Ticks, order[disk]));
+            }
+            foreach (var d in devices)
+                if (d.Key.Contains("|ID|USBSTOR", StringComparison.OrdinalIgnoreCase)) Index(d, d.Key[..d.Key.IndexOf('|')], d.Nodes);
+            var joined = new HashSet<StorageDevice>();
+            long apart = TimeSpan.FromMinutes(2).Ticks;
+            foreach (var usb in usbs)
+            {
+                var machine = usb.Nodes[0].Event.MachineName ?? "";
+                if (!disks.TryGetValue(machine, out var times) || times.Count == 0) continue;
+                int first = int.MaxValue, lowest = times.Min.Order;
+                foreach (var u in usb.Nodes)
                 {
-                    disk.Nodes.AddRange(usb.Nodes);
-                    devices.Remove(usb);
+                    long at = u.Event.TimeCreated.Ticks;
+                    foreach (var (_, o) in times.GetViewBetween((at - apart, 0), (at + apart, int.MaxValue)))
+                    {
+                        if (o < first) first = o;
+                        if (first <= lowest) break;
+                    }
                 }
+                if (first == int.MaxValue) continue;
+                var target = devices[first];
+                target.Nodes.AddRange(usb.Nodes);
+                Index(target, machine, usb.Nodes);
+                joined.Add(usb);
+            }
+            devices.RemoveAll(joined.Contains);
             return devices;
         }
 
