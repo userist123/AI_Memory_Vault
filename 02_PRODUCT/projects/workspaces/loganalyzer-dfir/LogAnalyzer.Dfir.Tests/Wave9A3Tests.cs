@@ -1,5 +1,6 @@
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Presentation;
+using LogAnalyzer.Dfir.Windows.Acquisition;
 using LogAnalyzer.Dfir.Windows.Investigation;
 using Xunit;
 using Xunit.Abstractions;
@@ -138,5 +139,44 @@ public sealed class Wave9A3Tests(ITestOutputHelper output) : IDisposable
         Assert.Contains("Raport mascat:", text);
         // one value, one pseudonym, with and without the port suffix
         Assert.Equal(masker.Mask("DEMOSTICK0001") + "&0", masker.Mask("DEMOSTICK0001&0"));
+    }
+
+    [Fact]
+    public void An_unreadable_procedure_profile_is_said_and_is_not_no_profile()
+    {
+        var ws = Case(0).Case;
+        var profile = Path.Combine(_root, "profile.json");
+        File.WriteAllText(profile, "{ not a profile");
+        var r = new InvestigationPipeline { ProfilePath = profile }.Run(ws, CollectionProfile.Quick, collect: false);
+        Assert.Contains(r.Gaps, g => g.Artifact == "Profil de proceduri" && g.Reason.Contains("nu a putut fi citit"));
+        var text = Print(r);
+        Assert.DoesNotContain("niciun profil", text);
+        Assert.Contains("Profil de proceduri: profilul nu a putut fi citit", text);
+        var firstPage = text[text.IndexOf("Ce nu s-a putut verifica", StringComparison.Ordinal)..text.IndexOf("Ce înseamnă pentru dumneavoastră", StringComparison.Ordinal)];
+        Assert.Contains("profilul de proceduri nu a putut fi citit", firstPage);
+        Assert.Equal("nu se potrivește: profilul nu a putut fi citit, deci nu se poate arăta dacă schimbarea a fost planificată",
+            ProfileUnread.Say("nu se potrivește: nu există profil de procedură care să arate dacă schimbarea a fost planificată"));
+    }
+
+    private static List<string> Limits(string channel, string locator, params string[] parsers)
+    {
+        var f = new Finding { FindingId = "F-1", RuleId = "TEST-RULE", Title = "t", Description = "d", SupportingEvidence = [new EvidenceRef("E-1", locator, "d", Channel: channel)] };
+        return LogAnalyzer.Dfir.Analysis.FindingContract.Enrich([f], new LogAnalyzer.Dfir.Analysis.FindingContractContext { ParsersOf = _ => parsers }).Single().Limitations;
+    }
+
+    [Fact]
+    public void Parser_limits_are_those_of_the_artifact_the_evidence_comes_from()
+    {
+        var setting = string.Join("\n", Limits("Registry", @"SYSTEM\ControlSet001\Control\Lsa\RunAsPPL", "ServicesParser", "SystemHiveExecutionParser", "UsbDevicesParser"));
+        Assert.DoesNotContain("serviciul a pornit", setting);
+        Assert.DoesNotContain("ShimCache", setting);
+        var assist = string.Join("\n", Limits("UserAssist", @"NTUSER\Software\x", "UserHiveParser"));
+        Assert.Contains("linia de comandă", assist);
+        Assert.DoesNotContain("RecentDocs", assist);
+        Assert.DoesNotContain("ShellBag", assist);
+        // nothing that applies is lost
+        Assert.Contains("serviciul a pornit", string.Join("\n", Limits("Registry", @"SYSTEM\ControlSet001\Services\x", "ServicesParser")));
+        Assert.Contains("RecentDocs", string.Join("\n", Limits("RecentDocs", @"NTUSER\x", "UserHiveParser")));
+        Assert.Contains("RecentDocs", string.Join("\n", Limits("", @"NTUSER\x", "UserHiveParser")));
     }
 }

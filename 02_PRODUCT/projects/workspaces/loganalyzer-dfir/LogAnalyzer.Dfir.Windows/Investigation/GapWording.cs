@@ -33,3 +33,47 @@ public static class GapWording
         return new EvidenceGap(source, shown, reason, impact, alternative, elevated ? "Posibil" : "Cu drepturi de administrator");
     }
 }
+
+/// <summary>A procedure profile that is there and cannot be read is not „no profile”: the gap says it, and what the rules wrote about the profile is corrected.</summary>
+public static class ProfileUnread
+{
+    public const string Artifact = "Profil de proceduri";
+
+    public static EvidenceGap Gap(string why) => new(Artifact, EvidenceStatus.Failed,
+        "profilul de proceduri nu a putut fi citit" + (why.Length > 0 ? $" ({why.TrimEnd('.')})" : ""),
+        "Regulile care depind de profil au rulat fără el: ferestrele de mentenanță, conturile, programele, suporturile și legăturile aprobate nu au fost comparate",
+        "Corectați fișierul profilului și reluați analiza", "Da");
+
+    public static bool In(IEnumerable<EvidenceGap> gaps) => gaps.Any(g => g.Artifact == Artifact);
+
+    // the sentences the rules write when they are given no profile
+    private static readonly (string Said, string Meant)[] Sentences =
+    [
+        ("nu există profil de procedură care să arate dacă schimbarea a fost planificată", "profilul nu a putut fi citit, deci nu se poate arăta dacă schimbarea a fost planificată"),
+        ("profilul de proceduri nu definește destinații autorizate sau canale de transfer", "profilul nu a putut fi citit, deci destinațiile autorizate și canalele de transfer nu sunt cunoscute"),
+        ("profilul de proceduri nu conține o listă aprobată pentru acest canal", "profilul nu a putut fi citit, deci lista aprobată pentru acest canal nu este cunoscută"),
+        ("profilul de proceduri nu conține o listă de adaptoare autorizate", "profilul nu a putut fi citit, deci lista adaptoarelor autorizate nu este cunoscută"),
+        ("Profilul de proceduri nu definește foldere clasificate", "Profilul de proceduri nu a putut fi citit, deci folderele clasificate nu sunt cunoscute"),
+        ("foldere clasificate: nedefinite în profil", "foldere clasificate: necunoscute, profilul nu a putut fi citit"),
+        ("care nu este în profil", "necomparat cu profilul, care nu a putut fi citit"),
+        ("care nu apare în profil", "necomparată cu profilul, care nu a putut fi citit"),
+    ];
+
+    public static string Say(string text) => Sentences.Aggregate(text ?? "", (t, x) => t.Replace(x.Said, x.Meant, StringComparison.Ordinal));
+
+    public const string FindingLimit = "Profilul de proceduri nu a putut fi citit, iar regula a rulat fără el: unde textul constatării spune ce (nu) este în profil, aceasta nu a fost verificată.";
+
+    /// <summary>The lists are corrected in place; a description cannot be rewritten after the rule made it, so the finding carries the limit beside it (the report corrects what it prints).</summary>
+    public static void Correct(IEnumerable<Finding> findings)
+    {
+        foreach (var f in findings)
+        {
+            var lists = new[] { f.Limitations, f.MissingEvidence, f.ContradictingEvidence, f.AlternativeExplanations };
+            bool aboutProfile = lists.SelectMany(l => l).Append(f.Description).Append(f.ClassificationReason).Append(f.Title)
+                .Any(t => Say(t) != t || t.Contains("profilul de proceduri", StringComparison.OrdinalIgnoreCase) || t.Contains("în profil", StringComparison.OrdinalIgnoreCase));
+            foreach (var list in lists)
+                for (int i = 0; i < list.Count; i++) list[i] = Say(list[i]);
+            if (aboutProfile && !f.Limitations.Contains(FindingLimit)) f.Limitations.Add(FindingLimit);
+        }
+    }
+}

@@ -120,7 +120,7 @@ public sealed class InvestigationResult
     public string RegisterLine { get; set; } = "Registre: nedefinite (nu au fost folosite).";
     public string ProcedureProfileSha256 { get; set; } = "";
     /// <summary>What the report says about the profile: each section defined or "nedefinit" (never "conform"), and the SHA-256 of the copy in the case.</summary>
-    public string ProcedureProfileLine => "Profil de proceduri: " + (Procedure is null ? "niciun profil (toate secțiunile nedefinite)" : LogAnalyzer.Dfir.Profile.ProfileOps.Describe(Procedure)
+    public string ProcedureProfileLine => "Profil de proceduri: " + (Procedure is null ? ProfileUnread.In(Gaps) ? "profilul nu a putut fi citit (regulile care depind de el au rulat fără el)" : "niciun profil (toate secțiunile nedefinite)" : LogAnalyzer.Dfir.Profile.ProfileOps.Describe(Procedure)
         + (ProcedureProfileSha256.Length > 0 ? $"; copie în caz Analysis/procedure_profile.json, SHA-256 {ProcedureProfileSha256}" : ""));
     /// <summary>
     /// WP4: the verdict on every finding and on the AI statements (Analysis/verification.json), from the separate verification module. Null for a run that
@@ -148,6 +148,9 @@ public sealed class InvestigationPipeline
     /// </summary>
     public LogAnalyzer.Dfir.Detection.ActiveThreatIntel? ThreatIntel { get; init; }
     private readonly ParserRegistry _registry;
+
+    /// <summary>The procedure profile file to read when none is given; null = the one installed on this machine.</summary>
+    public string? ProfilePath { get; init; }
 
     public InvestigationPipeline(ParserRegistry? registry = null) => _registry = registry ?? WindowsParsers.Registry;
 
@@ -669,7 +672,9 @@ public sealed class InvestigationPipeline
         var profileIssues = new List<ProfileIssue>();
         if (procedureProfile is null)
         {
-            var loaded = ProfileStore.Load();
+            var loaded = new ProfileProvider(ProfilePath).Snapshot();
+            if (loaded.Unreadable is not null)
+                r.Gaps.Add(ProfileUnread.Gap(string.Join("; ", loaded.Issues.Where(i => i.IsError).Select(i => i.Message))));
             profileIssues.AddRange(loaded.Issues);
             procedureProfile = loaded.Profile;
             foreach (var i in loaded.Issues.Where(i => i.IsError)) ws.Audit("profile.issue", i.ToString());
@@ -797,6 +802,7 @@ public sealed class InvestigationPipeline
         var parsersByEvidence = r.Parsing.Where(p => p.Parser != "-" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)
                                          .GroupBy(p => p.EvidenceId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(p => p.Parser).Distinct().ToList(), StringComparer.Ordinal);
         // the plain sentence names the person an account belongs to (users register) and tells the time in the station's zone
+        if (ProfileUnread.In(r.Gaps)) ProfileUnread.Correct(kept);
         kept = FindingContract.Enrich(kept, new FindingContractContext { ParsersOf = e => parsersByEvidence.GetValueOrDefault(e) ?? [], NowUtc = DateTimeOffset.UtcNow,
             // the saved register when the caller passes none, as the media rules do (Wp14Analysis): the app passed none, so no person was ever named
             PersonOf = (usersRegister ?? LogAnalyzer.Dfir.Registers.RegisterStore.Load<LogAnalyzer.Dfir.Registers.UsersRegister>().Register) is { } ur ? ur.PersonOf : null, Zone = CaseClock.Zone,

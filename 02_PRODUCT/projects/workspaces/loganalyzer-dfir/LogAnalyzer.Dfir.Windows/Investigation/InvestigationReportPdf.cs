@@ -94,6 +94,7 @@ public static class InvestigationReportPdf
         string W(string text)
         {
             var t = pre.Unconfirm(text);
+            if (ProfileUnread.In(r.Gaps)) t = ProfileUnread.Say(t);
             foreach (var e in importPaths.Value) t = t.Replace(e.OriginalPath, e.OriginalName, StringComparison.OrdinalIgnoreCase);
             return masker is null ? t : masker.Mask(t);
         }

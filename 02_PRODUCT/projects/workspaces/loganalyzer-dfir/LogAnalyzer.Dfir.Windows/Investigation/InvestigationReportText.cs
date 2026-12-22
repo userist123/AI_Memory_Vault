@@ -550,7 +550,8 @@ public static class InvestigationReportText
         if (detected > 0) serious.Add($"{RoText.Capitalize(RoText.CountFem(detected, "verificare", "verificări"))} de ascundere sau ștergere a urmelor {(detected == 1 ? "a găsit" : "au găsit")} o urmă observată (nu dovada intenției).");
 
         var notChecked = new List<string>();
-        var gaps = r.Gaps.Where(g => g.Status != EvidenceStatus.Success).GroupBy(g => g.Artifact, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        var gaps = r.Gaps.Where(g => g.Status != EvidenceStatus.Success).GroupBy(g => g.Artifact, StringComparer.Ordinal).Select(g => g.First())
+            .OrderByDescending(g => g.Artifact == ProfileUnread.Artifact).ToList();   // an unread profile is said by name on page 1, never behind „și încă N”
         if (gaps.Count > 0)
             notChecked.Add($"{RoText.Count(gaps.Count, "sursă lipsă sau incompletă", "surse lipsă sau incomplete")}: " + string.Join("; ", gaps.Take(MaxGapsNamed).Select(GapShort))
                            + (gaps.Count > MaxGapsNamed ? $"; și încă {gaps.Count - MaxGapsNamed} (toate în secțiunea „Surse lipsă sau incomplete”)" : "") + ".");
