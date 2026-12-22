@@ -541,11 +541,17 @@ namespace LogAnalyzer.Core.Services
         public ScriptFact(string text, bool continued = false)
         {
             Text = text;
-            Code = WithoutComments(text, continued);
+            (Code, var literals) = Read(text, continued);
+            Acting = WithoutSearchedWords(Code, literals);
         }
 
         public string Text { get; }
         public string Code { get; }
+        /// <summary>
+        /// The code with the texts blanked that the script only looks for, so that the script of somebody who hunts for an attack is not taken for the attack: what stands after -match, -like,
+        /// -contains, -in, -eq, -Pattern, -SimpleMatch or .Contains(, a pattern of alternatives („a|b|c”) and a list of at least three words. Every character keeps its place.
+        /// </summary>
+        public string Acting { get; }
 
         /// <summary>
         /// The programs the script starts, one per statement whose first word is one of <paramref name="programs"/> (names without extension): „vssadmin delete shadows /all”,
@@ -617,9 +623,13 @@ namespace LogAnalyzer.Core.Services
         /// The script without „# …” and „&lt;# … #&gt;”. A # inside a text or a word (a color, „C#”) is not a comment. The later part of a long script can start inside a
         /// comment that was opened in the part before: up to its end it is a comment too.
         /// </summary>
-        internal static string WithoutComments(string text, bool continued = false)
+        internal static string WithoutComments(string text, bool continued = false) => Read(text, continued).Code;
+
+        /// <summary>The code without its comments, and where the texts in quotation marks stand in it (without the marks).</summary>
+        private static (string Code, List<(int From, int To)> Literals) Read(string text, bool continued)
         {
-            int i = 0;
+            var literals = new List<(int From, int To)>();
+            int i = 0, opened = 0;
             if (continued && text.IndexOf("#>", StringComparison.Ordinal) is >= 0 and var close && (text.IndexOf("<#", StringComparison.Ordinal) is var open && (open < 0 || open > close))) i = close + 2;
             var sb = new StringBuilder(text.Length);
             char quote = '\0';
@@ -629,16 +639,17 @@ namespace LogAnalyzer.Core.Services
                 char c = text[i];
                 if (here)
                 {
-                    if (c == quote && i + 1 < text.Length && text[i + 1] == '@' && (i == 0 || text[i - 1] == '\n')) { here = false; quote = '\0'; }
+                    if (c == quote && i + 1 < text.Length && text[i + 1] == '@' && (i == 0 || text[i - 1] == '\n')) { here = false; quote = '\0'; literals.Add((opened, sb.Length)); }
                 }
                 else if (quote != '\0')
                 {
                     if (c == '`' && quote == '"' && i + 1 < text.Length) { sb.Append(c); c = text[++i]; }
-                    else if (c == quote) quote = '\0';
+                    else if (c == quote) { quote = '\0'; literals.Add((opened, sb.Length)); }
                 }
                 else if (c is '"' or '\'')
                 {
                     quote = c;
+                    opened = sb.Length + 1;
                     here = i > 0 && text[i - 1] == '@' && i + 1 < text.Length && text[i + 1] is '\r' or '\n';
                 }
                 else if (c == '<' && i + 1 < text.Length && text[i + 1] == '#')
@@ -657,7 +668,38 @@ namespace LogAnalyzer.Core.Services
                 }
                 sb.Append(c);
             }
-            return sb.ToString();
+            return (sb.ToString(), literals);
+        }
+
+        private static readonly Regex LooksFor = new(@"(?:\s-(?:[ic]?(?:not)?(?:match|like|contains|in|eq|ne)|Pattern|SimpleMatch)|\.(?:Contains|IndexOf|StartsWith|EndsWith)\s*\()[\s(@]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex ListSeparator = new(@"^(?=[^,\n]*[,\n])[\s,]*$", RegexOptions.CultureInvariant);
+        // one word or one pattern: no space, no address, no variable and no second statement, so nothing that PowerShell could run
+        private static readonly Regex OnlyAPattern = new(@"^(?!.*\$[\w(])[^\s/'"";=,&{}]+$", RegexOptions.CultureInvariant);
+        // & $words[2] … runs a word that was hidden in a list
+        private static readonly Regex RunsFromList = new(@"[&.]\s*\(?\s*\$\w+\s*\[", RegexOptions.CultureInvariant);
+
+        private static string WithoutSearchedWords(string code, List<(int From, int To)> literals)
+        {
+            if (literals.Count == 0) return code;
+            char[]? acting = null;
+            bool runsFromList = RunsFromList.IsMatch(code);
+            for (int first = 0, next; first < literals.Count; first = next)
+            {
+                for (next = first + 1; next < literals.Count && ListSeparator.IsMatch(code[(literals[next - 1].To + 1)..(literals[next].From - 1)]);) next++;
+                int start = literals[first].From - 1, end = literals[next - 1].To + 1;
+                bool searched = LooksFor.IsMatch(code[Math.Max(0, start - 40)..start]);
+                // ('x','y','iex')[2] picks a word of the list to run it
+                bool list = next - first >= 3 && !code[end..Math.Min(code.Length, end + 12)].TrimStart(' ', '\r', '\n', ')').StartsWith('[');
+                for (int i = first; i < next; i++)
+                {
+                    var (from, to) = literals[i];
+                    var word = code[from..to];
+                    if (searched ? code[from - 1] == '"' && word.Contains("$(", StringComparison.Ordinal) : !(!runsFromList && (list || word.Contains('|')) && OnlyAPattern.IsMatch(word))) continue;
+                    acting ??= code.ToCharArray();
+                    Array.Fill(acting, ' ', from, to - from);
+                }
+            }
+            return acting is null ? code : new string(acting);
         }
     }
 }

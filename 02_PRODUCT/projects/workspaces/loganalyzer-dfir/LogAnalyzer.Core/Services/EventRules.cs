@@ -194,7 +194,7 @@ namespace LogAnalyzer.Core.Services
             if (c.Is(PasswordDumpers))
                 yield return Hit("High", "T1003.001", "Program cu numele unei unelte de extras parole", $"Fișierul „{c.Program}” are numele unei unelte făcute pentru citirea parolelor din memoria Windows.", ToolNameCaution,
                     "{who} a pornit un program cu numele unei unelte de citit parole");
-            else if (c.Args.Any(PasswordToolModule.IsMatch))
+            else if (!c.Is(SearchPrograms) && !c.Nested().Any() && c.Args.Any(PasswordToolModule.IsMatch))
                 yield return Hit("High", "T1003.001", "Comandă pentru citirea parolelor din memorie", "Linia de comandă conține o comandă a uneltei Mimikatz, scrisă întreg („modul::comandă”).",
                     "Fișierul poate avea alt nume. Evenimentul nu arată dacă parolele au fost citite: verificați fișierul și cine l-a pornit.", "{who} a dat o comandă pentru citirea parolelor din memorie");
             if (c.Is("procdump.exe", "procdump64.exe", "procdump64a.exe") && c.Has("lsass", "lsass.exe"))
@@ -266,6 +266,9 @@ namespace LogAnalyzer.Core.Services
             "administrators", "administratori", "administratoren", "administrateurs", "administradores", "amministratori", "rendszergazdák",
             "domain admins", "domänen-admins", "admins du domaine", "enterprise admins", "organisations-admins", "schema admins", "schema-admins",
         };
+
+        /// <summary>Programs that look for a word in files: the word is not a command.</summary>
+        private static readonly string[] SearchPrograms = ["findstr.exe", "find.exe", "grep.exe", "rg.exe"];
 
         private static readonly string[] PoisonScripts = ["responder.py", "multirelay.py", "ntlmrelayx.py", "smbrelayx.py"];
 
@@ -384,6 +387,8 @@ namespace LogAnalyzer.Core.Services
 
         // text that comes over the network into the script, and what runs a text
         private static readonly Regex FromNetwork = new(@"\b(?:DownloadString|DownloadData|OpenRead|GetStringAsync|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|curl|wget)\b|\bXMLHTTP\b|\.GetStream\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // a download that is kept as a file and not passed on (-OutFile without -PassThru): what the script runs next is the file, not the text; a line that ends in ` goes on
+        private static readonly Regex KeptAsFile = new(@"\G[\w-]+(?!(?:`\r?\n|[^;|\r\n]){0,600}?\s-Pass)(?:`\r?\n|[^;|\r\n]){0,600}?\s-(?:OutF\w*|o|-output|-remote-name)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex FromBase64 = new(@"FromBase64String\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex RunsText = new(@"\b(?:iex|Invoke-Expression)\b|\.InvokeScript\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex RunsBlock = new(@"\[(?:System\.Management\.Automation\.)?scriptblock\]\s*::\s*Create\s*\(|\bAssembly\]\s*::\s*Load\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -413,19 +418,19 @@ namespace LogAnalyzer.Core.Services
         private static IEnumerable<EventJudgement> Script(ScriptFact s, int depth, bool hidden)
         {
             if (depth > 4) yield break;
-            var code = s.Code;
+            var code = s.Acting;
             if (code.Length == 0) yield break;
 
-            EventJudgement Hit(int at, string severity, string technique, string title, string what, string caution, string plain) => new(title, severity, technique, what, caution, plain) { Item = Around(code, at) };
+            EventJudgement Hit(int at, string severity, string technique, string title, string what, string caution, string plain) => new(title, severity, technique, what, caution, plain) { Item = Around(s.Code, at) };
 
-            if (Near(code, FromNetwork, RunsText, RunsBlock) is { } run)
+            if (Near(code, FromNetwork.Matches(code).Where(m => !KeptAsFile.IsMatch(code, m.Index)), RunsText, RunsBlock) is { } run)
                 yield return Hit(run, "High", "T1059.001", "Script PowerShell care execută direct un text adus din rețea", "Scriptul aduce un text prin rețea și îl execută fără să îl salveze ca fișier.",
                     "Așa se instalează și unele programe cunoscute (de exemplu Chocolatey), dar și multe programe rele. Textul adus nu apare aici: verificați adresa și scripturile înregistrate imediat după acesta.",
                     "{who} a pornit PowerShell cu o comandă care aduce un text din rețea și îl execută imediat");
-            else if (Near(code, FromBase64, RunsText) is { } hiddenText)
+            else if (Near(code, FromBase64.Matches(code), RunsText) is { } hiddenText)
                 yield return Hit(hiddenText, "High", "T1059.001", "Script PowerShell care execută un text ascuns în Base64", "Scriptul decodifică un text și îl execută imediat.",
                     "Ascunderea textului nu spune ce face el. Verificați scriptul înregistrat imediat după acesta: acolo apare textul decodat.", "{who} a pornit PowerShell cu o comandă care decodifică un text ascuns și îl execută");
-            else if (Near(code, FromBase64, RunsBlock) is { } library)
+            else if (Near(code, FromBase64.Matches(code), RunsBlock) is { } library)
                 yield return Hit(library, "Medium", "T1059.001", "Script PowerShell care încarcă un program sau un script din Base64", "Scriptul decodifică un text și îl încarcă în memorie, fără să îl salveze ca fișier.",
                     "O fac și unelte de administrare (de exemplu Ansible). Verificați de unde vine scriptul.", "{who} a pornit PowerShell cu un script care încarcă în memorie un text codificat");
             else if (hidden && RunsText.Match(code) is { Success: true } again)
@@ -447,7 +452,7 @@ namespace LogAnalyzer.Core.Services
                 yield return Hit(passwords.Index, "High", "T1555.003", "Script PowerShell care citește parolele salvate în browser", "Scriptul numește fișierul în care browserul ține parolele și folosește funcția Windows care le decriptează.",
                     "O fac și uneltele de mutare a profilului sau de recuperare a parolelor. Verificați cine a rulat scriptul.", "{who} a rulat un script care citește parolele salvate în browser");
             if (LogClearCall.Match(code) is { Success: true } call)
-                yield return TypedLogClear(call.Groups["log"].Value, Around(code, call.Index));
+                yield return TypedLogClear(call.Groups["log"].Value, Around(s.Code, call.Index));
 
             foreach (var statement in s.Starts())
             {
@@ -467,10 +472,10 @@ namespace LogAnalyzer.Core.Services
                 foreach (var hit in Command(command, depth + 1)) yield return hit;
         }
 
-        /// <summary>Where one of the <paramref name="actions"/> stands within 600 characters of the <paramref name="source"/>: far apart in a long script the two have nothing to do with each other.</summary>
-        private static int? Near(string code, Regex source, params Regex[] actions)
+        /// <summary>Where one of the <paramref name="actions"/> stands within 600 characters of one of the <paramref name="sources"/>: far apart in a long script the two have nothing to do with each other.</summary>
+        private static int? Near(string code, IEnumerable<Match> sources, params Regex[] actions)
         {
-            var from = source.Matches(code);
+            var from = sources.ToList();
             if (from.Count == 0) return null;
             foreach (var action in actions)
             {
