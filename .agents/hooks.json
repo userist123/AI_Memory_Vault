@@ -3,22 +3,22 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "python skills/cost-router/hook_antigravity.py --event SessionStart"
+        "command": "python3 -I .agents/skills/cost-router/hook_antigravity.py --event SessionStart || python3 -I ../.agents/skills/cost-router/hook_antigravity.py --event SessionStart || python -I .agents/skills/cost-router/hook_antigravity.py --event SessionStart || python -I ../.agents/skills/cost-router/hook_antigravity.py --event SessionStart"
       }
     ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "python skills/cost-router/hook_antigravity.py --event PreInvocation"
+        "command": "python3 -I .agents/skills/cost-router/hook_antigravity.py --event PreInvocation || python3 -I ../.agents/skills/cost-router/hook_antigravity.py --event PreInvocation || python -I .agents/skills/cost-router/hook_antigravity.py --event PreInvocation || python -I ../.agents/skills/cost-router/hook_antigravity.py --event PreInvocation"
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "invoke_subagent|send_message|run_command",
+        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
-            "command": "python skills/cost-router/hook_antigravity.py --event PreToolUse"
+            "command": "python3 -I .agents/skills/cost-router/hook_antigravity.py --event PreToolUse || python3 -I ../.agents/skills/cost-router/hook_antigravity.py --event PreToolUse || python -I .agents/skills/cost-router/hook_antigravity.py --event PreToolUse || python -I ../.agents/skills/cost-router/hook_antigravity.py --event PreToolUse || echo '{\"decision\": \"deny\", \"reason\": \"vault hook: no Python found, so the integrity guard cannot check this call\"}'"
           }
         ]
       }

@@ -49,7 +49,8 @@ SKILL_NAME = "cost-router"
 EDITION_NAME = "cost-router-antigravity"
 EDITION_SRC = ROOT / ".agents" / "skills" / SKILL_NAME
 EDITION_HOOK = "hook_antigravity.py"
-EDITION_FILES = (EDITION_HOOK, "lib/local_llm.py", "lib/repo_map.py", "lib/route_state.py", "lib/transcript_usage.py")
+EDITION_FILES = (EDITION_HOOK, "lib/hook_shared.py", "lib/local_llm.py", "lib/repo_map.py", "lib/route_state.py",
+                 "lib/transcript_usage.py")
 MANIFEST = "package_manifest.json"
 SCHEMA = 1
 

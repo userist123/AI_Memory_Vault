@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Antigravity lifecycle hook adapter for `cost-router` (SessionStart, PreInvocation, PreToolUse).
+"""Antigravity lifecycle hook of `cost-router` (SessionStart, PreInvocation, PreToolUse).
 
-Enforces that subagents spawned via `invoke_subagent` ALWAYS use a different (cheaper/lighter)
-model tier (`flash_lite` or `flash`) than the main chat model (`pro` / `inherit`), never `inherit`.
-Stdlib only; never blocks on internal errors (exits 0).
+Routing: names the route of each prompt, asks for the vault router before a gated class is delegated, limits resumes,
+and enforces that subagents spawned via `invoke_subagent` ALWAYS use a different (cheaper/lighter) model tier
+(`flash_lite` or `flash`) than the main chat model (`pro` / `inherit`), whatever name the heavy model was given by.
+Guard: in the vault's own checkout every tool call goes to `.agents/hooks/vault_hook.py` first; what it denies or
+asks about is answered before any routing. A copy installed elsewhere only routes.
+Stdlib only; exits 0. A routing error lets the call through, a guard that cannot answer does not (`_guard_answer`).
 """
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -16,8 +20,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE / "lib"))
 
+import hook_shared  # noqa: E402
 import repo_map  # noqa: E402
 import route  # noqa: E402
 import route_state  # noqa: E402
@@ -46,10 +52,20 @@ READONLY_AGY_AGENTS = frozenset({
     "agentic_workflow_orchestrator",
 })
 
-_ROUTER_CMD_RE = re.compile(
-    r"(?:route_cli\.py\b|routing\.route_cli\b|claude_model_router\.py\b)",
-    re.IGNORECASE,
-)
+HEAVY_TIERS = frozenset({"opus", "fable"})  # of the catalogue's tier_map: what the main chat may run on
+ROUTER_COMMAND = 'python -m cognitive_core.route_cli advise --goal "<task>"'
+ROUTER_MODULES = ("cognitive_core.route_cli", "routing.route_cli")
+# The options of `route` and `dispatch`: None takes no value, () any value. With another one the router only complains.
+ROUTER_OPTIONS = {
+    **dict.fromkeys(("--local-only", "--research", "--code-exec", "--visual", "--write", "--tool-use", "--verify",
+                     "--execute")),
+    **dict.fromkeys(("--goal", "--capability", "--runtime", "--agent", "--subagent", "--host", "--source-agent",
+                     "--accept"), ()),
+    "--risk": ("low", "medium", "high", "critical"), "--min-quality": ("light", "standard", "heavy", "frontier"),
+}
+ADVISE_OPTIONS = {"--goal": (), "--host": (), "--local-only": None}
+MAX_LOG_BYTES = 1_000_000
+READ_TOOLS = frozenset({"view_file", "list_dir", "grep_search", "find_by_name"})
 
 
 def _workspace_cwd(payload: dict) -> str:
@@ -76,17 +92,11 @@ def _direct_requested(prompt: str) -> bool:
 def _persist(session_id: str, prompt: str, d=None, direct: bool = False) -> None:
     if not session_id:
         return
-    digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
+    digest = hashlib.sha256(prompt.encode("utf-8", "replace")).hexdigest()[:16]
     if d is None:
         state = route_state.new_state("direct" if direct else "unrouted", None, None, digest, direct=direct)
     else:
-        state = route_state.new_state(
-            d.task_class,
-            d.model,
-            d.subagent,
-            digest,
-            direct=_direct_requested(prompt),
-        )
+        state = route_state.new_state(d.task_class, d.model, d.subagent, digest, direct=direct)
     route_state.reset(session_id, state)
 
 
@@ -116,6 +126,9 @@ def handle_pre_invocation(payload: dict) -> dict | None:
     prompt = str(payload.get("prompt") or "").strip()
     if not prompt and tpath:
         prompt = transcript_usage.last_user_prompt(tpath)
+    # "" for a turn nobody typed: it keeps the current route, and wrapped text never carries the owner's markers
+    prompt, typed = hook_shared.owner_text(prompt)
+    direct = typed and _direct_requested(prompt)
     words = prompt.split()
 
     tok = transcript_usage.context_tokens(tpath) if tpath else None
@@ -127,7 +140,7 @@ def handle_pre_invocation(payload: dict) -> dict | None:
             "`00_GOVERNANCE/coordination/tasks/todo-antigravity-<task>.md` and recommend `/compact`."
         )
 
-    if _direct_requested(prompt) and len(words) < 4:
+    if direct and len(words) < 4:
         _persist(session_id, prompt, None, direct=True)
         return {"injectSteps": [{"ephemeralMessage": warning}]} if warning else None
 
@@ -140,7 +153,7 @@ def handle_pre_invocation(payload: dict) -> dict | None:
         _persist(session_id, prompt)
         return {"injectSteps": [{"ephemeralMessage": warning}]} if warning else None
 
-    _persist(session_id, prompt, d)
+    _persist(session_id, prompt, d, direct=direct)
     sub_model = SUBAGENT_MODEL_BY_CLASS.get(d.task_class, "flash")
     msg = (
         f"[cost-router:antigravity] {route.one_line(d)} (subagent_model={sub_model}, distinct from main chat). "
@@ -149,6 +162,11 @@ def handle_pre_invocation(payload: dict) -> dict | None:
         "Keep file contents and internal text in English: code, skills, prompts, .md files, subagent briefs. "
         "Apply cost-router: view_file with StartLine/EndLine (excerpts not whole files), prove before DONE."
     )
+    if d.verifier_model:
+        msg += " The sign-off stays in the main session: a reviewer subagent runs on the light tier."
+    if not direct and d.task_class in route_state.VAULT_GATED_CLASSES and route_state.in_vault(payload):
+        msg += (f" Before a subagent other than `research`, run `{ROUTER_COMMAND}` on its own, from the repository"
+                " root, with the task filled in.")
     if warning:
         msg += " " + warning
     return {"injectSteps": [{"ephemeralMessage": msg}]}
@@ -171,6 +189,35 @@ def _classify_subagent_entry(entry: dict, parent_state: dict | None) -> tuple[st
         t_cls = str(parent_state.get("task_class") or "implement")
         return t_cls, SUBAGENT_MODEL_BY_CLASS.get(t_cls, "flash")
     return "explore", "flash"
+
+
+def _heavy_models() -> dict:
+    """{model name: is it a main chat model} from the runtime's catalogue: beside an installed package or in the
+    vault. Empty when neither is there."""
+    out: dict = {}
+    for path in (HERE / "native_catalogue.json", REPO / "04_CONFIG" / "provider_native_catalogues.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            entries = [data["runtimes"][r] for r in ("antigravity", "gemini_cli")] if "runtimes" in data else [data]
+            for entry in entries:
+                for tier, name in entry["tier_map"].items():
+                    out[name.casefold()] = out.get(name.casefold(), False) or tier in HEAVY_TIERS
+        except Exception:
+            continue
+    return out
+
+
+def _is_main_chat_model(value) -> bool:
+    """True for `inherit`, `pro`, a heavy model of the catalogue in any case, and for a name nothing shows to be
+    light: a model that is new to this file must not become the way around the rule."""
+    name = str(value or "").strip().casefold()
+    if not name or name in MAIN_CHAT_MODELS:
+        return True
+    known = _heavy_models().get(name)
+    if known is not None:
+        return known
+    words = set(re.split(r"[^a-z0-9]+", name))
+    return not words & {"flash", "lite"} or bool(words & {"pro", "ultra", "inherit"})
 
 
 def _handle_invoke_subagent(payload: dict, tool_args: dict) -> dict | None:
@@ -205,10 +252,9 @@ def _handle_invoke_subagent(payload: dict, tool_args: dict) -> dict | None:
             return {
                 "decision": "deny",
                 "reason": (
-                    f"cost-router: task class '{t_cls}' in AI_Memory_Vault requires running the canonical "
-                    "Vault router first (`PYTHONPATH=03_IMPLEMENTATION/packages python -m routing.route_cli "
-                    "route --task \"<goal>\" --capabilities <caps> --runtime antigravity`), or spawning a "
-                    "read-only `research` subagent first."
+                    f"cost-router: task class '{t_cls}' in AI_Memory_Vault needs the Vault router first. Run "
+                    f"`{ROUTER_COMMAND}` as a command of its own, from the repository root, with the task filled in; "
+                    "then spawn the subagent again. A read-only `research` subagent needs no route."
                 ),
             }
 
@@ -223,9 +269,8 @@ def _handle_invoke_subagent(payload: dict, tool_args: dict) -> dict | None:
             continue
         updated = dict(item)
         _, rec_model = _classify_subagent_entry(updated, state)
-        cur_model = str(updated.get("Model") or "").strip()
         # Enforce non-main model: never allow 'inherit' or 'pro' (main chat model) on subagents
-        if not cur_model or cur_model in MAIN_CHAT_MODELS:
+        if _is_main_chat_model(updated.get("Model")):
             updated["Model"] = rec_model
             if updated.get("Model") != item.get("Model"):
                 changed = True
@@ -289,15 +334,94 @@ def _handle_send_message(payload: dict, tool_args: dict) -> dict | None:
     return {"decision": "allow"}
 
 
+def _is_router_call(command: str) -> bool:
+    """True for ONE plain command that computes a route: `python -m cognitive_core.route_cli advise --goal "..."` (or
+    `route`, `dispatch`, or `routing.route_cli` with its PYTHONPATH), optionally behind `env` and VAR=value. A command
+    that only names the router, a chain, a pipe, or a call that would end in a usage error, is none."""
+    if not command or len(command) > 2000 or any(part in command for part in ("\n", "\r", "`", "$(")):
+        return False
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|<>()")
+    lexer.whitespace_split, lexer.escape, lexer.commenters = True, "", ""  # a backslash is a Windows path here
+    try:
+        words = list(lexer)
+    except ValueError:  # an open quote
+        return False
+    if any(word and not word.strip(";&|<>()") for word in words):
+        return False
+    if words[:1] == ["env"]:
+        words = words[1:]
+    path = os.environ.get("PYTHONPATH", "")
+    while words and re.match(r"[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+        path = words[0][11:] if words[0].startswith("PYTHONPATH=") else path
+        words = words[1:]
+    if not words or not re.fullmatch(r"(?:python[0-9.]*|py)(?:\.exe)?", re.split(r"[\\/]", words[0])[-1], re.I):
+        return False
+    words = words[1:]
+    while words and re.fullmatch(r"-[IEsSBuq]+|-[0-9][0-9.]*", words[0]):
+        words = words[1:]
+    if len(words) < 3 or words[0] != "-m" or words[1] not in ROUTER_MODULES or words[2] not in ("advise", "route", "dispatch"):
+        return False
+    if words[1] == "routing.route_cli" and not re.search(r"03_IMPLEMENTATION[\\/]packages", path):
+        return False  # no such module
+    return _is_goal(words[3:], ADVISE_OPTIONS if words[2] == "advise" else ROUTER_OPTIONS)
+
+
+def _is_goal(options: list[str], known: dict) -> bool:
+    """True when the router accepts these options and a real goal is among them."""
+    goal, rest = "", list(options)
+    while rest:
+        name, glued, value = rest.pop(0).partition("=")
+        allowed = known.get(name, False)
+        if allowed is False or (allowed is None and glued):
+            return False
+        if allowed is None:
+            continue
+        if not glued:
+            value = rest.pop(0) if rest else "--"
+            if value.startswith("-"):  # the next option: this one has no value
+                return False
+        if allowed and value not in allowed:
+            return False
+        goal = value.strip() if name == "--goal" else goal
+    return bool(goal) and not re.fullmatch(r"<[^<>]*>", goal)
+
+
+def _runs_in_vault_root(payload: dict, tool_args: dict) -> bool:
+    folder = tool_args.get("Cwd")
+    if not isinstance(folder, str) or not folder.strip():
+        return True  # the workspace itself
+    root = route_state.project_dir(payload)
+    return (root / folder.strip()).resolve() == root.resolve()
+
+
 def _handle_run_command(payload: dict, tool_args: dict) -> dict | None:
     session_id = _session_id(payload)
     cmd = str(tool_args.get("CommandLine") or tool_args.get("command") or "").strip()
-    if cmd and _ROUTER_CMD_RE.search(cmd) and session_id:
+    if session_id and _is_router_call(cmd) and _runs_in_vault_root(payload, tool_args):
         route_state.mark(session_id, "vault_routed")
         state = route_state.load(session_id)
         if state and state.get("task_class"):
             route_state.add_routed_class(session_id, str(state["task_class"]))
     return {"decision": "allow"}
+
+
+def _guard_answer(payload: dict | None) -> dict | None:
+    """The integrity guard's answer to a tool call, or None where this file is not part of the vault's checkout.
+    The adapter is loaded from this repository, never from the workspace the payload names."""
+    if HERE != REPO / ".agents" / "skills" / "cost-router" or not (REPO / "03_IMPLEMENTATION" / "packages").is_dir():
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("_vault_hook", REPO / ".agents" / "hooks" / "vault_hook.py")
+        adapter = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = adapter
+        spec.loader.exec_module(adapter)
+        return adapter.answer_for("antigravity", "PreToolUse", payload)
+    except (Exception, SystemExit) as exc:
+        call = (payload or {}).get("toolCall")
+        if isinstance(call, dict) and call.get("name") in READ_TOOLS:
+            return {"decision": "allow"}
+        return {"decision": "deny", "reason": (f"vault hook: the integrity guard cannot be asked ({type(exc).__name__})."
+                                               " Until it is repaired only reading is allowed; tell the owner.")}
 
 
 def handle_pre_tool_use(payload: dict) -> dict | None:
@@ -448,14 +572,15 @@ def main(argv: list[str] | None = None) -> int:
         elif a.startswith("--event="):
             event_arg = a.split("=", 1)[1].strip()
     try:
-        raw = sys.stdin.read()
-        payload = json.loads(raw) if raw.strip() else {}
-    except Exception:
+        payload = hook_shared.read_payload()
+    except Exception:  # not JSON
+        payload = None
+    event = event_arg or str((payload or {}).get("event") or (payload or {}).get("hook_event_name") or "").strip()
+    if payload is None:
+        answer = _guard_answer(None) if event == "PreToolUse" else None
+        if answer is not None:
+            sys.stdout.write(json.dumps(answer))
         return 0
-    if not isinstance(payload, dict):
-        return 0
-
-    event = event_arg or str(payload.get("event") or payload.get("hook_event_name") or "").strip()
 
     # Precedence: If running as global hook for a workspace that already declares
     # a local project hook (.agents/hooks.json), yield to project hook to prevent duplicate execution
@@ -464,22 +589,36 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(json.dumps({"decision": "allow"}))
         return 0
 
+    if event == "PreToolUse":
+        answer = _guard_answer(payload)
+        if answer is not None and answer.get("decision") != "allow":
+            sys.stdout.write(json.dumps(answer))
+            return 0
+    if hook_shared.disabled_by_env():  # switches the routing off, not the guard
+        if event == "PreToolUse":
+            sys.stdout.write(json.dumps({"decision": "allow"}))
+        return 0
+
     # Controlled diagnostic audit trail for live runtime verification
     try:
         audit_log = Path.home() / ".gemini" / "config" / "cache" / "cost-router" / "hook_invocations.log"
         audit_log.parent.mkdir(parents=True, exist_ok=True)
-        with open(audit_log, "a", encoding="utf-8") as f:
+        full = audit_log.exists() and audit_log.stat().st_size > MAX_LOG_BYTES
+        with open(audit_log, "w" if full else "a", encoding="utf-8") as f:
             f.write(f"EVENT={event} PID={os.getpid()}\n")
     except Exception:
         pass
 
-    out: dict | None = None
-    if event == "SessionStart":
-        out = handle_session_start(payload)
-    elif event in ("PreInvocation", "UserPromptSubmit"):
-        out = handle_pre_invocation(payload)
-    elif event == "PreToolUse":
-        out = handle_pre_tool_use(payload)
+    out: dict | None = {"decision": "allow"} if event == "PreToolUse" else None
+    try:
+        if event == "SessionStart":
+            out = handle_session_start(payload)
+        elif event in ("PreInvocation", "UserPromptSubmit"):
+            out = handle_pre_invocation(payload)
+        elif event == "PreToolUse":
+            out = handle_pre_tool_use(payload)
+    except Exception as exc:  # routing is advice: its error must not cost the prompt or the call
+        print(f"cost-router: {event} failed ({type(exc).__name__})", file=sys.stderr)
 
     if out is not None:
         sys.stdout.write(json.dumps(out))

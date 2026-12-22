@@ -20,10 +20,10 @@ Apply `00_GOVERNANCE/protocols/Critical_Review_Protocol_V1.md`. Tier 1 (routine 
 Every runtime follows this. Outside Claude Code little or nothing enforces it but you.
 
 1. **Route before substantial work.** Ask the MCP tool `vault_route(goal, local_only=false)` of the server `vault-memory`: it answers with task class, risk, tier, your runtime's model name, the owner skill to open first and whether a separate verifier is required. It advises only. Private work passes `local_only=true`: recognising it from the wording is best effort, the argument is the guarantee.
-2. **Without MCP**, run this from the repository root. Add `--local-only` for private work, and `--risk high` or `--risk critical` when it applies. A `model_floor` in its `warnings` wins over the `model_tier` it names.
+2. **Without MCP**, this command, run from the repository root, gives the same answer. Add `--local-only` for private work and `--host <your runtime>` (`codex`, `gemini`, `antigravity`) to get your model's name. No skill in the answer: check the table below before working without one.
 
 ```bash
-python -m cognitive_core.route_cli route --goal "<task>"
+python -m cognitive_core.route_cli advise --goal "<task>"
 ```
 
 3. **Tiers.** `light`: find, list, summarize, extract, classify, convert. `standard`: a bounded change with a clear spec and a check that can fail. `heavy`: review, verification, security, architecture, root cause, multi-step or ambiguous work. Model names: `native_model` in the answer, or `04_CONFIG/provider_native_catalogues.json` (its `tier_map` keys `haiku` / `sonnet` / `opus` stand for light / standard / heavy); a runtime not listed there uses its own equivalents.

@@ -30,6 +30,7 @@ def _add_goal(x):
     g.add_argument("--goal"); g.add_argument("--goal-stdin",action="store_true",help="read the goal from standard input (UTF-8)")
 
 _USAGE_EXIT=64  # argparse would exit with 2, which here means "the work is done, check it"
+_ADVISE_CODES=f"""exit code: 0 an answer, 1 BLOCKED or no answer (`reason` says why), {_USAGE_EXIT} wrong usage"""
 _ROUTE_CODES=f"""exit code of `route`: 0 a route exists (ROUTED or PLANNED), 1 BLOCKED, {_USAGE_EXIT} wrong usage"""
 _DISPATCH_CODES=_ROUTE_CODES+"""
 exit code of `dispatch --execute`:
@@ -50,6 +51,11 @@ def build_parser():
     q=sub.add_parser("probe"); q.add_argument("--runtime",action="append")
     q.add_argument("--json",action="store_true")
     plain=argparse.RawDescriptionHelpFormatter
+    # the options are a part of those of `route`: hooks tell a call that computes something from one that fails
+    w=sub.add_parser("advise",help="the answer of the MCP tool vault_route: skill, tier, model, reviewer; starts nothing",
+                     epilog=_ADVISE_CODES,formatter_class=plain)
+    _add_goal(w); w.add_argument("--local-only",action="store_true",help="private work: no cloud model, no cloud agent")
+    w.add_argument("--host",help="the program that asks: claude_code, codex, gemini, antigravity")
     for name,codes in (("route",_ROUTE_CODES),("dispatch",_DISPATCH_CODES)):
         x=sub.add_parser(name,epilog=codes,formatter_class=plain)
         _add_goal(x); x.add_argument("--capability",action="append",default=[])
@@ -100,6 +106,12 @@ def _requested_runtime(reg, a)->str|None:
 
 def _main()->int:
     a=build_parser().parse_args()
+    if a.cmd=="advise":
+        from .unified_route import render_line, unified_route  # the other commands do without it
+        host=a.host or ("claude_code" if in_claude_code() else "unknown")
+        answer=unified_route(_goal(a),runtime=host,local_only=a.local_only)
+        print(json.dumps({**answer,"line":render_line(answer)},ensure_ascii=False,indent=2))
+        return 0 if answer["status"]=="ok" else 1
     reg=RouteRegistry.from_file(REGISTRY)
     if a.cmd=="probe":
         ids=a.runtime or list(reg.runtimes)

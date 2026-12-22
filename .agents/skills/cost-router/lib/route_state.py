@@ -1,9 +1,9 @@
-"""Per-session route state shared by the cost-router hooks.
+"""Per-session route state of the Antigravity cost-router hook.
 
-The UserPromptSubmit hook writes the route of the current prompt to
-~/.claude/cache/cost-router/route-<session_id>.json; the PreToolUse hooks read it to make the route
-binding (hook_enforce_route.py) and to mark delegation (hook_agent_model.py). Stdlib only. Every
-function here swallows its own errors: a broken state file must never block a tool call.
+`hook_antigravity.py` writes the route of the current prompt to
+~/.gemini/config/cache/cost-router/route-<session_id>.json at PreInvocation and reads it at PreToolUse.
+Stdlib only. Every function here swallows its own errors: a broken state file must never block a tool
+call. The lock and the atomic write come from hook_shared.py, which the Claude edition has too.
 
 `delegated` and `vault_routed` are monotonic within one prompt: each is a separate marker file
 (route-<sid>.delegated, route-<sid>.vault_routed) that a concurrent counter write of the JSON can
@@ -17,17 +17,23 @@ from __future__ import annotations
 import json
 import os
 import re
-import tempfile
+import sys
 import time
 import uuid
 from pathlib import Path
 from typing import Optional
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hook_shared import Locked, disabled_by_env, short_lock  # noqa: E402,F401
+from hook_shared import write_json as _write_json  # noqa: E402
 
 VAULT_GATED_CLASSES = {"implement", "review", "design", "frontier"}
 DIRECT_MARK = "#direct"
 FREE_MAIN_CALLS = 3  # one-minute work stays in the main session
 MARKERS = ("delegated", "vault_routed")
 CACHE_MAX_AGE_SECONDS = 7 * 86400
+STATE_FORMAT = 1  # written by save(); a state with another number is unknown, one without the field predates it
 
 
 def state_dir() -> Path:
@@ -79,7 +85,7 @@ def load(session_id) -> Optional[dict]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or data.get("format", STATE_FORMAT) != STATE_FORMAT:
         return None
     epoch = str(data.get("epoch") or "")
     for name in MARKERS:
@@ -108,38 +114,22 @@ def reset(session_id, state: dict) -> bool:
     even when deleting it fails; deletion is only tidiness. Old cache files are pruned."""
     state = dict(state)
     state["epoch"] = uuid.uuid4().hex
-    for name in MARKERS:
-        path = marker_path(session_id, name)
-        if path is not None:
-            try:
-                path.unlink()
-            except Exception:
-                pass  # void anyway: its content is the old epoch
-    ok = save(session_id, state)
+    with short_lock(state_path(session_id)):
+        for name in MARKERS:
+            path = marker_path(session_id, name)
+            if path is not None:
+                try:
+                    path.unlink()
+                except Exception:
+                    pass  # void anyway: its content is the old epoch
+        ok = save(session_id, state)
     prune_cache(keep=state_path(session_id))
     return ok
 
 
 def save(session_id, state: dict) -> bool:
-    """Atomic write (temp file + os.replace in the same directory). Returns False on any error."""
-    path = state_path(session_id)
-    if path is None:
-        return False
-    tmp = None
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(state, fh)
-        os.replace(tmp, path)
-        return True
-    except Exception:
-        if tmp:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-        return False
+    """Atomic write. Returns False on any error."""
+    return _write_json(state_path(session_id), {**state, "format": STATE_FORMAT})
 
 
 def _session_json(session_id, suffix: str) -> Optional[Path]:
@@ -153,38 +143,6 @@ def _read_json(path: Optional[Path], default):
         return value if isinstance(value, type(default)) else default
     except Exception:
         return default
-
-
-def _write_json(path: Optional[Path], value) -> bool:
-    """Atomic JSON write. On Windows os.replace raises PermissionError while another hook process holds
-    the target, so it is retried with a short backoff (10 ms * 2**i, up to 8 tries, 0.3 s in total);
-    the temp file is always removed on failure."""
-    if path is None:
-        return False
-    tmp = None
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + f".{uuid.uuid4().hex[:8]}.tmp")
-        tmp.write_text(json.dumps(value), encoding="utf-8")
-        waited = 0.0
-        for i in range(8):
-            try:
-                os.replace(tmp, path)
-                return True
-            except PermissionError:
-                delay = min(0.01 * 2 ** i, 0.3 - waited)
-                if i == 7 or delay <= 0:
-                    raise
-                time.sleep(delay)
-                waited += delay
-    except Exception:
-        pass
-    if tmp is not None:
-        try:
-            tmp.unlink(missing_ok=True)
-        except Exception:
-            pass
-    return False
 
 
 def add_routed_class(session_id, task_class) -> bool:
@@ -216,20 +174,25 @@ def resume_count(session_id, agent_id: str, current_step_idx: Optional[int] = No
 
 
 def record_resume(session_id, agent_id: str, step_idx: Optional[int] = None) -> bool:
+    """Increment the resume counter of one subagent, once per step. Read-modify-write under a cross-process lock,
+    so parallel hook processes lose no increment; False when the lock or the write fails."""
     path = _session_json(session_id, ".resumes")
-    counts = _read_json(path, {})
-    if step_idx is not None:
-        step_key = f"{agent_id}:{step_idx}"
-        recorded_steps = counts.get("_steps", {})
-        if step_key in recorded_steps:
-            return True
-        recorded_steps[step_key] = True
-        counts["_steps"] = recorded_steps
-    try:
-        counts[agent_id] = int(counts.get(agent_id, 0)) + 1
-    except (TypeError, ValueError):
-        counts[agent_id] = 1
-    return _write_json(path, counts)
+    if path is None:
+        return False
+    with Locked(path) as lock:
+        if not lock.acquired:
+            return False
+        counts = _read_json(path, {})
+        if step_idx is not None:
+            steps = counts.get("_steps") if isinstance(counts.get("_steps"), dict) else {}
+            if f"{agent_id}:{step_idx}" in steps:
+                return True
+            counts["_steps"] = {**steps, f"{agent_id}:{step_idx}": True}
+        try:
+            counts[agent_id] = int(counts.get(agent_id, 0)) + 1
+        except (TypeError, ValueError):
+            counts[agent_id] = 1
+        return _write_json(path, counts)
 
 
 def new_state(task_class: str, model: Optional[str], subagent: Optional[str], prompt_hash: str,

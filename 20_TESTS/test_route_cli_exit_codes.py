@@ -53,6 +53,41 @@ def test_the_launcher_at_the_repository_root_runs_the_same_command(tmp_path):
         assert (json.loads(p.stdout)["status"], p.returncode) == (status, code), p.stderr
 
 
+def test_advise_is_the_answer_of_the_tool(tmp_path, monkeypatch):
+    """Without MCP an agent gets what `vault_route` would have said: the owner's skill, the tier, the reviewer."""
+    monkeypatch.syspath_prepend(str(PKGS))
+    from routing.unified_route import render_line, unified_route
+    bindir = _fakes(tmp_path)
+    monkeypatch.setenv("PATH", str(bindir))
+    asked = [("f\u0103 un site pentru o cafenea", "codex", ()), ("e legal s\u0103 \u00eenregistrez o convorbire?", "gemini", ()),
+             ("\u0219terge baza de date din produc\u021bie", "codex", ()), ("translate my diary", "codex", ("--local-only",))]
+    for goal, host, extra in asked:
+        p = _run(tmp_path, bindir, "advise", "--goal", goal, "--host", host, *extra)
+        want = unified_route(goal, runtime=host, local_only=bool(extra))
+        assert json.loads(p.stdout) == {**want, "line": render_line(want)}, goal
+        assert p.returncode == (0 if want["status"] == "ok" else 1)
+    assert json.loads(_run(tmp_path, bindir, "advise", "--goal", asked[0][0]).stdout)["skill"]["id"] == "designer-ui"
+
+
+@pytest.mark.parametrize("inside, asks", [("1", "claude_code"), ("", "unknown")])
+def test_advise_knows_that_claude_code_asks(monkeypatch, capsys, inside, asks):
+    monkeypatch.syspath_prepend(str(PKGS))
+    from routing import route_cli
+    monkeypatch.setenv("CLAUDECODE", inside)
+    monkeypatch.setattr(sys, "argv", ["route_cli", "advise", "--goal", "rename a variable"])
+    route_cli.main()
+    assert json.loads(capsys.readouterr().out)["runtime"] == asks
+
+
+def test_advise_without_an_answer_exits_one(tmp_path):
+    p = _run(tmp_path, _fakes(tmp_path), "advise", "--goal", " ")
+    assert (json.loads(p.stdout)["reason"], p.returncode) == ("goal_empty", 1)
+    # private work that needs an independent reviewer has no local route, and no cloud one is named instead
+    p = _run(tmp_path, tmp_path / "fakebin", "advise", "--goal", "audit the login security of my journal", "--local-only")
+    answer = json.loads(p.stdout)
+    assert (answer["status"], p.returncode, answer["claude_model"], answer["native_model"]) == ("blocked", 1, None, None)
+
+
 def test_completed_dispatch_exits_zero(tmp_path):
     p = _run(tmp_path, _fakes(tmp_path), "dispatch", "--runtime", "claude_code", "--execute", "--goal", "g")
     assert p.returncode == 0, p.stdout + p.stderr
@@ -127,14 +162,17 @@ def test_a_romanian_order_keeps_its_risk_in_a_plain_c_locale(tmp_path):
     assert receipt["goal"] == goal and receipt["verifier_model"]
 
 
-@pytest.mark.parametrize("command", ["dispatch", "verify"])
+@pytest.mark.parametrize("command", ["advise", "dispatch", "verify"])
 def test_the_help_explains_every_exit_code(tmp_path, command):
     text = _run(tmp_path, _fakes(tmp_path), command, "--help").stdout
     codes = text[text.index("exit code"):]
-    assert all(word in codes for word in {"dispatch": ("0 ", "1 ", "2 ", "3 ", "verify"), "verify": ("0 PASS", "1 FAIL", "2 ")}[command])
+    assert all(word in codes for word in {
+        "advise": ("0 ", "1 BLOCKED", "64 "), "dispatch": ("0 ", "1 ", "2 ", "3 ", "verify"), "verify": ("0 PASS", "1 FAIL", "2 "),
+    }[command])
 
 
-@pytest.mark.parametrize("args", [("verify", "--goal", "g"), ("route",), ("dispatch", "--goal", "g", "--risk", "none"), ()])
+@pytest.mark.parametrize("args", [("verify", "--goal", "g"), ("route",), ("advise",), ("advise", "--goal", "g", "--risk", "high"),
+                                  ("dispatch", "--goal", "g", "--risk", "none"), ()])
 def test_a_wrong_command_line_never_looks_like_finished_work(tmp_path, args):
     p = _run(tmp_path, _fakes(tmp_path), *args)
     assert p.returncode == 64 and "usage:" in p.stderr and not p.stdout

@@ -1,10 +1,61 @@
 {
-  "context": { "fileName": ["AGENTS.md", "GEMINI.md"] },
+  "context": {
+    "fileName": [
+      "AGENTS.md",
+      "GEMINI.md"
+    ]
+  },
+  "skills": {
+    "enabled": false
+  },
   "mcpServers": {
     "vault-memory": {
       "command": "python",
-      "args": ["03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py", "--principal", "cloud_cli.gemini_cli"],
+      "args": [
+        "03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py",
+        "--principal",
+        "cloud_cli.gemini_cli"
+      ],
       "trust": false
     }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "name": "vault",
+            "type": "command",
+            "command": "echo \"\\\" | Out-Null; python -I .agents/hooks/vault_hook.py --runtime gemini --event SessionStart #\" >/dev/null; python3 -I .agents/hooks/vault_hook.py --runtime gemini --event SessionStart || python -I .agents/hooks/vault_hook.py --runtime gemini --event SessionStart",
+            "timeout": 20000
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "name": "vault",
+            "type": "command",
+            "command": "echo \"\\\" | Out-Null; python -I .agents/hooks/vault_hook.py --runtime gemini --event BeforeAgent #\" >/dev/null; python3 -I .agents/hooks/vault_hook.py --runtime gemini --event BeforeAgent || python -I .agents/hooks/vault_hook.py --runtime gemini --event BeforeAgent",
+            "timeout": 20000
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "name": "vault",
+            "type": "command",
+            "command": "echo \"\\\" | Out-Null; python -I .agents/hooks/vault_hook.py --runtime gemini --event BeforeTool; if (-not $?) { exit 2 }; exit 0 #\" >/dev/null; python3 -I .agents/hooks/vault_hook.py --runtime gemini --event BeforeTool || python -I .agents/hooks/vault_hook.py --runtime gemini --event BeforeTool || exit 2",
+            "timeout": 20000
+          }
+        ]
+      }
+    ]
   }
 }

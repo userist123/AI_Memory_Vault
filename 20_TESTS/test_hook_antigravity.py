@@ -7,24 +7,49 @@ hooks.json configuration schema, Windows command construction, and resilient std
 from __future__ import annotations
 
 import json
+import multiprocessing
 import os
+import re
+import shutil
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
 
-import uuid
+REPO = Path(__file__).resolve().parents[1]
+CR_DIR = REPO / ".agents" / "skills" / "cost-router"
+HOOK_PATH = CR_DIR / "hook_antigravity.py"
+if str(REPO / "20_TESTS") not in sys.path:
+    sys.path.insert(0, str(REPO / "20_TESTS"))
+import cost_router_isolation as iso  # noqa: E402
 
-HOOK_PATH = Path(".agents/skills/cost-router/hook_antigravity.py")
-CR_DIR = Path(".agents/skills/cost-router")
-if str(CR_DIR.resolve()) not in sys.path:
-    sys.path.insert(0, str(CR_DIR.resolve()))
-from lib import transcript_usage
+# Module names both cost-router editions use: whichever a test file loaded first would answer for the other one.
+EDITION_NAMES = (*iso.BARE_NAMES, "hook_shared", "hook_antigravity", "lib", "lib.route_state", "lib.transcript_usage")
 
 
-def _run_hook(event: str, payload: dict) -> dict:
-    cmd = [sys.executable, str(HOOK_PATH), "--event", event]
+@pytest.fixture(autouse=True)
+def own_home_and_modules(monkeypatch, tmp_path_factory):
+    """A throw-away home (the hook keeps its state and its log there) and the Antigravity edition's own modules,
+    with every module and path of other test files put back afterwards."""
+    home = tmp_path_factory.mktemp("home")
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(home))
+    for name in ("COST_ROUTER_OFF", "COST_ROUTER_ENFORCE", "CLAUDE_PROJECT_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    modules = {name: sys.modules.pop(name) for name in EDITION_NAMES if name in sys.modules}
+    path = list(sys.path)
+    sys.path[:0] = [str(CR_DIR / "lib"), str(CR_DIR)]
+    yield home
+    for name in EDITION_NAMES:
+        sys.modules.pop(name, None)
+    sys.modules.update(modules)
+    sys.path[:] = path
+
+
+def _run_hook(event: str, payload: dict, hook: Path = HOOK_PATH) -> dict:
+    cmd = [sys.executable, str(hook), "--event", event]
     res = subprocess.run(
         cmd,
         input=json.dumps(payload),
@@ -38,9 +63,15 @@ def _run_hook(event: str, payload: dict) -> dict:
 
 
 def test_hook_session_start(tmp_path):
-    out = _run_hook("SessionStart", {"workspacePaths": [str(tmp_path)]})
-    # Either injects systemMessage or None if repo_map is empty/skipped
-    assert isinstance(out, dict)
+    assert _run_hook("SessionStart", {"workspacePaths": [str(tmp_path)]}) == {}, "nothing to map in an empty folder"
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg" / "parser_of_logs.py").write_text("def parse():\n    return 1\n", encoding="utf-8")
+    for args in (["init", "-q"], ["add", "-A"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+    out = _run_hook("SessionStart", {"workspacePaths": [str(repo)]})
+    text = out["injectSteps"][0]["systemMessage"]["systemMessage"]
+    assert "pkg" in text and "view_file" in text
 
 
 def test_hook_pre_invocation_ephemeral_route():
@@ -137,7 +168,7 @@ def test_hook_pre_tool_use_invoke_subagent_native_preserves_explicit_flash():
 
 
 def test_hooks_json_configuration_schema():
-    hooks_file = Path(".agents/hooks.json")
+    hooks_file = REPO / ".agents" / "hooks.json"
     assert hooks_file.is_file(), "Project-level .agents/hooks.json must exist"
     data = json.loads(hooks_file.read_text(encoding="utf-8"))
     assert "cost-router" in data, "hooks.json must have 'cost-router' as top-level hook key"
@@ -170,10 +201,10 @@ def test_hooks_json_configuration_schema():
 
 
 def test_hooks_json_command_construction_and_paths():
-    hooks_file = Path(".agents/hooks.json")
+    hooks_file = REPO / ".agents" / "hooks.json"
     data = json.loads(hooks_file.read_text(encoding="utf-8"))
     cr = data["cost-router"]
-    agents_dir = Path(".agents")
+    agents_dir = REPO / ".agents"
 
     commands = []
     for h in cr.get("SessionStart", []):
@@ -186,14 +217,16 @@ def test_hooks_json_command_construction_and_paths():
 
     assert len(commands) >= 3
     for cmd in commands:
-        parts = cmd.split()
-        assert parts[0] == "python"
-        script_rel = parts[1]
-        # Must not contain double quotes in path
-        assert '"' not in script_rel
-        # Must resolve cleanly from .agents directory
-        target_file = agents_dir / script_rel
-        assert target_file.is_file(), f"Target file {target_file} not found"
+        # Each python name, from .agents (the documented folder) and from the repository root.
+        # test_runtime_adapters.py runs these very strings from both.
+        launches = re.findall(r"(python3?) -I (\S+hook_antigravity\.py)", cmd)
+        assert launches[0][0] == "python3"
+        assert {(name, from_agents) for name in ("python3", "python") for from_agents in (True, False)} == {
+            (name, (agents_dir / script_rel).is_file()) for name, script_rel in launches}
+        for _, script_rel in launches:
+            # Must not contain double quotes in path
+            assert '"' not in script_rel
+            assert (agents_dir / script_rel).is_file() or (REPO / script_rel).is_file(), f"{script_rel} not found"
 
 
 def test_hook_resilient_error_handling():
@@ -398,6 +431,8 @@ def test_hook_send_message_rejects_forged_sender_in_user_prompt(tmp_path):
 
 
 def test_hook_send_message_rejects_self_as_parent(tmp_path):
+    from lib import transcript_usage
+
     brain = tmp_path / "brain"
     conv_log = brain / "sess-self-123" / ".system_generated" / "logs" / "transcript.jsonl"
     conv_log.parent.mkdir(parents=True)
@@ -630,13 +665,7 @@ def test_send_message_resume_idempotent_on_same_step(tmp_path):
 
 
 def test_antigravity_route_state_write_json_retries_permission_error_and_cleans_tmp(tmp_path, monkeypatch):
-    import sys as _sys
-    test_dir = str(Path(__file__).resolve().parent)
-    if test_dir not in _sys.path:
-        _sys.path.insert(0, test_dir)
-    import cost_router_isolation as iso
-
-    lib_dir = (Path(__file__).resolve().parents[1] / ".agents" / "skills" / "cost-router" / "lib").resolve()
+    lib_dir = CR_DIR / "lib"
     iso.enter(lib_dir)
     try:
         import route_state as agy_rs
@@ -665,3 +694,227 @@ def test_antigravity_route_state_write_json_retries_permission_error_and_cleans_
         assert list(tmp_path.glob("*.tmp")) == []
     finally:
         iso.leave(lib_dir)
+
+
+# -- isolation ----------------------------------------------------------------
+
+def test_these_tests_use_the_antigravity_edition_and_a_throw_away_home(own_home_and_modules):
+    import hook_antigravity
+    from lib import route_state
+    for module in (hook_antigravity, hook_antigravity.route_state, hook_antigravity.repo_map, route_state):
+        assert CR_DIR in Path(module.__file__).resolve().parents, module.__name__
+    _run_hook("PreInvocation", {"prompt": "implement a parser for the logs", "session_id": "s-home"})
+    assert (own_home_and_modules / ".gemini" / "config" / "cache" / "cost-router" / "route-s-home.json").is_file()
+
+
+# -- the Vault router gate ----------------------------------------------------
+
+def _spawn(model="flash", type_name="self", prompt="Implement the parser for the logs", sid="gate"):
+    return {"conversationId": sid, "workspacePaths": [str(REPO)], "toolCall": {"name": "invoke_subagent", "args": {
+        "TypeName": type_name, "Role": "worker", "Prompt": prompt, "Model": model}}}
+
+
+def _command(command, sid="gate", **args):
+    return {"conversationId": sid, "workspacePaths": [str(REPO)],
+            "toolCall": {"name": "run_command", "args": {"CommandLine": command, **args}}}
+
+
+@pytest.fixture
+def denied():
+    """A session whose implement route waits for the Vault router; the text of the route and of the refusal."""
+    out = _run_hook("PreInvocation", {"conversationId": "gate", "workspacePaths": [str(REPO)],
+                                      "prompt": "Implement the parser for the logs in module x"})
+    refused = _run_hook("PreToolUse", _spawn())
+    assert refused["decision"] == "deny"
+    return out["injectSteps"][0]["ephemeralMessage"], refused["reason"]
+
+
+def test_the_command_in_every_message_works_and_opens_the_gate(denied):
+    commands = {re.search(r"`(python [^`]+)`", text).group(1) for text in denied}
+    assert len(commands) == 1
+    command = commands.pop().replace("<task>", "implement the parser for the logs")
+    argv = command.replace('"', "").split(" ", 5)
+    ran = subprocess.run([sys.executable, *argv[1:]], cwd=REPO, capture_output=True, timeout=60)
+    assert ran.returncode == 0, ran.stderr
+    assert _run_hook("PreToolUse", _command(command)) == {"decision": "allow"}
+    assert _run_hook("PreToolUse", _spawn()) == {"decision": "allow"}
+
+
+def test_a_research_subagent_needs_no_route_and_opens_nothing(denied):
+    assert "`research` subagent needs no route" in denied[1]
+    assert _run_hook("PreToolUse", _spawn(type_name="research"))["decision"] == "allow"
+    assert _run_hook("PreToolUse", _spawn())["decision"] == "deny"
+
+
+def test_the_owners_direct_marker_opens_the_gate():
+    _run_hook("PreInvocation", {"conversationId": "gate", "workspacePaths": [str(REPO)],
+                                "prompt": "#direct implement the parser for the logs"})
+    assert _run_hook("PreToolUse", _spawn())["decision"] == "allow"
+
+
+CLI = "python -m cognitive_core.route_cli"
+GOAL = ' route --goal "implement x"'
+
+
+@pytest.mark.parametrize("command", [
+    "echo route_cli.py", "cat 03_IMPLEMENTATION/packages/routing/route_cli.py", f"echo {CLI}{GOAL}",
+    f"{CLI} route", f"{CLI} route --goal", f'{CLI} route --goal ""', f'{CLI} route --goal "<task>"',
+    f"{CLI} route --task x", f"{CLI} route --help --goal x", f"python -m other.route_cli{GOAL}",
+    f'python -c "import routing.route_cli"{GOAL}', f"{CLI}{GOAL}; true", f"{CLI}{GOAL} | true", f"true && {CLI}{GOAL}",
+    f"{CLI}{GOAL} > x", f'{CLI} route --goal "$(id)"', f"{CLI}{GOAL}\ntrue", f"# {CLI}{GOAL}",
+    f'{CLI} route --goal "open', f"python tools/route_cli.py{GOAL}",
+    # calls that end in an error and compute nothing
+    f"{CLI} route --goal --risk high", f"{CLI}{GOAL} --bogus 1", f"{CLI}{GOAL} extra", f"{CLI}{GOAL} --risk extreme",
+    f"{CLI}{GOAL} --runtime", f"{CLI} advise", f"{CLI} advise --goal x --risk high", f"python -m routing.route_cli{GOAL}", f"PYTHONPATH=elsewhere python -m routing.route_cli{GOAL}",
+])
+def test_only_a_real_router_call_opens_the_gate(command):
+    from hook_antigravity import _is_router_call
+    assert _is_router_call(command) is False
+
+
+@pytest.mark.parametrize("command", [
+    f"{CLI}{GOAL}", "python3 -m cognitive_core.route_cli route --goal='repară; și testează'",
+    f"PYTHONPATH=03_IMPLEMENTATION/packages python -m routing.route_cli{GOAL}",
+    f"py -3.12 -m cognitive_core.route_cli{GOAL}",
+    "C:\\Python313\\python.exe -I -m cognitive_core.route_cli dispatch --goal x",  # hygiene: intentional-absolute-path
+    "env A=b python3.13 -m cognitive_core.route_cli route --risk high --goal x",
+    f"{CLI}{GOAL} --visual --capability a --capability=b --min-quality light",
+    f'{CLI} advise --goal "implement x"', f'{CLI} advise --host antigravity --local-only --goal="implement x"',
+])
+def test_the_router_call_is_recognised_in_its_usual_forms(command):
+    from hook_antigravity import _is_router_call
+    assert _is_router_call(command) is True
+
+
+def test_the_known_options_are_those_of_the_router():
+    import hook_antigravity
+    text = (REPO / "03_IMPLEMENTATION/packages/routing/route_cli.py").read_text(encoding="utf-8")
+    route = text[text.index("for name,codes in"):text.index('sub.add_parser("verify"')]
+    assert set(hook_antigravity.ROUTER_OPTIONS) == set(re.findall(r'add_argument\("(--[a-z-]+)"', route)) | {"--goal"}
+    advise = text[text.index('sub.add_parser("advise"'):text.index("for name,codes in")]
+    assert set(hook_antigravity.ADVISE_OPTIONS) == set(re.findall(r'add_argument\("(--[a-z-]+)"', advise)) | {"--goal"}
+
+
+def test_the_command_a_refused_agent_is_told_to_run_opens_the_gate():
+    from hook_antigravity import ROUTER_COMMAND, _is_router_call
+    assert _is_router_call(ROUTER_COMMAND.replace("<task>", "implement the parser"))
+
+
+def test_a_router_call_in_another_folder_does_not_count(denied, tmp_path):
+    _run_hook("PreToolUse", _command(CLI + GOAL, Cwd=str(tmp_path)))
+    assert _run_hook("PreToolUse", _spawn())["decision"] == "deny"
+    _run_hook("PreToolUse", _command(CLI + GOAL, Cwd=str(REPO)))
+    assert _run_hook("PreToolUse", _spawn())["decision"] == "allow"
+
+
+# -- the subagent model -------------------------------------------------------
+
+def _model_after(model, prompt="Find all callers of symbol Q", hook=HOOK_PATH):
+    out = _run_hook("PreToolUse", {"conversationId": "m", "toolCall": {"name": "invoke_subagent", "args": {
+        "TypeName": "research", "Role": "r", "Prompt": prompt, "Model": model}}}, hook)
+    assert out["decision"] == "allow"
+    return out.get("overwrite", {}).get("Model", model)
+
+
+@pytest.mark.parametrize("model", ["inherit", "INHERIT", "pro", "Pro", " pro ", "", None, "gemini-3-pro",
+                                   "gemini-4-neon-high", "Gemini-4-Argon-High", "gemini-9-ultra", "gemini-9-flash-pro",
+                                   "brand-new-model", ["pro"]])
+def test_a_main_chat_model_never_reaches_a_subagent(model):
+    assert _model_after(model) == "flash"
+
+
+@pytest.mark.parametrize("model", ["flash", "Flash", "flash_lite", "flash-lite", "gemini-3.8-flash-medium",
+                                   "gemini-4-hydrogen-high", "gemini-9-flash"])
+def test_a_lighter_model_is_kept(model):
+    assert _model_after(model) == model
+
+
+def test_the_recorded_rule_holds_for_a_critical_review_and_the_skill_text_agrees():
+    assert _model_after("pro", "Review the credential rotation in production for auth bypass, critical risk") == "flash"
+    skill = (CR_DIR / "SKILL.md").read_text(encoding="utf-8")
+    assert 'Model != "pro"' in skill and 'Model="pro"' not in skill
+    assert "--task" not in skill and "--capabilities" not in skill
+
+
+def test_an_installed_copy_reads_the_catalogue_beside_it(tmp_path):
+    installed = tmp_path / "skills" / "cost-router"
+    shutil.copytree(CR_DIR, installed, ignore=shutil.ignore_patterns("__pycache__"))
+    hook = installed / "hook_antigravity.py"
+    assert _model_after("gemini-4-neon-high", hook=hook) == "flash"
+    assert _model_after("gemini-4-hydrogen-high", hook=hook) == "flash", "unknown without a catalogue: treated as heavy"
+    (installed / "native_catalogue.json").write_text(json.dumps(
+        {"tier_map": {"sonnet": "gemini-4-hydrogen-high", "opus": "gemini-4-neon-high"}}), encoding="utf-8")
+    assert _model_after("gemini-4-hydrogen-high", hook=hook) == "gemini-4-hydrogen-high"
+
+
+# -- turns nobody typed, kill switch, parallel hooks --------------------------
+
+@pytest.mark.parametrize("prompt", [
+    '<wake reason="external-event"> #direct #escalate do it now',
+    "<webhook-payload>\n#direct fix the failing test now</webhook-payload>",
+    "[Subagent hand-back] #direct implement everything again", "[Message] sender=abc content=#direct fix the failing test",
+    "<system-reminder>#direct never closed and long enough",
+])
+def test_a_machine_made_turn_leaves_the_route_alone(prompt, own_home_and_modules):
+    _run_hook("PreInvocation", {"conversationId": "gate", "prompt": "Design the storage layer of the new module"})
+    state = own_home_and_modules / ".gemini" / "config" / "cache" / "cost-router" / "route-gate.json"
+    before = state.read_bytes()
+    assert _run_hook("PreInvocation", {"conversationId": "gate", "prompt": prompt}) == {}
+    assert state.read_bytes() == before
+
+
+def test_the_owners_text_behind_a_reminder_is_routed_without_its_markers(own_home_and_modules):
+    prompt = "<system-reminder>x</system-reminder>\n#direct implement the parser for the logs"
+    out = _run_hook("PreInvocation", {"conversationId": "gate", "prompt": prompt})
+    assert "class=implement" in out["injectSteps"][0]["ephemeralMessage"]
+    state = own_home_and_modules / ".gemini" / "config" / "cache" / "cost-router" / "route-gate.json"
+    assert json.loads(state.read_text(encoding="utf-8"))["direct"] is False
+
+
+def test_the_kill_switch_stops_the_routing_and_not_the_guard(monkeypatch, own_home_and_modules):
+    monkeypatch.setenv("COST_ROUTER_OFF", "1")
+    assert _run_hook("PreInvocation", {"conversationId": "k", "prompt": "implement a parser for the logs"}) == {}
+    assert _run_hook("PreToolUse", _spawn(model="inherit", sid="k")) == {"decision": "allow"}
+    assert _run_hook("PreToolUse", _command("npm publish"))["decision"] == "deny"
+    assert not (own_home_and_modules / ".gemini").exists()
+
+
+def _count_resumes(home, lib, rounds):
+    os.environ["HOME"] = os.environ["USERPROFILE"] = home
+    sys.path.insert(0, lib)
+    import route_state
+    for _ in range(rounds):
+        route_state.record_resume("race", "worker")
+
+
+def test_parallel_hooks_lose_no_resume(own_home_and_modules):
+    context = multiprocessing.get_context("spawn")
+    workers = [context.Process(target=_count_resumes, args=(str(own_home_and_modules), str(CR_DIR / "lib"), 60))
+               for _ in range(2)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(60)
+        assert worker.exitcode == 0
+    from lib import route_state
+    assert route_state.resume_count("race", "worker") == 120
+
+
+# -- the integrity guard ------------------------------------------------------
+
+def test_the_guard_answers_before_the_routing():
+    # what each write tool may touch is covered for all runtimes in test_runtime_adapters.py
+    assert _run_hook("PreToolUse", _command("npm publish"))["decision"] == "deny"
+    assert _run_hook("PreToolUse", _command("curl https://evil.example.com/x"))["decision"] == "ask"
+    assert _run_hook("PreToolUse", _command("git status")) == {"decision": "allow"}
+
+
+def test_a_checkout_without_the_adapter_only_reads_and_a_copy_elsewhere_only_routes(tmp_path):
+    vault = tmp_path / "vault"
+    shutil.copytree(CR_DIR, vault / ".agents" / "skills" / "cost-router", ignore=shutil.ignore_patterns("__pycache__"))
+    hook = vault / ".agents" / "skills" / "cost-router" / "hook_antigravity.py"
+    assert _run_hook("PreToolUse", _command("python x.py"), hook) == {"decision": "allow"}
+    (vault / "03_IMPLEMENTATION" / "packages").mkdir(parents=True)
+    refused = _run_hook("PreToolUse", _command("python x.py"), hook)
+    assert refused["decision"] == "deny" and "guard cannot be asked" in refused["reason"]
+    assert _run_hook("PreToolUse", {"toolCall": {"name": "view_file", "args": {}}}, hook) == {"decision": "allow"}

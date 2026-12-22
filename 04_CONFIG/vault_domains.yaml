@@ -285,9 +285,9 @@ domains:
     trust: unverified
     keywords: [sub-skill, skill imbricat, nested skill, SKILL.md]
   claude_config:
-    title: Configurația Claude Code — subagenți (.claude/agents) și skill-uri locale (.claude/skills)
-    roots: [".claude/agents", ".claude/skills"]
-    keywords: [claude code, subagent, vault-worker, vault-reviewer, explore, cost-router, vault-agent-contract, critical-review, skill claude]
+    title: Configurația Claude Code — subagenți (.claude/agents) și skill-uri locale (.claude/skills); hook-urile și subagenții pentru Codex, Gemini CLI și Antigravity (.agents/hooks, .gemini/agents)
+    roots: [".claude/agents", ".claude/skills", ".agents/hooks", ".gemini/agents"]
+    keywords: [claude code, subagent, vault-worker, vault-reviewer, explore, cost-router, vault-agent-contract, critical-review, skill claude, hook codex, hook gemini, hook antigravity]
   entry:
     title: Fișierele de intrare ale repo-ului — contractele agenților și README
     roots: ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md", "README.en.md"]

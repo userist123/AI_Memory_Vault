@@ -228,8 +228,8 @@ def test_the_line_says_when_the_agent_belongs_to_another_runtime():
     answer = unified_route(GOAL, runtime="codex")
     agent = answer["vault_agent"]
     own, other = dict(agent, runtime="codex"), dict(agent, runtime="claude_code")
-    assert render_line({**answer, "vault_agent": own}).endswith(f"vault={agent['status']}:{agent['primary']}")
-    assert f"vault={agent['status']}:{agent['primary']}@claude_code" in render_line({**answer, "vault_agent": other})
+    assert f"vault={agent['status']}:{agent['primary']}" in render_line({**answer, "vault_agent": own}).split()
+    assert f"vault={agent['status']}:{agent['primary']}@claude_code" in render_line({**answer, "vault_agent": other}).split()
 
 
 def test_wording_about_a_local_thing_is_not_a_privacy_request(server):

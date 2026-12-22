@@ -81,18 +81,23 @@ def test_the_tool_the_contract_names_is_the_tool_the_server_has():
 
 def test_the_cli_fallback_runs_from_the_repository_root(tmp_path):
     commands = [c for c in fenced(section(read(AGENTS_PATH), ROUTING), "bash") if "route_cli" in c]
-    assert commands == ['python -m cognitive_core.route_cli route --goal "<task>"']  # no variable to set first
+    assert commands == ['python -m cognitive_core.route_cli advise --goal "<task>"']  # no variable to set first
     env = clean_env(tmp_path)
-    args = [sys.executable, "-m", "cognitive_core.route_cli", "route", "--goal", "rename a variable in one file"]
-    out = subprocess.run(args, cwd=REPO, env=env, capture_output=True, text=True, timeout=120)
-    assert out.returncode == 0, out.stdout + out.stderr
-    assert json.loads(out.stdout)["status"] in {"ROUTED", "PLANNED"}
-    for flag in ("--local-only", "--risk", "`model_floor`"):
-        assert flag in section(read(AGENTS_PATH), ROUTING), flag
-    private = subprocess.run(args + ["--local-only", "--risk", "high"], cwd=REPO, env=env,
-                             capture_output=True, text=True, timeout=120)
-    decision = json.loads(private.stdout)  # BLOCKED (exit 1) is a valid answer, a usage error is not
-    assert decision["primary"] is None or decision["primary"]["runtime_id"] == "local_llm"
+    text = section(read(AGENTS_PATH), ROUTING)
+    assert "`--local-only`" in text and "`--host <your runtime>`" in text
+
+    def ask(*options):
+        args = [sys.executable, "-m", "cognitive_core.route_cli", "advise", "--goal", "fa un site pentru o cafenea", *options]
+        out = subprocess.run(args, cwd=REPO, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+        return out, json.loads(out.stdout)
+
+    for host in re.findall(r"`([a-z]+)`", re.search(r"`--host <your runtime>` \((.*?)\)", text).group(1)):
+        out, answer = ask("--host", host)
+        assert out.returncode == 0 and answer["skill"]["id"] == "designer-ui" and answer["native_model"], host
+        assert (REPO / answer["skill"]["path"]).is_file()
+    out, answer = ask("--local-only")  # BLOCKED (exit 1) is a valid answer, a usage error is not
+    assert out.returncode in (0, 1) and answer["status"] in ("ok", "blocked")
+    assert not answer["claude_model"] and not answer["native_model"]
 
 
 # -- AGENTS.md: skills --------------------------------------------------------

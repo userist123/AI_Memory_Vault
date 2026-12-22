@@ -7,3 +7,8 @@ command = "python"
 args = ["03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py", "--principal", "cloud_cli.codex"]
 startup_timeout_sec = 30
 tool_timeout_sec = 60
+
+# Codex would fill its list of skills here from the imported library in .agents/skills and cut it off at the letter "a".
+# The owner's skills are in the table of AGENTS.md; an installed one still opens with `$name`.
+[skills]
+include_instructions = false

@@ -144,6 +144,9 @@ def test_render_line_accepts_anything():
 GOLDEN = json.loads((REPO / "20_TESTS" / "fixtures" / "specialist_golden.json").read_text(encoding="utf-8"))
 
 
+HELPERS = {"codex": ".codex/agents/{}.toml", "gemini_cli": ".gemini/agents/{}.md"}
+
+
 def _in_the_repository(skill: str) -> bool:
     return any((REPO / base / "skills" / skill / "SKILL.md").is_file() for base in (".claude", ".agents"))
 
@@ -155,9 +158,10 @@ def test_every_runtime_is_told_the_same_specialist(runtime):
     for row in GOLDEN["prompts"]:
         want = row["skill"] if row["skill"] and _in_the_repository(row["skill"]) else None
         got = unified_route(row["prompt"], runtime=runtime)["skill"]
-        if (got and got["id"]) != want:
-            wrong[row["prompt"]] = (want, got)
         assert got is None or (REPO / got["path"]).is_file()
+        helper = bool(got) and got["path"] == HELPERS.get(runtime, "").format(got["id"])  # an agent of its own, not a skill
+        if (got and got["id"]) != want and not (helper and want is None):
+            wrong[row["prompt"]] = (want, got)
     assert wrong == {}
     assert sum(1 for r in GOLDEN["prompts"] if r["skill"] and _in_the_repository(r["skill"])) > 100
 
@@ -165,9 +169,10 @@ def test_every_runtime_is_told_the_same_specialist(runtime):
 def test_a_helper_agent_is_named_only_to_a_runtime_that_has_it():
     goal = "repara testul care pica in test_route.py"
     assert unified_route(goal, runtime="claude_code")["skill"] == {"id": "vault-worker", "path": ".claude/agents/vault-worker.md"}
-    for runtime in ("codex", "gemini_cli", "antigravity", "chatgpt", "unknown"):
-        got = unified_route(goal, runtime=runtime)["skill"]
-        assert got is None or got["path"].startswith((".codex/agents/", ".gemini/agents/")), runtime
+    for runtime in ("codex", "gemini_cli"):
+        assert unified_route(goal, runtime=runtime)["skill"] == {"id": "vault-worker", "path": HELPERS[runtime].format("vault-worker")}
+    for runtime in ("antigravity", "chatgpt", "unknown"):
+        assert unified_route(goal, runtime=runtime)["skill"] is None, runtime
 
 
 DOERS = ("claude_code", "codex", "gemini_cli", "antigravity")
