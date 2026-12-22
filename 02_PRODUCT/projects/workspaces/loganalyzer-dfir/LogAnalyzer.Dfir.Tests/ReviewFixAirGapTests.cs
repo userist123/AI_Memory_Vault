@@ -186,8 +186,13 @@ public class ReviewFixAirGapTests
         }
         Assert.Empty(With(true));
         Assert.Contains("nu sunt setate", Assert.Single(With(false)).Description);
-        var unread = Assert.Single(With(null)).Description;
-        Assert.Contains("nu au putut fi citite", unread);
+        // Deny_Write was read (not set), Deny_All was not: each is told as it is, and neither the title nor the plain sentence says writing is not blocked
+        var finding = Assert.Single(With(null));
+        var unread = finding.Description;
+        Assert.Contains("(Deny_All) nu a putut fi citită", unread);
+        Assert.Contains("(Deny_Write) nu este setată", unread);
         Assert.DoesNotContain("nu sunt setate", unread);
+        Assert.Contains("nu se știe", finding.Title);
+        Assert.Contains("nu se știe", LogAnalyzer.Dfir.Language.PlainStory.Fallback(finding));
     }
 }

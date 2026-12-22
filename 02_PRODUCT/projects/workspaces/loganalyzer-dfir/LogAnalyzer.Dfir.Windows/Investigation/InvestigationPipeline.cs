@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Principal;
 using System.Text.Json;
 using LogAnalyzer.Dfir.Analysis;
@@ -702,7 +702,9 @@ public sealed class InvestigationPipeline
             r.ProcedureProfileSha256 = ProfileSnapshot.WriteTo(ws, procedureProfile, profileIssues);
             maintenance = ProfileSnapshot.MaintenancePolicyFor(procedureProfile, r.Timeline.Where(e => e.Time.Utc is not null).Select(e => e.Time.Utc!.Value), ws.Info.Timezone);
         }
-        var found = new List<Finding>(Correlation.Run(r.Timeline, maintenance, procedureProfile));
+        var unreadTexts = new List<TimelineEvent>();
+        var found = new List<Finding>(Correlation.Run(r.Timeline, maintenance, procedureProfile, unreadTexts));
+        if (UnreadTexts.Gap(unreadTexts) is { } unreadGap) r.Gaps.Add(unreadGap);
         // WP14a: removable media against the media register, CD/DVD, and NIC / Wi-Fi / Bluetooth / DHCP on an air-gapped or standalone scope.
         progress?.Report("Suporturi de stocare amovibile și integritate air-gap");
         int wp14No = LiveStateAnalyzer.MaxFindingNo(found);

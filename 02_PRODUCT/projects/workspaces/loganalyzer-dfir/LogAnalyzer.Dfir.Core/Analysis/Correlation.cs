@@ -131,7 +131,7 @@ public static class Correlation
 
     private static readonly System.Text.RegularExpressions.Regex DefenderCommand = new(
         @"(?:set|add)-mppreference\b[^\r\n]*?-(?:exclusion(?:path|extension|process|ipaddress)\b|disable(?:realtimemonitoring|behaviormonitoring|ioavprotection|scriptscanning|blockatfirstseen|intrusionpreventionsystem|archivescanning)\s*[: ]\s*(?:\$true|1)\b)",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.NonBacktracking, TimeSpan.FromMilliseconds(200));
 
     private static readonly System.Text.RegularExpressions.Regex DefenderWeakeningValue = new(
         @"\\(?:ASROnly(?:PerRule)?)?Exclusions(?:\\|_)(?!DisableAutoExclusions\b)|\bDisable(?:RealtimeMonitoring|BehaviorMonitoring|IOAVProtection|ScriptScanning|OnAccessProtection|AntiSpyware|AntiVirus|BlockAtFirstSeen|ArchiveScanning)\s*=\s*(?:0x)?0*1\b|TamperProtection\s*=\s*(?:0x)?0*4\b|SpynetReporting\s*=\s*(?:0x)?0+\b",
@@ -295,7 +295,7 @@ public static class Correlation
 
     /// <summary>A command that asks Microsoft Defender to be weakened, by the shared judge or by the older, wider pattern.</summary>
     private static bool IsDefenderCommand(string text) =>
-        DefenderCommand.IsMatch(text) || ProtectionCommands.InText(text).Any(c => c.Act is not (ProtectionAct.FirewallOff or ProtectionAct.ExclusionRemoved));
+        DefenderCommand.IsMatch(ProtectionCommands.Acting(text)) || ProtectionCommands.InText(text).Any(c => c.Act is not (ProtectionAct.FirewallOff or ProtectionAct.ExclusionRemoved));
 
     private static bool WeakensDefender(string newValue) => newValue.Length > 0 && DefenderWeakeningValue.IsMatch(newValue);
 
@@ -309,7 +309,8 @@ public static class Correlation
     /// </summary>
     public static string CommandExecutable(string command)
     {
-        var m = CommandExecutableRx.Match(command ?? "");
+        // leading blanks are dropped first: the pattern would try the rest of the text again after each of them
+        var m = CommandExecutableRx.Match((command ?? "").TrimStart());
         return !m.Success ? "" : (m.Groups["q"].Success ? m.Groups["q"].Value : m.Groups["p"].Value).Trim();
     }
 
@@ -341,7 +342,8 @@ public static class Correlation
 
     /// <param name="maintenancePolicy">Approved log-clearing accounts and maintenance windows from the procedure profile; <c>null</c> = not defined yet.</param>
     /// <param name="profile">The procedure profile (approved software, ...) for the WP11 rules; <c>null</c> = none, nothing is approved.</param>
-    public static List<Finding> Run(IReadOnlyList<TimelineEvent> events, LogMaintenancePolicy? maintenancePolicy = null, ProcedureProfile? profile = null)
+    public static List<Finding> Run(IReadOnlyList<TimelineEvent> events, LogMaintenancePolicy? maintenancePolicy = null, ProcedureProfile? profile = null,
+        ICollection<TimelineEvent>? unread = null)
     {
         var f = new List<Finding>();
         int n = 0;
@@ -350,6 +352,14 @@ public static class Correlation
         string F(TimelineEvent e, params string[] keys) => Wp11Rules.F(e, keys);
         bool Ev(TimelineEvent e, string channel, params int[] ids) =>
             e.Source.Equals("EventLog:" + channel, StringComparison.OrdinalIgnoreCase) && int.TryParse(e.EventId, out var id) && ids.Contains(id);
+
+        // the text of a command is written by whoever runs it: one that cannot be judged in time, or only in part, is left and counted, never the end of the analysis
+        bool Judged(TimelineEvent e, string text, Func<string, bool> judge)
+        {
+            if (ProtectionCommands.IsCut(text)) unread?.Add(e);
+            try { return judge(text); }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { unread?.Add(e); return false; }
+        }
 
         // 1. Defender detections and tampering with Defender.
         // Planner #15 F1: one finding per detected item (the container path; every threat found in it is listed), with the count and first/last time;
@@ -489,8 +499,8 @@ public static class Correlation
         const string DefenderChannel = "Microsoft-Windows-Windows Defender/Operational";
         var tamper = events.Where(e => Ev(e, DefenderChannel, 5001, 5010, 5012, 5013) ||
                                        Ev(e, DefenderChannel, 5007) && WeakensDefender(F(e, "New Value", "NewValue"))).ToList();
-        var tamperCommands = Wp11Rules.ProcessStarts(events).Where(p => IsDefenderCommand(p.CommandLine)).Select(p => p.Event)
-            .Concat(events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104) && IsDefenderCommand(F(e, "ScriptBlockText")))).ToList();
+        var tamperCommands = Wp11Rules.ProcessStarts(events).Where(p => Judged(p.Event, p.CommandLine, IsDefenderCommand)).Select(p => p.Event)
+            .Concat(events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104) && Judged(e, F(e, "ScriptBlockText"), IsDefenderCommand))).ToList();
         if (tamper.Count + tamperCommands.Count > 0)
         {
             var all = tamper.Concat(tamperCommands).Where(e => e.Time.Utc is not null).ToList();
@@ -524,8 +534,8 @@ public static class Correlation
         }
 
         static bool FirewallOffCommand(string text) => ProtectionCommands.InText(text).Any(c => c.Act == ProtectionAct.FirewallOff);
-        var firewall = Wp11Rules.ProcessStarts(events).Where(p => FirewallOffCommand(p.CommandLine)).Select(p => p.Event)
-            .Concat(events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104) && FirewallOffCommand(F(e, "ScriptBlockText")))).ToList();
+        var firewall = Wp11Rules.ProcessStarts(events).Where(p => Judged(p.Event, p.CommandLine, FirewallOffCommand)).Select(p => p.Event)
+            .Concat(events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104) && Judged(e, F(e, "ScriptBlockText"), FirewallOffCommand))).ToList();
         if (firewall.Count > 0)
         {
             var dated = firewall.Where(e => e.Time.Utc is not null).ToList();

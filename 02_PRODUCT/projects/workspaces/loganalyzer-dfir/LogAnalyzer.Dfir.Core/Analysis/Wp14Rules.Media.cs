@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.Devices;
+﻿using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Registers;
@@ -152,7 +152,11 @@ public static partial class Wp14Rules
             else
             {
                 bool Holds(string u) => users.ForAccount(u).Any(r => r.Level is { } held && SecrecyLevels.AtLeast(held, need) && ClearanceValidAt(r, times));
-                if (!o.Users.Any(Holds))
+                // without the time of the observation the dates of a clearance cannot be compared: that is not a clearance that does not cover it
+                bool undated = times.Count == 0 && !o.Users.Any(Holds) && o.Users.Any(u => users.ForAccount(u).Any(r => r.Level is { } held && SecrecyLevels.AtLeast(held, need)));
+                if (undated)
+                    why.Add($"valabilitatea abilitării utilizatorului ({string.Join(", ", o.Users)}) nu se poate compara: ora observării este necunoscută");
+                else if (!o.Users.Any(Holds))
                 {
                     why.Add($"abilitarea utilizatorului ({string.Join(", ", o.Users)}) nu acoperă nivelul suportului ({need.Name}) în registrul de utilizatori, la momentul observat");
                     differs = true;
