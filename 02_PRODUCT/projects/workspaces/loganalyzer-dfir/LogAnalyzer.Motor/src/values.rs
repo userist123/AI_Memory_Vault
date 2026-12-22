@@ -7,6 +7,7 @@ use crate::text::{Place, push_ansi, push_utf16};
 pub const NULL: u8 = 0x00;
 pub const STRING: u8 = 0x01;
 pub const ANSI_STRING: u8 = 0x02;
+pub const UINT64: u8 = 0x0A;
 pub const BINARY: u8 = 0x0E;
 pub const SID: u8 = 0x13;
 pub const BINXML: u8 = 0x21;

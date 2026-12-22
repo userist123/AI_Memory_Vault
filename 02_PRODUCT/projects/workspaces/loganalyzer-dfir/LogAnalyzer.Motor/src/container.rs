@@ -110,15 +110,17 @@ pub enum Chunk {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Number {
     Known(u64),
-    /// Never used, or emptied to be used next.
+    /// Emptied to be used next.
     None,
+    /// Only zeros: the log never reached this place, so nothing behind it was used either.
+    Unused,
     Damaged,
 }
 
 /// `head` = the first 512 bytes of the chunk; fewer count as damaged.
 pub fn first_record_number(head: &[u8]) -> Number {
     if head.len() == CHUNK_HEADER_SIZE && head.iter().all(|&b| b == 0) {
-        return Number::None;
+        return Number::Unused;
     }
     match u64_at(head, 8) {
         Some(number) if head.starts_with(CHUNK_MAGIC) && header_intact(head) == Some(true) => match number {

@@ -102,6 +102,17 @@ struct Program {
     roots: u32,
     /// The value the (only) root element depends on.
     root_slot: u16,
+    record_id: RecordId,
+}
+
+/// What `Event/System/EventRecordID` holds.
+#[derive(Debug, Clone, Copy)]
+enum RecordId {
+    /// There is no such element, or something else in it.
+    None,
+    Slot(u16),
+    /// A forwarded event states its number as text.
+    Number(u64),
 }
 
 struct Known {
@@ -160,6 +171,10 @@ pub struct Renderer {
     chunk_xml: usize,
     /// Longest `out` this record may lead to.
     limit: usize,
+    /// Of the program that is being read.
+    record_id_place: RecordId,
+    /// Of the record that is being rendered.
+    record_id: Option<u64>,
 }
 
 impl Default for Renderer {
@@ -184,6 +199,8 @@ impl Renderer {
             chunk_work: MAX_CHUNK_WORK,
             chunk_xml: MAX_CHUNK_XML,
             limit: 0,
+            record_id_place: RecordId::None,
+            record_id: None,
         }
     }
 
@@ -204,16 +221,18 @@ impl Renderer {
 
     /// Appends the XML of the record whose binary XML is `chunk[region]`. On an error `out` holds a part of it, for the caller to remove.
     /// `chunk` is the whole chunk (offsets count from its start) and stays the same from one [`Self::start_chunk`] to the next.
-    pub fn record(&mut self, chunk: &[u8], region: Range<usize>, out: &mut Vec<u8>) -> Result<(), Stop> {
+    /// Returns the number in `Event/System/EventRecordID`, if the event states one.
+    pub fn record(&mut self, chunk: &[u8], region: Range<usize>, out: &mut Vec<u8>) -> Result<Option<u64>, Stop> {
         let start = out.len();
         let work = MAX_RECORD_WORK.min(self.chunk_work);
         self.values.clear();
         self.record_work = work;
+        self.record_id = None;
         self.limit = start + MAX_RECORD_XML.min(self.chunk_xml);
         let result = self.fragment(chunk, region, 0, true, out);
         self.chunk_work -= work - self.record_work;
         self.chunk_xml = self.chunk_xml.saturating_sub(out.len() - start);
-        result
+        result.map(|()| self.record_id)
     }
 
     #[inline]
@@ -308,6 +327,7 @@ impl Renderer {
         let (ops, literals) = (self.ops.len(), self.literals.len());
         self.pending = literals;
         self.open.clear();
+        self.record_id_place = RecordId::None;
         let program = self.compile(chunk, at, limit, in_template);
         if program.is_err() {
             self.ops.truncate(ops);
@@ -329,10 +349,8 @@ impl Renderer {
         let mut root_slot = NO_SLOT;
         while at < limit {
             self.work(1)?;
-            if self.literals.len() > MAX_LITERALS || self.ops.len() > MAX_OPS {
-                return Err(Stop::Limit("the templates of the chunk are too large"));
-            }
             let token = chunk[at];
+            let text_before = self.literals.len();
             let outside = self.open.is_empty();
             match token {
                 END => break,
@@ -407,12 +425,21 @@ impl Renderer {
                 }
                 _ => return Err(Stop::Bad("an unknown token in the binary XML")),
             }
+            self.added(text_before)?;
         }
         if at > limit || !self.open.is_empty() {
             return Err(ENDS_EARLY);
         }
         self.step();
-        Ok(Program { first, last: self.ops.len() as u32, end: at as u32, depth: depth as u8, roots, root_slot })
+        Ok(Program { first, last: self.ops.len() as u32, end: at as u32, depth: depth as u8, roots, root_slot, record_id: self.record_id_place })
+    }
+
+    /// Text that was added to the literals from `before` on: it must fit, and counts as work (a name of 60 KB is a reference of 4 bytes).
+    fn added(&mut self, before: usize) -> Result<(), Stop> {
+        if self.literals.len() > MAX_LITERALS || self.ops.len() > MAX_OPS {
+            return Err(Stop::Limit("the templates of the chunk are too large"));
+        }
+        self.work((self.literals.len().saturating_sub(before) / 64) as u32)
     }
 
     /// Text, a character or an entity at `at`, appended to the literals; `None` for any other token.
@@ -522,17 +549,28 @@ impl Renderer {
         }
         self.literals.push(b'\'');
         self.end_skip(skip);
+        self.added(start)?;
         Ok(at)
     }
 
     fn end_tag(&mut self) {
         let Some(open) = self.open.pop() else { return };
+        let text_end = self.literals.len();
+        let number_of_event = self.open.len() == 2 && self.literals[open.name.clone()] == *b"EventRecordID" && self.literals[self.open[1].name.clone()] == *b"System";
         self.literals.extend_from_slice(b"</");
-        self.literals.extend_from_within(open.name);
+        self.literals.extend_from_within(open.name.clone());
         self.literals.push(b'>');
         if let (Some(op), false) = (open.value, open.other) {
-            if let Op::Content { first, open: text, close, .. } = &mut self.ops[op] {
+            if let Op::Content { slot, first, open: text, close, .. } = &mut self.ops[op] {
                 (*first, *text, *close) = (open.first as u32, open.open as u32, self.literals.len() as u32);
+                if number_of_event {
+                    self.record_id_place = RecordId::Slot(*slot);
+                }
+            }
+        } else if number_of_event && open.value.is_none() {
+            let digits = &self.literals[open.name.end + 1..text_end];
+            if let Some(number) = std::str::from_utf8(digits).ok().filter(|d| d.bytes().all(|b| b.is_ascii_digit())).and_then(|d| d.parse().ok()) {
+                self.record_id_place = RecordId::Number(number);
             }
         }
         self.end_skip(open.skip);
@@ -598,6 +636,16 @@ impl Renderer {
     fn run(&mut self, chunk: &[u8], program: Program, base: usize, depth: usize, out: &mut Vec<u8>) -> Result<(), Stop> {
         if depth + program.depth as usize > MAX_DEPTH {
             return Err(TOO_DEEP);
+        }
+        if depth == 0 {
+            match program.record_id {
+                RecordId::None => {}
+                RecordId::Number(number) => self.record_id = Some(number),
+                RecordId::Slot(slot) => {
+                    let value = self.value(base, slot)?;
+                    self.record_id = value.bytes(chunk).try_into().ok().filter(|_| value.kind == values::UINT64).map(u64::from_le_bytes);
+                }
+            }
         }
         self.steps(chunk, program.first as usize..program.last as usize, 0, base, depth, out)
     }

@@ -89,14 +89,15 @@ fn oldest_chunk(log: Log, chunks: u64) -> u64 {
         // The count starts at 1: nothing is older.
         Number::Known(1) => return 0,
         Number::Known(first) => first,
-        Number::None | Number::Damaged => return lowest_number(log, chunks),
+        Number::None | Number::Unused | Number::Damaged => return lowest_number(log, chunks),
     };
-    // Everything before the place counts from `first` up, everything after it is lower.
+    // Everything before the place counts from `first` up, everything after it is lower, or was never used.
     let (mut low, mut high) = (1, chunks);
     while low < high {
         let middle = low + (high - low) / 2;
         match first_number(log, middle) {
             Number::Known(n) if n < first => high = middle,
+            Number::Unused => high = middle,
             // The chunk that was emptied to be used next lies just before the oldest one.
             Number::Known(_) | Number::None => low = middle + 1,
             Number::Damaged => return lowest_number(log, chunks),
@@ -110,7 +111,7 @@ fn lowest_number(log: Log, chunks: u64) -> u64 {
     let numbers = (0..chunks).filter_map(|index| match first_number(log, index) {
         Number::Known(n) => Some((n, index)),
         // A chunk that cannot be read is reported when its turn comes.
-        Number::None | Number::Damaged => None,
+        Number::None | Number::Unused | Number::Damaged => None,
     });
     numbers.min().map_or(0, |(_, index)| index)
 }
@@ -220,7 +221,7 @@ fn write_in_order(shared: &Shared, chunks: u64, output: &mut dyn Write) -> io::R
 }
 
 fn worker(shared: &Shared, log: Log, first: u64, chunks: u64) {
-    let mut reader = ChunkReader::new(log);
+    let mut reader = ChunkReader::new(log.source, log.length);
     loop {
         let (position, mut out) = {
             let mut state = shared.lock();
@@ -261,20 +262,21 @@ fn worker(shared: &Shared, log: Log, first: u64, chunks: u64) {
 }
 
 /// Reads and renders one chunk after the other; its buffers and tables are used again.
-struct ChunkReader<'a> {
+pub struct ChunkReader<'a> {
     log: Log<'a>,
     data: Vec<u8>,
     renderer: Renderer,
 }
 
 impl<'a> ChunkReader<'a> {
-    fn new(log: Log<'a>) -> Self {
-        ChunkReader { log, data: vec![0; CHUNK_SIZE], renderer: Renderer::new() }
+    /// `length` = the size of the log when it was opened.
+    pub fn new(source: &'a dyn Source, length: u64) -> Self {
+        ChunkReader { log: Log { source, length }, data: vec![0; CHUNK_SIZE], renderer: Renderer::new() }
     }
 
     /// Appends the frames of the chunk to `out`. `hand_over` is called when `out` is large: it takes the content and leaves an empty
     /// buffer, or returns false when nobody wants the rest. `None` = stopped that way.
-    fn chunk(&mut self, index: u32, out: &mut Vec<u8>, hand_over: &mut dyn FnMut(&mut Vec<u8>) -> bool) -> Option<Totals> {
+    pub fn chunk(&mut self, index: u32, out: &mut Vec<u8>, hand_over: &mut dyn FnMut(&mut Vec<u8>) -> bool) -> Option<Totals> {
         let bad_chunk = |out: &mut Vec<u8>, first_id, last_id, code, text| {
             frames::problem(out, index, 0, first_id, last_id, code, text);
             Some(Totals { chunks_bad: 1, problems: 1, ..Totals::default() })
@@ -316,9 +318,9 @@ impl<'a> ChunkReader<'a> {
                 }
             };
             let start = out.len();
-            frames::begin_record(out, record.id, record.written, index, at as u32);
+            frames::begin_record(out, record.written, index, at as u32);
             let region = at + RECORD_HEADER_SIZE..at + record.size - 4;
-            let rendered = self.renderer.record(&self.data, region, out).and_then(|()| match frames::end_record(out, start) {
+            let rendered = self.renderer.record(&self.data, region, out).and_then(|id| match frames::end_record(out, start, id.unwrap_or(record.id)) {
                 true => Ok(()),
                 false => Err(crate::binxml::Stop::Limit("the record is too large")),
             });

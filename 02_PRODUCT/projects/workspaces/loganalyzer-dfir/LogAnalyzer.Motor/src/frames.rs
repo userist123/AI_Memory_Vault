@@ -22,24 +22,27 @@ pub enum Code {
     FileEndsEarly = 5,
 }
 
-/// Starts a record frame; [`end_record`] writes its length once the XML is behind it.
-pub fn begin_record(out: &mut Vec<u8>, id: u64, written: u64, chunk: u32, offset: u32) {
+/// Starts a record frame; [`end_record`] writes its length and the number of the event once the XML is behind it.
+pub fn begin_record(out: &mut Vec<u8>, written: u64, chunk: u32, offset: u32) {
     out.extend_from_slice(&[0; 4]);
     out.push(KIND_RECORD);
-    out.extend_from_slice(&id.to_le_bytes());
+    out.extend_from_slice(&[0; 8]);
     out.extend_from_slice(&written.to_le_bytes());
     out.extend_from_slice(&chunk.to_le_bytes());
     out.extend_from_slice(&offset.to_le_bytes());
 }
 
-/// `start` = where [`begin_record`] began. False when the frame would be longer than the contract allows (nothing is changed then).
+/// `start` = where [`begin_record`] began; `id` = the EventRecordID that the XML states. In an exported log it is not the number in the
+/// record header: the export numbers its records again, while the XML (and `EventRecord.RecordId` on Windows) keeps the number of the
+/// station's log. False when the frame would be longer than the contract allows (nothing is changed then).
 #[must_use]
-pub fn end_record(out: &mut [u8], start: usize) -> bool {
+pub fn end_record(out: &mut [u8], start: usize, id: u64) -> bool {
     let length = out.len() - start - 4;
     if length > MAX_FRAME {
         return false;
     }
     out[start..start + 4].copy_from_slice(&(length as u32).to_le_bytes());
+    out[start + 5..start + 13].copy_from_slice(&id.to_le_bytes());
     true
 }
 
