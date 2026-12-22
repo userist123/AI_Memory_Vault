@@ -133,15 +133,18 @@ public static class VolatilityRunner
 
         var exe = profile!.Executable;
         var exeSha = profile.Sha256.Trim().ToLowerInvariant();
-        var work = Path.Combine(Path.GetTempPath(), "la_vol_" + Guid.NewGuid().ToString("N"));
-        string cache = Path.Combine(work, "cache"), empty = Path.Combine(work, "cwd"), temp = Path.Combine(work, "tmp");
-        Directory.CreateDirectory(cache); Directory.CreateDirectory(empty); Directory.CreateDirectory(temp);
+        // the tool's cache, working and temporary folders live in the case (WorkFolders), never in %TEMP%, and are removed in the finally below
+        string? work = null;
+        string cache = "", empty = "", temp = "";
         var logDir = Path.Combine(ws.Root, "Logs", "tools");
         var outDir = ws.RawDir("Volatility");
         var pending = new List<(string Plugin, string Stdout, ToolRun Run, List<string> Args)>();
         bool finished = false;
         try
         {
+            work = WorkFolders.NewWorkDirectory(imagePath, "volatility");
+            cache = Path.Combine(work, "cache"); empty = Path.Combine(work, "cwd"); temp = Path.Combine(work, "tmp");
+            Directory.CreateDirectory(cache); Directory.CreateDirectory(empty); Directory.CreateDirectory(temp);
             // the approved executable and the image stay open with writes denied while the tool runs: neither can be swapped after the checks
             using (var pinExe = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (var pinImage = new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -201,7 +204,7 @@ public static class VolatilityRunner
         finally
         {
             if (!finished) ws.Audit("volatility.aborted", $"{imageEvidenceId}: rularea a fost întreruptă după {pending.Count} pluginuri; nicio ieșire nu a fost păstrată");
-            try { Directory.Delete(work, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (!WorkFolders.TryDelete(work)) ws.Audit("volatility.workfolder_left", $"{imageEvidenceId}: folderul de lucru nu a putut fi șters: {work}");
         }
     }
 
