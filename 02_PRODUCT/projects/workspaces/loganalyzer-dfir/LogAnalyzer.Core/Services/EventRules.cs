@@ -77,17 +77,44 @@ namespace LogAnalyzer.Core.Services
 
         internal static string On(ParsedEvent e) => string.IsNullOrWhiteSpace(e.MachineName) ? "Pe o stație nenumită în eveniment" : $"Pe [{e.MachineName}]";
 
-        internal static string By(ParsedEvent e) => EventFacts.Actor(e) is { } account ? $", din contul „{EventFacts.Shown(account, 120)}”" : "";
+        internal static string By(ParsedEvent e)
+        {
+            var actor = EventFacts.Actor(e) is { } account ? $"„{EventFacts.Shown(account, 120)}”" : null;
+            if (EventFacts.StartedFor(e) is not { } target) return actor is null ? "" : $", din contul {actor}";
+            var forWhom = $", pornit pentru contul „{EventFacts.Shown(target.Account, 120)}”";
+            if (actor is null) return forWhom;
+            var name = EventFacts.ActorName(e)!;
+            return EventFacts.IsSystemAccount(EventFacts.ActorSid(e), name) || PlainStory.IsOwnMachineAccount(name, e.MachineName ?? "")
+                ? $"{forWhom}, de Windows (contul {actor})" : $"{forWhom}, de contul {actor}";
+        }
 
         private static EventJudgement? OfProcess(ParsedEvent e, EventFacts.ProcessStart p, LogMaintenancePolicy? policy)
         {
-            if (JudgeCommand(p.Command) is not { } hit) return null;
+            var found = Command(p.Command, 0);
+            if (IsConsoleFromServer(p))
+            {
+                var by = EventFacts.FileName(p.ParentImage);
+                found = found.Append(new EventJudgement("Consolă de comandă pornită de un program Office sau de un server", "High", "T1059",
+                    $"Programul {by} a pornit o consolă de comandă.",
+                    "Așa arată un document sau o pagină de server care rulează comenzi, dar și unele macrocomenzi, suplimente și lucrări de administrare: verificați linia de comandă.",
+                    $"programul {by} a pornit o consolă de comandă ({p.Command.Program}), pentru care evenimentul arată: {{who}}") { Item = Shown(p.Command) });
+            }
+            if (Strongest(found) is not { } hit) return null;
             if (hit.Technique == "T1070.001") hit = Planned(hit, e, policy);
             var program = p.Command.Program.Length > 0 ? p.Command.Program : "un program";
             var parent = EventFacts.FileName(p.ParentImage) is { Length: > 0 } f ? $", pornit de {f}" : "";
             var line = hit.Item.Length > 0 ? $"Comanda: „{hit.Item}”." : "Evenimentul nu conține linia de comandă.";
+            if (EventFacts.StartedFor(e) is { } target && hit.Plain.Length > 0)
+                hit = hit with { Plain = $"{hit.Plain}; programul a fost pornit pentru contul „{EventFacts.Shown(target.Name, 120)}”" };
             return hit with { Seen = $"{On(e)} a pornit {program}{By(e)}{parent} ({p.Where}). {line} {hit.Seen}" };
         }
+
+        private static readonly string[] ServerParents = ["w3wp.exe", "sqlservr.exe", "winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "httpd.exe", "nginx.exe"];
+        private static readonly string[] Consoles = ["cmd.exe", "powershell.exe", "pwsh.exe", "whoami.exe"];
+
+        /// <summary>A console started by an Office program or a web or database server, both by the whole file name.</summary>
+        public static bool IsConsoleFromServer(EventFacts.ProcessStart p) =>
+            ServerParents.Contains(EventFacts.FileName(p.ParentImage), StringComparer.OrdinalIgnoreCase) && p.Command.Is(Consoles);
 
         private static EventJudgement? OfScript(ParsedEvent e, ScriptFact s, LogMaintenancePolicy? policy)
         {
@@ -121,7 +148,7 @@ namespace LogAnalyzer.Core.Services
         /// <summary>The programs these rules know, without extension: what a script starts is judged by the same rules.</summary>
         private static readonly HashSet<string> KnownPrograms = new(
             new[] { "vssadmin", "wmic", "bcdedit", "wbadmin", "certutil", "mshta", "wscript", "cscript", "curl", "powershell", "pwsh", "cmd", "rundll32", "net", "net1", "whoami", "wevtutil", "procdump",
-                    "procdump64", "psexec", "psexec64", "inveigh", "responder", "ntlmrelayx", "python", "python3", "py", "copy", "xcopy", "robocopy", "esentutl", "sqlite3" }
+                    "procdump64", "psexec", "psexec64", "regsvr32", "inveigh", "responder", "ntlmrelayx", "python", "python3", "py", "copy", "xcopy", "robocopy", "esentutl", "sqlite3" }
                 .Concat(PotatoTools.Concat(PasswordDumpers).Select(t => t[..^4])), StringComparer.OrdinalIgnoreCase);
 
         private const string LogClearCaution = "Golirea poate fi mentenanță planificată sau ascundere de urme după compromitere; necesită verificare: nu există profil de procedură care să arate dacă a fost planificată. " +
@@ -168,7 +195,9 @@ namespace LogAnalyzer.Core.Services
                     "{who} a dat comanda de ștergere a tuturor copiilor de rezervă făcute cu Windows Backup; rezultatul nu se vede în acest eveniment");
 
             // ---- brought from the network, or run from where downloads land
-            if (c.Is("certutil.exe") && c.HasOption("urlcache", "verifyctl") && c.Args.FirstOrDefault(IsUrl) is { } address)
+            // „certutil -verifyctl” against Microsoft's own trust lists is what Windows administration does; only its host makes it ordinary
+            if (c.Is("certutil.exe") && c.HasOption("urlcache", "verifyctl") && c.Args.FirstOrDefault(IsUrl) is { } address
+                && (c.HasOption("urlcache") || !c.Args.Where(IsUrl).All(IsMicrosoft)))
             {
                 bool certificate = HasExtension(UrlFile(address), CertificateFiles);   // the honest use: a revocation list or a certificate
                 yield return Hit(certificate ? "Medium" : "High", "T1105", "Fișier adus din rețea cu unealta de certificate a Windows (certutil)",
@@ -177,6 +206,12 @@ namespace LogAnalyzer.Core.Services
                     "Evenimentul nu arată ce conține fișierul: verificați adresa și fișierul rezultat.",
                     "{who} a dat comanda de aducere a unui fișier din rețea, cu o unealtă Windows făcută pentru altceva (cale folosită și de programele rele)");
             }
+            if (c.Is("regsvr32.exe") && c.Option("i") is { Length: > 0 } scriptlet
+                && (scriptlet.Contains("://", StringComparison.Ordinal) || c.Args.Any(a => EventFacts.FileName(a).ToLowerInvariant() is "scrobj.dll" or "scrobj")))
+                yield return Hit(scriptlet.Contains("://", StringComparison.Ordinal) ? "High" : "Medium", "T1218.010", "regsvr32 pornit ca să ruleze un script (scrobj.dll)",
+                    "Comanda cere pornirea unui script prin regsvr32, cu opțiunea /i.",
+                    "Înregistrarea obișnuită a unei biblioteci nu are nevoie de aceasta. Evenimentul nu arată ce face scriptul: verificați adresa sau fișierul.",
+                    "{who} a dat o comandă care rulează un script printr-o unealtă Windows făcută pentru altceva (regsvr32)");
             if (c.Is("curl.exe") && c.Args.FirstOrDefault(IsUrl) is { } from && Saves(c) && (HasExtension(UrlFile(from), ProgramFiles) || c.Args.Any(a => !IsUrl(a) && HasExtension(a, ProgramFiles))))
                 yield return Hit("Medium", "T1105", "Program sau script adus din rețea, din linia de comandă", $"Comanda aduce de la adresa „{EventFacts.Shown(from, 200)}” un fișier care se poate executa.",
                     "Așa se aduc și programele cinstite. Verificați adresa, cine a dat comanda și ce este fișierul.", "{who} a dat o comandă care aduce din rețea un program sau un script");
@@ -272,8 +307,8 @@ namespace LogAnalyzer.Core.Services
 
         private static readonly string[] PoisonScripts = ["responder.py", "multirelay.py", "ntlmrelayx.py", "smbrelayx.py"];
 
-        // „sekurlsa::logonpasswords” as a word of its own, never inside an address or a file name
-        private static readonly Regex PasswordToolModule = new(@"^(?:(?:sekurlsa|lsadump)::\w+|privilege::debug|token::elevate|kerberos::(?:golden|ptt|list|ask)|vault::cred|dpapi::(?:masterkey|cred|chrome))$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // „sekurlsa::logonpasswords” at the start of a word, alone or with its arguments („lsadump::dcsync /user:x”), never inside an address or a file name
+        private static readonly Regex PasswordToolModule = new(@"^[\s']*(?:(?:sekurlsa|lsadump)::\w+|privilege::debug|token::elevate|kerberos::(?:golden|ptt|list|ask)|vault::cred|dpapi::(?:masterkey|cred|chrome))(?=[\s']|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         // rundll32 comsvcs.dll, MiniDump 624 C:\x.dmp full; the same function by its number: #24, #+000024
         private static readonly Regex MemoryDumpLibrary = new(@"comsvcs(?:\.dll)?[""']?\s*(?:,\s*)?[""']?(?:minidump|#[+-]?0*24\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -295,6 +330,12 @@ namespace LogAnalyzer.Core.Services
         }
 
         private static bool IsUrl(string word) => word.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || word.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || word.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase);
+        private static bool IsMicrosoft(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u)
+            && new[] { "microsoft.com", "windowsupdate.com" }.Any(d => u.Host.Equals(d, StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith("." + d, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>The program is on a share of a computer (<c>\\host\ADMIN$\x.exe</c>).</summary>
+        internal static bool RunsFromShare(CommandFact c) => EventFacts.Folder(c.Image).StartsWith(@"\\", StringComparison.Ordinal);
+
         private static string UrlFile(string url) => url.Split('?', '#')[0];
         private static bool HasExtension(string file, string[] extensions) => extensions.Any(x => file.Trim('"', '\'').EndsWith(x, StringComparison.OrdinalIgnoreCase));
 
@@ -538,7 +579,7 @@ namespace LogAnalyzer.Core.Services
         private static string Around(string code, int at)
         {
             int from = Math.Max(0, at - 40);
-            return (from > 0 ? "…" : "") + EventFacts.Shown(code[from..Math.Min(code.Length, from + 400)], 240);
+            return (from > 0 ? "…" : "") + EventFacts.ShownFrom(code, from, 240);
         }
 
         private static string? LogOfStatement(CommandFact c)
@@ -639,6 +680,9 @@ namespace LogAnalyzer.Core.Services
             if (s.Command.Is(Interpreters))
                 hits.Add(Hit("Medium", "T1543.003", "Serviciu nou care pornește un interpretor de comenzi", $"Serviciul pornește {s.Command.Program}, nu un program de serviciu.",
                     "Unii administratori fac astfel de servicii pentru scripturi; la fel fac și uneltele de atac de la distanță. Verificați comanda și cine a cerut serviciul."));
+            if (RunsFromShare(s.Command))
+                hits.Add(Hit("Medium", "T1543.003", "Serviciu nou al cărui program stă într-un folder partajat din rețea", "Fișierul nu este pe un disc al stației, ci într-un folder partajat.",
+                    "Așa pornesc programe unele unelte de administrare de la distanță, dar și unele unelte de atac. Verificați calculatorul numit în cale, fișierul și cine a cerut serviciul."));
             if (EventFacts.IsUserFolder(s.Command.Image))
                 hits.Add(Hit("Medium", "T1543.003", s.IsDriver ? "Driver nou al cărui fișier stă într-un folder în care pot scrie utilizatorii" : "Serviciu nou al cărui program stă într-un folder în care pot scrie utilizatorii", "Fișierul stă într-un folder în care se poate scrie, de obicei, fără drepturi de administrator.",
                     "Unele programe cinstite își pun acolo serviciul sau driverul. Verificați semnătura fișierului și cine a instalat programul."));
@@ -804,13 +848,30 @@ namespace LogAnalyzer.Core.Services
                 PasswordDumpers.Contains(source, StringComparer.OrdinalIgnoreCase) ? ("Critical", "Memoria procesului LSASS, deschisă de un program cu numele unei unelte de extras parole", "Numele programului este al unei unelte făcute pentru citirea parolelor.")
                 : dump || source.StartsWith("procdump", StringComparison.OrdinalIgnoreCase) || source.Equals("rundll32.exe", StringComparison.OrdinalIgnoreCase)
                     ? ("High", "Memoria procesului LSASS, deschisă pentru copiere", dump ? "În urma apelului apare biblioteca Windows cu care se copiază memoria unui proces într-un fișier." : "Programul este unul cu care se copiază memoria unui proces într-un fișier.")
-                : EventFacts.IsUserFolder(a.Source) ? ("Medium", "Memoria procesului LSASS, deschisă de un program dintr-un folder în care pot scrie utilizatorii", "Programul stă într-un folder în care se poate scrie, de obicei, fără drepturi de administrator.")
+                // code that belongs to no file in the call trace of a program that is not installed where Windows and programs are
+                : IsOutsideInstalled(a.Source) && a.CallTrace.Contains("UNKNOWN", StringComparison.OrdinalIgnoreCase)
+                    ? ("High", "Memoria procesului LSASS, citită prin cod care nu ține de niciun fișier", "Programul nu stă în folderele Windows sau Program Files, iar în urma apelului apare cod care nu ține de niciun fișier de pe disc (UNKNOWN): așa arată codul pus direct în memorie.")
+                : EventFacts.IsUserFolder(a.Source) ? ("Medium", "Memoria procesului LSASS, deschisă de un program dintr-un folder în care pot scrie utilizatorii", "Programul stă într-un folder în care se poate scrie, de obicei, fără drepturi de administrator. " + HonestReaders)
+                : IsOutsideInstalled(a.Source) ? ("Medium", "Memoria procesului LSASS, citită de un program din afara folderelor Windows și Program Files (de verificat)", "Programul nu stă în folderele în care se instalează de obicei programele. " + HonestReaders)
                 : null;
             if (hit is not { } h) return null;
             return new EventJudgement(h.Title, h.Severity, "T1003.001",
                 $"{On(e)} programul „{EventFacts.Shown(a.Source, 200)}” a cerut accesul 0x{a.Mask:x} la lsass.exe, procesul care ține parolele; accesul cuprinde citirea memoriei ({a.Where}). {h.What}",
                 "Evenimentul arată dreptul cerut, nu dacă parolele au fost citite. Unele programe de securitate și de diagnosticare cer același drept: verificați fișierul, semnătura lui și cine l-a pornit.",
                 "{who} a deschis cu un program memoria în care Windows ține parolele; evenimentul nu arată dacă au fost citite") { Item = EventFacts.Shown(a.Source, 200) };
+        }
+
+        private const string HonestReaders = "O cer cinstit și unele unelte de diagnosticare pornite de un administrator (de exemplu Process Explorer) și unele programe de securitate sau de backup.";
+
+        /// <summary>A file with a folder that is not under Windows, Program Files or Defender's own folder. Without a folder nothing is said about the place.</summary>
+        private static bool IsOutsideInstalled(string path)
+        {
+            var folder = EventFacts.Folder(path);
+            if (folder.Length == 0) return false;
+            folder += "\\";
+            if (folder.StartsWith(@"\PROGRAMDATA\MICROSOFT\WINDOWS DEFENDER\", StringComparison.Ordinal)) return false;
+            return EventFacts.IsUserFolder(path)
+                   || !(folder.StartsWith(@"\WINDOWS\", StringComparison.Ordinal) || folder.StartsWith(@"\PROGRAM FILES\", StringComparison.Ordinal) || folder.StartsWith(@"\PROGRAM FILES (X86)\", StringComparison.Ordinal));
         }
 
         /// <summary>Sysmon 8: a thread started in another program at an address outside its modules, by a program from a user folder.</summary>
@@ -871,8 +932,8 @@ namespace LogAnalyzer.Core.Services
         {
             "T1490" => "Impact",
             "T1105" => "Command and Control",
-            "T1059.001" or "T1204.002" or "T1569.002" => "Execution",
-            "T1218.005" or "T1055" or "T1562.001" or "T1070.001" or "T1027" or "T1036.005" => "Defense Evasion",
+            "T1059" or "T1059.001" or "T1204.002" or "T1569.002" => "Execution",
+            "T1218.005" or "T1218.010" or "T1055" or "T1562.001" or "T1070.001" or "T1027" or "T1036.005" => "Defense Evasion",
             "T1003.001" or "T1555.003" or "T1557.001" or "T1110.001" or "T1110.003" => "Credential Access",
             "T1033" => "Discovery",
             "T1136" or "T1136.001" or "T1098" or "T1543.003" or "T1053.005" or "T1547.001" => "Persistence",

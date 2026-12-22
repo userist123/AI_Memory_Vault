@@ -15,21 +15,35 @@ namespace LogAnalyzer.Core.Services
         public static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
         public const int SameAccount = 5, ManyAccounts = 10;
 
-        /// <summary>
-        /// Why Windows refused a logon whose password was right: password expired or to be changed, account disabled or expired, wrong hours, wrong station, logon type not
-        /// granted. Such refusals (a service with an expired password makes thousands) are not guessed passwords.
-        /// </summary>
-        private static readonly HashSet<string> NotAWrongPassword = new(StringComparer.OrdinalIgnoreCase)
-            { "0xc0000071", "0xc0000224", "0xc0000072", "0xc0000193", "0xc000006f", "0xc0000070", "0xc000015b" };
+        /// <summary>The reasons of a refusal that is not a wrong password nor an unknown name, as Windows writes them in Status / SubStatus.</summary>
+        private static readonly Dictionary<string, string> OtherReasons = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["0xc000005e"] = "nu a fost găsit niciun controler de domeniu care să verifice", ["0xc0000234"] = "contul era blocat", ["0xc0000071"] = "parolă expirată",
+            ["0xc0000224"] = "parola trebuie schimbată", ["0xc0000072"] = "cont dezactivat", ["0xc0000193"] = "cont expirat", ["0xc000006f"] = "în afara orelor permise",
+            ["0xc0000070"] = "de pe o stație nepermisă", ["0xc000015b"] = "fel de conectare neacordat contului", ["0xc000006e"] = "restricție a contului",
+        };
 
         /// <summary>The name PowerShell Direct tries first inside a virtual machine: no account has it.</summary>
         internal const string PowerShellDirectAccount = "?<PSDirectVMLegacy>";
 
         public static bool Is(ParsedEvent e) => e.EventId == 4625 && EventFacts.From(e, "Security");
 
-        // Status is the general reason (0xC000006D), SubStatus the exact one
+        // Status is the general reason (0xC000006D), SubStatus the exact one; the latter counts when it says something
+        private static string Code(ParsedEvent e)
+        {
+            var sub = EventFacts.Field(e, "SubStatus", "Sub Status");
+            return sub is not null && !sub.Equals("0x0", StringComparison.OrdinalIgnoreCase) ? sub : EventFacts.Field(e, "Status", "Status") ?? "";
+        }
+
+        /// <summary>
+        /// The refusal was for something else than a wrong password or an unknown name, so it is no guess: only 0xc000006a, 0xc0000064 and 0xc000006d without a more exact
+        /// SubStatus count. An event that shows no code at all counts too.
+        /// </summary>
         internal static bool HadRightPassword(ParsedEvent e) =>
-            NotAWrongPassword.Contains(EventFacts.Field(e, "SubStatus", "Sub Status") ?? "") || NotAWrongPassword.Contains(EventFacts.Field(e, "Status", "Status") ?? "");
+            Code(e) is { Length: > 0 } code && !code.Equals("0x0", StringComparison.OrdinalIgnoreCase)
+            && !code.Equals("0xc000006a", StringComparison.OrdinalIgnoreCase) && !code.Equals("0xc0000064", StringComparison.OrdinalIgnoreCase) && !code.Equals("0xc000006d", StringComparison.OrdinalIgnoreCase);
+
+        private static string Reason(ParsedEvent e) => OtherReasons.TryGetValue(Code(e), out var reason) ? reason : $"alt cod: {EventFacts.Shown(Code(e), 20)}";
 
         internal static string? User(ParsedEvent e) => EventFacts.Field(e, "TargetUserName", "Account Name", "Account For Which Logon Failed");
 
@@ -100,7 +114,7 @@ namespace LogAnalyzer.Core.Services
             return new("Autentificări eșuate, sub pragul de alertă", "Info", "",
                 $"{RoText.Capitalize(On(machine))}: {RoText.Count(events.Count, "autentificare eșuată", "autentificări eșuate")} (Security 4625), {EventSeries.Period(events.Select(e => e.TimeCreated))}. " +
                 $"Conturi: {string.Join(", ", accounts.Take(8))}{(accounts.Count > 8 ? $" și încă {RoText.Number(accounts.Count - 8)}" : "")}." +
-                (refused == 0 ? "" : $" {why} din alt motiv decât o parolă greșită (de exemplu parolă expirată, cont dezactivat sau stație nepermisă)."),
+                (refused == 0 ? "" : $" {why} din alt motiv decât o parolă greșită: {string.Join(", ", events.Where(HadRightPassword).GroupBy(Reason).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} ({g.Count()})"))}."),
                 $"O parolă greșită din când în când este obișnuită. Aplicația semnalează abia {SameAccount} încercări pentru același cont sau {ManyAccounts} conturi diferite, din aceeași sursă, în {Minutes}; încercările rare, întinse pe zile, nu se văd așa.", "");
         }
     }

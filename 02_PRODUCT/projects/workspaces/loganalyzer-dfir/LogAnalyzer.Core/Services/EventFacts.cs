@@ -45,6 +45,37 @@ namespace LogAnalyzer.Core.Services
         public static string? ActorName(ParsedEvent e) =>
             Field(e, "SubjectUserName", "Account Name", "Subject") ?? Field(e, "SubjectUserName", "Account Name", "Creator Subject") ?? Field(e, "User", "User") ?? Field(e, "SourceUser", "SourceUser");
 
+        /// <summary>
+        /// The account a program was started for (4688 <c>TargetUserName</c>), when it is another one than the account that started it; null otherwise. Who did it and for
+        /// whom are two things.
+        /// </summary>
+        public static (string Name, string Account)? StartedFor(ParsedEvent e)
+        {
+            if (e.EventId != 4688 || !From(e, "Security") || Field(e, "TargetUserName") is not { } name) return null;
+            var domain = Field(e, "TargetDomainName");
+            return name.Equals(Field(e, "SubjectUserName", "Account Name", "Creator Subject"), StringComparison.OrdinalIgnoreCase) ? null : (name, Account(name, domain));
+        }
+
+        /// <summary>
+        /// The account is Windows itself or a service of it, not a person. The SID decides where the event has one (the names are translated); the names, in the languages
+        /// of Windows met so far, only for an event without it.
+        /// </summary>
+        public static bool IsSystemAccount(string? sid, string? name) =>
+            sid is not null && SystemSid.IsMatch(sid)
+            || name is not null && (PlainStory.IsStationAccount(name)
+                                    || (sid is null || sid == "S-1-0-0" || !AccountResolver.IsSid(sid)) && TranslatedSystemName.IsMatch(name.Split('\\')[^1].Trim()));
+
+        private static readonly Regex SystemSid = new(@"^S-1-5-(?:7|18|19|20)$|^S-1-5-(?:80|82|90|96)-", RegexOptions.CultureInvariant);
+        private static readonly Regex TranslatedSystemName = new(@"^(?:NETZWERKDIENST|LOKALER DIENST|ANONYMOUS-ANMELDUNG|SERVICIU DE RE[ȚŢT]EA|SERVICIU LOCAL|SISTEM|CONECTARE ANONIM[ĂA]|SERVICE R[ÉE]SEAU|SERVICE LOCAL|SYST[ÈE]ME|DefaultAppPool)$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>The SID of who did it: the subject of the event, or, for a script (4104), the account PowerShell ran under (System part, <c>Security UserID</c>).</summary>
+        public static string? ActorSid(ParsedEvent e) =>
+            Field(e, "SubjectUserSid") is { } sid ? sid
+            : e.EventId == 4104 && UserId.Match(e.XmlData ?? "") is { Success: true } m ? m.Groups[1].Value : null;
+
+        private static readonly Regex UserId = new(@"<Security\s+UserID=['""](S-1-[\d-]+)['""]", RegexOptions.CultureInvariant);
+
         /// <summary>The account an event is about (created, changed, logging on).</summary>
         public static string? Target(ParsedEvent e, string section) =>
             Field(e, "TargetUserName", "Account Name", section) is { } name ? Account(name, Field(e, "TargetDomainName", "Account Domain", section)) : null;
@@ -250,8 +281,10 @@ namespace LogAnalyzer.Core.Services
         /// <summary>A logon (4624) or a refused one (4625): the account, how it logged on (null when the event does not say) and from where.</summary>
         public sealed record LogonFact(string User, string? Domain, int? Type, string? Address)
         {
+            public string? Sid { get; init; }
+
             /// <summary>Not one of Windows' own accounts (SYSTEM, DWM-1, UMFD-0, a service's) and not a computer's.</summary>
-            public bool IsPerson => !User.EndsWith('$') && !PlainStory.IsStationAccount(Account(User, Domain));
+            public bool IsPerson => !User.EndsWith('$') && !IsSystemAccount(Sid, Account(User, Domain));
             /// <summary>Somebody at the keyboard, through Remote Desktop or unlocking the screen. A network logon (3), a task (4) or a service (5) needs nobody at the computer.</summary>
             public bool IsInteractive => Type is 2 or 7 or 10 or 11 or 12 or 13;
             public string How => Type switch
@@ -269,7 +302,7 @@ namespace LogAnalyzer.Core.Services
             // some exports write the XML names as the labels of the message
             string? F(string name, string label, string? under = null) => Field(e, name, label, under) ?? (EventFields.HasXml(e) ? null : EventFields.Line(e.Message, name));
             return F("TargetUserName", "Account Name", section) is not { } user ? null
-                : new LogonFact(user, F("TargetDomainName", "Account Domain", section), int.TryParse(F("LogonType", "Logon Type"), out var type) ? type : null, F("IpAddress", "Source Network Address"));
+                : new LogonFact(user, F("TargetDomainName", "Account Domain", section), int.TryParse(F("LogonType", "Logon Type"), out var type) ? type : null, F("IpAddress", "Source Network Address")) { Sid = Field(e, "TargetUserSid") };
         }
 
         // ---------------------------------------------------------------- what a domain controller writes
@@ -384,9 +417,8 @@ namespace LogAnalyzer.Core.Services
         /// </summary>
         public static string Shown(string? text, int max = 300)
         {
-            var s = (text ?? "").Trim();
-            foreach (var secret in Secrets) s = secret.Replace(s, "$1•••");   // before the lines are joined: the first word of the next line is no password
-            s = s.ReplaceLineEndings(" ");
+            // masked before the lines are joined (the first word of the next line is no password) and before anything is cut
+            var s = Masked((text ?? "").Trim()).ReplaceLineEndings(" ");
             var sb = new StringBuilder(Math.Min(s.Length, max) + 16);
             foreach (var r in s.EnumerateRunes())
             {
@@ -398,12 +430,35 @@ namespace LogAnalyzer.Core.Services
             return sb.ToString();
         }
 
-        // „-p parola”, „/password:parola”; „-u nume:parola” (curl); „https://nume:parola@…”; ConvertTo-SecureString 'parola'; „net user nume parola”, „net use X: \\server\folder parola”
+        private static string Masked(string text)
+        {
+            // every form below needs a space, „:”, „=” or „|”: a name or an address alone is not searched (this runs for every live alert)
+            if (!text.AsSpan().ContainsAny(MayHoldSecret) && !text.Any(char.IsWhiteSpace)) return text;
+            foreach (var secret in Secrets) text = secret.Replace(text, "$1•••");
+            return text;
+        }
+
+        /// <summary>
+        /// A fragment of a long text from <paramref name="from"/> on, shown like <see cref="Shown"/>. The passwords are hidden first and the fragment is cut after, so that a cut
+        /// between a command and its password cannot leave the password in clear.
+        /// </summary>
+        public static string ShownFrom(string text, int from, int max)
+        {
+            int start = Math.Max(0, from - 2000);
+            var window = Masked(text[start..Math.Min(text.Length, from + max + 2000)]);
+            int at = Math.Min(Masked(text[start..from]).Length, window.Length);
+            return Shown(window[at..], max);
+        }
+
+        private static readonly System.Buffers.SearchValues<char> MayHoldSecret = System.Buffers.SearchValues.Create(":=|");
+
+        // „-p parola”, „/password:parola”, „password=parola”, „$password = 'parola'”; „-u nume:parola” (curl); „https://nume:parola@…”; ConvertTo-SecureString 'parola'; „net user nume parola”, „net use X: \\server\folder parola”
         private static readonly Regex[] Secrets = new[]
         {
-            @"((?:^|\s)[-/](?:p|pw|pwd|pass|passwd|password|parola|rp)(?:\s+|[:=]\s*))(?:""[^""]*""|(?![-/])\S+)", @"((?:^|\s)(?:-u|--user|--proxy-user)\s+[^\s:]+:)\S+", @"(://[^/\s:@]+:)[^/\s@]+(?=@)",
-            @"(ConvertTo-SecureString\s+(?:-String\s+)?)(?:'[^']*'|""[^""]*"")",
-            @"(\bnet1?(?:\.exe)?""?[ \t]+(?:user[ \t]+(?:""[^""]*""|[^\s/""]+)|use[ \t]+(?:[^\s\\]+[ \t]+)?(?:""\\\\[^""]*""|\\\\\S+))[ \t]+)(?![-/*|&;<>)}]|\d>)(?:""[^""]*""|[^\s""]+)",
+            @"((?:^|\s)[-/](?:p|pw|pwd|pass|passwd|password|parola|rp)(?:\s+|[:=]\s*))(?:""[^""]*""|'[^']*'|(?![-/])\S+)", @"((?:^|\s)(?:-u|--user|--proxy-user)\s+[^\s:]+:)\S+", @"(://[^/\s:@]+:)[^/\s]+(?=@)",
+            @"((?<![$\w-])(?:password|passwd|pwd|parola)=)(?:""[^""]*""|'[^']*'|(?![$(])[^\s;&|""']+)", @"(\$\w*(?:password|passwd|pwd|parola)\w*\s*=\s*)(?:'[^']*'|""[^""]*"")",
+            @"(ConvertTo-SecureString\s+(?:-(?:AsPlainText|Force|String)\s+)*)(?:'[^']*'|""[^""]*"")", @"()(?:'[^'\r\n]*'|""[^""\r\n]*"")(?=\s*\|\s*ConvertTo-SecureString\b)",
+            @"(\bnet1?(?:\.exe)?""?[ \t]+(?:user[ \t]+(?:""[^""]*""|[^\s/""]+)|use[ \t]+(?:[^\s\\]+[ \t]+)?(?:""\\\\[^""]*""|\\\\\S+))[ \t]+)(?![-/*|&;<>)}]|\d>)(?:""[^""]*""|'[^']*'|[^\s""]+)",
         }.Select(p => new Regex(p, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToArray();
     }
 

@@ -21,6 +21,7 @@ namespace LogAnalyzer.Core.Services
             public int Judged;
             public readonly EventMatches Events = new();
             public readonly List<string> Items = [];
+            public readonly HashSet<string> Seen = new(StringComparer.OrdinalIgnoreCase);
             public readonly List<(string Rule, int Events)> AlsoSeenBy = [];
         }
 
@@ -34,7 +35,7 @@ namespace LogAnalyzer.Core.Services
             if (!_groups.TryGetValue(key, out var group)) _groups[key] = group = new Group(judgement, first);
             if (Earlier(first, group.First)) (group.Told, group.First) = (judgement, first);
             group.Judged++;
-            if (judgement.Item.Length > 0 && !group.Items.Contains(judgement.Item, StringComparer.OrdinalIgnoreCase)) group.Items.Add(judgement.Item);
+            if (judgement.Item.Length > 0 && group.Seen.Add(judgement.Item)) group.Items.Add(judgement.Item);
             foreach (var e in events)
             {
                 group.Events.Add(e);

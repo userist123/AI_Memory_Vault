@@ -119,18 +119,33 @@ namespace LogAnalyzer.Core.Services
             });
         }
 
+        /// <summary>A person logged on through the network at most a minute before the event, on the same station.</summary>
+        private static ParsedEvent? LogonBefore(IEnumerable<ParsedEvent> logons, ParsedEvent e) =>
+            logons.LastOrDefault(l => At(l) <= At(e) && At(e) - At(l) <= ServiceAfterLogon);
+
+        private static bool IsNetworkLogon(ParsedEvent e) => e.EventId == 4624 && EventFacts.Logon(e) is { Type: 3, IsPerson: true };
+
+        /// <summary>A service whose program is on a share, installed right after a network logon, is High: the judgement of the event alone, raised by what came before it.</summary>
+        public static Func<ParsedEvent, EventJudgement, EventJudgement> RaiseAfterNetworkLogon(IEnumerable<ParsedEvent> events)
+        {
+            var logons = events.Where(IsNetworkLogon).OrderBy(At).ToLookup(e => e.MachineName ?? "", StringComparer.OrdinalIgnoreCase);
+            return (e, judged) => judged.Rank < 3 && EventFacts.Service(e) is { } service && EventRules.RunsFromShare(service.Command) && LogonBefore(logons[e.MachineName ?? ""], e) is { } logon
+                ? judged with { Severity = "High", Seen = $"{judged.Seen} Cu cel mult un minut înainte, contul „{EventFacts.Shown(EventFacts.Logon(logon)!.User, 120)}” s-a autentificat prin rețea (Security 4624, tip 3)." }
+                : judged;
+        }
+
         private static void ServiceAfterNetworkLogon(List<ParsedEvent> station, List<MultiEventCorrelationFinding> findings)
         {
-            var logons = station.Where(e => e.EventId == 4624 && EventFacts.Logon(e) is { Type: 3, IsPerson: true }).ToList();
+            var logons = station.Where(IsNetworkLogon).ToList();
             if (logons.Count == 0) return;
             var told = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in station)
             {
                 if (EventFacts.Service(e) is not { } service || EventRules.NewService(e) is not { Rank: >= 2 } judged) continue;
-                if (logons.LastOrDefault(l => At(l) <= At(e) && At(e) - At(l) <= ServiceAfterLogon) is not { } logon) continue;
+                if (LogonBefore(logons, e) is not { } logon) continue;
                 if (!told.Add(service.Name)) continue;   // Security 4697 writes the installation a second time
                 var fact = EventFacts.Logon(logon)!;
-                bool remoteTool = judged.Rank >= 3 || service.Name.Equals("PSEXESVC", StringComparison.OrdinalIgnoreCase) || service.Command.Is("psexesvc.exe") || service.Command.Is(Interpreters);
+                bool remoteTool = judged.Rank >= 3 || EventRules.RunsFromShare(service.Command) || service.Name.Equals("PSEXESVC", StringComparison.OrdinalIgnoreCase) || service.Command.Is("psexesvc.exe") || service.Command.Is(Interpreters);
                 findings.Add(new MultiEventCorrelationFinding
                 {
                     AttackScenario = "Serviciu nou instalat imediat după o autentificare prin rețea",

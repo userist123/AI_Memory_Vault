@@ -54,9 +54,10 @@ namespace LogAnalyzer.Infrastructure
 
             // Security 4697 writes the installation of a service a second time: an ordinary one is told from it only when the System log does not have it
             var services = list.Where(e => e.EventId == 7045).Select(ServiceKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var raise = SigmaCorrelationEngine.RaiseAfterNetworkLogon(list);
             foreach (var e in list)
                 if ((EventRules.Judge(e, MaintenancePolicy) ?? (e.EventId == 4697 && !services.Contains(ServiceKey(e)) ? EventRules.NewService(e) : null)) is { } judgement)
-                    alerts.Add(judgement, [e]);
+                    alerts.Add(raise(e, judgement), [e]);
             foreach (var (judgement, series) in FailedLogons.Judge(list)) alerts.Add(judgement, series);
 
             foreach (var (rule, matched) in _sigmaEngine.Match(list))
@@ -128,7 +129,7 @@ namespace LogAnalyzer.Infrastructure
                     Title = $"Text căutat de regula YARA „{rule.Name}”",
                     Severity = rule.Severity == "Critical" ? "Medium" : "Low",
                     Explanation = $"{(string.IsNullOrWhiteSpace(first.MachineName) ? "Pe o stație nenumită în eveniment" : $"Pe [{first.MachineName}]")}, {(first.EventId == 4104 ? "codul unui script PowerShell" : "o comandă")} conține un text pe care îl caută regula: " +
-                                  $"„{(at > 40 ? "…" : "")}{EventFacts.Shown(text[Math.Max(0, at - 40)..], 240)}”. Regula caută numai cuvinte și nicio altă regulă a aplicației nu recunoaște aici o acțiune: același text apare și în scripturi de administrare sau de verificare. " +
+                                  $"„{(at > 40 ? "…" : "")}{EventFacts.ShownFrom(text, Math.Max(0, at - 40), 240)}”. Regula caută numai cuvinte și nicio altă regulă a aplicației nu recunoaște aici o acțiune: același text apare și în scripturi de administrare sau de verificare. " +
                                   $"Citiți {(first.EventId == 4104 ? "scriptul întreg" : "comanda întreagă")} înainte de a trage o concluzie. Evenimente potrivite: {RoText.Number(matches.Count)}.",
                 };   // no technique: a word is not the use of one
                 matches.AttachTo(own);
@@ -214,7 +215,7 @@ namespace LogAnalyzer.Infrastructure
             "T1136" or "T1136.001" => "ISO/IEC 27001:2013 - A.9.2.1",
             "T1098" => "NIST SP 800-53 - AC-2",
             "T1543.003" or "T1569.002" => "NIST SP 800-53 - SI-4",
-            "T1059.001" or "T1204.002" or "T1218.005" or "T1105" => "NIST SP 800-53 - CM-7",
+            "T1059" or "T1059.001" or "T1204.002" or "T1218.005" or "T1218.010" or "T1105" => "NIST SP 800-53 - CM-7",
             "T1490" => "ISO/IEC 27001:2013 - A.12.3.1",
             "T1068" => "NIST SP 800-53 - SI-7",
             "T1562.001" => "NIST SP 800-53 - SI-3",
