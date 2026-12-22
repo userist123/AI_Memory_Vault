@@ -88,6 +88,12 @@ La prima pornire apare fereastra „Activarea licenței”, cu textul „Program
 
 **Pasul 2 — Licența primită.** Apăsați „Importă fișierul de licență…” (fișier `.lic` sau `.txt`), sau lipiți licența întreagă și apăsați „Verifică și activează”. La reușită apare: „Licența a fost verificată și activată pentru această stație.”
 
+Licența primită se **importă din această fereastră** (sau din „Despre și licență”); nu o copiați de mână peste `license.lic`.
+
+**Ceasul și data emiterii.** Puneți data și ora corecte înainte de activare. Activarea este refuzată dacă data stației este cu mai mult de o zi înaintea datei la care a fost emisă licența; mesajul arată ambele date.
+
+Dacă o licență salvată nu este acceptată la pornire, fereastra de activare spune motivul.
+
 ## 6. Prima pornire
 
 1. După activare, aplicația cere **crearea administratorului principal**: „Nume și prenume”, „Cont”, „Parolă”, „Confirmare parolă”. Parola are cel puțin 14 caractere, diferă de nume și nu este o parolă obișnuită. Apăsați „Creează administratorul principal”.
@@ -106,7 +112,7 @@ La prima pornire apare fereastra „Activarea licenței”, cu textul „Program
 
 **Stare.** Butonul „Despre și licență” din bara de stare arată versiunea, modulul, titularul, expirarea, drepturile, Hardware ID-ul și starea semnăturii fișierelor.
 
-**Reînnoire.** Se poate oricând: „Despre și licență” → „Licență nouă / reînnoire”. Cu cel mult 30 de zile înainte de expirare apare textul „Licența expiră în … zile (la …). Cereți din timp o licență nouă.”
+**Reînnoire.** Se poate oricând: „Despre și licență” → „Licență nouă / reînnoire”. După activare aplicația întreabă dacă o închideți acum; paginile și drepturile noi apar după repornire. Cu cel mult 30 de zile înainte de expirare apare textul „Licența expiră în … zile (la …). Cereți din timp o licență nouă.”
 
 **Expirare.** Licența este valabilă toată ziua de expirare (ora UTC). Apoi, dacă este în rest validă (semnătură, stație, modul), fereastra de activare oferă „Continuă în mod doar citire”.
 
@@ -114,6 +120,7 @@ La prima pornire apare fereastra „Activarea licenței”, cu textul „Program
 - **Nu puteți:** colecta, rula controlul, salva registre, exporta rapoarte noi, izola.
 - Sus apare „Licență expirată — mod doar citire” cu data și butonul „Reînnoiește licența”.
 - Dacă dați ceasul înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație.
+- **Dacă ceasul a fost cândva dat înainte din greșeală**, aplicația păstrează data aceea: o licență valabilă după data reală poate fi refuzată ca expirată. Mesajul arată data stației și data înregistrată. Această versiune nu poate anula data înregistrată; cereți vânzătorului o licență a cărei dată de expirare este cel puțin data înregistrată.
 
 ## 8. Hardware ID: schimbare de componente sau de calculator
 
