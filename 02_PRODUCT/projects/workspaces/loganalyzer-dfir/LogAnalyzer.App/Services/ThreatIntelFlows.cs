@@ -24,7 +24,7 @@ namespace LogAnalyzer.UI.Services
         public static string StoreProblem { get; private set; } = "";
 
         /// <summary>
-        /// The store, with the restricted ACL of the other station stores (Administrators and SYSTEM full control, Users read only) checked on every
+        /// The store, with the restricted ACL of the other station stores (Administrators and SYSTEM full control, nobody else) checked on every
         /// use and its history sealed with the machine chain key. A store whose rights cannot be confirmed is refused: nothing is staged, approved
         /// or used from it.
         /// </summary>
