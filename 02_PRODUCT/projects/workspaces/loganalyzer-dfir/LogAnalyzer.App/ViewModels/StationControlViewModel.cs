@@ -69,7 +69,11 @@ namespace LogAnalyzer.UI.ViewModels
         private void HookManual()
         {
             foreach (var m in ManualItems)
-                m.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ManualCheckItem.Answer)) ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList()); };
+                m.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName is nameof(ManualCheckItem.Answer) or nameof(ManualCheckItem.Note)) InvalidateSavedReport();   // both are printed
+                    if (e.PropertyName == nameof(ManualCheckItem.Answer)) ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList());
+                };
         }
         partial void OnSavedReportInfoChanged(string value) => OnPropertyChanged(nameof(HasSavedReport));
         public bool HasSavedReport => SavedReportInfo.Length > 0;
@@ -143,7 +147,7 @@ namespace LogAnalyzer.UI.ViewModels
             StationLine = StationText(ExpertStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName)));
             StationLineSimple = StationText(PlainStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName)));
             LoadPreviousControls();
-            InspectorFunction = _headerProfile.InspectorFunction;
+            InspectorFunction = _headerFunctionDefault = LoadHeaderProfile(out _).InspectorFunction;
             RaiseFlow();
             // the page lives as long as the application: another account may sign in after this view model was made
             LogAnalyzer.UI.Services.AuthApp.SessionChanged += RefreshTrustRight;
@@ -220,7 +224,13 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void ClearCorrectiveActions() { CorrectiveActionItems.Clear(); CorrectiveActionsMissing = ""; MeasuresStatus = ""; }
         // WP18 S5: the "proces-verbal" fields (decision D3) and the manual marking (decision D4).
-        private readonly LogAnalyzer.Dfir.Reporting.ReportHeaderProfile _headerProfile = LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(null, out _);
+        /// <summary>Tests: another header file than the station's.</summary>
+        internal static string? ReportHeaderPath { get; set; }
+        /// <summary>The unit's header, read every time: one saved on the „Proceduri” page appears on the next report.</summary>
+        private static LogAnalyzer.Dfir.Reporting.ReportHeaderProfile LoadHeaderProfile(out string? problem) =>
+            LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(ReportHeaderPath, out problem);
+        /// <summary>The inspector's function as the header last gave it: while the field still holds it, a new header replaces it.</summary>
+        private string _headerFunctionDefault = "";
         [ObservableProperty] private string _inspectorFunction = "";
         [ObservableProperty] private string _registrationNumber = "";
         [ObservableProperty] private string _markingLevel = "";
@@ -230,8 +240,8 @@ namespace LogAnalyzer.UI.ViewModels
             try { return new LogAnalyzer.Core.Services.LicenseService().GetHardwareId(); }
             catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or System.Management.ManagementException or UnauthorizedAccessException) { return "necunoscut (" + ex.Message + ")"; }
         }
-        private ControlReportHeader BuildHeader(ControlReport r) =>
-            ControlReportHeader.From(_headerProfile, r.Facts, HardwareIdOrUnknown(), Inspector, InspectorFunction, LogAnalyzer.Core.Services.Edition.StationRoleContext.Current.HumanRole, RegistrationNumber, MarkingLevel);
+        private ControlReportHeader BuildHeader(ControlReport r, LogAnalyzer.Dfir.Reporting.ReportHeaderProfile profile) =>
+            ControlReportHeader.From(profile, r.Facts, HardwareIdOrUnknown(), Inspector, InspectorFunction, LogAnalyzer.Core.Services.Edition.StationRoleContext.Current.HumanRole, RegistrationNumber, MarkingLevel);
         public ObservableCollection<SectionStatus> ProfileSections { get; } = new();
         public ObservableCollection<PreviousControl> PreviousControls { get; } = new();
         public ObservableCollection<CheckChange> ComparisonChanges { get; } = new();
@@ -253,6 +263,7 @@ namespace LogAnalyzer.UI.ViewModels
         partial void OnPeriodChoiceChanged(ControlPeriodChoice value) { OnPropertyChanged(nameof(IsCustomPeriod)); OnPropertyChanged(nameof(PlannedPeriod)); }
         partial void OnResultChanged(ControlResultScreen? value)
         {
+            InvalidateSavedReport();   // the result screen (with the comparison) is printed
             OnPropertyChanged(nameof(HasResult));
             ResultNextSteps.Clear();
             if (value is not null) foreach (var st in value.NextSteps) ResultNextSteps.Add(st);
@@ -278,10 +289,11 @@ namespace LogAnalyzer.UI.ViewModels
             PreviousControls.Clear();
             try
             {
-                var list = ControlArchive.List(LogAnalyzer.UI.Services.LiveCase.Root, out var problems);
+                var list = ControlArchive.List(LogAnalyzer.UI.Services.LiveCase.Root, out var problems, out var olderUsed);
                 foreach (var p in list) PreviousControls.Add(p);
                 LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls = list.Count > 0;   // the empty-page offer is hidden by the same list
-                PreviousNote = PreviousNoteText(list.Count, ControlPeriodStart.LastFinished(AuditLogPath(), DateTimeOffset.UtcNow), list.Count > 0 ? list[0].CollectedUtc : null, problems.Count);
+                PreviousNote = PreviousNoteText(list.Count, ControlPeriodStart.LastFinished(AuditLogPath(), DateTimeOffset.UtcNow), list.Count > 0 ? list[0].CollectedUtc : null, problems.Count)
+                    + (olderUsed.Count > 0 ? " " + string.Join(" ", olderUsed) : "");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { PreviousNote = "Controalele anterioare nu au putut fi citite: " + ex.Message; }
         }
@@ -717,23 +729,39 @@ namespace LogAnalyzer.UI.ViewModels
 
         private bool _controlFinishAudited;
 
+        /// <summary>Writes the report into the case; replaceable by tests (the PDF library does not load everywhere).</summary>
+        internal Func<ControlReport, LogAnalyzer.Dfir.Case.CaseWorkspace, string, string, ControlReportHeader?, ControlResultScreen?, IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult>?,
+                      IReadOnlyList<CorrectiveAction>?, ControlComparison?, (string Json, string Pdf)> SaveReportFiles { get; set; } = ControlReportPdf.SaveToCase;
+
+        /// <summary>The case the report is saved in; replaceable by tests.</summary>
+        internal Func<LogAnalyzer.Dfir.Case.CaseWorkspace?> ReportCase { get; set; } = LogAnalyzer.UI.Services.LiveCase.GetConfirmed;
+
         private string? GenerateReport()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return null; }   // "Raport pentru proces-verbal": report.pv
             if (_report is null) { Status = "Rulați întâi controlul."; return null; }
             // refused on its own when the list lost the measure of a NECONFORM check, whatever emptied it
             if (MissingMeasureRefusal(_report, CorrectiveActionItems) is { } lost) { Status = lost; return null; }
-            var ws = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
+            var ws = ReportCase();
             if (ws is null) { Status = ReportScopeMessage(_report.Anchor is not null, _controlFinishAudited); return null; }
             var gate = CorrectiveActionsGate(CorrectiveActionItems);
             RefreshCorrectiveActionsMissing();
             if (gate is not null) { Status = gate; return null; }
+            var headerProfile = LoadHeaderProfile(out var headerProblem);
+            if (headerProblem is not null) { Status = $"Raportul nu s-a generat: antetul unității există, dar nu poate fi citit ({headerProblem}). Reparați-l sau salvați-l din nou pe pagina cu procedurile, apoi repetați."; return null; }
+            if (InspectorFunction == _headerFunctionDefault) InspectorFunction = headerProfile.InspectorFunction;
+            _headerFunctionDefault = headerProfile.InspectorFunction;
             if (Result is null) BuildResult();
             // section 3e is always against the same previous control the measures (3d) were carried from, whatever period was chosen
             var comparison = ReportComparison(_report, _previousAtRun);
-            var (_, pdf) = ControlReportPdf.SaveToCase(_report, ws, Inspector, Notes, BuildHeader(_report), Result, ManualItems.Select(m => m.ToResult()).ToList(), CorrectiveActionItems.ToList(), comparison);
-            string sha;
-            using (var fs = File.OpenRead(pdf)) sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs));
+            string pdf, sha;
+            try
+            {
+                (_, pdf) = SaveReportFiles(_report, ws, Inspector, Notes, BuildHeader(_report, headerProfile), Result, ManualItems.Select(m => m.ToResult()).ToList(), CorrectiveActionItems.ToList(), comparison);
+                using var fs = File.OpenRead(pdf);
+                sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Raportul NU a fost salvat: " + ex.Message; return null; }
             LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ReportGenerated, LogAnalyzer.Dfir.Auth.OperationAudit.ReportGeneratedDetail(Path.GetFileName(pdf), sha));
             _lastReportPdf = pdf;
             // F3: the report in the case is signed when the operator configured a signing key; a copy carries a copy of the same signature.
@@ -748,6 +776,9 @@ namespace LogAnalyzer.UI.ViewModels
                               $"{signLine}{Environment.NewLine}" +
                               "Ce urmează: ofițerul de securitate semnează raportul cu certificatul calificat de pe card („Semnează ca ofițer de securitate”); tipăriți raportul, treceți amprenta și codul de ancorare în procesul-verbal. Dacă cineva modifică fișierul, amprenta nu se mai potrivește. " +
                               "Originalul rămâne în cazul stației; orice copie se verifică prin aceeași amprentă.";
+            // a new file: no signature of an earlier version is shown beside it
+            OfficerStatus = UnsignedOfficerStatus;
+            OfficerInfo = "";
             Status = "Raport salvat în caz.";
             LoadPreviousControls();
             return pdf;

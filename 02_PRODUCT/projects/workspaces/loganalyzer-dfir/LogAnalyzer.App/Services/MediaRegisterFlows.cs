@@ -64,9 +64,16 @@ namespace LogAnalyzer.UI.Services
         /// Offline case analysis (finding B7): the signed media register inside the case folder, verified like an import on the live path (same CMS check, officer
         /// list, qualified-certificate trust and the paper fingerprint confirmed on this station). Null = the case holds none (nothing changes).
         /// </summary>
-        public static CaseSignedRegister? FromCase(string caseRoot, SignedMediaRegisterStore? store = null) =>
-            SignedMediaRegisterCase.Find(caseRoot, SignedCmsVerifier.Instance, OfficerFlows.Trusted(OfficerStore.Shared.Load()), QualifiedSignatureTrust.FromDirectory(),
-                                         (store ?? SignedMediaRegisterStore.Shared).LoadState().PaperFingerprint);
+        public static CaseSignedRegister? FromCase(string caseRoot, SignedMediaRegisterStore? store = null, OfficerStore? officerList = null)
+        {
+            var officers = (officerList ?? OfficerStore.Shared).TryLoad(out var problem);
+            var found = SignedMediaRegisterCase.Find(caseRoot, SignedCmsVerifier.Instance, OfficerFlows.Trusted(officers), QualifiedSignatureTrust.FromDirectory(),
+                                                     (store ?? SignedMediaRegisterStore.Shared).LoadState().PaperFingerprint);
+            if (found is null || problem is null) return found;
+            // the list that says who may sign is unread: that is the reason, not an unknown signer
+            var why = LogAnalyzer.Dfir.Windows.Audit.UnreadControlInputs.Sentence(LogAnalyzer.Dfir.Windows.Audit.UnreadControlInputs.Officers, problem);
+            return found with { Active = ActiveMediaRegister.None(why), Note = $"Registrul de medii semnat din caz ({Path.GetFileName(found.File)}) NU este folosit. {why}" };
+        }
 
         /// <summary>The register in force for the control: the installed version re-verified, compared with the last install recorded in the sealed audit.</summary>
         public static ActiveMediaRegister Active(SignedMediaRegisterStore store, string? auditPath)
