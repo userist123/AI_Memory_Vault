@@ -166,6 +166,8 @@ try {
     $data = P $root 'data/cazuri/proba.txt'; Put $data 'probă'
     $r = Invoke-LaInstall -Source $v1 -ProgramFiles $pf -Actions $actions -PlanOnly
     Check ($r.Mode -eq 'install' -and -not [IO.Directory]::Exists((P $pf 'LogAnalyzer'))) 'WhatIf la instalare nu scrie nimic'
+    Refuses { Invoke-LaInstall -Source $v1 -ProgramFiles $pf -Actions $actions -ExpectedThumbprint ('AB' * 20) } 'semnătură' 'prima instalare, nesemnată cu amprentă cerută: refuzată'
+    Check (-not [IO.Directory]::Exists((P $pf 'LogAnalyzer'))) 'prima instalare refuzată nu lasă niciun folder'
     $r = Invoke-LaInstall -Source $v1 -ProgramFiles $pf -Actions $actions
     Check ($r.Mode -eq 'install' -and [IO.File]::ReadAllText((P $target 'LogAnalyzer.Retea.exe')) -eq 'exe v1') 'instalare'
     Check ([IO.File]::Exists((P $target 'SHA256SUMS')) -and $script:registry['LogAnalyzer.Retea'].Version -eq '1.0') 'instalare: manifest și înregistrare'

@@ -425,18 +425,19 @@ function Invoke-LaInstall {
     }
     if ($PlanOnly) { return $result }
 
-    if (-not [IO.Directory]::Exists($root)) {
-        [void][IO.Directory]::CreateDirectory($root)
-        & $Actions.SetOwner $root
-    }
-    Assert-LaNoReparsePoint -Path $root
-    Assert-LaSecure -Path $root -GetAcl $Actions.GetAcl
-    foreach ($stale in [IO.Directory]::GetDirectories($root, ".staging-$edition-*")) { Remove-LaTree -Path $stale }
-
     $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
     $staging = [IO.Path]::Combine($root, ".staging-$edition-$id")
     $old = [IO.Path]::Combine($root, ".old-$edition-$id")
+    $newRoot = -not [IO.Directory]::Exists($root)
     try {
+        if ($newRoot) {
+            [void][IO.Directory]::CreateDirectory($root)
+            & $Actions.SetOwner $root
+        }
+        Assert-LaNoReparsePoint -Path $root
+        Assert-LaSecure -Path $root -GetAcl $Actions.GetAcl
+        foreach ($stale in [IO.Directory]::GetDirectories($root, ".staging-$edition-*")) { Remove-LaTree -Path $stale }
+
         [void][IO.Directory]::CreateDirectory($staging)
         foreach ($e in $package.Entries) { Copy-LaFile -Source (Join-LaPath $Source $e.Path) -Destination (Join-LaPath $staging $e.Path) }
         [IO.File]::WriteAllBytes((Join-LaPath $staging $script:ManifestName), $package.ManifestBytes)
@@ -484,6 +485,10 @@ function Invoke-LaInstall {
     } finally {
         if ([IO.Directory]::Exists($staging)) {
             try { Remove-LaTree -Path $staging } catch { Write-Host "Atenție: folderul temporar a rămas: $staging" }
+        }
+        # O primă instalare refuzată nu lasă în urmă folderul comun gol.
+        if ($newRoot -and [IO.Directory]::Exists($root) -and [IO.Directory]::GetFileSystemEntries($root).Length -eq 0) {
+            try { [IO.Directory]::Delete($root) } catch { Write-Host "Atenție: folderul gol a rămas: $root" }
         }
     }
 }
