@@ -768,7 +768,7 @@ def test_the_line_names_the_path_of_the_matching_skill(monkeypatch):
     "da", "continua te rog", "/clear and then some more words", "",
     '<wake reason="external-event"><event>please fix the failing test in module x</event></wake>',
     "<task-notification>the build finished and it failed badly</task-notification> fix it now please",
-    "[Subagent hand-back] implement the parser as described above", "x" * 30_000 + " a b c d",
+    "[Subagent hand-back] implement the parser as described above", pytest.param("x" * 30_000 + " a b c d", id="a-very-long-word"),
 ])
 def test_no_line_for_short_foreign_or_unusable_prompts(prompt, capsys):
     assert vh.answer_for("codex", "UserPromptSubmit", {"prompt": prompt}) is None

@@ -580,7 +580,12 @@
         "auditul",
         "recenzia",
         "amenințări",
-        "amenintari"
+        "amenintari",
+        "breach",
+        "breaches",
+        "bresa",
+        "brese",
+        "bresele"
       ],
       "orders": [
         "review",
@@ -961,6 +966,7 @@
         "live database",
         "serverul live",
         "baza de date live",
+        "token",
         "access token",
         "api token",
         "auth token",
@@ -1038,12 +1044,15 @@
         "cauza"
       ],
       "code_verbs": [
+        "extract",
+        "extrag+e",
+        "transcribe"
+      ],
+      "rewording_verbs": [
         "format",
         "convert",
-        "extract",
         "format+eaza",
         "convert+este",
-        "extrag+e",
         "translate the",
         "translate this",
         "translate that",
@@ -1072,8 +1081,7 @@
         "condense our",
         "tradu",
         "traduc+e",
-        "scurt+eaza",
-        "transcribe"
+        "scurt+eaza"
       ],
       "code_objects": [
         "code",
@@ -1116,6 +1124,38 @@
         "metoda",
         "component",
         "componenta"
+      ],
+      "interface_objects": [
+        "title",
+        "titles",
+        "titlu",
+        "titlul",
+        "titlurile",
+        "menu",
+        "menus",
+        "meniu",
+        "meniul",
+        "meniurile",
+        "site",
+        "website",
+        "page",
+        "pages",
+        "pagina",
+        "paginile",
+        "app",
+        "aplicatia",
+        "button",
+        "buttons",
+        "butonul",
+        "butoanele",
+        "header",
+        "footer",
+        "label",
+        "labels",
+        "eticheta",
+        "etichetele",
+        "form",
+        "formularul"
       ],
       "light_verbs": [
         "fa",
@@ -1268,7 +1308,15 @@
         "crapa",
         "cade",
         "esueaza",
-        "se blocheaza"
+        "se blocheaza",
+        "o solutie",
+        "unde trebuie",
+        "fisiere trebuie",
+        "fisier trebuie",
+        "module trebuie",
+        "modul trebuie",
+        "files must",
+        "modules must"
       ]
     },
     "risk_stems": {
@@ -1512,7 +1560,18 @@
           "fortezi",
           "forta"
         ],
-        "max_words_between": 2
+        "max_words_between": 2,
+        "not_across": [
+          "pentru"
+        ],
+        "not_after": [
+          "to",
+          "without",
+          "not",
+          "sa",
+          "fara",
+          "nu"
+        ]
       },
       {
         "level": "critical",
@@ -1527,7 +1586,7 @@
           "fortezi",
           "forta"
         ],
-        "max_words_between": 5,
+        "max_words_between": 7,
         "action_first": true,
         "not_across": [
           "and",
@@ -1545,7 +1604,20 @@
           "dupa",
           "cand",
           "daca",
-          "care"
+          "care",
+          "so",
+          "without",
+          "pentru",
+          "ca",
+          "fara"
+        ],
+        "not_after": [
+          "to",
+          "without",
+          "not",
+          "sa",
+          "fara",
+          "nu"
         ]
       },
       {
@@ -1679,26 +1751,7 @@
         "objects": [
           "token*"
         ],
-        "max_words_between": 4,
-        "not_before": [
-          "count",
-          "counts",
-          "counter",
-          "counters",
-          "usage",
-          "budget",
-          "budgets",
-          "limit",
-          "limits",
-          "cost",
-          "costs",
-          "total",
-          "totals",
-          "report",
-          "savings",
-          "window",
-          "consumption"
-        ]
+        "max_words_between": 4
       },
       {
         "level": "high",
@@ -1742,26 +1795,7 @@
           "tokenului"
         ],
         "max_words_between": 2,
-        "action_first": true,
-        "not_before": [
-          "count",
-          "counts",
-          "counter",
-          "counters",
-          "usage",
-          "budget",
-          "budgets",
-          "limit",
-          "limits",
-          "cost",
-          "costs",
-          "total",
-          "totals",
-          "report",
-          "savings",
-          "window",
-          "consumption"
-        ]
+        "action_first": true
       },
       {
         "level": "high",
@@ -1836,6 +1870,51 @@
         "max_words_between": 6
       }
     ],
+    "risk_amounts": {
+      "token": {
+        "before": [
+          "per",
+          "consum de",
+          "consumul de",
+          "cost de",
+          "costul de",
+          "costurile de",
+          "cost pe",
+          "costul pe",
+          "pret pe",
+          "pretul pe",
+          "numar de",
+          "numarul de",
+          "limita de",
+          "buget de",
+          "bugetul de",
+          "plafonul de",
+          "economia de"
+        ],
+        "after": [
+          "count",
+          "counts",
+          "counter",
+          "counters",
+          "usage",
+          "budget",
+          "budgets",
+          "limit",
+          "limits",
+          "cost",
+          "costs",
+          "total",
+          "totals",
+          "savings",
+          "window",
+          "consumption",
+          "pe sesiune",
+          "pe apel",
+          "pe agent",
+          "pe cerere"
+        ]
+      }
+    },
     "risk_exempt_phrases": [
       "memory leak",
       "memory leaks",

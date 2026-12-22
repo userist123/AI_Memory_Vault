@@ -484,6 +484,15 @@ def test_a_question_where_something_happens_is_a_lookup(goal):
 
 
 @pytest.mark.parametrize("goal", [
+    "gaseste formularul de contact, nu se adauga mesajul in lista", "gaseste pagina de comenzi, nu se creeaza comanda cand apas pe buton",
+    "cauta de unde vine, nu se scrie data pe factura", "cauta meniul si acolo se adauga un link nou",
+    "unde se scrie totalul? nu se scrie corect", "unde se adauga produsul? nu se adauga",
+])
+def test_a_fault_told_after_a_lookup_is_no_lookup(goal):
+    assert _cls(goal) == "implement"
+
+
+@pytest.mark.parametrize("goal", [
     "pagina unde se afla galeria nu se mai deschide", "butonul nu se vede pe ecranul unde se afla harta",
     "meniul unde se afla limbile trebuie ascuns", "campul unde se scrie telefonul sa fie mai lat",
     "golesti caseta unde se scrie mesajul dupa trimitere", "tabelul unde se scrie nota e gol dupa ultima versiune",
@@ -512,9 +521,47 @@ def test_a_fault_report_or_a_judgement_is_no_lookup(goal):
     "do you think we should replace the parser?", "do we need to replace the parser?", "tell me whether we should replace the parser",
     "do we need to move the list lower?", "we need to move the map, right?", "trebuie sa mutam lista mai jos, nu?",
     "nu sunt sigur daca ar trebui sa mutam harta", "if we should replace the map, how long would it take?",
+    "do we really need to change the format?", "shall we move the list?", "must we change the format?", "can we move the map without problems?",
+    "does it make sense to change the format?", "what if we move the list to the left?", "would it help to move the list?",
+    "not sure whether to change the format", "what happens if we change the format?", "nu e mai bine sa mutam lista?",
+    "nu stiu daca " + "pentru pagina de start a magazinului pe care am facut-o luna trecuta " * 5 + "ar trebui sa mutam lista mai sus",
 ])
 def test_a_question_whether_to_do_it_orders_nothing(goal):
     assert _cls(goal) == "unclassified"
+
+
+@pytest.mark.parametrize("goal", [
+    "which files change when we move the parser?", "how many files change if we move the list?", "what is the command to build the list?",
+    "find what we move to the footer", "the list of hooks, no need to change anything",
+    "ce fisiere se schimba cand mutam lista?", "list the hooks we change. Is the list long?",
+])
+def test_a_lookup_that_only_names_a_change_stays_a_lookup(goal):
+    assert _cls(goal) == "explore"
+
+
+@pytest.mark.parametrize("goal", [
+    "daca numele e prea lung sa il scurtezi", "daca userul e din germania sa traduci pagina", "daca pagina e goala sa listezi toti clientii",
+    "daca lista e goala sa cauti in arhiva", "daca pretul e in euro sa il convertesti in lei", "if the user is german you should translate the note",
+    "ce fisiere trebuie sa schimbam?", "unde trebuie sa adaug fisierul?", "ma ajuti sa gasesc o solutie?",
+])
+def test_how_the_program_should_behave_is_no_reading_task(goal):
+    assert route(POLICY, goal).model != "haiku"
+
+
+@pytest.mark.parametrize("goal", [
+    "shorten the title", "translate the site", "translate the page", "condense the header", "scurteaza titlul", "traduce site-ul",
+    "hai sa scurtam titlul, ok?", "as vrea sa scurtezi meniul, se poate?", "ma ajuti sa traduc site-ul?", "convert the page to dark mode",
+])
+def test_rewording_a_part_of_the_interface_is_a_change(goal):
+    assert _cls(goal) == "implement"
+
+
+@pytest.mark.parametrize("goal", [
+    "translate this message into German", "Translate this paragraph into Romanian for the release page", "scurteaza textul asta", "extract the titles from the page", "extrage titlurile din pagina",
+    "daca poti, gaseste fisierul cu hookurile", "if you can, find the file with the hooks", "poti sa cauti fisierul cu hookurile?",
+])
+def test_reading_and_rewording_a_text_stay_cheap(goal):
+    assert route(POLICY, goal).model == "haiku"
 
 
 @pytest.mark.parametrize("goal", [
@@ -524,7 +571,9 @@ def test_a_question_whether_to_do_it_orders_nothing(goal):
     "i want you to rename the map, ok?", "we should move the list lower, ok?", "hai sa mutam lista mai jos, da?",
     "as vrea sa schimbi harta, se poate?", "ma ajuti sa schimb formatul?", "if the list is empty you should hide the table",
     "daca harta e prea mica sa o maresti", "The page is slow; if the map is big i need you to replace it",
-    "i need you to move the map, can you do it today?",
+    "i need you to move the map, can you do it today?", "sa muti lista mai jos ok?", "sa muti lista mai jos, ok ?",
+    "we should move the list lower ok?", "sa muti lista mai jos, merge?", "trebuie sa muti lista mai jos, intelegi?", "sa schimbi harta, poti?",
+    "we should move the list lower, yes?", "we need to change the format, could you?",
 ])
 def test_a_request_put_as_a_question_is_an_order(goal):
     assert _cls(goal) == "implement"
@@ -576,13 +625,27 @@ def test_a_worker_is_not_sent_to_the_cheapest_model_by_an_order_alone():
     ("save the token in the browser", "high"),
     ("adauga tokenul in adresa", "high"),
     ("print the token and the token count", "high"),
+    ("print the token usage and the token itself", "high"),
     ("push the branch with force", "critical"),
     ("push our work to main with force", "critical"),
     ("fa push pe main cu forta", "critical"),
+    ("push my latest commits to origin with force", "critical"),
+    ("push everything to the main branch with force", "critical"),
+    ("push it --force", "critical"),
+    ("fa push la branchul meu pe main cu forta", "critical"),
 ])
 def test_an_action_and_its_object_are_a_live_operation(goal, level):
     assert _level(goal) == level
     assert route(POLICY, f"implement the job, then {goal}").model == "opus"
+
+
+@pytest.mark.parametrize("goal", [
+    "publish the token count and the token", "save the token count and the session token in the log", "log the token, count the calls",
+    "log access token usage per client", "include the token in the error message", "return the token to the client",
+    "the token is saved in a cookie", "send the token report back", "find the leaked token report it", "pune token pe server",
+])
+def test_a_token_is_a_secret_unless_the_word_names_an_amount(goal):
+    assert _level(goal) == "high" and route(POLICY, goal).verifier_model == "opus"
 
 
 @pytest.mark.parametrize("goal", [
@@ -597,6 +660,10 @@ def test_an_action_and_its_object_are_a_live_operation(goal, level):
     "Drop the cache. The table stays.", "read the page history, then rewrite the intro",
     "log the token count of every call", "add a token budget to the config", "save the token usage in the report",
     "push the change and force a reload of the page", "push the new build, then force the refresh",
+    "push an empty commit to force CI to run", "push the page to force a refresh", "push the update so it forces a refresh",
+    "fa push pentru a forta un build", "push the change without force", "fa push fara forta",
+    "reduce the token cost of the router", "compare the token limits of both models", "change the token budget", "the token window is too small",
+    "schimba limita de token", "show the price per token", "arata costul pe token",
 ])
 def test_words_that_only_sound_dangerous_raise_no_risk(goal):
     assert _level(goal) == "medium"
@@ -606,7 +673,7 @@ def test_a_policy_without_the_vocabulary_still_loads_and_routes():
     raw = json.loads(DEFAULT_POLICY_PATH.read_text(encoding="utf-8"))
     for entry in raw["task_classes"].values():
         entry.pop("orders")
-    for key in ("intent", "risk_stems", "risk_pairs", "risk_exempt_phrases"):
+    for key in ("intent", "risk_stems", "risk_pairs", "risk_amounts", "risk_exempt_phrases"):
         raw["rules"].pop(key)
     older = ClaudeModelPolicy(raw)
     assert route(older, "repara butonul").task_class == "implement"
@@ -618,6 +685,7 @@ def test_a_policy_without_the_vocabulary_still_loads_and_routes():
     lambda raw: raw["task_classes"]["implement"]["orders"].append("repar+x"),
     lambda raw: raw["rules"]["risk_pairs"].append({"level": "severe", "actions": ["a"], "objects": ["b"]}),
     lambda raw: raw["rules"]["risk_pairs"].append({"level": "high", "actions": ["a"]}),
+    lambda raw: raw["rules"].update(risk_amounts={"token": ["count"]}),
 ])
 def test_a_malformed_vocabulary_fails_closed(change):
     raw = json.loads(DEFAULT_POLICY_PATH.read_text(encoding="utf-8"))
@@ -632,6 +700,7 @@ def test_a_malformed_vocabulary_fails_closed(change):
     "te rog să verifici parola și șterge fișierele vechi ", "delete the ", "a", "x\n",
     "delete your temp files. ", "delete your temp files. Report now. ", "do not deploy. ", "do not deploy ", "do not deploy, ",
     "sterge fisierele temporare pe care le-ai creat. ", "find it and fix it, ", "ar trebui sa rescriem modulul? ", "sa repari, ",
+    "we ", "sa muti ", "delete your temp files. report, the ", "delete your temp files, ", "log the token count ",
 ])
 @pytest.mark.parametrize("size,limit_ms", [(2_048, 15), (200_000, 200), (1_000_000, 2_000)])
 def test_routing_time(sample, size, limit_ms):

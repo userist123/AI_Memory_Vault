@@ -101,7 +101,7 @@ def test_local_work_names_no_cloud_model_or_runtime(goal, local_only):
 
 @pytest.mark.parametrize("goal, reason", [
     ("", "goal_empty"), ("  \n\t ", "goal_empty"), (None, "goal_not_text"), (7, "goal_not_text"),
-    (["a"], "goal_not_text"), ("x" * (MAX_GOAL_CHARS + 1), "goal_too_long"),
+    (["a"], "goal_not_text"), pytest.param("x" * (MAX_GOAL_CHARS + 1), "goal_too_long", id="too-long"),
 ])
 def test_an_unusable_goal_is_an_answer_not_an_exception(goal, reason):
     got = unified_route(goal, runtime="codex")

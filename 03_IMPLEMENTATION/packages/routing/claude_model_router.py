@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
+from bisect import bisect_left
 from dataclasses import asdict, dataclass, field
 from functools import cached_property
 from itertools import islice
@@ -213,13 +214,21 @@ class _IntentRules:
         self.implement_nouns = frozenset(words("implement_nouns"))
         self.review_nouns = frozenset(words("review_nouns"))
         self.diagnostic = words("diagnostic")
-        self.code_verbs = frozenset(f for v in raw.get("code_verbs", ()) for f in _order_forms(v))
+        self.rewording_verbs = frozenset(f for v in raw.get("rewording_verbs", ()) for f in _order_forms(v))
+        self.code_verbs = self.rewording_verbs.union(f for v in raw.get("code_verbs", ()) for f in _order_forms(v))
         self.code_objects = words("code_objects")
+        self.interface_objects = words("interface_objects")
         self.light_verbs = frozenset(words("light_verbs"))
         self.judgement = words("judgement")
         self.own_checks = frozenset(f for v in raw.get("own_checks", ()) for f in _order_forms(v))
         self.products = words("products")
         self.subsystems = words("subsystems")
+
+    def changes_its_object(self, order: str, at: int, text: str) -> bool:
+        """"Shorten the function", "translate the menu": the order at `at` rewords a part of the program, not a text."""
+        clause = " ".join(text[at:at + 80].split()[:5])
+        return order in self.code_verbs and any(_has(o, text) for o in self.code_objects) \
+            or order in self.rewording_verbs and any(_has(o, clause) for o in self.interface_objects)
 
 
 class _RiskWords:
@@ -230,7 +239,7 @@ class _RiskWords:
         self.words: dict[str, list[Any]] = {}
         self.stems: dict[str, list[Any]] = {}
         # level, words allowed between, action first, words that keep the action from reaching the object, words that
-        # make the object a part of another name ("token count")
+        # right before the object make it something else ("to force a refresh")
         self.pairs: list[tuple[str, int, bool, frozenset[str], frozenset[str]]] = []
         for level, stems in rules.get("risk_stems", {}).items():
             for stem in stems:
@@ -240,12 +249,21 @@ class _RiskWords:
             if not pair.get("actions") or not pair.get("objects"):
                 raise ModelRoutingPolicyError(f"risk pair {i} needs actions and objects")
             self.pairs.append((level, int(pair.get("max_words_between", 3)), bool(pair.get("action_first")),
-                               *(frozenset(fold_text(w) for w in pair.get(key, ())) for key in ("not_across", "not_before"))))
+                               *(frozenset(fold_text(w) for w in pair.get(key, ())) for key in ("not_across", "not_after"))))
             for role, key in enumerate(("actions", "objects")):
                 for word in pair[key]:
                     self._add(level, word, (i, role))
         self.lengths = sorted({len(stem) for stem in self.stems})
         self.exempt_phrases = tuple(fold_text(p) for p in rules.get("risk_exempt_phrases", ()))
+        # "token count", "limita de token": an amount of the thing, not the thing. A phrase ("access token") keeps its risk.
+        amounts = []
+        for thing, around in rules.get("risk_amounts", {}).items():
+            if not isinstance(around, Mapping):
+                raise ModelRoutingPolicyError(f"risk amounts of '{thing}' need the words before and after it")
+            before, after = ("|".join(re.escape(fold_text(w)) for w in around.get(side, ())) for side in ("before", "after"))
+            word = re.escape(fold_text(thing)) + r"\w*"
+            amounts += [rf"(?:{before}) {word}"] * bool(before) + [rf"{word}(?=[ -](?:{after})\b)"] * bool(after)
+        self.amounts = re.compile(rf"\b(?:{'|'.join(amounts)})") if amounts else None
 
     def _add(self, level: Any, word: str, tag: Any) -> None:
         if level not in ("high", "critical"):
@@ -443,23 +461,39 @@ _LONGEST_ORDER = 4  # words in the longest policy order phrase
 # An opener of a wish or a duty, what turns it into a question ("daca" does when it hangs on a word: "nu stiu daca"; at the
 # start of a clause it is a condition), what keeps it a request ("poti sa-l muti?") and what only asks for a yes ("..., ok?").
 _WISH = re.compile(r"(?:sa|s|we|i|you|trebuie)\b")
+_CONDITION = re.compile(r"(?:^|[,:(]) ?(?:(?:and|but|si|iar|dar) )?(?:daca|if|when|cand)\b")
 _WHETHER = re.compile(
     r"\b(?:(?:merita|crezi|credeti|whether|think|worth)|(?!(?:and|or|but|then|also|si|sau|dar|iar|apoi) )\w+ (?:daca|if))\b"
     r"[^\n.!?;:,]*$|^\W*(?:daca|if)\W*$")
 _REQUEST = re.compile(
     r"\b(?:poti|puteti|putea|vrei|vreti|vreau|vrem|as (?:vrea|dori)|hai|haideti|ajuti|ajutati|rog|please"
     r"|(?:can|could|would|will) you|(?:want|need|like) you to)\b")
-_ASKS_FOR_A_YES = re.compile(r", ?(?:ok|okay|da|bine|alright|please|te rog|va rog|se poate)$")
+_ASKS_FOR_A_YES = re.compile(
+    r"(?:,? ?\b(?:ok|okay|please|te rog|va rog|se poate|could you|can you)|, ?(?:da|bine|alright|yes|merge|poti|puteti|intelegi)) ?$")
+_LONGEST_TAG = 16
+# What stands right before the verb in "shall we move it?", "does it make sense to move it?", "not sure whether to move it".
+_MAYBE = re.compile(r"\b(?:we|i|sa|(whether) (?:to|we|i)|(?:need|have|want|sense|help|idea|better|good|ok|okay|wise|safe|possible|time) to) (\w+)")
 
 
-def _asks_whether(text: str, start: int, at: int) -> bool:
+def _asks_whether(text: str, start: int, at: int, before: str, end: int) -> bool:
     """True when the order at `at`, opened by the words from `start` on, is only asked about: "ar trebui sa-l rescriem?",
-    "do you think we should move it"."""
+    "do you think we should move it". `before` is what its sentence says up to `start`, `end` where the sentence stops."""
     if not _WISH.match(text, start):
         return False
-    before, end = _SENTENCE_END.split(text[max(0, start - _SENTENCE_REACH):start])[-1], _SENTENCE_END.search(text, at)
-    return bool(_WHETHER.search(before) or end and end[0] == "?" and not _REQUEST.search(before + text[start:at])
-                and not _ASKS_FOR_A_YES.search(text, at, end.start()))
+    asked_for = _REQUEST.search(before + text[start:at])
+    return bool(_WHETHER.search(before) or len(before) == _SENTENCE_REACH and not asked_for  # its beginning was not read
+                or text[end:end + 1] == "?" and not asked_for
+                and not _ASKS_FOR_A_YES.search(text, max(at, end - _LONGEST_TAG), end))
+
+
+def _weighs_a_change(policy: "ClaudeModelPolicy", text: str, ends: list[int]) -> bool:
+    at = 0
+    for end in (*ends, len(text)):
+        for m in _MAYBE.finditer(text, at, end):
+            if (m[1] or text[end:end + 1] == "?") and policy.orders.get(m[2], "explore") not in _READ_ONLY_CLASSES:
+                return True
+        at = end + 1
+    return False
 
 
 def _find_orders(policy: "ClaudeModelPolicy", text: str) -> tuple[list[tuple[str, str, int]], bool]:
@@ -469,6 +503,7 @@ def _find_orders(policy: "ClaudeModelPolicy", text: str) -> tuple[list[tuple[str
     weighed = False
     if not policy.orders:
         return found, weighed
+    ends = [m.start() for m in _SENTENCE_END.finditer(text)]
     openers = [(0, 0), *(m.span() for m in _ORDER_BREAK.finditer(text)), (len(text), 0)]
     for (start, at), (end, _e) in zip(openers, openers[1:]):
         words = text[at:min(end, at + 120)].split()
@@ -477,10 +512,12 @@ def _find_orders(policy: "ClaudeModelPolicy", text: str) -> tuple[list[tuple[str
             form = next((f for n in range(len(bare), 0, -1) for f in (" ".join([*words[:1], *bare[1:n]]), " ".join(bare[:n]))
                          if f in policy.orders), None)
             if form:
-                if not _asks_whether(text, start, at):
-                    found.append((policy.orders[form], form, at))
-                elif policy.orders[form] not in _READ_ONLY_CLASSES:
-                    weighed = True
+                cls, i = policy.orders[form], bisect_left(ends, at)
+                before = text[max(ends[i - 1] + 1 if i else 0, start - _SENTENCE_REACH):start]
+                if _asks_whether(text, start, at, before, ends[i] if i < len(ends) else len(text)):
+                    weighed = weighed or cls not in _READ_ONLY_CLASSES
+                elif cls not in _READ_ONLY_CLASSES or not _CONDITION.search(before):
+                    found.append((cls, form, at))  # "daca lista e goala sa cauti in arhiva" tells what the program does
             elif bare[0] in policy.intent.light_verbs and any(f"{w} ".startswith(policy.intent.products) for w in words[1:5]):
                 # a light verb orders a thing that gets built ("vreau o pagina"), not any noun ("make sure")
                 found.append(("implement", words[0], at))
@@ -488,7 +525,7 @@ def _find_orders(policy: "ClaudeModelPolicy", text: str) -> tuple[list[tuple[str
                 words = words[1:]
                 continue
             break
-    return found, weighed
+    return found, weighed or not found and _weighs_a_change(policy, text, ends)
 
 
 _FIRST_WORD = re.compile(r"\w*")
@@ -551,7 +588,7 @@ def _decide_window(policy: "ClaudeModelPolicy", goal: str) -> tuple[Optional[str
     if orders and orders[0][0] in _READ_ONLY_CLASSES and counted not in _READ_ONLY_CLASSES \
             and any(_has(w, text) for w in policy.intent.judgement):
         orders = []  # "which hook is safer to remove?" asks for a judgement, "search in it is broken" reports a fault
-    lead, form, _at = orders[0] if orders else (counted, "", 0)
+    lead, form, at = orders[0] if orders else (counted, "", 0)
     if lead is None:
         return None, (), None
 
@@ -561,13 +598,13 @@ def _decide_window(policy: "ClaudeModelPolicy", goal: str) -> tuple[Optional[str
         # sign: a lookup through the whole repository is a lookup.
         change = _change_after_lookup(asked)
         others = [cls for cls, f, _s in orders if cls not in _READ_ONLY_CLASSES and f not in _NOUN_OR_ORDER]
-        if "implement" in policy.task_classes and (
-                change or form in intent.code_verbs and any(_has(o, text) for o in intent.code_objects)):
+        if "implement" in policy.task_classes and (change or intent.changes_its_object(form, at, text)):
             others.append("implement")
         # What is looked for is no order: "cauta auditul de anul trecut", "find the build script", "unde se scrie jurnalul".
         named = counted if not orders else _by_count(policy, {
             n: tuple(h for h in found if fold_text(h) not in intent.review_nouns) for n, found in hits.items() if n != "frontier"})
-        nouns = intent.implement_nouns.union(_WHAT_HAPPENS.findall(text))
+        elsewhere = _WHERE_IT_HAPPENS.sub(" ", text)
+        nouns = intent.implement_nouns.union(w for w in set(_WHERE_IT_HAPPENS.findall(text)) if not _has(w, elsewhere))
         only_nouns = named == "implement" and all(fold_text(h) in nouns for h in hits[named])
         if named and named not in _READ_ONLY_CLASSES and (not only_nouns or _relative_clause_spans(f" {text} ")):
             others.append(named)
@@ -590,7 +627,7 @@ def _decide_window(policy: "ClaudeModelPolicy", goal: str) -> tuple[Optional[str
     return final, matched, None if final == counted else f"intent:main_order({counted}->{final})"
 
 
-_WHAT_HAPPENS = re.compile(r"\bse (\w+)")
+_WHERE_IT_HAPPENS = re.compile(r"\bunde se (\w+)")
 _OF_THE_CHANGE = re.compile(r"(?:-\w+)*(?:(?: \w+){0,2} (?:it|that|if|whether|ca|daca)\b| ?(?:$|[.,;!\n]))")
 _WHAT_IT_DOES = re.compile(r"\b(?:that|which|care)\b[^\n,.;:!?]*")
 
@@ -700,7 +737,7 @@ _CLEANUP_GOES_ON = re.compile(
     r"|(?:[^\s.!?;]+ ?){1,3}(?:[.!?;\n]|$))"
 )
 _PARAGRAPH_REACH = 2000  # and of the paragraph the clause stands in
-_MOST_EXEMPT = 40  # clauses judged per text, more than any brief holds; past them the risk stays and time is bounded
+_MOST_EXEMPT = 12  # clauses judged per text, more than any brief holds; past them the risk stays and time is bounded
 _LIST_BELOW = re.compile(r"\n(?:[*>-]|\d+[.)]) ")
 _IN_LIST = re.compile(r"(?:^|\n)(?:[*>-]|\d+[.)]) $")
 
@@ -788,12 +825,12 @@ _NEXT_WORD = re.compile(r" (?:(?:the|all|our|your|every) )?([^\W_]+)")
 _RISK_TOKEN = re.compile(r"[^\W_]+|[.!?;](?=\s)")
 
 
-def _names_risk(keyword: str, text: str) -> bool:
+def _names_risk(keyword: str, text: str, things: str) -> bool:
     """A phrase matches as it is, whatever follows ("drop tables", "force-pushed", "rm -rfv"); a single word
-    only as a whole word."""
+    only as a whole word that names no amount (`things`)."""
     if " " in keyword or "-" in keyword:
         return keyword in text
-    return any(text[s - 1] != "-" and not _NAME_TAIL.match(text, e) for s, e in _spans(keyword, text))
+    return any(things[s - 1] != "-" and not _NAME_TAIL.match(things, e) for s, e in _spans(keyword, things))
 
 
 def _scan_risk(policy: ClaudeModelPolicy, texts: Iterable[str]) -> tuple[str, tuple[str, ...], bool]:
@@ -802,10 +839,11 @@ def _scan_risk(policy: ClaudeModelPolicy, texts: Iterable[str]) -> tuple[str, tu
     live = False
     for text in texts:
         text = _without_exempt_phrases(policy.risk_words, text)
+        things = policy.risk_words.amounts.sub(lambda m: " " * len(m[0]), text) if policy.risk_words.amounts else text
         for level, hits in found.items():
             hits.update((spellings[0], None) for folded, spellings in policy.folded_risk.get(level, {}).items()
-                        if _names_risk(folded, text))
-        live = _scan_words(policy.risk_words, text, found) or live or any(_starts_a_word(k, text) for k in policy.live_stems)
+                        if _names_risk(folded, text, things))
+        live = _scan_words(policy.risk_words, things, found) or live or any(_starts_a_word(k, text) for k in policy.live_stems)
         if found["critical"]:
             break  # another reading cannot raise it further
     level = "critical" if found["critical"] else "high" if found["high"] else "medium"
@@ -826,8 +864,8 @@ def _scan_words(words: _RiskWords, text: str, found: dict[str, dict[str, None]])
                 found[tag][word] = None
                 continue
             pair, role = tag
-            level, between, action_first, not_across, not_before = words.pairs[pair]
-            if role == 1 and not_before.intersection(tokens[at + 1:at + 2]):
+            level, between, action_first, not_across, not_after = words.pairs[pair]
+            if role == 1 and not_after.intersection(tokens[at - 1:at]):
                 continue
             other = last.get((pair, 1 - role))
             if other and at - other[0] <= between + 1 and (role == 1 or not action_first) \

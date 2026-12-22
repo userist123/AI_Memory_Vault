@@ -171,7 +171,7 @@ def test_a_name_cannot_steer_the_terminal_or_break_the_table(session, usage):
 
 
 @pytest.mark.parametrize("meta", [b"", b"{half", b"[]", b"null", b'{"agentType": 7}', b'{"agentType": " "}', b"\xff\xfe\x00",
-                                  b"[" * 60_000, b'{"agentType": "' + b"x" * 70_000 + b'"}'])
+                                  b"[" * 60_000, b'{"agentType": "' + b"x" * 70_000 + b'"}'], ids=lambda meta: f"{len(meta)}-bytes")
 def test_an_unusable_meta_file_is_an_unknown_type(session, usage, meta):
     agent(session, "a", meta, answer("m1", out=1))
     assert tables(usage.report(session, POLICY))["By agent type"] == ["unknown 1 0 0 1,000,000 20.0000"]

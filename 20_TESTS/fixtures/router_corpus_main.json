@@ -11241,7 +11241,7 @@
     "subagent": null,
     "rationale": "No task-class keyword matched; routed to the policy default rather than guessed cheaper.",
     "applied_rules": [
-     "risk_detected:high(rotates token)",
+     "risk_detected:high(token, rotates token)",
      "unclassified->default",
      "risk_effort:high->high",
      "independent_verifier->opus"
@@ -11282,7 +11282,7 @@
     "subagent": null,
     "rationale": "No task-class keyword matched; routed to the policy default rather than guessed cheaper.",
     "applied_rules": [
-     "risk_detected:high(rotates token)",
+     "risk_detected:high(token, rotates token)",
      "unclassified->default",
      "risk_effort:high->high",
      "independent_verifier->opus"
@@ -11303,7 +11303,7 @@
     "subagent": null,
     "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
     "applied_rules": [
-     "risk_detected:high(rotates token)",
+     "risk_detected:high(token, rotates token)",
      "unclassified->default",
      "role:implementer(unclassified->implement)",
      "risk_floor:high->opus",

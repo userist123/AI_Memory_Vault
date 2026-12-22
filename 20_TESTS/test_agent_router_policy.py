@@ -662,7 +662,9 @@ def test_a_look_up_goes_to_the_explorer_on_the_cheap_runtime(goal):
 @pytest.mark.parametrize("goal", [
     "caută vulnerabilități în modulul de login", "cauta vulnerabilitati in parser", "list the vulnerabilities in the login module",
     "găsește amenințările din model", "find vulnerabilities in the token check", "find the vulnerable functions", "summarize the threat model",
-    "rezumă vulnerabilitățile găsite", "where are the threats of the parser described?", "arată vulnerabilitatea din auth.py"])
+    "rezumă vulnerabilitățile găsite", "where are the threats of the parser described?", "arată vulnerabilitatea din auth.py",
+    "cauta brese in api", "gaseste bresa din login", "find breaches in the login module", "find password leaks in the logs", "find hardcoded credentials",
+    "cauta parole scrise in cod"])
 def test_a_look_up_for_weaknesses_goes_to_a_security_reviewer(goal):
     for up in (HOST, PROGRAMS, tuple(REG.runtimes)):
         d = route(goal, up)

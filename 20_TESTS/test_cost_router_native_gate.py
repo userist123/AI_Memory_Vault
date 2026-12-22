@@ -372,7 +372,7 @@ def test_the_hook_tells_every_subagent_that_was_not_told(tmp_path, enf, monkeypa
     assert code == 0 and json.loads(out)["hookSpecificOutput"]["additionalContext"] == str(enf.CACHE_NOTE)
 
 
-@pytest.mark.parametrize("command", ROUTER_CALLS)
+@pytest.mark.parametrize("command", ROUTER_CALLS, ids=lambda command: f"{command[:60]}-{len(command)}")
 def test_every_router_call_leaves_its_receipt(tmp_path, enf, monkeypatch, command):
     home = tmp_path / "home"
     for state in (_state(subagent=None), _state(delegated=True), _state()):
