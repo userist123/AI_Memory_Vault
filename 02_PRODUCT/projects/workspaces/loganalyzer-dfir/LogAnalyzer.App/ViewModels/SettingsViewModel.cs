@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Core.Services.Edition;
 using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Privacy;
 using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.UI.Services;
@@ -73,6 +74,8 @@ namespace LogAnalyzer.UI.ViewModels
         public Task RefreshAsync()
         {
             Auth.ReloadPolicy();
+            SigningStatus = DataStatus = DisplayStatus = InstalledStatus = "";   // the answers of an earlier visit
+            InstalledDetails.Clear();
             RaiseDisplay();
             RaiseRights();
             ReadHeader();
@@ -177,9 +180,6 @@ namespace LogAnalyzer.UI.ViewModels
             SigningStatus = Run(Investigation.SaveSigningSettingsCommand);
         }
 
-        [RelayCommand]
-        private void VerifyReport() => SigningStatus = Run(Investigation.VerifyReportCommand);
-
         /// <summary>The investigation page answers in its own line; the answer of this click is shown here and that line is left as it was.</summary>
         private string Run(IRelayCommand command)
         {
@@ -207,9 +207,19 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The audit names accounts and persons: only the administrator reads it here, as on „Autentificare și conturi”.</summary>
         public bool ShowAudit => OperatorIdentity.MayEditAdministration;
 
+        /// <summary>The parameters of the authentication that apply now, in words, for whoever may not change them.</summary>
+        public IReadOnlyList<SettingLine> SecurityLines => PolicyLines(AuthApp.Service.Policy);
+
+        internal static IReadOnlyList<SettingLine> PolicyLines(AuthPolicy p) =>
+        [
+            new("Blocare după inactivitate", "după " + RoText.Count(p.IdleLockMinutes, "minut", "minute") + " fără mouse și tastatură"),
+            new("Blocare temporară la parolă greșită", "după " + RoText.CountFem(p.LockoutThreshold, "încercare", "încercări")),
+            new("Lista cardurilor retrase (CRL)", p.MissingCrl == MissingCrlPolicy.Refuse ? "dacă lipsește sau nu este la zi, autentificarea cu cardul se refuză" : "dacă lipsește sau nu este la zi, aplicația doar avertizează"),
+        ];
+
         private void RaiseRights()
         {
-            foreach (var p in new[] { nameof(SecurityNote), nameof(HasSecurityNote), nameof(MayChangeSecurity), nameof(ShowAudit) }) OnPropertyChanged(p);
+            foreach (var p in new[] { nameof(SecurityNote), nameof(HasSecurityNote), nameof(MayChangeSecurity), nameof(SecurityLines), nameof(ShowAudit) }) OnPropertyChanged(p);
         }
 
         [ObservableProperty] private string _auditState = "";

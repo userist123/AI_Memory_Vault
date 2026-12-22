@@ -277,7 +277,7 @@ Conturile se administrează în pagina „Autentificare și conturi”, de un ad
 ### Un utilizator nou
 
 1. **Autoritatea de certificare, o singură dată.** „Setări avansate” → „Adu certificatul autorității de certificare (CA)…”. Aduceți certificatul autorității care a emis cardurile: rădăcina și, dacă există, autoritatea intermediară. Magazinul de certificate al Windows nu este folosit.
-2. **Lista cardurilor retrase.** „Adu lista certificatelor revocate (CRL)…”. Aplicația nu o descarcă; aduceți una nouă înainte să expire. În Insula, fără o listă la zi autentificarea cu card este refuzată. În Arhipelag și Continent apare un avertisment; la „Parametri” puteți cere refuzul.
+2. **Lista cardurilor retrase.** „Adu lista certificatelor revocate (CRL)…”. Aplicația nu o descarcă; aduceți una nouă înainte să expire. La instalare, în Insula autentificarea cu card este refuzată fără o listă la zi, iar în Arhipelag și Continent apare doar un avertisment. Administratorul global schimbă regula în „Setări” → „Securitate”; schimbarea intră în jurnalul de audit.
 3. **Contul.** La „Cont nou” scrieți contul și numele persoanei, bifați „administrator global” dacă este cazul, apoi „Adaugă persoana (creează contul)”.
 4. **Cardul.** Introduceți cardul, apăsați „Detectează cardul”, alegeți certificatul, selectați persoana, apoi „Înregistrează cardul ales (secțiunea de sus) pentru persoana selectată”. Persoana introduce PIN-ul în fereastra Windows / SafeNet.
 
@@ -285,7 +285,7 @@ Dezactivarea unui cont sau a unui card încheie în câteva secunde sesiunea des
 
 ### Blocarea sesiunii
 
-Sesiunea se blochează după 10 minute fără tastatură și mouse („Parametri”, între 1 și 480 de minute) și când cardul este scos din cititor. Cât este blocată, aplicația își ascunde toate ferestrele. O lucrare începută continuă, iar mesajele ei apar după deblocare. Deblocarea cere același card cu PIN sau aceeași parolă.
+Sesiunea se blochează după 10 minute fără tastatură și mouse (se schimbă în „Setări” → „Securitate”, între 1 și 480 de minute) și când cardul este scos din cititor. Cât este blocată, aplicația își ascunde toate ferestrele. O lucrare începută continuă, iar mesajele ei apar după deblocare. Deblocarea cere același card cu PIN sau aceeași parolă.
 
 ### Parola administratorului principal a fost uitată
 

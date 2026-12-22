@@ -50,7 +50,7 @@ public sealed class DesignSweepTests
         "Views/ProcedureProfileView.xaml", "Views/InvestigationView.xaml", "Views/PolicyView.xaml", "Views/IncidentTimelineView.xaml",
         "Views/ChainOfCustodyView.xaml", "Views/DataCollectionView.xaml", "Views/DashboardView.xaml", "Views/AlertsAndRulesView.xaml",
         "Views/RiskAnalysisView.xaml", "Views/AttackStorylineView.xaml", "Views/MitreMatrixView.xaml", "Views/ThreatIntelView.xaml",
-        "Views/ActiveDirectoryAuditView.xaml", "Views/KerberosAndLateralMovementView.xaml", "Views/AuthView.xaml",
+        "Views/ActiveDirectoryAuditView.xaml", "Views/KerberosAndLateralMovementView.xaml", "Views/AuthView.xaml", "Views/SettingsView.xaml",
         "Edition/Unclassified/ProcessContainmentView.xaml", "Edition/Unclassified/DomainInvestigationView.xaml",
         "Views/EventExplorerView.xaml", "Views/RegistryForensicsView.xaml", "Views/LiveSocView.xaml",
     ];

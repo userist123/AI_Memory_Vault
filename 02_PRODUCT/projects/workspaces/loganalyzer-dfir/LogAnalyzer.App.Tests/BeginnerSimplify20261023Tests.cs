@@ -215,7 +215,7 @@ public sealed class BeginnerSimplify20261023Tests : IDisposable
             Layout(view);
             foreach (var t in new[] { "Parola administratorului principal", "Utilizatori și carduri", "Cardurile mele" })
                 Assert.False(HasAncestorExpander(Text(view, t), "Setări avansate"), t);
-            foreach (var t in new[] { "Actualizarea listelor de detecție", "Încredere (offline)", "Parametri", "Audit și integritate" })
+            foreach (var t in new[] { "Parametrii autentificării și listele de detecție", "Încredere (offline)", "Audit și integritate" })   // 2026-12-22: the parameters and the update of the lists moved to „Setări”; the first text is the line with the link
             {
                 var tb = Text(view, t);
                 Assert.True(HasAncestorExpander(tb, "Setări avansate"), t);

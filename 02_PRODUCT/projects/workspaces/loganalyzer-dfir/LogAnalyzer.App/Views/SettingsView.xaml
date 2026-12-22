@@ -21,6 +21,12 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,0,0,6"/>
         </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,6,0,2"/>
+        </Style>
         <!-- an answer, a warning or the state of something: takes no room while it says nothing -->
         <Style x:Key="Answer" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13"/>
@@ -119,6 +125,26 @@
                     <TextBlock Text="{Binding HeaderNote}" Style="{StaticResource Warn}"/>
                     <Button Content="Deschide „Profil de proceduri”" Command="{Binding OpenPageCommand}" CommandParameter="18" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
 
+                    <TextBlock Text="Semnătura digitală a rapoartelor" Style="{StaticResource OptionName}"/>
+                    <TextBlock Text="Rapoartele PDF ale investigației se semnează cu cheia ECDSA P-256 aleasă aici (creată cu LogAnalyzer.KeyGen report-keygen, păstrată pe un mediu înregistrat). Fără cheie, rapoartele nu se semnează. Setările sunt ale contului dumneavoastră Windows."
+                               Style="{StaticResource OptionHelp}"/>
+                    <StackPanel DataContext="{Binding Investigation}">
+                        <TextBlock Text="Fișierul cheii private" Style="{StaticResource FieldLabel}"/>
+                        <WrapPanel>
+                            <TextBox AutomationProperties.Name="Fișierul cheii private de semnare" Text="{Binding SigningKeyPath, UpdateSourceTrigger=PropertyChanged}" Width="420" Margin="0,0,6,4"/>
+                            <Button Content="Alege…" Command="{Binding BrowseSigningKeyCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,0,4" AutomationProperties.Name="Alege fișierul cheii private"/>
+                        </WrapPanel>
+                        <TextBlock Text="Semnatar" Style="{StaticResource FieldLabel}"/>
+                        <TextBox AutomationProperties.Name="Numele semnatarului" Text="{Binding SignerName, UpdateSourceTrigger=PropertyChanged}" Width="420" HorizontalAlignment="Left"/>
+                        <TextBlock Text="Chei publice de încredere, câte una pe rând (cu ele se verifică rapoartele și arhivele primite)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox AutomationProperties.Name="Chei publice de încredere" Text="{Binding TrustedKeysText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="60" FontFamily="Consolas"
+                                 VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Content="Salvează setările semnăturii" Command="{Binding SaveSigningCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,4"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding SigningStatus}" Style="{StaticResource Answer}" Margin="0,4,0,0"/>
+
                     <TextBlock Text="Export cu date personale mascate" Style="{StaticResource OptionName}"/>
                     <TextBlock Text="{Binding MaskedExportsLine}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
                     <TextBlock Text="Se alege la fiecare export, în „Investigație completă”, secțiunea „Semnătură, arhivă, partajare”." Style="{StaticResource OptionHelp}" Margin="0"/>
@@ -130,6 +156,31 @@
                 <StackPanel>
                     <TextBlock Text="Securitate" Style="{StaticResource CardTitle}"/>
                     <TextBlock Text="{Binding SecurityNote}" Style="{StaticResource Answer}" Margin="0,2,0,0"/>
+
+                    <!-- who may not change them reads the values that apply now -->
+                    <ItemsControl ItemsSource="{Binding SecurityLines}" Style="{StaticResource Lines}" Margin="0,8,0,0"
+                                  Visibility="{Binding HasSecurityNote, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                    <StackPanel DataContext="{Binding Auth}" Visibility="{Binding DataContext.MayChangeSecurity, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock Text="Blocare după inactivitate" Style="{StaticResource OptionName}" Margin="0,8,0,2"/>
+                        <TextBlock Text="După atâtea minute fără mouse și tastatură se cer din nou cardul sau parola. O lucrare începută continuă." Style="{StaticResource OptionHelp}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox AutomationProperties.Name="Blocare după inactivitate, minute" Text="{Binding IdleLockMinutes, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0"/>
+                            <TextBlock Text="{Binding IdleLockLimits, Mode=OneWay, StringFormat='minute, {0}'}" FontSize="13" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        </StackPanel>
+                        <TextBlock Text="Încercări greșite până la blocarea temporară" Style="{StaticResource OptionName}"/>
+                        <TextBlock Text="Pentru parola administratorului principal. Blocarea se ridică singură și ține mai mult la fiecare repetare." Style="{StaticResource OptionHelp}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox AutomationProperties.Name="Încercări greșite până la blocare" Text="{Binding LockoutThreshold, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0"/>
+                            <TextBlock Text="{Binding LockoutLimits, Mode=OneWay, StringFormat='încercări, {0}'}" FontSize="13" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        </StackPanel>
+                        <TextBlock Text="Carduri retrase" Style="{StaticResource OptionName}"/>
+                        <CheckBox IsChecked="{Binding MissingCrlRefuse}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,2" AutomationProperties.Name="Refuză autentificarea cu cardul fără o listă la zi a cardurilor retrase (CRL)">
+                            <TextBlock Text="Refuză autentificarea cu cardul dacă lista cardurilor retrase (CRL) lipsește sau nu este la zi" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        </CheckBox>
+                        <TextBlock Text="Nebifat, aplicația doar avertizează. La instalare este bifat în ediția Standalone și nebifat în celelalte. Listele se aduc din „Autentificare și conturi”." Style="{StaticResource OptionHelp}"/>
+                        <Button Content="Salvează parametrii" Command="{Binding SavePolicyCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,4,0,0"/>
+                        <TextBlock Text="{Binding PolicyStatus}" Style="{StaticResource Answer}"/>
+                    </StackPanel>
 
                     <StackPanel Visibility="{Binding ShowAudit, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <TextBlock Text="Jurnalul de audit" Style="{StaticResource OptionName}"/>
@@ -166,7 +217,18 @@
             <Border x:Name="ListsCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
                 <StackPanel>
                     <TextBlock Text="Liste de detecție" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Text="{Binding Auth.DataPackLine, Mode=OneWay}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
                     <TextBlock Text="{Binding RulesLine}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
+                    <TextBlock Text="Actualizarea listelor de detecție" Style="{StaticResource OptionName}"/>
+                    <StackPanel Visibility="{Binding AcceptsDataPacks, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock Text="Pachetul (.zip) vine semnat de la administratorul aplicației, pe un mediu înregistrat. Aplicația verifică semnătura, versiunea și amprenta fiecărui fișier; nu rulează nimic din pachet. Îl aduce numai administratorul global."
+                                   Style="{StaticResource OptionHelp}"/>
+                        <Button Content="Importă pachetul de date…" Command="{Binding Auth.ImportDataPackCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left"
+                                IsEnabled="{Binding MayChangeSecurity}"/>
+                        <TextBlock Text="{Binding Auth.DataPackStatus}" Style="{StaticResource Answer}"/>
+                    </StackPanel>
+                    <TextBlock Text="Această versiune nu are o cheie pentru verificarea pachetelor de date, deci nu primește niciun pachet: listele se înnoiesc odată cu aplicația." Style="{StaticResource OptionHelp}" Margin="0"
+                               Visibility="{Binding RefusesDataPacks, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                     <TextBlock Text="Pachete de informații despre amenințări" Style="{StaticResource OptionName}"/>
                     <TextBlock Text="Indicatorii primiți de organizație se aduc și se pornesc din „Politici”, secțiunea „Pachete de informații despre amenințări”." Style="{StaticResource OptionHelp}"/>
                     <Button Content="Deschide „Politici”" Command="{Binding OpenPageCommand}" CommandParameter="17" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left"/>

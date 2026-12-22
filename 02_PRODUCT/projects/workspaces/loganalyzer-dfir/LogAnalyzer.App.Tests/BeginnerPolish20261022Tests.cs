@@ -104,6 +104,7 @@ public sealed class BeginnerPolish20261022Tests : IDisposable
         (10, "Tehnici de atac (MITRE ATT&CK)", "MitreMatrixView.xaml"), (12, "Colectare date", "DataCollectionView.xaml"), (14, "Control stație", "StationControlView.xaml"),
         (16, "Investigație completă (caz)", "InvestigationView.xaml"), (17, "Politici", "PolicyView.xaml"), (18, "Profil de proceduri", "ProcedureProfileView.xaml"),
         (19, "Monitor dispozitive", "MediaCenterView.xaml"), (21, "Autentificare și conturi", "AuthView.xaml"), (23, "Registrul de transferuri", "TransferRegisterView.xaml"),
+        (24, "Setări", "SettingsView.xaml"),
     ];
 
     private static string PageTitle(string file)
@@ -289,10 +290,12 @@ public sealed class BeginnerPolish20261022Tests : IDisposable
         var texts = doc.Descendants().Where(e => e.Name.LocalName == "TextBlock").Select(e => Attr(e, "Text")).ToList();
         Assert.Contains("Contul (ex. DOMENIU\\utilizator)", texts);
         Assert.Contains("Numele persoanei", texts);
-        var crl = doc.Descendants().First(e => e.Name.LocalName == "CheckBox" && Attr(e, "IsChecked").Contains("MissingCrlRefuse"));
-        Assert.DoesNotContain("Standalone refuză", Attr(crl, "Content"));
-        Assert.DoesNotContain("neclasificată avertizează", Attr(crl, "Content"));
-        Assert.Contains("lista cardurilor retrase", Attr(crl, "Content"));
+        // 2026-12-22: the option is on „Setări”; its text says only what the code does (the old one said that the Standalone edition always refuses, while an administrator could turn that off)
+        var crl = Xaml("Views", "SettingsView.xaml").Descendants().First(e => e.Name.LocalName == "CheckBox" && Attr(e, "IsChecked").Contains("MissingCrlRefuse"));
+        var crlText = Attr(crl.Descendants().First(e => e.Name.LocalName == "TextBlock"), "Text");
+        Assert.DoesNotContain("se refuză mereu", crlText);
+        Assert.DoesNotContain("neclasificată avertizează", crlText);
+        Assert.Contains("lista cardurilor retrase", crlText);
         var root = doc.Descendants().First(e => e.Name.LocalName == "StackPanel");
         Assert.Matches("^24,24,24,\\d{2,}$", Attr(root, "Margin"));   // room under the last button, nothing cut at the bottom of the scroll
     }

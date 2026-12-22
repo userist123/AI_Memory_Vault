@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -61,9 +62,12 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _newAccount = "";
         [ObservableProperty] private string _newPerson = "";
         [ObservableProperty] private bool _newIsAdministrator;
+        // The parameters of the authentication, shown and changed on „Setări” („Securitate”). The two numbers are kept as typed and are checked when they are saved.
         [ObservableProperty] private bool _missingCrlRefuse;
-        [ObservableProperty] private int _idleLockMinutes = 10;
-        [ObservableProperty] private int _lockoutThreshold = 5;
+        [ObservableProperty] private string _idleLockMinutes = "";
+        [ObservableProperty] private string _lockoutThreshold = "";
+        /// <summary>The answer of „Salvează parametrii”.</summary>
+        [ObservableProperty] private string _policyStatus = "";
         [ObservableProperty] private string _auditSummary = "";
         [ObservableProperty] private string _integrity = "";
         [ObservableProperty] private bool _integrityBroken;
@@ -92,8 +96,7 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var c in svc.Trust.LoadAnchors()) TrustAnchors.Add($"{c.Subject}  (valabil până la {c.NotAfter:yyyy-MM-dd}, SHA-256 {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(c.RawData))[..16]})");
             Crls.Clear();
             foreach (var c in svc.Trust.LoadCrls()) Crls.Add($"thisUpdate {c.ThisUpdate:yyyy-MM-dd HH:mm}Z, nextUpdate {(c.NextUpdate is { } n ? n.ToString("yyyy-MM-dd HH:mm") + "Z" : "-")}, {c.RevokedSerials.Count} certificate revocate");
-            var p = svc.Policy;
-            MissingCrlRefuse = p.MissingCrl == MissingCrlPolicy.Refuse; IdleLockMinutes = p.IdleLockMinutes; LockoutThreshold = p.LockoutThreshold;
+            ReadPolicy();
             var v = svc.VerifyAudit();
             AuditSummary = $"Audit autentificare: {v.Message}";
             IntegrityBroken = !svc.AccountsIntegrityOk;
@@ -207,16 +210,51 @@ namespace LogAnalyzer.UI.ViewModels
             if (dlg.ShowDialog() == true) Report(AuthApp.Service.ImportCrl(s, File.ReadAllBytes(dlg.FileName), dlg.FileName), "CRL importat.");
         }
 
+        /// <summary>The limits the service applies, read from it: what the page says about them stays true.</summary>
+        private static readonly AuthPolicy Least = new AuthPolicy { IdleLockMinutes = int.MinValue, LockoutThreshold = int.MinValue }.Normalised(),
+            Most = new AuthPolicy { IdleLockMinutes = int.MaxValue, LockoutThreshold = int.MaxValue }.Normalised();
+        public string IdleLockLimits => $"între {Least.IdleLockMinutes} și {Most.IdleLockMinutes}";
+        public string LockoutLimits => $"între {Least.LockoutThreshold} și {Most.LockoutThreshold}";
+
+        /// <summary>Called each time „Setări” is opened: the values that apply now, without what was typed and not saved and without the answer of an earlier click.</summary>
+        public void ReloadPolicy()
+        {
+            ReadPolicy();
+            PolicyStatus = ""; DataPackStatus = "";
+        }
+
+        private void ReadPolicy()
+        {
+            var p = AuthApp.Service.Policy;
+            MissingCrlRefuse = p.MissingCrl == MissingCrlPolicy.Refuse;
+            IdleLockMinutes = p.IdleLockMinutes.ToString(CultureInfo.InvariantCulture);
+            LockoutThreshold = p.LockoutThreshold.ToString(CultureInfo.InvariantCulture);
+        }
+
         [RelayCommand]
         private void SavePolicy()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
-            if (Session is not { } s) return;
-            Report(AuthApp.Service.SetPolicy(s, new AuthPolicy
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { PolicyStatus = licenseRefusal; return; }
+            if (Session is not { } s) { PolicyStatus = "Refuzat: nu există o sesiune autentificată."; return; }
+            // a number out of the limits is refused, not changed in silence into the nearest one that is allowed
+            if (!Whole(IdleLockMinutes, Least.IdleLockMinutes, Most.IdleLockMinutes, out var idle))
+            { PolicyStatus = $"Nu s-a salvat nimic: minutele până la blocare sunt un număr întreg {IdleLockLimits}."; return; }
+            if (!Whole(LockoutThreshold, Least.LockoutThreshold, Most.LockoutThreshold, out var attempts))
+            { PolicyStatus = $"Nu s-a salvat nimic: încercările greșite sunt un număr întreg {LockoutLimits}."; return; }
+            try
             {
-                MissingCrl = MissingCrlRefuse ? MissingCrlPolicy.Refuse : MissingCrlPolicy.Warn, IdleLockMinutes = IdleLockMinutes, LockoutThreshold = LockoutThreshold,
-            }), "Parametri salvați.");
+                var r = AuthApp.Service.SetPolicy(s, new AuthPolicy
+                {
+                    MissingCrl = MissingCrlRefuse ? MissingCrlPolicy.Refuse : MissingCrlPolicy.Warn, IdleLockMinutes = idle, LockoutThreshold = attempts,
+                });
+                PolicyStatus = r.Ok ? "Parametrii au fost salvați; schimbarea este în jurnalul de audit." : "Refuzat: " + r.Message;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { PolicyStatus = "Salvarea nu s-a încheiat: " + ex.Message + " Pe pagină sunt valorile care se aplică acum."; }
+            ReadPolicy();
         }
+
+        private static bool Whole(string text, int least, int most, out int value) =>
+            int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value) && value >= least && value <= most;
 
         [RelayCommand]
         private void AcceptIntegrity()

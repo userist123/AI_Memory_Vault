@@ -1096,25 +1096,16 @@
                     <StackPanel Margin="12">
                         <TextBlock Text="Semnătura digitală a rapoartelor" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,6"
-                                   Text="Fiecare raport PDF se semnează cu cheia ECDSA P-256 a operatorului sau a organizației (creată cu LogAnalyzer.KeyGen report-keygen, păstrată pe un mediu înregistrat). Semnătura se scrie alături, în fișierul .sig, cu amprenta raportului (SHA-256) și semnatarul."/>
-                        <WrapPanel Margin="0,0,0,6">
-                            <TextBlock Text="Cheia privată:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox AutomationProperties.Name="Fișierul cheii private de semnare" Text="{Binding SigningKeyPath, UpdateSourceTrigger=PropertyChanged}" Width="360" Margin="0,0,6,0"/>
-                            <Button Content="Alege…" Command="{Binding BrowseSigningKeyCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,12,0"/>
-                            <TextBlock Text="Semnatar:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox AutomationProperties.Name="Numele semnatarului" Text="{Binding SignerName, UpdateSourceTrigger=PropertyChanged}" Width="200"/>
-                        </WrapPanel>
-                        <TextBlock Text="Chei publice de încredere (câte una pe rând):" Foreground="{StaticResource TextSecondaryBrush}"/>
-                        <TextBox AutomationProperties.Name="Chei publice de încredere" Text="{Binding TrustedKeysText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="60" FontFamily="Consolas" Margin="0,2,0,6"/>
+                                   Text="Fiecare raport PDF se semnează cu cheia aleasă în „Setări”, secțiunea „Rapoarte”; tot acolo sunt semnatarul și cheile publice de încredere. Semnătura se scrie alături, în fișierul .sig, cu amprenta raportului (SHA-256) și semnatarul."/>
                         <WrapPanel Margin="0,0,0,12">
-                            <Button Content="Salvează setările semnăturii" Command="{Binding SaveSigningSettingsCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                            <Button Content="Deschide „Setări”" Command="{Binding DataContext.OpenSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                             <Button Content="Verifică un raport…" Command="{Binding VerifyReportCommand}"/>
                         </WrapPanel>
                         <TextBlock Text="Arhiva verificabilă a cazului" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,6"
                                    Text="ZIP cu tot cazul, manifest.json (SHA-256 al fiecărui fișier), amprenta manifestului (SHA-256) și README cu comenzile de verificare manuală (Get-FileHash, certutil), care merg fără LogAnalyzer. La import se verifică totul înainte."/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,2"
-                                   Text="La import, arhiva trebuie autentificată: semnătura manifestului cu una dintre cheile de încredere de mai sus, sau amprenta manifestului (SHA-256) din registrul de custodie, scrisă aici. Altfel este „neverificabilă” și se refuză, afară de cazul în care alegeți explicit importul ca neverificat."/>
+                                   Text="La import, arhiva trebuie autentificată: semnătura manifestului cu una dintre cheile de încredere din „Setări”, sau amprenta manifestului (SHA-256) din registrul de custodie, scrisă aici. Altfel este „neverificabilă” și se refuză, afară de cazul în care alegeți explicit importul ca neverificat."/>
                         <TextBox AutomationProperties.Name="Amprenta manifestului din registrul de custodie" Text="{Binding ExpectedArchiveSha256, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" Margin="0,2,0,6"/>
                         <WrapPanel Margin="0,0,0,12">
                             <Button Content="Exportă arhiva cazului…" Command="{Binding ExportCaseArchiveCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>

@@ -87,7 +87,7 @@ public sealed class Wp18LanguageTests : IDisposable
     private static readonly string[] RolePages =
     [
         "Views/HomeView.xaml", "Views/StationControlView.xaml", "Views/InvestigationView.xaml", "Views/RegisterView.xaml", "Views/ProcedureProfileView.xaml",
-        "Views/AuthView.xaml", "Views/SignInWindow.xaml", "Views/GlossaryWindow.xaml", "Views/Controls/FindingCard.xaml", "Views/Controls/KnowThinkDontKnowPanel.xaml",
+        "Views/AuthView.xaml", "Views/SettingsView.xaml", "Views/SignInWindow.xaml", "Views/GlossaryWindow.xaml", "Views/Controls/FindingCard.xaml", "Views/Controls/KnowThinkDontKnowPanel.xaml",
     ];
 
     /// <summary>Jargon that must not appear bare in a visible literal: the glossary's technical names plus acronyms without a glossary entry.</summary>

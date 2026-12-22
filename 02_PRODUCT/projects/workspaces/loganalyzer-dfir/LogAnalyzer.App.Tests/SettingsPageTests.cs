@@ -2,8 +2,10 @@ using System.ComponentModel;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using LogAnalyzer.Core.Services.Connectivity;
 using LogAnalyzer.Core.Services.Edition;
+using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.IO;
@@ -32,10 +34,18 @@ public sealed partial class SettingsPageTests : IDisposable
 
     public void Dispose()
     {
-        AuthApp.SetSession(null);
+        SetSession(null);
         OperatorIdentity.AuthenticationRequired = _required;
         LogAnalyzer.Dfir.Policy.PolicyApprovals.Ledger = _ledger;
         try { Directory.Delete(_dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>The session is in force before the pages are told of it; without WPF (these tests on Linux) only the telling fails.</summary>
+    private static void SetSession(AuthSession? session)
+    {
+        try { AuthApp.SetSession(session); }
+        catch (TypeInitializationException) when (!OperatingSystem.IsWindows()) { }
+        Assert.Same(session, AuthApp.Session);
     }
 
     /// <summary>The main window as the page sees it.</summary>
@@ -116,6 +126,188 @@ public sealed partial class SettingsPageTests : IDisposable
         Assert.True(parameters.Count >= 3, "no page buttons found: the scan is broken");
         foreach (var module in new[] { StationPosture.Standalone, StationPosture.IsolatedNetwork, StationPosture.Internet })
             Assert.All(parameters, t => Assert.True(ModuleCatalog.TabExists(t, module), $"pagina {t} nu există în {module}"));
+    }
+
+    [Fact]
+    public void The_quick_jump_finds_the_page_in_every_edition()
+    {
+        foreach (var (module, mode) in new[] { (StationPosture.Standalone, AppMode.AirGapped), (StationPosture.IsolatedNetwork, AppMode.Network), (StationPosture.Internet, AppMode.Network) })
+        {
+            var pages = ModuleCatalog.Menu(module, mode, [], _ => false).SelectMany(s => s.Pages).Select(p => new NavigationEntry(p.Title, p.Tab, true, ""));
+            Assert.Equal(RoleProfiles.TabSettings, MainViewModel.PaletteFilter(pages, "setari")[0].Tab);
+        }
+    }
+
+    /// <summary>A build proves that the page parses, not that what it is bound to exists: each binding is followed from its data context to a public property.</summary>
+    [Theory]
+    [InlineData("Views/SettingsView.xaml", typeof(SettingsViewModel), 55)]
+    [InlineData("Views/AuthView.xaml", typeof(AuthViewModel), 40)]
+    public void Every_binding_of_the_page_leads_to_a_property(string file, Type viewModel, int atLeast)
+    {
+        var problems = new List<string>();
+        int followed = 0;
+        static Type? Item(Type? t) => t?.GetInterfaces().Append(t).FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GetGenericArguments()[0];
+        Type? Follow(Type? from, string path)
+        {
+            foreach (var name in path.Split('.'))
+            {
+                if (from is null) return null;
+                // „DataContext” of a page or of the window is the view model behind it
+                from = name == "DataContext" ? from : from.GetProperty(name)?.PropertyType;
+            }
+            return from;
+        }
+        void Walk(XElement e, Type? context)
+        {
+            if (e.Attributes().FirstOrDefault(a => a.Name.LocalName == "DataContext") is { } own && Regex.Match(own.Value, "^\\{Binding (\\w+)\\}$") is { Success: true } d) context = Follow(context, d.Groups[1].Value);
+            foreach (var a in e.Attributes().Where(a => a.Value.StartsWith("{Binding ", StringComparison.Ordinal)))
+            {
+                var path = Regex.Match(a.Value, "^\\{Binding (?:Path=)?([\\w.]+)(?=[,}])").Groups[1].Value;
+                if (path.Length == 0 || a.Value.Contains("ElementName=", StringComparison.Ordinal) || a.Value.Contains("x:Static", StringComparison.Ordinal)) continue;
+                var from = a.Value.Contains("AncestorType=Window", StringComparison.Ordinal) ? typeof(MainViewModel) : a.Value.Contains("AncestorType=UserControl", StringComparison.Ordinal) ? viewModel
+                    : a.Name.LocalName == "DataContext" ? null : context;
+                if (a.Name.LocalName == "DataContext") continue;   // followed above
+                followed++;
+                if (Follow(from, path) is null) problems.Add($"{e.Name.LocalName}.{a.Name.LocalName}=\"{a.Value}\"");
+            }
+            // the rows of a list or of a table have the type of its items
+            var items = e.Attributes().FirstOrDefault(a => a.Name.LocalName == "ItemsSource")?.Value is { } source && Regex.Match(source, "^\\{Binding ([\\w.]+)[,}]") is { Success: true } i ? Item(Follow(context, i.Groups[1].Value)) : null;
+            foreach (var child in e.Elements())
+                Walk(child, items is not null && child.Name.LocalName is "DataGrid.Columns" or "ItemsControl.ItemTemplate" ? items : child.Name.LocalName == "DataTemplate" && child.Attributes().Any(k => k.Value == "NameAndValue") ? typeof(SettingLine) : context);
+        }
+        Walk(XDocument.Parse(Xaml(file)).Root!, viewModel);
+        Assert.True(followed >= atLeast, $"only {followed} bindings followed: the scan is broken");
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    // ───────────── the options that moved here ─────────────
+
+    [Fact]
+    public void Each_moved_option_is_in_one_place_and_a_button_leads_there_from_the_old_one()
+    {
+        var settings = Xaml("Views/SettingsView.xaml"); var accounts = Xaml("Views/AuthView.xaml"); var investigation = Xaml("Views/InvestigationView.xaml");
+        foreach (var name in new[] { "{Binding IdleLockMinutes,", "{Binding LockoutThreshold,", "{Binding MissingCrlRefuse}", "{Binding SavePolicyCommand}", "Auth.ImportDataPackCommand}", "{Binding SigningKeyPath,", "{Binding SignerName,", "{Binding TrustedKeysText,", "{Binding SaveSigningCommand}" })
+            Assert.Contains(name, settings);
+        Assert.DoesNotMatch("SavePolicyCommand|ImportDataPackCommand|IdleLockMinutes|LockoutThreshold|MissingCrlRefuse", accounts);
+        Assert.DoesNotMatch("SaveSigningSettingsCommand|SigningKeyPath|SignerName|TrustedKeysText", investigation);
+        foreach (var old in new[] { accounts, investigation })
+            Assert.Contains("Content=\"Deschide „Setări”\" Command=\"{Binding DataContext.OpenSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}\"", old);
+    }
+
+    private const string AdminAccount = @"STATIE\admin", AdminPassword = "Parola-Foarte-Lunga-2026!";
+    private static AuthSession SignInAdministrator()
+    {
+        Assert.True(AuthApp.Service.CreatePrimaryAdmin(AdminAccount, "Administrator", AdminPassword).Ok);
+        var session = AuthApp.Service.SignInWithPassword(AdminAccount, AdminPassword, notice: new AuthService.NoticeAcceptance("t", "implicit")).Session!;
+        SetSession(session);
+        return session;
+    }
+    private static string AuditText()
+    {
+        AuthApp.Service.VerifyAuditSnapshot(out var content);
+        return System.Text.Encoding.UTF8.GetString(content);
+    }
+
+    [Fact]
+    public void The_administrator_saves_the_parameters_and_the_change_is_in_the_audit()
+    {
+        SignInAdministrator();
+        var page = Page(new Shell());
+        page.Auth.ReloadPolicy();
+        Assert.Equal(("10", "5"), (page.Auth.IdleLockMinutes, page.Auth.LockoutThreshold));
+        page.Auth.IdleLockMinutes = " 15 "; page.Auth.LockoutThreshold = "4"; page.Auth.MissingCrlRefuse = true;
+        page.Auth.SavePolicyCommand.Execute(null);
+        Assert.StartsWith("Parametrii au fost salvați", page.Auth.PolicyStatus);
+        var p = AuthApp.Service.Policy;
+        Assert.Equal((15, 4, MissingCrlPolicy.Refuse), (p.IdleLockMinutes, p.LockoutThreshold, p.MissingCrl));
+        Assert.Contains("auth.policy_changed", AuditText());
+        Assert.Equal(["după 15 minute fără mouse și tastatură", "după 4 încercări", "dacă lipsește sau nu este la zi, autentificarea cu cardul se refuză"], page.SecurityLines.Select(l => l.Value));
+    }
+
+    [Theory]
+    [InlineData("0", "5")]
+    [InlineData("481", "5")]
+    [InlineData("-10", "5")]
+    [InlineData("zece", "5")]
+    [InlineData("", "5")]
+    [InlineData("10,5", "5")]
+    [InlineData("10", "2")]
+    [InlineData("10", "21")]
+    [InlineData("10", "")]
+    [InlineData("99999999999", "5")]
+    public void A_value_out_of_the_limits_is_refused_and_nothing_is_saved(string minutes, string attempts)
+    {
+        SignInAdministrator();
+        var page = Page(new Shell());
+        page.Auth.IdleLockMinutes = minutes; page.Auth.LockoutThreshold = attempts; page.Auth.MissingCrlRefuse = true;
+        page.Auth.SavePolicyCommand.Execute(null);
+        Assert.StartsWith("Nu s-a salvat nimic", page.Auth.PolicyStatus);
+        Assert.Contains(attempts == "5" ? "între 1 și 480" : "între 3 și 20", page.Auth.PolicyStatus);
+        var p = AuthApp.Service.Policy;
+        Assert.Equal((10, 5, MissingCrlPolicy.Warn), (p.IdleLockMinutes, p.LockoutThreshold, p.MissingCrl));
+        Assert.DoesNotContain("auth.policy_changed", AuditText());
+    }
+
+    /// <summary>The page hides the controls from an operator; the service refuses the change also when the command is reached another way.</summary>
+    [Fact]
+    public void An_operator_cannot_change_the_parameters_nor_bring_lists_by_calling_the_commands()
+    {
+        var page = Page(new Shell());
+        SetSession(SessionOf(AuthRole.Operator));
+        page.Auth.IdleLockMinutes = "480"; page.Auth.LockoutThreshold = "20";
+        page.Auth.SavePolicyCommand.Execute(null);
+        Assert.StartsWith("Refuzat", page.Auth.PolicyStatus);
+        Assert.Equal((10, 5), (AuthApp.Service.Policy.IdleLockMinutes, AuthApp.Service.Policy.LockoutThreshold));
+        Assert.Equal("10", page.Auth.IdleLockMinutes);   // the page shows what applies, not what was typed
+        page.Auth.ImportDataPackCommand.Execute(null);
+        Assert.Contains("administratorul global", page.Auth.DataPackStatus);
+        SetSession(null);
+        page.Auth.SavePolicyCommand.Execute(null);
+        Assert.StartsWith("Refuzat", page.Auth.PolicyStatus);
+    }
+
+    [Fact]
+    public void The_signature_settings_are_saved_after_the_audit_and_the_answer_stays_on_this_page()
+    {
+        var file = Path.Combine(_dir, "report_signing.json");
+        InvestigationViewModel.SigningSettingsPathOverride = file;
+        try
+        {
+            var page = Page(new Shell());
+            page.Investigation.ReportStatus = "rezultatul paginii de investigație";
+            page.Investigation.SigningKeyPath = Path.Combine(_dir, "Ionescu", "cheie.pem"); page.Investigation.TrustedKeysText = "AAAA\nBBBB";
+            page.SaveSigningCommand.Execute(null);
+            Assert.Contains("2 chei de încredere", page.SigningStatus);
+            Assert.Contains("fără cheie de semnare accesibilă", page.SigningStatus);
+            Assert.Equal("rezultatul paginii de investigație", page.Investigation.ReportStatus);
+            Assert.True(File.Exists(file));
+            Assert.Contains("report.signing_settings", AuditText());
+            Assert.DoesNotContain("Ionescu", AuditText());
+
+            File.Delete(file);
+            File.Delete(AuthApp.Service.AuditPath);
+            Directory.CreateDirectory(AuthApp.Service.AuditPath);   // the journal cannot be written any more
+            page.SaveSigningCommand.Execute(null);
+            Assert.StartsWith("Nu s-a salvat nimic", page.SigningStatus);
+            Assert.False(File.Exists(file));
+        }
+        finally { InvestigationViewModel.SigningSettingsPathOverride = null; }
+    }
+
+    [Fact]
+    public void A_version_without_a_key_for_data_packs_says_so_and_offers_no_button_that_only_refuses()
+    {
+        var keys = DataPack.TrustedKeys;
+        try
+        {
+            var page = Page(new Shell());
+            DataPack.TrustedKeys = [];
+            Assert.True(page.RefusesDataPacks);
+            Assert.False(page.AcceptsDataPacks);
+            DataPack.TrustedKeys = ["cheie"];
+            Assert.True(page.AcceptsDataPacks);
+        }
+        finally { DataPack.TrustedKeys = keys; }
     }
 
     // ───────────── Afișare ─────────────
