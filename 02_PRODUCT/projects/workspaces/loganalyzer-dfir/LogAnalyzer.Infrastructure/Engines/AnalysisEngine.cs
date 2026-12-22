@@ -215,7 +215,7 @@ namespace LogAnalyzer.Infrastructure
             "T1136" or "T1136.001" => "ISO/IEC 27001:2013 - A.9.2.1",
             "T1098" => "NIST SP 800-53 - AC-2",
             "T1543.003" or "T1569.002" => "NIST SP 800-53 - SI-4",
-            "T1059.001" or "T1204.002" or "T1218.005" or "T1105" => "NIST SP 800-53 - CM-7",
+            "T1059" or "T1059.001" or "T1204.002" or "T1218.005" or "T1218.010" or "T1105" => "NIST SP 800-53 - CM-7",
             "T1490" => "ISO/IEC 27001:2013 - A.12.3.1",
             "T1068" => "NIST SP 800-53 - SI-7",
             "T1562.001" => "NIST SP 800-53 - SI-3",

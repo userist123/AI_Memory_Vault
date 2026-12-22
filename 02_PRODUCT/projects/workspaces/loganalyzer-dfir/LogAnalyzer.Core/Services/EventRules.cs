@@ -90,7 +90,16 @@ namespace LogAnalyzer.Core.Services
 
         private static EventJudgement? OfProcess(ParsedEvent e, EventFacts.ProcessStart p, LogMaintenancePolicy? policy)
         {
-            if (JudgeCommand(p.Command) is not { } hit) return null;
+            var found = Command(p.Command, 0);
+            if (IsConsoleFromServer(p))
+            {
+                var by = EventFacts.FileName(p.ParentImage);
+                found = found.Append(new EventJudgement("Consolă de comandă pornită de un program Office sau de un server", "High", "T1059",
+                    $"Programul {by} a pornit o consolă de comandă.",
+                    "Așa arată un document sau o pagină de server care rulează comenzi, dar și unele macrocomenzi, suplimente și lucrări de administrare: verificați linia de comandă.",
+                    $"programul {by} a pornit o consolă de comandă ({p.Command.Program}), pentru care evenimentul arată: {{who}}") { Item = Shown(p.Command) });
+            }
+            if (Strongest(found) is not { } hit) return null;
             if (hit.Technique == "T1070.001") hit = Planned(hit, e, policy);
             var program = p.Command.Program.Length > 0 ? p.Command.Program : "un program";
             var parent = EventFacts.FileName(p.ParentImage) is { Length: > 0 } f ? $", pornit de {f}" : "";
@@ -99,6 +108,13 @@ namespace LogAnalyzer.Core.Services
                 hit = hit with { Plain = $"{hit.Plain}; programul a fost pornit pentru contul „{EventFacts.Shown(target.Name, 120)}”" };
             return hit with { Seen = $"{On(e)} a pornit {program}{By(e)}{parent} ({p.Where}). {line} {hit.Seen}" };
         }
+
+        private static readonly string[] ServerParents = ["w3wp.exe", "sqlservr.exe", "winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "httpd.exe", "nginx.exe"];
+        private static readonly string[] Consoles = ["cmd.exe", "powershell.exe", "pwsh.exe", "whoami.exe"];
+
+        /// <summary>A console started by an Office program or a web or database server, both by the whole file name.</summary>
+        public static bool IsConsoleFromServer(EventFacts.ProcessStart p) =>
+            ServerParents.Contains(EventFacts.FileName(p.ParentImage), StringComparer.OrdinalIgnoreCase) && p.Command.Is(Consoles);
 
         private static EventJudgement? OfScript(ParsedEvent e, ScriptFact s, LogMaintenancePolicy? policy)
         {
@@ -132,7 +148,7 @@ namespace LogAnalyzer.Core.Services
         /// <summary>The programs these rules know, without extension: what a script starts is judged by the same rules.</summary>
         private static readonly HashSet<string> KnownPrograms = new(
             new[] { "vssadmin", "wmic", "bcdedit", "wbadmin", "certutil", "mshta", "wscript", "cscript", "curl", "powershell", "pwsh", "cmd", "rundll32", "net", "net1", "whoami", "wevtutil", "procdump",
-                    "procdump64", "psexec", "psexec64", "inveigh", "responder", "ntlmrelayx", "python", "python3", "py", "copy", "xcopy", "robocopy", "esentutl", "sqlite3" }
+                    "procdump64", "psexec", "psexec64", "regsvr32", "inveigh", "responder", "ntlmrelayx", "python", "python3", "py", "copy", "xcopy", "robocopy", "esentutl", "sqlite3" }
                 .Concat(PotatoTools.Concat(PasswordDumpers).Select(t => t[..^4])), StringComparer.OrdinalIgnoreCase);
 
         private const string LogClearCaution = "Golirea poate fi mentenanță planificată sau ascundere de urme după compromitere; necesită verificare: nu există profil de procedură care să arate dacă a fost planificată. " +
@@ -190,6 +206,12 @@ namespace LogAnalyzer.Core.Services
                     "Evenimentul nu arată ce conține fișierul: verificați adresa și fișierul rezultat.",
                     "{who} a dat comanda de aducere a unui fișier din rețea, cu o unealtă Windows făcută pentru altceva (cale folosită și de programele rele)");
             }
+            if (c.Is("regsvr32.exe") && c.Option("i") is { Length: > 0 } scriptlet
+                && (scriptlet.Contains("://", StringComparison.Ordinal) || c.Args.Any(a => EventFacts.FileName(a).ToLowerInvariant() is "scrobj.dll" or "scrobj")))
+                yield return Hit(scriptlet.Contains("://", StringComparison.Ordinal) ? "High" : "Medium", "T1218.010", "regsvr32 pornit ca să ruleze un script (scrobj.dll)",
+                    "Comanda cere pornirea unui script prin regsvr32, cu opțiunea /i.",
+                    "Înregistrarea obișnuită a unei biblioteci nu are nevoie de aceasta. Evenimentul nu arată ce face scriptul: verificați adresa sau fișierul.",
+                    "{who} a dat o comandă care rulează un script printr-o unealtă Windows făcută pentru altceva (regsvr32)");
             if (c.Is("curl.exe") && c.Args.FirstOrDefault(IsUrl) is { } from && Saves(c) && (HasExtension(UrlFile(from), ProgramFiles) || c.Args.Any(a => !IsUrl(a) && HasExtension(a, ProgramFiles))))
                 yield return Hit("Medium", "T1105", "Program sau script adus din rețea, din linia de comandă", $"Comanda aduce de la adresa „{EventFacts.Shown(from, 200)}” un fișier care se poate executa.",
                     "Așa se aduc și programele cinstite. Verificați adresa, cine a dat comanda și ce este fișierul.", "{who} a dat o comandă care aduce din rețea un program sau un script");
@@ -910,8 +932,8 @@ namespace LogAnalyzer.Core.Services
         {
             "T1490" => "Impact",
             "T1105" => "Command and Control",
-            "T1059.001" or "T1204.002" or "T1569.002" => "Execution",
-            "T1218.005" or "T1055" or "T1562.001" or "T1070.001" or "T1027" or "T1036.005" => "Defense Evasion",
+            "T1059" or "T1059.001" or "T1204.002" or "T1569.002" => "Execution",
+            "T1218.005" or "T1218.010" or "T1055" or "T1562.001" or "T1070.001" or "T1027" or "T1036.005" => "Defense Evasion",
             "T1003.001" or "T1555.003" or "T1557.001" or "T1110.001" or "T1110.003" => "Credential Access",
             "T1033" => "Discovery",
             "T1136" or "T1136.001" or "T1098" or "T1543.003" or "T1053.005" or "T1547.001" => "Persistence",
