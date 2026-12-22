@@ -2,11 +2,11 @@
 
 ## Raportarea vulnerabilităților
 
-Nu deschide issue-uri publice pentru vulnerabilități. Contactează direct maintainerul și include versiunea afectată, pașii de reproducere și impactul estimat.
+Nu deschide issue-uri publice pentru vulnerabilități. Contactează direct furnizorul, la contactul de suport primit cu produsul, și include versiunea afectată, pașii de reproducere și impactul estimat.
 
 ## Modelul de securitate al aplicației
 
-- **Date la rest**: bază de date criptată cu SQLCipher; secretele sunt protejate cu Windows DPAPI, per utilizator Windows.
+- **Date la rest**: baza de date de lucru este criptată cu SQLCipher; secretele sunt protejate cu Windows DPAPI (unele per utilizator Windows, cheia jurnalului de autentificare per calculator). Folderele de caz și rapoartele **nu** sunt criptate de aplicație; folosiți BitLocker.
 - **Acces**: autentificare obligatorie (card și PIN; parolă numai pentru administratorul principal) și jurnal de autentificare înlănțuit și sigilat cu cheie.
 - **Integritatea probelor**:
   - SHA-256 la primire;
@@ -21,12 +21,14 @@ Nu deschide issue-uri publice pentru vulnerabilități. Contactează direct main
 - **Licențiere offline**:
   - licența este legată de Hardware ID, de modul și de capabilități și are dată de expirare;
   - este semnată ECDSA P-256 cu o cheie privată ținută offline; aplicația are doar cheia publică și refuză orice licență fără ea;
-  - la expirare, aplicația pornește numai în citire;
+  - la expirare, aplicația pornește numai în citire; dezactivarea unui cont sau a unui card și importul unei liste de revocare rămân posibile;
   - schema veche (hash cu salt inclus în binar) a fost eliminată; cheile emise cu ea sunt refuzate;
-  - licențele `LA1` (fără modul) sunt încă acceptate de orice ediție cu aceeași cheie publică; emitentul folosește numai `LA2`;
+  - licențele `LA1` (fără modul) sunt acceptate numai de Insula; instrumentele de emitere produc numai `LA2`;
   - nu există retragere de la distanță a unei licențe;
+  - este un control contractual, nu o protecție tare: cine controlează calculatorul poate modifica programul și ocoli verificarea;
   - instrumentele de emitere (`LogAnalyzer.LicenseManager`, `LogAnalyzer.KeyGen`, `Generate-LicenseKey.ps1`) nu se livrează clienților;
-  - fișierele `license.lic` nu se includ în pachete (CI-ul verifică acest lucru).
+  - fișierele `license.lic` nu se includ în pachete (CI-ul și instalatorul verifică acest lucru).
+- **Instalare**: instalatorul verifică fișierele după `SHA256SUMS`. Aceasta dovedește integritatea față de pachetul primit; autenticitatea o dovedește numai o semnătură Authenticode.
 - **CI/CD**: actions fixate pe SHA; permisiuni `contents: read`; versiuni de pachete blocate; verificare de vulnerabilități cunoscute.
 
 ## Limitări cunoscute
@@ -34,7 +36,8 @@ Nu deschide issue-uri publice pentru vulnerabilități. Contactează direct main
 - Controalele oferă integritate și trasabilitate la nivel de aplicație. Nu reprezintă certificare sau acreditare ORNISS, ISO/IEC 27037, Common Criteria sau un mecanism juridic de inalterabilitate.
 - Un administrator local controlează stația; aplicația poate evidenția modificări, nu le poate împiedica.
 - DPAPI leagă secretele de contul Windows. Mutarea pe alt cont sau pe altă stație nu le păstrează.
-- Hardware ID-ul depinde de procesor și de placa de bază. Dacă una dintre ele se schimbă, licența trebuie reemisă.
+- Hardware ID-ul depinde de procesor și de seria plăcii de bază. Dacă seria plăcii de bază este generică sau goală, se folosește identificatorul SMBIOS (UUID) al calculatorului. Dacă una dintre aceste valori se schimbă, licența trebuie reemisă.
+- Rapoartele sesiunii poartă amprentele calculate la import, fără reverificare. Reverificarea o face raportul de caz din pagina Investigație.
 - Lista completă: `docs/utilizare/NOTE_DE_LANSARE.md`.
 
 ## Versiuni suportate
