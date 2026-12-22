@@ -79,25 +79,39 @@ namespace LogAnalyzer.UI.Tests
         [Fact]
         public void A_flood_of_failed_logons_does_not_slow_the_live_rules_down()
         {
-            const int count = 20_000;
-            string Last(Func<int, string> user, Func<int, string> ip)
+            static string Last(int count, Func<int, string> user, Func<int, string> ip)
             {
                 var (rules, throttle, last) = (new LiveSecurityMonitoringEngine(), new LiveAlertThrottle(), "");
                 for (int i = 0; i < count; i++)
                 {
                     var e = Failed(user(i), ip(i), 0);
-                    e.TimeCreated = T0.AddMilliseconds(25 * i);
+                    e.TimeCreated = T0.AddMilliseconds(5 * i);   // all of them inside the window of ten minutes
                     if (rules.EvaluateLiveEvent(e) is not { } alert) continue;
                     throttle.Admit(alert, e);
                     last = alert.Explanation;
                 }
                 return last;
             }
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            Assert.Contains("a primit 20.000 de autentificări eșuate", Last(_ => "ion", _ => "10.0.0.5"));
-            Assert.Contains("20.000 de conturi diferite", Last(i => "cont" + i, _ => "10.0.0.5"));
-            Assert.Equal("", Last(i => "cont" + i, i => $"10.{i / 250}.0.{i % 250}"));
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"3 x {count} events took {watch.Elapsed.TotalSeconds:0.0} s");
+            // growth, not seconds: a busy machine slows both runs, work that grows with the square of the events makes four times as many cost sixteen times as much
+            static double Fastest(int count)
+            {
+                var best = double.MaxValue;
+                for (int run = 0; run < 3; run++)
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    Last(count, _ => "ion", _ => "10.0.0.5");
+                    Last(count, i => "cont" + i, _ => "10.0.0.5");
+                    Last(count, i => "cont" + i, i => $"10.{i / 250}.0.{i % 250}");
+                    best = Math.Min(best, watch.Elapsed.TotalSeconds);
+                }
+                return best;
+            }
+            const int count = 20_000;
+            Assert.Contains("a primit 20.000 de autentificări eșuate", Last(count, _ => "ion", _ => "10.0.0.5"));
+            Assert.Contains("20.000 de conturi diferite", Last(count, i => "cont" + i, _ => "10.0.0.5"));
+            Assert.Equal("", Last(count, i => "cont" + i, i => $"10.{i / 250}.0.{i % 250}"));
+            var (small, large) = (Fastest(count / 4), Fastest(count));
+            Assert.True(large < 8 * small + 0.2, $"3 x {count / 4} events took {small:0.00} s, 3 x {count} took {large:0.00} s");
         }
 
         [Fact]

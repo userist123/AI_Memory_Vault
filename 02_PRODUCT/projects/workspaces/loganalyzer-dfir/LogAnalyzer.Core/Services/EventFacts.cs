@@ -432,6 +432,8 @@ namespace LogAnalyzer.Core.Services
 
         private static string Masked(string text)
         {
+            // every form below needs a space, „:”, „=” or „|”: a name or an address alone is not searched (this runs for every live alert)
+            if (!text.AsSpan().ContainsAny(MayHoldSecret) && !text.Any(char.IsWhiteSpace)) return text;
             foreach (var secret in Secrets) text = secret.Replace(text, "$1•••");
             return text;
         }
@@ -447,6 +449,8 @@ namespace LogAnalyzer.Core.Services
             int at = Math.Min(Masked(text[start..from]).Length, window.Length);
             return Shown(window[at..], max);
         }
+
+        private static readonly System.Buffers.SearchValues<char> MayHoldSecret = System.Buffers.SearchValues.Create(":=|");
 
         // „-p parola”, „/password:parola”, „password=parola”, „$password = 'parola'”; „-u nume:parola” (curl); „https://nume:parola@…”; ConvertTo-SecureString 'parola'; „net user nume parola”, „net use X: \\server\folder parola”
         private static readonly Regex[] Secrets = new[]
