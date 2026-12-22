@@ -1,0 +1,49 @@
+title: Fișier trimis cu curl către un server (Security 4688)
+id: cf3850f0-f480-5f0c-ab2b-73c4fcf3aca5
+status: experimental
+description: 'Ce s-a văzut: curl cu o opțiune de încărcare a unui fișier local. Datele din fișier pleacă spre adresa din comandă. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\curl.exe'
+  up:
+    CommandLine|re: '\s(-T\s*\S|--upload-file[\s=]|-F\s*"?[^"\s=]+=@|--form[\s=]"?[^"\s=]+=@|--data-binary[\s=]"?@)'
+  condition: event and (tool and up)
+falsepositives:
+  - 'Scripturi care trimit jurnale sau rezultate către un serviciu propriu.'
+  - 'Dezvoltatori care testează o interfață web.'
+level: medium
+tags:
+  - attack.t1048
+---
+title: Fișier trimis cu curl către un server (Sysmon 1)
+id: c5a37053-06a3-51d4-a383-99fdcfe46059
+status: experimental
+description: 'Ce s-a văzut: curl cu o opțiune de încărcare a unui fișier local. Datele din fișier pleacă spre adresa din comandă. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\curl.exe'
+    - OriginalFileName:
+        - 'curl.exe'
+  up:
+    CommandLine|re: '\s(-T\s*\S|--upload-file[\s=]|-F\s*"?[^"\s=]+=@|--form[\s=]"?[^"\s=]+=@|--data-binary[\s=]"?@)'
+  condition: event and (tool and up)
+falsepositives:
+  - 'Scripturi care trimit jurnale sau rezultate către un serviciu propriu.'
+  - 'Dezvoltatori care testează o interfață web.'
+level: medium
+tags:
+  - attack.t1048

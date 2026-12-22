@@ -1,0 +1,47 @@
+title: Cerere de salvare a bazei de conturi (SAM) sau a secretelor sistemului (SECURITY) din registru (Security 4688)
+id: c0f5625c-7d77-590c-ab9b-01bfa37d3216
+status: experimental
+description: 'Ce s-a văzut: comanda reg cu operația de salvare a cheii SAM sau SECURITY într-un fișier. Fișierul rezultat permite extragerea amprentelor parolelor și a secretelor păstrate de sistem. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  reg:
+    NewProcessName|endswith:
+      - '\reg.exe'
+  key:
+    CommandLine|re: '(?i)\ssave\s+"?(HKLM|HKEY_LOCAL_MACHINE)\\(SAM|SECURITY)("|\s|\\|$)'
+  condition: event and (reg and key)
+falsepositives:
+  - 'Copie de siguranță a registrului făcută de un instrument de backup sau de un administrator înaintea unei intervenții.'
+level: high
+tags:
+  - attack.t1003
+---
+title: Cerere de salvare a bazei de conturi (SAM) sau a secretelor sistemului (SECURITY) din registru (Sysmon 1)
+id: cbb93fbc-16bc-5a84-9189-dfebfc04975e
+status: experimental
+description: 'Ce s-a văzut: comanda reg cu operația de salvare a cheii SAM sau SECURITY într-un fișier. Fișierul rezultat permite extragerea amprentelor parolelor și a secretelor păstrate de sistem. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  reg:
+    - Image|endswith:
+        - '\reg.exe'
+    - OriginalFileName:
+        - 'reg.exe'
+  key:
+    CommandLine|re: '(?i)\ssave\s+"?(HKLM|HKEY_LOCAL_MACHINE)\\(SAM|SECURITY)("|\s|\\|$)'
+  condition: event and (reg and key)
+falsepositives:
+  - 'Copie de siguranță a registrului făcută de un instrument de backup sau de un administrator înaintea unei intervenții.'
+level: high
+tags:
+  - attack.t1003

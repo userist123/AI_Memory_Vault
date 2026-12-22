@@ -1,0 +1,53 @@
+title: Cerere de afișare în clar a parolei unei rețele Wi-Fi (Security 4688)
+id: 2ec4040d-01e7-5fb1-ae00-9ca0f8cb310a
+status: experimental
+description: 'Ce s-a văzut: netsh cerând profilul unei rețele fără fir împreună cu cheia în clar. Parola rețelei este afișată sau exportată. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\netsh.exe'
+  args:
+    CommandLine|contains|all:
+      - 'wlan'
+      - 'key=clear'
+  condition: event and (tool and args)
+falsepositives:
+  - 'Suport tehnic care recuperează parola unei rețele pentru un alt dispozitiv.'
+  - 'Migrarea profilurilor Wi-Fi pe alt calculator.'
+level: medium
+tags:
+  - attack.t1555
+---
+title: Cerere de afișare în clar a parolei unei rețele Wi-Fi (Sysmon 1)
+id: 5f4f4d4f-e4e7-507b-b5af-61846519a0f0
+status: experimental
+description: 'Ce s-a văzut: netsh cerând profilul unei rețele fără fir împreună cu cheia în clar. Parola rețelei este afișată sau exportată. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\netsh.exe'
+    - OriginalFileName:
+        - 'netsh.exe'
+  args:
+    CommandLine|contains|all:
+      - 'wlan'
+      - 'key=clear'
+  condition: event and (tool and args)
+falsepositives:
+  - 'Suport tehnic care recuperează parola unei rețele pentru un alt dispozitiv.'
+  - 'Migrarea profilurilor Wi-Fi pe alt calculator.'
+level: medium
+tags:
+  - attack.t1555

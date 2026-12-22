@@ -58,14 +58,28 @@ Un fișier de reguli care nu se încarcă devine gol de probă (`Regulă …`) c
 
 ## Regulile livrate și validarea lor
 
+Lista completă, pentru client: `docs/utilizare/ANEXA_REGULI_DE_DETECTIE.md` (generată din fișiere; `RuleAnnexTests` o compară). Pachetul: 95 de documente Sigma în 47 de fișiere (un fișier pe subiect, un document pe sursă, cu GUID fix) și 5 reguli YARA.
+
+### Validare pe date reale (numai cele trei reguli vechi, măsurată înainte de 2026-12-22)
+
 | Regulă | Validare pe date reale |
 |---|---|
 | YARA `MSBuild_PropertyFunction_EntityObfuscation` (T1127.001) | se declanșează pe `NetworkMonitor.targets` din incident și pe niciunul dintre fișierele vecine; 0 potriviri pe cele 496 de `.targets`/`.props` din SDK-ul .NET (90 folosesc legitim funcții de proprietate) |
 | Sigma Defender 1116/1117 | aceleași 418 înregistrări ca `wevtutil qe` cu XPath, pe jurnalul real |
-| Sigma System 104 | aceleași înregistrări ca `wevtutil` (3) |
-| Sigma Security 1102 | 0 în corpus (nicio ștergere a jurnalului de audit) |
 | Sigma 7045 din AppData/Temp/Public | aceleași înregistrări ca `wevtutil` + ImagePath; în corpus e driverul GPU-Z extras în Temp: semantica regulii e respectată, contextul e benign |
 | IOC (inventarul investigației) | toate cele 9 probe cu SHA-256 în inventar au hash identic la import; folderul loader-ului apare în Prefetch-ul MSIEXEC |
+
+La 2026-12-22 acestor trei li s-au adăugat doar texte (`falsepositives`, la MSBuild și titlul în română); condițiile nu s-au schimbat. Versiunea și SHA-256 ale fișierelor sunt altele.
+
+### Regulile adăugate la 2026-12-22 (`status: experimental`)
+
+- **Ce s-a verificat** (`ShippedRulesTests.cs`, clasa `ShippedRulePackTests`): fiecare document Sigma se potrivește cu cel puțin un eveniment sintetic scris ca de parsere și nu se potrivește cu cel puțin două din jurnalul lui; fiecare regulă YARA nouă are un eșantion care se potrivește și cel puțin două care nu; 74 de linii de comandă obișnuite (Windows Update, instalatoare, Office, browsere, tipărire, backup, administrare, comenzile aplicației însăși) nu dau niciun rezultat de nivel ridicat, iar fiecare alt rezultat este declarat cu motivul; scripturile de colectare ale aplicației nu se potrivesc.
+- **Ce nu s-a verificat:** nicio regulă nouă nu a fost rulată pe un jurnal sau pe un fișier dintr-un incident real ori pe o stație reală. Rata alarmelor false în exploatare nu este cunoscută.
+- **Performanță:** 200.000 de evenimente sintetice, tot pachetul: 3-4 s (Debug, container Linux cu 4 nuclee).
+- **Ce scapă:** în Security 4688 un program redenumit nu mai este recunoscut după nume (Sysmon 1 îl recunoaște după `OriginalFileName`, unde regula cere un program); fără auditul liniei de comandă regulile pe text nu văd nimic; comenzile obfuscate (caret, variabile, abrevieri de opțiuni neprevăzute) scapă; procdump cerut după PID, fără cuvântul lsass, nu se vede; YARA nu vede scripturi UTF-16.
+- **Lăsate în seama regulilor din investigația completă** (nu sunt dublate): dezactivarea AMSI în PowerShell 4104 (`PS-SUSPICIOUS`), seria de comenzi de descoperire (`DISCOVERY-BURST`, deci pachetul nu are nicio regulă de corelare), ștergerea copiilor de umbră, `wbadmin delete catalog|systemstatebackup` și `bcdedit` (`VSS-SNAPSHOT-DELETED`, T1490), serviciile PsExec și uneltele de control de la distanță din lista proprie.
+- **Fără număr de tehnică:** căutarea `cpassword`, căutarea de parole cu findstr și funcțiile de citire a tastelor; catalogul ATT&CK al aplicației (`ItemMeaning`) nu are T1552 și T1056.
+- **Antivirusul stației:** fișierele de reguli nu conțin linii de comandă întregi (un test compară cu comenzile din teste), iar cuvintele căutate de YARA sunt scrise ca secvențe hexazecimale. Comportamentul unui antivirus real nu a fost verificat.
 
 ## Limite de timp și de rezultate
 

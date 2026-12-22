@@ -1,0 +1,53 @@
+title: certutil folosit pentru a decoda un fișier (Security 4688)
+id: 637cc84a-a568-585a-9e20-ee885aab6dd8
+status: experimental
+description: 'Ce s-a văzut: certutil cu opțiunea de decodare Base64 sau hexazecimală. Este folosită pentru a reconstitui un program adus sub formă de text. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\certutil.exe'
+  op:
+    CommandLine|contains:
+      - '-decode'
+      - '/decode'
+  condition: event and (tool and op)
+falsepositives:
+  - 'Administrarea certificatelor exportate ca text (Base64).'
+  - 'Instalatoare care își despachetează astfel fișiere.'
+level: medium
+tags:
+  - attack.t1140
+---
+title: certutil folosit pentru a decoda un fișier (Sysmon 1)
+id: 002e2d86-6393-503d-9ef4-7624ff02f4e8
+status: experimental
+description: 'Ce s-a văzut: certutil cu opțiunea de decodare Base64 sau hexazecimală. Este folosită pentru a reconstitui un program adus sub formă de text. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\certutil.exe'
+    - OriginalFileName:
+        - 'CertUtil.exe'
+  op:
+    CommandLine|contains:
+      - '-decode'
+      - '/decode'
+  condition: event and (tool and op)
+falsepositives:
+  - 'Administrarea certificatelor exportate ca text (Base64).'
+  - 'Instalatoare care își despachetează astfel fișiere.'
+level: medium
+tags:
+  - attack.t1140

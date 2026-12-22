@@ -390,7 +390,7 @@ public class DetectionWave3Tests
     public void Shipped_sigma_rules_do_not_flag_log_clears()
     {
         var sigma = SigmaLite.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "Rules", "sigma"));
-        Assert.Equal(2, sigma.Rules.Count);
+        Assert.Equal(95, sigma.Rules.Count);
         Assert.DoesNotContain(sigma.Rules, r => r.Title.Contains("șters", StringComparison.OrdinalIgnoreCase) || r.Title.Contains("golit", StringComparison.OrdinalIgnoreCase));
     }
 

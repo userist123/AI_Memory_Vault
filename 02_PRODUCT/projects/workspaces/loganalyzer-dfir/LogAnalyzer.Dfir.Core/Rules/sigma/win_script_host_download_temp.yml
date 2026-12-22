@@ -1,0 +1,62 @@
+title: Script VBS sau JS rulat din Downloads ori dintr-un folder temporar (Security 4688)
+id: ad5e202b-2a16-51ef-ab11-7dbd7575e879
+status: experimental
+description: 'Ce s-a văzut: wscript sau cscript rulând un fișier de script aflat în Downloads sau Temp. Așa rulează multe scripturi primite ca atașament ori descărcate. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\wscript.exe'
+      - '\cscript.exe'
+  where:
+    CommandLine|contains:
+      - '\Downloads\'
+      - '\Temp\'
+      - '%TEMP%'
+      - '%TMP%'
+  script:
+    CommandLine|re: '(?i)\.(vbs|vbe|js|jse|wsf)\b'
+  condition: event and (tool and where and script)
+falsepositives:
+  - 'Instalatoare care extrag un script în folderul temporar și îl rulează.'
+level: medium
+tags:
+  - attack.t1059
+---
+title: Script VBS sau JS rulat din Downloads ori dintr-un folder temporar (Sysmon 1)
+id: ffeb6b29-1c69-5f51-bb68-f56b33d9a249
+status: experimental
+description: 'Ce s-a văzut: wscript sau cscript rulând un fișier de script aflat în Downloads sau Temp. Așa rulează multe scripturi primite ca atașament ori descărcate. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\wscript.exe'
+        - '\cscript.exe'
+    - OriginalFileName:
+        - 'wscript.exe'
+        - 'cscript.exe'
+  where:
+    CommandLine|contains:
+      - '\Downloads\'
+      - '\Temp\'
+      - '%TEMP%'
+      - '%TMP%'
+  script:
+    CommandLine|re: '(?i)\.(vbs|vbe|js|jse|wsf)\b'
+  condition: event and (tool and where and script)
+falsepositives:
+  - 'Instalatoare care extrag un script în folderul temporar și îl rulează.'
+level: medium
+tags:
+  - attack.t1059

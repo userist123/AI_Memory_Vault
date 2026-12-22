@@ -1,0 +1,51 @@
+title: Preluarea unei sesiuni de utilizator cu tscon (Security 4688)
+id: d8fe889f-c3f7-5c08-bf49-7bf505f0e78e
+status: experimental
+description: 'Ce s-a văzut: tscon mutând o sesiune de lucru către altă consolă. Cu drepturi de sistem, permite intrarea în sesiunea altui utilizator fără parola lui. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\tscon.exe'
+  dest:
+    CommandLine|contains:
+      - '/dest:'
+      - '-dest:'
+  condition: event and (tool and dest)
+falsepositives:
+  - 'Administratori care păstrează deschisă sesiunea propriei mașini virtuale după deconectare.'
+level: medium
+tags:
+  - attack.t1563
+---
+title: Preluarea unei sesiuni de utilizator cu tscon (Sysmon 1)
+id: 7f5a2549-579d-5c75-9596-85f18a751ee2
+status: experimental
+description: 'Ce s-a văzut: tscon mutând o sesiune de lucru către altă consolă. Cu drepturi de sistem, permite intrarea în sesiunea altui utilizator fără parola lui. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\tscon.exe'
+    - OriginalFileName:
+        - 'tscon.exe'
+  dest:
+    CommandLine|contains:
+      - '/dest:'
+      - '-dest:'
+  condition: event and (tool and dest)
+falsepositives:
+  - 'Administratori care păstrează deschisă sesiunea propriei mașini virtuale după deconectare.'
+level: medium
+tags:
+  - attack.t1563

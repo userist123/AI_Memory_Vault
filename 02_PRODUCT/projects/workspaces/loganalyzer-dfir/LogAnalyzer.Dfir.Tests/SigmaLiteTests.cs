@@ -101,7 +101,7 @@ public sealed class SigmaLiteTests
     public void Shipped_rules_select_the_same_records_as_wevtutil()
     {
         var sigma = SigmaLite.LoadDirectory(RulesDir);
-        Assert.Equal(2, sigma.Rules.Count);   // log clears are judged by LOG-TAMPER (maintenance-aware), not by a flat Sigma rule
+        Assert.Equal(95, sigma.Rules.Count);   // one document per log source; log clears are judged by LOG-TAMPER (maintenance-aware), not by a flat Sigma rule
         var logs = Path.Combine(Corpus.Root, "01_RAW_EVENTLOGS");
 
         var defender = Path.Combine(logs, "Microsoft-Windows-Windows Defender%4Operational.evtx");

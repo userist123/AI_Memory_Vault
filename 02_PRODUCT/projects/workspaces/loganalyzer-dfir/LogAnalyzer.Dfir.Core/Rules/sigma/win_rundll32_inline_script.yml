@@ -1,0 +1,51 @@
+title: rundll32 folosit pentru a rula un script scris în linia de comandă (Security 4688)
+id: 3a33ed53-dea6-501b-bba5-2ce2c1480dd9
+status: experimental
+description: 'Ce s-a văzut: rundll32 primind cod de tip script ca parametru, nu o bibliotecă obișnuită. Este o cale de a rula cod printr-un program semnat al Windows. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\rundll32.exe'
+  code:
+    CommandLine|contains:
+      - 'javascript:'
+      - 'vbscript:'
+  condition: event and (tool and code)
+falsepositives:
+  - 'Foarte rar în software vechi; verificați programul părinte.'
+level: high
+tags:
+  - attack.t1218.011
+---
+title: rundll32 folosit pentru a rula un script scris în linia de comandă (Sysmon 1)
+id: 9903bee1-8ab0-523f-8558-da35d49401df
+status: experimental
+description: 'Ce s-a văzut: rundll32 primind cod de tip script ca parametru, nu o bibliotecă obișnuită. Este o cale de a rula cod printr-un program semnat al Windows. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\rundll32.exe'
+    - OriginalFileName:
+        - 'RUNDLL32.EXE'
+  code:
+    CommandLine|contains:
+      - 'javascript:'
+      - 'vbscript:'
+  condition: event and (tool and code)
+falsepositives:
+  - 'Foarte rar în software vechi; verificați programul părinte.'
+level: high
+tags:
+  - attack.t1218.011

@@ -1,0 +1,95 @@
+title: Un proces de server web a pornit linia de comandă (Security 4688)
+id: 4477239d-7bf4-5c5f-b35c-025880f6eac4
+status: experimental
+description: 'Ce s-a văzut: procesul unui server web a pornit cmd. Poate fi o pagină care rulează comenzi primite din rețea sau o funcție a aplicației. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  srv:
+    ParentProcessName|endswith:
+      - '\w3wp.exe'
+      - '\httpd.exe'
+      - '\nginx.exe'
+      - '\php-cgi.exe'
+      - '\tomcat.exe'
+      - '\tomcat7.exe'
+      - '\tomcat8.exe'
+      - '\tomcat9.exe'
+      - '\tomcat10.exe'
+      - '\tomcat11.exe'
+  cmd:
+    NewProcessName|endswith:
+      - '\cmd.exe'
+  words:
+    CommandLine|contains:
+      - 'whoami'
+      - 'systeminfo'
+      - 'ipconfig'
+      - 'net user'
+      - 'net group'
+      - 'net localgroup'
+      - 'nltest'
+      - 'tasklist'
+      - 'quser'
+      - 'netstat'
+      - 'powershell'
+  condition: event and (srv and cmd and not words)
+falsepositives:
+  - 'Aplicații web care apelează utilitare externe (conversie de documente, generare de imagini).'
+  - 'Scripturi CGI.'
+level: medium
+tags:
+  - attack.t1505.003
+---
+title: Un proces de server web a pornit linia de comandă (Sysmon 1)
+id: e6b99838-a755-5690-8172-6f0baa8c011b
+status: experimental
+description: 'Ce s-a văzut: procesul unui server web a pornit cmd. Poate fi o pagină care rulează comenzi primite din rețea sau o funcție a aplicației. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  srv:
+    ParentImage|endswith:
+      - '\w3wp.exe'
+      - '\httpd.exe'
+      - '\nginx.exe'
+      - '\php-cgi.exe'
+      - '\tomcat.exe'
+      - '\tomcat7.exe'
+      - '\tomcat8.exe'
+      - '\tomcat9.exe'
+      - '\tomcat10.exe'
+      - '\tomcat11.exe'
+  cmd:
+    - Image|endswith:
+        - '\cmd.exe'
+    - OriginalFileName:
+        - 'Cmd.Exe'
+  words:
+    CommandLine|contains:
+      - 'whoami'
+      - 'systeminfo'
+      - 'ipconfig'
+      - 'net user'
+      - 'net group'
+      - 'net localgroup'
+      - 'nltest'
+      - 'tasklist'
+      - 'quser'
+      - 'netstat'
+      - 'powershell'
+  condition: event and (srv and cmd and not words)
+falsepositives:
+  - 'Aplicații web care apelează utilitare externe (conversie de documente, generare de imagini).'
+  - 'Scripturi CGI.'
+level: medium
+tags:
+  - attack.t1505.003

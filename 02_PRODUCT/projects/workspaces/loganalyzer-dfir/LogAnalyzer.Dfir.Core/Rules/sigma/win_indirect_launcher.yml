@@ -1,0 +1,87 @@
+title: Program pornit indirect prin forfiles sau pcalua (Security 4688)
+id: bf2e4d32-500a-594a-93d0-c9f91c4c76c9
+status: experimental
+description: 'Ce s-a văzut: forfiles sau pcalua folosite ca să pornească alt program. Lanțul de procese ascunde cine a cerut de fapt pornirea. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  forfiles:
+    NewProcessName|endswith:
+      - '\forfiles.exe'
+  switch:
+    CommandLine|contains:
+      - '/c '
+      - '-c '
+  inner:
+    CommandLine|contains:
+      - 'powershell'
+      - 'pwsh'
+      - 'mshta'
+      - 'wscript'
+      - 'cscript'
+      - 'rundll32'
+      - 'regsvr32'
+      - 'http:'
+      - 'https:'
+  pcalua:
+    NewProcessName|endswith:
+      - '\pcalua.exe'
+  a:
+    CommandLine|re: '(?i)\s-a\s'
+  condition: event and ((forfiles and switch and inner) or (pcalua and a))
+falsepositives:
+  - 'Asistentul de compatibilitate Windows (pcalua) la pornirea unor instalatoare vechi.'
+  - 'Scripturi de întreținere care aplică un program pe fiecare fișier.'
+level: medium
+tags:
+  - attack.t1202
+---
+title: Program pornit indirect prin forfiles sau pcalua (Sysmon 1)
+id: 16b86444-871b-5960-a056-b0f7f2fc6ac3
+status: experimental
+description: 'Ce s-a văzut: forfiles sau pcalua folosite ca să pornească alt program. Lanțul de procese ascunde cine a cerut de fapt pornirea. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  forfiles:
+    - Image|endswith:
+        - '\forfiles.exe'
+    - OriginalFileName:
+        - 'forfiles.exe'
+  switch:
+    CommandLine|contains:
+      - '/c '
+      - '-c '
+  inner:
+    CommandLine|contains:
+      - 'powershell'
+      - 'pwsh'
+      - 'mshta'
+      - 'wscript'
+      - 'cscript'
+      - 'rundll32'
+      - 'regsvr32'
+      - 'http:'
+      - 'https:'
+  pcalua:
+    - Image|endswith:
+        - '\pcalua.exe'
+    - OriginalFileName:
+        - 'PCALUA.EXE'
+  a:
+    CommandLine|re: '(?i)\s-a\s'
+  condition: event and ((forfiles and switch and inner) or (pcalua and a))
+falsepositives:
+  - 'Asistentul de compatibilitate Windows (pcalua) la pornirea unor instalatoare vechi.'
+  - 'Scripturi de întreținere care aplică un program pe fiecare fișier.'
+level: medium
+tags:
+  - attack.t1202
