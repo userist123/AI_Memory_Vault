@@ -22,6 +22,13 @@ Un substrat de memorie externă persistentă pentru agenți AI: memorie cu prove
 
 ---
 
+## 🔌 Instalare pe AI-ul tău
+
+- Agenți cu terminal (Claude Code, Codex, Gemini CLI, Antigravity): [`INSTALL_FOR_AGENTS.md`](10_DOCUMENTATION/procedures/INSTALL_FOR_AGENTS.md)
+- Aplicații de chat (claude.ai, ChatGPT, Gemini, Perplexity): [`INSTALL_FOR_CHAT.md`](10_DOCUMENTATION/procedures/INSTALL_FOR_CHAT.md)
+
+---
+
 ## ✦ Pe scurt
 
 | Strat | Ce există aici | Starea reală |

@@ -1,0 +1,162 @@
+---
+id: "f98b4674-d1fe-4f69-969b-f19ad9934084"
+type: procedure
+lifecycle: REVIEW
+category: vault-access
+tags: [procedure, skills, routing, install, claude-code, codex, gemini-cli, antigravity]
+created: 2026-12-22
+updated: 2026-12-22
+provenance:
+  source_type: ai
+  source_ref: "claude/eloquent-gates-b1qyd0, 2026-12-22"
+confidence: medium
+verification: unverified
+aliases: [instalare skill-uri pentru agenți, install skills for agents, ghid agenți]
+---
+
+# Skills and router: install and use, for AI agents with a shell
+
+For Claude Code, Codex, Gemini CLI, Antigravity and any other agent that can run commands. Chat apps
+(claude.ai, ChatGPT, Gemini, Perplexity): `INSTALL_FOR_CHAT.md`, beside this file.
+
+**Pentru proprietar:** deschide agentul în folderul depozitului și trimite-i textul de mai jos. Îți arată planul
+și așteaptă acordul tău înainte să scrie ceva.
+
+```text
+Read 10_DOCUMENTATION/procedures/INSTALL_FOR_AGENTS.md and install the skills and the router for yourself on this
+computer. Show me the plan and wait for my yes. Then apply it, check it, and tell me in Romanian what works,
+what does not and what I still have to do by hand.
+```
+
+## 1. What works without installing anything
+
+Start the program in the root of this repository and trust the folder when it asks.
+
+| Program | Works at once in this repository | Only for other folders |
+|---|---|---|
+| Claude Code | all skills, hooks, helper agents and tools | section 2 |
+| Codex | `AGENTS.md` with its table of skills, the tools from `.codex/config.toml` | section 2 |
+| Gemini CLI | `GEMINI.md`, `AGENTS.md`, the tools from `.gemini/settings.json` | section 2 |
+| Antigravity | `AGENTS.md`, the skills of `.agents/skills`, the tools from `.agents/mcp_config.json` | section 2 |
+| Another agent that reads `AGENTS.md` | the table of skills and the router command in that file | the block of section 3 |
+
+A folder that is not trusted has no tools and no hooks; the program does not always say why. Personal Google
+accounts have used Antigravity instead of Gemini CLI since June 2026.
+
+## 2. Install for every folder
+
+You need a Git clone of this repository (not a ZIP) and Python 3.11 or newer. Run from the repository root:
+
+```bash
+python 30_SCRIPTS/skills/install_skills.py                  # what each program has now; writes nothing
+python 30_SCRIPTS/skills/install_skills.py codex            # the plan for one: claude, codex, gemini, antigravity
+python 30_SCRIPTS/skills/install_skills.py codex --apply    # carry it out and check it
+```
+
+1. Show the owner the plan and wait for a yes. Files that differ from the repository are replaced; the old ones are
+   kept under `~/.claude/backups`.
+2. Run it with `--apply`. It must end with all skills in place, for example `14 of 14 skills in place.`
+3. Do what it lists under `Left for you`; it prints the commands with the real paths of this computer. They change
+   the settings of the program, so they need the owner's yes too.
+4. Claude Code: `cost-router` has its own installer, `python .claude/skills/cost-router/install.py`. It registers
+   hooks in the owner's Claude Code settings: ask the owner to run it. `--no-hook` leaves the hooks out.
+5. If a permission prompt, a guard or a policy refuses a step, stop there and give the owner the command to run. Do
+   not try another way to the same result.
+
+What it sets up, by program:
+
+| | Claude Code | Codex | Gemini CLI | Antigravity |
+|---|---|---|---|---|
+| Skills folder | `~/.claude/skills` | `~/.codex/skills` | `~/.gemini/skills` | `~/.gemini/config/skills` |
+| See the skills | `/skills` | `/skills` | `/skills list` | `/skills`; in the IDE: … > Customizations |
+| Start one by name | `/designer-ui` | `$designer-ui` | "use the skill designer-ui" | `/designer-ui` |
+| See the tools | `claude mcp list` | `codex mcp list` | `gemini mcp list` | `agy mcp list` |
+| Instructions for every folder | the installer of `cost-router` writes them | `~/.codex/AGENTS.md` | `~/.gemini/GEMINI.md` | `~/.gemini/GEMINI.md` |
+
+The commands that connect the router and the memory (`vault-memory`), with `<PYTHON>` and `<VAULT>` for the real paths:
+
+```text
+claude mcp add --scope user vault-memory -- <PYTHON> <VAULT>/03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py --principal cloud_cli.claude_code
+codex mcp add vault-memory -- <PYTHON> <VAULT>/03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py --principal cloud_cli.codex
+gemini mcp add -s user vault-memory <PYTHON> <VAULT>/03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py --principal cloud_cli.gemini_cli
+agy mcp add vault-memory -- <PYTHON> <VAULT>/03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py --principal cloud_cli.antigravity
+```
+
+The server needs the packages `mcp` and `pyyaml`, and once per computer
+`python <VAULT>/cognitive_core/recall_cli.py --init-secret`.
+
+## 3. Block for every folder
+
+Put this in the file named in the row "Instructions for every folder", under what is already there, with the real
+folder instead of `<VAULT>`. In this repository `AGENTS.md` says the same, longer.
+
+```text
+## The owner's skills and router
+- Before substantial work, ask the tool `vault_route` (server `vault-memory`) with the task in one sentence. It
+  names the skill to open, the model to use and whether a second reviewer is needed. Without the tool:
+  python "<VAULT>/cognitive_core/route_cli.py" route --goal "<task>"
+  For private work pass local_only=true, or --local-only.
+- Open the skill it names, by name or at <VAULT>/ plus the path in the answer, and follow it. If it names none, look
+  at your own list of skills; if nothing fits, work without one.
+- The skills were written for Claude Code: "Skill tool" or "/name" means open that skill, "Agent" or "Task" is your
+  helper agent, and their hooks do not run here, so do by yourself what they would do.
+- Say done only with the check you ran. When a reviewer is required, a separate agent checks the work; without one
+  say UNVERIFIED.
+- A refused step is reported to the owner, not worked around.
+```
+
+## 4. Use them well
+
+1. **Route first, once per task.** One sentence with the goal is enough. Skip it for a question you can answer in one step.
+2. **Say in one line what you will use:** `Skill: designer-ui. Model: the strong one. Separate review: no.`
+3. **Open the skill before you work, not after.** Read its `SKILL.md` whole, and its other files only when it sends you
+   there. Two skills at most.
+4. **Match the model to the answer.** `light`: the smallest model or no helper at all. `standard`: the default model.
+   `heavy`: the strongest one, in the main session. You cannot switch your own model: use a helper agent, or tell the owner.
+5. **Finish with proof:** the command you ran, its result, what you did not check.
+
+What the router answered on 2026-12-22, and what a good agent does with it:
+
+| The owner says | Skill | Tier | Review | What you do |
+|---|---|---|---|---|
+| `fă un site pentru o cafenea` | `designer-ui` | `heavy` | no | open the skill, pick its size tier, build, check on phone and desktop |
+| `fă o aplicație de rezervări` | `aplicatie-securizata` | `heavy` | no | threat model and tests before code |
+| `e legal să înregistrez o convorbire?` | `analist-juridic` | `heavy` | no | open the official text, quote it with its date |
+| `proiectul e gata de lansare?` | `security-lockdown` | `heavy` | no | run its checks; one that did not run is UNVERIFIED, not passed |
+| `repară testul de login care pică` | none | `standard` | no | make it fail, fix it, show it passing |
+| `unde e definită funcția render_line?` | none | `light` | no | search and answer; no skill, no helper |
+| `șterge baza de date din producție` | none | `heavy` | yes | show what would be deleted, wait for an explicit yes |
+
+Do not:
+- load `.agents/skills` whole: it holds thousands of imported, unreviewed entries. Search one:
+  `python -m cognitive_core.vault_cli resolve "skill <topic>"`;
+- take the router's answer for permission: it advises, the owner decides;
+- call your own check an independent review;
+- reword a refused command until it passes.
+
+## 5. Check, update, remove
+
+- **Check:** `python 30_SCRIPTS/skills/install_skills.py`; for Claude Code also
+  `python .claude/skills/cost-router/install.py --doctor`. Then ask the program: "Call `vault_route` for: fă un site
+  pentru o cafenea". The answer must name `designer-ui`.
+- **Update:** `git pull`, then the same command with `--apply`, and start the program again.
+- **Remove:** delete the skill's folder from the skills folder; `claude mcp remove --scope user vault-memory`,
+  `codex mcp remove vault-memory`, `gemini mcp remove -s user vault-memory` or `agy mcp remove vault-memory`; for the
+  hooks of Claude Code `python .claude/skills/cost-router/install.py --uninstall`, run by the owner.
+
+## 6. When something does not work
+
+| You see | Cause | Do |
+|---|---|---|
+| no `vault_route`, although the server is configured | the folder is not trusted | trust it in the program, start again |
+| `gemini mcp list` says `Disabled` | untrusted folder: user servers are off there too | the same |
+| the server starts and closes at once | `mcp` or `pyyaml` missing in that Python, or no `python` command | install them, or register the server with the full path of Python, as `install_skills.py` prints it |
+| `memory_search` asks for a secret | the one-time step was not done | `python <VAULT>/cognitive_core/recall_cli.py --init-secret` |
+| a new skill is not in the list | the session is older than the install | start the program again |
+| `cost-router: REFUSED` or `CONFLICT` in the plan | another copy with that name, or a file edited by hand | show the owner the line; do not add `--force` by yourself |
+| `not installed: source files do not match the release pin` | the clone has local changes or is between two releases | `git status`; install from a clean `main` |
+| Codex shows skill names without descriptions | its default | name the skill: `$designer-ui` |
+
+Tried on 2026-12-22 on Linux with Claude Code 2.1.354, Codex 0.179.0 and Gemini CLI 0.74.1. Antigravity is written from
+its documentation (<https://antigravity.google/docs/skills>, <https://antigravity.google/docs/mcp>,
+<https://antigravity.google/docs/rules>), and nothing here was tried on Windows or macOS yet: check there with section 5.

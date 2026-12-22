@@ -59,14 +59,14 @@ class PointerError(ValueError):
     pass
 
 
-def description_of(front: str) -> str:
-    """The `description` of a frontmatter block as YAML reads it: plain, quoted or block scalar, over
-    one or more lines, without a trailing ` # comment`."""
+def field_of(front: str, key: str) -> str:
+    """One text field of a frontmatter block as YAML reads it: plain, quoted or block scalar, over
+    one or more lines, without a trailing ` # comment`; empty when it is not there."""
     lines = front.splitlines()
-    start = next((i for i, line in enumerate(lines) if line.startswith("description:")), None)
+    start = next((i for i, line in enumerate(lines) if line.startswith(f"{key}:")), None)
     if start is None:
         return ""
-    parts = [lines[start][len("description:"):].strip()]
+    parts = [lines[start][len(key) + 1:].strip()]
     for more in lines[start + 1:]:
         if more.strip() and not more.startswith((" ", "\t")):
             break
@@ -81,6 +81,10 @@ def description_of(front: str) -> str:
     else:
         text = re.sub(r"(?:^|(?<=\s))#.*", "", text)
     return " ".join(text.split())
+
+
+def description_of(front: str) -> str:
+    return field_of(front, "description")
 
 
 def shorten(text: str, limit: int = MAX_DESCRIPTION) -> str:

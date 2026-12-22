@@ -72,6 +72,38 @@ python -I 30_SCRIPTS/skills/usage_report.py [--home C:\Users\<user>] [--out <dir
 
 Tests: `20_TESTS/test_usage_report.py` (synthetic transcripts in tmp dirs, includes a privacy test).
 
+## install_skills.py - one command per AI program
+
+Installs the owner's skills for the current user, so that they work in every folder, and prints what is left for a
+person: the command that connects the router and the memory, and the text for the program's own instruction file.
+It uses `skill_manifest.py` for the skills and `build_provider_skills.py` for the `cost-router` package; Claude Code's
+`cost-router` keeps its own installer. It never changes the settings of a program. The guide for the AI that runs it:
+`10_DOCUMENTATION/procedures/INSTALL_FOR_AGENTS.md`.
+
+```
+python 30_SCRIPTS/skills/install_skills.py                  # what each program has now; writes nothing
+python 30_SCRIPTS/skills/install_skills.py codex            # the plan for one; writes nothing
+python 30_SCRIPTS/skills/install_skills.py codex --apply    # carry it out and check it
+```
+
+Exit codes: 0 in place (or a plan without obstacles), 1 something is missing or refused, 2 it could not run.
+Tests: `20_TESTS/test_install_skills.py`.
+
+## build_chat_packages.py - the skills as files for chat apps
+
+Packs the skills that make sense in a chat (`chat_packages.json`: which files, what is not in the chat edition, and why
+the others are left out) as one plugin for claude.ai, Perplexity and ChatGPT, as single skills, and as plain files for
+plans without skills. It checks the limits of those apps and writes only to an empty folder outside the repository. The
+guide for the person who uploads them: `10_DOCUMENTATION/procedures/INSTALL_FOR_CHAT.md`, packed as `START_HERE.md`.
+
+```
+python 30_SCRIPTS/skills/build_chat_packages.py --check     # build in memory, check, write nothing
+python 30_SCRIPTS/skills/build_chat_packages.py --out DIR   # write the packages
+```
+
+A new owner skill must be entered in `chat_packages.json` (`skills`, or `not_in_chat` with the reason).
+Tests: `20_TESTS/test_chat_packages.py`.
+
 ## build_skill_pointers.py and build_provider_skills.py - the same skills on Codex, Gemini CLI and Antigravity
 
 The text of an owner skill lives once, in `.claude/skills/<name>`. The other runtimes look in

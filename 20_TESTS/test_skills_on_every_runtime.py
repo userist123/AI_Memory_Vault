@@ -48,12 +48,9 @@ def test_every_owner_skill_is_installed_or_has_a_reason_for_each_runtime():
     assert not claude & set(project) and not claude & set(own)
     assert sorted(claude | set(project) | set(own)) == OWNER
     assert set(claude_only) <= claude
-    for runtime in ("gemini", "antigravity"):
+    for runtime in ("codex", "gemini", "antigravity"):
         assert set(INSTALLS[runtime]) == claude - set(claude_only), runtime
         assert PACKAGE in INSTALLS[runtime]
-    # Codex: a second root with the same name stops `$name` from loading, so only the package goes home
-    assert set(INSTALLS["codex"]) == {PACKAGE}
-    assert TARGETS["no_home_copy"]["codex"].strip()
     assert all(r.strip() for r in (*project.values(), *claude_only.values(), *own.values()))
 
 

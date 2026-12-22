@@ -22,6 +22,13 @@ A persistent external memory substrate for AI agents: provenance-aware memory, s
 
 ---
 
+## 🔌 Install it on your AI
+
+- Agents with a terminal (Claude Code, Codex, Gemini CLI, Antigravity): [`INSTALL_FOR_AGENTS.md`](10_DOCUMENTATION/procedures/INSTALL_FOR_AGENTS.md)
+- Chat apps (claude.ai, ChatGPT, Gemini, Perplexity), in Romanian: [`INSTALL_FOR_CHAT.md`](10_DOCUMENTATION/procedures/INSTALL_FOR_CHAT.md)
+
+---
+
 ## ✦ At a glance
 
 | Layer | What is here | Reality status |
