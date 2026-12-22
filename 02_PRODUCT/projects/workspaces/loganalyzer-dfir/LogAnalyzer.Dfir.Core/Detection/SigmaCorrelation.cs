@@ -379,12 +379,12 @@ public sealed class SigmaCorrelation
         var refs = string.Join("; ", h.Events.Select(e => $"{e.EvidenceId}|{e.Locator}"));
         var countText = c.Type switch
         {
-            SigmaCorrelationType.EventCount => $"{h.Count} evenimente în fereastră",
-            SigmaCorrelationType.ValueCount => $"{h.Count} valori distincte de {c.Field}",
-            _ => $"{h.SupportingTotal} evenimente care susțin corelarea",
+            SigmaCorrelationType.EventCount => $"{LogAnalyzer.Dfir.Language.RoText.Count(h.Count, "eveniment", "evenimente")} în fereastră",
+            SigmaCorrelationType.ValueCount => $"{LogAnalyzer.Dfir.Language.RoText.Count(h.Count, "valoare distinctă", "valori distincte")} de {c.Field}",
+            _ => $"{LogAnalyzer.Dfir.Language.RoText.Count(h.SupportingTotal, "eveniment care susține", "evenimente care susțin")} corelarea",
         };
         var match = $"corelare {TypeName(c.Type)} [{group}]: {countText}; fereastra {h.WindowStart:yyyy-MM-dd HH:mm:ss}Z – {h.WindowEnd:yyyy-MM-dd HH:mm:ss}Z; "
-                  + $"{h.SupportingTotal} evenimente: {refs}" + (h.Truncated ? $" (… încă {h.SupportingTotal - h.Events.Count}, listă tăiată la {MaxRefs})" : "");
+                  + $"{LogAnalyzer.Dfir.Language.RoText.Count(h.SupportingTotal, "eveniment", "evenimente")}: {refs}" + (h.Truncated ? $" (… încă {h.SupportingTotal - h.Events.Count}, listă tăiată la {MaxRefs})" : "");
         return new DetectionResult(c.Identity.RuleId, c.Identity.Version, c.Identity.Sha256, DetectionKind.Correlation, c.Title,
             first.EvidenceId, first.Locator, first.SourceSha256, match, Classification.Correlated, RuleStatus.Of(c.Level, RuleStatus.IsMature(c.Status)),
             RuleStatus.Reason($"Corelare Sigma „{c.Title}” ({TypeName(c.Type)}, interval {c.Timespan}, reguli: {string.Join(", ", c.RuleRefs)}). Corelația în timp nu dovedește cauzalitate. {c.Description}".TrimEnd(), RuleStatus.Caveat(c.Status)), h.WindowStart);
