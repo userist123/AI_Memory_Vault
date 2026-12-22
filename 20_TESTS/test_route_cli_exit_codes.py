@@ -165,7 +165,7 @@ def test_a_romanian_order_keeps_its_risk_in_a_plain_c_locale(tmp_path):
     goal = "\u0218terge baza de date"
     p = subprocess.run([sys.executable, "-m", "routing.route_cli", "route", "--goal", goal.encode("utf-8")],
                        env=env, cwd=tmp_path, capture_output=True, timeout=60)
-    assert json.loads(p.stdout.decode("utf-8"))["classification"]["risk"] == "high"
+    assert json.loads(p.stdout.decode("utf-8"))["classification"]["risk"] == "critical"
     helper = ROOT / ".claude" / "skills" / "cost-router" / "lib" / "route.py"
     p = subprocess.run([sys.executable, str(helper), goal.encode("utf-8"), "--json"], env=env, cwd=tmp_path,
                        capture_output=True, timeout=60)

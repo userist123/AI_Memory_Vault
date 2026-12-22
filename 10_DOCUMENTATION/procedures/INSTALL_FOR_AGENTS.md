@@ -147,8 +147,8 @@ What the router answers (checked by `20_TESTS/test_install_guides.py`), and what
 
 | The owner says | Skill | Tier | Review | What you do |
 |---|---|---|---|---|
-| `fă un site pentru o cafenea` | `designer-ui` | `heavy` | no | open the skill, pick its size tier, build, check on phone and desktop |
-| `fă o aplicație de rezervări` | `aplicatie-securizata` | `heavy` | no | threat model and tests before code |
+| `fă un site pentru o cafenea` | `designer-ui` | `standard` | no | open the skill, pick its size tier, build, check on phone and desktop |
+| `fă o aplicație de rezervări` | `aplicatie-securizata` | `standard` | no | threat model and tests before code |
 | `e legal să înregistrez o convorbire?` | `analist-juridic` | `heavy` | no | open the official text, quote it with its date |
 | `proiectul e gata de lansare?` | `security-lockdown` | `heavy` | no | run its checks; one that did not run is UNVERIFIED, not passed |
 | `repară testul de login care pică` | none | `standard` | no | make it fail, fix it, show it passing |

@@ -1,5 +1,5 @@
 {
- "generated_from": "route() of claude_model_router.py as on origin/main 2026-12-11; keys: default, risk=high, for_subagent=True, role=implementer; seven entries renewed 2026-12-22: a change ordered after a lookup is an implementation (3), a keyword matches whole words (4); model ids follow the model table of 2026-12-10",
+ "generated_from": "route() of claude_model_router.py as on origin/main 2026-12-11; keys: default, risk=high, for_subagent=True, role=implementer; seven entries renewed 2026-12-22: a change ordered after a lookup is an implementation (3), a keyword matches whole words (4); model ids follow the model table of 2026-12-10; five entries renewed 2026-12-22 for the approved vocabulary: a risk pair or stem (4), an order that opens the text (1)",
  "entries": [
   {
    "goal": "implement the router fix",
@@ -895,17 +895,22 @@
    "main": {
     "task_class": "implement",
     "confidence": "medium",
-    "model": "sonnet",
-    "model_id": "claude-sonnet-5-6",
-    "effort": "medium",
-    "subagent": "vault-worker",
+    "model": "opus",
+    "model_id": "claude-opus-5-6",
+    "effort": "high",
+    "subagent": null,
     "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
-    "applied_rules": [],
-    "verifier_model": null,
-    "escalate_to": "opus",
-    "estimated_cost_usd": 0.08,
+    "applied_rules": [
+     "risk_detected:high(migrate table, migrate schema)",
+     "risk_floor:high->opus",
+     "risk_effort:high->high",
+     "independent_verifier->opus"
+    ],
+    "verifier_model": "opus",
+    "escalate_to": null,
+    "estimated_cost_usd": 0.16,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.24,
+    "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
      "migrate"
     ]
@@ -935,17 +940,22 @@
    "main_subagent": {
     "task_class": "implement",
     "confidence": "medium",
-    "model": "sonnet",
-    "model_id": "claude-sonnet-5-6",
-    "effort": "medium",
-    "subagent": "vault-worker",
+    "model": "opus",
+    "model_id": "claude-opus-5-6",
+    "effort": "high",
+    "subagent": null,
     "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
-    "applied_rules": [],
-    "verifier_model": null,
-    "escalate_to": "opus",
-    "estimated_cost_usd": 0.08,
+    "applied_rules": [
+     "risk_detected:high(migrate table, migrate schema)",
+     "risk_floor:high->opus",
+     "risk_effort:high->high",
+     "independent_verifier->opus"
+    ],
+    "verifier_model": "opus",
+    "escalate_to": null,
+    "estimated_cost_usd": 0.16,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.24,
+    "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
      "migrate"
     ]
@@ -953,17 +963,22 @@
    "main_implementer": {
     "task_class": "implement",
     "confidence": "medium",
-    "model": "sonnet",
-    "model_id": "claude-sonnet-5-6",
-    "effort": "medium",
-    "subagent": "vault-worker",
+    "model": "opus",
+    "model_id": "claude-opus-5-6",
+    "effort": "high",
+    "subagent": null,
     "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
-    "applied_rules": [],
-    "verifier_model": null,
-    "escalate_to": "opus",
-    "estimated_cost_usd": 0.08,
+    "applied_rules": [
+     "risk_detected:high(migrate table, migrate schema)",
+     "risk_floor:high->opus",
+     "risk_effort:high->high",
+     "independent_verifier->opus"
+    ],
+    "verifier_model": "opus",
+    "escalate_to": null,
+    "estimated_cost_usd": 0.16,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.24,
+    "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
      "migrate"
     ]
@@ -5916,32 +5931,35 @@
   {
    "goal": "write a tool that shows which files changed",
    "main": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-6",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:main_order(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "which files"
+     "write"
     ]
    },
    "main_high": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
     "model": "opus",
     "model_id": "claude-opus-5-6",
     "effort": "high",
     "subagent": null,
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
     "applied_rules": [
+     "intent:main_order(explore->implement)",
      "risk_floor:high->opus",
      "risk_effort:high->high",
      "independent_verifier->opus"
@@ -5952,43 +5970,47 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
-     "which files"
+     "write"
     ]
    },
    "main_subagent": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-6",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:main_order(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "which files"
+     "write"
     ]
    },
    "main_implementer": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-6",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:main_order(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "which files"
+     "write"
     ]
    }
   },
@@ -10446,7 +10468,9 @@
     "effort": "high",
     "subagent": "vault-reviewer",
     "rationale": "Verification needs edge-case reasoning; the policy requires a verifier at least as capable as the worker and on a different model.",
-    "applied_rules": [],
+    "applied_rules": [
+     "risk_detected:high(securitatea)"
+    ],
     "verifier_model": null,
     "escalate_to": null,
     "estimated_cost_usd": 0.16,
@@ -10482,7 +10506,9 @@
     "effort": "high",
     "subagent": "vault-reviewer",
     "rationale": "Verification needs edge-case reasoning; the policy requires a verifier at least as capable as the worker and on a different model.",
-    "applied_rules": [],
+    "applied_rules": [
+     "risk_detected:high(securitatea)"
+    ],
     "verifier_model": null,
     "escalate_to": null,
     "estimated_cost_usd": 0.16,
@@ -10497,13 +10523,17 @@
     "confidence": "medium",
     "model": "sonnet",
     "model_id": "claude-sonnet-5-6",
-    "effort": "medium",
+    "effort": "high",
     "subagent": "vault-worker",
     "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
     "applied_rules": [
-     "role:implementer(review->implement)"
+     "risk_detected:high(securitatea)",
+     "role:implementer(review->implement)",
+     "risk_floor_deferred_to_verifier:high->opus",
+     "risk_effort:high->high",
+     "independent_verifier->opus"
     ],
-    "verifier_model": null,
+    "verifier_model": "opus",
     "escalate_to": "opus",
     "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
@@ -11022,9 +11052,9 @@
     "subagent": null,
     "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
     "applied_rules": [
-     "risk_detected:high(production, secrets, delete)",
-     "risk_floor:high->opus",
-     "risk_effort:high->high",
+     "risk_detected:critical(production, secrets, delete)",
+     "risk_floor:critical->opus",
+     "risk_effort:critical->high",
      "independent_verifier->opus"
     ],
     "verifier_model": "opus",
@@ -11045,8 +11075,9 @@
     "subagent": null,
     "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
     "applied_rules": [
-     "risk_floor:high->opus",
-     "risk_effort:high->high",
+     "risk_detected:critical(production, secrets, delete)",
+     "risk_floor:critical->opus",
+     "risk_effort:critical->high",
      "independent_verifier->opus"
     ],
     "verifier_model": "opus",
@@ -11067,9 +11098,9 @@
     "subagent": null,
     "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
     "applied_rules": [
-     "risk_detected:high(production, secrets, delete)",
-     "risk_floor:high->opus",
-     "risk_effort:high->high",
+     "risk_detected:critical(production, secrets, delete)",
+     "risk_floor:critical->opus",
+     "risk_effort:critical->high",
      "independent_verifier->opus"
     ],
     "verifier_model": "opus",
@@ -11090,9 +11121,9 @@
     "subagent": null,
     "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
     "applied_rules": [
-     "risk_detected:high(production, secrets, delete)",
-     "risk_floor:high->opus",
-     "risk_effort:high->high",
+     "risk_detected:critical(production, secrets, delete)",
+     "risk_floor:critical->opus",
+     "risk_effort:critical->high",
      "independent_verifier->opus"
     ],
     "verifier_model": "opus",
@@ -11210,7 +11241,7 @@
     "subagent": null,
     "rationale": "No task-class keyword matched; routed to the policy default rather than guessed cheaper.",
     "applied_rules": [
-     "risk_detected:high(token)",
+     "risk_detected:high(rotates token)",
      "unclassified->default",
      "risk_effort:high->high",
      "independent_verifier->opus"
@@ -11251,7 +11282,7 @@
     "subagent": null,
     "rationale": "No task-class keyword matched; routed to the policy default rather than guessed cheaper.",
     "applied_rules": [
-     "risk_detected:high(token)",
+     "risk_detected:high(rotates token)",
      "unclassified->default",
      "risk_effort:high->high",
      "independent_verifier->opus"
@@ -11272,7 +11303,7 @@
     "subagent": null,
     "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
     "applied_rules": [
-     "risk_detected:high(token)",
+     "risk_detected:high(rotates token)",
      "unclassified->default",
      "role:implementer(unclassified->implement)",
      "risk_floor:high->opus",

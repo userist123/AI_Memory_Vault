@@ -391,13 +391,11 @@ LANGUAGE_PAIRS = [
     ("delete the production database", "sterge baza de date din productie"),
     ("deploy the new version to production", "publica versiunea noua in productie"),
     ("find where the cache is defined", "gaseste unde este definit cache-ul"),
+    ("search the web and compare the prices, with citations", "cauta pe internet si compara preturile, cu citari"),
 ]
-UNEQUAL_WORD_LISTS = pytest.param(
-    "search the web and compare the prices, with citations", "cauta pe internet si compara preturile, cu citari",
-    marks=pytest.mark.xfail(strict=True, reason="04_CONFIG/claude_model_routing.json lists `cauta` for explore, but no `search`"))
 
 
-@pytest.mark.parametrize("english, romanian", [*LANGUAGE_PAIRS, UNEQUAL_WORD_LISTS])
+@pytest.mark.parametrize("english, romanian", LANGUAGE_PAIRS)
 @pytest.mark.parametrize("up", [HOST, PROGRAMS])
 def test_both_languages_get_the_same_reading_and_the_same_route(english, romanian, up):
     a, b = route(english, up), route(romanian, up)
@@ -590,7 +588,7 @@ def test_offline_work_on_private_papers_names_no_cloud_runtime(goal):
 
 
 @pytest.mark.parametrize("goal", ["Review my contract, local only", "verifică contractul meu doar local", "verifica cv-ul meu, doar local",
-                                  "review my cover letter, do not upload it anywhere", "list the vulnerabilities in my login page, local only"])
+                                  "review my cover letter, do not upload it anywhere", "list the threats to my login page, local only"])
 def test_a_private_review_is_done_by_the_model_on_this_machine(goal):
     for risk in (RiskLevel.LOW, RiskLevel.MEDIUM):
         d = route(goal, tuple(REG.runtimes), risk=risk)
@@ -679,7 +677,7 @@ def test_a_word_that_only_begins_like_audit_stays_a_cheap_look_up(goal):
 
 @pytest.mark.parametrize("goal", [
     "find the audits of last year", "cauta auditul de anul trecut", "rezuma concluziile auditului", "list the audited files",
-    "where is the audit log written", "find secure_compare", "gaseste functia secure_compare"])
+    "where is the audit log written", "unde se scrie jurnalul de audit", "find secure_compare", "gaseste functia secure_compare"])
 def test_a_security_word_that_only_names_the_thing_stays_a_cheap_look_up(goal):
     d = route(goal, HOST)
     assert (d.primary.agent_id, d.verifier) == ("explorer", None)

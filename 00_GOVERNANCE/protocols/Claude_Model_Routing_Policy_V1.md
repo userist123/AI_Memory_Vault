@@ -8,13 +8,13 @@ cheaper models. Nothing here calls a provider.
 **Owner question answered:** "Which model should Claude Code use for what, so the session
 spends fewer tokens-dollars without losing the result?"
 
-## 1. Rate card (Anthropic first-party API, as of 2026-11-09; `04_CONFIG/claude_model_routing.json`)
+## 1. Rate card (Anthropic first-party API, as of 2026-12-10; `04_CONFIG/claude_model_routing.json`)
 
 | Alias | Model | $/MTok in | $/MTok out | cache read | relative to Opus |
 |---|---|---:|---:|---:|---:|
 | `fable` | Claude Fable 5.2 | 8.00 | 40.00 | 0.20 | 2x |
-| `opus` | Claude Opus 5.5 (main Advisor) | 4.00 | 20.00 | 0.20 | 1x |
-| `sonnet` | Claude Sonnet 5.5 | 2.00 | 10.00 | 0.10 | 0.5x |
+| `opus` | Claude Opus 5.6 (main Advisor) | 4.00 | 20.00 | 0.20 | 1x |
+| `sonnet` | Claude Sonnet 5.6 | 2.00 | 10.00 | 0.10 | 0.5x |
 | `haiku` | Claude Haiku 5.5 (tiered above 100K input tokens) | 0.10 | 0.50 | 0.01 | 0.025x |
 
 Fable 5.2 cache writes cost $10/MTok (5m) and $16/MTok (1h); cache reads cost $0.20/MTok.
@@ -68,6 +68,12 @@ Rules applied after classification (`rules` in the policy; can only raise a tier
   credentials, secrets, auth, trust boundaries, deletes, git history, ...); a detected `high`/
   `critical` risk raises the route to Opus at `high` effort, keeps it in the main session (the
   cheaper-model subagents are not used) and names an independent verifier;
+- **risk stems, pairs and exempt phrases** (`rules.risk_stems`, `risk_pairs`, `risk_exempt_phrases`): a stem counts with any
+  ending; an action near its object ("drop" + "table", "migrate" + "schema") counts as a live operation, `not_across` lists the
+  words that separate the two; an exempt phrase ("memory leak", "delete button") only sounds dangerous;
+- **orders** (`task_classes.<class>.orders`, `rules.intent`): a verb or question opening that starts a sentence or clause decides
+  the class ("find the build script" builds nothing). Words of design, review or change elsewhere can only keep the answer or
+  raise it; a question whether to do something ("ar trebui sa ...?") orders nothing;
 - **the verifier is always `vault-reviewer` (Opus, fresh context)**, for every high/critical or
   security task that is not itself a review; Fable is never a verifier;
 - **escalation order on failure**: haiku → sonnet → opus, one notch, after the tests say the

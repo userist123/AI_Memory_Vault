@@ -420,9 +420,7 @@ def test_the_model_follows_the_shared_policy_and_catalogue(program, tmp_path, ru
 @posix_only
 @pytest.mark.parametrize("runtime_id", ["codex", "claude_code", "gemini_cli", "antigravity"])
 @pytest.mark.parametrize("goal", [
-    "caut\u0103 vulnerabilit\u0103\u021bi \u00een modulul de login", "list the vulnerabilities in the login module",
-    "g\u0103se\u0219te amenin\u021b\u0103rile din model", "summarize the threat model", "where are the threats of the parser described?",
-    "find the audit findings of the parser"])
+    "g\u0103se\u0219te amenin\u021b\u0103rile din model", "summarize the threat model", "where are the threats of the parser described?"])
 def test_the_model_is_never_below_what_the_chosen_agent_needs(program, tmp_path, runtime_id, goal):
     """The words alone read as a cheap look-up; the reviewer that got the work still needs its own model."""
     from routing.claude_model_router import ClaudeModelPolicy

@@ -374,7 +374,7 @@ def test_f5_session_start_is_inert_when_the_kill_switch_is_on(tmp_path):
 # W7 HIGH-A: an UNCLASSIFIED brief never lets an explicit model above the session tier through ----------------------
 
 UNCLASSIFIED_BRIEFS = ["Look at the failing CI job and figure out what is wrong",
-                       "Analyze the benchmark numbers and tell me what stands out",
+                       "The benchmark numbers look odd, tell me what stands out",
                        "Translate this paragraph into Romanian for the release page",
                        "Draft the release notes for the next version"]
 

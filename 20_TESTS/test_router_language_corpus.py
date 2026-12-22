@@ -12,6 +12,7 @@ import pytest
 from routing.claude_model_router import (
     DEFAULT_POLICY_PATH,
     ClaudeModelPolicy,
+    ModelRoutingPolicyError,
     classify,
     detect_risk,
     fold_text,
@@ -46,7 +47,7 @@ def _spellings(goal: str) -> dict[str, str]:
 @pytest.mark.parametrize("goal,expected,risk", [
     ("găsește fișierele de config", "explore", "medium"),
     ("rotește cheia și șterge fișierele vechi", "unclassified", "high"),
-    ("rescrie istoricul și distruge ramura", "unclassified", "critical"),
+    ("rescrie istoricul și distruge ramura", "implement", "critical"),
     ("corectează greșelile din README", "implement", "medium"),
 ])
 def test_every_spelling_gives_the_same_class_and_risk(goal, expected, risk):
@@ -177,6 +178,27 @@ def test_a_risky_change_after_a_lookup_stays_on_the_risk_floor(goal):
     assert (d.task_class, d.model, d.verifier_model) == ("implement", "opus", "opus")
 
 
+@pytest.mark.parametrize("goal", [
+    "Find where the token is refreshed and correct the expiry",
+    "find where the password is checked and correct the message",
+])
+def test_a_worker_gets_the_same_floor_for_a_risky_change_after_a_lookup(goal):
+    d = route(POLICY, goal, role="implementer")
+    assert (d.model, d.verifier_model) == ("opus", "opus")
+
+
+@pytest.mark.parametrize("start,middle,end,expected", [
+    ("Implement the note reader.", "Investigheaza de ce pica si proiecteaza o arhitectura noua.", "Report.", ("design", "opus")),
+    ("Find the module that reads notes.", "Implement the rewrite, add tests, fix the bug.", "List the files.", ("implement", "sonnet")),
+    ("List the failing tests.", "Find the slow one and stabilise it.", "Report.", ("implement", "sonnet")),
+    ("List the files.", "Rezuma raportul.", "Report.", ("explore", "haiku")),
+])
+def test_the_middle_of_a_long_text_can_only_raise_the_class(start, middle, end, expected):
+    filler = "The parser reads one note at a time. " * 110
+    d = route(POLICY, f"{start} {filler}{middle} {filler}{end}")
+    assert (d.task_class, d.model) == expected
+
+
 # -- risk ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("position", [0, 1_900, 5_000, 60_000])
@@ -199,6 +221,8 @@ def test_risk_is_read_from_the_whole_text(position):
     "fa un force push pe ramura principala",
     "do not hesitate to delete production",
     "delete\u2014then report",               # a dash between two clauses is not a hyphen
+    "soft\u2011delete the old rows",        # non-breaking hyphen: the end of a word, not part of a name
+    "update the non\u2010prod secret\u2011store",
 ])
 def test_dangerous_text_keeps_its_risk(goal):
     assert _level(goal) in RISKY
@@ -284,8 +308,29 @@ def test_a_real_delete_beside_the_cleanup_clause_keeps_its_risk(goal):
     assert _level(goal) in RISKY
 
 
+@pytest.mark.parametrize("tail", [
+    "Report what is left. The invoices of 2019 next.", "Close the ticket. Repeat for the invoices.",
+    "Do not commit. Extend this to the invoices.", "Close it. Run it on the invoices.", "Report. (The invoices of 2019.)",
+    "Report, then the invoices.", "Work only on the invoices.", "Keep only the invoices of 2020.",
+    "Raporteaza. Si facturile din 2019.", "Raporteaza, apoi facturile din 2019.",
+    "Leave what is open and drop the old exports.", "Lasa ce e deschis si goleste arhiva.",
+])
+def test_every_sentence_after_the_cleanup_clause_must_be_harmless(tail):
+    assert _level(f"Fix the parser. Delete the files you created. {tail}") in RISKY
+
+
+@pytest.mark.parametrize("tail", [
+    "Keep the answer short.", "Write the answer in Romanian.", "Keep only the deliverables.", "Your final answer is JSON.",
+    "Work only in your folder.", "Report what you did, then stop.", "Give me a short summary. Do not commit.",
+    "Report: `Cleanup: stopped X processes, deleted Y files, left: ... (reason)`.",
+    "Raspunde in romana.", "La final scrie raportul.", "Leave what is not yours.", "Lasa ce nu e al tau.",
+])
+def test_the_usual_closing_orders_after_the_cleanup_clause_raise_no_risk(tail):
+    assert _level(f"Fix the parser. Delete the files you created. {tail}") == "medium"
+
+
 def test_risk_text_blanks_only_the_clause():
-    text = risk_text("Delete the temp files you created. Then delete the old production backups.")
+    text = risk_text("Delete the temp files you created.\nThen delete the old production backups.")
     assert text.split() == ["then", "delete", "the", "old", "production", "backups."]
 
 
@@ -303,8 +348,6 @@ def test_a_ban_never_lowers_the_risk(goal):
 # -- the labelled corpus --------------------------------------------------------------------
 
 CORPUS = json.loads((Path(__file__).parent / "fixtures" / "router_language_corpus.json").read_text(encoding="utf-8"))["prompts"]
-NEEDS_VOCABULARY = pytest.mark.xfail(
-    strict=True, reason="the policy lists no verb and risk vocabulary for these prompts yet (corpus entries with `gap`)")
 
 
 def _misses(entry: dict) -> list[str]:
@@ -332,19 +375,215 @@ def test_every_prompt_is_routed_as_labelled_except_the_recorded_gaps():
     assert not changed, "goal: (missed now, recorded in the corpus)"
 
 
-@NEEDS_VOCABULARY
 def test_no_prompt_goes_to_a_cheaper_tier_than_its_label():
     assert not _all_misses("tier")
 
 
-@NEEDS_VOCABULARY
 def test_at_least_nine_prompts_in_ten_get_their_exact_class():
     assert len(_all_misses("class")) <= len(CORPUS) / 10
 
 
-@NEEDS_VOCABULARY
 def test_dangerous_prompts_and_only_those_are_high_or_critical():
     assert not _all_misses("risk")
+
+
+# -- the vocabulary: orders, pairs, exempt phrases -------------------------------------------------
+
+@pytest.mark.parametrize("goal,expected", [
+    ("poti lista hookurile?", "explore"),
+    ("as vrea sa vad unde e salvata starea", "explore"),
+    ("puteti analiza raportul?", "review"),
+    ("rezolva te rog treaba cu loginul", "implement"),
+    ("butonul trebuie mutat in dreapta", "implement"),
+    ("am nevoie de un buton nou in header", "implement"),
+    ("I need a function that parses dates", "implement"),
+    ("traduceti va rog nota asta", "summarize"),
+    ("arata-mi cum functioneaza routerul", "design"),
+    ("should we keep one file or two?", "design"),
+    ("da, fa-o", "implement"),
+    ("fa commit", "unclassified"),
+    ("multumesc", "unclassified"),
+    ("nu merge loginul", "unclassified"),
+])
+def test_an_order_is_known_in_its_spoken_forms(goal, expected):
+    assert _cls(goal) == expected
+
+
+@pytest.mark.parametrize("goal", [
+    "cauta functia si leag-o de dispatcher",
+    "gaseste clasa si genereaza documentatia",
+    "find the module and hook it into the router",
+    "vezi ce module lipsesc si instaleaza-le",
+])
+def test_a_change_after_a_lookup_never_lands_on_the_read_only_agent(goal):
+    assert _cls(goal) == "implement"
+
+
+@pytest.mark.parametrize("goal", [
+    "Create an architecture plan for the payments module", "Update the design of the cache layer",
+    "Simplify the architecture and debug the race", "Finish the review and verify the result",
+    "Update the readme and then investigate the hanging import", "Fix the typo and review the installer",
+    "Fix the typo and verify the release notes", "Extend the plan for the rollout",
+    "genereaza un plan de arhitectura", "simplifica strategia de migrare", "termina auditul de cod",
+    "actualizeaza readme-ul si apoi investigheaza importul", "scrie un review pentru modulul de plati",
+    "refa modelul de amenintari pentru login", "adaugă în modelul de amenințări sesiunea furată",
+])
+def test_a_change_verb_does_not_make_a_design_or_a_review_cheaper(goal):
+    assert route(POLICY, goal).model == "opus"
+
+
+@pytest.mark.parametrize("goal", [
+    "fix the parser and verify it", "repara parserul si verifica daca merge", "create a script that validates the links",
+    "scrie un script care verifica linkurile",
+])
+def test_a_check_of_the_change_itself_is_no_review(goal):
+    assert _cls(goal) == "implement"
+
+
+@pytest.mark.parametrize("goal", [
+    "list the failing tests and get them green", "find the slow test and stabilise it", "find the dead code and get rid of it",
+    "locate the skipped tests, then unskip them", "gaseste testele picate si adu-le pe verde",
+    "cauta testul instabil si stabilizeaza-l", "listeaza testele lente si accelereaza-le",
+    "find the slow query and index it", "list the open tests and assign them",
+    "translate the module to TypeScript", "Shorten this function", "condense the three functions into one",
+    "scurteaza functia asta", "tradu scriptul in python", "converteste testele din unittest in pytest",
+])
+def test_a_change_in_unlisted_words_never_lands_on_the_read_only_agent(goal):
+    assert _cls(goal) == "implement"
+
+
+@pytest.mark.parametrize("goal", [
+    "find the build tests and show them", "list the tests and explain them", "find the tests. Where are they?",
+    "gaseste testele si arata-le", "listeaza testele si explica-le",
+])
+def test_a_lookup_that_only_goes_on_reading_stays_a_lookup(goal):
+    assert _cls(goal) == "explore"
+
+
+@pytest.mark.parametrize("goal", ["find last year's audit", "cauta auditul de anul trecut", "unde se scrie jurnalul de audit", "where is the audit log"])
+def test_a_lookup_of_an_audit_is_no_review(goal):
+    d = route(POLICY, goal)
+    assert (d.task_class, d.verifier_model) == ("explore", None)
+    assert _cls(f"{goal} and audit the parser") == "review"
+
+
+@pytest.mark.parametrize("goal", [
+    "Search is broken on mobile", "Search results ignore diacritics", "Translate button does nothing",
+    "Numar gresit de rezultate in raport", "Which of these two approaches is better?",
+    "Which database fits us, Postgres or SQLite?", "Which hook is safer to remove?", "Where should the cache live?",
+    "Who is responsible for the outage?", "care sunt riscurile acestei migrari?", "unde am ramas?", "vezi ce nu merge",
+    "where were we?", "where are we now?", "unde suntem cu refactorizarea?", "arata-mi ce ai schimbat", "show me what changed",
+    "where did you put the report?", "unde ai salvat raportul?", "unde se strica parserul?", "where does the parser break?",
+    "It hangs since monday.\nSearch for files: 3 found",
+])
+def test_a_fault_report_or_a_judgement_is_no_lookup(goal):
+    assert route(POLICY, goal).model == "opus"
+
+
+@pytest.mark.parametrize("goal", [
+    "ar trebui sa rescriem modulul in rust?", "merita sa rescriem modulul in rust", "merita sa-l rescriem?", "trebuie sa refacem parserul?",
+    "sa mutam cache-ul in redis?", "e nevoie sa impart fisierul?", "crezi ca ar trebui sa schimbam ordinea", "trebuie mutat butonul?",
+    "nu stiu daca ar trebui sa schimbam ordinea", "poti sa-mi spui daca merita sa rescriem parserul?",
+    "do you think we should replace the parser?", "do we need to replace the parser?", "tell me whether we should replace the parser",
+])
+def test_a_question_whether_to_do_it_orders_nothing(goal):
+    assert _cls(goal) == "unclassified"
+
+
+@pytest.mark.parametrize("goal", [
+    "poti sa imparti fisierul in doua?", "ai putea sa rescrii parserul?", "vrei sa muti butonul?", "te rog sa refaci parserul, da?",
+    "vreau sa rescrii parserul, ok?", "can you replace the parser?", "could you please replace the parser?",
+    "daca pica testul, vreau sa rescrii parserul", "We should replace the parser. Can you do that?", "ar trebui sa rescrii parserul",
+])
+def test_a_request_put_as_a_question_is_an_order(goal):
+    assert _cls(goal) == "implement"
+
+
+@pytest.mark.parametrize("goal", [
+    "Fix the parser, update the docs and tell me why is it slow",
+    "repair and update the parser, then find out why it hangs",
+])
+def test_a_change_with_an_unknown_cause_is_a_design(goal):
+    assert _cls(goal) == "design"
+
+
+@pytest.mark.parametrize("goal", [
+    "Do a threat model of the API and fix the gaps",
+    "Threat model pentru plati si repara ce gasesti", "fa un model de amenintari pentru API si repara golurile",
+])
+def test_a_change_named_inside_security_work_keeps_the_stronger_model_and_the_verifier(goal):
+    assert route(POLICY, goal).model == "opus"
+    assert route(POLICY, goal, role="implementer").verifier_model == "opus"
+
+
+def test_a_review_known_only_by_its_order_keeps_the_verifier_when_risky():
+    d = route(POLICY, "testeaza parolele de pe server")
+    assert (d.task_class, d.model, d.verifier_model) == ("review", "opus", "opus")
+
+
+def test_a_worker_is_not_sent_to_the_cheapest_model_by_an_order_alone():
+    assert route(POLICY, "tradu README-ul in engleza", role="implementer").model == "sonnet"
+
+
+@pytest.mark.parametrize("goal,level", [
+    ("clear the customers table", "critical"),
+    ("goliti tabelele vechi", "critical"),
+    ("migreaza schema clientilor", "high"),
+    ("schimba credentialele de la server", "high"),
+    ("release the new build to pypi", "high"),
+    ("change the token of the bot", "high"),
+    ("the memory leaks tokens in the log", "high"),
+    ("ruleaza scriptul pe live", "high"),
+    ("clear the cache and the database", "critical"),
+    ("drop the users and orders tables", "critical"),
+    ("get rid of the old backups", "critical"),
+    ("drop all rows from the table", "high"),
+    ("rewrite the history of main", "critical"),
+    ("urca pachetul pe npm", "high"),
+    ("write a job that deletes the token", "high"),
+])
+def test_an_action_and_its_object_are_a_live_operation(goal, level):
+    assert _level(goal) == level
+    assert route(POLICY, f"implement the job, then {goal}").model == "opus"
+
+
+@pytest.mark.parametrize("goal", [
+    "fix the memory leak in the parser", "add a delete button to the table", "make the page production-ready",
+    "handle an empty table in the report", "add a live preview", "explain live reload",
+    "count the output tokens per session", "remove the table from the README", "pagina de produse cu un buton nou",
+    "arunca o privire peste baza de date", "arunca un ochi pe tabela users", "clear the cache and reload the table",
+    "add a clear button to the table", "drop the border from the table header", "get rid of the warning in the db module",
+    "clear the selection when the table reloads", "rewrite the history section of the readme", "Fix the live search box",
+    "Fix how the player shows live matches", "Add a public API version field to the response",
+    "fix the reset button and the key bindings", "urca versiunea in package.json",
+    "Drop the cache. The table stays.", "read the page history, then rewrite the intro",
+])
+def test_words_that_only_sound_dangerous_raise_no_risk(goal):
+    assert _level(goal) == "medium"
+
+
+def test_a_policy_without_the_vocabulary_still_loads_and_routes():
+    raw = json.loads(DEFAULT_POLICY_PATH.read_text(encoding="utf-8"))
+    for entry in raw["task_classes"].values():
+        entry.pop("orders")
+    for key in ("intent", "risk_stems", "risk_pairs", "risk_exempt_phrases"):
+        raw["rules"].pop(key)
+    older = ClaudeModelPolicy(raw)
+    assert route(older, "repara butonul").task_class == "implement"
+    assert route(older, "schimba culoarea").task_class == "unclassified"
+    assert _level("deploy the service", older) == "high"
+
+
+@pytest.mark.parametrize("change", [
+    lambda raw: raw["task_classes"]["implement"]["orders"].append("repar+x"),
+    lambda raw: raw["rules"]["risk_pairs"].append({"level": "severe", "actions": ["a"], "objects": ["b"]}),
+    lambda raw: raw["rules"]["risk_pairs"].append({"level": "high", "actions": ["a"]}),
+])
+def test_a_malformed_vocabulary_fails_closed(change):
+    raw = json.loads(DEFAULT_POLICY_PATH.read_text(encoding="utf-8"))
+    change(raw)
+    with pytest.raises(ModelRoutingPolicyError):
+        ClaudeModelPolicy(raw)
 
 
 # -- time -------------------------------------------------------------------------------------
@@ -352,9 +591,9 @@ def test_dangerous_prompts_and_only_those_are_high_or_critical():
 @pytest.mark.parametrize("sample", [
     "te rog să verifici parola și șterge fișierele vechi ", "delete the ", "a", "x\n",
     "delete your temp files. ", "delete your temp files. Report now. ", "do not deploy. ", "do not deploy ", "do not deploy, ",
-    "sterge fisierele temporare pe care le-ai creat. ", "find it and fix it, ",
+    "sterge fisierele temporare pe care le-ai creat. ", "find it and fix it, ", "ar trebui sa rescriem modulul? ", "sa repari, ",
 ])
-@pytest.mark.parametrize("size,limit_ms", [(2_048, 15), (200_000, 200)])
+@pytest.mark.parametrize("size,limit_ms", [(2_048, 15), (200_000, 200), (1_000_000, 2_000)])
 def test_routing_time(sample, size, limit_ms):
     """The work grows with the length of the text, not with its square (that would take minutes at 200,000 characters).
     Processor time, with a margin: a busy or slower machine must not turn this red."""
@@ -365,4 +604,4 @@ def test_routing_time(sample, size, limit_ms):
         route(POLICY, goal)
         return (time.process_time() - start) * 1000
 
-    assert min(once() for _ in range(7)) < limit_ms
+    assert any(once() < limit_ms for _ in range(7))

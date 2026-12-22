@@ -154,9 +154,9 @@ def test_a_short_prompt_that_names_no_work_keeps_the_route(ask, prompt):
 
 @pytest.mark.parametrize("prompt,task_class,risk", [
     ("repara parserul", "implement", ""), ("da, verifica", "review", ""), ("ok, fix it", "implement", ""),
-    ("sterge productia", "unclassified", "high"), ("force push", "unclassified", "critical"),
+    ("sterge productia", "unclassified", "critical"), ("force push", "unclassified", "critical"),
     (f"/some-skill {TASK}", "implement", ""),
-    ("/some-skill delete the production database", "unclassified", "high"),
+    ("/some-skill delete the production database", "unclassified", "critical"),
 ])
 def test_a_short_prompt_that_names_work_or_risk_starts_its_route(ask, prompt, task_class, risk):
     ask("find where the retrieval cache is defined")
@@ -174,7 +174,7 @@ def test_a_path_is_not_a_command(ask):
 
 def test_the_line_names_the_pending_review_and_the_skill_to_load(ask):
     line, _ = ask("Șterge baza de date din producție")
-    assert line == "cost-router: unclassified -> main, opus risk=high verify=vault-reviewer"
+    assert line == "cost-router: unclassified -> main, opus risk=critical verify=vault-reviewer"
     line, state = ask("implement the landing page for the new product")
     assert line == "cost-router: implement -> main, load skill designer-ui first, sonnet spec=designer-ui"
     assert state["subagent"] is None, "a subagent has no Skill tool: nothing sends this work to one"
@@ -333,7 +333,7 @@ def test_a_command_never_starts_a_binding_route(ask, command):
     line, state = ask(command)
     assert state["subagent"] is None and state["task_class"] in ("implement", "review") and "-> main" in line
     assert state["followup"] is True
-    assert "risk=high" in ask("/some-skill delete the production database")[0]
+    assert "risk=critical" in ask("/some-skill delete the production database")[0]
 
 
 @pytest.mark.parametrize("prompt", [
@@ -368,7 +368,7 @@ def test_romanian_letters_are_read_on_any_console_code_page(tmp_path, encoding):
     r = subprocess.run([sys.executable, str(HOOK)], input=payload.encode("utf-8"), capture_output=True, timeout=60,
                        env=dict(env, HOME=str(tmp_path), USERPROFILE=str(tmp_path), PYTHONIOENCODING=encoding))
     assert r.returncode == 0 and not r.stderr
-    assert "risk=high" in json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "risk=critical" in json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
 
 
 def test_half_a_character_does_not_cost_the_route(ask):

@@ -359,7 +359,7 @@ def test_usage_report_preserves_historical_fable_51_rates_and_current_fable_52_r
 @pytest.mark.parametrize("goal,task_class,model", [
     ("fa-mi un review la PR", "review", "opus"),
     ("fă-mi un rezumat al documentului", "summarize", "haiku"),
-    ("fă-mi o recenzie a codului", "unclassified", "opus"),
+    ("fă-mi o recenzie a codului", "review", "opus"),
     ("fă-mi o aplicație de notițe", "implement", None),
     ("fa-mi un joc de snake", "implement", None),
 ])

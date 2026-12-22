@@ -100,6 +100,31 @@ def _starts_a_word(stem: str, text: str) -> bool:
     return i >= 0
 
 
+# Endings of the order, question and first-person forms of a Romanian verb. Policy verbs name theirs: "repar+a".
+_CONJUGATIONS = {
+    "a": ("a", "i", "ati", "am", ""),
+    "eaza": ("eaza", "ezi", "ati", "am", "ez", "eaz"),
+    "este": ("este", "esti", "iti", "im", "esc", "i"),
+    "ieste": ("ieste", "iesti", "iti", "im", "iesc", "i"),
+    "e": ("e", "i", "eti", "em", ""),
+}
+
+
+def _order_forms(entry: str) -> Iterator[str]:
+    """A word or phrase as it is, "stem+ending" as the written forms of that verb."""
+    stem, plus, ending = fold_text(entry).partition("+")
+    if not plus:
+        yield stem
+        return
+    if ending not in _CONJUGATIONS:
+        raise ModelRoutingPolicyError(f"order '{entry}' names an unknown ending")
+    yield from (stem + e for e in _CONJUGATIONS[ending])
+    if ending != "e":  # "hookul trebuie reparat"
+        yield from (f"trebuie {stem}{'at' if 'a' in ending[:2] else 'it'}{agreement}" for agreement in ("", "a", "e"))
+    if ending == "eaza":  # the infinitive is often a noun too ("lista"), so it needs its helper verb
+        yield from (f"{helper} {stem}a" for helper in ("poti", "puteti"))
+
+
 @dataclass(frozen=True)
 class ModelPrice:
     input: float
@@ -176,6 +201,62 @@ def _by_folded_form(keywords: Any) -> dict[str, tuple[str, ...]]:
     for kw in keywords:
         out[fold_text(kw)] = out.get(fold_text(kw), ()) + (str(kw).lower(),)
     return out
+
+
+class _IntentRules:
+    """Policy `rules.intent`: the words that qualify an order (see _decide_window)."""
+
+    def __init__(self, raw: Mapping[str, Any]) -> None:
+        def words(key: str) -> tuple[str, ...]:
+            return tuple(fold_text(w) for w in raw.get(key, ()))
+
+        self.implement_nouns = frozenset(words("implement_nouns"))
+        self.review_nouns = frozenset(words("review_nouns"))
+        self.diagnostic = words("diagnostic")
+        self.code_verbs = frozenset(f for v in raw.get("code_verbs", ()) for f in _order_forms(v))
+        self.code_objects = words("code_objects")
+        self.light_verbs = frozenset(words("light_verbs"))
+        self.judgement = words("judgement")
+        self.own_checks = frozenset(f for v in raw.get("own_checks", ()) for f in _order_forms(v))
+        self.products = words("products")
+        self.subsystems = words("subsystems")
+
+
+class _RiskWords:
+    """Policy `rules.risk_stems` and `rules.risk_pairs`. A word is tagged with a level (a stem that is a risk by
+    itself) or with (pair, role): role 0 is the action of the pair, role 1 its object."""
+
+    def __init__(self, rules: Mapping[str, Any]) -> None:
+        self.words: dict[str, list[Any]] = {}
+        self.stems: dict[str, list[Any]] = {}
+        # level, words allowed between, action first, words that keep the action from reaching the object
+        self.pairs: list[tuple[str, int, bool, frozenset[str]]] = []
+        for level, stems in rules.get("risk_stems", {}).items():
+            for stem in stems:
+                self._add(level, stem + "*", level)
+        for i, pair in enumerate(rules.get("risk_pairs", ())):
+            level = pair.get("level")
+            if not pair.get("actions") or not pair.get("objects"):
+                raise ModelRoutingPolicyError(f"risk pair {i} needs actions and objects")
+            self.pairs.append((level, int(pair.get("max_words_between", 3)), bool(pair.get("action_first")),
+                               frozenset(fold_text(w) for w in pair.get("not_across", ()))))
+            for role, key in enumerate(("actions", "objects")):
+                for word in pair[key]:
+                    self._add(level, word, (i, role))
+        self.lengths = sorted({len(stem) for stem in self.stems})
+        self.exempt_phrases = tuple(fold_text(p) for p in rules.get("risk_exempt_phrases", ()))
+
+    def _add(self, level: Any, word: str, tag: Any) -> None:
+        if level not in ("high", "critical"):
+            raise ModelRoutingPolicyError(f"risk word '{word}' names invalid level '{level}'")
+        text = fold_text(word)
+        (self.stems if text.endswith("*") else self.words).setdefault(text.rstrip("*"), []).append(tag)
+
+    def tags(self, word: str) -> tuple[Any, ...]:
+        found = list(self.words.get(word, ()))
+        for n in self.lengths:
+            found += self.stems.get(word[:n], ()) if n <= len(word) else ()
+        return tuple(found)
 
 
 class ClaudeModelPolicy:
@@ -261,6 +342,13 @@ class ClaudeModelPolicy:
         self.folded_risk = {level: _by_folded_form(kws) for level, kws in self.risk_keywords.items()}
         floor_rule = self.rules.get("implementer_risk_floor") or {}
         self.live_stems = tuple(dict.fromkeys(f for k in floor_rule.get("never_for_stems", ()) if (f := fold_text(k))))
+        self.orders: dict[str, str] = {}  # written form of an order -> its class; the class listed first keeps a form
+        for name, entry in raw.get("task_classes", {}).items():
+            for order in entry.get("orders", ()):
+                for form in _order_forms(order):
+                    self.orders.setdefault(form, name)
+        self.intent = _IntentRules(self.rules.get("intent", {}))
+        self.risk_words = _RiskWords(self.rules)
         self.escalation_order: tuple[str, ...] = tuple(self.rules.get("escalation_order", ()))
         for alias in self.escalation_order:
             if alias not in self.models:
@@ -318,6 +406,10 @@ def estimate_cost(
 
 
 # -- classification ----------------------------------------------------------
+# Two readings of the same text. Keywords count wherever they stand. An ORDER is a policy verb or question opening
+# found where the user can be asking for something; the first one decides. "find the build script" orders no build.
+_READ_ONLY_CLASSES = ("explore", "summarize")
+_SENTENCE_END = re.compile(r"[.!?;](?=\s|$)|\n")
 _CLASS_WINDOW = (3000, 1500)  # class scoring reads the start and the end of a long text; risk reads all of it
 # "run the end-to-end tests": a kind of test, not the scope of the work
 _E2E = r"(?:end[- ]to[- ]end|e2e|cap[- ]coada)"
@@ -333,30 +425,174 @@ def _class_text(window: str) -> str:
     return _E2E_TESTS.sub(lambda m: m.group(1) or "", fold_text(window).strip())
 
 
-def _keyword_hits(tc: TaskClass, text: str, goal: str) -> tuple[str, ...]:
-    """Keywords of one class found in folded `text`, each once and in the spelling the user typed."""
-    lowered = goal.lower()
-    found = {next((s for s in spellings if _has(s, lowered)), spellings[0])
-             for folded, spellings in tc.folded_keywords.items() if _has(folded, text)}
-    return tuple(kw for kw in tc.keywords if kw in found)
+# Where an order can start: text start, the end of a sentence or clause, a coordinator, a request opener.
+_ORDER_BREAK = re.compile(
+    r"[.!?;:](?=\s|$)|[\n,()\"*>|]| -+ |\b(?:and|then|or|but|plus|also|si|apoi|sau|dar|iar)\b(?!-)"
+    r"|\b(?:please|pls|let's|lets|help me(?: to)?|(?:can|could|would|will) you|(?:you|we) (?:should|must)"
+    r"|(?:i|we|you)(?: would|'d)? (?:want|need|like|have)(?: you| us)? to)\b"
+    r"|\b(?:te rog|va rog|hai|haideti|sa|s(?=-))\b(?:-(?:mi|ti|l|i|o|le|ne|va|si)\b)?|(?=\btrebuie )"
+)
+_ORDER_FILLER = frozenset(
+    "now just first next finally ok okay hey hi hello claude quickly acum intai mai doar repede rapid salut buna o le il ii "
+    "imi iti ne se te ma mi frumos as am avem i we vreau".split())
+_CLITIC = re.compile(r"-(?:mi|ti|l|i|o|le|ne|va|te)(?:-(?:l|i|o|le))?$")
+_SECURITY = frozenset({"security", "threat", "vulnerability", "audit", "securitate", "vulnerabilitate", "amenințări", "amenintari"})
+_LONGEST_ORDER = 4  # words in the longest policy order phrase
+# An opener of a wish or a duty, what turns it into a question, and what keeps it a request ("poti sa-l muti?").
+_WISH = re.compile(r"(?:sa|s|we|i|you|trebuie)\b")
+_WHETHER = re.compile(r"\b(?:merita|crezi|credeti|daca|if|whether|think|worth)\b[^\n.!?;:,]*$")
+_REQUEST = re.compile(r"\b(?:poti|puteti|putea|vrei|vreti|vreau|vrem|rog|please|(?:can|could|would|will) you)\b")
+
+
+def _asks_whether(text: str, start: int, at: int) -> bool:
+    """True when the order at `at`, opened by the words from `start` on, is only asked about: "ar trebui sa-l rescriem?",
+    "do you think we should move it"."""
+    if not _WISH.match(text, start):
+        return False
+    before, end = _SENTENCE_END.split(text[:start])[-1], _SENTENCE_END.search(text, at)
+    return bool(_WHETHER.search(before) or end and end[0] == "?" and not _REQUEST.search(before))
+
+
+def _find_orders(policy: "ClaudeModelPolicy", text: str) -> list[tuple[str, str, int]]:
+    """(task class, written form, start of its clause) of each order in `text`, in reading order."""
+    found: list[tuple[str, str, int]] = []
+    if not policy.orders:
+        return found
+    openers = [(0, 0), *(m.span() for m in _ORDER_BREAK.finditer(text)), (len(text), 0)]
+    for (start, at), (end, _e) in zip(openers, openers[1:]):
+        words = text[at:min(end, at + 120)].split()
+        while words:
+            bare = [_CLITIC.sub("", words[0]), *words[1:_LONGEST_ORDER]]
+            form = next((f for n in range(len(bare), 0, -1) for f in (" ".join([*words[:1], *bare[1:n]]), " ".join(bare[:n]))
+                         if f in policy.orders), None)
+            if form:
+                if not _asks_whether(text, start, at):
+                    found.append((policy.orders[form], form, at))
+            elif bare[0] in policy.intent.light_verbs and any(f"{w} ".startswith(policy.intent.products) for w in words[1:5]):
+                # a light verb orders a thing that gets built ("vreau o pagina"), not any noun ("make sure")
+                found.append(("implement", words[0], at))
+            elif words[0] in _ORDER_FILLER:
+                words = words[1:]
+                continue
+            break
+    return found
+
+
+_FIRST_WORD = re.compile(r"\w*")
+
+
+def _keyword_hits(classes: Iterable[TaskClass], text: str, goal: str) -> dict[str, tuple[str, ...]]:
+    """Class -> its keywords found in folded `text`, each once and in the spelling the user typed."""
+    lowered, words, out = goal.lower(), set(re.findall(r"\w+", text)), {}
+    for tc in classes:
+        found = {next((s for s in spellings if _has(s, lowered)), spellings[0])
+                 for folded, spellings in tc.folded_keywords.items()
+                 if (head := _FIRST_WORD.match(folded)[0]) in words and (head == folded or _has(folded, text))}
+        out[tc.name] = tuple(kw for kw in tc.keywords if kw in found)
+    return out
 
 
 def _count(hits: tuple[str, ...]) -> int:
     return sum(2 if (" " in h or "-" in h) else 1 for h in hits)
 
 
+def _by_count(policy: "ClaudeModelPolicy", hits: Mapping[str, tuple[str, ...]]) -> Optional[str]:
+    """The class with the most keywords; a tie goes to the more capable model."""
+    return max((n for n in hits if hits[n]), default=None,
+               key=lambda n: (_count(hits[n]), policy.rank(policy.task_classes[n].model)))
+
+
 def _decide_class(policy: "ClaudeModelPolicy", goal: str) -> tuple[Optional[str], tuple[str, ...], Optional[str]]:
     """(class name or None, words that decided it, "intent:..." rule when it overruled the keyword count)."""
-    goal = class_window(goal)
+    window = class_window(goal)
+    name, matched, rule = _decide_window(policy, window)
+    if window == goal:
+        return name, matched, rule
+    # The middle of a long text can only raise the answer.
+    def rank(n: Optional[str]) -> int:
+        return policy.rank(policy.task_classes[n].model if n else policy.default_model)
+
     text = _class_text(goal)
-    hits = {name: _keyword_hits(tc, text, goal) for name, tc in policy.task_classes.items()}
-    counted = max((n for n in hits if hits[n]), default=None,
-                  key=lambda n: (_count(hits[n]), policy.rank(policy.task_classes[n].model)))
-    if counted in _READ_ONLY_CLASSES and "implement" in policy.task_classes:
-        change = _change_after_lookup(_blank(text, _cleanup_spans(text)))
-        if change:
-            return "implement", hits["implement"] or (change,), f"intent:change_after_lookup({counted}->implement)"
-    return counted, hits[counted] if counted else (), None
+    hits = _keyword_hits(policy.task_classes.values(), text, goal)
+    whole = _by_count(policy, hits)
+    if whole and (rank(whole) > rank(name) or name is None and rank(whole) == rank(name)):
+        name, matched, rule = whole, hits[whole], f"intent:whole_text({name}->{whole})"
+    if name in _READ_ONLY_CLASSES and "implement" in policy.task_classes and (
+            change := _change_after_lookup(_blank(text, _cleanup_spans(text)))):
+        return "implement", hits["implement"] or (change,), f"intent:change_after_lookup({name}->implement)"
+    return name, matched, rule
+
+
+def _decide_window(policy: "ClaudeModelPolicy", goal: str) -> tuple[Optional[str], tuple[str, ...], Optional[str]]:
+    text = _class_text(goal)
+    hits = _keyword_hits(policy.task_classes.values(), text, goal)
+    counted = _by_count(policy, hits)
+    asked = _blank(text, _cleanup_spans(text))
+    orders = _find_orders(policy, asked)
+    first_sentence = _SENTENCE_END.search(text)
+    if orders and orders[0][0] in _READ_ONLY_CLASSES and counted not in _READ_ONLY_CLASSES \
+            and first_sentence and orders[0][2] >= first_sentence.end():
+        orders = []  # a lookup named only further on ("It fails.\nList of errors: ...") can be pasted text
+    if orders and orders[0][0] in _READ_ONLY_CLASSES and counted not in _READ_ONLY_CLASSES \
+            and any(_has(w, text) for w in policy.intent.judgement):
+        orders = []  # "which hook is safer to remove?" asks for a judgement, "search in it is broken" reports a fault
+    lead, form, _at = orders[0] if orders else (counted, "", 0)
+    if lead is None:
+        return None, (), None
+
+    intent, final = policy.intent, lead
+    if lead in _READ_ONLY_CLASSES:
+        # Its agent cannot write, so any sign of other work in the same prompt wins. The scope words are no such
+        # sign: a lookup through the whole repository is a lookup.
+        change = _change_after_lookup(asked)
+        others = [cls for cls, f, _s in orders if cls not in _READ_ONLY_CLASSES and f not in _NOUN_OR_ORDER]
+        if "implement" in policy.task_classes and (
+                change or form in intent.code_verbs and any(_has(o, text) for o in intent.code_objects)):
+            others.append("implement")
+        named = _by_count(policy, {n: h for n, h in hits.items() if n != "frontier"}) if orders else counted
+        if orders and named == "review" and lead == "explore" and all(fold_text(h) in intent.review_nouns for h in hits[named]):
+            named = _by_count(policy, {n: h for n, h in hits.items() if n not in ("frontier", "review")})  # "find the last audit"
+        only_nouns = named == "implement" and all(fold_text(h) in intent.implement_nouns for h in hits[named])
+        if named and named not in _READ_ONLY_CLASSES and (not only_nouns or _relative_clause_spans(f" {text} ")):
+            others.append(named)
+        final = max(others, key=lambda n: policy.rank(policy.task_classes[n].model),
+                    default=named if named in _READ_ONLY_CLASSES else lead)
+        if final == "implement" and final != counted:
+            return final, hits[final] or (change or form,), f"intent:change_after_lookup({counted}->implement)"
+    elif lead == "review" and counted == "implement" and any(o[0] == "implement" for o in orders):
+        final = counted  # "check the parser and fix the bug": the reviewer cannot write
+    elif lead == "implement" and counted in ("review", "design", "frontier") and (
+            counted != "review" or asked[:orders[0][2]].strip(" ,") or _SECURITY.intersection(hits[counted])
+            or _names_a_review(policy, asked, orders)):
+        final = counted  # a change verb can open a design or a review too ("create an architecture plan")
+    elif orders and lead in ("implement", "review") and "frontier" in policy.task_classes and (
+            _count(hits["frontier"]) > 1 or _names_many_parts(intent, text)):
+        final = "frontier"
+    elif orders and lead == "implement" and "design" in policy.task_classes and any(_has(d, text) for d in intent.diagnostic):
+        final = "design"  # the cause is not known yet, whatever is to be done after it is
+    matched = hits[final] or tuple(dict.fromkeys(f for c, f, _s in orders if c == final)) or (form,)
+    return final, matched, None if final == counted else f"intent:main_order({counted}->{final})"
+
+
+_OF_THE_CHANGE = re.compile(r"(?:-\w+)*(?:(?: \w+){0,2} (?:it|that|if|whether|ca|daca)\b| ?(?:$|[.,;!\n]))")
+_WHAT_IT_DOES = re.compile(r"\b(?:that|which|care)\b[^\n,.;:!?]*")
+
+
+def _names_a_review(policy: "ClaudeModelPolicy", text: str, orders: list[tuple[str, str, int]]) -> bool:
+    """True when a review word is left besides what the ordered thing does ("a script that validates ...") and the
+    check of the agent's own change ("fix it and verify")."""
+    checks = [(start, end) for _cls, form, at in orders if form in policy.intent.own_checks
+              and _OF_THE_CHANGE.match(text, end := (start := max(at, text.find(form, at))) + len(form))]
+    text = _WHAT_IT_DOES.sub(" ", _blank(text, checks))
+    return any(_has(kw, text) for kw in policy.task_classes["review"].folded_keywords)
+
+
+def _names_many_parts(intent: _IntentRules, text: str) -> bool:
+    """A list of three or more parts of the system in the first sentence ("routerul, orchestratorul si hookurile")."""
+    end = _SENTENCE_END.search(text)
+    items = re.split(r", | si | and ", text[:end.start() if end else len(text)][:400])
+    return bool(intent.subsystems) and 3 <= sum(
+        any(w.startswith(intent.subsystems) for w in re.split(r"[ -]", item)) for item in items)
 
 
 def _change_after_lookup(text: str) -> Optional[str]:
@@ -372,6 +608,8 @@ def _change_after_lookup(text: str) -> Optional[str]:
             return word
         if word in _LIGHT_ORDERS and not _READ_ONLY_PRODUCT.match(clitic + after):
             return word
+        if (clitic in _PRONOUNS or _PRONOUN_AHEAD.match(after)) and not _ONLY_LOOKS.match(word):
+            return word  # an unknown verb done to what was found ("and stabilise it", "si adu-le pe verde")
     return None
 
 
@@ -389,7 +627,7 @@ def classify(policy: ClaudeModelPolicy, goal: str) -> tuple[Optional[TaskClass],
 def classify_hits(tc: TaskClass, goal: str) -> tuple[str, ...]:
     """Keywords of one class that match `goal` (the matching rule of classify())."""
     window = class_window(goal)
-    return _keyword_hits(tc, _class_text(window), window)
+    return _keyword_hits((tc,), _class_text(window), window)[tc.name]
 
 
 # -- risk ---------------------------------------------------------------------
@@ -416,9 +654,26 @@ _CLEANUP_MADE = re.compile(r"\b(?:you(?: have)? (?:created|made|generated|produc
 _CLEANUP_TEMP = re.compile(r"\b(?:temp|temporary|scratch|temporare)\b")
 _CLEANUP_OWNER = re.compile(r"\b(?:your|own|tale|proprii)\b")
 _CLEANUP_LABEL = re.compile(r"\b(?:clean[ -]?up(?: after yourself)?|curatenie(?: la final)?|regula sfanta): ?[^\n]*$")
-_CLEANUP_NEXT = r"(?:(?:and |then |si |apoi )*(?:stop|close|report|run|return|opreste|inchide|raporteaza|ruleaza)\b)"
+_CLEANUP_REPORT = r"(?:answer|reply|report|summary|raspuns(?:ul)?|raport(?:ul)?|rezumat(?:ul)?)"
+_CLEANUP_NEXT = (
+    r"(?:(?:and |then |si |apoi |la final |finally )*(?:(?:stop|close|report|run|return|answer|reply|opreste|inchide|raporteaza"
+    r"|ruleaza|returneaza|raspunde)\b"
+    rf"|(?:write|give|keep|scrie|da|pastreaza)(?: (?:me|the|your|a|an|un|o|final|short|scurt))* {_CLEANUP_REPORT}\b"
+    rf"|(?:your|the) (?:final )?{_CLEANUP_REPORT} (?:is|must|should)\b|(?:raspunsul|raportul) (?:final )?(?:e|este|trebuie)\b"
+    r"|(?:keep only|pastreaza doar|lasa doar) (?:the |your )?(?:deliverables|livrabilele)\b"
+    r"|(?:work|write|lucreaza|scrie) (?:only|doar|numai) (?:in|inside)\b"
+    r"|(?:ask|intreaba)(?: me| us|-ma)? (?:if|when|before|daca|cand|inainte)\b"
+    r"|(?:leave (?:what|whatever|everything else)|lasa (?:ce|restul))\b"
+    r"|(?:do not|don't|never|nu)(?: (?:face|faci|mai))? (?:commit|push|touch|modify|modifica|atinge)\b))")
+# In the same paragraph every sentence must be such an order, and none may take the delete up again.
 _CLEANUP_NEXT_ORDER = re.compile(
-    rf" ?(?:$|{_CLEANUP_NEXT}(?![^\n.!?;]*(?:,|\b(?:and|then|si|apoi)) (?:{_CLEANUP_ALL}|tabela|tabelele|baza)\b))")
+    rf" ?{_CLEANUP_NEXT}(?! (?:it|this|them) (?:on|for)\b)(?!.*"
+    r"\b(?:drop|empty|clear|truncate|erase|goleste|golesti|dropeaza|elimina|scoate"
+    r"|move on|go on|continue|proceed|treci|continua|same|likewise|also|too|as well|la fel|asemenea)\b)")
+# "left: ... (reason)" is a gap to fill in, not the end of a sentence
+_CLEANUP_NEXT_SENTENCE = re.compile(
+    r"(?:(?<! \.\.\.)|(?! ?\())(?<=[.!?;])[`\"')]*(?: |$)|[!?;]|,? \b(?:and |si )?(?:then|next|after that|apoi|dupa aceea)\b[,:]?(?= )")
+_CLEANUP_LIST_GOES_ON = re.compile(rf"[^\n.!?;]*(?:,|\b(?:and|si)) (?:{_CLEANUP_ALL}|tabela|tabelele|baza)\b")
 # What follows can still stretch the delete ("The users table too.", "- the backups", "Users table."): it starts
 # like a list item, points back, or is too short to be a sentence of its own.
 _CLEANUP_GOES_ON = re.compile(
@@ -428,6 +683,7 @@ _CLEANUP_GOES_ON = re.compile(
     r"|(?:[^\s.!?;]+ ?){1,3}(?:[.!?;\n]|$))"
 )
 _SENTENCE_REACH = 240  # characters read on each side of the clause; past them the risk stays
+_PARAGRAPH_REACH = 2000  # and of the paragraph the clause stands in
 _MOST_EXEMPT = 40  # clauses judged per text, more than any brief holds; past them the risk stays and time is bounded
 _LIST_BELOW = re.compile(r"\n(?:[*>-]|\d+[.)]) ")
 _IN_LIST = re.compile(r"(?:^|\n)(?:[*>-]|\d+[.)]) $")
@@ -458,7 +714,16 @@ def _cleanup_spans(text: str) -> Iterator[tuple[int, int]]:
                 continue
         if _LIST_BELOW.match(after) and not _IN_LIST.search(text[max(0, m.start() - 6):m.start()]):
             continue  # "delete your temp files" as the head of a list
-        if _CLEANUP_NEXT_ORDER.match(after) if m["end"].startswith(",") else not _CLEANUP_GOES_ON.match(after):
+        paragraph_end = text.find("\n", m.end(), m.end() + _PARAGRAPH_REACH)
+        rest = text[m.end():paragraph_end if paragraph_end >= 0 else m.end() + _PARAGRAPH_REACH]
+        comma = m["end"].startswith(",")
+        if rest.strip():
+            harmless = (len(rest) < _PARAGRAPH_REACH
+                        and all(_CLEANUP_NEXT_ORDER.match(part) for part in _CLEANUP_NEXT_SENTENCE.split(rest) if part.strip())
+                        and not (comma and _CLEANUP_LIST_GOES_ON.match(rest)))
+        else:
+            harmless = not after.strip() if comma else not _CLEANUP_GOES_ON.match(after)
+        if harmless:
             yield m.span()
 
 
@@ -472,10 +737,30 @@ def risk_text(goal: str, invisible: str = "") -> str:
     return _blank(text, _cleanup_spans(text))
 
 
-def _risk_readings(goal: str) -> list[str]:
-    """A zero-width character may hide inside a word or stand between two: both readings count."""
-    fillers = ("", " ") if _INVISIBLE.search(goal) else ("",)
-    return [f" {risk_text(goal, filler)} ".replace("\n", " ") for filler in fillers]
+# A typographic hyphen reads as "-" ("force\u2011push") and as the end of a word ("soft\u2011delete").
+_TYPOGRAPHIC_HYPHEN = re.compile("[\u2010\u2011]")
+
+
+def _risk_readings(goal: str) -> Iterator[str]:
+    """A zero-width character may hide inside a word or stand between two: every reading counts."""
+    readings = [(goal, ""), (goal, " ")] if _INVISIBLE.search(goal) else [(goal, "")]
+    if _TYPOGRAPHIC_HYPHEN.search(goal):
+        readings.append((_TYPOGRAPHIC_HYPHEN.sub(" ", goal), ""))
+    return (f" {risk_text(*reading)} ".replace("\n", " ") for reading in readings)
+
+
+def _without_exempt_phrases(words: _RiskWords, text: str) -> str:
+    """`text` minus phrases that only sound dangerous ("memory leak"), unless the thing at risk follows at once
+    ("the memory leaks tokens")."""
+    for phrase in words.exempt_phrases:
+        if phrase in text:
+            text = _blank(text, [span for span in _spans(phrase, text)
+                                 if not ((after := _NEXT_WORD.match(text, span[1])) and words.tags(after[1]))])
+    return text
+
+
+_NEXT_WORD = re.compile(r" (?:(?:the|all|our|your|every) )?([^\W_]+)")
+_RISK_TOKEN = re.compile(r"[^\W_]+|[.!?;](?=\s)")
 
 
 def _names_risk(keyword: str, text: str) -> bool:
@@ -486,14 +771,58 @@ def _names_risk(keyword: str, text: str) -> bool:
     return any(text[s - 1] != "-" and not _NAME_TAIL.match(text, e) for s, e in _spans(keyword, text))
 
 
-def _scan_risk(policy: ClaudeModelPolicy, texts: list[str]) -> tuple[str, tuple[str, ...]]:
-    best, hits = "medium", ()
-    for level in ("high", "critical"):
-        found = tuple(spellings[0] for folded, spellings in policy.folded_risk.get(level, {}).items()
-                      if any(_names_risk(folded, t) for t in texts))
-        if found:
-            best, hits = level, hits + found
-    return best, hits
+def _scan_risk(policy: ClaudeModelPolicy, texts: Iterable[str]) -> tuple[str, tuple[str, ...], bool]:
+    """(level, words that raised it, True when a live operation was named)."""
+    found: dict[str, dict[str, None]] = {"high": {}, "critical": {}}
+    live = False
+    for text in texts:
+        text = _without_exempt_phrases(policy.risk_words, text)
+        for level, hits in found.items():
+            hits.update((spellings[0], None) for folded, spellings in policy.folded_risk.get(level, {}).items()
+                        if _names_risk(folded, text))
+        live = _scan_words(policy.risk_words, text, found) or live or any(_starts_a_word(k, text) for k in policy.live_stems)
+        if found["critical"]:
+            break  # another reading cannot raise it further
+    level = "critical" if found["critical"] else "high" if found["high"] else "medium"
+    return level, (*found["high"], *found["critical"]), live
+
+
+def _scan_words(words: _RiskWords, text: str, found: dict[str, dict[str, None]]) -> bool:
+    """Add the stems and the action + object pairs of one text to `found`; True when there was a pair."""
+    tokens = _RISK_TOKEN.findall(text) if words.words or words.stems else []
+    tagged = {word: tags for word in set(tokens) if (tags := words.tags(word)) or word in ".!?;"}
+    paired = False
+    last: dict[Any, tuple[int, str]] = {}  # (pair, role) -> where it was named last in this sentence
+    for at, word in [(i, w) for i, w in enumerate(tokens) if w in tagged]:
+        if not tagged[word]:
+            last.clear()
+        for tag in tagged[word]:
+            if isinstance(tag, str):
+                found[tag][word] = None
+                continue
+            pair, role = tag
+            level, between, action_first, not_across = words.pairs[pair]
+            other = last.get((pair, 1 - role))
+            if other and at - other[0] <= between + 1 and (role == 1 or not action_first) \
+                    and not (not_across and _is_cut_off(tokens[other[0] + 1:at], not_across)):
+                found[level][f"{other[1]} {word}"] = None
+                paired = True
+            last[tag] = (at, word)
+    return paired
+
+
+_DETERMINERS = frozenset("the all our your every any toate toata tot orice".split())
+
+
+def _is_cut_off(between: list[str], not_across: frozenset[str]) -> bool:
+    """True when the words between an action and an object show that the action is done to something else: "drop the
+    border from the table", "clear the cache and reload the table" (but not "clear the cache and the table")."""
+    for i, word in enumerate(between):
+        rest = between[i + 1:]
+        if word in not_across or word in ("and", "or", "si", "sau") and len(rest) > (word in ("and", "or")) \
+                and rest[0] not in _DETERMINERS:
+            return True
+    return False
 
 
 def detect_risk(policy: ClaudeModelPolicy, goal: str) -> tuple[str, tuple[str, ...]]:
@@ -501,7 +830,7 @@ def detect_risk(policy: ClaudeModelPolicy, goal: str) -> tuple[str, tuple[str, .
 
     Returns ("medium", ()) when nothing matches: the policy default, never "low" by silence.
     """
-    return _scan_risk(policy, _risk_readings(goal))
+    return _scan_risk(policy, _risk_readings(goal))[:2]
 
 
 # -- intent guard ------------------------------------------------------------
@@ -511,8 +840,7 @@ def detect_risk(policy: ClaudeModelPolicy, goal: str) -> tuple[str, tuple[str, .
 #   2. EVERY implement-keyword match lies inside a relative clause (that/which/who/care/ce right after
 #      a noun phrase), within its first three words, and the clause ends at the next delimiter;
 #   3. no class other than explore/summarize matches a keyword.
-# Anything else keeps main's class, so a change request is never moved away from implement.
-_READ_ONLY_CLASSES = ("explore", "summarize")
+# Anything else keeps the class of _decide_window, which reads a lookup before a noun like "tests" as a lookup too.
 _READ_ONLY_START = re.compile(
     r"^[\s\"'`(\[]*(?:find|locate|list|show|where is|which|search|grep|inspect|gaseste|cauta|"
     r"unde e|unde este|arata|listeaza|care)(?![\w-])"
@@ -557,7 +885,7 @@ _CHANGE_ORDERS = frozenset(
     "sterge stergi".split())
 # Also nouns or adjectives: an order unless the clause ends there or a list or compound goes on.
 _NOUN_OR_ORDER = frozenset("alter build change clear correct decrease disable drop enable extend increase kill merge move patch push reset "
-                            "revert set tweak update upgrade wipe".split())
+                            "revert set tweak update upgrade wipe port split support handle".split())
 _NOUN_AHEAD = re.compile(
     r"(?:-[a-z]+)*(?: ?(?:[.,;:!?)\n]|$)| (?:and|or|by|value|version|one|script|file|log|note|step|histor|set|list|folder|target|config"
     r"|system|command|job|date|time ?stamp|order|request|entr|hook)[a-z]*\b)"
@@ -569,6 +897,16 @@ _LIGHT_ORDERS = frozenset(("make", "put", "fa", "faci", "pune", "pui"))
 _READ_ONLY_PRODUCT = re.compile(
     r"(?:-(?:mi|ne|ti|va))?(?: (?:sure|me|us|a|an|the|un|o|short|brief|scurt|scurta|mic|mica))*"
     r" (?:sure|list|table|summar|overview|inventor|report|map|lista|tabel|rezumat|sumar|inventar|raport|comparat)"
+)
+_PRONOUNS = frozenset(("-l", "-o", "-i", "-le"))
+_PRONOUN_AHEAD = re.compile(r" (?:rid of )?(?:it|them)\b")
+_ONLY_LOOKS = re.compile(
+    r"(?:show|tell|explain|describe|print|sort|group|rank|list|count|open|see|check|review|verify|compare|summar|quote|report|collect"
+    r"|translat|extract|classif|arat|spune|explic|descri|vezi|cites|citi|numar|compar|rezum|ordon|grup|verific|analiz|traduc|extrag"
+    r"|clasific|noteaz|afis|insir|enumer)\w{0,4}$"
+    r"|(?:is|are|was|were|does|do|did|can|could|will|would|should|has|have|if|whether|when|where|what|who|why|how|that|which|because"
+    r"|as|of|for|in|on|with|from|to|by|like|before|after|using|read|return|give|put|make|note|leave|keep|zi|da|pune|pui|fa|faci"
+    r"|lasa|tradu)$"
 )
 # a change verb that changes nothing
 _NO_CHANGE = re.compile(r"[a-z]+ (?:nothing|nimic|no)\b|move on\b")
@@ -655,12 +993,12 @@ def _read_only_relative_clause(policy: "ClaudeModelPolicy", goal: str, impl: Tas
 # -- routing ---------------------------------------------------------------
 
 def _implementer_deferral(policy: ClaudeModelPolicy, task_class: str, risk: str, floor: Optional[str],
-                          texts: list[str]) -> bool:
+                          live: bool) -> bool:
     """True when the risk floor moves from an implementation worker to its mandatory verifier.
 
     Policy `rules.implementer_risk_floor` = {"classes", "max_risk", "never_for_stems"}. Needs a
     verifier model at or above the floor and security work to require one; the risk must not exceed
-    max_risk (critical stays on the floor) and no live-operation stem may appear in the risk texts. A stem
+    max_risk (critical stays on the floor) and no live operation may be named: a risk pair or a live stem. A stem
     matches at the start of a word with no right boundary ("delet" hits deleting, deletion;
     "deploy" hits deployment; "production" hits production-db), so an inflected form keeps Opus.
     """
@@ -673,7 +1011,7 @@ def _implementer_deferral(policy: ClaudeModelPolicy, task_class: str, risk: str,
     if not (policy.verifier_model and policy.rules.get("security_requires_independent_verifier")
             and policy.rank(policy.verifier_model) >= policy.rank(floor)):
         return False
-    return not any(_starts_a_word(k, t) for k in policy.live_stems for t in texts)
+    return not live
 
 
 def route(
@@ -702,8 +1040,7 @@ def route(
         )
 
     applied: list[str] = []
-    risk_texts = _risk_readings(goal)
-    detected, risk_hits = _scan_risk(policy, risk_texts)
+    detected, risk_hits, live = _scan_risk(policy, _risk_readings(goal))
     if RISK_LEVELS.index(detected) > RISK_LEVELS.index(risk):
         applied.append(f"risk_detected:{detected}({', '.join(risk_hits[:3])})")
         risk = detected
@@ -729,10 +1066,10 @@ def route(
 
     # A worker spawn is implementation work whatever words its brief uses ("the reviewer will verify..."):
     # a class pricier than implement (review, design, frontier, unclassified) is routed as implement;
-    # a cheaper one (explore, summarize) keeps its cheaper model.
+    # a cheaper one (explore, summarize) keeps its cheaper model when its keywords say so, not by an order alone.
     impl = policy.task_classes.get("implement")
     if role == "implementer" and impl is not None and task_class != "implement" \
-            and policy.rank(model) > policy.rank(impl.model):
+            and (policy.rank(model) > policy.rank(impl.model) or intent_rule):
         tc = impl
         applied.append(f"role:implementer({task_class}->implement)")
         task_class, model, effort, subagent, rationale = tc.name, tc.model, tc.effort, tc.subagent, tc.rationale
@@ -743,9 +1080,9 @@ def route(
     # worker. A live operation (production, deploy, delete, rotate ...) is never deferred: a review
     # after the fact cannot undo it.
     floor = policy.rules.get("risk_floor", {}).get(risk)
-    # A risky lookup that also orders a change keeps the floor: what it changes is only known once it is found.
-    found_first = bool(intent_rule) and intent_rule.startswith("intent:change_after_lookup") and role != "implementer"
-    deferred = not found_first and _implementer_deferral(policy, task_class, risk, floor, risk_texts)
+    # Risky work that is an implementation only by its order, not by its keywords, keeps the floor: after a lookup,
+    # for one, what it changes is only known once it is found.
+    deferred = not intent_rule and _implementer_deferral(policy, task_class, risk, floor, live)
     deferred_min = model if deferred else None  # risky code: never below the implementer class model
     if deferred:
         applied.append(f"risk_floor_deferred_to_verifier:{risk}->{floor}")
@@ -789,11 +1126,14 @@ def route(
     # verifier model (Opus, the vault-reviewer subagent, in a fresh context). A review-class task
     # is itself the verification, so it gets none. Fable is never a verifier.
     verifier: Optional[str] = None
-    is_security = bool(risk_hits) or any(k in hits for k in ("security", "threat", "vulnerability", "audit", "securitate", "vulnerabilitate"))
+    # another class than the one with these words won
+    named_in = _class_text(class_window(goal)) if intent_rule and task_class not in _READ_ONLY_CLASSES else ""
+    is_security = bool(risk_hits or _SECURITY.intersection(hits)) or any(_has(k, named_in) for k in _SECURITY)
     if role == "reviewer" and policy.verifier_model and policy.rank(model) < policy.rank(policy.verifier_model):
         applied.append(f"role:reviewer->{policy.verifier_model}")
         model = policy.verifier_model
-    needs_verifier = task_class != "review" and role != "reviewer" and (
+    # A review known only by its order ("testeaza ...") may go on to a change, so there the risk keeps its verifier.
+    needs_verifier = (task_class != "review" or bool(intent_rule)) and role != "reviewer" and (
         RISK_LEVELS.index(risk) >= RISK_LEVELS.index("high")
         or (is_security and policy.rules.get("security_requires_independent_verifier"))
     )
