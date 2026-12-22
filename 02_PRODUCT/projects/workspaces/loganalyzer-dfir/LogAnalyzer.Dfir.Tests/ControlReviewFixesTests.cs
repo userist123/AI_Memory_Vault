@@ -71,7 +71,7 @@ public sealed class ControlReviewFixesTests
         Assert.Contains("integritatea lor nu este verificată", own.Detail);
         var other = Check(F("ALT-PC"), "A18");
         Assert.Equal(ControlStatus.DeVerificat, other.Status);
-        Assert.Contains("scrise sub alt nume de calculator (ALT-PC: alt calculator sau stația înainte de o redenumire)", other.Detail);
+        Assert.Contains("1 este scris sub alt nume de calculator (ALT-PC: alt calculator sau stația înainte de o redenumire)", other.Detail);
     }
 
     [Fact]

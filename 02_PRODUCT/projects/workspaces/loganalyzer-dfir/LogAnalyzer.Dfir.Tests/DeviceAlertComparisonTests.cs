@@ -105,7 +105,7 @@ public class DeviceAlertComparisonTests
         var broken = Facts([InJournal(T0), InJournal(T0.AddHours(1), "x", DeviceAlertSeverity.Critical)], [Sealed(T0)], chainValid: false);
         var (section, d05) = Report(broken);
         Assert.Contains(section, l => l.StartsWith("Jurnalul sigilat de audit nu se verifică") && l.Contains("nu este confirmat"));
-        Assert.Contains(section, l => l.Contains("alerte: 2 (1 critice), neconfirmate"));
+        Assert.Contains(section, l => l.Contains("alerte: 2 (1 critică), neconfirmate"));
         Assert.Contains(d05.Evidence, e => e.StartsWith("ALERTĂ CRITICĂ") && e.Contains("neconfirmată"));
         Assert.Equal(2, section.Count(l => l.StartsWith("conectare ") || l.StartsWith("ALERTĂ CRITICĂ")));
 

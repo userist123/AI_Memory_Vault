@@ -48,14 +48,14 @@ public static partial class ControlEvaluator
             // not collected: the control ran without the procedure profile's folders (not a rights problem)
             Add(r, "A10", "Audit", a10, ControlStatus.Nedeterminat,
                 "Folderele clasificate din profilul de proceduri nu au fost transmise controlului, deci regulile lor de audit nu au fost citite. Deschideți profilul de proceduri și repetați controlul.",
-                rec: "Treceți în profilul de proceduri folderele cu documente clasificate.");
+                rec: "Treceți în profilul de proceduri folderele cu documente clasificate.", cause: UndeterminedCause.RegulaInstitutiei);
             return;
         }
         if (folders.Count == 0)
         {
             Add(r, "A10", "Audit", a10, ControlStatus.Nedeterminat,
                 "Profilul de proceduri nu definește foldere clasificate; completați tabelul «Foldere clasificate» și repetați controlul. Fără el aplicația nu știe ce foldere să verifice.",
-                rec: "Treceți în profilul de proceduri folderele cu documente clasificate.");
+                rec: "Treceți în profilul de proceduri folderele cu documente clasificate.", cause: UndeterminedCause.RegulaInstitutiei);
             return;
         }
         AuditSetting? fs = f.AuditPolicy?.GetValueOrDefault("File System");
@@ -166,7 +166,7 @@ public static partial class ControlEvaluator
         {
             Add(r, "A15", "Audit", title, ControlStatus.Nedeterminat,
                 "Profilul de proceduri nu definește foldere clasificate (sau nu a fost transmis controlului): nu se știe ale cui fișiere trebuie urmărite. Completați tabelul «Foldere clasificate».",
-                rec: "Treceți în profilul de proceduri folderele cu documente clasificate.");
+                rec: "Treceți în profilul de proceduri folderele cu documente clasificate.", cause: UndeterminedCause.RegulaInstitutiei);
             return;
         }
         ClassifiedAccessReport rep;
@@ -177,7 +177,7 @@ public static partial class ControlEvaluator
             f.Gaps.Add(new LogAnalyzer.Dfir.Model.EvidenceGap("Analiza informațiilor clasificate", LogAnalyzer.Dfir.Model.EvidenceStatus.Failed, $"{ex.GetType().Name}: {ex.Message}",
                 "Accesul și ieșirile fișierelor clasificate nu au fost evaluate", "Repetați controlul; trimiteți eroarea dezvoltatorilor", "Posibil"));
             Add(r, "A15", "Audit", title, ControlStatus.Nedeterminat,
-                $"Analiza accesului la fișierele clasificate a eșuat ({ex.GetType().Name}: {ex.Message}), deci nu se poate spune nimic despre ieșiri. Restul controlului este valabil.");
+                $"Analiza accesului la fișierele clasificate a eșuat ({ex.GetType().Name}: {ex.Message}), deci nu se poate spune nimic despre ieșiri. Restul controlului este valabil.", cause: UndeterminedCause.Necunoscuta);
             return;
         }
         r.Classified = rep;

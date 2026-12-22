@@ -43,6 +43,10 @@ namespace LogAnalyzer.UI.ViewModels
         void ExportForOfficer();
         /// <summary>The media history, signed with the officer's card (#297): the only way it goes to the officer.</summary>
         void ExportSignedMediaHistory();
+        /// <summary>A non-conformity still lacks its measure, responsible or deadline (the report cannot be made yet).</summary>
+        bool HasMissingMeasures => false;
+        /// <summary>Brings the table of measures into view on the control page.</summary>
+        void ShowMissingMeasures() { }
     }
 
     /// <summary>One result chip: the result word as printed (CONFORM, DE VERIFICAT…) and how many checks have it.</summary>

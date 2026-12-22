@@ -20,7 +20,7 @@ public static partial class ControlEvaluator
                   + (s.InvalidRows > 0 ? $" {s.InvalidRows} {(s.InvalidRows == 1 ? "rând invalid a fost ignorat" : "rânduri invalide au fost ignorate")} (vezi validarea profilului)." : "");
         if (s.Rows.Count == 0)
         {
-            Add(r, id, area, title, ControlStatus.Nedeterminat, "Profilul nu conține programe aprobate cu cale și amprentă SHA-256, deci integritatea programelor nu se poate verifica." + notes, rec: rec);
+            Add(r, id, area, title, ControlStatus.Nedeterminat, "Profilul nu conține programe aprobate cu cale și amprentă SHA-256, deci integritatea programelor nu se poate verifica." + notes, rec: rec, cause: UndeterminedCause.RegulaInstitutiei);
             return;
         }
         static string Short(string h) => h.Length > 16 ? h[..16] : h;
@@ -43,7 +43,7 @@ public static partial class ControlEvaluator
                 else bad.Add($"NECONFORM: {row.Name}, {file.Path}: așteptat {Short(row.ExpectedSha256)}, observat {Short(file.Sha256)}");
             }
         }
-        var counts = $"{s.Rows.Count} {(s.Rows.Count == 1 ? "rând verificat" : "rânduri verificate")}, {files} {(files == 1 ? "fișier citit" : "fișiere citite")}: {ok.Count} cu amprenta corespunzătoare, {bad.Count} modificate";
+        var counts = $"{LogAnalyzer.Dfir.Language.RoText.Count(s.Rows.Count, "rând verificat", "rânduri verificate")}, {LogAnalyzer.Dfir.Language.RoText.Count(files, "fișier citit", "fișiere citite")}: {ok.Count} cu amprenta corespunzătoare, {(bad.Count == 1 ? "1 modificat" : $"{bad.Count} modificate")}";
         var evidence = bad.Concat(check).Concat(ok);
         if (bad.Count > 0)
             Add(r, id, area, title, ControlStatus.Neconform, $"{counts}. Un program aprobat are altă amprentă SHA-256 decât cea din profil: a fost modificat sau este altă versiune." + notes, evidence, rec);

@@ -1091,7 +1091,7 @@
 - CONFORM: ce s-a verificat corespunde regulii.
 - NECONFORM: ce s-a găsit încalcă regula. Se trece în procesul-verbal și se cere remedierea.
 - DE VERIFICAT: aplicația arată faptele, dar doar organizația poate spune dacă erau aprobate. Comparați cu documentele (registre, aprobări).
-- NEDETERMINAT: sursa necesară nu a putut fi citită, deci verificarea nu s-a putut face. Nu înseamnă nici bine, nici rău.
+- NEDETERMINAT: verificarea nu s-a putut face; motivul este scris în dreptul ei. Nu înseamnă nici bine, nici rău.
 
 ## Codurile care apar în probe
 

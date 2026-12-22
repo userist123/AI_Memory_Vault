@@ -1,5 +1,8 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json.Serialization;
+
+using Ro = LogAnalyzer.Dfir.Language.RoText;
 
 namespace LogAnalyzer.Dfir.Windows.Audit;
 
@@ -10,16 +13,29 @@ public enum CorrectiveState { Deschisa, Inchisa }
 /// One non-conformity of the "document de constatare" with its measure, the person responsible and the deadline (matrix HG 585 row 38). Measure, responsible and
 /// deadline are what the inspector writes; the state is decided by the application from the checks, never typed.
 /// </summary>
-public sealed class CorrectiveAction
+public sealed class CorrectiveAction : INotifyPropertyChanged
 {
+    private string _measure = "", _responsible = "", _deadline = "";
+    private bool _proposed;
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void Changed() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(""));
+
     public string CheckId { get; set; } = "";
     public string Title { get; set; } = "";
     /// <summary>When the non-conformity was first recorded (the collection time of that control).</summary>
     public DateTimeOffset OpenedUtc { get; set; }
-    public string Measure { get; set; } = "";
-    public string Responsible { get; set; } = "";
+    /// <summary>Typing a different text makes it the inspector's own measure: the "proposed" mark goes.</summary>
+    public string Measure
+    {
+        get => _measure;
+        set { if (_measure == (value ?? "")) return; _measure = value ?? ""; _proposed = false; Changed(); }
+    }
+    /// <summary>The measure was filled by the application from the check's recommendation and the inspector has not accepted or changed it yet.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Proposed { get => _proposed; set { if (_proposed == value) return; _proposed = value; Changed(); } }
+    public string Responsible { get => _responsible; set { if (_responsible == (value ?? "")) return; _responsible = value ?? ""; Changed(); } }
     /// <summary>The deadline as typed (yyyy-MM-dd or dd.MM.yyyy); see <see cref="CorrectiveActions.TryDeadline"/>.</summary>
-    public string Deadline { get; set; } = "";
+    public string Deadline { get => _deadline; set { if (_deadline == (value ?? "")) return; _deadline = value ?? ""; Changed(); } }
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public CorrectiveState State { get; set; } = CorrectiveState.Deschisa;
     public DateTimeOffset? ClosedUtc { get; set; }
@@ -27,6 +43,13 @@ public sealed class CorrectiveAction
     public string Note { get; set; } = "";
     /// <summary>The previous control it was carried from; null = recorded at this control.</summary>
     public DateTimeOffset? CarriedFromUtc { get; set; }
+
+    [JsonIgnore] public string StateText => State == CorrectiveState.Inchisa ? "Închisă" : "Deschisă";
+    // what the table marks as missing: a proposal that was not accepted is still a missing measure
+    [JsonIgnore] public bool NeedsMeasure => State == CorrectiveState.Deschisa && (string.IsNullOrWhiteSpace(Measure) || Proposed);
+    [JsonIgnore] public bool NeedsResponsible => State == CorrectiveState.Deschisa && string.IsNullOrWhiteSpace(Responsible);
+    [JsonIgnore] public bool NeedsDeadline => State == CorrectiveState.Deschisa && CorrectiveActions.DeadlineProblem(this) is not null;
+    [JsonIgnore] public bool IsIncomplete => NeedsMeasure || NeedsResponsible || NeedsDeadline;
 }
 
 /// <summary>
@@ -63,7 +86,7 @@ public static class CorrectiveActions
             var title = known?.Title ?? previous!.Checks.First(c => c.Id == id).Title;
             var guard = new CorrectiveAction
             {
-                CheckId = id, Title = title, OpenedUtc = known?.OpenedUtc ?? previous!.CollectedUtc, Measure = known?.Measure ?? "", Responsible = known?.Responsible ?? "",
+                CheckId = id, Title = title, OpenedUtc = known?.OpenedUtc ?? previous!.CollectedUtc, Measure = known?.Measure ?? "", Proposed = known?.Proposed ?? false, Responsible = known?.Responsible ?? "",
                 Deadline = known?.Deadline ?? "", Note = "Starea salvată nu corespunde verificării NECONFORME din același control; măsura este tratată ca deschisă.",
             };
             previousActions.Insert(0, guard); reopened.Add(guard);
@@ -73,7 +96,7 @@ public static class CorrectiveActions
             if (old.State != CorrectiveState.Deschisa || !carried.Add(old.CheckId)) continue;
             var a = new CorrectiveAction
             {
-                CheckId = old.CheckId, Title = old.Title, OpenedUtc = old.OpenedUtc, Measure = old.Measure, Responsible = old.Responsible, Deadline = old.Deadline,
+                CheckId = old.CheckId, Title = old.Title, OpenedUtc = old.OpenedUtc, Measure = old.Measure, Proposed = old.Proposed, Responsible = old.Responsible, Deadline = old.Deadline,
                 CarriedFromUtc = previous!.CollectedUtc,
             };
             if (now.TryGetValue(old.CheckId, out var c) && c.Status == ControlStatus.Conform)
@@ -104,11 +127,78 @@ public static class CorrectiveActions
         {
             var what = new List<string>();
             if (string.IsNullOrWhiteSpace(a.Measure)) what.Add("măsura");
+            else if (a.Proposed) what.Add("acceptarea măsurii propuse");
             if (string.IsNullOrWhiteSpace(a.Responsible)) what.Add("responsabilul");
-            if (!TryDeadline(a.Deadline, out _)) what.Add(string.IsNullOrWhiteSpace(a.Deadline) ? "termenul" : "un termen valid (zz.ll.aaaa)");
+            if (DeadlineProblem(a) is { } problem) what.Add(problem);
             if (what.Count > 0) l.Add($"{a.CheckId} {a.Title}: lipsește {string.Join(", ", what)}.");
         }
         return l;
+    }
+
+    /// <summary>
+    /// What is wrong with the deadline, or null. A measure recorded at this control cannot be due before it was recorded; one carried from an earlier control
+    /// keeps its deadline (it is then shown as overdue).
+    /// </summary>
+    public static string? DeadlineProblem(CorrectiveAction a)
+    {
+        if (string.IsNullOrWhiteSpace(a.Deadline)) return "termenul";
+        if (!TryDeadline(a.Deadline, out var d)) return "un termen valid (zz.ll.aaaa)";
+        return a.CarriedFromUtc is null && d < DateOnly.FromDateTime(a.OpenedUtc.ToLocalTime().DateTime) ? "un termen care nu a trecut" : null;
+    }
+
+    /// <summary>The one sentence that stops the report, with the numbers (the table marks the cells); null = complete.</summary>
+    public static string? Refusal(IReadOnlyCollection<CorrectiveAction> actions)
+    {
+        var bad = actions.Where(a => a.IsIncomplete).ToList();
+        if (bad.Count == 0) return null;
+        bool onlyProposals = bad.All(a => a.Proposed && !a.NeedsResponsible && !a.NeedsDeadline);
+        return "Raportul nu poate fi făcut încă: " + (onlyProposals
+            ? Ro.CountFem(bad.Count, "neconformitate are măsura doar propusă, neacceptată", "neconformități au măsura doar propusă, neacceptată")
+            : Ro.CountFem(bad.Count, "neconformitate nu are", "neconformități nu au") + " măsură, responsabil sau termen") + ".";
+    }
+
+    /// <summary>
+    /// „Completează măsurile propuse”: only the EMPTY measures of open actions get the recommendation of their own check, marked as a proposal.
+    /// A check without a recommendation stays empty. Returns how many were filled and how many measures are still to be written.
+    /// </summary>
+    public static (int Filled, int Remaining) Propose(IReadOnlyCollection<CorrectiveAction> actions, IReadOnlyList<ControlCheck> checks)
+    {
+        int filled = 0;
+        foreach (var a in actions.Where(a => a.State == CorrectiveState.Deschisa && string.IsNullOrWhiteSpace(a.Measure)))
+        {
+            var rec = checks.FirstOrDefault(c => c.Id == a.CheckId)?.Recommendation.Trim();
+            if (string.IsNullOrEmpty(rec)) continue;
+            a.Measure = rec; a.Proposed = true; filled++;
+        }
+        return (filled, actions.Count(a => a.State == CorrectiveState.Deschisa && string.IsNullOrWhiteSpace(a.Measure)));
+    }
+
+    /// <summary>
+    /// Writes a responsible person and / or a deadline on many rows. With <paramref name="onlyEmpty"/> nothing typed is replaced; without it the rows are
+    /// the ones the inspector selected. A deadline that is not a date or has passed is refused and nothing changes.
+    /// </summary>
+    public static (string? Error, int Changed, int Replaced) Apply(IEnumerable<CorrectiveAction> rows, string responsible, string deadline, bool onlyEmpty, DateOnly today)
+    {
+        string who = (responsible ?? "").Trim(), when = (deadline ?? "").Trim();
+        if (who.Length == 0 && when.Length == 0) return ("Scrieți un responsabil sau un termen înainte de aplicare.", 0, 0);
+        if (when.Length > 0)
+        {
+            if (!TryDeadline(when, out var d)) return ($"Termenul „{when}” nu este o dată de forma zz.ll.aaaa; nu s-a schimbat nimic.", 0, 0);
+            if (d < today) return ($"Termenul {d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)} a trecut deja; alegeți o dată de azi înainte. Nu s-a schimbat nimic.", 0, 0);
+            when = d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        }
+        int changed = 0, replaced = 0;
+        foreach (var a in rows.Where(a => a.State == CorrectiveState.Deschisa))
+        {
+            bool touched = false, over = false;
+            if (who.Length > 0 && a.Responsible != who && (!onlyEmpty || string.IsNullOrWhiteSpace(a.Responsible)))
+            { over |= !string.IsNullOrWhiteSpace(a.Responsible); a.Responsible = who; touched = true; }
+            if (when.Length > 0 && a.Deadline != when && (!onlyEmpty || string.IsNullOrWhiteSpace(a.Deadline)))
+            { over |= !string.IsNullOrWhiteSpace(a.Deadline); a.Deadline = when; touched = true; }
+            if (touched) changed++;
+            if (over) replaced++;
+        }
+        return (null, changed, replaced);
     }
 
     public static bool IsOverdue(CorrectiveAction a, DateOnly today) =>
@@ -130,7 +220,7 @@ public static class CorrectiveActions
             bool late = IsOverdue(a, today);
             string V(string s, string missing) => string.IsNullOrWhiteSpace(s) ? missing : s.Trim();
             l.Add(($"{a.CheckId} {a.Title}" + (late ? " — TERMEN DEPĂȘIT" : ""), true, late ? "#b91c1c" : "#0f172a"));
-            l.Add(($"Măsura: {V(a.Measure, "NESTABILITĂ")} · Responsabil: {V(a.Responsible, "NESTABILIT")} · Termen: {(TryDeadline(a.Deadline, out var d) ? d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : "NESTABILIT")}" +
+            l.Add(($"Măsura: {V(a.Measure, "nestabilită încă")} · Responsabil: {V(a.Responsible, "nestabilit încă")} · Termen: {(TryDeadline(a.Deadline, out var d) ? d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : "nestabilit încă")}" +
                    $" · Constatată la {a.OpenedUtc.ToLocalTime():dd.MM.yyyy}" + (a.CarriedFromUtc is { } cf ? $" (preluată de la controlul din {cf.ToLocalTime():dd.MM.yyyy})" : ""),
                    false, late || string.IsNullOrWhiteSpace(a.Measure) || string.IsNullOrWhiteSpace(a.Responsible) || !TryDeadline(a.Deadline, out _) ? "#b91c1c" : "#1e293b"));
             if (a.Note.Length > 0) l.Add((a.Note, false, "#475569"));

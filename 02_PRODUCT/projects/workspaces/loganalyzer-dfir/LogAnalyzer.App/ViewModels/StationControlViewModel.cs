@@ -125,6 +125,7 @@ namespace LogAnalyzer.UI.ViewModels
         public StationControlViewModel()
         {
             HookManual();
+            HookMeasures();
             _flow = new GuidedFlow("Verifică această stație",
             [
                 new FlowStep("station", "Ce stație?", "Controlul se face pe acest calculator. Aplicația doar citește; nu modifică nimic."),
@@ -185,13 +186,8 @@ namespace LogAnalyzer.UI.ViewModels
         internal static System.Collections.Generic.List<CorrectiveAction> BuildCorrectiveActions(ControlReport report, PreviousControl? previous) =>
             CorrectiveActions.Plan(report.Checks, report.Facts.CollectedUtc, previous);
 
-        /// <summary>The "Status" text that stops the proces-verbal while an open action lacks its measure, responsible or deadline; null = complete.</summary>
-        internal static string? CorrectiveActionsGate(System.Collections.Generic.IEnumerable<CorrectiveAction> items)
-        {
-            var missing = CorrectiveActions.Missing(items);
-            return missing.Count == 0 ? null
-                : "Completați pentru fiecare neconformitate măsura, responsabilul și termenul înainte de procesul-verbal:" + Environment.NewLine + string.Join(Environment.NewLine, missing);
-        }
+        /// <summary>The "Status" sentence that stops the proces-verbal while an open action lacks its measure, responsible or deadline; null = complete.</summary>
+        internal static string? CorrectiveActionsGate(System.Collections.Generic.IEnumerable<CorrectiveAction> items) => CorrectiveActions.Refusal(items.ToList());
 
         private void RebuildCorrectiveActions()
         {
@@ -204,14 +200,14 @@ namespace LogAnalyzer.UI.ViewModels
         internal static ControlComparison? ReportComparison(ControlReport report, PreviousControl? previous) =>
             previous is null ? null : ControlComparison.Compare(previous, report.Checks);
 
-        /// <summary>Called by the page after a cell of the actions grid was edited. A report saved before the edit no longer matches: it is generated again when needed.</summary>
+        /// <summary>The one sentence under the table, recomputed after every change of a measure.</summary>
         public void RefreshCorrectiveActionsMissing()
         {
-            CorrectiveActionsMissing = string.Join(Environment.NewLine, CorrectiveActions.Missing(CorrectiveActionItems));
-            if (_lastReportPdf is not null) { _lastReportPdf = null; Status = "Măsurile s-au schimbat după salvarea raportului; raportul se generează din nou la următoarea deschidere, semnare sau copiere."; }
+            CorrectiveActionsMissing = CorrectiveActions.Refusal(CorrectiveActionItems.ToList()) ?? "";
+            RaiseMeasures();
         }
 
-        private void ClearCorrectiveActions() { CorrectiveActionItems.Clear(); CorrectiveActionsMissing = ""; }
+        private void ClearCorrectiveActions() { CorrectiveActionItems.Clear(); CorrectiveActionsMissing = ""; MeasuresStatus = ""; }
         // WP18 S5: the "proces-verbal" fields (decision D3) and the manual marking (decision D4).
         private readonly LogAnalyzer.Dfir.Reporting.ReportHeaderProfile _headerProfile = LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(null, out _);
         [ObservableProperty] private string _inspectorFunction = "";

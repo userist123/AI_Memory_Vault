@@ -14,9 +14,19 @@ namespace LogAnalyzer.Dfir.Windows.Audit;
 /// </summary>
 public enum ControlStatus { Conform, Neconform, DeVerificat, Nedeterminat, NuSeAplica }
 
+/// <summary>
+/// Why a check is NEDETERMINAT, set where the check is made (never read back from its text). <see cref="Necunoscuta"/> is the default of a check saved by an
+/// earlier version or built elsewhere: it is said as "altă cauză, scrisă în dreptul verificării".
+/// </summary>
+public enum UndeterminedCause { Necunoscuta, SursaNecitita, RegulaInstitutiei, RegistrulInstitutiei, CodulAnterior }
+
 /// <param name="Subjects">Accounts or hosts the check is about (sAMAccountName), when the evaluator knows them; null otherwise.</param>
 public sealed record ControlCheck(string Id, string Area, string Title, ControlStatus Status, string Detail, IReadOnlyList<string> Evidence, string Recommendation,
-                                  IReadOnlyList<string>? Subjects = null);
+                                  IReadOnlyList<string>? Subjects = null)
+{
+    /// <summary>Meaningful only when <see cref="Status"/> is NEDETERMINAT.</summary>
+    public UndeterminedCause Cause { get; init; }
+}
 
 /// <summary>A notable action: who did what, when, according to which record.</summary>
 public sealed record ActionEntry(DateTimeOffset TimeUtc, string Who, string Action, string Detail, string Source);
@@ -124,7 +134,7 @@ public static partial class ControlEvaluator
         {
             var c = r.Checks[i];
             if (c.Status == ControlStatus.Nedeterminat && RightsDependentChecks.TryGetValue(c.Id, out var what))
-                r.Checks[i] = c with { Detail = RightsRequiredDetail(what) };
+                r.Checks[i] = c with { Detail = RightsRequiredDetail(what), Cause = UndeterminedCause.SursaNecitita };
         }
     }
 
@@ -142,12 +152,18 @@ public static partial class ControlEvaluator
         f.Logs.Where(l => l.Channel == channel && ids.Contains(l.Id));
     private static bool ChannelReadable(StationFacts f, string channel) => f.Coverage.Any(c => c.Channel == channel && c.Readable);
 
-    private static void Add(ControlReport r, string id, string area, string title, ControlStatus s, string detail, IEnumerable<string>? ev = null, string rec = "") =>
+    /// <param name="cause">Why, when <paramref name="s"/> is NEDETERMINAT. The default is a source that could not be read (most checks); a check that is
+    /// undetermined for another reason MUST pass it.</param>
+    private static void Add(ControlReport r, string id, string area, string title, ControlStatus s, string detail, IEnumerable<string>? ev = null, string rec = "",
+        UndeterminedCause cause = UndeterminedCause.SursaNecitita) =>
         r.Checks.Add(new ControlCheck(id, area, title, s,
             s == ControlStatus.Nedeterminat && (detail.StartsWith("Nicio", StringComparison.Ordinal) || detail.StartsWith("Niciun", StringComparison.Ordinal))
                 ? "Sursa necesară (de regulă jurnalul Security) nu a putut fi citită, deci verificarea nu se poate face. Rulați aplicația ca administrator."
                 : detail,
-            (ev ?? []).Take(200).ToList(), rec));
+            (ev ?? []).Take(200).ToList(), rec) { Cause = s == ControlStatus.Nedeterminat ? cause : UndeterminedCause.Necunoscuta });
+
+    /// <summary>The log clears of the collected period (check A05).</summary>
+    public static List<LogFact> LogClears(StationFacts f) => Logs(f, "Security", 1102).Concat(Logs(f, "System", 104)).ToList();
 
     // ---- accounts ---------------------------------------------------------------------------------------------
 
@@ -448,7 +464,7 @@ public static partial class ControlEvaluator
                     ? $"Cel mai vechi eveniment: {o2:yyyy-MM-dd HH:mm} UTC. Activitatea dinainte de această dată NU mai poate fi verificată."
                     : $"Cel mai vechi eveniment: {c.OldestUtc:yyyy-MM-dd HH:mm} UTC.");
 
-        var clears = Logs(f, "Security", 1102).Concat(Logs(f, "System", 104)).ToList();
+        var clears = LogClears(f);
         Add(r, "A05", "Audit", "Jurnale șterse în perioada controlată",
             !ChannelReadable(f, "Security") ? ControlStatus.Nedeterminat : clears.Count == 0 ? ControlStatus.Conform : ControlStatus.Neconform,
             clears.Count == 0 ? "Nicio ștergere de jurnal înregistrată." : $"{Ro.Capitalize(Ro.CountFem(clears.Count, "ștergere de jurnal", "ștergeri de jurnal"))}.", clears.Select(l => $"{Ev(l)} de {Who(l)} {V(l, "Channel")}"),
@@ -520,7 +536,7 @@ public static partial class ControlEvaluator
         if (!a.Determinable)
         {
             Add(r, "A13", "Audit", title, ControlStatus.Nedeterminat, "Lista ofițerilor de securitate: " + a.Since + ".",
-                rec: "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior.");
+                rec: "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior.", cause: PreviousCodeCause(f));
             return;
         }
         if (a.Outside.Count > 0)
@@ -552,7 +568,8 @@ public static partial class ControlEvaluator
         {
             Add(r, "A16", "Audit", title, ControlStatus.Nedeterminat, Ro.Capitalize(a.Why) + ".",
                 rec: a.Why.StartsWith("nu s-a introdus", StringComparison.Ordinal) ? "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior."
-                   : a.Why.Contains("vezi A11", StringComparison.Ordinal) ? "Urmați recomandarea verificării A11." : "");
+                   : a.Why.Contains("vezi A11", StringComparison.Ordinal) ? "Urmați recomandarea verificării A11." : "",
+                cause: PreviousCodeCause(f));
             return;
         }
         var ev = new List<string>
@@ -590,8 +607,12 @@ public static partial class ControlEvaluator
         else if (f.AppInstalledUtc is not null)
             Add(r, "A16", "Audit", title, ControlStatus.DeVerificat, "La controlul anterior data instalării nu se putea stabili; acum este " + Fmt(f.AppInstalledUtc) + "." + chainNote, ev);
         else
-            Add(r, "A16", "Audit", title, a.Chain is null ? ControlStatus.Nedeterminat : ControlStatus.Conform, "Data instalării nu se poate stabili, nici acum, nici la controlul anterior." + chainNote, ev);
+            Add(r, "A16", "Audit", title, a.Chain is null ? ControlStatus.Nedeterminat : ControlStatus.Conform, "Data instalării nu se poate stabili, nici acum, nici la controlul anterior." + chainNote, ev, cause: UndeterminedCause.Necunoscuta);
     }
+
+    /// <summary>A comparison with the previous control is undetermined because its code was not typed, or for a reason the check's own detail gives.</summary>
+    private static UndeterminedCause PreviousCodeCause(StationFacts f) =>
+        string.IsNullOrEmpty(f.PreviousAnchor?.GivenCode) ? UndeterminedCause.CodulAnterior : UndeterminedCause.Necunoscuta;
 
     /// <summary>A11: the anchor code of the previous control (from the signed paper) is still in the application's audit log (see LogAnalyzer.Dfir.Case.AuditAnchor).</summary>
     private static void AnchorContinuityCheck(StationFacts f, ControlReport r)
@@ -612,7 +633,7 @@ public static partial class ControlEvaluator
             (status == ControlStatus.Neconform ? "Jurnalul aplicației a fost rescris după controlul anterior. " + a.Detail : a.Detail) + source,
             a.GivenCode.Length > 0 ? [$"Cod introdus: {a.GivenCode}" + (a.MatchedSeq is { } s ? $"; găsit la înregistrarea nr. {s}" : "") + (f.PreviousAnchorFromStation ? "; sursa: codul propus de stație (nesigur)" : "; sursa: tastat de pe procesul-verbal")] : null,
             status == ControlStatus.Neconform ? "Comparați jurnalul de pe CD-R-ul de la controlul anterior cu cel actual; tratați stația ca incident de securitate până la lămurire."
-            : status == ControlStatus.Nedeterminat ? "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior." : "");
+            : status == ControlStatus.Nedeterminat ? "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior." : "", PreviousCodeCause(f));
     }
 
     // ---- account management -----------------------------------------------------------------------------------
@@ -907,12 +928,12 @@ public static partial class ControlEvaluator
         var dc = f.DomainController;
         if (member != "da")
             Add(r, "N13", "Rețea", n13, ControlStatus.Nedeterminat,
-                "Verificarea nu a rulat: stația nu este membră a unui domeniu (vezi N12), deci nu are un controler de domeniu de contactat.", rec: n13Rec);
+                "Verificarea nu a rulat: stația nu este membră a unui domeniu (vezi N12), deci nu are un controler de domeniu de contactat.", rec: n13Rec, cause: UndeterminedCause.Necunoscuta);
         else if (dc is { Outcome: DcProbeOutcome.Cancelled })
-            Add(r, "N13", "Rețea", n13, ControlStatus.Nedeterminat, "Verificarea activă nu s-a încheiat: verificarea a fost anulată.", rec: n13Rec);
+            Add(r, "N13", "Rețea", n13, ControlStatus.Nedeterminat, "Verificarea activă nu s-a încheiat: verificarea a fost anulată.", rec: n13Rec, cause: UndeterminedCause.Necunoscuta);
         else if (dc is null || dc.Outcome == DcProbeOutcome.Skipped)
             Add(r, "N13", "Rețea", n13, ControlStatus.Nedeterminat,
-                "Verificarea activă nu a rulat" + (dc is null ? " (nu este disponibilă în această rulare)." : $": {dc.Detail}"), rec: n13Rec);
+                "Verificarea activă nu a rulat" + (dc is null ? " (nu este disponibilă în această rulare)." : $": {dc.Detail}"), rec: n13Rec, cause: UndeterminedCause.Necunoscuta);
         else
         {
             var ev = new[] { $"Controler: {(dc.DcName.Length > 0 ? dc.DcName : "—")}", $"Adrese: {(dc.Addresses.Count > 0 ? string.Join(", ", dc.Addresses) : "—")}" };
@@ -1689,7 +1710,8 @@ public static partial class ControlEvaluator
             new[] { $"Ora stației (UTC): {f.CollectedUtc:yyyy-MM-dd HH:mm:ss}", $"Ultima oră înregistrată de aplicație (UTC): {(f.LatestAppRecordUtc is { } la ? la.ToString("yyyy-MM-dd HH:mm:ss") : "niciuna")}",
                     $"Data instalării Windows (UTC): {(installAt is { } ia ? ia.ToString("yyyy-MM-dd HH:mm:ss") : "necitită")}" }
                 .Concat(f.ClockAckText.Length > 0 ? [f.ClockAckText] : []),
-            "Dacă ceasul este în urmă, corectați ora (sursă de timp aprobată) și verificați bateria CMOS; treceți incidentul în registrul stației.");
+            "Dacă ceasul este în urmă, corectați ora (sursă de timp aprobată) și verificați bateria CMOS; treceți incidentul în registrul stației.",
+            UndeterminedCause.Necunoscuta);
 
         // S04 (C8) Windows updates installed in the period, compared with the register of offline updates.
         if (f.InstalledUpdates is not { } installed)

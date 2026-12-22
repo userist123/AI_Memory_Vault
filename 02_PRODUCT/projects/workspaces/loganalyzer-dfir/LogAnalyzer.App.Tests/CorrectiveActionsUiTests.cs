@@ -85,9 +85,8 @@ public sealed class CorrectiveActionsUiTests : IDisposable
         var items = new[] { new CorrectiveAction { CheckId = "N14", Title = "Internet", Responsible = "Ion", Deadline = "01.12.2026" } };
         var gate = StationControlViewModel.CorrectiveActionsGate(items);
         Assert.NotNull(gate);
-        Assert.StartsWith("Completați pentru fiecare neconformitate măsura, responsabilul și termenul înainte de procesul-verbal:", gate);
-        Assert.Contains("măsura", gate);
-        Assert.Contains("N14", gate);
+        // one sentence with the number (customer run 2026-12-22: a line per non-conformity covered the start page); the table marks the cells
+        Assert.Equal("Raportul nu poate fi făcut încă: o neconformitate nu are măsură, responsabil sau termen.", gate);
         items[0].Measure = "Se scoate placa de rețea";
         Assert.Null(StationControlViewModel.CorrectiveActionsGate(items));
     }
