@@ -103,12 +103,16 @@ empty or always-green class with that name. The `minExecuted` guard in `gate-ite
 | Where | Mode | Trigger |
 |---|---|---|
 | CI, job `Build and test` of `loganalyzer-dfir-build.yml` (Windows) | Report | every pull request and push to `main` touching `loganalyzer-dfir/**` |
-| same job | Enforce | a tag `loganalyzer-v<version>`, or manual dispatch with `enforce_gate: true` (optional `gate_version`) |
+| same job | Enforce | a tag `loganalyzer-v<version>`, or manual dispatch with `enforce_gate: true` (optional `gate_version`, which must equal the product version) |
 | Owner, Windows, real corpus | Enforce | by hand, see below |
 
+**Enforce mode evaluates only the version that would be published** (`DfirInfo.ApplicationVersion`, read from the sources, exact match). A tag
+or a `gate_version` naming another version is an error before the matrix is built: a waiver signed for an older version can therefore never
+release newer code. Report mode may still evaluate another version, for inspection.
+
 The report is uploaded as the artifact `loganalyzer-release-gate`. The gate itself is tested by `release-gate/tests/Test-ReleaseGate.ps1`
-(33 assertions: PASS only with evidence, NOT_IMPLEMENTED without it, every invalid waiver refused, a fully evidenced run does reach READY,
-exit codes), which CI runs on every build.
+(PASS only with evidence, NOT_IMPLEMENTED without it, every invalid waiver refused, a fully evidenced run does reach READY,
+exit codes, the enforce-mode version check), which CI runs on every build.
 
 The production consumers of what the gate checks are the CI job above and the owner's local run; both call `Invoke-ReleaseGate.ps1`.
 
@@ -117,7 +121,7 @@ The production consumers of what the gate checks are the CI job above and the ow
 ```powershell
 # PowerShell 7, .NET 10 SDK, from the repository root
 cd 02_PRODUCT/projects/workspaces/loganalyzer-dfir
-pwsh release-gate/Invoke-ReleaseGate.ps1 -Mode Enforce -Version 0.1.0-dfir `
+pwsh release-gate/Invoke-ReleaseGate.ps1 -Mode Enforce `
      -RunTests -CorpusRoot D:\corpus\VendorAgentCase -RunDifferential
 ```
 
@@ -156,8 +160,8 @@ A waiver covers only a waivable item that did not run (`NOT_RUN`). An item that 
 # only if you do not hold the private key that matches the committed public key; keep it OUT of the repository
 pwsh release-gate/Sign-ReleaseWaiver.ps1 -NewKeyPair -KeyDir $HOME\.loganalyzer-waiver
 copy $HOME\.loganalyzer-waiver\waiver-signer-public-key.b64 release-gate\      # commit this one
-# per release
-pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 0.1.0-dfir -Waives real_corpus,differential -Signer owner `
+# per release: the version of the release (DfirInfo.ApplicationVersion)
+pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.0.0 -Waives real_corpus,differential -Signer owner `
      -Reason "Real corpus not available on the release machine; differential run postponed" `
      -PrivateKeyPath $HOME\.loganalyzer-waiver\waiver-signer-private-key.pkcs8.b64
 ```
