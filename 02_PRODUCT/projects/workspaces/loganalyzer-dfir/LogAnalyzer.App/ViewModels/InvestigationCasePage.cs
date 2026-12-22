@@ -26,9 +26,13 @@ namespace LogAnalyzer.UI.ViewModels
                  + $"{RoText.Count(N(Severity.Medium), "medie", "medii")}, {RoText.Count(N(Severity.Low), "scăzută", "scăzute")}, {RoText.Count(N(Severity.Info), "informativă", "informative")}.";
         }
 
+        /// <summary>The order of the findings tables: the gravest first, then by time; a finding without a time after the dated ones.</summary>
+        public static IEnumerable<Finding> BySeverity(IEnumerable<Finding> findings) =>
+            findings.OrderByDescending(f => f.Severity).ThenBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue);
+
         /// <summary>The gravest findings (severity, then time), each as the plain sentence of the findings table.</summary>
         public static List<string> Gravest(IReadOnlyList<Finding> findings) =>
-            findings.OrderByDescending(f => f.Severity).ThenBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue).Take(MaxGravest)
+            BySeverity(findings).Take(MaxGravest)
                 .Select(f => $"{RoLabels.Severity(f.Severity)} · {PlainStory.Current(f)}").ToList();
 
         public static string MoreLine(int total) =>
@@ -123,6 +127,12 @@ namespace LogAnalyzer.UI.ViewModels
                     : $"Fără colectare de pe stație (probe importate): {probes}";
             return $"{how} · caz {r.Case.Info.CaseId}";
         }
+
+        /// <summary>A run refused because the scope is not complete: no case is made without it. <paramref name="shownCase"/>: the case still on the page, or null.</summary>
+        public static string NoScopeNotice(IEnumerable<string> missing, string? shownCase) =>
+            "Nu s-a colectat și nu s-a analizat nimic: fără scop complet nu se creează un caz. Lipsesc: " + string.Join(", ", missing) + ". "
+            + "Completați scopul (în fereastra „Scopul cazului stației” sau în formularul de mai jos) și porniți din nou."
+            + (shownCase is null ? "" : $" Secțiunile de mai jos arată în continuare cazul deschis dinainte („{shownCase}”), nu rezultatul acestei încercări.");
 
         public static string StoppedNotice(string? caseRoot, bool earlierShown) =>
             "Analiza a fost oprită înainte de final. " + Kept(caseRoot, earlierShown);

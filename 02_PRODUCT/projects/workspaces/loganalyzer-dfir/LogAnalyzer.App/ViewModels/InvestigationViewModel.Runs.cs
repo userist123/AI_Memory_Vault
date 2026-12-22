@@ -32,7 +32,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
             {
-                RunsLine = "Rulările nu au putut fi citite: " + ex.Message; return;
+                RunsLine = "Rulările nu au putut fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return;
             }
             int bad = AnalysisRunRows.Count(r => !r.IntegrityOk);
             RunsLine = AnalysisRunRows.Count == 0 ? "Nicio rulare înregistrată în acest caz (cazurile analizate înainte de această versiune nu au manifest de rulare)."
@@ -59,7 +59,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 if (new CaseWorkflow(ws).Load().Stage == CaseStage.Closed) { RunDiffSummary = "Cazul este închis în fluxul de lucru: redeschideți-l întâi (aprobatorul, cu motiv)."; return; }
             }
-            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { RunDiffSummary = "Fluxul de lucru nu a putut fi citit: " + ex.Message; return; }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { RunDiffSummary = "Fluxul de lucru nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
             IsBusy = true;
             _cts = new System.Threading.CancellationTokenSource();
             var progress = new Progress<string>(m => { ProgressStep = m; Log += $"{DateTime.Now:HH:mm:ss}  {m}{Environment.NewLine}"; });
@@ -92,8 +92,8 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // like Run(): an internal error is shown, never let through to the dispatcher (evaluation 2026-11-05)
-                RunDiffSummary = "Reanaliza nu s-a încheiat: " + ex.Message;
-                Log += $"Eroare internă la reanaliză ({ex.GetType().Name}): {ex.Message}{Environment.NewLine}";
+                RunDiffSummary = "Reanaliza nu s-a încheiat: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
+                Log += $"Eroare internă la reanaliză ({ex.GetType().Name}): {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}{Environment.NewLine}";
             }
             finally
             {

@@ -61,7 +61,7 @@ namespace LogAnalyzer.UI.ViewModels
             try { FillWorkflow(wf); }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
-                WorkflowStageText = "Jurnalul fluxului de lucru nu a putut fi citit: " + ex.Message; WorkflowProblem = true;
+                WorkflowStageText = "Jurnalul fluxului de lucru nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); WorkflowProblem = true;
             }
         }
 
@@ -117,7 +117,7 @@ namespace LogAnalyzer.UI.ViewModels
             try { r = act(); }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                r = StateResult.Refuse("jurnalul cazului nu a putut fi scris: " + ex.Message);   // e.g. the lock file of another station, a full disk
+                r = StateResult.Refuse("jurnalul cazului nu a putut fi scris: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex));   // e.g. the lock file of another station, a full disk
             }
             WorkflowStatus = r.Ok ? (r.Reason.Length > 0 ? ok + " " + r.Reason : ok) : "Refuzat: " + r.Reason;
             if (r.Ok) WorkflowReason = "";

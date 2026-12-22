@@ -122,7 +122,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                return $"Manifestul colectării nu a putut fi citit: {ex.Message}";
+                return $"Manifestul colectării nu a putut fi citit: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}";
             }
         }
     }

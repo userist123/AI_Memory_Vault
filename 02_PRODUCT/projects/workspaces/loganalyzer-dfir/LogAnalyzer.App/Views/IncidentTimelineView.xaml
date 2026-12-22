@@ -115,8 +115,12 @@
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="Tip: " FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
                                                 <TextBlock Text="{Binding Category}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,12,0"/>
-                                                <TextBlock Text="Severitate: " FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
-                                                <TextBlock Text="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" FontSize="10" FontWeight="Bold" Foreground="{Binding SeverityColor}" Margin="0,0,12,0"/>
+                                                <TextBlock Text="Severitate: " FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}">
+                                                    <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Severity}" Value="nestabilită"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" FontSize="10" FontWeight="Bold" Foreground="{Binding SeverityColor}" Margin="0,0,12,0">
+                                                    <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Severity}" Value="nestabilită"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                                </TextBlock>
                                                 <TextBlock Text="Sursă: " FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
                                                 <TextBlock Text="{Binding Source}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                                             </StackPanel>

@@ -51,7 +51,7 @@ namespace LogAnalyzer.UI.ViewModels
             try { SelectedTimelineSource = TimelineSources.Contains(keepSource) ? keepSource : AllSources; }
             finally { _suppressFill = false; }
             try { _notes = Notebook?.Load() ?? new TimelineNotebookState(); }
-            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { _notes = new TimelineNotebookState(); TimelineNotesLine = "Notițele cronologiei nu au putut fi citite: " + ex.Message; }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { _notes = new TimelineNotebookState(); TimelineNotesLine = "Notițele cronologiei nu au putut fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
             Views.BookmarkMarkConverter.Marked = _notes.Bookmarks.Keys.ToHashSet(StringComparer.Ordinal);
             Views.BookmarkMarkConverter.Annotated = _notes.Annotations.Select(a => a.EventKey).ToHashSet(StringComparer.Ordinal);
             SavedViewNames.Clear();
@@ -100,6 +100,27 @@ namespace LogAnalyzer.UI.ViewModels
         private bool _suppressFill;
 
         [RelayCommand] private void ApplyTimelineFilter() => FillTimeline();
+
+        /// <summary>The menu of the case timeline: every row the filter on the screen lets through (not only those the table holds), in the columns of Analysis/timeline.csv.</summary>
+        [RelayCommand]
+        private void ExportCaseTimeline()
+        {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { TimelineNotesLine = licenseRefusal; return; }
+            if (_result is not { } r) { TimelineNotesLine = "Deschideți întâi un caz."; return; }
+            var dlg = new Microsoft.Win32.SaveFileDialog { FileName = $"Cronologie_{r.Case.Info.CaseId}.csv", Filter = "CSV (*.csv)|*.csv" };
+            if (dlg.ShowDialog() != true) return;
+            var rows = CaseTimelineRows();
+            try
+            {
+                if (LogAnalyzer.UI.Services.ExportAudit.Run(r.Case.Info.CaseId, "csv", rows.Count, dlg.FileName, () => LogAnalyzer.Dfir.IO.TimelineCsv.Write(dlg.FileName, rows)) is { } refused)
+                { TimelineNotesLine = refused; return; }
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { TimelineNotesLine = "Cronologia nu a putut fi salvată: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
+            TimelineNotesLine = $"Cronologia a fost salvată ({LogAnalyzer.Dfir.Language.RoText.Count(rows.Count, "eveniment", "evenimente")}): {dlg.FileName}";
+        }
+
+        internal System.Collections.Generic.List<TimelineEvent> CaseTimelineRows() =>
+            _result is { } r ? TimelineNotebook.Apply(r.Timeline, CurrentSpec(strict: false)!, Views.BookmarkMarkConverter.Marked).ToList() : [];
 
         [RelayCommand]
         private void SaveTimelineView()
@@ -192,7 +213,7 @@ namespace LogAnalyzer.UI.ViewModels
         private static StateResult Guard(Func<StateResult> act)
         {
             try { return act(); }
-            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException) { return StateResult.Refuse("jurnalul cazului nu a putut fi scris: " + ex.Message); }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException) { return StateResult.Refuse("jurnalul cazului nu a putut fi scris: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
         }
     }
 }

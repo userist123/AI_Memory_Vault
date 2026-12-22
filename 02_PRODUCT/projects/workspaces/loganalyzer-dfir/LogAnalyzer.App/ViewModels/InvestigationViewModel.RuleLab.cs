@@ -51,7 +51,7 @@ namespace LogAnalyzer.UI.ViewModels
                     {
                         // all of them: the lab itself says which file it could not scan and why
                         try { files = ws.LoadEvidence(); }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { unread = $"Probele cazului nu au putut fi citite ({ex.Message}); regula nu a fost testată pe fișiere."; }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { unread = $"Probele cazului nu au putut fi citite: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)} Regula nu a fost testată pe fișiere."; }
                     }
                     var tested = RuleLab.Test(kind, name, text, result.Timeline, files, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)), ct);
                     if (unread.Length > 0) tested.Notes.Add(unread);
@@ -59,7 +59,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }, ct);
             }
             catch (OperationCanceledException) { RuleLabSummary = "Testul a fost oprit; nu există rezultat."; return; }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { RuleLabProblem = true; RuleLabSummary = "Testul nu a putut fi făcut: " + ex.Message; return; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { RuleLabProblem = true; RuleLabSummary = "Testul nu a putut fi făcut: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
             if (!ReferenceEquals(result, _result)) { RuleLabSummary = "Între timp s-a deschis alt caz: testați regula din nou."; return; }
             _ruleRun = run;
             _ruleRunText = text;
@@ -103,7 +103,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var r = RuleLab.AddToCase(_result.Case, RuleKind, RuleName, RuleText, _ruleRun);
                 RuleLabSummary = r.Ok ? $"Regula a fost adăugată în regulile cazului ({RuleLab.Folder(RuleKind)}/{RuleLab.SafeName(RuleName, RuleKind)}); analiza următoare a cazului o folosește." : "Refuzat: " + r.Reason;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { RuleLabSummary = "Regula nu a putut fi scrisă: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { RuleLabSummary = "Regula nu a putut fi scrisă: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
         }
     }
 }
