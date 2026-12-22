@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Runtime.Versioning;
+using System.Threading;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 using LogAnalyzer.Core.Interfaces;
@@ -19,6 +20,7 @@ namespace LogAnalyzer.Infrastructure.Services
         private readonly string _dbPath;
         private readonly string _keyPath;
         private readonly string _connectionString;
+        private readonly BlockTable _events, _timeline;
 
         public DatabaseService()
             : this(
@@ -36,6 +38,8 @@ namespace LogAnalyzer.Infrastructure.Services
             _dbPath = Path.Combine(databaseDirectory, "LogAnalyzer.db");
             _keyPath = Path.Combine(databaseDirectory, "LogAnalyzer.key");
             _connectionString = CreateConnectionString(_dbPath);
+            _events = new BlockTable(EventColumns, OpenConnection, Writing);
+            _timeline = new BlockTable(TimelineColumns, OpenConnection, Writing);
 
             if (!File.Exists(_dbPath) && !string.IsNullOrWhiteSpace(legacyDatabasePath) && File.Exists(legacyDatabasePath))
             {
@@ -46,12 +50,61 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <summary>Test seam: the database key is given, not read through DPAPI, so the queries can be exercised outside Windows.</summary>
         internal DatabaseService(string databaseDirectory, byte[] key) : this(databaseDirectory) => _givenKey = key;
 
+        /// <summary>Test seam: sees every connection once it is open (a disk that is full, a read that is stopped at a known moment).</summary>
+        internal Action<SqliteConnection>? Opened { get; init; }
+
+        // The events and the timeline lie in blocks of rows (BlockTable). Their names here are those of version 1.0.0, which kept a row per event.
+        internal static readonly BlockColumns EventColumns = new("Events", "TimeCreated", "EventId", ["ProviderName", "Level", "MachineName"], "Message",
+            ["XmlData", "OfficialDescription", "TacticalExample", "ReferenceUrl", "PotentialCriticality"], Severity: "Level", Searched: ["ProviderName", "MachineName"]);
+        internal static readonly BlockColumns TimelineColumns = new("Timeline", "Timestamp", null, ["Source", "Category", "Severity", "MitreTags", "UserOrHost"], "Description", [],
+            Severity: "Severity", Searched: ["Category", "UserOrHost"]);
+
+        /// <summary>The layout of the tables this version writes, kept in the file. Version 1.0.0 wrote no number (0).</summary>
+        private const int Layout = 2;
+
+        /// <summary>
+        /// Opens the database: its key and its version are checked, and a new one gets its tables. Nothing is counted, sorted or converted here, because the start of the
+        /// application waits for it; the rows of an older version are taken over in the background, by the first read that needs them.
+        /// </summary>
         public void InitializeDatabase()
         {
-            using var connection = OpenConnection();
-            
-            var command = connection.CreateCommand();
-            command.CommandText = @"
+            try
+            {
+                using var connection = OpenEncryptedConnection(_dbPath);
+                if (!IsCurrent(connection) && Number(connection, "SELECT count(*) FROM sqlite_master") == 0) MakeTables(connection);
+            }
+            catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
+        }
+
+        /// <summary>True when the tables are those of this version. The database of a newer version is refused: this one would not see what it holds.</summary>
+        private static bool IsCurrent(SqliteConnection connection)
+        {
+            var layout = Number(connection, "PRAGMA user_version");
+            if (layout > Layout) throw new DatabaseNewerException($"a fost scrisă de o versiune mai nouă a aplicației (formatul {layout}; această versiune citește formatele până la {Layout})");
+            // version 1.0.0 makes its indexes at every start: when they are back, it used the file after this version and did not see the blocks
+            return layout == Layout && Number(connection, "SELECT count(*) FROM sqlite_master WHERE name = 'idx_events_eid'") == 0;
+        }
+
+        /// <summary>
+        /// Makes the tables of this version in the database of version 1.0.0. Its rows stay in its tables until they are taken over; its indexes would only slow that down. Those of a
+        /// large log take a second each to drop, so an import can come in between.
+        /// </summary>
+        private void Update(SqliteConnection connection)
+        {
+            Execute(connection, "PRAGMA secure_delete = OFF");   // what the indexes hold stays in the rows
+            foreach (var index in new[] { "idx_events_time", "idx_events_machine", "idx_timeline_time", "idx_reg_key" })
+                Writing.WriteInBetween(() => Execute(connection, "DROP INDEX IF EXISTS " + index));
+            Writing.WriteInBetween(() => MakeTables(connection));
+        }
+
+        /// <summary>
+        /// The tables of this version, the blocks empty, unless they are there. SQLite tells by schema_version alone that the tables another connection knows are gone. An emptied file
+        /// begins that number anew, so the same one would come back and a page that is being read or converted would go on in the places of the old tables: each time a new one is drawn.
+        /// </summary>
+        private void MakeTables(SqliteConnection connection) => InTransaction(connection, () =>
+        {
+            if (IsCurrent(connection)) return;                   // asked here, where nobody else writes: made a second time (the application may be open twice) they would lose their rows
+            Execute(connection, @"
                 CREATE TABLE IF NOT EXISTS Events (
                     Id INTEGER PRIMARY KEY AUTOINCREMENT,
                     EventId INTEGER,
@@ -85,66 +138,52 @@ namespace LogAnalyzer.Infrastructure.Services
                     UserOrHost TEXT,
                     Description TEXT
                 );
-                CREATE INDEX IF NOT EXISTS idx_events_eid ON Events(EventId);
-                CREATE INDEX IF NOT EXISTS idx_events_time ON Events(TimeCreated);
-                CREATE INDEX IF NOT EXISTS idx_reg_key ON RegistryArtifacts(KeyPath);
-                CREATE INDEX IF NOT EXISTS idx_timeline_time ON Timeline(Timestamp);
-                CREATE INDEX IF NOT EXISTS idx_events_machine ON Events(MachineName);
-            ";
-            command.ExecuteNonQuery();
-            NormalizeStoredTimes(connection, "Events", "TimeCreated");
-            NormalizeStoredTimes(connection, "Timeline", "Timestamp");
-        }
+                DROP INDEX IF EXISTS idx_events_eid;   -- the mark of version 1.0.0 (IsCurrent): it goes when the blocks are made anew, not before
+                " + _events.CreateSql + _timeline.CreateSql + $@"
+                DROP TABLE IF EXISTS DataSet;
+                CREATE TABLE DataSet (Id INTEGER NOT NULL);
+                INSERT INTO DataSet VALUES ({BitConverter.ToInt64(RandomNumberGenerator.GetBytes(8))});
+                PRAGMA user_version = {Layout};
+                PRAGMA schema_version = {RandomNumberGenerator.GetInt32(10_000_000, int.MaxValue / 2)};");
+        });
 
         /// <summary>
-        /// Rewrites times stored by an older version (local time with an offset) as UTC, so ordering and time filters compare instants. The instant of
-        /// each row is unchanged; a value that is not a date is left as it is. Table and column names are the two constants above, never input.
+        /// One change of the database: all of it or nothing. When the disk is full SQLite may have ended the transaction itself; ended once more, as SqliteTransaction does, its
+        /// complaint about that would take the place of the reason.
         /// </summary>
-        private static void NormalizeStoredTimes(SqliteConnection connection, string table, string column)
+        internal static void InTransaction(SqliteConnection connection, Action change)
         {
-            using var transaction = connection.BeginTransaction();
-            var changes = new List<(long Id, string Value)>();
-            long lastId = 0;
-            while (true)
+            Execute(connection, "BEGIN IMMEDIATE");
+            try
             {
-                changes.Clear();
-                var read = 0;
-                using (var select = connection.CreateCommand())
-                {
-                    select.Transaction = transaction;
-                    select.CommandText = $"SELECT Id, {column} FROM {table} WHERE Id > $last AND {column} NOT LIKE '%Z' ORDER BY Id LIMIT 5000";
-                    select.Parameters.AddWithValue("$last", lastId);
-                    using var reader = select.ExecuteReader();
-                    while (reader.Read())
-                    {
-                        read++;
-                        lastId = reader.GetInt64(0);
-                        if (reader.IsDBNull(1)) continue;
-                        var stored = reader.GetString(1);
-                        var time = StoredTime.Read(stored);
-                        if (time != default || stored.StartsWith("0001-01-01", StringComparison.Ordinal)) changes.Add((lastId, StoredTime.Write(time)));
-                    }
-                }
-                if (read == 0) break;
-                using var update = connection.CreateCommand();
-                update.Transaction = transaction;
-                update.CommandText = $"UPDATE {table} SET {column} = $value WHERE Id = $id";
-                var pValue = update.Parameters.Add("$value", SqliteType.Text);
-                var pId = update.Parameters.Add("$id", SqliteType.Integer);
-                foreach (var (id, value) in changes)
-                {
-                    pValue.Value = value;
-                    pId.Value = id;
-                    update.ExecuteNonQuery();
-                }
+                change();
+                Execute(connection, "COMMIT");
             }
-            transaction.Commit();
+            catch
+            {
+                if (raw.sqlite3_get_autocommit(connection.Handle) == 0) Execute(connection, "ROLLBACK");
+                throw;
+            }
+        }
+
+        private static long Number(SqliteConnection connection, string sql)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            return Convert.ToInt64(command.ExecuteScalar());
+        }
+
+        internal static void Execute(SqliteConnection connection, string sql)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.ExecuteNonQuery();
         }
 
         /// <inheritdoc/>
         public string? WhyUnreadable(Exception error) => error switch
         {
-            DatabaseKeyUnreadableException => error.Message,
+            DatabaseKeyUnreadableException or DatabaseNewerException => error.Message,
             SqliteException { SqliteErrorCode: SqliteNotADatabase } => "fișierul bazei de lucru este deteriorat sau a fost scris cu altă cheie",
             SqliteException { SqliteErrorCode: SqliteCorrupt } => "fișierul bazei de lucru este deteriorat",
             _ => null,
@@ -160,89 +199,102 @@ namespace LogAnalyzer.Infrastructure.Services
                 if (File.Exists(path)) File.Move(path, path + suffix);
         }
 
-        // sqlite3.h: SQLITE_CORRUPT, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
-        private const int SqliteCorrupt = 11, SqliteNotADatabase = 26;
+        // sqlite3.h: SQLITE_ERROR (a table that is not there), SQLITE_BUSY, SQLITE_INTERRUPT, SQLITE_IOERR, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_CANTOPEN, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
+        private const int SqliteError = 1, SqliteBusy = 5, SqliteInterrupt = 9, SqliteIoError = 10, SqliteCorrupt = 11, SqliteFull = 13, SqliteCannotOpen = 14, SqliteNotADatabase = 26;
 
-        public void ClearDatabase()
+        internal WriteTurn Writing { get; } = new();
+        private int _emptied;   // goes up when the database begins to be emptied and when that is done: odd = a reader may find no tables
+
+        private void Write(Action write)
         {
-            using var connection = OpenConnection();
-            var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM Events; DELETE FROM RegistryArtifacts; DELETE FROM Timeline;";
-            command.ExecuteNonQuery();
-            // give the freed pages back to the disk (senior review 2026-10-11: a cleared database stayed ~990 MB, 98.5 % empty pages)
-            command.CommandText = "VACUUM;";
-            command.ExecuteNonQuery();
+            try { Writing.Write(write); }
+            catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
         }
 
+        private const string DiskFull = "nu mai este loc pe discul pe care se află baza de lucru; eliberați spațiu și încercați din nou";
+
+        /// <summary>SQLite names a full disk when it cannot write a page. When it cannot make its small files beside the database it speaks only of an error, so the free space decides.</summary>
+        internal static bool DiskIsFull(SqliteException error, Func<long?> free) => error.SqliteErrorCode == SqliteFull || (error.SqliteErrorCode is SqliteIoError or SqliteCannotOpen && free() < 1024 * 1024);
+
+        /// <summary>The free bytes on the disk of the database; null when that cannot be read.</summary>
+        private long? FreeOnDisk()
+        {
+            try { return new DriveInfo(Path.GetFullPath(_dbPath)).AvailableFreeSpace; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+        }
+
+        public void ClearDatabase() => Write(() =>
+        {
+            using var connection = OpenEncryptedConnection(_dbPath);
+            _ = IsCurrent(connection);
+            Interlocked.Increment(ref _emptied);
+            try
+            {
+                // The file becomes an empty database in one step, and small. Deleting its rows reads and writes every page: 25 s for a log of 150,000 events in the older layout.
+                raw.sqlite3_db_config(connection.Handle, raw.SQLITE_DBCONFIG_RESET_DATABASE, 1, out _);
+                try { Execute(connection, "VACUUM"); }
+                finally { raw.sqlite3_db_config(connection.Handle, raw.SQLITE_DBCONFIG_RESET_DATABASE, 0, out _); }
+                MakeTables(connection);
+            }
+            finally { Interlocked.Increment(ref _emptied); }
+            lock (_totalsLock) _totals = new Totals(0, 0, []);
+        });
+
         /// <summary>
-        /// Compacts the database when more than half of it is empty pages and it is larger than 64 MB. Meant to run in the background after start-up;
-        /// returns the bytes given back to the disk (0 when nothing was done).
+        /// Compacts the database when more than half of it is empty pages and it is larger than 64 MB, which is so once: after the rows of an older version were all taken over. Meant for
+        /// the background, after the pages have what they show. They can be read meanwhile, and an import or a case that wants to write ends it (the next start tries again).
+        /// Returns the bytes given back to the disk; 0 when none were.
         /// </summary>
         public long CompactIfWasteful()
         {
             using var connection = OpenConnection();
-            long Pragma(string name) { using var c = connection.CreateCommand(); c.CommandText = "PRAGMA " + name + ";"; return Convert.ToInt64(c.ExecuteScalar()); }
-            long pages = Pragma("page_count"), free = Pragma("freelist_count"), size = Pragma("page_size");
-            if (pages == 0 || free * 2 < pages || pages * size < 64L * 1024 * 1024) return 0;
-            using (var v = connection.CreateCommand()) { v.CommandText = "VACUUM;"; v.ExecuteNonQuery(); }
-            return free * size;
+            long pages = Number(connection, "PRAGMA page_count"), free = Number(connection, "PRAGMA freelist_count"), size = Number(connection, "PRAGMA page_size");
+            if (pages == 0 || free * 2 < pages || pages * size < 64L * 1024 * 1024 || _events.OlderRowsLeft(connection) + _timeline.OlderRowsLeft(connection) > 0) return 0;
+            Execute(connection, "PRAGMA busy_timeout = 0");   // another window writes: not now, instead of keeping the turn while it does
+            raw.sqlite3_progress_handler(connection.Handle, 20, _ => Writing.Wanted ? 1 : 0, null);   // a few steps move a whole block of rows
+            using var compact = connection.CreateCommand();
+            (compact.CommandText, compact.CommandTimeout) = ("VACUUM", 1);
+            long given = 0;
+            Writing.WriteInBetween(() =>
+            {
+                try { compact.ExecuteNonQuery(); }
+                catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteInterrupt or SqliteBusy) { return; }
+                // what was being read when it ended still uses the file as it was: the file gets smaller when that is over
+                bool smaller;
+                for (var tries = 0; !(smaller = WrittenBack(connection)) && tries < 200 && !Writing.Wanted; tries++) Thread.Sleep(50);
+                if (smaller) given = (pages - Number(connection, "PRAGMA page_count")) * size;
+            });
+            return given;
+        }
+
+        /// <summary>Brings what SQLite wrote first beside the file (-wal) into the file, as far as nobody reads what it replaces; true when that was everything.</summary>
+        private static bool WrittenBack(SqliteConnection connection)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(PASSIVE)";
+            using var reader = command.ExecuteReader();
+            return reader.Read() && reader.GetInt64(0) == 0 && reader.GetInt64(1) == reader.GetInt64(2);   // busy, pages beside the file, pages of them in the file
         }
 
         public void SaveEvents(IEnumerable<ParsedEvent> events)
         {
-            using var connection = OpenConnection();
-            using var transaction = connection.BeginTransaction();
-            
-            var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = @"
-                INSERT INTO Events (
-                    EventId, TimeCreated, ProviderName, Level, MachineName, Message, XmlData,
-                    OfficialDescription, TacticalExample, ReferenceUrl, PotentialCriticality
-                ) VALUES (
-                    $EventId, $TimeCreated, $ProviderName, $Level, $MachineName, $Message, $XmlData,
-                    $OfficialDescription, $TacticalExample, $ReferenceUrl, $PotentialCriticality
-                )
-            ";
-            
-            var pEventId = command.Parameters.Add("$EventId", SqliteType.Integer);
-            var pTimeCreated = command.Parameters.Add("$TimeCreated", SqliteType.Text);
-            var pProviderName = command.Parameters.Add("$ProviderName", SqliteType.Text);
-            var pLevel = command.Parameters.Add("$Level", SqliteType.Text);
-            var pMachineName = command.Parameters.Add("$MachineName", SqliteType.Text);
-            var pMessage = command.Parameters.Add("$Message", SqliteType.Text);
-            var pXmlData = command.Parameters.Add("$XmlData", SqliteType.Text);
-            var pOfficialDescription = command.Parameters.Add("$OfficialDescription", SqliteType.Text);
-            var pTacticalExample = command.Parameters.Add("$TacticalExample", SqliteType.Text);
-            var pReferenceUrl = command.Parameters.Add("$ReferenceUrl", SqliteType.Text);
-            var pPotentialCriticality = command.Parameters.Add("$PotentialCriticality", SqliteType.Text);
-            
-            foreach (var ev in events)
+            var saved = 0;
+            var hosts = new HashSet<string>(StringComparer.Ordinal);
+            Write(() => _events.Save(events.Select(ev =>
             {
-                pEventId.Value = ev.EventId;
-                pTimeCreated.Value = StoredTime.Write(ev.TimeCreated);
-                pProviderName.Value = ev.ProviderName ?? (object)DBNull.Value;
-                pLevel.Value = ev.Level ?? (object)DBNull.Value;
-                pMachineName.Value = ev.MachineName ?? (object)DBNull.Value;
-                pMessage.Value = ev.Message ?? (object)DBNull.Value;
-                pXmlData.Value = ev.XmlData ?? (object)DBNull.Value;
-                pOfficialDescription.Value = ev.OfficialDescription ?? (object)DBNull.Value;
-                pTacticalExample.Value = ev.TacticalExample ?? (object)DBNull.Value;
-                pReferenceUrl.Value = ev.ReferenceUrl ?? (object)DBNull.Value;
-                pPotentialCriticality.Value = ev.PotentialCriticality ?? (object)DBNull.Value;
-                
-                command.ExecuteNonQuery();
-            }
-            transaction.Commit();
+                saved++;
+                if (ev.MachineName is { } host) hosts.Add(host);
+                return new BlockRow(StoredTime.ToUtc(ev.TimeCreated).Ticks, ev.EventId, [ev.ProviderName, ev.Level, ev.MachineName], ev.Message,
+                    [ev.XmlData, ev.OfficialDescription, ev.TacticalExample, ev.ReferenceUrl, ev.PotentialCriticality]);
+            })));
+            AddToTotals(saved, 0, hosts);
         }
 
-        public void SaveRegistryArtifacts(IEnumerable<RegistryArtifact> artifacts)
+        public void SaveRegistryArtifacts(IEnumerable<RegistryArtifact> artifacts) => Write(() =>
         {
             using var connection = OpenConnection();
-            using var transaction = connection.BeginTransaction();
             
             var command = connection.CreateCommand();
-            command.Transaction = transaction;
             command.CommandText = @"
                 INSERT INTO RegistryArtifacts (
                     HiveType, Category, KeyPath, ValueName, ValueData, SuspicionLevel
@@ -258,64 +310,110 @@ namespace LogAnalyzer.Infrastructure.Services
             var pValueData = command.Parameters.Add("$ValueData", SqliteType.Text);
             var pSuspicionLevel = command.Parameters.Add("$SuspicionLevel", SqliteType.Text);
             
-            foreach (var art in artifacts)
+            var saved = 0;
+            InTransaction(connection, () =>
             {
-                pHiveType.Value = art.HiveType ?? (object)DBNull.Value;
-                pCategory.Value = art.Category ?? (object)DBNull.Value;
-                pKeyPath.Value = art.KeyPath ?? (object)DBNull.Value;
-                pValueName.Value = art.ValueName ?? (object)DBNull.Value;
-                pValueData.Value = art.ValueData ?? (object)DBNull.Value;
-                pSuspicionLevel.Value = art.SuspicionLevel ?? (object)DBNull.Value;
-                
-                command.ExecuteNonQuery();
-            }
-            transaction.Commit();
-        }
-
-        public IEnumerable<ParsedEvent> GetEvents(int limit, int offset, string search, string profileName, List<int> targetEventIds)
-        {
-            var list = new List<ParsedEvent>();
-            using var connection = OpenConnection();
-            
-            var command = connection.CreateCommand();
-            var where = EventsWhere(command, search, targetEventIds);
-            command.CommandText = "SELECT * FROM Events" + where + " ORDER BY TimeCreated DESC, Id DESC LIMIT $limit OFFSET $offset";
-            AddPage(command, limit, offset);
-            
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                var time = StoredTime.Read(reader.GetString(reader.GetOrdinal("TimeCreated")));
-                list.Add(new ParsedEvent
+                foreach (var art in artifacts)
                 {
-                    EventId = reader.GetInt32(reader.GetOrdinal("EventId")),
-                    TimeCreated = time,
-                    ProviderName = reader.IsDBNull(reader.GetOrdinal("ProviderName")) ? null : reader.GetString(reader.GetOrdinal("ProviderName")),
-                    Level = reader.IsDBNull(reader.GetOrdinal("Level")) ? null : reader.GetString(reader.GetOrdinal("Level")),
-                    MachineName = reader.IsDBNull(reader.GetOrdinal("MachineName")) ? null : reader.GetString(reader.GetOrdinal("MachineName")),
-                    Message = reader.IsDBNull(reader.GetOrdinal("Message")) ? null : reader.GetString(reader.GetOrdinal("Message")),
-                    XmlData = reader.IsDBNull(reader.GetOrdinal("XmlData")) ? null : reader.GetString(reader.GetOrdinal("XmlData")),
-                    OfficialDescription = reader.IsDBNull(reader.GetOrdinal("OfficialDescription")) ? null : reader.GetString(reader.GetOrdinal("OfficialDescription")),
-                    TacticalExample = reader.IsDBNull(reader.GetOrdinal("TacticalExample")) ? null : reader.GetString(reader.GetOrdinal("TacticalExample")),
-                    ReferenceUrl = reader.IsDBNull(reader.GetOrdinal("ReferenceUrl")) ? null : reader.GetString(reader.GetOrdinal("ReferenceUrl")),
-                    PotentialCriticality = reader.IsDBNull(reader.GetOrdinal("PotentialCriticality")) ? null : reader.GetString(reader.GetOrdinal("PotentialCriticality"))
-                });
-            }
-            return list;
+                    saved++;
+                    pHiveType.Value = art.HiveType ?? (object)DBNull.Value;
+                    pCategory.Value = art.Category ?? (object)DBNull.Value;
+                    pKeyPath.Value = art.KeyPath ?? (object)DBNull.Value;
+                    pValueName.Value = art.ValueName ?? (object)DBNull.Value;
+                    pValueData.Value = art.ValueData ?? (object)DBNull.Value;
+                    pSuspicionLevel.Value = art.SuspicionLevel ?? (object)DBNull.Value;
+
+                    command.ExecuteNonQuery();
+                }
+            });
+            AddToTotals(0, saved, []);
+        });
+
+        // What the database holds, as far as this process knows it without reading: from a clear on. Null = not known.
+        private sealed record Totals(int Events, int RegistryValues, HashSet<string> Hosts);
+        private readonly object _totalsLock = new();
+        private Totals? _totals;
+
+        /// <inheritdoc/>
+        public DatabaseTotals? KnownTotals
+        {
+            get { lock (_totalsLock) return _totals is { } t ? new DatabaseTotals(t.Events, t.RegistryValues, t.Hosts.Count) : null; }
         }
 
-        public int GetEventsCount(string search, string profileName, List<int> targetEventIds)
+        /// <inheritdoc/>
+        public (long Events, long Timeline) RowsToTakeOver => (_events.Older, _timeline.Older);
+
+        private void AddToTotals(int events, int registryValues, HashSet<string> hosts)
+        {
+            lock (_totalsLock)
+            {
+                if (_totals is not { } t) return;
+                t.Hosts.UnionWith(hosts);
+                _totals = t with { Events = t.Events + events, RegistryValues = t.RegistryValues + registryValues };
+            }
+        }
+
+        /// <summary>
+        /// A read that meets an emptied database (an import or a case that is opened while it runs, here or in another window of the application) starts again and gives what is there
+        /// then, never an error or a mix.
+        /// </summary>
+        private T Read<T>(CancellationToken stop, Func<T> read)
+        {
+            for (var noTables = 0; ;)
+            {
+                stop.ThrowIfCancellationRequested();
+                var emptied = Volatile.Read(ref _emptied);
+                try { return read(); }
+                catch (Exception ex) when (ex is DataReplacedException || (ex is not OperationCanceledException && ((emptied & 1) == 1 || Volatile.Read(ref _emptied) != emptied))) { }
+                catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteError && ++noTables <= 5) { }   // emptied by another window, which makes the tables in its next step
+                catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteInterrupt && stop.IsCancellationRequested) { throw new OperationCanceledException(ex.Message, ex, stop); }
+                catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
+            }
+        }
+
+        /// <summary>
+        /// Runs a statement that stops inside SQLite as soon as it is not wanted any more: asked every thousand steps, so also one that has not begun when the request was
+        /// replaced (sqlite3_interrupt reaches only a statement that runs).
+        /// </summary>
+        private T ReadSql<T>(CancellationToken stop, Func<SqliteConnection, T> read) => Read(stop, () =>
         {
             using var connection = OpenConnection();
-            var command = connection.CreateCommand();
-            command.CommandText = "SELECT COUNT(*) FROM Events" + EventsWhere(command, search, targetEventIds);
-            return Convert.ToInt32(command.ExecuteScalar());
-        }
+            if (stop.CanBeCanceled) raw.sqlite3_progress_handler(connection.Handle, 1000, _ => stop.IsCancellationRequested ? 1 : 0, null);
+            return read(connection);
+        });
 
-        public IEnumerable<RegistryArtifact> GetRegistryArtifacts(int limit, int offset, string search)
+        /// <summary>The stored instant as the application's model carries it (local time); a time that was missing stays missing.</summary>
+        private static DateTime Time(long utcTicks) => new DateTime(utcTicks, DateTimeKind.Utc) is { Year: > 1 } time ? time.ToLocalTime() : default;
+
+        public IEnumerable<ParsedEvent> GetEvents(int limit, int offset, string search, string profileName, List<int> targetEventIds) =>
+            GetEvents(limit, offset, search, profileName, targetEventIds, CancellationToken.None);
+
+        public IEnumerable<ParsedEvent> GetEvents(int limit, int offset, string search, string profileName, List<int> targetEventIds, CancellationToken stop) =>
+            Read(stop, () => _events.Page(EventsFilter(search, targetEventIds), limit, offset, stop)).Select(row => new ParsedEvent
+            {
+                EventId = row.Number,
+                TimeCreated = Time(row.Ticks),
+                ProviderName = row.Few[0],
+                Level = row.Few[1],
+                MachineName = row.Few[2],
+                Message = row.Text,
+                XmlData = row.Shown[0],
+                OfficialDescription = row.Shown[1],
+                TacticalExample = row.Shown[2],
+                ReferenceUrl = row.Shown[3],
+                PotentialCriticality = row.Shown[4],
+            }).ToList();
+
+        public int GetEventsCount(string search, string profileName, List<int> targetEventIds) => GetEventsCount(search, profileName, targetEventIds, CancellationToken.None);
+
+        public int GetEventsCount(string search, string profileName, List<int> targetEventIds, CancellationToken stop) =>
+            Read(stop, () => _events.Count(EventsFilter(search, targetEventIds), stop));
+
+        public IEnumerable<RegistryArtifact> GetRegistryArtifacts(int limit, int offset, string search) => GetRegistryArtifacts(limit, offset, search, CancellationToken.None);
+
+        public IEnumerable<RegistryArtifact> GetRegistryArtifacts(int limit, int offset, string search, CancellationToken stop) => ReadSql(stop, connection =>
         {
             var list = new List<RegistryArtifact>();
-            using var connection = OpenConnection();
             var command = connection.CreateCommand();
             command.CommandText = "SELECT * FROM RegistryArtifacts" + RegistryWhere(command, search) + " ORDER BY Id LIMIT $limit OFFSET $offset";
             AddPage(command, limit, offset);
@@ -334,95 +432,41 @@ namespace LogAnalyzer.Infrastructure.Services
                 });
             }
             return list;
-        }
+        });
 
-        public int GetRegistryArtifactsCount(string search)
+        public int GetRegistryArtifactsCount(string search) => GetRegistryArtifactsCount(search, CancellationToken.None);
+
+        public int GetRegistryArtifactsCount(string search, CancellationToken stop) => ReadSql(stop, connection =>
         {
-            using var connection = OpenConnection();
             var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM RegistryArtifacts" + RegistryWhere(command, search);
             return Convert.ToInt32(command.ExecuteScalar());
-        }
+        });
 
-        public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search)
-        {
-            var list = new List<TimelineItem>();
-            using var connection = OpenConnection();
-            var command = connection.CreateCommand();
-            command.CommandText = "SELECT * FROM Timeline" + TimelineWhere(command, search) + " ORDER BY Timestamp DESC, Id DESC LIMIT $limit OFFSET $offset";
-            AddPage(command, limit, offset);
-            
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
+        public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search) => GetTimeline(limit, offset, search, CancellationToken.None);
+
+        public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search, CancellationToken stop) =>
+            Read(stop, () => _timeline.Page(TimelineFilter(search), limit, offset, stop)).Select(row => new TimelineItem
             {
-                var time = StoredTime.Read(reader.GetString(reader.GetOrdinal("Timestamp")));
-                list.Add(new TimelineItem
-                {
-                    Timestamp = time,
-                    Source = reader.GetString(reader.GetOrdinal("Source")),
-                    Category = reader.GetString(reader.GetOrdinal("Category")),
-                    Severity = reader.IsDBNull(reader.GetOrdinal("Severity")) ? null : reader.GetString(reader.GetOrdinal("Severity")),
-                    MitreTags = reader.IsDBNull(reader.GetOrdinal("MitreTags")) ? null : reader.GetString(reader.GetOrdinal("MitreTags")),
-                    UserOrHost = reader.GetString(reader.GetOrdinal("UserOrHost")),
-                    Description = reader.GetString(reader.GetOrdinal("Description"))
-                });
-            }
-            return list;
-        }
+                Timestamp = Time(row.Ticks),
+                Source = row.Few[0] ?? string.Empty,
+                Category = row.Few[1] ?? string.Empty,
+                Severity = row.Few[2],
+                MitreTags = row.Few[3],
+                UserOrHost = row.Few[4] ?? string.Empty,
+                Description = row.Text ?? string.Empty,
+            }).ToList();
 
-        public int GetTimelineCount(string search)
-        {
-            using var connection = OpenConnection();
-            var command = connection.CreateCommand();
-            command.CommandText = "SELECT COUNT(*) FROM Timeline" + TimelineWhere(command, search);
-            return Convert.ToInt32(command.ExecuteScalar());
-        }
+        public int GetTimelineCount(string search) => GetTimelineCount(search, CancellationToken.None);
 
-        public void SaveTimeline(IEnumerable<TimelineItem> timelineItems)
-        {
-            using var connection = OpenConnection();
-            using var transaction = connection.BeginTransaction();
-            
-            var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = @"
-                INSERT INTO Timeline (
-                    Timestamp, Source, Category, Severity, MitreTags, UserOrHost, Description
-                ) VALUES (
-                    $Timestamp, $Source, $Category, $Severity, $MitreTags, $UserOrHost, $Description
-                )
-            ";
-            
-            var pTimestamp = command.Parameters.Add("$Timestamp", SqliteType.Text);
-            var pSource = command.Parameters.Add("$Source", SqliteType.Text);
-            var pCategory = command.Parameters.Add("$Category", SqliteType.Text);
-            var pSeverity = command.Parameters.Add("$Severity", SqliteType.Text);
-            var pMitreTags = command.Parameters.Add("$MitreTags", SqliteType.Text);
-            var pUserOrHost = command.Parameters.Add("$UserOrHost", SqliteType.Text);
-            var pDescription = command.Parameters.Add("$Description", SqliteType.Text);
-            
-            foreach (var item in timelineItems)
-            {
-                pTimestamp.Value = StoredTime.Write(item.Timestamp);
-                pSource.Value = item.Source;
-                pCategory.Value = item.Category;
-                pSeverity.Value = item.Severity ?? (object)DBNull.Value;
-                pMitreTags.Value = item.MitreTags ?? (object)DBNull.Value;
-                pUserOrHost.Value = item.UserOrHost;
-                pDescription.Value = item.Description;
-                
-                command.ExecuteNonQuery();
-            }
-            transaction.Commit();
-        }
+        public int GetTimelineCount(string search, CancellationToken stop) => Read(stop, () => _timeline.Count(TimelineFilter(search), stop));
 
-        public int GetUniqueHostsCount()
-        {
-            using var connection = OpenConnection();
-            var command = connection.CreateCommand();
-            command.CommandText = "SELECT COUNT(DISTINCT MachineName) FROM Events";
-            return Convert.ToInt32(command.ExecuteScalar());
-        }
+        public void SaveTimeline(IEnumerable<TimelineItem> timelineItems) => Write(() => _timeline.Save(timelineItems.Select(item =>
+            new BlockRow(StoredTime.ToUtc(item.Timestamp).Ticks, 0, [item.Source, item.Category, item.Severity, item.MitreTags, item.UserOrHost], item.Description, []))));
+
+        public int GetUniqueHostsCount() => GetUniqueHostsCount(CancellationToken.None);
+
+        public int GetUniqueHostsCount(CancellationToken stop) => Read(stop, () => _events.Different("MachineName", stop));
 
         // A negative LIMIT means "no limit" in SQLite: a page is never that.
         private static void AddPage(SqliteCommand command, int limit, int offset)
@@ -477,56 +521,20 @@ namespace LogAnalyzer.Infrastructure.Services
             ["Info"] = ["Info", "Information", "Informativ"],
         };
 
-        /// <summary>" AND column IN (...)" for the chosen severities; no severity chosen means no row, never all of them.</summary>
-        private static string SeverityClause(SqliteCommand command, string column, List<string>? levels, Dictionary<string, string[]> names)
-        {
-            if (levels is null) return "";
-            var parameters = new List<string>();
-            foreach (var value in levels.SelectMany(l => names.TryGetValue(l, out var n) ? n : []))
-            {
-                var name = "$level" + parameters.Count;
-                command.Parameters.AddWithValue(name, value);
-                parameters.Add(name);
-            }
-            return parameters.Count == 0 ? " AND 0" : $" AND {column} IN ({string.Join(",", parameters)})";
-        }
+        /// <summary>The names the chosen severities stand for in a column; no severity chosen means no row, never all of them.</summary>
+        private static List<string>? Severities(List<string>? levels, Dictionary<string, string[]> names) => levels?.SelectMany(l => names.TryGetValue(l, out var n) ? n : []).ToList();
 
-        private static string EventsWhere(SqliteCommand command, string? search, List<int>? targetEventIds)
+        private static BlockFilter EventsFilter(string? search, List<int>? targetEventIds)
         {
             var filter = EventFilter.Parse(search);
-            var where = " WHERE 1=1";
-            if (!string.IsNullOrWhiteSpace(filter.Text))
-            {
-                where += " AND (EventId LIKE $search OR Message LIKE $search OR ProviderName LIKE $search OR MachineName LIKE $search)";
-                command.Parameters.AddWithValue("$search", $"%{filter.Text}%");
-            }
-            var ids = (targetEventIds ?? []).Concat(filter.EventIds).ToList();
-            if (ids.Count > 0) where += $" AND EventId IN ({string.Join(",", ids)})";   // integers only
-            where += SeverityClause(command, "Level", filter.Levels, EventLevelNames);
-            if (filter.MinUtc is { } min)
-            {
-                where += " AND TimeCreated >= $minTime";
-                command.Parameters.AddWithValue("$minTime", StoredTime.Write(min));
-            }
-            return where;
+            return new BlockFilter(string.IsNullOrWhiteSpace(filter.Text) ? null : filter.Text, Severities(filter.Levels, EventLevelNames), [.. targetEventIds ?? [], .. filter.EventIds],
+                filter.MinUtc?.Ticks ?? 0);
         }
 
-        private static string TimelineWhere(SqliteCommand command, string? search)
+        private static BlockFilter TimelineFilter(string? search)
         {
             var filter = EventFilter.Parse(search);
-            var where = " WHERE 1=1";
-            if (!string.IsNullOrWhiteSpace(filter.Text))
-            {
-                where += " AND (Category LIKE $search OR Description LIKE $search OR UserOrHost LIKE $search)";
-                command.Parameters.AddWithValue("$search", $"%{filter.Text}%");
-            }
-            where += SeverityClause(command, "Severity", filter.Levels, TimelineSeverityNames);
-            if (filter.MinUtc is { } min)
-            {
-                where += " AND Timestamp >= $minTime";
-                command.Parameters.AddWithValue("$minTime", StoredTime.Write(min));
-            }
-            return where;
+            return new BlockFilter(string.IsNullOrWhiteSpace(filter.Text) ? null : filter.Text, Severities(filter.Levels, TimelineSeverityNames), [], filter.MinUtc?.Ticks ?? 0);
         }
 
         private static string RegistryWhere(SqliteCommand command, string? search)
@@ -558,7 +566,17 @@ namespace LogAnalyzer.Infrastructure.Services
 
         private SqliteConnection OpenConnection()
         {
-            return OpenEncryptedConnection(_dbPath);
+            var connection = OpenEncryptedConnection(_dbPath);
+            try
+            {
+                if (!IsCurrent(connection)) Update(connection);
+                return connection;
+            }
+            catch
+            {
+                connection.Dispose();
+                throw;
+            }
         }
 
         private static string CreateConnectionString(string path) => new SqliteConnectionStringBuilder
@@ -674,6 +692,7 @@ namespace LogAnalyzer.Infrastructure.Services
             try
             {
                 ApplyKey(connection);
+                Opened?.Invoke(connection);
                 return connection;
             }
             catch
@@ -686,4 +705,7 @@ namespace LogAnalyzer.Infrastructure.Services
 
     /// <summary>The key of the working database exists but cannot be used by this account.</summary>
     public sealed class DatabaseKeyUnreadableException(string message, Exception? inner) : Exception(message, inner);
+
+    /// <summary>The working database was written by a newer version of the application.</summary>
+    public sealed class DatabaseNewerException(string message) : Exception(message);
 }

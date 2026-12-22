@@ -434,8 +434,7 @@ namespace LogAnalyzer.Core.Services
         {
             // every form below needs a space, „:”, „=” or „|”: a name or an address alone is not searched (this runs for every live alert)
             if (!text.AsSpan().ContainsAny(MayHoldSecret) && !text.Any(char.IsWhiteSpace)) return text;
-            foreach (var secret in Secrets) text = secret.Replace(text, "$1•••");
-            return text;
+            return SecretMask.Apply(text);
         }
 
         /// <summary>
@@ -451,15 +450,6 @@ namespace LogAnalyzer.Core.Services
         }
 
         private static readonly System.Buffers.SearchValues<char> MayHoldSecret = System.Buffers.SearchValues.Create(":=|");
-
-        // „-p parola”, „/password:parola”, „password=parola”, „$password = 'parola'”; „-u nume:parola” (curl); „https://nume:parola@…”; ConvertTo-SecureString 'parola'; „net user nume parola”, „net use X: \\server\folder parola”
-        private static readonly Regex[] Secrets = new[]
-        {
-            @"((?:^|\s)[-/](?:p|pw|pwd|pass|passwd|password|parola|rp)(?:\s+|[:=]\s*))(?:""[^""]*""|'[^']*'|(?![-/])\S+)", @"((?:^|\s)(?:-u|--user|--proxy-user)\s+[^\s:]+:)\S+", @"(://[^/\s:@]+:)[^/\s]+(?=@)",
-            @"((?<![$\w-])(?:password|passwd|pwd|parola)=)(?:""[^""]*""|'[^']*'|(?![$(])[^\s;&|""']+)", @"(\$\w*(?:password|passwd|pwd|parola)\w*\s*=\s*)(?:'[^']*'|""[^""]*"")",
-            @"(ConvertTo-SecureString\s+(?:-(?:AsPlainText|Force|String)\s+)*)(?:'[^']*'|""[^""]*"")", @"()(?:'[^'\r\n]*'|""[^""\r\n]*"")(?=\s*\|\s*ConvertTo-SecureString\b)",
-            @"(\bnet1?(?:\.exe)?""?[ \t]+(?:user[ \t]+(?:""[^""]*""|[^\s/""]+)|use[ \t]+(?:[^\s\\]+[ \t]+)?(?:""\\\\[^""]*""|\\\\\S+))[ \t]+)(?![-/*|&;<>)}]|\d>)(?:""[^""]*""|'[^']*'|[^\s""]+)",
-        }.Select(p => new Regex(p, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToArray();
     }
 
     /// <summary>One command: the program by its file name and its arguments as whole words, without quotation marks.</summary>

@@ -91,8 +91,8 @@ namespace LogAnalyzer.UI.ViewModels
                             + (kind == RuleLabKind.Yara ? $", {LogAnalyzer.Dfir.Language.RoText.Count(files.Count, "fișier probă", "fișiere probă")} de cel mult 64 MB" : "") + "." + note;
                         return RuleWorkbench.Run(kind, name, text, open.Timeline, files, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)), corpus, fromCase: true, ct);
                     }
-                    var timeline = RuleWorkbench.ToTimeline(_databaseService.GetEvents(RuleWorkbench.MaxEvents, 0, null, null, null));
-                    int total = _databaseService.GetEventsCount(null, null, null);
+                    var timeline = RuleWorkbench.ToTimeline(_databaseService.GetEvents(RuleWorkbench.MaxEvents, 0, null, null, null, ct));
+                    int total = _databaseService.GetEventsCount(null, null, null, ct);
                     var session = $"Date testate: {timeline.Count:N0} din {total:N0} evenimente din baza de lucru a aplicației (niciun caz deschis; cele mai recente, cel mult {RuleWorkbench.MaxEvents:N0}), "
                         + $"din care {timeline.Count(e => e.Source != "Import"):N0} au canal de jurnal, singurele pe care o regulă Sigma le poate citi.";
                     return RuleWorkbench.Run(kind, name, text, timeline, [], _ => [], session, fromCase: false, ct);

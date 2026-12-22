@@ -48,8 +48,8 @@ public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, i
             // the name is enough: where the case lies on this machine is not part of the report
             $"Folderul cazului (scris pe calculatorul care rulează aplicația): „{CaseFolder.TrimEnd('\\', '/').Split('\\', '/')[^1]}”.",
             LiveCollection
-                ? $"Colectare de pe stația analizată: {ExportedLogs} jurnale exportate (.evtx, EvtExportLog: copie, canalul nu este golit sau modificat), " +
-                  $"{SavedHives} copii de hive (reg save: copie, registrul nu este modificat), {OtherCopies} alte copii de fișiere — toate în folderul cazului."
+                ? $"Colectare de pe stația analizată: {LogAnalyzer.Dfir.Language.RoText.Count(ExportedLogs, "jurnal exportat", "jurnale exportate")} (.evtx, EvtExportLog: copie, canalul nu este golit sau modificat), " +
+                  $"{LogAnalyzer.Dfir.Language.RoText.Count(SavedHives, "copie de registru (hive)", "copii de registru (hive)")} (reg save: copie, registrul nu este modificat), {LogAnalyzer.Dfir.Language.RoText.Count(OtherCopies, "altă copie de fișier", "alte copii de fișiere")} — toate în folderul cazului."
                 : "Nicio colectare live: probele au fost aduse ca fișiere; pe stația de proveniență aplicația nu a scris nimic.",
             "Foldere de lucru (create la nevoie; niciunul în %TEMP%): " + string.Join("; ", TempFolders) + ".",
             "Registry: doar citire — " + string.Join("; ", RegistryReads) + ". Aplicația nu creează, nu modifică și nu șterge chei sau valori pe țintă.",

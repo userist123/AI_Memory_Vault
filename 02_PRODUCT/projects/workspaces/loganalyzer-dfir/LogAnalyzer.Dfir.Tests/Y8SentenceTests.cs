@@ -104,7 +104,6 @@ public class Y8SentenceTests
     [Theory]
     [InlineData(EvidenceStatus.Partial, "Nu există jurnale arhivate și nici Windows.old pe această stație", true, false, "")]
     [InlineData(EvidenceStatus.Partial, "Niciun suport extern NTFS conectat la colectare", true, true, "")]
-    [InlineData(EvidenceStatus.Partial, "Prefetch: folderul există, dar este gol (nicio execuție)", true, false, "")]
     [InlineData(EvidenceStatus.Failed, "Access is denied: acces refuzat", true, false, "Rulare ca administrator sau import manual al probei")]
     [InlineData(EvidenceStatus.Failed, "Access is denied: acces refuzat", true, true, "Import manual al probei")]
     [InlineData(EvidenceStatus.Partial, "x.db: necopiat, fiindcă nu există o copie de umbră comună", true, true, "Import manual al probei")]

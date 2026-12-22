@@ -67,4 +67,59 @@ public sealed class UnreadControlInputsTests
         Assert.Equal(ControlStatus.Nedeterminat, r.Checks[0].Status);
         Assert.Contains("Registrul transferurilor nu a putut fi citit", r.Checks[0].Detail);
     }
+
+    private static ControlReport ExitsAndAuditChange()
+    {
+        var r = Report(new UnreadInput(UnreadControlInputs.Transfers, Held));
+        var file = new ClassifiedFileReport { Path = @"C:\Clasificat\a.docx" };
+        var at = new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero);
+        file.Exits.Add(new ClassifiedExit(default, ExitVerdict.Unjustified, at, "user", "a.docx", "E:", "copiat", [], "", []));
+        r.Classified = new ClassifiedAccessReport();
+        r.Classified.Files.Add(file);
+        r.Facts.Coverage.Add(new ChannelCoverage("Security", at.AddDays(-30), 100, true, ""));
+        r.Classified.SecurityChanges.Add(new ClassifiedSecurityChange(at, "user", "p.exe", @"C:\Clasificat", true, "Security 4907 RecordID 7"));
+        r.Actions.Add(new ActionEntry(at, "user", "informație clasificată: suport (NEJUSTIFICATĂ)", "a.docx → E:", ""));
+        r.Checks.Add(Check("A15", ControlStatus.Neconform, "1 ieșire NEJUSTIFICATĂ."));
+        return r;
+    }
+
+    [Fact]
+    public void Changed_audit_rules_keep_A15_NECONFORM_although_the_transfer_register_is_unread()
+    {
+        var r = ExitsAndAuditChange();
+        UnreadControlInputs.Apply(r);
+        var c = r.Checks[0];
+        Assert.Equal(ControlStatus.Neconform, c.Status);
+        Assert.Contains("regulile de audit", c.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Registrul transferurilor nu a putut fi citit (" + Held + ")", c.Detail);
+        Assert.Contains("nu se știe dacă există aprobare", c.Detail);
+        Assert.DoesNotContain("NEJUSTIFICAT", c.Detail);
+        Assert.DoesNotContain("urmă de verificat", c.Detail);
+        Assert.Contains(c.Evidence, e => e.Contains("Security 4907 RecordID 7"));
+        Assert.DoesNotContain(c.Evidence, e => e.Contains("NEJUSTIFICAT"));
+        Assert.DoesNotContain("NEJUSTIFICAT", r.Actions[0].Action);
+    }
+
+    // control × proved NECONFORM by something that WAS read × the register that could not be read: the verdict stays
+    [Theory]
+    [InlineData(UnreadControlInputs.Updates, "A15")]
+    [InlineData(UnreadControlInputs.Updates, "P28")]
+    [InlineData(UnreadControlInputs.Updates, "S08")]
+    [InlineData(UnreadControlInputs.Updates, "S09")]
+    [InlineData(UnreadControlInputs.Transfers, "S04")]
+    [InlineData(UnreadControlInputs.Transfers, "S06")]
+    [InlineData(UnreadControlInputs.Users, "U07")]
+    [InlineData(UnreadControlInputs.Users, "C01")]
+    [InlineData(UnreadControlInputs.Interventions, "S01")]
+    [InlineData(UnreadControlInputs.Backups, "S09")]
+    [InlineData(UnreadControlInputs.Profile, "U07")]
+    [InlineData(UnreadControlInputs.Profile, "A05")]
+    [InlineData(UnreadControlInputs.Officers, "A13")]
+    public void An_unread_register_does_not_take_away_a_NECONFORM_proved_elsewhere(string register, string id)
+    {
+        var r = Report(new UnreadInput(register, Held));
+        r.Checks.Add(Check(id, ControlStatus.Neconform, "dovedit"));
+        UnreadControlInputs.Apply(r);
+        Assert.Equal(ControlStatus.Neconform, r.Checks[0].Status);
+    }
 }

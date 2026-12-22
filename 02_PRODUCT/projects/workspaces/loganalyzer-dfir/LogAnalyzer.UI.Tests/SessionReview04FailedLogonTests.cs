@@ -38,6 +38,12 @@ namespace LogAnalyzer.UI.Tests
             var same = Enumerable.Range(0, 6).Select(i => Refused("ana", status, sub)).ToList();
             var many = Enumerable.Range(0, 12).Select(i => Refused("u" + i, status, sub)).ToList();
             Assert.Empty(Live(same));
+            if (status == "0xc0000234")   // wave 10: many locked accounts tried from one source are told; they are still no password guess
+            {
+                Assert.Equal("Încercări pe multe conturi blocate, din aceeași sursă", Assert.Single(Live(many).Select(a => a.Title).Distinct()));
+                Assert.Contains(reason, Assert.Single(FailedLogons.Judge(same)).Judgement.Explanation);
+                return;
+            }
             Assert.Empty(Live(many));
             var told = Assert.Single(FailedLogons.Judge(many)).Judgement;
             Assert.Equal("Info", told.Severity);
