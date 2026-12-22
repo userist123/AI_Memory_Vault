@@ -297,7 +297,7 @@ internal sealed class SecretWords(string text, List<(int Start, int End)> hide, 
         }
         if (low == "p")
         {
-            if (_takes is not null ? !_takes.Apart.Contains(name) : Port.IsMatch(shown)) return end;
+            if (_takes is not null && !IsNet ? !_takes.Apart.Contains(name) : Port.IsMatch(shown)) return end;   // net has no „-p”: what follows it belongs to something else
             if (Property.IsMatch(shown)) return end;                 // /p:Configuration=Release
         }
         else if (!IsSecretName(name)) return end;

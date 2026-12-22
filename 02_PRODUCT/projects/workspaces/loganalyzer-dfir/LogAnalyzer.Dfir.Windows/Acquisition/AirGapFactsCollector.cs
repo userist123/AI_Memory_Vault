@@ -608,14 +608,18 @@ public sealed class AirGapFactsCollector : ICollector
         n.NcsiPolicyNoActiveProbe = RegInt(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\NetworkConnectivityStatusIndicator", "NoActiveProbe");
     }
 
-    /// <summary>Firewall logging per profile: the policy value wins over the local one; the default log is %SystemRoot%\System32\LogFiles\Firewall\pfirewall.log.</summary>
+    /// <summary>
+    /// Firewall logging per profile: the policy value wins over the local one (for a private network the policy is in PrivateProfile, or in StandardProfile, the key of the old
+    /// administrative template); the default log is %SystemRoot%\System32\LogFiles\Firewall\pfirewall.log.
+    /// </summary>
     public static void ReadFirewallLogging(NetworkEvidenceFacts n)
     {
         n.FirewallRead = true;
-        foreach (var (profile, local, policy) in new[] { ("Domain", "DomainProfile", "DomainProfile"), ("Private", "StandardProfile", "PrivateProfile"), ("Public", "PublicProfile", "PublicProfile") })
+        foreach (var (profile, local, policies) in new (string, string, string[])[]
+                 { ("Domain", "DomainProfile", ["DomainProfile"]), ("Private", "StandardProfile", ["PrivateProfile", "StandardProfile"]), ("Public", "PublicProfile", ["PublicProfile"]) })
         {
             string L(string name) => Reg(Registry.LocalMachine, $@"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\{local}\Logging", name);
-            string P(string name) => Reg(Registry.LocalMachine, $@"SOFTWARE\Policies\Microsoft\WindowsFirewall\{policy}\Logging", name);
+            string P(string name) => policies.Select(key => Reg(Registry.LocalMachine, $@"SOFTWARE\Policies\Microsoft\WindowsFirewall\{key}\Logging", name)).FirstOrDefault(v => v.Length > 0) ?? "";
             string V(string name) => P(name) is { Length: > 0 } pv ? pv : L(name);
             var path = V("LogFilePath") is { Length: > 0 } lp ? lp : @"%systemroot%\system32\LogFiles\Firewall\pfirewall.log";
             path = Environment.ExpandEnvironmentVariables(path);

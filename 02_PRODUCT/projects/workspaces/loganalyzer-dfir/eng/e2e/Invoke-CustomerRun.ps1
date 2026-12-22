@@ -549,8 +549,9 @@ function Set-Expert($Main, [bool] $On) {
 }
 
 # A log with many events, written through Windows and exported to a file; the readers are timed while its source is registered (Windows has the descriptions) and after its
-# removal (it has none). The log and its source are gone when this returns, also after an error; at most 6 x 25 s + 20 s of measuring, so that the whole step stays under 6 minutes.
-function New-LargeLog([string] $Path, [int] $Events) {
+# removal (it has none). A second file, four times as large, is for the import that is stopped on the way: the first one is read too quickly for that.
+# The log and its source are gone when this returns, also after an error; at most 6 x 25 s + 30 s of measuring, so that the whole step stays under 6 minutes.
+function New-LargeLog([string] $Path, [int] $Events, [string] $Larger) {
     $log = 'LogAnalyzerProba'
     $clock = [Diagnostics.Stopwatch]::StartNew()
     New-EventLog -LogName $log -Source $log
@@ -563,12 +564,20 @@ function New-LargeLog([string] $Path, [int] $Events) {
         Write-Host ('  LARGE-LOG {0} evenimente, {1:0} MB, scris în {2:0} s, {3} procesoare' -f $Events, ((Get-Item -LiteralPath $Path).Length / 1MB), $clock.Elapsed.TotalSeconds, [Environment]::ProcessorCount)
         Write-Host "  LARGE-LOG $([LaLog]::Cost($Path))"
         Measure-Readers $Path 'sursă înregistrată'
+        [LaLog]::Fill($log, 3 * $Events, 4)
+        & "$env:SystemRoot\System32\wevtutil.exe" epl $log $Larger /ow:true
+        if ($LASTEXITCODE -ne 0) { throw "wevtutil s-a oprit cu codul $LASTEXITCODE" }
     } finally { Remove-EventLog -LogName $log }
     Measure-Readers $Path 'sursă ștearsă'
 }
 
-# Gives the log to the application and answers when its import begins.
+# Gives the log to the application and answers when its import begins. The buttons under the menu are only on the pages of the events (an import that ended has opened another
+# page), and they wait hidden while the long list of pages is open.
 function Open-LargeLog($Main, [string] $Path) {
+    Set-Expert $Main $true
+    Invoke-Click (Find-Element $Main 'Jurnale Windows (EVTX)' $Type::RadioButton)
+    (Find-Element $Main 'Avansat: toate paginile aplicației').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+    Start-Sleep -Seconds 1
     Invoke-Click (Find-Element $Main 'Încarcă jurnale Windows' $Type::Button)
     $pick = Wait-Dialog 20 'alegerea jurnalelor'
     if (-not [LaDesk]::Type($pick.Handle, $Path)) { Save-Picture $pick 'alege-jurnalul'; throw 'fereastra de alegere a fișierelor nu are o casetă de text' }
@@ -590,9 +599,16 @@ function Wait-LargeLog($Main, [int] $Minutes, [string] $What) {
 # An import stopped on the way: what was read stays, and the page says that the rest is missing.
 function Stop-LargeLog($Main, [string] $Path) {
     Open-LargeLog $Main $Path
-    $until = (Get-Date).AddSeconds(60)
-    while (-not (Get-Texts $Main 2000 | Where-Object { $_ -like 'Se citește*din circa*' }) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }
-    try { Invoke-Click (Find-Element $Main 'Oprește importul' $Type::Button 5) } catch { Add-Problem "jurnalul mare, „Oprește importul”: $($_.Exception.Message)" }
+    $clock = [Diagnostics.Stopwatch]::StartNew(); $stop = $null
+    $button = New-Condition 'Oprește importul' $Type::Button
+    while ($clock.Elapsed.TotalSeconds -lt 60) {
+        $stop = (Get-Root $Main).FindFirst($Below, $button)
+        if ($stop -and $stop.Current.IsEnabled -and -not $stop.Current.IsOffscreen) { break }
+        $stop = $null; Start-Sleep -Milliseconds 100
+    }
+    if (-not $stop) { Add-Problem 'jurnalul mare: butonul „Oprește importul” nu a apărut'; [void](Wait-LargeLog $Main 10 'importul care nu s-a putut opri'); return }
+    Start-Sleep -Seconds 2      # a part of the records is read by now
+    try { Invoke-Click $stop } catch { Add-Problem ('jurnalul mare: „Oprește importul” nu a putut fi apăsat: {0}' -f $_.Exception.Message) }
     $took = Wait-LargeLog $Main 10 'oprirea importului'
     $said = Get-Texts $Main | Where-Object { $_ -like '*Importul a fost oprit de operator*' } | Select-Object -First 1
     Save-Picture $Main 'jurnal-mare-oprit'
@@ -828,16 +844,12 @@ if ($ready) {
 
     if ($LargeLogEvents -gt 0) {
         $file = Join-Path $env:TEMP 'jurnal-mare.evtx'
+        $larger = Join-Path $env:TEMP 'jurnal-si-mai-mare.evtx'
         [void](Step 'Un jurnal foarte mare' {
             $clock = [Diagnostics.Stopwatch]::StartNew()
-            New-LargeLog $file $LargeLogEvents
+            New-LargeLog $file $LargeLogEvents $larger
             if ([LaLog]::Records -lt $LargeLogEvents) { Add-Problem "jurnalul mare are numai $([LaLog]::Records) din cele $LargeLogEvents evenimente cerute" }
-            Set-Expert $main $true
-            Invoke-Click (Find-Element $main 'Jurnale Windows (EVTX)' $Type::RadioButton)
-            # the buttons under the menu wait hidden while the long list of pages is open
-            (Find-Element $main 'Avansat: toate paginile aplicației').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
-            Start-Sleep -Seconds 1
-            Stop-LargeLog $main $file
+            Stop-LargeLog $main $larger
             Open-LargeLog $main $file
             Write-Host ('  LARGE-LOG importat de aplicație în {0:0.0} s' -f (Wait-LargeLog $main 20 'importul jurnalului mare'))
             if (Get-Texts $main | Where-Object { $_ -like '*Importul a fost oprit de operator*' }) { Add-Problem 'jurnalul mare: pagina spune că importul a fost oprit și după importul întreg' }
@@ -865,7 +877,7 @@ if ($ready) {
             Save-Picture $main 'jurnal-mare-cautare'
             Set-Expert $main $false
         })
-        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
+        foreach ($log in $file, $larger) { if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log } }
     }
 
     [void](Step 'A doua pornire' {

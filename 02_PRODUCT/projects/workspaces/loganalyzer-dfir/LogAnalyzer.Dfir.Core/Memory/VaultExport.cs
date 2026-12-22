@@ -107,7 +107,7 @@ public static class VaultExport
                 refs, "DIRECT", "MEDIUM", "AntiForensics 1.0");
         }
 
-        foreach (var g in gaps)
+        foreach (var g in gaps.Where(g => !g.IsNote))
         {
             // A gap is knowledge about what is missing; its "evidence" is the case itself, not a record.
             Add(VaultObjectKind.EvidenceGap, g.Artifact, $"Gol de probă: {g.Artifact}",

@@ -180,7 +180,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { HeaderStatus = licenseRefusal; return; }
             if (!CanEdit) { HeaderStatus = LogAnalyzer.Dfir.Auth.OperatorIdentity.AdministratorOnlyMessage; return; }
-            if (_headerGuard.Refusal(HeaderPath, HeaderFileProblem(), out var kept) is { } refused) { HeaderStatus = refused; return; }
+            if (_headerGuard.Refusal(HeaderPath, HeaderFileProblem(), out var kept, "apăsați „Reîncarcă antetul”", "Salvează antetul") is { } refused) { HeaderStatus = refused; return; }
             try
             {
                 LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Save(new LogAnalyzer.Dfir.Reporting.ReportHeaderProfile

@@ -147,7 +147,8 @@ public class Wp6aXamlTests
             Assert.Contains("{Binding " + path, xaml);
         Assert.Contains("{views:Term provenance", xaml);
         Assert.Contains("{views:Term verification", xaml);
-        Assert.Contains("SeverityLabels.Icon", Read("Views", "Controls", "SeverityBadge.xaml.cs"));
+        Assert.Contains("SeverityTextConverter.Said", Read("Views", "Controls", "SeverityBadge.xaml.cs"));
+        Assert.Contains("SeverityLabels.Icon", Read("Views", "Converters.cs"));
     }
 
     [Fact]

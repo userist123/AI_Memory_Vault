@@ -52,8 +52,10 @@ try {
     Remove-Item -LiteralPath $motor
     Assert-Exit 1 'no engine in the folder: refused'
 
-    # ---- the DLLs a program asks for: a real managed library asks for exactly one ----
-    Check ((Get-ImportedDll -Path (Join-Path $PSHOME 'Newtonsoft.Json.dll')) -join ',' -eq 'mscoree.dll') 'import table read'
+    # ---- the DLLs a program asks for: a managed library for any processor asks for exactly one ----
+    $library = Join-Path $root 'biblioteca.dll'
+    Add-Type -TypeDefinition 'public class MotorTestLibrary { }' -OutputAssembly $library
+    Check ((Get-ImportedDll -Path $library) -join ',' -eq 'mscoree.dll') 'import table read'
 
     # ---- versions ----
     $crate = Join-Path $root 'crate'

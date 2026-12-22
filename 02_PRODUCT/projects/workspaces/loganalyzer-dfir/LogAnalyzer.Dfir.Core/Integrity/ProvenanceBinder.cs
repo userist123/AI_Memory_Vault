@@ -1,5 +1,6 @@
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 
 namespace LogAnalyzer.Dfir.Integrity;
 
@@ -43,13 +44,13 @@ public static class ProvenanceBinder
         {
             if (f.SupportingEvidence.Count == 0)
             {
-                rejected.Add(new(f, "constatare fără probă de susținere"));
+                rejected.Add(new(SecretMask.Of(f), "constatare fără probă de susținere"));
                 continue;
             }
             var unknown = f.SupportingEvidence.Select(r => r.EvidenceId).Where(id => !evidence.ContainsKey(id)).Distinct().ToList();
             if (unknown.Count > 0)
             {
-                rejected.Add(new(f, $"trimite la probe care nu există în caz: {string.Join(", ", unknown)}"));
+                rejected.Add(new(SecretMask.Of(f), $"trimite la probe care nu există în caz: {string.Join(", ", unknown)}"));
                 continue;
             }
             for (int i = 0; i < f.SupportingEvidence.Count; i++)
@@ -58,7 +59,7 @@ public static class ProvenanceBinder
                 f.SupportingEvidence[i] = r with { Sha256 = evidence[r.EvidenceId].Sha256 };
             }
             if (rows is not null) EvidenceQuote.Bind(f.SupportingEvidence, rows, Hide);
-            kept.Add(f);
+            kept.Add(SecretMask.Of(f));   // the rules have finished: from here on a finding is shown and written
         }
         return (kept, rejected);
     }

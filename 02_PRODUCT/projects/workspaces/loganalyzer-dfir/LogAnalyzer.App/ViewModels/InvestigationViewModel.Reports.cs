@@ -83,9 +83,9 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Log = licenseRefusal; return; }
             if (ReadSigningSettingsAgain() is { } readNow) { ReportStatus = readNow; return; }
             var s = CurrentSigning();
-            if (_signingGuard.Refusal(SigningSettingsPath, SigningFileProblem(), out var kept) is { } refused)
+            if (_signingGuard.Refusal(SigningSettingsPath, SigningFileProblem(), out var kept, "apăsați din nou „Salvează setările semnăturii”", "Salvează setările semnăturii") is { } refused)
             {
-                ReportStatus = refused.Replace("apăsați „Reîncarcă”", "apăsați din nou „Salvează setările semnăturii”", StringComparison.Ordinal);   // the button of this page
+                ReportStatus = refused;
                 return;
             }
             s.Save(SigningSettingsPathOverride);

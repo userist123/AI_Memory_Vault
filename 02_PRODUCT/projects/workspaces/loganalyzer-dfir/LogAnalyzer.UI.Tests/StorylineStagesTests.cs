@@ -99,7 +99,8 @@ namespace LogAnalyzer.UI.Tests
             while (root is not null && !File.Exists(Path.Combine(root, "LogAnalyzer.sln")) && !Directory.Exists(Path.Combine(root, "LogAnalyzer.Core"))) root = Path.GetDirectoryName(root);
             var sources = new[] { Path.Combine("LogAnalyzer.Core", "Services"), Path.Combine("LogAnalyzer.Infrastructure", "Engines"), Path.Combine("LogAnalyzer.Dfir.Core", "Analysis") }
                 .SelectMany(d => Directory.EnumerateFiles(Path.Combine(root!, d), "*.cs", SearchOption.AllDirectories))
-                .Where(f => !f.EndsWith("AttackStorylineEngine.cs", StringComparison.Ordinal) && !f.EndsWith("ItemMeaning.cs", StringComparison.Ordinal));   // the descriptions of techniques are no rules
+                .Where(f => !f.EndsWith("AttackStorylineEngine.cs", StringComparison.Ordinal) && !f.EndsWith("ItemMeaning.cs", StringComparison.Ordinal)
+                    && !f.EndsWith("AttackNumbers.cs", StringComparison.Ordinal));   // the descriptions of techniques and their new numbers are no rules
             var ids = sources.SelectMany(f => Regex.Matches(File.ReadAllText(f), "\"(T1\\d{3}(?:\\.\\d{3})?)\"").Select(m => m.Groups[1].Value)).Distinct().Order().ToList();
             Assert.True(ids.Count > 40, $"numai {ids.Count} tehnici găsite în surse");
             ids.AddRange(Directory.EnumerateFiles(Path.Combine(root!, "LogAnalyzer.Dfir.Core", "Rules"), "*.yml", SearchOption.AllDirectories)

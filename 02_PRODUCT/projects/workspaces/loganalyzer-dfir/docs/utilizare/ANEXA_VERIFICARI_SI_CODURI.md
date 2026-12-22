@@ -20,7 +20,7 @@
 - **De ce contează:** Un administrator poate schimba orice: poate șterge jurnale, instala programe, crea conturi. Lista trebuie să fie scurtă și aprobată.
 - **Cum verifică aplicația:** A citit membrii grupului local Administrators și a păstrat doar conturile active.
 - **Sursa tehnică:** `WMI Win32_Group (SID S-1-5-32-544) și Win32_GroupUser`
-- **Cum se citește rezultatul:** Întotdeauna „de verificat”: comparați numele cu lista de administratori aprobați în scris.
+- **Cum se citește rezultatul:** Întotdeauna „de verificat”: comparați numele cu lista de administratori aprobați în scris. Pe Windows 11 cu „Protecția administratorului” pornită, sistemul creează singur un cont ascuns de administrator, cu numele „admin_” urmat de numele utilizatorului: un astfel de cont poate fi cel făcut de Windows, dar numele singur nu dovedește acest lucru. Verificați în Securitate Windows → Protecția contului dacă „Protecția administratorului” este pornită și dacă persoana al cărei nume urmează după „admin_” are cont pe stație; dacă nu, tratați contul ca pe unul creat de o persoană.
 
 ### C03
 
@@ -106,9 +106,9 @@
 
 - **Ce verificăm:** Dacă firewall-ul Windows (bariera care oprește conexiunile nedorite) este pornit.
 - **De ce contează:** Fără firewall, programele și serviciile stației sunt expuse în rețea.
-- **Cum verifică aplicația:** A întrebat Windows starea firewall-ului pentru fiecare din cele trei profiluri: domeniu, privat, public.
-- **Sursa tehnică:** `COM HNetCfg.FwPolicy2.FirewallEnabled`
-- **Cum se citește rezultatul:** Conform = activ pe toate trei. Neconform = oprit pe cel puțin unul.
+- **Cum verifică aplicația:** A întrebat Windows setarea locală a firewall-ului pentru fiecare din cele trei profiluri (domeniu, privat, public) și a citit politica, care are prioritate. Pentru profilul privat politica poate sta în două chei: PrivateProfile (cea folosită de Windows Defender Firewall) și StandardProfile (cea din modelul administrativ vechi); se citesc amândouă.
+- **Sursa tehnică:** `COM HNetCfg.FwPolicy2.FirewallEnabled; HKLM\SOFTWARE\Policies\Microsoft\WindowsFirewall\DomainProfile, PrivateProfile, StandardProfile, PublicProfile → EnableFirewall`
+- **Cum se citește rezultatul:** Conform = activ pe toate trei. Neconform = oprit pe cel puțin unul; pentru profilul privat, oprit în oricare dintre cele două chei de politică înseamnă oprit. Probele arată fiecare valoare citită și care a hotărât.
 
 ### P08
 
@@ -202,9 +202,9 @@
 
 - **Ce verificăm:** Dacă accesul la cameră și la microfon este blocat prin politică pentru toate aplicațiile.
 - **De ce contează:** O cameră sau un microfon pornit pe o stație clasificată poate înregistra imagini și conversații din încăpere.
-- **Cum verifică aplicația:** A citit permisiunea „Deny” (blocat) sau „Allow” (permis) pentru cameră și microfon din setările de confidențialitate ale Windows.
-- **Sursa tehnică:** `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam → Value și microphone → Value`
-- **Cum se citește rezultatul:** Conform = ambele „Deny”. De verificat = altfel. Aplicația nu poate spune dacă stația are fizic cameră sau microfon; verificați și fizic (acoperită, deconectată sau dezactivată în BIOS).
+- **Cum verifică aplicația:** A citit permisiunea „Deny” (blocat) sau „Allow” (permis) pentru cameră și microfon din setările de confidențialitate ale Windows și politica ce poate forța accesul; o politică pe „forțat permis” are prioritate. Probele arată fiecare valoare citită și care a hotărât.
+- **Sursa tehnică:** `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam → Value și microphone → Value; HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy → LetAppsAccessCamera și LetAppsAccessMicrophone`
+- **Cum se citește rezultatul:** Conform = ambele „Deny” și nicio politică nu forțează accesul. De verificat = altfel. Aplicația nu poate spune dacă stația are fizic cameră sau microfon; verificați și fizic (acoperită, deconectată sau dezactivată în BIOS).
 
 ### P20
 
@@ -444,7 +444,7 @@
 - **De ce contează:** Un jurnal mic se umple în câteva zile și evenimentele vechi dispar.
 - **Cum verifică aplicația:** A citit dimensiunea maximă și modul jurnalului.
 - **Sursa tehnică:** `Configurația jurnalului Security (EventLogConfiguration)`
-- **Cum se citește rezultatul:** Conform = cel puțin 192 MB (pragul CIS pentru Windows 11; DISA STIG cere cât să încapă cel puțin o săptămână de evenimente, deci pe o stație cu audit bogat poate fi nevoie de mai mult). Mod Circular = suprascrie cele mai vechi evenimente.
+- **Cum se citește rezultatul:** Conform = cel puțin 192 MB (pragul din linia de bază de securitate Microsoft pentru Windows 11, 196.608 KB; DISA STIG cere cât să încapă cel puțin o săptămână de evenimente, deci pe o stație cu audit bogat poate fi nevoie de mai mult). Mod Circular = suprascrie cele mai vechi evenimente.
 
 ### A03
 
@@ -644,7 +644,7 @@
 - **De ce contează:** HG 585 cere ca accesul să fie dat doar persoanelor cu abilitare valabilă, instruite periodic și care au semnat angajamentul de confidențialitate (art. 35, 274 alin. 2 și 278). Un cont activ fără rând în registru este un acces pe care nimeni nu l-a aprobat în scris, iar o abilitare expirată sau o instruire veche înseamnă că persoana nu mai îndeplinește condițiile.
 - **Cum verifică aplicația:** A citit conturile locale ale stației și Registrul utilizatori (pagina Control stație). A potrivit fiecare cont activ cu rândurile registrului după cont (DOMENIU\utilizator sau utilizator) sau după identificatorul de cont, ca la analiza suporturilor. Pentru fiecare persoană a luat cea mai recentă dată de instruire (termenul din profil, „Vechimea maximă a instruirii”, implicit 365 de zile; 0 sau gol înseamnă implicit; exact cât termenul este încă în regulă) și a căutat o dată a angajamentului semnat. Pentru fiecare cont a căutat în rândurile lui o abilitare valabilă la data controlului (de la și până la). Un rând expirat nu contează cât timp contul are alt rând valabil: rândurile vechi rămân în registru, fiindcă sunt necesare pentru folosirile din trecut, iar la reînnoirea unei abilitări se adaugă un rând nou. Instruirea și angajamentul se verifică și pentru persoanele din registru cu abilitare valabilă care nu au cont local (de exemplu pe o stație de domeniu). Datele ilizibile sau în viitor (mai mult de o zi după data controlului) nu se numără și sunt arătate separat.
 - **Sursa tehnică:** `Registrul utilizatori (pagina Control stație); lista conturilor locale citită de control; termenul din profilul de proceduri (pagina Profil)`
-- **Cum se citește rezultatul:** Conform = fiecare cont activ este în registru și are cel puțin o abilitare valabilă la data controlului (rândurile expirate rămân ca istoric și nu schimbă rezultatul), instruirea este în termen și angajamentul este trecut. Neconform = un cont activ fără rând în registru sau fără nicio abilitare valabilă (toate rândurile lui sunt expirate sau încă nevalabile). De verificat = rândurile contului nu au niciun nivel de abilitare (de exemplu rânduri preluate de pe stație), fără dată de instruire, instruire mai veche decât termenul din profil, fără dată a angajamentului, dată ilizibilă ori în viitor, sau stația nu are niciun cont local de persoană de comparat (atunci se verifică doar instruirea și angajamentul persoanelor din registru). Nedeterminat = registrul nu există, nu a putut fi citit sau nu are niciun rând (registru nedefinit), sau lista conturilor locale nu a putut fi citită. Limite: verificarea se bazează pe ce a fost scris în registru; aplicația nu poate arăta că instruirea sau angajamentul au avut loc; conturile de domeniu nu se compară cu lista locală.
+- **Cum se citește rezultatul:** Conform = fiecare cont activ este în registru și are cel puțin o abilitare valabilă la data controlului (rândurile expirate rămân ca istoric și nu schimbă rezultatul), instruirea este în termen și angajamentul este trecut. Neconform = un cont activ fără rând în registru sau fără nicio abilitare valabilă (toate rândurile lui sunt expirate sau încă nevalabile). De verificat = rândurile contului nu au niciun nivel de abilitare (de exemplu rânduri preluate de pe stație), fără dată de instruire, instruire mai veche decât termenul din profil, fără dată a angajamentului, dată ilizibilă ori în viitor, sau stația nu are niciun cont local de persoană de comparat (atunci se verifică doar instruirea și angajamentul persoanelor din registru). Nedeterminat = registrul nu există, nu a putut fi citit sau nu are niciun rând (registru nedefinit), sau lista conturilor locale nu a putut fi citită. Limite: verificarea se bazează pe ce a fost scris în registru; aplicația nu poate arăta că instruirea sau angajamentul au avut loc; conturile de domeniu nu se compară cu lista locală. Pe Windows 11 cu „Protecția administratorului” pornită, sistemul creează singur un cont ascuns de administrator, cu numele „admin_” urmat de numele utilizatorului: un astfel de cont poate fi cel făcut de Windows, dar numele singur nu dovedește acest lucru. Verificați în Securitate Windows → Protecția contului dacă „Protecția administratorului” este pornită și dacă persoana al cărei nume urmează după „admin_” are cont pe stație; dacă nu, tratați contul ca pe unul creat de o persoană.
 
 ### D01
 

@@ -128,7 +128,7 @@ public static class CaseLoader
         var result = new InvestigationResult { Case = ws };
         if (ff is not null)
         {
-            result.Findings.AddRange(ff.Findings);
+            result.Findings.AddRange(ff.Findings.Select(LogAnalyzer.Dfir.Privacy.SecretMask.Of));   // a case of an older version has the passwords in its file
             result.Gaps.AddRange(ff.Gaps);
             result.FindingsJson = Path.Combine(analysis, "findings.json");
             try { result.PeTriage.AddRange(LogAnalyzer.Dfir.Detection.PeTriageFile.Read(Path.Combine(analysis, "pe_triage.json"))); }

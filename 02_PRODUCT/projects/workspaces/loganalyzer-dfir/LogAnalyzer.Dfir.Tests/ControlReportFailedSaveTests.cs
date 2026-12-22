@@ -16,6 +16,14 @@ public class ControlReportFailedSaveTests
         return r;
     }
 
+    /// <summary>The first report of a case is read-only once it is saved.</summary>
+    private static void Clean(string root)
+    {
+        if (!Directory.Exists(root)) return;
+        foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+        Directory.Delete(root, true);
+    }
+
     private static CaseWorkspace Case(string root) =>
         CaseWorkspace.Create(root, new CaseInfo { CaseId = "CASE-CTRL", Name = "control", CreatedAtUtc = DateTimeOffset.UtcNow, Scope = TestScopes.Valid() });
 
@@ -39,7 +47,7 @@ public class ControlReportFailedSaveTests
             Assert.EndsWith("control_report_2.json", json);
             Assert.EndsWith("_2.pdf", pdf);
         }
-        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        finally { Clean(root); }
     }
 
     [Fact]
@@ -57,6 +65,6 @@ public class ControlReportFailedSaveTests
             Assert.Empty(problems);
             Assert.Contains("control_report_2.json este deteriorat", Assert.Single(olderUsed));
         }
-        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        finally { Clean(root); }
     }
 }

@@ -14,7 +14,7 @@ public sealed class InvestigationTechniquesTests
         while (!File.Exists(Path.Combine(root.FullName, "LogAnalyzer.slnx"))) root = root.Parent ?? throw new DirectoryNotFoundException("LogAnalyzer.slnx");
         string[] folders = ["LogAnalyzer.Dfir.Core/Analysis", "LogAnalyzer.Dfir.Core/Memory", "LogAnalyzer.Dfir.Core/Network", "LogAnalyzer.Dfir.Windows/Investigation"];
         var inCode = folders.SelectMany(f => Directory.EnumerateFiles(Path.Combine(root.FullName, f), "*.cs", SearchOption.AllDirectories))
-            .Where(f => Path.GetFileName(f) != "InvestigationTechniques.cs")
+            .Where(f => Path.GetFileName(f) is not ("InvestigationTechniques.cs" or "AttackNumbers.cs"))   // the list itself, and the table „old number, number of today”
             .SelectMany(File.ReadLines).Where(l => !l.TrimStart().StartsWith("//"))
             .SelectMany(l => Regex.Matches(l, @"""(T1\d{3}(\.\d{3})?)""")).Select(m => m.Groups[1].Value);
         var inLists = Regex.Matches(File.ReadAllText(Path.Combine(root.FullName, "LogAnalyzer.Dfir.Core/Analysis/Data/rule_lists.json")), @"""mitre"":\s*""(T1\d{3}(\.\d{3})?)""").Select(m => m.Groups[1].Value);

@@ -21,7 +21,7 @@ public sealed class PageShortcutsTests
     public void The_pages_that_name_F5_have_a_reload_button_it_finds(string view)
     {
         var xaml = File.ReadAllText(Path.Combine(Views(), view + ".xaml"));
-        var buttons = Regex.Matches(xaml, "<Button Content=\"([^\"]*)\"[^>]*\\(F5\\)");
+        var buttons = Regex.Matches(xaml, "<Button Content=\"([^\"]*)\"[^>]*tasta F5");
         Assert.NotEmpty(buttons);
         Assert.All(buttons, b => Assert.True(PageShortcuts.IsReload(b.Groups[1].Value)));
     }

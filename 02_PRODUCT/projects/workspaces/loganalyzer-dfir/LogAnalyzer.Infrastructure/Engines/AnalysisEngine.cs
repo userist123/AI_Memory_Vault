@@ -175,7 +175,7 @@ namespace LogAnalyzer.Infrastructure
                     Setting(Under(@"\Policies\Microsoft\Windows Defender") ? "High" : "Medium", "T1562.001", "NIST SP 800-53 - SI-3", "Windows Defender este oprit în registru: DisableAntiSpyware = 1",
                         "Registrul cere oprirea antivirusului Defender. Motivul poate fi alt antivirus sau politica organizației, dar așa procedează și programele rele. Versiunile noi de Windows pot ignora valoarea: verificați pe stație starea reală a protecției.");
                 else if (Under(@"\CurrentVersion\Policies\System") && Is("EnableLUA", 0))
-                    Setting("High", "", "CIS Benchmark - User Account Control", "UAC este dezactivat: EnableLUA = 0",
+                    Setting("High", "", "NIST SP 800-53 - AC-6", "UAC este dezactivat: EnableLUA = 0",
                         "Controlul contului de utilizator (UAC) este oprit: programele pornite de un administrator au drepturi depline, fără nicio întrebare. Poate fi o alegere a administratorului, pentru programe vechi.");
                 else if (Under(@"\Control\Terminal Server\WinStations\RDP-Tcp") && Is("UserAuthentication", 0))
                     Setting("Medium", "", "ISO/IEC 27001:2013 - A.13.1.1", "Autentificarea la nivel de rețea (NLA) nu este cerută pentru RDP: UserAuthentication = 0",

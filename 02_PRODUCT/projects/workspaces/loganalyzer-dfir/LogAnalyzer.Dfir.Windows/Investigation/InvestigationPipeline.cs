@@ -1020,7 +1020,7 @@ public sealed class InvestigationPipeline
         schemaManifest.Anchor = ws.Anchor();   // chain heads: a copy held outside the case makes truncation at the end detectable
         schemaManifest.Write(Path.Combine(analysisDir, SchemaVersions.ManifestFile));
         ws.RecordOutput("Analysis/" + SchemaVersions.ManifestFile, Producer, DfirInfo.ApplicationVersion);
-        ws.Audit("investigation.end", $"{r.Timeline.Count} events, {r.Findings.Count} findings, {r.Gaps.Count} gaps, state {state.ToSpec()}");
+        ws.Audit("investigation.end", $"{r.Timeline.Count} events, {r.Findings.Count} findings, {r.Gaps.Count(g => !g.IsNote)} gaps, state {state.ToSpec()}");
         r.LoadCustody(ws, CancellationToken.None);   // review round 2: never cancelled after investigation.end (a late cancel would rewrite a finished run as cancelled). Last: the tab shows every custody entry of this run (outputs, parsing), with or without collection
         return r;
     }
@@ -1128,7 +1128,7 @@ public static class LiveStateAnalyzer
                 SupportingEvidence = [LiveRef(item, $"WmiSubscriptions[{w.Filter}->{w.Consumer}]", "Stare live: abonamente WMI",
                     ("Filter", w.Filter), ("FilterQuery", w.FilterQuery), ("Consumer", w.Consumer), ("ConsumerClass", w.ConsumerClass), ("Command", w.Command))],
                 AlternativeExplanations = ["Unii producători de calculatoare și de produse de administrare folosesc abonamente WMI legitime; comparați comanda cu produsele instalate."],
-                RecommendedNextSteps = ["Verificați comanda cu Get-CimInstance (pașii din secțiunea „Cum verifici tu”) și identificați programul care a creat abonamentul."],
+                RecommendedNextSteps = ["Verificați comanda cu Get-CimInstance (pașii din secțiunea „Cum se verifică”) și identificați programul care a creat abonamentul."],
             };
         foreach (var st in snap.Startup ?? [])
         {
@@ -1144,7 +1144,7 @@ public static class LiveStateAnalyzer
                 SupportingEvidence = [LiveRef(item, $"Startup[{st.Path}]", "Stare live: foldere Startup",
                     ("Path", st.Path), ("Target", st.Target), ("Arguments", st.Arguments), ("Sha256", st.Sha256), ("Size", st.Size.ToString(CultureInfo.InvariantCulture)), ("Modified", st.ModifiedUtc), ("Signature", st.Signature))],
                 AlternativeExplanations = ["Unele aplicații instalate de utilizator își pun scurtături în Startup pentru a porni cu sistemul."],
-                RecommendedNextSteps = ["Verificați fișierul și ținta scurtăturii (pașii din „Cum verifici tu”) și semnătura digitală a programului."],
+                RecommendedNextSteps = ["Verificați fișierul și ținta scurtăturii (pașii din „Cum se verifică”) și semnătura digitală a programului."],
             };
         }
     }
