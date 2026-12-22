@@ -28,11 +28,11 @@ LogAnalyzer.KeyGen license-keygen E:\chei\licenta.key E:\chei\licenta-publica.tx
 
 | Variabilă | Ce conține | Fără ea |
 |---|---|---|
-| `LOGANALYZER_LICENSE_PUBLIC_KEYS` | cheia publică de licență (base64); mai multe chei pe linii separate sau cu `;` | pachetul refuză orice licență; o etichetă de versiune eșuează |
+| `LOGANALYZER_LICENSE_PUBLIC_KEYS` | numai dacă pachetele trebuie construite cu altă cheie decât cea din depozit: cheia publică de licență (base64); mai multe chei pe linii separate sau cu `;` | se folosește cheia din `LogAnalyzer.Core/Licensing/license-public-keys.txt` |
 | `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` | cheia publică a politicii de stație (secțiunea 8) | Arhipelag și Continent nu acceptă nicio politică semnată; Continent rămâne în mod izolat |
 | `LOGANALYZER_SUPPORT_CONTACT` | contactul de suport încorporat la construire | pachetul nu are contactul dumneavoastră |
 
-Pentru construire locală, cheile publice de licență se pun în `<W>/LogAnalyzer.Core/Licensing/license-public-keys.txt` (fișierul se creează).
+Cheia publică de licență este în depozit, în `<W>/LogAnalyzer.Core/Licensing/license-public-keys.txt`, și intră în orice pachet construit, local sau în CI. Un pachet acceptă numai licențele semnate cu perechea ei privată. Verificați perechea înainte de prima livrare: Manager Licențe spune, când încărcați cheia privată, dacă aplicația o acceptă. La schimbarea cheii adăugați linia nouă lângă cea veche; licențele emise cu o cheie scoasă din fișier nu mai sunt acceptate de pachetele noi. Fără nicio cheie, pachetul refuză orice licență, iar o etichetă de versiune eșuează.
 
 ## 3. Semnarea codului (opțională, dar recomandată)
 

@@ -1,0 +1,4 @@
+# Cheia publică cu care aplicația verifică licențele (ECDSA P-256, SubjectPublicKeyInfo, base64), câte una pe linie.
+# Nu este un secret. Cheia privată, cu care se emit licențele, rămâne numai la furnizor și nu ajunge niciodată în depozit.
+# Pentru schimbarea cheii se adaugă linia nouă lângă cea veche, ca licențele deja emise să rămână valabile.
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEB4GOPvLjJTzw2pst67zcGTmMezgO7yV5qRvXfci+ntcijxIfHuXipPIx3jBAbQEcJzak6YAgyeXj3qq/Mk1Xyw==

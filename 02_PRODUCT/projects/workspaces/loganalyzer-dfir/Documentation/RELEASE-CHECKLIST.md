@@ -19,7 +19,7 @@ Se parcurge în ordine, înainte de orice distribuție externă. Există trei ex
 
 ### Pachet, instalator și semnare
 
-- [ ] Variabila de repository `LOGANALYZER_LICENSE_PUBLIC_KEYS` (chei publice ECDSA P-256, base64) este setată; fără ea un tag `loganalyzer-v*` eșuează, iar pachetul refuză orice licență
+- [ ] Cheia publică din `LogAnalyzer.Core/Licensing/license-public-keys.txt` (ECDSA P-256, base64) este perechea cheii private cu care se emit licențele (Manager Licențe o confirmă); variabila de repository `LOGANALYZER_LICENSE_PUBLIC_KEYS`, dacă este setată, o înlocuiește. Fără nicio cheie un tag `loganalyzer-v*` eșuează, iar pachetul refuză orice licență
 - [ ] Variabila `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` (cheia publică a politicii de stație, o singură linie base64, ECDSA P-256) este setată sau cheia este comisă; fără ea pachetele Arhipelag și Continent se construiesc (cu avertisment), dar nu acceptă nicio politică de stație: Continent rămâne izolat, Arhipelag nu poate fi restrâns și nu primește rolul CSIRT. Insula nu primește niciodată cheia
 - [ ] Variabila `LOGANALYZER_SUPPORT_CONTACT` (text, cel mult 200 de caractere) este setată; apare în „Despre și licență”. Fără ea pachetul se construiește (cu avertisment), fără rând de contact
 - [ ] Derogarea `release-gate/waivers/<versiune>.json` este semnată și comisă (fără ea poarta nu trece: corpusul real și comparația nu rulează în CI)

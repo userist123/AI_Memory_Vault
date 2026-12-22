@@ -237,18 +237,22 @@ jobs:
         with:
           global-json-file: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/global.json
 
-      # Licence public key(s) (public, a repository variable): embedded at publish (LogAnalyzer.Core.csproj). Without one, the package
-      # refuses every licence, so a release build fails here.
+      # Licence public key(s), embedded at publish (LogAnalyzer.Core.csproj): the committed file, or the repository variable when it is set
+      # (it replaces the file). Without any key the package refuses every licence, so a release build fails here.
       - name: Licence public key
         shell: pwsh
         env:
           LICENSE_KEYS: ${{ vars.LOGANALYZER_LICENSE_PUBLIC_KEYS }}
           IS_RELEASE: ${{ (github.ref_type == 'tag' && startsWith(github.ref_name, 'loganalyzer-v')) || (github.event_name == 'workflow_dispatch' && inputs.enforce_gate) }}
         run: |
-          $keys = @($env:LICENSE_KEYS -split '[\r\n;]+' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+          $file = Join-Path $PWD 'LogAnalyzer.Core/Licensing/license-public-keys.txt'
+          $source = 'LOGANALYZER_LICENSE_PUBLIC_KEYS'
+          $lines = @($env:LICENSE_KEYS -split '[\r\n;]+' | Where-Object { $_.Trim() })
+          if ($lines.Count -eq 0 -and (Test-Path -LiteralPath $file)) { $source = 'license-public-keys.txt'; $lines = [IO.File]::ReadAllLines($file) }
+          $keys = @($lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
           if ($keys.Count -eq 0) {
-            if ($env:IS_RELEASE -eq 'true') { Write-Host "::error::Variabila de repository LOGANALYZER_LICENSE_PUBLIC_KEYS lipsește: un pachet de vânzare ar refuza orice licență"; exit 1 }
-            Write-Host "::warning::LOGANALYZER_LICENSE_PUBLIC_KEYS nu este setată: pachetul acesta refuză orice licență"
+            if ($env:IS_RELEASE -eq 'true') { Write-Host "::error::Nicio cheie publică de licență (nici în license-public-keys.txt, nici în variabila LOGANALYZER_LICENSE_PUBLIC_KEYS): un pachet de vânzare ar refuza orice licență"; exit 1 }
+            Write-Host "::warning::Nicio cheie publică de licență: pachetul acesta refuză orice licență"
             exit 0
           }
           foreach ($key in $keys) {
@@ -259,11 +263,11 @@ jobs:
               $ecdsa.ImportSubjectPublicKeyInfo($der, [ref]$read)
               $curve = $ecdsa.ExportParameters($false).Curve.Oid
               if ($read -ne $der.Length -or ($curve.Value -ne '1.2.840.10045.3.1.7' -and $curve.FriendlyName -ne 'nistP256')) { throw 'nu este o cheie P-256' }
-            } catch { Write-Host "::error::LOGANALYZER_LICENSE_PUBLIC_KEYS conține o valoare care nu este o cheie publică ECDSA P-256 (SubjectPublicKeyInfo, base64)"; exit 1 }
+            } catch { Write-Host "::error::$source conține o valoare care nu este o cheie publică ECDSA P-256 (SubjectPublicKeyInfo, base64)"; exit 1 }
           }
-          New-Item -ItemType Directory -Force -Path LogAnalyzer.Core/Licensing | Out-Null
-          [IO.File]::WriteAllText((Join-Path $PWD 'LogAnalyzer.Core/Licensing/license-public-keys.txt'), (($keys -join "`n") + "`n"))
-          Write-Host "OK: $($keys.Count) cheie(i) publică(e) de licență"
+          New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
+          [IO.File]::WriteAllText($file, (($keys -join "`n") + "`n"))
+          Write-Host "OK: $($keys.Count) cheie(i) publică(e) de licență, din $source"
 
       # Public key of the station policy (a repository variable), embedded at publish by the Retea and Internet projects only. Standalone never
       # gets one. Without it those packages cannot accept any signed station policy: a warning, not an error (a valid, safe product).
