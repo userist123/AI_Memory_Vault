@@ -13,15 +13,9 @@ detection:
     NewProcessName|endswith:
       - '\wscript.exe'
       - '\cscript.exe'
-  where:
-    CommandLine|contains:
-      - '\Downloads\'
-      - '\Temp\'
-      - '%TEMP%'
-      - '%TMP%'
   script:
-    CommandLine|re: '(?i)\.(vbs|vbe|js|jse|wsf)\b'
-  condition: event and (tool and where and script)
+    CommandLine|re: '(?i)("(?>[^"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^"]*\.(vbs|vbe|js|jse|wsf)"|(^|\s)(?>[^\s"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^\s"]*\.(vbs|vbe|js|jse|wsf)(?=\s|$))'
+  condition: event and (tool and script)
 falsepositives:
   - 'Instalatoare care extrag un script în folderul temporar și îl rulează.'
 level: medium
@@ -46,15 +40,9 @@ detection:
     - OriginalFileName:
         - 'wscript.exe'
         - 'cscript.exe'
-  where:
-    CommandLine|contains:
-      - '\Downloads\'
-      - '\Temp\'
-      - '%TEMP%'
-      - '%TMP%'
   script:
-    CommandLine|re: '(?i)\.(vbs|vbe|js|jse|wsf)\b'
-  condition: event and (tool and where and script)
+    CommandLine|re: '(?i)("(?>[^"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^"]*\.(vbs|vbe|js|jse|wsf)"|(^|\s)(?>[^\s"]*?([\\/]Downloads[\\/]|[\\/]Temp[\\/]|%TEMP%|%TMP%))[^\s"]*\.(vbs|vbe|js|jse|wsf)(?=\s|$))'
+  condition: event and (tool and script)
 falsepositives:
   - 'Instalatoare care extrag un script în folderul temporar și îl rulează.'
 level: medium

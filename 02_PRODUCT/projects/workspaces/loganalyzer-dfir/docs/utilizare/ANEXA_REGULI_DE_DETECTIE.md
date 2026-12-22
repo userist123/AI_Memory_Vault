@@ -28,7 +28,7 @@
 
 ### Arhivă creată cu parolă (rar sau 7-Zip)
 
-- **Ce caută:** Rar, WinRAR sau 7-Zip adăugând fișiere într-o arhivă protejată cu parolă. Datele adunate astfel nu mai pot fi inspectate pe traseu. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** Rar, WinRAR sau 7-Zip adăugând fișiere într-o arhivă protejată cu parolă. Datele adunate astfel nu mai pot fi inspectate pe traseu. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Ce scapă: parola cerută la tastatură (-p sau -hp fără valoare), care nu apare în linia de comandă.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1560
 - **Nivel:** mediu
@@ -76,9 +76,19 @@
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_lsass_dump_comsvcs.yml`
 
+### Cerere de copiere între stație și un depozit la distanță cu rclone sau unelte MEGA
+
+- **Ce caută:** Rclone cu o operație de copiere, mutare sau sincronizare care numește o țintă la distanță, ori o unealtă MEGA de încărcare. Regula nu deosebește sensul: se vede și o descărcare de pe depozit. Când ținta la distanță este destinația, datele pleacă de pe stație. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
+- **Tehnica MITRE ATT&CK:** T1567.002
+- **Nivel:** mediu
+- **Cauze legitime cunoscute:** Backup în cloud configurat de administrator.
+- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
+- **Fișierul regulii:** `sigma/win_cloud_sync_tool_upload.yml`
+
 ### Cerere de creare a unui proces pe alt calculator prin WMI
 
-- **Ce caută:** Wmic cu un calculator țintă (/node) cerând crearea unui proces pe el. Poate însemna rulare de comenzi în altă stație. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** Wmic cu un calculator țintă (/node) cerând crearea unui proces pe el. Poate însemna rulare de comenzi în altă stație. Țintele localhost, 127.0.0.1 și punct sunt excluse; o comandă care își numește propria stație prin numele ei se potrivește totuși. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1047
 - **Nivel:** ridicat
@@ -125,16 +135,6 @@
 - **Cauze legitime cunoscute:** Nu se cunoaște o folosire obișnuită a acestei forme.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
 - **Fișierul regulii:** `sigma/win_wmi_output_to_admin_share.yml`
-
-### Copiere sau sincronizare către un depozit la distanță cu rclone sau unelte MEGA
-
-- **Ce caută:** Rclone cu o operație de copiere către o țintă la distanță ori o unealtă MEGA de încărcare. Poate muta multe date spre un serviciu de stocare din Internet. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
-- **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1567.002
-- **Nivel:** mediu
-- **Cauze legitime cunoscute:** Backup în cloud configurat de administrator.
-- **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
-- **Fișierul regulii:** `sigma/win_cloud_sync_tool_upload.yml`
 
 ### Căutare a parolelor lăsate în politicile de grup (cpassword)
 
@@ -228,7 +228,7 @@
 
 ### Proces creat prin WMI pe această stație
 
-- **Ce caută:** Wmic cerând crearea unui proces. Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** Wmic cerând crearea unui proces. Fără calculator țintă sau cu ținta localhost, 127.0.0.1 ori punct; o țintă scrisă cu numele stației este socotită alt calculator. Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1047
 - **Nivel:** mediu
@@ -408,7 +408,7 @@
 
 ### certutil folosit pentru a aduce un fișier de la o adresă
 
-- **Ce caută:** Certutil cu opțiunea de preluare a unei adrese web. Utilitarul de certificate poate fi folosit ca să descarce fișiere pe lângă controalele obișnuite. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** Certutil cu opțiunea de preluare a unei adrese web. Ștergerea unei intrări din memoria de adrese (ultimul cuvânt „delete”, cum face curățarea listelor de revocare) nu se potrivește. Utilitarul de certificate poate fi folosit ca să descarce fișiere pe lângă controalele obișnuite. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
 - **Tehnica MITRE ATT&CK:** T1105
 - **Nivel:** ridicat

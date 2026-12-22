@@ -1,7 +1,7 @@
 title: Proces creat prin WMI pe această stație (Security 4688)
 id: c5fd2303-0cb8-5efe-b646-16b1f841126e
 status: experimental
-description: 'Ce s-a văzut: wmic cerând crearea unui proces. Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+description: 'Ce s-a văzut: wmic cerând crearea unui proces. Fără calculator țintă sau cu ținta localhost, 127.0.0.1 ori punct; o țintă scrisă cu numele stației este socotită alt calculator. Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
 date: 2026-12-22
 logsource:
   product: windows
@@ -21,7 +21,9 @@ detection:
     CommandLine|contains:
       - '/node:'
       - '-node:'
-  condition: event and (tool and op and not remote)
+  localnode:
+    CommandLine|re: '(?i)[-/]node:\s*["'']?(127\.0\.0\.1|localhost|\.)["'']?(\s|$)'
+  condition: event and (tool and op and (not remote or localnode))
 falsepositives:
   - 'Scripturi de administrare și de inventar mai vechi.'
 level: medium
@@ -31,7 +33,7 @@ tags:
 title: Proces creat prin WMI pe această stație (Sysmon 1)
 id: eb6ab9ee-8a58-5fb8-9aa4-bdc1692e8a86
 status: experimental
-description: 'Ce s-a văzut: wmic cerând crearea unui proces. Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+description: 'Ce s-a văzut: wmic cerând crearea unui proces. Fără calculator țintă sau cu ținta localhost, 127.0.0.1 ori punct; o țintă scrisă cu numele stației este socotită alt calculator. Procesul pornește din serviciul WMI, fără legătură vizibilă cu cel care l-a cerut. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
 date: 2026-12-22
 logsource:
   product: windows
@@ -53,7 +55,9 @@ detection:
     CommandLine|contains:
       - '/node:'
       - '-node:'
-  condition: event and (tool and op and not remote)
+  localnode:
+    CommandLine|re: '(?i)[-/]node:\s*["'']?(127\.0\.0\.1|localhost|\.)["'']?(\s|$)'
+  condition: event and (tool and op and (not remote or localnode))
 falsepositives:
   - 'Scripturi de administrare și de inventar mai vechi.'
 level: medium
