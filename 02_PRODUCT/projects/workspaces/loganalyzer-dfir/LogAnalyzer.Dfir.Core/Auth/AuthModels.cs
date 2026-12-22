@@ -124,10 +124,10 @@ public sealed record SignInResult(bool Ok, string Reason, string Message, AuthSe
 /// <summary>One signed-in user. Created only by <see cref="AuthService"/>.</summary>
 public sealed class AuthSession
 {
-    internal AuthSession(string account, string person, AuthRole role, bool primary, SignInMode mode, string? cardThumbprint, string? reader, DateTimeOffset now)
+    internal AuthSession(string account, string person, AuthRole role, bool primary, SignInMode mode, string? cardThumbprint, string? reader, DateTimeOffset now, Func<long>? ticks = null)
     {
         Id = Guid.NewGuid(); Account = account; Person = person; Role = role; IsPrimaryAdmin = primary; Mode = mode;
-        CardThumbprint = cardThumbprint; CardReader = reader; SignedInUtc = now; LastActivityUtc = now;
+        CardThumbprint = cardThumbprint; CardReader = reader; SignedInUtc = now; _ticks = ticks ?? (() => Environment.TickCount64); _lastActivity = _ticks();
     }
 
     public Guid Id { get; }
@@ -139,7 +139,13 @@ public sealed class AuthSession
     public string? CardThumbprint { get; }
     public string? CardReader { get; }
     public DateTimeOffset SignedInUtc { get; }
-    public DateTimeOffset LastActivityUtc { get; private set; }
+    // Inactivity is measured with a counter that only goes forward: the wall clock can be corrected backwards, and a session would then never be idle.
+    private readonly Func<long> _ticks;
+    private long _lastActivity;
+    internal long IdleLimitMs { get; set; } = long.MaxValue;
+    internal long IdleMs => _ticks() - _lastActivity;
+    /// <summary>The person accepted the warning of an unprotected auth folder when signing in; asked of nobody else, used only to unlock this session.</summary>
+    internal bool StoreAcknowledged { get; set; }
     public bool Locked { get; internal set; }
     public string LockReason { get; internal set; } = "";
     public bool Ended { get; internal set; }
@@ -149,5 +155,8 @@ public sealed class AuthSession
     /// <summary>"card ab12cd34ef56" / "parolă": how this session was authenticated (for the audit "who" source).</summary>
     public string Method => Mode == SignInMode.Card ? $"card {CardThumbprint?[..Math.Min(12, CardThumbprint.Length)]}" : "parolă";
 
-    public void Touch(DateTimeOffset now) { if (!Locked && !Ended && now > LastActivityUtc) LastActivityUtc = now; }
+    /// <summary>Somebody is at the station. A session already idle past the limit is not revived (the key that wakes a sleeping station comes before the next check).</summary>
+    public void Touch() { if (!Locked && !Ended && IdleMs < IdleLimitMs) _lastActivity = _ticks(); }
+
+    internal void RestartIdle() => _lastActivity = _ticks();
 }

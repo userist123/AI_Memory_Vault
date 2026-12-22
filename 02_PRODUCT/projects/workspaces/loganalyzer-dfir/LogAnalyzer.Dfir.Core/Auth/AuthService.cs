@@ -37,6 +37,7 @@ public sealed partial class AuthService
 
     private readonly object _gate = new();
     private readonly Func<DateTimeOffset> _clock;
+    private readonly Func<long> _ticks;
     private readonly bool _classified;
     private readonly Dictionary<Guid, AuthSession> _sessions = [];
     private readonly AuthStoreSecurity _security;
@@ -85,8 +86,10 @@ public sealed partial class AuthService
     /// HG 585 ID-03: when true, every sign-in must carry a <see cref="NoticeAcceptance"/>; without it the service itself refuses (reason
     /// <see cref="NoticeNotAcceptedReason"/>, audited). The application turns it on in one place (AuthApp), so no sign-in path can skip the notice.
     /// </param>
-    public AuthService(string? dir = null, bool classifiedEdition = false, Func<DateTimeOffset>? clock = null, AuthStoreSecurity? security = null, bool requireNoticeAcceptance = false)
+    public AuthService(string? dir = null, bool classifiedEdition = false, Func<DateTimeOffset>? clock = null, AuthStoreSecurity? security = null, bool requireNoticeAcceptance = false,
+        Func<long>? monotonicMs = null)
     {
+        _ticks = monotonicMs ?? MonotonicMs;
         _requireNotice = requireNoticeAcceptance;
         Dir = dir ?? DefaultDir;
         _classified = classifiedEdition;
@@ -95,6 +98,14 @@ public sealed partial class AuthService
         _security = security ?? (dir is null && OperatingSystem.IsWindows() ? AuthStoreSecurity.Windows() : AuthStoreSecurity.None);
         if (!ReferenceEquals(_security, AuthStoreSecurity.None)) { SealAudit(); ReportWitnessMove(probe: true); }
     }
+
+    /// <summary>
+    /// Milliseconds since Windows started, for the inactivity lock. GetTickCount64 counts the time spent in sleep and hibernation, so that time is inactivity
+    /// (QueryUnbiasedInterruptTime would not). Called directly, so that it does not depend on what Environment.TickCount64 counts in a given runtime.
+    /// </summary>
+    private static long MonotonicMs() => OperatingSystem.IsWindows() ? (long)GetTickCount64() : Environment.TickCount64;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern ulong GetTickCount64();
 
     private LogAnalyzer.Dfir.Case.IHeadWitness? _witness;
     private readonly HashSet<string> _reportedMoves = new(StringComparer.OrdinalIgnoreCase);   // planner #10 item 5: every move, not only the last one
@@ -441,6 +452,7 @@ public sealed partial class AuthService
                 warnings.Add(store.Message);
             }
             var s = NewSession(acc, SignInMode.Password, null, null);
+            s.StoreAcknowledged = !store.Protected;
             Audit("auth.signin", acc.Account, acc.Account, "ok", "password", WithNotice("mod=parolă", notice));
             AuditNoticeAccepted(acc, notice);
             return new SignInResult(true, "ok", "autentificat cu parolă", s, warnings);
@@ -480,6 +492,7 @@ public sealed partial class AuthService
                 warnings.Add(store.Message);
             }
             var s = NewSession(acc, SignInMode.Card, card.Sha256Thumbprint, card.Reader);
+            s.StoreAcknowledged = !store.Protected;
             Audit("auth.signin", acc.Account, acc.Account, "ok", "card", WithNotice("mod=card+PIN", notice), Short(card.Sha256Thumbprint), card.Reader);
             AuditNoticeAccepted(acc, notice, Short(card.Sha256Thumbprint), card.Reader);
             return new SignInResult(true, "ok", "autentificat cu card", s, warnings);

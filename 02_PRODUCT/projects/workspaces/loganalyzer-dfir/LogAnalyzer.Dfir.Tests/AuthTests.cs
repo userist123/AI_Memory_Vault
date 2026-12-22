@@ -34,7 +34,8 @@ public sealed class AuthTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
-    private AuthService Svc(bool classified = false) => new(_dir, classified, () => _now);
+    // inactivity is counted by a monotonic counter; here it advances with the test clock unless a test moves it apart
+    private AuthService Svc(bool classified = false) => new(_dir, classified, () => _now, monotonicMs: () => _now.ToUnixTimeMilliseconds());
 
     /// <summary>First run done, CA imported, an operator "ion" with an enrolled card; returns the admin (password) session.</summary>
     private (AuthService Svc, AuthSession Admin, X509Certificate2Holder Ion) Setup(bool classified = false, bool importCrl = true)
@@ -628,11 +629,87 @@ public sealed class AuthTests : IDisposable
         var (svc, _, _) = Setup();
         var s = svc.SignInWithCard(_card).Session!;
         var idle = svc.Policy.IdleLockMinutes;
-        _now = _now.AddMinutes(idle - 1); s.Touch(_now);
+        _now = _now.AddMinutes(idle - 1); s.Touch();
         _now = _now.AddMinutes(idle - 1);
         Assert.Equal(SessionStatus.Active, svc.CheckSession(s, _card));
         _now = _now.AddMinutes(2);
         Assert.Equal(SessionStatus.Locked, svc.CheckSession(s, _card));
+    }
+
+    [Fact]
+    public void A_clock_corrected_backwards_does_not_stop_the_idle_lock_and_a_late_key_does_not_revive_an_idle_session()
+    {
+        long ticks = 0;
+        var svc = new AuthService(_dir, false, () => _now, monotonicMs: () => ticks);
+        Assert.True(svc.CreatePrimaryAdmin(Admin, "Administrator Principal", Pw).Ok);
+        var s = svc.SignInWithPassword(Admin, Pw).Session!;
+        var idle = (long)TimeSpan.FromMinutes(svc.Policy.IdleLockMinutes).TotalMilliseconds;
+
+        _now = _now.AddYears(-14);                                  // the wall clock is corrected backwards
+        ticks += idle - 1;
+        Assert.Equal(SessionStatus.Active, svc.CheckSession(s, null));
+        s.Touch();
+        ticks += idle - 1;
+        Assert.Equal(SessionStatus.Active, svc.CheckSession(s, null));
+        ticks += 1;
+        s.Touch();                                                  // the key that wakes a sleeping station, before the check
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(s, null));
+        Assert.True(svc.Unlock(s, password: Pw).Ok);
+        Assert.Equal(SessionStatus.Active, svc.CheckSession(s, null));
+    }
+
+    [Fact]
+    public void A_session_signed_in_on_an_unprotected_store_with_the_warning_accepted_can_be_unlocked_and_the_acceptance_stays_with_it()
+    {
+        long ticks = 0;
+        var open = false;
+        var security = new AuthStoreSecurity { CheckAcl = _ => new StoreAclResult(!open, open ? ["scriere pentru utilizatori"] : []), ChainKey = _ => (new byte[32], false) };
+        var svc = new AuthService(_dir, false, () => _now, security, monotonicMs: () => ticks);
+        Assert.True(svc.CreatePrimaryAdmin(Admin, "Administrator Principal", Pw).Ok);
+        var protectedSession = svc.SignInWithPassword(Admin, Pw).Session!;
+        open = true;
+        Assert.False(svc.SignInWithPassword(Admin, Pw).Ok);         // never without the acknowledgement
+        var acknowledged = svc.SignInWithPassword(Admin, Pw, acknowledgeUnprotectedStore: true).Session!;
+
+        ticks += (long)TimeSpan.FromHours(9).TotalMilliseconds;
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(acknowledged, null));
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(protectedSession, null));
+        Assert.True(svc.Unlock(acknowledged, password: Pw).Ok);
+        Assert.Equal("store_unprotected", svc.Unlock(protectedSession, password: Pw).Reason);   // another session's acceptance is not its own
+        Assert.False(svc.SignInWithPassword(Admin, Pw).Ok);
+    }
+
+    /// <summary>A card whose PIN window stays open while the application does something else.</summary>
+    private sealed class SlowPin(ICardProvider card, Action duringPin) : ICardProvider
+    {
+        public IReadOnlyList<CardCertificate> Enumerate() => card.Enumerate();
+        public byte[] Sign(CardCertificate c, byte[] data) { duringPin(); return card.Sign(c, data); }
+        public bool IsPresent(string sha256Thumbprint) => card.IsPresent(sha256Thumbprint);
+    }
+
+    [Fact]
+    public void The_session_locks_while_the_enrolment_PIN_window_is_open_and_then_nothing_is_enrolled()
+    {
+        var (svc, admin, _) = Setup();
+        var second = new SoftwareCardProvider();
+        second.Insert(_ca.Issue("Admin", T0.AddYears(-1), T0.AddYears(2)));
+        var checkedInTime = false;
+        var status = SessionStatus.Active;
+        var slow = new SlowPin(second, () =>
+        {
+            _now = _now.AddMinutes(svc.Policy.IdleLockMinutes + 1);
+            var check = System.Threading.Tasks.Task.Run(() => status = svc.CheckSession(admin, null));
+            checkedInTime = check.Wait(TimeSpan.FromSeconds(10));
+        });
+
+        var r = svc.EnrollCard(admin, Admin, second.Enumerate()[0], slow);
+
+        Assert.True(checkedInTime, "the check of the session waited for the PIN window");
+        Assert.Equal(SessionStatus.Locked, status);
+        Assert.False(r.Ok);
+        Assert.Equal("not_signed_in", r.Reason);
+        Assert.Contains("nu a fost înrolat", r.Message);
+        Assert.Empty(svc.Accounts().Single(a => a.Account == Admin).Cards);
     }
 
     [Fact]
