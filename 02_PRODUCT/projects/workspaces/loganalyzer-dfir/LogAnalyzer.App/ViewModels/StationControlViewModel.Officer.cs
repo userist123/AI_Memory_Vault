@@ -194,7 +194,7 @@ namespace LogAnalyzer.UI.ViewModels
                 OfficerStatus = $"Raport semnat de ofițerul de securitate {v.SignerName}. Verificare: {v.VerdictWord} — {v.Headline}.";
                 OfficerInfo = $"Raportul semnat: {signedPath}{Environment.NewLine}{v.ToPlainText()}{Environment.NewLine}{AnchorAfterSigningText()}";
                 Status = "Raportul a fost semnat cu certificatul calificat de pe card.";
-                if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(signedPath, allowUnc: true) is { } notOpened) Status += " " + notOpened;
+                if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(signedPath) is { } notOpened) Status += " " + notOpened;
             }
             catch (Exception ex) when (ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
             {

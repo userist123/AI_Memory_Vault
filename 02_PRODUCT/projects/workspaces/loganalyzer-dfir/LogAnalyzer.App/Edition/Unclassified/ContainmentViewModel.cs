@@ -243,7 +243,7 @@ namespace LogAnalyzer.UI.ViewModels
                     () => IncidentPdfReport.Write(inc, dlg.FileName, caseName, Environment.MachineName, _case.Info.Scope.Marking)) is { } refused) { Status = refused; return; }
             _case.Audit("report.pdf", $"{inc.IncidentId} {dlg.FileName}");
             Status = $"Raport salvat: {dlg.FileName}";
-            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, allowUnc: true) is { } notOpened) Status += " " + notOpened;
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, /* UNC: just chosen in the dialog */ allowUnc: true) is { } notOpened) Status += " " + notOpened;
         }
 
         [RelayCommand]
@@ -251,7 +251,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (SelectedIncident is not { } inc || _service is null) return;
             var dir = _service.IncidentDir(inc);
-            if (Directory.Exists(dir) && LogAnalyzer.UI.Services.ShellOpen.OpenFolder(dir, allowUnc: true) is { } notOpened) Status = notOpened;
+            if (Directory.Exists(dir) && LogAnalyzer.UI.Services.ShellOpen.OpenFolder(dir) is { } notOpened) Status = notOpened;
         }
 
         [RelayCommand]

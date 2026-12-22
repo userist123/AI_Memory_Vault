@@ -291,7 +291,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void OpenEvidenceFolder()
         {
             Directory.CreateDirectory(_bench.EvidenceDir);
-            if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(_bench.EvidenceDir, allowUnc: true) is { } notOpened) Status = notOpened;
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(_bench.EvidenceDir) is { } notOpened) Status = notOpened;
         }
 
         private static string Word(ExecutionStatus s) => s switch

@@ -43,6 +43,9 @@ namespace LogAnalyzer.UI.Services
             }
         }
 
+        /// <summary>The longest path Explorer takes (MAX_PATH without the terminating zero).</summary>
+        internal const int MaxExplorerPath = 259;
+
         /// <summary>Why the text of a path is not accepted, or null. <paramref name="windows"/>: apply the Windows drive / UNC forms (tests run elsewhere too).</summary>
         internal static string? PathProblem(string? path, bool allowUnc, bool windows)
         {
@@ -53,7 +56,8 @@ namespace LogAnalyzer.UI.Services
             if (unc)
             {
                 if (path.Length < 3 || path[2] is '?' or '.') return Refused + "este o cale de dispozitiv.";
-                if (!allowUnc) return Refused + "este o cale de rețea.";
+                // an elevated Explorer on \\server\share would present the administrator's credentials to that server
+                if (!allowUnc) return Refused + "este o cale de rețea, iar aplicația rulează ca administrator. Deschideți-o dintr-un Explorer pornit normal.";
             }
             else
             {
@@ -64,6 +68,8 @@ namespace LogAnalyzer.UI.Services
             }
             // after the drive letter a colon is an alternate data stream or a scheme
             if (windows && path.IndexOf(':', unc ? 0 : 2) >= 0) return Refused + "conține caractere nepermise.";
+            if (windows && path.Length > MaxExplorerPath)
+                return Refused + $"are {path.Length} de caractere, iar Explorer acceptă cel mult {MaxExplorerPath}. Calea completă: {path}";
             var parts = path.Split(windows ? ['\\', '/'] : new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Any(p => p is "." or "..")) return Refused + "conține segmente relative.";
             if (windows && parts.Any(p => p.EndsWith('.') || p.EndsWith(' '))) return Refused + "un nume se termină cu punct sau spațiu.";

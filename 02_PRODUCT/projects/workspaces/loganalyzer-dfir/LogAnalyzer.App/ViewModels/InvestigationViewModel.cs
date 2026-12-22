@@ -662,7 +662,7 @@ namespace LogAnalyzer.UI.ViewModels
             _result.Case.Audit("report.pdf", $"{dlg.FileName} · {LogAnalyzer.Dfir.Reporting.ReportAudiences.Label(audience)}");
             ReportStatus = SignReport(dlg.FileName, _result.Case);
             IntegrityLine = _result.Case.LastRecheck?.Summary ?? IntegrityLine;
-            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, allowUnc: true) is { } notOpened) ReportStatus += " " + notOpened;
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, /* UNC: just chosen in the dialog */ allowUnc: true) is { } notOpened) ReportStatus += " " + notOpened;
         }
 
         [RelayCommand]
@@ -732,7 +732,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void OpenCase()
         {
-            if (_result is not null && LogAnalyzer.UI.Services.ShellOpen.OpenFolder(_result.Case.Root, allowUnc: true) is { } notOpened) Log += notOpened + Environment.NewLine;
+            if (_result is not null && LogAnalyzer.UI.Services.ShellOpen.OpenFolder(_result.Case.Root) is { } notOpened) Log += notOpened + Environment.NewLine;
         }
     }
 }

@@ -132,7 +132,7 @@ namespace LogAnalyzer.UI.ViewModels
                 { Status = "Raportul NU a fost scris: " + refused; return; }
                 var files = written!;
                 Status = $"Raportul semnat a fost scris: {files.SignedPdf} (SHA-256 {files.SignedSha256}) și tabelul {files.Csv}.";
-                if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(files.SignedPdf, allowUnc: true) is { } notOpened) Status += " " + notOpened;
+                if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(files.SignedPdf, /* UNC: just chosen in the dialog */ allowUnc: true) is { } notOpened) Status += " " + notOpened;
             }
             catch (Exception ex) when (ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
             {
