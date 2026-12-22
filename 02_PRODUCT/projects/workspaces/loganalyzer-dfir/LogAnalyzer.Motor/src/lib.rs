@@ -7,3 +7,6 @@ pub mod container;
 pub mod crc32;
 pub mod engine;
 pub mod frames;
+pub mod names;
+pub mod text;
+pub mod values;
