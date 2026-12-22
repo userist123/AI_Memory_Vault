@@ -1,0 +1,197 @@
+<UserControl x:Class="LogAnalyzer.UI.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="CardTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style x:Key="OptionName" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,12,0,2"/>
+        </Style>
+        <Style x:Key="OptionHelp" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <!-- an answer, a warning or the state of something: takes no room while it says nothing -->
+        <Style x:Key="Answer" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+        </Style>
+        <Style x:Key="Warn" TargetType="TextBlock" BasedOn="{StaticResource Answer}">
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}"/>
+        </Style>
+        <Style x:Key="SectionLink" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,20,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ring" BorderThickness="1" BorderBrush="Transparent" Background="Transparent" CornerRadius="3" Padding="3,1">
+                            <TextBlock Text="{TemplateBinding Content}" FontSize="13" TextDecorations="Underline" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ring" Property="BorderBrush" Value="{StaticResource PrimaryAccentBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="NameAndValue">
+            <Grid Margin="0,2">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Label}" FontSize="13" TextWrapping="Wrap" Margin="0,0,12,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+            </Grid>
+        </DataTemplate>
+        <Style x:Key="Lines" TargetType="ItemsControl">
+            <Setter Property="ItemTemplate" Value="{StaticResource NameAndValue}"/>
+            <Setter Property="Focusable" Value="False"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="PageContent" Margin="24,24,24,48">
+            <TextBlock Style="{StaticResource PageTitleStyle}" Text="Setări"/>
+            <TextBlock Style="{StaticResource PageLeadStyle}"
+                       Text="Toate opțiunile aplicației, fiecare cu valoarea de acum. Cele de la „Afișare” sunt ale dumneavoastră; cele care protejează stația le schimbă numai administratorul."/>
+            <WrapPanel Margin="-4,12,0,0" AutomationProperties.Name="Secțiunile paginii">
+                <Button Content="Afișare" Click="Section_Click" CommandParameter="{Binding ElementName=DisplayCard}" Style="{StaticResource SectionLink}"/>
+                <Button Content="Rapoarte" Click="Section_Click" CommandParameter="{Binding ElementName=ReportsCard}" Style="{StaticResource SectionLink}"/>
+                <Button Content="Securitate" Click="Section_Click" CommandParameter="{Binding ElementName=SecurityCard}" Style="{StaticResource SectionLink}"/>
+                <Button Content="Date" Click="Section_Click" CommandParameter="{Binding ElementName=DataCard}" Style="{StaticResource SectionLink}"/>
+                <Button Content="Liste de detecție" Click="Section_Click" CommandParameter="{Binding ElementName=ListsCard}" Style="{StaticResource SectionLink}"/>
+                <Button Content="Licență și versiune" Click="Section_Click" CommandParameter="{Binding ElementName=LicenceCard}" Style="{StaticResource SectionLink}"/>
+            </WrapPanel>
+            <Border Style="{StaticResource PageRuleStyle}"/>
+
+            <!-- Afișare -->
+            <Border x:Name="DisplayCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Afișare" Style="{StaticResource CardTitle}"/>
+
+                    <TextBlock Text="Limbaj" Style="{StaticResource OptionName}" Margin="0,4,0,2"/>
+                    <TextBlock Text="Aceeași alegere ca în bara de sus; se păstrează pentru contul dumneavoastră. Datele sunt aceleași la ambele niveluri." Style="{StaticResource OptionHelp}"/>
+                    <RadioButton Content="Simplu: cuvinte pe înțelesul tuturor, detaliile tehnice la un clic distanță" IsChecked="{Binding Shell.IsSimpleLevel}"
+                                 Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Nivelul Simplu"/>
+                    <RadioButton Content="Expert: numele tehnice lângă cele simple și meniul cu toate paginile" IsChecked="{Binding Shell.IsExpertLevel}"
+                                 Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Nivelul Expert"/>
+
+                    <TextBlock Text="Mărimea textului" Style="{StaticResource OptionName}"/>
+                    <TextBlock Text="Mărește tot conținutul paginilor; meniul și bara de sus rămân la fel. Se păstrează pentru acest utilizator Windows." Style="{StaticResource OptionHelp}"/>
+                    <ComboBox ItemsSource="{Binding TextScaleNames}" SelectedIndex="{Binding TextScaleIndex}" Width="280" HorizontalAlignment="Left"
+                              PreviewMouseWheel="List_PreviewMouseWheel" AutomationProperties.Name="Mărimea textului"/>
+
+                    <TextBlock Text="Pagina de pornire" Style="{StaticResource OptionName}"/>
+                    <TextBlock Text="Pagina care se deschide după autentificare. „Ultima pagină folosită” ține minte orice pagină, în afară de „Setări”." Style="{StaticResource OptionHelp}"/>
+                    <ComboBox ItemsSource="{Binding StartPageChoices}" SelectedItem="{Binding SelectedStartPage}" DisplayMemberPath="Title" Width="280" HorizontalAlignment="Left"
+                              PreviewMouseWheel="List_PreviewMouseWheel" AutomationProperties.Name="Pagina de pornire"/>
+                    <TextBlock Text="{Binding StartPageNote}" Style="{StaticResource Warn}"/>
+
+                    <TextBlock Text="{Binding DisplayFileNote}" Style="{StaticResource Warn}"/>
+                    <Button Content="Înlocuiește fișierul deteriorat" Command="{Binding ReplaceDisplayFileCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                            Visibility="{Binding CanReplaceDisplayFile, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                    <TextBlock Text="{Binding DisplayStatus}" Style="{StaticResource Answer}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Rapoarte -->
+            <Border x:Name="ReportsCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Rapoarte" Style="{StaticResource CardTitle}"/>
+
+                    <TextBlock Text="Antetul rapoartelor" Style="{StaticResource OptionName}" Margin="0,4,0,2"/>
+                    <TextBlock Text="Ce scrie unitatea pe rapoarte. Se schimbă în „Profil de proceduri”, secțiunea „Antetul rapoartelor unității”. Rapoartele controlului și ale transferurilor folosesc antetul citit la pornire: după o schimbare, porniți din nou aplicația."
+                               Style="{StaticResource OptionHelp}"/>
+                    <ItemsControl ItemsSource="{Binding HeaderLines}" Style="{StaticResource Lines}"/>
+                    <TextBlock Text="{Binding HeaderNote}" Style="{StaticResource Warn}"/>
+                    <Button Content="Deschide „Profil de proceduri”" Command="{Binding OpenPageCommand}" CommandParameter="18" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+
+                    <TextBlock Text="Export cu date personale mascate" Style="{StaticResource OptionName}"/>
+                    <TextBlock Text="{Binding MaskedExportsLine}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
+                    <TextBlock Text="Se alege la fiecare export, în „Investigație completă”, secțiunea „Semnătură, arhivă, partajare”." Style="{StaticResource OptionHelp}" Margin="0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Securitate -->
+            <Border x:Name="SecurityCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Securitate" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Text="{Binding SecurityNote}" Style="{StaticResource Answer}" Margin="0,2,0,0"/>
+
+                    <StackPanel Visibility="{Binding ShowAudit, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock Text="Jurnalul de audit" Style="{StaticResource OptionName}"/>
+                        <TextBlock Text="{Binding AuditState}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+                        <TextBlock Text="Ultimele coduri de ancorare și rapoarte semnate de ofițer, din jurnal:" Style="{StaticResource OptionHelp}" Margin="0,0,0,2"/>
+                        <ItemsControl ItemsSource="{Binding AuditSignatures}" Style="{StaticResource Lines}"/>
+                        <TextBlock Text="{Binding AuditSignaturesNote}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    </StackPanel>
+
+                    <TextBlock Text="Conturi și carduri" Style="{StaticResource OptionName}"/>
+                    <TextBlock Text="Persoanele care folosesc aplicația, cardurile lor, parola administratorului principal și listele cardurilor retrase." Style="{StaticResource OptionHelp}"/>
+                    <Button Content="Deschide „Autentificare și conturi”" Command="{Binding OpenPageCommand}" CommandParameter="21" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Date -->
+            <Border x:Name="DataCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Date" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Text="Unde stau cazurile și cât loc ocupă. Aplicația nu șterge singură niciun caz, oricât de vechi ar fi." Style="{StaticResource OptionHelp}"/>
+                    <ItemsControl ItemsSource="{Binding DataLines}" Style="{StaticResource Lines}"/>
+                    <TextBlock Text="{Binding DataNote}" Style="{StaticResource Answer}"/>
+                    <TextBlock Text="Baza de lucru" Style="{StaticResource OptionName}"/>
+                    <TextBlock Text="Copia din care paginile avansate arată evenimentele, cheile de registru și cronologia. Se poate goli oricând: cazurile și probele nu sunt în ea." Style="{StaticResource OptionHelp}"/>
+                    <WrapPanel>
+                        <Button Content="Deschide folderul cu date" Command="{Binding OpenDataFolderCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,4"/>
+                        <Button Content="Golește baza de lucru…" Command="{Binding EmptyWorkingDatabaseCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding DataStatus}" Style="{StaticResource Answer}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Liste de detecție -->
+            <Border x:Name="ListsCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Liste de detecție" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Text="{Binding RulesLine}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
+                    <TextBlock Text="Pachete de informații despre amenințări" Style="{StaticResource OptionName}"/>
+                    <TextBlock Text="Indicatorii primiți de organizație se aduc și se pornesc din „Politici”, secțiunea „Pachete de informații despre amenințări”." Style="{StaticResource OptionHelp}"/>
+                    <Button Content="Deschide „Politici”" Command="{Binding OpenPageCommand}" CommandParameter="17" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Licență și versiune -->
+            <Border x:Name="LicenceCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Licență și versiune" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Text="{Binding LicenceWarning}" Style="{StaticResource Warn}" Margin="0,0,0,6"/>
+                    <ItemsControl ItemsSource="{Binding LicenceLines}" Style="{StaticResource Lines}"/>
+                    <TextBlock Text="Verificarea compară fiecare fișier al programului cu lista din pachetul de instalare. Nu schimbă nimic." Style="{StaticResource OptionHelp}" Margin="0,10,0,6"/>
+                    <WrapPanel>
+                        <Button Content="Verifică fișierele instalate" Command="{Binding CheckInstalledFilesCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,4"/>
+                        <Button Content="Despre și licență (reînnoire, componente terțe)" Click="About_Click" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding InstalledStatus}" Style="{StaticResource Answer}"/>
+                    <ItemsControl ItemsSource="{Binding InstalledDetails}" Focusable="False" Margin="0,4,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

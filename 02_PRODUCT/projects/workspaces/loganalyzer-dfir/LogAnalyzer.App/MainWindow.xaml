@@ -25,6 +25,7 @@
         <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding Home.SignControlReportCommand}"/>
         <KeyBinding Key="E" Modifiers="Control" Command="{Binding Home.ExportForOfficerCommand}"/>
         <KeyBinding Key="F1" Command="{Binding OpenGlossaryCommand}"/>
+        <KeyBinding Key="OemComma" Modifiers="Control" Command="{Binding OpenSettingsCommand}"/>
     </Window.InputBindings>
 
     <Grid Background="{StaticResource CanvasBrush}">
@@ -84,9 +85,9 @@
                 </StackPanel>
 
                 <!-- Center: Global Command Palette Search -->
-                <!-- narrow window: the search box becomes one button that opens the same command palette (Ctrl+K) -->
+                <!-- narrow window: the search box makes room for one button, the quick jump to a page (Ctrl+K) -->
                 <Button Grid.Column="1" HorizontalAlignment="Left" Margin="12,0" Padding="9,7" VerticalAlignment="Center" Command="{Binding ToggleCommandPaletteCommand}"
-                        Style="{StaticResource FrameButtonStyle}" ToolTip="Căutare în evenimente, reguli și artefacte (Ctrl+K)" AutomationProperties.Name="Căutare (Ctrl+K)"
+                        Style="{StaticResource FrameButtonStyle}" ToolTip="Salt rapid la o pagină (Ctrl+K)" AutomationProperties.Name="Salt rapid la o pagină (Ctrl+K)"
                         Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1180}">
                     <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}" FontSize="14"/>
                 </Button>
@@ -134,6 +135,16 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE897;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" VerticalAlignment="Center"/>
                             <TextBlock Text="Ce înseamnă?" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1440}"/>
+                        </StackPanel>
+                    </Button>
+
+                    <!-- „Setări”, at both levels -->
+                    <Button Command="{Binding OpenSettingsCommand}" Style="{StaticResource FrameButtonStyle}" Padding="10,5" Margin="0,0,8,0"
+                            AutomationProperties.Name="Setări" ToolTip="Setări (Ctrl+,)"
+                            AutomationProperties.HelpText="Deschide pagina cu opțiunile aplicației și scurtăturile de la tastatură.">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock Text="Setări" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1440}"/>
                         </StackPanel>
                     </Button>
 
@@ -264,6 +275,8 @@
 
             <!-- CENTRAL CONTENT VIEW REGION -->
             <Grid Grid.Column="1" Background="{StaticResource WorkspaceBrush}">
+                <!-- „Setări” → „Mărimea textului”: the whole content of the page, never the frame around it -->
+                <Grid.LayoutTransform><ScaleTransform ScaleX="{Binding TextScaleFactor, Mode=OneWay}" ScaleY="{Binding TextScaleFactor, Mode=OneWay}"/></Grid.LayoutTransform>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <!-- a medium that is not in the register was connected: shown on every page (owner 2026-10-11, „ceva viu”) -->
                 <StackPanel Grid.Row="0">
@@ -381,6 +394,8 @@
                 <TabItem><ctrl:LazyPage><DataTemplate><views:HomeView DataContext="{Binding Home}"/></DataTemplate></ctrl:LazyPage></TabItem>
                 <!-- 23: Registrul de transferuri (own page; shares the media register with MediaCenter) -->
                 <TabItem><ctrl:LazyPage><DataTemplate><views:TransferRegisterView DataContext="{Binding Transfer}"/></DataTemplate></ctrl:LazyPage></TabItem>
+                <!-- 24: Setări -->
+                <TabItem><ctrl:LazyPage><DataTemplate><views:SettingsView DataContext="{Binding Settings}"/></DataTemplate></ctrl:LazyPage></TabItem>
                 </TabControl>
             </Grid>
         </Grid>

@@ -20,10 +20,11 @@ namespace LogAnalyzer.UI.Views
 
         /// <summary>
         /// Simplu hides the „Avansat” menu; if the page open when the level moves to Simplu is one of its pages (not Acasă, not a main page of the role),
-        /// the person lands on Acasă so no hidden page stays selected. Expert, and any main page, stay where they are.
+        /// the person lands on Acasă so no hidden page stays selected. Expert, and any main page, stay where they are. „Setări” stays open too: the gear button of the
+        /// header shows it at both levels, and the level itself is changed there.
         /// </summary>
         public static int TabAfterLevelChange(IReadOnlyList<NavigationEntry> roleNavigation, int selectedTab, bool simple) =>
-            simple && selectedTab != RoleProfiles.TabHome && IsShown(roleNavigation, selectedTab) ? RoleProfiles.TabHome : selectedTab;
+            simple && selectedTab is not (RoleProfiles.TabHome or RoleProfiles.TabSettings) && IsShown(roleNavigation, selectedTab) ? RoleProfiles.TabHome : selectedTab;
     }
 
     /// <summary>
