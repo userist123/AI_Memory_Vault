@@ -248,8 +248,19 @@ public sealed class DataRootTakeOverTests : IDisposable
         var (outcome, asked) = Start(_root, s, Yes);
         Assert.False(outcome.Continue);
         Assert.False(asked[0].CanTakeOver);
-        Assert.Contains(asked[0].Refused, r => r.Path == "tools/mare.bin" && r.Why.Contains("2.048 MB") && r.Why.Contains("cel mult 1.024 MB"));
+        var large = Assert.Single(asked[0].Refused);               // only the file that has to be moved: the small one beside it is not the reason
+        Assert.Equal("tools/mare.bin", large.Path);
+        Assert.StartsWith("are 2.048 MB, din 2.048 MB de preluat, iar aplicația preia cel mult 1.024 MB; mutați-l din folder", large.Why);
+        Assert.EndsWith("copiați-l la loc ca administrator (copiat, nu mutat)", large.Why);      // a moved file keeps its owner and would be asked about again
         Assert.Equal(0, s.Changes);
+
+        Put("tools/mediu.bin", "x");
+        s.Lengths["tools/mare.bin"] = 900L << 20; s.Lengths["tools/mediu.bin"] = 200L << 20;
+        (_, asked) = Start(_root, s, Yes);
+        Assert.Equal("tools/mare.bin", Assert.Single(asked[0].Refused).Path);
+        s.Lengths["tools/mediu.bin"] = 1100L << 20;
+        (_, asked) = Start(_root, s, Yes);
+        Assert.Equal("tools/mediu.bin", Assert.Single(asked[0].Refused).Path);
 
         s.Lengths.Clear();
         s.Held = Path.Combine(_root, "tools", "mic.bin");

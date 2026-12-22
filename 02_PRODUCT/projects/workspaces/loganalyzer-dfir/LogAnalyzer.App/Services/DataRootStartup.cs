@@ -80,16 +80,17 @@ namespace LogAnalyzer.UI.Services
             if (q.Decision.Links.Count > 0) return text + "O legătură nu poate fi preluată: ștergeți-o de mână, apoi porniți din nou aplicația.";
             if (q.Refused.Count > 0) return text + "Elementele marcate „NU POATE FI PRELUAT” opresc preluarea; lângă fiecare este scris motivul și ce aveți de făcut.";
             return text + "Preluați folderul doar după ce ați deschis și verificat fiecare element din listă, apoi închideți ferestrele în care le-ați deschis. " +
-                   "La preluare, aplicația înlocuiește fiecare element cu o copie a ei; dacă un fișier s-a schimbat între timp, nu îl preia și întreabă din nou.";
+                   "La preluare, aplicația înlocuiește fiecare element cu o copie a ei; dacă un fișier s-a schimbat între timp, nu îl preia și întreabă din nou. " +
+                   "Cu multe fișiere, preluarea poate dura câteva minute, în care nu se vede nicio fereastră.";
         }
 
-        /// <summary>The text of the list in the window.</summary>
+        /// <summary>The text of the list in the window: what stops a take-over first, then every item by its path.</summary>
         internal static string Describe(DataRootQuestion q, Func<string, string> accountName)
         {
-            string Full(string path) => path.Length == 0 ? q.Root : Path.Combine(q.Root, path.Replace('/', Path.DirectorySeparatorChar));
+            string Full(string path) => path.Length == 0 ? q.Root : DataRootGuard.Short(Path.Combine(q.Root, path.Replace('/', Path.DirectorySeparatorChar)));
             var lines = q.Decision.Links.Select(e => "LEGĂTURĂ (se șterge de mână): " + Full(e.Path))
                 .Concat(q.Refused.Select(r => "NU POATE FI PRELUAT: " + Full(r.Path) + " — " + r.Why))
-                .Concat(q.Decision.Foreign.Select(e => (e.IsDirectory ? "Folder" : "Fișier") + ": " + Full(e.Path) + " — cont: " + accountName(e.Facts!.OwnerSid)))
+                .Concat(q.Decision.Foreign.OrderBy(e => e.Path, StringComparer.OrdinalIgnoreCase).Select(e => (e.IsDirectory ? "Folder" : "Fișier") + ": " + Full(e.Path) + " — cont: " + accountName(e.Facts!.OwnerSid)))
                 .Concat(q.Decision.Failures.Select(f => "NEVERIFICAT: " + Full(f.Path) + " — " + f.Why))
                 .ToList();
             var text = string.Join(Environment.NewLine, lines.Take(MaxShown));

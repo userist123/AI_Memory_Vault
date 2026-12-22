@@ -64,6 +64,7 @@ public sealed class DataRootStartupTests
         Assert.Contains("Din folderul „auth” (conturile și jurnalul de audit), lista arată numai legăturile: proprietarul fișierelor de acolo se verifică separat, la autentificare.", text);
         Assert.Contains("înlocuiește fiecare element cu o copie a ei", text);
         Assert.Contains("dacă un fișier s-a schimbat între timp, nu îl preia și întreabă din nou", text);
+        Assert.Contains("poate dura câteva minute, în care nu se vede nicio fereastră", text);
         Assert.DoesNotContain("Preluarea anterioară", text);
     }
 
@@ -91,6 +92,17 @@ public sealed class DataRootStartupTests
         Assert.False(link.CanTakeOver);
         Assert.Contains("O legătură nu poate fi preluată: ștergeți-o de mână", DataRootStartup.Intro(link));
         Assert.StartsWith("LEGĂTURĂ (se șterge de mână): ", DataRootStartup.Describe(link, s => s));
+    }
+
+    /// <summary>The list is read from top to bottom and compared with the folder: by path, not in the order in which the disk gave the items; and one very long name does not hide the others.</summary>
+    [Fact]
+    public void Items_are_listed_by_path_and_a_very_long_one_is_cut_and_says_so()
+    {
+        var long_ = "tools/" + new string('a', 1_000);
+        var lines = DataRootStartup.Describe(Question([Entry("tools", directory: true), Entry(long_), Entry("edition_policy.json"), Entry("officers/o.json")]), s => s).Split(Environment.NewLine);
+        Assert.Equal(["edition_policy.json", "o.json", "tools"], lines.Take(3).Select(l => Path.GetFileName(l.Split(" — ")[0].Split(": ")[1])));
+        Assert.EndsWith($"… ({Path.Combine(Root, long_).Length} caractere) — cont: " + Guests, lines[3]);
+        Assert.True(lines[3].Length < 400, lines[3]);
     }
 
     [Fact]

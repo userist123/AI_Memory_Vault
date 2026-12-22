@@ -28,6 +28,7 @@ public sealed class DataRootWindowTests
                     w.UpdateLayout();
                     var content = (FrameworkElement)w.Content;
                     if (w.Items.ActualHeight < 100) found.Add($"the list is {w.Items.ActualHeight:0} px tall");
+                    if (w.Items.TextWrapping != TextWrapping.Wrap) found.Add("the reason and what to do are outside of the list");
                     if (!w.Intro.Text.Contains("nu a folosit încă nimic")) found.Add("no introduction");
                     if (w.TakeOverButton.IsEnabled != allowed) found.Add("the take-over button is " + (allowed ? "off" : "on"));
                     foreach (var b in ((Panel)w.TakeOverButton.Parent).Children.OfType<Button>())

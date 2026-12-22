@@ -11,7 +11,7 @@ public sealed record DataRootEntry(string Path, bool IsDirectory, bool IsLink, E
 /// <summary>An item and why it could not be read, restricted or taken over.</summary>
 public sealed record DataRootProblem(string Path, string Why)
 {
-    public override string ToString() => (Path.Length == 0 ? "folderul de date" : Path) + ": " + Why;
+    public override string ToString() => (Path.Length == 0 ? "folderul de date" : DataRootGuard.Short(Path)) + ": " + Why;
 }
 
 public sealed record DataRootScan(IReadOnlyList<DataRootEntry> Entries, IReadOnlyList<DataRootProblem> Failures);
@@ -171,10 +171,12 @@ public static class DataRootGuard
         [.. d.Writable.Select(e => new DataRootChange(e.Path, e.IsDirectory, false)).OrderBy(c => c.Path.Length == 0 ? 0 : c.Path.Count(x => x == '/') + 1)];
 
     /// <summary>One value in a record: no separators, no line breaks.</summary>
-    internal static string Field(string s) => Short(s.Replace(';', ',').Replace('|', '/').ReplaceLineEndings(" "));
+    internal static string Field(string s) => Short(Flat(s));
 
-    /// <summary>A name can be as long as 32 000 characters: neither a record nor a message carries that.</summary>
-    internal static string Short(string s) => s.Length <= 300 ? s : $"{s[..300]}… ({s.Length} caractere)";
+    private static string Flat(string s) => s.Replace(';', ',').Replace('|', '/').ReplaceLineEndings(" ");
+
+    /// <summary>A name can be as long as 32 000 characters: neither a record nor a message carries that. What was cut is said.</summary>
+    public static string Short(string s) => s.Length <= 300 ? s : $"{s[..300]}… ({s.Length} caractere)";
 
     internal static string Names(IEnumerable<string> paths) => string.Join(" | ", paths.Take(MaxListed).Select(p => p.Length == 0 ? "." : Field(p)));
 
@@ -188,11 +190,10 @@ public static class DataRootGuard
         var records = new DataRootRecords(system);
         var notices = new List<string>();
         DataRootOutcome End(bool go) => new(go, records.All, Shown(string.Join("\n\n", notices.Distinct())));
-        DataRootOutcome NotVerified(string why)
+        DataRootOutcome NotVerified(params string[] reasons)
         {
-            why = Shown(why);
-            records.Note(NotVerifiedEvent, $"reason={string.Join(" | ", why.Split("; ").Select(Field))}; utc={Time(DateTimeOffset.UtcNow)}");
-            notices.Insert(0, NotVerifiedHead + why);
+            records.Note(NotVerifiedEvent, $"reason={string.Join(" | ", reasons.Select(Flat))}; utc={Time(DateTimeOffset.UtcNow)}");
+            notices.Insert(0, NotVerifiedHead + string.Join("; ", reasons));
             return End(true);
         }
         bool foreign = false;
@@ -285,7 +286,7 @@ public static class DataRootGuard
                 // what could not be restricted, with its reason, before what could not be read
                 var all = d.Writable.Select(w => new DataRootProblem(w.Path, "drepturile nu au putut fi restrânse" + (refused.GetValueOrDefault(w.Path) is { } why ? $" ({why})" : "")))
                     .Concat(d.Failures).ToList();
-                return NotVerified(string.Join("; ", all.Take(3).Select(p => Short(p.ToString()))) + (all.Count > 3 ? $"; și încă {all.Count - 3}" : ""));
+                return NotVerified([.. all.Take(3).Select(p => p.ToString()), .. all.Count > 3 ? new[] { $"și încă {all.Count - 3}" } : []]);
             }
             // still foreign content after repeated take-overs: it is not used
             notices.Add($"Conținutul pus de alt cont în folderul de date ({root}) nu a putut fi preluat nici după mai multe încercări{(failure.Length == 0 ? "" : " (" + failure + ")")}. " +
@@ -294,9 +295,9 @@ public static class DataRootGuard
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            if (!foreign) return NotVerified(Short(ex.GetType().Name + ": " + Why(ex)));
+            if (!foreign) return NotVerified(ex.GetType().Name + ": " + Why(ex));
             // content of another account is there and nobody could be asked about it: it is not used
-            notices.Add($"În folderul de date ({root}) există conținut pus de alt cont, iar verificarea lui nu a putut fi încheiată ({ex.GetType().Name}: {Short(Why(ex))}). " +
+            notices.Add($"În folderul de date ({root}) există conținut pus de alt cont, iar verificarea lui nu a putut fi încheiată ({ex.GetType().Name}: {Why(ex)}). " +
                         "Aplicația se închide fără să îl folosească. Verificați folderul, ștergeți ce nu recunoașteți, apoi porniți din nou aplicația.");
             return End(false);
         }
@@ -311,8 +312,8 @@ public static class DataRootGuard
     /// <summary>A path as the administrator knows it (without the prefix that lifts the length limit).</summary>
     internal static string Shown(string text) => text.Replace(@"\\?\", "", StringComparison.Ordinal);
 
-    /// <summary>The reason of a failure as part of a sentence: what Windows says ends in a full stop.</summary>
-    internal static string Why(Exception ex) => Shown(ex.Message).TrimEnd('.', ' ');
+    /// <summary>The reason of a failure as part of a sentence: what Windows says ends in a full stop, and may repeat a very long path.</summary>
+    internal static string Why(Exception ex) => Short(Shown(ex.Message).TrimEnd('.', ' '));
 
     // ── rights arithmetic (pure) ──
 

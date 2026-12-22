@@ -78,12 +78,17 @@ internal sealed class DataRootTakeOver(string root, IDataRootSystem system, Data
             .Select(f => new DataRootProblem(f.Path, "nu poate fi citit (" + f.Why + "); ștergeți-l sau mutați-l din folder, apoi porniți din nou aplicația")));
         var files = items.SelectMany(i => i.All).Where(e => !e.IsDirectory).ToList();
         if (files.Count > MaxFiles)
-            refused.Add(new(items.MaxBy(i => i.All.Count)!.Top.Path,
-                $"sunt {files.Count} fișiere de preluat, iar aplicația preia cel mult {MaxFiles}; mutați din folder ce nu este al aplicației, apoi porniți din nou aplicația"));
-        if (files.Sum(e => (decimal)e.Facts!.Length) is var bytes && bytes > MaxBytes)
-            foreach (var e in files.OrderByDescending(e => e.Facts!.Length).Take(3))
-                refused.Add(new(e.Path, $"are {Megabytes(e.Facts!.Length)}, din {Megabytes(bytes)} de preluat, iar aplicația preia cel mult {Megabytes(MaxBytes)}; " +
-                                        "mutați-l din folder, porniți din nou aplicația, apoi puneți-l la loc ca administrator"));
+            refused.Add(new(items.MaxBy(i => i.All.Count)!.Top.Path, $"prea multe fișiere de preluat ({files.Count}, iar aplicația preia cel mult {MaxFiles}); " +
+                "mutați din folder o parte din ele, porniți din nou aplicația, apoi copiați la loc, ca administrator, ce este al ei (copiat, nu mutat)"));
+        var bytes = files.Sum(e => (decimal)e.Facts!.Length);
+        var left = bytes;
+        foreach (var e in files.OrderByDescending(e => e.Facts!.Length))
+        {
+            if (left <= MaxBytes) break;      // only what has to go: without these the rest can be taken over
+            left -= e.Facts!.Length;
+            refused.Add(new(e.Path, $"are {Megabytes(e.Facts!.Length)}, din {Megabytes(bytes)} de preluat, iar aplicația preia cel mult {Megabytes(MaxBytes)}; " +
+                                    "mutați-l din folder, porniți din nou aplicația, apoi copiați-l la loc ca administrator (copiat, nu mutat)"));
+        }
         if (refused.Count > 0) return (hashes, refused);
         foreach (var e in files)
             try
@@ -98,7 +103,7 @@ internal sealed class DataRootTakeOver(string root, IDataRootSystem system, Data
         return (hashes, refused);
     }
 
-    private static string Megabytes(decimal bytes) => (bytes / (1 << 20)).ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("ro-RO")) + " MB";
+    private static string Megabytes(decimal bytes) => (bytes / (1 << 20)).ToString(bytes < 10 << 20 ? "N1" : "N0", System.Globalization.CultureInfo.GetCultureInfo("ro-RO")) + " MB";
 
     /// <summary>Reads, and writes to <paramref name="copy"/>, the length the file had. Null = it has grown: a changed file, and one that keeps growing does not hold the start.</summary>
     private static string? Hash(FileStream from, FileStream? copy, long length)

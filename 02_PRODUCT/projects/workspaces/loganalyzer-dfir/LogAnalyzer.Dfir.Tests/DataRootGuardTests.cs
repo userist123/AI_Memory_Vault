@@ -124,6 +124,20 @@ public sealed class DataRootGuardTests : IDisposable
         }
     }
 
+    /// <summary>A planted name may be thousands of characters long: the reason after it must still be read, and how much was cut is said.</summary>
+    [Fact]
+    public void A_very_long_name_does_not_push_the_reason_out_of_the_notice_or_the_record()
+    {
+        var long_ = string.Join('/', Enumerable.Repeat(new string('a', 100), 5)) + "/x.json";
+        Put(long_);
+        var s = new FakeDataRootSystem(_root) { Unreadable = Path.Combine(_root, long_) };
+        var outcome = Run(s);
+        var said = $"… ({long_.Length} caractere): acces refuzat";
+        Assert.Contains(said, outcome.Notice);
+        Assert.Contains(said, Assert.Single(outcome.Audit).Detail);
+        Assert.DoesNotContain("x.json", outcome.Notice);
+    }
+
     [Fact]
     public void One_folder_that_cannot_be_restricted_does_not_stop_the_others_and_is_named_with_the_reason()
     {

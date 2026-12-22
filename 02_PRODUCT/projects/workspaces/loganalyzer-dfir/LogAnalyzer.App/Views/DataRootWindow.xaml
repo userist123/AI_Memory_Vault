@@ -13,7 +13,7 @@
             <Button x:Name="TakeOverButton" Content="Am verificat conținutul: preia folderul" Padding="12,6" Margin="0,0,8,0" Click="OnTakeOver"/>
             <Button Content="Închide aplicația" Padding="12,6" IsDefault="True" IsCancel="True" Click="OnClose"/>
         </StackPanel>
-        <TextBox x:Name="Items" IsReadOnly="True" TextWrapping="NoWrap" AutomationProperties.Name="Fișiere și foldere cu probleme"
-                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+        <TextBox x:Name="Items" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="Fișiere și foldere cu probleme"
+                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
     </DockPanel>
 </Window>
