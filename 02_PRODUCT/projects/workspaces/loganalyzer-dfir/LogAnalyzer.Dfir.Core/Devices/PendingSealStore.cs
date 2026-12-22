@@ -25,8 +25,16 @@ public sealed class PendingSealStore
         [JsonPropertyName("entries")] public List<PendingSeal?>? Entries { get; set; }
     }
 
+    private const string Head = "Înregistrările în așteptare ale monitorului de dispozitive nu au fost citite: ";
+
     private readonly string _dir;
     private readonly Func<string, StoreAclResult> _check;
+
+    /// <summary>False until the file was read, was found missing or was set aside as damaged: until then nothing is written over it.</summary>
+    public bool Loaded { get; private set; }
+
+    /// <summary>What the last load had to say ("" = everything was read).</summary>
+    public string LoadProblem { get; private set; } = "";
 
     public PendingSealStore(string dir, Func<string, StoreAclResult> checkFolder) { _dir = dir; _check = checkFolder; }
 
@@ -36,21 +44,35 @@ public sealed class PendingSealStore
 
     public string FilePath => Path.Combine(_dir, FileName);
 
+    /// <summary>Null = there is no file. Any other failure is thrown: a file that cannot be looked at is not a missing one.</summary>
+    private FileAttributes? Attributes()
+    {
+        try { return File.GetAttributes(FilePath); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
+    }
+
     private string Untrusted()
     {
         var acl = _check(_dir);
         if (!acl.Protected) return "folderul " + _dir + " nu este protejat (" + string.Join("; ", acl.Problems.Take(3)) + ")";
-        if (File.Exists(FilePath) && File.GetAttributes(FilePath).HasFlag(FileAttributes.ReparsePoint)) return FilePath + " este o legătură";
+        if (Attributes() is { } a && a.HasFlag(FileAttributes.ReparsePoint)) return FilePath + " este o legătură";
         return "";
     }
 
     /// <summary>The pending records, marked as restored from disk; <c>Problem</c> says why some or all were not read. <paramref name="setAsideDamaged"/>: the owner of the monitor keeps a damaged file under another name.</summary>
     public (IReadOnlyList<PendingSeal> Entries, string Problem) Load(bool setAsideDamaged = false)
     {
-        const string Head = "Înregistrările în așteptare ale monitorului de dispozitive nu au fost citite: ";
+        Loaded = false;
+        var (entries, problem) = Read(setAsideDamaged);
+        LoadProblem = problem;
+        return (entries, problem);
+    }
+
+    private (IReadOnlyList<PendingSeal> Entries, string Problem) Read(bool setAsideDamaged)
+    {
         try
         {
-            if (!File.Exists(FilePath)) return ([], "");
+            if (Attributes() is null) { Loaded = true; return ([], ""); }
             if (Untrusted() is { Length: > 0 } why) return ([], Head + why + ".");
             var length = new FileInfo(FilePath).Length;
             FileModel? model = null;
@@ -64,6 +86,7 @@ public sealed class PendingSealStore
                 {
                     var aside = FilePath + ".deteriorat-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
                     File.Move(FilePath, aside);
+                    Loaded = true;
                     kept = " A fost păstrat ca „" + Path.GetFileName(aside) + "”.";
                 }
                 return ([], Head + (length > MaxBytes ? "fișierul depășește " + MaxBytes + " octeți." : "fișierul este deteriorat.") + kept);
@@ -77,6 +100,7 @@ public sealed class PendingSealStore
                 good = good.Take(MaxEntries).ToList();
             }
             foreach (var p in good) { p.Restored = true; p.Persisted = true; }
+            Loaded = true;
             return (good, problem);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ([], Head + ex.Message); }
@@ -84,13 +108,20 @@ public sealed class PendingSealStore
 
     /// <summary>
     /// Writes the pending records crash-safely (temporary file, flush, replace) and removes the file when there are none. Returns the reason when something was not
-    /// kept (null = all kept) and how many of the first records are on disk.
+    /// kept (null = all kept) and how many of the first records are on disk. While the file has not been read (another program held it at the first load) it is read
+    /// first: what an earlier run kept there is put in front of <paramref name="entries"/>, and when it still cannot be read nothing is written.
     /// </summary>
-    public (string? Problem, int Kept) Save(IReadOnlyList<PendingSeal> entries)
+    public (string? Problem, int Kept) Save(List<PendingSeal> entries)
     {
         try
         {
-            if (entries.Count == 0 && !File.Exists(FilePath)) return (null, 0);
+            if (!Loaded)
+            {
+                var (found, unread) = Load(setAsideDamaged: true);
+                if (!Loaded) return ("fișierul lor nu a putut fi citit, iar peste un fișier necitit nu se scrie: " + unread[Head.Length..], 0);
+                entries.InsertRange(0, found.Where(f => entries.All(e => e.Id != f.Id)).ToList());
+            }
+            if (entries.Count == 0 && Attributes() is null) return (null, 0);
             if (Untrusted() is { Length: > 0 } why) return (why, 0);
             if (entries.Count == 0) { File.Delete(FilePath); return (null, 0); }
             int keep = Math.Min(entries.Count, MaxEntries);

@@ -198,23 +198,6 @@ namespace LogAnalyzer.UI
                 base.OnStartup(e);
                 if (!LogAnalyzer.UI.Services.RomanianMessageBox.Install())                             // Da / Nu / Anulare on an English Windows
                     Step(debugLogPath, "Message box hook not installed: confirmation buttons stay in the language of Windows.\n");
-                LogAnalyzer.UI.Services.LiveCase.ScopePrompt = LogAnalyzer.UI.Views.ScopeDialog.Ask;   // owner decision 28
-                LogAnalyzer.UI.Services.DataPackTrust.Apply();                                         // keys for offline detection data packs
-                if (LogAnalyzer.UI.Services.StartupNotices.Initialize() is { Length: > 0 } runtimeNotice) Step(debugLogPath, runtimeNotice + "\n");   // B10: non-blocking banner in the main window
-
-                // Operating mode: decided by the edition. The unclassified edition takes it only from the signed policy
-                // (fail closed to AirGapped); --mode= and LogAnalyzer.mode are ignored. The classified edition is always AirGapped.
-                // Posture of this executable: fixed at compile time by the edition, before anything else reads it.
-                LogAnalyzer.Core.Services.Edition.StationPostureContext.Initialize(EditionComposition.Posture);
-                var startup = EditionComposition.DecideStartup(e.Args, AppDomain.CurrentDomain.BaseDirectory);
-                var decision = startup.Mode;
-                AppModeContext.Initialize(decision);
-                // Station role (WP18): from the same signed policy; CONTROL unless the policy says CSIRT. Never from the operator.
-                LogAnalyzer.Core.Services.Edition.StationRoleContext.Initialize(startup.Role);
-                Step(debugLogPath,
-                    $"Mode: {decision.Mode} (override: {decision.IsOverride}) — {decision.Reason}\n" +
-                    $"Connectivity: {decision.Snapshot.State} via {decision.Snapshot.Source}: {string.Join("; ", decision.Snapshot.Details)}\n" +
-                    $"Station role: {startup.Role.EffectiveRole} — {startup.Role.Summary}\n");
 
                 // Security audit #15: known, recoverable failures are reported and the application continues; anything else is logged and
                 // the application closes (fail closed) instead of running on in an unknown state.
@@ -232,6 +215,35 @@ namespace LogAnalyzer.UI
                     try { MessageBox.Show(StartupLog.CloseMessage, "LogAnalyzer – eroare internă", MessageBoxButton.OK, MessageBoxImage.Error); }
                     finally { Shutdown(2); }
                 };
+
+                // 1a. Before ANYTHING is read from or written under %ProgramData%\LogAnalyzer (the signed policy, the data packs, the sealed audit, …): content planted by a standard user
+                // is never used silently. What stands above this line does not touch that folder (DataRootGuardTests lists it). There is no main window yet: closing the question ends
+                // nothing by itself.
+                this.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                if (!LogAnalyzer.UI.Services.DataRootStartup.Run())
+                {
+                    Step(debugLogPath, "Data folder not accepted; shutting down.\n");
+                    this.Shutdown();
+                    return;
+                }
+
+                LogAnalyzer.UI.Services.LiveCase.ScopePrompt = LogAnalyzer.UI.Views.ScopeDialog.Ask;   // owner decision 28
+                LogAnalyzer.UI.Services.DataPackTrust.Apply();                                         // keys for offline detection data packs
+                if (LogAnalyzer.UI.Services.StartupNotices.Initialize() is { Length: > 0 } runtimeNotice) Step(debugLogPath, runtimeNotice + "\n");   // B10: non-blocking banner in the main window
+
+                // Operating mode: decided by the edition. The unclassified edition takes it only from the signed policy
+                // (fail closed to AirGapped); --mode= and LogAnalyzer.mode are ignored. The classified edition is always AirGapped.
+                // Posture of this executable: fixed at compile time by the edition, before anything else reads it.
+                LogAnalyzer.Core.Services.Edition.StationPostureContext.Initialize(EditionComposition.Posture);
+                var startup = EditionComposition.DecideStartup(e.Args, AppDomain.CurrentDomain.BaseDirectory);
+                var decision = startup.Mode;
+                AppModeContext.Initialize(decision);
+                // Station role (WP18): from the same signed policy; CONTROL unless the policy says CSIRT. Never from the operator.
+                LogAnalyzer.Core.Services.Edition.StationRoleContext.Initialize(startup.Role);
+                Step(debugLogPath,
+                    $"Mode: {decision.Mode} (override: {decision.IsOverride}) — {decision.Reason}\n" +
+                    $"Connectivity: {decision.Snapshot.State} via {decision.Snapshot.Source}: {string.Join("; ", decision.Snapshot.Details)}\n" +
+                    $"Station role: {startup.Role.EffectiveRole} — {startup.Role.Summary}\n");
 
                 // Double-click on a row of ANY grid opens the full detail of that item (event, artifact, incident…).
                 EventManager.RegisterClassHandler(typeof(System.Windows.Controls.DataGridRow), System.Windows.Controls.Control.MouseDoubleClickEvent,
@@ -265,9 +277,6 @@ namespace LogAnalyzer.UI
                 splash = new SplashWindow();
                 splash.Show();
                 Step(debugLogPath, "SplashWindow shown.\n");
-
-                // 1a. Before anything is read from or written under %ProgramData%\LogAnalyzer: content planted by a standard user is never used silently.
-                if (!LogAnalyzer.UI.Services.DataRootStartup.Run(splash)) { splash.Close(); this.Shutdown(); return; }
 
                 // 1b. Review of PR #290: the first start is recorded in the application's audit chain BEFORE licence activation, so the runs of a normal
                 // deployment (start, read the Hardware ID, wait for the licence, configure) are inside the chain and never read as "history lost".

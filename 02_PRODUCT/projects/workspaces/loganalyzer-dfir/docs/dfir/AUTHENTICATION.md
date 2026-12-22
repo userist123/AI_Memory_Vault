@@ -51,21 +51,31 @@ Nothing is created before that. The password stays valid after a card is enrolle
 - PIN prompting (every use vs. cached) is a SafeNet / Windows policy, not an application setting. Owner decision 34: the **PIN is required at
   every card sign-in and unlock**, so configure SAC without PIN caching / single logon. IT applies it; the application does not change host settings.
 
-### 2b. Auth folder permissions (IT, at deployment; decision 34)
-Write access to `%PROGRAMDATA%\LogAnalyzer\auth\` must be limited to Administrators and SYSTEM, because anyone who can write there can reset the
-authentication store. LogAnalyzer does not change host settings, so IT runs this once, from an elevated prompt, after the first start has created the folder:
+### 2b. Auth folder permissions (set by the application; decision 34)
+Only Administrators and SYSTEM have rights on `%PROGRAMDATA%\LogAnalyzer\auth\`. Anyone who can write there can reset the authentication store. Anyone who can
+only read there can hold `accounts.json` open without sharing it, which stops every sign-in and unlock, and can read the password hash of the primary
+administrator and the audit.
+
+The application sets these rights itself, in the check of its data folder that runs before anything else at every start. A new folder is created with a
+protected list (nothing inherited) for Administrators and SYSTEM, owner Administrators. On a station with an older folder, where Users could read, the rights of
+every other account are removed from the folder and from what is in it, without a question; the change is recorded in the auth audit as `data_root.restricted`.
+What belongs to another account is left as it is and refused at sign-in (below). The same rights can be set by hand, from an elevated prompt:
 
 ```
-icacls "%PROGRAMDATA%\LogAnalyzer\auth" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"
+icacls "%PROGRAMDATA%\LogAnalyzer\auth" /inheritance:r /remove:g "*S-1-5-32-545" /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
 ```
 
-(S-1-5-32-544 = Administrators, S-1-5-18 = SYSTEM, S-1-5-32-545 = Users, read only.)
+(S-1-5-32-544 = Administrators, S-1-5-18 = SYSTEM, S-1-5-32-545 = Users.)
+
+**A start without administrator rights** (UAC switched off, or a standard user who starts the program with the `RunAsInvoker` compatibility setting) ends with a
+message that asks for "Executare ca administrator", before anything in the data folder is read or changed. `--self-test` ends before this check.
 
 **Checked at every start (security audit #4).** The application reads the owner and DACL of the folder and of everything in it. If the owner is not
 Administrators/SYSTEM or anyone else has a write-type right (write/append/delete/change permissions/take ownership, including generic rights on
 inherit-only entries; CREATOR OWNER is ignored), the sign-in window shows **"magazia de conturi neprotejată"** with the details, and sign-in is refused.
 An administrator may continue only by ticking the explicit acknowledgement (password or administrator card); `auth.store_unprotected_ack` is written to
-the audit with the details. Operators are always refused until IT applies the command above.
+the audit with the details. Operators are always refused until an administrator has corrected it: the rights with the command above; an item that belongs to
+another account is deleted or, when its content is known to be good, given to Administrators (`icacls "<item>" /setowner "*S-1-5-32-544"`).
 
 **Sealed audit head.** `auth_audit.jsonl.head` holds the last sequence number and hash of the auth audit with an HMAC-SHA256 made with
 `audit_chain.key` (32 random bytes, DPAPI LocalMachine, file DACL Administrators + SYSTEM only). Verification requires the chain to end exactly at the

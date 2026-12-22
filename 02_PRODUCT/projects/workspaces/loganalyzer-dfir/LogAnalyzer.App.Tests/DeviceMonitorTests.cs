@@ -1186,6 +1186,33 @@ public sealed class DeviceMonitorTests
     });
 
     [Fact]
+    public void A_pending_file_that_was_held_at_the_start_is_read_at_a_later_reading_and_its_records_are_sealed() => WithFolder(dir =>
+    {
+        var id = Guid.NewGuid().ToString("N");
+        Assert.Null(StoreIn(dir).Save([Pending(id)]).Problem);
+        var path = Path.Combine(dir, PendingSealStore.FileName);
+        var f = new Fakes { Present = [Mouse], PendingStore = StoreIn(dir), AlreadySealed = _ => new HashSet<string>() };
+        DeviceMonitorViewModel vm;
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            vm = f.Create(isolated: true);
+            Assert.Contains("nu au fost citite", vm.Problem);
+            vm.RefreshAsync(initial: true).Wait();
+            Assert.Contains("nu au fost citite", vm.Problem);                          // still held: said once, nothing written over it
+            Assert.Equal(1, vm.Problem.Split("nu au fost citite").Length - 1);
+        }
+        using (vm)
+        {
+            Assert.DoesNotContain(f.Audited, a => a.Detail.Contains("pending_id=" + id));
+            vm.RefreshAsync(initial: false).Wait();
+            vm.RefreshAsync(initial: false).Wait();
+            Assert.Contains(f.Audited, a => a.Detail.Contains("pending_id=" + id));
+            Assert.DoesNotContain("nu au fost citite", vm.Problem);
+            Assert.False(File.Exists(path));
+        }
+    });
+
+    [Fact]
     public void The_pending_file_is_bounded_and_a_damaged_or_foreign_entry_is_not_used() => WithFolder(dir =>
     {
         var many = Enumerable.Range(0, PendingSealStore.MaxEntries + 5).Select(_ => Pending(Guid.NewGuid().ToString("N"))).ToList();
@@ -1418,6 +1445,26 @@ public sealed class DeviceMonitorTests
             Assert.True(row.NeedsRegistration);
             Assert.True(row.HasNoNumber);
         }
+    }
+
+    [Fact]
+    public async Task While_the_sealed_audit_cannot_be_read_the_number_in_the_journal_does_not_silence_the_alert_and_the_page_says_why()
+    {
+        var (first, journal, _, f) = await StickWithJournalNumber("RN-1", sealedNumber: "RN-1");
+        first.Dispose();
+        f.Reader = () => null;                                                        // the audit cannot be read
+        f.Present = [Mouse];
+        using var vm = f.Create(isolated: false, journal);
+        var alerts = new List<DeviceAlertRecord>();
+        vm.Alert += alerts.Add;
+        await vm.RefreshAsync(initial: true);
+        f.Present = [Mouse, Stick(), UsbParent()];
+        f.Now = T0.AddMinutes(1);
+        await vm.RefreshAsync(initial: false);
+        var alert = Assert.Single(alerts, a => a.Class == DeviceClass.UsbStorage);
+        Assert.Equal(DeviceAlertSeverity.Critical, alert.Severity);
+        Assert.Contains("nu a putut fi citit", alert.Text);
+        Assert.Contains("nu a putut fi verificat", vm.Problem);
     }
 
     [Fact]
