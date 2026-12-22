@@ -6,13 +6,13 @@ from typing import Any
 from .claude_model_router import ClaudeModelPolicy, detect_risk, route as classify_route
 from .models import *
 from .privacy_signals import asks_for_local_only, fold
-from .registry import RouteRegistry, RegistryError, TaskClassRule
+from .registry import RouteRegistry, RegistryError, TaskClassRule, Unavailable
 
 class RoutingError(ValueError): pass
 
 # Work that is a judgement: with high or critical risk only a heavy runtime may take it.
 JUDGEMENT_CLASSES=("review","design","frontier")
-UNCLASSIFIED="unclassified"
+LOOK_UP_CLASSES=("explore","summarize")
 _TIER_BY_RANK={1:QualityTier.LIGHT,2:QualityTier.STANDARD}  # policy tier_rank of the light and the standard model
 _REQUIREMENT_LABEL={"writable":"write"}
 
@@ -32,9 +32,14 @@ def _phrases(words: tuple[str,...]) -> re.Pattern[str]|None:
     return re.compile(rf"(?<![^\W\d_])(?:{body})(?![^\W\d_])")
 
 
-def _readings(goal: str) -> tuple[str,...]:
-    """The folded text, and once more with camelCase names taken apart (`deleteUser`)."""
-    return tuple(dict.fromkeys((fold(goal),fold(re.sub(r"(?<=[a-z0-9])(?=[A-Z])"," ",goal)))))
+_HUMP="\ue000"  # stands where a camelCase name is taken apart: it is no letter, and fold() keeps it
+
+def _readings(goal: str, harmless: re.Pattern[str]|None=None) -> tuple[str,...]:
+    """The folded text, and once more with camelCase names taken apart (`deleteUser`). The words of `harmless`
+    are taken out first and nothing else is, so they cannot cover for a word beside them."""
+    text=fold(re.sub(r"(?<=[a-z0-9])(?=[A-Z])",_HUMP,goal))
+    if harmless: text=harmless.sub(".",text)
+    return tuple(dict.fromkeys((text.replace(_HUMP,""),text.replace(_HUMP," "))))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -66,6 +71,8 @@ class AgentRouter:
         self._policy=policy
         self._capability_signals={cap:_phrases(words) for cap,words in registry.signals.capabilities.items()}
         self._risk_signals={RiskLevel[level.upper()]:_phrases(words) for level,words in registry.signals.risk_keywords.items()}
+        self._risk_exceptions=_phrases(registry.signals.risk_exceptions)
+        self._weaknesses=_phrases(registry.signals.weaknesses)
 
     @staticmethod
     def _fingerprint(text:str)->str:
@@ -84,9 +91,9 @@ class AgentRouter:
 
     def profile(self, request: TaskRequest) -> TaskProfile:
         if not request.goal.strip(): raise RoutingError("goal must not be empty")
-        texts=_readings(request.goal)
-        def found(pattern): return pattern is not None and any(pattern.search(t) for t in texts)
-        risk=max([request.risk]+[level for level,pattern in self._risk_signals.items() if found(pattern)])
+        texts=_readings(request.goal); risk_texts=_readings(request.goal,self._risk_exceptions)
+        def found(pattern,texts=texts): return pattern is not None and any(pattern.search(t) for t in texts)
+        risk=max([request.risk]+[level for level,pattern in self._risk_signals.items() if found(pattern,risk_texts)])
         task_class,risk,model_floor=self._classify(request.goal,risk)
         rule=self.registry.signals.task_classes.get(task_class)
 
@@ -100,6 +107,8 @@ class AgentRouter:
         stated=frozenset(request.capabilities)
         if rule is None and not words and not stated:
             warnings.append("unclassified_goal: neither a task class nor a capability was recognised")
+        if task_class in LOOK_UP_CLASSES and self._weaknesses and not found(self._weaknesses):
+            words-={"security"}  # a security word that only names the thing: "where is the audit log written"
         recognised=words|set(rule.capabilities if rule else ())
         security="security" in recognised|stated
         write=request.write_required or (rule is not None and "writable" in rule.requires)
@@ -160,12 +169,14 @@ class AgentRouter:
     def _candidate(self, agent:AgentDescriptor, rt:RuntimeDescriptor, p:TaskProfile, req:TaskRequest)->RouteCandidate|None:
         if req.requested_agent and agent.id != req.requested_agent: return None
         if agent.only_classes and (p.write or p.task_class not in agent.only_classes): return None
-        if p.risk > agent.max_risk or rt.quality < agent.min_quality: return None
+        if p.risk > agent.max_risk: return None
+        # private work has no heavier runtime to go to: up to medium risk the local one may take it, and the route warns
+        if rt.quality < agent.min_quality and not (p.local and p.risk<=RiskLevel.MEDIUM): return None
         if "offline" in p.stated and "offline" not in rt.capabilities: return None
         if p.stated-(agent.capabilities|rt.capabilities)-{"reasoning","review"}: return None
         caps=p.capabilities; own=caps&agent.capabilities
         if caps-{"offline"} and not own-{"offline"} and not req.requested_agent: return None
-        if p.security and not p.write and p.task_class in ("review",UNCLASSIFIED) and "security" not in agent.capabilities: return None
+        if p.security and not p.write and p.task_class not in ("design","frontier") and "security" not in agent.capabilities: return None
         return self._scored(agent,rt,p,req.requested_skills,100.0*len(own)/len(caps) if caps else 50.0)
 
     def _scored(self, agent:AgentDescriptor, rt:RuntimeDescriptor, p:TaskProfile, requested_skills:tuple[str,...], cap_score:float)->RouteCandidate:
@@ -203,7 +214,7 @@ class AgentRouter:
         out+=[f"invalid_skill_id:{re.sub(r'[^A-Za-z0-9_.-]','_',str(x))[:64]}" for x in request.requested_skills if not SAFE_ID_RE.fullmatch(str(x))]
         return out
 
-    def route(self, request:TaskRequest, runtime_available:dict[str,bool]|None=None)->RouteDecision:
+    def route(self, request:TaskRequest, runtime_available:dict[str,bool|Unavailable]|None=None)->RouteDecision:
         p=self.profile(request)
         def up(rid): return bool(runtime_available) and bool(runtime_available.get(rid,False))
         rejected=self._unknown_names(request); candidates=[]
@@ -230,14 +241,19 @@ class AgentRouter:
             memory_plan=memory,
             candidate_count=len(candidates),rejected=tuple(rejected),
             policy_gates=("risk_gate","privacy_gate","capability_gate","authority_gate","verifier_gate"),
-            warnings=self._warnings(status,primary,verifier,p),
+            warnings=self._warnings(status,primary,verifier,p,runtime_available or {}),
             registry_fingerprint=self.registry.fingerprint,task_fingerprint=qp,
             execution_contract=self._execution_contract(primary,verifier),
             classification={"task_class":p.task_class,"risk":p.risk.name.lower(),"privacy":p.privacy.value,
-                            "capabilities":sorted(p.capabilities),"write":p.write})
+                            "capabilities":sorted(p.capabilities),"write":p.write,"write_demanded":request.write_required})
 
-    def _warnings(self, status:RouteStatus, primary:RouteCandidate|None, verifier:VerifierDescriptor|None, p:TaskProfile)->tuple[str,...]:
-        out=[] if status==RouteStatus.ROUTED else ["runtime availability not confirmed"]
+    def _warnings(self, status:RouteStatus, primary:RouteCandidate|None, verifier:VerifierDescriptor|None, p:TaskProfile,
+                  available:dict[str,bool|Unavailable])->tuple[str,...]:
+        out=[]
+        if status==RouteStatus.PLANNED:  # a BLOCKED route was refused by a rule: no runtime that starts would change it
+            out.append("runtime availability not confirmed")
+            why=available.get(primary.runtime_id)
+            if isinstance(why,Unavailable): out.append(f"{primary.runtime_id}: {why.reason}")
         if verifier is not None and verifier.reason.startswith("fallback"):
             out.append(f"verifier fallback: {verifier.agent_id} on {verifier.runtime_id} (same vendor; independent by fresh context and model, not by vendor)")
         out+=p.warnings

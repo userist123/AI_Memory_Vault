@@ -190,6 +190,22 @@ def test_the_route_names_the_helper_file_of_the_calling_runtime(runtime, explore
     assert "role=vault-reviewer" in render_line(review).split()
 
 
+@pytest.mark.parametrize("goal", ["list the threats against the sync server", "gaseste amenintarile din model", "find vulnerabilities in the login module"])
+@pytest.mark.parametrize("runtime, helper", [("claude_code", "vault-reviewer"), ("codex", "vault-reviewer"), ("gemini_cli", "vault-reviewer"), ("antigravity", None), ("chatgpt", None)])
+def test_a_search_for_weaknesses_is_answered_as_the_work_of_a_reviewer(goal, runtime, helper):
+    """The agent router gives it to a security reviewer: model, role and helper must belong to that same work."""
+    got = unified_route(goal, runtime=runtime)
+    assert got["vault_agent"]["primary"] == "security_reviewer"
+    assert (got["claude_model"], got["tier"], got["role"], got["agent"]) == ("opus", "heavy", "reviewer", helper)
+    assert got["run_in"] == ("main" if runtime == "chatgpt" else "subagent")
+    assert "explore" not in render_line(got).split(" role=")[1].lower()
+
+
+def test_an_ordinary_look_up_beside_a_security_word_stays_cheap():
+    got = unified_route("where is the audit log written", runtime="claude_code")
+    assert (got["claude_model"], got["role"], got["agent"]) == ("haiku", "explorer", "Explore")
+
+
 def test_local_work_names_no_helper():
     got = unified_route("implement a parser for the export file, with tests", runtime="codex", local_only=True)
     assert (got["role"], got["agent"], got["verify"]["agent"]) == ("worker", None, None)

@@ -280,10 +280,83 @@ def dispatch(tmp_path, goal, runtime_id="claude_code", registry=REG, **request):
 
 def test_a_write_task_is_blocked_while_the_owner_has_not_switched_writing_on(tmp_path, monkeypatch):
     monkeypatch.setattr(D, "run_program", lambda *a, **k: pytest.fail("started"))
-    for goal, request in (("fix the bug in the parser", {}), ("look at the parser", {"write_required": True})):
-        result, packet = dispatch(tmp_path, goal, **request)
+    for goal in ("fix the bug in the parser", "look at the parser", "repara importul"):
+        result, packet = dispatch(tmp_path, goal, write_required=True)
         assert packet.write_required and result.status is DispatchStatus.BLOCKED and "allow_write" in result.error
+        assert "without --write" in result.error
     assert not (tmp_path / "out").exists() or not list((tmp_path / "out").rglob("*.json"))
+
+
+READ_ONLY_FLAGS = {"codex": ["-s", "read-only"], "claude_code": ["--permission-mode", "plan"],
+                   "gemini_cli": ["--approval-mode", "plan"], "antigravity": ["--mode", "plan"]}
+
+
+@posix_only
+@pytest.mark.parametrize("runtime_id", sorted(READ_ONLY_FLAGS))
+@pytest.mark.parametrize("goal", [
+    "propose a fix for the bug in the parser, do not change any file", "Describe how to implement a cache, read-only",
+    "explica ce face testul din parser", "Write a poem about winter", "fix the bug in the parser", "repara bug-ul din parser"])
+def test_a_change_that_nobody_demanded_comes_back_as_a_proposal(program, tmp_path, runtime_id, goal):
+    program(PROGRAM[runtime_id], ANSWER[PROGRAM[runtime_id]])
+    result, packet = dispatch(tmp_path, goal, runtime_id)
+    assert result.status is DispatchStatus.COMPLETED and packet.write_required is False, result.error
+    argv, brief = program.call()["argv"], program.call()["goal"]
+    flag, value = READ_ONLY_FLAGS[runtime_id]
+    assert argv[argv.index(flag) + 1] == value and argv.count(flag) == 1
+    assert "MODE: read-only" in brief and "describe changes instead of making them, as a proposal" in brief
+    folder = Path(result.result_path).parent
+    stored = [json.loads((folder / name).read_text(encoding="utf-8")) for name in ("result.json", "route.json")]
+    for place in (result.metadata, stored[0], stored[1]["packet"]["metadata"]):
+        assert place["proposal"] == D.NOTHING_WRITTEN and "proposal" in D.NOTHING_WRITTEN
+    assert stored[0]["mode"] == "read-only"
+
+
+@posix_only
+@pytest.mark.parametrize("goal", [
+    "change the title to Hello", "schimba culoarea butonului in verde", "clean up the imports", "muta fisierul in alt folder",
+    "make the header smaller", "find which files import the router"])
+def test_every_read_only_answer_says_that_nothing_was_written(program, tmp_path, goal):
+    """Whatever the goal was read as: what is certain is that the program could not write."""
+    program("claude", ANSWER["claude"])
+    result, packet = dispatch(tmp_path, goal)
+    assert result.status is DispatchStatus.COMPLETED and not packet.write_required
+    assert result.metadata["proposal"].startswith("READ-ONLY RUN: nothing was written")
+    assert "describe changes instead of making them, as a proposal" in program.call()["goal"]
+
+
+def test_the_owners_switch_still_turns_a_change_into_a_write_task(tmp_path):
+    writing = dataclasses.replace(REG, allow_write=True)
+    for runtime_id, writes in (("codex", True), ("claude_code", True), ("gemini_cli", True), ("antigravity", False)):
+        decision = AgentRouter(writing).route(TaskRequest(goal="fix the bug in the parser", requested_runtime=runtime_id), {runtime_id: True})
+        packet = AgentDispatcher(writing, artifact_root=tmp_path).make_packet(decision, "fix the bug in the parser", "test")
+        assert (packet.write_required, "proposal" in packet.metadata) == (writes, not writes)
+
+
+def test_a_remote_agent_gets_no_proposal_because_nothing_holds_it_to_reading(tmp_path):
+    remote = dataclasses.replace(REG.runtimes["codex"], transport="a2a")
+    reg = dataclasses.replace(REG, runtimes={**REG.runtimes, "codex": remote})
+    result, packet = dispatch(tmp_path, "fix the bug in the parser", "codex", registry=reg)
+    assert packet.write_required and result.status is DispatchStatus.BLOCKED
+    decision = AgentRouter(reg).route(TaskRequest(goal="clean up the imports", requested_runtime="codex"), {"codex": True})
+    packet = AgentDispatcher(reg, artifact_root=tmp_path).make_packet(decision, "clean up the imports", "test")
+    assert "proposal" not in packet.metadata, "nobody here knows what a remote agent wrote"
+
+
+def test_a_risky_proposal_still_waits_for_its_verifier(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    goal, up = "fix the import and delete the old records", {"codex": True, "claude_code": True}
+    decision = AgentRouter(REG).route(TaskRequest(goal=goal), up)
+    assert decision.classification["risk"] == "high" and decision.classification["write"]
+    judge = Worker(tmp_path, lambda text: f"VERDICT {token_of(text)}: PASS")
+    d = AgentDispatcher(REG, {decision.primary.runtime_id: Worker(tmp_path, lambda text: "a diff"),
+                              decision.verifier.runtime_id: judge}, artifact_root=tmp_path / "out")
+    packet = d.make_packet(decision, goal, "test")
+    assert d.dispatch(decision, packet).status is DispatchStatus.PENDING_VERIFICATION
+    answer = d.verify(packet.task_id, goal, up)
+    assert answer["verdict"] == "PASS" and answer["proposal"] == D.NOTHING_WRITTEN
+    assert "a change it describes is a proposal" in judge.packets[0].goal
+    demanded = AgentRouter(REG).route(TaskRequest(goal=goal, write_required=True), up)
+    assert d.dispatch(demanded, d.make_packet(demanded, goal, "test")).status is DispatchStatus.BLOCKED
 
 
 @pytest.fixture
@@ -344,6 +417,26 @@ def test_the_model_follows_the_shared_policy_and_catalogue(program, tmp_path, ru
     assert f"MODEL TIER: {tier_word(policy, alias)}" in brief and "MODE: read-only" in brief
 
 
+@posix_only
+@pytest.mark.parametrize("runtime_id", ["codex", "claude_code", "gemini_cli", "antigravity"])
+@pytest.mark.parametrize("goal", [
+    "caut\u0103 vulnerabilit\u0103\u021bi \u00een modulul de login", "list the vulnerabilities in the login module",
+    "g\u0103se\u0219te amenin\u021b\u0103rile din model", "summarize the threat model", "where are the threats of the parser described?",
+    "find the audit findings of the parser"])
+def test_the_model_is_never_below_what_the_chosen_agent_needs(program, tmp_path, runtime_id, goal):
+    """The words alone read as a cheap look-up; the reviewer that got the work still needs its own model."""
+    from routing.claude_model_router import ClaudeModelPolicy
+    from routing.unified_route import native_model
+    program(PROGRAM[runtime_id], ANSWER[PROGRAM[runtime_id]])
+    result, packet = dispatch(tmp_path, goal, runtime_id)
+    assert result.status is DispatchStatus.COMPLETED and "security" in REG.agents[packet.target_agent].capabilities
+    alias = ClaudeModelPolicy.from_file().verifier_model
+    model = alias if runtime_id == "claude_code" else native_model(ROOT, runtime_id, alias)[0]
+    argv = program.call()["argv"]
+    assert argv[max(argv.index(f) for f in ("-m", "--model") if f in argv) + 1] == model
+    assert packet.metadata["tier"] == "heavy" and "MODEL TIER: heavy" in program.call()["goal"]
+
+
 def test_the_brief_names_the_verifier(tmp_path):
     decision = AgentRouter(REG).route(TaskRequest(goal="review the diff", require_independent_verifier=True),
                                       {"codex": True, "claude_code": True})
@@ -384,10 +477,29 @@ def test_a_private_change_comes_back_as_a_proposal_from_the_local_model(tmp_path
     assert result.status in (DispatchStatus.COMPLETED, DispatchStatus.PENDING_VERIFICATION), result.error
     assert result.metadata["mode"] == "read-only" and "nothing was written" in result.metadata["proposal"]
     assert "describe changes instead of making them" in asked[0]
-    # a program that can change files is not turned into a text answer: the owner's switch decides
-    decision = AgentRouter(REG).route(TaskRequest(goal="fix the bug in the parser", requested_runtime="codex"), {"codex": True})
-    packet = d.make_packet(decision, "fix the bug in the parser", "test")
+    # a demanded write is never turned into a text answer: the owner's switch decides
+    request = TaskRequest(goal="fix the bug in the parser", requested_runtime="codex", write_required=True)
+    packet = d.make_packet(AgentRouter(REG).route(request, {"codex": True}), "fix the bug in the parser", "test")
     assert packet.write_required is True and "proposal" not in packet.metadata
+
+
+@pytest.mark.parametrize("goal", ["compare my contracts, offline", "analizează offline contractele mele",
+                                  "Review my contract, local only", "fix the script with my passwords list, local only"])
+def test_private_work_starts_no_cloud_program(tmp_path, monkeypatch, service, goal):
+    service.tags = [{"name": REG.runtimes["local_llm"].model}]
+    local = dataclasses.replace(REG.runtimes["local_llm"], endpoint=service.url)
+    reg = dataclasses.replace(REG, runtimes={**REG.runtimes, "local_llm": local})
+    started = []
+    monkeypatch.setattr(D.shutil, "which", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(D, "run_program", lambda cmd, *a, **k: started.append(Path(cmd[0]).name) or D.ProgramRun(0, "ok", ""))
+    for asked in (None, "codex", "claude_code", "gemini_cli", "antigravity"):
+        up = {rid: runtime_available(rt) for rid, rt in reg.runtimes.items()}
+        assert up["local_llm"] is True and up["codex"] is True
+        decision = AgentRouter(reg).route(TaskRequest(goal=goal, requested_runtime=asked), up)
+        if decision.status.value != "BLOCKED":
+            d = AgentDispatcher(reg, artifact_root=tmp_path / "out")
+            d.dispatch(decision, d.make_packet(decision, goal, "test"))
+    assert set(started) <= {"ollama"}
 
 
 # -- availability ---------------------------------------------------------------------------------
@@ -399,7 +511,7 @@ def service():
         def do_GET(self):
             time.sleep(server.delay)
             body = json.dumps({"models": server.tags}).encode() if not isinstance(server.tags, bytes) else server.tags
-            self.send_response(200)
+            self.send_response(server.code)
             self.end_headers()
             try:
                 self.wfile.write(body)
@@ -410,6 +522,7 @@ def service():
             pass
     server = HTTPServer(("127.0.0.1", 0), Handler)
     server.tags, server.delay = [{"name": "small:1b"}, {"name": "plain:latest"}, {"name": "far:1b", "remote_host": "https://example.org"}], 0
+    server.code = 200
     server.url = f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
@@ -425,6 +538,28 @@ def test_the_local_model_must_answer_and_be_on_this_machine(service, monkeypatch
     service.tags = b"[]"
     assert not local_model_ready(service.url, "small:1b")
     assert not local_model_ready("", "small:1b") and not local_model_ready(service.url, None)
+
+
+def test_an_unavailable_local_model_says_why_and_what_helps(service, monkeypatch, tmp_path):
+    gone = "http://127.0.0.1:9"
+    for url, model, words in ((gone, "small:1b", ("does not answer", gone, "ollama serve")),
+                              (service.url, "missing:1b", ("missing:1b", "not installed", "ollama pull missing:1b")),
+                              (service.url, "far:1b", ("far:1b", "hosted", "local_llm.json")),
+                              ("", "small:1b", ("local_llm.json",)), (service.url, None, ("local_llm.json",))):
+        answer = local_model_ready(url, model)
+        assert not answer and all(w in answer.reason for w in words), answer
+    for service.code, service.tags in ((200, b"<html>"), (200, b'{"models": null}'), (404, b"no"), (500, b""), (302, b"")):
+        reason = local_model_ready(service.url, "small:1b").reason
+        assert "not a local model service" in reason and "ollama serve" not in reason, "the address is taken: starting it cannot help"
+    monkeypatch.setattr(D.shutil, "which", lambda name: None)
+    assert "ollama is not on PATH" in runtime_available(REG.runtimes["local_llm"]).reason
+    # the dispatcher repeats the reason, starts nothing and turns to no other program
+    monkeypatch.setattr(D, "run_program", lambda *a, **k: pytest.fail("started"))
+    goal = "summarize my diary, local only"
+    decision = AgentRouter(REG).route(TaskRequest(goal=goal), {"codex": True, "local_llm": local_model_ready(gone, "small:1b")})
+    d = AgentDispatcher(REG, artifact_root=tmp_path)
+    result = d.dispatch(decision, d.make_packet(decision, goal, "test"))
+    assert result.status is DispatchStatus.BLOCKED and gone in result.error and "ollama serve" in result.error
 
 
 def test_a_slow_or_absent_service_costs_little(service):

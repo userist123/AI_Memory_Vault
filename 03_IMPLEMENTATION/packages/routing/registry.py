@@ -110,6 +110,8 @@ class RouteSignals:
     capabilities: dict[str, tuple[str, ...]]
     risk_keywords: dict[str, tuple[str, ...]]
     task_classes: dict[str, TaskClassRule]
+    risk_exceptions: tuple[str, ...]=()  # harmless words that contain a risk keyword
+    weaknesses: tuple[str, ...]=()  # what a look-up must name to need the security reviewer; none listed: any security word does
 
 @dataclass(frozen=True)
 class RouteRegistry:
@@ -168,11 +170,19 @@ class RouteRegistry:
             missing=sorted(set(agent.preferred_runtimes)-set(runtimes))
             if missing: raise RegistryError(f"{aid}: unknown preferred runtimes: {missing}")
         sig=_strict_obj(raw["signals"],"signals")
-        _reject_unknown(sig,{"capabilities","risk_keywords","task_classes"},"signals")
+        _reject_unknown(sig,{"capabilities","risk_keywords","risk_exceptions","weaknesses","task_classes"},"signals")
+        exceptions=sig.get("risk_exceptions",[])
+        # whole words only: a stem such as `secret*` would also cover the words that name the risk
+        if not isinstance(exceptions,list) or not all(isinstance(w,str) and w.isalpha() for w in exceptions):
+            raise RegistryError("signals.risk_exceptions must be a list of single whole words")
+        weaknesses=sig.get("weaknesses",[])
+        if not isinstance(weaknesses,list) or not all(isinstance(w,str) and w.strip() for w in weaknesses):
+            raise RegistryError("signals.weaknesses must be a list of phrases")
         signals=RouteSignals(
             capabilities={str(k):tuple(map(str,v)) for k,v in _strict_obj(sig.get("capabilities",{}),"signals.capabilities").items()},
             risk_keywords={str(k):tuple(map(str,v)) for k,v in _strict_obj(sig.get("risk_keywords",{}),"signals.risk_keywords").items()},
-            task_classes=_task_classes(_strict_obj(sig.get("task_classes",{}),"signals.task_classes")))
+            task_classes=_task_classes(_strict_obj(sig.get("task_classes",{}),"signals.task_classes")),
+            risk_exceptions=tuple(exceptions),weaknesses=tuple(weaknesses))
         for level in signals.risk_keywords: _enum(RiskLevel,level,"signals.risk_keywords")
         for aid, agent in agents.items():
             unknown=sorted(agent.only_classes-set(signals.task_classes))
@@ -191,9 +201,19 @@ def resolve_program(name: str) -> str|None:
     return path if path and os.path.isabs(path) else None
 
 
-def local_model_ready(endpoint: str, model: str|None, timeout: float=0.3) -> bool:
+@dataclass(frozen=True)
+class Unavailable:
+    """Stands for False where a runtime cannot be started, and says why and what helps."""
+    reason: str
+    def __bool__(self) -> bool: return False
+
+
+def local_model_ready(endpoint: str, model: str|None, timeout: float=0.3) -> bool|Unavailable:
     """The local service answers within `timeout` seconds in total and holds `model` on this machine."""
-    if not endpoint or not model: return False
+    if not endpoint or not model:
+        return Unavailable("no local model with an address on this machine is configured: set `model` and `host` in 04_CONFIG/local_llm.json")
+    silent=Unavailable(f"the local service does not answer at {endpoint}: start it with `ollama serve`")
+    foreign=Unavailable(f"what answers at {endpoint} is not a local model service: check `host` in 04_CONFIG/local_llm.json")
     import urllib.request  # 20 ms that a route without a local model does not need
 
     class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -206,18 +226,23 @@ def local_model_ready(endpoint: str, model: str|None, timeout: float=0.3) -> boo
         with opener.open(endpoint.rstrip("/")+"/api/tags",timeout=timeout) as answer:
             while chunk:=answer.read1(65536):
                 body+=chunk
-                if time.monotonic()>deadline or len(body)>4_000_000: return False
+                if time.monotonic()>deadline or len(body)>4_000_000: return silent
         entries=json.loads(body.decode("utf-8"))["models"]
         wanted=model if ":" in model else model+":latest"
-        return any(e.get("name")==wanted and not e.get("remote_host") and not e.get("remote_model") for e in entries)
-    except Exception:  # noqa: BLE001 - whatever the service answers, it is not a ready local model
-        return False
+        found=[e for e in entries if e.get("name")==wanted]
+        if any(not e.get("remote_host") and not e.get("remote_model") for e in found): return True
+        if found: return Unavailable(f"model {model} is hosted elsewhere, not on this machine: name another one in 04_CONFIG/local_llm.json")
+        return Unavailable(f"model {model} is not installed there ({endpoint}): install it with `ollama pull {model}`")
+    except urllib.error.HTTPError: return foreign  # an OSError too, but something did answer
+    except OSError: return silent
+    except Exception: return foreign  # noqa: BLE001 - whatever the service answers, it is not a ready local model
 
 
-def runtime_available(rt: RuntimeDescriptor, in_claude_code: bool=False, probe: Callable[[str,str|None],bool]=None) -> bool:
+def runtime_available(rt: RuntimeDescriptor, in_claude_code: bool=False, probe: Callable[[str,str|None],bool|Unavailable]=None) -> bool|Unavailable:
     """Can this runtime be started from here? A program on PATH counts, although its login is unknown (the
     route says so); the local model must really answer; a subagent exists only inside Claude Code; a chat app
     never does."""
     if rt.transport=="claude_subagent": return in_claude_code
-    if rt.transport!="command" or resolve_program(rt.executable) is None: return False
+    if rt.transport!="command": return False
+    if resolve_program(rt.executable) is None: return Unavailable(f"the program {rt.executable} is not on PATH")
     return (probe or local_model_ready)(rt.endpoint,rt.model) if rt.model_local else True

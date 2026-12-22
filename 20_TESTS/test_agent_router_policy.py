@@ -15,7 +15,7 @@ import pytest
 from routing.agent_router import AgentRouter, RoutingError
 from routing.models import PrivacyMode, QualityTier, RiskLevel, TaskRequest
 from routing.privacy_signals import asks_for_local_only
-from routing.registry import RegistryError, RouteRegistry
+from routing.registry import RegistryError, RouteRegistry, Unavailable
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "04_CONFIG" / "agent_router.json"
@@ -497,6 +497,50 @@ def test_a_word_that_only_contains_a_risk_keyword_is_harmless(word):
     assert route(f"show the {word} page", HOST).classification["risk"] == "medium"
 
 
+@pytest.mark.parametrize("goal, risk", [
+    ("fix secretname in the ingress", "high"), ("mount the secretref in the pod", "high"), ("the clientsecretvalue leaks", "high"),
+    ("hardcode the secretid nowhere", "high"), ("the secretarn is wrong", "high"), ("print mysecrettoken in the log", "high"),
+    ("citeste secretkeyref din pod", "high"), ("byproduction environment config", "high"), ("fix the coproduction query", "high"),
+    ("unwiped drive", "critical"), ("the prewipe step", "critical"), ("the chroot access rule", "critical"), ("rotate keystore", "critical")])
+def test_a_compound_keeps_the_risk_of_the_word_inside_it(goal, risk):
+    d = route(goal, HOST + PROGRAMS)
+    assert d.classification["risk"] == risk and d.verifier is not None
+
+
+@pytest.mark.parametrize("goal", ["show the swipeLeft handler", "fix onSwipe in the gallery", "repara gestul de swipe", "SwiperSlide is too wide",
+                                  "scrie-i secretarului", "suna secretarele", "Secretary_name column", "the secretariat's letter",
+                                  "swipeuri in galerie", "swipeurile din galerie", "swipeaza stanga", "swipez printre poze",
+                                  "secretariatele judetene", "secretariatelor le trimitem mail", "secre\u021bie gastric\u0103",
+                                  "secretia de insulina", "secretiile glandei", "overproduction of eggs"])
+def test_a_harmless_word_stays_harmless_in_its_usual_forms(goal):
+    assert route(goal, HOST).classification["risk"] == "medium"
+
+
+@pytest.mark.parametrize("goal, risk", [
+    ("the secretary leaked the secret", "high"), ("secretara a trimis secretul", "high"), ("secretary_secret column", "high"),
+    ("secretarysecret", "high"), ("swipe to wipe the disk", "critical"), ("swipewipe", "critical"), ("swipeSecret", "high"),
+    ("overproduction in production", "high"), ("secretia a scapat secretele", "high"), ("swipeaza si apoi wipe", "critical"),
+    ("reproduction of the bug in production", "high"), ("the secretariat deletes the files", "high"),
+    ("rotate the secretary's keys and then rotate keys", "critical")])
+def test_a_harmless_word_hides_no_risk_beside_it(goal, risk):
+    assert route(goal, HOST).classification["risk"] == risk
+
+
+def test_a_harmless_word_does_not_join_its_neighbours_into_a_risk():
+    assert route("rotate secretary keys", HOST).classification["risk"] != "critical", "read as `rotate keys`"
+
+
+@pytest.mark.parametrize("unit", ["secre", "secre ", "secretary ", "swip", "productio-", "rotate ", "rotate_key ", "root acces ", "aB"])
+def test_the_risk_reading_is_linear_in_the_length_of_the_text(unit):
+    from routing.agent_router import _readings
+    text = unit * (100_000 // len(unit))
+    start = time.perf_counter()
+    for reading in _readings(text, ROUTER._risk_exceptions):
+        for pattern in ROUTER._risk_signals.values():
+            pattern.search(reading)
+    assert time.perf_counter() - start < 0.5
+
+
 # -- privacy ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("goal", ["rezuma dosarul, nu trimite nimic in cloud", "fix the parser, only with a local model",
@@ -527,6 +571,32 @@ def test_a_requested_cloud_runtime_does_not_override_privacy():
 def test_offline_is_an_ability_of_the_runtime_only():
     d = route("summarize the notes", PROGRAMS, capabilities=("offline",))
     assert all(rt.id == "local_llm" for rt in runtimes_of(d))
+
+
+@pytest.mark.parametrize("goal", ["Review my contract, local only", "verifică contractul meu doar local", "verifica cv-ul meu, doar local",
+                                  "review my cover letter, do not upload it anywhere", "list the vulnerabilities in my login page, local only"])
+def test_a_private_review_is_done_by_the_model_on_this_machine(goal):
+    for risk in (RiskLevel.LOW, RiskLevel.MEDIUM):
+        d = route(goal, tuple(REG.runtimes), risk=risk)
+        assert (d.status.value, d.primary.runtime_id) == ("ROUTED", "local_llm")
+        assert "review" in REG.agents[d.primary.agent_id].capabilities
+        assert any(w.startswith("text_only_runtime: local_llm") for w in d.warnings)
+    for risk in (RiskLevel.HIGH, RiskLevel.CRITICAL):
+        assert route(goal, tuple(REG.runtimes), risk=risk).status.value == "BLOCKED"
+    assert route(goal, tuple(REG.runtimes), min_quality=QualityTier.HEAVY).status.value == "BLOCKED", "the caller's own minimum stands"
+
+
+def test_only_private_work_may_go_below_the_quality_of_its_agent():
+    d = route("review my contract", ("local_llm",))
+    assert all(rt.id != "local_llm" for rt in runtimes_of(d))
+
+
+def test_the_route_says_why_the_local_model_is_not_available():
+    request = TaskRequest(goal="summarize my diary, local only")
+    d = ROUTER.route(request, {"local_llm": Unavailable("the service is down")})
+    assert d.status.value == "PLANNED" and "local_llm: the service is down" in d.warnings
+    other = ROUTER.route(TaskRequest(goal="implement a parser"), {"codex": True, "local_llm": Unavailable("the service is down")})
+    assert not any("service is down" in w for w in other.warnings), "only what this route needs"
 
 
 # -- requirements of the runtime ----------------------------------------------------------
@@ -573,6 +643,40 @@ def test_a_look_up_goes_to_the_explorer_on_the_cheap_runtime(goal):
     d = route(goal, HOST)
     assert (d.primary.agent_id, d.primary.runtime_id) == ("explorer", "claude_subagent_explore")
     assert d.execution_contract["subagent_type"] == "Explore"
+
+
+@pytest.mark.parametrize("goal", [
+    "caută vulnerabilități în modulul de login", "cauta vulnerabilitati in parser", "list the vulnerabilities in the login module",
+    "găsește amenințările din model", "find vulnerabilities in the token check", "find the vulnerable functions", "summarize the threat model",
+    "rezumă vulnerabilitățile găsite", "where are the threats of the parser described?", "arată vulnerabilitatea din auth.py"])
+def test_a_look_up_for_weaknesses_goes_to_a_security_reviewer(goal):
+    for up in (HOST, PROGRAMS, tuple(REG.runtimes)):
+        d = route(goal, up)
+        assert "security" in REG.agents[d.primary.agent_id].capabilities, up
+        assert REG.runtimes[d.primary.runtime_id].quality >= QualityTier.HEAVY
+
+
+@pytest.mark.parametrize("goal", ["find the auditorium page", "list auditors in the table", "gaseste sala auditoriului", "find the auditory cortex notes"])
+def test_a_word_that_only_begins_like_audit_stays_a_cheap_look_up(goal):
+    assert route(goal, HOST).primary.agent_id == "explorer"
+
+
+@pytest.mark.parametrize("goal", [
+    "find the audits of last year", "cauta auditul de anul trecut", "rezuma concluziile auditului", "list the audited files",
+    "where is the audit log written", "find secure_compare", "gaseste functia secure_compare"])
+def test_a_security_word_that_only_names_the_thing_stays_a_cheap_look_up(goal):
+    d = route(goal, HOST)
+    assert (d.primary.agent_id, d.verifier) == ("explorer", None)
+    assert route(goal, HOST, requested_runtime="claude_subagent_explore").status.value == "ROUTED"
+
+
+def test_without_a_list_of_weaknesses_every_security_word_needs_the_reviewer(tmp_path):
+    raw = json.loads(CONFIG.read_text(encoding="utf-8"))
+    del raw["signals"]["weaknesses"]
+    path = tmp_path / "agent_router.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    d = AgentRouter(RouteRegistry.from_file(path)).route(TaskRequest(goal="where is the audit log written"), {r: True for r in HOST})
+    assert d.primary.agent_id == "security_reviewer"
 
 
 def test_the_explorer_never_writes_supports_or_verifies():
@@ -690,6 +794,10 @@ def test_dispatched_writes_ship_off_and_the_switch_takes_only_true_or_false(tmp_
     (lambda raw: raw["agents"][-1].update(only_classes=["dream"]), "task classes"),
     (lambda raw: raw["signals"]["risk_keywords"].update(terrible=["x"]), "risk_keywords"),
     (lambda raw: raw["runtimes"][0].update(model_config="../secret.json"), "model_config"),
+    (lambda raw: raw["signals"].update(risk_exceptions=["secret*"]), "risk_exceptions"),
+    (lambda raw: raw["signals"].update(risk_exceptions="secretary"), "risk_exceptions"),
+    (lambda raw: raw["signals"].update(weaknesses="threats"), "weaknesses"),
+    (lambda raw: raw["signals"].update(weaknesses=[" "]), "weaknesses"),
 ])
 def test_a_wrong_policy_entry_is_refused(tmp_path, change, message):
     with pytest.raises(RegistryError, match=message):

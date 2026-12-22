@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .agent_router import AgentRouter, RoutingError
 from .models import PrivacyMode,QualityTier,RiskLevel,TaskRequest
-from .registry import RegistryError, RouteRegistry, runtime_available
+from .registry import RegistryError, RouteRegistry, Unavailable, runtime_available
 
 ROOT=Path(__file__).resolve().parents[3]
 REGISTRY=ROOT/"04_CONFIG"/"agent_router.json"
@@ -19,12 +19,12 @@ def in_claude_code() -> bool:
     """Claude Code sets CLAUDECODE=1 in the environment of the commands it runs."""
     return os.environ.get("CLAUDECODE","").strip()=="1"
 
-def _runtime_available(rt) -> bool:
+def _runtime_available(rt) -> bool|Unavailable:
     """What the dispatcher could start from here (registry.runtime_available); a claude_subagent runtime
     (vault-worker, vault-reviewer, Explore) when the router runs inside a Claude Code session."""
     return runtime_available(rt,in_claude_code())
 
-def _availability(reg, host: str|None=None) -> dict[str,bool]:
+def _availability(reg, host: str|None=None) -> dict[str,bool|Unavailable]:
     """`host` is the client that asks: it is running, and inside Claude Code its subagents exist."""
     return {rid: rid==host or (rt.transport=="claude_subagent" and host=="claude_code") or _runtime_available(rt)
             for rid,rt in reg.runtimes.items()}
@@ -38,9 +38,9 @@ _ADVISE_CODES=f"""exit code: 0 an answer, 1 BLOCKED or no answer (`reason` says 
 _ROUTE_CODES=f"""exit code of `route`: 0 a route exists (ROUTED or PLANNED), 1 BLOCKED, {_USAGE_EXIT} wrong usage"""
 _DISPATCH_CODES=_ROUTE_CODES+"""
 exit code of `dispatch --execute`:
-  0  the work is done
+  0  the program answered; when `status_line` says that nothing was written, a change in the answer is only a proposal
   1  nothing was done, or it failed; `status` and `error` say why
-  2  the work is done and waits for the independent check: run `verify`, do not dispatch it again
+  2  as 0, and the answer waits for the independent check: run `verify`, do not dispatch it again
   3  a hand-off that a person pastes into a chat app"""
 _VERIFY_CODES=f"""exit code: 0 PASS, 1 FAIL, 2 no verdict (unknown task, another goal, unfinished work, verifier not
 available), {_USAGE_EXIT} wrong usage"""
@@ -121,7 +121,7 @@ def _main()->int:
         ids=a.runtime or list(reg.runtimes)
         unknown=[r for r in ids if r not in reg.runtimes]
         if unknown: raise RoutingError(f"unknown runtime {', '.join(unknown)}; valid: {', '.join(reg.runtimes)}")
-        print(json.dumps({r:_runtime_available(reg.runtimes[r]) for r in ids},indent=2))
+        print(json.dumps({r:bool(_runtime_available(reg.runtimes[r])) for r in ids},indent=2))
         return 0
     goal=_goal(a)
     if a.cmd=="verify":
@@ -140,7 +140,7 @@ def _main()->int:
     if a.cmd=="dispatch" and a.execute:
         by_hand=decision.status.value=="PLANNED" and decision.primary.transport=="manual"
         if decision.status.value!="ROUTED" and not by_hand:
-            raise SystemExit("route is not ROUTED; dispatch refused")
+            raise SystemExit("route is not ROUTED; dispatch refused: "+"; ".join(decision.reasons()))
         if decision.execution_contract.get("execute_via")=="claude_code_agent_tool":
             raise SystemExit(f"route targets the Claude Code subagent {decision.execution_contract.get('subagent_type')}:"
                              " spawn it with the Agent tool from the host session; dispatch refused")
@@ -148,7 +148,8 @@ def _main()->int:
         dispatcher=_dispatcher().AgentDispatcher(reg)
         packet=dispatcher.make_packet(decision,goal,a.source_agent,tuple(a.accept))
         result=dispatcher.dispatch(decision,packet)
-        print(json.dumps(result.__dict__,ensure_ascii=False,indent=2))
+        note=packet.metadata.get("proposal") if result.final_message else None
+        print(json.dumps({**({"status_line":note} if note else {}),**result.__dict__},ensure_ascii=False,indent=2))
         return _EXIT_BY_DISPATCH.get(result.status.value,1)
     return 1 if decision.status.value=="BLOCKED" else 0
 

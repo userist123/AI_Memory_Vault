@@ -174,6 +174,18 @@ class RouteDecision:
     # what the goal was read as: task_class, risk, privacy, capabilities, write (never the goal itself)
     classification:Mapping[str,Any]=field(default_factory=dict)
 
+    def reasons(self)->tuple[str,...]:
+        """Why this route cannot be started: the rule that blocked it, or what is not confirmed."""
+        rules=()
+        if self.status==RouteStatus.BLOCKED:
+            rules=tuple(r for r in self.rejected if not r.startswith(("runtime:","support:")))
+            if not rules:  # no rule of its own: every runtime was refused, each for the reason it carries
+                refused:dict[str,list[str]]={}
+                for _,runtime,why in (r.split(":",2) for r in self.rejected if r.startswith("runtime:")): refused.setdefault(why,[]).append(runtime)
+                refused.pop("not_requested",None)
+                rules=tuple(f"{', '.join(ids)} refused for: {why}" for why,ids in refused.items())
+        return rules+self.warnings
+
     def to_dict(self):
         return {
             "decision_id":self.decision_id,"route_id":self.route_id,"status":self.status.value,

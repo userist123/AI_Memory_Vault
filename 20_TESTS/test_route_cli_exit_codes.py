@@ -206,10 +206,50 @@ def test_a_wrong_name_is_an_answer_not_a_traceback(tmp_path, args):
 
 def test_a_write_task_is_blocked_and_a_chat_app_gets_a_hand_off(tmp_path):
     bindir = _fakes(tmp_path)
+    p = _run(tmp_path, bindir, "dispatch", "--runtime", "claude_code", "--execute", "--write", "--goal", "fix the parser bug")
+    assert p.returncode == 1 and "allow_write" in p.stdout and "without --write" in p.stdout
+    # what the refusal advises works, and the answer opens with what it is
     p = _run(tmp_path, bindir, "dispatch", "--runtime", "claude_code", "--execute", "--goal", "fix the parser bug")
-    assert p.returncode == 1 and "allow_write" in p.stdout
-    p = _run(tmp_path, bindir, "dispatch", "--runtime", "chatgpt", "--execute", "--goal", "compare the two offers")
+    assert p.returncode == 0, p.stdout + p.stderr
+    answer = json.loads(p.stdout[p.stdout.index("\n{") + 1:])
+    assert list(answer)[0] == "status_line" and answer["status_line"].startswith("READ-ONLY RUN: nothing was written")
+    p =_run(tmp_path, bindir, "dispatch", "--runtime", "chatgpt", "--execute", "--goal", "compare the two offers")
     assert p.returncode == 3 and '"status": "input-required"' in p.stdout
+
+
+@pytest.mark.parametrize("goal, code", [("schimba culoarea butonului in verde", 0), ("clean up the imports", 0), ("delete the old records", 2)])
+def test_finished_and_waiting_work_both_say_that_nothing_was_written(tmp_path, goal, code):
+    p = _run(tmp_path, _fakes(tmp_path), "dispatch", "--execute", "--goal", goal)
+    answer = json.loads(p.stdout[p.stdout.index("\n{") + 1:])
+    assert (p.returncode, list(answer)[0]) == (code, "status_line") and "nothing was written" in answer["status_line"]
+
+
+@pytest.mark.parametrize("args, reason", [
+    (("--goal", "review my contract and delete the old version, local only"), "local_llm refused for: quality"),
+    (("--goal", "securitatea jurnalului meu, doar local"), "agents:none_fits:risk=high"),
+    (("--goal", "sterge dosarul medical, doar local"), "verifier:no_independent_route"),
+    (("--runtime", "local_llm", "--goal", "fix the parser"), "local_llm refused for: tool_use"),
+    (("--runtime", "no_such", "--goal", "g"), "unknown_runtime:no_such")])
+def test_a_blocked_dispatch_names_the_rule_that_blocked_it(tmp_path, args, reason):
+    """No service to start and no login to repair: the policy refused, and the answer must not send the owner there."""
+    p = _run(tmp_path, _fakes(tmp_path), "dispatch", "--execute", *args)
+    assert p.returncode == 1 and reason in p.stderr, p.stderr
+    assert "availability" not in p.stderr + p.stdout and "ollama serve" not in p.stderr + p.stdout
+    assert "not_requested" not in p.stderr
+
+
+def test_a_refused_local_dispatch_names_the_reason(tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(PKGS))
+    from routing import registry, route_cli
+    monkeypatch.setenv("PATH", str(_fakes(tmp_path)))
+    monkeypatch.setattr(registry, "local_model_ready", lambda *a: registry.Unavailable("start it with `ollama serve`"))
+    monkeypatch.setattr(sys, "argv", ["route_cli", "dispatch", "--execute", "--goal", "summarize my diary, local only"])
+    with pytest.raises(SystemExit, match="dispatch refused: .*local_llm: start it with `ollama serve`"):
+        route_cli.main()
+    assert "local_llm: start it with `ollama serve`" in json.loads(capsys.readouterr().out)["warnings"]
+    monkeypatch.setattr(sys, "argv", ["route_cli", "probe", "--runtime", "local_llm"])
+    route_cli.main()
+    assert json.loads(capsys.readouterr().out) == {"local_llm": False}
 
 
 @pytest.mark.parametrize("verdict, code", [("PASS", 0), ("FAIL", 1), ("maybe", 2)])

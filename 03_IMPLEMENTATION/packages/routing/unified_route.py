@@ -28,9 +28,9 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Optional
 
-from .agent_router import AgentRouter
+from .agent_router import LOOK_UP_CLASSES, AgentRouter
 from .claude_model_router import RISK_LEVELS, ClaudeModelPolicy, detect_risk, route
-from .models import PrivacyMode, RiskLevel, TaskRequest
+from .models import PrivacyMode, QualityTier, RiskLevel, TaskRequest
 from .privacy_signals import asks_for_local_only
 from .registry import RouteRegistry, runtime_available
 
@@ -268,8 +268,23 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
     if local:
         rules.append("privacy:local_only(argument)" if local_only else "privacy:local_only(goal)")
 
-    role = _ROLE_BY_CLASS.get(decision.task_class, "main")
-    run_in = "subagent" if decision.subagent and role != "main" else "main"
+    vault_agent, blocked = None, registry_problem
+    if registry is not None:
+        try:
+            vault_agent, blocked = _vault_agent(registry, policy, text, risk, name, local)
+        except Exception:  # noqa: BLE001 - see _load_registry
+            blocked = "agent_registry_invalid"
+
+    # The words alone make "list the threats" a cheap look-up. When the agent router gives it to an agent for
+    # judgements, model, role and helper are those of a reviewer too.
+    chosen = registry.agents.get(vault_agent["primary"]) if vault_agent else None
+    judged = decision.task_class in LOOK_UP_CLASSES and chosen is not None and chosen.min_quality >= QualityTier.HEAVY
+    if judged:
+        decision = route(policy, text, risk=given, role="reviewer")
+        rules += [rule for rule in decision.applied_rules if rule not in rules]
+
+    role = "reviewer" if judged else _ROLE_BY_CLASS.get(decision.task_class, "main")
+    run_in = "subagent" if (judged or decision.subagent) and role != "main" else "main"
     if run_in == "main":  # the class subagent was withdrawn (risk floor): the main session does the work
         role = "main"
     elif name not in _AGENT_FILES and name not in _CATALOGUE_BY_RUNTIME:
@@ -281,13 +296,6 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
         native, note = native_model(root, name, decision.model)
         if note:
             rules.append(note)
-
-    vault_agent, blocked = None, registry_problem
-    if registry is not None:
-        try:
-            vault_agent, blocked = _vault_agent(registry, policy, text, risk, name, local)
-        except Exception:  # noqa: BLE001 - see _load_registry
-            blocked = "agent_registry_invalid"
 
     why = None
     if decision.verifier_model or RISK_LEVELS.index(risk) >= RISK_LEVELS.index("high"):
