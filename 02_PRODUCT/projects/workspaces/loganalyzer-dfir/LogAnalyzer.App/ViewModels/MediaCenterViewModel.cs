@@ -71,7 +71,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 if (_monitor is null)
                 {
-                    _monitor = DeviceMonitorViewModel.CreateForStation();
+                    _monitor = DeviceMonitorViewModel.CreateOrNotStarted(DeviceMonitorViewModel.CreateForStation, LogAnalyzer.UI.Services.AuthApp.TryRecordTyped);
                     _monitor.Alert += OnMonitorAlert;
                 }
                 return _monitor;
