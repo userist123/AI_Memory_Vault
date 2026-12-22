@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Privacy;
@@ -163,6 +164,11 @@ public static partial class Wp14Rules
         var desc = $"Pe sistemul {ScopeWord(c)}: {string.Join("; ", parts)}. " +
                    (exposed ? "Politica nu blochează accesul aplicațiilor la cel puțin unul dintre ele (control P19). " : "Politica P19 blochează accesul aplicațiilor, dar dispozitivele rămân prezente și pornite la nivel de driver. ") +
                    "O cameră poate fotografia ecranul, un microfon poate înregistra conversații din încăpere, iar difuzoarele pot transmite sunete în afara stației (canal acoustic). Lista arată ce echipament există, nu că a fost folosit; acoperirea fizică a camerei se verifică la control (verificarea manuală M09).";
+        // one informational sentence, no weight: what Windows noted about the last use. Without such a row nothing is said, because the registry of an account may not be in the case.
+        string LastUse(string device, string said) => c.Events.Where(e => e.Source == CapabilityUse.EventSource && e.Time.IsKnown && e.Fields.TryGetValue(CapabilityUse.DeviceField, out var d) && d == device)
+            .MaxBy(e => e.Time.Utc) is { } u ? $"{said} de {u.Process} ({LogAnalyzer.Dfir.Language.CaseClock.At(u.Time.Utc)})" : "";
+        var used = new[] { LastUse(CapabilityUse.Camera, "camera a fost folosită"), LastUse(CapabilityUse.Microphone, "microfonul a fost folosit") }.Where(x => x.Length > 0).ToList();
+        if (used.Count > 0) desc += $" Separat, registrul copiat în caz arată ultima folosire notată de Windows: {string.Join("; ", used)}. Aceasta arată programul, nu ce s-a filmat sau s-a înregistrat.";
         var evidence = enabled.Where(x => x.K != HardwareKind.Sound).Take(10).Select(x => FactRef(c, $"hardware/{x.H.InstanceId}", $"{x.H.Name} ({x.H.PnpClass}), {(x.H.Enabled ? "activat" : "dezactivat")}")).ToList();
         o.Add(Chan(c, "AIRGAP-COVERT-HARDWARE", $"Cameră, microfon sau difuzoare active pe un sistem izolat: {cams.Count + mics.Count + spk.Count}", exposed ? Sev(c, Severity.Medium) : Sev(c, Severity.Low), "USB", "Inventar dispozitive (clase Camera, Image, MEDIA, AudioEndpoint)",
             string.Join("; ", parts), f.CollectedUtc, null, "necunoscut: inventarul nu conține contul", "camere, microfoane, difuzoare", "necunoscută: este echipament, nu un transfer", "mediul fizic din jurul stației",

@@ -1,7 +1,11 @@
 using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
 using System.Management;
 using System.Text.Json;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Containment;
 using LogAnalyzer.Dfir.Windows.Native;
@@ -29,6 +33,9 @@ public sealed class EventLogCollector : ICollector
         "Microsoft-Windows-Dhcp-Client/Admin", "Microsoft-Windows-NCSI/Operational", "Microsoft-Windows-NlaSvc/Operational",
         // SMB: the server refuses a session setup (SMBServer/Security 551) and the client is refused at a share (SmbClient/Security 31010). Channel names are case-insensitive.
         "Microsoft-Windows-SMBServer/Security", "Microsoft-Windows-SmbClient/Security",
+        // Research 2026-12-22, point 6: traces of a storage device that stay after the registry was cleaned (ClassPnP 507 and 512, DeviceSetupManager 112, Ntfs 142 and 145,
+        // StorageSpaces 207). A log is overwritten: what is not copied today cannot be read tomorrow.
+        "Microsoft-Windows-Storage-ClassPnP/Operational", "Microsoft-Windows-DeviceSetupManager/Admin", "Microsoft-Windows-Ntfs/Operational", "Microsoft-Windows-StorageSpaces-Driver/Operational",
     ];
 
     public string Name => "EventLogCollector";
@@ -42,6 +49,8 @@ public sealed class EventLogCollector : ICollector
         var dir = ctx.Case.RawDir("EventLogs");
         var logDir = Path.Combine(ctx.Case.Root, "Logs", "tools");
         int done = 0;
+        var absent = new List<string>();
+        var off = new List<string>();
         foreach (var ch in Channels)
         {
             ct.ThrowIfCancellationRequested();
@@ -53,18 +62,44 @@ public sealed class EventLogCollector : ICollector
             if (status == EventLogExportStatus.ChannelNotFound)
             {
                 // An absent channel (Sysmon not installed, feature off on this Windows version) is an absent source, not a failure.
-                o.Errors.Add($"{ch}: indisponibil pe acest sistem (canalul nu există pe această versiune de Windows sau configurație)");
+                absent.Add(ch);
                 continue;
             }
+            bool isOff = IsSwitchedOff(ch);
             if (status != EventLogExportStatus.Exported || !File.Exists(dest))
             {
-                o.Errors.Add($"{ch}: {(status == EventLogExportStatus.AccessDenied ? "export refuzat" : "export eșuat")} ({EventLogExport.Describe(err)})");
+                o.Errors.Add($"{ch}: {(status == EventLogExportStatus.AccessDenied ? "export refuzat" : "export eșuat")} ({EventLogExport.Describe(err)}){(isOff ? "; jurnalul este oprit pe această stație" : "")}");
                 continue;
             }
+            if (isOff) off.Add(ch);
             o.Evidence.Add(ctx.Case.RegisterStored(dest, ch, "EventLog:" + ch, "evtx", TemporalType.Historical, Name, Version));
         }
+        o.Errors.AddRange(StationNotes(absent, off));   // after the failures, which the acquisition record shows first
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
+    }
+
+    /// <summary>
+    /// What the station does not have, said once: one sentence for the logs that do not exist here and one for those that are switched off. With a line for each log, an older
+    /// Windows filled the list with logs nobody misses, and the gap (which quotes the first eight lines) left the others out.
+    /// </summary>
+    internal static IEnumerable<string> StationNotes(IReadOnlyCollection<string> absent, IReadOnlyCollection<string> off)
+    {
+        if (absent.Count > 0)
+            yield return $"{RoText.Count(absent.Count, "jurnal nu există", "jurnale nu există")} pe această stație (versiunea de Windows sau programele instalate nu {(absent.Count == 1 ? "îl" : "le")} au): {string.Join(", ", absent)}";
+        if (off.Count > 0)
+            yield return $"{RoText.Count(off.Count, "jurnal este oprit", "jurnale sunt oprite")} pe această stație, iar evenimentele din timpul cât un jurnal este oprit nu există: {string.Join(", ", off)}";
+    }
+
+    /// <summary>Whether the log is switched off now. A configuration that cannot be read says nothing (false), as in the inventory of the station (airgap_facts).</summary>
+    private static bool IsSwitchedOff(string channel)
+    {
+        try
+        {
+            using var cfg = new EventLogConfiguration(channel);
+            return !cfg.IsEnabled;
+        }
+        catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
 }
 
@@ -359,7 +394,7 @@ public sealed class LiveStateCollector : ICollector
 }
 
 /// <summary>Execution artifacts as offline hives: the SYSTEM hive (BAM, ShimCache) via reg save, and Amcache.hve with its
-/// transaction logs via a VSS copy (the live files are locked). Needs elevation.</summary>
+/// transaction logs via a VSS copy (the live files are locked); and the program lists of the Program Compatibility Assistant. Needs elevation.</summary>
 public sealed class ExecutionArtifactsCollector : ICollector
 {
     public string Name => "ExecutionArtifactsCollector";
@@ -369,7 +404,7 @@ public sealed class ExecutionArtifactsCollector : ICollector
 
     public CollectorOutcome Collect(CollectorContext ctx, CancellationToken ct)
     {
-        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("SYSTEM/Amcache: necesită drepturi de administrator", "registry");
+        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("SYSTEM/Amcache/PCA: necesită drepturi de administrator", "registry");
         var o = new CollectorOutcome { Source = "registry hives", Tool = "reg.exe / esentutl.exe" };
         var logDir = Path.Combine(ctx.Case.Root, "Logs", "tools");
 
@@ -398,7 +433,56 @@ public sealed class ExecutionArtifactsCollector : ICollector
                 else o.Errors.Add($"Amcache{suffix}: esentutl exit {run.ExitCode}");
             }
         }
+        CollectPca(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "appcompat", "pca"), KeepsPcaLists(Environment.OSVersion.Version.Build, InstallationType()), ctx.Case, o, ct);
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
+    }
+
+    /// <summary>A larger file is not copied (and that is said): the published samples have tens of kilobytes.</summary>
+    internal const long MaxPcaBytes = 64L * 1024 * 1024;
+
+    /// <summary>The first Windows 11 that keeps the lists (22H2).</summary>
+    internal static bool KeepsPcaLists(int build, string? installationType) => build >= 22621 && "Client".Equals(installationType, StringComparison.OrdinalIgnoreCase);
+
+    private static string? InstallationType()
+    {
+        try { return Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType", null) as string; }
+        catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// PcaAppLaunchDic.txt and PcaGeneralDb0/1.txt, copied byte for byte. Where Windows does not keep them, their absence is written only in the list of commands; where it does,
+    /// a missing list of starts is said: it is a file an administrator can delete.
+    /// </summary>
+    internal void CollectPca(string folder, bool expected, CaseWorkspace ws, CollectorOutcome o, CancellationToken ct)
+    {
+        if (UserArtifactsCollector.ReparseOnPath(folder) is { Length: > 0 } link)
+        {
+            o.Errors.Add($"lista programelor pornite (PCA): necopiată, legătura „{link}” pe drumul spre ea nu este urmată");
+            return;
+        }
+        foreach (var name in PcaLaunchParser.FileNames)
+        {
+            ct.ThrowIfCancellationRequested();
+            var src = Path.Combine(folder, name);
+            try
+            {
+                // the attributes, not File.Exists: a file that may not be read is not a file that is not there
+                if (File.GetAttributes(src).HasFlag(FileAttributes.ReparsePoint)) { o.Errors.Add($"{name}: necopiat, este o legătură spre alt loc, care nu este urmată"); continue; }
+                if (new FileInfo(src).Length > MaxPcaBytes) { o.Errors.Add($"{name}: necopiat, are peste {RoText.Number(MaxPcaBytes / (1024 * 1024))} MB (listele Windows sunt mult mai mici)"); continue; }
+                o.Evidence.Add(ws.ImportFile(src, "PCA", PcaLaunchParser.SourceTypeOf(name)!, TemporalType.Historical, Name, Version));
+                o.Commands.Add($"copy {src}: copiat");
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                o.Commands.Add($"copy {src}: fișierul nu există{(expected ? "" : " (listele PCA apar de la Windows 11 22H2)")}");
+                if (expected && name == PcaLaunchParser.LaunchFileName)
+                    o.Errors.Add($"{name} (programele pornite din interfața Windows) nu există pe stație, deși Windows 11 îl ține de la versiunea 22H2; cauze posibile: serviciul de compatibilitate (PcaSvc) oprit sau fișierul șters");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                o.Errors.Add($"{name}: necopiat ({(ex is UnauthorizedAccessException ? RoText.OsError(5) : RoText.OsError(ex.HResult & 0xFFFF, ex.Message))})");
+            }
+        }
     }
 }

@@ -9,7 +9,7 @@ namespace LogAnalyzer.Dfir.Windows.Parsers;
 public static class WindowsParsers
 {
     public static ParserRegistry Registry { get; } = new(
-        [new EvtxParser(), new PrefetchParser(), new SrumNetworkParser(), new PcapngParser(), new SystemHiveExecutionParser(), new AmcacheParser(),
+        [new EvtxParser(), new PrefetchParser(), new PcaLaunchParser(), new SrumNetworkParser(), new PcapngParser(), new SystemHiveExecutionParser(), new AmcacheParser(),
          new ScheduledTaskParser(), new UserHiveParser(), new SoftwareHiveParser(),
          new ServicesParser(), new BrowserHistoryParser(), new LnkParser(),
          new UsbDevicesParser(), new JumpListParser(), new FirefoxHistoryParser(), new UsnJournalParser(), new MftParser(), new I30Parser(), new FirewallLogParser(),

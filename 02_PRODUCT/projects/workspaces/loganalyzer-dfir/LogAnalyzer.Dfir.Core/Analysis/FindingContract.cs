@@ -43,6 +43,7 @@ public static class FindingContract
     {
         "EvtxParser" => "Jurnalele de evenimente (EVTX)",
         "PsReadLineHistoryParser" => "Istoricul PowerShell PSReadLine (ConsoleHost_history.txt)",
+        "PcaLaunchParser" => "Asistentul de compatibilitate Windows (PcaAppLaunchDic.txt, PcaGeneralDb0/1.txt)",
         "HostsFileParser" => "Fișierul hosts",
         "PowerShellTranscriptParser" => "Transcrierile PowerShell (PowerShell_transcript*.txt)",
         "ServicesParser" => "Instantaneul serviciilor",
