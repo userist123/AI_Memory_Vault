@@ -310,9 +310,7 @@ namespace LogAnalyzer.Infrastructure.Services
             var blocks = Pack(rows);
             using var connection = open();
             TakeOver(connection, CancellationToken.None);   // what is there already is older
-            using var transaction = connection.BeginTransaction();
-            Add(connection, blocks);
-            transaction.Commit();
+            DatabaseService.InTransaction(connection, () => Add(connection, blocks));
         }
 
         private static PackedBlock[] Pack(IEnumerable<BlockRow> rows)
@@ -379,24 +377,18 @@ namespace LogAnalyzer.Infrastructure.Services
         private void TakeOverSome(SqliteConnection connection)
         {
             // the rows stay in the database, so SQLCipher does not have to write zeros where they lay (a third of the time); compacting gives those pages back
-            using (var keep = connection.CreateCommand())
+            DatabaseService.Execute(connection, "PRAGMA secure_delete = OFF");
+            DatabaseService.InTransaction(connection, () =>
             {
-                keep.CommandText = "PRAGMA secure_delete = OFF";
-                keep.ExecuteNonQuery();
-            }
-            using var transaction = connection.BeginTransaction();
-            var (rows, last) = OlderRows(connection);
-            var blocks = Pack(rows);
-            var at = 0;
-            foreach (var block in blocks)
-                foreach (var row in RowBlocks.Rows(block, columns.Few.Length, columns.Shown.Length))
-                    if (!row.SameAs(rows[at++])) throw new InvalidDataException($"un rând nu a putut fi trecut la formatul acestei versiuni ({columns.Table}, {last - rows.Count + at}); rândurile vechi au rămas neschimbate");
-            Add(connection, blocks);
-            using var delete = connection.CreateCommand();
-            delete.CommandText = $"DELETE FROM {columns.Table} WHERE Id <= $last";
-            delete.Parameters.AddWithValue("$last", last);
-            delete.ExecuteNonQuery();
-            transaction.Commit();
+                var (rows, last) = OlderRows(connection);
+                var blocks = Pack(rows);
+                var at = 0;
+                foreach (var block in blocks)
+                    foreach (var row in RowBlocks.Rows(block, columns.Few.Length, columns.Shown.Length))
+                        if (!row.SameAs(rows[at++])) throw new InvalidDataException($"un rând nu a putut fi trecut la formatul acestei versiuni ({columns.Table}, {last - rows.Count + at}); rândurile vechi au rămas neschimbate");
+                Add(connection, blocks);
+                DatabaseService.Execute(connection, $"DELETE FROM {columns.Table} WHERE Id <= {last}");
+            });
         }
 
         private (List<BlockRow> Rows, long Last) OlderRows(SqliteConnection connection)

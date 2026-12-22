@@ -356,6 +356,31 @@ public sealed class DatabaseConversionTests : IDisposable
         Assert.Equal((2, 0, 0), OldRows(_dir));
     }
 
+    [Fact]
+    public void The_reason_of_a_failure_is_not_replaced_by_the_complaint_of_a_transaction_that_sqlite_ended_itself()
+    {
+        // what a disk that is full at the end of a transaction does (seen on a real one): SQLite takes everything back and the driver then has nothing to take back
+        using var connection = Open(_dir);
+        Assert.Equal("motivul", Assert.Throws<IOException>(() => DatabaseService.InTransaction(connection, () =>
+        {
+            Number(connection, "INSERT INTO Timeline (Description) VALUES ('pierdut')");
+            Number(connection, "ROLLBACK");
+            throw new IOException("motivul");
+        })).Message);
+        Assert.Throws<IOException>(() => DatabaseService.InTransaction(connection, () => { Number(connection, "INSERT INTO Timeline (Description) VALUES ('pierdut')"); throw new IOException(); }));
+        DatabaseService.InTransaction(connection, () => Number(connection, "INSERT INTO Timeline (Description) VALUES ('păstrat')"));
+        Assert.Equal((1, 1), (Run(_dir, "SELECT count(*) FROM Timeline"), Run(_dir, "SELECT count(*) FROM Timeline WHERE Description = 'păstrat'")));
+    }
+
+    [Theory]
+    [InlineData(13, null, true)]              // SQLITE_FULL
+    [InlineData(10, 0L, true)]                // SQLITE_IOERR, SQLITE_CANTOPEN: the small files beside the database could not be made
+    [InlineData(14, 4096L, true)]
+    [InlineData(10, 5_000_000_000L, false)]   // a disk that fails is not a full disk
+    [InlineData(10, null, false)]
+    [InlineData(11, 0L, false)]               // SQLITE_CORRUPT
+    public void Only_a_full_disk_is_called_full(int code, long? free, bool full) => Assert.Equal(full, DatabaseService.DiskIsFull(new SqliteException("x", code), () => free));
+
     private static byte[] Shared(string path)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

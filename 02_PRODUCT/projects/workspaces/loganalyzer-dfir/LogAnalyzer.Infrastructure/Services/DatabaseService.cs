@@ -68,8 +68,12 @@ namespace LogAnalyzer.Infrastructure.Services
         /// </summary>
         public void InitializeDatabase()
         {
-            using var connection = OpenEncryptedConnection(_dbPath);
-            if (!IsCurrent(connection) && Number(connection, "SELECT count(*) FROM sqlite_master") == 0) MakeTables(connection);
+            try
+            {
+                using var connection = OpenEncryptedConnection(_dbPath);
+                if (!IsCurrent(connection) && Number(connection, "SELECT count(*) FROM sqlite_master") == 0) MakeTables(connection);
+            }
+            catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
         }
 
         /// <summary>True when the tables are those of this version. The database of a newer version is refused: this one would not see what it holds.</summary>
@@ -97,9 +101,8 @@ namespace LogAnalyzer.Infrastructure.Services
         /// The tables of this version, the blocks empty, unless they are there. SQLite tells by schema_version alone that the tables another connection knows are gone. An emptied file
         /// begins that number anew, so the same one would come back and a page that is being read or converted would go on in the places of the old tables: each time a new one is drawn.
         /// </summary>
-        private void MakeTables(SqliteConnection connection)
+        private void MakeTables(SqliteConnection connection) => InTransaction(connection, () =>
         {
-            using var transaction = connection.BeginTransaction();
             if (IsCurrent(connection)) return;                   // asked here, where nobody else writes: made a second time (the application may be open twice) they would lose their rows
             Execute(connection, @"
                 CREATE TABLE IF NOT EXISTS Events (
@@ -142,7 +145,25 @@ namespace LogAnalyzer.Infrastructure.Services
                 INSERT INTO DataSet VALUES ({BitConverter.ToInt64(RandomNumberGenerator.GetBytes(8))});
                 PRAGMA user_version = {Layout};
                 PRAGMA schema_version = {RandomNumberGenerator.GetInt32(10_000_000, int.MaxValue / 2)};");
-            transaction.Commit();
+        });
+
+        /// <summary>
+        /// One change of the database: all of it or nothing. When the disk is full SQLite may have ended the transaction itself; ended once more, as SqliteTransaction does, its
+        /// complaint about that would take the place of the reason.
+        /// </summary>
+        internal static void InTransaction(SqliteConnection connection, Action change)
+        {
+            Execute(connection, "BEGIN IMMEDIATE");
+            try
+            {
+                change();
+                Execute(connection, "COMMIT");
+            }
+            catch
+            {
+                if (raw.sqlite3_get_autocommit(connection.Handle) == 0) Execute(connection, "ROLLBACK");
+                throw;
+            }
         }
 
         private static long Number(SqliteConnection connection, string sql)
@@ -152,7 +173,7 @@ namespace LogAnalyzer.Infrastructure.Services
             return Convert.ToInt64(command.ExecuteScalar());
         }
 
-        private static void Execute(SqliteConnection connection, string sql)
+        internal static void Execute(SqliteConnection connection, string sql)
         {
             using var command = connection.CreateCommand();
             command.CommandText = sql;
@@ -178,8 +199,8 @@ namespace LogAnalyzer.Infrastructure.Services
                 if (File.Exists(path)) File.Move(path, path + suffix);
         }
 
-        // sqlite3.h: SQLITE_ERROR (a table that is not there), SQLITE_BUSY, SQLITE_INTERRUPT, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
-        private const int SqliteError = 1, SqliteBusy = 5, SqliteInterrupt = 9, SqliteCorrupt = 11, SqliteFull = 13, SqliteNotADatabase = 26;
+        // sqlite3.h: SQLITE_ERROR (a table that is not there), SQLITE_BUSY, SQLITE_INTERRUPT, SQLITE_IOERR, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_CANTOPEN, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
+        private const int SqliteError = 1, SqliteBusy = 5, SqliteInterrupt = 9, SqliteIoError = 10, SqliteCorrupt = 11, SqliteFull = 13, SqliteCannotOpen = 14, SqliteNotADatabase = 26;
 
         internal WriteTurn Writing { get; } = new();
         private int _emptied;   // goes up when the database begins to be emptied and when that is done: odd = a reader may find no tables
@@ -187,10 +208,20 @@ namespace LogAnalyzer.Infrastructure.Services
         private void Write(Action write)
         {
             try { Writing.Write(write); }
-            catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteFull) { throw new IOException(DiskFull, ex); }
+            catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
         }
 
         private const string DiskFull = "nu mai este loc pe discul pe care se află baza de lucru; eliberați spațiu și încercați din nou";
+
+        /// <summary>SQLite names a full disk when it cannot write a page. When it cannot make its small files beside the database it speaks only of an error, so the free space decides.</summary>
+        internal static bool DiskIsFull(SqliteException error, Func<long?> free) => error.SqliteErrorCode == SqliteFull || (error.SqliteErrorCode is SqliteIoError or SqliteCannotOpen && free() < 1024 * 1024);
+
+        /// <summary>The free bytes on the disk of the database; null when that cannot be read.</summary>
+        private long? FreeOnDisk()
+        {
+            try { return new DriveInfo(Path.GetFullPath(_dbPath)).AvailableFreeSpace; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+        }
 
         public void ClearDatabase() => Write(() =>
         {
@@ -262,10 +293,8 @@ namespace LogAnalyzer.Infrastructure.Services
         public void SaveRegistryArtifacts(IEnumerable<RegistryArtifact> artifacts) => Write(() =>
         {
             using var connection = OpenConnection();
-            using var transaction = connection.BeginTransaction();
             
             var command = connection.CreateCommand();
-            command.Transaction = transaction;
             command.CommandText = @"
                 INSERT INTO RegistryArtifacts (
                     HiveType, Category, KeyPath, ValueName, ValueData, SuspicionLevel
@@ -282,19 +311,21 @@ namespace LogAnalyzer.Infrastructure.Services
             var pSuspicionLevel = command.Parameters.Add("$SuspicionLevel", SqliteType.Text);
             
             var saved = 0;
-            foreach (var art in artifacts)
+            InTransaction(connection, () =>
             {
-                saved++;
-                pHiveType.Value = art.HiveType ?? (object)DBNull.Value;
-                pCategory.Value = art.Category ?? (object)DBNull.Value;
-                pKeyPath.Value = art.KeyPath ?? (object)DBNull.Value;
-                pValueName.Value = art.ValueName ?? (object)DBNull.Value;
-                pValueData.Value = art.ValueData ?? (object)DBNull.Value;
-                pSuspicionLevel.Value = art.SuspicionLevel ?? (object)DBNull.Value;
-                
-                command.ExecuteNonQuery();
-            }
-            transaction.Commit();
+                foreach (var art in artifacts)
+                {
+                    saved++;
+                    pHiveType.Value = art.HiveType ?? (object)DBNull.Value;
+                    pCategory.Value = art.Category ?? (object)DBNull.Value;
+                    pKeyPath.Value = art.KeyPath ?? (object)DBNull.Value;
+                    pValueName.Value = art.ValueName ?? (object)DBNull.Value;
+                    pValueData.Value = art.ValueData ?? (object)DBNull.Value;
+                    pSuspicionLevel.Value = art.SuspicionLevel ?? (object)DBNull.Value;
+
+                    command.ExecuteNonQuery();
+                }
+            });
             AddToTotals(0, saved, []);
         });
 
@@ -336,7 +367,7 @@ namespace LogAnalyzer.Infrastructure.Services
                 catch (Exception ex) when (ex is DataReplacedException || (ex is not OperationCanceledException && ((emptied & 1) == 1 || Volatile.Read(ref _emptied) != emptied))) { }
                 catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteError && ++noTables <= 5) { }   // emptied by another window, which makes the tables in its next step
                 catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteInterrupt && stop.IsCancellationRequested) { throw new OperationCanceledException(ex.Message, ex, stop); }
-                catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteFull) { throw new IOException(DiskFull, ex); }
+                catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
             }
         }
 
