@@ -66,17 +66,30 @@ public static class UnreadControlInputs
         if (Reason(f, Transfers) is { } t && r.Classified is { } classified)
         {
             string s = Sentence(Transfers, t);
-            int exits = 0;
+            int exits = 0, unknown = 0;
             foreach (var file in classified.Files)
                 for (int i = 0; i < file.Exits.Count; i++)
                 {
                     exits++;
-                    if (file.Exits[i].Verdict == ExitVerdict.Unjustified)
-                        file.Exits[i] = file.Exits[i] with { Verdict = ExitVerdict.ToVerify, Detail = file.Exits[i].Detail + " " + s + " Nu se știe dacă ieșirea a fost aprobată." };
+                    if (file.Exits[i].Verdict != ExitVerdict.Unjustified) continue;
+                    var exit = file.Exits[i];
+                    unknown++;
+                    file.Exits[i] = exit with { Verdict = ExitVerdict.ToVerify, Detail = exit.Detail + " " + s + " Nu se știe dacă ieșirea a fost aprobată." };
+                    // the timeline of actions was written before the register was known to be unread
+                    for (int a = 0; a < r.Actions.Count; a++)
+                        if (r.Actions[a].TimeUtc == exit.TimeUtc && r.Actions[a].Action.StartsWith("informație clasificată:", StringComparison.Ordinal)
+                            && r.Actions[a].Detail == $"{exit.File} → {exit.Target}")
+                            r.Actions[a] = r.Actions[a] with { Action = r.Actions[a].Action.Replace(ClassifiedAccess.VerdictText(ExitVerdict.Unjustified), ClassifiedAccess.VerdictText(ExitVerdict.ToVerify), StringComparison.Ordinal) };
                 }
             classified.Notes.RemoveAll(n => n.StartsWith("Registrul transferurilor", StringComparison.Ordinal));
             classified.Notes.Add(s + " Nu se știe care ieșiri au fost aprobate.");
-            if (exits > 0)
+            // changed audit rules prove A15 NECONFORM whatever the register says: the verdict stays, the text is rebuilt without „nejustificată”
+            if (classified.SecurityChanges.Any(x => x.AuditRules))
+            {
+                var v = ControlEvaluator.A15Verdict(f, classified, unknown);
+                Replace(r, "A15", c => c with { Status = v.Status, Cause = UndeterminedCause.Necunoscuta, Detail = v.Detail, Evidence = v.Evidence.Take(200).ToList() });
+            }
+            else if (exits > 0)
                 Replace(r, "A15", c => c with
                 {
                     Status = ControlStatus.Nedeterminat, Cause = UndeterminedCause.SursaNecitita, Evidence = [],
