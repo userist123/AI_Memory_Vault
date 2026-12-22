@@ -85,7 +85,7 @@ public sealed class UsbDevicesParser : EvidenceParserBase
                 Source = "MountedVolume", EvidenceId = item.EvidenceId, Path = "", Process = "",
                 Summary = $"Volumul {guid} pe disc {disk} (MountedDevices)",
                 TemporalType = TemporalType.Historical, Classification = Classification.Direct, Confidence = Confidence.High,
-                Locator = $@"SYSTEM\MountedDevices\??\Volume{guid}",
+                Locator = $@"SYSTEM\MountedDevices, valoarea \??\Volume{guid[(guid.IndexOf('{'))..]}",
                 Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["VolumeGuid"] = guid, ["Serial"] = disk, ["Interface"] = "USBSTOR" },
             });
         var seenInstances = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -141,7 +141,7 @@ public sealed class UsbDevicesParser : EvidenceParserBase
             if (!seenInstances.Add(serial + "#mounted")) continue;     // "&0" and "&1" of the same device
             sink.Add(Event(item, Timestamp.Unknown(), "no time recorded (MountedDevices keeps the identity, not when)",
                 $"USB {vendor} {product} ({serial}): cunoscut doar din MountedDevices; cheia din Enum\\USBSTOR nu mai există",
-                $@"SYSTEM\MountedDevices\{valueName}",
+                $@"SYSTEM\MountedDevices, valoarea {valueName}",
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["Vendor"] = vendor, ["Product"] = product, ["Revision"] = revision, ["Serial"] = serial, ["InstanceId"] = $@"USBSTOR\{cls}\{instance}",
