@@ -292,8 +292,9 @@ namespace LogAnalyzer.UI.ViewModels
 
         // Analyst Triage Case Notes & Scratchpad
         [ObservableProperty] private bool _isAnalystDrawerOpen = false;
-        [ObservableProperty] private string _analystCaseNotes = "Analyst notes initialized. Documenting forensic hypothesis and evidence correlation.";
-        [ObservableProperty] private string _analystCaseStatus = "În triere";
+        [ObservableProperty] private string _analystCaseNotes = string.Empty;
+        /// <summary>The name and stage of the open case, or that no case is open.</summary>
+        public string AnalystCaseStatus => AnalystNoteStore.Describe(Investigation.CurrentResult?.Case);
 
         [ObservableProperty] private string _searchText = string.Empty;
         partial void OnSearchTextChanged(string value) => SearchEventsText = value;

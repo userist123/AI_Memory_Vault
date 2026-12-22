@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Core.Models;
 
 namespace LogAnalyzer.UI.ViewModels
@@ -7,6 +10,41 @@ namespace LogAnalyzer.UI.ViewModels
     /// <summary>Exports of the main window (audit 2026-12-22): the sealed package is the archive of the open case, never a package made up from the session.</summary>
     public partial class MainViewModel
     {
+        [ObservableProperty] private string _analystNoteMessage = string.Empty;
+        private string _noteCaseId = string.Empty;
+        private bool _notesFollowCase;
+
+        partial void OnIsAnalystDrawerOpenChanged(bool value)
+        {
+            if (!value) return;
+            if (!_notesFollowCase)
+            {
+                _notesFollowCase = true;
+                Investigation.StateChanged += (_, _) => OnPropertyChanged(nameof(AnalystCaseStatus));
+            }
+            AnalystNoteMessage = string.Empty;
+            OnPropertyChanged(nameof(AnalystCaseStatus));   // the stage may have changed on the Investigation page
+        }
+
+        partial void OnAnalystCaseNotesChanged(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) _noteCaseId = string.Empty;
+            else if (_noteCaseId.Length == 0) _noteCaseId = Investigation.CurrentResult?.Case.Info.CaseId ?? string.Empty;
+        }
+
+        [RelayCommand]
+        private void SaveAnalystNote()
+        {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { AnalystNoteMessage = licenseRefusal; return; }
+            var (saved, message) = AnalystNoteStore.Save(Investigation.CurrentResult?.Case, LogAnalyzer.Dfir.Auth.OperatorIdentity.Who, AnalystCaseNotes, ref _noteCaseId);
+            if (saved)
+            {
+                AnalystCaseNotes = string.Empty;
+                Investigation.RefreshWorkflow();
+            }
+            AnalystNoteMessage = message;
+        }
+
         /// <summary>The alerts that are detections (the synthetic „test alert” is never reported).</summary>
         private List<DetectedIssue> ReportableIssues() => DetectedIssues.Where(i => !i.IsTestAlert).ToList();
 
