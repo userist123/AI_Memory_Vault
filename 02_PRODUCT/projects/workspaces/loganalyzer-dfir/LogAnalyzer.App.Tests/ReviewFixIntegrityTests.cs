@@ -56,8 +56,11 @@ public sealed class ReviewFixIntegrityTests : IDisposable
     [Fact]
     public void The_masked_export_path_of_the_view_model_signs_with_the_pseudonym_not_the_operator_name()
     {
-        var (settings, pub) = Signing(signer: "");
-        var vm = new LogAnalyzer.UI.ViewModels.InvestigationViewModel { SigningKeyPath = settings.PrivateKeyPath, SignerName = "", TrustedKeysText = pub };
+        var (settings, _) = Signing(signer: "");
+        var file = Path.Combine(_k.Dir, "report_signing.json");
+        settings.Save(file);   // what signs is what is saved (review R12C, F7)
+        LogAnalyzer.UI.ViewModels.InvestigationViewModel.SigningSettingsPathOverride = file;
+        var vm = new LogAnalyzer.UI.ViewModels.InvestigationViewModel();
         var masker = new LogAnalyzer.Dfir.Privacy.PiiMasker();
         var signer = vm.MaskedSigner(masker);
         Assert.StartsWith("Utilizator-", signer);
@@ -67,7 +70,8 @@ public sealed class ReviewFixIntegrityTests : IDisposable
         Assert.Equal(signer, JsonDocument.Parse(sig).RootElement.GetProperty("signer").GetString());
         Assert.DoesNotContain(Environment.UserName, sig, StringComparison.OrdinalIgnoreCase);
         // a configured label goes through the masker too
-        vm.SignerName = "Laborator DFIR";
+        settings.Signer = "Laborator DFIR";
+        settings.Save(file);
         Assert.Equal("Laborator DFIR", vm.MaskedSigner(masker));
     }
 
