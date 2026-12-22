@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
@@ -47,6 +48,7 @@ internal static class Hive
 public sealed class UserHiveParser : EvidenceParserBase
 {
     private const string UserAssistKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist";
+    internal const string CapabilityUseLimit = "Camera și microfonul (ConsentStore, Windows 10 1903 și mai nou): doar ultima folosire a fiecărui program, nu ce s-a filmat sau înregistrat; căile au „#” în loc de „\\”, deci un „#” din numele unui folder apare tot ca „\\”; verificat doar pe registre sintetice.";
 
     /// <summary>Known-folder GUIDs that prefix UserAssist paths.</summary>
     private static readonly Dictionary<string, string> KnownFolders = new(StringComparer.OrdinalIgnoreCase)
@@ -66,7 +68,7 @@ public sealed class UserHiveParser : EvidenceParserBase
 
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "UserHiveParser", Version = "1.1", Artifact = "Hive utilizator (NTUSER.DAT) — UserAssist, Run/RunOnce, RecentDocs, Office MRU, ShellBags (BagMRU), liste Deschide/Salvează (ComDlg32)",
+        ParserId = "UserHiveParser", Version = "1.2", Artifact = "Hive utilizator (NTUSER.DAT) — UserAssist, Run/RunOnce, RecentDocs, Office MRU, ShellBags (BagMRU), liste Deschide/Salvează (ComDlg32), ultima folosire a camerei și a microfonului (ConsentStore)",
         SourceTypes = ["ntuser_hive"], FileNames = ["NTUSER.DAT", "NTUSER*.hiv", "HKCU.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["UserAssist versiunea 5 (Windows 7 – 11, 72 de octeți) și versiunea 3 (XP, 16 octeți)", "Run / RunOnce (REG_SZ, REG_EXPAND_SZ neexpandat)", "RunMRU (ordinea din MRUList) și TypedPaths (url1 = cea mai nouă); doar intrarea cea mai nouă are ora cheii",
@@ -80,6 +82,7 @@ public sealed class UserHiveParser : EvidenceParserBase
             "Părțile adăugate în versiunea 1.1 (RecentDocs, Office MRU, ShellBags din NTUSER) sunt validate doar pe hive-uri sintetice; starea VALIDATED privește UserAssist și Run/RunOnce, verificate pe corpus real.",
             "RecentDocs nu păstrează calea completă (doar numele); doar cea mai nouă intrare dintr-o cheie are o oră. Ora [T] din Office MRU este ultima deschidere de către aplicația Office respectivă.",
             "Listele ComDlg32 (OpenSavePidlMRU, LastVisitedPidlMRU, CIDSizeMRU) arată că un fișier sau folder a fost ales într-o fereastră comună Deschide/Salvează sub acest cont, la un moment nedatat; nu dovedesc că fișierul a fost citit sau scris și nu arată cine era la tastatură. Doar intrarea cea mai nouă a unei chei primește ora cheii; datele de după nume din CIDSizeMRU nu sunt interpretate. O subcheie ComDlg32 deteriorată poate face ilizibile subcheile care urmează după ea în ordinea din registru (limitare a cititorului de registru); fiecare listă ilizibilă apare ca lipsă separată. Validate pe un hive real de laborator (comparat cu SHGetPathFromIDListW) și pe hive-uri sintetice.",
+            CapabilityUseLimit,
             "ShellBags din NTUSER.DAT (BagMRU) acoperă în principal Windows XP și locuri speciale; pe Windows 7+ folderele locale sunt în UsrClass.dat. Ora cheii BagMRU este ultima actualizare a intrării de către Explorer, nu prima deschidere, iar orele din elementul shell sunt DOS (oră locală fără fus orar, 2 s).",
         ],
         Status = ParserMaturity.Validated,
@@ -135,6 +138,8 @@ public sealed class UserHiveParser : EvidenceParserBase
                                     @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run" })
             Hive.RunKey(reg, "NTUSER", key, item, sink, result);
 
+        // a hive with UserAssist belongs to a person who worked on the station: there a missing evidence of the camera is said, for service profiles it is not
+        UserActivity.Guarded(CapabilityUse.EventSource, result, () => CapabilityUse.Read(reg, "NTUSER", CapabilityUse.UserKey, ProfileName(item.OriginalPath), ua is not null, item, sink, result, ct));
         EmitMountPoints2(reg, item, sink, result, ct);
         EmitTypedCommands(reg, item, sink, result);
         // E7: what the user opened or browsed. A damaged structure is a reported gap; the rest of the hive is still read.
@@ -275,7 +280,7 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
 
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "SoftwareHiveParser", Version = "1.0", Artifact = "Hive SOFTWARE — Run/RunOnce, Winlogon, IFEO Debugger, TaskCache (activități planificate)",
+        ParserId = "SoftwareHiveParser", Version = "1.1", Artifact = "Hive SOFTWARE — Run/RunOnce, Winlogon, IFEO Debugger, TaskCache (activități planificate), ultima folosire a camerei și a microfonului (ConsentStore)",
         SourceTypes = ["software_hive"], FileNames = ["SOFTWARE", "SOFTWARE.hiv", "*_SOFTWARE.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["Run / RunOnce (inclusiv WOW6432Node și Policies\\Explorer\\Run)", "Winlogon Shell / Userinit", "Image File Execution Options\\*\\Debugger", "Schedule\\TaskCache (Tree, Tasks, Plain, Logon, Boot, Maintenance; Actions și DynamicInfo versiunea 3)"],
@@ -288,6 +293,7 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
             "TaskCache: câmpul DynamicInfo de la octetul 28 are sens nedovedit și este emis sub nume neutru; rezultatul ultimei rulări este cel din cache (nu cel calculat de serviciu pentru activități în curs de rulare sau niciodată rulate).",
             "TaskCache: ora evenimentului este momentul înregistrării în cache din DynamicInfo (octetul 4; poate fi o reînregistrare la actualizare, nu crearea activității: pe stația de referință 194 din 226 de valori cad în același minut, deși activitățile au fost înregistrate între 2006 și 2021), altfel LastWriteTime al cheii; lipsa SD din Tree și același Id în mai multe căi din Tree sunt semnalate ca anomalii, fără atribuire.",
             "TaskCache: cel mult 50 000 de evenimente pe hive (și 200 000 de chei); peste limită citirea se oprește cu o lacună.",
+            UserHiveParser.CapabilityUseLimit,
         ],
         Status = ParserMaturity.Validated,
         Validation = "RegistryPersistenceParserTests: SOFTWARE real din corpus comparat cu reg export (Run, RunOnce, WOW6432Node, Winlogon) și hive sintetic; TaskCacheReaderTests: 226 activități reale comparate cu Get-ScheduledTask (acțiuni identice, ultima rulare 226/226), octeți reali ai unei activități create intenționat, hive-uri și bloburi sintetice ostile",
@@ -301,6 +307,8 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
                                     @"WOW6432Node\Microsoft\Windows\CurrentVersion\Run", @"WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce",
                                     @"Microsoft\Windows\CurrentVersion\Policies\Explorer\Run" })
             Hive.RunKey(reg, "SOFTWARE", key, item, sink, result);
+
+        UserActivity.Guarded(CapabilityUse.EventSource, result, () => CapabilityUse.Read(reg, "SOFTWARE", CapabilityUse.MachineKey, null, false, item, sink, result, ct));
 
         var wl = reg.OpenKey(Winlogon);
         if (wl is null)

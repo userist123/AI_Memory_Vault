@@ -45,9 +45,17 @@ Există deja în cod:
 - detecții pentru Kerberoasting și AS-REP;
 - semnale BYOVD;
 - MFT de bază, ShellBags, UserAssist, BAM, Coș de reciclare;
-- PCA, MPLog;
-- cache-ul de imagini RDP, istoricul PowerShell;
+- istoricul PowerShell;
 - accesul la LSASS (GrantedAccess).
+
+**Corectură (2026-12-22).** Lista de mai sus număra și PCA, MPLog și cache-ul de imagini RDP. Nu era adevărat: cititoarele lor vechi (`AntiForensicsArtifactsParser` și `RdpBitmapCacheParser` din `LogAnalyzer.Infrastructure/Parsers`) sunt chemate doar de teste (vezi `UNWIRED_COMPONENTS.md`), iar primul punea ora analizei în locul orei pornirii. Starea de acum:
+
+| Sursă | Citită de aplicație |
+|---|---|
+| PCA (`PcaAppLaunchDic.txt`, `PcaGeneralDb0.txt`, `PcaGeneralDb1.txt`; Windows 11 22H2 și mai nou) | Da, din 2026-12-22: colectată de `ExecutionArtifactsCollector`, citită de `PcaLaunchParser` |
+| Ultima folosire a camerei și a microfonului (`ConsentStore` din NTUSER.DAT și SOFTWARE; Windows 10 1903 și mai nou) | Da, din 2026-12-22: `CapabilityUse`, prin `UserHiveParser` și `SoftwareHiveParser` |
+| MPLog (jurnalul Microsoft Defender) | Nu |
+| Cache-ul de imagini RDP | Nu |
 
 Lipsuri, în ordinea valorii:
 
