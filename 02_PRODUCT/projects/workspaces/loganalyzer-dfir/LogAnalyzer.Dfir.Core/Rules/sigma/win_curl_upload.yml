@@ -13,7 +13,7 @@ detection:
     NewProcessName|endswith:
       - '\curl.exe'
   up:
-    CommandLine|re: '\s(-T\s*\S|--upload-file[\s=]|-F\s*"?[^"\s=]+=@|--form[\s=]"?[^"\s=]+=@|--data-binary[\s=]"?@)'
+    CommandLine|re: '\s(-[fgGiIjJkLlnNOpqRsSvZ0-6#]*T\s*\S|--upload-file[\s=]|-[fgGiIjJkLlnNOpqRsSvZ0-6#]*F\s*"?[^"\s=]+=@|--form[\s=]"?[^"\s=]+=@|--data-binary[\s=]"?@)'
   condition: event and (tool and up)
 falsepositives:
   - 'Scripturi care trimit jurnale sau rezultate către un serviciu propriu.'
@@ -39,7 +39,7 @@ detection:
     - OriginalFileName:
         - 'curl.exe'
   up:
-    CommandLine|re: '\s(-T\s*\S|--upload-file[\s=]|-F\s*"?[^"\s=]+=@|--form[\s=]"?[^"\s=]+=@|--data-binary[\s=]"?@)'
+    CommandLine|re: '\s(-[fgGiIjJkLlnNOpqRsSvZ0-6#]*T\s*\S|--upload-file[\s=]|-[fgGiIjJkLlnNOpqRsSvZ0-6#]*F\s*"?[^"\s=]+=@|--form[\s=]"?[^"\s=]+=@|--data-binary[\s=]"?@)'
   condition: event and (tool and up)
 falsepositives:
   - 'Scripturi care trimit jurnale sau rezultate către un serviciu propriu.'

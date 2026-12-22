@@ -22,7 +22,7 @@ falsepositives:
   - 'Migrarea profilurilor Wi-Fi pe alt calculator.'
 level: medium
 tags:
-  - attack.t1555
+  - attack.t1016.002
 ---
 title: Cerere de afișare în clar a parolei unei rețele Wi-Fi (Sysmon 1)
 id: 5f4f4d4f-e4e7-507b-b5af-61846519a0f0
@@ -50,4 +50,4 @@ falsepositives:
   - 'Migrarea profilurilor Wi-Fi pe alt calculator.'
 level: medium
 tags:
-  - attack.t1555
+  - attack.t1016.002

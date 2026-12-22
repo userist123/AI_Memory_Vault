@@ -20,7 +20,7 @@
 
 - **Ce caută:** Netsh cerând profilul unei rețele fără fir împreună cu cheia în clar. Parola rețelei este afișată sau exportată. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1555
+- **Tehnica MITRE ATT&CK:** T1016.002
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Suport tehnic care recuperează parola unei rețele pentru un alt dispozitiv; Migrarea profilurilor Wi-Fi pe alt calculator.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
@@ -110,7 +110,7 @@
 
 - **Ce caută:** Findstr căutând recursiv cuvinte precum password sau parola în fișiere de configurare și text. Poate însemna strângerea de parole lăsate în clar. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** fără număr (catalogul aplicației nu are încă tehnica potrivită)
+- **Tehnica MITRE ATT&CK:** T1552.001
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Audit intern al parolelor scrise în fișiere; Dezvoltator care își caută un parametru în configurări.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
@@ -120,7 +120,7 @@
 
 - **Ce caută:** O căutare a atributului cpassword, în care vechile preferințe din politicile de grup păstrau parole ce pot fi descifrate. Poate însemna căutarea de parole în SYSVOL. Nu dovedește că s-a găsit vreo parolă: se vede cererea de căutare, nu rezultatul.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat); PowerShell 4104 (Script Block Logging)
-- **Tehnica MITRE ATT&CK:** fără număr (catalogul aplicației nu are încă tehnica potrivită)
+- **Tehnica MITRE ATT&CK:** T1552.006
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Audit de securitate care caută tocmai aceste parole, ca să le elimine.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
@@ -198,9 +198,9 @@
 
 ### Cerere de salvare a bazei de conturi (SAM) sau a secretelor sistemului (SECURITY) din registru
 
-- **Ce caută:** Comanda reg cu operația de salvare a cheii SAM sau SECURITY într-un fișier. Fișierul rezultat permite extragerea amprentelor parolelor și a secretelor păstrate de sistem. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția.
+- **Ce caută:** Comanda reg cu operația de salvare (save) sau de export a cheii SAM sau SECURITY într-un fișier. Fișierul rezultat permite extragerea amprentelor parolelor și a secretelor păstrate de sistem. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Ce scapă: copierea fișierelor de registru cu alte unelte, de exemplu esentutl /y /vss …\config\SAM.
 - **Jurnal necesar:** Security 4688 (auditul creării proceselor; pentru textul comenzii, și auditul liniei de comandă); Sysmon 1 (numai unde Sysmon este instalat)
-- **Tehnica MITRE ATT&CK:** T1003
+- **Tehnica MITRE ATT&CK:** T1003.002
 - **Nivel:** ridicat
 - **Cauze legitime cunoscute:** Copie de siguranță a registrului făcută de un instrument de backup sau de un administrator înaintea unei intervenții.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)
@@ -370,7 +370,7 @@
 
 - **Ce caută:** Un bloc de script care declară din user32 funcțiile de citire a stării tastelor sau de interceptare a tastaturii. Asemenea funcții permit înregistrarea a tot ce se tastează. Nu dovedește că s-au înregistrat taste sau că au fost trimise undeva: se vede textul scriptului.
 - **Jurnal necesar:** PowerShell 4104 (Script Block Logging)
-- **Tehnica MITRE ATT&CK:** fără număr (catalogul aplicației nu are încă tehnica potrivită)
+- **Tehnica MITRE ATT&CK:** T1056.001
 - **Nivel:** mediu
 - **Cauze legitime cunoscute:** Scripturi de automatizare care reacționează la o combinație de taste.
 - **Starea regulii:** experimentală (încercată numai pe date de probă; cel mult încredere medie)

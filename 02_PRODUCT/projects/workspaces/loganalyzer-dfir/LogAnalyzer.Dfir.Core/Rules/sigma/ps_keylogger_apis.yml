@@ -20,3 +20,5 @@ detection:
 falsepositives:
   - 'Scripturi de automatizare care reacționează la o combinație de taste.'
 level: medium
+tags:
+  - attack.t1056.001
