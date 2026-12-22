@@ -321,7 +321,7 @@ public sealed class FindingContractTests : IDisposable
     {
         var expected = new Dictionary<StandardState, string>
         {
-            [StandardState.Observed] = "Observată direct", [StandardState.Correlated] = "Asociată (în timp sau cale)", [StandardState.Supported] = "Susținută de o singură sursă",
+            [StandardState.Observed] = "Observată direct", [StandardState.Correlated] = "Asociată (în timp sau cale)", [StandardState.Supported] = "Susținută",
             [StandardState.Verified] = "Coroborată", [StandardState.Inferred] = "Dedusă", [StandardState.Unproven] = "Nedemonstrată",
             [StandardState.Contradicted] = "Contrazisă", [StandardState.Rejected] = "Respinsă", [StandardState.Unknown] = "Nedeterminată",
             [StandardState.NotAssessed] = "Neevaluată",

@@ -50,7 +50,7 @@ Registrul refuză doi parseri cu același `ParserId`.
 
 | ParserId | Artefact | Formate | Status | Validare |
 |---|---|---|---|---|
-| EvtxParser 1.0 | EVTX | EVTX 3.x | VALIDATED | corpus (Defender, Application), EvtxRepairTests |
+| EvtxParser 1.1 | EVTX | EVTX 3.x | VALIDATED | corpus (Defender, Application), EvtxRepairTests; motorul rapid: MotorWindowsTests, EvtxMotorTests |
 | PrefetchParser 1.0 | Prefetch | SCCA v30/v31, MAM | VALIDATED | corpus (SETUP.EXE, MSIEXEC.EXE) |
 | PcaLaunchParser 1.0 | Asistentul de compatibilitate Windows (PCA), Windows 11 22H2 și mai nou: `%SystemRoot%\appcompat\pca\PcaAppLaunchDic.txt` (programele pornite din interfața Windows, cu ora UTC a ultimei porniri), `PcaGeneralDb0.txt` și `PcaGeneralDb1.txt` (note despre programe, de exemplu închideri anormale) | text „cale\|AAAA-LL-ZZ HH:MM:SS.mmm”; opt câmpuri separate prin „\|” în PcaGeneralDb; codarea se decide din octeți (marcaj, octeți zero, UTF-8 valid, altfel pagina de cod Windows, spusă ca lacună) | TESTED | fișiere sintetice în toate codările + input ostil (caractere de control, rânduri fără separator, date imposibile și în viitor, 50.000 de rânduri, 8 MB); citire de control pe un eșantion public din Windows 11 (55 + 176 de rânduri, niciunul necitit). Nu dovedește cine a pornit programul, de câte ori, nici pornirile din linia de comandă sau din servicii |
 | SrumNetworkParser 1.0 | SRUM Network Data Usage | ESE | VALIDATED | corpus (msbuild.exe, bytes exacți) |

@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Model;
 
@@ -119,10 +120,34 @@ public static class CaseVerifier
         return v;
     }
 
-    /// <summary>The distinct file or object names (last segment of the path) of the cited timeline rows.</summary>
-    private static List<string> ObjectNames(IReadOnlyList<ResolvedRef> refs) =>
-        refs.SelectMany(r => r.Rows).Select(r => r.Path.Trim().Trim('"').TrimEnd('\\', '/')).Where(p => p.Length > 0)
-            .Select(p => p[(p.LastIndexOfAny(['\\', '/']) + 1)..]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    /// <summary>
+    /// The independent sources that show the same fact about ONE object, and, when there are fewer than two, why the others do not count.
+    /// Fail closed: a source counts only when the rule's own key says it speaks about that object (<see cref="RuleContracts.OneObjectKey"/>), or when every cited row names the
+    /// same whole path. A row without a path proves nothing about which object it is, and a file name alone never does.
+    /// </summary>
+    private static (List<List<string>> Sources, string Why) SameFact(Finding f, IReadOnlyList<ResolvedRef> refs)
+    {
+        var all = ArtifactKinds.Sources(refs);
+        if (all.Count < 2) return (all, "");
+        if (RuleContracts.SeveralActs.TryGetValue(f.RuleId, out var several))
+            return ([], $"constatarea adună {several}, iar două surse dintr-o astfel de listă pot arăta fapte diferite, deci niciuna nu o confirmă pe cealaltă");
+        if (RuleContracts.OneObjectKey(f) is null)
+        {
+            var written = refs.Where(r => r.IsResolved).SelectMany(r => r.Rows.Count > 0 ? r.Rows.Select(x => x.Path) : [""]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var paths = written.Select(ObjectPath.Of).OfType<ObjectPath>().Distinct().ToList();
+            if (written.Any(p => ObjectPath.Of(p) is null))
+                return ([], $"{(paths.Count == 0 ? "nicio probă citată nu scrie" : "nu toate probele citate scriu")} calea completă a obiectului, deci nu se poate spune că sursele confirmă același fapt");
+            if (paths.Any(x => paths.Any(y => !x.SameAs(y))))
+                return ([], $"probele citate numesc căi diferite ({string.Join(", ", written.Take(3).Select(p => p.Trim().Trim('"')))}{(written.Count > 3 ? $" și încă {written.Count - 3}" : "")}), " +
+                            "deci nu se poate spune că sursele confirmă același fapt");
+        }
+        if (f.SemanticType != SemanticType.Execution) return (all, "");
+        // „a rulat” is confirmed only by artifacts that record a run: Amcache or ShimCache show that the file was there, which is another fact
+        var ran = ArtifactKinds.Sources(refs.Where(ArtifactKinds.IsExecution));
+        return ran.Count >= 2 ? (ran, "") : ([], $"o singură sursă arată că programul a rulat{(ran.Count == 1 ? $" ({SourceLabel(ran[0])})" : "")}; celelalte arată altceva, de exemplu că fișierul a existat");
+    }
+
+    private static string SourceLabel(List<string> families) => string.Join(" și ", families.Select(ArtifactKinds.FamilyLabel).Distinct(StringComparer.Ordinal));
 
     /// <summary>Most severe check effect wins; with none, SUPPORTED, or VERIFIED when at least two independent sources confirm the same fact.</summary>
     private static (StandardState, string) Decide(Finding f, FindingVerdict v, IReadOnlyList<ResolvedRef> refs)
@@ -137,20 +162,19 @@ public static class CaseVerifier
             return (StandardState.NotAssessed, $"[{CheckIds.Sufficiency}] {suff.Reason} Nicio altă verificare nu a găsit probleme, dar fără tipul semantic nu se poate da un verdict mai tare.");
         var families = refs.Where(r => r.IsResolved).Select(r => r.Family).Distinct(StringComparer.Ordinal).ToList();
         var sources = ArtifactKinds.Sources(refs);
-        string Label(List<string> g) => string.Join(" și ", g.Select(ArtifactKinds.FamilyLabel).Distinct(StringComparer.Ordinal));
-        // „coroborată” = independent sources confirm the SAME fact: an association is not a fact, and a finding about several objects (a list) has no one fact to confirm
+        // „coroborată” = independent sources confirm the SAME fact: an association is not a fact, and a finding about several acts or objects has no one fact to confirm
         bool association = f.SemanticType == SemanticType.Correlation || f.Classification == Classification.Correlated;
-        var objects = ObjectNames(refs);
-        if (sources.Count >= 2 && !association && objects.Count <= 1)
-            return (StandardState.Verified, $"Probe suficiente, intacte și consecvente, din {sources.Count} surse independente: {string.Join("; ", sources.Select(Label))}. Verificare automată, nu externă.");
+        var (confirming, notOne) = SameFact(f, refs);
+        if (confirming.Count >= 2 && !association)
+            return (StandardState.Verified, $"Probe suficiente, intacte și consecvente, din {confirming.Count} surse independente: {string.Join("; ", confirming.Select(SourceLabel))}. Verificare automată, nu externă.");
         var one = sources.Count != 1 ? "un singur tip de artefact (neidentificat)"
             : families.Count == 1 ? $"un singur tip de artefact ({ArtifactKinds.FamilyLabel(families[0])})"
-            : $"o singură sursă ({Label(sources[0])}: vederi ale aceleiași configurații sau ale aceluiași fișier)";
+            : $"o singură sursă ({SourceLabel(sources[0])}: vederi ale aceleiași configurații sau ale aceluiași fișier)";
         var why = f.SemanticType == SemanticType.Correlation
             ? "o corelație nu devine „coroborată” (corelația nu este dovadă)"
             : association ? "constatarea este o asociere (în timp, în cale sau între surse), iar o asociere nu devine „coroborată”"
-            : sources.Count >= 2 ? $"probele citate numesc obiecte diferite ({string.Join(", ", objects.Take(3))}{(objects.Count > 3 ? $" și încă {objects.Count - 3}" : "")}), deci nu se poate spune că sursele confirmă același fapt"
+            : notOne.Length > 0 ? notOne
             : one + "; starea „coroborată” cere cel puțin două surse independente care arată același fapt";
-        return (StandardState.Supported, $"Probe suficiente, intacte și consecvente; rămâne „susținută de o singură sursă”: {why}.");
+        return (StandardState.Supported, $"Probe suficiente, intacte și consecvente; rămâne „susținută”, nu „coroborată”: {why}.");
     }
 }

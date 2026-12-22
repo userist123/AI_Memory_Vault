@@ -731,6 +731,54 @@ public static class RuleContracts
     private static IReadOnlyList<string> Replace(IReadOnlyList<string> texts, string containing, string with) =>
         texts.Select(t => t.Contains(containing, StringComparison.Ordinal) ? with : t).ToList();
 
+    // ---- One fact or several: what the verifier may call „coroborată” (review 2026-12-22, H2) ----
+
+    /// <summary>
+    /// Rules that put several acts, objects or people in ONE finding, with what each of them gathers (the words follow „constatarea adună …” in the reason of the verdict).
+    /// Two independent sources inside such a list may show two different acts (one log emptied by one account, another log by another account a day later), so no source
+    /// confirms the other and the finding is never „coroborată”: it stops at „susținută”. A rule that is neither here nor in <see cref="OneObjectKey"/> is judged by the paths
+    /// that its evidence names. Lists that read one source only (Security 4624, OpenSSH, the Recycle Bin) are not here: one source is never „coroborată”.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> SeveralActs { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["DEF-TAMPER"] = "opririle protecției Microsoft Defender și excluderile găsite în caz",
+        ["LOG-TAMPER"] = "ștergerile de jurnale, opririle jurnalizării și schimbările politicii de audit găsite în caz",
+        ["FIREWALL-OFF-COMMAND"] = "toate comenzile de oprire a paravanului de protecție găsite în caz",
+        ["VSS-SNAPSHOT-DELETED"] = "comenzile îndreptate împotriva copiilor de siguranță ale discului și evenimentele din jurul lor",
+        ["USN-JOURNAL-DELETED"] = "toate comenzile asupra jurnalului de modificări al discului găsite în caz",
+        ["SECURITY-AGENT-STOPPED"] = "opririle, dezinstalările și schimbările aceluiași program de securitate",
+        ["DISCOVERY-BURST"] = "o serie de comenzi diferite",
+        ["REMOTE-RDP-INTERNAL"] = "toate conectările prin Remote Desktop din rețeaua internă, ale oricărui cont",
+        ["RDP-SESSIONS"] = "toate sesiunile Remote Desktop găsite în jurnale",
+        ["REMOTE-WINRM"] = "operațiile de administrare la distanță (WinRM) și pornirile de programe legate de ele",
+        ["REMOTE-PSEXEC"] = "instalarea unui serviciu, fișierele accesate prin rețea și pornirile de programe din jurul ei",
+        ["DNS-RARE-DOMAIN"] = "toate adresele rare căutate de același program",
+        ["DNS-SERVER-CHANGED"] = "schimbarea serverelor DNS și conectările la rețea din jurul ei",
+        ["MEDIA-OPTICAL-ACTIVITY"] = "toate urmele de CD, DVD și imagini de disc găsite în caz",
+        ["MEDIA-TRACES-DELETED"] = "toate urmele șterse de dispozitive găsite în registru",
+        ["CLASSIFIED-ACCESS"] = "toate accesele la fișier, ale oricărei persoane",
+        ["USER-ACTIVITY-CLASSIFIED"] = "toate urmele de lucru din folder, ale oricărei persoane",
+        ["USER-ACTIVITY-REMOVABLE"] = "toate urmele de lucru de pe unitatea amovibilă, ale oricărei persoane",
+    };
+
+    /// <summary>
+    /// The one object a finding is about by the rule's own key: every reference it cites was put there because it carries the same service name, the same scheduled task name
+    /// (<see cref="SameObjectMerge"/>) or the same serial number of a removable medium. Only such a finding may be „coroborată” when its evidence names no path. Null for every
+    /// other rule, and for a medium without a serial: two sticks without a serial cannot be told apart.
+    /// </summary>
+    public static string? OneObjectKey(Finding f) => f.RuleId switch
+    {
+        "PERSIST-SERVICE-USERPATH" or "PERSIST-SERVICE-CONFIG" or "LIVE-SERVICE-USERPATH" => "același serviciu",
+        "PERSIST-TASK" or "PERSIST-TASK-CONFIG" or "LIVE-TASK-USERPATH" => "aceeași activitate planificată",
+        "MEDIA-AUTHORIZED" or "MEDIA-REGISTERED" or "MEDIA-UNREGISTERED" or "MEDIA-UNAUTHORIZED" or "MEDIA-HISTORY" => "același suport, după serie",   // written only for a medium with a serial
+        "MEDIA-UNKNOWN" when HasSerial(f) => "același suport, după serie",
+        _ => null,
+    };
+
+    /// <summary>„mediu {serie}” is how the media rules name an observed medium; „mediu fără serie” is one that could not be told from another.</summary>
+    private static bool HasSerial(Finding f) =>
+        f.AirGap?.ObjectName is { } name && name.StartsWith("mediu ", StringComparison.Ordinal) && !name.StartsWith("mediu fără serie", StringComparison.Ordinal);
+
     private static readonly Lazy<Dictionary<string, RuleContract>> SignedById = new(() => Signed.ToDictionary(r => r.RuleId, StringComparer.Ordinal));
     private static readonly Lazy<Dictionary<string, RuleContract>> UnitById = new(() => UnitRecord.Value.ToDictionary(r => r.RuleId, StringComparer.Ordinal));
 

@@ -14,7 +14,10 @@ public enum MotorProblemCode : byte { Chunk = 1, RecordHeader = 2, BinaryXml = 3
 
 public abstract record MotorFrame;
 
-/// <summary>One event: its number and time from the record header, its place in the file, and the XML Windows gives for it.</summary>
+/// <summary>
+/// One event: its number (the EventRecordID that its XML states; in an exported log the record header holds another number, because the export numbers its records
+/// again), its time from the record header, its place in the file, and the XML Windows gives for it.
+/// </summary>
 public sealed record MotorRecord(ulong RecordId, ulong WrittenFileTime, uint Chunk, uint Offset, string Xml) : MotorFrame;
 
 /// <summary>Something the engine could not read. Offset 0 = the whole chunk; record numbers 0 = not known.</summary>

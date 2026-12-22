@@ -127,4 +127,20 @@ public class CaseGapWordsTests
         Assert.Equal("Jurnalele Windows: indisponibil — acces refuzat", line);
         Assert.DoesNotContain("Collector", LogAnalyzer.UI.ViewModels.InvestigationCasePage.CouldNotReadLine([gap]));
     }
+
+    [Fact]
+    public void A_note_about_the_reading_is_said_apart_and_is_not_a_missing_source()
+    {
+        var gap = new LogAnalyzer.Dfir.Model.EvidenceGap("EventLogCollector", LogAnalyzer.Dfir.Model.EvidenceStatus.NotAvailable, "acces refuzat", "", "", "");
+        var note = new LogAnalyzer.Dfir.Model.EvidenceGap("Citirea jurnalului System", LogAnalyzer.Dfir.Model.EvidenceStatus.Success, "restul jurnalului a fost citit cu cititorul Windows", "", "", "");
+        Assert.Equal("Nu s-au înregistrat surse lipsă sau incomplete.", LogAnalyzer.UI.ViewModels.InvestigationCasePage.CouldNotReadLine([note]));
+        Assert.StartsWith("Ce nu s-a putut citi sau verifica: 1 intrare (", LogAnalyzer.UI.ViewModels.InvestigationCasePage.CouldNotReadLine([note, gap]));
+
+        var text = LogAnalyzer.UI.ViewModels.InvestigationCasePage.GapsText([note, gap]).Split(Environment.NewLine);
+        Assert.Equal("Jurnalele Windows: indisponibil — acces refuzat", text[0]);
+        Assert.Equal(LogAnalyzer.Dfir.Windows.Investigation.ReadingNotes.Heading + ":", text[^2]);
+        Assert.Equal("Citirea jurnalului System: restul jurnalului a fost citit cu cititorul Windows.", text[^1]);
+        Assert.StartsWith("Nicio sursă lipsă sau incompletă nu a fost înregistrată în acest caz.", LogAnalyzer.UI.ViewModels.InvestigationCasePage.GapsText([note]));
+        Assert.DoesNotContain(LogAnalyzer.Dfir.Windows.Investigation.ReadingNotes.Heading, LogAnalyzer.UI.ViewModels.InvestigationCasePage.GapsText([gap]));
+    }
 }

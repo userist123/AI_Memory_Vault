@@ -274,6 +274,40 @@ public sealed class EvtxMotorTests : IDisposable
     }
 
     [Fact]
+    public void A_record_with_broken_xml_is_one_unreadable_record_not_the_end_of_the_log()
+    {
+        // broken for both readers: the engine hands the log over, and Windows keeps the record without its data and goes on
+        var broken = Numbered(2) with { Xml = Numbered(2).Xml.Replace("</Event>", "") };
+        object[] log = [Numbered(1), broken, Numbered(3), Numbered(4)];
+        var (byWindows, windows) = WithWindowsOnly(log);
+        var (result, events) = WithMotor(log.Select((r, i) => Frame((Values)r, 512 + (uint)i)), null, log);
+        Same(windows, events);
+        Assert.Equal(["1", "2", "3", "4"], Locators(events));
+        Assert.Equal((4, "unavailable", "4 2023-01-01T10:00:00Z"), (result.Records, events[1].Fields["_xml"], events[3].Fields["N"]));
+        var lost = Assert.Single(result.Gaps, g => !g.IsNote);
+        Assert.Equal(EvidenceStatus.Partial, lost.Status);
+        Assert.Contains("înregistrări păstrate fără datele evenimentului (XML necitibil): 1 (record 2)", lost.Reason);
+        Assert.Equal(lost, Assert.Single(byWindows.Gaps));
+
+        // a record that Windows does not even give: counted, and the ones after it are read
+        var (refused, after) = WithMotor([Frame(Numbered(1)), Frame(broken, 600), Frame(Numbered(3), 700)], null, Numbered(1), WindowsError.New(), Numbered(3));
+        Assert.Equal(["1", "3"], Locators(after));
+        Assert.Equal((EvidenceStatus.Partial, 1), (refused.Status, refused.MalformedRecords));
+    }
+
+    [Fact]
+    public void The_result_says_which_reader_read_the_log()
+    {
+        object[] log = [Numbered(1), Numbered(2)];
+        Assert.Equal("cititorul Windows", WithWindowsOnly(log).Result.Reader);
+        Assert.Equal("motorul rapid LogAnalyzer.Motor", WithMotor(log.Select((r, i) => Frame((Values)r, 512 + (uint)i)), null, log).Result.Reader);
+        Assert.Equal("motorul rapid LogAnalyzer.Motor, apoi cititorul Windows", WithMotor([Frame((Values)log[0])], new MotorException("s-a oprit"), log).Result.Reader);
+        Assert.Equal("cititorul Windows", WithMotor([], new MotorException("s-a oprit"), log).Result.Reader);   // stopped before the first record
+        var refused = new EvtxParser((_, _) => throw new MotorException("o politică a stației nu permite pornirea lui"), _ => new FakeWindows(log), _ => throw new InvalidOperationException());
+        Assert.Equal("cititorul Windows", Parse(refused, Log()).Result.Reader);
+    }
+
+    [Fact]
     public void The_cut_end_of_a_file_is_said_once_and_does_not_stop_the_engine()
     {
         var problem = new MotorProblem(1, 0, 0, 0, MotorProblemCode.FileEndsEarly, "the file ends inside the chunk");
