@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "pricing_as_of": "2026-11-09",
+  "pricing_as_of": "2026-12-10",
   "pricing_source": "Anthropic Claude Platform official model overview and pricing: https://platform.claude.com/docs/en/models/fable-5-2/overview and https://platform.claude.com/docs/en/about-claude/pricing",
   "default_model": "opus",
   "default_effort": "medium",
@@ -31,8 +31,8 @@
       "data_retention_requirement": "30-day data retention; unavailable under zero data retention unless expressly authorized by Anthropic"
     },
     "opus": {
-      "model_id": "claude-opus-5-5",
-      "display": "Claude Opus 5.5",
+      "model_id": "claude-opus-5-6",
+      "display": "Claude Opus 5.6",
       "tier_rank": 3,
       "usd_per_mtok": {
         "input": 4.0,
@@ -52,8 +52,8 @@
       "notes": "Claude Code default. 2x cheaper than Fable 5.2 on base input/output pricing. Thinking cannot be disabled; effort is the only depth control."
     },
     "sonnet": {
-      "model_id": "claude-sonnet-5-5",
-      "display": "Claude Sonnet 5.5",
+      "model_id": "claude-sonnet-5-6",
+      "display": "Claude Sonnet 5.6",
       "cache_read_source": "2026-10-21 fit of 50 sonnet modelUsage records (07_EVALUATION/reports/cost_router_claude_ab_benchmark_2026-10-21_phase3_{final,rerun}): implied cache_read = 0.10 USD/MTok exactly (spread 0) with the other card prices fixed; earlier 0.2 overcharged 4-26%. The 0.10 fit holds with cache writes priced at cache_write_1h = 4.0 (Claude Code main-session writes are 1h); modelUsage.costUSD is Claude Code's client-side list-price estimate, not provider billing",
       "tier_rank": 2,
       "usd_per_mtok": {
@@ -466,6 +466,28 @@
     "notes": "Free, loopback only, data never leaves the PC. Used for text-in/short-text-out work (summarize, extract, classify, translate) before a Haiku subagent; never for multi-step code, design or verification; its answer is unverified until checked. Not reachable from cloud sessions."
   },
   "historical_models": {
+    "claude-opus-5-5": {
+      "alias": "opus_5_5",
+      "display": "Claude Opus 5.5 (historical usage)",
+      "usd_per_mtok": {
+        "input": 4.0,
+        "output": 20.0,
+        "cache_read": 0.2,
+        "cache_write_5m": 5.0,
+        "cache_write_1h": 8.0
+      }
+    },
+    "claude-sonnet-5-5": {
+      "alias": "sonnet_5_5",
+      "display": "Claude Sonnet 5.5 (historical usage)",
+      "usd_per_mtok": {
+        "input": 2.0,
+        "output": 10.0,
+        "cache_read": 0.1,
+        "cache_write_5m": 2.5,
+        "cache_write_1h": 4.0
+      }
+    },
     "claude-fable-5-1": {
       "alias": "fable_5_1",
       "display": "Claude Fable 5.1 (historical usage)",
