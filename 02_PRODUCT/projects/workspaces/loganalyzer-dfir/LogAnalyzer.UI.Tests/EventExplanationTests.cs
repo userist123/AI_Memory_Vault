@@ -266,6 +266,7 @@ namespace LogAnalyzer.UI.Tests
         [Theory]
         [InlineData(20101, "DNSCache", "<DnsEntry><Record>www.exemplu.ru</Record><Data>10.0.0.8</Data></DnsEntry>", "Warning", "www.exemplu.ru")]
         [InlineData(20102, "KernelDriver", @"<Driver><Name>disk</Name><Path>C:\Windows\System32\drivers\disk.sys</Path><IsSigned>True</IsSigned><Signer>CN=Microsoft Windows</Signer></Driver>", "Info", "semnătură validă")]
+        [InlineData(20102, "KernelDriver", @"<Driver><Name>disk</Name><Path>C:\Windows\System32\drivers\disk.sys</Path></Driver>", "Info", "Rândul nu arată dacă are o semnătură validă")]
         [InlineData(20103, "ScheduledTask", @"<Task><Name>OneDrive Standalone Update Task</Name><Action>%localappdata%\Microsoft\OneDrive\OneDriveStandaloneUpdater.exe</Action><RunAs>ana</RunAs></Task>", "High", "OneDrive")]
         [InlineData(20104, "LocalAdmins", "<Admin><Name>LAB-PC\\ana</Name><SID>True</SID></Admin>", "Warning", "nu arată dacă este administrator")]
         [InlineData(20105, "DefenderExclusions", "<DefenderExclusion><Path>True</Path><Process>True</Process></DefenderExclusion>", "Critical", "nu numește o excludere")]

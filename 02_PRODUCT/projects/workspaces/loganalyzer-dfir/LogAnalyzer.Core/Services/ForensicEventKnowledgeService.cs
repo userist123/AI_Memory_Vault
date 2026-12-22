@@ -179,7 +179,9 @@ namespace LogAnalyzer.Core.Services
             {
                 20101 when Cell("Record") is { } name => Row("Nume din memoria DNS", $"memoria DNS avea la colectare numele „{name}”{(Cell("Data") is { } answer ? $", cu răspunsul „{answer}”" : "")}. " +
                     "Numele a fost căutat de un program sau este scris în fișierul hosts; tabelul nu arată care program și nici dacă s-a făcut o conexiune."),
-                20102 when (Cell("Path") ?? Cell("Name")) is { } driver => Row("Driver din lista adusă de colectare", $"driverul „{driver}” are o semnătură validă{(Cell("Signer") is { } signer && signer != "-" ? $" (semnatar: {signer})" : "")}, după lista adusă de colectare."),
+                20102 when (Cell("Path") ?? Cell("Name")) is { } driver => Row("Driver din lista adusă de colectare", "True".Equals(Cell("IsSigned"), StringComparison.OrdinalIgnoreCase)
+                    ? $"driverul „{driver}” are o semnătură validă{(Cell("Signer") is { } signer && signer != "-" ? $" (semnatar: {signer})" : "")}, după lista adusă de colectare."
+                    : $"driverul „{driver}” este în lista adusă de colectare. Rândul nu arată dacă are o semnătură validă."),
                 20103 when Cell("Action") is { } action => Row("Activitate programată", $"activitatea programată „{Cell("Name") ?? "fără nume"}” pornește „{action}”{(Cell("RunAs") is { } runAs ? $", cu contul „{runAs}”" : "")}. {NoRule} activitatea este bună."),
                 20104 when Cell("Name") is { } account => AccountResolver.IsSid(Cell("SID") ?? "")
                     ? Row("Membru al grupului administratorilor", $"contul sau grupul „{account}” era la colectare în grupul administratorilor locali. Membrii lui au drepturi depline pe calculator: verificați dacă trebuie să fie acolo.")
