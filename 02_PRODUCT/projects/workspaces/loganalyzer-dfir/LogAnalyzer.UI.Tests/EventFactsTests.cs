@@ -203,6 +203,13 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
+        public void An_empty_label_of_a_message_does_not_take_the_next_line_as_its_value()
+        {
+            Assert.NotNull(EventFacts.Access(MessageOnly(ProcessOpened(@"C:\Users\Public\a.exe", @"C:\Windows\System32\lsass.exe", "0x1010"))));
+            Assert.Null(EventFacts.Access(MessageOnly(ProcessOpened("", @"C:\Windows\System32\lsass.exe", "0x1010"))));
+        }
+
+        [Fact]
         public void An_event_without_XML_and_without_message_has_no_facts()
         {
             var empty = new ParsedEvent { EventId = 4688 };

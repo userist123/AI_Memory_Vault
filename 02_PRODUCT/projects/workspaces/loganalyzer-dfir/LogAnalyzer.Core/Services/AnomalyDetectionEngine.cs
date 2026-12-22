@@ -75,7 +75,7 @@ namespace LogAnalyzer.Core.Services
         private static readonly Regex Word = new(@"[^\s""'`(),;|<>\[\]{}]+", RegexOptions.CultureInvariant);
         private static readonly Regex Base64Run = new(@"[A-Za-z0-9+/_-]+", RegexOptions.CultureInvariant);
         // three parts of Base64 joined by points: the access token of a sign-in
-        private static readonly Regex AccessToken = new(@"eyJ[\w-]+\.[\w-]+\.[\w-]+", RegexOptions.CultureInvariant);
+        private static readonly Regex AccessToken = new(@"(?<![\w-])(?=[\w-]*?eyJ)(?>[\w-]+)\.(?>[\w-]+)\.[\w-]", RegexOptions.CultureInvariant);
         // a here-string with Base64 lines of the same length is one text
         private static readonly Regex Base64LineEnd = new(@"(?<=[A-Za-z0-9+/]{40})\r?\n[ \t]*(?=[A-Za-z0-9+/=])", RegexOptions.CultureInvariant);
 

@@ -275,7 +275,7 @@ namespace LogAnalyzer.Core.Services
         // „sekurlsa::logonpasswords” as a word of its own, never inside an address or a file name
         private static readonly Regex PasswordToolModule = new(@"^(?:(?:sekurlsa|lsadump)::\w+|privilege::debug|token::elevate|kerberos::(?:golden|ptt|list|ask)|vault::cred|dpapi::(?:masterkey|cred|chrome))$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         // rundll32 comsvcs.dll, MiniDump 624 C:\x.dmp full; the same function by its number: #24, #+000024
-        private static readonly Regex MemoryDumpLibrary = new(@"comsvcs(?:\.dll)?[""']?\s*,?\s*[""']?(?:minidump|#[+-]?0*24\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex MemoryDumpLibrary = new(@"comsvcs(?:\.dll)?[""']?\s*(?:,\s*)?[""']?(?:minidump|#[+-]?0*24\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>The word after another one („recoveryenabled no”), in small letters.</summary>
         private static string? After(CommandFact c, string word)
@@ -381,13 +381,18 @@ namespace LogAnalyzer.Core.Services
 
         // text that comes over the network into the script, and what runs a text
         private static readonly Regex FromNetwork = new(@"\b(?:DownloadString|DownloadData|OpenRead|GetStringAsync|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|curl|wget)\b|\bXMLHTTP\b|\.GetStream\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        // a download that is kept as a file and not passed on (-OutFile without -PassThru): what the script runs next is the file, not the text; a line that ends in ` goes on
-        private static readonly Regex KeptAsFile = new(@"\G[\w-]+(?!(?:`\r?\n|[^;|\r\n]){0,600}?\s-Pass)(?:`\r?\n|[^;|\r\n]){0,600}?\s-(?:OutF\w*|o|-output|-remote-name)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // a download that is kept as a file (-OutFile) and not passed on (-PassThru): what the script runs next is the file, not the text
+        private static readonly Regex SavesFile = new(@"\s-(?:OutF\w*|o|-output|-remote-name)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex PassesOn = new(@"\s-Pass", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // ; | or the end of a line; a line that ends in ` goes on
+        private static readonly Regex StatementEnd = new(@"[;|]|(?<!`)\r|(?<!`\r?)\n", RegexOptions.CultureInvariant);
         private static readonly Regex FromBase64 = new(@"FromBase64String\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex RunsText = new(@"\b(?:iex|Invoke-Expression)\b|\.InvokeScript\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex RunsBlock = new(@"\[(?:System\.Management\.Automation\.)?scriptblock\]\s*::\s*Create\s*\(|\bAssembly\]\s*::\s*Load\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        private static readonly Regex DownloadedProgram = new(@"\bDownloadFile\s*\(\s*[""']?[^)]{0,400}?\.(?:exe|dll|scr|ps1|bat|cmd|vbs|js|hta)\b|\b(?:Invoke-WebRequest|iwr|wget|curl|Start-BitsTransfer)\b[^;\r\n|]{0,400}?\s-(?:OutFile|Destination)\s+[""']?[^;\r\n|""']{0,300}\.(?:exe|dll|scr|ps1|bat|cmd|vbs|js|hta)\b",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // the file is one word or one text in quotation marks, and its name ends with the extension: „app.js.map” is no script
+        private static readonly Regex DownloadedProgram = new(@"\bDownloadFile\s*\([^)]{0,400}?\.(?:exe|dll|scr|ps1|bat|cmd|vbs|js|hta)(?![\w.-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Downloads = new(@"\b(?:Invoke-WebRequest|iwr|wget|curl|Start-BitsTransfer)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex SavesProgram = new(@"\s-(?:OutFile|Destination)\s+(?:""[^""\r\n]{0,300}|'[^'\r\n]{0,300}|[^\s""']{0,300})\.(?:exe|dll|scr|ps1|bat|cmd|vbs|js|hta)(?![\w.-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         // AMSI is what lets the antivirus see a script before it runs
         private static readonly Regex AmsiField = new(@"AmsiUtils|amsiInitFailed|amsiContext|amsiSession", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex Reflection = new(@"\bGetField\s*\(|\bSetValue\s*\(|\.GetMethod\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -417,7 +422,7 @@ namespace LogAnalyzer.Core.Services
 
             EventJudgement Hit(int at, string severity, string technique, string title, string what, string caution, string plain) => new(title, severity, technique, what, caution, plain) { Item = Around(s.Code, at) };
 
-            if (Near(code, FromNetwork.Matches(code).Where(m => !KeptAsFile.IsMatch(code, m.Index)), RunsText, RunsBlock) is { } run)
+            if (Near(code, TextFromNetwork(code), RunsText, RunsBlock) is { } run)
                 yield return Hit(run, "High", "T1059.001", "Script PowerShell care execută direct un text adus din rețea", "Scriptul aduce un text prin rețea și îl execută fără să îl salveze ca fișier.",
                     "Așa se instalează și unele programe cunoscute (de exemplu Chocolatey), dar și multe programe rele. Textul adus nu apare aici: verificați adresa și scripturile înregistrate imediat după acesta.",
                     "{who} a pornit PowerShell cu o comandă care aduce un text din rețea și îl execută imediat");
@@ -430,8 +435,8 @@ namespace LogAnalyzer.Core.Services
             else if (hidden && RunsText.Match(code) is { Success: true } again)
                 yield return Hit(again.Index, "High", "T1059.001", "Comandă PowerShell codificată care execută un alt text", "Textul decodat pornește, la rândul lui, un alt text ca pe o comandă (Invoke-Expression).",
                     "Dubla ascundere se folosește rar în administrarea obișnuită. Verificați cine a pornit comanda și scripturile înregistrate la aceeași oră.", "{who} a pornit PowerShell cu o comandă codificată, care execută la rândul ei un alt text");
-            if (DownloadedProgram.Match(code) is { Success: true } saved)
-                yield return Hit(saved.Index, "Medium", "T1105", "Program sau script adus din rețea, din linia de comandă", "Scriptul aduce prin rețea un fișier care se poate executa.",
+            if (ProgramFromNetwork(code) is { } saved)
+                yield return Hit(saved, "Medium", "T1105", "Program sau script adus din rețea, din linia de comandă", "Scriptul aduce prin rețea un fișier care se poate executa.",
                     "Așa se aduc și programele cinstite. Verificați adresa, cine a dat comanda și ce este fișierul.", "{who} a dat o comandă care aduce din rețea un program sau un script");
             if (AmsiField.Match(code) is { Success: true } field && Reflection.IsMatch(code) || AmsiFunction.Match(code) is { Success: true } && (MemoryAllocate.IsMatch(code) || MemoryWrite.IsMatch(code)))
                 yield return Hit((AmsiField.Match(code) is { Success: true } f ? f : AmsiFunction.Match(code)).Index, "High", "T1562.001", "Script PowerShell care încearcă să oprească verificarea antivirus a scripturilor",
@@ -465,6 +470,42 @@ namespace LogAnalyzer.Core.Services
             foreach (var command in s.Commands(KnownPrograms))
                 foreach (var hit in Command(command, depth + 1)) yield return hit;
         }
+
+        /// <summary>
+        /// The words that bring a text over the network, without the downloads that are only kept as a file. Each statement is read once, however many such words it has: the script is
+        /// written by whoever runs it, and the live alerts judge it between two refreshes of the window.
+        /// </summary>
+        private static IEnumerable<Match> TextFromNetwork(string code)
+        {
+            int end = -1, kept = -1, passed = -1;
+            foreach (Match word in FromNetwork.Matches(code))
+            {
+                if (word.Index >= end)
+                {
+                    end = EndOfStatement(code, word.Index);
+                    var statement = code[word.Index..end];
+                    kept = word.Index + (SavesFile.Matches(statement) is { Count: > 0 } saves ? saves[^1].Index : -1);
+                    passed = word.Index + (PassesOn.Matches(statement) is { Count: > 0 } passes ? passes[^1].Index : -1);
+                }
+                if (kept < word.Index || passed > word.Index) yield return word;
+            }
+        }
+
+        /// <summary>Where the script brings a file that can be run, by the name it is saved under.</summary>
+        private static int? ProgramFromNetwork(string code)
+        {
+            if (DownloadedProgram.Match(code) is { Success: true } file) return file.Index;
+            int end = -1;
+            foreach (Match word in Downloads.Matches(code))
+            {
+                if (word.Index < end) continue;   // its statement was read from the first such word on
+                end = EndOfStatement(code, word.Index);
+                if (SavesProgram.IsMatch(code[word.Index..end])) return word.Index;
+            }
+            return null;
+        }
+
+        private static int EndOfStatement(string code, int from) => StatementEnd.Match(code, from) is { Success: true } m ? m.Index : code.Length;
 
         /// <summary>Where one of the <paramref name="actions"/> stands within 600 characters of one of the <paramref name="sources"/>: far apart in a long script the two have nothing to do with each other.</summary>
         private static int? Near(string code, IEnumerable<Match> sources, params Regex[] actions)

@@ -105,7 +105,7 @@ namespace LogAnalyzer.Core.Services
                 return EventFields.Xml(e.XmlData, "ScriptBlockText") is { } text
                     ? new ScriptFact(text, int.TryParse(EventFields.Xml(e.XmlData, "MessageNumber"), out var part) && part > 1) : null;
             // „Creating Scriptblock text (1 of 1):” … „ScriptBlock ID: {…}”
-            var m = Regex.Match(e.Message ?? "", @"^\s*Creating Scriptblock text(?:\s*\((\d+) of \d+\))?:(.*?)(?=^\s*ScriptBlock ID:|\z)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Multiline);
+            var m = Regex.Match(e.Message ?? "", @"^[ \t]*Creating Scriptblock text(?:[ \t]*\((\d+) of \d+\))?:(.*?)(?=^[ \t]*ScriptBlock ID:|\z)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Multiline);
             return m.Success && m.Groups[2].Value.Trim() is { Length: > 0 } body ? new ScriptFact(body, m.Groups[1].Success && m.Groups[1].Value != "1") : null;
         }
 
@@ -150,7 +150,7 @@ namespace LogAnalyzer.Core.Services
             {
                 // the Sysmon message is English everywhere; the fields may stand on one line, separated by commas (exported lists)
                 string? F(string name) => EventFields.HasXml(e) ? EventFields.Xml(e.XmlData, name)
-                    : Regex.Match(e.Message ?? "", @"(?:^|[\r\n,])\s*" + name + @":\s*([^\r\n,]+)") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
+                    : Regex.Match(e.Message ?? "", @"(?:^|[\r\n,])[ \t]*" + name + @":[ \t]*([^\s,][^\r\n,]*)") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
                 return F("SourceImage") is { } source && F("TargetImage") is { } target && Hex(F("GrantedAccess")) is { } mask
                     ? new ProcessAccess(source, target, mask, F("CallTrace") ?? "", "Sysmon 10") : null;
             }
@@ -678,7 +678,7 @@ namespace LogAnalyzer.Core.Services
         // one word or one pattern: no space, no address, no variable and no second statement, so nothing that PowerShell could run
         private static readonly Regex OnlyAPattern = new(@"^(?!.*\$[\w(])[^\s/'"";=,&{}]+$", RegexOptions.CultureInvariant);
         // & $words[2] … runs a word that was hidden in a list
-        private static readonly Regex RunsFromList = new(@"[&.]\s*\(?\s*\$\w+\s*\[", RegexOptions.CultureInvariant);
+        private static readonly Regex RunsFromList = new(@"[&.]\s*(?:\(\s*)?\$\w+\s*\[", RegexOptions.CultureInvariant);
 
         private static string WithoutSearchedWords(string code, List<(int From, int To)> literals)
         {
