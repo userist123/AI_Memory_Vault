@@ -18,7 +18,7 @@ public sealed record AfterConnectWindow(string Serial, DateTimeOffset ConnectUtc
     public bool Capped => Candidates > Items.Count;
     public string Heading =>
         $"Conectare {ConnectUtc:yyyy-MM-dd HH:mm} UTC (sesiune: {(SessionUser.Length > 0 ? SessionUser : "utilizator necunoscut")}): " +
-        $"{Candidates} evenimente între −10 min și +2 h" + (Capped ? $", afișate primele {Items.Count} după scor" : "") +
+        $"{LogAnalyzer.Dfir.Language.RoText.Count(Candidates, "eveniment", "evenimente")} între −10 min și +2 h" + (Capped ? $", afișate primele {Items.Count} după scor" : "") +
         (ExcludedOtherUsers > 0 ? $"; {ExcludedOtherUsers} excluse (alți utilizatori sau conturi de sistem)" : "") + ".";
 }
 
@@ -178,12 +178,12 @@ public static partial class Wp14Rules
             foreach (var f in related)
             {
                 f.RelatedFindingIds.Add(id);
-                f.RecommendedNextSteps.Add($"Vezi „Ce a urmat după conectare” ({id}): {windows.Sum(w => w.Candidates)} evenimente în ferestrele −10 min … +2 h ale conectărilor.");
+                f.RecommendedNextSteps.Add($"Vezi „Ce a urmat după conectare” ({id}): {LogAnalyzer.Dfir.Language.RoText.Count(windows.Sum(w => w.Candidates), "eveniment", "evenimente")} în ferestrele −10 min … +2 h ale conectărilor.");
             }
             o.Add(new Finding
             {
                 FindingId = id, RuleId = AfterConnectRuleId,
-                Title = $"Ce a urmat după conectarea suportului {m.Serial}: {windows.Sum(w => w.Items.Count)} evenimente asociate în timp",
+                Title = $"Ce a urmat după conectarea suportului {m.Serial}: {LogAnalyzer.Dfir.Language.RoText.Count(windows.Sum(w => w.Items.Count), "eveniment asociat în timp", "evenimente asociate în timp")}",
                 Severity = execFromMedium ? Sev(c, Severity.Medium) : Severity.Low,
                 Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Low,
                 FirstSeenUtc = windows[0].ConnectUtc, LastSeenUtc = windows[^1].Items.Max(i => i.WhenUtc),

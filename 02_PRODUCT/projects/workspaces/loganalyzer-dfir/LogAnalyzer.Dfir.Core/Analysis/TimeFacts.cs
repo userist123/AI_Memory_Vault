@@ -97,7 +97,7 @@ public static class TimeReliability
             if (f.Confidence > Confidence.Low) f.Confidence--;
             var msg = before == f.Confidence
                 ? $"Ora nu este de încredere ({why}): încrederea era deja {before.ToSpec()} și nu a mai fost coborâtă. Severitatea nu a fost modificată."
-                : $"Ora nu este de încredere ({why}): încrederea {before.ToSpec()} → {f.Confidence.ToSpec()}. Severitatea nu a fost modificată.";
+                : $"Ora nu este de încredere ({why}): {LogAnalyzer.Dfir.Language.RoLabels.Confidence(before)} a devenit {LogAnalyzer.Dfir.Language.RoLabels.Confidence(f.Confidence)["grad de încredere: ".Length..]}. Severitatea nu a fost modificată.";
             f.Limitations.Add(msg);
             f.AuditTrail.Add(new("confidence.lowered", Actor, msg));
             lowered++;

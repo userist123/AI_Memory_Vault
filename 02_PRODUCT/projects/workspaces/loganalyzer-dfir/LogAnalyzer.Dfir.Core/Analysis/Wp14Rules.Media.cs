@@ -195,7 +195,8 @@ public static partial class Wp14Rules
     internal static string PlainName(string label) => System.Text.RegularExpressions.Regex.Replace(label, @"\s+(?:USB\s+)?Device$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
 
     /// <param name="openAccounts">Real accounts open when the stick was connected, when the traces do not say who connected it: the sentence then is a clause of its own, never „cineva”.</param>
-    private static string MediaStory(Observed m, ObservedMediaStatus status, List<Activity> activity, IReadOnlyList<TimelineEvent> events, IReadOnlyList<string>? openAccounts = null)
+    private static string MediaStory(Observed m, ObservedMediaStatus status, List<Activity> activity, IReadOnlyList<TimelineEvent> events, IReadOnlyList<string>? openAccounts = null,
+        bool unattributed = false, bool sayUnattributed = false)
     {
         var name = PlainName(Kind(m));
         var head = openAccounts is { Count: > 0 }
@@ -212,8 +213,12 @@ public static partial class Wp14Rules
             _ => "; nu se poate verifica în registrul de medii (stick fără serie sau registru necompletat)",
         };
         if (m.Letter.Length == 0) return s + "; nu se poate spune ce fișiere s-au folosit pe el (nu se știe ce literă a primit)";
-        var files = FilesStory(name, m.Letter, activity, events);
-        return s + (files.Length > 0 ? "; apoi " + files : "; nu se vede să fi copiat sau deschis fișiere de pe el");
+        var files = FilesStory(name, m.Letter, activity, events, impersonal: openAccounts is { Count: > 0 });
+        // „apoi” only when every trace is after the first connection; with unattributed traces on the letter, their absence cannot be claimed
+        var after = ConnectionTimes(m) is [var first, ..] && activity.All(a => UsedAt(a.Event) is { } t && t >= first);
+        s += files.Length > 0 ? (after ? "; apoi " : "; de asemenea ") + files
+            : unattributed ? "; nu se poate lega de el niciun fișier copiat sau deschis" : "; nu se vede să fi copiat sau deschis fișiere de pe el";
+        return sayUnattributed ? s + $"; pe unitatea {m.Letter}: s-au folosit și fișiere care nu pot fi legate de un anumit stick" : s;
     }
 
     /// <summary>The file named by a trace on the medium (LNK target, 4663 object, USN path).</summary>
@@ -228,14 +233,15 @@ public static partial class Wp14Rules
     /// <summary>The two writes of a „probabil copiat” must be this close: a file of the same name written days apart is not a copy (round-2 review).</summary>
     internal static readonly TimeSpan CopyWindow = TimeSpan.FromMinutes(30);
 
-    internal static string FilesStory(string stick, string letter, List<Activity> activity, IReadOnlyList<TimelineEvent> events)
+    internal static string FilesStory(string stick, string letter, List<Activity> activity, IReadOnlyList<TimelineEvent> events, bool impersonal = false)
     {
+        // impersonal: after a sentence whose subject is the stick, the files must not read as the stick's (or an unproved person's) own act
         var prefix = letter + ":\\";
         string Name(string p) => WinPath.GetFileName(p.TrimEnd('\\'));
         bool IsWrite(TimelineEvent e) => (e.Source == "USN" && UsnWrite.Any(x => F(e, "Reason").Contains(x, StringComparison.OrdinalIgnoreCase))) || (Ev(e, "Security", 4663) && Write4663(e));
         // traces of the same file names on the computer (not on the stick): where, when, and whether the trace is a write
         var disk = events.Where(e => e.Source is "LNK" or "JumpList" or "USN" || Ev(e, "Security", 4663))
-            .Select(e => (Path: PathOf(e), Time: T(e), Write: IsWrite(e)))
+            .Select(e => (Path: PathOf(e), Time: UsedAt(e), Write: IsWrite(e)))
             .Where(t => t.Path.Length > 3 && t.Path[1] == ':' && !t.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !IsFolderShellFile(Name(t.Path)))
             .Select(t => (Name: Name(t.Path), Dir: WinPath.GetDirectoryName(t.Path) ?? "", t.Time, t.Write))
             .Where(t => t.Name.Length > 0 && t.Dir.Length > 0).ToList();
@@ -260,14 +266,14 @@ public static partial class Wp14Rules
             }
             return $"„{file}” (un fișier cu același nume se află și în {hits[0].Dir})";
         }
-        var written = activity.Where(a => a.Write).Select(a => (Name: Name(PathOf(a.Event)), Time: T(a.Event))).Where(n => n.Name.Length > 0 && !IsFolderShellFile(n.Name))
+        var written = activity.Where(a => a.Write).Select(a => (Name: Name(PathOf(a.Event)), Time: UsedAt(a.Event))).Where(n => n.Name.Length > 0 && !IsFolderShellFile(n.Name))
             .GroupBy(n => n.Name, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.Key, Time: g.Select(x => x.Time).Where(t => t is not null).OrderBy(t => t).FirstOrDefault())).ToList();
-        var opened = activity.Where(a => !a.Write).Select(a => (Name: Name(PathOf(a.Event)), Time: T(a.Event))).Where(n => n.Name.Length > 0 && !IsFolderShellFile(n.Name)
+        var opened = activity.Where(a => !a.Write).Select(a => (Name: Name(PathOf(a.Event)), Time: UsedAt(a.Event))).Where(n => n.Name.Length > 0 && !IsFolderShellFile(n.Name)
                 && !written.Any(w => w.Name.Equals(n.Name, StringComparison.OrdinalIgnoreCase)))
             .GroupBy(n => n.Name, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.Key, Time: g.Select(x => x.Time).Where(t => t is not null).OrderBy(t => t).FirstOrDefault())).ToList();
         var parts = new List<string>();
-        if (written.Count > 0) parts.Add($"a scris pe stick {Files(written.Select(w => Same(w.Name, w.Time, true)).ToList())}");
-        if (opened.Count > 0) parts.Add($"a deschis de pe stick {Files(opened.Select(w => Same(w.Name, w.Time, false)).ToList())}");
+        if (written.Count > 0) parts.Add($"{(!impersonal ? "a scris" : written.Count == 1 ? "s-a scris" : "s-au scris")} pe stick {Files(written.Select(w => Same(w.Name, w.Time, true)).ToList())}");
+        if (opened.Count > 0) parts.Add($"{(!impersonal ? "a deschis" : opened.Count == 1 ? "s-a deschis" : "s-au deschis")} de pe stick {Files(opened.Select(w => Same(w.Name, w.Time, false)).ToList())}");
         return string.Join(" și ", parts);
     }
 
@@ -280,11 +286,15 @@ public static partial class Wp14Rules
 
     private static void Media(Ctx c, List<Finding> o)
     {
-        foreach (var m in ObservedUsb(c.Events).OrderBy(x => x.Times.DefaultIfEmpty(DateTimeOffset.MaxValue).Min()))
+        var observed = ObservedUsb(c.Events);
+        var traces = observed.Select(x => x.Letter).Where(l => l.Length > 0).Distinct().ToDictionary(l => l, l => new LetterTraces(observed, c.Events, l));
+        var said = new HashSet<string>();   // the unattributed files of a letter are mentioned once
+        foreach (var m in observed.OrderBy(x => x.Times.DefaultIfEmpty(DateTimeOffset.MaxValue).Min()))
         {
             var v = Compare(c, m);
             var times = m.Times.OrderBy(t => t).ToList();
-            var activity = m.Letter.Length > 0 ? ActivityOn(c, m.Letter) : [];
+            var activity = m.Letter.Length > 0 ? traces[m.Letter].Of(m) : [];
+            bool unattributed = m.Letter.Length > 0 && traces[m.Letter].HasUnattributed;
             bool write = activity.Any(a => a.Write);
             var status = v.Status;
             var sev = status switch
@@ -307,7 +317,8 @@ public static partial class Wp14Rules
             var copyLine = m.Letter.Length == 0
                 ? "Prezență, nu copiere: litera de unitate nu este cunoscută, deci activitatea pe volum nu poate fi atribuită acestui suport."
                 : activity.Count == 0
-                    ? $"Prezență, nu copiere: nu există dovezi de scriere sau de acces la fișiere (LNK/JumpList, 4663, USN) pe unitatea {m.Letter}: în sursele colectate."
+                    ? unattributed ? $"Prezență, nu copiere: urmele de fișiere de pe unitatea {m.Letter}: nu pot fi legate de acest suport (altă serie de volum, oră dinaintea conectării, alt suport cu aceeași literă sau urmă fără oră)."
+                    : $"Prezență, nu copiere: nu există dovezi de scriere sau de acces la fișiere (LNK/JumpList, 4663, USN) pe unitatea {m.Letter}: în sursele colectate."
                     : $"Există urme de activitate pe unitatea {m.Letter}: (vezi MEDIA-FILE-ACTIVITY); ele nu stabilesc singure o copiere.";
             var clearanceNote = v.Row?.Level is not null && c.Input.Users is not { IsDefined: true } ? " Registrul de utilizatori este nedefinit: abilitarea utilizatorului nu a putut fi verificată." : "";
             var desc = $"{Kind(m)} (seria {(m.Serial.Length > 0 ? m.Serial : "necunoscută")}{(m.VidPid.Length > 0 ? ", " + m.VidPid : "")}): {LogAnalyzer.Dfir.Language.RoText.Count(m.Events.Count, "observație", "observații")} în {string.Join(", ", m.Channels)}; " +
@@ -327,7 +338,7 @@ public static partial class Wp14Rules
                 FindingId = c.NextId(), RuleId = status switch { ObservedMediaStatus.Authorized => "MEDIA-AUTHORIZED", ObservedMediaStatus.Registered => "MEDIA-REGISTERED", ObservedMediaStatus.Unregistered => "MEDIA-UNREGISTERED", ObservedMediaStatus.Unauthorized => "MEDIA-UNAUTHORIZED", _ => "MEDIA-UNKNOWN" },
                 Title = $"Suport de stocare amovibil {(m.Serial.Length > 0 ? m.Serial : Kind(m))}: {status switch { ObservedMediaStatus.Authorized => "AUTORIZAT", ObservedMediaStatus.Registered => "ÎNREGISTRAT", ObservedMediaStatus.Unregistered => "NEÎNREGISTRAT", ObservedMediaStatus.Unauthorized => "NEAUTORIZAT", _ => "NEDETERMINAT" }}",
                 Severity = sev, Category = c.FindingCategory, Classification = Classification.Direct, Confidence = Confidence.High,
-                PlainWhat = MediaStory(m, status, activity, c.Events, openAccounts),
+                PlainWhat = MediaStory(m, status, activity, c.Events, openAccounts, unattributed, unattributed && said.Add(m.Letter)),
                 // T1052.001 (exfiltration over a physical medium) only for statuses that indicate it; presence of an UNKNOWN / AUTHORIZED medium is not exfiltration.
                 MitreTechniqueId = status is ObservedMediaStatus.Registered or ObservedMediaStatus.Unregistered or ObservedMediaStatus.Unauthorized ? "T1052.001" : "",
                 FirstSeenUtc = times.Count > 0 ? times[0] : null, LastSeenUtc = times.Count > 0 ? times[^1] : null, User = users,
@@ -366,11 +377,11 @@ public static partial class Wp14Rules
                     Severity = strong ? Severity.High : write && (c.AirGapScope || c.Classified || c.Input.Media is { IsDefined: true }) ? Severity.Medium : Severity.Low, // Planner #15 F1: on an Internet station with no media register, a write to a stick is ordinary use
                     Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Medium, MitreTechniqueId = "T1052.001",
                     FirstSeenUtc = actTimes.Count > 0 ? actTimes[0] : null, LastSeenUtc = actTimes.Count > 0 ? actTimes[^1] : null,
-                    Description = $"{activity.Count} urme pe unitatea {m.Letter}: legată de mediul {m.Serial} prin litera de unitate din MountedDevices (ultima asociere): " +
+                    Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(activity.Count, "urmă", "urme")} pe unitatea {m.Letter}: legate de mediul {m.Serial} prin seria volumului sau, fără ea, prin litera de unitate din MountedDevices și ora folosirii: " +
                                   string.Join("; ", activity.Take(8).Select(a => a.What)) + ". " +
                                   (write ? "Cel puțin o urmă arată scriere (acces de scriere 4663 sau înregistrare USN de creare/extindere): scriere pe volum, nu dovada conținutului sau a unei copieri anume."
                                          : "Urmele (LNK/JumpList/4663 fără scriere) arată că fișiere de pe volum au fost referite sau accesate; nu arată scriere și nu stabilesc o copiere."),
-                    ClassificationReason = "Corelație între litera de unitate a mediului și artefacte de acces la fișiere pe acea literă; litera poate fi reatribuită altor volume.",
+                    ClassificationReason = "Corelație între seria volumului ori litera de unitate și ora conectării, pe de o parte, și artefacte de acces la fișiere, pe de altă parte; urmele care pot fi ale altui suport nu sunt trecute aici.",
                     SemanticType = SemanticType.Observation,
                     SupportingEvidence = activity.Take(20).Select(a => Ref(a.Event, a.What)).ToList(),
                     AlternativeExplanations = ["Litera de unitate poate fi folosită de alt volum în alt moment (MountedDevices păstrează ultima asociere).", "Un LNK sau o intrare JumpList apare și la deschiderea fișierelor, nu doar la copiere."],

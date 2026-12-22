@@ -125,7 +125,7 @@ public static class CaseVerifier
         foreach (var s in Precedence)
         {
             var hits = v.Checks.Where(c => c.Effect == s).ToList();
-            if (hits.Count > 0) return (s, string.Join(" ", hits.Select(h => $"[{h.CheckId}] {h.Reason}")));
+            if (hits.Count > 0) return (s, string.Join(" ", hits.Select(h => $"[{CheckIds.Romanian(h.CheckId)}] {h.Reason}")));
         }
         var suff = v.Checks.First(c => c.CheckId == CheckIds.Sufficiency);
         if (suff.Outcome == CheckOutcome.NotApplicable)

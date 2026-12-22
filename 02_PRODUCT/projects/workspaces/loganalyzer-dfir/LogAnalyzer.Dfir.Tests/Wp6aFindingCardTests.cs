@@ -317,8 +317,8 @@ public class Wp6aFindingCardTests
             ],
         };
         Assert.Equal(
-            ["PROVENANCE: trecut — hash-uri intacte", "CONTRADICTIONS: eșuat — o probă contrazice", "TEMPORAL: necunoscut — ora nu este cunoscută",
-             "GRAPH: nu se aplică — fără graf", "SUFFICIENCY: informativ — două tipuri de artefact"],
+            ["Proveniență: trecut — hash-uri intacte", "Contradicții: eșuat — o probă contrazice", "Ordinea în timp: necunoscut — ora nu este cunoscută",
+             "Graful probelor: nu se aplică — fără graf", "Suficiența probelor: informativ — două tipuri de artefact"],
             v.CheckLines());
     }
 }

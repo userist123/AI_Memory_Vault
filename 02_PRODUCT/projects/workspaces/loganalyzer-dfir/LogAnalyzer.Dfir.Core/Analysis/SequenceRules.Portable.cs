@@ -136,7 +136,7 @@ public static partial class SequenceRules
                 steps.Add(miss);
             }
             steps.Add(new($"scriere pe suportul de stocare amovibil {m.Name}", "USN / Security 4663 pe volumul mediului", T(cs[0].Event), Fold(cs.Select(x => WriteAccount(m, x)), 3), $"mediu {m.Name} ({m.Letter}:)",
-                $"{cs.Count} urme de scriere pe unitatea {m.Letter}: {Fold(cs.Select(x => Leaf(PathOf(x))), 6)}", cs.Take(8).Select(x => Ref(x.Event, x.What)).ToList(), m.FindingIds.ToList()));
+                $"{LogAnalyzer.Dfir.Language.RoText.Count(cs.Count, "urmă de scriere", "urme de scriere")} pe unitatea {m.Letter}: {Fold(cs.Select(x => Leaf(PathOf(x))), 6)}", cs.Take(8).Select(x => Ref(x.Event, x.What)).ToList(), m.FindingIds.ToList()));
 
             var t1 = progs.Count > 0 ? $"software {(progs[0].Executed ? "rulat" : "prezent")} la {Stamp(progs[0].FirstSeen)}" : "software portabil: pas neobservat";
             var t2 = arcs.Count > 0 ? $"arhivă creată la {Stamp(arcs[0].Hit.Time)}" : "arhivă: pas neobservat";

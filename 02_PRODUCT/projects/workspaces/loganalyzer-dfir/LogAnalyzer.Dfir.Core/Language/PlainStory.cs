@@ -53,6 +53,18 @@ public static class PlainStory
     {
         // a SID in User becomes the account's name when the case's events give it (and the register is then tried with the name first, then with the SID)
         var users = f.User ?? "";
+        // a renamed account: the name it had then, and the present one (accounts written by name are followed to their SID only when one SID carried it)
+        var former = new List<(string Then, string Now)>();
+        if (users.Length > 0 && accountOfSid?.Target is AccountNames names)
+            users = string.Join(", ", users.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(u =>
+            {
+                var sid = AccountResolver.IsSid(u) ? u : names.SidOf(u);
+                if (sid is null || names.At(sid, f.FirstSeenUtc) is not { } n || n.Then.Equals(n.Now, StringComparison.OrdinalIgnoreCase)) return u;
+                var written = AccountResolver.IsSid(u) ? n.Then : u.Contains('\\') ? u[(u.LastIndexOf('\\') + 1)..] : u;
+                if (written.Equals(n.Now, StringComparison.OrdinalIgnoreCase)) return u;
+                former.Add((written, n.Now));
+                return n.Now;
+            }));
         if (users.Length > 0 && accountOfSid is not null)
         {
             var nameToSid = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -72,7 +84,11 @@ public static class PlainStory
         // a PlainWhat that starts with a capital letter is a whole clause with its own subject („Windows a oprit…”, „Cineva a încercat…”)
         // a PlainWhat that starts with a digit (an address, a count) cannot follow „cineva”: it is read as a whole clause too
         var wholeClause = what.Length > 0 && (char.IsUpper(what[0]) || char.IsDigit(what[0]));
-        var clause = wholeClause ? (lead.Length > 0 ? LowerFirst(what) : what) : $"{Who(users, personOf, f.Host)} {what}";
+        var who = wholeClause ? "" : Who(users, personOf, f.Host);
+        foreach (var (then, now) in former.Distinct())
+            who = who.Contains($"contul „{now}”", StringComparison.Ordinal) ? who.Replace($"contul „{now}”", $"contul „{now}” (pe atunci „{then}”)")
+                : who.Replace($"(contul {now})", $"(contul {now}, pe atunci {then})");
+        var clause = wholeClause ? (lead.Length > 0 ? LowerFirst(what) : what) : $"{who} {what}";
         var sentence = lead.Length > 0 ? $"{lead}, {clause}" : UpperFirst(clause);
         return UpperFirst(sentence.TrimEnd('.', ' ')) + ".";
     }
