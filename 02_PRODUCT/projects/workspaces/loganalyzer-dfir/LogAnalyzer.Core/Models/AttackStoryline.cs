@@ -14,8 +14,20 @@ namespace LogAnalyzer.Core.Models
         public string TargetHost { get; set; } = string.Empty;
         public string Severity { get; set; } = "High";
         public string SeverityColor { get; set; } = "#A84B0C" /* Registru theme token High */;
-        public DateTime Timestamp { get; set; }
-        public double ConfidenceScore { get; set; } = 85.0; // 0-100%
+        /// <summary>UTC time of the earliest event of the stage; null = no alert of the stage has a time.</summary>
+        public DateTime? Timestamp { get; set; }
+        /// <summary>UTC time of the latest event of the stage.</summary>
+        public DateTime? LastTimestamp { get; set; }
+        /// <summary>Every alert grouped in this stage, earliest first.</summary>
+        public List<DetectedIssue> Issues { get; set; } = new();
+        public int UndatedCount { get; set; }
+
+        public string TimeText => Timestamp is not { } first ? "fără oră"
+            : LastTimestamp is { } last && last > first ? $"{Utc(first)} – {Utc(last)} UTC" : $"{Utc(first)} UTC";
+
+        public string CountText => (Issues.Count == 1 ? "1 alertă" : $"{Issues.Count} alerte, se arată prima") + (UndatedCount > 0 && Timestamp is not null ? $"; fără oră: {UndatedCount}" : "");
+
+        private static string Utc(DateTime t) => t.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public class AttackStoryline
@@ -23,7 +35,6 @@ namespace LogAnalyzer.Core.Models
         public string IncidentTitle { get; set; } = "Etape posibile ale unui atac (corelare automată, nevalidată)";
         public string OverallSummary { get; set; } = string.Empty;
         public int TotalStagesDetected { get; set; }
-        public double ThreatSeverityScore { get; set; } // 0-100
         public string RiskLevel { get; set; } = "CRITIC";
         public List<AttackStorylineNode> Nodes { get; set; } = new();
     }

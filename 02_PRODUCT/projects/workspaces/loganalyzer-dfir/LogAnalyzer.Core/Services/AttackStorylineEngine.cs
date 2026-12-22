@@ -8,8 +8,29 @@ namespace LogAnalyzer.Core.Services
 {
     public class AttackStorylineEngine
     {
-        public AttackStoryline GenerateStoryline(IEnumerable<DetectedIssue> issues)
+        /// <summary>The alerts of one stage with a known time; default: the events attached to the alert (never <c>CreatedAt</c>, the time of the analysis).</summary>
+        private static (DateTime? First, DateTime? Last) EventTimes(DetectedIssue issue)
         {
+            var t = (issue.RelatedEvents ?? new()).Where(e => e.TimeCreated != default).Select(e => e.TimeCreated.ToUniversalTime()).ToList();
+            return t.Count == 0 ? (null, null) : (t.Min(), t.Max());
+        }
+
+        private sealed record Stage(string Name, string[] Techniques, string[] Words, string Narrative);
+
+        private static readonly Stage[] Stages =
+        {
+            new("Acces inițial (Initial Access)", new[] { "T1190", "T1110", "T1133" }, new[] { "Brute Force", "Autentificare" }, "Punct de intrare"),
+            new("Execuție (Execution)", new[] { "T1059", "T1204", "T1047" }, new[] { "PowerShell", "Execuție", "Entropie" }, "Execuție"),
+            new("Persistență (Persistence)", new[] { "T1547", "T1053", "T1136", "T1543" }, new[] { "Persistență", "Run", "Serviciu", "Sarcină" }, "Persistență"),
+            new("Escaladarea privilegiilor (Privilege Escalation)", new[] { "T1548", "T1068", "T1098" }, new[] { "Privilegii", "Masquerading", "UAC", "Kernel" }, "Escaladare de privilegii"),
+            new("Evitarea apărării (Defense Evasion)", new[] { "T1070", "T1562", "T1036" }, new[] { "șters", "Defender", "Evaziune", "Excludere" }, "Evitarea apărării"),
+            new("Accesul la credențiale (Credential Access)", new[] { "T1003", "T1555" }, new[] { "Mimikatz", "WDigest", "Parole", "LSASS" }, "Accesul la credențiale"),
+            new("Impact și comandă-control (Impact / C2)", new[] { "T1490", "T1486", "T1071" }, new[] { "Ransomware", "Shadow", "C2", "Cobalt" }, "Impact"),
+        };
+
+        public AttackStoryline GenerateStoryline(IEnumerable<DetectedIssue> issues, Func<DetectedIssue, (DateTime? First, DateTime? Last)>? times = null)
+        {
+            times ??= EventTimes;
             var storyline = new AttackStoryline();
             // Evaluation 2026-11-05: low / informational alerts ("Serviciul de jurnalizare s-a oprit la oprirea sistemului (normal)") were placed
             // as attack stages; only high and critical alerts, never test alerts, take part in the grouping.
@@ -17,170 +38,54 @@ namespace LogAnalyzer.Core.Services
 
             if (issueList.Count == 0)
             {
-                storyline.IncidentTitle = "Niciun atac activ corelat";
-                storyline.OverallSummary = "Jurnalele analizate nu conțin suficiente corelări pentru a construi un vector de atac multi-stadiu.";
-                storyline.RiskLevel = "SCĂZUT (Normal)";
-                storyline.ThreatSeverityScore = 10;
+                storyline.IncidentTitle = "Nicio etapă de atac grupată";
+                storyline.OverallSummary = "Nu există alerte ridicate sau critice de grupat pe etape. Aceasta nu dovedește că nu a avut loc un atac.";
+                storyline.RiskLevel = "NEDETERMINAT";
                 return storyline;
             }
 
-            var nodes = new List<AttackStorylineNode>();
-            int stageIndex = 1;
-
-            // 1. Initial Access
-            var initialAccess = issueList.FirstOrDefault(i => 
-                (i.MitreTechniqueId != null && (i.MitreTechniqueId.StartsWith("T1190") || i.MitreTechniqueId.StartsWith("T1110") || i.MitreTechniqueId.StartsWith("T1133"))) ||
-                i.Title.Contains("Brute Force") || i.Title.Contains("Autentificare"));
-            if (initialAccess != null)
+            var found = new List<(Stage Stage, AttackStorylineNode Node)>();
+            foreach (var stage in Stages)
             {
-                nodes.Add(new AttackStorylineNode
+                var matching = issueList
+                    .Where(i => stage.Techniques.Any(t => (i.MitreTechniqueId ?? "").StartsWith(t, StringComparison.OrdinalIgnoreCase)) || stage.Words.Any(i.Title.Contains))
+                    .Select(i => (Issue: i, Time: times(i)))
+                    .OrderBy(x => x.Time.First ?? DateTime.MaxValue).ToList();
+                if (matching.Count == 0) continue;
+
+                var head = matching[0].Issue;
+                var severity = matching.Any(x => x.Issue.Severity == "Critical") ? "Critical" : "High";
+                found.Add((stage, new AttackStorylineNode
                 {
-                    StageIndex = stageIndex++,
-                    StageName = "1. Acces Inițial (Initial Access)",
-                    TechniqueId = initialAccess.MitreTechniqueId ?? "T1110",
-                    Title = initialAccess.Title,
-                    Description = initialAccess.Explanation,
-                    Severity = initialAccess.Severity,
-                    SeverityColor = GetSeverityColor(initialAccess.Severity),
-                    Timestamp = initialAccess.CreatedAt,
-                    ConfidenceScore = 90
-                });
+                    StageName = stage.Name,
+                    TechniqueId = head.MitreTechniqueId ?? "",
+                    Title = head.Title,
+                    Description = head.Explanation,
+                    Severity = severity,
+                    SeverityColor = GetSeverityColor(severity),
+                    Timestamp = matching[0].Time.First,
+                    LastTimestamp = matching.Max(x => x.Time.Last),
+                    Issues = matching.Select(x => x.Issue).ToList(),
+                    UndatedCount = matching.Count(x => x.Time.First is null),
+                }));
             }
 
-            // 2. Execution
-            var execution = issueList.FirstOrDefault(i => 
-                (i.MitreTechniqueId != null && (i.MitreTechniqueId.StartsWith("T1059") || i.MitreTechniqueId.StartsWith("T1204") || i.MitreTechniqueId.StartsWith("T1047"))) ||
-                i.Title.Contains("PowerShell") || i.Title.Contains("Execuție") || i.Title.Contains("Entropie"));
-            if (execution != null)
+            // the order in which things happened: by the first event of each stage; stages without a time go last
+            found = found.OrderBy(f => f.Node.Timestamp is null).ThenBy(f => f.Node.Timestamp).ToList();
+            for (int i = 0; i < found.Count; i++)
             {
-                nodes.Add(new AttackStorylineNode
-                {
-                    StageIndex = stageIndex++,
-                    StageName = "2. Execuție Payload (Execution)",
-                    TechniqueId = execution.MitreTechniqueId ?? "T1059.001",
-                    Title = execution.Title,
-                    Description = execution.Explanation,
-                    Severity = execution.Severity,
-                    SeverityColor = GetSeverityColor(execution.Severity),
-                    Timestamp = execution.CreatedAt,
-                    ConfidenceScore = 95
-                });
+                found[i].Node.StageIndex = i + 1;
+                found[i].Node.StageName = $"{i + 1}. {found[i].Node.StageName}";
             }
-
-            // 3. Persistence
-            var persistence = issueList.FirstOrDefault(i => 
-                (i.MitreTechniqueId != null && (i.MitreTechniqueId.StartsWith("T1547") || i.MitreTechniqueId.StartsWith("T1053") || i.MitreTechniqueId.StartsWith("T1136") || i.MitreTechniqueId.StartsWith("T1543"))) ||
-                i.Title.Contains("Persistență") || i.Title.Contains("Run") || i.Title.Contains("Serviciu") || i.Title.Contains("Sarcină"));
-            if (persistence != null)
-            {
-                nodes.Add(new AttackStorylineNode
-                {
-                    StageIndex = stageIndex++,
-                    StageName = "3. Mecanisme Persistență (Persistence)",
-                    TechniqueId = persistence.MitreTechniqueId ?? "T1547.001",
-                    Title = persistence.Title,
-                    Description = persistence.Explanation,
-                    Severity = persistence.Severity,
-                    SeverityColor = GetSeverityColor(persistence.Severity),
-                    Timestamp = persistence.CreatedAt,
-                    ConfidenceScore = 88
-                });
-            }
-
-            // 4. Privilege Escalation / Masquerading
-            var privEsc = issueList.FirstOrDefault(i => 
-                (i.MitreTechniqueId != null && (i.MitreTechniqueId.StartsWith("T1548") || i.MitreTechniqueId.StartsWith("T1068") || i.MitreTechniqueId.StartsWith("T1098"))) ||
-                i.Title.Contains("Privilegii") || i.Title.Contains("Masquerading") || i.Title.Contains("UAC") || i.Title.Contains("Kernel"));
-            if (privEsc != null)
-            {
-                nodes.Add(new AttackStorylineNode
-                {
-                    StageIndex = stageIndex++,
-                    StageName = "4. Escaladare Privilegii (Privilege Escalation)",
-                    TechniqueId = privEsc.MitreTechniqueId ?? "T1548.002",
-                    Title = privEsc.Title,
-                    Description = privEsc.Explanation,
-                    Severity = privEsc.Severity,
-                    SeverityColor = GetSeverityColor(privEsc.Severity),
-                    Timestamp = privEsc.CreatedAt,
-                    ConfidenceScore = 92
-                });
-            }
-
-            // 5. Defense Evasion
-            var defenseEvasion = issueList.FirstOrDefault(i => 
-                (i.MitreTechniqueId != null && (i.MitreTechniqueId.StartsWith("T1070") || i.MitreTechniqueId.StartsWith("T1562") || i.MitreTechniqueId.StartsWith("T1036"))) ||
-                i.Title.Contains("șters") || i.Title.Contains("Defender") || i.Title.Contains("Evaziune") || i.Title.Contains("Excludere"));
-            if (defenseEvasion != null)
-            {
-                nodes.Add(new AttackStorylineNode
-                {
-                    StageIndex = stageIndex++,
-                    StageName = "5. Evaziune Defensivă (Defense Evasion)",
-                    TechniqueId = defenseEvasion.MitreTechniqueId ?? "T1070.001",
-                    Title = defenseEvasion.Title,
-                    Description = defenseEvasion.Explanation,
-                    Severity = defenseEvasion.Severity,
-                    SeverityColor = GetSeverityColor(defenseEvasion.Severity),
-                    Timestamp = defenseEvasion.CreatedAt,
-                    ConfidenceScore = 95
-                });
-            }
-
-            // 6. Credential Access
-            var credAccess = issueList.FirstOrDefault(i => 
-                (i.MitreTechniqueId != null && (i.MitreTechniqueId.StartsWith("T1003") || i.MitreTechniqueId.StartsWith("T1555"))) ||
-                i.Title.Contains("Mimikatz") || i.Title.Contains("WDigest") || i.Title.Contains("Parole") || i.Title.Contains("LSASS"));
-            if (credAccess != null)
-            {
-                nodes.Add(new AttackStorylineNode
-                {
-                    StageIndex = stageIndex++,
-                    StageName = "6. Acces Credențiale (Credential Access)",
-                    TechniqueId = credAccess.MitreTechniqueId ?? "T1003.001",
-                    Title = credAccess.Title,
-                    Description = credAccess.Explanation,
-                    Severity = credAccess.Severity,
-                    SeverityColor = GetSeverityColor(credAccess.Severity),
-                    Timestamp = credAccess.CreatedAt,
-                    ConfidenceScore = 96
-                });
-            }
-
-            // 7. Impact / Lateral Movement / Ransomware
-            var impact = issueList.FirstOrDefault(i => 
-                (i.MitreTechniqueId != null && (i.MitreTechniqueId.StartsWith("T1490") || i.MitreTechniqueId.StartsWith("T1486") || i.MitreTechniqueId.StartsWith("T1071"))) ||
-                i.Title.Contains("Ransomware") || i.Title.Contains("Shadow") || i.Title.Contains("C2") || i.Title.Contains("Cobalt"));
-            if (impact != null)
-            {
-                nodes.Add(new AttackStorylineNode
-                {
-                    StageIndex = stageIndex++,
-                    StageName = "7. Impact & C2 (Command and Control / Impact)",
-                    TechniqueId = impact.MitreTechniqueId ?? "T1490",
-                    Title = impact.Title,
-                    Description = impact.Explanation,
-                    Severity = impact.Severity,
-                    SeverityColor = GetSeverityColor(impact.Severity),
-                    Timestamp = impact.CreatedAt,
-                    ConfidenceScore = 98
-                });
-            }
-
+            var nodes = found.Select(f => f.Node).ToList();
             storyline.Nodes = nodes;
             storyline.TotalStagesDetected = nodes.Count;
 
-            // Generate overall executive narrative
             var sb = new StringBuilder();
             sb.AppendLine($"Corelarea automată a găsit alerte ridicate sau critice pentru {nodes.Count} etape ale lanțului de atac (Cyber Kill Chain). Este o grupare după tipul alertelor, nu o reconstituire verificată a unui atac: fiecare etapă se confirmă pe probe.");
-            if (initialAccess != null) sb.AppendLine($"• Punct de intrare: {initialAccess.Title}.");
-            if (execution != null) sb.AppendLine($"• Execuție inițială: {execution.Title}.");
-            if (persistence != null) sb.AppendLine($"• Ancorare în sistem (Persistență): {persistence.Title}.");
-            if (defenseEvasion != null) sb.AppendLine($"• Neutralizare mecanisme de apărare: {defenseEvasion.Title}.");
-            if (impact != null) sb.AppendLine($"• Obiectiv final malițios: {impact.Title}.");
+            foreach (var f in found) sb.AppendLine($"• {f.Stage.Narrative}: {f.Node.Title} ({f.Node.TimeText}).");
 
             storyline.OverallSummary = sb.ToString();
-            storyline.ThreatSeverityScore = Math.Min(99, 45 + nodes.Count * 12);
             // the shown level is the highest severity among the grouped alerts, not a score made from the number of stages
             storyline.RiskLevel = nodes.Any(n => n.Severity == "Critical") ? "CRITIC" : "RIDICAT";
 

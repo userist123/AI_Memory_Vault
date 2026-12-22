@@ -1851,9 +1851,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void PivotStorylineStage(AttackStorylineNode? node)
         {
             if (node == null) return;
-            SearchEventsText = node.TechniqueId;
-            StatusMessage = $"Filtrare investigație pe stadiul Kill Chain: {node.StageName} ({node.TechniqueId})";
-            SelectedTabIndex = 1;
+            ShowDetectionEvents(node.Issues, $"etapa „{node.StageName}”");
         }
 
         [RelayCommand]
@@ -3288,7 +3286,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void UpdateStorylineAndAptAttribution()
         {
-            var storyline = _storylineEngine.GenerateStoryline(DetectedIssues);
+            var findings = Investigation.CurrentResult?.Findings;
+            var storyline = _storylineEngine.GenerateStoryline(DetectedIssues, i => DetectionPivot.Times(i, findings));
             CurrentStoryline = storyline;
             StorylineNodes.Clear();
             foreach (var node in storyline.Nodes)
