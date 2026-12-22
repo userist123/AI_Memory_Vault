@@ -44,7 +44,7 @@ public sealed class P5AdAuditHonestyTests
     [Fact]
     public void Missing_fields_are_unknown_not_invented()
     {
-        var file = new FileServerAuditEngine().Analyze([Ev(5145, "Share Name: x\r\nsalarii")]);
+        var file = new FileServerAuditEngine().Analyze([Ev(5145, "Share Name:\t\t\\\\*\\salarii")]);
         var row = Assert.Single(file);
         Assert.Equal("necunoscut", row.AccessedBy);
         Assert.DoesNotContain("Neautorizat", row.ActivityType);

@@ -60,12 +60,12 @@ namespace LogAnalyzer.Core.Models
         public string ActivityType { get; set; } = string.Empty;
         public string SharePathOrFileName { get; set; } = string.Empty;
         public string AccessedBy { get; set; } = string.Empty;
-        public string Severity { get; set; } = "High";
-        public string ServerHost { get; set; } = "FileServer01";
-        public string MitreTechniqueId { get; set; } = "T1486";
+        public string Severity { get; set; } = string.Empty;
+        public string ServerHost { get; set; } = string.Empty;
+        public string MitreTechniqueId { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public string RemediationActionRo { get; set; } = string.Empty;
-        public DateTime Timestamp { get; set; } = DateTime.UtcNow;
+        public DateTime Timestamp { get; set; }
     }
 
     /// <summary>

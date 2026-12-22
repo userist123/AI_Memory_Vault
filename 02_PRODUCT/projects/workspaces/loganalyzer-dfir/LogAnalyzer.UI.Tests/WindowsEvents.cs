@@ -180,6 +180,19 @@ namespace LogAnalyzer.UI.Tests
                 Data([.. SubjectData("LAB-PC$"), ("TargetUserSid", "S-1-0-0"), ("TargetUserName", user), ("TargetDomainName", "LAB"), ("Status", "0xc000006d"), ("FailureReason", "%%2313"), ("SubStatus", subStatus), ("LogonType", logonType.ToString()),
                       ("LogonProcessName", "NtLmSsp"), ("AuthenticationPackageName", "NTLM"), ("WorkstationName", "-"), ("IpAddress", ip), ("IpPort", "0")]), minute);
 
+        /// <summary>Security 4663 (a right was used on an object) or 4656 (a handle was asked for). File rights: 0x1 read, 0x2 write, 0x4 append, 0x10000 delete or rename.</summary>
+        public static ParsedEvent FileAccessed(string path, string mask, string user = "ana", int minute = 0, int id = 4663, string process = @"C:\Windows\explorer.exe", string type = "File") =>
+            Event(id, Security, "Security", (id == 4656 ? "A handle to an object was requested." : "An attempt was made to access an object.") + "\r\n\r\n" + Subject(user) +
+                $"Object:\r\n\tObject Server:\t\tSecurity\r\n\tObject Type:\t\t{type}\r\n\tObject Name:\t\t{path}\r\n\tHandle ID:\t\t0x1bc\r\n\tResource Attributes:\t-\r\n\r\n" +
+                $"Process Information:\r\n\tProcess ID:\t\t0x458\r\n\tProcess Name:\t\t{process}\r\n\r\nAccess Request Information:\r\n\tAccesses:\t\tWriteData (or AddFile)\r\n\t\t\t\t\r\n\tAccess Mask:\t\t{mask}",
+                Data([.. SubjectData(user), ("ObjectServer", "Security"), ("ObjectType", type), ("ObjectName", path), ("HandleId", "0x1bc"), ("AccessList", "%%4417\r\n\t\t\t\t"), ("AccessMask", mask), ("ProcessId", "0x458"), ("ProcessName", process), ("ResourceAttributes", "-")]), minute);
+
+        /// <summary>Security 5145: a client asked for a file of a share.</summary>
+        public static ParsedEvent ShareAccessed(string share, string file, string mask, string user = "ana", int minute = 0) =>
+            Event(5145, Security, "Security", "A network share object was checked to see whether client can be granted desired access.\r\n\t\r\n" + Subject(user) +
+                $"Network Information:\t\r\n\tObject Type:\t\tFile\r\n\tSource Address:\t\t192.0.2.20\r\n\tSource Port:\t\t56926\r\n\t\r\nShare Information:\r\n\tShare Name:\t\t{share}\r\n\tShare Path:\t\t\\??\\D:\\Date\r\n\tRelative Target Name:\t{file}\r\n\r\nAccess Request Information:\r\n\tAccess Mask:\t\t{mask}\r\n\tAccesses:\t\tWriteData (or AddFile)\r\n\t\t\t\t",
+                Data([.. SubjectData(user), ("ObjectType", "File"), ("IpAddress", "192.0.2.20"), ("IpPort", "56926"), ("ShareName", share), ("ShareLocalPath", @"\??\D:\Date"), ("RelativeTargetName", file), ("AccessMask", mask), ("AccessList", "%%4417\r\n\t\t\t\t"), ("AccessReason", "-")]), minute);
+
         /// <summary>The same event on a Windows in another language: the message is translated, the XML is not.</summary>
         public static ParsedEvent Translated(ParsedEvent e)
         {

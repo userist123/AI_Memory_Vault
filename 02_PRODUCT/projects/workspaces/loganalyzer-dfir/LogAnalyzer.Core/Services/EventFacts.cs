@@ -160,6 +160,29 @@ namespace LogAnalyzer.Core.Services
         public static uint? Hex(string? value) =>
             value is { Length: > 2 } && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && uint.TryParse(value.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var n) ? n : null;
 
+        // ---------------------------------------------------------------- files and shares
+
+        /// <summary>A file, a folder or a path of a share that an account used or asked for; <see cref="Mask"/> holds the rights, null when the event does not show them.</summary>
+        public sealed record FileUse(string Path, uint? Mask)
+        {
+            /// <summary>To write (0x2), to append (0x4), to delete something from a folder (0x40), or DELETE (0x10000), which a rename needs too.</summary>
+            public bool Changes => (Mask & 0x10046) is > 0;
+        }
+
+        /// <summary>Security 4656 / 4663 when the object is a file, or 5145: the share with the path under it.</summary>
+        public static FileUse? FileUsed(ParsedEvent e)
+        {
+            if (e.EventId is not (4656 or 4663 or 5145) || !From(e, "Security")) return null;
+            string? path;
+            if (e.EventId == 5145)
+            {
+                path = Field(e, "ShareName", "Share Name");
+                if (path is not null && Field(e, "RelativeTargetName", "Relative Target Name")?.Trim('\\') is { Length: > 0 } under) path = path.TrimEnd('\\') + "\\" + under;
+            }
+            else path = "File".Equals(Field(e, "ObjectType", "Object Type"), StringComparison.OrdinalIgnoreCase) ? Field(e, "ObjectName", "Object Name") : null;
+            return path is null ? null : new FileUse(path, Hex(Field(e, "AccessMask", "Access Mask")));
+        }
+
         // ---------------------------------------------------------------- groups
 
         public const string AdministratorsSid = "S-1-5-32-544";

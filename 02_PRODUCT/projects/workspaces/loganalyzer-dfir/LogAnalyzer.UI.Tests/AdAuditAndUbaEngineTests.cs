@@ -215,11 +215,9 @@ namespace LogAnalyzer.UI.Tests
         {
             var engine = new FileServerAuditEngine();
             var events = new List<ParsedEvent>();
-            for (int i = 0; i < 6; i++)
-            {
-                events.Add(new ParsedEvent { EventId = 4663, Message = $"Object Name: \\Device\\HarddiskVolume2\\Data\\document_{i}.locked with WriteData", TimeCreated = DateTime.UtcNow });
-            }
-            events.Add(new ParsedEvent { EventId = 4663, Message = "Object Name: \\Device\\HarddiskVolume2\\Confidential\\salarii.xlsx", TimeCreated = DateTime.UtcNow });
+            // 4663 as Windows writes it: the right that was used is a field (AccessMask), not a word after the file name
+            for (int i = 0; i < 6; i++) events.Add(WindowsEvents.FileAccessed($@"D:\Data\document_{i}.locked", "0x2"));
+            events.Add(WindowsEvents.FileAccessed(@"D:\Confidential\salarii.xlsx", "0x1"));
 
             var findings = engine.Analyze(events);
 
