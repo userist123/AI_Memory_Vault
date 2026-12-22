@@ -77,7 +77,7 @@ namespace LogAnalyzer.UI.ViewModels
                     string.Join(", ", s.Info.Algorithms), s.Info.CoversEvidenceSamples));
             Problems.Clear();
             foreach (var p in problems) Problems.Add(p);
-            if (Status == LoadingStatus) Status = problems.Count > 0 ? $"{problems.Count} set(uri) nefolosite: vezi lista de probleme." : ReadyStatus;
+            if (Status == LoadingStatus) Status = problems.Count > 0 ? $"{problems.Count} probleme la seturile de amprente: vezi lista; ce este semnalat acolo nu este folosit." : ReadyStatus;
         }
 
         [RelayCommand]

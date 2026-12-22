@@ -24,7 +24,8 @@ public sealed record HashSetAuditEntry(string Action, string SetId, string Name,
 /// is a plain chain: someone who can rewrite the whole folder as administrator can also rewrite it; the folder ACL set at creation is the barrier against ordinary users.
 /// </para>
 /// </summary>
-public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = HashSetLibrary.DefaultMaxTotalEntries, bool? verifyFolderTrust = null)
+public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = HashSetLibrary.DefaultMaxTotalEntries, bool? verifyFolderTrust = null,
+    Func<string, StoreAclResult>? folderContents = null, Func<string, FolderAclFacts>? folderParent = null)
 {
     public const string AuditFileName = "hashsets_audit.jsonl";
     /// <summary>Over all sets together; a set that would pass it is refused whole, with a message.</summary>
@@ -62,6 +63,13 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
             List<KnownHashSet> sets; List<string> probs;
             try
             {
+                // asked at every load, before the kept result: rights can change without any file changing
+                if (VerifyFolderTrust && Directory.Exists(Dir) && FolderTrustProblem(Dir, folderContents, folderParent) is { Length: > 0 } untrusted)
+                {
+                    Invalidate();
+                    problems = [untrusted];
+                    return [];
+                }
                 var sig = Signature();
                 if (sig.Length > 0 && Memo.TryGetValue(MemoKey, out var c) && c.Signature == sig && c.Limit == MaxTotalEntries) { sets = c.Sets; probs = c.Problems; }
                 else
@@ -100,11 +108,6 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
     {
         var sets = new List<KnownHashSet>(); var problems = new List<string>();
         if (!Directory.Exists(Dir)) return (sets, problems);
-        if (VerifyFolderTrust)
-        {
-            var trust = FolderTrustProblem(Dir, repair: IsAdministrator());
-            if (trust.Length > 0) { problems.Add(trust); return (sets, problems); }
-        }
         var stems = new HashSet<string>(Directory.GetFiles(Dir, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)), StringComparer.Ordinal);
         var candidates = new List<KnownHashSetInfo>();
         foreach (var meta in Directory.GetFiles(Dir, "*.json").Order(StringComparer.Ordinal))
@@ -232,60 +235,17 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
         return string.Equals(Path.GetDirectoryName(full), root, StringComparison.OrdinalIgnoreCase) ? full : null;
     }
 
-    private static readonly HashSet<string> TrustedSids = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "S-1-5-32-544",                                                   // BUILTIN\Administrators
-        "S-1-5-18",                                                       // SYSTEM
-        "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464", // TrustedInstaller
-    };
-
     /// <summary>
-    /// Review of R7a, round 2: "" when the folder and every file in it are owned by Administrators / SYSTEM / TrustedInstaller and no other account may write,
-    /// delete or change permissions on the folder; otherwise the reason, and every set is refused (the audit is an unkeyed chain, so whoever can rewrite the
-    /// folder can forge or delete sets together with their audit entries). With <paramref name="repair"/> (an administrator process) the owner and the restricted
-    /// ACL are applied first; a repair that fails leaves the check to decide. Never throws.
+    /// "" when the folder may be used (<see cref="TrustedDataFolder"/>: it, every file in it and the data folder above belong to administrators and
+    /// no standard user can write or replace them); otherwise the reason, and every set is refused (the audit is an unkeyed chain, so whoever can
+    /// write the folder can forge or delete sets together with their audit entries). Nothing is repaired: restricting the rights of a folder that a
+    /// standard user prepared would make the planted files trusted. Never throws.
     /// </summary>
-    public static string FolderTrustProblem(string dir, bool repair)
+    public static string FolderTrustProblem(string dir, Func<string, StoreAclResult>? contents = null, Func<string, FolderAclFacts>? parent = null)
     {
-        if (!OperatingSystem.IsWindows()) return "";
-        const FileSystemRights WriteLike = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteExtendedAttributes |
-            FileSystemRights.WriteAttributes | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions |
-            FileSystemRights.TakeOwnership;
-        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-        try
-        {
-            if (repair)
-            {
-                try
-                {
-                    var di = new DirectoryInfo(dir);
-                    var s = di.GetAccessControl(); s.SetOwner(admins); di.SetAccessControl(s);
-                    ApplyRestrictedAcl(dir);
-                    foreach (var f in Directory.GetFiles(dir))
-                    {
-                        var fi = new FileInfo(f); var fs = fi.GetAccessControl(); fs.SetOwner(admins); fi.SetAccessControl(fs);
-                    }
-                }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or IOException or PrivilegeNotHeldException) { }
-            }
-            var dsec = new DirectoryInfo(dir).GetAccessControl();
-            if (dsec.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !TrustedSids.Contains(owner.Value))
-                return $"Folderul seturilor de amprente ({dir}) aparține unui cont care nu este Administrators sau SYSTEM; niciun set nu este folosit. Un administrator trebuie să refacă drepturile folderului și să reimporte seturile.";
-            foreach (FileSystemAccessRule r in dsec.GetAccessRules(true, true, typeof(SecurityIdentifier)))
-            {
-                if (r.AccessControlType != AccessControlType.Allow || (r.FileSystemRights & WriteLike) == 0) continue;
-                if (r.PropagationFlags.HasFlag(PropagationFlags.InheritOnly)) continue;     // e.g. CREATOR OWNER: applies to children only, and their owners are checked below
-                var sid = r.IdentityReference.Value;
-                if (!TrustedSids.Contains(sid))
-                    return $"Folderul seturilor de amprente ({dir}) poate fi modificat de un cont care nu este administrator ({sid}); niciun set nu este folosit. Un administrator trebuie să deschidă aplicația o dată ca administrator (drepturile se refac) sau să le refacă manual.";
-            }
-            foreach (var f in Directory.GetFiles(dir))
-                if (new FileInfo(f).GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier fo || !TrustedSids.Contains(fo.Value))
-                    return $"Fișierul „{Path.GetFileName(f)}” din folderul seturilor de amprente aparține unui cont care nu este Administrators sau SYSTEM; niciun set nu este folosit. Eliminați fișierul ca administrator și reimportați seturile.";
-            return "";
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        { return $"Drepturile folderului seturilor de amprente ({dir}) nu pot fi verificate ({ex.GetType().Name}: {ex.Message}); niciun set nu este folosit."; }
+        var why = TrustedDataFolder.Problem(dir, contents, parent);
+        return why.Length == 0 ? "" : $"Folderul seturilor de amprente ({dir}) nu este de încredere și niciun set nu este folosit: {why} " +
+            "Un administrator trebuie să verifice conținutul, să șteargă folderul și să reimporte seturile.";
     }
 
     private static bool IsAdministrator()
@@ -335,6 +295,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
         {
             lock (_gate)
             {
+                if (VerifyFolderTrust && FolderTrustProblem(Dir, folderContents, folderParent) is { Length: > 0 } untrusted) return "Setul nu a putut fi salvat. " + untrusted;
                 EnsureDirectory();
                 hashesPath = SafePath(set.Info.Id, ".hashes.txt"); metaPath = SafePath(set.Info.Id, ".json");
                 if (hashesPath is null || metaPath is null) return "Setul nu a putut fi salvat: calea iese din folderul seturilor.";
@@ -380,6 +341,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
         {
             lock (_gate)
             {
+                if (VerifyFolderTrust && FolderTrustProblem(Dir, folderContents, folderParent) is { Length: > 0 } untrusted) return "Setul nu a putut fi eliminat. " + untrusted;
                 if (!File.Exists(metaPath)) return "Setul nu există.";
                 KnownHashSetInfo info;
                 try { info = JsonSerializer.Deserialize<KnownHashSetInfo>(File.ReadAllText(metaPath), Json.Options) ?? new KnownHashSetInfo(); }

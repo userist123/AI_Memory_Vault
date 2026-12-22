@@ -321,7 +321,7 @@ public sealed class HashSetsTests : IDisposable
         var lib = Lib();
         Assert.True(lib.Import(_kit.File("a.txt", Sha256Of("a") + "\n"), "A", HashSetCategory.KnownBad).Ok);
         // the folder created by this (non-administrator) test process is owned by the test account: exactly the pre-created folder of the round-2 review
-        var problem = HashSetLibrary.FolderTrustProblem(lib.Dir, repair: false);
+        var problem = HashSetLibrary.FolderTrustProblem(lib.Dir);
         Assert.Contains("niciun set nu este folosit", problem);
         var strict = new HashSetLibrary(lib.Dir, verifyFolderTrust: true);
         Assert.Empty(strict.Load(out var problems));
