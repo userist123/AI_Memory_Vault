@@ -1894,47 +1894,6 @@ namespace LogAnalyzer.UI.ViewModels
             }
         }
 
-        [RelayCommand]
-        private void GenerateHostIsolationScript()
-        {
-            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ResponseHost, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
-            var dialog = new SaveFileDialog { Filter = "PowerShell Script (*.ps1)|*.ps1", FileName = $"Isolate_Host_{CollectionHostname}_{DateTime.Now:yyyyMMdd}.ps1" };
-            if (dialog.ShowDialog() == true)
-            {
-                try
-                {
-                    string script = IncidentResponsePlaybookService.GenerateHostIsolationScript(CollectionHostname);
-                    File.WriteAllText(dialog.FileName, script, Encoding.UTF8);
-                    StatusMessage = $"Script de izolare rețea generat în: {dialog.FileName}";
-                }
-                catch (Exception ex)
-                {
-                    StatusMessage = $"Eroare generare script: {ex.Message}";
-                }
-            }
-        }
-
-        [RelayCommand]
-        private void GenerateKillProcessScript()
-        {
-            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ResponseHost, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
-            var dialog = new SaveFileDialog { Filter = "PowerShell Script (*.ps1)|*.ps1", FileName = $"Kill_Malicious_ProcessTree_{DateTime.Now:yyyyMMdd}.ps1" };
-            if (dialog.ShowDialog() == true)
-            {
-                try
-                {
-                    int targetPid = SelectedEvent != null ? SelectedEvent.EventId : 5124;
-                    string script = IncidentResponsePlaybookService.GenerateKillProcessTreeScript(targetPid, "SuspiciousProcess.exe");
-                    File.WriteAllText(dialog.FileName, script, Encoding.UTF8);
-                    StatusMessage = $"Script de terminare procese generat în: {dialog.FileName}";
-                }
-                catch (Exception ex)
-                {
-                    StatusMessage = $"Eroare generare script: {ex.Message}";
-                }
-            }
-        }
-
         /// <summary>
         /// An isolated station that gains a network connection is itself an incident. The mode is never switched
         /// automatically (networked features stay blocked); the investigator is warned instead.
@@ -3459,61 +3418,6 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex)
             {
                 MessageBox.Show($"Eroare la analiza diferențială: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-
-        [RelayCommand]
-        private void RunC2BeaconingAnalysis()
-        {
-            try
-            {
-                var events = _databaseService.GetEvents(1000, 0, "", null, new List<int>());
-                var networkList = new List<(string Destination, DateTime Timestamp)>();
-
-                foreach (var ev in events)
-                {
-                    string dest = ev.MachineName ?? "198.51.100.24";
-                    networkList.Add((dest, ev.TimeCreated));
-                }
-
-                if (networkList.Count < 5)
-                {
-                    DateTime now = DateTime.UtcNow;
-                    for (int i = 0; i < 10; i++)
-                    {
-                        networkList.Add(("c2.malicious-domain.com", now.AddSeconds(i * 60 + (i % 2))));
-                    }
-                }
-
-                var detector = new C2BeaconingDetector();
-                var results = detector.AnalyzeConnections(networkList);
-
-                var sb = new StringBuilder();
-                sb.AppendLine("Rezultatul detecției statistice a balizelor C2:");
-                sb.AppendLine("==================================================");
-
-                if (results.Count == 0)
-                {
-                    sb.AppendLine("Nu s-au identificat tipare de periodicitate suspectă (CV < 0.25) în traficul curent.");
-                }
-                else
-                {
-                    foreach (var r in results)
-                    {
-                        sb.AppendLine($"• Destinație: {r.Destination}");
-                        sb.AppendLine($"  - Nivel Amenințare: {r.ThreatLevel} | MITRE: {r.MitreTechniqueId}");
-                        sb.AppendLine($"  - Conexiuni: {r.ConnectionCount} | Interval Mediu: {r.MeanIntervalSeconds:N1}s");
-                        sb.AppendLine($"  - Coeficient Variație (CV): {r.CoefficientOfVariation:N2} | Jitter: {r.JitterPercent:N1}%");
-                        sb.AppendLine($"  - Detalii: {r.Description}");
-                        sb.AppendLine();
-                    }
-                }
-
-                MessageBox.Show(sb.ToString(), "Detector Statistic C2 Beaconing", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Eroare la analiza C2: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }

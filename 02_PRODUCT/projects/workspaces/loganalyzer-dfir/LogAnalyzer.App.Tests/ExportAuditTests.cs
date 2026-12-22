@@ -176,8 +176,6 @@ public sealed class ExportAuditTests : IDisposable
     /// </summary>
     private static readonly Dictionary<string, string> NotUnmaskedExports = new(StringComparer.Ordinal)
     {
-        ["MainViewModel.GenerateHostIsolationScript"] = "response script generated from a template (host name only), no case evidence",
-        ["MainViewModel.GenerateKillProcessScript"] = "response script generated from a template, no case evidence",
         ["MainViewModel.SanitizeMediaAndGenerateCertPdfAsync"] = "certificate of a wipe already done, recorded in the provenance ledger; refusing it after the wipe would lose the certificate",
         ["InvestigationViewModel.GenerateRemotePackage"] = "collection script of an authorised request, audited in the case by RemoteCollection.Authorize",
         ["InvestigationViewModel.ExportMaskedPdf"] = "masked export (pseudonyms), audited in the case as report.pdf_masked",

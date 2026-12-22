@@ -504,8 +504,6 @@ public sealed class LicenseGateTests : IDisposable
         yield return S("ViewModels/MainViewModel.cs", "private void SealDfirCaseBundle()", Req + "CaseLocal");
         yield return S("ViewModels/MainViewModel.cs", "private void StartLiveMonitoring()", Req + "CollectLan");
         yield return S("ViewModels/MainViewModel.cs", "private void StartSyslog()", Req + "CollectLan");
-        yield return S("ViewModels/MainViewModel.cs", "private void GenerateHostIsolationScript()", Req + "ResponseHost");
-        yield return S("ViewModels/MainViewModel.cs", "private void GenerateKillProcessScript()", Req + "ResponseHost");
         yield return S("ViewModels/SignedMediaRegisterViewModel.cs", "private void EnrollConnected()", Req + "ControlStation");
         yield return S("ViewModels/SignedMediaRegisterViewModel.cs", "private void SignAndExport()", Req + "ControlStation");
         yield return S("ViewModels/SignedMediaRegisterViewModel.cs", "private void ImportSigned()", Req + "ControlStation");
