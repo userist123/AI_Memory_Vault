@@ -46,4 +46,18 @@ public sealed class ReportWordingTests
         var limits = Assert.Single(FindingContract.Enrich([shim], new FindingContractContext { ParsersOf = _ => ["SystemHiveExecutionParser"] })).Limitations;
         Assert.Contains(limits, l => l.Contains("dovedi ShimCache:"));
     }
+
+    [Fact]
+    public void A_session_open_at_the_connection_does_not_say_the_account_used_the_stick()
+    {
+        var inferred = Wp14Rules.UsageStory("X", ["ion"], ambiguous: false, direct: false, openedFromStick: 0);
+        Assert.DoesNotContain("a folosit stick-ul", inferred);
+        Assert.Contains("probele nu arată sigur că el l-a folosit", inferred);
+        Assert.StartsWith("a folosit stick-ul", Wp14Rules.UsageStory("X", ["ion"], ambiguous: false, direct: true, openedFromStick: 0));
+    }
+
+    [Theory]
+    [InlineData("BrowserHistoryParser")]
+    [InlineData("JumpListParser")]
+    public void A_parser_is_named_for_the_reader(string parser) => Assert.Contains(' ', FindingContract.ParserLabel(parser));
 }

@@ -18,7 +18,8 @@ public static partial class Wp14Rules
     {
         var real = accounts.Where(a => !PlainPhrases.IsStationAccount(a, host)).Select(PlainPhrases.ShortAccount).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var files = openedFromStick > 0 ? $"; de pe el {(openedFromStick == 1 ? "s-a deschis" : "s-au deschis")} {LogAnalyzer.Dfir.Language.RoText.Count(openedFromStick, "fișier", "fișiere")}" : "";
-        if (real.Count == 1 && !ambiguous) return $"a folosit stick-ul {PlainPhrases.Q(stick)}" + (direct ? "" : " (după toate semnele, dar nesigur)") + files;
+        // only a profile that mounted it (MountPoints2) makes the account the subject: a session merely open at the connection falls to the clause below
+        if (real.Count == 1 && !ambiguous && direct) return $"a folosit stick-ul {PlainPhrases.Q(stick)}" + files;
         if (real.Count == 0) return $"Stick-ul {PlainPhrases.Q(stick)} a fost conectat, dar nu se poate stabili cine l-a folosit" + files;
         // one real account beside Windows' own sessions: it is named, but not as the certain user (lab WS02: „conturile „labadmin”; care dintre ele”)
         // a profile that mounted it (MountPoints2) is not a session open at the connection: say which the evidence is (round-2 review)
