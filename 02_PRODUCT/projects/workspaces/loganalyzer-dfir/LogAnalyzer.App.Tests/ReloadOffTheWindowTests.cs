@@ -319,8 +319,11 @@ public sealed class ReloadOffTheWindowTests
         ReadyToReplaceTheDatabase();
         Set("_workspaceCaseId", openCase);
         Set("_workspaceSourceLine", MainViewModel.NoCaseSourceLine);
-        Call("ReloadTimelineFromDb");
-        HandleUntil(() => _vm.TimelineItems.Count > 0);
+        Set("_timelineHosts", 7);                                      // counted in the timeline of the case
+        Call("ReloadRegistryFromDb");
+        Call("ReloadDashboardStats");
+        HandleUntil(() => _vm.RegistryArtifacts.Count > 0 && _vm.TotalHostsCount == 7);
+        Assert.Equal(openCase.Length > 0, _vm.RegistrySourceLine.Contains("cazului CAZ-7", StringComparison.Ordinal));
         Assert.Equal(("", MainViewModel.NoCaseSourceLine), (_vm.StatusMessage, _vm.WorkspaceSourceLine));
 
         _db.ReplacedByAnOlderVersion = true;
@@ -333,6 +336,7 @@ public sealed class ReloadOffTheWindowTests
         _vm.StatusMessage = "Nicio analiză încă.";
         Set("_aiRunning", false);
         HandleUntil(() => _vm.StatusMessage == MainViewModel.OlderVersionNotice);
+        HandleUntil(() => _vm.RegistrySourceLine is "" && _vm.TotalHostsCount == 1);   // the other pages were read again and do not name the case either
     }
 
     [Fact]

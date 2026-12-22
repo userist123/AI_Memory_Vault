@@ -15,7 +15,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>
         /// An older version of the application emptied the database for an import of its own. The rows of before are gone, so the line about the source must not go on naming their case or
-        /// their files. It is said once on the status line (after the analysis, which writes there too) and stays above the pages.
+        /// their files, and no page may give its rows as those of the case. It is said once on the status line (after the analysis, which writes there too) and stays above the pages.
         /// </summary>
         private void SayWhatAnOlderVersionDid()
         {
@@ -23,6 +23,10 @@ namespace LogAnalyzer.UI.ViewModels
             _currentSessionHashes = "";                  // of files whose rows are gone: no report may give them as its source
             var notice = OlderVersionNotice + (DetectedIssues.Any(i => !i.IsTestAlert) ? " Alertele din listă sunt ale datelor de dinainte." : "");
             WorkspaceSourceLine = _workspaceCaseId.Length > 0 ? $"Paginile avansate nu mai arată cazul {_workspaceCaseId}. {notice}" : ImportSourceLine(notice);
+            ShowSourceCaptions(caseOpen: _workspaceCaseId.Length > 0, 0);   // the alerts are still those of the case; no number is
+            _workspaceCaseId = "";
+            _timelineHosts = null;
+            ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats();   // also what was shown before the read that found it
             _ = SayAfterTheAnalysis(notice);
         }
 
@@ -66,7 +70,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var noCase = Investigation.CurrentResult?.Case is null;
                 if (noCase)
                 {
-                    WorkspaceSourceLine = NoCaseSourceLine;
+                    _workspaceCaseId = ""; WorkspaceSourceLine = NoCaseSourceLine;
                     ShowSourceCaptions(caseOpen: false, 0);
                     ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats(); UpdateDatabaseSize();
                     await RunAnalysisAsync(announce: false);
