@@ -28,11 +28,11 @@ OWNER 2026-12-22: Python parts may move to Rust where that is justified. Decisio
 PROGRESS (each slice: implementer in its own worktree, independent Opus review, one fix round, delta review):
 - WP10: integrated here (shared router `unified_route`, MCP tool `vault_route`, server on mcp 1.x and 2.x).
 - WP5: integrated here (installer, release checks, `--doctor`, truthful status); the two older tests that expected an unsigned automatic install now expect the refusal.
-- WP1: router code integrated here. The second review found that negating one detail ("do not delete user 5, clear the rest") lowered the risk; the rule is now a closed list of plain negations, fixed at integration and still to be read by the final reviewer. The word lists and the model table in `04_CONFIG/claude_model_routing.json` are not changed; that update waits for the owner, and until then three goals of the labelled corpus are expected failures.
+- WP1: router code integrated here. Two reviews found prohibitions that lowered the risk where they must not ("do not delete user 5, clear the rest"). Now only a sentence or list item that is nothing but a ban is set aside, and an exception, a condition or the same operation under another name keeps the risk (353 labelled prompts in `20_TESTS/fixtures/router_prohibitions.json`). A ban inside a longer sentence keeps the risk too: that routes some harmless prompts higher, never lower. The word lists and the model table in `04_CONFIG/claude_model_routing.json` are not changed; that update waits for the owner, and until then three goals of the labelled corpus are expected failures.
 - WP3: integrated here (25 specialists, one shared set of examples for both selectors, bounded prompt hooks). The three points of its second review were fixed at integration, with tests; to be read by the final reviewer. Not applied, refused by an owner control: the paragraph on it in `references/enforcement.md` section 4D, and prompt-director's check that a skill exists on the machine (kept in `3548a058`, local branch).
 - Root launcher `python -m cognitive_core.route_cli` for the agent router (the module form needs `PYTHONPATH`).
 - WP6, WP8B: first review. WP2, WP8A: being implemented.
-- `release_pin.json` seq 34 is regenerated here after each change of a pinned file, unsigned: it only lets the install tests run.
+- `release_pin.json` is regenerated here after each change of a pinned file, unsigned, with a new number every time (35 and up). A manual `install.py` run accepts such an unsigned list, so the final signed number must be above every number pushed here; number 34 was used for three lists, and a machine installed by hand from one of them would not move to a signed 34.
 - Vault lookup from the command line: 1.65 s to 1.43 s (two repeated computations removed).
 NEXT (in order):
 1. Integrate WP6, WP8B, WP2, WP8A; then WP4, WP7, WP9, WP12, WP11. Run the affected tests after each integration.
@@ -40,7 +40,7 @@ NEXT (in order):
 3. Full suite once, independent review, final PR text.
 BLOCKERS / OWNER QUESTIONS:
 - `.claude/settings.json` and the owner's protection files are closed to agents by design: proposals for them go to the owner as patches, outside this repository.
-- Release seq 34 needs the owner's signed `rel/34` tag.
+- The final release needs the owner's signed `rel/<seq>` tag, with a number above every list pushed on this branch.
 - The check `enforce` scans the history of all branches and stops at a made-up password in a test on the branch of PR #446; its exception in `.gitleaksignore` is an owner decision. The test suite itself passes there (7432 passed on `ea2c2a2a`).
 - Owner rules to confirm in the PR: wording on parallel implementers and on `fable-executor` in CLAUDE.md; Antigravity `pro` for review/design.
 KEY FILES: see OWNERSHIP.
