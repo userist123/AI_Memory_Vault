@@ -19,7 +19,7 @@ public sealed record DataRootScan(IReadOnlyList<DataRootEntry> Entries, IReadOnl
 public enum DataRootAction { Ok, Tighten, Ask, NotVerified }
 
 /// <summary><c>Foreign</c>: owned by an account that is not trusted. <c>Links</c>: junctions, symbolic links and files with more than one hard link.
-/// <c>Writable</c>: trusted owner, but the rights let others change it (in the auth folder: read it).</summary>
+/// <c>Writable</c>: trusted owner, but the rights let others read or change it.</summary>
 public sealed record DataRootDecision(DataRootAction Action, IReadOnlyList<DataRootEntry> Foreign, IReadOnlyList<DataRootEntry> Links,
     IReadOnlyList<DataRootEntry> Writable, IReadOnlyList<DataRootProblem> Failures);
 
@@ -27,12 +27,10 @@ public sealed record DataRootDecision(DataRootAction Action, IReadOnlyList<DataR
 public enum DataRootRights
 {
     Inherited,
-    /// <summary>The data folder: SYSTEM and Administrators full control, Users read and execute, inherited by everything below.</summary>
+    /// <summary>The data folder: <see cref="DataRootGuard.RootSddl"/>, SYSTEM and Administrators only, inherited by everything below.</summary>
     Root,
     /// <summary>The auth folder: SYSTEM and Administrators only (<see cref="AuthStoreProtection.OnlyAdministrators(IEnumerable{ValueTuple{string, int}})"/>).</summary>
     AdministratorsOnly,
-    /// <summary>The folder of the monitor's journal: SYSTEM and Administrators, and every account may list and traverse the folder itself.</summary>
-    Monitor,
 }
 
 /// <summary>One change of rights. <c>Inherit</c>: the item's own rules are dropped and it takes those of the folder it is in (what a take-over has just put in place).</summary>
@@ -75,22 +73,24 @@ public sealed record DataRootOutcome(bool Continue, IReadOnlyList<(string Event,
 
 /// <summary>
 /// The one start-up check of the application's machine-wide data folder (%ProgramData%\LogAnalyzer), before anything is used from it. A folder made by a standard
-/// user, or a file added by one, is never used silently: <see cref="DataRootTakeOver"/> replaces it with copies when the administrator accepts it. The auth folder is
-/// for Administrators and SYSTEM only; what another account owns in it is refused at sign-in (<see cref="AuthStoreProtection"/>). The device monitor's journal file
-/// stays writable by every account; links are refused everywhere.
+/// user, or a file added by one, is never used silently: <see cref="DataRootTakeOver"/> replaces it with copies when the administrator accepts it. The whole folder is
+/// for Administrators and SYSTEM only: the application always runs elevated, and whoever may read a file may also hold it open and keep the application from it.
+/// What another account owns in the auth folder is refused at sign-in (<see cref="AuthStoreProtection"/>). Links are refused everywhere.
 /// </summary>
 public static class DataRootGuard
 {
     public const string RestrictedEvent = "data_root.restricted", AcceptedEvent = "data_root.accepted", NotVerifiedEvent = "data_root.not_verified";
     public const int MaxListed = 100;
+    /// <summary>The one description of the rights of the data folder: owner Administrators, nothing inherited, full control for SYSTEM and Administrators only. The installer
+    /// creates the folder from the same text (eng/install/LogAnalyzer.Installer.psm1; a test compares the two).</summary>
+    public const string RootSddl = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
     internal const string Auth = "auth";
-    private const string Monitor = "device_monitor", Journal = "device_monitor/device_monitor.json";
+    private const string Journal = "device_monitor/device_monitor.json";
 
     /// <summary>The rights an item of the data folder has when nobody changed them.</summary>
     public static DataRootRights RightsOf(string path) =>
         path.Length == 0 ? DataRootRights.Root
         : path.Equals(Auth, StringComparison.OrdinalIgnoreCase) ? DataRootRights.AdministratorsOnly
-        : path.Equals(Monitor, StringComparison.OrdinalIgnoreCase) ? DataRootRights.Monitor
         : DataRootRights.Inherited;
 
     public static DataRootScan Scan(string root, IDataRootSystem system)
@@ -145,8 +145,8 @@ public static class DataRootGuard
         foreach (var e in scan.Entries)      // a folder always comes before what is in it
         {
             if (e.IsLink || !e.IsDirectory && e.Facts is { HardLinks: > 1 }) { links.Add(e); continue; }
-            if (e.Facts is not { } facts || e.Path.StartsWith(Journal, StringComparison.OrdinalIgnoreCase)) continue;
-            bool trusted = AuthStoreProtection.IsTrusted(facts.OwnerSid);
+            if (e.Facts is not { } facts) continue;
+            bool trusted = AuthStoreProtection.IsTrusted(facts.OwnerSid) || e.Path.StartsWith(Journal, StringComparison.OrdinalIgnoreCase);
             if (InAuth(e))
             {
                 // what another account owns there (and what is in such a folder) is left as it is found: the sign-in is refused and says so
@@ -154,9 +154,10 @@ public static class DataRootGuard
                 else if (!AuthStoreProtection.OnlyAdministrators(facts.AllowAces)) writable.Add(e);
             }
             else if (!trusted || InPlaceOfFolder(e)) foreign.Add(e);
-            // the same rule as the sealed store: the owner is trusted here, so what is left are the write rights of other accounts
-            else if (!Under(e.Path, Monitor) && AuthStoreProtection.Evaluate(e.Path, facts.OwnerSid, facts.AllowAces).Count > 0)
-                (DataRootRecords.IsOwn(e.Path) ? foreign : writable).Add(e);      // what others could write is not a record of this application any more
+            // the owner is trusted here: what is left are the rights of other accounts, to read (and so to hold open) as much as to write
+            else if (!AuthStoreProtection.OnlyAdministrators(facts.AllowAces))
+                // what others could write is not a record of this application any more
+                (DataRootRecords.IsOwn(e.Path) && AuthStoreProtection.Evaluate(e.Path, facts.OwnerSid, facts.AllowAces).Count > 0 ? foreign : writable).Add(e);
         }
         // an item that cannot be read does not keep the others open to everyone: they are restricted first, then the start says what was not verified
         var action = foreign.Count > 0 || links.Count > 0 ? DataRootAction.Ask
@@ -314,17 +315,4 @@ public static class DataRootGuard
 
     /// <summary>The reason of a failure as part of a sentence: what Windows says ends in a full stop, and may repeat a very long path.</summary>
     internal static string Why(Exception ex) => Short(Shown(ex.Message).TrimEnd('.', ' '));
-
-    // ── rights arithmetic (pure) ──
-
-    private const int ReadBits = 0x1 | 0x8 | 0x20 | 0x80 | 0x20000 | 0x100000 | unchecked((int)0x80000000) | 0x20000000;
-    private const int ReadAndExecute = 0x1200A9, GenericAll = 0x10000000;
-
-    /// <summary>The rights an account that is not trusted keeps: whatever let it read, nothing that lets it change (0 = the rule is dropped).</summary>
-    public static int ReadOnlyRights(int rights)
-    {
-        if ((rights & GenericAll) != 0) return ReadAndExecute;
-        var kept = rights & ReadBits;
-        return (kept & ~0x100000) == 0 ? 0 : kept;
-    }
 }
