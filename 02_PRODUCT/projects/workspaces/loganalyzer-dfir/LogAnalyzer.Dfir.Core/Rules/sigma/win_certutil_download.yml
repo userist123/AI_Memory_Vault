@@ -1,0 +1,59 @@
+title: certutil folosit pentru a aduce un fișier de la o adresă (Security 4688)
+id: d6e3d083-afdc-5c60-ac86-17c1cc3bd49f
+status: experimental
+description: 'Ce s-a văzut: certutil cu opțiunea de preluare a unei adrese web. Utilitarul de certificate poate fi folosit ca să descarce fișiere pe lângă controalele obișnuite. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\certutil.exe'
+  op:
+    CommandLine|contains:
+      - 'urlcache'
+      - 'verifyctl'
+  url:
+    CommandLine|contains:
+      - 'http'
+      - 'ftp:'
+  condition: event and (tool and op and url)
+falsepositives:
+  - 'Scripturi de administrare care verifică sau descarcă liste de revocare ori certificate de la o adresă.'
+level: high
+tags:
+  - attack.t1105
+---
+title: certutil folosit pentru a aduce un fișier de la o adresă (Sysmon 1)
+id: 525c132b-9664-5253-9756-4751c546a1a2
+status: experimental
+description: 'Ce s-a văzut: certutil cu opțiunea de preluare a unei adrese web. Utilitarul de certificate poate fi folosit ca să descarce fișiere pe lângă controalele obișnuite. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\certutil.exe'
+    - OriginalFileName:
+        - 'CertUtil.exe'
+  op:
+    CommandLine|contains:
+      - 'urlcache'
+      - 'verifyctl'
+  url:
+    CommandLine|contains:
+      - 'http'
+      - 'ftp:'
+  condition: event and (tool and op and url)
+falsepositives:
+  - 'Scripturi de administrare care verifică sau descarcă liste de revocare ori certificate de la o adresă.'
+level: high
+tags:
+  - attack.t1105

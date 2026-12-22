@@ -1,0 +1,49 @@
+title: Cerere de salvare a cheii SYSTEM din registru (Security 4688)
+id: c68ca8bd-03fc-54a1-96ef-e0f3ef3aa97b
+status: experimental
+description: 'Ce s-a văzut: comanda reg cu operația de salvare a întregii chei SYSTEM. Singură este o operație de administrare; împreună cu salvarea SAM permite descifrarea parolelor, de aceea este arătată ca element de context. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  reg:
+    NewProcessName|endswith:
+      - '\reg.exe'
+  key:
+    CommandLine|re: '(?i)\ssave\s+"?(HKLM|HKEY_LOCAL_MACHINE)\\SYSTEM("|\s|$)'
+  condition: event and (reg and key)
+falsepositives:
+  - 'Colectarea de probe făcută chiar de această aplicație (salvează cheia SYSTEM în dosarul cazului).'
+  - 'Backup al registrului înaintea unei intervenții.'
+level: low
+tags:
+  - attack.t1003
+---
+title: Cerere de salvare a cheii SYSTEM din registru (Sysmon 1)
+id: 2add7c4c-07ca-57c3-8f59-93a125ec47fa
+status: experimental
+description: 'Ce s-a văzut: comanda reg cu operația de salvare a întregii chei SYSTEM. Singură este o operație de administrare; împreună cu salvarea SAM permite descifrarea parolelor, de aceea este arătată ca element de context. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  reg:
+    - Image|endswith:
+        - '\reg.exe'
+    - OriginalFileName:
+        - 'reg.exe'
+  key:
+    CommandLine|re: '(?i)\ssave\s+"?(HKLM|HKEY_LOCAL_MACHINE)\\SYSTEM("|\s|$)'
+  condition: event and (reg and key)
+falsepositives:
+  - 'Colectarea de probe făcută chiar de această aplicație (salvează cheia SYSTEM în dosarul cazului).'
+  - 'Backup al registrului înaintea unei intervenții.'
+level: low
+tags:
+  - attack.t1003

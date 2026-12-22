@@ -1,0 +1,94 @@
+title: Un program Office sau un cititor PDF a pornit PowerShell ori un interpretor de scripturi (Security 4688)
+id: 05d9f6cb-f565-5ada-9900-857242e847fd
+status: experimental
+description: 'Ce s-a văzut: un program de documente a pornit PowerShell, wscript, cscript, mshta sau un utilitar de descărcare. Este tiparul unui document care rulează cod la deschidere. Nu dovedește că documentul este rău intenționat și nici ce a făcut procesul pornit. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  doc:
+    ParentProcessName|endswith:
+      - '\winword.exe'
+      - '\excel.exe'
+      - '\powerpnt.exe'
+      - '\outlook.exe'
+      - '\msaccess.exe'
+      - '\mspub.exe'
+      - '\visio.exe'
+      - '\onenote.exe'
+      - '\acrord32.exe'
+      - '\acrobat.exe'
+      - '\foxitpdfreader.exe'
+      - '\foxitreader.exe'
+      - '\sumatrapdf.exe'
+  child:
+    NewProcessName|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+      - '\wscript.exe'
+      - '\cscript.exe'
+      - '\mshta.exe'
+      - '\regsvr32.exe'
+      - '\bitsadmin.exe'
+      - '\certutil.exe'
+  condition: event and (doc and child)
+falsepositives:
+  - 'Suplimente și macrocomenzi interne care pornesc scripturi.'
+level: high
+tags:
+  - attack.t1204.002
+---
+title: Un program Office sau un cititor PDF a pornit PowerShell ori un interpretor de scripturi (Sysmon 1)
+id: 20a9f6ec-bb97-5695-bc22-50c58bb2c7bb
+status: experimental
+description: 'Ce s-a văzut: un program de documente a pornit PowerShell, wscript, cscript, mshta sau un utilitar de descărcare. Este tiparul unui document care rulează cod la deschidere. Nu dovedește că documentul este rău intenționat și nici ce a făcut procesul pornit. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  doc:
+    ParentImage|endswith:
+      - '\winword.exe'
+      - '\excel.exe'
+      - '\powerpnt.exe'
+      - '\outlook.exe'
+      - '\msaccess.exe'
+      - '\mspub.exe'
+      - '\visio.exe'
+      - '\onenote.exe'
+      - '\acrord32.exe'
+      - '\acrobat.exe'
+      - '\foxitpdfreader.exe'
+      - '\foxitreader.exe'
+      - '\sumatrapdf.exe'
+  child:
+    - Image|endswith:
+        - '\powershell.exe'
+        - '\pwsh.exe'
+        - '\wscript.exe'
+        - '\cscript.exe'
+        - '\mshta.exe'
+        - '\regsvr32.exe'
+        - '\bitsadmin.exe'
+        - '\certutil.exe'
+    - OriginalFileName:
+        - 'PowerShell.EXE'
+        - 'pwsh.dll'
+        - 'wscript.exe'
+        - 'cscript.exe'
+        - 'MSHTA.EXE'
+        - 'REGSVR32.EXE'
+        - 'bitsadmin.exe'
+        - 'CertUtil.exe'
+  condition: event and (doc and child)
+falsepositives:
+  - 'Suplimente și macrocomenzi interne care pornesc scripturi.'
+level: high
+tags:
+  - attack.t1204.002

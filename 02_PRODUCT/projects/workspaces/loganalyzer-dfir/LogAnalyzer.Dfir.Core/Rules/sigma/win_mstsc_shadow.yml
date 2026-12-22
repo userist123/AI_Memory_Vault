@@ -1,0 +1,55 @@
+title: Urmărire a sesiunii unui alt utilizator (mstsc shadow) (Security 4688)
+id: 17fc6f5a-390f-5c77-b177-3860dc289d91
+status: experimental
+description: 'Ce s-a văzut: clientul Remote Desktop pornit în modul de urmărire a unei sesiuni existente. Se poate vedea sau controla ecranul altui utilizator. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\mstsc.exe'
+  sh:
+    CommandLine|contains:
+      - '/shadow:'
+      - '-shadow:'
+  quiet:
+    CommandLine|contains: 'noConsentPrompt'
+  condition: event and (tool and sh and not quiet)
+falsepositives:
+  - 'Asistență tehnică acordată cu acordul utilizatorului.'
+level: medium
+tags:
+  - attack.t1563
+---
+title: Urmărire a sesiunii unui alt utilizator (mstsc shadow) (Sysmon 1)
+id: c437f3ae-aebf-5d3a-a543-1ba1f862fb25
+status: experimental
+description: 'Ce s-a văzut: clientul Remote Desktop pornit în modul de urmărire a unei sesiuni existente. Se poate vedea sau controla ecranul altui utilizator. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\mstsc.exe'
+    - OriginalFileName:
+        - 'mstsc.exe'
+  sh:
+    CommandLine|contains:
+      - '/shadow:'
+      - '-shadow:'
+  quiet:
+    CommandLine|contains: 'noConsentPrompt'
+  condition: event and (tool and sh and not quiet)
+falsepositives:
+  - 'Asistență tehnică acordată cu acordul utilizatorului.'
+level: medium
+tags:
+  - attack.t1563

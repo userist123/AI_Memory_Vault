@@ -153,7 +153,9 @@ public sealed class ShippedRulesTests
     {
         var engine = DetectionEngine.Load(Path.Combine(AppContext.BaseDirectory, "Rules"));
         Assert.Empty(engine.LoadErrors);
-        Assert.Equal(["SIGMA:8c3e2b4a-7d41-4f0e-9a6d-1d2b7f0e1116", "SIGMA:9e7b1c3d-4a2f-4d8e-b5c6-2e9f0a1d7045", "YARA:MSBuild_PropertyFunction_EntityObfuscation"],
-            engine.Rules.Select(r => r.RuleId).Order(StringComparer.Ordinal));
+        Assert.Equal(100, engine.Rules.Count);   // 95 Sigma documents and 5 YARA rules
+        var ids = engine.Rules.Select(r => r.RuleId).ToList();
+        foreach (var id in new[] { "SIGMA:8c3e2b4a-7d41-4f0e-9a6d-1d2b7f0e1116", "SIGMA:9e7b1c3d-4a2f-4d8e-b5c6-2e9f0a1d7045", "YARA:MSBuild_PropertyFunction_EntityObfuscation" })
+            Assert.Contains(id, ids);
     }
 }

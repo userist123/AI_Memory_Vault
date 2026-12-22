@@ -1,0 +1,65 @@
+title: Încărcare sau instalare a unui driver cunoscut ca abuzat (System 7045)
+id: a62a6cb9-197f-52ab-9e46-36ac80738903
+status: experimental
+description: 'Ce s-a văzut: un driver al cărui nume de fișier este cunoscut public pentru vulnerabilități folosite la obținerea drepturilor de nucleu sau la oprirea protecțiilor. Lista este scurtă și se bazează numai pe nume. Nu dovedește că driverul este varianta vulnerabilă sau că a fost abuzat; verificați versiunea, semnătura și programul care l-a instalat. Sursa este System 7045 (serviciu instalat).'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: system
+detection:
+  event:
+    EventID: '7045'
+  file:
+    ImagePath|endswith:
+      - '\rtcore64.sys'
+      - '\rtcore32.sys'
+      - '\dbutil_2_3.sys'
+      - '\gdrv.sys'
+      - '\iqvw64e.sys'
+      - '\capcom.sys'
+      - '\mhyprot2.sys'
+      - '\asrdrv104.sys'
+      - '\winring0x64.sys'
+      - '\kprocesshacker.sys'
+      - '\zam64.sys'
+      - '\aswarpot.sys'
+      - '\truesight.sys'
+  condition: event and (file)
+falsepositives:
+  - 'Programe de monitorizare a plăcii video, a ventilatoarelor sau de actualizare firmware care instalează chiar aceste drivere.'
+level: medium
+tags:
+  - attack.t1068
+---
+title: Încărcare sau instalare a unui driver cunoscut ca abuzat (Sysmon 6)
+id: a3e69af1-7303-5ee7-98ee-9132a5234371
+status: experimental
+description: 'Ce s-a văzut: un driver al cărui nume de fișier este cunoscut public pentru vulnerabilități folosite la obținerea drepturilor de nucleu sau la oprirea protecțiilor. Lista este scurtă și se bazează numai pe nume. Nu dovedește că driverul este varianta vulnerabilă sau că a fost abuzat; verificați versiunea, semnătura și programul care l-a instalat. Sursa este Sysmon 6 (încărcare de driver), prezentă numai unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '6'
+  file:
+    ImageLoaded|endswith:
+      - '\rtcore64.sys'
+      - '\rtcore32.sys'
+      - '\dbutil_2_3.sys'
+      - '\gdrv.sys'
+      - '\iqvw64e.sys'
+      - '\capcom.sys'
+      - '\mhyprot2.sys'
+      - '\asrdrv104.sys'
+      - '\winring0x64.sys'
+      - '\kprocesshacker.sys'
+      - '\zam64.sys'
+      - '\aswarpot.sys'
+      - '\truesight.sys'
+  condition: event and (file)
+falsepositives:
+  - 'Programe de monitorizare a plăcii video, a ventilatoarelor sau de actualizare firmware care instalează chiar aceste drivere.'
+level: medium
+tags:
+  - attack.t1068

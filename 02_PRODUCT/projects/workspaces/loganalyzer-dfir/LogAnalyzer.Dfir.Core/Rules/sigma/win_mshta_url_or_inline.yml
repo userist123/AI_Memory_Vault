@@ -1,0 +1,55 @@
+title: mshta pornit cu o adresă web sau cu un script scris în linia de comandă (Security 4688)
+id: 63bed1eb-84fb-54cd-b97c-30aeef85b905
+status: experimental
+description: 'Ce s-a văzut: mshta primind o adresă web ori un script direct ca parametru. Codul rulează în afara browserului, cu drepturile utilizatorului. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\mshta.exe'
+  code:
+    CommandLine|contains:
+      - 'http:'
+      - 'https:'
+      - 'javascript:'
+      - 'vbscript:'
+  condition: event and (tool and code)
+falsepositives:
+  - 'Aplicații interne vechi care deschid pagini HTA de pe un server al organizației.'
+level: high
+tags:
+  - attack.t1218.005
+---
+title: mshta pornit cu o adresă web sau cu un script scris în linia de comandă (Sysmon 1)
+id: 719068e4-fdb0-5a6f-a67d-bfe743107009
+status: experimental
+description: 'Ce s-a văzut: mshta primind o adresă web ori un script direct ca parametru. Codul rulează în afara browserului, cu drepturile utilizatorului. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\mshta.exe'
+    - OriginalFileName:
+        - 'MSHTA.EXE'
+  code:
+    CommandLine|contains:
+      - 'http:'
+      - 'https:'
+      - 'javascript:'
+      - 'vbscript:'
+  condition: event and (tool and code)
+falsepositives:
+  - 'Aplicații interne vechi care deschid pagini HTA de pe un server al organizației.'
+level: high
+tags:
+  - attack.t1218.005

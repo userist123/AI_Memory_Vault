@@ -1,0 +1,49 @@
+title: Cerere de copiere a memoriei unui proces prin biblioteca comsvcs (Security 4688)
+id: 4eb6f0ab-5f51-5ba0-bc71-5c89c96dae67
+status: experimental
+description: 'Ce s-a văzut: o linie de comandă care cere bibliotecii comsvcs din Windows să scrie memoria unui proces într-un fișier. Poate însemna o încercare de a obține parolele din memoria procesului LSASS. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  lib:
+    CommandLine|contains: 'comsvcs'
+  call:
+    CommandLine|contains:
+      - 'MiniDump'
+      - '#24'
+      - '#+24'
+  condition: event and (lib and call)
+falsepositives:
+  - 'Diagnosticul unui program blocat, făcut de un administrator sau de echipa de suport (rar prin această bibliotecă).'
+level: high
+tags:
+  - attack.t1003.001
+---
+title: Cerere de copiere a memoriei unui proces prin biblioteca comsvcs (Sysmon 1)
+id: c654a235-daa9-54fc-9d42-ec0280de1dfe
+status: experimental
+description: 'Ce s-a văzut: o linie de comandă care cere bibliotecii comsvcs din Windows să scrie memoria unui proces într-un fișier. Poate însemna o încercare de a obține parolele din memoria procesului LSASS. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  lib:
+    CommandLine|contains: 'comsvcs'
+  call:
+    CommandLine|contains:
+      - 'MiniDump'
+      - '#24'
+      - '#+24'
+  condition: event and (lib and call)
+falsepositives:
+  - 'Diagnosticul unui program blocat, făcut de un administrator sau de echipa de suport (rar prin această bibliotecă).'
+level: high
+tags:
+  - attack.t1003.001

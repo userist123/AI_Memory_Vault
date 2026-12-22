@@ -1,0 +1,65 @@
+title: Mediu de recuperare Windows dezactivat sau cerere de eliminare a copiilor de rezervă cu wbadmin (Security 4688)
+id: d950f8c8-a61b-51d9-ac47-963febd48a53
+status: experimental
+description: 'Ce s-a văzut: reagentc cu dezactivarea mediului de recuperare ori wbadmin cerând ștergerea copiilor de rezervă. Face mai grea refacerea stației. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  re:
+    NewProcessName|endswith:
+      - '\reagentc.exe'
+  off:
+    CommandLine|contains:
+      - '/disable'
+      - '-disable'
+  wb:
+    NewProcessName|endswith:
+      - '\wbadmin.exe'
+  del:
+    CommandLine|re: '(?i)\sdelete\s+backup(\s|$)'
+  condition: event and ((re and off) or (wb and del))
+falsepositives:
+  - 'Pregătirea imaginilor de sistem și operații de partiționare.'
+  - 'Rotația copiilor de rezervă de către administrator.'
+level: medium
+tags:
+  - attack.t1490
+---
+title: Mediu de recuperare Windows dezactivat sau cerere de eliminare a copiilor de rezervă cu wbadmin (Sysmon 1)
+id: f2ba7d66-580f-58b5-8861-6772c607f2f8
+status: experimental
+description: 'Ce s-a văzut: reagentc cu dezactivarea mediului de recuperare ori wbadmin cerând ștergerea copiilor de rezervă. Face mai grea refacerea stației. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  re:
+    - Image|endswith:
+        - '\reagentc.exe'
+    - OriginalFileName:
+        - 'reagentc.exe'
+  off:
+    CommandLine|contains:
+      - '/disable'
+      - '-disable'
+  wb:
+    - Image|endswith:
+        - '\wbadmin.exe'
+    - OriginalFileName:
+        - 'wbadmin.exe'
+  del:
+    CommandLine|re: '(?i)\sdelete\s+backup(\s|$)'
+  condition: event and ((re and off) or (wb and del))
+falsepositives:
+  - 'Pregătirea imaginilor de sistem și operații de partiționare.'
+  - 'Rotația copiilor de rezervă de către administrator.'
+level: medium
+tags:
+  - attack.t1490

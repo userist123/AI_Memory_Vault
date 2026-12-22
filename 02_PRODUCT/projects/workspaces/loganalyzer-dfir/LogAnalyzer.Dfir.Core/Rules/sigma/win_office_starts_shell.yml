@@ -1,0 +1,75 @@
+title: Un program Office sau un cititor PDF a pornit linia de comandă (Security 4688)
+id: 2dbc1621-8580-5051-be29-740438c48850
+status: experimental
+description: 'Ce s-a văzut: un program de documente a pornit cmd. Poate fi un document care rulează comenzi la deschidere. Nu dovedește că documentul este rău intenționat și nici ce a făcut procesul pornit. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  doc:
+    ParentProcessName|endswith:
+      - '\winword.exe'
+      - '\excel.exe'
+      - '\powerpnt.exe'
+      - '\outlook.exe'
+      - '\msaccess.exe'
+      - '\mspub.exe'
+      - '\visio.exe'
+      - '\onenote.exe'
+      - '\acrord32.exe'
+      - '\acrobat.exe'
+      - '\foxitpdfreader.exe'
+      - '\foxitreader.exe'
+      - '\sumatrapdf.exe'
+  child:
+    NewProcessName|endswith:
+      - '\cmd.exe'
+  condition: event and (doc and child)
+falsepositives:
+  - 'Suplimente Office și macrocomenzi interne care pornesc comenzi.'
+  - 'Cititoare PDF care deschid un fișier atașat prin linia de comandă.'
+level: medium
+tags:
+  - attack.t1204.002
+---
+title: Un program Office sau un cititor PDF a pornit linia de comandă (Sysmon 1)
+id: 2673920c-a0a4-53f1-ae6b-98f7deebcb4f
+status: experimental
+description: 'Ce s-a văzut: un program de documente a pornit cmd. Poate fi un document care rulează comenzi la deschidere. Nu dovedește că documentul este rău intenționat și nici ce a făcut procesul pornit. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  doc:
+    ParentImage|endswith:
+      - '\winword.exe'
+      - '\excel.exe'
+      - '\powerpnt.exe'
+      - '\outlook.exe'
+      - '\msaccess.exe'
+      - '\mspub.exe'
+      - '\visio.exe'
+      - '\onenote.exe'
+      - '\acrord32.exe'
+      - '\acrobat.exe'
+      - '\foxitpdfreader.exe'
+      - '\foxitreader.exe'
+      - '\sumatrapdf.exe'
+  child:
+    - Image|endswith:
+        - '\cmd.exe'
+    - OriginalFileName:
+        - 'Cmd.Exe'
+  condition: event and (doc and child)
+falsepositives:
+  - 'Suplimente Office și macrocomenzi interne care pornesc comenzi.'
+  - 'Cititoare PDF care deschid un fișier atașat prin linia de comandă.'
+level: medium
+tags:
+  - attack.t1204.002

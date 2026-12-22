@@ -1,0 +1,52 @@
+title: RegAsm sau RegSvcs pornit pe un fișier dintr-un folder în care scriu utilizatorii (Security 4688)
+id: 333718c9-35b4-54c2-9c38-b6f6ec529a00
+status: experimental
+description: 'Ce s-a văzut: RegAsm sau RegSvcs (din .NET) aplicat unei biblioteci din AppData, Temp, Public sau Downloads. Codul din bibliotecă poate rula prin aceste programe semnate. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\regasm.exe'
+      - '\regsvcs.exe'
+  path:
+    CommandLine|re: '(?i)("[^"]*(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%)[^"]*\.(dll|exe)"|(^|\s)[^\s"]*(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%)[^\s"]*\.(dll|exe))'
+  condition: event and (tool and path)
+falsepositives:
+  - 'Stații de dezvoltare .NET.'
+  - 'Instalatoare de suplimente Office care înregistrează biblioteci per utilizator.'
+level: medium
+tags:
+  - attack.t1218
+---
+title: RegAsm sau RegSvcs pornit pe un fișier dintr-un folder în care scriu utilizatorii (Sysmon 1)
+id: 33d332c6-d9e8-5480-836c-0f2bae198361
+status: experimental
+description: 'Ce s-a văzut: RegAsm sau RegSvcs (din .NET) aplicat unei biblioteci din AppData, Temp, Public sau Downloads. Codul din bibliotecă poate rula prin aceste programe semnate. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\regasm.exe'
+        - '\regsvcs.exe'
+    - OriginalFileName:
+        - 'RegAsm.exe'
+        - 'RegSvcs.exe'
+  path:
+    CommandLine|re: '(?i)("[^"]*(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%)[^"]*\.(dll|exe)"|(^|\s)[^\s"]*(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%)[^\s"]*\.(dll|exe))'
+  condition: event and (tool and path)
+falsepositives:
+  - 'Stații de dezvoltare .NET.'
+  - 'Instalatoare de suplimente Office care înregistrează biblioteci per utilizator.'
+level: medium
+tags:
+  - attack.t1218

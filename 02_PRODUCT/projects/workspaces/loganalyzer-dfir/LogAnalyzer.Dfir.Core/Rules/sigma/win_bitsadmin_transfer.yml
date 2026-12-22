@@ -1,0 +1,65 @@
+title: Transfer de fișiere pornit cu bitsadmin (Security 4688)
+id: 18a47cbd-676a-54f8-9134-ad78cb716861
+status: experimental
+description: 'Ce s-a văzut: bitsadmin cerând serviciului BITS să transfere un fișier de la o adresă web. Transferul continuă în fundal și după închiderea comenzii. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\bitsadmin.exe'
+  op:
+    CommandLine|contains:
+      - '/transfer'
+      - '-transfer'
+      - '/addfile'
+      - '-addfile'
+  url:
+    CommandLine|contains:
+      - 'http:'
+      - 'https:'
+      - 'ftp:'
+  condition: event and (tool and op and url)
+falsepositives:
+  - 'Instalatoare și scripturi de distribuire de software care folosesc BITS.'
+level: medium
+tags:
+  - attack.t1197
+---
+title: Transfer de fișiere pornit cu bitsadmin (Sysmon 1)
+id: fd701e73-6f3e-5408-8991-0f36f1597917
+status: experimental
+description: 'Ce s-a văzut: bitsadmin cerând serviciului BITS să transfere un fișier de la o adresă web. Transferul continuă în fundal și după închiderea comenzii. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\bitsadmin.exe'
+    - OriginalFileName:
+        - 'bitsadmin.exe'
+  op:
+    CommandLine|contains:
+      - '/transfer'
+      - '-transfer'
+      - '/addfile'
+      - '-addfile'
+  url:
+    CommandLine|contains:
+      - 'http:'
+      - 'https:'
+      - 'ftp:'
+  condition: event and (tool and op and url)
+falsepositives:
+  - 'Instalatoare și scripturi de distribuire de software care folosesc BITS.'
+level: medium
+tags:
+  - attack.t1197

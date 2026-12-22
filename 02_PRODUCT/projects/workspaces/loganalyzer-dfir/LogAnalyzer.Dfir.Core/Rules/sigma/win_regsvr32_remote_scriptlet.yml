@@ -1,0 +1,59 @@
+title: regsvr32 căruia i se dă un script de la distanță (Security 4688)
+id: 42a66c57-bdad-5a96-b539-3498bbfe1cee
+status: experimental
+description: 'Ce s-a văzut: regsvr32 cu o adresă web ca parametru de instalare. Un program semnat al Windows poate astfel să aducă și să ruleze un script. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\regsvr32.exe'
+  url:
+    CommandLine|contains:
+      - '/i:http'
+      - '-i:http'
+      - '/i:"http'
+      - '-i:"http'
+      - '/i:ftp'
+      - '-i:ftp'
+  condition: event and (tool and url)
+falsepositives:
+  - 'Componente vechi care se înregistrează dintr-o adresă internă (foarte rar).'
+level: high
+tags:
+  - attack.t1218.010
+---
+title: regsvr32 căruia i se dă un script de la distanță (Sysmon 1)
+id: 3f8b8246-4799-5e4c-bcad-915ae4ea7c27
+status: experimental
+description: 'Ce s-a văzut: regsvr32 cu o adresă web ca parametru de instalare. Un program semnat al Windows poate astfel să aducă și să ruleze un script. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\regsvr32.exe'
+    - OriginalFileName:
+        - 'REGSVR32.EXE'
+  url:
+    CommandLine|contains:
+      - '/i:http'
+      - '-i:http'
+      - '/i:"http'
+      - '-i:"http'
+      - '/i:ftp'
+      - '-i:ftp'
+  condition: event and (tool and url)
+falsepositives:
+  - 'Componente vechi care se înregistrează dintr-o adresă internă (foarte rar).'
+level: high
+tags:
+  - attack.t1218.010
