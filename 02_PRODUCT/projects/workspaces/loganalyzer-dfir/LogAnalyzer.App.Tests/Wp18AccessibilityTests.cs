@@ -56,6 +56,20 @@ public sealed class Wp18AccessibilityTests
         Assert.True(missing.Count == 0, "Elements without an automation name:\n" + string.Join("\n", missing));
     }
 
+    /// <summary>
+    /// A text block is read aloud by its name, and its name is its text. A fixed name on a text that changes („Pasul curent” on the step, „Verdictul
+    /// verificării probelor” on the verdict) hides the content from a screen reader: the label belongs in HelpText.
+    /// </summary>
+    [Fact]
+    public void No_text_that_changes_is_hidden_from_a_screen_reader_by_a_fixed_name()
+    {
+        var hidden = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(AppDir(), "*.xaml", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)))
+            foreach (var e in XDocument.Parse(File.ReadAllText(file)).Descendants().Where(e => e.Name.LocalName == "TextBlock" && IsLiteral(e, "AutomationProperties.Name") && !IsLiteral(e, "Text")))
+                hidden.Add($"{Path.GetFileName(file)}: {e.Attributes().First(x => x.Name.LocalName == "AutomationProperties.Name").Value}");
+        Assert.True(hidden.Count == 0, "Texts replaced by a fixed name:\n" + string.Join("\n", hidden));
+    }
+
     [Fact]
     public void The_five_main_screens_have_no_fixed_tiny_fonts()
     {

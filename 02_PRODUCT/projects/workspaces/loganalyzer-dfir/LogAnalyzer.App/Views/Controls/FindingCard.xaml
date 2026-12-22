@@ -14,7 +14,7 @@
                 <ctrl:SeverityBadge DockPanel.Dock="Right" Severity="{Binding Card.SeveritySpec}" VerticalAlignment="Top" Margin="12,0,0,0"/>
                 <!-- owner 2026-11-06: first what happened, in plain words (who, what, with what, when); the technical title and summary only on request -->
                 <TextBlock Text="{Binding Card.Plain}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"
-                           AutomationProperties.Name="Ce s-a întâmplat"/>
+                           AutomationProperties.HelpText="Ce s-a întâmplat"/>
             </DockPanel>
             <Expander Header="Detalii tehnice (pentru specialiști)" Margin="0,6,0,0" Foreground="{StaticResource TextSecondaryBrush}" AutomationProperties.Name="Detaliile tehnice ale constatării">
                 <StackPanel>

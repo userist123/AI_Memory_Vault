@@ -141,17 +141,22 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var simple = !LogAnalyzer.Dfir.Language.LanguageLevelContext.IsExpert;
             var moreWanted = MoreIntents.Where(i => !(simple && HiddenInSimple(i.Availability, Profile.Navigation))).ToList();
-            if (!moreWanted.SequenceEqual(ShownMoreIntents))
-            {
-                ShownMoreIntents.Clear();
-                foreach (var i in moreWanted) ShownMoreIntents.Add(i);
-                OnPropertyChanged(nameof(HasShownMoreIntents));
-            }
+            if (ShowRows(ShownMoreIntents, moreWanted)) OnPropertyChanged(nameof(HasShownMoreIntents));
             bool dropControlCard = simple && ShowQuickControl;
             var wanted = PrimaryIntents.Where(i => !(dropControlCard && i.Key == "check_station")).ToList();
-            if (wanted.SequenceEqual(ShownPrimaryIntents)) return;
-            ShownPrimaryIntents.Clear();
-            foreach (var i in wanted) ShownPrimaryIntents.Add(i);
+            ShowRows(ShownPrimaryIntents, wanted);
+        }
+
+        /// <summary>
+        /// Adds and removes only the rows that differ. A row rebuilt although it did not change is a new control for UI Automation, and the old one stays in
+        /// the tree (customer run 2026-12-22: after Expert and back, a screen reader no longer found „Deschide un control anterior”). Both lists keep the profile's order.
+        /// </summary>
+        private static bool ShowRows(ObservableCollection<HomeIntentView> shown, IReadOnlyList<HomeIntentView> wanted)
+        {
+            if (wanted.SequenceEqual(shown)) return false;
+            for (int i = shown.Count - 1; i >= 0; i--) if (!wanted.Contains(shown[i])) shown.RemoveAt(i);
+            for (int i = 0; i < wanted.Count; i++) if (i >= shown.Count || !ReferenceEquals(shown[i], wanted[i])) shown.Insert(i, wanted[i]);
+            return true;
         }
 
         /// <summary>The one line under the big button: what happens when it is pressed.</summary>

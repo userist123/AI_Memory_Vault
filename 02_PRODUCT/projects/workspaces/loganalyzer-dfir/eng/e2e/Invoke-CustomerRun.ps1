@@ -427,11 +427,43 @@ function Visit-Pages($Main, [string] $Prefix) {
     }
 }
 
+function Open-Expander($Window, [string] $Name) {
+    $pattern = (Find-Element $Window $Name).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($pattern.Current.ExpandCollapseState -ne 'Expanded') { $pattern.Expand(); Start-Sleep -Milliseconds 600 }
+}
+
 function Set-Expert($Main, [bool] $On) {
     Invoke-Click (Find-Element $Main $(if ($On) { 'Limbaj expert' } else { 'Limbaj simplu' }) $Type::RadioButton); Start-Sleep -Milliseconds 600
-    if (-not $On) { return }
-    $pattern = (Find-Element $Main 'Avansat: toate paginile aplicației').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
-    if ($pattern.Current.ExpandCollapseState -ne 'Expanded') { $pattern.Expand(); Start-Sleep -Milliseconds 600 }
+    if ($On) { Open-Expander $Main 'Avansat: toate paginile aplicației' }
+}
+
+# The text of an element found by its AutomationId (a text block has its text as its name).
+function Get-IdText($Window, [string] $Id) {
+    $e = (Get-Root $Window).FindFirst($Below, (New-Object Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $Id)))
+    if ($e) { return $e.Current.Name }      # also when the page is scrolled past it; an empty text is an empty name
+    return ''
+}
+
+# Every non-conformity gets a measure, a responsible person and a deadline, the way an inspector does it: the report is refused without them.
+function Complete-Measures($Main) {
+    $before = Get-IdText $Main 'MeasuresMissingText'
+    if (-not $before) { Write-Host '  nicio măsură de completat'; return }
+    Write-Host "  $before"
+    Invoke-Click (Find-Element $Main 'Raport pentru proces-verbal (PDF)' $Type::Button); Start-Sleep -Seconds 2
+    Write-Host "  raportul cerut fără măsuri: $((Get-Texts $Main 200 | Where-Object { $_ -like 'Raportul nu poate fi făcut încă*' } | Select-Object -First 1))"
+    foreach ($button in 'Completează măsurile propuse', 'Acceptă propunerile') {
+        Invoke-Click (Find-Element $Main $button $Type::Button); Start-Sleep -Milliseconds 800
+        Write-Host "  $button`: $(Get-IdText $Main 'MeasuresStatusText')"
+        Assert-NoMessage $button
+    }
+    Set-Value (Find-Element $Main 'Responsabil pentru mai multe rânduri' $Type::Edit) 'Probă Automată'
+    Invoke-Click (Find-Element $Main '30 de zile' $Type::Button); Start-Sleep -Milliseconds 300
+    Write-Host "  termen: $(Get-Value (Find-Element $Main 'Termen pentru mai multe rânduri' $Type::Edit))"
+    Invoke-Click (Find-Element $Main 'Aplică la rândurile necompletate' $Type::Button); Start-Sleep -Milliseconds 800
+    Write-Host "  aplicat: $(Get-IdText $Main 'MeasuresStatusText')"
+    Save-Picture $Main 'control-masuri'
+    $left = Get-IdText $Main 'MeasuresMissingText'
+    if ($left) { throw "măsurile nu sunt complete după cei patru pași: $left" }
 }
 
 function Get-NewFiles([datetime] $Since, [string] $Filter) {
@@ -537,9 +569,18 @@ if ($ready) {
         Invoke-Click (Find-Element $main 'Control stație' $Type::RadioButton); Start-Sleep -Seconds 2
         Save-Picture $main 'control-pagina'
         Read-Page 'Control stație, după control' $main | Select-Object -First 160 | ForEach-Object { Write-Host "    | $_" }
+        Complete-Measures $main
+        Invoke-Click (Find-Element $main 'Lista neconformităților (document de lucru)' $Type::Button); Start-Sleep -Seconds 3
+        Assert-NoMessage 'lista neconformităților'
+        $list = @(Get-NewFiles $since '*.pdf')
+        if ($list.Count -eq 0) { Add-Problem "lista neconformităților nu a apărut: $(Get-IdText $main 'MeasuresStatusText')" }
+        foreach ($p in $list) { Write-Host "  document de lucru: $($p.Name), $([int]($p.Length / 1KB)) KB"; Write-Report $p.FullName }
         Invoke-Click (Find-Element $main 'Raport pentru proces-verbal (PDF)' $Type::Button)
         $until = (Get-Date).AddSeconds(90); $pdf = @()
-        while ((Get-Date) -lt $until -and $pdf.Count -eq 0) { Start-Sleep -Seconds 1; Assert-NoMessage 'raportul controlului'; $pdf = @(Get-NewFiles $since '*.pdf') }
+        while ((Get-Date) -lt $until -and $pdf.Count -eq 0) {
+            Start-Sleep -Seconds 1; Assert-NoMessage 'raportul controlului'
+            $pdf = @(Get-NewFiles $since '*.pdf' | Where-Object { $list.FullName -notcontains $_.FullName })
+        }
         if ($pdf.Count -eq 0) { throw 'raportul PDF al controlului nu a apărut în 90 s' }
         Start-Sleep -Seconds 2
         foreach ($p in $pdf) { Write-Host "  raport: $($p.Name), $([int]((Get-Item -LiteralPath $p.FullName).Length / 1KB)) KB"; Write-Report $p.FullName }
@@ -560,7 +601,7 @@ if ($ready) {
         $started = Get-Date
         Wait-Idle $main {
             Assert-NoMessage 'investigație'
-            $busy = (Get-Root $main).FindFirst($Below, (New-Condition 'Oprește analiza' $Type::Button))
+            $busy = (Get-Root $main).FindFirst($Below, (New-Condition 'Oprește analiza în curs' $Type::Button))
             if (((Get-Date) - $started).TotalSeconds -gt 10 -and (-not $busy -or $busy.Current.IsOffscreen)) { return $true }
             return (((Get-Value $log) -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 1) + '')
         } $InvestigationMinutes 'investigația'
@@ -568,6 +609,12 @@ if ($ready) {
         (Get-Value $log) -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 60 | ForEach-Object { Write-Host "    | $_" }
         Save-Picture $main 'investigatie-gata'
         Read-Page 'Investigație, după analiză' $main | Select-Object -First 200 | ForEach-Object { Write-Host "    | $_" }
+        Invoke-Click (Find-Element $main 'Vezi constatările' $Type::Button); Start-Sleep -Seconds 1
+        foreach ($section in 'Constatări', 'Reguli potrivite', 'Cine ce a făcut: constatările pe persoane, în ordinea timpului') {
+            Invoke-Click (Find-Element $main $section $Type::TabItem); Start-Sleep -Seconds 1
+            Save-Picture $main "investigatie-$($section -replace ':.*')"
+            [void](Read-Page "Investigație, $section" $main)
+        }
         Invoke-Click (Find-Element $main 'Raport de incident (PDF)' $Type::Button)
         [LaDesk]::Accept((Wait-Dialog 20 'salvarea raportului').Handle)
         $until = (Get-Date).AddMinutes(4); $pdf = @()

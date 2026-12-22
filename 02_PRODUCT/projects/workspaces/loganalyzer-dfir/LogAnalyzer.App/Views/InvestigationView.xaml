@@ -85,14 +85,14 @@
         <StackPanel Grid.Row="1">
         <!-- a run that did not finish: what was kept and what to do -->
         <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12" Visibility="{Binding HasRunNotice, Converter={StaticResource BoolToVis}}">
-            <TextBlock Text="{Binding RunNotice}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" AutomationProperties.Name="Cum s-a încheiat analiza" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Text="{Binding RunNotice}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" AutomationProperties.HelpText="Cum s-a încheiat analiza" AutomationProperties.LiveSetting="Polite"/>
         </Border>
 
         <!-- during: the step in words, the time, the log, stop -->
         <StackPanel Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8" AutomationProperties.Name="Analiza în curs">
             <TextBlock Text="Analiza rulează" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-            <TextBlock Text="{Binding ProgressStep}" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,2" AutomationProperties.Name="Pasul curent" AutomationProperties.LiveSetting="Polite"/>
-            <TextBlock Text="{Binding ElapsedText}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8" AutomationProperties.Name="Timp scurs"/>
+            <TextBlock Text="{Binding ProgressStep}" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,2" AutomationProperties.HelpText="Pasul curent" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Text="{Binding ElapsedText}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8" AutomationProperties.HelpText="Timp scurs"/>
             <Button Content="Oprește" Command="{Binding CancelCommand}" Style="{StaticResource DangerButtonStyle}" HorizontalAlignment="Left" AutomationProperties.AutomationId="InvestigationStopRun" AutomationProperties.Name="Oprește analiza în curs"
                     ToolTip="Oprește analiza care rulează acum; ce s-a colectat până aici rămâne în dosarul cazului."/>
         </StackPanel>
@@ -134,21 +134,21 @@
                 <TextBox AutomationProperties.Name="Text de închidere a cazului" Text="{Binding ClosureText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="{StaticResource CodeFontFamily}" Margin="0,0,0,8">
                     <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers><DataTrigger Binding="{Binding ClosureText}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBox.Style>
                 </TextBox>
-                <TextBlock Text="{Binding CardCounts}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Constatări după severitate"/>
-                <TextBlock Text="{Binding CardDetections}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0" AutomationProperties.Name="Reguli de detecție potrivite"/>
+                <TextBlock Text="{Binding CardCounts}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.HelpText="Constatări după severitate"/>
+                <TextBlock Text="{Binding CardDetections}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0" AutomationProperties.HelpText="Reguli de detecție potrivite"/>
                 <ItemsControl ItemsSource="{Binding CardGravest}" Margin="0,6,0,0" AutomationProperties.Name="Cele mai grave constatări">
                     <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,1"/></DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Text="{Binding CardMore}" TextWrapping="Wrap" FontStyle="Italic" Foreground="{StaticResource TextSecondaryBrush}"/>
-                <TextBlock Text="{Binding IntegrityLine}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0" AutomationProperties.Name="Verdictul verificării probelor"/>
-                <TextBlock Text="{Binding CardGaps}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0" AutomationProperties.Name="Ce nu s-a putut citi"/>
+                <TextBlock Text="{Binding IntegrityLine}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0" AutomationProperties.HelpText="Verdictul verificării probelor"/>
+                <TextBlock Text="{Binding CardGaps}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0" AutomationProperties.HelpText="Ce nu s-a putut citi"/>
             </StackPanel>
         </Border>
 
         <!-- after: the form is one line that can be opened again -->
         <DockPanel Margin="0,0,0,8" Visibility="{Binding ShowSummary, Converter={StaticResource BoolToVis}}">
             <Button DockPanel.Dock="Right" Content="Arată formularul" Command="{Binding ShowFormCommand}" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.AutomationId="InvestigationShowForm"/>
-            <TextBlock Text="{Binding CollectionLine}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" AutomationProperties.Name="Colectarea cazului"/>
+            <TextBlock Text="{Binding CollectionLine}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" AutomationProperties.HelpText="Colectarea cazului"/>
         </DockPanel>
 
         <TextBox x:Name="ProgressLog" AutomationProperties.Name="Jurnalul investigației (progres)" Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
@@ -462,7 +462,7 @@
             <!-- finding 3: the rule matches were only in the PDF; a page saying „nicio constatare” next to a High match was wrong -->
             <TabItem Header="Reguli potrivite" Style="{StaticResource NavItemStyle}" AutomationProperties.AutomationId="InvestigationSectionRules">
                 <DockPanel Margin="8">
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding RulesIntro}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" AutomationProperties.Name="Ce reguli au rulat"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding RulesIntro}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" AutomationProperties.HelpText="Ce reguli au rulat"/>
                     <ListBox ItemsSource="{Binding MatchedRules}" AutomationProperties.Name="Regulile care s-au potrivit" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.Style><Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}"><Style.Triggers><DataTrigger Binding="{Binding MatchedRules.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ListBox.Style>
                         <ListBox.ItemContainerStyle>
@@ -594,7 +594,7 @@
             <!-- Master plan 6.6: the approved Volatility 3 run on a memory image of the case (pinned executable and symbols, offline, outputs as derived evidence). -->
             <TabItem Header="Memorie (Volatility)" Style="{StaticResource NavExpertItemStyle}" AutomationProperties.Name="Memorie: rulează Volatility aprobat pe o imagine de memorie din caz">
                 <DockPanel Margin="8">
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding MemoryToolLine}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" AutomationProperties.Name="Starea uneltei Volatility"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding MemoryToolLine}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" AutomationProperties.HelpText="Starea uneltei Volatility"/>
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
                         <TextBlock Text="Imaginea de memorie:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <ComboBox ItemsSource="{Binding MemoryImages}" SelectedItem="{Binding SelectedMemoryImage}" MinWidth="320" AutomationProperties.Name="Imaginea de memorie din caz">
@@ -631,7 +631,7 @@
             <!-- Master plan 6.10: identities keyed by SID, host-scoped sessions, directory and GPO changes, and what the logs cannot show. -->
             <TabItem Header="Identități" Style="{StaticResource NavExpertItemStyle}" Tag="Analize" AutomationProperties.Name="Identități: conturile după SID, sesiunile lor, modificările de director și lacunele">
                 <DockPanel Margin="8">
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding IdentityLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4" AutomationProperties.Name="Starea identităților"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding IdentityLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4" AutomationProperties.HelpText="Starea identităților"/>
                     <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding IdentityGaps}" Margin="0,0,0,4" AutomationProperties.Name="Lacunele reconstituirii identităților">
                         <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -664,7 +664,7 @@
                         </DockPanel>
                         <DockPanel Grid.Column="1" AutomationProperties.Name="Calea contului ales: stație, sesiune, proces, resursă">
                             <TextBlock DockPanel.Dock="Top" Text="Calea contului: stație → sesiune → proces → resursă" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <TextBlock DockPanel.Dock="Top" Text="{Binding IdentityPathLine}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,4" AutomationProperties.Name="Cum se fac legăturile căii"/>
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding IdentityPathLine}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,4" AutomationProperties.HelpText="Cum se fac legăturile căii"/>
                             <TreeView ItemsSource="{Binding IdentityPathRoots}" FontFamily="{StaticResource UiFontFamily}" FontSize="{StaticResource FontSizeDense}" AutomationProperties.Name="Arborele căii contului">
                             <TreeView.ItemTemplate>
                                 <HierarchicalDataTemplate ItemsSource="{Binding Children}">
@@ -744,7 +744,7 @@
                         <Button Content="Compară vederile" Command="{Binding CompareViewsCommand}" Padding="10,4"/>
                     </WrapPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding TimelineNotesLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource EvidenceAccentBrush}" Margin="0,0,0,4"
-                               AutomationProperties.Name="Starea notițelor cronologiei" AutomationProperties.LiveSetting="Polite"/>
+                               AutomationProperties.HelpText="Starea notițelor cronologiei" AutomationProperties.LiveSetting="Polite"/>
                     <Grid DockPanel.Dock="Bottom" Margin="0,6,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
@@ -764,7 +764,7 @@
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="&#xE734;" Binding="{Binding Converter={x:Static local:BookmarkMarkConverter.Instance}}" Width="34" MinWidth="34"><DataGridTextColumn.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" FontFamily="{StaticResource IconFontFamily}" ToolTip="Marcat" AutomationProperties.Name="Marcaj"/></DataTemplate></DataGridTextColumn.HeaderTemplate><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource IconFontFamily}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                            <DataGridTextColumn Header="&#xE734;" Binding="{Binding Converter={x:Static local:BookmarkMarkConverter.Instance}}" Width="34" MinWidth="34"><DataGridTextColumn.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" FontFamily="{StaticResource IconFontFamily}" ToolTip="Marcat" AutomationProperties.HelpText="Marcaj"/></DataTemplate></DataGridTextColumn.HeaderTemplate><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource IconFontFamily}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             <DataGridTextColumn Header="Ora (UTC)" Binding="{Binding Time.Utc, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="140" MinWidth="140"/>
                             <DataGridTextColumn Header="Sursă" Binding="{Binding Source}" Width="1.3*" MinWidth="70"/>
                             <DataGridTextColumn Header="ID" Binding="{Binding EventId}" Width="55" MinWidth="55"/>
@@ -882,7 +882,7 @@
             <TabItem Header="Flux de lucru" Style="{StaticResource NavExpertItemStyle}" Tag="Lucrul la caz" AutomationProperties.Name="Flux de lucru: etapa cazului, roluri, sarcini, revizuire și închidere">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="8">
-                        <TextBlock Text="{Binding WorkflowStageText}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.Name="Etapa cazului">
+                        <TextBlock Text="{Binding WorkflowStageText}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HelpText="Etapa cazului">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
@@ -907,7 +907,7 @@
                         </WrapPanel>
                         <!-- the answer sits right under the buttons (lab 2026-11-07: above the reason box it scrolled out of view at 1024 px) -->
                         <TextBlock Text="{Binding WorkflowStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource EvidenceAccentBrush}" Margin="0,-4,0,12"
-                                   AutomationProperties.Name="Răspunsul fluxului de lucru" AutomationProperties.LiveSetting="Polite"/>
+                                   AutomationProperties.HelpText="Răspunsul fluxului de lucru" AutomationProperties.LiveSetting="Polite"/>
 
                         <TextBlock Text="Lista de închidere" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock Text="{Binding WorkflowChecklistLine}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,4"/>
@@ -1015,11 +1015,11 @@
             <TabItem Header="Rulări și diferențe" Style="{StaticResource NavExpertItemStyle}" AutomationProperties.Name="Rulări și diferențe: analizele înregistrate și ce s-a schimbat între ele">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding RunsLine}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"
-                               AutomationProperties.Name="Starea rulărilor"/>
+                               AutomationProperties.HelpText="Starea rulărilor"/>
                     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"
                                Text="Fiecare analiză se înregistrează o singură dată, doar pentru citire, cu versiunile uneltelor și amprentele probelor. O analiză nouă nu o rescrie pe cea veche: diferențele se văd aici."/>
                     <!-- lab 2026-11-08: the verdict sits at the top; at the bottom it fell outside the tab at 1024 px -->
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding RunDiffSummary}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6" AutomationProperties.Name="Rezumatul diferenței">
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding RunDiffSummary}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6" AutomationProperties.HelpText="Rezumatul diferenței">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{StaticResource EvidenceAccentBrush}"/>
@@ -1136,7 +1136,7 @@
                         <CheckBox Content="Reversibilă: păstrează tabela pseudonimelor, criptată pentru contul meu Windows (altfel mascarea nu se mai poate inversa)" IsChecked="{Binding RedactionReversible}"
                                   Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
                         <Button Content="Previzualizează redactarea" Command="{Binding PreviewRedactionCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,0,0,4"/>
-                        <TextBlock Text="{Binding RedactionPreviewLine}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,2" AutomationProperties.Name="Starea previzualizării"/>
+                        <TextBlock Text="{Binding RedactionPreviewLine}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,2" AutomationProperties.HelpText="Starea previzualizării"/>
                         <DataGrid ItemsSource="{Binding RedactionPreviewRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="180" Margin="0,0,0,6"
                                   AutomationProperties.Name="Previzualizarea redactării: înainte și după">
                             <DataGrid.Columns>

@@ -38,7 +38,7 @@
             <TextBlock Grid.Row="10" Text="Marcaj raport:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
             <TextBox Grid.Row="10" Grid.Column="1" x:Name="MarkingBox" AutomationProperties.Name="Marcaj raport" Margin="0,4" ToolTip="Marcajul de clasificare tipărit pe fiecare pagină a rapoartelor (de exemplu SECRET DE SERVICIU). Se introduce manual și nu este verificat de aplicație; gol = „fără marcaj introdus”."/>
         </Grid>
-        <TextBlock x:Name="PeriodWarningText" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.Name="Avertisment perioadă"/>
+        <TextBlock x:Name="PeriodWarningText" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.HelpText="Avertisment perioadă"/>
         <TextBlock x:Name="ErrorText" Foreground="{StaticResource CriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button Content="Confirmă scopul" Style="{StaticResource AccentButtonStyle}" Margin="0,0,8,0" Click="Confirm_Click" IsDefault="True"/>

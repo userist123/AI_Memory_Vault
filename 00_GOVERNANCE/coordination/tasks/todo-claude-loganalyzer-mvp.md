@@ -1,5 +1,5 @@
 # todo-claude-loganalyzer-mvp
-STATUS: IN_PROGRESS        UPDATED: 2026-12-22T09:15:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-22T11:15:00Z
 TASK: owner order 2026-12-21: bring LogAnalyzer to a sellable MVP (protected, working, installable, documented); owner asked for 5-6 parallel agents.
 BRANCH / PR: claude/project-thread-bp7mme / draft PR #446, stacked on claude/loganalyzer-f1f3-hg585 (PR #370, not yet in main)    BASE: e0f756996
 
@@ -19,6 +19,12 @@ BRANCH / PR: claude/project-thread-bp7mme / draft PR #446, stacked on claude/log
 - After wave 6 (main session): the application did not start a second time on an elevated station (fixed and verified on Windows); message boxes with the
   current look (app.manifest); the customer run on a real Windows (`eng/e2e/Invoke-CustomerRun.ps1`, workflow `loganalyzer-customer-run.yml`).
 
+- Wave 7 (merged at 8499745c8): 213 repeated findings of a real station became 11 (SameObjectMerge, GroupKeys), the investigation report 30 to 18 pages, the
+  statements of the report say only what was read, the control page fills the measures in a few clicks (ControlWorkListPdf, Measures), the investigation page
+  shows the result first, dead engines removed, pages repaired. X5 (engines, exports, data folder) and X7 (the 19 security checks) approved with fixes.
+- After wave 7 (main session): every check that can be NECONFORM names a measure; texts that change are read aloud by a screen reader; the home page keeps
+  its rows when the language level changes.
+
 ## Verification
 - Windows CI on 54cc08745: build and all tests passed; the three packages were built, installed, self-tested, upgraded and uninstalled on Windows.
 - Customer run on 54cc08745 (real Windows, three editions): activation, first administrator, guide, every page, the investigation of the station with its
@@ -32,7 +38,7 @@ Authenticode certificate; licence public key and edition policy key as repositor
 signed waiver or real-corpus run for 1.0.0; jurist review of the EULA; trademark check of the module names; merge of PR #370 and of #446.
 
 ## Next
-1. Wave 7 in parallel worktrees (briefs written from the real run): X1 rules, X2 old engines, X3 statements of the report, X4 pages, X6 form of the report,
-   X8 station control, X9 the investigation engine on a real station (grouping), X10 the investigation page, X5 second review round (engines, exports, data
-   folder), X7 the security audit done again. 2. Merge, full tests, annexes, the demonstration, one Opus review of the wave 7 delta.
-3. SECURITY_AUDIT.md, release notes, CHANGELOG, PR body. 4. Packages, screenshots, the owner's list.
+1. Wave 8 in parallel worktrees: Y1 session engines (LSASS, Mimikatz, throttle, speed), Y2 exports, detail sheets and copy audit, Y3 data folder rights and
+   device monitor, Y4 investigation seams (one clock, independence of sources), Y5 authority and unreadable registers; Z1 and Z2 review the wave 7 delta.
+2. Merge, full tests, annexes, the demonstration, Windows CI and the customer run. 3. Remove the parsers and services nobody calls.
+4. SECURITY_AUDIT.md, release notes, CHANGELOG, PR body. 5. Packages, screenshots, the owner's list.

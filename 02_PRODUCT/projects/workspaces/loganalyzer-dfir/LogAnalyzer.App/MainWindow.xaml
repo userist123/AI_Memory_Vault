@@ -276,7 +276,7 @@
                 <!-- a page this edition does not have was asked for (start argument): Home opens and says why -->
                 <Border Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,8"
                         Visibility="{Binding HasPageNotice, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <TextBlock Text="{Binding PageNotice}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Pagina cerută nu există"/>
+                    <TextBlock Text="{Binding PageNotice}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.HelpText="Pagina cerută nu există"/>
                 </Border>
                 <!-- expired licence: the application is read-only (planner #9 item 6) -->
                 <Border Background="{StaticResource BadgeHighBgBrush}" BorderBrush="{StaticResource WarningBrush}" BorderThickness="0,0,0,1" Padding="16,8"
@@ -326,7 +326,7 @@
                 <Border Margin="20,8,20,0" Padding="10,6" CornerRadius="4" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                         Visibility="{Binding IsLegacyDataPage, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <TextBlock Text="{Binding WorkspaceSourceLine}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
-                               AutomationProperties.Name="Sursa datelor din paginile avansate"/>
+                               AutomationProperties.HelpText="Sursa datelor din paginile avansate"/>
                 </Border>
                 </StackPanel>
                 <!-- TabControl Region Host (Bound to SelectedTabIndex & SelectedModuleIndex) -->

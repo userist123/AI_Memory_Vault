@@ -153,6 +153,20 @@ public sealed class BeginnerPath20261022Tests : IDisposable
         Assert.DoesNotContain(vm.ShownPrimaryIntents, i => i.Key == "check_station");
     }
 
+    /// <summary>Customer run 2026-12-22: the rows rebuilt at Expert and back were no longer found by UI Automation, although they were on the screen.</summary>
+    [Fact]
+    public void Changing_the_language_level_touches_only_the_row_that_differs()
+    {
+        var vm = Home(new FakeQuick());
+        var changes = new List<string>();
+        vm.ShownPrimaryIntents.CollectionChanged += (_, e) => changes.Add($"{e.Action} {((HomeIntentView?)(e.NewItems ?? e.OldItems)?[0])?.Key}");
+        LanguageLevelContext.Set(UiLanguageLevel.Expert);
+        Assert.Equal(vm.PrimaryIntents.Select(i => i.Key), vm.ShownPrimaryIntents.Select(i => i.Key));
+        LanguageLevelContext.Set(UiLanguageLevel.Simple);
+        Assert.Equal(["Add check_station", "Remove check_station"], changes);
+        Assert.Equal(vm.PrimaryIntents.Skip(1).Select(i => i.Key), vm.ShownPrimaryIntents.Select(i => i.Key));
+    }
+
     [Fact]
     public void Home_without_the_quick_control_keeps_the_card_because_it_is_then_the_only_way_to_the_control()
     {

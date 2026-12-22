@@ -49,6 +49,27 @@ public sealed class StationConfigChecksTests
         }
     }
 
+    // ---- the measure a non-conformity proposes ------------------------------------------------------------------------------------------------
+
+    /// <summary>„Completează măsurile propuse” can only write what the check itself recommends, so a NECONFORM without a recommendation leaves the inspector alone.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Every_non_conformity_of_a_badly_configured_station_names_a_measure(bool bitLockerInstalled)
+    {
+        var f = Station(true, ("Firewall.Domain", "oprit"), ("Firewall.Private", "oprit"), ("Firewall.Public", "activ"), ("Defender.AntivirusEnabled", "False"),
+            ("SMB1.Server", "1"), ("WDigest.UseLogonCredential", "1"), ("AppLocker.Collections", "Exe: mod 1"), ("AppLocker.AppIDSvcStart", "4"), ("SecurityLog.MaxSizeMB", "20"),
+            bitLockerInstalled ? ("BitLocker.SystemDrive", "0") : (StationFactCollector.BitLockerNotInstalledKey, "1"));
+        if (bitLockerInstalled) f.Volumes = [new("C:", VolumeKind.Sistem, 0, 0, [])];
+        f.Coverage.AddRange([new("Security", Now.AddDays(-3), 10, true, ""), new("System", Now.AddDays(-3), 10, true, "")]);
+        f.Logs.Add(Log("Microsoft-Windows-TerminalServices-LocalSessionManager/Operational", 21, Now.AddDays(-1), ("User", @"LAB\ana"), ("Address", "192.0.2.7")));
+
+        var bad = ControlEvaluator.Evaluate(f).Checks.Where(c => c.Status == ControlStatus.Neconform).ToList();
+
+        Assert.Empty(new[] { "P07", "P08", "P11", "P12", "P13", "P17", "P32", "A02", "A03", "A04", "U03" }.Except(bad.Select(c => c.Id)));
+        Assert.Empty(bad.Where(c => string.IsNullOrWhiteSpace(c.Recommendation)).Select(c => c.Id));
+    }
+
     // ---- A2 / B8 BitLocker -------------------------------------------------------------------------------------------------------------------
 
     [Fact]

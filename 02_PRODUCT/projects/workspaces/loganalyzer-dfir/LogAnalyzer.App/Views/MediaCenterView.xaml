@@ -117,7 +117,7 @@
                 <DockPanel Margin="8" DataContext="{Binding Monitor}">
                     <!-- persistent while the sealed audit refuses the monitor's records (sealing key unreadable: not started as administrator) -->
                     <Border DockPanel.Dock="Top" Background="{StaticResource CriticalBrush}" Padding="10,6" Margin="0,0,0,6" Visibility="{Binding SealingBlocked, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="{Binding SealingBanner}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" AutomationProperties.Name="Monitorul nu poate sigila evenimentele"/>
+                        <TextBlock Text="{Binding SealingBanner}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" AutomationProperties.HelpText="Monitorul nu poate sigila evenimentele"/>
                     </Border>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <Button DockPanel.Dock="Right" Content="Export CSV" views:SimpleLevel.HideInSimple="True" Click="ExportCsv_Click" Margin="8,0,0,0" Padding="12,4" VerticalAlignment="Top" AutomationProperties.Name="Exportă lista afișată în CSV"/>
@@ -126,9 +126,9 @@
                             <TextBlock Text="{Binding Summary}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <TextBlock Text="{Binding Mode}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource TextSecondaryBrush}"/>
                             <TextBlock Text="{Binding Problem}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource WarningBrush}"/>
-                            <TextBlock Text="{Binding RadioNotice}" Style="{StaticResource OptionalLine}" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" AutomationProperties.Name="Radiouri oprite"/>
-                            <TextBlock Text="{Binding SuppressedText}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource WarningBrush}" AutomationProperties.Name="Alerte suprimate"/>
-                            <TextBlock Text="{Binding ExportNote}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource TextSecondaryBrush}" AutomationProperties.Name="Rezultatul exportului"/>
+                            <TextBlock Text="{Binding RadioNotice}" Style="{StaticResource OptionalLine}" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" AutomationProperties.HelpText="Radiouri oprite"/>
+                            <TextBlock Text="{Binding SuppressedText}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource WarningBrush}" AutomationProperties.HelpText="Alerte suprimate"/>
+                            <TextBlock Text="{Binding ExportNote}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource TextSecondaryBrush}" AutomationProperties.HelpText="Rezultatul exportului"/>
                         </StackPanel>
                     </DockPanel>
                     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" views:SimpleLevel.HideInSimple="True"

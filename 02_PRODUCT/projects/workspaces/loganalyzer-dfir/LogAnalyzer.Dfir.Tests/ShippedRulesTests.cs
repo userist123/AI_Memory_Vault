@@ -20,10 +20,6 @@ public sealed class ShippedRulePackTests(ITestOutputHelper output)
     private static readonly string Shipped = Path.Combine(AppContext.BaseDirectory, "Rules");
     private static readonly Lazy<DetectionEngine> Engine = new(() => DetectionEngine.Load(Shipped));
 
-    /// <summary>Techniques a shipped rule names for which the application's ATT&amp;CK catalogue (ItemMeaning, LogAnalyzer.Core) has no entry yet.
-    /// Only these exact ids are let through; remove the id once the catalogue describes it.</summary>
-    private static readonly string[] NotYetInCatalogue = ["T1016.002"];
-
     // ------------------------------------------------------------------ events
 
     private static TimelineEvent Event(string channel, int id, params (string Name, string Value)[] fields) => new()
@@ -298,7 +294,7 @@ public sealed class ShippedRulePackTests(ITestOutputHelper output)
     private static void AssertTechniques(string file, List<string> ids)
     {
         Assert.NotEmpty(ids);
-        foreach (var id in ids.Except(NotYetInCatalogue))
+        foreach (var id in ids)
         {
             var text = ItemMeaning.Technique(id);
             Assert.False(text.Contains("nu are încă o descriere") || text.Contains("(o variantă a ei)"), $"{file}: {id} is not in the application's ATT&CK catalogue");

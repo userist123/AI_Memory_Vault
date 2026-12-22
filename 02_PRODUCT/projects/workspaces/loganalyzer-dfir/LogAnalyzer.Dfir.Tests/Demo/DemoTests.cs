@@ -79,7 +79,10 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
     {
         foreach (var f in demo.Result.Findings) output.WriteLine($"{f.FindingId} {f.RuleId} {f.Severity} {f.Verification.State} | {f.Title}");
         var high = demo.Result.Findings.Where(f => f.Severity >= Severity.High).Select(f => f.RuleId).Order().ToArray();
-        Assert.Equal(["EXEC-FROM-REMOVABLE", "EXEC-USERPATH-CORRELATED", "INCIDENT-CHAIN", "PERSIST-TASK", "PERSIST-TASK-CONFIG", "REMOTE-TOOL-EXECUTED"], high);
+        Assert.Equal(["EXEC-FROM-REMOVABLE", "EXEC-USERPATH-CORRELATED", "INCIDENT-CHAIN", "PERSIST-TASK", "REMOTE-TOOL-EXECUTED"], high);
+        // the task is one finding with both of its views: the creation (Security 4698) and the configuration in the registry
+        var task = Assert.Single(demo.Result.Findings, f => f.RuleId.StartsWith("PERSIST-TASK", StringComparison.Ordinal));
+        Assert.True(task.SupportingEvidence.Select(e => e.EvidenceId).Distinct().Count() > 1, string.Join(", ", task.SupportingEvidence.Select(e => $"{e.EvidenceId} {e.Locator}")));
         foreach (var rule in new[] { "MEDIA-UNKNOWN", "PERSIST-RUNKEY-USERPATH", "LOG-GAP", "HOSTS-REDIRECT", "MEDIA-AFTER-CONNECT", "MEDIA-FILE-ACTIVITY" })
             Assert.Contains(demo.Result.Findings, f => f.RuleId == rule);
         Assert.Empty(demo.Result.RejectedFindings);

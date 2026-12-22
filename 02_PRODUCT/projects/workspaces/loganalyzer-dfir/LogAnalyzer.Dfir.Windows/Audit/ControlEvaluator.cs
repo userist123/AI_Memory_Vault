@@ -282,12 +282,14 @@ public static partial class ControlEvaluator
         var fw = new[] { "Domain", "Private", "Public" }.Select(p => (p, S("Firewall." + p))).ToList();
         Add(r, "P07", "Politici", "Firewall Windows activ pe toate profilurile",
             fw.All(x => x.Item2 == "activ") ? ControlStatus.Conform : fw.All(x => x.Item2 == "") ? ControlStatus.Nedeterminat : ControlStatus.Neconform,
-            string.Join("; ", fw.Select(x => $"{x.p}: {(x.Item2 == "" ? "necunoscut" : x.Item2)}")));
+            string.Join("; ", fw.Select(x => $"{x.p}: {(x.Item2 == "" ? "necunoscut" : x.Item2)}")),
+            rec: "Porniți firewall-ul Windows pe toate cele trei profiluri (domeniu, privat, public), prin politică sau din Securitate Windows.");
 
         var av = S("Defender.AntivirusEnabled");
         Add(r, "P08", "Politici", "Microsoft Defender activ (protecție în timp real)",
             av == "" ? ControlStatus.Nedeterminat : av == "True" && S("Defender.RealTime") == "True" ? ControlStatus.Conform : ControlStatus.Neconform,
-            av == "" ? "Starea Defender nu a putut fi citită (poate exista alt antivirus)." : $"Antivirus: {av}; timp real: {S("Defender.RealTime")}; protecție la modificare: {S("Defender.TamperProtected")}.");
+            av == "" ? "Starea Defender nu a putut fi citită (poate exista alt antivirus)." : $"Antivirus: {av}; timp real: {S("Defender.RealTime")}; protecție la modificare: {S("Defender.TamperProtected")}.",
+            rec: "Porniți antivirusul și protecția în timp real. Dacă pe stație rulează alt antivirus aprobat, treceți-l aici la măsură; starea lui este la verificarea P39.");
         if (DateTimeOffset.TryParse(S("Defender.SignaturesUtc"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var sig))
         {
             var age = f.CollectedUtc - sig;
@@ -302,16 +304,20 @@ public static partial class ControlEvaluator
         var bl = S("BitLocker.SystemDrive");
         // lab 2026-11-10 (Windows Server 2025): without the BitLocker feature the WMI namespace does not exist; the answer is "not encrypted", not "could not be read"
         if (bl == "" && S(StationFactCollector.BitLockerNotInstalledKey) == "1")
-            Add(r, "P11", "Politici", "Criptarea discului de sistem (BitLocker)", ControlStatus.Neconform, BitLockerNotInstalled + " Discul de sistem NU este criptat.");
+            Add(r, "P11", "Politici", "Criptarea discului de sistem (BitLocker)", ControlStatus.Neconform, BitLockerNotInstalled + " Discul de sistem NU este criptat.",
+                rec: "Instalați componenta BitLocker, apoi criptați discul de sistem; cheia de recuperare se păstrează în afara stației.");
         else
         Add(r, "P11", "Politici", "Criptarea discului de sistem (BitLocker)", bl == "1" ? ControlStatus.Conform : bl == "" ? ControlStatus.Nedeterminat : ControlStatus.Neconform,
-            bl == "1" ? "Protecție activă." : bl == "" ? $"Starea nu a putut fi citită.{(S("BitLocker.SystemDrive.Error") is { Length: > 0 } blErr ? " " + blErr : "")}" : "Discul de sistem NU este protejat de BitLocker.");
+            bl == "1" ? "Protecție activă." : bl == "" ? $"Starea nu a putut fi citită.{(S("BitLocker.SystemDrive.Error") is { Length: > 0 } blErr ? " " + blErr : "")}" : "Discul de sistem NU este protejat de BitLocker.",
+            rec: "Criptați discul de sistem cu BitLocker; cheia de recuperare se păstrează în afara stației.");
 
         bool smb1 = S("SMB1.Server") == "1" || S("SMB1.ClientDriverStart") is "2" or "3";
-        Add(r, "P12", "Politici", "SMBv1 dezactivat", smb1 ? ControlStatus.Neconform : ControlStatus.Conform, smb1 ? "Protocolul învechit SMBv1 este activ." : "Dezactivat.");
+        Add(r, "P12", "Politici", "SMBv1 dezactivat", smb1 ? ControlStatus.Neconform : ControlStatus.Conform, smb1 ? "Protocolul învechit SMBv1 este activ." : "Dezactivat.",
+            rec: "Eliminați componenta Windows „SMB 1.0/CIFS File Sharing Support” și reporniți stația.");
 
         Add(r, "P13", "Politici", "WDigest nu păstrează parole în memorie", S("WDigest.UseLogonCredential") == "1" ? ControlStatus.Neconform : ControlStatus.Conform,
-            S("WDigest.UseLogonCredential") == "1" ? "UseLogonCredential=1: parolele în clar pot fi extrase din memorie." : "Configurare implicită sigură.");
+            S("WDigest.UseLogonCredential") == "1" ? "UseLogonCredential=1: parolele în clar pot fi extrase din memorie." : "Configurare implicită sigură.",
+            rec: "Setați UseLogonCredential la 0 (sau ștergeți valoarea), reporniți stația și schimbați parolele folosite pe ea între timp.");
 
         bool usbBlocked = S("USBSTOR.Start") == "4" || S("RemovableStorage.DenyAll") == "1";
         // research 2026-11-07 plan P2.8: the verdict follows the procedure profile. A profile that approves no transfer over USB / removable media while the
@@ -462,7 +468,8 @@ public static partial class ControlEvaluator
                 !c.Readable ? ControlStatus.Nedeterminat : c.OldestUtc is { } o && o > f.PeriodStartUtc ? ControlStatus.Neconform : ControlStatus.Conform,
                 !c.Readable ? c.Note : c.OldestUtc is { } o2 && o2 > f.PeriodStartUtc
                     ? $"Cel mai vechi eveniment: {o2:yyyy-MM-dd HH:mm} UTC. Activitatea dinainte de această dată NU mai poate fi verificată."
-                    : $"Cel mai vechi eveniment: {c.OldestUtc:yyyy-MM-dd HH:mm} UTC.");
+                    : $"Cel mai vechi eveniment: {c.OldestUtc:yyyy-MM-dd HH:mm} UTC.",
+                rec: "Măriți jurnalul și arhivați-l înainte de suprascriere, ca următorul control să aibă toată perioada. Pentru zilele lipsă folosiți jurnalele arhivate, dacă există.");
 
         var clears = LogClears(f);
         Add(r, "A05", "Audit", "Jurnale șterse în perioada controlată",
@@ -708,7 +715,8 @@ public static partial class ControlEvaluator
         var remote = r.Users.Where(u => u.RemoteLogons > 0 || u.RemoteSources.Count > 0).ToList();
         Add(r, "U03", "Utilizatori", "Autentificări de la distanță (RDP)",
             !ChannelReadable(f, "Security") ? ControlStatus.Nedeterminat : remote.Count == 0 ? ControlStatus.Conform : f.Posture == StationPosture.Standalone ? ControlStatus.Neconform : ControlStatus.DeVerificat,
-            remote.Count == 0 ? "Nicio autentificare de la distanță." : string.Join("; ", remote.Select(u => $"{u.User}: {u.RemoteLogons} RDP de la {string.Join(", ", u.RemoteSources)}")));
+            remote.Count == 0 ? "Nicio autentificare de la distanță." : string.Join("; ", remote.Select(u => $"{u.User}: {u.RemoteLogons} RDP de la {string.Join(", ", u.RemoteSources)}")),
+            rec: "Aflați cine s-a conectat de la distanță, de unde și cu ce aprobare. Pe o stație izolată, Remote Desktop trebuie dezactivat.");
 
         var bursts = Logs(f, "Security", 4625).GroupBy(l => (Who(l, "TargetUserName", "TargetDomainName"), l.TimeUtc.UtcDateTime.ToString("yyyy-MM-dd HH")))
                                               .Where(g => g.Count() >= 5).ToList();
@@ -1415,7 +1423,8 @@ public static partial class ControlEvaluator
         // P32 (A2) BitLocker on every fixed volume, PIN at boot.
         const string p28 = "BitLocker pe toate discurile fixe, cu PIN la pornire";
         if (f.Volumes is null && S(StationFactCollector.BitLockerNotInstalledKey) == "1")
-            Add(r, "P32", "Politici", p28, ControlStatus.Neconform, BitLockerNotInstalled + " Niciun disc fix nu este criptat.");
+            Add(r, "P32", "Politici", p28, ControlStatus.Neconform, BitLockerNotInstalled + " Niciun disc fix nu este criptat.",
+                rec: "Instalați componenta BitLocker, criptați fiecare disc fix și adăugați discului de sistem protecția „TPM și PIN” (PIN de cel puțin 6 cifre).");
         else if (f.Volumes is not { } vols)
             Add(r, "P32", "Politici", p28, ControlStatus.Nedeterminat,
                 "Starea BitLocker a discurilor nu a putut fi citită." + (S("BitLocker.Volumes.Error") is { Length: > 0 } ve ? " " + ve + "." : "") + NoRead);

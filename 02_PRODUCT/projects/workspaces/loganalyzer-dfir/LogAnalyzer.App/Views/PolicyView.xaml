@@ -61,7 +61,7 @@
                 <StackPanel Margin="0,6,0,0">
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"
                                Text="Un pachet CERT (liste IOC, reguli YARA și Sigma) ajunge pe un mediu aprobat și este semnat pentru stație de ofițerul de securitate. Îl puneți în așteptare (se verifică semnătura, semnatarul și fiecare fișier, pe copie); un administrator îl aprobă cu un motiv și abia apoi analizele îl folosesc. Se poate reveni la o versiune aprobată anterior; o versiune veche nu se poate importa din nou."/>
-                    <TextBlock Text="{Binding ActiveLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,6" AutomationProperties.Name="Pachetul activ"/>
+                    <TextBlock Text="{Binding ActiveLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,6" AutomationProperties.HelpText="Pachetul activ"/>
                     <DockPanel Margin="0,0,0,4">
                         <Button DockPanel.Dock="Right" Content="Pune în așteptare" Command="{Binding StageCommand}" Margin="6,0,0,0" Padding="12,4"
                                 AutomationProperties.Name="Pune pachetul în așteptare"/>
