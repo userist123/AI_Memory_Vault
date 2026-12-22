@@ -213,6 +213,12 @@ public static class ManualVerification
 
     // ---- registry ----
 
+    private static readonly Regex MountedValue = new(@"^(?<hive>SYSTEM|SOFTWARE|NTUSER|UsrClass)\\(?<key>[^,]+), valoarea (?<value>.+)$", RegexOptions.Compiled | RegexOptions.Singleline);
+
+    /// <summary>True for a locator that names a registry key or value (also „cheia, valoarea …”): it is shown as written, never shortened as a file path.</summary>
+    public static bool IsRegistryLocator(string? locator) => Registry.IsMatch(locator ?? "") || MountedValue.IsMatch(locator ?? "");
+
+
     private static IReadOnlyList<VerificationStep> RegistrySteps(string loc, string hive, string rel, string? stored, string sha, EvidenceItem? item, string quoteHint = "")
     {
         var steps = new List<VerificationStep>();

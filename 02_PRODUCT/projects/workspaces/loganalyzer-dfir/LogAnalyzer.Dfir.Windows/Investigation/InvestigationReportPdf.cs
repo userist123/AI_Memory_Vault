@@ -218,6 +218,15 @@ public static class InvestigationReportPdf
                     Card((into ?? col).Item().Section(f.FindingId), block.Lines);
                     if (into is null) MembersTable(g.Members);
                 }
+                // beyond the cap, and in a condensed audience: a shorter card, never a silent cut
+                void ShortCard(FindingGroup g)
+                {
+                    var f = g.Lead;
+                    var refs = InvestigationReportText.GroupEvidence(g).Where(e => f.SupportingEvidence.Contains(e)).ToList();
+                    var block = InvestigationReportText.ShortBlockOf(f, zone, StepsFor(f.FindingId), refs, g.Members.Count - 1, Plain(f));
+                    Card(col.Item().Section(f.FindingId), block.Lines);
+                    MembersTable(g.Members);
+                }
 
                 // ---- Page 1: "Concluzie pe scurt" before everything else ----
                 // F2: the result of the re-verification made just before this report, first on page 1.
@@ -372,13 +381,17 @@ public static class InvestigationReportPdf
                                 rule.Skip(1).Select(m => InvestigationReportText.RuleRowOf(m, zone, timelineIndex.Value.GetValueOrDefault((m.Hit.EvidenceId, m.Hit.Locator)))));
                         }
                     }
-                    var beyond = mistakeGroups.Skip(InvestigationReportText.MistakesCap).SelectMany(g => g.Members)
-                        .Select(f => new[] { RoText.StripVolumes(f.Title), f.FindingId, InvestigationReportText.Span(f.FirstSeenUtc, f.LastSeenUtc, zone), string.Join("; ", f.SupportingEvidence.Select(e => $"{e.EvidenceId} {e.Locator}")) })
-                        .Concat(byRuleMatched.Skip(room).SelectMany(g => g).Select(m => InvestigationReportText.RuleRowOf(m, zone, null)).Select((x, i) => new[] { x[0], "regulă", x[2], x[1] })).ToList();
-                    if (beyond.Count > 0)
+                    var beyondGroups = mistakeGroups.Skip(InvestigationReportText.MistakesCap).ToList();
+                    if (beyondGroups.Count > 0)
                     {
-                        P(col, $"Încă {RoText.Count(beyond.Count, "greșeli nu sunt afișate", "greșeli nu sunt afișate")} aici în întregime; sunt în tabelul de mai jos și în Analysis/findings.json.").FontSize(8).Italic();
-                        Table(col, [5, 0.9f, 1.8f, 2.6f], ["Ce", "Cod", "Când", "Probă și loc"], beyond);
+                        P(col, InvestigationReportText.ShortCardsNote(beyondGroups.Sum(g => g.Members.Count))).FontSize(8).Italic();
+                        foreach (var g in beyondGroups) ShortCard(g);
+                    }
+                    var beyondRules = byRuleMatched.Skip(room).SelectMany(g => g).Select(m => InvestigationReportText.RuleRowOf(m, zone, timelineIndex.Value.GetValueOrDefault((m.Hit.EvidenceId, m.Hit.Locator)))).ToList();
+                    if (beyondRules.Count > 0)
+                    {
+                        P(col, $"Încă {RoText.Count(beyondRules.Count, "potrivire de reguli", "potriviri de reguli")}, pe câte un rând:").FontSize(8).Italic();
+                        Table(col, [5, 2.6f, 1.8f], ["Ce s-a potrivit", "Probă și loc", "Când"], beyondRules);
                     }
                     // owner 2026-11-06 („cine se face vinovat”): the same findings regrouped by person, each in the order it happened; never a verdict of guilt
                     if (stories.Count > 0)
@@ -401,7 +414,9 @@ public static class InvestigationReportPdf
                         P(col, $"Constatările din secțiunea „Greșeli găsite” sunt descrise o singură dată, acolo." + (rest.Count > 0 ? " Aici sunt celelalte (informative, inofensive sau contrazise)." : " Alte constatări nu există.")).FontSize(7.5f);
                     else if (rest.Count == 0) P(col, "Nicio constatare.").FontColor(Muted);
                     if (!fullFindings)
-                        foreach (var g in rest)
+                    {
+                        foreach (var g in rest.Where(g => g.Lead.Severity > Severity.Info)) ShortCard(g);
+                        foreach (var g in rest.Where(g => g.Lead.Severity <= Severity.Info))
                             col.Item().Column(sc =>
                             {
                                 var f = g.Lead;
@@ -410,6 +425,7 @@ public static class InvestigationReportPdf
                                 foreach (var c in g.Members.SelectMany(x => x.ContradictingEvidence).Distinct()) P(sc, "Contrazice: " + c).FontSize(7).Italic().FontColor("#92400e");
                                 foreach (var l in InvestigationReportText.SpecificLimitations(f, 2).Specific.Take(3)) P(sc, "Limită: " + l).FontSize(7).Italic().FontColor(Muted);
                             });
+                    }
                     else
                         foreach (var g in rest) FindingCard(g);
 

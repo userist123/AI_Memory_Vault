@@ -162,6 +162,9 @@ public static class InvestigationReportText
     public const string QuoteMissing = "citat indisponibil";
 
     public const string CountedAsEvents = "Potrivirile de reguli se numără pe evenimente, nu pe acțiuni: aceeași acțiune poate fi înregistrată de mai multe ori (de exemplu de Security 4688 și de Sysmon 1).";
+    /// <summary>Said where the full cards end: the findings that follow are all there, in a shorter form.</summary>
+    public static string ShortCardsNote(int n) => $"{(n == 1 ? "Constatarea care urmează este descrisă" : $"Următoarele {RoText.CountFem(n, "constatare", "constatări")} sunt descrise")} pe scurt: citatele, detaliile și explicațiile nevinovate sunt în Analysis/findings.json.";
+
     public const string SupportedMeans = "„Susținută de probele verificate” = verificarea automată a găsit proba indicată, neschimbată; nu înseamnă că este adevărată concluzia trasă din ea. „Indicativă” = încă neverificată, de confirmat.";
 
     /// <summary>One row of the table of further matches of a rule already printed in full.</summary>
@@ -293,7 +296,7 @@ public static class InvestigationReportText
         if (f.File.Length > 0) where.Add("fișierul " + f.File);
         if (f.Process.Length > 0) where.Add("procesul " + f.Process);
         if (f.Ip.Length > 0) where.Add("adresa " + f.Ip);
-        if (first is not null) where.Add($"locul în probă {RoText.CleanPathsInText(first.Locator)}" + (ChannelText(first.Channel) is { Length: > 0 } channel ? $" (canal: {channel})" : ""));
+        if (first is not null) where.Add($"locul în probă {ShownLocator(first.Locator)}" + (ChannelText(first.Channel) is { Length: > 0 } channel ? $" (canal: {channel})" : ""));
         lines.Add("Unde: " + (where.Count > 0 ? string.Join(" · ", where) : "nespecificat în date"));
         if (f.Description.Length > 0) lines.Add("Detalii: " + RoText.StripVolumes(f.Description));
         if (f.ClassificationReason.Length > 0) lines.Add("De ce: " + RoText.StripVolumes(f.ClassificationReason));
@@ -302,7 +305,7 @@ public static class InvestigationReportText
         var how = new List<string>();
         foreach (var e in refs.Take(MaxEvidencePerFinding))
         {
-            lines.Add($"  {e.EvidenceId} · {RoText.CleanPathsInText(e.Locator)} · Citat: " + (e.Quote.Length > 0 ? $"„{e.Quote}”" : LogAnalyzer.Dfir.Presentation.EvidenceLevels.QuoteUnavailable));
+            lines.Add($"  {e.EvidenceId} · {ShownLocator(e.Locator)} · Citat: " + (e.Quote.Length > 0 ? $"„{e.Quote}”" : LogAnalyzer.Dfir.Presentation.EvidenceLevels.QuoteUnavailable));
             var origin = TimeOrigin(e.TimeSource.Length > 0 ? e.TimeSource : LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource);
             var about = new List<string>();
             if (e.Description.Length > 0) about.Add(RoText.CleanPathsInText(e.Description));
@@ -314,14 +317,7 @@ public static class InvestigationReportText
         }
         if (refs.Count > MaxEvidencePerFinding) lines.Add($"  … încă {RoText.Count(refs.Count - MaxEvidencePerFinding, "referință", "referințe")} la elemente de probă (în Analysis/findings.json)");
         if (f.SupportingEvidence.Count == 0) lines.Add("  nicio dovadă atașată");
-        lines.Add("Cum verificați:");
-        // the steps already printed at an earlier finding become one line saying where
-        var elsewhere = how.Where(x => x.StartsWith(ElsewherePrefix, StringComparison.Ordinal)).Select(x => x[ElsewherePrefix.Length..].Split('|')).ToList();
-        how.RemoveAll(x => x.StartsWith(ElsewherePrefix, StringComparison.Ordinal));
-        if (how.Count == 0 && elsewhere.Count == 0) lines.Add("  1. Cereți unui specialist să verifice constatarea în elementul de probă original.");
-        for (int i = 0; i < how.Count; i++) lines.Add($"  {i + 1}. {how[i]}");
-        if (elsewhere.Count > 0)
-            lines.Add($"  {(how.Count > 0 ? "Ceilalți pași" : "Pașii")} pentru {string.Join(", ", elsewhere.Select(x => x[0]).Distinct())}: la {(elsewhere.Select(x => x[1]).Distinct().Count() == 1 ? "constatarea" : "constatările")} {string.Join(", ", elsewhere.Select(x => x[1]).Distinct())}.");
+        AddHowToCheck(lines, how);
         lines.Add("Ce NU dovedește:");
         var (specific, omitted) = SpecificLimitations(f);
         var not = f.AlternativeExplanations.Select(a => "Explicație nevinovată posibilă: " + a)
@@ -339,6 +335,52 @@ public static class InvestigationReportText
         lines.Add("Ce faceți: " + todo + (others.Count > 0 ? " Apoi: " + string.Join(" ", others) : ""));
         return new MistakeBlock(f.FindingId, lines);
     }
+
+    /// <summary>
+    /// The card of a finding beyond <see cref="MistakesCap"/> (and of a condensed audience): shorter, never silent. It keeps what happened, severity, confidence
+    /// and verification state, time, evidence and place, every contradiction, limit and missing piece, how to check it and what to do; only the quotes,
+    /// the details, the reason and the innocent explanations are left to Analysis/findings.json.
+    /// </summary>
+    public static MistakeBlock ShortBlockOf(Finding f, TimeZoneInfo zone, Func<EvidenceRef, IReadOnlyList<string>> steps,
+                                            IReadOnlyList<EvidenceRef>? evidence = null, int sameKind = 0, string? plain = null)
+    {
+        var refs = evidence ?? f.SupportingEvidence;
+        var lines = new List<string> { "Ce s-a întâmplat: " + (plain ?? Plain(f)) + (sameKind > 0 ? $" (și {RoText.MoreOfSameKind(sameKind)}, în tabelul de mai jos)" : "") };
+        lines.Add($"Pentru specialiști: {f.FindingId} · {RoText.StripVolumes(f.Title)}");
+        lines.Add($"{RoLabels.Severity(f.Severity)} · {RoLabels.Classification(f.Classification)} · încredere {ConfidenceWord(f.Confidence)} · stare: {StateLabels.Romanian(f.Status)} · verificarea automată: {StateLabels.Romanian(f.Verification.State)}");
+        lines.Add(f.FirstSeenUtc is null && f.LastSeenUtc is null ? "Când: oră necunoscută" : $"Când: {Span(f.FirstSeenUtc, f.LastSeenUtc, zone)}");
+        var where = new List<string>();
+        if (f.Host.Length > 0) where.Add("stația " + f.Host);
+        if (f.User.Length > 0) where.Add("contul " + f.User);
+        if (f.File.Length > 0) where.Add("fișierul " + f.File);
+        lines.Add("Unde: " + (where.Count > 0 ? string.Join(" · ", where) : "nespecificat în date"));
+        lines.Add("Dovada: " + (refs.Count == 0 ? "nicio dovadă atașată" : string.Join("; ", refs.Take(MaxEvidencePerFinding).Select(e => $"{e.EvidenceId} {ShownLocator(e.Locator)}"))
+            + (refs.Count > MaxEvidencePerFinding ? $"; … încă {RoText.Count(refs.Count - MaxEvidencePerFinding, "referință", "referințe")} în Analysis/findings.json" : "")));
+        var (specific, omitted) = SpecificLimitations(f);
+        foreach (var x in f.ContradictingEvidence.Distinct(StringComparer.Ordinal)) lines.Add("  • Contrazice: " + x);
+        foreach (var x in f.MissingEvidence.Distinct(StringComparer.Ordinal)) lines.Add("  • Lipsește: " + x);
+        foreach (var x in specific) lines.Add("  • Limită: " + x);
+        if (omitted > 0) lines.Add("  • " + OmittedLimits(omitted));
+        AddHowToCheck(lines, refs.Take(1).SelectMany(e => steps(e).Take(3)).ToList());
+        lines.Add("Ce faceți: " + OwnerActions.For(f));
+        return new MistakeBlock(f.FindingId, lines);
+    }
+
+    /// <summary>"Cum verificați" from the steps of the references; the steps already printed at an earlier finding become one line saying where.</summary>
+    private static void AddHowToCheck(List<string> lines, List<string> how)
+    {
+        lines.Add("Cum verificați:");
+        var elsewhere = how.Where(x => x.StartsWith(ElsewherePrefix, StringComparison.Ordinal)).Select(x => x[ElsewherePrefix.Length..].Split('|')).ToList();
+        how.RemoveAll(x => x.StartsWith(ElsewherePrefix, StringComparison.Ordinal));
+        if (how.Count == 0 && elsewhere.Count == 0) lines.Add("  1. Cereți unui specialist să verifice constatarea în elementul de probă original.");
+        for (int i = 0; i < how.Count; i++) lines.Add($"  {i + 1}. {how[i]}");
+        if (elsewhere.Count > 0)
+            lines.Add($"  {(how.Count > 0 ? "Ceilalți pași" : "Pașii")} pentru {string.Join(", ", elsewhere.Select(x => x[0]).Distinct())}: la {(elsewhere.Select(x => x[1]).Distinct().Count() == 1 ? "constatarea" : "constatările")} {string.Join(", ", elsewhere.Select(x => x[1]).Distinct())}.");
+    }
+
+    /// <summary>A registry locator is the key and the value as they are written; only a file path is shortened for reading.</summary>
+    public static string ShownLocator(string locator) =>
+        LogAnalyzer.Dfir.Presentation.ManualVerification.IsRegistryLocator(locator) ? locator : RoText.CleanPathsInText(locator);
 
     public const int MaxEvidencePerFinding = 8;
 
