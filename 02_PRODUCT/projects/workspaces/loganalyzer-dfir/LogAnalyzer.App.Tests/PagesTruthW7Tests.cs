@@ -118,4 +118,11 @@ public sealed class PagesTruthW7Tests
         Assert.Contains("FullGuideButton.Visibility = LogAnalyzer.UI.Services.ProductGuide.Exists", code);
         Assert.Contains("ProductGuide.Open()", code);
     }
+
+    [Fact]
+    public void The_stopped_live_monitoring_names_the_button_the_page_really_has()
+    {
+        Assert.Contains("Content=\"Pornește fluxul\"", Src("Views", "LiveSocView.xaml"));
+        Assert.Contains("\"Monitorizare oprită. Apăsați „Pornește fluxul”.\"", Src("ViewModels", "MainViewModel.cs"));
+    }
 }

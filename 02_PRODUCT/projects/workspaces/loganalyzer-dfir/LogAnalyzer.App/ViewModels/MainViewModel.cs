@@ -395,7 +395,7 @@ namespace LogAnalyzer.UI.ViewModels
         public string LiveFeedLimitText => $"Se afișează cel mult cele mai noi {LiveStreamRows:N0} evenimente; contorul „Primite” le numără pe toate.";
         public ObservableCollection<DetectedIssue> LiveAlerts { get; } = new();
         [ObservableProperty] private bool _isLiveMonitoringActive;
-        [ObservableProperty] private string _liveMonitoringStatusText = "Monitorizare oprită. Apăsați 'Pornește Monitorizare Live'.";
+        [ObservableProperty] private string _liveMonitoringStatusText = "Monitorizare oprită. Apăsați „Pornește fluxul”.";
         [ObservableProperty] private int _totalLiveEventsCaptured = 0;
         [ObservableProperty] private string _liveRemoteTargetHost = "localhost";
         [ObservableProperty] private DetectedIssue? _selectedLiveAlert;

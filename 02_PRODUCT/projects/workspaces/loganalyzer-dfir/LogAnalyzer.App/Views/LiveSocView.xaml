@@ -62,28 +62,19 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                    <TextBlock DockPanel.Dock="Left" Text="Flux de telemetrie în timp real" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    <TextBlock DockPanel.Dock="Left" Text="Flux de telemetrie în timp real" Margin="0,0,12,0" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                     <TextBlock DockPanel.Dock="Bottom" Text="{Binding LiveFeedLimitText}" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}"/>
                 </DockPanel>
-                <DataGrid Grid.Row="1" ItemsSource="{Binding LiveStreamingEvents}" SelectedItem="{Binding SelectedLiveStreamingEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                <DataGrid Grid.Row="1" MinHeight="120" ItemsSource="{Binding LiveStreamingEvents}" SelectedItem="{Binding SelectedLiveStreamingEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Marcaj de timp" Binding="{Binding TimeCreated, StringFormat={}{0:HH:mm:ss.fff}}" Width="130" MinWidth="130"/>
                         <DataGridTextColumn Header="EID" Binding="{Binding EventId}" Width="60" MinWidth="60"/>
                         <DataGridTextColumn Header="Nivel" Binding="{Binding Level, Converter={x:Static local:LiveLevelLabelConverter.Instance}}" Width="100" MinWidth="100"/>
                         <DataGridTextColumn Header="Sursă" Binding="{Binding ProviderName}" Width="140" MinWidth="140"/>
                         <DataGridTextColumn Header="Gazdă" Binding="{Binding MachineName}" Width="140" MinWidth="140"/>
-                        <!-- the plain Romanian line first; what Windows wrote (English on an English Windows) under it, whole in the tooltip -->
-                        <DataGridTemplateColumn Header="Ce s-a întâmplat (dedesubt: mesajul Windows)" Width="*" MinWidth="200" SortMemberPath="Message">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="0,2">
-                                        <TextBlock Text="{Binding Converter={x:Static local:LiveEventLineConverter.Instance}}" TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis"
-                                                   ToolTip="{Binding Converter={x:Static local:LiveEventLineConverter.Instance}}"/>
-                                        <TextBlock Text="{Binding Message}" ToolTip="{Binding Message}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" MaxHeight="16"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
+                        <!-- the plain Romanian line first; what Windows wrote (English on an English Windows) after it, whole in the tooltip -->
+                        <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:LiveEventLineConverter.Instance}}" Width="3*" MinWidth="200" SortMemberPath="EventId" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Mesajul Windows" Binding="{Binding Message}" Width="2*" MinWidth="140" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>

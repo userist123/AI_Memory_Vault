@@ -97,7 +97,7 @@ public sealed class OverwriteReportWordingTests
     [Fact]
     public void The_button_the_dialog_and_the_file_name_say_overwrite_report_not_certificate()
     {
-        var page = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "DataCollectionView.xaml"));
+        var page = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "ChainOfCustodyView.xaml"));   // wave 7: the button moved here
         Assert.Contains("Raport de suprascriere (PDF)", page);
         Assert.DoesNotContain("certificat PDF", page);
         var vm = File.ReadAllText(Path.Combine(AppSource.Dir(), "ViewModels", "MainViewModel.cs"));
