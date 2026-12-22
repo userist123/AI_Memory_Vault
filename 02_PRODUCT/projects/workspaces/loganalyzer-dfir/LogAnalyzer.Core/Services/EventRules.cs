@@ -77,7 +77,7 @@ namespace LogAnalyzer.Core.Services
 
         internal static string On(ParsedEvent e) => string.IsNullOrWhiteSpace(e.MachineName) ? "Pe o stație nenumită în eveniment" : $"Pe [{e.MachineName}]";
 
-        internal static string By(ParsedEvent e) => EventFacts.Actor(e) is { } account ? $", din contul „{account}”" : "";
+        internal static string By(ParsedEvent e) => EventFacts.Actor(e) is { } account ? $", din contul „{EventFacts.Shown(account, 120)}”" : "";
 
         private static EventJudgement? OfProcess(ParsedEvent e, EventFacts.ProcessStart p, LogMaintenancePolicy? policy)
         {
@@ -316,13 +316,7 @@ namespace LogAnalyzer.Core.Services
             return folder.Contains(@"\USER DATA\") || folder.Contains(@"\FIREFOX\PROFILES\");
         }
 
-        /// <summary>The command as it may be shown: the password of „net user name password /add” is hidden like the other passwords.</summary>
-        private static string Shown(CommandFact c)
-        {
-            if (!c.Is("net.exe", "net1.exe") || c.Args.Count == 0 || !c.Args[0].StartsWith("user", StringComparison.OrdinalIgnoreCase)) return EventFacts.Shown(c.Text);
-            int plain = 0;
-            return EventFacts.Shown($"{c.Program} {string.Join(' ', c.Args.Select(a => !a.StartsWith('/') && ++plain == 3 && a != "*" ? "•••" : a))}");
-        }
+        private static string Shown(CommandFact c) => EventFacts.Shown(c.Text);
 
         // ================================================================ PowerShell
 
@@ -798,7 +792,7 @@ namespace LogAnalyzer.Core.Services
             var domain = EventFacts.Field(e, "TargetDomainName", "Account Domain", "New Account");
             // a local account carries the name of its computer, a domain account the name of the domain
             bool inDomain = domain is not null && !IsThisComputer(domain, e.MachineName);
-            var name = account is null ? "un cont al cărui nume nu apare în eveniment" : $"contul „{EventFacts.Account(account, domain)}”";
+            var name = account is null ? "un cont al cărui nume nu apare în eveniment" : $"contul „{EventFacts.Shown(EventFacts.Account(account, domain), 120)}”";
             return new EventJudgement("Cont de utilizator nou creat", "Medium", inDomain ? "T1136" : "T1136.001", $"{On(e)} a fost creat {name}{By(e)} (Security 4720).",
                 "Crearea de conturi este și muncă obișnuită de administrare: verificați cererea pentru acest cont.", $"{{who}} a creat {(account is null ? "un cont nou" : $"contul nou „{EventFacts.Shown(account, 120)}”")}") { Item = account ?? "nenumit" };
         }
@@ -824,7 +818,7 @@ namespace LogAnalyzer.Core.Services
             var member = g.Member is null && g.MemberSid.Length > 0 ? $"{known} (SID {g.MemberSid})" : known;
             var (severity, title, rights) = g.IsAdministrators ? ("Medium", "Cont adăugat în grupul administratorilor", "Membrii acestui grup au drepturi depline pe calculator.")
                 : g.IsDomainAdministrators ? ("Medium", "Cont adăugat într-un grup de administratori ai domeniului", "Membrii acestui grup au drepturi depline în domeniu.")
-                : ("Low", "Cont adăugat într-un grup de securitate", "Nu este grupul administratorilor calculatorului și nici unul dintre grupurile de administratori ai domeniului (Domain Admins, Schema Admins, Enterprise Admins).");
+                : ("Low", "Cont adăugat într-un grup de securitate", "Nu este grupul administratorilor calculatorului și niciunul dintre grupurile de administratori ai domeniului (Domain Admins, Schema Admins, Enterprise Admins).");
             return new EventJudgement(title, severity, "T1098", $"{On(e)} {member} a fost adăugat {group}{(g.GroupSid.Length > 0 ? $" (SID {g.GroupSid})" : "")}{By(e)} (Security {e.EventId}). {(g.GroupSid.Length > 0 ? rights : "Evenimentul nu arată SID-ul grupului.")}",
                 "Schimbările de grup sunt și muncă obișnuită de administrare: verificați cererea pentru această schimbare.", $"{{who}} a pus {known} {group}") { Item = $"{g.Member ?? (g.MemberSid.Length > 0 ? g.MemberSid : "cont nenumit")} → {g.Group ?? "grup nenumit"}" };
         }

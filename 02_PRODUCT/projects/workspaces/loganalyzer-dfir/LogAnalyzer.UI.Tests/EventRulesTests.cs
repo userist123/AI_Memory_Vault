@@ -377,6 +377,15 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
+        public void A_name_that_would_turn_the_sentence_around_is_made_visible()
+        {
+            var j = EventRules.Judge(AccountCreated("ana\u202Enimda", by: "ion\u202Etoor"))!;
+            Assert.Contains("ana⟨U+202E⟩nimda", j.Seen);
+            Assert.Contains("ion⟨U+202E⟩toor", j.Seen);
+            Assert.False((j.Seen + j.Plain).Contains('\u202E'));
+        }
+
+        [Fact]
         public void A_cleared_log_is_named_from_its_event_and_another_104_is_not_a_cleared_log()
         {
             var j = EventRules.Judge(LogCleared(104, "Windows PowerShell"))!;

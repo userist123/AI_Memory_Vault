@@ -172,7 +172,26 @@ namespace LogAnalyzer.UI.Tests
         [InlineData("curl -u ana:secret https://example.invalid/a.exe -o a.exe", "secret")]
         [InlineData("curl https://ana:secret@example.invalid/a.exe -o a.exe", "secret")]
         [InlineData("$p = ConvertTo-SecureString 'secret' -AsPlainText -Force", "secret")]
+        [InlineData("net user ana secret /add", "secret")]
+        [InlineData(@"""C:\Windows\System32\net1.exe"" user ""ana pop"" ""secret word"" /add", "secret")]
+        [InlineData(@"cmd /c net use Z: \\srv\date secret /user:LAB\ana", "secret")]
+        [InlineData(@"net use \\srv\date secret", "secret")]
         public void A_password_is_never_shown(string text, string password) => Assert.DoesNotContain(password, EventFacts.Shown(text));
+
+        [Theory]
+        [InlineData("net user ana")]
+        [InlineData("net user ana /active:no")]
+        [InlineData("net user ana * /add")]
+        [InlineData("net user ana > lista.txt")]
+        [InlineData("net user ana 2>nul")]
+        [InlineData(@"net use Z: \\srv\date /persistent:yes")]
+        [InlineData(@"net use Z: \\srv\date | Out-Null")]
+        [InlineData(@"cmd /c ""net user ana"" & whoami")]
+        public void What_is_no_password_is_shown_as_it_was_written(string text)
+        {
+            Assert.Equal(text, EventFacts.Shown(text));
+            Assert.Equal(text + " Write-Host gata", EventFacts.Shown(text + "\r\nWrite-Host gata"));   // the next line of a script
+        }
 
         [Fact]
         public void Text_that_would_hide_or_turn_what_is_shown_is_made_visible_and_a_cut_is_marked()

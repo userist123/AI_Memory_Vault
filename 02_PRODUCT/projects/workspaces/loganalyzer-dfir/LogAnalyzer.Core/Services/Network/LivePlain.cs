@@ -21,12 +21,15 @@ namespace LogAnalyzer.Core.Services.Network
             var when = ev.TimeCreated == default ? "" : PlainStory.When(new DateTimeOffset(ev.TimeCreated.ToUniversalTime(), TimeSpan.Zero), null, zone);
             var where = string.IsNullOrWhiteSpace(ev.MachineName) ? "" : $"pe calculatorul {ev.MachineName}";
             var who = PlainStory.Who(EventFacts.ActorName(ev) ?? "", null, ev.MachineName ?? "");
-            string what = issue.IsTestAlert ? "A sosit un mesaj de TEST al alertelor; nu s-a întâmplat nimic rău" : issue.MitreTechniqueId switch
+            string what = issue.IsTestAlert ? "A sosit un mesaj de TEST al alertelor; nu este o detecție și nu spune nimic despre starea calculatorului" : issue.MitreTechniqueId switch
             {
                 // lab 2026-11-10: PowerShell Direct from the Hyper-V host leaves failed logons for this placeholder account inside the virtual machine
                 "T1110.001" when string.Equals(F("TargetUserName"), FailedLogons.PowerShellDirectAccount, StringComparison.OrdinalIgnoreCase) =>
                     "gazda Hyper-V s-a conectat la această mașină virtuală prin PowerShell Direct; conexiunea lasă autentificări eșuate pentru contul tehnic „?<PSDirectVMLegacy>” (nu este o parolă ghicită; verificați dacă administrarea de pe gazdă era așteptată)",
-                "T1110.001" => $"Cineva a greșit de mai multe ori parola {(F("TargetUserName") is { } t ? $"contului „{t}”" : "unui cont")}, de la {Source(F)} (poate titularul și-a uitat parola, poate un program o folosește pe cea veche, poate cineva o ghicește)",
+                // the exact reason Windows writes for a name no account has: there is no password to mistype
+                "T1110.001" when string.Equals(F("SubStatus"), "0xc0000064", StringComparison.OrdinalIgnoreCase) && F("TargetUserName") is { } nobody =>
+                    $"Cineva a încercat de mai multe ori să intre cu numele „{EventFacts.Shown(nobody, 120)}”, pe care nu îl are niciun cont, de la {Source(F)} (poate este scris greșit într-un program, poate cineva încearcă nume la întâmplare)",
+                "T1110.001" => $"Cineva a greșit de mai multe ori parola {(F("TargetUserName") is { } t ? $"contului „{EventFacts.Shown(t, 120)}”" : "unui cont")}, de la {Source(F)} (poate titularul și-a uitat parola, poate un program o folosește pe cea veche, poate cineva o ghicește)",
                 "T1110.003" => $"Cineva a încercat fără reușită să intre cu multe conturi diferite, de la {Source(F)}",
                 // the same rule that raised the alert says it in plain words
                 { } technique when EventRules.Judge(ev) is { Plain.Length: > 0 } judged && judged.Technique == technique => judged.Plain.Replace("{who}", who),
@@ -38,7 +41,7 @@ namespace LogAnalyzer.Core.Services.Network
         }
 
         private static string Source(Func<string, string?> f) =>
-            f("WorkstationName") is { } ws ? $"calculatorul {ws}" + (f("IpAddress") is { } ip ? $" (adresa {ip})" : "") : f("IpAddress") is { } a ? $"adresa {a}" : "o sursă necunoscută";
+            f("WorkstationName") is { } ws ? $"calculatorul {EventFacts.Shown(ws, 60)}" + (f("IpAddress") is { } ip ? $" (adresa {EventFacts.Shown(ip, 60)})" : "") : f("IpAddress") is { } a ? $"adresa {EventFacts.Shown(a, 60)}" : "o sursă necunoscută";   // whoever knocks chooses these names
 
         // the title without its icon, the „ALERTĂ …:” prefix and the bracketed tool names
         private static string Plainer(string title)

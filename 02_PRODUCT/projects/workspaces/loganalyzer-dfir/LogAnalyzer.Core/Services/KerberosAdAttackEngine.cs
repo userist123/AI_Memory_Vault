@@ -126,7 +126,7 @@ namespace LogAnalyzer.Core.Services
                 findings.Add(new KerberosAdFinding
                 {
                     Category = RoLabels.Category("Credential Access"),
-                    AttackType = "Indiciu de AS-REP Roasting (tichet fără pre-autentificare)",
+                    AttackType = "Tichet de conectare fără pre-autentificare Kerberos",
                     Severity = rc4 ? "High" : "Medium",
                     TargetAccount = g.Key,
                     ClientIp = Several(g.Select(x => x.Ticket.Address)),

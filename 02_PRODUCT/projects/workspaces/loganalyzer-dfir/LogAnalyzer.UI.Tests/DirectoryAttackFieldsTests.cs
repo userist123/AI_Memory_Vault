@@ -73,6 +73,7 @@ namespace LogAnalyzer.UI.Tests
             var row = Assert.Single(Analyze(LogonTicket("svc_vechi", "0"), LogonTicket("ana"), LogonTicket("WS01$", "0"), LogonTicket("dan", "0", status: "0x6")));
             Assert.Equal(("Medium", "T1558.004", "svc_vechi", "192.0.2.31"), (row.Severity, row.MitreTechniqueId, row.TargetAccount, row.ClientIp));
             Assert.Equal("High", Assert.Single(Analyze(LogonTicket("svc_vechi", "0", "0x17"))).Severity);
+            Assert.DoesNotContain("Roasting", row.AttackType + row.Description);   // a ticket was given; nobody is seen to try the password
         }
 
         // ---------------------------------------------------------------- directory replication

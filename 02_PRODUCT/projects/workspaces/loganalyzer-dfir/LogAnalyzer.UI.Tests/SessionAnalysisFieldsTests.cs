@@ -247,6 +247,7 @@ namespace LogAnalyzer.UI.Tests
         [InlineData(@"[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System]", @"""EnableLUA""=dword:00000000", @"""EnableLUA""=dword:00000001", "High")]
         [InlineData(@"[HKEY_LOCAL_MACHINE\SYSTEM\ControlSet001\Control\SecurityProviders\WDigest]", @"""UseLogonCredential""=dword:00000001", @"""UseLogonCredential""=dword:00000000", "High")]
         [InlineData(@"[HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows Defender]", @"""DisableAntiSpyware""=dword:00000001", @"""DisableAntiSpyware""=dword:00000000", "High")]
+        [InlineData(@"[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender]", @"""DisableAntiSpyware""=dword:00000001", @"""DisableAntiSpyware""=dword:00000000", "Medium")]   // no policy: another antivirus may be installed
         [InlineData(@"[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp]", @"""UserAuthentication""=dword:00000000", @"""UserAuthentication""=dword:00000001", "Medium")]
         public void A_setting_is_read_as_a_number_from_an_exported_file(string key, string weak, string normal, string severity)
         {

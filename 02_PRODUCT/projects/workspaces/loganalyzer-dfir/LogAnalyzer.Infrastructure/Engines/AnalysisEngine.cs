@@ -153,7 +153,8 @@ namespace LogAnalyzer.Infrastructure
                     Setting("High", "", "NIST SP 800-53 - IA-5", "WDigest este setat să păstreze parolele în clar în memorie: UseLogonCredential = 1",
                         "Windows păstrează parola utilizatorilor conectați, în clar, în memoria procesului LSASS; un program cu drepturi de administrator o poate citi. Setarea o cer uneori aplicații vechi de autentificare, dar o pun și atacatorii.");
                 else if (Under(@"\Microsoft\Windows Defender") && Is("DisableAntiSpyware", 1))
-                    Setting("High", "T1562.001", "NIST SP 800-53 - SI-3", "Windows Defender este oprit în registru: DisableAntiSpyware = 1",
+                    // outside the policies the value can be the state Windows keeps by itself while another antivirus is installed
+                    Setting(Under(@"\Policies\Microsoft\Windows Defender") ? "High" : "Medium", "T1562.001", "NIST SP 800-53 - SI-3", "Windows Defender este oprit în registru: DisableAntiSpyware = 1",
                         "Registrul cere oprirea antivirusului Defender. Motivul poate fi alt antivirus sau politica organizației, dar așa procedează și programele rele. Versiunile noi de Windows pot ignora valoarea: verificați pe stație starea reală a protecției.");
                 else if (Under(@"\CurrentVersion\Policies\System") && Is("EnableLUA", 0))
                     Setting("High", "", "CIS Benchmark - User Account Control", "UAC este dezactivat: EnableLUA = 0",

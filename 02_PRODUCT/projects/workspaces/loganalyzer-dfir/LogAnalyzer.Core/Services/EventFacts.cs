@@ -384,8 +384,9 @@ namespace LogAnalyzer.Core.Services
         /// </summary>
         public static string Shown(string? text, int max = 300)
         {
-            var s = (text ?? "").ReplaceLineEndings(" ").Trim();
-            foreach (var secret in Secrets) s = secret.Replace(s, "$1•••");
+            var s = (text ?? "").Trim();
+            foreach (var secret in Secrets) s = secret.Replace(s, "$1•••");   // before the lines are joined: the first word of the next line is no password
+            s = s.ReplaceLineEndings(" ");
             var sb = new StringBuilder(Math.Min(s.Length, max) + 16);
             foreach (var r in s.EnumerateRunes())
             {
@@ -397,11 +398,12 @@ namespace LogAnalyzer.Core.Services
             return sb.ToString();
         }
 
-        // „-p parola”, „/password:parola”; „-u nume:parola” (curl); „https://nume:parola@…”; ConvertTo-SecureString 'parola'
+        // „-p parola”, „/password:parola”; „-u nume:parola” (curl); „https://nume:parola@…”; ConvertTo-SecureString 'parola'; „net user nume parola”, „net use X: \\server\folder parola”
         private static readonly Regex[] Secrets = new[]
         {
             @"((?:^|\s)[-/](?:p|pw|pwd|pass|passwd|password|parola|rp)(?:\s+|[:=]\s*))(?:""[^""]*""|(?![-/])\S+)", @"((?:^|\s)(?:-u|--user|--proxy-user)\s+[^\s:]+:)\S+", @"(://[^/\s:@]+:)[^/\s@]+(?=@)",
             @"(ConvertTo-SecureString\s+(?:-String\s+)?)(?:'[^']*'|""[^""]*"")",
+            @"(\bnet1?(?:\.exe)?""?[ \t]+(?:user[ \t]+(?:""[^""]*""|[^\s/""]+)|use[ \t]+(?:[^\s\\]+[ \t]+)?(?:""\\\\[^""]*""|\\\\\S+))[ \t]+)(?![-/*|&;<>)}]|\d>)(?:""[^""]*""|[^\s""]+)",
         }.Select(p => new Regex(p, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToArray();
     }
 

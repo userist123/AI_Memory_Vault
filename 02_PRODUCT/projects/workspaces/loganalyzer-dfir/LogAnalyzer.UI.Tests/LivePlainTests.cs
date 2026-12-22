@@ -77,6 +77,26 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
+        public void Repeated_logons_with_a_name_no_account_has_do_not_speak_of_its_password()
+        {
+            var e = new LiveSecurityMonitoringEngine();
+            DetectedIssue? a = null; ParsedEvent? last = null;
+            for (int i = 0; i < 5; i++) a = e.EvaluateLiveEvent(last = Ev(4625, D("TargetUserName", "admin\u202Etset") + D("Status", "0xc000006d") + D("SubStatus", "0xc0000064") + D("IpAddress", "10.0.0.5")));
+            var s = LivePlain.Tell(a!, last!, Bucharest);
+            Assert.Contains("cineva a încercat de mai multe ori să intre cu numele „admin⟨U+202E⟩tset”, pe care nu îl are niciun cont, de la adresa 10.0.0.5", s);
+            Assert.DoesNotContain("parola", s);
+        }
+
+        [Fact]
+        public void The_test_message_says_that_it_is_a_test_and_nothing_about_the_computer()
+        {
+            var ev = Ev(1000, "", "Simulare DFIR");
+            var s = LivePlain.Tell(new LiveSecurityMonitoringEngine().EvaluateLiveEvent(ev)!, ev, Bucharest);
+            Assert.Contains("a sosit un mesaj de TEST al alertelor; nu este o detecție", s);
+            Assert.DoesNotContain("nu s-a întâmplat nimic", s);   // whoever can write an event can write these words too
+        }
+
+        [Fact]
         public void An_xml_escaped_value_is_shown_decoded()
         {
             // lab VM 2026-11-07: „?&lt;PSDirectVMLegacy>” in the status bar
