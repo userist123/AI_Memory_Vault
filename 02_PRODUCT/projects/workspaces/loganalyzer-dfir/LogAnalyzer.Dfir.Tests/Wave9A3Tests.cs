@@ -115,4 +115,28 @@ public sealed class Wave9A3Tests(ITestOutputHelper output) : IDisposable
     [InlineData(@"NTUSER\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count\R:\a.rkr", @"reg query ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count"" /v R:\a.rkr")]
     [InlineData(@"SYSTEM\ControlSet001\Enum\USBSTOR\Disk\X&0\Properties\{83da6326-97a6-4088-9453-a1923f573b29}\0064", @"reg query ""HKLM\SYSTEM\ControlSet001\Enum\USBSTOR\Disk\X&0\Properties\{83da6326-97a6-4088-9453-a1923f573b29}\0064""")]
     public void The_key_and_the_value_name_are_told_apart(string locator, string command) => Assert.Equal(command, StepsOf(locator, "system_hive")[0].Action);
+
+    [Fact]
+    public void The_masked_demonstration_contains_no_serial_station_or_account()
+    {
+        var folder = Path.Combine(_root, "demo");
+        var r = Demo.DemoPackage.Write(folder);
+        var masker = LogAnalyzer.Dfir.Privacy.PiiMasker.FromTimeline(r.Timeline, r.Case.Info.Host, r.Case.Info.User);
+        string text = "", footer = "";
+        LogAnalyzer.Dfir.Windows.Audit.ReportFooter.Observer.Value = (_, t) => footer = t;
+        try { text = Print(r, masker); }
+        finally { LogAnalyzer.Dfir.Windows.Audit.ReportFooter.Observer.Value = null; }
+        var csv = string.Join("\n", r.Timeline.Select(masker.Mask).Select(e => string.Join(";", e.Host, e.User, e.Path, e.Summary, e.Locator, string.Join(";", e.Fields.Values))));
+        foreach (var secret in new[] { "DEMOSTICK", "STATIE-DEMO", "operator.demo", "bcrengbe", "DE409999", "DE400001", "DE400C00" })
+        {
+            foreach (var (name, whole) in new[] { ("pdf", text), ("footer", footer), ("csv", csv) })
+            {
+                var left = whole.Split('\n').Where(l => l.Contains(secret, StringComparison.OrdinalIgnoreCase)).Take(3).ToList();
+                Assert.True(left.Count == 0, $"{name}: {secret}: {string.Join(" | ", left)}");
+            }
+        }
+        Assert.Contains("Raport mascat:", text);
+        // one value, one pseudonym, with and without the port suffix
+        Assert.Equal(masker.Mask("DEMOSTICK0001") + "&0", masker.Mask("DEMOSTICK0001&0"));
+    }
 }

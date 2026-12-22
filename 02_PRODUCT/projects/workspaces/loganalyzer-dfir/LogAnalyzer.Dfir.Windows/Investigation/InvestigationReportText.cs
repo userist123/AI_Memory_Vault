@@ -165,6 +165,12 @@ public static class InvestigationReportText
     /// <summary>Said where the full cards end: the findings that follow are all there, in a shorter form.</summary>
     public static string ShortCardsNote(int n) => $"{(n == 1 ? "Constatarea care urmează este descrisă" : $"Următoarele {RoText.CountFem(n, "constatare", "constatări")} sunt descrise")} pe scurt: citatele, detaliile și explicațiile nevinovate sunt în Analysis/findings.json.";
 
+    /// <summary>Page 1 of a masked report: what the mask does not reach.</summary>
+    public static string MaskedNotice(IReadOnlySet<LogAnalyzer.Dfir.Privacy.PiiCategory> kept) =>
+        (kept.Count == 0 ? "Raport mascat: " : $"Raport mascat parțial (lăsate nemascate la cererea operatorului: {string.Join(", ", kept.OrderBy(c => c).Select(LogAnalyzer.Dfir.Privacy.RedactionPolicy.Name))}). ")
+        + "numele și seriile cunoscute aplicației sunt înlocuite cu pseudonime. Nu se maschează: amprentele SHA-256 (ale probelor și ale jurnalelor), datele codificate altfel decât ca text "
+        + "și numele sau seriile pe care aplicația nu le-a recunoscut într-un citat sau într-un text liber. Comenzile și căile care conțin un pseudonim nu se pot rula ca atare. Verificați textul înainte de a-l trimite.";
+
     public const string SupportedMeans = "„Susținută de probele verificate” = verificarea automată a găsit proba indicată, neschimbată; nu înseamnă că este adevărată concluzia trasă din ea. „Indicativă” = încă neverificată, de confirmat.";
 
     /// <summary>One row of the table of further matches of a rule already printed in full.</summary>

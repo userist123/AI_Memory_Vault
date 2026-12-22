@@ -79,6 +79,13 @@ public static class InvestigationReportPdf
                     if ((personOf(account) ?? personOf(shortName)) is { Length: > 0 } person) masker.KnownPerson(person);
                 }
             }
+        if (masker is not null)
+        {
+            // what the report prints and the timeline does not carry: the findings, the evidence index, the case and the collection runs
+            masker.Learn(info, r.Findings, r.Case.LoadEvidence());
+            foreach (var run in r.AcquisitionRuns) { masker.KnownUser(run.Operator); masker.KnownHost(run.Station); }
+            if (info.Scope?.Approver is { Length: > 0 } approver) masker.MaskSignerLabel(approver);
+        }
         string Plain(Finding f) => InvestigationReportText.Plain(f, zone, accountOfSid);
         var stories = LogAnalyzer.Dfir.Language.PeopleStory.Build(others, personOf, Plain, accountOfSid);
         // where an imported file lay on the machine that did the import is not a fact of the case: its name is enough (station paths are untouched)
@@ -232,6 +239,7 @@ public static class InvestigationReportPdf
                 // F2: the result of the re-verification made just before this report, first on page 1.
                 var preColor = pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable && pre.Unverified == 0 ? "#065f46" : "#78350f";
                 P(col, pre.Line).FontSize(7.5f).Bold().FontColor(preColor);
+                if (masker is not null) P(col, InvestigationReportText.MaskedNotice(masker.Keep)).FontSize(7.5f).Bold().FontColor("#78350f");
                 col.Item().Background("#f8fafc").Border(1.2f).BorderColor(Ink).Padding(8).Column(sc =>
                 {
                     sc.Spacing(2.5f);
@@ -631,7 +639,7 @@ public static class InvestigationReportPdf
                     });
                 }
             });
-            LogAnalyzer.Dfir.Windows.Audit.ReportFooter.Compose(page.Footer(), "investigation", $"LogAnalyzer {DfirInfo.ApplicationVersion} · {info.CaseId}", seal,
+            LogAnalyzer.Dfir.Windows.Audit.ReportFooter.Compose(page.Footer(), "investigation", $"LogAnalyzer {DfirInfo.ApplicationVersion} · {W(info.CaseId)}", seal,
                 markingLine, zone);
         })).GeneratePdf(path);
         TextObserver.Value?.Invoke(string.Join("\n", printed));
