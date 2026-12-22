@@ -415,9 +415,10 @@ jobs:
           ./eng/Sign-PackageFiles.ps1 -Files $files -Thumbprint $env:SIGNER_THUMBPRINT -TimestampUrl $env:TIMESTAMP_URL
 
       # Security audit #9 / accreditation SW-03: CycloneDX SBOM of the edition (tool pinned in .config/dotnet-tools.json): NuGet packages from the lock
-      # files plus the .NET runtime packs and single-file host inside the executable, each with licence and hash, version = DfirInfo.ApplicationVersion,
-      # reproducible (timestamp = commit time). Refused when a component lacks a licence or a hash. The SBOM and SHA256SUMS (every file) go into the
-      # package; written before the install test, which only reads the publish folder.
+      # files plus the .NET runtime packs and single-file host inside the executable, the engine and the Rust standard library inside it, each with
+      # licence and hash, version = DfirInfo.ApplicationVersion, reproducible (timestamp = commit time). Refused when a component lacks a licence, a
+      # hash or its row in THIRD_PARTY_NOTICES.md. The SBOM, the licence files of the components (third-party-licenses) and SHA256SUMS (every file)
+      # go into the package; written before the install test, which only reads the publish folder.
       - name: SBOM (CycloneDX) and SHA256SUMS
         shell: pwsh
         run: ./eng/New-EditionSbom.ps1 -Project '${{ matrix.project }}' -Edition $env:EDITION -OutputDirectory sbom -PackageDirectory "publish/$env:EDITION/win-x64"

@@ -165,9 +165,60 @@ function Test-SbomComplete {
     return , $problems.ToArray()
 }
 
+function Test-NoticesCoverSbom {
+    # Every shipped component (scope other than "excluded") has a row in the tables of THIRD_PARTY_NOTICES.md with exactly its name and version, except the
+    # components of the product itself. Returns the list of problems: a dependency that changes without its notice fails the build.
+    param([Parameter(Mandatory)] $Bom, [Parameter(Mandatory)][AllowEmptyString()][string] $Notices)
+    $rows = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($m in [regex]::Matches($Notices, '(?m)^\|\s*`([^`|]+)`[^|]*\|\s*([^|]+?)\s*\|')) { $null = $rows.Add("$($m.Groups[1].Value) $($m.Groups[2].Value)") }
+    $problems = [Collections.Generic.List[string]]::new()
+    foreach ($c in @($Bom.components)) {
+        if ($c.PSObject.Properties['scope'] -and $c.scope -eq 'excluded') { continue }
+        if ($c.name -clike 'LogAnalyzer.*') { continue }
+        if (-not $rows.Contains("$($c.name) $($c.version)")) { $problems.Add("THIRD_PARTY_NOTICES.md nu are componenta $($c.name) $($c.version)") }
+    }
+    return , $problems.ToArray()
+}
+
+function Copy-ComponentLicenses {
+    # The licence and notice files that the shipped components bring in their own packages go with the customer's package, one folder per component and with
+    # the names they have there (.md and no extension become .txt). A text identical to one already copied is not repeated: the .NET packages share theirs.
+    # $Components: objects with Name and Directory (the unpacked NuGet package). Returns the relative paths written.
+    param([Parameter(Mandatory)][object[]] $Components, [Parameter(Mandatory)][string] $Destination)
+    $written = [Collections.Generic.List[string]]::new()
+    $seen = [Collections.Generic.HashSet[string]]::new()
+    foreach ($c in $Components) {
+        $root = (Resolve-Path -LiteralPath $c.Directory).ProviderPath
+        $texts = foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -File) {
+            $rel = [IO.Path]::GetRelativePath($root, $f.FullName).Replace('\', '/')
+            if ($f.Extension -notin '', '.txt', '.md') { continue }
+            if ($rel -match '(?i)(^|/)((licen[cs]e|copying|notice|third-?party-?notice)[^/]*|OFL\.txt)$|^ExternalDependencyLicenses/') { [pscustomobject]@{ Rel = $rel; Full = $f.FullName } }
+        }
+        foreach ($t in (Get-OrdinalSorted -Items @($texts) -Key { param($x) $x.Rel })) {
+            if (-not $seen.Add((Get-FileHash -LiteralPath $t.Full -Algorithm SHA256).Hash)) { continue }
+            $rel = "$($c.Name)/$($t.Rel -replace '(?i)\.md$', '')"
+            if (-not [IO.Path]::GetExtension($t.Rel) -or $t.Rel -match '(?i)\.md$') { $rel += '.txt' }
+            $target = Join-Path $Destination $rel
+            New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
+            Copy-Item -LiteralPath $t.Full -Destination $target -Force
+            $written.Add($rel)
+        }
+    }
+    return , $written.ToArray()
+}
+
+function Get-MissingNoticeFiles {
+    # THIRD_PARTY_NOTICES.md sends the reader to `third-party-licenses/<...>`: every such path must exist in the package. Returns the missing ones.
+    param([Parameter(Mandatory)][AllowEmptyString()][string] $Notices, [Parameter(Mandatory)][string] $PackageDirectory)
+    $missing = foreach ($m in [regex]::Matches($Notices, '`(third-party-licenses/[^`]+)`')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $PackageDirectory $m.Groups[1].Value))) { $m.Groups[1].Value }
+    }
+    return , @($missing | Select-Object -Unique)
+}
+
 function ConvertTo-SbomJson {
     param([Parameter(Mandatory)] $Bom)
     return ($Bom | ConvertTo-Json -Depth 64) -replace "`r`n", "`n"
 }
 
-Export-ModuleMember -Function Get-OrdinalSorted, Select-ShippedRuntimePacks, Get-NuspecLicense, Get-NupkgSha512, New-RuntimeComponent, Add-SbomComponents, Set-SbomReproducible, Test-SbomComplete, ConvertTo-SbomJson
+Export-ModuleMember -Function Get-OrdinalSorted, Select-ShippedRuntimePacks, Get-NuspecLicense, Get-NupkgSha512, New-RuntimeComponent, Add-SbomComponents, Set-SbomReproducible, Test-SbomComplete, Test-NoticesCoverSbom, Copy-ComponentLicenses, Get-MissingNoticeFiles, ConvertTo-SbomJson

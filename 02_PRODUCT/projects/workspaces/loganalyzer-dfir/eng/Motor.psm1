@@ -83,4 +83,35 @@ function Get-RustStandardLibrary {
     return [pscustomobject]@{ Version = $version.Groups[1].Value; Sha256 = $hash.Groups[1].Value; Url = $url.Groups[1].Value }
 }
 
-Export-ModuleMember -Function Get-MotorFileName, Get-CompiledMotorSha256, Get-ImportedDll, Get-MotorVersion, Get-PinnedRustVersion, Get-RustStandardLibrary
+function New-MotorComponents {
+    # The CycloneDX components of the engine: the program itself, part of the product under the product's own licence, and the Rust standard library, which
+    # is linked into it (with the crates it contains itself, listed in THIRD_PARTY_NOTICES.md).
+    param([Parameter(Mandatory)][string] $MotorVersion, [Parameter(Mandatory)][string] $MotorSha256, [Parameter(Mandatory)] $Library)
+    return @(
+        [ordered]@{
+            type        = 'application'
+            'bom-ref'   = "LogAnalyzer.Motor@$MotorVersion"
+            name        = 'LogAnalyzer.Motor'
+            version     = $MotorVersion
+            description = 'Motorul de citire a jurnalelor Windows, program separat lângă aplicație; componentă proprie a produsului, scrisă în Rust, fără crate-uri terțe'
+            scope       = 'required'
+            hashes      = @([ordered]@{ alg = 'SHA-256'; content = $MotorSha256.ToUpperInvariant() })
+            licenses    = @([ordered]@{ license = [ordered]@{ name = 'Licența produsului LogAnalyzer (LICENTA.html din pachet)' } })
+            properties  = @([ordered]@{ name = 'la:file'; value = $script:FileName })
+        },
+        [ordered]@{
+            type        = 'library'
+            'bom-ref'   = "pkg:generic/rust-std@$($Library.Version)"
+            name        = 'rust-std'
+            version     = $Library.Version
+            description = 'Biblioteca standard Rust, inclusă în LogAnalyzer.Motor.exe; hash-ul este al arhivei din care provine'
+            scope       = 'required'
+            hashes      = @([ordered]@{ alg = 'SHA-256'; content = $Library.Sha256.ToUpperInvariant() })
+            licenses    = @([ordered]@{ expression = 'MIT OR Apache-2.0' })
+            purl        = "pkg:generic/rust-std@$($Library.Version)"
+            externalReferences = @([ordered]@{ type = 'distribution'; url = $Library.Url })
+        }
+    )
+}
+
+Export-ModuleMember -Function Get-MotorFileName, Get-CompiledMotorSha256, Get-ImportedDll, Get-MotorVersion, Get-PinnedRustVersion, Get-RustStandardLibrary, New-MotorComponents
