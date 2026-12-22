@@ -149,6 +149,11 @@ jobs:
         shell: pwsh
         run: ./eng/tests/Test-SelfTestReport.ps1
 
+      - name: Package signer check self-test
+        if: always()
+        shell: pwsh
+        run: ./eng/tests/Test-PackageSigner.ps1
+
       - name: Package documents self-test (HTML pages)
         if: always()
         shell: pwsh
@@ -375,11 +380,12 @@ jobs:
           $files = @("$out/$env:EDITION.exe", "$out/Install-LogAnalyzer.ps1", "$out/Uninstall-LogAnalyzer.ps1", "$out/LogAnalyzer.Installer.psm1")
           & $signtool.FullName sign /fd SHA256 /tr $env:TIMESTAMP_URL /td SHA256 /s My /sha1 $env:SIGNER_THUMBPRINT @files
           if ($LASTEXITCODE -ne 0) { Write-Host "::error::signtool sign a eșuat"; exit 1 }
-          & $signtool.FullName verify /pa /all @files
-          if ($LASTEXITCODE -ne 0) { Write-Host "::error::signtool verify a eșuat"; exit 1 }
-          foreach ($file in $files) {
-            $s = Get-AuthenticodeSignature -LiteralPath $file
-            if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Thumbprint -ne $env:SIGNER_THUMBPRINT -or -not $s.TimeStamperCertificate) { Write-Host "::error::Semnătură invalidă sau fără marcă temporală: $file"; exit 1 }
+          # Signed by exactly this certificate, with a time stamp, content intact. A certificate of the vendor's own authority is not trusted on
+          # the runner: the thumbprint decides then, and `signtool verify /pa` (which wants a trusted chain) is not run.
+          $trusted = ./eng/Assert-PackageSigner.ps1 -Files $files -Thumbprint $env:SIGNER_THUMBPRINT
+          if ($trusted) {
+            & $signtool.FullName verify /pa /all @files
+            if ($LASTEXITCODE -ne 0) { Write-Host "::error::signtool verify a eșuat"; exit 1 }
           }
 
       # Security audit #9 / accreditation SW-03: CycloneDX SBOM of the edition (tool pinned in .config/dotnet-tools.json): NuGet packages from the lock
