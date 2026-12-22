@@ -277,11 +277,16 @@ def test_session_start_never_goes_back_to_an_older_release(src, home, monkeypatc
     assert _tree(home) == before and _status(home)["reason"] == "older-release"
 
 
-def test_session_start_with_a_real_signed_tag_installs(src, home, tmp_path):
+@pytest.mark.parametrize("opt_in", ["environment", "marker"])
+def test_session_start_with_a_real_signed_tag_installs(src, home, tmp_path, opt_in):
     key, pub = sg.make_key(tmp_path / "keys")
     sg.write_anchor(home, sg.anchor_line(pub))
     sg.load_sig("rs_robust").sign_release(key, src.work, 1)
-    src.install(home, "--session-start", COST_ROUTER_SELF_INSTALL="1")
+    if opt_in == "marker":
+        (home / ".claude" / "cost-router.auto-refresh").write_text("owner opted in\n", encoding="utf-8")
+        src.install(home, "--session-start")
+    else:
+        src.install(home, "--session-start", COST_ROUTER_SELF_INSTALL="1")
     assert _version(home) == src.release_commit
 
 
