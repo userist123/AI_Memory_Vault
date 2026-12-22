@@ -126,4 +126,37 @@ public sealed class DataRootJournalTests : IDisposable
         Assert.False(File.Exists(Full(Journal)));
         Assert.Contains(outcome.Audit, a => a.Event == DataRootGuard.JournalReplacedEvent && a.Detail.Contains("copied=nu"));
     }
+
+    /// <summary>A name that merely starts like the journal's is judged like any other; only what the application set aside is not asked about, and becomes Administrators'.</summary>
+    [Theory]
+    [InlineData(Journal + ".ascuns")]
+    [InlineData(Journal + "x")]
+    [InlineData(Journal + ".deteriorat-manual")]
+    [InlineData(Journal + ".deteriorat-20270101000000.exe")]
+    public void A_foreign_file_with_a_name_that_starts_like_the_journal_is_asked_about(string name)
+    {
+        Put(Journal, "{}");
+        Put(name, "x");
+        var s = new FakeDataRootSystem(_root);
+        s.Own(name, FakeDataRootSystem.Planted);
+        var (_, asked) = Start(s);
+        Assert.Equal(name, Assert.Single(Assert.Single(asked).Decision.Foreign).Path);
+    }
+
+    [Theory]
+    [InlineData(Journal + ".deteriorat-20270101000000")]
+    [InlineData(Journal + ".deteriorat-20270101000000000")]
+    [InlineData(Journal + ".inlocuit-20270101000000000")]
+    public void What_the_application_set_aside_is_not_asked_about_and_gets_Administrators_as_owner(string name)
+    {
+        Put(Journal, "{}");
+        Put(name, "x");
+        var s = new FakeDataRootSystem(_root);
+        s.Own(name, FakeDataRootSystem.Planted);
+        var start = Start(s);
+        Assert.True(start.Outcome.Continue, start.Outcome.Notice);
+        Assert.Empty(start.Asked);
+        Assert.True(Assert.Single(s.Applied, c => c.Path == name).TakeOwnership);
+        Assert.All(s.Applied.Where(c => c.Path != name), c => Assert.False(c.TakeOwnership));
+    }
 }
