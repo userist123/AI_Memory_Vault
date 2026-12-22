@@ -184,7 +184,12 @@ namespace LogAnalyzer.UI.ViewModels
         /// </summary>
         private readonly System.Windows.Threading.Dispatcher? _dispatcher = System.Windows.Threading.Dispatcher.FromThread(Thread.CurrentThread);
         /// <summary>First-seen records whose audit write was refused: retried at every reading (without its sealed record a row is a tampering finding in D05).</summary>
-        private readonly List<(string Ev, string Detail)> _unsealed = [];
+        private readonly List<PendingSeal> _unsealed = [];
+        private readonly PendingSealStore? _pendingStore;
+        private readonly Func<IReadOnlyCollection<string>, IReadOnlySet<string>?>? _alreadySealed;
+        private string _storedPending = "";
+        /// <summary>Identities this process itself saw present: their disconnection may be sealed without asking the sealed audit.</summary>
+        private readonly HashSet<string> _seenLive = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>The problem code and active state last sealed for each present device (a change, a first sight or a reconnection is sealed).</summary>
         private readonly Dictionary<string, (int Code, bool Active)> _sealedStates = new(StringComparer.OrdinalIgnoreCase);
         private bool _pendingDirty, _inPlaceNoted;
@@ -199,16 +204,36 @@ namespace LogAnalyzer.UI.ViewModels
         /// <param name="owner">This process runs the monitor; false = another instance does (or the monitor could not start) and this one only shows the journal.</param>
         public DeviceMonitorViewModel(Func<IReadOnlyList<PnpSnapshotEntry>> snapshot, Func<IReadOnlyCollection<string>, IReadOnlyDictionary<string, MediumInfo>> media,
             Func<string, string, AuditRefusal?> audit, DeviceJournal journal, Func<DeviceJournal, string?> save, bool isolated, Func<DateTimeOffset>? clock = null,
-            string loadProblem = "", Func<string>? consoleUser = null, bool owner = true, string notRunning = "", Func<DeviceAuditReading?>? auditReader = null)
+            string loadProblem = "", Func<string>? consoleUser = null, bool owner = true, string notRunning = "", Func<DeviceAuditReading?>? auditReader = null,
+            PendingSealStore? pendingStore = null, Func<IReadOnlyCollection<string>, IReadOnlySet<string>?>? alreadySealed = null)
         {
             _snapshot = snapshot; _media = media; _auditReader = auditReader;
             // every write to the sealed audit goes through here: a refusal because the sealing key cannot be read (not started as administrator) is noted
             _audit = (ev, detail) => { var refused = audit(ev, detail); NoteSealResult(refused); return refused; }; _journal = journal; _save = save; _isolated = isolated; _clock = clock ?? (() => DateTimeOffset.UtcNow);
             _consoleUser = consoleUser ?? (() => ""); _owner = owner;
             foreach (var e in _journal.Devices.Where(DeviceScope.IsShown)) _rows[e.Identity] = new DeviceMonitorRow(DeviceJournalMerge.ShownView(_journal, e), this);
-            // records a previous run could not seal (a refused write) were saved in the journal as pending: they are written at the first reading
+            _pendingStore = pendingStore; _alreadySealed = alreadySealed;
             _journal.PendingSeals ??= [];
-            if (owner) foreach (var p in _journal.PendingSeals) _unsealed.Add((p.Event, p.Detail));
+            if (owner)
+            {
+                // records a previous run could not seal are read from the protected pending file only. What the journal calls pending is never sealed (every account may
+                // modify it): the sealed audit gets their number, none of their text
+                int ignored = _journal.PendingSeals.Count;
+                if (_pendingStore is not null)
+                {
+                    var (entries, pendingProblem) = _pendingStore.Load(setAsideDamaged: true);
+                    _unsealed.AddRange(entries);
+                    _storedPending = PendingKey();
+                    if (pendingProblem.Length > 0) loadProblem = (loadProblem + " " + pendingProblem).Trim();
+                }
+                if (ignored > 0)
+                {
+                    _unsealed.Add(new PendingSeal { Id = Guid.NewGuid().ToString("N"), Event = PendingSealStore.JournalIgnoredEvent, Detail = PendingSealStore.JournalIgnoredDetail(ignored) });
+                    loadProblem = (loadProblem + $" Jurnalul monitorului conținea {ignored} înregistrări „în așteptare”: nu au fost trecute în jurnalul de audit (fișierul poate fi modificat de orice cont).").Trim();
+                    _pendingDirty = true;
+                }
+                _journal.PendingSeals = _unsealed.Select(Mirror).ToList();
+            }
             _inPlaceSeen = DeviceJournalStore.InPlaceSaves;
             if (loadProblem.Length > 0) Problem = loadProblem;
             if (!owner) { Mode = notRunning.Length > 0 ? notRunning : "Monitor nepornit în această instanță."; }
@@ -242,6 +267,7 @@ namespace LogAnalyzer.UI.ViewModels
                 ? DeviceJournalStore.LoadForMonitor(path, LogAnalyzer.UI.Services.AuthApp.TryRecord, out loadProblem, LogAnalyzer.UI.Services.AuthApp.ReadDeviceAudit)
                 : DeviceJournalStore.Load(path, out loadProblem);
             if (loadProblem.Length > 0) problems.Add(loadProblem);
+            var auditPath = LogAnalyzer.UI.Services.AuthApp.IsReady ? LogAnalyzer.UI.Services.AuthApp.Service.AuditPath : null;
             return new DeviceMonitorViewModel(
                 LogAnalyzer.Dfir.Windows.Devices.PnpEnumerator.Snapshot,
                 LogAnalyzer.Dfir.Windows.Devices.MediumReader.For,
@@ -251,8 +277,30 @@ namespace LogAnalyzer.UI.ViewModels
                 LogAnalyzer.Core.Services.Edition.StationPostureContext.Current != LogAnalyzer.Core.Services.Edition.StationPosture.Internet,
                 loadProblem: string.Join(" ", problems),
                 consoleUser: LogAnalyzer.Dfir.Windows.Devices.ConsoleUser.Current,
-                owner: own.State == MonitorOwnership.Owner, notRunning: notRunning, auditReader: LogAnalyzer.UI.Services.AuthApp.ReadDeviceAudit);
+                owner: own.State == MonitorOwnership.Owner, notRunning: notRunning, auditReader: LogAnalyzer.UI.Services.AuthApp.ReadDeviceAudit,
+                pendingStore: PendingSealStore.ForStation(), alreadySealed: ids => SealedPendingIds(auditPath, ids));
         }
+
+        /// <summary>Which of the ids already are in the sealed audit file; null when it cannot be read (the records then wait, so none is sealed twice).</summary>
+        internal static IReadOnlySet<string>? SealedPendingIds(string? auditPath, IReadOnlyCollection<string> ids)
+        {
+            if (auditPath is null) return null;
+            try
+            {
+                var found = new HashSet<string>(StringComparer.Ordinal);
+                if (!File.Exists(auditPath)) return found;
+                using var fs = new FileStream(auditPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(fs);
+                while (reader.ReadLine() is { } line)
+                    foreach (var id in ids)
+                        if (line.Contains("pending_id=" + id, StringComparison.Ordinal)) found.Add(id);
+                return found;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        private static PendingSeal Mirror(PendingSeal p) => new() { Event = p.Event, Detail = p.Detail, Id = p.Id };
+        private string PendingKey() => string.Join(",", _unsealed.Select(u => u.Id));
 
         /// <summary>Raised for every connection seen after the first reading whose pop-up is not suppressed (information or critical).</summary>
         public event Action<DeviceAlertRecord>? Alert;
@@ -314,7 +362,10 @@ namespace LogAnalyzer.UI.ViewModels
             _started = true;
             if (!_owner) { UpdateSummary(); return; }
             var now = _clock();
-            _resumeFrom = _journal.Runs.Count > 0 ? _journal.Runs.Max(r => r.EndUtc ?? r.LastBeatUtc) : null;
+            // „from” of what is observed on resume goes into the sealed audit: it comes from the sealed runs, not from the journal (any account may edit it)
+            var runs = _journal.Runs;
+            if (_auditReader is not null) runs = SealedAudit() is { ChainValid: true } sealedRuns ? [.. sealedRuns.Runs] : [];
+            _resumeFrom = runs.Count > 0 ? runs.Max(r => r.EndUtc ?? r.LastBeatUtc) : null;
             if (_audit(OperationAudit.DeviceMonitorStarted, OperationAudit.DeviceMonitorRunDetail(_runId, "pornit")) is { } refused)
                 Problem = "Pornirea monitorului nu a putut fi trecută în jurnalul de audit: " + refused + ". Fără ea, controlul nu poate dovedi că monitorul a rulat.";
             DeviceJournalMerge.StartRun(_journal, _runId, now);
@@ -439,6 +490,7 @@ namespace LogAnalyzer.UI.ViewModels
                     changes = DeviceJournalMerge.Apply(_journal, now, media, user, when, initial, rekeys, reclassified, ReadSealedKinds).ToList();
                     radios = DeviceJournalMerge.NoteRadios(_journal, DeviceMonitorRules.BlindRadios(now), when);
                     _lastReadUtc = when;
+                    foreach (var d in _journal.Devices.Where(d => d.Present)) _seenLive.Add(d.Identity);
                     DeviceJournalMerge.Heartbeat(_journal, when);
                     // a new row (not a card row that only got its real identity: that link is sealed as a re-key)
                     firstSeen = _journal.Devices.Where(d => !known.Contains(d.Identity) && DeviceScope.IsInScope(d)
@@ -446,7 +498,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 // review finding B1: every device is sealed on first sight (identity, class, serial, first-seen), a re-keyed card links its two identities, and a
                 // radio state change is sealed, so D05 compares the plain journal with the sealed audit both ways
-                foreach (var r in rekeys)
+                foreach (var r in rekeys.Where(r => Vouched(r.OldIdentity)))
                     Seal(OperationAudit.DeviceMediumRekeyed, OperationAudit.DeviceMediumRekeyedDetail(r.OldIdentity, r.NewIdentity, r.Device.Class.ToString(), r.Device.Name));
                 foreach (var e in firstSeen)
                     Seal(OperationAudit.DeviceFirstSeen, OperationAudit.DeviceFirstSeenDetail(e.Identity, e.Class.ToString(), e.Name, e.Serial, e.FirstSeenUtc, user: e.ConnectedUser, classifier: DeviceScope.ClassifierVersion));
@@ -457,8 +509,10 @@ namespace LogAnalyzer.UI.ViewModels
                     _audit(OperationAudit.DeviceRadioState, OperationAudit.DeviceRadioStateDetail(r.Kind, r.Blind, r.Text, user));
                 // review round 2: every disconnection (who was logged on) and the set of devices present at each run start are sealed, so a row that claims
                 // absence, or dates outside the period, for a device the sealed audit saw is a finding; the problem code and the active state are sealed when they change
+                int unvouched = 0;
                 foreach (var c in changes.Where(c => !c.Arrived))
                 {
+                    if (!Vouched(c.Device.Identity)) { unvouched++; continue; }
                     Seal(OperationAudit.DeviceDisconnected, OperationAudit.DeviceDisconnectedDetail(c.Device.Identity, c.Device.Class.ToString(), c.Device.Name, user));
                     _sealedStates.Remove(c.Device.Identity);
                 }
@@ -473,12 +527,12 @@ namespace LogAnalyzer.UI.ViewModels
                 var gapFrom = loss?.From ?? (initial ? _resumeFrom : null);
                 foreach (var c in changes)
                 {
-                    if (gapFrom is { } gf && (resume || initial))
+                    if (gapFrom is { } gf && (resume || initial) && (c.Arrived || Vouched(c.Device.Identity)))
                         Seal(OperationAudit.DeviceObservedOnResume, OperationAudit.DeviceObservedOnResumeDetail(c.Device.Identity, c.Device.Class.ToString(), c.Device.Name, c.Arrived, gf, when));
                     if (!c.Arrived) continue;
                     var decision = c.CloneText is not null
                         ? new DeviceAlertDecision(DeviceAlertSeverity.Critical, c.CloneText)
-                        : DeviceMonitorRules.Decide(c.Device.Class, c.Device.InstanceId, DeviceMonitorRules.EffectiveNumber(c.Device), _isolated, c.Device.ConfigManagerErrorCode);
+                        : DeviceMonitorRules.Decide(c.Device.Class, c.Device.InstanceId, ProvenNumber(c.Device), _isolated, c.Device.ConfigManagerErrorCode);
                     var text = gapFrom is not null && (resume || initial) ? "observat la reluare: " + decision.Reason : decision.Reason;
                     alerts.Add(RaiseAlert(c.Device, decision.Severity, text, when));
                     // the same device back with another volume (reformatted, or a clone of its serial): its own sealed record, never a silent take-over
@@ -493,6 +547,8 @@ namespace LogAnalyzer.UI.ViewModels
                 if (structural || !diff.IsEmpty || _pendingDirty) Save();
                 UpdateSummary();
                 foreach (var (record, show) in alerts) if (show) Alert?.Invoke(record);
+                if (unvouched > 0)
+                    Problem = $"{unvouched} dispozitive marcate „conectat” în jurnalul monitorului nu au nicio înregistrare în jurnalul sigilat: deconectarea lor nu a fost trecută în jurnalul de audit.";
                 RadioNotice = string.Join(" · ", _journal.Radios.Where(r => r.BlindNow).Select(r => r.Text));
             }
             finally { _gate.Release(); }
@@ -501,35 +557,75 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Writes a record that D05 needs for every row; a refused write is kept and retried at the next reading (first the older ones).</summary>
         private void Seal(string ev, string detail)
         {
-            _unsealed.Add((ev, detail));
+            _unsealed.Add(new PendingSeal { Id = Guid.NewGuid().ToString("N"), Event = ev, Detail = detail });
             RetryUnsealed();
         }
 
         private void RetryUnsealed()
         {
-            while (_unsealed.Count > 0)
+            IReadOnlySet<string>? done = null;
+            var restored = _unsealed.Where(u => u.Restored).Select(u => u.Id).ToList();
+            if (restored.Count > 0 && _alreadySealed is not null)
             {
-                if (_audit(_unsealed[0].Ev, _unsealed[0].Detail) is { } refused)
+                done = _alreadySealed(restored);
+                if (done is null)
                 {
-                    Problem = $"{_unsealed.Count} înregistrări ale dispozitivelor nu au putut fi trecute în jurnalul de audit (se reîncearcă): " + refused;
+                    Problem = $"{_unsealed.Count} înregistrări ale dispozitivelor așteaptă: jurnalul de audit nu poate fi citit pentru a vedea dacă au fost deja trecute (se reîncearcă).";
                     SyncPending();
                     return;
+                }
+                // sealed before a crash, the pending file not yet updated
+                _unsealed.RemoveAll(u => u.Restored && done.Contains(u.Id));
+            }
+            while (_unsealed.Count > 0)
+            {
+                var p = _unsealed[0];
+                if (_audit(p.Event, p.Persisted ? p.Detail + "; pending_id=" + p.Id : p.Detail) is { } refused)
+                {
+                    Problem = $"{_unsealed.Count} înregistrări ale dispozitivelor nu au putut fi trecute în jurnalul de audit (se reîncearcă): " + refused;
+                    break;
                 }
                 _unsealed.RemoveAt(0);
             }
             SyncPending();
         }
 
-        /// <summary>The records not sealed yet are kept in the journal, flagged pending, so they survive a restart (they stay untrusted until sealed; check D05 says DE VERIFICAT meanwhile).</summary>
+        /// <summary>The records not sealed yet go to the protected pending file, so they survive a restart (check D05 says DE VERIFICAT meanwhile); the journal in memory mirrors them for the page and the report.</summary>
         private void SyncPending()
         {
             lock (_journal)
             {
                 var cur = _journal.PendingSeals;
-                if (cur.Count == _unsealed.Count && cur.Select(p => (p.Event, p.Detail)).SequenceEqual(_unsealed)) return;
-                _journal.PendingSeals = _unsealed.Select(u => new PendingSeal { Event = u.Ev, Detail = u.Detail }).ToList();
-                _pendingDirty = true;
+                if (!cur.Select(p => (p.Event, p.Detail)).SequenceEqual(_unsealed.Select(u => (u.Event, u.Detail))))
+                {
+                    _journal.PendingSeals = _unsealed.Select(Mirror).ToList();
+                    _pendingDirty = true;
+                }
             }
+            if (_pendingStore is null || PendingKey() == _storedPending) return;
+            var (problem, kept) = _pendingStore.Save(_unsealed);
+            foreach (var u in _unsealed.Take(kept)) u.Persisted = true;
+            if (problem is null) _storedPending = PendingKey();
+            else Problem = (Problem + " Înregistrările în așteptare nu au putut fi păstrate pe disc (" + problem + "): dacă închideți aplicația, cele nepăstrate se pierd.").Trim();
+        }
+
+        /// <summary>Whether a record about a device the journal claims may be sealed: this process saw it present, or the sealed audit (or a waiting record) knows it.</summary>
+        private bool Vouched(string identity)
+        {
+            if (_auditReader is null || _seenLive.Contains(identity)) return true;
+            var key = OperationAudit.DeviceField(identity);
+            if (_unsealed.Any(u => u.Event == OperationAudit.DeviceFirstSeen && u.Detail.StartsWith("identity=" + key + ";", StringComparison.OrdinalIgnoreCase))) return true;
+            return SealedAudit() is { ChainValid: true } a
+                && a.Devices.Any(d => d.Identity.Equals(key, StringComparison.OrdinalIgnoreCase) || a.Follow(d.Identity).Equals(key, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>The registration number an alert may rely on: the journal's only when the sealed audit holds the same one (a number written into the file does not silence the alert).</summary>
+        private string ProvenNumber(DeviceJournalEntry e)
+        {
+            var number = DeviceMonitorRules.EffectiveNumber(e);
+            if (number.Trim().Length == 0 || _auditReader is null || SealedAudit() is not { ChainValid: true } a) return number;
+            return a.LastRegistration.TryGetValue(OperationAudit.DeviceField(e.Identity), out var sealedNumber)
+                   && sealedNumber.Equals(OperationAudit.DeviceField(number), StringComparison.Ordinal) ? number : "";
         }
 
         /// <summary>Seals the problem code and the active state of every present in-scope device that is new, reconnected or changed since it was last sealed.</summary>
@@ -598,7 +694,13 @@ namespace LogAnalyzer.UI.ViewModels
             DeviceJournalEntry? e;
             lock (_journal) e = _journal.Find(row.Identity);
             if (e is null) return false;
-            var detail = OperationAudit.DeviceRegistrationChangedDetail(row.Identity, e.Class.ToString(), e.Name, oldValue, newValue);
+            // the old value goes into the sealed audit: it is the sealed one, never what the journal file says
+            var previous = oldValue;
+            if (_auditReader is not null)
+                previous = SealedAudit() is { ChainValid: true } a
+                    ? a.LastRegistration.TryGetValue(OperationAudit.DeviceField(row.Identity), out var was) ? was : ""
+                    : "(neverificat)";
+            var detail = OperationAudit.DeviceRegistrationChangedDetail(row.Identity, e.Class.ToString(), e.Name, previous, newValue);
             if (_audit(OperationAudit.DeviceRegistrationChanged, detail) is { } refused)
             {
                 Problem = "Numărul de înregistrare nu s-a schimbat: jurnalul de audit nu poate fi scris — " + refused;

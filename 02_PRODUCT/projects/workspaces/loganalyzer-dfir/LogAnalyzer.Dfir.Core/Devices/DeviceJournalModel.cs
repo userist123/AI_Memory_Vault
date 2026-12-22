@@ -95,6 +95,12 @@ public sealed class PendingSeal
 {
     [JsonPropertyName("event")] public string Event { get; set; } = "";
     [JsonPropertyName("detail")] public string Detail { get; set; } = "";
+    /// <summary>Set when the record is made; written inside the sealed detail when the record had been kept on disk, so a restart does not seal it twice.</summary>
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    /// <summary>Read from the pending file of an earlier run.</summary>
+    [JsonIgnore] public bool Restored { get; set; }
+    /// <summary>Is in the pending file.</summary>
+    [JsonIgnore] public bool Persisted { get; set; }
 }
 
 /// <summary>
@@ -208,7 +214,7 @@ public sealed class DeviceJournal
     public DeviceJournal Copy() => new()
     {
         Version = Version, Devices = Devices.Select(d => d.Copy()).ToList(), Alerts = [.. Alerts], Runs = Runs.Select(r => r.Copy()).ToList(),
-        Radios = Radios.Select(r => r.Copy()).ToList(), PendingSeals = PendingSeals.Select(p => new PendingSeal { Event = p.Event, Detail = p.Detail }).ToList(), SealingRefused = SealingRefused?.Copy(),
+        Radios = Radios.Select(r => r.Copy()).ToList(), PendingSeals = PendingSeals.Select(p => new PendingSeal { Event = p.Event, Detail = p.Detail, Id = p.Id }).ToList(), SealingRefused = SealingRefused?.Copy(),
     };
 }
 
