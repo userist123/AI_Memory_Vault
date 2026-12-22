@@ -9,6 +9,8 @@ using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("LogAnalyzer.App.Tests")]
+
 namespace LogAnalyzer.Infrastructure.Services
 {
     [SupportedOSPlatform("windows")]
@@ -40,6 +42,9 @@ namespace LogAnalyzer.Infrastructure.Services
                 MigrateLegacyDatabase(legacyDatabasePath);
             }
         }
+
+        /// <summary>Test seam: the database key is given, not read through DPAPI, so the queries can be exercised outside Windows.</summary>
+        internal DatabaseService(string databaseDirectory, byte[] key) : this(databaseDirectory) => _cachedKey = key;
 
         public void InitializeDatabase()
         {
@@ -87,6 +92,53 @@ namespace LogAnalyzer.Infrastructure.Services
                 CREATE INDEX IF NOT EXISTS idx_events_machine ON Events(MachineName);
             ";
             command.ExecuteNonQuery();
+            NormalizeStoredTimes(connection, "Events", "TimeCreated");
+            NormalizeStoredTimes(connection, "Timeline", "Timestamp");
+        }
+
+        /// <summary>
+        /// Rewrites times stored by an older version (local time with an offset) as UTC, so ordering and time filters compare instants. The instant of
+        /// each row is unchanged; a value that is not a date is left as it is. Table and column names are the two constants above, never input.
+        /// </summary>
+        private static void NormalizeStoredTimes(SqliteConnection connection, string table, string column)
+        {
+            using var transaction = connection.BeginTransaction();
+            var changes = new List<(long Id, string Value)>();
+            long lastId = 0;
+            while (true)
+            {
+                changes.Clear();
+                var read = 0;
+                using (var select = connection.CreateCommand())
+                {
+                    select.Transaction = transaction;
+                    select.CommandText = $"SELECT Id, {column} FROM {table} WHERE Id > $last AND {column} NOT LIKE '%Z' ORDER BY Id LIMIT 5000";
+                    select.Parameters.AddWithValue("$last", lastId);
+                    using var reader = select.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        read++;
+                        lastId = reader.GetInt64(0);
+                        if (reader.IsDBNull(1)) continue;
+                        var stored = reader.GetString(1);
+                        var time = StoredTime.Read(stored);
+                        if (time != default || stored.StartsWith("0001-01-01", StringComparison.Ordinal)) changes.Add((lastId, StoredTime.Write(time)));
+                    }
+                }
+                if (read == 0) break;
+                using var update = connection.CreateCommand();
+                update.Transaction = transaction;
+                update.CommandText = $"UPDATE {table} SET {column} = $value WHERE Id = $id";
+                var pValue = update.Parameters.Add("$value", SqliteType.Text);
+                var pId = update.Parameters.Add("$id", SqliteType.Integer);
+                foreach (var (id, value) in changes)
+                {
+                    pValue.Value = value;
+                    pId.Value = id;
+                    update.ExecuteNonQuery();
+                }
+            }
+            transaction.Commit();
         }
 
         public void ClearDatabase()
@@ -146,7 +198,7 @@ namespace LogAnalyzer.Infrastructure.Services
             foreach (var ev in events)
             {
                 pEventId.Value = ev.EventId;
-                pTimeCreated.Value = ev.TimeCreated.ToString("o");
+                pTimeCreated.Value = StoredTime.Write(ev.TimeCreated);
                 pProviderName.Value = ev.ProviderName ?? (object)DBNull.Value;
                 pLevel.Value = ev.Level ?? (object)DBNull.Value;
                 pMachineName.Value = ev.MachineName ?? (object)DBNull.Value;
@@ -204,96 +256,14 @@ namespace LogAnalyzer.Infrastructure.Services
             using var connection = OpenConnection();
             
             var command = connection.CreateCommand();
-            string actualSearch = search ?? string.Empty;
-            var levels = new List<string>();
-            var extraEventIds = new List<int>();
-            DateTime? minTime = null;
-
-            if (actualSearch.StartsWith("[FILTER:"))
-            {
-                int endIdx = actualSearch.IndexOf(']');
-                if (endIdx > 8)
-                {
-                    string filterContent = actualSearch.Substring(8, endIdx - 8);
-                    actualSearch = actualSearch.Substring(endIdx + 1).Trim();
-
-                    var parts = filterContent.Split(';');
-                    foreach (var part in parts)
-                    {
-                        var kv = part.Split(':');
-                        if (kv.Length == 2)
-                        {
-                            var key = kv[0].ToUpper();
-                            var val = kv[1];
-                            if (key == "LEVELS")
-                            {
-                                levels.AddRange(val.Split(','));
-                            }
-                            else if (key == "EVENTIDS")
-                            {
-                                foreach (var idStr in val.Split(','))
-                                {
-                                    if (int.TryParse(idStr, out int parsedId))
-                                        extraEventIds.Add(parsedId);
-                                }
-                            }
-                            else if (key == "TIMEFRAME")
-                            {
-                                if (val == "24H")
-                                    minTime = DateTime.UtcNow.AddDays(-1);
-                                else if (val == "7D")
-                                    minTime = DateTime.UtcNow.AddDays(-7);
-                            }
-                        }
-                    }
-                }
-            }
-
-            var dbLevels = new List<string>();
-            foreach (var lvl in levels)
-            {
-                if (lvl.Equals("Critical", StringComparison.OrdinalIgnoreCase)) dbLevels.Add("Critical");
-                else if (lvl.Equals("High", StringComparison.OrdinalIgnoreCase)) dbLevels.Add("Error");
-                else if (lvl.Equals("Medium", StringComparison.OrdinalIgnoreCase)) dbLevels.Add("Warning");
-                else if (lvl.Equals("Info", StringComparison.OrdinalIgnoreCase)) dbLevels.Add("Information");
-            }
-
-            string query = "SELECT * FROM Events WHERE 1=1";
-            if (!string.IsNullOrWhiteSpace(actualSearch))
-            {
-                query += " AND (EventId LIKE $search OR Message LIKE $search)";
-                command.Parameters.AddWithValue("$search", $"%{actualSearch}%");
-            }
-            
-            var allEventIds = new List<int>();
-            if (targetEventIds != null) allEventIds.AddRange(targetEventIds);
-            allEventIds.AddRange(extraEventIds);
-            if (allEventIds.Count > 0)
-            {
-                query += $" AND EventId IN ({string.Join(",", allEventIds)})";
-            }
-
-            if (dbLevels.Count > 0)
-            {
-                query += $" AND Level IN ({string.Join(",", dbLevels.Select(l => $"'{l}'"))})";
-            }
-
-            if (minTime.HasValue)
-            {
-                query += " AND TimeCreated >= $minTime";
-                command.Parameters.AddWithValue("$minTime", minTime.Value.ToString("o"));
-            }
-
-            query += " ORDER BY TimeCreated DESC LIMIT $limit OFFSET $offset";
-            
-            command.CommandText = query;
-            command.Parameters.AddWithValue("$limit", limit);
-            command.Parameters.AddWithValue("$offset", offset);
+            var where = EventsWhere(command, search, targetEventIds);
+            command.CommandText = "SELECT * FROM Events" + where + " ORDER BY TimeCreated DESC, Id DESC LIMIT $limit OFFSET $offset";
+            AddPage(command, limit, offset);
             
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                DateTime.TryParse(reader.GetString(reader.GetOrdinal("TimeCreated")), out var time);
+                var time = StoredTime.Read(reader.GetString(reader.GetOrdinal("TimeCreated")));
                 list.Add(new ParsedEvent
                 {
                     EventId = reader.GetInt32(reader.GetOrdinal("EventId")),
@@ -316,87 +286,7 @@ namespace LogAnalyzer.Infrastructure.Services
         {
             using var connection = OpenConnection();
             var command = connection.CreateCommand();
-            string actualSearch = search ?? string.Empty;
-            var levels = new List<string>();
-            var extraEventIds = new List<int>();
-            DateTime? minTime = null;
-
-            if (actualSearch.StartsWith("[FILTER:"))
-            {
-                int endIdx = actualSearch.IndexOf(']');
-                if (endIdx > 8)
-                {
-                    string filterContent = actualSearch.Substring(8, endIdx - 8);
-                    actualSearch = actualSearch.Substring(endIdx + 1).Trim();
-
-                    var parts = filterContent.Split(';');
-                    foreach (var part in parts)
-                    {
-                        var kv = part.Split(':');
-                        if (kv.Length == 2)
-                        {
-                            var key = kv[0].ToUpper();
-                            var val = kv[1];
-                            if (key == "LEVELS")
-                            {
-                                levels.AddRange(val.Split(','));
-                            }
-                            else if (key == "EVENTIDS")
-                            {
-                                foreach (var idStr in val.Split(','))
-                                {
-                                    if (int.TryParse(idStr, out int parsedId))
-                                        extraEventIds.Add(parsedId);
-                                }
-                            }
-                            else if (key == "TIMEFRAME")
-                            {
-                                if (val == "24H")
-                                    minTime = DateTime.UtcNow.AddDays(-1);
-                                else if (val == "7D")
-                                    minTime = DateTime.UtcNow.AddDays(-7);
-                            }
-                        }
-                    }
-                }
-            }
-
-            var dbLevels = new List<string>();
-            foreach (var lvl in levels)
-            {
-                if (lvl.Equals("Critical", StringComparison.OrdinalIgnoreCase)) dbLevels.Add("Critical");
-                else if (lvl.Equals("High", StringComparison.OrdinalIgnoreCase)) dbLevels.Add("Error");
-                else if (lvl.Equals("Medium", StringComparison.OrdinalIgnoreCase)) dbLevels.Add("Warning");
-                else if (lvl.Equals("Info", StringComparison.OrdinalIgnoreCase)) dbLevels.Add("Information");
-            }
-
-            string query = "SELECT COUNT(*) FROM Events WHERE 1=1";
-            if (!string.IsNullOrWhiteSpace(actualSearch))
-            {
-                query += " AND (EventId LIKE $search OR Message LIKE $search)";
-                command.Parameters.AddWithValue("$search", $"%{actualSearch}%");
-            }
-            
-            var allEventIds = new List<int>();
-            if (targetEventIds != null) allEventIds.AddRange(targetEventIds);
-            allEventIds.AddRange(extraEventIds);
-            if (allEventIds.Count > 0)
-            {
-                query += $" AND EventId IN ({string.Join(",", allEventIds)})";
-            }
-
-            if (dbLevels.Count > 0)
-            {
-                query += $" AND Level IN ({string.Join(",", dbLevels.Select(l => $"'{l}'"))})";
-            }
-
-            if (minTime.HasValue)
-            {
-                query += " AND TimeCreated >= $minTime";
-                command.Parameters.AddWithValue("$minTime", minTime.Value.ToString("o"));
-            }
-
-            command.CommandText = query;
+            command.CommandText = "SELECT COUNT(*) FROM Events" + EventsWhere(command, search, targetEventIds);
             return Convert.ToInt32(command.ExecuteScalar());
         }
 
@@ -405,35 +295,8 @@ namespace LogAnalyzer.Infrastructure.Services
             var list = new List<RegistryArtifact>();
             using var connection = OpenConnection();
             var command = connection.CreateCommand();
-            string query = "SELECT * FROM RegistryArtifacts WHERE 1=1";
-            
-            string? catFilter = null;
-            string actualSearch = search;
-            if (!string.IsNullOrWhiteSpace(search) && search.StartsWith("[CAT:"))
-            {
-                int endIdx = search.IndexOf(']');
-                if (endIdx > 5)
-                {
-                    catFilter = search.Substring(5, endIdx - 5);
-                    actualSearch = search.Substring(endIdx + 1).Trim();
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(actualSearch))
-            {
-                query += " AND (KeyPath LIKE $search OR ValueName LIKE $search OR ValueData LIKE $search)";
-                command.Parameters.AddWithValue("$search", $"%{actualSearch}%");
-            }
-            if (!string.IsNullOrWhiteSpace(catFilter))
-            {
-                query += " AND Category LIKE $category";
-                command.Parameters.AddWithValue("$category", $"%{catFilter}%");
-            }
-
-            query += " LIMIT $limit OFFSET $offset";
-            command.CommandText = query;
-            command.Parameters.AddWithValue("$limit", limit);
-            command.Parameters.AddWithValue("$offset", offset);
+            command.CommandText = "SELECT * FROM RegistryArtifacts" + RegistryWhere(command, search) + " ORDER BY Id LIMIT $limit OFFSET $offset";
+            AddPage(command, limit, offset);
             
             using var reader = command.ExecuteReader();
             while (reader.Read())
@@ -455,32 +318,7 @@ namespace LogAnalyzer.Infrastructure.Services
         {
             using var connection = OpenConnection();
             var command = connection.CreateCommand();
-            string query = "SELECT COUNT(*) FROM RegistryArtifacts WHERE 1=1";
-            
-            string? catFilter = null;
-            string actualSearch = search;
-            if (!string.IsNullOrWhiteSpace(search) && search.StartsWith("[CAT:"))
-            {
-                int endIdx = search.IndexOf(']');
-                if (endIdx > 5)
-                {
-                    catFilter = search.Substring(5, endIdx - 5);
-                    actualSearch = search.Substring(endIdx + 1).Trim();
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(actualSearch))
-            {
-                query += " AND (KeyPath LIKE $search OR ValueName LIKE $search OR ValueData LIKE $search)";
-                command.Parameters.AddWithValue("$search", $"%{actualSearch}%");
-            }
-            if (!string.IsNullOrWhiteSpace(catFilter))
-            {
-                query += " AND Category LIKE $category";
-                command.Parameters.AddWithValue("$category", $"%{catFilter}%");
-            }
-
-            command.CommandText = query;
+            command.CommandText = "SELECT COUNT(*) FROM RegistryArtifacts" + RegistryWhere(command, search);
             return Convert.ToInt32(command.ExecuteScalar());
         }
 
@@ -489,69 +327,13 @@ namespace LogAnalyzer.Infrastructure.Services
             var list = new List<TimelineItem>();
             using var connection = OpenConnection();
             var command = connection.CreateCommand();
-            string actualSearch = search ?? string.Empty;
-            var levels = new List<string>();
-            DateTime? minTime = null;
-
-            if (actualSearch.StartsWith("[FILTER:"))
-            {
-                int endIdx = actualSearch.IndexOf(']');
-                if (endIdx > 8)
-                {
-                    string filterContent = actualSearch.Substring(8, endIdx - 8);
-                    actualSearch = actualSearch.Substring(endIdx + 1).Trim();
-
-                    var parts = filterContent.Split(';');
-                    foreach (var part in parts)
-                    {
-                        var kv = part.Split(':');
-                        if (kv.Length == 2)
-                        {
-                            var key = kv[0].ToUpper();
-                            var val = kv[1];
-                            if (key == "LEVELS")
-                            {
-                                levels.AddRange(val.Split(','));
-                            }
-                            else if (key == "TIMEFRAME")
-                            {
-                                if (val == "24H")
-                                    minTime = DateTime.UtcNow.AddDays(-1);
-                                else if (val == "7D")
-                                    minTime = DateTime.UtcNow.AddDays(-7);
-                            }
-                        }
-                    }
-                }
-            }
-
-            string query = "SELECT * FROM Timeline WHERE 1=1";
-            if (!string.IsNullOrWhiteSpace(actualSearch))
-            {
-                query += " AND (Category LIKE $search OR Description LIKE $search)";
-                command.Parameters.AddWithValue("$search", $"%{actualSearch}%");
-            }
-
-            if (levels.Count > 0)
-            {
-                query += $" AND Severity IN ({string.Join(",", levels.Select(l => $"'{l}'"))})";
-            }
-
-            if (minTime.HasValue)
-            {
-                query += " AND Timestamp >= $minTime";
-                command.Parameters.AddWithValue("$minTime", minTime.Value.ToString("o"));
-            }
-
-            query += " ORDER BY Timestamp DESC LIMIT $limit OFFSET $offset";
-            command.CommandText = query;
-            command.Parameters.AddWithValue("$limit", limit);
-            command.Parameters.AddWithValue("$offset", offset);
+            command.CommandText = "SELECT * FROM Timeline" + TimelineWhere(command, search) + " ORDER BY Timestamp DESC, Id DESC LIMIT $limit OFFSET $offset";
+            AddPage(command, limit, offset);
             
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                DateTime.TryParse(reader.GetString(reader.GetOrdinal("Timestamp")), out var time);
+                var time = StoredTime.Read(reader.GetString(reader.GetOrdinal("Timestamp")));
                 list.Add(new TimelineItem
                 {
                     Timestamp = time,
@@ -570,61 +352,7 @@ namespace LogAnalyzer.Infrastructure.Services
         {
             using var connection = OpenConnection();
             var command = connection.CreateCommand();
-            string actualSearch = search ?? string.Empty;
-            var levels = new List<string>();
-            DateTime? minTime = null;
-
-            if (actualSearch.StartsWith("[FILTER:"))
-            {
-                int endIdx = actualSearch.IndexOf(']');
-                if (endIdx > 8)
-                {
-                    string filterContent = actualSearch.Substring(8, endIdx - 8);
-                    actualSearch = actualSearch.Substring(endIdx + 1).Trim();
-
-                    var parts = filterContent.Split(';');
-                    foreach (var part in parts)
-                    {
-                        var kv = part.Split(':');
-                        if (kv.Length == 2)
-                        {
-                            var key = kv[0].ToUpper();
-                            var val = kv[1];
-                            if (key == "LEVELS")
-                            {
-                                levels.AddRange(val.Split(','));
-                            }
-                            else if (key == "TIMEFRAME")
-                            {
-                                if (val == "24H")
-                                    minTime = DateTime.UtcNow.AddDays(-1);
-                                else if (val == "7D")
-                                    minTime = DateTime.UtcNow.AddDays(-7);
-                            }
-                        }
-                    }
-                }
-            }
-
-            string query = "SELECT COUNT(*) FROM Timeline WHERE 1=1";
-            if (!string.IsNullOrWhiteSpace(actualSearch))
-            {
-                query += " AND (Category LIKE $search OR Description LIKE $search)";
-                command.Parameters.AddWithValue("$search", $"%{actualSearch}%");
-            }
-
-            if (levels.Count > 0)
-            {
-                query += $" AND Severity IN ({string.Join(",", levels.Select(l => $"'{l}'"))})";
-            }
-
-            if (minTime.HasValue)
-            {
-                query += " AND Timestamp >= $minTime";
-                command.Parameters.AddWithValue("$minTime", minTime.Value.ToString("o"));
-            }
-
-            command.CommandText = query;
+            command.CommandText = "SELECT COUNT(*) FROM Timeline" + TimelineWhere(command, search);
             return Convert.ToInt32(command.ExecuteScalar());
         }
 
@@ -653,7 +381,7 @@ namespace LogAnalyzer.Infrastructure.Services
             
             foreach (var item in timelineItems)
             {
-                pTimestamp.Value = item.Timestamp.ToString("o");
+                pTimestamp.Value = StoredTime.Write(item.Timestamp);
                 pSource.Value = item.Source;
                 pCategory.Value = item.Category;
                 pSeverity.Value = item.Severity ?? (object)DBNull.Value;
@@ -673,6 +401,137 @@ namespace LogAnalyzer.Infrastructure.Services
             command.CommandText = "SELECT COUNT(DISTINCT MachineName) FROM Events";
             return Convert.ToInt32(command.ExecuteScalar());
         }
+
+        // A negative LIMIT means "no limit" in SQLite: a page is never that.
+        private static void AddPage(SqliteCommand command, int limit, int offset)
+        {
+            command.Parameters.AddWithValue("$limit", Math.Max(0, limit));
+            command.Parameters.AddWithValue("$offset", Math.Max(0, offset));
+        }
+
+        /// <summary>The "[FILTER:LEVELS:..;EVENTIDS:..;TIMEFRAME:..]text" search of the event filters.</summary>
+        private sealed record EventFilter(string Text, List<string>? Levels, List<int> EventIds, DateTime? MinUtc)
+        {
+            public static EventFilter Parse(string? search)
+            {
+                var text = search ?? string.Empty;
+                List<string>? levels = null;
+                var ids = new List<int>();
+                DateTime? min = null;
+                var end = text.StartsWith("[FILTER:", StringComparison.Ordinal) ? text.IndexOf(']') : -1;
+                if (end > 8)
+                {
+                    foreach (var part in text.Substring(8, end - 8).Split(';'))
+                    {
+                        var kv = part.Split(':');
+                        if (kv.Length != 2) continue;
+                        var key = kv[0].ToUpperInvariant();
+                        if (key == "LEVELS") levels = kv[1].Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+                        else if (key == "EVENTIDS")
+                            foreach (var id in kv[1].Split(','))
+                            {
+                                if (int.TryParse(id, out var parsed)) ids.Add(parsed);
+                            }
+                        else if (key == "TIMEFRAME")
+                            min = kv[1] == "24H" ? DateTime.UtcNow.AddDays(-1) : kv[1] == "7D" ? DateTime.UtcNow.AddDays(-7) : null;
+                    }
+                    text = text.Substring(end + 1).Trim();
+                }
+                return new EventFilter(text, levels, ids, min);
+            }
+        }
+
+        // the names one severity filter stands for: Windows level names in Events, the application's severity words in Timeline
+        private static readonly Dictionary<string, string[]> EventLevelNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Critical"] = ["Critical"], ["High"] = ["Error"], ["Medium"] = ["Warning"], ["Info"] = ["Information", "Info"],
+        };
+
+        private static readonly Dictionary<string, string[]> TimelineSeverityNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Critical"] = ["Critical", "Critic"], ["High"] = ["High", "Error"], ["Medium"] = ["Medium", "Warning", "Avertizare"],
+            ["Info"] = ["Info", "Information", "Informativ"],
+        };
+
+        /// <summary>" AND column IN (...)" for the chosen severities; no severity chosen means no row, never all of them.</summary>
+        private static string SeverityClause(SqliteCommand command, string column, List<string>? levels, Dictionary<string, string[]> names)
+        {
+            if (levels is null) return "";
+            var parameters = new List<string>();
+            foreach (var value in levels.SelectMany(l => names.TryGetValue(l, out var n) ? n : []))
+            {
+                var name = "$level" + parameters.Count;
+                command.Parameters.AddWithValue(name, value);
+                parameters.Add(name);
+            }
+            return parameters.Count == 0 ? " AND 0" : $" AND {column} IN ({string.Join(",", parameters)})";
+        }
+
+        private static string EventsWhere(SqliteCommand command, string? search, List<int>? targetEventIds)
+        {
+            var filter = EventFilter.Parse(search);
+            var where = " WHERE 1=1";
+            if (!string.IsNullOrWhiteSpace(filter.Text))
+            {
+                where += " AND (EventId LIKE $search OR Message LIKE $search OR ProviderName LIKE $search OR MachineName LIKE $search)";
+                command.Parameters.AddWithValue("$search", $"%{filter.Text}%");
+            }
+            var ids = (targetEventIds ?? []).Concat(filter.EventIds).ToList();
+            if (ids.Count > 0) where += $" AND EventId IN ({string.Join(",", ids)})";   // integers only
+            where += SeverityClause(command, "Level", filter.Levels, EventLevelNames);
+            if (filter.MinUtc is { } min)
+            {
+                where += " AND TimeCreated >= $minTime";
+                command.Parameters.AddWithValue("$minTime", StoredTime.Write(min));
+            }
+            return where;
+        }
+
+        private static string TimelineWhere(SqliteCommand command, string? search)
+        {
+            var filter = EventFilter.Parse(search);
+            var where = " WHERE 1=1";
+            if (!string.IsNullOrWhiteSpace(filter.Text))
+            {
+                where += " AND (Category LIKE $search OR Description LIKE $search OR UserOrHost LIKE $search)";
+                command.Parameters.AddWithValue("$search", $"%{filter.Text}%");
+            }
+            where += SeverityClause(command, "Severity", filter.Levels, TimelineSeverityNames);
+            if (filter.MinUtc is { } min)
+            {
+                where += " AND Timestamp >= $minTime";
+                command.Parameters.AddWithValue("$minTime", StoredTime.Write(min));
+            }
+            return where;
+        }
+
+        private static string RegistryWhere(SqliteCommand command, string? search)
+        {
+            string? category = null;
+            var text = search;
+            if (!string.IsNullOrWhiteSpace(search) && search.StartsWith("[CAT:", StringComparison.Ordinal))
+            {
+                var end = search.IndexOf(']');
+                if (end > 5)
+                {
+                    category = search.Substring(5, end - 5);
+                    text = search.Substring(end + 1).Trim();
+                }
+            }
+            var where = " WHERE 1=1";
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                where += " AND (KeyPath LIKE $search OR ValueName LIKE $search OR ValueData LIKE $search OR Category LIKE $search)";
+                command.Parameters.AddWithValue("$search", $"%{text}%");
+            }
+            if (!string.IsNullOrWhiteSpace(category))
+            {
+                where += " AND Category LIKE $category";
+                command.Parameters.AddWithValue("$category", $"%{category}%");
+            }
+            return where;
+        }
+
         private SqliteConnection OpenConnection()
         {
             return OpenEncryptedConnection(_dbPath);

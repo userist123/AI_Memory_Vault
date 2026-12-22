@@ -669,7 +669,7 @@ namespace LogAnalyzer.UI.ViewModels
             // (a test host; production always registers it) the module base set applies.
             _licenseRights = RightsFrom(license);
             // the timeline side panel is recomputed from the events shown whenever they change (never fixed sample text)
-            TimelineItems.CollectionChanged += (_, _) => OnPropertyChanged(nameof(TimelineSummary));
+            TimelineItems.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(TimelineSummary)); OnPropertyChanged(nameof(TimelinePageSummary)); };
             // a failure to write the sealed audit is never silent: banner (AuditHealth) and the status line (weak: the health object lives for the process)
             System.ComponentModel.PropertyChangedEventManager.AddHandler(AuditHealth, (_, e) => { if (AuditHealth.HasWarning) StatusMessage = AuditHealth.Warning; },
                 nameof(LogAnalyzer.UI.Services.AuditHealth.Warning));
@@ -788,13 +788,20 @@ namespace LogAnalyzer.UI.ViewModels
                 string filteredSearch = GetFilteredSearchText(SearchEventsText);
                 var targetIds = SelectedProfile?.TargetEventIds ?? new List<int>();
                 int count = _databaseService.GetEventsCount(filteredSearch, null, targetIds);
-                EvtxTotalPages = Math.Max(1, (int)Math.Ceiling((double)count / PageSize));
+                EvtxTotalPages = GridPaging.TotalPages(count, PageSize);
+                if (EvtxCurrentPage != GridPaging.Clamp(EvtxCurrentPage, EvtxTotalPages)) { EvtxCurrentPage = GridPaging.Clamp(EvtxCurrentPage, EvtxTotalPages); return; }   // the change reloads
+                EvtxRowsText = GridPaging.RowsText(EvtxCurrentPage, PageSize, count);
                 
                 var list = _databaseService.GetEvents(PageSize, (EvtxCurrentPage - 1) * PageSize, filteredSearch, null, targetIds);
                 Events.Clear();
                 Events.AddRange(list);
             }
-            catch (Exception ex) { StatusMessage = $"Evenimentele nu au putut fi citite din baza locală: {ex.Message}"; }
+            catch (Exception ex)
+            {
+                Events.Clear();
+                EvtxRowsText = "Evenimentele nu au putut fi citite din baza locală.";
+                StatusMessage = $"Evenimentele nu au putut fi citite din baza locală: {ex.Message}";
+            }
         }
 
         private void ReloadRegistryFromDb()
@@ -812,13 +819,23 @@ namespace LogAnalyzer.UI.ViewModels
                 }
 
                 int count = _databaseService.GetRegistryArtifactsCount(searchPayload);
-                RegistryTotalPages = Math.Max(1, (int)Math.Ceiling((double)count / PageSize));
+                RegistryTotalPages = GridPaging.TotalPages(count, PageSize);
+                if (RegistryCurrentPage != GridPaging.Clamp(RegistryCurrentPage, RegistryTotalPages)) { RegistryCurrentPage = GridPaging.Clamp(RegistryCurrentPage, RegistryTotalPages); return; }
+                RegistryRowsText = GridPaging.RowsText(RegistryCurrentPage, PageSize, count);
+                IsRegistryEmpty = count == 0;
+                RegistryEmptyText = string.IsNullOrEmpty(searchPayload) ? NoRegistryLoaded : NoRegistryMatch;
                 
                 var list = _databaseService.GetRegistryArtifacts(PageSize, (RegistryCurrentPage - 1) * PageSize, searchPayload);
                 RegistryArtifacts.Clear();
                 RegistryArtifacts.AddRange(list);
             }
-            catch (Exception ex) { StatusMessage = $"Artefactele de registru nu au putut fi citite din baza locală: {ex.Message}"; }
+            catch (Exception ex)
+            {
+                RegistryArtifacts.Clear();
+                RegistryRowsText = "Artefactele de registru nu au putut fi citite din baza locală.";
+                IsRegistryEmpty = false;
+                StatusMessage = $"Artefactele de registru nu au putut fi citite din baza locală: {ex.Message}";
+            }
         }
 
         private void ReloadTimelineFromDb()
@@ -827,16 +844,21 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 string filteredSearch = GetFilteredSearchText(SearchEventsText);
                 int count = _databaseService.GetTimelineCount(filteredSearch);
-                TimelineTotalPages = Math.Max(1, (int)Math.Ceiling((double)count / PageSize));
+                TimelineTotalPages = GridPaging.TotalPages(count, PageSize);
+                if (TimelineCurrentPage != GridPaging.Clamp(TimelineCurrentPage, TimelineTotalPages)) { TimelineCurrentPage = GridPaging.Clamp(TimelineCurrentPage, TimelineTotalPages); return; }
+                TimelineRowsText = GridPaging.RowsText(TimelineCurrentPage, PageSize, count);
+                TimelineFilterNote = filteredSearch.Length == 0 ? "" : "Lista este filtrată de căutarea și de filtrele de pe pagina „Jurnale Windows”.";
                 
                 var list = _databaseService.GetTimeline(PageSize, (TimelineCurrentPage - 1) * PageSize, filteredSearch);
                 TimelineItems.Clear();
                 TimelineItems.AddRange(list);
-
             }
-            catch 
+            catch (Exception ex)
             {
-                // Nothing loaded: the timeline stays empty (no sample data is ever shown as evidence).
+                // Nothing loaded: the timeline stays empty (no sample data is ever shown as evidence), and the page says why.
+                TimelineItems.Clear();
+                TimelineRowsText = "Cronologia nu a putut fi citită din baza locală.";
+                StatusMessage = $"Cronologia nu a putut fi citită din baza locală: {ex.Message}";
             }
         }
 
@@ -969,8 +991,9 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (item != null)
             {
-                if (!CopyAudited("timestamp", item.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss.fff"))) return;
-                StatusMessage = "UTC Timestamp copied to clipboard.";
+                if (LogAnalyzer.UI.Views.DateDisplay.IsoUtc(item.TimeCreated) is not { } utc) { StatusMessage = "Evenimentul nu are marcaj de timp; nu s-a copiat nimic."; return; }
+                if (!CopyAudited("timestamp", utc)) return;
+                StatusMessage = $"Marcajul de timp UTC a fost copiat: {utc}";
             }
         }
 
@@ -1397,7 +1420,8 @@ namespace LogAnalyzer.UI.ViewModels
             var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Selectează directorul rădăcină pentru audit" };
             if (dialog.ShowDialog() == true)
             {
-                CollectionOutputDir = dialog.FolderName;
+                if (CollectionPlan.FolderRefusal(dialog.FolderName) is { } why) StatusMessage = why;
+                else CollectionOutputDir = dialog.FolderName;
             }
         }
 
@@ -1406,8 +1430,12 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             if (IsCollectionRunning) { StatusMessage = "Colectarea rulează deja; așteptați să se termine."; return; }
+            if (!IsCollectionAvailable) { StatusMessage = CollectionPlan.Unavailable; return; }
+            if (CollectionPlan.FolderRefusal(CollectionOutputDir) is { } folderRefusal) { StatusMessage = folderRefusal; CollectionResultText = folderRefusal; return; }
             IsCollectionRunning = true;
             CollectionLogs = string.Empty;
+            CollectionResultText = "Colectarea rulează…";
+            var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
 
             try
             {
@@ -1416,14 +1444,19 @@ namespace LogAnalyzer.UI.ViewModels
                 if (await LogAnalyzer.UI.Services.ExportAudit.RunAsync(LiveCaseId, "live-triage-collection", 1, outDir, () => _collectionService.RunCollectionAsync(
                     SelectedTargetType,
                     outDir,
-                    CollectionHostname,
-                    log => App.Current.Dispatcher.Invoke(() => CollectionLogs = LogAnalyzer.Core.Services.BoundedText.Append(CollectionLogs, log))
-                )) is { } refused) ShowExportRefused(refused);
-                else Home.NoteLiveCaseUsed();   // 2026-10-23: the live collection is exported for the station's LIVE case: it is listed in „Cazuri recente”
+                    CollectionPlan.HostnameFor(SelectedTargetType, CollectionHostname, Environment.MachineName),
+                    log => { lines.Enqueue(log); App.Current.Dispatcher.Invoke(() => CollectionLogs = LogAnalyzer.Core.Services.BoundedText.Append(CollectionLogs, log)); }
+                )) is { } refused) { ShowExportRefused(refused); CollectionResultText = refused; }
+                else
+                {
+                    CollectionResultText = CollectionPlan.Result(lines, outDir);
+                    Home.NoteLiveCaseUsed();   // 2026-10-23: the live collection is exported for the station's LIVE case: it is listed in „Cazuri recente”
+                }
             }
             catch (Exception ex)
             {
                 CollectionLogs += $"[Eroare fatală] {ex.Message}" + Environment.NewLine;
+                CollectionResultText = $"Colectarea s-a oprit cu o eroare: {ex.Message}";
             }
             finally
             {
@@ -2922,9 +2955,9 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 var saveDialog = new SaveFileDialog
                 {
-                    Title = "Salvați Certificatul Oficial de Sanitizare PDF",
-                    Filter = "Certificat Sanitizare PDF (*.pdf)|*.pdf",
-                    FileName = $"Certificat_Sanitizare_NIST_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
+                    Title = "Salvați raportul de suprascriere (PDF)",
+                    Filter = "Raport de suprascriere (PDF) (*.pdf)|*.pdf",
+                    FileName = $"Raport_suprascriere_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
                 };
 
                 if (saveDialog.ShowDialog() == true)
@@ -2946,7 +2979,7 @@ namespace LogAnalyzer.UI.ViewModels
                             _sanitizationPdfGenerator.GeneratePdfCertificate(saveDialog.FileName, certData);
                             var verdict = result.ReadBackVerdict;   // a read-back that found data is EȘUATĂ, not NEVERIFICATĂ
                             _provenanceLedger.AppendEntry("MEDIA_SANITIZED_CERT_PDF", saveDialog.FileName, result.PostSanitizationSha256,
-                                $"Suprascriere {result.Method} pe '{Path.GetFileName(targetFile)}', {verdict}. Hash audit certificat: {certData.TamperEvidentAuditHash}.");
+                                $"Suprascriere {result.Method} pe '{Path.GetFileName(targetFile)}', {verdict}. Hash audit al raportului: {certData.TamperEvidentAuditHash}.");
 
                             MessageBox.Show($"Fișierul a fost suprascris; zeroizarea este {verdict}.\n\nRaportul PDF a fost salvat în:\n{saveDialog.FileName}\n\n" +
                                 "Seria dispozitivului și al doilea operator nu sunt cunoscute de aplicație și apar ca NEDECLARAT.",

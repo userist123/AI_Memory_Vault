@@ -5,6 +5,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Page Header -->
@@ -13,8 +14,7 @@
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <Border Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,6">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Evenimente: " FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                        <TextBlock Text="{Binding TimelineItems.Count, FallbackValue=0}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource CyanAccentBrush}" Margin="6,0,0,0"/>
+                        <TextBlock Text="{Binding TimelineRowsText}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -48,13 +48,13 @@
                             <DataTemplate>
                                 <Grid Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130"/>
+                                        <ColumnDefinition Width="170"/>
                                         <ColumnDefinition Width="28"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
 
                                     <!-- Monospace Timestamp -->
-                                    <TextBlock Grid.Column="0" Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss}'}" FontSize="12" FontWeight="Bold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                    <TextBlock Grid.Column="0" Text="{Binding Timestamp, Converter={x:Static sevc:EventTimeConverter.Instance}, ConverterParameter=UTC}" TextWrapping="Wrap" FontSize="12" FontWeight="Bold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
 
                                     <!-- Vertical Axis & Glowing Dot -->
                                     <Grid Grid.Column="1" HorizontalAlignment="Center">
@@ -92,26 +92,43 @@
                     <TextBlock Text="Rezumatul paginii" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,14"/>
 
                     <TextBlock Text="Evenimente afișate" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBlock Text="{Binding TimelineSummary.Count, FallbackValue=0}" FontSize="18" FontWeight="SemiBold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}" Margin="0,0,0,14"/>
+                    <TextBlock Text="{Binding TimelinePageSummary.Count, FallbackValue=0}" FontSize="18" FontWeight="SemiBold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}" Margin="0,0,0,14"/>
 
                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,14"/>
 
                     <TextBlock Text="Primul eveniment" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBlock Text="{Binding TimelineSummary.First}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                    <TextBlock Text="{Binding TimelinePageSummary.First}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
 
                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,14"/>
 
                     <TextBlock Text="Ultimul eveniment" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBlock Text="{Binding TimelineSummary.Last}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                    <TextBlock Text="{Binding TimelinePageSummary.Last}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
 
                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,14"/>
 
                     <TextBlock Text="Cea mai mare severitate" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                    <TextBlock Text="{Binding TimelineSummary.Peak}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <TextBlock Text="{Binding TimelinePageSummary.Peak}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16"/>
 
+                    <TextBlock Text="{Binding TimelineFilterNote}" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock Text="Valorile sunt calculate din evenimentele afișate pe această pagină a cronologiei." FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </Grid>
+
+        <DockPanel Grid.Row="2" Margin="0,8,0,0" LastChildFill="True">
+                <WrapPanel DockPanel.Dock="Right">
+                    <Button Content="Prima" AutomationProperties.Name="Prima pagină" ToolTip="Prima pagină" Command="{Binding FirstTimelinePageCommand}" MinWidth="70" Margin="2,0"/>
+                    <Button Content="◀ Înapoi" AutomationProperties.Name="Pagina anterioară" ToolTip="Pagina anterioară" Command="{Binding PrevTimelinePageCommand}" MinWidth="80" Margin="2,0"/>
+                    <TextBlock Text="{Binding TimelineCurrentPage}" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" Margin="8,0" FontWeight="Bold"/>
+                    <TextBlock Text=" / " VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="{Binding TimelineTotalPages}" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,8,0"/>
+                    <Button Content="Înainte ▶" AutomationProperties.Name="Pagina următoare" ToolTip="Pagina următoare" Command="{Binding NextTimelinePageCommand}" MinWidth="80" Margin="2,0"/>
+                    <Button Content="Ultima" AutomationProperties.Name="Ultima pagină" ToolTip="Ultima pagină" Command="{Binding LastTimelinePageCommand}" MinWidth="70" Margin="2,0"/>
+                </WrapPanel>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding TimelineRowsText}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
+                    <TextBlock Text="100 pe pagină, de la cele mai noi." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                </StackPanel>
+            </DockPanel>
     </Grid>
 </UserControl>
