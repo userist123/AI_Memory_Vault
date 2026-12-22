@@ -129,7 +129,7 @@ public sealed class IdentityGraphTests
         var lines = LogAnalyzer.Dfir.Windows.Investigation.InvestigationReportText.IdentityLines(rep, IdentityGraph.Build(rep, tl));
         Assert.Contains(lines, l => l.Warn && l.Text.Contains("controler"));                                  // no DC log: said before the accounts
         var row = Assert.Single(lines, l => l.Text.StartsWith(@"LAB\ana", StringComparison.Ordinal));
-        Assert.Contains("1 sesiune, 1 proces, 0 resurse", row.Text);
+        Assert.Contains("1 sesiune, 1 proces, nicio resursă", row.Text);
         Assert.True(lines.ToList().FindIndex(l => l.Warn) < lines.ToList().IndexOf(row));
         Assert.Contains(LogAnalyzer.Dfir.Windows.Investigation.InvestigationReportText.IdentityLines(null, null), l => l.Text.Contains("versiune anterioară"));
     }

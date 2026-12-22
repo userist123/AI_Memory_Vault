@@ -167,7 +167,7 @@ public sealed class HomeTextFixes20261022Tests
     {
         var vm = File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "InvestigationViewModel.cs"));
         Assert.Contains("Timeline.Count.ToString(\"N0\", Ro)", vm);
-        Assert.Contains("RomanianOperation[_result.State].ToLower(Ro)", vm);
+        Assert.Contains("RomanianOperation[made.State].ToLower(Ro)", vm);
         Assert.Contains("RoLabels.Severity(c.Severity).ToLower(Ro)", vm);
         Assert.DoesNotContain("[{c.Severity.ToSpec()}]", vm);
     }

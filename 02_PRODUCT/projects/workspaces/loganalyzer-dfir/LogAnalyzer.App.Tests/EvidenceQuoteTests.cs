@@ -162,7 +162,7 @@ public sealed class EvidenceQuoteTests
             InvestigationReportPdf.Write(r, Path.Combine(k.Dir, "citat.pdf"), "investigator");
             Assert.Contains("Citat: „TargetUserName=alice.demo; LogonType=3”", text);
             Assert.Contains("Ora din: EVTX TimeCreated · canal: Security", text);
-            Assert.Contains("compară valorile cu rândul „Citat:”", text);
+            Assert.Contains("comparați valorile cu rândul „Citat:”", text);
 
             // a masked export must not print the original user name inside the quote
             string masked = "";

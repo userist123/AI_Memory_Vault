@@ -85,7 +85,10 @@ public sealed class OwnerSummaryTests : IDisposable
     public void A_grave_mistake_is_listed_once_on_page_one_in_the_box_not_again_under_ce_este_grav()
     {
         var text = Print([F("F-0001", "CFG-SMB1", Severity.High, "Problema grava unica", 1), .. ThreeMedium()]);
-        Assert.Equal(1, Regex.Count(text[..text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal)], "Problema grava unica"));
+        var pageOne = text[..text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal)];
+        // „Ce este grav” tells it in the plain sentence of its rule; the technical title waits in the part for specialists
+        Assert.Equal(1, Regex.Count(pageOne, "protocolul vechi de partajare SMB1"));
+        Assert.DoesNotContain("Problema grava unica", pageOne);
         // told by name under "Ce este grav"; the list below says what to do about it, by its code
         Assert.Contains("Ridicată · F-0001 (descrisă mai sus) → Ce faceți:", Box(text));
     }

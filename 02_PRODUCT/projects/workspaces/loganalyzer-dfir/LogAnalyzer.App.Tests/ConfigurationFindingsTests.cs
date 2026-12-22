@@ -186,8 +186,8 @@ public sealed class ConfigurationFindingsTests : IDisposable
         Assert.Contains("controlul contului de utilizator (UAC) dezactivat", sec);
         Assert.Contains("parolele utilizatorilor conectați în clar în memorie (WDigest)", sec);
         Assert.Contains("Citat: „EnableLUA = 0”", sec);
-        Assert.Contains("sursa orei: Registry LastWrite (cheie)", sec);
-        Assert.Contains("(canal: Registry)", sec);
+        Assert.Contains("sursa orei: ultima scriere a cheii de registru", sec);
+        Assert.DoesNotContain("canal: Registry", sec);   // an internal name of the channel, not a Windows event log
         Assert.Contains(@"reg query ""HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"" /v EnableLUA", sec);
         Assert.Contains("Greșeli găsite: 2 (", text);
     }

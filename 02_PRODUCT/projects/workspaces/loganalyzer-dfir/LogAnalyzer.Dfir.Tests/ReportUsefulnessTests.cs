@@ -415,7 +415,9 @@ public sealed class ReportUsefulnessTests : IDisposable
     public void Headline_boxes_agree_with_the_count_and_the_legend_text_is_feminine()
     {
         var (text, _) = Render(Fixture("box"), ReportAudience.Everything);
-        Assert.Contains("0 cu probe verificate · 1 indicativă", text.Replace("\n", " "));
+        // only the parts that are there: a zero says nothing
+        Assert.Contains("1 indicativă", text.Replace("\n", " "));
+        Assert.DoesNotContain("0 cu probe verificate", text.Replace("\n", " "));
         Assert.Contains(InvestigationReportText.SupportedMeans, text);
         Assert.DoesNotContain("confirmată de verificarea automată", text);
     }
