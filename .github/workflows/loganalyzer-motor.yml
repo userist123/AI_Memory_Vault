@@ -66,7 +66,16 @@ jobs:
         shell: pwsh
         run: ./check/Test-Engine.ps1 -Engine "$env:RUNNER_TEMP/motor/LogAnalyzer.Motor.exe" -Machine $env:GITHUB_WORKSPACE, $env:USERPROFILE, $env:RUNNER_TEMP
 
-      # Windows PowerShell 5.1, the one that every Windows has
+      # Both in Windows PowerShell 5.1, the one that every Windows has. A comparison that cannot fail proves nothing: every fault planted in it must
+      # be found.
+      - name: The comparison finds planted faults
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File check/Test-Compare.ps1
+          exit $LASTEXITCODE
+
+      # The runner has the rights the script needs for a log of its own, which it fills, reads and removes: anything it could not check ends with
+      # the exit code 2, and the job fails.
       - name: Compare with Windows
         shell: powershell
         run: |

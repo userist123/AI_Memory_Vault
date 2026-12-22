@@ -1,7 +1,8 @@
 //! Text of the log as escaped UTF-8. A character XML 1.0 forbids (C0 controls other than tab, LF and CR, U+FFFE, U+FFFF, half of a
 //! surrogate pair) is written as `_`, one for each UTF-16 unit: that is what Windows Server 2025 writes.
 
-/// Where the text goes: attribute values are written between apostrophes.
+/// Where the text goes: attribute values are written between apostrophes. Windows Server 2025 escapes `>` in the text of an element and
+/// leaves it as it is in an attribute (`Name='pSubStatus->PrimaryBlobUnsealStatus'`); XML allows both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
     Content,
@@ -13,9 +14,10 @@ pub const MAX_BYTES_PER_UNIT: usize = 6;
 
 const FORBIDDEN: u8 = b'_';
 
-/// Sixteen units that need no escape, as bytes. Written so that the compiler can do it without branches.
+/// Sixteen units that need no escape, as bytes. Written so that the compiler can do it without branches. `third` = what is escaped at this
+/// place besides `&` and `<`.
 #[inline(always)]
-fn plain_block(units: &[[u8; 2]; 16], quote: u16) -> Option<[u8; 16]> {
+fn plain_block(units: &[[u8; 2]; 16], third: u16) -> Option<[u8; 16]> {
     let mut bytes = [0; 16];
     let mut other = 0;
     for (byte, unit) in bytes.iter_mut().zip(units) {
@@ -23,8 +25,7 @@ fn plain_block(units: &[[u8; 2]; 16], quote: u16) -> Option<[u8; 16]> {
         other |= (u.wrapping_sub(0x20) > 0x5E) as u16
             | (u == b'&' as u16) as u16
             | (u == b'<' as u16) as u16
-            | (u == b'>' as u16) as u16
-            | (u == quote) as u16;
+            | (u == third) as u16;
         *byte = u as u8;
     }
     (other == 0).then_some(bytes)
@@ -32,13 +33,12 @@ fn plain_block(units: &[[u8; 2]; 16], quote: u16) -> Option<[u8; 16]> {
 
 /// Appends UTF-16LE text up to its first NUL (Windows ends the text there too); an odd last byte is left out.
 pub fn push_utf16(out: &mut Vec<u8>, text: &[u8], place: Place) {
-    // Outside an attribute an apostrophe needs nothing: look for `&` twice.
-    let quote = if place == Place::Attribute { b'\'' } else { b'&' } as u16;
+    let third = if place == Place::Attribute { b'\'' } else { b'>' } as u16;
     let units = text.as_chunks::<2>().0;
     let mut at = 0;
     while at < units.len() {
         while let Some(block) = units[at..].first_chunk::<16>() {
-            let Some(bytes) = plain_block(block, quote) else { break };
+            let Some(bytes) = plain_block(block, third) else { break };
             out.extend_from_slice(&bytes);
             at += 16;
         }
@@ -108,7 +108,7 @@ fn push_ascii(out: &mut Vec<u8>, byte: u8, place: Place) {
     match byte {
         b'&' => out.extend_from_slice(b"&amp;"),
         b'<' => out.extend_from_slice(b"&lt;"),
-        b'>' => out.extend_from_slice(b"&gt;"),
+        b'>' if place == Place::Content => out.extend_from_slice(b"&gt;"),
         b'\'' if place == Place::Attribute => out.extend_from_slice(b"&apos;"),
         b'\t' | b'\n' | b'\r' | 0x20.. => out.push(byte),
         _ => out.push(FORBIDDEN),
@@ -151,7 +151,7 @@ mod tests {
             .map(|c| match c {
                 Ok('&') => "&amp;".into(),
                 Ok('<') => "&lt;".into(),
-                Ok('>') => "&gt;".into(),
+                Ok('>') if place == Place::Content => "&gt;".into(),
                 Ok('\'') if place == Place::Attribute => "&apos;".into(),
                 Ok(c) if allowed(c) => c.to_string(),
                 _ => "_".into(),
@@ -176,6 +176,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What Windows Server 2025 wrote for these texts.
+    #[test]
+    fn an_attribute_keeps_the_sign_that_an_element_escapes() {
+        let units: Vec<u16> = "pSubStatus->PrimaryBlobUnsealStatus".encode_utf16().collect();
+        assert_eq!(utf16(&units, Place::Attribute), "pSubStatus->PrimaryBlobUnsealStatus");
+        assert_eq!(utf16(&units, Place::Content), "pSubStatus-&gt;PrimaryBlobUnsealStatus");
+        let ansi = |place| {
+            let mut out = Vec::new();
+            push_ansi(&mut out, b"a>'<&", place);
+            String::from_utf8(out).unwrap()
+        };
+        assert_eq!((ansi(Place::Attribute), ansi(Place::Content)), ("a>&apos;&lt;&amp;".into(), "a&gt;'&lt;&amp;".into()));
     }
 
     #[test]

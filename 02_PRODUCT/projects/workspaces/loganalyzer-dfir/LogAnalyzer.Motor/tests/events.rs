@@ -225,10 +225,20 @@ fn a_record_is_one_element() {
 fn markup_in_texts_and_values_is_escaped() {
     let hostile = "<b a='1' c=\"2\">&amp;]]></b>";
     let nodes = vec![Node::Element(element("D").attribute("a", Node::Value(DATA, STRING)).attribute("b", text(hostile)).value(DATA, STRING).text(hostile))];
-    let in_attribute = "&lt;b a=&apos;1&apos; c=\"2\"&gt;&amp;amp;]]&gt;&lt;/b&gt;";
+    let in_attribute = "&lt;b a=&apos;1&apos; c=\"2\">&amp;amp;]]>&lt;/b>";
     let in_element = "&lt;b a='1' c=\"2\"&gt;&amp;amp;]]&gt;&lt;/b&gt;";
     assert_eq!(data_xml(nodes, &[string(hostile)]).unwrap(), format!("<D a='{in_attribute}' b='{in_attribute}'>{in_element}{in_element}</D>"));
     assert_eq!(value(ANSI, hostile.as_bytes()).unwrap(), format!("<Data>{in_element}</Data>"));
+}
+
+/// Where the first comparison with a real Windows (Server 2025) found the engine different: these are the texts of Windows.
+#[test]
+fn what_windows_wrote_where_the_engine_once_differed() {
+    let nodes = event_data(vec![data("pSubStatus->PrimaryBlobUnsealStatus", DATA, UINT32), data("a", DATA + 1, FLOAT), data("b", DATA + 2, FLOAT), data("script", DATA + 3, STRING)]);
+    let float = |x: f32| (FLOAT, x.to_le_bytes().to_vec());
+    let values = [(UINT32, 1u32.to_le_bytes().to_vec()), float(4_335_642.5), float(10_276_905.0), string("2>&1")];
+    let expected = "<Data Name='pSubStatus->PrimaryBlobUnsealStatus'>1</Data><Data Name='a'>4335642</Data><Data Name='b'>1.02769e+007</Data><Data Name='script'>2&gt;&amp;1</Data>";
+    assert_eq!(data_xml(nodes, &values).unwrap(), format!("<EventData>{expected}</EventData>"));
 }
 
 #[test]

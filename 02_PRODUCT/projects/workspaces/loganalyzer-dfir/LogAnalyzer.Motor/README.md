@@ -48,9 +48,12 @@ lui rustc căi relative, `strip` scoate restul, iar `check/Test-Engine.ps1` caut
 
 - `cargo test --release`: jurnale scrise de teste (`tests/log`), fiecare tip de valoare, ordinea, fișiere stricate și tăiate, programul însuși, 240.000 de bucăți
   modificate cu sămânță fixă (circa 10 secunde).
-- `check/Compare-WithWindows.ps1`, pe un Windows adevărat: fiecare canal al stației, exportat și citit de două ori. Limita de diferențe este zero.
+- `check/Compare-WithWindows.ps1`, pe un Windows adevărat, ca administrator: fiecare canal al stației, exportat și citit de două ori, și un jurnal al
+  scriptului pe care Windows l-a scris peste începutul lui (ordinea unui jurnal rotit). Limita de diferențe este zero. Ce nu a putut verifica spune, cu codul
+  de ieșire 2. Scrie și MB pe secundă pentru cel mai mare jurnal, la motor și la cititorul Windows.
+- `check/Test-Compare.ps1`: comparația însăși; un caracter, o înregistrare lipsă, două schimbate între ele, puse anume, trebuie găsite. Rulează oriunde.
 - `check/Test-Engine.ps1`: versiunea, manifestul și protecțiile fișierului construit.
-- Toate trei rulează în `.github/workflows/loganalyzer-motor.yml`.
+- Toate rulează în `.github/workflows/loganalyzer-motor.yml`.
 
 ### Modelul de amenințări și testele lui
 
@@ -73,18 +76,33 @@ lui rustc căi relative, `strip` scoate restul, iar `check/Test-Engine.ps1` caut
 
 ## Ce s-a comparat cu un Windows adevărat și ce nu
 
-Identice la caracter cu `EvtRender` de pe Windows Server 2025 (26100): 783 de înregistrări publicate de proiectul `evtx` (27 de jurnale și un jurnal cu fiecare tip de valoare:
-numere, virgulă mobilă, date imposibile, texte cu caractere interzise, liste), nepreluate în acest depozit. Windows nu poate reda listele de SID; motorul le redă.
-Textele ANSI: fiecare octet devine caracterul cu același număr (ISO 8859-1), oricare ar fi pagina de cod a stației. Un text se oprește la primul NUL, iar un caracter pe care XML
-îl interzice devine `_`. Așa face Windows.
+Prima comparație (Windows Server 2025, 26100, mașina fluxului de verificare, 22 decembrie 2026): 126 de canale, 122,4 MB, 73.982 de înregistrări. 73.970 au fost
+identice la caracter, 9 aveau același XML scris altfel (`>` într-un atribut) și 3 altă valoare (numere cu virgulă aflate exact la jumătate, `4335642` la Windows
+și `4335643` la motor). Amândouă sunt reparate, cu valorile acelea în teste; comparația de după reparație este cea din fluxul de verificare (`comparatie-windows.txt`).
+Jurnalele „rotite” făcute atunci de script nu au dovedit nimic: Windows nu citea nimic din ele. Pentru ordine vorbesc copiile fișierelor pe care Windows le ține
+deschise: 125 din 126 au fost la fel, cu aceeași ordine, printre ele PowerShell/Operational, care are 15 MB, cât limita lui implicită (prima înregistrare rămasă are numărul
+10892); a 126-a avea doar cele 3 valori de mai sus. Acum scriptul își face un jurnal pe care îl rotește chiar Windows, iar acela hotărăște rezultatul.
+
+Înainte de ea, identice la caracter cu `EvtRender` de pe Windows Server 2025 (26100): 783 de înregistrări publicate de proiectul `evtx` (27 de jurnale și un jurnal cu fiecare tip
+de valoare: numere, virgulă mobilă, date imposibile, texte cu caractere interzise, liste), nepreluate în acest depozit. Windows nu poate reda listele de SID; motorul le redă.
+
+Așa scrie Windows Server 2025, deci și motorul:
+
+- textele ANSI: fiecare octet devine caracterul cu același număr (ISO 8859-1), oricare ar fi pagina de cod a stației; un text se oprește la primul NUL, iar un caracter pe
+  care XML îl interzice devine `_`;
+- `>` devine `&gt;` în textul unui element și rămâne `>` în textul fix al unui atribut;
+- un număr cu virgulă se rotunjește la 7 cifre (15 pentru cele pe 64 de biți, 32 într-o listă) după valoarea lui exactă, iar jumătatea merge la cifra pară. La Windows
+  jumătatea s-a văzut numai la 7 cifre; că este la fel la 15 și la 32 este o presupunere.
 
 Presupuneri, până le confirmă comparația pe Windows:
 
-- apostroful dintr-un atribut se scrie `&apos;` (cititorul XML dă aceeași valoare și dacă Windows îl scrie altfel);
+- într-o valoare pusă într-un atribut, `>` rămâne și el neschimbat, iar apostroful se scrie `&apos;` (cititorul XML dă aceeași valoare și dacă Windows le scrie altfel); scriptul
+  arată acum cum le scrie Windows, în rândul „semne într-un atribut”;
 - o valoare lipsă care nu este opțională lasă atributul gol, nu îl scoate;
 - referințele la caractere (`&#65;`), instrucțiunile `<?...?>` și o secțiune CDATA care conține `]]>` se scriu cum cere XML; nu am avut un exemplu de la Windows;
 - literele unui GUID sunt mici, ca pe Windows 11 și Server 2025; versiunile mai vechi le scriu mari;
-- într-un jurnal mărit după ce s-a rotit, ordinea bucăților pe disc nu mai este o rotație; motorul pornește de la cea mai veche și merge mai departe.
+- și un jurnal mărit după ce s-a rotit are pe disc bucățile într-o rotație. Dacă Windows le-ar pune altfel, înregistrările ar fi toate, dar în altă ordine; scriptul arată acum
+  aceasta, în rândul „limita mărită după rotire”.
 
 Nu se ghicește: un tip de valoare necunoscut, `EvtHandle`, `EvtXml`, o listă într-un atribut sau lângă alt conținut, o listă de valori binare și un nume pe care XML 1.0 nu îl permite
 sunt probleme cu codul 3, iar înregistrările din jur sunt citite.

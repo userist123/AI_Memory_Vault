@@ -1,4 +1,4 @@
-// Compares what the engine wrote about a log with what Windows gives for the same file, record by record. Compiled by Compare-WithWindows.ps1
+// Compares what the engine wrote about a log with what Windows gives for the same file, record by record. Compiled by MotorCheck.ps1, on Windows
 // with the compiler of Windows PowerShell 5.1: C# 5, .NET Framework.
 using System;
 using System.Collections.Generic;
@@ -100,37 +100,59 @@ public static class MotorCheck
 
     private const int LookAhead = 2000;
 
-    public static MotorResult Compare(string name, string log, string stream)
+    /// <summary>The stream against what Windows gives for the same log, in the order in which Windows gives it.</summary>
+    public static MotorResult Compare(string name, string log, string stream) { return CompareRecords(name, FromWindows(log), stream); }
+
+    /// <summary>The records of a log as Windows returns them; no XML = Windows cannot write that record.</summary>
+    private static IEnumerable<MotorRecord> FromWindows(string log)
+    {
+        using (EventLogReader reader = new EventLogReader(new EventLogQuery(log, PathType.FilePath)))
+        {
+            while (true)
+            {
+                EventRecord e = reader.ReadEvent();
+                if (e == null) yield break;
+                MotorRecord record = new MotorRecord();
+                using (e)
+                {
+                    long? id = e.RecordId;
+                    record.Id = id.HasValue ? (ulong)id.Value : 0;
+                    try { record.Xml = e.ToXml(); }
+                    catch (EventLogException) { }
+                }
+                yield return record;
+            }
+        }
+    }
+
+    /// <summary>How long Windows needs for the whole log, every record written as XML.</summary>
+    public static double WindowsSeconds(string log)
+    {
+        Stopwatch watch = Stopwatch.StartNew();
+        using (IEnumerator<MotorRecord> records = FromWindows(log).GetEnumerator()) while (records.MoveNext()) { }
+        return watch.Elapsed.TotalSeconds;
+    }
+
+    /// <summary>The comparison itself. Test-Compare.ps1 gives it records of its own in the place of those of Windows.</summary>
+    public static MotorResult CompareRecords(string name, IEnumerable<MotorRecord> windows, string stream)
     {
         MotorResult result = new MotorResult();
         List<MotorRecord> ahead = new List<MotorRecord>();
         using (MotorOutput engine = new MotorOutput(stream))
+        using (IEnumerator<MotorRecord> records = windows.GetEnumerator())
         {
             Stopwatch watch = new Stopwatch();
             try
             {
-                watch.Start();
-                using (EventLogReader reader = new EventLogReader(new EventLogQuery(log, PathType.FilePath)))
+                while (true)
                 {
-                    while (true)
-                    {
-                        EventRecord e = reader.ReadEvent();
-                        if (e == null) break;
-                        string xml = null;
-                        long? id;
-                        using (e)
-                        {
-                            id = e.RecordId;
-                            try { xml = e.ToXml(); }
-                            catch (EventLogException) { }
-                        }
-                        watch.Stop();
-                        result.Windows++;
-                        Pair(name, result, engine, ahead, id.HasValue ? (ulong)id.Value : 0, xml);
-                        watch.Start();
-                    }
+                    watch.Start();
+                    bool more = records.MoveNext();
+                    watch.Stop();
+                    if (!more) break;
+                    result.Windows++;
+                    Pair(name, result, engine, ahead, records.Current.Id, records.Current.Xml);
                 }
-                watch.Stop();
             }
             catch (Exception ex)
             {
@@ -344,26 +366,76 @@ public static class MotorCheck
 
     public static int Chunks(string log) { return (int)((new FileInfo(log).Length - Header) / Chunk); }
 
-    /// <summary>The log as Windows leaves it when it is full and went on over its oldest chunks: the first `by` chunks at the end.</summary>
-    public static void Rotate(string log, string target, int by)
+    /// <summary>The chunk with the oldest records, by the numbers in the headers of the chunks; 0 = the log did not go on over its beginning: no
+    /// chunk before that one holds records.</summary>
+    public static int Oldest(string log)
     {
-        byte[] d = File.ReadAllBytes(log);
-        int n = Chunks(log);
-        byte[] r = new byte[Header + n * Chunk];
-        Buffer.BlockCopy(d, 0, r, 0, Header);
-        for (int i = 0; i < n; i++) Buffer.BlockCopy(d, Header + i * Chunk, r, Header + (i + n - by) % n * Chunk, Chunk);
-        int oldest = (n - by) % n;
-        BitConverter.GetBytes((long)oldest).CopyTo(r, 8);
-        BitConverter.GetBytes((long)((oldest + n - 1) % n)).CopyTo(r, 16);
-        BitConverter.GetBytes((ushort)n).CopyTo(r, 42);
-        BitConverter.GetBytes(Crc32(r, 0, 120)).CopyTo(r, 124);
-        File.WriteAllBytes(target, r);
+        int first = -1, oldest = 0, count = Chunks(log);
+        ulong lowest = ulong.MaxValue;
+        byte[] head = new byte[16];
+        using (FileStream f = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            for (int i = 0; i < count; i++)
+            {
+                f.Position = Header + (long)i * Chunk;
+                if (f.Read(head, 0, head.Length) != head.Length || Encoding.ASCII.GetString(head, 0, 7) != "ElfChnk") continue;
+                ulong number = BitConverter.ToUInt64(head, 8);
+                // a chunk without records
+                if (number == 0 || number == ulong.MaxValue) continue;
+                if (first < 0) first = i;
+                if (number < lowest) { lowest = number; oldest = i; }
+            }
+        }
+        return oldest == first ? 0 : oldest;
     }
 
+    /// <summary>A copy of a stream with one fault in the middle of it: `caracter` = another character in one record, `lipsa` = one record less,
+    /// `schimb` = two records in the other order. It stays a valid stream. A comparison that does not find the fault proves nothing.</summary>
+    public static void Plant(string stream, string target, string fault)
+    {
+        byte[] d = File.ReadAllBytes(stream);
+        List<byte[]> frames = new List<byte[]>();
+        List<int> records = new List<int>();
+        for (int at = 8; at < d.Length; at += frames[frames.Count - 1].Length)
+        {
+            byte[] frame = new byte[4 + BitConverter.ToInt32(d, at)];
+            Buffer.BlockCopy(d, at, frame, 0, frame.Length);
+            if (frame[4] == 1) records.Add(frames.Count);
+            frames.Add(frame);
+        }
+        if (records.Count < 3) throw new ArgumentException("a stream with fewer than three records");
+        int one = records[records.Count / 2], next = records[records.Count / 2 + 1];
+        byte[] first = frames[one];
+        if (fault == "caracter")
+        {
+            // the last digit of the event ID: every event has one
+            int at = Encoding.GetEncoding(28591).GetString(first).IndexOf("</EventID>", StringComparison.Ordinal) - 1;
+            if (at < 0 || first[at] < '0' || first[at] > '9') throw new ArgumentException("a record without an event ID");
+            first[at] = (byte)(first[at] == '9' ? '0' : first[at] + 1);
+        }
+        else if (fault == "lipsa")
+        {
+            frames.RemoveAt(one);
+            BitConverter.GetBytes((ulong)records.Count - 1).CopyTo(frames[frames.Count - 1], 21);
+        }
+        else if (fault == "schimb")
+        {
+            frames[one] = frames[next];
+            frames[next] = first;
+        }
+        else throw new ArgumentException("an unknown fault: " + fault);
+        using (FileStream f = new FileStream(target, FileMode.Create, FileAccess.Write))
+        {
+            f.Write(d, 0, 8);
+            foreach (byte[] frame in frames) f.Write(frame, 0, frame.Length);
+        }
+    }
+
+    /// <summary>The first `length` bytes of a log.</summary>
     public static void Cut(string log, string target, long length)
     {
-        byte[] d = File.ReadAllBytes(log);
-        using (FileStream f = new FileStream(target, FileMode.Create, FileAccess.Write)) f.Write(d, 0, (int)length);
+        File.Copy(log, target, true);
+        using (FileStream f = new FileStream(target, FileMode.Open, FileAccess.Write)) f.SetLength(length);
     }
 
     /// <summary>A copy of a log that the Event Log service holds open.</summary>
@@ -371,16 +443,5 @@ public static class MotorCheck
     {
         using (FileStream from = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (FileStream to = new FileStream(target, FileMode.Create, FileAccess.Write)) from.CopyTo(to, 1 << 20);
-    }
-
-    private static uint Crc32(byte[] d, int from, int count)
-    {
-        uint crc = 0xFFFFFFFF;
-        for (int i = from; i < from + count; i++)
-        {
-            crc ^= d[i];
-            for (int k = 0; k < 8; k++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
-        }
-        return ~crc;
     }
 }
