@@ -19,11 +19,22 @@ Aveți nevoie de aplicația instalată și activată ([ghidul de instalare](GHID
 3. **Alegeți probele:** „Această stație (colectez acum de aici)” sau „Un folder adus de la stația afectată” → „Alege folderul…”. Apăsați „Înainte”.
 4. **Citiți ce s-a găsit**: ce conține folderul, ce lipsește și ce nu este probă. Apăsați „Înainte”.
 5. **Completați scopul cazului** (toate câmpurile, în afară de numele cazului) și apăsați „Pornește analiza”. Cazul se creează și probele se importă cu amprentă SHA-256.
-6. **Citiți constatările:** fila „Constatări”. La clic pe o constatare vedeți de ce a apărut, dovezile și ce aveți de făcut. Fila „Lanțul incidentului” le leagă în timp. Orele sunt UTC.
-7. **Exportați raportul:** „Raport de incident (PDF)”. Acest raport reverifică amprentele probelor din caz.
-8. **Predați cazul:** „Exportă arhiva cazului…”.
+6. **Citiți rezultatul.** După analiză (sau la deschiderea unui caz) pagina arată întâi un rezumat: câte constatări sunt pe fiecare severitate, regulile de detecție potrivite, cele mai grave cinci constatări, verdictul verificării probelor și ce nu s-a putut citi. „Vezi constatările” deschide lista; la clic pe o constatare vedeți de ce a apărut, dovezile și ce aveți de făcut. Orele din tabele sunt UTC.
+7. **Exportați raportul:** alegeți „Pentru cine este raportul?” și apăsați „Raport de incident (PDF)”. Acest raport reverifică amprentele probelor din caz.
+8. **Predați cazul:** în lista din stânga, „Semnătură, arhivă, partajare” → „Exportă arhiva cazului…”.
 
 Lipsa unei constatări nu dovedește că un fapt nu a avut loc. Verificați ce s-a găsit înainte de orice decizie.
+
+## Pagina „Investigație completă (caz)”
+
+- **Înainte de analiză:** formularul (de unde vin probele, scopul cazului) și „Pornește analiza”.
+- **În timpul analizei:** pasul la care s-a ajuns, timpul scurs, jurnalul și „Oprește”. Nu există procent: aplicația nu poate măsura cât a mai rămas.
+- **După analiză:** rezumatul descris mai sus, cu „Raport de incident (PDF)”, „Vezi constatările”, „Folder caz”, „Închidere caz” și „Investigație nouă”. Formularul se strânge într-un rând cu colectarea; „Arată formularul” îl deschide, „Înapoi la rezultat” îl închide.
+- **Dacă analiza se oprește sau dă eroare:** pagina spune ce a rămas pe disc și ce aveți de făcut.
+
+Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul incidentului, Constatări, Cine ce a făcut, Reguli potrivite), **Probele** (Colectări, Acoperire în timp, Surse lipsă sau incomplete, Executabile, Memorie, Colectare la distanță), **Analize** (Identități, Secvențe, Activitatea utilizatorului, Cronologie, Legături între evenimente, Ascunderea sau ștergerea urmelor, Cronologie politici, Integritate air-gap, Analiză AI unde există) și **Lucrul la caz** (Flux de lucru, Rulări și diferențe, Laborator de reguli, Semnătură, arhivă, partajare). La nivelul „Simplu” apar „Rezultatul” și „Colectări”; bifați „Arată toate secțiunile” pentru restul. Lista se parcurge și cu săgețile.
+
+„Reguli potrivite” spune câte reguli de detecție au fost încărcate, câte nu au avut ce verifica și care s-au potrivit. O potrivire este un indiciu de verificat, nu o constatare.
 
 ## Paginile: ce arată și ce limite au
 
@@ -164,7 +175,7 @@ Raportul se salvează în cazul stației, cu amprenta lui; vi se oferă și salv
 
 ### 4.7 „Activitatea utilizatorului”: ce arată fila și ce înseamnă orele
 
-În pagina **Investigație**, fila **„Activitatea utilizatorului”** listează urmele pe care Windows le păstrează în profilul fiecărui utilizator și în Coșul de reciclare: **ShellBags** (foldere afișate în Explorer), **RecentDocs** (documente recente), **Office MRU** (fișiere deschise recent în Word, Excel etc.) și **Coșul de reciclare ($I)** (elemente șterse). Ele apar doar dacă investigația a folosit profilul de colectare „Complet” (vezi 4.6) sau dacă ați importat hive-urile și fișierele `$I`; fără ele fila spune că nu există nicio urmă, ceea ce **nu dovedește** că nu s-a întâmplat nimic.
+În pagina **Investigație**, secțiunea **„Activitatea utilizatorului”** listează urmele pe care Windows le păstrează în profilul fiecărui utilizator și în Coșul de reciclare: **ShellBags** (foldere afișate în Explorer), **RecentDocs** (documente recente), **Office MRU** (fișiere deschise recent în Word, Excel etc.) și **Coșul de reciclare ($I)** (elemente șterse). Ele apar doar dacă investigația a folosit profilul de colectare „Complet” (vezi 4.6) sau dacă ați importat hive-urile și fișierele `$I`; fără ele fila spune că nu există nicio urmă, ceea ce **nu dovedește** că nu s-a întâmplat nimic.
 
 Coloanele sunt: **Relevanță** (folder clasificat din profilul de proceduri, volum amovibil sau „—”), **Sursă**, **Cale**, **Ora**, **Ce înseamnă ora**, **Utilizator / SID** (profilul, sau SID-ul proprietarului pentru Coș), **Detalii** și **Probă**. Rândurile din foldere clasificate sau de pe volume amovibile sunt primele. Deasupra tabelului sunt numărătorile și explicația orelor.
 
