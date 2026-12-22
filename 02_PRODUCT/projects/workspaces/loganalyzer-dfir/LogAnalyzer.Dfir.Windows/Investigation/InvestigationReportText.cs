@@ -155,6 +155,22 @@ public static class InvestigationReportText
 
     public const string MistakesHeading = "Greșeli găsite";
     public const int MistakesCap = 50;
+    /// <summary>
+    /// A line of „Cine ce a făcut” with the mark of the automatic check: the sentence of a contradicted or rejected finding never reads like the others.
+    /// A line that tells several findings names, by code, the ones among them that are so.
+    /// </summary>
+    public static string PeopleLine(LogAnalyzer.Dfir.Language.PersonStoryLine line, IEnumerable<Finding> findings)
+    {
+        var bad = findings.Where(f => f.Verification.State is StandardState.Contradicted or StandardState.Rejected).ToList();
+        var mark = bad.FirstOrDefault(f => f.FindingId == line.FindingId) is { } own
+            ? own.Verification.State == StandardState.Rejected ? " — RESPINSĂ de verificarea automată (fără probe valide)" : " — CONTRAZISĂ de alte probe (verificarea automată)"
+            : "";
+        var named = bad.Where(f => f.FindingId != line.FindingId && System.Text.RegularExpressions.Regex.IsMatch(line.Sentence, $@"[(,] ?{System.Text.RegularExpressions.Regex.Escape(f.FindingId)}[,)]"))
+            .Select(f => f.FindingId).ToList();
+        if (named.Count > 0) mark += $" — contrazise sau respinse de verificarea automată dintre ele: {string.Join(", ", named)}";
+        return line.Sentence + mark;
+    }
+
     public const string MistakesRule = "Regula de includere: constatările de peste nivelul informativ care nu sunt marcate drept inofensive sau contrazise de verificarea automată; ordinea este gravitatea, apoi ora primei apariții.";
     public const string RuleMistakesRule = "Potrivirile de reguli incluse: Sigma cu nivel high sau critical, YARA cu severitate high sau critical și indicatori IOC de încredere cel puțin medie; câte un bloc pentru fiecare pereche regulă și element de probă (cu numărul repetărilor), după constatările de mai sus.";
     public const string MistakesNone = "Nu s-au găsit greșeli în datele analizate. Absența constatărilor nu dovedește că nu există probleme: vedeți acoperirea și lacunele.";

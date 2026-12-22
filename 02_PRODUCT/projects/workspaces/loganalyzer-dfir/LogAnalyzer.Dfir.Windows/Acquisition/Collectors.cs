@@ -79,19 +79,30 @@ public sealed class PrefetchCollector : ICollector
     public CollectorOutcome Collect(CollectorContext ctx, CancellationToken ct)
     {
         var src = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Prefetch");
-        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("Prefetch: necesită drepturi de administrator", src);
-        string[] files;
-        if (!Directory.Exists(src)) return CollectorOutcome.NotAvailable("Prefetch: indisponibil pe acest sistem (folderul Prefetch nu există).", src);
-        try { files = Directory.GetFiles(src, "*.pf"); }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return CollectorOutcome.NotAvailable(ex.Message, src); }
+        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("Prefetch: necesită drepturi de administrator", src, SourceAbsence.AccessRefused);
+        string[] files = [];
+        var state = SourceProbe.Folder(src);
+        if (state == SourceState.Refused) return CollectorOutcome.NotAvailable("Prefetch: folderul nu poate fi citit (acces refuzat).", src, SourceAbsence.AccessRefused);
+        if (state == SourceState.There)
+        {
+            try { files = Directory.GetFiles(src, "*.pf"); }
+            catch (UnauthorizedAccessException ex) { return CollectorOutcome.NotAvailable(ex.Message, src, SourceAbsence.AccessRefused); }
+            catch (IOException ex) { return CollectorOutcome.NotAvailable(ex.Message, src); }
+        }
         if (files.Length == 0)
         {
-            // Distinguish "switched off" (EnablePrefetcher = 0) from "nothing recorded yet".
-            object? enabled = null;
-            try { enabled = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters", "EnablePrefetcher", null); } catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException) { }
-            var why = enabled is int v && v == 0 ? "Prefetch: dezactivat pe acest sistem (EnablePrefetcher = 0), deci lipsa fișierelor .pf nu dovedește că nu s-a rulat nimic."
-                    : "Prefetch: folderul există, dar este gol (nicio execuție înregistrată încă sau funcția nu produce fișiere pe acest sistem).";
-            return new CollectorOutcome { Status = EvidenceStatus.Empty, Source = src, Errors = { why } };
+            var absence = PrefetchAbsence(
+                Setting(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters", "EnablePrefetcher"),
+                Setting(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SysMain", "Start"),
+                Setting(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType") as string);
+            var what = state == SourceState.There ? "folderul Prefetch există, dar este gol" : "folderul Prefetch nu există";
+            var why = absence switch
+            {
+                SourceAbsence.NotInConfiguration => $"Prefetch: dezactivat pe acest sistem (EnablePrefetcher = 0); {what}, iar lipsa fișierelor .pf nu dovedește că nu s-a rulat nimic.",
+                SourceAbsence.Missing => $"Prefetch: {what}, deși Prefetch este activ pe această stație.",
+                _ => $"Prefetch: {what}.",
+            };
+            return new CollectorOutcome { Status = state == SourceState.There ? EvidenceStatus.Empty : EvidenceStatus.NotAvailable, Source = src, Errors = { why }, Absence = absence };
         }
         var o = new CollectorOutcome { Source = src, Tool = "copy" };
         foreach (var f in files)
@@ -103,6 +114,21 @@ public sealed class PrefetchCollector : ICollector
         o.Status = o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
     }
+
+    private static object? Setting(string key, string name)
+    {
+        try { return Registry.GetValue(key, name, null); }
+        catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// Whether .pf files should be there. „Should” only when the configuration says so: application prefetch on (EnablePrefetcher 1 or 3), the SysMain
+    /// service not disabled and a client Windows (a server does not prefetch applications by default).
+    /// </summary>
+    internal static SourceAbsence PrefetchAbsence(object? enablePrefetcher, object? sysMainStart, string? installationType) =>
+        enablePrefetcher is 0 ? SourceAbsence.NotInConfiguration
+        : enablePrefetcher is 1 or 3 && sysMainStart is int and not 4 && "Client".Equals(installationType, StringComparison.OrdinalIgnoreCase) ? SourceAbsence.Missing
+        : SourceAbsence.Undetermined;
 }
 
 /// <summary>SRUM database (per-application network bytes, ~1h buckets). The live file is locked: copied through a VSS snapshot by esentutl.</summary>
@@ -175,6 +201,10 @@ public sealed class FirewallLogCollector : ICollector
     /// <summary>Described, not given as a ready command line (the Standalone build holds no text that changes the station's configuration).</summary>
     public const string HowToEnable = LogAnalyzer.Dfir.Analysis.Wp14Rules.HowToEnableFirewallLog;
 
+    /// <summary>No log file was seen: off, missing although logging is on, not visible without rights, or a configured path the application refuses to open.</summary>
+    internal static SourceAbsence FirewallAbsence(bool loggingOn, bool pathRejected, bool elevated) =>
+        pathRejected ? SourceAbsence.Undetermined : !loggingOn ? SourceAbsence.NotInConfiguration : elevated ? SourceAbsence.Missing : SourceAbsence.AccessRefused;
+
     public CollectorOutcome Collect(CollectorContext ctx, CancellationToken ct)
     {
         var n = new NetworkEvidenceFacts();
@@ -187,13 +217,20 @@ public sealed class FirewallLogCollector : ICollector
         var files = n.FirewallLogs.Where(f => f.Rejected.Length == 0).Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase)
                      .SelectMany(p => new[] { p, p + ".old" }).Where(File.Exists).ToList();
         if (files.Count == 0)
+        {
+            var absence = FirewallAbsence(enabled.Count > 0, rejected.Count > 0, ctx.IsElevated);
+            var why = absence switch
+            {
+                SourceAbsence.NotInConfiguration => $"jurnalizarea firewall-ului este oprită pe toate profilurile (implicit în Windows), {HowToEnable}",
+                SourceAbsence.AccessRefused => "jurnalizarea este pornită, dar fără drepturi de administrator nu se poate vedea dacă fișierul există, cum se pornește: rulați colectarea ca administrator",
+                SourceAbsence.Missing => $"jurnalizarea este pornită ({string.Join(", ", enabled.Select(f => f.Profile))}), dar fișierul nu există",
+                _ => "calea jurnalului din configurație nu este permisă pentru citire",
+            };
             return CollectorOutcome.NotAvailable(
-                (rejected.Count > 0 ? string.Join("; ", rejected) + "; " : "") +
-                (enabled.Count == 0
-                    ? $"sursă lipsă: pfirewall.log, de ce lipsește: jurnalizarea firewall-ului este oprită pe toate profilurile (implicit în Windows), {HowToEnable}"
-                    : $"sursă lipsă: pfirewall.log, de ce lipsește: jurnalizarea este pornită ({string.Join(", ", enabled.Select(f => f.Profile))}), dar fișierul nu există sau calea nu este permisă, {HowToEnable}"),
-                n.FirewallLogs.FirstOrDefault()?.Path ?? "");
-        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("sursă lipsă: pfirewall.log, de ce lipsește: folderul LogFiles\\Firewall se citește doar cu drepturi de administrator, cum se pornește: rulați colectarea ca administrator", files[0]);
+                (rejected.Count > 0 ? string.Join("; ", rejected) + "; " : "") + $"sursă lipsă: pfirewall.log, de ce lipsește: {why}",
+                n.FirewallLogs.FirstOrDefault()?.Path ?? "", absence);
+        }
+        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("sursă lipsă: pfirewall.log, de ce lipsește: folderul LogFiles\\Firewall se citește doar cu drepturi de administrator, cum se pornește: rulați colectarea ca administrator", files[0], SourceAbsence.AccessRefused);
         var o = new CollectorOutcome { Source = string.Join("; ", files), Tool = "copy" };
         o.Errors.AddRange(rejected);
         foreach (var f in files)
