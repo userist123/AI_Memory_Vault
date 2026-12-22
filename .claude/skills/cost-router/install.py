@@ -11,6 +11,9 @@
                                                                   # (or the given checkout) and reports hook registration
     python3 .claude/skills/cost-router/install.py --doctor [--json]
                                                                   # read-only: what is wrong and how to fix it
+    python3 .claude/skills/cost-router/install.py --build-native  # optional, needs rustc: compile native/gate.rs of
+                                                                  # the installed copy, so that the hook that runs on
+                                                                  # file, search and shell calls starts in milliseconds
     python3 .claude/skills/cost-router/install.py --home <dir>    # another HOME (tests)
     python3 .claude/skills/cost-router/install.py --session-start # what the SessionStart hook runs:
                                                                   # skill + agents only; nothing when the
@@ -26,7 +29,7 @@ What it does (idempotent, prints every path it touched):
   1. copies this skill directory to ~/.claude/skills/cost-router/ and the canonical router
      module + policy into its lib/ so it works outside this repository;
   2. copies the subagents (Explore, vault-worker, vault-reviewer, fable-consultant, check-runner,
-     dfir-analyst, test-author: every .claude/agents/*.md, all pinned in agents.pinned.json) to
+     dfir-analyst, test-author, workflow-step: every .claude/agents/*.md, all pinned in agents.pinned.json) to
      ~/.claude/agents/; a file of that name is replaced only when it is still the copy an earlier
      install wrote (owner edits are kept; --force overwrites them too);
   3. merges seven hooks into ~/.claude/settings.json (kept out with --no-hook): UserPromptSubmit (one
@@ -135,7 +138,7 @@ HOOK_SPECS = (  # (event, script, matcher)
 HOOK_TIMEOUT = {"hook_self_update.py": 60}  # seconds; a fetch is about two, the rest is margin
 PRIVILEGED_AGENTS = ("fable-consultant", "fable-executor", "vault-reviewer")  # also pinned for the Agent hook
 SHIPPED_AGENTS = ("Explore.md", "vault-worker.md", "vault-reviewer.md", "fable-consultant.md", "check-runner.md",
-                  "dfir-analyst.md", "test-author.md", "fable-executor.md")  # removed by --uninstall when still the copy install wrote
+                  "dfir-analyst.md", "test-author.md", "fable-executor.md", "workflow-step.md")  # removed by --uninstall when still the copy install wrote
 AGENT_MANIFEST = "agents.sha256.json"  # under the installed skill: hashes of the agent files it wrote
 DENY_RULES = (  # pure caches only: never source, never worth reading (deny beats any project allow, so
     # dependency trees such as node_modules/.venv and build output such as dist/ stay readable for debugging)
@@ -200,12 +203,24 @@ FAIL_CLOSED_HOOKS = {
 }
 
 
+# The native gate (native/README.md): a compiled program that answers the calls on which GATED_HOOK stays silent. It is
+# built on this machine from the installed source by --build-native, never shipped; without it Python answers.
+GATED_HOOK = "hook_enforce_route.py"
+NATIVE_SOURCE = "native/gate.rs"
+NATIVE_PROGRAM = "native/bin/gate" + (".exe" if os.name == "nt" else "")
+NATIVE_RECORD = "native/bin/gate.json"
+
+
 def hook_entry(skill_dir: Path, script: str = "hook_prompt_route.py", matcher=None) -> dict:
     target = (skill_dir / script).as_posix()
     if script in FAIL_CLOSED_HOOKS:
         cmd = (f'for py in python3 python; do if "$py" -c "import sys" >/dev/null 2>&1; then '
                f'"$py" -I "{target}"; exit $?; fi; done; '
                + (f'echo "{FAIL_CLOSED_HOOKS[script]}" >&2; exit 2' if FAIL_CLOSED_HOOKS[script] else "exit 0"))
+        if script == GATED_HOOK:  # 1 (a system library is missing), 126 and 127: the program did not start, the call is
+            gate = (skill_dir / NATIVE_PROGRAM).as_posix()  # still unread and Python takes it. The program never says 1.
+            cmd = (f'if [ -s "{gate}" ] && [ -x "{gate}" ]; then "{gate}" "{target}"; r=$?; '
+                   'case $r in 1|126|127) ;; *) exit $r;; esac; fi; ' + cmd)
     else:
         cmd = (f'for py in python3 python; do if "$py" -c "import sys" >/dev/null 2>&1; then '
                f'"$py" -I "{target}"; exit 0; fi; done; exit 0')
@@ -587,7 +602,8 @@ PIN_RECORD = "pins.sha256.json"  # sha256 of config.json, agents.pinned.json and
 POLICY_NAME = "policy.json"  # the fable-executor gate reads its flag ONLY from this copy, verified against PIN_RECORD
 SOURCE_HEAD = "SOURCE_HEAD"  # informational: HEAD of the checkout the files were copied from
 SETTINGS_BACKUP = "settings.json.cost-router.bak"
-_GENERATED = {"VERSION", SOURCE_HEAD, AGENT_MANIFEST, CONFIG_NAME, PINNED_AGENTS, PIN_RECORD}  # written by install()
+_GENERATED = {"VERSION", SOURCE_HEAD, AGENT_MANIFEST, CONFIG_NAME, PINNED_AGENTS, PIN_RECORD,  # written by install()
+              NATIVE_PROGRAM, NATIVE_RECORD}  # and by --build-native; native_state() checks these two
 ROUTER_REL = "03_IMPLEMENTATION/packages/routing/claude_model_router.py"
 POLICY_REL = "04_CONFIG/claude_model_routing.json"
 SKILL_REL = release_pin.PIN_REPO_PATH.rsplit("/", 1)[0] + "/"
@@ -765,6 +781,135 @@ def _pin_seq(path: Path) -> int | None:
         return None
 
 
+# ---- the native gate ---------------------------------------------------------------------------------------------
+
+NATIVE_BUILD_SECONDS = 60  # by hand; well below LOCK_STALE_SECONDS, because the build runs under the lock
+NATIVE_REFRESH_SECONDS = 8  # in a hook: hook_self_update.py ends the whole installer after 15 s
+
+
+def _native_inputs(skill_dir: Path) -> dict[str, str]:
+    """sha256 of what the program is made from: its source, and the hook it answers for."""
+    return {"source_sha256": _file_sha(skill_dir / NATIVE_SOURCE), "hook_sha256": _file_sha(skill_dir / GATED_HOOK)}
+
+
+def native_state(skill_dir: Path) -> tuple[str, str]:
+    """("absent" | "not-built" | "ready" | "mismatch", what it means). Only "mismatch" is a fault of the install: a program
+    that nobody recorded, or one made from other files. The launcher does not read the record and still starts it: built
+    for another hook, it asks Python; damaged, it may refuse every call."""
+    program, record_file = skill_dir / NATIVE_PROGRAM, skill_dir / NATIVE_RECORD
+    if not os.path.lexists(program):
+        if not os.path.lexists(record_file):
+            return "absent", "not built (optional; Python answers)"
+        return "not-built", "asked for, but the program is not there; Python answers"
+    record = _json_dict(record_file)
+    if record is None:
+        return "mismatch", "a program is there without a readable record of its build"
+    try:
+        have = {**_native_inputs(skill_dir), "program_sha256": _file_sha(program)}
+    except OSError as exc:
+        return "mismatch", f"the program or what it was built from cannot be read ({type(exc).__name__})"
+    for key, meaning in (("program_sha256", "the program is not the one that was built here"),
+                         ("source_sha256", "gate.rs is not the source it was built from"),
+                         ("hook_sha256", f"it was built for another {GATED_HOOK}")):
+        if record.get(key) != have[key]:
+            return "mismatch", meaning
+    return "ready", f"built for the installed {GATED_HOOK}"
+
+
+def _gate_confirms(program: Path, hook: Path) -> bool:
+    """The program starts here and was built for exactly this hook."""
+    try:
+        r = subprocess.run([str(program), "--check", str(hook)], capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.returncode == 0 and r.stdout.strip() == b"ready"
+
+
+def _compile_gate(files: Path, folder: Path, rustc: str, limit: float) -> Path:
+    """Compile the gate of the skill folder `files` inside `folder`; raises InstallError when that fails. The linker comes
+    from the same PATH as rustc, and what rustc says goes to a file: on Windows a pipe would be waited for past the limit,
+    because rustup starts the real compiler as a second process."""
+    program, said = folder / Path(NATIVE_PROGRAM).name, folder / "rustc.txt"
+    env = {**os.environ, "PATH": release_pin.program_path(), "COST_ROUTER_HOOK_SHA256": _file_sha(files / GATED_HOOK),
+           "RUSTUP_AUTO_INSTALL": "0"}
+    try:
+        with open(said, "wb") as out:
+            r = subprocess.run([rustc, "--edition", "2021", "-O", "-o", str(program), str(files / NATIVE_SOURCE)],
+                               cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, timeout=limit)
+    except subprocess.TimeoutExpired:
+        raise InstallError(f"rustc gave no result within {limit:.0f} s") from None
+    except OSError as exc:
+        raise InstallError(f"rustc did not start ({type(exc).__name__})") from exc
+    if r.returncode != 0:
+        lines = said.read_text(encoding="utf-8", errors="replace").strip().splitlines() or ["no message"]
+        raise InstallError("rustc failed: " + next((line for line in lines if line.startswith("error")), lines[-1])[:300])
+    if not _gate_confirms(program, files / GATED_HOOK):
+        raise InstallError("the program built by rustc does not start here or does not confirm the installed hook")
+    return program
+
+
+def _build_gate_into(home: Path, files: Path, limit: float) -> None:
+    """Build the gate from the skill folder `files` and put the program and its record there."""
+    rustup = home / ".cargo" / "bin" / ("rustc.exe" if os.name == "nt" else "rustc")  # not on PATH in every session
+    rustc = release_pin.find_program("rustc") or (str(rustup) if rustup.is_file() else None)
+    if rustc is None:
+        raise InstallError("rustc was not found (https://rustup.rs installs it)")
+    folder = home / ".claude" / f"cost-router.staging-native-{os.getpid()}"  # a killed run's folder goes with staging-*
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    try:
+        program, record = _compile_gate(files, folder, rustc, limit), folder / Path(NATIVE_RECORD).name
+        _write_record(record, {**_native_inputs(files), "program_sha256": _file_sha(program)})
+        (files / NATIVE_PROGRAM).parent.mkdir(exist_ok=True)
+        for made, name in ((program, NATIVE_PROGRAM), (record, NATIVE_RECORD)):  # both complete before either moves
+            _retry(os.replace, made, files / name)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _write_record(path: Path, content: dict) -> None:
+    path.write_text(json.dumps({"schema": 1, **content}, indent=2) + "\n", encoding="utf-8")
+
+
+def _carry_native(home: Path, old: Path, staging: Path, limit: float) -> str | None:
+    """An update keeps the gate that the owner once built: the same program while it starts and its source and the hook are
+    the same, else a new one. A failed build never stops the update; the record stays, so that the next one tries again."""
+    if not (old / NATIVE_RECORD).is_file() or not (staging / NATIVE_SOURCE).is_file():
+        return None
+    inputs = _native_inputs(staging)
+    record = _json_dict(old / NATIVE_RECORD) or {}
+    if (native_state(old)[0] == "ready" and all(record.get(key) == value for key, value in inputs.items())
+            and _gate_confirms(old / NATIVE_PROGRAM, old / GATED_HOOK)):
+        (staging / NATIVE_PROGRAM).parent.mkdir(exist_ok=True)
+        for name in (NATIVE_PROGRAM, NATIVE_RECORD):
+            shutil.copy2(old / name, staging / name)
+        return None
+    try:
+        _build_gate_into(home, staging, limit)
+        return "native gate: built again for this release"
+    except (InstallError, OSError) as exc:
+        (staging / NATIVE_PROGRAM).unlink(missing_ok=True)
+        (staging / NATIVE_RECORD).parent.mkdir(exist_ok=True)
+        _write_record(staging / NATIVE_RECORD, {**inputs, "program_sha256": None})
+        why = str(exc) if isinstance(exc, InstallError) else type(exc).__name__
+        return f"native gate: not built ({why}); Python answers. Try again with install.py --build-native"
+
+
+def build_native(home: Path) -> str:
+    """Build the gate from the INSTALLED files, whose bytes are first checked against the installed release pin."""
+    skill_dir = home / ".claude" / "skills" / "cost-router"
+    problem = installed_problem(home)
+    if problem is not None:
+        raise InstallError(f"the installed copy cannot be trusted as a source ({problem}); run install.py first")
+    if not (skill_dir / NATIVE_SOURCE).is_file():
+        raise InstallError("the installed release has no native gate; run install.py from a newer checkout first")
+    _build_gate_into(home, skill_dir, NATIVE_BUILD_SECONDS)
+    if hook_status(home)["hooks"][GATED_HOOK]:
+        return "native gate built: it answers from the next tool call on"
+    return ("native gate built, but the hook registered in ~/.claude/settings.json does not start it: run install.py "
+            "(without --no-hook) from a trusted checkout of the vault")
+
+
 def manifest_hash(m: dict[str, str]) -> str:
     return hashlib.sha256(json.dumps(dict(sorted(m.items())), sort_keys=True).encode("utf-8")).hexdigest()
 
@@ -940,8 +1085,10 @@ def verify(home: Path, source_root: Path | None = None) -> dict:
         elif len(version) < 2 or version[1].strip() != manifest_hash(have_all):
             version_problem = "line 2 does not match the manifest hash of the installed tree"
     pins = pins_status(skill_dir, home / ".claude" / "agents", agents_src)
+    native, native_detail = native_state(skill_dir)
     return {"ok": bool(version) and not (missing or extra or differing or version_problem or registry_problem)
-            and pins["pins_ok"], "registry_problem": registry_problem, "registry_skipped": registry_skipped,
+            and pins["pins_ok"] and native != "mismatch", "registry_problem": registry_problem,
+            "registry_skipped": registry_skipped, "native_gate": native, "native_gate_detail": native_detail,
             "installed_dir": str(skill_dir),
             "missing": missing, "extra": extra, "differing": differing,
             "installed_version": version, "source_version": [head, manifest_hash(want)],
@@ -1029,6 +1176,10 @@ def install(home: Path, with_hook: bool, force: bool, session_start: bool = Fals
         (staging / PIN_NAME).write_bytes(pin_bytes)  # the pin being installed replaces whatever the source had
         agents = {src.name: src.read_bytes() for src in sorted(agents_src.glob("*.md"))}  # read once: checked = written
         _check_staged(staging, agents, pin_data, pin_name, complete=source_ref is None)
+        native = _carry_native(home, skill_dir, staging,
+                               NATIVE_REFRESH_SECONDS if session_start or self_update else NATIVE_BUILD_SECONDS)
+        if native:
+            touched.append(native)
         (staging / CONFIG_NAME).write_text(json.dumps({"schema": 1, "vault_roots": roots}, indent=2) + "\n",
                                            encoding="utf-8")
         registry_skipped: list[str] = []
@@ -1269,6 +1420,12 @@ def doctor(home: Path) -> dict:
     gone = sorted({Path(p).name for p in _registered_scripts(settings) if not Path(p).is_file()})
     add("hook-scripts", not gone, "registered but missing: " + ", ".join(gone) if gone else "present",
         "Run install.py from a trusted checkout of the vault, or --uninstall to remove the registrations.")
+    native, detail = native_state(skill_dir)
+    if native == "ready" and not _gate_confirms(skill_dir / NATIVE_PROGRAM, skill_dir / GATED_HOOK):
+        native, detail = "mismatch", "the program does not start or does not confirm the installed hook"
+    add("native-gate", native in ("absent", "ready"), detail,
+        "Delete the native/bin folder of the installed skill, and Python answers again. For the faster start run "
+        "install.py --build-native after that (needs rustc).")
     last, malformed = release_pin.read_status(home)
     if malformed:
         add("status-file", False, "~/.claude/cost-router.status.json is malformed",
@@ -1302,6 +1459,9 @@ def main(argv=None) -> int:
                                                "(default --source-ref; the follow-main hook passes the OLD release)")
     ap.add_argument("--source-ref", help="commit the files came from (written to VERSION; set by the self-update hook)")
     ap.add_argument("--session-start", action="store_true", help="quiet mode for the SessionStart hook: implies --no-hook, honours the disabled marker")
+    ap.add_argument("--build-native", action="store_true",
+                    help="compile native/gate.rs of the installed copy with the local rustc: a faster start for the hook "
+                         "that runs on every file, search and shell call (optional; Python answers without it)")
     ap.add_argument("--verify", action="store_true", help="read-only: compare the installed skill with this source; exit 1 on any difference")
     ap.add_argument("--doctor", action="store_true",
                     help="read-only: report what would stop this install from working or updating; exit 0 if healthy")
@@ -1333,6 +1493,14 @@ def main(argv=None) -> int:
                     print(f"     remedy: {c['remedy']}")
             print("healthy" if report["healthy"] else "NOT healthy")
         return 0 if report["healthy"] else 1
+    if a.build_native:
+        try:
+            with install_lock(a.home, wait=30):
+                print(build_native(a.home))
+        except (LockBusy, InstallError, OSError) as exc:
+            print(f"native gate not built: {' '.join(str(exc).split())[:1500]}", file=sys.stderr)
+            return 1
+        return 0
     if a.source_root is not None:
         a.source_root = a.source_root.resolve()
         checks = (a.source_root / "03_IMPLEMENTATION" / "packages" / "routing" / "claude_model_router.py",
@@ -1373,6 +1541,7 @@ def main(argv=None) -> int:
                 print("registry problem:  " + r["registry_problem"])
             for line in r.get("registry_skipped", []):
                 print("registry: " + line)
+            print(f"native gate: {r['native_gate']} ({r['native_gate_detail']})")
             print("source VERSION:    " + " / ".join(r["source_version"]) + f"  (layout: {r['layout']})")
             print("hooks registered in user settings: " + ("yes" if r["hooks_registered"] else
                   "NO (" + ", ".join(k for k, v in r["hooks"].items() if not v) + ")"))

@@ -116,15 +116,17 @@ def _under(path: Path, base: Path) -> bool:
 
 
 def git_exe() -> str | None:
-    """Absolute path of git from PATH. Refused: PATH entries that are relative (including ".") or that ARE the
-    current directory (CreateProcess and shutil.which on Windows consult the current directory first, so a git.exe
-    planted in a project root would otherwise run); a result whose parent directory is the current directory is
-    refused too. Entries merely located under the current directory are fine (cwd may be a drive root). Same logic
-    in release_pin.py, release_sig.py and skill_sync.py (each module stays self-contained)."""
+    return find_program("git")
+
+
+def program_path() -> str:
+    """PATH without the entries that are relative (including ".") or that ARE the current directory (CreateProcess and
+    shutil.which on Windows consult the current directory first, so a git.exe planted in a project root would otherwise
+    run). Entries merely located under the current directory are fine (cwd may be a drive root)."""
     try:
         cwd = os.path.normcase(str(Path.cwd().resolve()))
     except OSError:
-        return None
+        return ""
     dirs = []
     for d in os.environ.get("PATH", "").split(os.pathsep):
         if not d or not Path(d).is_absolute():
@@ -135,14 +137,22 @@ def git_exe() -> str | None:
             continue
         if here != cwd:
             dirs.append(d)
-    found = shutil.which("git", path=os.pathsep.join(dirs)) if dirs else None
+    return os.pathsep.join(dirs)
+
+
+def find_program(name: str) -> str | None:
+    """Absolute path of a program (git, rustc) from program_path(); a result whose parent directory is the current
+    directory is refused too. Same logic in git_exe() of release_sig.py and skill_sync.py (each module stays
+    self-contained)."""
+    path = program_path()
+    found = shutil.which(name, path=path) if path else None
     if not found:
         return None
     p = Path(found)
     if not p.is_absolute():
         return None
     try:
-        if os.path.normcase(str(p.resolve().parent)) == cwd:
+        if os.path.normcase(str(p.resolve().parent)) == os.path.normcase(str(Path.cwd().resolve())):
             return None
     except OSError:
         return None

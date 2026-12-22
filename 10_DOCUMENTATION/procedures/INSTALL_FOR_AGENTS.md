@@ -63,7 +63,8 @@ python 30_SCRIPTS/skills/install_skills.py codex --apply    # carry it out and c
 3. Do what it lists under `Left for you`; it prints the commands with the real paths of this computer. They change
    the settings of the program, so they need the owner's yes too.
 4. Claude Code: `cost-router` has its own installer, `python .claude/skills/cost-router/install.py`. It registers
-   hooks in the owner's Claude Code settings: ask the owner to run it. `--no-hook` leaves the hooks out.
+   hooks in the owner's Claude Code settings: ask the owner to run it. `--no-hook` leaves the hooks out. Optional, when
+   `rustc` is there: a second run with `--build-native` compiles a small program that answers most tool calls faster.
 5. If a permission prompt, a guard or a policy refuses a step, stop there and give the owner the command to run. Do
    not try another way to the same result.
 

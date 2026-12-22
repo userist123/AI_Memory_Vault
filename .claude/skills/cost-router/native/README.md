@@ -3,12 +3,19 @@
 `hook_enforce_route.py` runs before every file, search and shell call. Most of those calls need no decision, yet each
 one pays for a Python start. `gate.rs` answers exactly these calls and passes every other one to the hook.
 
-**Not connected yet:** `install.py` neither builds nor checks this program and no launcher starts it. Every call still goes
-to the Python hook; only the tests use the program.
+    python .claude/skills/cost-router/install.py --build-native
+
+builds it on this machine, in the installed copy, with the local `rustc`. The installed launcher then starts it before
+the hook. `install.py --doctor` and `--verify` say whether it is ready; an update rebuilds it when the hook or `gate.rs`
+changed, or when it no longer starts.
 
 - The rules stay in Python. The program exits 0 with no output only when it is certain that the hook would do the same
   without touching its state (`needs_no_decision()`, mirrored in `is_quiet`). Otherwise, and whenever it is not sure, it
   starts `python3 -I <hook>`, then `python`, with the bytes it received, and passes on output and exit code.
+- When the program cannot start, Python answers. The launcher knows this from the exit codes 1 (a system library is too
+  old), 126 and 127; if the hook itself ends with one of these, the program says 3, which means the same to Claude Code.
+- When the program crashes, the call is refused, because a second answer could allow what the first one was about to
+  refuse. Delete `native/bin`, and Python answers again.
 - It is bound to one hook. The SHA-256 of the hook file is compiled in (`COST_ROUTER_HOOK_SHA256`); with any other hook,
   or when built without that value, it never answers alone.
 - Nothing compiled is committed or downloaded. Without the program everything works as before, only slower.
