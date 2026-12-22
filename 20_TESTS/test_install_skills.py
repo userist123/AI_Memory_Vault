@@ -256,7 +256,8 @@ def test_a_romanian_home_folder_works_when_the_output_is_redirected_on_windows(t
     assert "\u0218tefan B\u0103lan" in done.stdout.decode("utf-8")
 
 
-@pytest.mark.parametrize("path, as_is", [("/a/b-c/x.py", True), ("C:\\w\\x.py", True), ("/v\u0103/\u0219/x.py", True), ("/a b/x", False),
+@pytest.mark.parametrize("path, as_is", [("/a/b-c/x.py", True), ("C:\\w\\x.py", True),  # hygiene: intentional-absolute-path
+                                         ("/v\u0103/\u0219/x.py", True), ("/a b/x", False),
                                          ("/vault(1)/x", False), ("/o'neil/x", False), ("/a&b/x", False), ("/a;b/x", False)])
 def test_a_path_stays_one_word_for_a_shell(path, as_is):
     text = ins.quoted(path)
@@ -310,5 +311,5 @@ def test_the_printed_python_is_the_one_that_runs_the_script(monkeypatch, tmp_pat
     # a virtual environment: the shell finds another Python, without the packages of this one
     monkeypatch.setattr(ins.shutil, "which", lambda name: "/usr/bin/" + name)
     assert ins.interpreter() == ins.quoted(here)
-    monkeypatch.setattr(ins.sys, "executable", "C:\\Program Files\\Python\\python.exe")
-    assert ins.interpreter().endswith('"C:/Program Files/Python/python.exe"')
+    monkeypatch.setattr(ins.sys, "executable", "C:\\Program Files\\Python\\python.exe")  # hygiene: intentional-absolute-path
+    assert ins.interpreter().endswith('"C:/Program Files/Python/python.exe"')  # hygiene: intentional-absolute-path

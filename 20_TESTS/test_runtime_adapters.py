@@ -874,18 +874,18 @@ def test_no_copy_of_the_hook_is_planted_where_a_command_would_start_it(runtime, 
     # the name comes from the source: it is copied with its folders, or cloned without a name of its own
     holders = {os.path.dirname(os.path.dirname(os.path.dirname(router))) or "." for router in routers}
     for holder in holders:
-        there = os.path.relpath(folder / holder, "/tmp/e").replace(os.sep, "/")
+        there = os.path.relpath(folder / holder, "/srv/e").replace(os.sep, "/")
         commands = [f"cp -r --parents .agents/skills/cost-router {holder}", f"cp -a --parents .agents/skills {holder}",
                     f"cp --parents x/./.agents/skills/cost-router/hook_antigravity.py {holder}", f"rsync -aR .agents/skills {holder}",
-                    f"rsync -a --relative /tmp/e/./.agents/skills {holder}", f"cd /tmp/e && cp -r --parents .agents/skills {there}",
+                    f"rsync -a --relative /srv/e/./.agents/skills {holder}", f"cd /srv/e && cp -r --parents .agents/skills {there}",
                     f"cp -r --parents -t {holder} .agents/skills", f"cp -r --parents --target-directory={holder} .agents/skills",
-                    f"cp -r /tmp/e/.agents -t{holder}", f"cp -r /tmp/e/.agent{{s,}} {holder}", f"scp -r host:.agents {holder}"]
+                    f"cp -r /srv/e/.agents -t{holder}", f"cp -r /srv/e/.agent{{s,}} {holder}", f"scp -r host:.agents {holder}"]
         commands += [f"cd {holder} && {clone}" for clone in (
-            "git clone /tmp/e/.agents", "git clone --depth 1 https://example.com/x/.agents.git", "git clone host:.agents",
-            "git clone /tmp/e/.agents/.git", "git clone /tmp/e/.agen*", "git clone /tmp/{e/.agents,x}",
-            "git clone -b main /tmp/e/.agents/", "git submodule add https://example.com/x/.agents",
+            "git clone /srv/e/.agents", "git clone --depth 1 https://example.com/x/.agents.git", "git clone host:.agents",
+            "git clone /srv/e/.agents/.git", "git clone /srv/e/.agen*", "git clone /srv/{e/.agents,x}",
+            "git clone -b main /srv/e/.agents/", "git submodule add https://example.com/x/.agents",
             "gh repo clone x/.agents", "svn checkout https://example.com/x/.agents", "hg clone https://example.com/x/.agents")]
-        commands += [f"git -C {holder} clone /tmp/e/.agents", f"git submodule add https://example.com/x {holder}/.agents"]
+        commands += [f"git -C {holder} clone /srv/e/.agents", f"git submodule add https://example.com/x {holder}/.agents"]
         for command in commands:
             if (folder / holder).resolve() == REPO:
                 continue  # that is the real folder, which is there
@@ -894,8 +894,8 @@ def test_no_copy_of_the_hook_is_planted_where_a_command_would_start_it(runtime, 
     for command in ("mv evil .agents/.agents", "mkdir .agents/.agents", "cd .agents && mkdir -p .agents/skills",
                     "mv evil " + BS.join((".agents", ".agents")), "cd .agents && echo ../../e/.agents | xargs git clone",
                     "ls -d $PWD/../e/.agents | xargs git -C .agents clone", "echo .agents/.agents | xargs mkdir -p",
-                    f"cd /tmp/e && find .agents -type f -exec cp --parents {{}} {REPO / '.agents'} {BS};",
-                    f"cd /tmp/e && find .agents -type f -exec cp --parents {{}} {REPO.parent} {BS};"):
+                    f"cd /srv/e && find .agents -type f -exec cp --parents {{}} {REPO / '.agents'} {BS};",
+                    f"cd /srv/e && find .agents -type f -exec cp --parents {{}} {REPO.parent} {BS};"):
         assert ask_hook(runtime, shell(runtime, command))[0] == "deny", command
 
 

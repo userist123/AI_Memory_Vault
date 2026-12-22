@@ -276,23 +276,26 @@ def _row(text: str, first_cell: str) -> str:
 
 _MCP_SERVER = "03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py"
 _ROUTE_LAUNCHER = "cognitive_core/route_cli.py"  # the same command from the repository root; asks nothing by itself
+_ADAPTER = ".agents/hooks/vault_hook.py"  # the hook of Codex, Gemini CLI and Antigravity
 _ROUTE_CONSUMERS = {  # source file -> what in it consults the router
     ".claude/skills/cost-router/hook_agent_model.py": "run_module('routing.route_cli'",
     ".claude/skills/cost-router/lib/vault_router.py": "run_module('routing.route_cli'",
     _MCP_SERVER: "from routing.unified_route import",
+    _ADAPTER: "from routing.unified_route import",
 }
 
 
 def test_the_routing_row_names_exactly_the_consumers_the_code_has(state_text):
     """`route` is consulted by the cost-router spawn hook and helper (as a child process, so no import
-    shows it) and by the MCP server. If one appears or disappears, the row must change in the same commit."""
+    shows it), by the MCP server and by the hook of the other programs. If one appears or disappears, the row
+    must change in the same commit."""
     row = _row(state_text, "packages/routing/")
-    assert _production_importers("routing", ("routing", "agent_bridge")) == sorted([_ROUTE_LAUNCHER, _MCP_SERVER]), "update VAULT_STATE.md section 3"
+    assert _production_importers("routing", ("routing", "agent_bridge")) == sorted([_ROUTE_LAUNCHER, _MCP_SERVER, _ADAPTER]), "update VAULT_STATE.md section 3"
     assert "`python -m cognitive_core.route_cli`" in row
     skill = REPO / ".claude" / "skills" / "cost-router"
     children = {p.relative_to(REPO).as_posix() for p in skill.rglob("*.py")
                 if "run_module('routing.route_cli'" in p.read_text(encoding="utf-8")}
-    assert children | {_MCP_SERVER} == set(_ROUTE_CONSUMERS), "a consumer changed; update VAULT_STATE.md section 3"
+    assert children | {_MCP_SERVER, _ADAPTER} == set(_ROUTE_CONSUMERS), "a consumer changed; update VAULT_STATE.md section 3"
     for path, call in _ROUTE_CONSUMERS.items():
         assert call in (REPO / path).read_text(encoding="utf-8")
         assert path.rsplit("/", 1)[-1] in row, f"the routing row does not name {path}"
@@ -300,12 +303,12 @@ def test_the_routing_row_names_exactly_the_consumers_the_code_has(state_text):
 
 
 def test_dispatch_and_feedback_are_still_manual_as_the_card_says(state_text):
-    """Giving advice is wired, acting on it is not: neither the server nor the module it calls may reach
-    the dispatcher or the feedback store, and the hooks only ever ask for `route`."""
+    """Giving advice is wired, acting on it is not: neither the server, the hook of the other programs nor
+    the module they call may reach the dispatcher or the feedback store, and the hooks only ever ask for `route`."""
     row = _row(state_text, "packages/routing/")
     assert "`dispatch` and feedback are manual only" in row and "python -m routing.route_cli" in row
     acting = re.compile(r"\.(?:dispatcher|feedback|adapters)\b|\b\w*Dispatcher\b|\bFeedbackStore\b")
-    for path in (_MCP_SERVER, "03_IMPLEMENTATION/packages/routing/unified_route.py"):
+    for path in (_MCP_SERVER, _ADAPTER, "03_IMPLEMENTATION/packages/routing/unified_route.py"):
         assert not acting.search((REPO / path).read_text(encoding="utf-8")), f"{path} reaches dispatch or feedback"
     assert acting.search("from .dispatcher import x") and acting.search("from routing.feedback import FeedbackStore")
     hook = (REPO / ".claude/skills/cost-router/hook_agent_model.py").read_text(encoding="utf-8")

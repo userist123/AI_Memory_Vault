@@ -164,7 +164,7 @@ def test_a_short_prompt_that_names_work_or_risk_starts_its_route(ask, prompt, ta
 
 
 def test_a_path_is_not_a_command(ask):
-    _, state = ask("/home/x/a.py is broken, fix the import and add a test")
+    _, state = ask("/srv/x/a.py is broken, fix the import and add a test")
     assert state["task_class"] == "implement" and "followup" not in state
 
 

@@ -1468,10 +1468,14 @@ def _verbose() -> bool:
 
 # "Workflow" starts agents from a script; an MCP tool may open a whole session (its name depends on the server).
 SESSION_TOOL = (r"mcp__.+__(?:create|start|spawn|launch|new)_(?:\w+_)?sessions?")
-_SCRIPT_TOKEN = (r"//[^\n]*|/\*(?:[^*]|\*(?!/))*+(?:\*/|\Z)"
-                           r"|'(?P<a>(?:\\.|[^'\\\n])*+)'|\"(?P<b>(?:\\.|[^\"\\\n])*+)\"|`(?P<c>(?:\\.|[^`\\])*+)`")
-_MODEL_SETTING = (r"\?\s*+\x01model\s*+:"  # x ? 'model' : 'fable' sets nothing
-                  r"|(?:\bmodel|\[\s*+\x01model\s*+\])\s*+(?:(?:\?\?|\|\||&&)?=(?!=)|:)([^,;{}\n]*(?:\n\s*+[^,;{}\n]+)?)")
+# No possessive quantifier: Python 3.9 of macOS refuses one. Linear all the same: an escaped character outside a string is
+# a token of its own (it opens no string), and a string is read as runs between escapes.
+_SCRIPT_TOKEN = (r"\\.|//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)"
+                 r"|'(?P<a>[^'\\\n]*(?:\\.[^'\\\n]*)*)'|\"(?P<b>[^\"\\\n]*(?:\\.[^\"\\\n]*)*)\""
+                 r"|`(?P<c>[^`\\]*(?:\\.[^`\\]*)*)`")
+_MODEL_SETTING = (r"\?\s*\x01model\s*:"  # x ? 'model' : 'fable' sets nothing
+                  r"|(?:\bmodel|\[\s*\x01model\s*\])\s*(?:(?:\?\?|\|\||&&)?=(?!=)|:)"
+                  r"([^,;{}\n]*(?:\n\s*[^\s,;{}][^,;{}\n]*)?)")
 _FABLE_ID = r"(?i)[\w.:/@\[\]-]*fable[\w.:/@\[\]-]*"
 SCRIPT_MAX_BYTES = 1024 * 1024
 

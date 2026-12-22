@@ -185,7 +185,8 @@ QUIET = {  # name: (payload, state, marker, environment)
     "a session id that is too long": (_payload(session_id="a" * 129), _state(), None, {}),
     "a call of a subagent": (_payload(agent_id="a1", agent_type="vault-worker"), _state(), None, {}),
     "a subagent known by its transcript": (
-        _payload(transcript_path="C:\\h\\s1\\subagents\\agent-a.jsonl"), _state(), None, {}),
+        _payload(transcript_path="C:\\h\\s1\\subagents\\agent-a.jsonl"),  # hygiene: intentional-absolute-path
+        _state(), None, {}),
     "switched off": (_payload(), _state(), None, {"COST_ROUTER_OFF": " True "}),
     "not enforced": (_payload(), _state(), None, {"COST_ROUTER_ENFORCE": "0"}),
     "a route for the main session": (_payload(), _state(subagent=None), None, {}),
@@ -247,7 +248,7 @@ HANDED_OVER = {
         _text(_payload(agent_id="a1"), '"tool_name"', '"agent\\u005fid": "", "tool_name"'), _state(), None, {}),
     "a key twice inside": (_text(_payload(), '"old_string"', '"file_path": "/", "old_string"'), None, None, {}),
     "a lone surrogate": (_text(_payload(cwd="@"), "@", "\\ud83d"), None, None, {}),
-    "a low surrogate first": (_text(_payload(cwd="@"), "@", "\\ude00\\ud83d"), None, None, {}),
+    "a low surrogate first": (_text(_payload(cwd="@"), "@", "\\ude00\\ud83d"), None, None, {}),  # hygiene: intentional-absolute-path
     "a raw control character": (_text(_payload(cwd="@"), "@", "\n"), None, None, {}),
     "an unknown escape": (_text(_payload(cwd="@"), "@", "\\x41"), None, None, {}),
     "NaN": (_text(_payload(cwd="@"), '"@"', "NaN"), None, None, {}),
@@ -449,7 +450,8 @@ FIELDS = {
                    "te\u017ft-author"),
     "agent_id": ODD,
     "session_id": (*ODD, SID, SID, SID, f" {SID}\t", f"{SID}\u2028", ".", "..", "a/b", "a\\b", "x" * 128, "x" * 129),
-    "transcript_path": (*ODD, "/h/subagents/a.jsonl", "/h/subagents", "subagents/a", "C:\\h\\subagents\\a", "/h/Subagents/a"),
+    "transcript_path": (*ODD, "/h/subagents/a.jsonl", "/h/subagents", "subagents/a", "/h/Subagents/a",
+                        "C:\\h\\subagents\\a"),  # hygiene: intentional-absolute-path
     "tool_name": (*ODD, "Bash", "Bash", "PowerShell", "bash", "Read", "Grep", "Write", "Workflow", "NotebookEdit"),
     "tool_input": (*ODD, *({"command": c} for c in (*ODD, "ls", ROUTE, "git status", "python -m 'routing.rou'te_cli route",
                                                     "ROUTE", "cat x > y", "curl http://x"))),
@@ -463,7 +465,8 @@ ENVIRONMENTS = (*({},) * 8, {"COST_ROUTER_OFF": "1"}, {"COST_ROUTER_OFF": "yes "
                 {"COST_ROUTER_OFF": "\u00a01"}, {"COST_ROUTER_ENFORCE": "0"}, {"COST_ROUTER_ENFORCE": " 0\t"},
                 {"COST_ROUTER_ENFORCE": "00"}, {"COST_ROUTER_DENY_READS": "1"})
 PIECES = (b'"', b"\\", b",", b":", b"{", b"}", b"[", b"]", b"0", b"-", b"e", b".", b" ", b"\n", b"\x00", b"\xff", b"\xef\xbb\xbf",
-          b"\\u0000", b"\\ud800", b"\\ud83d\\ude00", b"NaN", b"null", b"1e999", b'"agent_id":"a1",', b'"agent_type":"fable-executor",')
+          b"\\u0000", b"\\ud800", b"\\ud83d\\ude00",  # hygiene: intentional-absolute-path
+          b"NaN", b"null", b"1e999", b'"agent_id":"a1",', b'"agent_type":"fable-executor",')
 
 
 def _vary(rng: random.Random, value: dict, fields: dict) -> dict:
@@ -613,7 +616,8 @@ def test_without_the_condition_a_call_would_be_lost(tmp_path, built, name):
         _prepare(home)
         assert _alone(gate, built, home, _raw(_payload()), HOME="relative", USERPROFILE="relative")
         return
-    cases = {**HANDED_OVER, "a low surrogate missing": (_text(_payload(cwd="@"), "@", "\\ud83d\\u0041"), None, None, {})}
+    missing = _text(_payload(cwd="@"), "@", "\\ud83d\\u0041")  # hygiene: intentional-absolute-path
+    cases = {**HANDED_OVER, "a low surrogate missing": (missing, None, None, {})}
     for call, state, marker, extra in cases.values():
         _prepare(home, state, marker, call)
         if _alone(gate, built, home, _raw(call), **extra):
