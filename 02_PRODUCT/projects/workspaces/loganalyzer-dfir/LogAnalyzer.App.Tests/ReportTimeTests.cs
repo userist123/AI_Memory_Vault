@@ -16,7 +16,7 @@ public class ReportTimeTests
     public void Screen_reader_names_carry_utc()
     {
         Assert.StartsWith("2026-03-01 23:30:00 UTC · ", new ParsedEvent { TimeCreated = Utc.ToLocalTime() }.ToString());
-        Assert.StartsWith("2026-03-01 23:30:00 UTC · ", new TimelineItem { Timestamp = Utc.ToLocalTime() }.ToString());
+        Assert.StartsWith("01.03.2026 23:30:00 UTC · ", new TimelineItem { Timestamp = Utc.ToLocalTime() }.ToString());
         Assert.StartsWith("fără oră · ", new TimelineItem().ToString());
     }
 
