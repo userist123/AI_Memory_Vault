@@ -31,13 +31,13 @@ public static class EvidenceQuote
     private static readonly Regex Control = new(@"[\r\n\t\0]+", RegexOptions.Compiled);
 
     /// <summary>The quote, time source and channel of one row.</summary>
-    public static (string Quote, string TimeSource, string Channel) From(TimelineEvent row)
+    public static (string Quote, string TimeSource, string Channel) From(TimelineEvent row, Func<string, string>? hide = null)
     {
         // planner #12 B3: the stored snapshots of the audit policy and the local accounts quote their raw line (CSV line / JSON object) and are a collection-time snapshot
         if (row.Source is "auditpol" or "Conturi locale" or "BitLocker") return (Truncate(RawLine(row), MaxQuoteLength), SnapshotTime, row.Source);
         bool evtx = row.Source.StartsWith("EventLog:", StringComparison.Ordinal);
         bool text = !evtx && (TextLine.IsMatch(row.Locator) || row.Source.StartsWith("Artifact:", StringComparison.Ordinal) || row.Source == "PowerShellTranscript");
-        string quote = text ? Truncate(RawLine(row), MaxQuoteLength) : Truncate(FieldsQuote(row), MaxQuoteLength);
+        string quote = text ? Truncate(RawLine(row), MaxQuoteLength) : Truncate(FieldsQuote(row, hide), MaxQuoteLength);
         string channel = evtx ? row.Source["EventLog:".Length..] : row.Source;
         return (quote, TimeSourceOf(row, evtx, text), channel);
     }
@@ -67,14 +67,14 @@ public static class EvidenceQuote
     public const string SummaryLabel = "Rezumat (nu textul original): ";
     private static string SummaryQuote(TimelineEvent row) => string.IsNullOrWhiteSpace(row.Summary) ? "" : SummaryLabel + Clean(row.Summary);
 
-    private static string FieldsQuote(TimelineEvent row)
+    private static string FieldsQuote(TimelineEvent row, Func<string, string>? hide)
     {
         var shown = new List<string>();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Add(string key)
         {
             if (shown.Count >= MaxFields || !used.Add(key) || !row.Fields.TryGetValue(key, out var v) || string.IsNullOrWhiteSpace(v)) return;
-            shown.Add($"{key}={Clean(v)}");
+            shown.Add($"{key}={Clean(hide is null ? v : hide(v))}");
         }
         foreach (var k in Priority) Add(k);
         foreach (var k in row.Fields.Keys.Where(k => !k.StartsWith('_')).OrderBy(k => k, StringComparer.Ordinal)) Add(k);
@@ -96,13 +96,13 @@ public static class EvidenceQuote
     /// Fills Quote / TimeSource / Channel of the references from their timeline rows (same pass as the source hash). A reference whose row is not found keeps what it
     /// carries (live snapshot references are filled where they are built); when it carries nothing the quote stays empty and the time source "Necunoscut".
     /// </summary>
-    public static void Bind(IList<EvidenceRef> refs, IReadOnlyDictionary<(string EvidenceId, string Locator), TimelineEvent> rows)
+    public static void Bind(IList<EvidenceRef> refs, IReadOnlyDictionary<(string EvidenceId, string Locator), TimelineEvent> rows, Func<string, string>? hide = null)
     {
         for (int i = 0; i < refs.Count; i++)
         {
             var r = refs[i];
             if (!rows.TryGetValue((r.EvidenceId, r.Locator), out var row)) continue;
-            var (quote, ts, channel) = From(row);
+            var (quote, ts, channel) = From(row, hide);
             refs[i] = r with { Quote = quote, TimeSource = ts, Channel = channel };
         }
     }

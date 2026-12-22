@@ -1,11 +1,18 @@
 {
   "tableDate": "2026-11-23",
-  "source": "Datele sunt trecute de mână din paginile publice Microsoft Lifecycle (Windows 10 Home and Pro, Windows 10 Enterprise and Education, Windows 11 Home and Pro, Windows 11 Enterprise and Education), după cunoștințele de la data tabelului; Microsoft poate modifica datele, iar tabelul nu se actualizează singur. Perioadele ESU (actualizări extinse de securitate) nu sunt incluse.",
+  "source": "Datele sunt trecute de mână din paginile publice Microsoft Lifecycle (Windows 10 Home and Pro, Windows 10 Enterprise and Education, Windows 11 Home and Pro, Windows 11 Enterprise and Education), după cunoștințele de la data tabelului; Microsoft poate modifica datele, iar tabelul nu se actualizează singur. Pentru Windows Server data este sfârșitul suportului extins (2016, 2019, 2022 și 2025). Perioadele ESU (actualizări extinse de securitate) nu sunt incluse.",
   "nearDays": 60,
   "families": {
     "homePro": ["Core", "CoreN", "CoreSingleLanguage", "CoreCountrySpecific", "Professional", "ProfessionalN", "ProfessionalWorkstation", "ProfessionalWorkstationN"],
     "enterpriseEducation": ["Enterprise", "EnterpriseN", "Education", "EducationN", "ProfessionalEducation", "ProfessionalEducationN"]
   },
+  "servers": [
+    { "build": 14393, "name": "Windows Server 2016", "end": "2027-01-12" },
+    { "build": 17763, "name": "Windows Server 2019", "end": "2029-01-09" },
+    { "build": 20348, "name": "Windows Server 2022", "end": "2031-10-14" },
+    { "build": 25398, "name": "Windows Server, versiunea 23H2", "end": "" },
+    { "build": 26100, "name": "Windows Server 2025", "end": "2034-11-14" }
+  ],
   "builds": [
     { "build": 19041, "name": "Windows 10 2004", "homePro": "2021-12-14", "enterpriseEducation": "2021-12-14" },
     { "build": 19042, "name": "Windows 10 20H2", "homePro": "2022-05-10", "enterpriseEducation": "2023-05-09" },

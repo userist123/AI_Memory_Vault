@@ -29,6 +29,14 @@ public static class ProvenanceBinder
         IEnumerable<Finding> findings, IReadOnlyDictionary<string, EvidenceItem> evidence, IEnumerable<TimelineEvent>? timeline = null)
     {
         var rows = timeline is null ? null : EvidenceQuote.Index(timeline);   // planner #11 A1: the quote, its time source and channel come from the row the reference points to
+        // where an imported file lay on the machine that did the import is not a fact of the case: a quote names the file only (station paths are untouched)
+        var imported = evidence.Values.Where(e => e.AcquisitionMethod == "imported" && e.OriginalPath.Length > e.OriginalName.Length)
+            .OrderByDescending(e => e.OriginalPath.Length).ToList();
+        string Hide(string value)
+        {
+            foreach (var e in imported) value = value.Replace(e.OriginalPath, e.OriginalName, StringComparison.OrdinalIgnoreCase);
+            return value;
+        }
         var kept = new List<Finding>();
         var rejected = new List<RejectedFinding>();
         foreach (var f in findings)
@@ -49,7 +57,7 @@ public static class ProvenanceBinder
                 var r = f.SupportingEvidence[i];
                 f.SupportingEvidence[i] = r with { Sha256 = evidence[r.EvidenceId].Sha256 };
             }
-            if (rows is not null) EvidenceQuote.Bind(f.SupportingEvidence, rows);
+            if (rows is not null) EvidenceQuote.Bind(f.SupportingEvidence, rows, Hide);
             kept.Add(f);
         }
         return (kept, rejected);

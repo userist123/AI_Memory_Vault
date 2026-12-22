@@ -30,7 +30,7 @@ public static class BitLockerAudit
             res.Findings.Add(Make(os, host, nextId, Severity.Medium, Confidence.High,
                 $"Volumul de sistem {F(os, "DriveLetter")} nu are protecția BitLocker pornită: {Status(os)}",
                 $"Volumul de sistem {F(os, "DriveLetter")} are ProtectionStatus = 0 (protecția oprită); starea conversiei: {F(os, "ConversionText")}. {Detail(os)}",
-                $"Discul de sistem {F(os, "DriveLetter")} nu este protejat prin BitLocker: oricine are discul poate citi fișierele",
+                $"Windows nu protejează prin BitLocker discul de sistem {F(os, "DriveLetter")}, deci oricine are discul poate citi fișierele",
                 "gravitate medie: dacă stația se pierde sau este furată, conținutul discului poate fi citit fără parola Windows",
                 [os],
                 ["Stația poate folosi alt produs de criptare a discului sau criptare hardware (unitate cu autocriptare) care nu apare aici.", "Protecția poate fi suspendată temporar pentru o actualizare de firmware sau BIOS."]));
@@ -38,11 +38,12 @@ public static class BitLockerAudit
         var data = off.Where(r => F(r, "IsOsVolume") != "da").ToList();
         if (data.Count > 0)
         {
-            string list = string.Join(", ", data.Select(r => F(r, "DriveLetter")));
+            var letters = data.Select(r => F(r, "DriveLetter")).ToList();
+            string list = letters.Count == 1 ? letters[0] : string.Join(", ", letters.Take(letters.Count - 1)) + " și " + letters[^1];
             res.Findings.Add(Make(data[0], host, nextId, Severity.Low, Confidence.High,
                 $"{(data.Count == 1 ? "Volumul de date" : "Volumele de date")} {list} nu {(data.Count == 1 ? "are" : "au")} protecția BitLocker pornită",
-                $"Volumele de date {list} au ProtectionStatus = 0 (protecția oprită): " + string.Join("; ", data.Select(r => $"{F(r, "DriveLetter")}: {F(r, "ConversionText")}")) + ".",
-                $"Discurile de date {list} nu sunt protejate prin criptare",
+                $"{(data.Count == 1 ? $"Volumul de date {list} are" : $"Volumele de date {list} au")} ProtectionStatus = 0 (protecția oprită): " + string.Join("; ", data.Select(r => $"{F(r, "DriveLetter")}: {F(r, "ConversionText")}")) + ".",
+                data.Count == 1 ? $"Windows nu protejează prin BitLocker discul de date {list}" : $"Windows nu protejează prin BitLocker discurile de date {list}",
                 "gravitate scăzută: conținutul volumelor de date poate fi citit dacă discul este scos sau stația este pierdută",
                 data,
                 ["Un volum de date poate fi criptat de alt produs sau poate conține doar date fără valoare.", "Volumele amovibile nu sunt judecate aici."]));
@@ -67,6 +68,7 @@ public static class BitLockerAudit
     {
         FindingId = nextId(), RuleId = Rule, Title = title, Description = description, Severity = sev, Confidence = conf, Classification = Classification.Direct,
         Category = Category, Host = host, FirstSeenUtc = first.Time.Utc, LastSeenUtc = first.Time.Utc, PlainWhat = plainWhat, SemanticType = SemanticType.Configuration,
+        RecommendedNextSteps = ConfigurationSteps.For(Rule, "rulați „manage-bde -status” într-o consolă de administrator (protecția trebuie să fie pornită), apoi faceți o nouă colectare."),
         SupportingEvidence = [.. rows.Select(r => Ref(r, $"volumul {F(r, "DriveLetter")} din instantaneul BitLocker păstrat în caz"))],
         ClassificationReason = $"Valoare citită prin WMI (Win32_EncryptableVolume) și păstrată în caz (SHA-256 în indexul probelor); {sevReason}.",
         AlternativeExplanations = [.. alternatives],

@@ -90,6 +90,7 @@ public static class ConfigurationAudit
     public static readonly ConfigProbe DisplayVersion = new("SOFTWARE", CurVer, "DisplayVersion");
     public static readonly ConfigProbe CurrentBuild = new("SOFTWARE", CurVer, "CurrentBuild");
     public static readonly ConfigProbe Ubr = new("SOFTWARE", CurVer, "UBR");
+    public static readonly ConfigProbe InstallationType = new("SOFTWARE", CurVer, "InstallationType");
     private const string SelfHost = @"Microsoft\WindowsSelfHost\Applicability";
     public static readonly ConfigProbe InsiderBranch = new("SOFTWARE", SelfHost, "BranchName");
     public static readonly ConfigProbe InsiderRing = new("SOFTWARE", SelfHost, "Ring");
@@ -122,7 +123,7 @@ public static class ConfigurationAudit
     public static IReadOnlyList<ConfigProbe> Probes(string hive, string controlSet) => hive switch
     {
         "SOFTWARE" => [UacEnable, UacConsent, RtpLocal, RtpPolicy, AvPolicy, TokenFilter, AlwaysInstall, AutoAdminLogon, DefaultUserName, DefaultPassword,
-            ProductName, EditionId, DisplayVersion, CurrentBuild, Ubr, InsiderBranch, InsiderRing, InsiderContent, .. FirewallProfiles.Select(x => FwPolicy(x.Name))],
+            ProductName, EditionId, DisplayVersion, CurrentBuild, Ubr, InstallationType, InsiderBranch, InsiderRing, InsiderContent, .. FirewallProfiles.Select(x => FwPolicy(x.Name))],
         "SYSTEM" => [Smb1(controlSet), WDigest(controlSet), Lsa(controlSet), RdpDeny(controlSet), RdpNla(controlSet), RemoteRegistry(controlSet), SmbSigning(controlSet),
             .. FirewallProfiles.Select(x => FwLocal(controlSet, x.Name))],
         _ => [],
@@ -343,7 +344,7 @@ public static class ConfigurationAudit
             return;
         }
         string edition = Val(EditionId), name = Val(ProductName), display = Val(DisplayVersion), ubr = Val(Ubr);
-        var life = WindowsLifecycle.Evaluate(build, edition, collected);
+        var life = WindowsLifecycle.Evaluate(build, edition, collected, Val(InstallationType));
         string tbl = $"tabelul de cicluri de viață are data {WindowsLifecycle.TableDate}";
         if (life.State == LifecycleState.UnknownBuild)
         {
@@ -355,7 +356,7 @@ public static class ConfigurationAudit
         if (life.State == LifecycleState.UnknownEdition)
         {
             res.Gaps.Add(new EvidenceGap($"Ciclu de viață Windows ({life.Name}, EditionID = {(edition.Length > 0 ? edition : "lipsă")})", EvidenceStatus.NotAvailable,
-                "ediție cu ciclu de viață propriu sau necunoscută în tabel (de exemplu LTSC sau Server)", $"Sfârșitul serviciului nu poate fi comparat; lipsa unei constatări nu înseamnă că versiunea este în suport ({tbl})",
+                life.Family == "Server" ? "sfârșitul suportului acestei versiuni de server nu este în tabelul aplicației" : "ediție cu ciclu de viață propriu sau necunoscută în tabel (de exemplu LTSC sau IoT)", $"Sfârșitul serviciului nu poate fi comparat; lipsa unei constatări nu înseamnă că versiunea este în suport ({tbl})",
                 "Pagina Microsoft Lifecycle a produsului", "Da, prin actualizarea tabelului de date"));
             return;
         }
@@ -367,7 +368,7 @@ public static class ConfigurationAudit
         string facts = $"ProductName = {name}; EditionID = {edition}; DisplayVersion = {display}; CurrentBuild = {build}; UBR = {ubr}";
         string src = bv.TimeSource is null ? $"din hive-ul {h.Hive} păstrat în caz" : "dintr-o citire fără modificări (doar-citire) la colectare";
         var evidence = new List<EvidenceRef>();
-        foreach (var p in new[] { ProductName, EditionId, DisplayVersion, CurrentBuild, Ubr })
+        foreach (var p in new[] { ProductName, EditionId, DisplayVersion, CurrentBuild, Ubr, InstallationType })
             if (h.Values.TryGetValue(p.Locator, out var v) && v.Data is not null)
                 evidence.Add(new(v.EvidenceId ?? h.EvidenceId, p.Locator, $"valoarea {p.Name} {src}", v.Sha256 ?? h.Sha256, $"{p.Name} = {v.Data}", v.TimeSource ?? TimeSource, Channel));
         var times = bv.KeyLastWriteUtc is { } kw ? new List<DateTimeOffset> { kw } : [];
@@ -576,6 +577,13 @@ public static class ConfigurationAudit
             Classification = Classification.Direct, Category = Category, Host = host,
             FirstSeenUtc = first, LastSeenUtc = last, PlainWhat = plainWhat, SemanticType = SemanticType.Configuration,
             SupportingEvidence = evidence,
+            RecommendedNextSteps = ConfigurationSteps.For(rule,
+                rule == RuleDefenderExcl ? "rulați „Get-MpPreference” și comparați listele de excluderi; o nouă colectare nu trebuie să mai arate excluderile șterse."
+                : rule is RuleOsEol or RuleOsInsider or RulePsv2 ? "faceți o nouă colectare și rulați din nou analiza."
+                : ConfigurationSteps.Registry(evidence.Select(e => e.Locator)),
+                rule == RuleAutologon ? (evidence.Any(e => e.Quote.Contains(SecretNotShown, StringComparison.Ordinal))
+                    ? "Opriți autentificarea automată (AutoAdminLogon = 0), ștergeți valoarea DefaultPassword din registru fără să o copiați, apoi schimbați parola contului, pentru că a stat în clar."
+                    : "Opriți autentificarea automată (AutoAdminLogon = 0) dacă nu aveți un motiv documentat; dacă parola este în secretele LSA, schimbați parola contului.") : null),
             ClassificationReason = $"Valoare citită direct din hive-ul {h.Hive} păstrat în caz (SHA-256 în indexul probelor); {sevReason}.",
             AlternativeExplanations = [.. alternatives],
             Limitations = [.. limitations, "Ora afișată este ultima scriere a cheii care conține valoarea (Registry LastWrite), nu momentul în care valoarea a fost setată." + OriginNote(h)],

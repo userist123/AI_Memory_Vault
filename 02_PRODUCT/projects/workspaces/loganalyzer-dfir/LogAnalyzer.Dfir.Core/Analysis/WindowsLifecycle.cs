@@ -12,12 +12,13 @@ public sealed record LifecycleResult(LifecycleState State, string Name, string F
 /// <summary>
 /// Planner #14 E4: the DATED table Data/windows_lifecycle.json (build, edition family, end-of-servicing date, copied by hand from Microsoft's public lifecycle pages).
 /// The table has a date and a source note that every finding prints, because the table can be out of date. A build that is not in it (Insider, Canary, a newer release)
-/// gives <see cref="LifecycleState.UnknownBuild"/>, never a verdict; an edition outside the two families (LTSC, Server) gives <see cref="LifecycleState.UnknownEdition"/>.
+/// gives <see cref="LifecycleState.UnknownBuild"/>, never a verdict; an edition outside the two families (LTSC, IoT), or a server version without a date, gives <see cref="LifecycleState.UnknownEdition"/>.
 /// </summary>
 public static class WindowsLifecycle
 {
     private sealed record Row(int Build, string Name, DateOnly HomePro, DateOnly EnterpriseEducation);
-    private sealed record Table(string TableDate, string Source, int NearDays, HashSet<string> HomePro, HashSet<string> EnterpriseEducation, IReadOnlyList<Row> Builds);
+    private sealed record ServerRow(int Build, string Name, DateOnly? End);
+    private sealed record Table(string TableDate, string Source, int NearDays, HashSet<string> HomePro, HashSet<string> EnterpriseEducation, IReadOnlyList<Row> Builds, IReadOnlyList<ServerRow> Servers);
 
     private static readonly Lazy<Table> Shipped = new(() => Parse(ShippedData.ReadEmbedded("windows_lifecycle.json")));
 
@@ -35,13 +36,39 @@ public static class WindowsLifecycle
         HashSet<string> Set(string n) => new(r.GetProperty("families").GetProperty(n).EnumerateArray().Select(x => x.GetString() ?? ""), StringComparer.OrdinalIgnoreCase);
         var builds = r.GetProperty("builds").EnumerateArray().Select(b => new Row(b.GetProperty("build").GetInt32(), b.GetProperty("name").GetString() ?? "", D(b, "homePro"), D(b, "enterpriseEducation"))).ToList();
         return new Table(r.GetProperty("tableDate").GetString() ?? "", r.GetProperty("source").GetString() ?? "", r.TryGetProperty("nearDays", out var nd) ? nd.GetInt32() : 60,
-            Set("homePro"), Set("enterpriseEducation"), builds);
+            Set("homePro"), Set("enterpriseEducation"), builds,
+            r.GetProperty("servers").EnumerateArray().Select(s => new ServerRow(s.GetProperty("build").GetInt32(), s.GetProperty("name").GetString() ?? "",
+                (s.GetProperty("end").GetString() ?? "").Length > 0 ? D(s, "end") : null)).ToList());
     }
 
+    /// <summary>
+    /// Server or client. InstallationType ("Client", "Server", "Server Core") decides; without it the EditionID does ("Server…", except ServerRdsh, which is the
+    /// multi-session edition of the client). The build number alone decides nothing: client and server share builds.
+    /// </summary>
+    public static bool IsServer(string? editionId, string? installationType)
+    {
+        var type = (installationType ?? "").Trim();
+        if (type.Length > 0) return type.StartsWith("Server", StringComparison.OrdinalIgnoreCase);
+        var edition = (editionId ?? "").Trim();
+        return edition.StartsWith("Server", StringComparison.OrdinalIgnoreCase) && !edition.StartsWith("ServerRdsh", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The one decision of which Windows a build is: "Windows 11 24H2" or "Windows Server 2025"; "" when the table does not know it.</summary>
+    public static string NameOf(int build, string? editionId, string? installationType) =>
+        IsServer(editionId, installationType)
+            ? Shipped.Value.Servers.FirstOrDefault(s => s.Build == build)?.Name ?? ""
+            : Shipped.Value.Builds.FirstOrDefault(b => b.Build == build)?.Name ?? "";
+
     /// <summary>Looks one build and edition up. <paramref name="collectedUtc"/> is the collection time; the comparison uses its UTC calendar date.</summary>
-    public static LifecycleResult Evaluate(int build, string editionId, DateTimeOffset collectedUtc)
+    public static LifecycleResult Evaluate(int build, string editionId, DateTimeOffset collectedUtc, string? installationType = null)
     {
         var t = Shipped.Value;
+        if (IsServer(editionId, installationType))
+        {
+            var server = t.Servers.FirstOrDefault(s => s.Build == build);
+            if (server is null) return new LifecycleResult(LifecycleState.UnknownBuild, "", "Server", null, 0);
+            return server.End is { } until ? Dated(server.Name, "Server", until, collectedUtc) : new LifecycleResult(LifecycleState.UnknownEdition, server.Name, "Server", null, 0);
+        }
         var row = t.Builds.FirstOrDefault(b => b.Build == build);
         if (row is null) return new LifecycleResult(LifecycleState.UnknownBuild, "", "", null, 0);
         string edition = (editionId ?? "").Trim();
@@ -49,8 +76,13 @@ public static class WindowsLifecycle
         if (t.HomePro.Contains(edition)) { end = row.HomePro; family = "Home/Pro"; }
         else if (t.EnterpriseEducation.Contains(edition)) { end = row.EnterpriseEducation; family = "Enterprise/Education"; }
         else return new LifecycleResult(LifecycleState.UnknownEdition, row.Name, "", null, 0);
+        return Dated(row.Name, family, end, collectedUtc);
+    }
+
+    private static LifecycleResult Dated(string name, string family, DateOnly end, DateTimeOffset collectedUtc)
+    {
         int days = end.DayNumber - DateOnly.FromDateTime(collectedUtc.UtcDateTime).DayNumber;
-        var state = days < 0 ? LifecycleState.Past : days <= t.NearDays ? LifecycleState.Near : LifecycleState.Current;
-        return new LifecycleResult(state, row.Name, family, end, days);
+        var state = days < 0 ? LifecycleState.Past : days <= Shipped.Value.NearDays ? LifecycleState.Near : LifecycleState.Current;
+        return new LifecycleResult(state, name, family, end, days);
     }
 }

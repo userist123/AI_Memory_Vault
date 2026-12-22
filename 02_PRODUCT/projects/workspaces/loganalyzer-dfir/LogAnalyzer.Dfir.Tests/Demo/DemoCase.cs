@@ -33,13 +33,39 @@ internal static class DemoCase
         return new ParserRegistry([.. shipped, new DemoEventParser()]);
     }
 
+    public const string Operator = "Operator demonstrativ";
+
+    /// <summary>
+    /// Signs the demonstration operator in the way the application does (first-run administrator, then password), so custody and audit show a named person and
+    /// never the account of the build machine. The account store is made in <paramref name="folder"/> and removed on dispose.
+    /// </summary>
+    public static IDisposable SignedIn(string folder)
+    {
+        var store = Path.Combine(folder, "autentificare-demonstrativa");
+        var auth = new AuthService(store);
+        const string password = "Parola-numai-pentru-demonstratie-2026!";
+        var created = auth.CreatePrimaryAdmin(Operator, Operator, password);
+        var signIn = auth.SignInWithPassword(Operator, password, acknowledgeUnprotectedStore: true);
+        if (!created.Ok || signIn.Session is null) throw new InvalidOperationException("Operatorul demonstrativ nu a putut fi autentificat: " + signIn.Reason);
+        var scope = OperatorIdentity.Scope(signIn.Session, authenticationRequired: true);
+        return new SignOut(scope, store);
+    }
+
+    private sealed class SignOut(IDisposable scope, string store) : IDisposable
+    {
+        public void Dispose()
+        {
+            scope.Dispose();
+            foreach (var f in Directory.EnumerateFiles(store, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(store, true);
+        }
+    }
+
     /// <summary>Writes <c>folder/probe</c> (what the application imports) and <c>folder/caz/&lt;id&gt;</c> (the finished case).</summary>
     public static InvestigationResult Write(string folder)
     {
         var evidence = Path.Combine(folder, "probe");
         DemoEvidence.Write(evidence);
-        // no operator name of the build machine in custody and audit: "nobody is signed in" is what happened
-        using var nobody = OperatorIdentity.Scope(null, authenticationRequired: true);
         var created = new DateTimeOffset(S.CaseEnd);
         var ws = CaseWorkspace.Create(Path.Combine(folder, "caz", CaseId), new CaseInfo
         {

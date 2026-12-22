@@ -104,6 +104,30 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
     public void The_story_does_not_contradict_itself() =>
         Assert.All(demo.Result.Findings.Where(f => f.Verification.State == StandardState.Contradicted), f => Assert.Equal("MEDIA-USAGE", f.RuleId));
 
+    /// <summary>A finding names the evidence (code and original name), never a folder on the investigator's computer. (The „Cum verificați” steps name the copy inside the case, relative to it.)</summary>
+    [Fact]
+    public void No_folder_of_the_investigators_computer_reaches_the_reader()
+    {
+        var root = demo.Result.Case.Root;
+        var forbidden = new[] { root, demo.Folder, Path.GetTempPath().TrimEnd('/', '\\') };
+        var texts = demo.Result.Findings.SelectMany(f => new[] { f.Title, f.Description, f.PlainWhat, f.File, f.ClassificationReason, f.Verification.Reason }
+                .Concat(f.Limitations).Concat(f.MissingEvidence).Concat(f.RecommendedNextSteps).Concat(f.SupportingEvidence.SelectMany(e => new[] { e.Description, e.Quote }))
+                .Select(t => (Where: f.RuleId, Text: t ?? "")))
+            .Concat(demo.PdfText.Split('\n').Select(t => (Where: "PDF", Text: t)))
+            .Concat(File.ReadLines(Path.Combine(root, "Analysis", "timeline.csv")).Select(t => (Where: "timeline.csv", Text: t)));
+        var hits = texts.SelectMany(t => forbidden.Where(x => t.Text.Contains(x, StringComparison.OrdinalIgnoreCase)).Select(_ => $"{t.Where}: {t.Text}")).Distinct().Take(10).ToList();
+        Assert.True(hits.Count == 0, string.Join("\n", hits));
+    }
+
+    [Fact]
+    public void Custody_names_the_demonstration_operator()
+    {
+        Assert.Contains(DemoCase.Operator, File.ReadAllText(demo.Result.Case.CustodyJsonlPath));
+        Assert.DoesNotContain("(neautentificat)", demo.PdfText);
+        Assert.DoesNotContain("(neautentificat)", File.ReadAllText(demo.Result.Case.CustodyJsonlPath));
+        Assert.False(Directory.Exists(Path.Combine(demo.Folder, "autentificare-demonstrativa")));
+    }
+
     [Fact]
     public void Every_file_is_read_by_a_parser_and_none_fails()
     {
