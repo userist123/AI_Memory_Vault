@@ -1,5 +1,5 @@
 {
-  "commit": "5f9800aa7f0147e624b164a4f08353cfa05ed1ab",
+  "commit": "ed42bedfe397c0a1449cce4fa8ce8c482ae38631",
   "files": {
     ".claude/agents/Explore.md": "071e47fdf97105de10d1169d392c97eb124377908e584234db891354998a5b19",
     ".claude/agents/check-runner.md": "65167c8e85c1d63cc5a08e69b90001eebc7e03ef7b872849fa4c4f5c33d5b74b",
@@ -13,10 +13,10 @@
     ".claude/skills/cost-router/chat/SKILL.md": "8a4775d1e44e567aadf8d0783b789158019e0d2cc0578b3ec472ca889dbcd312",
     ".claude/skills/cost-router/hook_agent_model.py": "fc5701b5f1fb38bec478dac050a8eb597e9a3b0c05a4cfea38c7f6a5a95bb63d",
     ".claude/skills/cost-router/hook_agent_usage.py": "8845a687a9ea96c7e358b98974dc975fe36b574a13c8df49145110d26c139cd8",
-    ".claude/skills/cost-router/hook_enforce_route.py": "76a4a25fc75f9c1dc084e16bdce4a1e1586fdb1cca95eccc880cf05fef3906cb",
+    ".claude/skills/cost-router/hook_enforce_route.py": "b9be05cf1a41cfe618d5389734271ef700290c3c72ffd2c8145cc16fda59b181",
     ".claude/skills/cost-router/hook_prompt_route.py": "e7896e6b6a702336090e52f1fc11a08f769de9360f8208f85967f450ff67d6f5",
-    ".claude/skills/cost-router/hook_repo_map.py": "150f66d0682b728f14f1d861dc0774646b795660488dd1a8dbe8c12d92d55e87",
-    ".claude/skills/cost-router/hook_resume_guard.py": "6a65256804e943afe9fcda317863e6a449ca718212b8d2e596845a3f361a9309",
+    ".claude/skills/cost-router/hook_repo_map.py": "8b879c72637cb433c389db71c7d16fc4e7e84a613f45b7a6151c617e3b51886a",
+    ".claude/skills/cost-router/hook_resume_guard.py": "6471c8ce7b62b604444f7bc1ce0f53158169ede4ce83a2832435be831a190051",
     ".claude/skills/cost-router/hook_self_update.py": "dc54134545c90facb77bcb12ec74ceb063360479f5a626de826c81efd86168cd",
     ".claude/skills/cost-router/install.py": "96bcb2b65980c5b4a46356c42f0165dd255fc24d7b0308f9a55131a263e80760",
     ".claude/skills/cost-router/lib/check.py": "887aab92a2d754d9f35880910cc7dd26e132bd9441be490251d52e706ae6d2c9",
@@ -24,11 +24,11 @@
     ".claude/skills/cost-router/lib/registry_compile.py": "122f036c525660e79f7eebe2a71dc939892e824161611eec839ae8bdb2afec7e",
     ".claude/skills/cost-router/lib/release_pin.py": "45c0960f8eb9925b200133dfc2a69e707cecd2b47f3659979eabf0d266ab7a27",
     ".claude/skills/cost-router/lib/release_sig.py": "18293b020115c40ac3a8a26074625d04473bada41e1c23f7c7ef31001cfc7f4e",
-    ".claude/skills/cost-router/lib/repo_map.py": "d87b7a783bdbe49a287cb8b652e7865934dd8780c66f6f9e1f5825731b999e1e",
-    ".claude/skills/cost-router/lib/route.py": "e2ff101fe67a81e542f52bcce5cd5ea6efc8e8c0d8022d389022001b2ad3362b",
-    ".claude/skills/cost-router/lib/route_state.py": "06b7f233a6b844543c35cee72936242babbd2b83bdcac90b8b119a09dcde22ae",
+    ".claude/skills/cost-router/lib/repo_map.py": "3b2e942674554429eb923087d579fe8cf8e4e1da78d3960b683145b2de8e839f",
+    ".claude/skills/cost-router/lib/route.py": "5423853c42a1f4fc094fab2a2dabbbc13df4e3740bf30c5c157cf209c5810e45",
+    ".claude/skills/cost-router/lib/route_state.py": "c44ebf49447724f71516b7b9e844aa1f1a57eef887aba9e544359eff8ed304da",
     ".claude/skills/cost-router/lib/skill_sync.py": "ad2266e436aa6dae2e46eeb22e97061423c3f70718f3455d395ff8b9f1269bc3",
-    ".claude/skills/cost-router/lib/specialists.py": "2b00303304c4c553f8553516c73d71ce0f1d89fdf30685789c522c7af736ac28",
+    ".claude/skills/cost-router/lib/specialists.py": "a55c1509260aab4683e1a46cbbdd72fc99ed6f6ff422002c543bb96ca7cdc51e",
     ".claude/skills/cost-router/lib/transcript_usage.py": "154aa702b57ce9056e6da8d2e185bef2841341a61c979c74f4a7709f1dfbf925",
     ".claude/skills/cost-router/lib/vault_router.py": "ca018aff4491770bfa41ede438421429d4f18c1a9b3d160dee52af56ad55a22d",
     ".claude/skills/cost-router/references/budgets-metrics.md": "adacedb68eae95e0d786a676ec6d497e7cfdbd9f1c6fea3f55e9a908815d408b",
@@ -63,10 +63,10 @@
     ".claude/skills/cost-router/roles/test-author.json": "3ae20bbaf5cfb6a64f5159ec630f118034298e2c1fe084e0764d7b312f23b2ce",
     ".claude/skills/cost-router/roles/vault-reviewer.json": "b25fe5439aa56f34a53d3b83f5a88918aee478019ad44941e27e7fca2ded7ef5",
     ".claude/skills/cost-router/roles/vault-worker.json": "ca8a40a719c3b3934a38feb30796aa89f876c9e14bb0e590df91f211b629ce1a",
-    "03_IMPLEMENTATION/packages/routing/claude_model_router.py": "18cd2efb113e87fab1c341081c40af4069bf6d863d0243c80d080a3283911454",
+    "03_IMPLEMENTATION/packages/routing/claude_model_router.py": "261f6512d64e9aea886089ee169ce7ed8c03de2ce67e1ae79f45f8f14079bc46",
     "04_CONFIG/claude_model_routing.json": "84b1420b1438b2d55ed4092647e3d8740d600771ff4e3ef43c30bfe32d38a441"
   },
-  "files_sha256": "bad3fd9c2f2b582c2842250873cce8608f4c09d5467b8c8dd4a8ad1fc06bcc61",
+  "files_sha256": "8aaf034fbef113e4fe201a98a4caa1289f9bd77f814db0aca258e4b2d06cfb05",
   "schema": 1,
-  "seq": 35
+  "seq": 36
 }
