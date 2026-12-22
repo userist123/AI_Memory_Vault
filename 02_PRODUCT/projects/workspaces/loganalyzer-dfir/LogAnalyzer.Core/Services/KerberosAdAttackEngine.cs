@@ -183,7 +183,7 @@ namespace LogAnalyzer.Core.Services
             return new[] { GetChanges, GetChangesAll, GetChangesFiltered }.Where(r => asked.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList();
         }
 
-        // ---- 4. a computer that registers as a domain controller (T1207): a promotion does the same
+        // ---- 4. a computer that registers as a domain controller: a promotion does the same and keeps the object; a false controller (DCShadow, T1207) takes it out at once
 
         private static void NewControllers(List<ParsedEvent> list, HashSet<string> controllers, List<KerberosAdFinding> findings)
         {
@@ -193,30 +193,38 @@ namespace LogAnalyzer.Core.Services
                 string? computer = null;
                 if (e.EventId == 4742 && EventFacts.From(e, "Security") && EventFacts.Words(e, "ServicePrincipalNames", "Service Principal Names").Any(n => ControllerServices.Any(s => n.StartsWith(s, StringComparison.OrdinalIgnoreCase))))
                     computer = EventFacts.Field(e, "TargetUserName", "Account Name", "Computer Account That Was Changed");
-                else if (e.EventId == 5137 && "nTDSDSA".Equals(EventFacts.ObjectClass(e), StringComparison.OrdinalIgnoreCase))
-                    computer = ControllerSettings.Match(EventFacts.Field(e, "ObjectDN", "DN", "Object") ?? "") is { Success: true } m ? m.Groups[1].Value + "$" : null;
+                else if (e.EventId == 5137) computer = ComputerOfSettings(e);
                 // a controller writes its own names again and again
                 if (computer is null || controllers.Contains(computer.TrimEnd('$')) || computer.Equals(EventFacts.ActorName(e), StringComparison.OrdinalIgnoreCase)) continue;
                 hits.Add((e.TimeCreated, computer, EventFacts.Actor(e) ?? EventFields.Unknown, e.EventId == 5137));
             }
+            if (hits.Count == 0) return;
+            var removed = list.Where(e => e.EventId == 5141).Select(e => (At: EventTimeText.ToUtc(e.TimeCreated), Computer: ComputerOfSettings(e))).Where(r => r.Computer is not null).ToList();
             foreach (var g in hits.GroupBy(h => h.Computer, StringComparer.OrdinalIgnoreCase))
             {
                 bool names = g.Any(h => !h.Settings), settings = g.Any(h => h.Settings);
+                bool brief = g.Any(h => h.Settings && removed.Any(r => r.Computer!.Equals(h.Computer, StringComparison.OrdinalIgnoreCase) && r.At >= EventTimeText.ToUtc(h.Time) && r.At - EventTimeText.ToUtc(h.Time) <= ShortTime));
                 findings.Add(new KerberosAdFinding
                 {
                     Category = RoLabels.Category("Defense Evasion"),
-                    AttackType = "Indiciu de DCShadow (calculator înscris drept controler de domeniu)",
-                    Severity = settings ? "High" : "Medium",
+                    AttackType = brief ? "Indiciu de DCShadow: calculator înscris drept controler de domeniu, apoi scos imediat" : "Calculator înscris drept controler de domeniu",
+                    Severity = brief ? "High" : "Medium",
                     TargetAccount = g.Key,
                     MitreTechniqueId = "T1207",
                     Description = $"Modificări făcute de {Several(g.Select(h => h.By))} pentru calculatorul {g.Key}: "
                         + string.Join(" și ", new[] { names ? "lista numelor lui de serviciu conține acum nume pe care le au numai controlerele de domeniu (EID 4742)" : null, settings ? "un obiect nou de clasă nTDSDSA în configurația directorului (EID 5137)" : null }.Where(s => s is not null))
-                        + $", {EventSeries.Period(g.Select(h => h.Time))}. La fel arată un server promovat controler de domeniu; un controler fals (DCShadow) scrie în director modificări care nu apar în jurnalele celorlalte.",
+                        + $", {EventSeries.Period(g.Select(h => h.Time))}. "
+                        + (brief ? $"Obiectul a fost șters în cel mult {RoText.Minutes(ShortTime.TotalMinutes)} (EID 5141): un server promovat îl păstrează. Așa procedează un controler fals (DCShadow), care scrie în director modificări ce nu apar în jurnalele celorlalte; la fel poate arăta o promovare întreruptă."
+                            : $"Așa arată un server promovat controler de domeniu. Un controler fals (DCShadow) face aceleași modificări și le anulează imediat; în evenimentele analizate nu apare o astfel de anulare (EID 5141, în cel mult {RoText.Minutes(ShortTime.TotalMinutes)})."),
                     ContainmentActionRo = "Verificați dacă acest calculator este sau a fost promovat controler de domeniu la această oră. Dacă nu, izolați-l și dezactivați contul care a făcut modificarea.",
                     Timestamp = g.Max(h => h.Time)
                 });
             }
         }
+
+        /// <summary>The computer whose controller settings a 5137 or 5141 is about („WS07$”), null for any other object.</summary>
+        private static string? ComputerOfSettings(ParsedEvent e) =>
+            "nTDSDSA".Equals(EventFacts.ObjectClass(e), StringComparison.OrdinalIgnoreCase) && ControllerSettings.Match(EventFacts.Field(e, "ObjectDN", "DN", "Object") ?? "") is { Success: true } m ? m.Groups[1].Value + "$" : null;
 
         // ---- small parts
 

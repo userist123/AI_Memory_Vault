@@ -123,9 +123,32 @@ namespace LogAnalyzer.UI.Tests
             Assert.Contains(@"LAB\ana", row.Description);
             Assert.Contains("promovat", row.Description);
             Assert.Equal("T1207", Assert.Single(Analyze(MessageOnly(ComputerChanged("WS07$", "ana", names)))).MitreTechniqueId);
-            // the settings object of a controller, created for the same computer: one row, more serious
-            var both = Assert.Single(Analyze(ComputerChanged("WS07$", "ana", names), DirectoryObject(5137, "CN=NTDS Settings,CN=WS07,CN=Servers,CN=Sediu,CN=Sites,CN=Configuration,DC=lab,DC=local", "nTDSDSA", "ana")));
-            Assert.Equal(("High", "T1207", "WS07$"), (both.Severity, both.MitreTechniqueId, both.TargetAccount));
+        }
+
+        [Fact]
+        public void A_promoted_server_is_not_an_attack_and_a_controller_that_vanishes_at_once_is_an_indication()
+        {
+            ParsedEvent Settings(int id, int minute, string computer = "SRV09")
+            {
+                var e = DirectoryObject(id, $"CN=NTDS Settings,CN={computer},CN=Servers,CN=Sediu,CN=Sites,CN=Configuration,DC=lab,DC=local", "nTDSDSA", "ana");
+                e.TimeCreated = e.TimeCreated.AddMinutes(minute);
+                return e;
+            }
+            var names = ComputerChanged("SRV09$", "ana", "GC/SRV09.lab.local/lab.local");
+            foreach (var events in new ParsedEvent[][] { [names, Settings(5137, 0)], [Settings(5137, 0), Settings(5141, 60 * 24 * 90)], [Settings(5137, 0), Settings(5141, 2, "SRV10")], [Settings(5141, 0), Settings(5137, 5)] })
+            {
+                var promoted = Assert.Single(Analyze(events));   // made, and kept: also when the server is retired months later or another one was taken out
+                Assert.Equal(("Medium", "SRV09$"), (promoted.Severity, promoted.TargetAccount));
+                Assert.DoesNotContain("DCShadow", promoted.AttackType);
+                Assert.Contains("server promovat", promoted.Description);
+            }
+            foreach (var events in new ParsedEvent[][] { [names, Settings(5137, 0), Settings(5141, 1)], [Translated(Settings(5137, 0)), Translated(Settings(5141, 0))], [MessageOnly(Settings(5137, 0)), MessageOnly(Settings(5141, 10))] })
+            {
+                var shadow = Assert.Single(Analyze(events));
+                Assert.Equal(("High", "T1207", "SRV09$"), (shadow.Severity, shadow.MitreTechniqueId, shadow.TargetAccount));
+                Assert.Contains("DCShadow", shadow.AttackType);
+                Assert.Contains("EID 5141", shadow.Description);
+            }
         }
 
         [Fact]

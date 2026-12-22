@@ -76,7 +76,7 @@ namespace LogAnalyzer.Core.Services
                     Severity = change.Added ? "Medium" : "Low",
                     MitreTechniqueId = change.Added ? "T1098" : "",
                     TargetAccountOrResource = EventFacts.Shown(name ?? (change.MemberSid.Length > 0 ? $"cont cu SID {change.MemberSid}" : "cont nenumit în eveniment"), 120),
-                    SourceProcessOrDevice = change.By is null ? "contul care a făcut schimbarea nu apare" : $"schimbare făcută de {change.By}",
+                    SourceProcessOrDevice = change.By is null ? "contul care a făcut schimbarea nu apare" : $"schimbare făcută de {EventFacts.Shown(change.By, 120)}",
                     Description = $"{EventRules.On(first)} {member} a fost {(change.Added ? "adăugat în" : "scos din")} {group} (SID {EventFacts.AdministratorsSid}){EventRules.By(first)}: Security {first.EventId}, {When(seen)}. "
                                   + (change.Added ? "Membrii acestui grup au drepturi depline pe calculator. " : "") + "Schimbările de grup sunt și muncă obișnuită de administrare.",
                     RemediationActionRo = change.Added ? "Verificați dacă există o cerere aprobată pentru acest cont; dacă nu există, scoateți contul din grup." : "Verificați dacă există o cerere aprobată pentru această schimbare.",
@@ -104,7 +104,7 @@ namespace LogAnalyzer.Core.Services
                     Severity = created ? "Medium" : "Low",
                     MitreTechniqueId = created ? "T1136.001" : "",
                     TargetAccountOrResource = name is null ? "cont nenumit în eveniment" : EventFacts.Shown(name, 120),
-                    SourceProcessOrDevice = EventFacts.Actor(e) is { } by ? $"schimbare făcută de {by}" : "contul care a făcut schimbarea nu apare",
+                    SourceProcessOrDevice = EventFacts.Actor(e) is { } by ? $"schimbare făcută de {EventFacts.Shown(by, 120)}" : "contul care a făcut schimbarea nu apare",
                     Description = $"{EventRules.On(e)} {(name is null ? "un cont local" : $"contul local „{EventFacts.Shown(name, 120)}”")} a fost {(created ? "creat" : "șters")}{EventRules.By(e)}: Security {e.EventId}, {When([e])}. " +
                                   $"{(created ? "Crearea" : "Ștergerea")} conturilor este și muncă obișnuită de administrare.",
                     RemediationActionRo = created ? "Verificați dacă există o cerere aprobată pentru acest cont; dacă nu există, dezactivați-l și păstrați-l pentru verificări." : "Verificați dacă există o cerere aprobată pentru ștergere.",
@@ -153,7 +153,7 @@ namespace LogAnalyzer.Core.Services
                     Severity = c.Assessed.Severity.ToString(),
                     MitreTechniqueId = c.Assessed.Severity >= Severity.Medium && stopped.Count > 0 ? "T1562.002" : "",
                     TargetAccountOrResource = "Politica de audit a stației",
-                    SourceProcessOrDevice = c.Actor.Length > 0 ? $"schimbare făcută de {c.Actor}" : "contul care a făcut schimbarea nu apare",
+                    SourceProcessOrDevice = c.Actor.Length > 0 ? $"schimbare făcută de {EventFacts.Shown(c.Actor, 120)}" : "contul care a făcut schimbarea nu apare",
                     Description = $"{EventRules.On(c.Event)} politica de audit a fost schimbată{EventRules.By(c.Event)}: Security 4719, {When(seen)}. {what} "
                                   + (c.ByWindows ? "Schimbarea este făcută de Windows însuși, cum se întâmplă la aplicarea politicii de grup; un program pornit cu drepturile sistemului lasă aceeași urmă."
                                      : planned ? "După profilul de procedură, schimbarea este planificată: cont aprobat, în fereastra de mentenanță."
@@ -176,7 +176,7 @@ namespace LogAnalyzer.Core.Services
             Severity = x.Judged.Severity,
             MitreTechniqueId = x.Judged.Technique,
             TargetAccountOrResource = "Jurnalul Security",
-            SourceProcessOrDevice = EventFacts.Actor(x.Event) is { } by ? $"golire făcută de {by}" : "contul care a făcut golirea nu apare",
+            SourceProcessOrDevice = EventFacts.Actor(x.Event) is { } by ? $"golire făcută de {EventFacts.Shown(by, 120)}" : "contul care a făcut golirea nu apare",
             Description = $"{x.Judged.Explanation} Ora: {EventTimeText.Utc(x.Event.TimeCreated)}.",
             RemediationActionRo = x.Rank >= 2 ? "Aflați cine a golit jurnalul și de ce; dacă golirea nu este justificată, păstrați stația neschimbată și căutați o copie a jurnalului (backup, copii de umbră)."
                 : "Nu cere o măsură: golirea este planificată după profilul de procedură.",
