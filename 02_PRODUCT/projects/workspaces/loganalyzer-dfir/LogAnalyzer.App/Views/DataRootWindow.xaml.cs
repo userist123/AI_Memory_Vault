@@ -20,6 +20,8 @@ namespace LogAnalyzer.UI.Views
             TakeOverButton.IsEnabled = question.CanTakeOver;
         }
 
+        private void OnClose(object sender, RoutedEventArgs e) => DialogResult = false;
+
         private void OnTakeOver(object sender, RoutedEventArgs e) => DialogResult = true;
     }
 }
