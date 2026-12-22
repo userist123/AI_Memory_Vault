@@ -7,10 +7,12 @@ namespace LogAnalyzer.Dfir.Detection;
 
 /// <summary>
 /// A documented subset of the YARA rule language, implemented here (not libyara). Supported: <c>rule name [: tags] { meta:
-/// strings: condition: }</c>; text strings with ascii / wide / nocase / fullword; hex strings with <c>??</c> and jumps
-/// <c>[n-m]</c>; regular expressions <c>/…/</c> (evaluated with .NET regex over the bytes as Latin-1, optional nocase);
+/// strings: condition: }</c>; text strings with ascii / wide / nocase / fullword and the escapes <c>\" \\ \t \n \r \xNN</c> (one byte);
+/// anonymous <c>$</c> strings; hex strings with <c>??</c> and jumps <c>[n-m]</c> (no modifiers); regular expressions <c>/…/is</c> with
+/// ascii / nocase (evaluated with .NET regex over the bytes as Latin-1; non-ASCII characters must be written as <c>\xNN</c>);
 /// conditions with <c>$a</c>, <c>#a op N</c>, <c>any|all|N of them</c>, <c>any|all|N of ($p*)</c>, <c>filesize op N[KB|MB]</c>,
-/// <c>and</c>, <c>or</c>, <c>not</c>, parentheses. Anything else is a parse error, never silently ignored. Every string pattern is
+/// <c>and</c>, <c>or</c>, <c>not</c>, parentheses. Anything else — other modifiers, <c>import</c>, <c>global</c> / <c>private</c>, text between
+/// rules — is a parse error, never silently ignored. Every string pattern is
 /// compiled with a match timeout; a rule whose pattern times out on a file is not evaluated on it and the timeout is reported
 /// (<see cref="RuleTimeout"/>), never counted as a match or as a clean file.
 /// </summary>
@@ -55,24 +57,38 @@ public sealed class YaraLite
         var clean = StripComments(Path.GetFileName(source), text);
         var rules = new List<YaraRule>();
         // NonBacktracking: the header is searched in the whole hostile text
-        var header = new Regex(@"\brule\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z0-9_ ]+?))?\s*\{", RegexOptions.NonBacktracking);
+        var header = new Regex(@"\brule\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z0-9_\s]+?))?\s*\{", RegexOptions.NonBacktracking);
         int pos = 0;
         while (header.Match(clean, pos) is { Success: true } m)
         {
+            // whatever stands before a rule (a wrong header, "private", "import") would change what the file means: never skipped
+            RefuseText(source, clean[pos..m.Index]);
+            var rule = m.Groups[1].Value;
             int depth = 1, i = m.Index + m.Length;
             for (; i < clean.Length && depth > 0; i++)
             {
-                if (clean[i] == '"') { i++; while (i < clean.Length && clean[i] != '"') { if (clean[i] == '\\') i++; i++; } }
+                if (clean[i] == '"' || clean[i] == '/' && PrevNonSpace(clean, i) == '=') i = SkipLiteral(rule, clean, i);
                 else if (clean[i] == '{') depth++;
                 else if (clean[i] == '}') depth--;
             }
-            if (depth != 0) throw new FormatException($"Regula {m.Groups[1].Value}: acoladă neînchisă.");
+            if (depth != 0) throw new FormatException($"Regula {rule}: acoladă neînchisă.");
             var body = clean[(m.Index + m.Length)..(i - 1)];
-            rules.Add(ParseRule(m.Groups[1].Value, m.Groups[2].Value, body, sha, source, timeout));
+            if (rules.Any(r => r.Name == rule)) throw new FormatException($"Regula {rule} este definită de două ori în același fișier.");
+            rules.Add(ParseRule(rule, m.Groups[2].Value, body, sha, source, timeout));
             pos = i;
         }
+        RefuseText(source, clean[pos..]);
         if (rules.Count == 0) throw new FormatException("Nicio regulă YARA în text.");
         return new YaraLite(rules, source);
+    }
+
+    private static void RefuseText(string source, string between)
+    {
+        var text = between.Trim().TrimStart('\uFEFF').Trim();
+        if (text.Length == 0) return;
+        var line = text.Split('\n')[0].Trim();
+        throw new FormatException($"{Path.GetFileName(source)}: text neacceptat în afara regulilor: „{(line.Length > 60 ? line[..60] + "…" : line)}” " +
+            "(import, global, private și antetele de regulă greșite nu sunt acceptate; fișierul nu a fost încărcat).");
     }
 
     /// <summary>
@@ -131,7 +147,15 @@ public sealed class YaraLite
                         meta[mm.Groups[1].Value] = mm.Groups[2].Value.Trim('"');
                     break;
                 case "strings":
-                    foreach (var def in StringDefinitions(name, content)) strings.Add(ParseString(name, def, timeout));
+                    int anonymous = 0;
+                    foreach (var def in StringDefinitions(name, content))
+                    {
+                        var str = ParseString(name, def, timeout);
+                        // every "$" is its own string; "#" cannot be written in a name, so no condition can name one of them by accident
+                        if (str.Id == "$") str = str with { Id = $"$#{++anonymous}" };
+                        else if (strings.Any(x => x.Id == str.Id)) throw new FormatException($"Regula {name}: șirul {str.Id} este definit de două ori.");
+                        strings.Add(str);
+                    }
                     break;
                 case "condition":
                     condition = content.Trim();
@@ -165,6 +189,10 @@ public sealed class YaraLite
                     if (j < body.Length && body[j] == ':') { cuts.Add((i, j + 1, kw)); i = j; break; }
                 }
         }
+        if (cuts.Count > 0 && body[..cuts[0].At].Trim() is { Length: > 0 } before)
+            throw new FormatException($"Regula {rule}: text neacceptat înaintea primei secțiuni („{(before.Length > 40 ? before[..40] + "…" : before)}”).");
+        if (cuts.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            throw new FormatException($"Regula {rule}: secțiunea „{twice.Key}” apare de două ori.");
         return cuts.Select((c, k) => (c.Name, body[c.ContentStart..(k + 1 < cuts.Count ? cuts[k + 1].At : body.Length)])).ToList();
     }
 
@@ -222,22 +250,34 @@ public sealed class YaraLite
         if (def.Length > cap) throw new FormatException($"Regula {rule}: șirul {id} depășește {cap} de caractere.");
         if (def.StartsWith('"'))
         {
-            int end = def.IndexOf('"', 1);
-            while (end > 0 && def[end - 1] == '\\') end = def.IndexOf('"', end + 1);
-            if (end < 0) throw new FormatException($"Regula {rule}: șirul {id} nu e închis.");
-            var literal = Regex.Unescape(def[1..end]);
-            var mods = def[(end + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => x.ToLowerInvariant()).ToHashSet();
-            if (mods.Except(["ascii", "wide", "nocase", "fullword"]).FirstOrDefault() is { } bad) throw new FormatException($"Regula {rule}: modificator neacceptat „{bad}”.");
+            int end = SkipLiteral(rule, def, 0);
+            var bytes = Unescape(rule, id, def[1..end]);
+            var mods = Modifiers(rule, id, def[(end + 1)..], ["ascii", "wide", "nocase", "fullword"]);
+            if (bytes.Length == 0) throw new FormatException($"Regula {rule}: șirul {id} este gol.");
+            bool nocase = mods.Contains("nocase"), full = mods.Contains("fullword"), wide = mods.Contains("wide");
+            // YARA's "wide" puts a zero byte after each byte; for a letter such as „ă” typed directly that is not UTF-16 and would never be found
+            if (wide && def[1..end].Any(c => c > 0x7F))
+                throw new FormatException($"Regula {rule}: șirul {id}: „wide” cu litere din afara ASCII nu ar găsi text UTF-16; scrieți octeții UTF-16 ca șir hex.");
             var forms = new List<string>();
-            if (!mods.Contains("wide") || mods.Contains("ascii")) forms.Add(Latin1(Encoding.UTF8.GetBytes(literal)));
-            if (mods.Contains("wide")) forms.Add(Latin1(Encoding.Unicode.GetBytes(literal)));
-            var alt = string.Join("|", forms.Select(Regex.Escape));
-            if (mods.Contains("fullword")) alt = $@"(?<![A-Za-z0-9_])(?:{alt})(?![A-Za-z0-9_])";
-            return new YaraString(id, RuleRegex.Create(rule, $"șirul {id}", alt, Options(mods.Contains("nocase")), timeout));
+            if (!wide || mods.Contains("ascii"))
+            {
+                var alt = string.Concat(bytes.Select(b => Byte(b, nocase)));
+                forms.Add(full ? $"(?<![A-Za-z0-9]){alt}(?![A-Za-z0-9])" : alt);
+            }
+            if (wide)
+            {
+                var alt = string.Concat(bytes.Select(b => Byte(b, nocase) + @"\x00"));
+                forms.Add(full ? $@"(?<![A-Za-z0-9]\x00){alt}(?![A-Za-z0-9]\x00)" : alt);
+            }
+            // ASCII case only, as in YARA: written into the pattern, not left to RegexOptions.IgnoreCase (which also folds é / É)
+            return new YaraString(id, RuleRegex.Create(rule, $"șirul {id}", string.Join("|", forms), Options(false), timeout));
         }
         if (def.StartsWith('{'))
         {
-            var hex = def.Trim('{', '}', ' ');
+            int close = def.IndexOf('}');
+            if (close < 0) throw new FormatException($"Regula {rule}: șirul hex {id} nu e închis.");
+            Modifiers(rule, id, def[(close + 1)..], []);
+            var hex = def[1..close];
             var sb = new StringBuilder();
             foreach (Match t in Regex.Matches(hex, @"\[\s*(\d+)\s*-\s*(\d+)\s*\]|\[\s*(\d+)\s*\]|\?\?|[0-9A-Fa-f]{2}|\S"))
             {
@@ -247,17 +287,67 @@ public sealed class YaraLite
                 else if (t.Value.Length == 2 && Uri.IsHexDigit(t.Value[0]) && Uri.IsHexDigit(t.Value[1])) sb.Append($"\\x{t.Value.ToUpperInvariant()}");
                 else throw new FormatException($"Regula {rule}: element hex neacceptat „{t.Value}” în {id}.");
             }
+            if (sb.Length == 0) throw new FormatException($"Regula {rule}: șirul hex {id} este gol.");
             return new YaraString(id, RuleRegex.Create(rule, $"șirul hex {id}", sb.ToString(), Options(false), timeout));
         }
         if (def.StartsWith('/'))
         {
-            int end = def.LastIndexOf('/');
-            if (end <= 0) throw new FormatException($"Regula {rule}: regex neînchis în {id}.");
-            var mods = def[(end + 1)..].Trim();
-            return new YaraString(id, RuleRegex.Create(rule, $"regex-ul {id}", def[1..end], Options(mods.Contains("nocase") || mods.Contains('i')), timeout));
+            int end = SkipLiteral(rule, "=" + def, 1) - 1;
+            var body = def[1..end];
+            var rest = def[(end + 1)..];
+            // the flags /i and /s are written right after the closing slash; the words come after a space
+            int flags = 0;
+            while (flags < rest.Length && !char.IsWhiteSpace(rest[flags])) flags++;
+            if (rest[..flags].FirstOrDefault(c => c is not ('i' or 's')) is var unknown and not '\0')
+                throw new FormatException($"Regula {rule}: indicatorul de regex „{unknown}” din {id} nu este acceptat (numai i și s).");
+            var mods = Modifiers(rule, id, rest[flags..], ["ascii", "nocase"]);
+            if (body.FirstOrDefault(c => c > 0x7F) is var high and not '\0')
+                throw new FormatException($"Regula {rule}: regex-ul {id} conține „{high}”, care nu ar fi găsit în octeți; scrieți octeții cu \\xNN.");
+            var options = Options(mods.Contains("nocase") || rest[..flags].Contains('i'));
+            // as in YARA, "." stops at a line end unless the /s flag is given
+            if (!rest[..flags].Contains('s')) options &= ~RegexOptions.Singleline;
+            return new YaraString(id, RuleRegex.Create(rule, $"regex-ul {id}", body, options, timeout));
         }
         throw new FormatException($"Regula {rule}: tip de șir necunoscut pentru {id}.");
     }
+
+    /// <summary>The words after a string. Only those this implementation honours exactly; anything else is refused by name.</summary>
+    private static HashSet<string> Modifiers(string rule, string id, string text, string[] allowed)
+    {
+        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        if (words.FirstOrDefault(w => !allowed.Contains(w)) is { } bad) throw new FormatException($"Regula {rule}: modificator neacceptat „{bad}” la șirul {id}.");
+        return words;
+    }
+
+    /// <summary>The bytes of a text string: UTF-8 for what is typed directly, exactly one byte for <c>\xNN</c>.</summary>
+    private static byte[] Unescape(string rule, string id, string literal)
+    {
+        var bytes = new List<byte>();
+        int from = 0;
+        for (int i = 0; i < literal.Length; i++)
+        {
+            if (literal[i] != '\\') continue;
+            bytes.AddRange(Encoding.UTF8.GetBytes(literal[from..i]));
+            char e = i + 1 < literal.Length ? literal[++i] : '\0';
+            switch (e)
+            {
+                case '"': case '\\': bytes.Add((byte)e); break;
+                case 't': bytes.Add(9); break;
+                case 'n': bytes.Add(10); break;
+                case 'r': bytes.Add(13); break;
+                case 'x' when i + 2 < literal.Length && Uri.IsHexDigit(literal[i + 1]) && Uri.IsHexDigit(literal[i + 2]):
+                    bytes.Add(Convert.ToByte(literal.Substring(i + 1, 2), 16));
+                    i += 2;
+                    break;
+                default: throw new FormatException($"Regula {rule}: secvența „\\{e}” din șirul {id} nu este acceptată.");
+            }
+            from = i + 1;
+        }
+        bytes.AddRange(Encoding.UTF8.GetBytes(literal[from..]));
+        return [.. bytes];
+    }
+
+    private static string Byte(byte b, bool nocase) => nocase && char.IsAsciiLetter((char)b) ? $"[{char.ToLowerInvariant((char)b)}{char.ToUpperInvariant((char)b)}]" : $@"\x{b:X2}";
 
     private static RegexOptions Options(bool nocase) =>
         RegexOptions.CultureInvariant | RegexOptions.Singleline | (nocase ? RegexOptions.IgnoreCase : RegexOptions.None);
