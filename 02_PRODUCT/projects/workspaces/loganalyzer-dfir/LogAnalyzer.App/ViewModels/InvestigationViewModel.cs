@@ -494,7 +494,8 @@ namespace LogAnalyzer.UI.ViewModels
             OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Running];
             _cts = new CancellationTokenSource();
             Log = "";
-            var progress = new Progress<string>(m => Log += $"{DateTime.Now:HH:mm:ss}  {m}{Environment.NewLine}");
+            var progress = new Progress<string>(m => { ProgressStep = m; Log += $"{DateTime.Now:HH:mm:ss}  {m}{Environment.NewLine}"; });
+            string? startedRoot = null;   // the folder of the case this run created, said if it stops or fails
             var profile = ProfileIndex switch { 0 => CollectionProfile.Quick, 2 => CollectionProfile.FullForensic, _ => CollectionProfile.Standard };
             var files = ImportFiles.ToList();
             var zones = files.Where(_importZones.ContainsKey).ToDictionary(f => f, f => _importZones[f], StringComparer.OrdinalIgnoreCase);
@@ -509,6 +510,7 @@ namespace LogAnalyzer.UI.ViewModels
                 {
                     var casesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LogAnalyzer", "Cases");
                     var ws = InvestigationPipeline.NewCase(casesRoot, name, scope);
+                    startedRoot = ws.Root;
                     if (files.Count > 0)
                     {
                         ((IProgress<string>)progress).Report($"Import {files.Count} fișiere (copii; originalele nu se modifică)");
@@ -536,11 +538,12 @@ namespace LogAnalyzer.UI.ViewModels
                 StateChanged?.Invoke(this, EventArgs.Empty);
                 Log += "Gata. Dublu-click pe o constatare sau pe un eveniment pentru detalii." + Environment.NewLine;
             }
-            catch (OperationCanceledException) { OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Cancelled]; Log += "Oprit de operator." + Environment.NewLine; }
+            catch (OperationCanceledException) { OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Cancelled]; Log += "Oprit de operator." + Environment.NewLine; RunNotice = pipelineDone ? "Analiza s-a încheiat, dar ați oprit verificarea de integritate de după ea: rezultatele sunt afișate, reverificarea nu este făcută." : InvestigationCasePage.StoppedNotice(startedRoot, HasResult); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Failed] + " — " + ex.Message;
                 Log += "Eroare: " + ex.Message + Environment.NewLine;
+                RunNotice = pipelineDone ? "Rezultatele sunt afișate, dar un pas de după analiză nu s-a încheiat: " + ex.Message : InvestigationCasePage.FailedNotice(ex.Message, startedRoot, HasResult);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException && !pipelineDone)
             {
@@ -549,6 +552,7 @@ namespace LogAnalyzer.UI.ViewModels
                 // Only the pipeline call (review: an error after a finished run still takes the fail-closed path of the global handler).
                 OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Failed] + " — eroare internă în analiză";
                 Log += $"Eroare internă în analiză ({ex.GetType().Name}): {ex.Message}. Cazul, dacă a apucat să fie creat, rămâne pe disc incomplet; rezultatele afișate acum, dacă există, sunt ale cazului anterior; detaliile sunt în jurnalul de pornire." + Environment.NewLine;
+                RunNotice = InvestigationCasePage.FailedNotice("eroare internă în analiză.", startedRoot, HasResult);
                 LogAnalyzer.UI.Services.StartupLog.Append(LogAnalyzer.UI.Services.StartupLog.PathIn(null, "startup_debug.log"), $"{DateTime.Now:o}  Investigation run failed: {LogAnalyzer.UI.Services.StartupLog.Redact(ex.ToString())}{Environment.NewLine}");
             }
             finally { IsBusy = false; }
@@ -601,6 +605,7 @@ namespace LogAnalyzer.UI.ViewModels
             LogAnalyzer.UI.Services.CollectAllState.Instance.Publish(result, opened);   // G3: one result, reused by every page
             RefreshTimelineNotes();
             FillTimeline();
+            FillResultCard(result);
             var chains = _result.Findings.Where(f => f.RuleId == "INCIDENT-CHAIN").ToList();
             Chains = chains.Count == 0 ? "Niciun lanț de incident (constatări grave grupate în timp)." :
                 string.Join(Environment.NewLine + Environment.NewLine, chains.Select(c => $"{c.Title} [{LogAnalyzer.Dfir.Language.RoLabels.Severity(c.Severity).ToLower(Ro)}]{Environment.NewLine}" +
