@@ -87,6 +87,7 @@ $actions = @{
             'blocked' { throw 'blocat de politica stației' }
             'silent'  { return [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
             'tamper'  { Put (P ([IO.Path]::GetDirectoryName($exe)) 'e_sqlcipher.dll') 'schimbat de probă' }
+            'note'    { Put $report "LogAnalyzer self-test report`nOK   pdf 1`nNOTE motor motorul rapid nu poate fi folosit pe această stație: blocat (12 ms)`nSELF-TEST PASSED`n"; return [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
             'extra'   { Put (P ([IO.Path]::GetDirectoryName($exe)) 'nou.dll') 'x' }
         }
         Put $report "LogAnalyzer self-test report`nOK   pdf 1`nSELF-TEST PASSED`n"
@@ -494,6 +495,11 @@ try {
         Refuses { Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pfM -Actions $live } 'rulează' "motor pornit ($($p[0])): dezinstalare refuzată"
         Check ([IO.File]::ReadAllText($engine) -ceq 'motor v1' -and $script:registry['LogAnalyzer.Retea'].Version -eq '1.0') "motor pornit ($($p[0])): instalarea neschimbată"
     }
+    $script:processes = @()
+    $script:selfTest = 'note'
+    $out = (Invoke-LaInstall -Source $m1 -ProgramFiles $pfM -Actions $live 6>&1 | Out-String -Width 1000)
+    $script:selfTest = 'pass'
+    Check ($out -match 'ATENȚIE: motorul rapid nu poate fi folosit pe această stație: blocat\.' -and [IO.File]::ReadAllText($engine) -ceq 'motor v1') 'motor oprit de politica stației: instalat, cu motivul spus'
     $script:processes = @([pscustomobject]@{ Name = 'LogAnalyzer.Motor'; Path = (P $pfM 'LogAnalyzer/LogAnalyzer.Internet/LogAnalyzer.Motor.exe') })
     $r = Invoke-LaInstall -Source $m2 -ProgramFiles $pfM -Actions $live
     Check ($r.Mode -eq 'upgrade' -and [IO.File]::ReadAllText($engine) -ceq 'motor v2') 'motor: actualizat, și cât rulează motorul altei ediții'

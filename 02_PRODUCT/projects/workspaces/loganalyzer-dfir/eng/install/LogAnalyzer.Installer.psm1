@@ -500,6 +500,9 @@ function Invoke-LaSelfTest {
         throw "Versiunea nouă nu trece proba pe această stație; nu s-a schimbat nimic. $reason"
     }
     Write-Host 'Proba versiunii noi a reușit.'
+    # NOTE: un pas fără greșeli, dar care nu și-a putut face treaba (motorul de citire a jurnalelor, oprit de politica stației). Instalarea merge mai
+    # departe, fiindcă aplicația lucrează și așa, dar administratorul află acum.
+    foreach ($line in $lines) { if ($line -cmatch '^NOTE \S+ (.+?)( \(\d+ ms\))?$') { Write-Host "ATENȚIE: $($Matches[1])." } }
 }
 
 # ---------------------------------------------------------------- instalare și dezinstalare --------------------------------------------
