@@ -39,8 +39,8 @@ namespace LogAnalyzer.UI.Views
             }
             if (!_licenseService.HasTrustedKey)
                 ShowError(LicenseService.Explain(LicenseCheck.NoTrustedKey));
-            else if (_licenseService.CheckSaved() == LicenseCheck.LegacyScheme)
-                ShowError("Licența salvată pe această stație este din schema veche și nu mai este valabilă. " + LicenseService.Explain(LicenseCheck.LegacyScheme));
+            else if (_licenseService.ExplainSaved() is { } refusal)
+                ShowError(refusal);
         }
 
         private bool _fromApplication;

@@ -521,17 +521,36 @@ namespace LogAnalyzer.Core.Services
         public LicenseCheck CheckSaved()
         {
             ExpiredClaims = null;   // every early return below (no file, no hardware id, unreadable file) leaves the read-only state OFF
+            _savedRefusalClaims = null; _savedReadError = null;
             try
             {
                 if (!File.Exists(_licenseFilePath)) return LicenseCheck.Malformed;
                 if (TryHardwareId() is not { } hw) return LicenseCheck.HardwareIdUnavailable;
                 var r = Check(hw, File.ReadAllText(_licenseFilePath), EffectiveNow(), out var claims);
+                _savedRefusalClaims = claims;
                 if (r == LicenseCheck.Valid) { VerifiedClaims = claims; ExpiredClaims = null; }
                 // read-only state (planner #9 item 6): ONLY an expired licence whose signature, product and hardware passed (Check orders them before expiry) and whose module is this build's
                 else ExpiredClaims = r == LicenseCheck.Expired && claims is not null && string.Equals(claims.Module, CompiledModule, StringComparison.Ordinal) ? claims : null;
                 return r;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return LicenseCheck.Malformed; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _savedReadError = ex.Message; return LicenseCheck.Malformed; }
+        }
+
+        private LicenseClaims? _savedRefusalClaims;
+        private string? _savedReadError;
+
+        /// <summary>Why the saved license.lic is not accepted, for the activation window at start; null when there is no file or it is valid.</summary>
+        public string? ExplainSaved()
+        {
+            if (!File.Exists(_licenseFilePath)) return null;
+            var r = CheckSaved();
+            if (r == LicenseCheck.Valid) return null;
+            if (_savedReadError is { } error) return "Licența salvată pe această stație nu a putut fi citită: " + error;
+            if (r == LicenseCheck.LegacyScheme) return "Licența salvată pe această stație este din schema veche și nu mai este valabilă. " + Explain(r);
+            var reason = r == LicenseCheck.Expired && _savedRefusalClaims is { } c
+                ? FloorExplanation(c) ?? $"Licența a expirat la {Day(c.ExpiresUtcDate)}. Cereți o licență nouă pentru Hardware ID-ul afișat mai sus."
+                : Explain(r, _savedRefusalClaims, CompiledPosture);
+            return "Licența salvată pe această stație nu este acceptată. " + reason;
         }
 
         /// <summary>
