@@ -31,7 +31,7 @@ namespace LogAnalyzer.Core.Services.Details
             ["FileServerAuditFinding"] = ("Constatare pe serverul de fișiere", "Un acces la un folder partajat sau la un fișier care merită verificat."),
             ["IocItem"] = ("Indicator de compromitere (IOC)", "O urmă concretă (adresă, nume de fișier, amprentă) asociată cu activitate rău-intenționată cunoscută. Se caută pe alte stații."),
             ["KerberosAdFinding"] = ("Constatare Kerberos / Active Directory", "O problemă la autentificarea în domeniu (Kerberos este sistemul de bilete prin care conturile se autentifică în rețea)."),
-            ["LolbasFinding"] = ("Program Windows folosit abuziv (LOLBAS)", "Un program care face parte din Windows, dar a fost folosit într-un mod des întâlnit la atacatori (ca să nu aducă programe proprii)."),
+            ["LolbasFinding"] = ("Program Windows folosit și în atacuri (LOLBAS)", "Pornirea unui program din Windows pentru care o regulă a aplicației a recunoscut linia de comandă sau programul care l-a pornit. Este de verificat, nu dovedește un atac."),
             ["MitreTechnique"] = ("Tehnică de atac (MITRE ATT&CK)", "O metodă cunoscută prin care atacatorii acționează, din catalogul public MITRE ATT&CK."),
             ["MultiEventCorrelationFinding"] = ("Corelare între mai multe evenimente", "Mai multe evenimente care, puse împreună într-un interval scurt, formează un tipar de atac cunoscut."),
             ["ProvenanceLedgerEntry"] = ("Intrare în registrul de custodie", "O operație făcută asupra unei probe (cine, când, ce), înlănțuită prin amprente: dacă cineva modifică o intrare, lanțul se rupe și se vede."),
