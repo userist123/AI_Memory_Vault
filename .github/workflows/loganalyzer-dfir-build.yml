@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       enforce_gate:
-        description: 'Run the release gate in ENFORCE mode (fails unless every R22 item is PASS or WAIVED). Currently impossible: see docs/dfir/RELEASE_GATE.md'
+        description: 'Run the release gate in ENFORCE mode (fails unless every R22 item is PASS or WAIVED; real_corpus and differential need a signed waiver: see docs/dfir/RELEASE_GATE.md'
         type: boolean
         default: false
       gate_version:
@@ -177,8 +177,9 @@ jobs:
           GATE_INPUT_VERSION: ${{ inputs.gate_version }}
         run: |
           $v = if ($env:GATE_TAG_VERSION) { $env:GATE_TAG_VERSION -replace '^loganalyzer-v', '' } elseif ($env:GATE_INPUT_VERSION) { $env:GATE_INPUT_VERSION } else { $null }
-          $gateArgs = @('-Mode', 'Enforce', '-Commit', '${{ github.sha }}')
-          if ($v) { $gateArgs += @('-Version', $v) }
+          # A hashtable: an array splatted onto a script binds by position and the gate never starts.
+          $gateArgs = @{ Mode = 'Enforce'; Commit = '${{ github.sha }}' }
+          if ($v) { $gateArgs.Version = $v }
           ./release-gate/Invoke-ReleaseGate.ps1 @gateArgs
 
       - name: Upload release gate report

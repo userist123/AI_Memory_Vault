@@ -112,7 +112,7 @@ release newer code. Report mode may still evaluate another version, for inspecti
 
 The report is uploaded as the artifact `loganalyzer-release-gate`. The gate itself is tested by `release-gate/tests/Test-ReleaseGate.ps1`
 (PASS only with evidence, NOT_IMPLEMENTED without it, every invalid waiver refused, a fully evidenced run does reach READY,
-exit codes, the enforce-mode version check), which CI runs on every build.
+exit codes, the enforce-mode version check, and the two gate steps of the workflow run as written there, on a tag and on a branch), which CI runs on every build.
 
 The production consumers of what the gate checks are the CI job above and the owner's local run; both call `Invoke-ReleaseGate.ps1`.
 
