@@ -1,5 +1,7 @@
 # Pornire la rece ca începător — LogAnalyzer Standalone (2026-10-22)
 
+> **Raport intern, istoric.** Descrie versiunea din 2026-10-22, înainte de modificările care au urmat. Nu este documentație de utilizare și nu intră în pachet.
+
 Aplicația reală instalată (`C:\Program Files\LogAnalyzer`, build dbc39de92), pornită de la zero, cu contul de test al
 administratorului principal. Am parcurs fiecare ecran ca un utilizator care deschide aplicația prima oară și nu știe
 nimic despre DFIR. Capturile de ecran au rămas doar în scratchpad-ul sesiunii (nu se publică).

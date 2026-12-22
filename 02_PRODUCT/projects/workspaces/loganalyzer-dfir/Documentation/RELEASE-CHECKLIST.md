@@ -1,6 +1,6 @@
 # Checklist de release — LogAnalyzer
 
-Se parcurge în ordine, înainte de orice distribuție externă. Recuperat din LogAnalyzer.UI 137a626 și adaptat pentru aplicația unică `LogAnalyzer.exe` (modul AirGapped / Network se alege la pornire).
+Se parcurge în ordine, înainte de orice distribuție externă. Există trei executabile: `LogAnalyzer.Standalone.exe`, `LogAnalyzer.Retea.exe`, `LogAnalyzer.Internet.exe`. Postura stației este fixată la compilare.
 
 ## 1. Build și teste
 
@@ -20,24 +20,25 @@ Se parcurge în ordine, înainte de orice distribuție externă. Recuperat din L
 ### Pachet, instalator și semnare
 
 - [ ] Variabila de repository `LOGANALYZER_LICENSE_PUBLIC_KEYS` (chei publice ECDSA P-256, base64) este setată; fără ea un tag `loganalyzer-v*` eșuează, iar pachetul refuză orice licență
+- [ ] Variabilele `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` și `LOGANALYZER_SUPPORT_CONTACT` sunt setate
+- [ ] Derogarea `release-gate/waivers/<versiune>.json` este semnată și comisă (fără ea poarta nu trece: corpusul real și comparația nu rulează în CI)
 - [ ] Semnare (opțională, decizie a proprietarului): secretele `LOGANALYZER_SIGN_PFX_BASE64` și `LOGANALYZER_SIGN_PFX_PASSWORD`, plus variabila `LOGANALYZER_TIMESTAMP_URL` (RFC 3161). Fără ele pachetul este nesemnat și `SHA256SUMS` dovedește doar integritatea
 - [ ] Se livrează `LogAnalyzer-<Ediție>-<versiune>-win-x64.zip` cu `.zip.sha256`; hash-ul se comunică clientului pe alt canal decât arhiva (la pachetul semnat, și amprenta certificatului)
 - [ ] Pe o stație curată: dezarhivare, `Instaleaza.cmd` ca administrator (verificare strictă: `-ExpectedThumbprint <amprentă>`), actualizare peste versiunea anterioară, `Dezinstaleaza.cmd`
 - [ ] Datele și probele rămân după dezinstalare; `license.lic` și fișierele care nu vin din pachet sunt în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`
 - [ ] Pachetul conține `LICENTA.md`, `THIRD_PARTY_NOTICES.md` și folderul `docs\`
 
-## 3. Fluxuri funcționale (smoke test pe mașină curată)
+## 3. Fluxuri funcționale (smoke test pe mașină curată, pe fiecare modul)
 
-- [ ] Pe o stație cu Internet pornește în modul Network; pe o stație fără Internet (sau doar LAN) pornește în AirGapped
-- [ ] `--mode=airgapped` și fișierul `LogAnalyzer.mode` forțează modul; în AirGapped receptorul Syslog și integrările online sunt refuzate
-- [ ] Stație pornită în AirGapped, conectată apoi la rețea: apare avertizarea, modul rămâne AirGapped
+- [ ] Insula și Arhipelag pornesc în modul lor fix; Continent fără politică semnată arată „Mod: izolat (fără rețea)”
+- [ ] `--mode=` și fișierul `LogAnalyzer.mode` sunt ignorate; modul de rețea în Continent vine numai din politica semnată
 - [ ] Activare offline: licența emisă din `LogAnalyzer.LicenseManager` pentru Hardware ID-ul afișat este acceptată
-- [ ] Cheia publică de licență este în `LogAnalyzer.Core/Licensing/license-public-keys.txt`; o licență emisă cu `LogAnalyzer.KeyGen license-sign` este acceptată, una din schema veche (`CHEIE|AAAA-LL-ZZ`) este refuzată (`CoreLicenseKeyTests`, `LicenseCliTests`)
-- [ ] O licență expirată sau emisă pentru alt Hardware ID este respinsă
-- [ ] Import EVTX și CSV de triere; timeline-ul se populează
-- [ ] Sigma/YARA rulează pe setul importat
-- [ ] Rapoartele HTML și PDF se generează corect
-- [ ] Exportul STIX 2.1 / MISP trece validarea
+- [ ] O licență pentru alt modul, expirată sau pentru alt Hardware ID este respinsă; una din schema veche (`CHEIE|AAAA-LL-ZZ`) este refuzată; `LA1` este acceptată numai de Insula
+- [ ] „Despre și licență” arată versiunea, modulul, titularul, expirarea și drepturile
+- [ ] Import EVTX și folder de probe; cronologia se populează
+- [ ] Sigma/YARA rulează pe cazul importat
+- [ ] „Raport de incident (PDF)” și „Raport pentru proces-verbal (PDF)” se generează corect
+- [ ] Export STIX 2.1 / MISP (Arhipelag, Continent): fișierul se deschide și conține indicatorii sesiunii
 - [ ] Chain of custody: SHA-256 la intake, probe read-only, jurnalul de custodie este complet
 
 ## 4. Securitate

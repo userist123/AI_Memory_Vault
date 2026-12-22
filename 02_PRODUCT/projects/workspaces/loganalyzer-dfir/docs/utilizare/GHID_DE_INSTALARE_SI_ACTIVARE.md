@@ -18,6 +18,7 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 
 - Windows pe 64 de biți. Ținta declarată: Windows 11 (23H2, 24H2, 25H2), Windows 10 LTSC 2019 / 2021, Windows Server 2022 / 2025 cu interfață grafică. Ținta extinsă, fără garanție: Windows Server 2016 / 2019, Windows 10 22H2 și LTSB 2016.
 - Matricea de versiuni **nu a fost testată integral în laborator**. Testele automate rulează pe Windows-ul serverului de construire.
+- Pentru o licență de probă: faceți pașii din secțiunea 5 și trimiteți cererea furnizorului. Aplicația nu pornește fără licență.
 - Nu trebuie instalat .NET: pachetul îl conține.
 - Drepturi de administrator, la instalare și la fiecare pornire (Windows le cere singur).
 - Pentru autentificarea cu card: cititor de smart card și programul cardului (de exemplu SafeNet). Administratorul principal poate lucra și fără card.
@@ -50,19 +51,19 @@ Get-AuthenticodeSignature .\LogAnalyzer.Standalone.exe | Format-List Status, Sig
 
 Nu rulați aplicația dintr-un folder în care orice utilizator poate scrie (Descărcări, stick USB). La pornirea ca administrator, aplicația refuză un astfel de folder.
 
-**Actualizare.** Închideți aplicația și rulați `Instaleaza.cmd` din pachetul nou. Fișierul `license.lic` se păstrează.
+**Actualizare.** Faceți întâi copia de siguranță (secțiunea 10). Închideți aplicația și rulați `Instaleaza.cmd` din pachetul nou. Fișierul `license.lic` se păstrează. Aplicația nu se actualizează singură.
 
-**Dezinstalare.** Rulați `Dezinstaleaza.cmd` ca administrator. Cazurile, registrele și jurnalul sigilat **nu se șterg niciodată**.
+**Dezinstalare.** Rulați `Dezinstaleaza.cmd` ca administrator. Cazurile, registrele și jurnalul sigilat **nu se șterg**. `license.lic` și fișierele care nu vin din pachet sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`.
 
 | Date | Unde sunt |
 |---|---|
 | Cazuri | `%LOCALAPPDATA%\LogAnalyzer\Cases` (pentru fiecare cont Windows) |
+| Baza de lucru criptată, politicile importate, preferințele | `%LOCALAPPDATA%\LogAnalyzer` |
 | Politica stației (dacă există) | `%ProgramData%\LogAnalyzer\LogAnalyzer.policy` |
 | Conturile aplicației și jurnalul sigilat de autentificare | `%ProgramData%\LogAnalyzer\auth` |
-| Registre | `%ProgramData%\LogAnalyzer\registers` |
+| Martorul anti-revenire al jurnalului | `%ProgramFiles%\LogAnalyzer\witness` |
+| Registre, profil de proceduri, istoricul monitorului de dispozitive | `%ProgramData%\LogAnalyzer` (`registers`, `profile`, `device_monitor`) |
 | Licența | `license.lic`, lângă program |
-
-Faceți copii de siguranță ale folderelor de date după regulile unității.
 
 **Verificare opțională după instalare** (din folderul instalat, într-o fereastră de administrator):
 
@@ -101,20 +102,24 @@ La prima pornire apare fereastra „Activarea licenței”, cu textul „Program
 
 În Arhipelag funcțiile de rețea internă merg fără politică. Insula nu are funcții de rețea.
 
-## 7. Licență expirată: mod doar citire
+## 7. Licență: stare, reînnoire, expirare
 
-Licența este valabilă toată ziua de expirare (ora UTC). Apoi, dacă este în rest validă (semnătură, stație, modul), fereastra de activare spune că licența a expirat și oferă „Continuă în mod doar citire”.
+**Stare.** Butonul „Despre și licență” din bara de stare arată versiunea, modulul, titularul, expirarea, drepturile, Hardware ID-ul și starea semnăturii fișierelor.
 
-- **Puteți:** deschide cazurile, citi rapoartele și registrele.
+**Reînnoire.** Se poate oricând: „Despre și licență” → „Licență nouă / reînnoire”. Cu cel mult 30 de zile înainte de expirare apare textul „Licența expiră în … zile (la …). Cereți din timp o licență nouă.”
+
+**Expirare.** Licența este valabilă toată ziua de expirare (ora UTC). Apoi, dacă este în rest validă (semnătură, stație, modul), fereastra de activare oferă „Continuă în mod doar citire”.
+
+- **Puteți:** deschide cazurile, citi rapoartele și registrele, ridica o izolare pusă de aplicație, dezactiva un cont sau un card, importa o listă de revocare.
 - **Nu puteți:** colecta, rula controlul, salva registre, exporta rapoarte noi, izola.
-- Sus apare „Licență expirată — mod doar citire” cu data, și butonul „Reînnoiește licența”. După activare aplicația se închide; porniți-o din nou.
+- Sus apare „Licență expirată — mod doar citire” cu data și butonul „Reînnoiește licența”.
 - Dacă dați ceasul înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație.
 
-**Reînnoire înainte de expirare:** închideți aplicația, înlocuiți `license.lic` din folderul programului cu licența nouă (drepturi de administrator) și porniți din nou.
+## 8. Hardware ID: schimbare de componente sau de calculator
 
-## 8. Schimbare de componente sau de calculator
+Hardware ID-ul se calculează din procesor și din seria plăcii de bază. Dacă seria plăcii de bază este goală sau generică, se folosește în locul ei identificatorul SMBIOS al calculatorului. Atunci fereastra de activare afișează: „Placa de bază a acestei stații nu raportează un număr de serie propriu, deci Hardware ID-ul este calculat și din identificatorul SMBIOS al calculatorului. Dacă stația a avut o licență emisă de o versiune anterioară, Hardware ID-ul ei s-a schimbat: cereți vânzătorului o licență nouă pentru ID-ul afișat aici.”
 
-Hardware ID-ul se calculează din procesor și din placa de bază. Dacă schimbați una dintre ele, licența veche este refuzată. Salvați o cerere nouă și cereți furnizorului o licență nouă. Schimbarea discului sau a memoriei nu intră în calcul.
+Dacă schimbați procesorul, placa de bază sau calculatorul, licența veche este refuzată. Salvați o cerere nouă și cereți o licență nouă. Schimbarea discului sau a memoriei nu intră în calcul.
 
 ## 9. Când ceva nu merge
 
@@ -123,16 +128,36 @@ Mesajele de mai jos sunt textul exact al aplicației.
 | Mesaj | Ce faceți |
 |---|---|
 | Licența este validă pentru această stație. | Nimic. |
-| Această cheie este din schema veche de licențiere (cheie de 20 de caractere urmată de „|” și dată). Cheile din schema veche nu mai sunt valabile, pentru că oricine le putea calcula. Trimiteți Hardware ID-ul de mai sus celui care v-a dat licența și cereți o licență nouă, semnată (începe cu „LA1.”). | Salvați cererea de licență și cereți o licență nouă (ea va începe cu `LA2.`). |
+| Această cheie este din schema veche de licențiere (cheie de 20 de caractere urmată de „|” și dată). Cheile din schema veche nu mai sunt valabile, pentru că oricine le putea calcula. Trimiteți Hardware ID-ul de mai sus celui care v-a dat licența și cereți o licență nouă, semnată (începe cu „LA2.”). | Salvați cererea de licență și cereți o licență nouă. |
+| Licența este în formatul vechi (LA1), care nu indică modulul și este acceptată numai de modulul Insula. Cereți vânzătorului o licență nouă pentru acest modul, pentru Hardware ID-ul afișat mai sus. | Cereți o licență `LA2`. |
 | Această versiune a aplicației nu conține nicio cheie publică de licență, deci nu poate accepta nicio licență. Cereți o versiune a aplicației construită cu cheia publică a celui care emite licențele. | Pachetul este greșit. Cereți furnizorului pachetul corect. |
-| Semnătura licenței nu este validă: licența a fost modificată sau nu a fost emisă de cel care emite licențele pentru această aplicație. | Copiați licența întreagă sau importați fișierul. Dacă persistă, cereți-o din nou. |
+| Semnătura licenței nu este validă: licența a fost modificată sau nu a fost emisă de cel care emite licențele pentru această aplicație. | Importați fișierul primit. Dacă persistă, cereți licența din nou. |
 | Licența a fost emisă pentru altă stație (alt Hardware ID). Cereți o licență pentru Hardware ID-ul afișat mai sus. | Trimiteți cererea de pe această stație. Vedeți secțiunea 8. |
 | Licența a expirat. Cereți o licență nouă pentru Hardware ID-ul afișat mai sus. | Cereți o licență nouă. Vedeți secțiunea 7. |
 | Licența este pentru alt produs. | Cereți o licență pentru LogAnalyzer. |
 | Hardware ID-ul acestei stații nu poate fi citit (interogarea WMI a procesorului sau a plăcii de bază a eșuat), deci licența nu poate fi activată sau verificată. Reporniți stația sau serviciul Windows Management Instrumentation și încercați din nou; dacă problema rămâne, contactați administratorul. | Urmați mesajul. |
-| Hardware ID-ul acestei stații nu poate fi calculat: nici procesorul, nici placa de bază nu raportează o valoare care identifică stația (valoare goală sau text generic al producătorului, de exemplu „To be filled by O.E.M.” sau „Default string”). Un astfel de Hardware ID ar fi același pe multe stații, deci licența nu poate fi activată sau verificată. Contactați administratorul sau furnizorul stației. | Contactați furnizorul calculatorului sau al aplicației (se întâmplă și pe unele mașini virtuale). |
-| Licența este pentru alt modul decât cel al acestui program. Cereți o licență pentru modulul acestui program. | Cereți licența pentru modulul instalat. Mesajul poate numi ambele module. |
+| Hardware ID-ul acestei stații nu poate fi calculat: nici placa de bază, nici identificatorul SMBIOS al calculatorului nu raportează o valoare care identifică stația (valoare goală sau text generic al producătorului, de exemplu „To be filled by O.E.M.” sau „Default string”); procesorul singur este același pe toate stațiile cu același model. Un astfel de Hardware ID ar fi același pe multe stații, deci licența nu poate fi activată sau verificată. Contactați administratorul sau furnizorul stației. | Contactați furnizorul calculatorului sau al aplicației. |
+| Licența este pentru alt modul decât cel al acestui program. Cereți o licență pentru modulul acestui program. | Cereți licența pentru modulul instalat. |
+| Licența este pentru modulul X; acest program este modulul Y. (cu numele modulelor) | La fel. |
 | Licența conține o capabilitate pe care modulul ei nu o permite, deci nu este acceptată. Cereți o licență nouă celui care o emite. | Cereți o licență nouă. |
-| Textul introdus nu este o licență: o licență începe cu „LA1.” sau „LA2.” și se copiază întreagă, exact cum a fost primită. | Lipiți textul întreg, fără spații adăugate. Dacă textul este corect, verificați că aplicația poate scrie în folderul ei (porniți ca administrator): același mesaj apare și când `license.lic` nu poate fi salvat. |
+| Textul introdus nu este o licență: o licență începe cu „LA2.” (sau „LA1.”, pentru licențele vechi ale modulului Insula) și se copiază întreagă, exact cum a fost primită. | Lipiți textul întreg sau importați fișierul. |
+| Licența este validă, dar fișierul nu a putut fi salvat în … (cu calea și motivul) | Licența este bună. Porniți aplicația ca administrator și verificați drepturile de scriere în folderul ei. Licența veche nu se pierde. |
 | Această funcție nu este inclusă în licența acestei stații. | Cereți furnizorului o licență care o include. |
-| Aplicația nu pornește: bibliotecile native din folderul aplicației nu corespund manifestului scris la publicare | Reinstalați din pachetul original, cu `Instaleaza.cmd`. |
+| Licență expirată — mod doar citire (data expirării …). Operațiunea nu a fost executată; cazurile, rapoartele și registrele se pot citi. Cereți o licență nouă pentru Hardware ID-ul stației. | Reînnoiți licența. |
+| Nu există o licență verificată în această sesiune; operațiunea nu a fost executată. | Reporniți aplicația și activați licența. |
+| Aplicația nu pornește: bibliotecile native din folderul aplicației nu corespund manifestului scris la publicare … | Reinstalați din pachetul original, cu `Instaleaza.cmd`. |
+| Aplicația nu pornește ca administrator: folderul ei poate fi modificat și de alte conturi decât Administratorii și SYSTEM … | Instalați cu `Instaleaza.cmd`; nu rulați din Descărcări sau de pe un stick. |
+| Aplicația nu pornește: … Nu folosiți această copie; reinstalați din pachetul original al editorului. | Semnătura programului nu trece verificarea. Faceți ce spune mesajul. |
+
+## 10. Copie de siguranță și restaurare
+
+Aplicația nu are o funcție de copie de siguranță a întregului folder de date. O faceți cu uneltele unității, cu aplicația închisă.
+
+1. Copiați `%LOCALAPPDATA%\LogAnalyzer` (pentru fiecare cont Windows care a lucrat) și `%ProgramData%\LogAnalyzer`.
+2. Păstrați copia criptată și înregistrată: cazurile nu sunt criptate de aplicație.
+3. Pentru un singur caz închis sau predat, folosiți „Exportă arhiva cazului…” (pagina „Investigație completă (caz)”).
+
+**Restaurare.** Puneți folderele la loc, în același cont Windows, pe același calculator.
+- Baza de lucru este legată de contul Windows, iar cheia jurnalului de autentificare este legată de calculator. Pe alt calculator ele **nu se pot decripta**. Acolo copiați numai folderele de caz (`Cases`) și creați din nou conturile.
+- O copie mai veche a folderului `auth` pusă peste cea curentă poate fi semnalată de martorul anti-revenire.
+- Încercați restaurarea pe un calculator de probă înainte să vă bazați pe ea. Acest scenariu nu este acoperit de testele automate.

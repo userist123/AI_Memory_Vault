@@ -11,16 +11,18 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Tr
 | Jurnale Windows, registru, cronologie, amenințări și detecții, MITRE ATT&CK | da | da | da |
 | Monitor de dispozitive și medii de stocare | da | da | da |
 | Registrul utilizatorilor și registrul de transferuri | da | da | da |
-| Politici și profil de proceduri | da | da | da |
+| Politici (verificare) și profil de proceduri | da | da | da |
+| Aplicarea unei politici pe stație | nu | da | da |
+| Colectarea prin scriptul de audit (pagina „Colectare date”) | nu | da | da |
 | Active Directory, investigație în domeniu și e-mail | nu | da | da |
-| Monitorizare în timp real, recepție syslog | nu | da | da |
+| Monitorizare în timp real | nu | da | da |
 | Izolarea proceselor suspecte, acțiuni de răspuns | nu | da | da |
-| Informații despre amenințări | nu | da | da |
+| Informații despre amenințări, export STIX 2.1 și MISP | nu | da | da |
 | Explicații cu model de inteligență artificială local (opțional, modelul nu este inclus) | nu | nu | da |
 | Cod de rețea în program | nu | da, rețea internă | da |
 
 Funcțiile de rețea merg doar când modul stației le permite. Într-un mod izolat sunt blocate. În Arhipelag modul de rețea este implicit. În Continent stația rămâne în mod izolat până primește o politică semnată (`LogAnalyzer.policy`), iar pachetul trebuie construit cu cheia publică a politicii.
-Unele pagini cer o capabilitate în licență (vezi fișa de produs).
+Unele pagini cer o capabilitate în licență (vezi fișa de produs). Capabilitățile `intel.online` și `update.online` sunt rezervate, fără funcție în 1.0.
 
 ## 2. Ce este validat și cum
 
@@ -39,10 +41,20 @@ Unele pagini cer o capabilitate în licență (vezi fișa de produs).
 - Controalele de integritate sunt la nivel de aplicație. Nu sunt o certificare ISO/IEC 27037 sau Common Criteria și nu sunt, singure, dovadă juridică de inalterabilitate.
 - Matricea de versiuni Windows nu a fost testată integral.
 
+### Funcții care nu există în 1.0
+- Trimitere către un SIEM și recepție syslog din interfață.
+- Notificări NIS2, fișiere CASE/UCO, super-cronologie Plaso, conversie în KQL sau SPL.
+- Actualizare automată și retragere de la distanță a licenței.
+
+### Rapoarte
+- Rapoartele sesiunii (PDF, CSV, STIX, MISP) sunt de lucru: amprentele sunt cele calculate la import, nereverificate. Raportul de caz din „Investigație completă (caz)” reverifică.
+- Notele analistului se salvează în caz, dar nu sunt tipărite în raportul de caz.
+
 ### Semnătură și securitate
 - Programul este semnat Authenticode **numai dacă** furnizorul a configurat semnarea la construire. Altfel se verifică doar integritatea.
 - Un administrator local al stației controlează calculatorul. Aplicația poate evidenția modificări, nu le poate împiedica.
 - O licență emisă nu poate fi retrasă de la distanță; expiră la data ei.
+- Licențierea offline nu oprește un proprietar al calculatorului care modifică programul.
 - Autentificarea cu card și cititor real nu este acoperită de testele automate.
 
 ### Depind de setările de audit din Windows

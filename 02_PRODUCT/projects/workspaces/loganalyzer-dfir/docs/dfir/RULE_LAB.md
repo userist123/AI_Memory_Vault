@@ -2,7 +2,7 @@
 
 **Unde se află:**
 - **Cod:** `LogAnalyzer.Dfir.Core/Detection/RuleLab.cs`.
-- **Interfață:** tab-ul „Laborator de reguli” din „Investigație completă”.
+- **Interfață:** tab-ul „Laborator de reguli” din „Investigație completă”. Pagina „Amenințări și detecții” testează regulile cu același laborator (fără caz deschis: pe jurnalele importate, cel mult un număr limitat de evenimente, spus în rezultat).
 - **Teste:** `RuleLabTests` (5), `SigmaCorrelationTests` (corelarea Sigma, secțiunea de mai jos).
 
 ## Ce face

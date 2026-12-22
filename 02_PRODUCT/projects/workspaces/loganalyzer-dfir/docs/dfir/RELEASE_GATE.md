@@ -5,12 +5,11 @@ Source of the rules: `CONTRACT_AUDIT_STAGE1.md` section 7 (WP12) and section 8, 
 
 ## 1. What a release needs today
 
-**A release is currently impossible.** In enforce mode the gate fails unless every item is `PASS` or `WAIVED`. Blocking items
-without a capability behind them when this was written: the findings register (response verification got its test classes with WP9
-and AI claim validation with WP4, both on 2026-10-22; audit integrity see the table). It becomes checkable only when the owner
-creates the findings register. Until then
-the gate reports them `NOT_IMPLEMENTED` and an enforce run fails. The gate never turns a missing capability into a pass, and no
-waiver can cover a blocking item.
+In enforce mode the gate fails unless every item is `PASS` or `WAIVED`. `real_corpus` and `differential` do not run in CI, and there is no
+waiver for 1.0.0 in `release-gate/waivers/`. So a `loganalyzer-v1.0.0` tag fails the gate until the owner signs and commits
+`release-gate/waivers/1.0.0.json`; the package job depends on that job, so no package is built from the tag. The waiver public key
+(`release-gate/waiver-signer-public-key.b64`) and the findings register (`release-gate/findings-register.json`) are in the repository.
+The gate never turns a missing capability into a pass, and no waiver can cover a blocking item.
 
 ## 2. The gate
 
@@ -25,7 +24,7 @@ It reads the `.trx` files of a `dotnet test` run, a findings register and a waiv
 | `audit_integrity` | R22.7 | blocking | a test class `AuditIntegrity*Tests`, `AuditChain*Tests` or `CustodyChain*Tests` must exist and pass | `AuditChainCustodyTests` exists (Dfir.Tests); the gate judges it from the CI test results (PASS only when CI says so) |
 | `ai_claim_validation` | R22.5 | blocking | a test class `AiClaimValidation*Tests` must exist and pass | real check since WP4 (2026-10-22): `AiClaimValidationTests`, `AiClaimValidationReportTests` (Dfir.Tests), `AiClaimValidationUiTests` (App.Tests); fakes only, see limits |
 | `response_verification` | R22.6 | blocking | a test class `ResponseVerification*Tests` must exist and pass | real check since WP9 (2026-10-22): `ResponseVerificationTests`, `ResponseVerificationProcessTests`, `ResponseVerificationRegistryTests` (fakes only, see limits) |
-| `critical_findings` | R22.8 | blocking | `release-gate/findings-register.json` must exist, be valid, and hold no `critical` + `open` entry | NOT_IMPLEMENTED (no register) |
+| `critical_findings` | R22.8 | blocking | `release-gate/findings-register.json` must exist, be valid, and hold no `critical` + `open` entry | register present; fails only on a `critical` + `open` entry |
 | `real_corpus` | R22.2 | waivable | `forensic_validation.txt` says `AVAILABLE` and every corpus test ran and passed | NOT_RUN in CI |
 | `differential` | R22.3 | waivable | the `ForensicLab` tests (`LADFIR_LAB=1`) executed and passed | NOT_RUN in CI |
 
@@ -147,14 +146,14 @@ non-empty and only waivable ids (a list containing any blocking item invalidates
 
 Signature: ECDSA P-256 / SHA-256, verified with .NET only (no external tool). It signs a canonical text built from the fields
 (schema, version, date, signer, sorted `waives`, SHA-256 of the reason), so JSON formatting and line endings cannot invalidate it, and
-changing any signed field does. The public key is `release-gate/waiver-signer-public-key.b64` (base64 SubjectPublicKeyInfo). **It does not exist
-in the repository: the owner must create it. Without it every waiver fails closed** (also when the key file is missing or is not a P-256 key).
+changing any signed field does. The public key is `release-gate/waiver-signer-public-key.b64` (base64 SubjectPublicKeyInfo). It is committed in the repository;
+whoever signs a waiver needs the matching private key, which is not in the repository. **Without the public key every waiver fails closed** (also when the key file is missing or is not a P-256 key).
 Changing that file changes who may waive; review it as such.
 
 A waiver covers only a waivable item that did not run (`NOT_RUN`). An item that ran and failed must be fixed, not waived.
 
 ```powershell
-# once: create the key pair; keep the private key OUT of the repository
+# only if you do not hold the private key that matches the committed public key; keep it OUT of the repository
 pwsh release-gate/Sign-ReleaseWaiver.ps1 -NewKeyPair -KeyDir $HOME\.loganalyzer-waiver
 copy $HOME\.loganalyzer-waiver\waiver-signer-public-key.b64 release-gate\      # commit this one
 # per release
