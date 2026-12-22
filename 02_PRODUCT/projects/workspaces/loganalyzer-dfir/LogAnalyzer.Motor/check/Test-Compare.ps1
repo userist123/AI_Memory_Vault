@@ -16,7 +16,7 @@ function New-Xml([int]$id, [string]$text = "textul $id", [string]$name = 'a') {
 }
 # Fluxul motorului (README.md, „Contract”).
 function Write-Stream([string]$path, $records, [string]$problem = '') {
-    $w = New-Object IO.BinaryWriter (New-Object IO.FileStream $path, 'Create')
+    $w = New-Object IO.BinaryWriter ([IO.File]::Create($path))
     try {
         $w.Write([Text.Encoding]::ASCII.GetBytes('LAMOTOR1'))
         foreach ($r in $records) {
