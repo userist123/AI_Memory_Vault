@@ -15,7 +15,7 @@ VERIFICATION:
 - Seen under Wine, not in every combination. Internet: 1492x866 at 100 % and 115 %, 1366x768 at 115 %. Insula: 1492x866 at 100 % and 115 %, 1366x768 at 100 %. Simplu only on 1366x768. Internet was seen in its final state; Insula one build earlier (a few texts and the scroll to the top differ).
 - NOT verified: real Windows, the page as an operator sees it (tests only), the Arhipelag edition on screen.
 - The full App.Tests run did not finish: it stood still and was stopped. Up to there 3 names outside the Linux list:
-  StationConfigChecksTests.Every_non_conformity_of_a_badly_configured_station_names_a_measure (P07 has no recommendation) and AirGapChannelTests.The_declared_semantic_type_is_supported_by_the_cited_artifacts_per_the_sufficiency_check (AIRGAP-BADUSB-PATTERN, one source) fail alone too; tests and engine are the same files as in the base 9b2625549, which was not run here.
+  StationConfigChecksTests.Every_non_conformity_of_a_badly_configured_station_names_a_measure (line 69: P07 is not NECONFORM, because the test gives the firewall the word „oprit”, which the collector never writes: it writes „activ” or „inactiv”; since 23cd198fc; read in the code, for M3: correct the input of the test) and AirGapChannelTests.The_declared_semantic_type_is_supported_by_the_cited_artifacts_per_the_sufficiency_check (AIRGAP-BADUSB-PATTERN, one source) fail alone too; tests and engine are the same files as in the base 9b2625549, which was not run here.
   ReloadOffTheWindowTests.The_status_line_about_the_totals_never_covers_what_is_said_there_after_it passes alone (17 of 17 of its class); why it failed in the full run is not known.
 NEXT, after the merge with team/mvp11-d8b:
 1. MainWindow.xaml.cs: `PageShortcuts.Attach(this)` in the constructor.
