@@ -43,4 +43,15 @@ public sealed class DeviceMonitorOwnershipTests : IDisposable
         Assert.DoesNotContain("new Mutex", source);
         Assert.DoesNotContain(@"Global\LogAnalyzer", source);
     }
+
+    /// <summary>The control reads this: an unreadable journal is a problem with its cause (D05 is then NEDETERMINAT), never an empty journal.</summary>
+    [Fact]
+    public void A_journal_held_open_by_another_program_is_said_to_be_unreadable()
+    {
+        var path = Path.Combine(_root, "device_monitor.json");
+        Assert.Null(DeviceJournalStore.Save(path, new DeviceJournal()));
+        using var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        DeviceJournalStore.Load(path, out var problem);
+        Assert.Contains("nu poate fi citit", problem);
+    }
 }
