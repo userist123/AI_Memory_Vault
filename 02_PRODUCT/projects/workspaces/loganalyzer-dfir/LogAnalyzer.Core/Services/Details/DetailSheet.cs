@@ -103,8 +103,9 @@ namespace LogAnalyzer.Core.Services.Details
             if (!string.IsNullOrWhiteSpace(ev.Message)) Add(sheet, "Mesaj", "Text", ev.Message);
 
             EventMeaning.Explain(ev.EventId, ev.ProviderName ?? "", data, sheet.Meaning);
-            if (sheet.Meaning.Count == 0)
-                sheet.Meaning.Add($"Evenimentul {ev.EventId} al sursei „{ev.ProviderName}” nu are încă o explicație scrisă în aplicație. Câmpurile lui sunt în fila „Toate câmpurile”, mesajul Windows în secțiunea „Mesaj”.");
+            // an event with a description below is not also called unexplained (tester T1, 22.12.2026)
+            if (sheet.Meaning.Count == 0 && (CopiedText.From(ev) || string.IsNullOrWhiteSpace(ev.OfficialDescription)))
+                sheet.Meaning.Add($"Evenimentul {ev.EventId} al sursei „{ev.ProviderName}” nu are încă o explicație scrisă în aplicație. Câmpurile lui sunt în fila câmpurilor, mesajul Windows în secțiunea „Mesaj”.");
             // Owner 2026-10-11: the knowledge base's sample event (another computer, another person) was shown as „Exemplu de abuz”. It is gone;
             // what remains of the external source is labelled as such and its severity word is translated.
             // events stored before the fix may still carry the sample event text: never shown
