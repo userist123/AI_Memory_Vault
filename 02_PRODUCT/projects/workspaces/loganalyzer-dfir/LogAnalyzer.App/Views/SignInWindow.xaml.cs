@@ -9,11 +9,12 @@ using LogAnalyzer.UI.Services;
 
 namespace LogAnalyzer.UI.Views
 {
-    public enum SignInWindowMode { SignIn, FirstRun, Recovery, Unlock }
+    public enum SignInWindowMode { SignIn, FirstRun, Recovery, Unlock, Ended }
 
     /// <summary>
     /// Sign-in before the main window (decision 33): card + PIN by default; account + password only for the primary administrator. The same window
-    /// creates the primary administrator on first run, sets a new password after the documented offline recovery, and unlocks a locked session.
+    /// creates the primary administrator on first run, sets a new password after the documented offline recovery, unlocks a locked session, and says that a
+    /// session was ended by the administrator (nothing but closing the application is left then).
     /// </summary>
     public partial class SignInWindow : Window
     {
@@ -44,7 +45,7 @@ namespace LogAnalyzer.UI.Views
             ShowIdentity();
             Configure();
             ShowStoreProtection();
-            NoticeAck.Visibility = _mode == SignInWindowMode.Unlock ? Visibility.Collapsed : Visibility.Visible;
+            NoticeAck.Visibility = _mode is SignInWindowMode.Unlock or SignInWindowMode.Ended ? Visibility.Collapsed : Visibility.Visible;
             UpdateSignInButtons();
             Loaded += async (_, _) => await RefreshCardsAsync();
             // Enter in the password field signs in / unlocks (lab VM 2026-11-06: only the mouse could); while a new password is set, Enter first
@@ -123,7 +124,7 @@ namespace LogAnalyzer.UI.Views
                     break;
                 case SignInWindowMode.Recovery:
                     TitleText.Text = "Recuperare parolă (procedura offline)";
-                    IntroText.Text = "Fișierul parolei administratorului principal a fost șters offline (procedura documentată în docs/dfir/AUTHENTICATION.md). Setați o parolă nouă; evenimentul este înregistrat în auditul autentificării.";
+                    IntroText.Text = "Fișierul parolei administratorului principal a fost șters offline (Ghidul de instalare și activare, secțiunea 11). Setați o parolă nouă; evenimentul este înregistrat în auditul autentificării.";
                     PasswordTitle.Text = "Parolă nouă pentru administratorul principal"; PasswordHint.Text = ""; PasswordButton.Content = "Setează parola";
                     break;
                 case SignInWindowMode.Unlock:
@@ -132,6 +133,12 @@ namespace LogAnalyzer.UI.Views
                     if (_locked?.Mode == SignInMode.Card) PasswordPanel.Visibility = Visibility.Collapsed;
                     else { CardPanel.Visibility = Visibility.Collapsed; AccountLabel.Visibility = AccountBox.Visibility = Visibility.Collapsed; PasswordTitle.Text = "Parola administratorului principal"; PasswordHint.Text = ""; PasswordButton.Content = "Deblochează"; }
                     ExitButton.Content = "Încheie și închide aplicația";
+                    break;
+                case SignInWindowMode.Ended:
+                    TitleText.Text = "Sesiunea s-a încheiat";
+                    IntroText.Text = "Contul sau cardul a fost dezactivat de administrator. Ce era deja scris rămâne pe disc.";
+                    CardPanel.Visibility = PasswordPanel.Visibility = Visibility.Collapsed;
+                    ExitButton.Content = "Închide aplicația";
                     break;
                 default:
                     TitleText.Text = "Autentificare";
@@ -143,7 +150,7 @@ namespace LogAnalyzer.UI.Views
         /// <summary>Security audit #4: "magazia de conturi neprotejată" is shown before anyone signs in; only an administrator may continue, after ticking the box.</summary>
         private void ShowStoreProtection()
         {
-            if (_mode == SignInWindowMode.Unlock) return;
+            if (_mode is SignInWindowMode.Unlock or SignInWindowMode.Ended) return;
             try
             {
                 var warnings = new List<string>();
@@ -257,7 +264,7 @@ namespace LogAnalyzer.UI.Views
         /// <summary>The auth store or its audit cannot be written: nobody is signed in (fail closed) and the cause is shown instead of crashing.</summary>
         private static string StoreUnwritable(Exception ex) =>
             "Autentificarea nu poate fi înregistrată: folderul de autentificare nu poate fi scris (" + ex.Message + "). " +
-            "Nimeni nu a fost autentificat. Porniți LogAnalyzer dintr-un cont de administrator Windows (vezi AUTHENTICATION.md, secțiunea 2b).";
+            "Nimeni nu a fost autentificat. Porniți LogAnalyzer dintr-un cont de administrator Windows (Ghidul de instalare și activare, secțiunea 11).";
 
         private void Finish(SignInResult r)
         {

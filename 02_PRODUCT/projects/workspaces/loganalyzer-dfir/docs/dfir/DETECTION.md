@@ -89,7 +89,7 @@ Măsurat pe o cronologie sintetică (1.000.000 de evenimente, 200 de reguli, Rel
 - Un fișier YAML cu formă greșită sau peste plafoane este refuzat cu motivul. Regula refuzată rămâne listată în rezultat și în `Analysis/findings.json`.
 - Plafoane pentru condiții (4096 de caractere, adâncime 32) și pentru expresii regulate (2048 de caractere). Lista IOC: cel mult 32 MB.
 - Pagina „Amenințări și detecții” testează regulile cu același motor ca laboratorul de reguli, pe cazul deschis sau, fără caz, pe jurnalele importate.
-- Acoperirea MITRE ATT&CK se calculează numai din regulile încărcate. O tehnică fără alerte nu dovedește că nu a fost folosită.
+- Acoperirea MITRE ATT&CK se calculează din regulile încărcate și din regulile investigației complete (`InvestigationTechniques.cs`; un test o compară cu sursele). O tehnică fără alerte nu dovedește că nu a fost folosită.
 - Aplicația nu convertește reguli în KQL sau SPL.
 
 ## Limite

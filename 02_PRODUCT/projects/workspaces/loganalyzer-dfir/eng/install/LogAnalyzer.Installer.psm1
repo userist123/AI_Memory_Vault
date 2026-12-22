@@ -19,6 +19,8 @@ $script:TrustedOwners = @('S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-341852
 $script:MaxManifestBytes = 2MB
 $script:MaxManifestEntries = 5000
 $script:SelfTestSeconds = 300
+# Cât se așteaptă un folder din care alt program (de obicei antivirusul) încă ține deschis un fișier.
+$script:BusySeconds = 60
 # Jurnal de timpi scris lângă executabil de versiunile dinainte de 1.0.0 la --self-test; fără valoare, nu se reia și nu se păstrează.
 $script:SelfTestLogName = 'startup_debug_selftest.log'
 # Fișierele de acest fel, apărute în folderul instalat fără să fie din pachet, nu se reiau în versiunea nouă (se păstrează deoparte).
@@ -187,12 +189,45 @@ function Copy-LaFile {
     } finally { $in.Dispose() }
 }
 
+function Test-LaBusy {
+    # Adevărat când Windows a refuzat pentru că un fișier este ținut deschis; un folder lipsă sau o cale greșită nu se reiau.
+    param([Parameter(Mandatory)] $Problem)
+    $cause = $Problem.Exception.GetBaseException()
+    return ($cause -is [UnauthorizedAccessException]) -or ($cause.GetType() -eq [IO.IOException])
+}
+
+function Move-LaFolder {
+    # Antivirusul poate ține deschise câteva secunde fișierele abia copiate sau rulate, iar Windows refuză atunci mutarea folderului.
+    param([Parameter(Mandatory)][string] $Source, [Parameter(Mandatory)][string] $Destination)
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $pause = 100
+    while ($true) {
+        try { [IO.Directory]::Move($Source, $Destination); return }
+        catch {
+            if (-not (Test-LaBusy $_) -or -not [IO.Directory]::Exists($Source) -or [IO.Directory]::Exists($Destination) -or $clock.Elapsed.TotalSeconds -ge $script:BusySeconds) { throw }
+            if ($pause -eq 800) { Write-Host "Un program (de obicei antivirusul) ține deschis un fișier din $Source; se așteaptă cel mult $script:BusySeconds de secunde..." }
+        }
+        [Threading.Thread]::Sleep($pause)
+        $pause = [Math]::Min($pause * 2, 3200)
+    }
+}
+
 function Remove-LaTree {
-    # Ștergere recursivă numai după ce s-a verificat că nu există joncțiuni înăuntru.
+    # Ștergere recursivă numai după ce s-a verificat că nu există joncțiuni înăuntru. Un fișier ținut deschis de alt program se așteaptă, ca la mutare.
     param([Parameter(Mandatory)][string] $Path)
-    if (Test-LaReparsePoint -Path $Path) { throw "Refuz: $Path este o joncțiune sau o legătură (reparse point)." }
-    [void](Get-LaTreeFiles -Root $Path)
-    [IO.Directory]::Delete($Path, $true)
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $pause = 100
+    while ($true) {
+        if (Test-LaReparsePoint -Path $Path) { throw "Refuz: $Path este o joncțiune sau o legătură (reparse point)." }
+        [void](Get-LaTreeFiles -Root $Path)
+        try { [IO.Directory]::Delete($Path, $true); return }
+        catch {
+            if (-not [IO.Directory]::Exists($Path)) { return }
+            if (-not (Test-LaBusy $_) -or $clock.Elapsed.TotalSeconds -ge $script:BusySeconds) { throw }
+        }
+        [Threading.Thread]::Sleep($pause)
+        $pause = [Math]::Min($pause * 2, 3200)
+    }
 }
 
 # ---------------------------------------------------------------- semnătura manifestului ------------------------------------------------
@@ -616,7 +651,7 @@ function Invoke-LaInstall {
         if ($orphans.Count -gt 1) { throw "Refuz: mai multe versiuni vechi rămase în $root; verificați-le manual." }
         if ($orphans.Count -eq 1) {
             Assert-LaNoReparsePoint -Path $orphans[0]
-            [IO.Directory]::Move($orphans[0], $target)
+            Move-LaFolder $orphans[0] $target
             Write-Host 'O instalare întreruptă a fost găsită; versiunea anterioară a fost pusă la loc.'
         }
     }
@@ -691,16 +726,16 @@ function Invoke-LaInstall {
         if (& $Actions.Running $target $edition) { throw "Aplicația $edition rulează. Închideți-o și reluați instalarea." }
         $previous = & $Actions.GetRegistration $edition
         if ($upgrade) {
-            try { [IO.Directory]::Move($target, $old) }
+            try { Move-LaFolder $target $old }
             catch { throw "Versiunea instalată nu poate fi mutată (fișier deschis?). Nu s-a schimbat nimic. $($_.Exception.Message)" }
         }
         try {
-            [IO.Directory]::Move($staging, $target)
+            Move-LaFolder $staging $target
             & $Actions.Register ([pscustomobject]@{ Edition = $edition; Version = $package.Version; Publisher = $Publisher; Target = $target })
         } catch {
             $reason = $_.Exception.Message
-            if ([IO.Directory]::Exists($target) -and -not [IO.Directory]::Exists($staging)) { [IO.Directory]::Move($target, $staging) }
-            if ($upgrade) { [IO.Directory]::Move($old, $target) }
+            if ([IO.Directory]::Exists($target) -and -not [IO.Directory]::Exists($staging)) { Move-LaFolder $target $staging }
+            if ($upgrade) { Move-LaFolder $old $target }
             try {
                 if ($upgrade -and $previous) { & $Actions.Register $previous } else { & $Actions.Unregister $edition }
             } catch { Write-Host "Atenție: înregistrarea din Windows nu a putut fi refăcută: $($_.Exception.Message)" }
@@ -762,7 +797,7 @@ function Invoke-LaUninstall {
     $result.PreservedIn = Save-LaPreservedFiles -Files $preserve -Target $target -Root $root -Edition $Edition
     [void]@(Remove-LaLeftovers -Root $root -Edition $Edition -Installed $true -GetAcl $Actions.GetAcl)
     $removing = [IO.Path]::Combine($root, ".removing-$Edition-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
-    try { [IO.Directory]::Move($target, $removing) }
+    try { Move-LaFolder $target $removing }
     catch { throw "Folderul programului nu poate fi mutat (fișier deschis?). Nu s-a șters nimic. $($_.Exception.Message)" }
     & $Actions.Unregister $Edition
     try { Remove-LaTree -Path $removing }

@@ -241,6 +241,34 @@ public sealed class AuthTests : IDisposable
         Assert.DoesNotContain("auth.store_reinitialised", AuditText);                         // nothing had been set up, so nothing was reinitialised
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("{ \"accounts\": [ {")]
+    [InlineData("\0\0\0\0\0\0\0\0")]                                                          // what a power cut leaves of a file that was not flushed
+    [InlineData("{ \"accounts\": null }")]
+    [InlineData("{ \"accounts\": [] }")]
+    [InlineData("{ \"accounts\": [ { \"account\": \"maria\" } ] }")]
+    public void An_accounts_file_that_cannot_be_used_is_never_a_first_run_that_writes_over_it(string content)
+    {
+        Setup();
+        var path = Path.Combine(_dir, AuthService.AccountsFileName);
+        File.WriteAllText(path, content);
+        var again = Svc();
+        Assert.Equal(AuthSetupState.AccountsUnreadable, again.SetupState);
+        Assert.False(string.IsNullOrWhiteSpace(again.AccountsProblem));
+        Assert.Equal("already_initialised", again.CreatePrimaryAdmin("altcineva", "Altcineva", Pw).Reason);
+        Assert.Equal("not_in_recovery", again.RecoverPrimaryPassword("Parola-Noua-Foarte-Lunga-9").Reason);
+        Assert.Equal(content, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void An_accounts_file_held_by_another_program_is_never_a_first_run()
+    {
+        Setup();
+        using var held = new FileStream(Path.Combine(_dir, AuthService.AccountsFileName), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Equal(AuthSetupState.AccountsUnreadable, Svc().SetupState);
+    }
+
     [Fact]
     public void Reinitialising_the_store_offline_is_detected_and_audited_and_the_old_audit_chain_is_kept()
     {
@@ -605,6 +633,32 @@ public sealed class AuthTests : IDisposable
         Assert.Equal(SessionStatus.Active, svc.CheckSession(s, _card));
         _now = _now.AddMinutes(2);
         Assert.Equal(SessionStatus.Locked, svc.CheckSession(s, _card));
+    }
+
+    [Fact]
+    public void A_session_outlives_a_moment_without_the_accounts_file_and_is_locked_never_ended_when_it_lasts()
+    {
+        var (svc, admin, _) = Setup();
+        var path = Path.Combine(_dir, AuthService.AccountsFileName);
+        var good = File.ReadAllBytes(path);
+
+        File.WriteAllText(path, "{");
+        for (int i = 1; i < AuthService.MaxUnreadableChecks; i++) Assert.Equal(SessionStatus.Active, svc.CheckSession(admin, null));
+        File.WriteAllBytes(path, good);
+        Assert.Equal(SessionStatus.Active, svc.CheckSession(admin, null));                     // readable again: the count starts over
+
+        File.WriteAllText(path, "{");
+        for (int i = 1; i < AuthService.MaxUnreadableChecks; i++) Assert.Equal(SessionStatus.Active, svc.CheckSession(admin, null));
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(admin, null));
+        Assert.Equal(AuthService.AccountsUnreadableReason, admin.LockReason);
+        Assert.Equal(AuthService.AccountsUnreadableReason, svc.Unlock(admin, password: Pw).Reason);
+        Assert.True(admin.Locked);
+        Assert.DoesNotContain("account_disabled", AuditText);
+
+        File.WriteAllBytes(path, good);
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(admin, null));                     // it does not open by itself
+        Assert.True(svc.Unlock(admin, password: Pw).Ok);
+        Assert.Equal(SessionStatus.Active, svc.CheckSession(admin, null));
     }
 
     [Fact]

@@ -32,6 +32,20 @@ function Put([string] $path, [string] $text) {
 }
 function P([string] $base, [string] $rel) { Join-LaPath $base $rel }
 function Bytes([string] $text) { , [Text.Encoding]::UTF8.GetBytes($text) }
+function Set-BusySeconds([int] $seconds) { & (Get-Module LogAnalyzer.Installer) { param($s) $script:BusySeconds = $s } $seconds }
+Set-BusySeconds 1
+# Ca un antivirus: ține fișierul deschis pentru citire un timp, din alt fir de execuție.
+function Hold([string] $path, [int] $milliseconds) {
+    $shell = [PowerShell]::Create()
+    $open = New-Object Threading.ManualResetEvent $false
+    [void]$shell.AddScript({ param($file, $time, $signal)
+        $stream = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite')
+        try { [void]$signal.Set(); [Threading.Thread]::Sleep($time) } finally { $stream.Dispose() } }).AddArgument($path).AddArgument($milliseconds).AddArgument($open)
+    $run = $shell.BeginInvoke()
+    if (-not $open.WaitOne(10000)) { throw "Fișierul nu a putut fi deschis: $path" }
+    return [pscustomobject]@{ Shell = $shell; Run = $run }
+}
+function Release($hold) { [void]$hold.Shell.EndInvoke($hold.Run); $hold.Shell.Dispose() }
 function Write-Manifest([string] $dir) {
     $lines = @(Get-LaTreeFiles -Root $dir | Where-Object { $_ -cne 'SHA256SUMS' -and $_ -cne 'SHA256SUMS.p7s' } | Sort-Object | ForEach-Object { "$(Get-LaFileSha256 -Path (P $dir $_)) *$_" })
     [IO.File]::WriteAllText((P $dir 'SHA256SUMS'), (($lines -join "`n") + "`n"))
@@ -332,6 +346,33 @@ try {
     try { Refuses { Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions } '.' 'actualizare cu fișier blocat: refuzată' }
     finally { $held.Dispose() }
     Unchanged 'fișier blocat'
+    # fișierul abia probat rămâne deschis câteva secunde (antivirus): instalarea și dezinstalarea așteaptă, nu eșuează
+    $pfHeld = P $root 'pf ținut'; [void][IO.Directory]::CreateDirectory($pfHeld)
+    $heldExe = P $pfHeld 'LogAnalyzer/LogAnalyzer.Retea/LogAnalyzer.Retea.exe'
+    $scanned = $actions.Clone()
+    $scanned.SelfTest = { param($exe, $report, $seconds) $script:hold = Hold $exe 2500; & $actions.SelfTest $exe $report $seconds }
+    $registered = $script:registry['LogAnalyzer.Retea']   # registrul simulat este comun cu instalarea de mai sus
+    Set-BusySeconds 30
+    try {
+        $r = Invoke-LaInstall -Source $v1 -ProgramFiles $pfHeld -Actions $scanned
+        Release $script:hold
+        Check ($r.Mode -eq 'install' -and [IO.File]::ReadAllText($heldExe) -eq 'exe v1') 'fișier ținut deschis după probă: prima instalare așteaptă și reușește'
+        $script:hold = Hold $heldExe 2500
+        $r = Invoke-LaInstall -Source $v2 -ProgramFiles $pfHeld -Actions $actions
+        Release $script:hold
+        Check ($r.Mode -eq 'upgrade' -and [IO.File]::ReadAllText($heldExe) -eq 'exe v2') 'fișier ținut deschis în versiunea veche: actualizarea așteaptă și reușește'
+        $script:hold = Hold $heldExe 2500
+        [void](Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pfHeld -Actions $actions)
+        Release $script:hold
+        Check (-not [IO.Directory]::Exists((P $pfHeld 'LogAnalyzer/LogAnalyzer.Retea'))) 'fișier ținut deschis: dezinstalarea așteaptă și reușește'
+    } finally { Set-BusySeconds 1; $script:registry['LogAnalyzer.Retea'] = $registered }
+    if ($windows) {
+        # Ținut mai mult decât limita: refuz, iar versiunea instalată rămâne.
+        $script:hold = Hold (P $target 'LogAnalyzer.Retea.exe') 6000
+        try { Refuses { Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions } 'nu poate fi mutată' 'fișier ținut deschis peste limită: refuzat' }
+        finally { Release $script:hold }
+        Unchanged 'fișier ținut deschis peste limită'
+    }
     # eșec în timpul pregătirii copiei (ca un disc plin)
     $broken = $actions.Clone()
     $broken.SetOwner = { param($path) throw 'disc plin' }

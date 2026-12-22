@@ -129,7 +129,9 @@ and from the applier.
 ## Session lock
 - Inactivity lock (default 10 min, 1..480) for **every** session.
 - A **card session also locks when the card is removed** from the keyboard slot. A **password session** (primary administrator) locks on inactivity only.
-- While locked, the main window is hidden. Unlock repeats the session's own method (card + PIN, or the password); another person's card cannot unlock it.
+- Activity means a key, a mouse button, the wheel or a pointer that moved. Mouse and focus events that the interface raises by itself (a table that refreshes under a still pointer) do not count.
+- While locked, every window of the application is hidden, also one that background work opens meanwhile; they come back after the unlock. Unlock repeats the session's own method (card + PIN, or the password); another person's card cannot unlock it.
+- If `accounts.json` cannot be read for five checks in a row (about ten seconds), the session is locked (`accounts_unreadable`), not ended.
 
 ## Audit
 `%PROGRAMDATA%\LogAnalyzer\auth\auth_audit.jsonl` is a hash chain (the same `HashChain` as the case custody). Each line: event, who, account, card
@@ -148,6 +150,9 @@ The application contains no reset code path. Recovery needs **operating-system a
 2. Delete `%PROGRAMDATA%\LogAnalyzer\auth\primary_password.json` (back it up first if policy requires).
 3. Start LogAnalyzer. The window **Recuperare parolă** appears (accounts and enrolled cards are untouched). Set a new password.
    The audit records `auth.password_recovered`.
+
+An `accounts.json` that exists and cannot be used (held by another program, damaged, without the primary administrator) stops the start with a message. It is never
+taken for a first run, which would write a new list over it.
 
 Full re-initialisation (accounts lost, cards must be enrolled again): close the application and move `accounts.json` and `primary_password.json` out of the folder
 (**keep** `auth_audit.jsonl`, `trust\` and `crl\`). The next start is a first run; the audit records `auth.store_reinitialised`.

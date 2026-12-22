@@ -15,7 +15,7 @@ public sealed record StoreAclResult(bool Protected, IReadOnlyList<string> Proble
         ? "Magazia de conturi este protejată: doar Administratorii și SYSTEM o pot modifica."
         : $"Atenție: {StateName}. Pe lângă Administratori și SYSTEM, și alte conturi pot modifica folderul de autentificare, deci pot adăuga un administrator " +
           "sau pot rescrie auditul. Autentificarea este refuzată; un administrator poate continua doar după o confirmare explicită, care se trece în audit. " +
-          "Remediere (IT, o singură dată): comanda icacls din docs/dfir/AUTHENTICATION.md, secțiunea 2b. Detalii: " + string.Join("; ", Problems.Take(5));
+          "Remediere (IT, o singură dată): comanda icacls din Ghidul de instalare și activare, secțiunea 11. Detalii: " + string.Join("; ", Problems.Take(5));
 }
 
 /// <summary>

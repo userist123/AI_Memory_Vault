@@ -26,6 +26,25 @@ public sealed class MitreMatrixTests
     }
 
     [Fact]
+    public void An_alert_with_two_techniques_counts_for_each_and_never_as_a_technique_of_its_own()
+    {
+        var m = new MitreMatrixCoverageEngine().GenerateHeatmap([I("T1110.001 / T1078"), I("T1021.001, T1021.002")]);
+        Assert.Equal(1, Cell(m, "T1110").DetectedCount);
+        Assert.Equal(1, Cell(m, "T1078").DetectedCount);
+        Assert.Equal(1, Cell(m, "T1021").DetectedCount);                       // one alert, two sub-techniques of the same cell
+        Assert.DoesNotContain(m.Columns, c => c.TacticId.Length == 0);         // nothing left over as „Alte tehnici detectate”
+    }
+
+    [Fact]
+    public void The_coverage_counts_the_rules_of_the_full_investigation_and_says_so()
+    {
+        var catalog = RuleCatalogCoverage.Read([Path.Combine(AppContext.BaseDirectory, "Rules")], [])!;
+        var m = new MitreMatrixCoverageEngine().GenerateHeatmap([], catalog.Techniques);
+        Assert.True(Cell(m, "T1053").IsCoveredByRules, "the investigation has a rule for scheduled tasks (T1053.005)");
+        Assert.Contains("regulile investigației complete", RuleCatalogCoverage.Describe(catalog, m));
+    }
+
+    [Fact]
     public void Coverage_is_only_what_the_loaded_rules_contain()
     {
         var none = new MitreMatrixCoverageEngine().GenerateHeatmap([]);

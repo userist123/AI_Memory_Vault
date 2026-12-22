@@ -4,13 +4,17 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Models;
+using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Detection;
 
 namespace LogAnalyzer.UI.ViewModels
 {
     internal sealed record RuleCatalog(int Rules, int BuiltIn, int FailedFiles, IReadOnlyCollection<string> Techniques);
 
-    /// <summary>The MITRE technique ids of the rules that are really loaded: the shipped Rules folder (plus the case's), and the built-in event rules.</summary>
+    /// <summary>
+    /// The MITRE technique ids of the rules that really run: the shipped Rules folder (plus the case's), the built-in event rules and the rules of the full
+    /// investigation.
+    /// </summary>
     internal static class RuleCatalogCoverage
     {
         /// <param name="roots">The first root is the shipped catalog; without it there is no coverage statement (null).</param>
@@ -21,7 +25,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 var engine = DetectionEngine.Load(roots.ToArray());
                 if (engine.Rules.Count == 0) return null;
-                var ids = engine.Rules.Select(r => r.MitreTechniqueId).Concat(builtInTechniques).ToList();
+                var ids = engine.Rules.Select(r => r.MitreTechniqueId).Concat(builtInTechniques).Concat(InvestigationTechniques.All).ToList();
                 // a Sigma rule may carry several attack.* tags; the engine identity keeps only the first
                 foreach (var file in roots.Select(r => Path.Combine(r, "sigma")).Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.yml")))
                 {
@@ -40,8 +44,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         public static string Describe(RuleCatalog? catalog, MitreMatrixHeatmap map) => catalog is null
             ? "Catalogul de reguli nu este disponibil: acoperirea nu se calculează."
-            : $"Acoperire: {map.CoveredTechniques} din {map.MatrixTechniques} tehnici din matrice ({map.OverallVisibilityCoverage:0.#}%) au cel puțin o regulă încărcată, "
-              + $"din {catalog.Rules} reguli de catalog și {catalog.BuiltIn} reguli integrate cu etichetă MITRE."
+            : $"Acoperire: {map.CoveredTechniques} din {map.MatrixTechniques} de tehnici din matrice ({map.OverallVisibilityCoverage:0.#}%) au cel puțin o regulă: "
+              + $"{catalog.Rules} reguli de catalog (Sigma, YARA), {catalog.BuiltIn} reguli pe evenimente și regulile investigației complete, care pot marca {InvestigationTechniques.All.Count} de tehnici."
               + (catalog.FailedFiles > 0 ? $" Fișiere de reguli neîncărcate sau încărcate parțial: {catalog.FailedFiles}." : "")
               + " O tehnică acoperită nu înseamnă că orice folosire a ei este detectată.";
     }

@@ -14,7 +14,7 @@ public sealed record CheckExplanation(ControlCheck Check, CheckGuide Guide, IRea
         ControlStatus.Conform => "CONFORM: ce s-a verificat corespunde regulii.",
         ControlStatus.Neconform => "NECONFORM: ce s-a găsit încalcă regula. Se trece în procesul-verbal și se cere remedierea.",
         ControlStatus.DeVerificat => "DE VERIFICAT: aplicația arată faptele, dar doar organizația poate spune dacă erau aprobate. Comparați cu documentele (registre, aprobări).",
-        ControlStatus.NuSeAplica => "NU SE APLICĂ: regula nu privește postura acestei ediții (vezi docs/dfir/EDITIONS_AND_POSTURE.md). Nu este nici conform, nici neconform și nu se numără ca abatere.",
+        ControlStatus.NuSeAplica => "NU SE APLICĂ: regula nu privește postura acestei ediții. Nu este nici conform, nici neconform și nu se numără ca abatere.",
         _ => "NEDETERMINAT: sursa necesară nu a putut fi citită, deci verificarea nu s-a putut face. Nu înseamnă nici bine, nici rău.",
     };
 

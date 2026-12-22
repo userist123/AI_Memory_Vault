@@ -1,8 +1,4 @@
 using System;
-using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Input;
-using System.Windows.Threading;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.Windows.Auth;
@@ -43,6 +39,12 @@ namespace LogAnalyzer.UI.Services
             // every program the application starts is written to the sealed audit before it starts ("collector.exec"); a failed write raises the audit warning
             LogAnalyzer.Dfir.Auth.CollectorExec.Sink = Record;
         }
+
+        /// <summary>What the person reads when the application does not start because the accounts file is there and cannot be used.</summary>
+        internal static string AccountsUnreadableMessage(string? problem, string path) =>
+            $"Lista conturilor există, dar nu poate fi folosită: {problem ?? "fișierul nu a putut fi citit"}.\n\nFișierul: {path}\n\n"
+            + "LogAnalyzer se închide și nu face o listă nouă peste ea. Dacă alt program ținea fișierul deschis, porniți din nou aplicația. Dacă fișierul este "
+            + "deteriorat, urmați pașii din Ghidul de instalare și activare, secțiunea 11.";
 
         public static void SetSession(AuthSession? s)
         {
@@ -103,59 +105,6 @@ namespace LogAnalyzer.UI.Services
             {
                 return "Confirmarea nu a putut fi scrisă în jurnalul de audit: " + ex.Message;
             }
-        }
-    }
-
-    /// <summary>
-    /// Locks the main window on inactivity (all sessions) and, for a card session only, when the card leaves the keyboard slot. A password session
-    /// (primary administrator) locks on inactivity only. A disabled account or card ends the session at once.
-    /// </summary>
-    public sealed class SessionGuard
-    {
-        private readonly Window _main;
-        private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
-        private bool _busy;
-
-        public SessionGuard(Window main) { _main = main; }
-
-        public void Start()
-        {
-            InputManager.Current.PreProcessInput += OnInput;
-            _timer.Tick += async (_, _) => await TickAsync();
-            _timer.Start();
-        }
-
-        private static void OnInput(object sender, PreProcessInputEventArgs e)
-        {
-            if (AuthApp.Session is { } s && e.StagingItem.Input is KeyboardEventArgs or MouseEventArgs) s.Touch(DateTimeOffset.UtcNow);
-        }
-
-        private async Task TickAsync()
-        {
-            if (_busy || AuthApp.Session is not { } s) return;
-            _busy = true;
-            try
-            {
-                var status = await Task.Run(() => AuthApp.Service.CheckSession(s, AuthApp.Cards));
-                if (status == SessionStatus.Ended)
-                {
-                    _timer.Stop();
-                    MessageBox.Show("Sesiunea s-a încheiat: contul sau cardul a fost dezactivat de administrator.", "LogAnalyzer", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    Application.Current.Shutdown();
-                }
-                else if (status == SessionStatus.Locked) PromptUnlock(s);
-            }
-            finally { _busy = false; }
-        }
-
-        private void PromptUnlock(AuthSession s)
-        {
-            _timer.Stop();
-            _main.Hide();            // nothing of the case stays on screen while the session is locked
-            var w = new Views.SignInWindow(Views.SignInWindowMode.Unlock, s);
-            var ok = w.ShowDialog() == true;
-            if (ok) { _main.Show(); _timer.Start(); }
-            else { AuthApp.Service.SignOut(s); Application.Current.Shutdown(); }
         }
     }
 }

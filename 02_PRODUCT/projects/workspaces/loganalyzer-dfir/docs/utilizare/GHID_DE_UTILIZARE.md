@@ -37,7 +37,7 @@ Lipsa unei constatări nu dovedește că un fapt nu a avut loc. Verificați ce s
 | „Amenințări și detecții” | alerte și testarea regulilor Sigma, YARA, IOC cu motorul real | testează pe cazul deschis; fără caz, pe jurnalele importate. Numai subsetul din laboratorul de reguli |
 | „Analiza riscului” | scor euristic | nu este o dovadă |
 | „Firul atacului” | etape posibile, cu dată și oră UTC | corelare automată, nevalidată |
-| „Tehnici de atac (MITRE ATT&CK)” | alerte pe tehnică | acoperire numai din regulile încărcate; zero nu dovedește că tehnica nu a fost folosită |
+| „Tehnici de atac (MITRE ATT&CK)” | alerte pe tehnică și tehnicile pentru care există o regulă | zero nu dovedește că tehnica nu a fost folosită |
 | „Conturi locale și USB” (mod izolat) / „Active Directory” (mod rețea) | evenimente și conturi din datele încărcate | matricea de conformitate este orientativă, neatestată |
 | „Investigație completă (caz)” | caz, probe, cronologie, constatări, flux de lucru, acoperire în timp, laborator de reguli | o sursă necitită apare ca lacună |
 | „Colectare date” | scriptul de audit și raportul de suprascriere | scriptul nu este disponibil în Insula |

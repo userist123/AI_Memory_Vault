@@ -24,6 +24,13 @@ Prima versiune destinată vânzării.
 - O licență validă care nu poate fi salvată este raportată separat, iar cea veche nu se pierde.
 - Exporturile CSV sunt complete și neutralizează formulele; STIX și MISP conțin indicatorii întregii sesiuni.
 - Au fost eliminate din aplicație comenzi fără legătură, care inventau date.
+- Un ceas pus odată greșit nu mai face refuzate licențele emise ulterior: ora înregistrată se ține separat pe fiecare licență.
+- Actualizarea nu mai este refuzată după un autotest rulat din folderul instalat.
+- Instalarea, actualizarea și dezinstalarea nu mai eșuează când antivirusul ține deschis câteva secunde un fișier al programului: se reiau, cel mult un minut.
+- Aplicația pornește și când WMI sau lista plăcilor de rețea nu răspunde, iar o primă pornire întreruptă se reia.
+- O bază de lucru care nu mai poate fi citită (parolă Windows resetată, fișier deteriorat) nu mai oprește pornirea: aplicația întreabă, o pune deoparte și face una nouă.
+- O listă de conturi deteriorată sau ținută de alt program nu mai este luată drept prima pornire, care ar fi scris peste ea.
+- Acoperirea din matricea MITRE numără și regulile investigației complete.
 
 ### Securitate
 - `LA1` (fără modul) este acceptată numai de Insula; instrumentele emit numai `LA2`.
@@ -33,6 +40,9 @@ Prima versiune destinată vânzării.
 - `--self-test-out` nu mai suprascrie alt fișier decât un raport self-test.
 - Cheia pachetelor de date se scrie criptată.
 - Fișierele și folderele se deschid numai prin `explorer.exe` din folderul Windows.
+- Sesiunea blocată ascunde toate ferestrele aplicației, nu numai fereastra principală.
+- Inactivitatea se măsoară după tastatură și mouse; o pagină care se reîmprospătează singură nu mai ține sesiunea deschisă.
+- A fost scoasă din cod o a doua schemă de licențe, mai veche și mai slabă, rămasă nefolosită.
 
 ### De știut la actualizarea de la o versiune anterioară
 - O stație cu serie generică a plăcii de bază primește un Hardware ID nou (include identificatorul SMBIOS): licența trebuie reemisă.

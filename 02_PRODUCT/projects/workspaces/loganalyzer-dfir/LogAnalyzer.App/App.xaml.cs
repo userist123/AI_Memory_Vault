@@ -140,16 +140,26 @@ namespace LogAnalyzer.UI
         // Composition (services, explainers, provider) lives in AppComposition so tests never touch this type and never run its static constructor.
         private static IServiceProvider? ServiceProvider { get => AppComposition.ServiceProvider; set => AppComposition.ServiceProvider = value; }
 
-        /// <summary>First run creates the primary administrator; after an offline password recovery a new password is set; otherwise the normal sign-in.</summary>
+        /// <summary>
+        /// First run creates the primary administrator; after an offline password recovery a new password is set; otherwise the normal sign-in. A list of
+        /// accounts that is there and cannot be used stops the start: nothing is created over it.
+        /// </summary>
         private static bool SignInBeforeMainWindow(string? debugLogPath)
         {
-            var mode = AuthApp.Service.SetupState switch
+            var state = AuthApp.Service.SetupState;
+            Step(debugLogPath, $"Auth setup state: {state}\n");
+            if (state == LogAnalyzer.Dfir.Auth.AuthSetupState.AccountsUnreadable)
+            {
+                MessageBox.Show(AuthApp.AccountsUnreadableMessage(AuthApp.Service.AccountsProblem, AuthApp.Service.AccountsPath),
+                    "LogAnalyzer – lista conturilor", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+            var mode = state switch
             {
                 LogAnalyzer.Dfir.Auth.AuthSetupState.FirstRun => SignInWindowMode.FirstRun,
                 LogAnalyzer.Dfir.Auth.AuthSetupState.PasswordRecovery => SignInWindowMode.Recovery,
                 _ => SignInWindowMode.SignIn,
             };
-            Step(debugLogPath, $"Auth setup state: {AuthApp.Service.SetupState}\n");
             var window = new SignInWindow(mode);
             if (window.ShowDialog() != true || window.Session is null) return false;
             AuthApp.SetSession(window.Session);
@@ -354,7 +364,7 @@ namespace LogAnalyzer.UI
                 Step(debugLogPath, "Showing MainWindow...\n");
                 mainWindow.ContentRendered += (_, _) => Step(debugLogPath, "MainWindow first frame rendered.\n");
                 mainWindow.Show();
-                new SessionGuard(mainWindow).Start();      // lock on inactivity / card removal (card sessions only)
+                new SessionGuard().Start();                // lock on inactivity / card removal (card sessions only)
 
                 // --tab=<n> opens a given tab at startup (e.g. 13 = "Izolare procese suspecte").
                 var tabArg = Array.Find(e.Args, a => a.StartsWith("--tab=", StringComparison.OrdinalIgnoreCase));

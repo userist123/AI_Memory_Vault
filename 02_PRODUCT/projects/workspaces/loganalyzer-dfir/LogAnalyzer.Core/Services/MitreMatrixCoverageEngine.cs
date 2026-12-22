@@ -99,8 +99,10 @@ namespace LogAnalyzer.Core.Services
             var heatmap = new MitreMatrixHeatmap();
             var observed = (detectedIssues ?? Enumerable.Empty<DetectedIssue>())
                 .Where(i => !i.IsTestAlert && !string.IsNullOrWhiteSpace(i.MitreTechniqueId))
-                .GroupBy(i => i.MitreTechniqueId.Trim().ToUpperInvariant())
-                .ToDictionary(g => g.Key, g => g.ToList());
+                // a correlated alert carries more than one technique („T1110.001 / T1078”): it counts for each of them
+                .SelectMany(i => i.MitreTechniqueId.Split(['/', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(id => (Id: id.ToUpperInvariant(), Issue: i)))
+                .GroupBy(x => x.Id, x => x.Issue)
+                .ToDictionary(g => g.Key, g => g.Distinct().ToList());
             var placed = new HashSet<string>();
 
             // a cell counts its own id and its sub-techniques; an alert for the parent is not evidence for one sub-technique
@@ -119,7 +121,7 @@ namespace LogAnalyzer.Core.Services
                 {
                     var keys = observed.Keys.Where(k => Under(k, tech.Id)).ToList();
                     placed.UnionWith(keys);
-                    col.Techniques.Add(Cell(colDef.TacticId, col.TacticName, tech.Id, tech.Name, keys.SelectMany(k => observed[k]).ToList()));
+                    col.Techniques.Add(Cell(colDef.TacticId, col.TacticName, tech.Id, tech.Name, keys.SelectMany(k => observed[k]).Distinct().ToList()));
                 }
                 col.DetectedTechniquesCount = col.Techniques.Count(t => t.IsDetected);
                 col.CoveragePercentage = ruleTechniques is null ? null : Math.Round(100.0 * col.Techniques.Count(t => t.IsCoveredByRules == true) / col.Techniques.Count, 1);

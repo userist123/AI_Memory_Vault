@@ -62,7 +62,7 @@ Restul limitelor: [notele de lansare](../utilizare/NOTE_DE_LANSARE.md).
 - Ținta declarată: Windows 11 (23H2, 24H2, 25H2), Windows 10 LTSC 2019 / 2021, Windows Server 2022 / 2025 cu interfață grafică. Ținta extinsă, fără garanție: Windows Server 2016 / 2019, Windows 10 22H2 și LTSB 2016.
 - Aceste versiuni **nu au fost testate toate în laborator**. Server Core, Server 2012 / 2012 R2 și Windows 10 sub 22H2 (în afara ediției LTSC/LTSB numite) nu sunt susținute.
 - Drepturi de administrator.
-- Pentru card: cititor de smart card și programul cardului.
+- **Pentru mai mulți utilizatori pe stație:** fiecare are nevoie de un smart card cu certificat emis de o autoritate de certificare, de un cititor și de programul cardului. Fără carduri, aplicația se folosește numai cu contul administratorului principal (cont și parolă).
 
 ## Licență de probă și cumpărare
 1. Primiți pachetul modulului dorit și instalați-l.

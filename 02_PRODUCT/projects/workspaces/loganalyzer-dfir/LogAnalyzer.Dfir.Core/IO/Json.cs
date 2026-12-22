@@ -17,11 +17,16 @@ public static class Json
 
     public static readonly JsonSerializerOptions Line = new(Options) { WriteIndented = false };
 
-    public static void Write<T>(string path, T value)
+    /// <param name="durable">The bytes reach the disk before they replace the old file: after a power cut the old content or the new one is there, never an empty file.</param>
+    public static void Write<T>(string path, T value, bool durable = false)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(value, Options));
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.Read))
+        {
+            JsonSerializer.Serialize(fs, value, Options);
+            fs.Flush(flushToDisk: durable);
+        }
         File.Move(tmp, path, overwrite: true);
     }
 

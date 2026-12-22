@@ -21,7 +21,7 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 - Pentru o licență de probă: faceți pașii din secțiunea 5 și trimiteți cererea furnizorului. Aplicația nu pornește fără licență.
 - Nu trebuie instalat .NET: pachetul îl conține.
 - Drepturi de administrator, la instalare și la fiecare pornire (Windows le cere singur).
-- Pentru autentificarea cu card: cititor de smart card și programul cardului (de exemplu SafeNet). Administratorul principal poate lucra și fără card.
+- **Conturi.** Numai administratorul principal se poate autentifica cu parolă. Orice alt utilizator are nevoie de un smart card cu certificat emis de o autoritate de certificare, de un cititor și de programul cardului (de exemplu SafeNet). Vedeți secțiunea 11.
 
 ## 3. Verificați pachetul înainte de instalare
 
@@ -246,6 +246,9 @@ Mesajele de mai jos sunt textul exact al aplicației.
 | Aplicația nu pornește: bibliotecile native din folderul aplicației nu corespund manifestului scris la publicare … | Reinstalați din pachetul original, cu `Instaleaza.cmd`. |
 | Aplicația nu pornește ca administrator: folderul ei poate fi modificat și de alte conturi decât Administratorii și SYSTEM … | Instalați cu `Instaleaza.cmd`; nu rulați din Descărcări sau de pe un stick. |
 | Aplicația nu pornește: … Nu folosiți această copie; reinstalați din pachetul original al editorului. | Semnătura programului nu trece verificarea. Faceți ce spune mesajul. |
+| Baza de lucru locală nu mai poate fi citită. … | Apare de obicei după ce un administrator a resetat parola contului Windows. „Da” pune baza veche deoparte (fișierul primește `.necitibil-` în nume) și pornește cu una nouă; cazurile și registrele nu sunt atinse. Încărcați din nou probele pe care le vizualizați. |
+| Lista conturilor există, dar nu poate fi folosită: … | Vedeți secțiunea 11. |
+| Un program (de obicei antivirusul) ține deschis un fișier din … (la instalare) | Așteptați: instalatorul reia singur, cel mult un minut. Dacă apoi se oprește, versiunea veche rămâne; reluați instalarea. |
 
 ## 10. Copie de siguranță și restaurare
 
@@ -259,3 +262,44 @@ Aplicația nu are o funcție de copie de siguranță a întregului folder de dat
 - Baza de lucru este legată de contul Windows, iar cheia jurnalului de autentificare este legată de calculator. Pe alt calculator ele **nu se pot decripta**. Acolo copiați numai folderele de caz (`Cases`) și creați din nou conturile.
 - O copie mai veche a folderului `auth` pusă peste cea curentă poate fi semnalată de martorul anti-revenire.
 - Încercați restaurarea pe un calculator de probă înainte să vă bazați pe ea. Acest scenariu nu este acoperit de testele automate.
+
+## 11. Conturi, carduri și parola administratorului principal
+
+Conturile se administrează în pagina „Autentificare și conturi”, de un administrator al aplicației.
+
+### Un utilizator nou
+
+1. **Autoritatea de certificare, o singură dată.** „Setări avansate” → „Adu certificatul autorității de certificare (CA)…”. Aduceți certificatul autorității care a emis cardurile: rădăcina și, dacă există, autoritatea intermediară. Magazinul de certificate al Windows nu este folosit.
+2. **Lista cardurilor retrase.** „Adu lista certificatelor revocate (CRL)…”. Aplicația nu o descarcă; aduceți una nouă înainte să expire. În Insula, fără o listă la zi autentificarea cu card este refuzată. În Arhipelag și Continent apare un avertisment; la „Parametri” puteți cere refuzul.
+3. **Contul.** La „Cont nou” scrieți contul și numele persoanei, bifați „administrator global” dacă este cazul, apoi „Adaugă persoana (creează contul)”.
+4. **Cardul.** Introduceți cardul, apăsați „Detectează cardul”, alegeți certificatul, selectați persoana, apoi „Înregistrează cardul ales (secțiunea de sus) pentru persoana selectată”. Persoana introduce PIN-ul în fereastra Windows / SafeNet.
+
+Dezactivarea unui cont sau a unui card încheie în câteva secunde sesiunea deschisă cu el.
+
+### Blocarea sesiunii
+
+Sesiunea se blochează după 10 minute fără tastatură și mouse („Parametri”, între 1 și 480 de minute) și când cardul este scos din cititor. Cât este blocată, aplicația își ascunde toate ferestrele. O lucrare începută continuă, iar mesajele ei apar după deblocare. Deblocarea cere același card cu PIN sau aceeași parolă.
+
+### Parola administratorului principal a fost uitată
+
+Nu există o parolă de rezervă, nici la furnizor. Este nevoie de un administrator Windows al stației, iar operația rămâne în jurnalul de audit.
+
+1. Închideți LogAnalyzer.
+2. Mutați `%ProgramData%\LogAnalyzer\auth\primary_password.json` într-un loc sigur.
+3. Porniți LogAnalyzer. Apare „Recuperare parolă”. Setați parola nouă. Conturile și cardurile rămân.
+
+### „Lista conturilor există, dar nu poate fi folosită”
+
+Aplicația se închide și nu scrie nimic peste listă.
+
+- Dacă alt program ținea fișierul deschis, porniți din nou aplicația.
+- Dacă fișierul este deteriorat, puneți la loc `accounts.json` din copia de siguranță (secțiunea 10). Dacă lista se schimbase între timp, cardurile sunt refuzate până când administratorul principal apasă „Acceptă starea curentă a conturilor (administrator principal)”.
+- Fără copie de siguranță: mutați `accounts.json` și `primary_password.json` în afara folderului și lăsați restul fișierelor. La pornire se creează din nou administratorul principal; celelalte conturi și cardurile se înregistrează din nou. Operația rămâne în jurnalul de audit.
+
+### „Magazia de conturi neprotejată”
+
+Alte conturi decât Administratorii și SYSTEM pot modifica folderul conturilor. Un administrator Windows corectează drepturile o singură dată, din „Command Prompt” pornit cu „Executare ca administrator”:
+
+```bat
+icacls "%ProgramData%\LogAnalyzer\auth" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"
+```

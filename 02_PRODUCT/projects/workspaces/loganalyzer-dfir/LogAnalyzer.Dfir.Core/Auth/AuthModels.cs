@@ -143,6 +143,8 @@ public sealed class AuthSession
     public bool Locked { get; internal set; }
     public string LockReason { get; internal set; } = "";
     public bool Ended { get; internal set; }
+    /// <summary>Checks in a row that could not read the accounts file (<see cref="AuthService.CheckSession"/>).</summary>
+    internal int UnreadableChecks { get; set; }
     public bool IsAdministrator => Role == AuthRole.Administrator && !Locked && !Ended;
     /// <summary>"card ab12cd34ef56" / "parolă": how this session was authenticated (for the audit "who" source).</summary>
     public string Method => Mode == SignInMode.Card ? $"card {CardThumbprint?[..Math.Min(12, CardThumbprint.Length)]}" : "parolă";

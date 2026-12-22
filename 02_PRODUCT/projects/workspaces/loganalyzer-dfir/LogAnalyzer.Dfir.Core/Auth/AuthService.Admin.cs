@@ -45,23 +45,33 @@ public sealed partial class AuthService
     /// <summary>
     /// Called periodically by the UI. Ends the session if the account or the card was disabled (immediate), applies role changes, locks on inactivity
     /// (all sessions) and, for a card session only, when the card is no longer in the reader. A password session never locks on card removal.
+    /// A list of accounts that cannot be read is not a disabled account: the session goes on for a few checks and is then locked, not ended.
     /// </summary>
     public SessionStatus CheckSession(AuthSession session, ICardProvider? provider = null)
     {
         lock (_gate)
         {
             if (session.Ended) return SessionStatus.Ended;
-            var acc = Find(session.Account);
-            if (acc is null || acc.Disabled) return EndSession(session, "account_disabled");
-            if (session.Mode == SignInMode.Card && acc.Cards.FirstOrDefault(c => c.Sha256Thumbprint == session.CardThumbprint) is not { Disabled: false }) return EndSession(session, "card_disabled");
-            session.Role = acc.Role;
+            var accounts = ReadAccounts(out var problem);
+            session.UnreadableChecks = problem is null ? 0 : session.UnreadableChecks + 1;
+            if (problem is null)
+            {
+                var acc = accounts?.Accounts.FirstOrDefault(a => SameName(a.Account, session.Account));
+                if (acc is null || acc.Disabled) return EndSession(session, "account_disabled");
+                if (session.Mode == SignInMode.Card && acc.Cards.FirstOrDefault(c => c.Sha256Thumbprint == session.CardThumbprint) is not { Disabled: false }) return EndSession(session, "card_disabled");
+                session.Role = acc.Role;
+            }
             if (session.Locked) return SessionStatus.Locked;
             var idle = TimeSpan.FromMinutes(Policy.IdleLockMinutes);
             if (_clock() - session.LastActivityUtc >= idle) return LockSession(session, "idle");
             if (session.Mode == SignInMode.Card && provider is not null && !SafePresent(provider, session.CardThumbprint!)) return LockSession(session, "card_removed");
+            if (session.UnreadableChecks >= MaxUnreadableChecks) return LockSession(session, AccountsUnreadableReason);
             return SessionStatus.Active;
         }
     }
+
+    /// <summary>How many checks in a row may find the accounts file unreadable before the session is locked (a check comes every two seconds).</summary>
+    internal const int MaxUnreadableChecks = 5;
 
     private static bool SafePresent(ICardProvider p, string thumb)
     {
@@ -89,6 +99,7 @@ public sealed partial class AuthService
         {
             if (session.Ended) return AuthResult.Fail("ended", "sesiunea s-a încheiat; autentificați-vă din nou");
             if (!session.Locked) return AuthResult.Success();
+            if (AccountsProblem is { } problem) return AuthResult.Fail(AccountsUnreadableReason, $"lista conturilor nu poate fi citită acum ({problem}); sesiunea rămâne blocată, încercați din nou");
             SignInResult r;
             if (session.Mode == SignInMode.Card)
             {
@@ -128,7 +139,7 @@ public sealed partial class AuthService
             var a = Admin(actor, out _); if (!a.Ok) return a;
             account = account.Trim();
             if (account.Length == 0 || account.Count(c => c == '\\') > 1 || account.StartsWith('\\') || account.EndsWith('\\')) return AuthResult.Fail("bad_account", "numele contului este invalid (DOMENIU\\utilizator sau utilizator)");
-            var file = ReadAccounts() ?? new AccountsFile();
+            if (ReadAccounts(out var problem) is not { } file) return AuthResult.Fail(AccountsUnreadableReason, $"lista conturilor nu poate fi citită acum ({problem ?? "fișierul lipsește"}); contul nu a fost creat");
             if (file.Accounts.Any(x => SameName(x.Account, account))) return AuthResult.Fail("exists", "contul există deja");
             file.Accounts.Add(new AuthAccount { Account = account, Person = person.Trim(), Role = role, CreatedUtc = _clock() });
             WriteAccounts(file);

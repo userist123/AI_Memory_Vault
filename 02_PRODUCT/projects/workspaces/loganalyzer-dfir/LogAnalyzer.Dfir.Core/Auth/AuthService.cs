@@ -12,6 +12,11 @@ public enum AuthSetupState
     FirstRun,
     /// <summary>The accounts exist but the password file was removed (documented offline recovery): a new primary password is set.</summary>
     PasswordRecovery,
+    /// <summary>
+    /// The accounts file exists and cannot be used (<see cref="AuthService.AccountsProblem"/>): another program holds it, it is damaged, or the primary
+    /// administrator is missing from it. Never a first run: that would write a list with one account over everybody else's.
+    /// </summary>
+    AccountsUnreadable,
     Ready,
 }
 
@@ -222,11 +227,17 @@ public sealed partial class AuthService
     {
         get
         {
-            var a = ReadAccounts();
-            if (a is null || !a.Accounts.Any(x => x.IsPrimaryAdmin)) return AuthSetupState.FirstRun;
+            if (!File.Exists(AccountsPath)) return AuthSetupState.FirstRun;
+            if (AccountsProblem is not null) return AuthSetupState.AccountsUnreadable;
             return File.Exists(PasswordPath) ? AuthSetupState.Ready : AuthSetupState.PasswordRecovery;
         }
     }
+
+    /// <summary>Why the existing accounts file cannot be used right now; null when it can be used and when there is none.</summary>
+    public string? AccountsProblem { get { _ = ReadAccounts(out var problem); return problem; } }
+
+    /// <summary>The reason a session is locked, or stays locked, because the accounts file cannot be read (<see cref="CheckSession"/>, <see cref="Unlock"/>).</summary>
+    public const string AccountsUnreadableReason = "accounts_unreadable";
 
     public IReadOnlyList<AuthAccount> Accounts() => ReadAccounts()?.Accounts ?? [];
     public AuthAccount? Find(string account) => ReadAccounts()?.Accounts.FirstOrDefault(a => SameName(a.Account, account));
@@ -268,10 +279,22 @@ public sealed partial class AuthService
 
     public static bool SameName(string a, string b) => a.Trim().Equals(b.Trim(), StringComparison.OrdinalIgnoreCase) && a.Trim().Length > 0;
 
-    private AccountsFile? ReadAccounts()
+    private AccountsFile? ReadAccounts() => ReadAccounts(out _);
+
+    /// <summary>Reads the accounts file once. Null without a <paramref name="problem"/> means that there is none; null with one, that it exists and cannot be used.</summary>
+    private AccountsFile? ReadAccounts(out string? problem)
     {
-        try { return File.Exists(AccountsPath) ? Json.Read<AccountsFile>(AccountsPath) : null; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) { return null; }
+        problem = null;
+        try
+        {
+            if (!File.Exists(AccountsPath)) return null;
+            var file = Json.Read<AccountsFile>(AccountsPath);
+            if (file.Accounts?.Any(a => a is { IsPrimaryAdmin: true }) == true) return file;
+            problem = "administratorul principal lipsește din listă";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem = ex.Message; }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException) { problem = "conținutul este deteriorat"; }
+        return null;
     }
 
     private PasswordRecord? ReadPassword()
@@ -280,7 +303,7 @@ public sealed partial class AuthService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) { return null; }
     }
 
-    private void WriteAccounts(AccountsFile f) => Json.Write(AccountsPath, f);
+    private void WriteAccounts(AccountsFile f) => Json.Write(AccountsPath, f, durable: true);
 
     private void Audit(string ev, string who, string account, string result, string reason, string detail = "", string card = "", string reader = "", bool accountsChanged = false)
     {
@@ -321,7 +344,7 @@ public sealed partial class AuthService
             var now = _clock();
             Directory.CreateDirectory(Dir);
             // The password first: a first start interrupted between the two files is a first start again, never an account without a password („recuperare parolă”).
-            Json.Write(PasswordPath, PasswordRules.Create(account, password, now));
+            Json.Write(PasswordPath, PasswordRules.Create(account, password, now), durable: true);
             WriteAccounts(new AccountsFile { Accounts = [new AuthAccount { Account = account, Person = person.Trim(), Role = AuthRole.Administrator, IsPrimaryAdmin = true, CreatedUtc = now }] });
             if (!File.Exists(PolicyPath)) Json.Write(PolicyPath, AuthPolicy.DefaultFor(_classified));
             if (reinit) Audit("auth.store_reinitialised", "(neautentificat)", account, "ok", "accounts.json absent; magazinul de autentificare a fost reinițializat offline", accountsChanged: true);
@@ -340,7 +363,7 @@ public sealed partial class AuthService
             var p = PrimaryAdmin!;
             var weak = PasswordRules.Check(password, p.Account);
             if (weak is not null) return AuthResult.Fail("weak_password", weak);
-            Json.Write(PasswordPath, PasswordRules.Create(p.Account, password, _clock()));
+            Json.Write(PasswordPath, PasswordRules.Create(p.Account, password, _clock()), durable: true);
             Audit("auth.password_recovered", "(neautentificat)", p.Account, "ok", "parolă nouă după ștergerea offline a primary_password.json (procedura documentată)");
             return AuthResult.Success();
         }
@@ -395,11 +418,11 @@ public sealed partial class AuthService
                     var delay = TimeSpan.FromSeconds(Math.Min(15 * 60, 30 * Math.Pow(2, Math.Min(rec.Lockouts - 1, 10))));
                     rec.LockedUntilUtc = now + delay;
                     rec.FailedAttempts = 0;
-                    Json.Write(PasswordPath, rec);
+                    Json.Write(PasswordPath, rec, durable: true);
                     Audit("auth.lockout", "(neautentificat)", acc.Account, "locked", "too_many_failures", $"blocat {delay.TotalSeconds:0} s (blocarea nr. {rec.Lockouts}); expiră singură");
                     return new SignInResult(false, "locked_out", $"prea multe încercări greșite: autentificarea cu parolă este blocată {FormatWait(delay)}. Blocarea expiră singură.");
                 }
-                Json.Write(PasswordPath, rec);
+                Json.Write(PasswordPath, rec, durable: true);
                 Audit("auth.signin", "(neautentificat)", acc.Account, "failed", "invalid_credentials", $"mod=parolă; eșecuri consecutive {rec.FailedAttempts}/{threshold}");
                 return new SignInResult(false, "invalid_credentials", "cont sau parolă incorecte");
             }
@@ -409,7 +432,7 @@ public sealed partial class AuthService
                 return new SignInResult(false, "account_disabled", "contul este dezactivat");
             }
             rec.FailedAttempts = 0; rec.Lockouts = 0; rec.LockedUntilUtc = null;
-            Json.Write(PasswordPath, rec);
+            Json.Write(PasswordPath, rec, durable: true);
             var warnings = new List<string>();
             if (!AccountsIntegrityOk) warnings.Add("accounts.json a fost modificat în afara aplicației; autentificarea cu card este refuzată până când administratorul principal acceptă starea curentă (Administrare)");
             if (!store.Protected)
