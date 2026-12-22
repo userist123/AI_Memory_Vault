@@ -47,7 +47,7 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         // What the cards say under their numbers, by where the numbers come from.
-        [ObservableProperty] private string _eventsCaption = "Total înregistrări din cazul curent";
+        [ObservableProperty] private string _eventsCaption = "Total înregistrări încărcate";
         [ObservableProperty] private string _alertsCaption = "Alerte generate din evenimentele încărcate";
         [ObservableProperty] private string _hostsCaption = "Stații distincte din evenimentele încărcate";
         [ObservableProperty] private string _timelineBadge = "Din jurnale";
@@ -59,7 +59,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void ShowSourceCaptions(bool caseOpen, int timelineRows, bool noEvtx = false)
         {
             ShowStandaloneHints(noEvtx);
-            EventsCaption = timelineRows > 0 ? $"Înregistrări de jurnal Windows din cronologia cazului (care are {LogAnalyzer.Dfir.Language.RoText.Count(timelineRows, "rând", "rânduri")})" : "Total înregistrări din cazul curent";
+            EventsCaption = timelineRows > 0 ? $"Înregistrări de jurnal Windows din cronologia cazului (care are {LogAnalyzer.Dfir.Language.RoText.Count(timelineRows, "rând", "rânduri")})" : caseOpen ? "Total înregistrări din cazul curent" : "Total înregistrări încărcate";
             AlertsCaption = caseOpen ? "Constatările cazului deschis" : "Alerte generate din evenimentele încărcate";
             HostsCaption = timelineRows > 0 ? "Stații numite în cronologia cazului" : "Stații distincte din evenimentele încărcate";
             TimelineBadge = timelineRows > 0 ? "Din cronologia cazului" : "Din jurnale";

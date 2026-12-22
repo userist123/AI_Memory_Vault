@@ -28,6 +28,13 @@
                 </StackPanel>
             </DockPanel>
                 <Border Style="{StaticResource PageRuleStyle}"/>
+                <!-- tester T1, 22.12.2026: an empty dashboard offered no way to load anything -->
+                <WrapPanel Margin="0,0,0,12">
+                    <WrapPanel.Style><Style TargetType="WrapPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Events.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></WrapPanel.Style>
+                    <TextBlock Text="Nu este încărcat niciun jurnal." VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,12,0"/>
+                    <Button Content="Încarcă jurnale Windows" Command="{Binding LoadFilesCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,0"/>
+                    <Button Content="Încarcă un folder de probe" Command="{Binding LoadFolderCommand}" Style="{StaticResource OutlineButtonStyle}"/>
+                </WrapPanel>
             </StackPanel>
 
             <!-- Metric KPI Cards (Air-Gapped Mode) -->
