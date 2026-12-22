@@ -177,7 +177,17 @@ namespace LogAnalyzer.UI.ViewModels
             if (dlg.ShowDialog() == true) Open(dlg.FolderName);
         }
 
-        private void Open(string path) => Step(() =>
+        /// <summary>A native policy file is only read; every other format (or a GPO backup folder) is imported, which writes a copy in the library.</summary>
+        public static bool OpeningWrites(string path) =>
+            Directory.Exists(path) || Path.GetExtension(path).ToLowerInvariant() is not (".lapolicy" or ".yaml" or ".yml" or ".json");
+
+        private void Open(string path)
+        {
+            if (OpeningWrites(path) && !LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            Import(path);
+        }
+
+        private void Import(string path) => Step(() =>
         {
             var opened = _bench.Open(path);
             _policy = opened.Policy;
@@ -187,7 +197,7 @@ namespace LogAnalyzer.UI.ViewModels
             PlanRows.Clear();
             Results.Clear();
             PlanSummary = "";
-            return $"Deschisă: {opened.Policy.Controls.Count} controale, {opened.Unsupported.Count} elemente neacceptate (listate). Copie în bibliotecă: {opened.LibraryPath}";
+            return $"Deschisă: {opened.Policy.Controls.Count} controale, {opened.Unsupported.Count} elemente neacceptate (listate). {(OpeningWrites(path) ? "Copie în bibliotecă" : "Fișier")}: {opened.LibraryPath}";
         });
 
         [RelayCommand] private void Register() => WithPolicy(p => { _bench.Register(p); return "Înregistrată ca ciornă (DRAFT)."; });
@@ -196,6 +206,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task DryRun()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }   // marks the policy TESTED in the store
             if (_policy is null) { Status = "Ca să faceți acest pas, deschideți întâi politica: butonul „Deschide politica…” de sus."; return; }
             var p = _policy;
             IsBusy = true;

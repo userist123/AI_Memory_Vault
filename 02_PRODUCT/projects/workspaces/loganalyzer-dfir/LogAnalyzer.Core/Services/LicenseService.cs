@@ -9,12 +9,13 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using System.Threading;
 using LogAnalyzer.Core.Services.Edition;
 
 namespace LogAnalyzer.Core.Services
 {
     /// <summary>Outcome of a licence check. Only <see cref="Valid"/> activates the application.</summary>
-    public enum LicenseCheck { Valid, Malformed, LegacyScheme, NoTrustedKey, BadSignature, WrongHardware, Expired, WrongProduct, HardwareIdUnavailable, WrongModule, FeatureNotAllowed, LegacyModule, SaveFailed }
+    public enum LicenseCheck { Valid, Malformed, LegacyScheme, NoTrustedKey, BadSignature, WrongHardware, Expired, WrongProduct, HardwareIdUnavailable, WrongModule, FeatureNotAllowed, LegacyModule, SaveFailed, ClockBeforeIssue }
 
     /// <summary>
     /// The processor or base-board identity could not be read through WMI (independent review, finding 6). There is no fallback id: a constant
@@ -30,6 +31,9 @@ namespace LogAnalyzer.Core.Services
         string Module = "", IReadOnlyList<string>? FeatureList = null, string Holder = "", bool IsLegacy = true)
     {
         public IReadOnlyList<string> Features { get; init; } = FeatureList ?? [];
+
+        /// <summary>The signed UTC issue date (claim <c>iat</c>); null for licences issued before the claim existed.</summary>
+        public DateTime? IssuedUtcDate { get; init; }
 
         /// <summary>True when the licence grants the capability (a name from <see cref="LicenseFeatures"/>).</summary>
         public bool Has(string feature) => Features.Contains(feature, StringComparer.Ordinal);
@@ -60,6 +64,7 @@ namespace LogAnalyzer.Core.Services
         private readonly IReadOnlyList<string> _trustedKeys;
         private readonly Func<string> _hardwareId;
         private readonly StationPosture? _module;
+        private readonly Func<DateTime> _utcNow;
         private LicenseClaims? _savedClaims;
         private DateTime _expiryFloorUtc = DateTime.MinValue;
 
@@ -74,19 +79,20 @@ namespace LogAnalyzer.Core.Services
         public DateTime ExpiryFloorUtc => _expiryFloorUtc;
 
         /// <summary>True when the clock is behind the recorded floor (the expiry is then measured against the floor).</summary>
-        public bool ClockBehindFloor => _expiryFloorUtc > DateTime.MinValue && DateTime.UtcNow < _expiryFloorUtc - ClockBehindTolerance;
+        public bool ClockBehindFloor => _expiryFloorUtc > DateTime.MinValue && _utcNow() < _expiryFloorUtc - ClockBehindTolerance;
 
         /// <summary>Review L2: a small clock step back (NTP) is not reported as "ceasul este în urmă" (same tolerance as ClockMemoryCheck).</summary>
         public static readonly TimeSpan ClockBehindTolerance = TimeSpan.FromMinutes(2);
 
-        private DateTime EffectiveNow() { var n = DateTime.UtcNow; return n > _expiryFloorUtc ? n : _expiryFloorUtc; }
+        private DateTime EffectiveNow() { var n = _utcNow(); return n > _expiryFloorUtc ? n : _expiryFloorUtc; }
 
         /// <summary>Production: public keys compiled into this assembly, license.lic next to the executable, hardware id of this PC.</summary>
         public LicenseService() : this(EmbeddedPublicKeys(), null, null) { }
 
-        public LicenseService(IReadOnlyList<string> trustedPublicKeys, string? licenseFilePath = null, Func<string>? hardwareId = null, StationPosture? module = null)
+        public LicenseService(IReadOnlyList<string> trustedPublicKeys, string? licenseFilePath = null, Func<string>? hardwareId = null, StationPosture? module = null, Func<DateTime>? utcNow = null)
         {
             _module = module;
+            _utcNow = utcNow ?? (() => DateTime.UtcNow);
             _trustedKeys = trustedPublicKeys.Select(k => k.Trim()).Where(k => k.Length > 0).ToList();
             _licenseFilePath = licenseFilePath ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "license.lic");
             _hardwareId = hardwareId ?? GetHardwareId;
@@ -139,18 +145,21 @@ namespace LogAnalyzer.Core.Services
         public static bool IsPlaceholderHardwareValue(string? value)
         {
             if (value is null) return true;
-            var v = string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            if (v.Length == 0) return true;
-            if (PlaceholderHardwareValues.Contains(v)) return true;
-            var compact = new string(v.Where(c => c is not (' ' or '-' or '.' or ':' or '_')).ToArray());
-            return compact.Length > 0 && (compact.All(c => c == '0') || compact.All(c => c is 'F' or 'f'));
+            var compact = Normalise(value);   // nothing but punctuation ("-", "..") is empty here
+            if (compact.Length == 0 || PlaceholderHardwareValues.Contains(compact)) return true;
+            return compact.All(c => c == '0') || compact.All(c => c == 'F');
         }
 
-        private static readonly HashSet<string> PlaceholderHardwareValues = new(StringComparer.OrdinalIgnoreCase)
+        /// <summary>Upper case, letters and digits only: "Default_string", "default string" and "To be filled by O.E.M" match however firmware spells them.</summary>
+        private static string Normalise(string value) => new(value.Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
+
+        private static readonly HashSet<string> PlaceholderHardwareValues = new(new[]
         {
-            "To be filled by O.E.M.", "To be filled by OEM", "O.E.M.", "OEM", "Default string", "None", "System Serial Number",
-            "Base Board Serial Number", "Not Specified", "Not Applicable", "Not Available", "N/A", "NA", "Unknown", "Invalid", "Serial", "SerialNumber",
-        };
+            "To be filled by O.E.M.", "O.E.M.", "Default string", "None", "System Serial Number",
+            "Base Board Serial Number", "Not Specified", "Not Applicable", "Not Available", "N/A", "Unknown", "Invalid", "Serial", "SerialNumber",
+            "Not Defined", "Type2 - Board Serial Number", "Type2 - Board Serial Number1", "Board Serial Number", "Chassis Serial Number",
+            "BSN12345678901234567", "12345678", "0123456789ABCDEF", "SN", "x.x", "Empty", "No Asset Tag", "Unknow",
+        }.Select(Normalise), StringComparer.Ordinal);
 
         /// <summary>A base-board serial that identifies no board: a placeholder, one character repeated, or the usual counting filler.</summary>
         public static bool IsPlaceholderBoardSerial(string? value)
@@ -181,15 +190,19 @@ namespace LogAnalyzer.Core.Services
         /// already issued stay valid. With a placeholder serial the processor id is not enough (it is the same on every machine with that model), so
         /// the SMBIOS UUID is the second factor; without one the id is refused. A value that could not be read (null) is refused, never replaced.
         /// </summary>
-        public static string ComputeHardwareId(string? cpuId, string? boardId, string? smbiosUuid = null)
+        public static string ComputeHardwareId(string? cpuId, string? boardId, string? smbiosUuid)
         {
-            if (cpuId is null || boardId is null) throw new HardwareIdUnavailableException(HardwareIdUnavailableMessage);
+            if (cpuId is null || boardId is null || smbiosUuid is null && IsPlaceholderBoardSerial(boardId))
+                throw new HardwareIdUnavailableException(HardwareIdUnavailableMessage);
             string source;
             if (!IsPlaceholderBoardSerial(boardId)) source = cpuId + boardId;
             else if (!IsPlaceholderSmbiosUuid(smbiosUuid)) source = "smbios|" + cpuId + "|" + Guid.Parse(smbiosUuid!.Trim()).ToString("D").ToUpperInvariant();
             else throw new HardwareIdUnavailableException(HardwareIdPlaceholderMessage);
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)))[..16];
         }
+
+        /// <summary>The id when no SMBIOS UUID is offered at all (an explicit null above means that it could not be read).</summary>
+        public static string ComputeHardwareId(string? cpuId, string? boardId) => ComputeHardwareId(cpuId, boardId, "");
 
         /// <summary>Runs the hardware-id provider; null when it cannot be read.</summary>
         private string? TryHardwareId()
@@ -213,12 +226,17 @@ namespace LogAnalyzer.Core.Services
             [property: JsonPropertyName("product")] string Product,
             [property: JsonPropertyName("mod")] string Mod,
             [property: JsonPropertyName("feat")] string[] Feat,
-            [property: JsonPropertyName("holder")] string Holder);
+            [property: JsonPropertyName("holder")] string Holder,
+            [property: JsonPropertyName("iat")] string Iat);
 
         /// <summary>Signs an LA2 licence (module, capabilities, holder). Refuses what the verifier would refuse, so a bad licence is never issued.</summary>
         public static string SignV2(ECDsa privateKey, string hardwareId, DateTime expiryDate, string module, string holder,
-            IEnumerable<string>? features = null, string? licenseId = null)
+            IEnumerable<string>? features = null, string? licenseId = null, DateTime? issuedUtcDate = null)
         {
+            // default: today (UTC); never after the expiry, which the verifier would refuse (only tests sign an already expired licence)
+            var today = DateTime.UtcNow.Date;
+            var issued = issuedUtcDate?.Date ?? (today < expiryDate.Date ? today : expiryDate.Date);
+            if (issued > expiryDate.Date) throw new ArgumentException("Data emiterii nu poate fi după data expirării.", nameof(issuedUtcDate));
             var hw = NormaliseHardwareId(hardwareId);
             if (!IsHardwareId(hw)) throw new ArgumentException("Hardware ID invalid: 16 caractere hexazecimale, exact cum apare în fereastra de activare.", nameof(hardwareId));
             if (!LicenseFeatures.IsKnownModule(module)) throw new ArgumentException("Modul necunoscut: insula, arhipelag sau continent.", nameof(module));
@@ -232,7 +250,7 @@ namespace LogAnalyzer.Core.Services
                 if (!LicenseFeatures.IsAllowedFor(module, f)) throw new ArgumentException($"Capabilitatea {f} nu este permisă modulului {module}.", nameof(features));
             }
             var payload = JsonSerializer.SerializeToUtf8Bytes(new PayloadV2(2, licenseId ?? Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(), hw,
-                expiryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Product, module, feat, holder), PayloadJson);
+                expiryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Product, module, feat, holder, issued.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), PayloadJson);
             var sig = privateKey.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
             return $"{PrefixV2}.{B64Url(payload)}.{B64Url(sig)}";
         }
@@ -291,7 +309,7 @@ namespace LogAnalyzer.Core.Services
         private LicenseCheck CheckV2(string hardwareId, byte[] payload, DateTime utcNow, out LicenseClaims? claims)
         {
             claims = null;
-            int? v = null; string? id = null, hw = null, exp = null, product = null, mod = null, holder = null; List<string>? feat = null;
+            int? v = null; string? id = null, hw = null, exp = null, product = null, mod = null, holder = null, iat = null; List<string>? feat = null;
             try
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -312,6 +330,7 @@ namespace LogAnalyzer.Core.Services
                         case "product": if (r.TokenType != JsonTokenType.String) return LicenseCheck.Malformed; product = r.GetString(); break;
                         case "mod": if (r.TokenType != JsonTokenType.String) return LicenseCheck.Malformed; mod = r.GetString(); break;
                         case "holder": if (r.TokenType != JsonTokenType.String) return LicenseCheck.Malformed; holder = r.GetString(); break;
+                        case "iat": if (r.TokenType != JsonTokenType.String) return LicenseCheck.Malformed; iat = r.GetString(); break;
                         case "feat":
                             if (r.TokenType != JsonTokenType.StartArray) return LicenseCheck.Malformed;
                             feat = [];
@@ -331,15 +350,23 @@ namespace LogAnalyzer.Core.Services
 
             if (v != 2 || id is null || hw is null || exp is null || product is null || mod is null || feat is null || holder is null) return LicenseCheck.Malformed;
             if (!DateTime.TryParseExact(exp, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry)) return LicenseCheck.Malformed;
+            DateTime? issued = null;
+            if (iat is not null)
+            {
+                if (!DateTime.TryParseExact(iat, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var i) || i > expiry) return LicenseCheck.Malformed;
+                issued = i;
+            }
             if (!LicenseFeatures.IsKnownModule(mod)) return LicenseCheck.Malformed;
             if (holder.Trim().Length == 0 || holder.Length > MaxHolderLength || holder.Any(char.IsControl)) return LicenseCheck.Malformed;
             if (feat.Count == 0 || feat.Distinct(StringComparer.Ordinal).Count() != feat.Count || feat.Any(f => !LicenseFeatures.IsKnown(f))) return LicenseCheck.Malformed;
             if (feat.Any(f => !LicenseFeatures.IsAllowedFor(mod, f))) return LicenseCheck.FeatureNotAllowed;
 
-            claims = new LicenseClaims(id, hw, expiry, product, mod, feat.AsReadOnly(), holder, false);
+            claims = new LicenseClaims(id, hw, expiry, product, mod, feat.AsReadOnly(), holder, false) { IssuedUtcDate = issued };
             if (!string.Equals(product, Product, StringComparison.Ordinal)) return LicenseCheck.WrongProduct;
             if (!string.Equals(NormaliseHardwareId(hw), NormaliseHardwareId(hardwareId), StringComparison.Ordinal)) return LicenseCheck.WrongHardware;
-            if (utcNow >= expiry.Date.AddDays(1)) return LicenseCheck.Expired;
+            // a clock set before the issue date does not lengthen the licence: the effective time is never earlier than the signed issue date
+            var at = issued is { } from && utcNow < from ? from : utcNow;
+            if (at >= expiry.Date.AddDays(1)) return LicenseCheck.Expired;
             if (!string.Equals(mod, CompiledModule, StringComparison.Ordinal)) return LicenseCheck.WrongModule;
             return LicenseCheck.Valid;
         }
@@ -399,6 +426,7 @@ namespace LogAnalyzer.Core.Services
             LicenseCheck.LegacyModule =>
                 "Licența este în formatul vechi (LA1), care nu indică modulul și este acceptată numai de modulul Insula. " +
                 "Cereți vânzătorului o licență nouă pentru acest modul, pentru Hardware ID-ul afișat mai sus.",
+            LicenseCheck.ClockBeforeIssue => "Ceasul stației arată o dată dinaintea datei la care a fost emisă licența. Corectați data stației și încercați din nou.",
             LicenseCheck.SaveFailed => "Licența este validă, dar fișierul license.lic nu a putut fi salvat. Verificați drepturile de scriere în folderul aplicației.",
             _ => "Textul introdus nu este o licență: o licență începe cu „LA2.” (sau „LA1.”, pentru licențele vechi ale modulului Insula) și se copiază întreagă, exact cum a fost primită.",
         };
@@ -425,6 +453,14 @@ namespace LogAnalyzer.Core.Services
             if (TryHardwareId() is not { } hw) { result = LicenseCheck.HardwareIdUnavailable; return false; }
             result = Check(hw, fullInput, EffectiveNow(), out var claims);
             LastClaims = claims;
+            LastFloorExplanation = null;
+            // signature, product and hardware passed (Check orders them before the expiry): a station clock more than a day before the issue date is wrong
+            if (result is LicenseCheck.Valid or LicenseCheck.Expired or LicenseCheck.WrongModule && claims?.IssuedUtcDate is { } issued && _utcNow() < issued.AddDays(-1))
+            {
+                result = LicenseCheck.ClockBeforeIssue;
+                return false;
+            }
+            if (result == LicenseCheck.Expired) LastFloorExplanation = FloorExplanation(claims);
             if (result != LicenseCheck.Valid) return false;
             LastSaveError = null;
             try { WriteReplacing(_licenseFilePath, fullInput.Trim()); }
@@ -442,8 +478,34 @@ namespace LogAnalyzer.Core.Services
         public string? LastSaveError { get; private set; }
 
         /// <summary>The message for the refusal of the last <see cref="ValidateAndSaveKey(string, out LicenseCheck)"/>.</summary>
-        public string ExplainRefusal(LicenseCheck result) =>
-            result == LicenseCheck.SaveFailed && LastSaveError is { } saveError ? saveError : Explain(result, LastClaims, CompiledPosture);
+        public string ExplainRefusal(LicenseCheck result) => result switch
+        {
+            LicenseCheck.SaveFailed when LastSaveError is { } saveError => saveError,
+            LicenseCheck.Expired when LastFloorExplanation is { } floor => floor,
+            LicenseCheck.ClockBeforeIssue when LastClaims?.IssuedUtcDate is { } issued =>
+                $"Data stației este {Day(_utcNow())}, dar licența a fost emisă la {Day(issued)}. Corectați data și ora stației, apoi activați din nou. " +
+                "Dacă data stației este cea reală, anunțați vânzătorul: data de emitere a licenței este greșită.",
+            _ => Explain(result, LastClaims, CompiledPosture),
+        };
+
+        private string? LastFloorExplanation { get; set; }
+
+        private static string Day(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// For a licence that is valid on the station's current date but expired at the recorded (floor) date: both dates and the way out. Null otherwise.
+        /// </summary>
+        public string? FloorExplanation(LicenseClaims? claims)
+        {
+            var now = _utcNow();
+            if (claims is null) return null;
+            var end = claims.ExpiresUtcDate.Date.AddDays(1);
+            if (now >= end || _expiryFloorUtc < end) return null;
+            return $"Data stației este {Day(now)}, dar aplicația a înregistrat deja o dată mai târzie: {Day(_expiryFloorUtc)}. Expirarea se măsoară față de data " +
+                   $"înregistrată, iar la acea dată licența (valabilă până la {Day(claims.ExpiresUtcDate)}) este expirată. Dacă data stației nu este cea reală, corectați-o. " +
+                   "Dacă greșită a fost data înregistrată (ceasul a fost cândva dat înainte), această versiune a aplicației nu o poate anula: cereți vânzătorului o licență " +
+                   $"a cărei dată de expirare este cel puțin {Day(_expiryFloorUtc)}.";
+        }
 
         /// <summary>Writes a temporary file in the same folder and then replaces the target with it, so a failed write never loses the old licence.</summary>
         private static void WriteReplacing(string path, string content)
@@ -451,7 +513,11 @@ namespace LogAnalyzer.Core.Services
             var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, content);
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(new UTF8Encoding(false).GetBytes(content));
+                    stream.Flush(flushToDisk: true);   // on the disk before it takes the old licence's place
+                }
                 File.Move(temp, path, overwrite: true);
             }
             finally
@@ -467,17 +533,36 @@ namespace LogAnalyzer.Core.Services
         public LicenseCheck CheckSaved()
         {
             ExpiredClaims = null;   // every early return below (no file, no hardware id, unreadable file) leaves the read-only state OFF
+            _savedRefusalClaims = null; _savedReadError = null;
             try
             {
                 if (!File.Exists(_licenseFilePath)) return LicenseCheck.Malformed;
                 if (TryHardwareId() is not { } hw) return LicenseCheck.HardwareIdUnavailable;
                 var r = Check(hw, File.ReadAllText(_licenseFilePath), EffectiveNow(), out var claims);
+                _savedRefusalClaims = claims;
                 if (r == LicenseCheck.Valid) { VerifiedClaims = claims; ExpiredClaims = null; }
                 // read-only state (planner #9 item 6): ONLY an expired licence whose signature, product and hardware passed (Check orders them before expiry) and whose module is this build's
                 else ExpiredClaims = r == LicenseCheck.Expired && claims is not null && string.Equals(claims.Module, CompiledModule, StringComparison.Ordinal) ? claims : null;
                 return r;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return LicenseCheck.Malformed; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _savedReadError = ex.Message; return LicenseCheck.Malformed; }
+        }
+
+        private LicenseClaims? _savedRefusalClaims;
+        private string? _savedReadError;
+
+        /// <summary>Why the saved license.lic is not accepted, for the activation window at start; null when there is no file or it is valid.</summary>
+        public string? ExplainSaved()
+        {
+            if (!File.Exists(_licenseFilePath)) return null;
+            var r = CheckSaved();
+            if (r == LicenseCheck.Valid) return null;
+            if (_savedReadError is { } error) return "Licența salvată pe această stație nu a putut fi citită: " + error;
+            if (r == LicenseCheck.LegacyScheme) return "Licența salvată pe această stație este din schema veche și nu mai este valabilă. " + Explain(r);
+            var reason = r == LicenseCheck.Expired && _savedRefusalClaims is { } c
+                ? FloorExplanation(c) ?? $"Licența a expirat la {Day(c.ExpiresUtcDate)}. Cereți o licență nouă pentru Hardware ID-ul afișat mai sus."
+                : Explain(r, _savedRefusalClaims, CompiledPosture);
+            return "Licența salvată pe această stație nu este acceptată. " + reason;
         }
 
         /// <summary>
@@ -503,7 +588,20 @@ namespace LogAnalyzer.Core.Services
         }
 
         /// <summary>The first value of the WMI property; null when WMI cannot be queried or returns no instance (never a constant placeholder).</summary>
-        private static string? GetWmiProperty(string wmiClass, string property)
+        private static string? GetWmiProperty(string wmiClass, string property) => ReadWithRetry(() => QueryWmiProperty(wmiClass, property), Thread.Sleep);
+
+        /// <summary>A read that failed (null) is tried again after a short pause; WMI is often not ready right after the station starts.</summary>
+        public static string? ReadWithRetry(Func<string?> read, Action<int> pause, int attempts = 3)
+        {
+            for (var i = 1; ; i++)
+            {
+                if (read() is { } value) return value;
+                if (i >= attempts) return null;
+                pause(300);
+            }
+        }
+
+        private static string? QueryWmiProperty(string wmiClass, string property)
         {
             try
             {

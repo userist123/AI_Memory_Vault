@@ -40,6 +40,29 @@ public static class LicenseIssue
         return null;
     }
 
+    /// <summary>
+    /// Whether a licence signed with the key of <paramref name="publicKey"/> can be accepted by the application built with the same sources as this
+    /// License Manager. <c>Trusted</c> false = a warning the seller must see; <c>Text</c> always names the key.
+    /// </summary>
+    public static (bool Trusted, string Text) KeyNotice(string publicKey, IReadOnlyList<string> embeddedPublicKeys)
+    {
+        var id = "Amprenta cheii folosite: " + LogAnalyzer.Dfir.Reporting.ReportSignature.KeyId(publicKey) + ".";
+        if (embeddedPublicKeys.Count == 0)
+            return (false, id + " ATENȚIE: acest Manager Licențe este construit fără nicio cheie publică de licență, deci nu poate verifica dacă aplicația livrată acceptă această cheie.");
+        return embeddedPublicKeys.Any(k => string.Equals(k.Trim(), publicKey.Trim(), StringComparison.Ordinal))
+            ? (true, id + " Cheia este printre cele compilate în această versiune LogAnalyzer.")
+            : (false, id + " ATENȚIE: cheia NU este printre cele compilate în această versiune LogAnalyzer; aplicația construită din ea va refuza licența.");
+    }
+
+    /// <summary>Warns when this computer's date is before the last licence in the register: the issue date written in the licence would be wrong.</summary>
+    public static string? ClockNotice(IEnumerable<DateTime> issuedUtc, DateTime nowUtc)
+    {
+        var last = issuedUtc.Select(d => d.ToUniversalTime()).DefaultIfEmpty(DateTime.MinValue).Max();
+        return nowUtc.Date < last.Date
+            ? string.Create(CultureInfo.InvariantCulture, $"ATENȚIE: data acestui calculator ({nowUtc:yyyy-MM-dd}) este înaintea ultimei licențe din registru ({last:yyyy-MM-dd}); data emiterii scrisă în licență ar fi greșită. Verificați ceasul.")
+            : null;
+    }
+
     public static IReadOnlyList<FeatureChoice> Choices(string module) =>
         LicenseFeatures.All.Select(f => new FeatureChoice(f, LicenseFeatures.DisplayName(f), LicenseFeatures.IsAllowedFor(module, f),
             LicenseFeatures.IssueDefaultFor(module).Contains(f))).ToList();

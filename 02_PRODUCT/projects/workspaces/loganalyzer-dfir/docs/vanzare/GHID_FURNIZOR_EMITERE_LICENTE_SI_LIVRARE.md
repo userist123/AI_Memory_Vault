@@ -107,6 +107,10 @@ Clientul trimite `cerere_licenta_<HWID>.json`.
 4. La „Cheie privată licență” apăsați „Alege…” și scrieți parola.
 5. „Generează licența”, apoi „Salvează license.lic…” sau „Copiază”.
 
+După generare, câmpurile clientului se golesc. Mesajul de stare arată amprenta cheii folosite și avertizează dacă această cheie nu este printre cele compilate în Managerul Licențe (deci nici în aplicația construită din aceleași surse), dacă nu este compilată nicio cheie sau dacă data calculatorului este înaintea ultimei licențe din registru.
+
+**Data emiterii.** Fiecare licență nouă conține data emiterii (UTC), luată din ceasul calculatorului vânzătorului: verificați-l. Stația refuză activarea dacă data ei este cu mai mult de o zi înaintea datei emiterii. O versiune a aplicației construită înainte de introducerea datei emiterii refuză licențele noi ca nevalide: livrați aplicația și instrumentele din aceleași surse.
+
 Licența este verificată cu logica aplicației și trecută în registrul `%APPDATA%\LogAnalyzer\LicenseManager\issued_licenses.csv`. Faceți copie acestui registru.
 
 ### Din consolă
@@ -134,6 +138,7 @@ Consola nu scrie în registrul de licențe emise: notați singur.
 ## 7. Reînnoire și reemitere
 
 - **Reînnoire:** emiteți o licență nouă, cu aceeași cerere (același Hardware ID). Clientul o importă din „Despre și licență” → „Licență nouă / reînnoire”.
+- **Client al cărui ceas a fost cândva dat înainte:** aplicația păstrează data înregistrată și măsoară expirarea față de ea; nu există anulare. O licență emisă pentru el trebuie să expire cel puțin la data înregistrată, afișată în mesajul de refuz (atenție: rămâne valabilă până la acea dată calendaristică).
 - **Schimbare de procesor, placă de bază sau calculator:** cereți o cerere nouă.
 - **Licențe vechi:** `LA1` (fără modul) este acceptată numai de Insula. Instrumentele emit numai `LA2`.
 - **Stații cu serie generică a plăcii de bază:** Hardware ID-ul folosește identificatorul SMBIOS. O licență emisă de o versiune anterioară pentru o astfel de stație trebuie reemisă.

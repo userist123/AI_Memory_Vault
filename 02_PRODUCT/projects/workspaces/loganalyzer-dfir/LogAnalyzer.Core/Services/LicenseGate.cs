@@ -43,7 +43,16 @@ namespace LogAnalyzer.Core.Services
             lock (Sync) { if (seenUtc > _seenFloor) _seenFloor = seenUtc; }
         }
 
-        private static DateTime Now() { lock (Sync) { var n = _utcNow(); return n > _seenFloor ? n : _seenFloor; } }
+        private static DateTime Now()
+        {
+            lock (Sync)
+            {
+                var n = _utcNow();
+                if (_seenFloor > n) n = _seenFloor;
+                // never earlier than the signed issue date of the licence in use
+                return (_service?.VerifiedClaims ?? _service?.ExpiredClaims)?.IssuedUtcDate is { } issued && issued > n ? issued : n;
+            }
+        }
 
         /// <summary>The time the gate measures expiry against: max(clock, latest time the station has recorded).</summary>
         public static DateTime EffectiveUtcNow => Now();

@@ -67,6 +67,19 @@ public sealed class LicenseGateCommandTests : IDisposable
         vm.Reload();
     }
 
+    [Fact]
+    public void A_policy_that_would_be_imported_into_the_library_is_refused_and_a_native_file_is_only_read()
+    {
+        Assert.True(PolicyViewModel.OpeningWrites(_dir));
+        Assert.True(PolicyViewModel.OpeningWrites("registry.pol"));
+        Assert.False(PolicyViewModel.OpeningWrites("p.LAPOLICY"));
+        var vm = new PolicyViewModel();   // the refusal comes before the workbench is asked to read or write
+        var source = Path.Combine(_dir, "lgpo.txt");
+        File.WriteAllText(source, "Computer\n");
+        typeof(PolicyViewModel).GetMethod("Open", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(vm, [source]);
+        Assert.Contains(Refusal, vm.Status);
+    }
+
     /// <summary>The commands whose view model or window cannot be driven here: the gate is the first statement of the method.</summary>
     [Theory]
     [InlineData("ViewModels/TransferViewModel.cs", "private void Report()", "ReportPv")]
@@ -78,6 +91,7 @@ public sealed class LicenseGateCommandTests : IDisposable
     [InlineData("ViewModels/MainViewModel.cs", "private void ExportAdAuditHtmlReport()", "ReportPv")]
     [InlineData("ViewModels/MainViewModel.cs", "private void ExportAdAuditPdfReport()", "ReportPv")]
     [InlineData("ViewModels/PolicyViewModel.cs", "private async Task Assess(string? mapping)", "RequireWritable")]
+    [InlineData("ViewModels/PolicyViewModel.cs", "private async Task DryRun()", "RequireWritable")]
     [InlineData("ViewModels/PolicyViewModel.cs", "private void WithPolicy(", "RequireWritable")]
     [InlineData("Views/GenericDetailWindow.xaml.cs", "private void ExportPdf_Click(", "RequireWritable")]
     public void The_gate_is_the_first_statement(string file, string method, string gate)

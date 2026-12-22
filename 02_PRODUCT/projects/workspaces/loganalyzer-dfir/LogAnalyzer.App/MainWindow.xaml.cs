@@ -14,7 +14,7 @@ namespace LogAnalyzer.UI.Views
             new AboutWindow(viewModel, RenewLicense) { Owner = this }.ShowDialog();
         }
 
-        /// <summary>Read-only banner and „Despre și licență”: opens the activation window; after a successful activation the application closes so that every page starts with the new rights.</summary>
+        /// <summary>Read-only banner and „Despre și licență”: opens the activation window; after a successful activation asks whether to close, so that every page starts with the new rights.</summary>
         private void RenewLicense_Click(object sender, RoutedEventArgs e) => RenewLicense(this);
 
         private void RenewLicense(Window owner)
@@ -23,8 +23,13 @@ namespace LogAnalyzer.UI.Views
             window.Owner = owner;
             window.OpenedFromApplication();
             if (window.ShowDialog() != true) return;
-            MessageBox.Show("Licența nouă a fost activată. Aplicația se închide; porniți-o din nou ca să aibă toate drepturile licenței.", "Licență reînnoită", MessageBoxButton.OK, MessageBoxImage.Information);
-            Application.Current.Shutdown();
+            LogAnalyzer.UI.Services.LicenseRenewal.AfterActivation(
+                (question, title) => MessageBox.Show(owner, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes,
+                () =>
+                {
+                    if (!ReferenceEquals(owner, this)) owner.Close();   // „Despre și licență” is modal over this window
+                    Dispatcher.BeginInvoke(new System.Action(Close));
+                });
         }
 
         public MainWindow(MainViewModel viewModel)

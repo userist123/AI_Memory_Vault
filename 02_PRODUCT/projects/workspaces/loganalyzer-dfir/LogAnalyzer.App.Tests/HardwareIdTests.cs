@@ -44,7 +44,6 @@ public sealed class HardwareIdTests
     }
 
     [Theory]
-    [InlineData(null)]
     [InlineData("")]
     [InlineData("Default string")]
     [InlineData("not a uuid")]
@@ -54,7 +53,7 @@ public sealed class HardwareIdTests
     [InlineData("11111111-1111-1111-1111-111111111111")]
     [InlineData("03000200-0400-0500-0006-000700080009")]
     [InlineData("12345678-1234-5678-90AB-CDDEEFAABBCC")]
-    public void Without_a_real_second_factor_the_id_is_refused_with_a_message_for_the_operator(string? uuid)
+    public void Without_a_real_second_factor_the_id_is_refused_with_a_message_for_the_operator(string uuid)
     {
         var ex = Assert.Throws<HardwareIdUnavailableException>(() => LicenseService.ComputeHardwareId(Cpu, "Default string", uuid));
         Assert.Equal(LicenseService.HardwareIdPlaceholderMessage, ex.Message);
