@@ -163,7 +163,15 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly Func<DateTimeOffset> _clock;
         private readonly Func<string> _consoleUser;
         private readonly bool _isolated;
-        private readonly bool _owner;
+        private bool _owner;
+        /// <summary>monitor.lock was held when the application started: the attempt to take the monitor over (null journal = still held), its timer and since when.</summary>
+        private readonly Func<(DeviceJournal? Journal, string Problem)>? _takeOwnership;
+        private Timer? _lockTimer;
+        private DateTimeOffset _lockHeldSince;
+        private bool _eventsAvailable;
+        public static readonly TimeSpan LockRetry = TimeSpan.FromSeconds(30);
+        /// <summary>The reason of the gap sealed for a time in which monitor.lock kept this copy of the application from watching.</summary>
+        public const string LockHeldGap = "fișierul monitor.lock era ținut de alt program sau de altă copie a aplicației, iar această copie nu a urmărit dispozitivele";
         private readonly DeviceJournal _journal;
         private readonly Dictionary<string, DeviceMonitorRow> _rows = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, MediumInfo> _mediaCache = new(StringComparer.OrdinalIgnoreCase);
@@ -190,6 +198,10 @@ namespace LogAnalyzer.UI.ViewModels
         private string _storedPending = "";
         /// <summary>The sentence about the pending file that is on the page now ("" = none): replaced when it changes, taken away when it is no longer true.</summary>
         private string _pendingNote = "";
+        /// <summary>The sentence about a journal that could not be read ("" = it was read), the reader that tries again and the time from which it is kept in memory only.</summary>
+        private string _unreadNote = "";
+        private readonly Func<(DeviceJournal? Disk, string Problem)>? _readAgain;
+        private DateTimeOffset _unreadSince;
         /// <summary>The sentence about media whose number could not be checked when they were connected ("" = none).</summary>
         private string _unprovenNote = "";
         /// <summary>Identities this process itself saw present: their disconnection may be sealed without asking the sealed audit.</summary>
@@ -209,8 +221,10 @@ namespace LogAnalyzer.UI.ViewModels
         public DeviceMonitorViewModel(Func<IReadOnlyList<PnpSnapshotEntry>> snapshot, Func<IReadOnlyCollection<string>, IReadOnlyDictionary<string, MediumInfo>> media,
             Func<string, string, AuditRefusal?> audit, DeviceJournal journal, Func<DeviceJournal, string?> save, bool isolated, Func<DateTimeOffset>? clock = null,
             string loadProblem = "", Func<string>? consoleUser = null, bool owner = true, string notRunning = "", Func<DeviceAuditReading?>? auditReader = null,
-            PendingSealStore? pendingStore = null, Func<IReadOnlyCollection<string>, IReadOnlySet<string>?>? alreadySealed = null)
+            PendingSealStore? pendingStore = null, Func<IReadOnlyCollection<string>, IReadOnlySet<string>?>? alreadySealed = null,
+            Func<(DeviceJournal? Disk, string Problem)>? readAgain = null, Func<(DeviceJournal? Journal, string Problem)>? takeOwnership = null)
         {
+            _takeOwnership = takeOwnership;
             _snapshot = snapshot; _media = media; _auditReader = auditReader;
             // every write to the sealed audit goes through here: a refusal because the sealing key cannot be read (not started as administrator) is noted
             _audit = (ev, detail) => { var refused = audit(ev, detail); NoteSealResult(refused); return refused; }; _journal = journal; _save = save; _isolated = isolated; _clock = clock ?? (() => DateTimeOffset.UtcNow);
@@ -218,31 +232,87 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var e in _journal.Devices.Where(DeviceScope.IsShown)) _rows[e.Identity] = new DeviceMonitorRow(DeviceJournalMerge.ShownView(_journal, e), this);
             _pendingStore = pendingStore; _alreadySealed = alreadySealed;
             _journal.PendingSeals ??= [];
-            if (owner)
-            {
-                // records a previous run could not seal are read from the protected pending file only. What the journal calls pending is never sealed (every account may
-                // modify it): the sealed audit gets their number, none of their text
-                int ignored = _journal.PendingSeals.Count;
-                if (_pendingStore is not null)
-                {
-                    var (entries, pendingProblem) = _pendingStore.Load(setAsideDamaged: true);
-                    _unsealed.AddRange(entries);
-                    _storedPending = PendingKey();
-                    if (pendingProblem.Length > 0) loadProblem = (loadProblem + " " + pendingProblem).Trim();
-                    if (!_pendingStore.Loaded) _pendingNote = pendingProblem;
-                }
-                if (ignored > 0)
-                {
-                    _unsealed.Add(new PendingSeal { Id = Guid.NewGuid().ToString("N"), Event = PendingSealStore.JournalIgnoredEvent, Detail = PendingSealStore.JournalIgnoredDetail(ignored) });
-                    loadProblem = (loadProblem + $" Jurnalul monitorului conținea {ignored} înregistrări „în așteptare”: nu au fost trecute în jurnalul de audit (fișierul poate fi modificat de orice cont).").Trim();
-                    _pendingDirty = true;
-                }
-                _journal.PendingSeals = _unsealed.Select(Mirror).ToList();
-            }
+            if (owner) LoadPendingSeals(ref loadProblem);
             _inPlaceSeen = DeviceJournalStore.InPlaceSaves;
             if (loadProblem.Length > 0) Problem = loadProblem;
+            _readAgain = readAgain;
+            _unreadSince = _clock();
+            if (_journal.UnreadReason.Length > 0) Note(ref _unreadNote, _journal.UnreadReason);
             if (!owner) { Mode = notRunning.Length > 0 ? notRunning : "Monitor nepornit în această instanță."; }
             ApplyFilter();
+        }
+
+        /// <summary>The records that wait to be sealed, taken over by the process that runs the monitor.</summary>
+        private void LoadPendingSeals(ref string loadProblem)
+        {
+            // records a previous run could not seal are read from the protected pending file only. What the journal calls pending is never sealed (every account may
+            // modify it): the sealed audit gets their number, none of their text
+            int ignored = _journal.PendingSeals.Count;
+            if (_pendingStore is not null)
+            {
+                var (entries, pendingProblem) = _pendingStore.Load(setAsideDamaged: true);
+                _unsealed.AddRange(entries);
+                _storedPending = PendingKey();
+                if (pendingProblem.Length > 0) loadProblem = (loadProblem + " " + pendingProblem).Trim();
+                if (!_pendingStore.Loaded) _pendingNote = pendingProblem;
+            }
+            if (ignored > 0)
+            {
+                _unsealed.Add(new PendingSeal { Id = Guid.NewGuid().ToString("N"), Event = PendingSealStore.JournalIgnoredEvent, Detail = PendingSealStore.JournalIgnoredDetail(ignored) });
+                loadProblem = (loadProblem + $" Jurnalul monitorului conținea {ignored} înregistrări „în așteptare”: nu au fost trecute în jurnalul de audit (fișierul nu este sigilat: îl pot modifica Administratorii și SYSTEM, iar înainte de actualizare îl putea modifica orice cont).").Trim();
+                _pendingDirty = true;
+            }
+            _journal.PendingSeals = _unsealed.Select(Mirror).ToList();
+        }
+
+        /// <summary>
+        /// One more attempt to own monitor.lock. Once it works the journal is read again as at a start, the monitor starts, and the time in which nobody watched
+        /// (from the first attempt, or from the last sealed sign of the copy that did) is sealed as a gap.
+        /// </summary>
+        internal async Task TryTakeOverAsync()
+        {
+            if (_owner || _stopped || _takeOwnership is null) return;
+            if (!await _gate.WaitAsync(0)) return;
+            string problem;
+            try
+            {
+                var got = await Task.Run(_takeOwnership);
+                if (got.Journal is not { } disk || _stopped) return;
+                _lockTimer?.Dispose(); _lockTimer = null;
+                problem = got.Problem;
+                lock (_journal)
+                {
+                    _journal.Version = disk.Version; _journal.Devices = disk.Devices; _journal.Alerts = disk.Alerts; _journal.Runs = disk.Runs;
+                    _journal.Radios = disk.Radios; _journal.SealingRefused = disk.SealingRefused; _journal.PendingSeals = disk.PendingSeals ?? [];
+                    _journal.UnreadReason = disk.UnreadReason;
+                }
+                _owner = true;
+                _sealedRead = null;
+                _rows.Clear();
+                if (disk.UnreadReason.Length > 0 && problem == disk.UnreadReason) problem = "";
+                LoadPendingSeals(ref problem);
+            }
+            finally { _gate.Release(); }
+            _unreadNote = ""; _pendingNote = "";
+            Problem = problem;
+            _unreadSince = _clock();
+            if (_journal.UnreadReason.Length > 0) Note(ref _unreadNote, _journal.UnreadReason);
+            _started = false;
+            await StartAsync(_eventsAvailable);
+            var from = _resumeFrom is { } seen && seen > _lockHeldSince ? seen : _lockHeldSince;
+            Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, from, _lastReadUtc ?? _clock(), LockHeldGap));
+        }
+
+        /// <summary>A copy that never got the lock closes: when no sealed run shows that another one is watching, the time is sealed as a gap.</summary>
+        private void SealNeverOwned()
+        {
+            if (SealedAudit() is not { ChainValid: true } a) return;
+            var now = _clock();
+            var alive = DeviceJournalMerge.HeartbeatInterval + DeviceMonitorCoverage.CrossCheckTolerance;
+            var seen = a.Runs.Select(r => r.EndUtc ?? r.LastBeatUtc + alive).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+            if (seen >= now) return;
+            var last = a.Runs.Select(r => r.EndUtc ?? r.LastBeatUtc).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+            _audit(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, last > _lockHeldSince ? last : _lockHeldSince, now, LockHeldGap));
         }
 
         /// <summary>Set when the application's monitor could not be created: nothing is watched, so no count of devices is shown.</summary>
@@ -278,10 +348,11 @@ namespace LogAnalyzer.UI.ViewModels
             var folder = DeviceJournalStore.EnsureSecure(path, create: own.State == MonitorOwnership.Owner);
             var problems = new List<string>();
             if (folder.Warning.Length > 0) problems.Add(folder.Warning);
+            const string held = "fișierul monitor.lock este ținut deschis de o altă instanță a aplicației (care rulează atunci monitorul) sau de un alt program (antivirus, copie de siguranță)";
             string notRunning = own.State switch
             {
-                MonitorOwnership.OtherInstance => "Monitor nepornit în această instanță: o altă instanță a aplicației rulează monitorul pe această stație; aici se vede jurnalul lui.",
-                MonitorOwnership.Failed => "Monitor nepornit: nu s-a putut stabili dacă monitorul rulează (" + own.Reason + "). Dispozitivele conectate nu sunt urmărite.",
+                MonitorOwnership.OtherInstance => "Monitor nepornit în această instanță: " + held + ". Se reîncearcă; aici se vede jurnalul existent.",
+                MonitorOwnership.Failed => "Monitor nepornit: nu s-a putut stabili dacă monitorul rulează (" + own.Reason + "). Dispozitivele conectate nu sunt urmărite; se reîncearcă.",
                 _ => "",
             };
             if (own.State == MonitorOwnership.Failed)
@@ -290,13 +361,12 @@ namespace LogAnalyzer.UI.ViewModels
                 var now = DateTimeOffset.UtcNow;
                 LogAnalyzer.UI.Services.AuthApp.TryRecord(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail("", now, now, "monitorul nu a putut porni: " + own.Reason));
             }
-            if (own.State == MonitorOwnership.Owner && DeviceJournalStore.MigrateLegacy(DeviceJournalStore.LegacyPath, path, LogAnalyzer.UI.Services.AuthApp.TryRecord) is { } migration) problems.Add(migration);
-            // the running monitor (the owner) seals the reset of a damaged journal and sets it aside; anyone else only reads it
-            string loadProblem;
-            var journal = own.State == MonitorOwnership.Owner
-                ? DeviceJournalStore.LoadForMonitor(path, LogAnalyzer.UI.Services.AuthApp.TryRecord, out loadProblem, LogAnalyzer.UI.Services.AuthApp.ReadDeviceAudit)
-                : DeviceJournalStore.Load(path, out loadProblem);
-            if (loadProblem.Length > 0) problems.Add(loadProblem);
+            var loadProblem = "";
+            DeviceJournal journal;
+            if (own.State == MonitorOwnership.Owner) journal = LoadAsOwner(path, out loadProblem);
+            else journal = DeviceJournalStore.Load(path, out loadProblem);
+            // an unread journal says its own sentence (taken away once it is read)
+            if (loadProblem.Length > 0 && journal.UnreadReason.Length == 0) problems.Add(loadProblem);
             var auditPath = LogAnalyzer.UI.Services.AuthApp.IsReady ? LogAnalyzer.UI.Services.AuthApp.Service.AuditPath : null;
             return new DeviceMonitorViewModel(
                 LogAnalyzer.Dfir.Windows.Devices.PnpEnumerator.Snapshot,
@@ -308,7 +378,24 @@ namespace LogAnalyzer.UI.ViewModels
                 loadProblem: string.Join(" ", problems),
                 consoleUser: LogAnalyzer.Dfir.Windows.Devices.ConsoleUser.Current,
                 owner: own.State == MonitorOwnership.Owner, notRunning: notRunning, auditReader: LogAnalyzer.UI.Services.AuthApp.ReadDeviceAudit,
-                pendingStore: PendingSealStore.ForStation(), alreadySealed: ids => SealedPendingIds(auditPath, ids));
+                pendingStore: PendingSealStore.ForStation(), alreadySealed: ids => SealedPendingIds(auditPath, ids),
+                readAgain: () => (DeviceJournalStore.ReadAgain(path, LogAnalyzer.UI.Services.AuthApp.TryRecord, LogAnalyzer.UI.Services.AuthApp.ReadDeviceAudit, out var again), again),
+                takeOwnership: own.State == MonitorOwnership.Owner ? null : () =>
+                {
+                    if (DeviceJournalStore.TryOwnMonitor().State != MonitorOwnership.Owner) return (null, "");
+                    var secured = DeviceJournalStore.EnsureSecure(path);
+                    var late = LoadAsOwner(path, out var lateProblem);
+                    return (late, (secured.Warning + " " + lateProblem).Trim());
+                });
+        }
+
+        /// <summary>The journal as the process that runs the monitor reads it (the old per-user journal is moved first); <paramref name="problem"/> says what went wrong.</summary>
+        private static DeviceJournal LoadAsOwner(string path, out string problem)
+        {
+            var migration = DeviceJournalStore.MigrateLegacy(DeviceJournalStore.LegacyPath, path, LogAnalyzer.UI.Services.AuthApp.TryRecord);
+            var journal = DeviceJournalStore.LoadForMonitor(path, LogAnalyzer.UI.Services.AuthApp.TryRecord, out var loaded, LogAnalyzer.UI.Services.AuthApp.ReadDeviceAudit);
+            problem = journal.UnreadReason.Length > 0 && migration is null ? loaded : (migration + " " + loaded).Trim();
+            return journal;
         }
 
         /// <summary>Which of the ids already are in the sealed audit file; null when it cannot be read (the records then wait, so none is sealed twice).</summary>
@@ -347,6 +434,11 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _summary = "Monitorul pornește singur la deschiderea aplicației.";
         [ObservableProperty] private string _mode = "";
         [ObservableProperty] private string _problem = "";
+        // the sentence about an unread journal stays on the page, whatever else is said, until the journal is read
+        partial void OnProblemChanged(string value)
+        {
+            if (_unreadNote is { Length: > 0 } note && !value.Contains(note, StringComparison.Ordinal)) Problem = (note + " " + value).Trim();
+        }
         /// <summary>
         /// Persistent red banner while the sealed audit refuses the monitor's records because its sealing key cannot be read (the application was not started as
         /// administrator); empty otherwise. The manifest and the elevation are not touched: the operator restarts the application as administrator.
@@ -390,14 +482,27 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (_started) return;
             _started = true;
-            if (!_owner) { UpdateSummary(); return; }
+            _eventsAvailable = eventsAvailable;
+            if (!_owner)
+            {
+                if (_takeOwnership is not null && _lockTimer is null)
+                {
+                    _lockHeldSince = _clock();
+                    _lockTimer = new Timer(_ => Post(() => _ = TryTakeOverAsync()), null, LockRetry, LockRetry);
+                }
+                UpdateSummary();
+                return;
+            }
             var now = _clock();
-            // „from” of what is observed on resume goes into the sealed audit: it comes from the sealed runs, not from the journal (any account may edit it)
+            // „from” of what is observed on resume goes into the sealed audit: it comes from the sealed runs, not from the journal (a plain file, not sealed)
             var runs = _journal.Runs;
             if (_auditReader is not null) runs = SealedAudit() is { ChainValid: true } sealedRuns ? [.. sealedRuns.Runs] : [];
             _resumeFrom = runs.Count > 0 ? runs.Max(r => r.EndUtc ?? r.LastBeatUtc) : null;
             if (_audit(OperationAudit.DeviceMonitorStarted, OperationAudit.DeviceMonitorRunDetail(_runId, "pornit")) is { } refused)
                 Problem = "Pornirea monitorului nu a putut fi trecută în jurnalul de audit: " + refused + ". Fără ea, controlul nu poate dovedi că monitorul a rulat.";
+            // sealed at once: should the application be killed before the journal is read, check D05 knows why the journal has nothing of this time
+            if (_journal.UnreadReason.Length > 0)
+                Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, _unreadSince, _unreadSince, DeviceJournalStore.UnreadSince));
             DeviceJournalMerge.StartRun(_journal, _runId, now);
             _lastReadUtc = now;
             await RefreshAsync(initial: true);
@@ -419,12 +524,23 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The monitor stops cleanly: the stop is sealed and the journal closes its running window.</summary>
         public void Stop(string reason = "oprire normală")
         {
+            if (!_owner && _takeOwnership is not null && _started && !_stopped)
+            {
+                _stopped = true;
+                _lockTimer?.Dispose(); _lockTimer = null;
+                SealNeverOwned();
+                return;
+            }
             if (!_owner || !_started || _stopped) return;
             _stopped = true;
             // a loss reported but not yet rescanned (the posted reading did not run before the stop) is still sealed as a gap, up to the stop
             (DateTimeOffset From, string Reason)? loss;
             lock (_journal) { loss = _pendingLoss; _pendingLoss = null; }
             if (loss is { } l) Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, l.From, _clock(), l.Reason));
+            // the last chance to write what was kept in memory; without it the sealed audit says that the journal never got it
+            if (_journal.UnreadReason.Length > 0 && _readAgain is not null) TakeJournal(_readAgain());
+            if (_journal.UnreadReason.Length > 0)
+                Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, _unreadSince, _clock(), DeviceJournalStore.UnreadNeverWritten));
             _audit(OperationAudit.DeviceMonitorStopped, OperationAudit.DeviceMonitorRunDetail(_runId, reason));
             lock (_journal) DeviceJournalMerge.StopRun(_journal, _clock());
             Save();
@@ -433,6 +549,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Events available: a safety reading every 30 s; not available: the list is read every 2 s and compared.</summary>
         public void SetEventsAvailable(bool available)
         {
+            _eventsAvailable = available;
             if (!_started || !_owner) return;
             var period = available ? PollWithEvents : PollWithoutEvents;
             Mode = available
@@ -501,6 +618,12 @@ namespace LogAnalyzer.UI.ViewModels
                 if (loss is { } l) Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, l.From, when, l.Reason));
                 bool resume = loss is not null;
                 RetryUnsealed();
+                bool readLate = false;
+                if (_journal.UnreadReason.Length > 0 && _readAgain is { } again)
+                {
+                    var found = await Task.Run(again);
+                    readLate = TakeJournal(found);
+                }
                 var diff = DeviceMonitorRules.Diff(_last, now);
                 _last = now;
                 var media = await ReadMediaAsync(now);
@@ -581,7 +704,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (initial && gapFrom is { } g0)
                     foreach (var e in _journal.Devices.Where(e => e.FirstSeenUtc == when && DeviceScope.IsInScope(e) && changes.All(c => c.Device != e)))
                         Seal(OperationAudit.DeviceObservedOnResume, OperationAudit.DeviceObservedOnResumeDetail(e.Identity, e.Class.ToString(), e.Name, true, g0, when));
-                bool structural = initial || changes.Count > 0 || _journal.Devices.Count != before || resume;
+                bool structural = initial || changes.Count > 0 || _journal.Devices.Count != before || resume || readLate;
                 RefreshRows();
                 if (structural || !diff.IsEmpty) ApplyFilter();
                 if (structural || !diff.IsEmpty || _pendingDirty) Save();
@@ -595,6 +718,23 @@ namespace LogAnalyzer.UI.ViewModels
                 RadioNotice = string.Join(" · ", _journal.Radios.Where(r => r.BlindNow).Select(r => r.Text));
             }
             finally { _gate.Release(); }
+        }
+
+        /// <summary>
+        /// A journal read late is taken into the one in memory; the time it was not readable is sealed as a gap. False = it still cannot be read.
+        /// </summary>
+        private bool TakeJournal((DeviceJournal? Disk, string Problem) read)
+        {
+            if (read.Disk is not { } disk || _journal.UnreadReason.Length == 0) return false;
+            int ignored = disk.PendingSeals?.Count ?? 0;
+            lock (_journal) DeviceJournalRebuild.Absorb(_journal, disk, _unreadSince);
+            Note(ref _unreadNote, "");
+            if (read.Problem.Length > 0) Problem = (Problem + " " + read.Problem).Trim();
+            Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, _unreadSince, _clock(),
+                DeviceJournalStore.UnreadRead + " (ce s-a văzut a fost ținut în memorie și adăugat după citire)"));
+            if (ignored > 0) Seal(PendingSealStore.JournalIgnoredEvent, PendingSealStore.JournalIgnoredDetail(ignored));
+            _pendingDirty = true;
+            return true;
         }
 
         /// <summary>Writes a record that D05 needs for every row; a refused write is kept and retried at the next reading (first the older ones).</summary>
@@ -761,7 +901,12 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!_owner)
             {
-                Problem = "Numărul de înregistrare nu s-a schimbat: monitorul rulează în altă instanță a aplicației; scrieți numărul acolo.";
+                Problem = "Numărul de înregistrare nu s-a schimbat: monitorul nu rulează în această instanță. Dacă rulează în altă instanță a aplicației, scrieți numărul acolo.";
+                return false;
+            }
+            if (_journal.UnreadReason.Length > 0)
+            {
+                Problem = (_unreadNote + " Numărul de înregistrare nu s-a schimbat: scrieți-l după ce jurnalul a fost citit.").Trim();
                 return false;
             }
             DeviceJournalEntry? e;
@@ -867,6 +1012,8 @@ namespace LogAnalyzer.UI.ViewModels
         private void Save()
         {
             string? error;
+            // a journal that was never read is not written over: the page already says so
+            if (_journal.UnreadReason.Length > 0) return;
             lock (_journal) error = _save(_journal);
             if (error is not null) Problem = "Jurnalul monitorului nu a putut fi salvat: " + error;
             _pendingDirty = false;
@@ -952,6 +1099,8 @@ namespace LogAnalyzer.UI.ViewModels
         public void Dispose()
         {
             Stop();
+            _lockTimer?.Dispose();
+            _lockTimer = null;
             _timer?.Dispose();
             _timer = null;
             _beat?.Dispose();

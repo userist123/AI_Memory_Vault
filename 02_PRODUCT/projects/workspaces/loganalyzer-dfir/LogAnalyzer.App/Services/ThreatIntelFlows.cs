@@ -56,7 +56,15 @@ namespace LogAnalyzer.UI.Services
         }
         public static ICmsDetachedVerifier Verifier => SignedCmsVerifier.Instance;
         public static QualifiedSignatureTrust Trust() => QualifiedSignatureTrust.FromDirectory();
-        public static IReadOnlyList<string> TrustedPublishers() => OfficerFlows.Trusted(OfficerStore.Shared.Load()).Select(o => o.Fingerprint).ToList();
+        public static IReadOnlyList<string> TrustedPublishers() => PublishersOf(OfficerStore.Shared);
+
+        /// <summary>A list that cannot be read is not an empty list: the package is refused for that reason, not as coming from an unregistered publisher.</summary>
+        internal static IReadOnlyList<string> PublishersOf(OfficerStore officers)
+        {
+            var data = officers.TryLoad(out var problem);
+            if (problem is not null) throw new IOException("lista ofițerilor de securitate nu a putut fi citită (" + problem + "), deci semnatarul pachetului nu poate fi verificat");
+            return OfficerFlows.Trusted(data).Select(o => o.Fingerprint).ToList();
+        }
 
         /// <summary>The active, verified package for the detection engine (or why there is none). Never throws: a read error is the reason.</summary>
         public static ActiveThreatIntel Active(string? root = null)

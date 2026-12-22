@@ -70,7 +70,7 @@ public static partial class ControlEvaluator
         // 2. coverage of the period by the monitor's SEALED running windows (the journal's own copy is only compared with them)
         var coverage = auditUsable ? DeviceMonitorCoverage.Analyze(audit!.Runs, audit.Gaps, from, to) : null;
         var gaps = coverage?.Gaps ?? [];
-        var runDisagreements = auditUsable ? DeviceMonitorCoverage.CrossCheck(journal.Runs, audit!.Runs, from, to) : [];
+        var runDisagreements = auditUsable ? DeviceMonitorCoverage.CrossCheck(journal.Runs, audit!.Runs, from, to, audit.Gaps) : [];
         var history = coverage is { Gaps.Count: > 0 } ? WindowsStorageHistoryInGaps(f, gaps).ToList() : [];
         var resumed = auditUsable ? audit!.ObservedOnResume.Where(o => o.TimeUtc >= from && o.TimeUtc <= to).ToList() : [];
         var lostInPeriod = auditUsable ? audit!.Gaps.Where(g => g.ToUtc >= from && g.FromUtc <= to).ToList() : [];
@@ -122,7 +122,7 @@ public static partial class ControlEvaluator
         if (coverage is { AnyCoverage: false })
             evidence.Add($"NICIO ACOPERIRE: nicio rulare sigilată a monitorului nu acoperă vreo parte din perioadă ({UtcMinutes(from)} – {UtcMinutes(to)})");
         else
-            foreach (var g in gaps) evidence.Add($"INTERVAL NEACOPERIT: monitorul nu a rulat între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}");
+            foreach (var g in gaps) evidence.Add($"INTERVAL NEACOPERIT: {NotWatched(g, lostInPeriod)} între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}");
         if (auditUsable)
             foreach (var g in audit!.Gaps.Where(g => g.ToUtc >= from && g.FromUtc <= to))
                 evidence.Add($"INTERVAL PIERDUT (înregistrat de monitor): {UtcMinutes(g.FromUtc)} – {UtcMinutes(g.ToUtc)} — {g.Reason}");
@@ -178,7 +178,7 @@ public static partial class ControlEvaluator
             detail += " Nicio rulare a monitorului, înregistrată în jurnalul sigilat, nu acoperă vreo parte din perioadă, deci nu se poate spune nimic despre ea (jurnalul simplu al monitorului nu este luat ca dovadă de acoperire).";
         else if (gaps.Count > 0)
         {
-            detail += $" Acoperire incompletă (din rulările sigilate): {string.Join("; ", gaps.Take(5).Select(g => $"monitorul nu a rulat între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}"))}" +
+            detail += $" Acoperire incompletă (din rulările sigilate): {string.Join("; ", gaps.Take(5).Select(g => $"{NotWatched(g, lostInPeriod)} între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}"))}" +
                       (gaps.Count > 5 ? $" și încă {gaps.Count - 5}" : "") + ".";
             detail += history.Count > 0
                 ? $" În aceste intervale istoricul Windows arată {Ro.CountFem(history.Count, "conectare de dispozitiv de stocare", "conectări de dispozitive de stocare")} (listate în dovezi), pe care monitorul nu le-a văzut."
@@ -211,6 +211,11 @@ public static partial class ControlEvaluator
             ReportClock.Localize(detail + limit), evidence.Select(ReportClock.Localize), rec);
         return true;
     }
+
+    /// <summary>A monitor that could not read its journal did run: the sentence says only what is known for such an interval.</summary>
+    private static string NotWatched(CoverageGap g, IReadOnlyList<SealedGap> lost) =>
+        lost.Any(x => x.Reason.StartsWith(DeviceJournalStore.UnreadGap, StringComparison.Ordinal) && x.FromUtc < g.ToUtc && x.ToUtc > g.FromUtc)
+            ? "monitorul nu a avut jurnalul lui (nu l-a putut citi sau nu rula)" : "monitorul nu a rulat";
 
     private static string UtcMinutes(DateTimeOffset t) => ReportClock.Stamp(t);
 

@@ -18,7 +18,7 @@ public sealed class PendingSealStore
     /// <summary>The sealed record that says how many entries of the unprotected journal were ignored (count only, none of their text).</summary>
     public const string JournalIgnoredEvent = "device.journal_pending_ignored";
 
-    public static string JournalIgnoredDetail(int count) => $"ignored={count}; source=device_monitor.json (fișier care poate fi modificat de orice cont)";
+    public static string JournalIgnoredDetail(int count) => $"ignored={count}; source=device_monitor.json (fișier nesigilat: îl pot modifica Administratorii și SYSTEM, iar înainte de actualizare îl putea modifica orice cont)";
 
     private sealed class FileModel
     {

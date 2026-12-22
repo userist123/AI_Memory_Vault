@@ -66,6 +66,9 @@ public sealed record DeviceAuditReading(bool ChainValid, IReadOnlyDictionary<str
         for (int i = 0; i < 16 && Renames.TryGetValue(id, out var next); i++) id = next;
         return id;
     }
+    /// <summary>Whether a record written at <paramref name="recordUtc"/> fell in a time whose records may never have reached the journal (<see cref="DeviceJournalStore.Unwritten"/>).</summary>
+    public bool NeverWritten(DateTimeOffset recordUtc) =>
+        DeviceJournalStore.Unwritten(Gaps, Runs).Any(g => recordUtc >= g.FromUtc.AddMinutes(-1) && recordUtc <= g.ToUtc.AddMinutes(1));
     /// <summary>The time of the last journal reset, or null.</summary>
     public DateTimeOffset? LastResetUtc => Resets.Count > 0 ? Resets.Max(r => r.TimeUtc) : null;
 }
@@ -136,7 +139,7 @@ public static class DeviceMonitorAuditCheck
             .ToDictionary(g => g.Key, g => g.OrderBy(d => d.FirstSeenUtc).First(), StringComparer.OrdinalIgnoreCase);
         foreach (var (id, sd) in sealedById)
         {
-            if (sd.FirstSeenUtc > toUtc) continue;
+            if (sd.FirstSeenUtc > toUtc || !rows.ContainsKey(id) && audit.NeverWritten(sd.RecordUtc)) continue;
             var what = $"{(sd.Device.Length > 0 ? sd.Device : id)} ({ClassWord(sd.Class)}, văzut prima dată {T(sd.FirstSeenUtc)})";
             if (!rows.TryGetValue(id, out var row))
             {
@@ -154,12 +157,12 @@ public static class DeviceMonitorAuditCheck
         var listed = new Dictionary<string, DeviceJournalEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in inPeriod) listed.TryAdd(K(d.Identity), d);
         foreach (var (id, sd) in sealedById)
-            if (sd.FirstSeenUtc >= fromUtc && sd.FirstSeenUtc <= toUtc && rows.ContainsKey(id) && !listed.ContainsKey(id))
+            if (sd.FirstSeenUtc >= fromUtc && sd.FirstSeenUtc <= toUtc && rows.ContainsKey(id) && !listed.ContainsKey(id) && !audit.NeverWritten(sd.RecordUtc))
                 findings.Add($"dispozitivul {(sd.Device.Length > 0 ? sd.Device : id)} ({ClassWord(sd.Class)}) a fost văzut prima dată în perioadă ({T(sd.FirstSeenUtc)}), dar rândul lui nu apare în perioadă în jurnalul monitorului (tip, stare sau date schimbate în fișier?)");
         var reset = audit.LastResetUtc;
         foreach (var (a, kind) in audit.CriticalAlerts.Select(a => (a, "alerta critică")).Concat(audit.InfoAlerts.Select(a => (a, "alerta de conectare"))))
         {
-            if (a.TimeUtc < fromUtc || a.TimeUtc > toUtc || reset is { } r && a.TimeUtc < r) continue;
+            if (a.TimeUtc < fromUtc || a.TimeUtc > toUtc || reset is { } r && a.TimeUtc < r || audit.NeverWritten(a.TimeUtc)) continue;
             if (!listed.TryGetValue(a.Identity, out var row))
                 findings.Add($"{kind} sigilată din {T(a.TimeUtc)} pentru {a.Device} ({ClassWord(a.Class)}) — {a.Text} — nu are rând în perioadă în jurnalul monitorului (rând șters sau cu date mutate?)");
             else if (a.Class.Length > 0 && !a.Class.Equals(row.Class.ToString(), StringComparison.OrdinalIgnoreCase) && !AlertClassAgrees(audit, a, row.Class, sealedById))
@@ -288,7 +291,7 @@ public static class DeviceMonitorAuditCheck
         const string Connect = "conectare sigilată";
         var events = audit.Presence.Select(p => new PresenceEvent(p.TimeUtc, p.Identity, p.Present, p.Class, p.Present ? "prezență sigilată la pornirea monitorului" : "deconectare sigilată"))
             .Concat(audit.InfoAlerts.Concat(audit.CriticalAlerts).Where(a => !DeviceMonitorRules.IsVolumeChangedAlert(a.Text)).Select(a => new PresenceEvent(a.TimeUtc, a.Identity, true, a.Class, Connect)))
-            .Where(e => e.TimeUtc >= since && e.TimeUtc <= toUtc).ToList();
+            .Where(e => e.TimeUtc >= since && e.TimeUtc <= toUtc && !audit.NeverWritten(e.TimeUtc)).ToList();
         foreach (var g in events.GroupBy(e => e.Identity, StringComparer.OrdinalIgnoreCase))
         {
             if (!rows.TryGetValue(g.Key, out var row) || pending.Contains(g.Key)) continue;

@@ -209,6 +209,12 @@ public sealed class DeviceJournal
     /// <summary>Most run windows kept.</summary>
     public const int MaxRuns = 5000;
 
+    /// <summary>
+    /// "" = the content is the file's. Otherwise why the file could not be read: this object then holds only what is known without it, and
+    /// <see cref="DeviceJournalStore.Save"/> never writes it over that file.
+    /// </summary>
+    [JsonIgnore] public string UnreadReason { get; set; } = "";
+
     public DeviceJournalEntry? Find(string identity) => Devices.FirstOrDefault(d => d.Identity.Equals(identity, StringComparison.OrdinalIgnoreCase));
 
     public DeviceJournal Copy() => new()
