@@ -33,24 +33,25 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>
         /// Null = the file may be written; <paramref name="kept"/> then says where the damaged file was copied ("" = none). Otherwise the sentence
-        /// for the operator, and nothing may be written.
+        /// for the operator, and nothing may be written. <paramref name="again"/> and <paramref name="save"/> name the buttons of the page that shows the sentence:
+        /// a page with other buttons says its own.
         /// </summary>
-        public string? Refusal(string path, string? problem, out string kept)
+        public string? Refusal(string path, string? problem, out string kept, string again = "apăsați „Reîncarcă”", string save = "Salvează")
         {
             kept = "";
             if (problem is null)
             {
                 if (_unread.Contains(path) && File.Exists(path))
-                    return $"Nu s-a salvat nimic: {path} poate fi citit acum, dar ce este pe ecran nu provine din el. Apăsați „Reîncarcă”, apoi faceți modificările și salvați.";
+                    return $"Nu s-a salvat nimic: {path} poate fi citit acum, dar ce este pe ecran nu provine din el. {char.ToUpperInvariant(again[0])}{again[1..]}, apoi faceți modificările și salvați.";
                 _unread.Remove(path);
                 return null;
             }
             if (problem != ReadFailure.Damaged)
-                return $"Nu s-a salvat nimic: {path} există, dar nu poate fi citit ({problem}). Închideți programul care îl ține deschis sau corectați drepturile, apoi apăsați „Reîncarcă”.";
+                return $"Nu s-a salvat nimic: {path} există, dar nu poate fi citit ({problem}). Închideți programul care îl ține deschis sau corectați drepturile, apoi {again}.";
             if (!string.Equals(_confirm, path, StringComparison.OrdinalIgnoreCase))
             {
                 _confirm = path;
-                return $"Nu s-a salvat nimic: {path} există, dar {problem}. Dacă vreți să îl înlocuiți cu ce este pe ecran, apăsați din nou „Salvează”: o copie a fișierului deteriorat se păstrează lângă el.";
+                return $"Nu s-a salvat nimic: {path} există, dar {problem}. Dacă vreți să îl înlocuiți cu ce este pe ecran, apăsați din nou „{save}”: o copie a fișierului deteriorat se păstrează lângă el.";
             }
             try
             {
