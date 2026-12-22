@@ -63,7 +63,7 @@ public static partial class Wp14Rules
             PlainWhat = burnExecuted ? "A rulat un program de inscripționare de CD/DVD pe calculator; nu se știe ce s-a scris pe disc"
                       : writeClaim ? "Există urme că s-a pregătit sau s-a scris un CD/DVD pe calculator; nu se știe ce conținea discul"
                       : "Există urme de CD/DVD pe calculator (unitate, imagine de disc sau program de inscripționare), dar nu o dovadă că s-a scris un disc",
-            Description = $"{ordered.Count} urme optice ({string.Join(", ", kinds)}): " + string.Join("; ", ordered.Take(8).Select(h => h.Text)) + ". " +
+            Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(ordered.Count, "urmă optică", "urme optice")} ({string.Join(", ", kinds)}): " + string.Join("; ", ordered.Take(8).Select(h => h.Text)) + ". " +
                           (writeClaim ? "Inscripționarea pe disc este susținută doar de IMAPI sau de un instrument de inscripționare executat; conținutul și discul nu sunt cunoscute."
                                       : "Doar prezență, nu inscripționare: o unitate optică, o imagine sau un instrument prezent nu arată că s-a scris un disc.") + regNote,
             ClassificationReason = "Artefacte de tip CD/DVD (unitate, IMAPI, LNK cu volum CDROM, montare de imagine, instrument de inscripționare) tratate separat de USB.",
@@ -71,7 +71,7 @@ public static partial class Wp14Rules
             SupportingEvidence = ordered.Take(20).Select(h => Ref(h.Event, h.Text)).ToList(),
             AlternativeExplanations = ["O unitate optică virtuală (hipervizor) sau o imagine .iso montată pentru instalare produc aceleași urme.", "IMAPI rulează și la simpla listare a unei unități; poate să nu însemne scriere."],
             AirGap = new AirGapDetail("OPTICAL MEDIA", string.Join("; ", kinds), AirGapAuthorization.Undefined, "mediile optice nu pot fi comparate cu registrul (fără serie): autorizarea nu poate fi stabilită",
-                $"{ordered.Count} urme optice ({(writeClaim ? "cu indicii de inscripționare" : "doar prezență")})", times.Count > 0 ? times.Min() : null,
+                $"{LogAnalyzer.Dfir.Language.RoText.Count(ordered.Count, "urmă optică", "urme optice")} ({(writeClaim ? "cu indicii de inscripționare" : "doar prezență")})", times.Count > 0 ? times.Min() : null,
                 "necunoscut: urmele optice nu conțin contul", image ? "imagine .iso/.img" : drive ? "unitate optică" : "instrument de inscripționare", c.CaseClassText,
                 "nu se aplică (disc optic fără serie)", writeClaim ? "scriere pe disc posibilă (IMAPI / instrument executat)" : "necunoscută: prezența nu arată direcția", "disc CD/DVD",
                 ordered.Take(5).Select(h => $"{h.Event.Source} {h.Event.EventId} {h.Event.Locator}".Trim()).ToList()),

@@ -92,7 +92,7 @@ public static partial class Wp14Rules
                 : HasDialog(items) ? $"Activitatea utilizatorului: folderul clasificat {g.Key} apare în urmele Explorer, ale documentelor recente și ale ferestrei Deschide/Salvează ({items.Count})"
                 : $"Activitatea utilizatorului: folderul clasificat {g.Key} apare în urmele Explorer / documentelor recente ({items.Count})",
                 Severity.Medium, Confidence.Medium, SemanticType.Presence, items,
-                $"{items.Count} urme ({SourcesOf(items)}) pentru căi din {g.Key}, în perioada {when}. ShellBags arată că Explorer a afișat folderul (sau un subfolder) în profilul utilizatorului, nu că un fișier a fost citit; " +
+                $"{LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "urmă", "urme")} ({SourcesOf(items)}) pentru căi din {g.Key}, în perioada {when}. ShellBags arată că Explorer a afișat folderul (sau un subfolder) în profilul utilizatorului, nu că un fișier a fost citit; " +
                 $"Office MRU arată ultima deschidere a unui fișier de către aplicația Office; RecentDocs păstrează doar numele." +
                 (HasDialog(items) ? " Listele Deschide/Salvează arată că un fișier sau un folder a fost ales într-o fereastră Deschide/Salvează, nu că a fost citit sau scris." : "") + $" {Listing(items)}",
                 HasDialog(items)
@@ -120,7 +120,7 @@ public static partial class Wp14Rules
                 confirmed ? Sev(c, Severity.Medium) : Severity.Low, confirmed ? Confidence.Medium : Confidence.Low, SemanticType.Presence, items,
                 (confirmed ? $"Litera {g.Key.DriveLetter} apare în istoricul dispozitivelor din caz ca litera unui suport amovibil; o literă poate fi reutilizată de alt volum, iar urmele nu sunt datate pe volumul exact. "
                            : $"Litera {g.Key.DriveLetter} nu este asociată cu niciun suport amovibil din caz: poate fi un suport, un disc intern, o unitate optică sau una de rețea; incertitudine neînlăturată. ") +
-                $"{items.Count} urme ({SourcesOf(items)}), în perioada {when}. " +
+                $"{LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "urmă", "urme")} ({SourcesOf(items)}), în perioada {when}. " +
                 (HasDialog(items) ? "ShellBags arată că Explorer a afișat folderul, nu că un fișier a fost citit sau copiat; o listă Deschide/Salvează arată că un fișier a fost ales într-o fereastră a unui program, nu că a fost citit, scris sau copiat. "
                                   : "ShellBags arată că Explorer a afișat folderul, nu că un fișier a fost citit sau copiat. ") + Listing(items),
                 confirmed ? "Urme ale profilului utilizatorului pe o cale cu litera unui suport amovibil cunoscut din caz (potrivire după literă, nu după seria volumului); slabe, DE VERIFICAT."

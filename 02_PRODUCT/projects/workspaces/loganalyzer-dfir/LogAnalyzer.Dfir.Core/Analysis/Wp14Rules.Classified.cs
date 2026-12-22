@@ -116,7 +116,7 @@ public static partial class Wp14Rules
                     Severity = Severity.Info, Category = c.FindingCategory, Classification = strong.Count > 0 ? Classification.Direct : Classification.Candidate,
                     Confidence = strong.Count > 0 ? Confidence.High : Confidence.Low, File = f.Path, User = f.WhoText,
                     FirstSeenUtc = f.Accesses.Min(a => a.TimeUtc), LastSeenUtc = f.Accesses.Max(a => a.TimeUtc), PlainWhat = AccessPlain(f, strong.Count),
-                    Description = $"{f.Path}: {strong.Count} accese înregistrate de auditul Windows, {f.Accesses.Count - strong.Count} urme ale stației (dovadă mai slabă). " +
+                    Description = $"{f.Path}: {LogAnalyzer.Dfir.Language.RoText.Count(strong.Count, "acces înregistrat", "accese înregistrate")} de auditul Windows, {f.Accesses.Count - strong.Count} urme ale stației (dovadă mai slabă). " +
                                   string.Join("; ", f.Accesses.OrderBy(a => a.TimeUtc).Take(15).Select(a => $"{(a.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")} {a.Who} {a.Process} {a.Access}")),
                     ClassificationReason = "Cronologia acceselor din auditul fișierelor (SACL + „File System”) și din urmele stației.",
                     SemanticType = SemanticType.Observation,

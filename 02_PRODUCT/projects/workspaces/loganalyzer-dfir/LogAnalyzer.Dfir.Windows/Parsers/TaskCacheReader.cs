@@ -157,7 +157,7 @@ public static class TaskCacheReader
         public void Flush(ParseResult result)
         {
             foreach (var (kind, e) in _g)
-                result.Gaps.Add(new EvidenceGap("TaskCache", EvidenceStatus.Partial, kind == OrphanTreeKind ? $"{e.Count} {kind}" : $"{kind} ({e.Count})", e.Impact,
+                result.Gaps.Add(new EvidenceGap("TaskCache", EvidenceStatus.Partial, kind == OrphanTreeKind ? LogAnalyzer.Dfir.Language.RoText.Count(e.Count, "intrare Tree", "intrări Tree") + OrphanTreeKind["intrări Tree".Length..] : $"{kind} ({e.Count})", e.Impact,
                     "Task Scheduler pe stația vie (schtasks /query /v), System32\\Tasks, jurnalul TaskScheduler/Operational", "Posibil",
                     "Exemple: " + string.Join("; ", e.Examples)));
         }

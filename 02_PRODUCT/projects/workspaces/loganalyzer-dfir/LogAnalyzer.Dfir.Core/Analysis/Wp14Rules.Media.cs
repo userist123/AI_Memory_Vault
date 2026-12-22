@@ -377,7 +377,7 @@ public static partial class Wp14Rules
                     Severity = strong ? Severity.High : write && (c.AirGapScope || c.Classified || c.Input.Media is { IsDefined: true }) ? Severity.Medium : Severity.Low, // Planner #15 F1: on an Internet station with no media register, a write to a stick is ordinary use
                     Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Medium, MitreTechniqueId = "T1052.001",
                     FirstSeenUtc = actTimes.Count > 0 ? actTimes[0] : null, LastSeenUtc = actTimes.Count > 0 ? actTimes[^1] : null,
-                    Description = $"{activity.Count} urme pe unitatea {m.Letter}: legate de mediul {m.Serial} prin seria volumului sau, fără ea, prin litera de unitate din MountedDevices și ora folosirii: " +
+                    Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(activity.Count, "urmă", "urme")} pe unitatea {m.Letter}: legate de mediul {m.Serial} prin seria volumului sau, fără ea, prin litera de unitate din MountedDevices și ora folosirii: " +
                                   string.Join("; ", activity.Take(8).Select(a => a.What)) + ". " +
                                   (write ? "Cel puțin o urmă arată scriere (acces de scriere 4663 sau înregistrare USN de creare/extindere): scriere pe volum, nu dovada conținutului sau a unei copieri anume."
                                          : "Urmele (LNK/JumpList/4663 fără scriere) arată că fișiere de pe volum au fost referite sau accesate; nu arată scriere și nu stabilesc o copiere."),

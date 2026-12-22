@@ -9,7 +9,7 @@ namespace LogAnalyzer.Dfir.Presentation;
 public sealed record VerificationStep(string Tool, string Action, string Compare, bool IsCommand)
 {
     /// <summary>One printable line: tool, action, then what to compare.</summary>
-    public string ToLine() => $"{Tool}: {Action}" + (Compare.Length > 0 ? $" → de comparat: {Compare}" : "");
+    public string ToLine() => (Action.StartsWith(Tool + ":", StringComparison.Ordinal) ? Action : $"{Tool}: {Action}") + (Compare.Length > 0 ? $" → de comparat: {Compare}" : "");
 }
 
 /// <summary>

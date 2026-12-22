@@ -122,9 +122,11 @@ public static class FindingContract
         lim.Add(SemanticLimitation(f.SemanticType));
         var refs = f.SupportingEvidence;
         var parsers = refs.SelectMany(r => ctx.ParsersOf(r.EvidenceId)).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList();
-        foreach (var p in parsers)
+        // one hive is read by several parsers: the limits are those of the parser that produced each piece of evidence, not of all that read the file
+        var producing = refs.SelectMany(r => ProducedBy(r.Channel, ctx.ParsersOf(r.EvidenceId).ToList())).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal);
+        foreach (var p in producing)
             if (ParserCapabilities.For(p) is { } cap)
-                foreach (var c in cap.CannotProve) lim.Add($"{ParserLabel(p)} {CannotProveVerb(ParserLabel(p))} dovedi {(c.Length > 0 ? char.ToLowerInvariant(c[0]) + c[1..] : c)}");
+                foreach (var c in cap.CannotProve) lim.Add($"{ParserLabel(p)} {CannotProveVerb(ParserLabel(p))} dovedi {LowerStart(c)}");
         if (rule is not null && rule.ContradictionCheck is null)
             lim.Add("Probe contradictorii: regula nu le evaluează; lipsa lor în listă nu înseamnă că nu există.");
         lim.Add("Verificare independentă: neefectuată.");
@@ -156,6 +158,26 @@ public static class FindingContract
         f.TechnicalSummary = $"{f.RuleId} v{RuleContract.RuleVersion} · severitate {f.Severity.ToSpec()} · încredere {f.Confidence.ToSpec()} · " +
                              $"{f.Classification.ToSpec()} → {f.Status.ToSpec()} · {f.SemanticType.ToSpec()} · {f.SupportingEvidence.Count} referințe de probă" +
                              (f.MitreTechniqueId.Length > 0 ? $" · {f.MitreTechniqueId}" : "");
+    }
+
+    /// <summary>The parser behind a row of this source among those that read the file; all of them when the source does not say.</summary>
+    private static IEnumerable<string> ProducedBy(string channel, List<string> parsers)
+    {
+        var one = channel switch
+        {
+            "USB" or "MountedVolume" => "UsbDevicesParser",
+            "Service" or "SystemConfig" => "ServicesParser",
+            "BAM" or "ShimCache" => "SystemHiveExecutionParser",
+            _ => null,
+        };
+        return one is not null && parsers.Contains(one) ? [one] : parsers;
+    }
+
+    /// <summary>A capital opens the limit's text; a name such as „ShimCache” or „BAM” keeps it.</summary>
+    private static string LowerStart(string c)
+    {
+        var word = c.Split(' ', 2)[0];
+        return word.Length == 0 || word.Skip(1).Any(char.IsUpper) ? c : char.ToLowerInvariant(c[0]) + c[1..];
     }
 
     public static string SemanticLimitation(SemanticType t) => t switch

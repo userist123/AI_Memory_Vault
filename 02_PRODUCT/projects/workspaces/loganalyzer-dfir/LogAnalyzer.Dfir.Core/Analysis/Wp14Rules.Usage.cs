@@ -85,11 +85,13 @@ public static partial class Wp14Rules
             var verdicts = MediaUsageRules.Attribute(m.Serial, connections, volumeToSerial, mounts, sessions);
             var volumes = volumeToSerial.Where(kv => kv.Value.Equals(m.Serial, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var links = MediaUsageRules.Link<TimelineEvent>(m.VolumeSerials, m.Letter, connections, files).ToList();
-            // a same-letter hint is listed only when the trace can be this medium's: not another serial, not another stick's turn at the letter
+            // a same-letter hint is listed only when the trace can be this medium's (not another stick's turn at the letter); one that carries another volume
+            // serial than the medium's known ones stays listed, and is said not to be from that volume
+            bool OtherVolume(FileLink<TimelineEvent> l) => m.VolumeSerials.Count > 0 && F(l.Item, "VolumeSerial").Trim() is { Length: > 0 } s && !m.VolumeSerials.Contains(s);
             if (m.Letter.Length > 0)
             {
                 var onLetter = new LetterTraces(observed, c.Events, m.Letter);
-                links.RemoveAll(l => l.Kind == FileLinkKind.SameLetterHint && onLetter.Owner(l.Item)?.Key != m.Key);
+                links.RemoveAll(l => l.Kind == FileLinkKind.SameLetterHint && !OtherVolume(l) && onLetter.Owner(l.Item)?.Key != m.Key);
             }
             // Nothing to say (no profile, no session, no linked file): no extra finding; the medium's own finding already reports the presence.
             if (links.Count == 0 && verdicts.All(v => v.Status == UsageStatus.NotAttributable)) continue;
@@ -102,7 +104,7 @@ public static partial class Wp14Rules
                 : verdicts.Any(v => v.Status == UsageStatus.Inferred) ? "doar o presupunere"
                 : "nu se poate atribui";
             var lines = verdicts.Take(6).Select(v => $"{Time(v.Connection.ConnectUtc)} — {StatusWord(v.Status)}: {v.Reason}");
-            var linkLines = links.Take(8).Select(l => $"{Time(l.WhenUtc)} {l.Path} — {(l.Kind == FileLinkKind.OpenedFromMedium ? "deschis de pe acest suport" : "doar aceeași literă (indiciu)")}");
+            var linkLines = links.Take(8).Select(l => $"{Time(l.WhenUtc)} {l.Path} — {(l.Kind == FileLinkKind.OpenedFromMedium ? "deschis de pe acest suport" : OtherVolume(l) ? "aceeași literă, dar altă serie de volum: nu este de pe volumul citit al acestui suport" : "doar aceeași literă (indiciu)")}");
             var serialText = string.Join(", ", m.VolumeSerials.OrderBy(v => v, StringComparer.OrdinalIgnoreCase));
             var noSerial = m.VolumeSerials.Count == 0
                 ? "Seria volumului suportului (cea din scurtăturile LNK) nu este citită din sursele analizate (sectorul de boot logat în Partition/Diagnostic 1006 lipsește sau nu este recunoscut): " +
@@ -111,7 +113,7 @@ public static partial class Wp14Rules
                   "indiciile după litera de unitate nu dovedesc singure că fișierele sunt de pe acest suport.";
             var serialLine = m.VolumeSerials.Count == 0 ? "" : $" Seria volumului (din sectorul de boot logat în 1006): {serialText}.";
 
-            var desc = $"Suportul {(m.Serial)} ({(m.Letter.Length > 0 ? "litera " + m.Letter + ":" : "fără literă cunoscută")}): {verdicts.Count} conectări.{serialLine} " +
+            var desc = $"Suportul {(m.Serial)} ({(m.Letter.Length > 0 ? "litera " + m.Letter + ":" : "fără literă cunoscută")}): {LogAnalyzer.Dfir.Language.RoText.Count(verdicts.Count, "conectare", "conectări")}.{serialLine} " +
                        $"Cine a folosit: {summary}" + (accounts.Count > 0 ? $" ({string.Join(", ", accounts)})" : "") + ". " +
                        string.Join(" ", lines) + (verdicts.Count > 6 ? $" (și încă {verdicts.Count - 6} conectări, vezi evidența)." : "") + " " +
                        (links.Count == 0 ? "Fișiere legate de acest suport: niciunul găsit în scurtăturile LNK sau în Jump Lists."
@@ -133,7 +135,7 @@ public static partial class Wp14Rules
             refs.AddRange(c.Events.Where(e => e.Source == "MountedVolume" && volumes.Contains(F(e, "VolumeGuid"))).Take(5).Select(e => Ref(e, e.Summary)));
             refs.AddRange(m.Events.Where(e => Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006)).Take(10).Select(e => Ref(e, "Partition/Diagnostic 1006 (conectare)")));
             refs.AddRange(logonEvents.Where(e => T(e) >= arrivals[0] && T(e) <= arrivals[^1]).Take(10).Select(e => Ref(e, $"{e.EventId} {F(e, "TargetUserName")} tip {F(e, "LogonType")} (sesiune la conectare)")));
-            refs.AddRange(links.Take(10).Select(l => Ref(l.Item, $"{(l.Kind == FileLinkKind.OpenedFromMedium ? "legătură după serie" : "indiciu după literă")}: {l.Path}")));
+            refs.AddRange(links.Take(10).Select(l => Ref(l.Item, $"{(l.Kind == FileLinkKind.OpenedFromMedium ? "legătură după serie" : OtherVolume(l) ? "aceeași literă, altă serie de volum" : "indiciu după literă")}: {l.Path}")));
 
             o.Add(new Finding
             {

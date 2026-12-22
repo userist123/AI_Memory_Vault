@@ -94,7 +94,7 @@ public static partial class Wp11Rules
                        (corroborating.Count > 0 ? $" Aceeași adresă apare și în {string.Join(", ", corroborating.Select(x => $"{x.RuleId} {x.FindingId}"))}, în aceeași perioadă (coroborare; nu o dovadă pentru cont)." : "");
             o.Add(new Finding
             {
-                FindingId = c.NextId(), RuleId = "SMB-SERVER-AUTH-FAIL", Title = $"{w.Count} sesiuni SMB refuzate de la {label}",
+                FindingId = c.NextId(), RuleId = "SMB-SERVER-AUTH-FAIL", Title = $"{LogAnalyzer.Dfir.Language.RoText.Count(w.Count, "sesiune SMB refuzată", "sesiuni SMB refuzate")} de la {label}",
                 Severity = Severity.Medium, Category = "Credential Access", Classification = Classification.Direct, Confidence = Confidence.Medium, MitreTechniqueId = "T1110",
                 FirstSeenUtc = first, LastSeenUtc = last, Ip = ipKey, Host = w[0].E.Host, Description = desc,
                 PlainWhat = $"Acest calculator a refuzat {PlainPhrases.Times(w.Count)} o conectare la partajările lui de rețea venită de la {label}",

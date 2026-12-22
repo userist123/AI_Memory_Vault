@@ -17,6 +17,21 @@ public static class CheckIds
     public const string Contradictions = "CONTRADICTIONS";
     public const string MissingEvidence = "MISSING_EVIDENCE";
     public const string AiClaims = "AI_CLAIMS";
+
+    /// <summary>The name a reader sees; the id stays in verification.json and in the tests.</summary>
+    public static string Romanian(string id) => id switch
+    {
+        Unsupported => "Probe lipsă",
+        Provenance => "Proveniență",
+        Dependencies => "Dependențe",
+        Sufficiency => "Suficiența probelor",
+        Temporal => "Ordinea în timp",
+        Graph => "Graful probelor",
+        Contradictions => "Contradicții",
+        MissingEvidence => "Probe așteptate",
+        AiClaims => "Afirmații AI",
+        _ => id,
+    };
 }
 
 /// <summary>What one check found. <see cref="Info"/> never changes a verdict; <see cref="Unknown"/> means the check could not be completed.</summary>
@@ -54,7 +69,7 @@ public sealed class FindingVerdict
     public List<string> EvidenceKinds { get; set; } = [];
 
     /// <summary>One line per check for the finding card („Verifică”): the stable check id, the outcome in Romanian, and the check's own reason.</summary>
-    public IReadOnlyList<string> CheckLines() => Checks.Select(c => $"{c.CheckId}: {OutcomeText(c.Outcome)} — {c.Reason}").ToList();
+    public IReadOnlyList<string> CheckLines() => Checks.Select(c => $"{CheckIds.Romanian(c.CheckId)}: {OutcomeText(c.Outcome)} — {c.Reason}").ToList();
 
     public static string OutcomeText(CheckOutcome o) => o switch
     {
