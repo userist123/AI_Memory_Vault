@@ -632,9 +632,10 @@ def test_under_the_mark_cloud_the_router_is_not_asked_with_the_overruled_words(t
     goal = (tmp_path / "goal.txt").read_text(encoding="utf-8")
     assert "Fix the parser" in goal and "Report the result" in goal and "Doar local" not in goal
     write_route(tmp_path, cloud_ok=True)
-    call["tool_input"]["prompt"] = "#local fix the parser"  # the sure word still counts
-    assert denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
-    assert "--local-only" in json.loads((tmp_path / "argv.json").read_text())
+    (tmp_path / "argv.json").unlink()
+    call["tool_input"]["prompt"] = "#local fix the parser"  # the sure word still counts: no router can allow it
+    assert "#local" in deny_reason(run_in_vault(AGENT, call, tmp_path, proj))
+    assert not (tmp_path / "argv.json").exists()
 
 
 @pytest.mark.parametrize("script,fable", [
@@ -692,8 +693,8 @@ def test_inhook_router_is_never_launched_through_a_shell(monkeypatch):
         seen.append((cmd, kw))
         raise OSError("stop")
 
-    monkeypatch.setattr(mod.subprocess, "Popen", fake)
-    monkeypatch.setattr(mod.subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "Popen", fake)
+    monkeypatch.setattr(subprocess, "run", fake)
     monkeypatch.setattr(route_state, "pinned_vault_root", lambda data=None: Path(".").resolve())  # a pinned root
     assert mod._run_vault_router(route_state, {"cwd": "."}, "do it") == (None, "OSError")
     assert seen

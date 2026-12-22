@@ -180,10 +180,11 @@ Opus is the top of the ladder; Fable 5.2 is only the read-only `fable-consultant
 executor of 4G). When the route names a subagent, `hook_enforce_route.py` allows 3 direct calls, then
 denies until you delegate; same-tier routes get one advisory note instead. `hook_resume_guard.py`
 denies a second resume. `#direct` / `COST_ROUTER_ENFORCE=0` bypass only the Vault router gate;
-`COST_ROUTER_OFF=1` never makes the Fable guard inert. `#local`, first or last word of the first line of a
-prompt, goal, brief or message, keeps the work on this machine: no subagent, no message to one, no cloud model.
-Typed by the owner it holds for the session until the owner types `#cloud` there. `#cloud` also lifts a wrong private
-reading for this prompt and its short follow-ups; only the owner types it. `#local` wins.
+`COST_ROUTER_OFF=1` never makes the Fable guard inert.
+The mark `#local`, first or last word of the first line of a prompt, goal, brief or message, keeps the work on this
+machine. No subagent starts, none gets a message, no cloud model is advised. Typed by the owner, it holds for the
+session. The owner ends it with `#cloud`, which also lifts a wrong private reading for one prompt and its short
+follow-ups. Only the owner types that mark. Where both stand, `#local` wins.
 (details: references/enforcement.md#4a-enforcement)
 
 ### 4A.1. Subagent usage and idempotency

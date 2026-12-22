@@ -35,9 +35,7 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
-import tempfile
 import time
 import unicodedata
 from pathlib import Path
@@ -95,8 +93,7 @@ def _add_receipt(route_state, sid, task_class, risk: str) -> None:
 
 
 ROUTER_TIMEOUT = 5
-_ROUTER_RUNNER = ("import sys, runpy; sys.path.insert(0, sys.argv[1]); sys.argv = ['route_cli'] + sys.argv[2:]; "
-                  "runpy.run_module('routing.route_cli', run_name='__main__', alter_sys=True)")
+ADVICE_TIMEOUT = 1.5  # each of at most two more questions: Claude Code gives the whole hook 10 seconds
 _ROUTER_NOTE = ""  # one context line set by gate_and_mark when the in-hook Vault router allowed the spawn
 _VERIFIER_NOTE = ""  # one context line, always shown: the router wants an independent verifier for this work
 _SPAWN: dict = {}  # what the brief of this spawn says: text_class and risk; empty when it could not be classified
@@ -105,6 +102,9 @@ _SPAWN: dict = {}  # what the brief of this spawn says: text_class and risk; emp
 LOCAL_ONLY_REASON = ("cost-router: the owner wants this work to stay on this machine, and every agent started here runs"
                      " on a cloud model. Use a model on this machine (lib/local_llm.py) without opening the private files"
                      " here, or ask the owner; if that is a misreading, the owner writes #cloud as the first word of a prompt")
+MARKED_LOCAL_REASON = ("cost-router: #local in this call keeps its content on this machine, and every agent started here runs"
+                       " on a cloud model. Use a model on this machine (lib/local_llm.py) without opening the private files"
+                       " here, or ask the owner")
 
 
 def _owner_keeps_it_here(route_state, state) -> bool:
@@ -112,15 +112,23 @@ def _owner_keeps_it_here(route_state, state) -> bool:
     return bool(state and state.get("local_only") is True and not route_state.enforcement_disabled())
 
 
+def _marked_local(route_state, tool_input: dict) -> bool:
+    """A text of this call carries the mark #local; of a workflow script, a string in it. Nothing that the owner asked
+    for lifts it, #direct and #cloud included, and it counts in every project."""
+    from privacy_signals import marked_local  # noqa: E402
+    from route import texts  # noqa: E402
+    if route_state.enforcement_disabled():
+        return False
+    strings = (m[m.lastgroup].replace("\\n", "\n") for m in re.finditer(_SCRIPT_TOKEN, _script_text(tool_input), re.S) if m.lastgroup)
+    given = {key: value for key, value in tool_input.items() if key != "script"}
+    return any(map(marked_local, strings)) or any(map(marked_local, texts(given)))
+
+
 def _brief_keeps_it_here(tool_input: dict, state: dict):
-    """The brief or its label says so; None when that cannot be read (an older lib copy). While the owner's #cloud holds
-    only the mark #local counts: the words are the ones the owner has already judged."""
-    texts = [str(tool_input.get(key) or "") for key in ("description", "prompt")]
+    """The words of the brief or its label say so; None when they cannot be read (an older lib copy). While the owner's
+    #cloud holds they do not count: the owner has already judged them."""
     try:
-        from privacy_signals import marked_local  # noqa: E402
         from route import asks_for_local_only  # noqa: E402
-        if any(map(marked_local, texts)):
-            return True
         return state.get("cloud_ok") is not True and asks_for_local_only(_brief(tool_input))
     except Exception:
         return None
@@ -142,10 +150,10 @@ def _goal(tool_input: dict) -> str:
 _ROUTER_JOBS = {"review": ("vault-reviewer", ()), "design": ("vault-reviewer", ()), "frontier": ("vault-reviewer", ()),
                 "explore": ("Explore", ("vault-worker", "vault-reviewer")),
                 "summarize": ("Explore", ("vault-worker", "vault-reviewer")),
-                "implement": ("vault-worker", ()), "unclassified": ("vault-worker", ("vault-reviewer", "Explore"))}
+                "implement": ("vault-worker", ()), "unclassified": ("vault-worker", ("vault-reviewer",))}
 
 
-def _router_subagent(stype: str) -> str:
+def _router_subagent(stype: str, no_look_up: bool = False) -> str:
     """The Claude Code subagent the router is asked to judge: the requested one, or the registered one for this kind
     of work when the registry does not list the type or rates it for other work (the router rates vault-worker as a
     Sonnet agent, while this hook runs a reviewing worker on Opus). Asked without a candidate, the router may prefer
@@ -154,86 +162,193 @@ def _router_subagent(stype: str) -> str:
     usual, others = _ROUTER_JOBS.get(_SPAWN.get("text_class"), _ROUTER_JOBS["unclassified"])
     if asked is None and _reviewer_type(stype):
         asked = "vault-reviewer"
-    return asked if asked in others else usual
+    name = asked if asked in others else usual
+    if no_look_up and "Explore" in (asked, name):
+        return "Explore"  # it only bears the name of a look-up: put as Explore's own work, which the router refuses
+    # The router takes Explore up to medium risk. "Where is the password checked" is a look-up all the same, and the
+    # risk floor of this hook runs it on Opus.
+    return "vault-worker" if name == "Explore" and _SPAWN.get("risk") == "high" else name
 
 
-def _note_spawn(d) -> None:
+# The patterns below read folded text, one part of a sentence at a time. What none of them knows counts as an order.
+_POLITE = (r"\W*(?:(?:please|pls|te rog|va rog|rog|hi|hello|hey|salut|buna|ok|now|just|also|first|next|finally|acum|doar|intai|mai"
+           r"|apoi|sa|(?:can|could|would|will) you|you should|(?:i|we) (?:want|need|would like)(?: you)? to|i'd like(?: you)? to"
+           r"|poti sa|(?:vreau|trebuie|am nevoie|as (?:vrea|dori)) sa)\b\W*)*")
+_QUESTION = (  # "when you are done, ..." and "cand poti ..." open an order, "how about" and "where possible" too
+    r"(?:(?:in|from|by|for|under|din) (?:\S+ )?)?(?:where(?! (?:possible|needed|necessary|appropriate|applicable)\b)"
+    r"|what(?! about\b)|which|who|how(?! about\b)|why"
+    r"|when (?:do|does|did|is|are|was|were|will|should|can|has|have)"
+    r"|(?:(?:de|din|in|pe|cu) )?(?:unde(?! (?:se poate|e posibil|e cazul)\b)|ce(?![ -]ar fi\b)|care|cine|cate|cati)"
+    r"|(?:cand (?:se|s-a|s-au|e|este|sunt|a|au|ruleaza|porneste|incepe)"
+    r"|cum (?:se|s-a|e|este|sunt|a|au|ar|pot|poti|putem|merge|functioneaza|arata))(?: \w+)?"
+    r"(?!.*\b(?:fa|sterge|stergeti|roteste|rotiti|publica|lanseaza|ruleaza|goleste)\b))\b")
+_A_FILE = r"(?= (?:(?:up|the|file|script|si|fisierul|scriptul) )*(?:\S*\w[./_]\S|(?:\w+ )?(?:file|script)\b|fisierul\b|scriptul\b))"
+_READS = (
+    r"(?:read|show|list|quote|explain|describe|summari[sz]e|find|locate|search|grep|look (?:at|for|up|in|through)|inspect|cat|view"
+    r"|see(?! (?:to|that)\b)|know|understand|point me|(?:tell|give) (?:me|us)|get me|return|raport\w*|report|count|compar\w*"
+    r"|(?:is|are) there|do we have|exista|avem(?! de\b)"
+    rf"|open{_A_FILE}|deschi(?:de|zi|deti){_A_FILE}|citest?[ei]\w*|citi(?:ti)?|arat\w*|spui|(?:spune|zi|da)(?:ti)?-(?:mi|ne)|explic\w*"
+    r"|descri\w*|vezi(?! sa\b)|vad|listeaz\w*|listezi|caut\w*|gas\w*|enumer\w*|insir\w*|rezum\w*|uita-te|stiu|stim|inteleg)\b"
+    r"(?! (?:un|o|a|another|inca un) (?:deploy|release|rollback)(?: (?:in|on|to|now|acum|pe)\b|$))")
+_FORBIDS = r"(?:do not|don't|dont|never|nu|fara|without)\b(?! (?:forget|hesitate|mind|matter|wait|uita|uitati|ezita|conteaza)\b)"
+# An order about what another part names ("open deploy.sh and run it"): the risk of the whole brief is its own.
+_ACTS_ON_IT = (r"(?!(?:put|keep|group|sort|order|note)\b|(?:pune|lasa|noteaza)-)(?:\w+ (?:it|them|that|those|these)\b|\w+-(?:l|o|le|i)\b"
+               r"|(?:run|execute)(?! (?:an? |the )?(?:grep|rg|find|ls|git (?:log|grep|show|diff|status))\b)|start(?! (?:with|from|at|by)\b)"
+               r"|launch|trigger|proceed|continue|go ahead|ruleaza|rulati|executa|porneste(?! de la\b)|lanseaza|continua)\b")
+# "who can create, edit or delete a project" is one question, "where is the key and rotate it" is a question and an order.
+_ONE_LIST = (r"(\b(?:(?:do|does|did|can|could|would|should|may|might|will)(?! you\b)(?: [^\s,]+){1,3}|(?:poate|pot|putem)(?: [^\s,]+){1,3}"
+             r"|(?:we|they|who|cine) [^\s,]+))((?:, \w+){0,6}),? (?:and|or|si|sau) (?!\w+(?: (?:it|them)\b|-(?:l|o|le|i)\b))")
+_PART_END = (r"[.,:;!?](?=\s|$)|\n"
+             r"|\b(?:and|then|but|afterwards|after (?:that|this)|si|apoi|dar|iar|dupa (?:aia|aceea|asta|care))\b(?!-)")
+# Romanian orders that stand behind a question or a look-up without a stop: "unde sunt cheile roteste-le".
+_SAID_LATE = r"\bfa(?:ceti)? (?:un )?(?:deploy|release|rollback)\b|\b(?:sterge|roteste|publica|lanseaza|ruleaza)-(?:l|o|le|i)\b"
+
+
+def _orders(mod, tool_input: dict) -> list:
+    """The parts of a brief that neither read, ask nor forbid."""
+    def parts(text):
+        text = re.sub(_ONE_LIST, lambda m: m[1] + m[2].replace(",", " ") + " ", mod.fold_text(text))
+        return [part for part in re.split(_PART_END, text) if part.strip()]
+
+    prompt = parts(str(tool_input.get("prompt") or ""))
+    # A label says what the work is about ("Deploy steps"); it is the order only where the prompt asks for nothing.
+    asked = any(re.match(f"{_POLITE}(?:{_QUESTION}|{_READS})", part) for part in prompt)
+    return [part for part in (prompt if asked else parts(_brief(tool_input)))
+            if re.search(_SAID_LATE, part) or not re.match(rf"{_POLITE}(?:{_QUESTION}|{_READS}|{_FORBIDS})", part)
+            and not (len(part.split()) == 1 and re.search(r"\w[./_]", part))]  # the next file of a list
+
+
+def _acts_on_it(orders) -> bool:
+    return any(re.match(_POLITE + _ACTS_ON_IT, part) for part in orders)
+
+
+def _orders_a_live_step(policy, mod, d, tool_input: dict) -> bool:
+    """A brief of no known class, or one that sounds like a look-up, that orders a critical step or a live operation
+    (deploy, delete, rotate). Decided on the verb that is ordered: to read, list or ask about one is a look-up."""
+    if d.task_class not in ("unclassified", "explore", "summarize"):
+        return False
+    if d.task_class == "unclassified" and _risk_label(d) == "critical":
+        return True
+
+    def risk(text):
+        return mod.route(policy, text.replace("_", " "), for_subagent=True, role="implementer")  # delete_user deletes
+
+    if not _risk_label(risk(_brief(tool_input))):
+        return False
+    orders = _orders(mod, tool_input)
+    if _acts_on_it(orders):
+        return True
+    as_worker = risk(". ".join(orders))
+    return bool(_risk_label(as_worker)) and not _deferred(as_worker)
+
+
+# Weaknesses the router's list has no word for, and secrets that lie open.
+_WEAK_TOO = (r"weakness\w*|slabiciun\w*|leak(?:s|ed|ing)?|scurger\w*|hard-?coded|hardcodat\w*"
+             r"|exposed (?:\w+ )?(?:secret|credential|password|key|token)s?")
+_OPEN_SECRETS = (r"\b(?:find|grep|caut\w*|gas\w*|(?:search|look|scan|caut\w*)(?: [^\s,]+){0,5}? (?:for|dupa))"
+                 r"(?: (?:any|all|the|plain|plaintext|open|valid|real|toate|orice|eventuale)){0,3}"
+                 r" (?:secrets|passwords|credentials|api keys|tokens|secrete|parole|credentiale|chei api)"
+                 r"(?= *$| (?:in|inside|from|left|that|committed|stored|written|din|scrise|salvate|lasate|ramase)\b)")
+_CODE_THING = r"(?:class|enum|type|table|function|module|field|column|page|clasa|tabela|tabelul|functia|modulul|campul|coloana|pagina)"
+_THING = (r"(?:scanner|table|template|report|page|docs?|documentation|class|enum|type|model|module|function|field|column|file|folder"
+          r"|test|checker|parser|handler|endpoint|api|id|count|label|form|screen|dashboard|schema|config|registry|database|db|feed|badge"
+          r"|policy|section|script|tabel|sablon|raport|pagin|clas|modul|functi|camp|coloan|fisier|scaner|registr|sectiun|documentati)")
+_PLACE = r"\b(?:where|which|who|unde|care|cine|in ce|ce (?:fisier|modul|test|script|clas|functi|pagin|tabel)\w*)\b"
+_KEPT_THERE = (r"\b(?:document|defin|declar|show|display|stor|sav|log(?:s|ged|ging)?\b|report|record|track|handl|render|configur|test|cover"
+               r"|pars|import|publish|print|load|check|hash|mask|count|sen[dt]|keep|kept|process|afis|salv|stoc|scri[ue]|raport|inregistr"
+               r"|trat|acoper|public|tin|pastr|incarc|numar|trimi)")
+_HAS = r"\b(?:has|have|had|with|contains?|containing|got|au|avem|aveti|exista|contin|contine|cu)(?: \w+){0,2} $"
+
+
+def _looks_for_weaknesses(root, tool_input: dict) -> bool:
+    """The brief looks for security problems. The words are the router's own list, from the pinned root, and a few more.
+    A question about the place of a thing that is named after one ("where is the vulnerabilities table") does not."""
+    from privacy_signals import fold  # noqa: E402
+    try:
+        words = json.loads((root / "04_CONFIG" / "agent_router.json").read_text(encoding="utf-8"))["signals"]["weaknesses"]
+        listed = [re.escape(fold(w)).replace(r"\*", r"\w*").replace(r"\ ", r"[\s_-]+") for w in words]
+    except (OSError, ValueError, KeyError, TypeError):
+        listed = []  # an older registry; a broken one is refused by the router itself
+    weakness = re.compile(rf"\b(?:{'|'.join([*listed, _WEAK_TOO])})\b")
+    for part in re.split(r"[.,:;!?](?=\s)|\n", "\n".join(map(fold, _brief(tool_input).splitlines()))):
+        if re.search(_OPEN_SECRETS, part):
+            return True
+        for m in weakness.finditer(part):
+            before, after = part[max(0, m.start() - 120):m.start()], part[m.end():m.end() + 40]
+            place = re.search(_PLACE, before)
+            opened = place or re.match(r"\W*(?:find|open|read|locate|caut|gas|deschid|citest)", before)
+            named = (re.match(rf"(?: (?:password|secret|credential|key|token)s?)?[ _-](?:{_THING}|list)s?\b"
+                              r"(?! (?:them|it|each|every|all|the)\b)", after)
+                     or re.search(rf"\b{_CODE_THING} $", before)
+                     or opened and re.search(rf"\b(?:{_THING}{'|list' if place else ''})\w* (?:about|on|of|de|despre|privind)"
+                                             r" (?:the )?$", before))
+            kept = place and not re.search(_HAS, before) and (
+                re.search(_KEPT_THERE, before[place.end():])
+                or re.match(rf"(?: (?!(?:in|on|of|from|with|din|la)\b)\w+)? {_KEPT_THERE}", after))
+            if not named and not kept:
+                return True
+    return False
+
+
+def _note_spawn(d, live_order: bool = False, orders=()) -> None:
     """Keep what the brief says for gate_and_mark(); a role may have changed the class the decision carries."""
     text_class = d.task_class
     for rule in d.applied_rules:
         m = re.match(r"role:\w+\((\w+)->", rule)
         text_class = m.group(1) if m else text_class
-    _SPAWN.update(text_class=text_class, risk=_risk_label(d) or "medium")
+    _SPAWN.update(text_class=text_class, risk=_risk_label(d) or "medium", live_order=live_order, orders=orders)
 
 
-def _run_vault_router(route_state, data: dict, goal: str, options=()):
-    """Run `routing.route_cli route` in-hook. Returns (decision dict, None) or (None, short cause)."""
+def _run_vault_router(route_state, data: dict, goal: str, options=(), timeout=ROUTER_TIMEOUT):
+    """Run `routing.route_cli route` in-hook. Returns (decision dict, None) or (None, short cause); never raises."""
     # Only a vault root PINNED at install time (~/.claude/skills/cost-router/config.json) ever runs code: the project
     # directory is untrusted input (a cloned repo can be shaped like the vault).
-    root = route_state.pinned_vault_root(data)
-    if root is None:
-        return None, "project is not a pinned vault root"
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
-    pkgs = str(root / "03_IMPLEMENTATION" / "packages")
-    # `-I` (isolated): no PYTHONPATH, no cwd / script-dir on sys.path, no user site; the package path is explicit,
-    # taken from the pinned root. argv list (never a shell); the goal goes to stdin, so it is never an option, is not
-    # shown in a process list and has no command-line limit; stdin and stdout are temp files, not pipes, so neither a
-    # full pipe nor a grandchild holding the handle can outlive the timeout.
-    cmd = [sys.executable, "-I", "-c", _ROUTER_RUNNER, pkgs, "route", "--goal-stdin", *options]
-    fd, tmp = tempfile.mkstemp(prefix="cost-router-route-", suffix=".out")
-    returncode = None
     try:
-        with os.fdopen(fd, "wb") as fh, tempfile.TemporaryFile() as goal_file:
-            try:
-                goal_file.write(goal.encode("utf-8", errors="replace"))
-                goal_file.seek(0)
-                proc = subprocess.Popen(cmd, cwd=str(root), env=env, stdin=goal_file, stdout=fh,
-                                        stderr=subprocess.DEVNULL)
-                try:
-                    returncode = proc.wait(timeout=ROUTER_TIMEOUT)
-                except subprocess.TimeoutExpired:
-                    _kill_tree(proc)
-                    return None, f"timeout {ROUTER_TIMEOUT}s"
-            except Exception as exc:
-                return None, type(exc).__name__
-        out = Path(tmp).read_bytes().decode("utf-8", errors="replace")
-    finally:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-    i = out.find("{")
-    dec = None
-    if i >= 0:
-        try:
-            dec, _ = json.JSONDecoder().raw_decode(out[i:])
-        except ValueError:
-            dec = None
-    # the JSON status wins whatever the exit code: route_cli exits 1 on BLOCKED
-    if isinstance(dec, dict) and isinstance(dec.get("status"), str):
-        return dec, None
-    if returncode:
-        return None, f"exit {returncode}"
-    return None, "no JSON output" if i < 0 else "no status"
+        root = route_state.pinned_vault_root(data)
+        if root is None:
+            return None, "project is not a pinned vault root"
+        from vault_router import run_router  # noqa: E402
+        return run_router(root, goal, options, timeout)
+    except Exception as exc:
+        return None, type(exc).__name__
 
 
-def _kill_tree(proc) -> None:
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], stdin=subprocess.DEVNULL,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
-        else:
-            proc.kill()
-    except Exception:
-        pass
-    try:
-        proc.kill()
-        proc.wait(timeout=2)
-    except Exception:
-        pass
+def _router_kind(dec) -> dict:
+    kind = dec.get("classification") if isinstance(dec, dict) else None
+    return kind if isinstance(kind, dict) else {}
 
 
-def _blocked_reason(dec: dict) -> str:
+def _only_the_router_saw_the_order(route_state, data: dict, dec: dict) -> bool:
+    """The router knows words of danger that this hook does not ("what about deleting the old users"). Where it read a
+    risk this hook did not, a brief for Explore may still ask about that, but not order it."""
+    seen, orders = _router_kind(dec).get("risk"), _SPAWN.get("orders") or ()
+    if _SPAWN.get("text_class") not in ("unclassified", "explore", "summarize"):
+        return False
+    if seen == "critical":
+        return True
+    if seen != "high" or _SPAWN.get("risk") != "medium" or not orders:
+        return False
+    if _acts_on_it(orders):
+        return True
+    answer, _ = _run_vault_router(route_state, data, ". ".join(orders), ["--subagent=vault-worker", "--host=claude_code"],
+                                  ADVICE_TIMEOUT)
+    return _router_kind(answer).get("risk") not in ("low", "medium")
+
+
+def _accepted_instead(route_state, data: dict, goal: str, options, dec: dict, stype: str, weaknesses: bool = False):
+    """After a refusal: (the registered subagent the router does accept for this work, that decision) or (None, None)."""
+    refused = options[0].partition("=")[2]
+    kind = _router_kind(dec)
+    judgement = weaknesses or "security" in (kind.get("capabilities") or ()) or kind.get("task_class") in ("review", "design", "frontier")
+    other = "vault-reviewer" if judgement or refused == "vault-worker" else "vault-worker"
+    if other in (refused, stype) or "--local-only" in options:  # private work: every Claude agent is refused
+        return None, None
+    answer, _ = _run_vault_router(route_state, data, goal, [f"--subagent={other}", *options[1:]], ADVICE_TIMEOUT)
+    contract = answer.get("execution_contract") if answer and answer.get("status") in ("ROUTED", "PLANNED") else None
+    return (other, answer) if isinstance(contract, dict) and contract.get("subagent_type") == other else (None, None)
+
+
+def _blocked_reason(dec: dict, instead=None) -> str:
     detail = None
     for key in ("rejected", "warnings", "reason"):  # never the fixed policy_gates list
         val = dec.get(key)
@@ -255,7 +370,8 @@ def _blocked_reason(dec: dict) -> str:
     elif detail is not None and not isinstance(detail, str):
         detail = json.dumps(detail, ensure_ascii=False, default=str)
     detail = " ".join((detail or "no detail").split())[:160]
-    return (f"cost-router: Vault router BLOCKED this dispatch ({detail}); do the work directly or change the task")
+    way_out = f"spawn {instead} for it, " if instead else ""
+    return f"cost-router: Vault router BLOCKED this dispatch ({detail}); {way_out}do the work directly or change the task"
 
 
 def _is_current(route_state, sid, epoch) -> bool:
@@ -284,35 +400,54 @@ def gate_and_mark(data: dict):
     allows; BLOCKED or an unavailable router denies (and unlocks the capped direct-work allowance)."""
     global _ROUTER_NOTE, _VERIFIER_NOTE
     _ROUTER_NOTE = _VERIFIER_NOTE = ""
+    unanswered = False  # the router has to say yes and has not done so yet: an error then denies
     try:
         import route_state  # noqa: E402
         sid = data.get("session_id")
         state = route_state.load(sid)
-        if state is None:
-            return None
+        tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
         if _owner_keeps_it_here(route_state, state):
             return LOCAL_ONLY_REASON
+        if _marked_local(route_state, tool_input):
+            return MARKED_LOCAL_REASON
+        if state is None:
+            return None
         epoch, task_class = state.get("epoch"), state.get("task_class")
         risk = _SPAWN.get("risk", "critical")  # a spawn nobody could classify never rides on an earlier receipt
-        tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-        if (not route_state.enforcement_disabled() and not state.get("direct")
-                and task_class in route_state.VAULT_GATED_CLASSES and route_state.in_vault(data)
-                and ((private := _brief_keeps_it_here(tool_input, state)) is not False  # no earlier answer covers such a brief
-                     or not state.get("vault_routed") and not _cached_receipt(route_state, sid, task_class, risk))):
-            asked = str(tool_input.get("subagent_type") or "").strip().lower()
-            options = [f"--subagent={_router_subagent(asked)}", "--host=claude_code", *(["--local-only"] if private else [])]
+        gated = (not route_state.enforcement_disabled() and not state.get("direct")
+                 and task_class in route_state.VAULT_GATED_CLASSES and route_state.in_vault(data))
+        unanswered = gated
+        asked = str(tool_input.get("subagent_type") or "").strip().lower()
+        private = gated and _brief_keeps_it_here(tool_input, state)
+        weaknesses = gated and _looks_for_weaknesses(route_state.pinned_vault_root(data), tool_input)
+        no_look_up = weaknesses or gated and _SPAWN.get("live_order", True)
+        # No earlier answer covers private work, nor a brief for Explore that is no look-up.
+        if gated and (private is not False or no_look_up and asked == "explore"
+                      or not state.get("vault_routed") and not _cached_receipt(route_state, sid, task_class, risk)):
+            options = [f"--subagent={_router_subagent(asked, no_look_up)}", "--host=claude_code",
+                       *(["--local-only"] if private else [])]
             if _SPAWN.get("risk") in ("high", "critical"):
                 options.append(f"--risk={risk}")  # as this hook read it, description included
             goal = _goal(tool_input)
             if state.get("cloud_ok") is True and private is False:
                 goal = _goal_without_privacy_words(goal)
             dec, cause = _run_vault_router(route_state, data, goal, options)
-            status = dec.get("status") if dec else None
+            status, instead = dec.get("status") if dec else None, None
+            if status == "BLOCKED":
+                instead, answer = _accepted_instead(route_state, data, goal, options, dec, asked, weaknesses)
+                if (instead == "vault-worker" and options[0] == "--subagent=Explore" and not no_look_up
+                        and _router_kind(dec).get("risk") in ("low", "medium", "high")
+                        and not _only_the_router_saw_the_order(route_state, data, dec)):
+                    # a look-up that sounds riskier to the router ("who calls delete_user"), or is one by its label only
+                    dec, status = answer, answer["status"]
+            elif status and asked == "explore" and _only_the_router_saw_the_order(route_state, data, dec):
+                dec, status, instead = {"reason": "the brief orders a risky step, it is no look-up"}, "BLOCKED", "vault-worker"
             if status in ("ROUTED", "PLANNED"):
                 contract = dec.get("execution_contract")
                 contract = contract if isinstance(contract, dict) else {}
                 stype = contract.get("subagent_type")
                 via = contract.get("execute_via")
+                unanswered = via != "claude_code_agent_tool"
                 verifier = dec.get("verifier") if isinstance(dec.get("verifier"), dict) else {}
                 verifier = contract.get("verifier_subagent_type") or verifier.get("runtime_id")
                 verifier = "".join(c for c in str(verifier or "") if c.isprintable())[:60] or None
@@ -335,12 +470,13 @@ def gate_and_mark(data: dict):
                 # never close both paths: tell hook_enforce_route.py direct work is now allowed (capped)
                 _mark(route_state, sid, epoch, "delegation_denied")
                 if status == "BLOCKED":
-                    return _blocked_reason(dec)
+                    return _blocked_reason(dec, instead)
                 return f"{VAULT_ROUTER_REASON} (in-hook router unavailable: {cause or 'status ' + str(status)[:40]})"
+        unanswered = False
         if not state.get("delegated"):
             _mark(route_state, sid, epoch, "delegated")  # a marker file: no counter write can clear it
-    except Exception:
-        return None
+    except Exception as exc:
+        return f"{VAULT_ROUTER_REASON} (the gate failed: {type(exc).__name__})" if unanswered else None
     return None
 
 
@@ -1108,27 +1244,36 @@ _CHECK_WORK = (  # compiled on first use, like the script patterns below: most s
     rf"|\bverifica(?= (?:unde\b|cate\b|cati\b|cine (?:importa|foloseste)\b|(?:ce|care) {_LOOKED_FOR}\b))"
     r"|\bcheck (?:that|whether|if) (?:(?:the|all|these|unit) )*tests? (?:still )?pass(?:es)?\b"
     r"|\bverifica daca (?:trec (?:toate )?testele|testele trec)\b"
-    r"|\bregression (?=tests?\b|suite\b)|\b(?:tests?|pytest|teste|testele|testul|lint|linter)\b")
+    r"|\bregression (?=tests?\b|suite\b)|\b(?:tests?|pytest|teste|testele|testul|lint|linter(?:ul)?)\b")
+# A brief that only names a test ("translate the test report") orders no check.
+_ORDERS_CHECK = (r"(?:^|\n)\W*(?:pytest|lint)\b"
+                 r"|\b(?:(?:re-?)?run|running|execute|start|check|verify|rul(?:ez|eaz|at)\w*|execut\w*|porn\w*|verific\w*)\b[^.;\n]{0,60}?"
+                 r"\b(?:checks?|tests?|pytest|teste|testele|testul|lint|linter(?:ul)?)\b|\bcheck\.(?:py|sh|ps1)\b")
 
 
 def _role_choice(policy, mod, stype: str, brief: str, d, explicit):
-    """(target, decision) for look-up and check work of a read-only role, inside the role's own tier range; None when
-    the general rules decide: another agent, any detected risk, a review, design or frontier brief."""
+    """(target, decision) for a read-only role: look-up and check work stays inside the role's own tier range, and for
+    other work a model the caller names may lie above it. None when the general rules decide: another agent, any
+    detected risk, a review, design or frontier brief."""
     if _risk_label(d) or (d.task_class == "unclassified" and explicit is None):
         return None
     tiers = _role_range(stype)
     if tiers is None:
         return None
-    task_class = d.task_class
-    if task_class not in ("explore", "summarize", "unclassified"):
-        text = re.sub(_CHECK_WORK, " ", mod.fold_text(brief))
-        task_class = mod.route(policy, text, for_subagent=True).task_class
+    task_class, checks = d.task_class, False
+    if task_class not in ("explore", "summarize"):
+        text = mod.fold_text(brief)
+        checks = bool(re.search(_ORDERS_CHECK, text))
+        if task_class != "unclassified":
+            task_class = mod.route(policy, re.sub(_CHECK_WORK, " ", text), for_subagent=True).task_class
     if task_class in ("review", "design", "frontier"):
         return None
     import dataclasses
     lo, default, hi = tiers
-    if task_class == "implement":
-        default = policy.max_tier(default, policy.task_classes["implement"].model)
+    if task_class == "implement":  # more than a check: never below the model of that work, whatever the caller names
+        lo = default = policy.max_tier(default, policy.task_classes["implement"].model)
+    if explicit and (task_class == "implement" or task_class == "unclassified" and not checks):
+        hi = policy.max_tier(hi, explicit)  # apply_session_policy keeps it at the tier of the session
     target = max(lo, min(explicit or default, hi, key=policy.rank), key=policy.rank)
     shown = "explore" if task_class == "unclassified" else task_class
     return target, dataclasses.replace(d, task_class=shown, applied_rules=(f"role:read_only({d.task_class}->{shown})",))
@@ -1555,9 +1700,11 @@ def _agents_elsewhere(data: dict, off: bool) -> int:
     named = not workflow and tool_input.get("model")
     try:
         import route_state  # noqa: E402
-        if _owner_keeps_it_here(route_state, route_state.load(data.get("session_id"))):
+        reason = (LOCAL_ONLY_REASON if _owner_keeps_it_here(route_state, route_state.load(data.get("session_id")))
+                  else MARKED_LOCAL_REASON if _marked_local(route_state, tool_input) else None)
+        if reason:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                     "permissionDecisionReason": LOCAL_ONLY_REASON}}))
+                                                     "permissionDecisionReason": reason}}))
             return 0
         tid = str(data.get("tool_use_id") or "")
         if not named and tid and route_state.seen_event(data.get("session_id"), "models:" + tid):
@@ -1726,7 +1873,7 @@ def _main() -> int:
     if definition_note:
         pnote = "; ".join(x for x in (pnote, definition_note) if x)
     if d is not None:
-        _note_spawn(d)
+        _note_spawn(d, _orders_a_live_step(policy, mod, d, tool_input), _orders(mod, tool_input))
     reason = None if off else gate_and_mark(data)  # OFF: no Vault-router gate, no delegation marker
     if reason:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",

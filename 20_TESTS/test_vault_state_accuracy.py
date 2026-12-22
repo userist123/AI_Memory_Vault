@@ -277,9 +277,10 @@ def _row(text: str, first_cell: str) -> str:
 _MCP_SERVER = "03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py"
 _ROUTE_LAUNCHER = "cognitive_core/route_cli.py"  # the same command from the repository root; asks nothing by itself
 _ADAPTER = ".agents/hooks/vault_hook.py"  # the hook of Codex, Gemini CLI and Antigravity
+_SPAWN_HOOK, _RUNNER = ".claude/skills/cost-router/hook_agent_model.py", ".claude/skills/cost-router/lib/vault_router.py"
 _ROUTE_CONSUMERS = {  # source file -> what in it consults the router
-    ".claude/skills/cost-router/hook_agent_model.py": "run_module('routing.route_cli'",
-    ".claude/skills/cost-router/lib/vault_router.py": "run_module('routing.route_cli'",
+    _SPAWN_HOOK: "from vault_router import run_router",
+    _RUNNER: "run_module('routing.route_cli'",
     _MCP_SERVER: "from routing.unified_route import",
     _ADAPTER: "from routing.unified_route import",
 }
@@ -293,9 +294,10 @@ def test_the_routing_row_names_exactly_the_consumers_the_code_has(state_text):
     assert _production_importers("routing", ("routing", "agent_bridge")) == sorted([_ROUTE_LAUNCHER, _MCP_SERVER, _ADAPTER]), "update VAULT_STATE.md section 3"
     assert "`python -m cognitive_core.route_cli`" in row
     skill = REPO / ".claude" / "skills" / "cost-router"
-    children = {p.relative_to(REPO).as_posix() for p in skill.rglob("*.py")
-                if "run_module('routing.route_cli'" in p.read_text(encoding="utf-8")}
-    assert children | {_MCP_SERVER, _ADAPTER} == set(_ROUTE_CONSUMERS), "a consumer changed; update VAULT_STATE.md section 3"
+    sources = {p.relative_to(REPO).as_posix(): p.read_text(encoding="utf-8") for p in skill.rglob("*.py")}
+    assert [path for path, text in sources.items() if "routing.route_cli'" in text and "run_module(" in text] == [_RUNNER]
+    callers = {path for path, text in sources.items() if re.search(r"\bvault_router import|\bimport vault_router\b", text)}
+    assert callers | {_RUNNER, _MCP_SERVER, _ADAPTER} == set(_ROUTE_CONSUMERS), "a consumer changed; update VAULT_STATE.md section 3"
     for path, call in _ROUTE_CONSUMERS.items():
         assert call in (REPO / path).read_text(encoding="utf-8")
         assert path.rsplit("/", 1)[-1] in row, f"the routing row does not name {path}"
@@ -311,8 +313,7 @@ def test_dispatch_and_feedback_are_still_manual_as_the_card_says(state_text):
     for path in (_MCP_SERVER, _ADAPTER, "03_IMPLEMENTATION/packages/routing/unified_route.py"):
         assert not acting.search((REPO / path).read_text(encoding="utf-8")), f"{path} reaches dispatch or feedback"
     assert acting.search("from .dispatcher import x") and acting.search("from routing.feedback import FeedbackStore")
-    hook = (REPO / ".claude/skills/cost-router/hook_agent_model.py").read_text(encoding="utf-8")
-    assert '_ROUTER_RUNNER, pkgs, "route"' in hook
+    assert '_ROUTER_RUNNER, pkgs, "route"' in (REPO / _RUNNER).read_text(encoding="utf-8")
 
 
 def test_agent_bridge_is_still_unwired_as_the_card_says(state_text):

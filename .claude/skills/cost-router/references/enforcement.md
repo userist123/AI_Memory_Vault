@@ -40,8 +40,20 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   `--risk=<level>` when it read the brief as high or critical, and `--local-only` when the brief asks to stay on this
   machine. ROUTED/PLANNED records the receipt and allows (context line `vault-router: <status> -> <subagent_type>`, only
   with COST_ROUTER_VERBOSE_ROUTE=1; the line `independent verifier required: <agent>` always, except for a reviewer);
-  BLOCKED, a crash, a timeout or unparsable output denies and sets `delegation_denied` (fallback text: run the router
-  in Bash). A Bash call counts as a router receipt only when it is ONE plain command (no `;` `&` `|` redirect,
+  BLOCKED, a crash, a timeout, output that is not exactly one decision, or an error of the gate itself denies and sets
+  `delegation_denied` (fallback text: run the router in Bash). After BLOCKED the hook asks once more, for 1.5 s, whether
+  `vault-reviewer` or `vault-worker` may do the work, and the refusal names that subagent.
+  A brief for `Explore` is put to the router by what it says: a look-up or a summary at medium risk as `Explore`; at high risk
+  ("where is the password checked") as `vault-worker`; at critical risk as `Explore`, which the router refuses; a review, design or
+  frontier brief as `vault-reviewer`; an implementation, or a brief of no known class, as `vault-worker`. The risk floor still picks
+  the model. When the router refuses a look-up at medium risk, as this hook read it, because it reads a high risk itself
+  ("who calls delete_user") or knows no class for it, the answer for `vault-worker` counts.
+  Two kinds of briefs only bear the name of a look-up. `Explore` is refused for them whatever receipt exists, and so is another
+  agent whose brief would have been put as a look-up: one that searches for security problems or for secrets lying open
+  (`signals.weaknesses` of `04_CONFIG/agent_router.json` and a few words of the hook), and one that orders a live operation or, with
+  no known class, names a critical step. A question about the place of a thing that is named after a weakness ("which test covers the
+  vulnerability scanner") is no such search, and to read, list or ask about a deploy or a deletion orders none. An operation only the
+  router recognises is refused for `Explore` when no receipt exists. A Bash call counts as a router receipt only when it is ONE plain command (no `;` `&` `|` redirect,
   backtick, `$(`, newline or comment) whose interpreter is a recognised launcher (python/python3/py [-3], `uv run python`,
   behind `env`/`VAR=x`) and that runs `-m routing.route_cli route|dispatch` or its launcher `-m cognitive_core.route_cli
   route|dispatch` (module form only, never inside `-c`; `advise` is no receipt) or the
@@ -87,15 +99,18 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   of the first line it counts in every text (prompt, goal, brief, message) and for every router. Typed by the owner it holds
   for every prompt of the session (`local_mark` in the route state, `#local on` in the route line) until the owner types
   `#cloud`; words that read as private, and a `#local` nobody typed, count for their prompt and its short follow-ups.
-  `#cloud` allows cloud agents whatever this prompt or the one before it says; it counts only in what the owner typed, holds for the short follow-ups
-  (`cloud_ok`) and ends with the next full prompt, with `#local` or with a follow-up that gives a private order. While it holds, a brief is judged by `#local` only, and the sentences that read as
-  private are left out of the goal the Vault router gets. It lifts neither the local-only specialists of the Fable gate nor
+  In a text that goes to an agent (brief, label, message; where the matcher sends such calls here, also the prompt of a new
+  session, the arguments of a workflow and the strings of its script) the hooks refuse the call, in every project and for
+  every kind of work; neither `#direct` nor `#cloud` lifts that.
+  `#cloud` allows cloud agents whatever this prompt or the one before it says; it counts only in what the owner typed, holds for the
+  short follow-ups (`cloud_ok`) and ends with the next full prompt, with `#local` or with a follow-up that gives a private order. While
+  it holds, a brief is judged by `#local` only, and the sentences that read as private are left out of the goal the Vault router gets.
+  It lifts neither the local-only specialists of the Fable gate nor
   the delegation rule. A private order in the middle of a text over 4,500 characters is not followed, because it may be
   pasted; the prompt hook says so in one line.
 - **Overrides**: `#direct` and `COST_ROUTER_ENFORCE=0` lift the delegation rule and the Vault router-first gate. They do
   not disable the Fable model guard. The marks (`#direct`, `#escalate`, `#cloud`) count only as the first or the last word of
-  the FIRST line
-  of what the owner typed; anywhere else they are a mention, and the prompt hook says so. The Agent hook blocks when its
+  the FIRST line of what the owner typed; anywhere else they are a mention, and the prompt hook says so. The Agent hook blocks when its
   policy cannot be validated for a Fable-sensitive spawn, when the registered user-scope copy is
   stale, or when the hook cannot execute (the Agent handler uses `onFailure: block`). The
   enforce-route handler also uses `onFailure: block` and its launcher propagates the script's exit code,
@@ -162,6 +177,9 @@ This file describes what the hooks enforce; the hooks are the source of truth.
 - An explicit `model` is capped the same way on EVERY class, an unclassified brief included (W7): above the session tier ->
   session tier + note; unclassified without `model` and an agent default (frontmatter `model:` or `CLAUDE_CODE_SUBAGENT_MODEL`)
   above the session tier -> `updatedInput.model` = session tier + note. `#escalate` allows with a note.
+- A read-only role of this skill (`Explore`, `check-runner`, `dfir-analyst`) keeps look-up and check work inside its own tier
+  range, so `model: opus` becomes sonnet there. For other work an explicit stronger model is kept up to the session tier, and
+  implementation work never runs below the model of its class, whatever the caller names.
 - R2-1: the agent default is read from the project `.claude/agents/<type>.md`, then the user `~/.claude/agents/<type>.md`
   (matched by directory listing; the type name is never a path). A plugin type (`a:b`), a path-like name, a non-built-in
   type with no agent file, an unreadable file or an unrecognised `model:` is UNKNOWN -> session tier + note, even with
@@ -318,11 +336,14 @@ is a speed bump and not a sandbox: it fails open on any hook error, and only the
 ## 4E. Vault Agent Router on demand (Opus as main advisor)
 
 Opus as main advisor runs `python -I <installed cost-router>/lib/vault_router.py route --goal "<text>" [--json]` when it
-wants the Agent Router's decision, from any project. The vault root is the first root pinned in the installed
+wants the Agent Router's decision, from any project. `--goal-stdin` reads the goal from standard input instead: for a long
+goal, or one that should not stand in a process list. The vault root is the first root pinned in the installed
 `config.json` that still passes the M2 link/realpath check, never the cwd or the project; nothing configured is exit 3.
 It runs the vault's `routing.route_cli route` (argv list, no shell, cwd = pinned root, 20 s timeout; `-I` ignores
 PYTHONPATH, so the child puts the pinned packages dir on `sys.path` itself) and prints status, primary agent, verifier and
-`execute_via`. Exit 0 ROUTED/PLANNED, 4 BLOCKED, 5 timeout or crash. The goal is one argv element and is never logged. A
+`execute_via`. Exit 0 ROUTED/PLANNED, 4 BLOCKED, 5 timeout or crash. The Agent hook calls the router through the same function
+(`run_router`), with its own root and 5 s: the goal goes to the child on standard input and is never logged, and input and
+output are nameless temporary files, so nothing stays on the disk. A
 project-local `routing/route_cli.py` is never executed. `hook_enforce_route` counts this call as a router receipt, like
 `python -m routing.route_cli route|dispatch`. The automatic in-hook router gate stays inside pinned vault roots only;
 outside them nothing calls the router unless the advisor runs the wrapper. On timeout the wrapper kills the whole
