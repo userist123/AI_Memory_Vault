@@ -11,3 +11,7 @@
 # the owner's loganalyzer branch; a well-known identifier, no secret. Checked 2026-11-21 against the
 # commit content; it failed the history scan of every pull request. Owner standing instruction.
 674ca0e62f2231b0d9f8742c6b5183988dd9279b:02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.Dfir.Core/Analysis/LocalSecurityAudit.cs:generic-api-key:21
+# curl-auth-user matched an invented command line in a unit test on the owner's loganalyzer branch; the
+# test checks that a password is never shown. Example user, reserved host example.invalid, no secret.
+# Checked 2026-12-22 against the commit content; exception approved by the owner.
+55cc89c535328075bd7b7541ed9c0d040d28e1ac:02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.UI.Tests/EventFactsTests.cs:curl-auth-user:172

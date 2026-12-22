@@ -115,6 +115,15 @@ def test_machine_made_turns_are_one_list_in_the_three_hooks():
     assert lists[0] == lists[1] == lists[2] and len(lists[0]) == 13
 
 
+def test_the_design_hook_answers_the_labelled_prompts_like_the_registries():
+    """The hook of designer-ui is a third reader of the same requests: it may not advise design work on anything else."""
+    hook = _load("designer_hook", SKILLS / "designer-ui" / "hook_designer_ui.py").is_design_request
+    screens = {"designer-ui", "unslop", "creative-web-director"}
+    rows = GOLDEN["prompts"]
+    assert [r["prompt"] for r in rows if r["skill"] == "designer-ui" and not hook(r["prompt"])] == []
+    assert [r["prompt"] for r in rows if r["skill"] not in screens and hook(r["prompt"])] == []
+
+
 # ---- default order between overlapping skills ------------------------------------------------------------------------
 
 @pytest.mark.parametrize("prompt,want", [
