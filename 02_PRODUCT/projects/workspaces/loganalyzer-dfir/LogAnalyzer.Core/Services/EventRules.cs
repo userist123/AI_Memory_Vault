@@ -613,7 +613,7 @@ namespace LogAnalyzer.Core.Services
             bool odd = !known.Portable && EventFacts.IsUserFolder(file);
             return new EventJudgement("Driver cu vulnerabilități cunoscute", odd ? "High" : "Medium", "T1068",
                 $"Driverul „{EventFacts.FileName(file)}” ({known.Product}) are versiuni cu vulnerabilități publicate, prin care un program poate ajunge la drepturile nucleului Windows; versiunea lui nu se vede aici." +
-                (odd ? " Fișierul stă într-un folder în care poate scrie orice utilizator, nu în cel al produsului." : ""),
+                (odd ? " Fișierul stă într-un folder în care se poate scrie, de obicei, fără drepturi de administrator, nu în cel al produsului." : ""),
                 $"Driverul ține de un produs cinstit; atacatorii îl aduc separat, ca să oprească antivirusul. Verificați dacă produsul ({known.Product}) este instalat și aprobat pe stație. Recunoașterea este după numele fișierului.",
                 $"a fost încărcat un driver care are versiuni cu slăbiciuni cunoscute („{EventFacts.FileName(file)}”), folosite și de atacatori") { Item = EventFacts.Shown(file, 200) };
         }
@@ -640,7 +640,7 @@ namespace LogAnalyzer.Core.Services
                 hits.Add(Hit("Medium", "T1543.003", "Serviciu nou care pornește un interpretor de comenzi", $"Serviciul pornește {s.Command.Program}, nu un program de serviciu.",
                     "Unii administratori fac astfel de servicii pentru scripturi; la fel fac și uneltele de atac de la distanță. Verificați comanda și cine a cerut serviciul."));
             if (EventFacts.IsUserFolder(s.Command.Image))
-                hits.Add(Hit("Medium", "T1543.003", s.IsDriver ? "Driver nou al cărui fișier stă într-un folder de utilizator" : "Serviciu nou al cărui program stă într-un folder de utilizator", "Folderul fișierului este unul în care poate scrie orice utilizator.",
+                hits.Add(Hit("Medium", "T1543.003", s.IsDriver ? "Driver nou al cărui fișier stă într-un folder în care pot scrie utilizatorii" : "Serviciu nou al cărui program stă într-un folder în care pot scrie utilizatorii", "Fișierul stă într-un folder în care se poate scrie, de obicei, fără drepturi de administrator.",
                     "Unele programe cinstite își pun acolo serviciul sau driverul. Verificați semnătura fișierului și cine a instalat programul."));
             if (ordinaryToo && hits.Count == 0)
                 hits.Add(Hit("Low", "T1543.003", s.IsDriver ? "Driver nou instalat în Windows" : "Serviciu nou instalat în Windows", "",
@@ -732,8 +732,8 @@ namespace LogAnalyzer.Core.Services
                     yield return new("Fișier pornit din Descărcări sau din folderul temporar", "Medium", technique,
                         $"Fișierul „{EventFacts.Shown(landed, 200)}” stă în folderul în care ajung fișierele descărcate sau dezarhivate.", caution, "");
                 else if ((HasExtension(c.Image, CodeFiles) ? files : c.Is(CodeHosts) ? files.Skip(1) : []).FirstOrDefault(f => HasExtension(f, CodeFiles) && EventFacts.IsUserFolder(f)) is { } code)
-                    yield return new("Script sau bibliotecă pornită dintr-un folder de utilizator", "Medium", technique,
-                        $"Fișierul „{EventFacts.Shown(code, 200)}” stă într-un folder în care poate scrie orice program pornit de utilizator.", caution, "");
+                    yield return new("Script sau bibliotecă pornită dintr-un folder în care pot scrie utilizatorii", "Medium", technique,
+                        $"Fișierul „{EventFacts.Shown(code, 200)}” stă într-un folder în care se poate scrie, de obicei, fără drepturi de administrator.", caution, "");
             }
         }
 
@@ -804,7 +804,7 @@ namespace LogAnalyzer.Core.Services
                 PasswordDumpers.Contains(source, StringComparer.OrdinalIgnoreCase) ? ("Critical", "Memoria procesului LSASS, deschisă de un program cu numele unei unelte de extras parole", "Numele programului este al unei unelte făcute pentru citirea parolelor.")
                 : dump || source.StartsWith("procdump", StringComparison.OrdinalIgnoreCase) || source.Equals("rundll32.exe", StringComparison.OrdinalIgnoreCase)
                     ? ("High", "Memoria procesului LSASS, deschisă pentru copiere", dump ? "În urma apelului apare biblioteca Windows cu care se copiază memoria unui proces într-un fișier." : "Programul este unul cu care se copiază memoria unui proces într-un fișier.")
-                : EventFacts.IsUserFolder(a.Source) ? ("Medium", "Memoria procesului LSASS, deschisă de un program dintr-un folder de utilizator", "Programul stă într-un folder în care poate scrie orice utilizator.")
+                : EventFacts.IsUserFolder(a.Source) ? ("Medium", "Memoria procesului LSASS, deschisă de un program dintr-un folder în care pot scrie utilizatorii", "Programul stă într-un folder în care se poate scrie, de obicei, fără drepturi de administrator.")
                 : null;
             if (hit is not { } h) return null;
             return new EventJudgement(h.Title, h.Severity, "T1003.001",

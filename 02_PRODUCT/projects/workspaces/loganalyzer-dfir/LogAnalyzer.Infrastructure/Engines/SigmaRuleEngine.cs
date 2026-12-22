@@ -222,15 +222,15 @@ level: medium",
             _rules.Add(new SigmaRuleDefinition
             {
                 Id = "df3a8081-a7b2-4f32-bc81-c77673a38212",
-                Title = "Memoria procesului LSASS, cerută de un program dintr-un folder de utilizator",
+                Title = "Memoria procesului LSASS, cerută de un program dintr-un folder în care pot scrie utilizatorii",
                 Severity = "Medium",
                 MitreTechnique = "T1003.001",
                 ComplianceTag = "NIST SP 800-53 - IA-5",
-                Description = "Un program dintr-un folder în care poate scrie orice utilizator a cerut dreptul de a citi memoria procesului LSASS, care ține parolele. Evenimentul arată dreptul cerut, nu dacă parolele au fost citite; îl cer și unele programe de diagnosticare.",
-                YamlContent = @"title: Memoria procesului LSASS, cerută de un program dintr-un folder de utilizator
+                Description = "Un program dintr-un folder în care se poate scrie, de obicei, fără drepturi de administrator, a cerut dreptul de a citi memoria procesului LSASS, care ține parolele. Evenimentul arată dreptul cerut, nu dacă parolele au fost citite; îl cer și unele programe de diagnosticare.",
+                YamlContent = @"title: Memoria procesului LSASS, cerută de un program dintr-un folder în care pot scrie utilizatorii
 id: df3a8081-a7b2-4f32-bc81-c77673a38212
 status: stable
-description: 'Ce s-a văzut: un program dintr-un folder de utilizator a cerut dreptul de a citi memoria procesului LSASS. Nu dovedește că parolele au fost citite.'
+description: 'Ce s-a văzut: un program dintr-un folder în care pot scrie utilizatorii a cerut dreptul de a citi memoria procesului LSASS. Nu dovedește că parolele au fost citite.'
 logsource:
     product: windows
     service: security

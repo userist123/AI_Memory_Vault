@@ -295,7 +295,7 @@ namespace LogAnalyzer.UI.Tests
             }
             var dropped = EventRules.Judge(ServiceInstalled("x", @"\??\C:\Users\Public\RTCore64.sys", "kernel mode driver", "demand start"))!;
             Assert.Equal(("High", "T1068"), (dropped.Severity, dropped.Technique));
-            Assert.Contains("în care poate scrie orice utilizator", dropped.Seen);
+            Assert.Contains("în care se poate scrie, de obicei, fără drepturi de administrator", dropped.Seen);
         }
 
         [Theory]
