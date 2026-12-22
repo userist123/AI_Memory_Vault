@@ -23,9 +23,12 @@ public sealed record RedactionPolicy(RedactionMode Mode, IReadOnlyCollection<Pii
     public PiiMasker Apply(PiiMasker masker)
     {
         masker.Keep.Clear();
-        foreach (var c in All.Where(c => !Masked.Contains(c))) masker.Keep.Add(c);
+        foreach (var c in Kept) masker.Keep.Add(c);
         return masker;
     }
+
+    /// <summary>The kinds this policy leaves readable.</summary>
+    public IReadOnlyList<PiiCategory> Kept => All.Where(c => !Masked.Contains(c)).ToList();
 
     public static string Name(PiiCategory c) => c switch
     {

@@ -24,6 +24,14 @@ public sealed class PiiMasker
         "NT AUTHORITY", "BUILTIN", "Window Manager", "Font Driver Host", "localhost",
     };
 
+    /// <summary>What a field says when nobody is known: never a name.</summary>
+    private static readonly HashSet<string> Nobody = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "necunoscut", "necunoscută", "necunoscuta", "(necunoscut)", "necunoscut (de confirmat)", "unknown", "(unknown)", "nespecificat", "nedeterminat", "niciunul", "nimeni", "n/a", "na", "null", "(null)", "none", "?",
+        "investigator", "analist", "expert",
+    };
+    private static bool IsNobody(string name) => IsBuiltIn(name) || Nobody.Contains(name.Trim());
+
     private readonly Dictionary<string, string> _users = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _hosts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _ips = new(StringComparer.OrdinalIgnoreCase);
@@ -32,32 +40,74 @@ public sealed class PiiMasker
     private readonly Dictionary<string, string> _serials = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _domains = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _macs = new(StringComparer.OrdinalIgnoreCase);
-    private Regex? _known;
+    private NameIndex? _known;
     private Regex? _knownSerials;
     private bool _serialsDirty;
 
-    // IPv6 candidates (full, compressed, link-local with zone) are validated with IPAddress.TryParse; clock times and MAC addresses never parse as IPv6.
-    private static readonly Regex Ipv6 = new(@"(?<![\w:.%])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[0-9A-Za-z_]+)?(?![\w:])", RegexOptions.CultureInvariant, Rx);
-    // USBSTOR / USB instance ids: the last segment is the device serial (or a Windows-generated id unique to the port).
-    private static readonly Regex InstanceSerial = new(@"(?<pre>\b(?:USBSTOR|USB)\\[^\\\s""'<>|]+\\)(?<s>[^\\\s""'<>|]+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, Rx);
-    // 12-30 hex characters with both digits and letters, not part of a longer word, GUID or hash (hashes are 32+ and never reach here).
-    private static readonly Regex HexSerial = new(@"(?<![\w-])(?=[0-9A-Fa-f]*[0-9])(?=[0-9A-Fa-f]*[A-Fa-f])[0-9A-Fa-f]{12,30}(?![\w-])", RegexOptions.CultureInvariant, Rx);
-    private static readonly Regex Fqdn = new(@"(?<![\w.-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}(?![\w-])", RegexOptions.CultureInvariant, Rx);
-    private static readonly HashSet<string> PrivateSuffix = new(StringComparer.OrdinalIgnoreCase) { "local", "lan", "corp", "internal", "intranet", "home", "domain", "localdomain" };
+    // The edge of an identifier is a letter or a digit beside it: then it is a part of a longer word. A full stop, a comma, a bracket, a quote, „_” and „-” end it
+    // (review R10b: „de la adresa 10.0.0.5.” and „CASE-PC01-20261222” were printed in clear).
+    private const string Left = @"(?<![\p{L}\p{N}])", Right = @"(?![\p{L}\p{N}])";
+    private const string V4 = @"(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)";
+    private static Regex Make(string pattern, RegexOptions more = RegexOptions.None) => new(pattern, RegexOptions.CultureInvariant | more, Rx);
 
-    private static readonly Regex Email = new(@"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", RegexOptions.CultureInvariant, Rx);
-    private static readonly Regex Ipv4 = new(@"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])", RegexOptions.CultureInvariant, Rx);
-    // IPv4-mapped IPv6 written with a dotted tail (::ffff:a.b.c.d, 0:0:0:0:0:ffff:a.b.c.d): one address, so one pseudonym, shared with the plain IPv4.
-    private static readonly Regex MappedIpv4 = new(@"(?<![\w:.])(?:(?:0{1,4}:){5}|::(?:0{1,4}:){0,4})ffff:(?<v4>(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d))(?![\d.])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, Rx);
-    // MAC addresses: aa:bb:cc:dd:ee:ff, aa-bb-cc-dd-ee-ff and aabb.ccdd.eeff (the same address in any notation is one value).
-    private static readonly Regex Mac = new(@"(?<![\w:.-])[0-9A-Fa-f]{2}(?<sep>[:-])(?:[0-9A-Fa-f]{2}\k<sep>){4}[0-9A-Fa-f]{2}(?![\w:-])", RegexOptions.CultureInvariant, Rx);
-    private static readonly Regex MacDotted = new(@"(?<![\w.])[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}(?![\w.])", RegexOptions.CultureInvariant, Rx);
-    // device interface paths use '#': USBSTOR#Disk&Ven_X&Prod_Y&Rev_1.00#serial&0#{guid}
-    private static readonly Regex InstanceSerialHash = new(@"(?<pre>\b(?:USBSTOR|USB)#[^#\s""'<>|]+#)(?<s>[^#\s""'<>|]+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, Rx);
-    private static readonly Regex Sid = new(@"\bS-1-(?:5-21(?:-\d+){3,4}|12-1(?:-\d+){4})\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, Rx);
-    private static readonly Regex ProfilePath = new(@"(?<pre>(?:[A-Za-z]:)?\\(?:Users|Documents and Settings)\\)(?<u>[^\\/:*?""<>|\r\n]+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, Rx);
-    private static readonly Regex Unc = new(@"(?<pre>\\\\)(?<h>[A-Za-z0-9][A-Za-z0-9._-]{0,62})(?=\\)", RegexOptions.CultureInvariant, Rx);
-    private static readonly Regex DomainUser = new(@"\b(?<d>[A-Za-z][A-Za-z0-9-]{0,14})\\(?<u>[A-Za-z0-9._-]{1,64})\b", RegexOptions.CultureInvariant, Rx);
+    // IPv6 candidates (full, compressed, link-local with zone) are validated with IPAddress.TryParse; clock times and MAC addresses never parse as IPv6.
+    private static readonly Regex Ipv6 = Make(@"(?<![\p{L}\p{N}:.%])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[0-9A-Za-z_]+)?(?![\p{L}\p{N}]|:[0-9A-Fa-f:]|\.\d)");
+    // IPv6 with a dotted tail (::ffff:a.b.c.d, 64:ff9b::a.b.c.d): one address, so one pseudonym; the mapped form shares it with the plain IPv4.
+    private static readonly Regex DottedIpv6 = Make(@"(?<![\p{L}\p{N}:.%])(?:[0-9A-Fa-f]{0,4}:){2,6}" + V4 + @"(?!\d|\.\d)");
+    private static readonly Regex Ipv4 = Make(@"(?<!\d)(?<!\d\.)" + V4 + @"(?!\d|\.\d)");
+    // MAC addresses: aa:bb:cc:dd:ee:ff, aa-bb-cc-dd-ee-ff and aabb.ccdd.eeff (the same address in any notation is one value); a longer run of pairs is something else.
+    private static readonly Regex Mac = Make(Left + @"(?<!" + Left + @"[0-9A-Fa-f]{2}[:-])[0-9A-Fa-f]{2}(?<sep>[:-])(?:[0-9A-Fa-f]{2}\k<sep>){4}[0-9A-Fa-f]{2}(?![\p{L}\p{N}]|[:-][0-9A-Fa-f]{2}" + Right + ")");
+    private static readonly Regex MacDotted = Make(@"(?<![\p{L}\p{N}])(?<![\p{L}\p{N}]\.)[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}(?![\p{L}\p{N}]|\.[\p{L}\p{N}])");
+    private static readonly Regex Email = Make(@"(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}" + Right);
+    private static readonly Regex Sid = Make(Left + @"S-1-(?:5-21(?:-\d+){3,4}|12-1(?:-\d+){4})(?!\d)", RegexOptions.IgnoreCase);
+    // Instance ids of a device: the last segment is its serial (or a Windows-generated id unique to the port). Device interface paths use '#':
+    // USBSTOR#Disk&Ven_X&Prod_Y&Rev_1.00#serial&0#{guid}, also after „_??_”.
+    private const string Bus = @"(?:USBSTOR|USB|HID|SCSI|USBPRINT|BTHENUM|BTHLE)";
+    private static readonly Regex InstanceSerial = Make(@"(?<pre>" + Left + Bus + @"\\{1,2}[^\\\s""'<>|]+\\{1,2})(?<s>[^\\\s""'<>|]+)", RegexOptions.IgnoreCase);
+    private static readonly Regex InstanceSerialHash = Make(@"(?<pre>" + Left + Bus + @"#[^#\s""'<>|]+#)(?<s>[^#\s""'<>|]+)", RegexOptions.IgnoreCase);
+    // 12-30 hex characters with both digits and letters, not part of a longer word, GUID or hash (hashes are 32+, and a shortened one stands after „SHA-256”).
+    private static readonly Regex HexSerial = Make(@"(?<![\p{L}\p{N}-])(?<!(?:SHA-?(?:256|1)|MD5)[ :=]{1,2})(?=[0-9A-Fa-f]*[0-9])(?=[0-9A-Fa-f]*[A-Fa-f])[0-9A-Fa-f]{12,30}(?![\p{L}\p{N}-])", RegexOptions.IgnoreCase);
+    // A quote cut by „…” can end inside a name; what is left of it still tells whose it is.
+    private static readonly Regex CutWord = Make(@"[\p{L}\p{N}][\p{L}\p{N}._@:&%-]{2,}(?=…)");
+    // A volume is told by its GUID (Volume{…}, MountPoints2\{…}) and by its serial, which Prefetch writes after the creation time: \VOLUME{time-serial}.
+    private static readonly Regex VolumeGuid = Make(@"(?:Volume|MountPoints2\\{1,2}(?:CPC\\{1,2}Volume\\{1,2})?)\{(?<s>[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12})\}", RegexOptions.IgnoreCase);
+    private static readonly Regex PrefetchVolume = Make(@"(?<pre>VOLUME\{)[0-9A-F]{16}-(?<s>[0-9A-F]{8})(?=\})", RegexOptions.IgnoreCase);
+    private static readonly Regex Fqdn = Make(@"(?<![\p{L}\p{N}])(?<![\p{L}\p{N}]\.)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}" + Right);
+    private static readonly HashSet<string> PrivateSuffix = new(StringComparer.OrdinalIgnoreCase) { "local", "lan", "corp", "internal", "intranet", "home", "domain", "localdomain" };
+    // C:\Users\nume, also with „/”, with doubled backslashes and inside a file:/// address. The name ends at the next separator; without one, see ProfileName.
+    private static readonly Regex ProfilePath = Make(@"(?<pre>(?:[A-Za-z]:[\\/]{1,2}|\\{1,2})(?:Users|Documents and Settings)[\\/]{1,2})(?<u>[^\\/:*?""<>|\r\n]+)(?<more>[\\/])?", RegexOptions.IgnoreCase);
+    // \\server\share (never the doubled backslashes of an escaped path, „C:\\Windows\\x”), \\?\UNC\server\share, \Device\Mup\server\share, file://server/share
+    private static readonly Regex Unc = Make(@"(?<pre>(?<![\p{L}\p{N}\\])(?<!" + Left + @"[A-Za-z]:)\\{2,4}(?:\?\\{1,2}UNC\\{1,2})?|\\Device\\(?:Mup|LanmanRedirector)\\(?:;[^\\\s]*\\)*|" + Left + @"file:/{2})(?<h>[A-Za-z0-9](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9])?)" + Right, RegexOptions.IgnoreCase);
+    // http://portal/: a name without a dot in an address is a name of the internal network
+    private static readonly Regex UrlHost = Make(@"(?<pre>" + Left + @"(?:https?|wss?|ftps?|sftp|ssh|smb|nfs|ldaps?|rdp)://(?:[^\s/@]{1,64}@)?)(?<h>[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?![\p{L}\p{N}-]|\.[\p{L}\p{N}]|@)", RegexOptions.IgnoreCase);
+    // DOMAIN\account. Inside a longer path („Documents\popescu\cv.docx”) the folder before an account is not a domain.
+    private static readonly Regex DomainUser = Make(@"(?<![\p{L}\p{N}._\\/:-])(?<d>[\p{L}\p{N}](?:[\p{L}\p{N}.-]{0,62}[\p{L}\p{N}])?)\\{1,2}(?<u>[\p{L}\p{N}_](?:[\p{L}\p{N}._-]{0,62}[\p{L}\p{N}_])?)(?![\p{L}\p{N}$\\])");
+
+    /// <summary>Names of a domain that Windows itself uses, the same on every computer.</summary>
+    private static readonly HashSet<string> WellKnownDomains = new(StringComparer.OrdinalIgnoreCase)
+        { "NT AUTHORITY", "AUTHORITY", "BUILTIN", "NT SERVICE", "SERVICE", "NT VIRTUAL MACHINE", "IIS APPPOOL", "APPPOOL", "Window Manager", "Font Driver Host", "WORKGROUP", "MicrosoftAccount", "AzureAD", "APPLICATION PACKAGE AUTHORITY" };
+
+    /// <summary>Folders and registry keys that stand where a server or a domain could: never learned as a name.</summary>
+    private static readonly HashSet<string> FolderWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Users", "Windows", "Temp", "ProgramData", "Program Files", "AppData", "Local", "Roaming", "LocalLow", "System32", "SysWOW64", "Device", "Registry", "Documents", "Desktop", "Downloads",
+        "Pictures", "Videos", "Music", "OneDrive", "Backup", "Microsoft", "Software", "System", "Machine", "User", "DosDevices", "GLOBALROOT", "UNC", "Volume", "pipe", "tsclient", "HKLM", "HKCU", "HKU",
+        "HKCR", "SAM", "Security", "NTUSER", "UsrClass", "www", "wsl",
+    };
+
+    /// <summary>
+    /// Words that name a function, not somebody: an account „admin” or a station „SERVER” is masked where it stands alone and is written the same way, not in „Windows
+    /// Server”, „server de fișiere” or „AUDIT-LOG-CLEARED”. The words of the application's own rule names are here for the same reason.
+    /// </summary>
+    private static readonly HashSet<string> CommonWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "user", "users", "utilizator", "utilizatori", "admin", "admins", "administrator", "administratori", "test", "teste", "guest", "invitat", "operator", "root", "backup", "service", "serviciu", "server",
+        "servere", "statie", "stație", "statia", "stația", "laptop", "desktop", "pc", "host", "windows", "office", "audit", "control", "system", "sistem", "local", "remote", "network", "retea", "rețea", "public", "demo", "lab",
+        "client", "domain", "domeniu", "support", "suport", "security", "securitate", "secret", "secretariat", "registru", "birou", "laborator", "usb", "cont", "conturi", "sql", "web", "print", "printer",
+        "imprimanta", "scan", "scanner", "cred", "media", "airgap", "persist", "task", "live", "exec", "file", "folder", "share", "log", "history", "detection", "tool", "policy", "firewall", "export", "import",
+        "snapshot", "session", "install", "enabled", "defender", "app", "relay", "machine", "discovery", "portal", "program", "update", "updates", "process", "proces", "config", "account", "rdp", "ssh", "smb",
+        "dns", "dhcp", "vpn", "wifi", "disk", "email", "serial", "serie", "mac", "sid", "the", "for", "and", "din", "pentru", "prin", "este", "sau", "sunt", "care", "document", "documente", "date", "nume",
+    };
 
     /// <summary>The pseudonym given to each original value; kept by the operator, never part of the masked output.</summary>
     public IReadOnlyDictionary<string, string> Mapping =>
@@ -67,7 +117,14 @@ public sealed class PiiMasker
 
     private static readonly string[] OrgWords = ["laborator", "laboratorul", "echipa", "serviciul", "biroul", "departamentul", "directia", "direcția", "unitatea", "compartimentul", "institutul", "centrul", "autoritatea", "sectia", "secția",
         "lab", "team", "group", "department", "office", "unit", "security", "securitate", "forensics", "digital", "cyber", "investigations", "investigatii", "investigații"];
-    private static readonly Regex NameToken = new(@"^\p{Lu}\p{Ll}+(?:-\p{Lu}\p{Ll}+)*$", RegexOptions.CultureInvariant, Rx);
+    // „Popescu”, „Maria-Elena” and „POPESCU”, the way a surname is written in official papers
+    private static readonly Regex NameToken = Make(@"^\p{Lu}(?:\p{Ll}+|\p{Lu}+)(?:-\p{Lu}(?:\p{Ll}+|\p{Lu}+))*$");
+    // what a person is called by, not named by
+    private static readonly HashSet<string> RoleWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "șef", "șeful", "sef", "seful", "director", "directorul", "directoarea", "comandant", "comandantul", "ofițer", "ofițerul", "ofiter", "ofiterul", "responsabil", "responsabilul", "domnul", "doamna", "dl", "dna",
+        "inspector", "inspectorul", "expert", "consilier", "ministrul", "secretar", "secretarul", "structurii", "contul",
+    };
 
     /// <summary>
     /// A signer label for a masked export. A label that reads as a person's display name (two to four capitalised words, none of them an organisation word) is replaced by one user pseudonym and each
@@ -81,39 +138,57 @@ public sealed class PiiMasker
         var tokens = label.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         bool person = tokens.Length is >= 2 and <= 4 && tokens.All(t => NameToken.IsMatch(t) && !OrgWords.Contains(t, StringComparer.OrdinalIgnoreCase));
         if (!person) return Mask(label);
-        var p = User(label);
-        foreach (var t in tokens.Where(t => t.Length >= 3)) _users.TryAdd(t, p);
-        _known = null;
-        return p;
+        KnownPerson(label);
+        return User(label);
     }
 
     /// <summary>
-    /// A person from the users register (the sentences name the person beside the account): the whole name and each of its name-like words are learned, so
+    /// A person from a register (the sentences name the person beside the account): the whole name and each of its name-like words are learned, so
     /// „Popescu Ion (contul ion)” is masked in every sentence. The register is not in the timeline, so the masker would not know these names otherwise.
     /// </summary>
     public PiiMasker KnownPerson(string person)
     {
         person = (person ?? "").Trim();
-        if (person.Length < 2) return this;
-        var p = User(person);
-        foreach (var t in person.Split([' ', '(', ')', ','], StringSplitOptions.RemoveEmptyEntries).Where(t => t.Length >= 3 && NameToken.IsMatch(t) && !OrgWords.Contains(t, StringComparer.OrdinalIgnoreCase)))
-            _users.TryAdd(t, p);
-        _known = null;
+        if (person.Length < 2 || IsPseudonym(person) || IsNobody(person)) return this;
+        LearnParts(person.Split([' ', '(', ')', ',', ';', '.'], StringSplitOptions.RemoveEmptyEntries), 3, User(person));
         return this;
     }
 
+    /// <summary>The words of names that stand for one person only; a word shared by two persons („Popescu”) has a pseudonym of its own, so it never points to the wrong one.</summary>
+    private readonly HashSet<string> _parts = new(StringComparer.OrdinalIgnoreCase);
+
+    private void LearnParts(IEnumerable<string> words, int shortest, string pseudonym)
+    {
+        foreach (var w in words.Where(w => w.Length >= shortest && NameToken.IsMatch(w) && !CommonWords.Contains(w) && !RoleWords.Contains(w) && !OrgWords.Contains(w, StringComparer.OrdinalIgnoreCase)))
+            foreach (var t in new[] { w, WithoutDiacritics(w) }.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!_users.TryGetValue(t, out var has)) { _users[t] = pseudonym; _parts.Add(t); _known = null; }
+                else if (has != pseudonym && _parts.Remove(t)) _users[t] = NewUser();
+            }
+    }
+
+    private int _lastUser;
+    private string NewUser() => $"Utilizator-{++_lastUser}";
+
+    private static string WithoutDiacritics(string s) =>
+        new(s.Normalize(System.Text.NormalizationForm.FormD).Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
+
     private static readonly Regex PortSuffix = new(@"&[0-9]$", RegexOptions.CultureInvariant, Rx);
     private static readonly Regex VolumeSerialHex = new(@"^[0-9A-Fa-f]{8}$", RegexOptions.CultureInvariant, Rx);
+    private const string Punctuation = ".,;:!?)]”“„»«’'…";
 
     /// <summary>A device or volume serial known to the case: masked wherever it is written, also inside a longer identifier ("…&amp;0", a Prefetch volume name).</summary>
     public PiiMasker KnownSerial(string serial)
     {
-        serial = PortSuffix.Replace((serial ?? "").Trim(), "");
+        serial = PortSuffix.Replace((serial ?? "").Trim().TrimEnd(Punctuation.ToCharArray()), "");
+        if (_serials.ContainsKey(serial) && !_serialsDirty) return this;   // known, with its other notations
         // too short, or all zeros, identifies nothing and would eat ordinary text
-        if (serial.Length < 4 || !serial.Any(char.IsDigit) || serial.All(c => c == '0') || IsPseudonym(serial)) return this;
-        var p = Pseudo(_serials, serial, "Serial");
-        // a volume serial is written with and without the hyphen: one value, one pseudonym
-        if (VolumeSerialHex.IsMatch(serial)) _serials.TryAdd(serial[..4] + "-" + serial[4..], p);
+        if (serial.Length < 4 || !serial.Any(char.IsDigit) || serial.All(c => c is '0' or '-') || IsPseudonym(serial)) return this;
+        // one value written with and without its dashes (1A2B-3C4D, 1A2B3C4D, VOLUME{…-1a2b3c4d}): one pseudonym
+        var bare = new string(serial.Where(char.IsLetterOrDigit).ToArray());
+        if (!_serials.TryGetValue(serial, out var p)) p = _serials.TryGetValue(bare, out var same) ? _serials[serial] = same : Pseudo(_serials, serial, "Serial");
+        if (bare.Length >= 6 && bare.Any(char.IsDigit)) _serials.TryAdd(bare, p);
+        if (VolumeSerialHex.IsMatch(bare)) _serials.TryAdd(bare[..4] + "-" + bare[4..], p);
         if (serial.Length >= 8 && serial.Any(char.IsLetter)) _serials.TryAdd(Rot13(serial), p);
         _serialsDirty = true;
         return this;
@@ -127,20 +202,51 @@ public sealed class PiiMasker
     private void LearnSerialsIn(string text)
     {
         if (string.IsNullOrEmpty(text)) return;
-        foreach (var rx in new[] { InstanceSerial, InstanceSerialHash })
-            foreach (Match m in rx.Matches(text)) KnownSerial(m.Groups["s"].Value);
-        foreach (Match m in SpokenSerial.Matches(text)) KnownSerial(m.Groups["s"].Value);
-        foreach (Match m in PrefetchVolume.Matches(text)) KnownSerial(m.Groups["s"].Value);
+        void From(Regex rx) { foreach (Match m in rx.Matches(text)) KnownSerial(m.Groups["s"].Value); }
+        if (text.Contains('&') || text.Contains("USB", StringComparison.OrdinalIgnoreCase)) { if (text.Contains('\\')) From(InstanceSerial); if (text.Contains('#')) From(InstanceSerialHash); }
+        if (text.Contains('{')) { From(PrefetchVolume); From(VolumeGuid); }
+        if (text.Contains("seri", StringComparison.OrdinalIgnoreCase) || text.Contains("medi", StringComparison.OrdinalIgnoreCase) || text.Contains("suport", StringComparison.OrdinalIgnoreCase)) From(SpokenSerial);
     }
-
-    // the volume serial inside a Prefetch volume name: \VOLUME{creation time-serial}
-    private static readonly Regex PrefetchVolume = new(@"\bVOLUME\{[0-9a-fA-F]{16}-(?<s>[0-9a-fA-F]{8})\}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, Rx);
 
     // how the analysis itself names a device by its serial in a sentence
     private static readonly Regex SpokenSerial = new(@"\b(?:seria|serie de volum|mediului|mediul|suportului|suportul)\s+[„""(]?(?<s>[A-Za-z0-9_-]{6,}(?:&[0-9])?)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, Rx);
 
+    // how the analysis names a person of the media register or of the transfer register in a sentence
+    private static readonly Regex SpokenPerson = Make(@"\batribuit (?<p>[^,;()]{2,80}), zona |utilizatorul atribuit \((?<p>[^()]{2,80})\)|registrul îl atribuie lui (?<p>[^()]{2,80})\)"
+        + @"|\(\d{4}-\d{2}-\d{2}[^,()]{0,20}, (?<p>[^,()]{2,80}), [^()]{0,120}, aprobat de (?<p2>[^()]{2,80})\)");
+
+    // a person in what the operator typed about the case: „resp. Stoica Dan”, „întocmit de cpt. Ionescu Ana”
+    private static readonly Regex TypedPerson = Make(@"(?<!\p{L})(?i:resp|responsabil(?:ul|a|ă)?|[îi]ntocmit|semnat|aprobat|verificat|redactat|executant(?:ul)?|de[țt]in[ăa]tor(?:ul)?|titular(?:ul)?|domnul(?:ui)?|doamn(?:a|ei)|dl|dna|lui)(?!\p{L})[\s.:]*(?:de\s+)?"
+        + @"(?:(?:\p{L}{1,4}\.|domnul|doamna)\s*){0,3}(?<p>\p{Lu}[\p{L}-]+(?:\s+\p{Lu}[\p{L}-]+){1,2})");
+
+    private void LearnPeopleIn(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("atribui", StringComparison.Ordinal) && !text.Contains("aprobat de", StringComparison.Ordinal)) return;
+        foreach (Match m in SpokenPerson.Matches(text))
+            foreach (var g in new[] { m.Groups["p"], m.Groups["p2"] }.Where(g => g.Success && g.Value != "nespecificat"))
+                if (g.Value.Contains('\\') || !g.Value.Contains(' ') && !NameToken.IsMatch(g.Value)) KnownUser(g.Value); else KnownPerson(g.Value);
+    }
+
+    // the application makes the id of a case from the name of the station
+    private static readonly Regex CaseIdOfStation = Make(@"^(?<pre>CASE-)(?<h>.+?)(?<post>-\d{8}-\d{6}.*)$|^(?<pre>LIVE-)(?<h>.+)(?<post>)$");
+    private readonly List<(string Id, string Masked)> _caseIds = [];
+
+    /// <summary>The id of a case made from the name of its station is masked as a whole, however short the name; the station is known from it.</summary>
+    public PiiMasker KnownCase(string caseId)
+    {
+        caseId = (caseId ?? "").Trim();
+        if (CaseIdOfStation.Match(caseId) is not { Success: true } m || _caseIds.Any(c => c.Id.Equals(caseId, StringComparison.OrdinalIgnoreCase))) return this;
+        var h = m.Groups["h"].Value;
+        KnownHost(h);
+        _caseIds.Add((caseId, m.Groups["pre"].Value + Host(h) + m.Groups["post"].Value));
+        return this;
+    }
+
+    // a system of the scope that is written as a station name, not as words („PC01”, „SRV-FILES”, never „toate stațiile din birou”)
+    private static readonly Regex StationName = Make(@"^[A-Za-z0-9][A-Za-z0-9._-]{1,62}$");
+
     /// <summary>
-    /// What a report prints and the timeline does not carry: the accounts, stations and serials named by the findings, the evidence index and the case itself.
+    /// What a report prints and the timeline does not carry: the accounts, stations, persons and serials named by the findings, the evidence index and the case itself.
     /// </summary>
     public PiiMasker Learn(CaseInfo? info, IEnumerable<Finding> findings, IEnumerable<EvidenceItem> evidence)
     {
@@ -148,17 +254,58 @@ public sealed class PiiMasker
         {
             if (!string.IsNullOrWhiteSpace(info.Host)) KnownHost(info.Host);
             if (!string.IsNullOrWhiteSpace(info.User)) KnownUser(info.User);
+            KnownCase(info.CaseId);
+            KnownAccountOrPerson(info.Investigator);
+            foreach (var system in (info.Scope?.SystemsInScope ?? []).Select(x => x.Trim()))
+                if (StationName.IsMatch(system) && !CommonWords.Contains(system) && (system.Any(char.IsDigit) || system.Contains('-') || system == system.ToUpperInvariant())) KnownHost(system);
+            foreach (var typed in new[] { info.Name, info.Notes, info.Scope?.Purpose, info.Scope?.AuthorizingAct, info.Scope?.Marking, info.Scope?.Notes }.Where(t => !string.IsNullOrEmpty(t)))
+                foreach (Match m in TypedPerson.Matches(typed!)) KnownPerson(m.Groups["p"].Value);
+            // a provisional scope holds the words „necunoscut (de confirmat)”, not a person
+            if (info.Scope is { Provisional: false } scope) KnownPerson(scope.Approver);
         }
+        var texts = new List<string>();
         foreach (var f in findings)
         {
-            if (f.Host.Length > 0) KnownHost(f.Host);
-            foreach (var u in f.User.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                if (!u.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase)) KnownUser(u);
-            foreach (var t in new[] { f.Title, f.Description, f.Plain, f.File }.Concat(f.SupportingEvidence.SelectMany(e => new[] { e.Locator, e.Quote, e.Description }))) LearnSerialsIn(t);
+            foreach (var h in Names(f.Host)) KnownHost(h);
+            foreach (var u in Names(f.User)) KnownUser(u);
+            foreach (var t in TextsOf(f)) { LearnSerialsIn(t); LearnPeopleIn(t); texts.Add(t); }
         }
-        foreach (var e in evidence) { LearnSerialsIn(e.OriginalPath); LearnSerialsIn(e.Notes); }
-        _known = null;
+        foreach (var e in evidence)
+        {
+            KnownHost(e.Host); KnownUser(e.User);
+            foreach (var t in new[] { e.OriginalPath, e.OriginalName, e.StoredPath, e.Notes }) { LearnSerialsIn(t); texts.Add(t); }
+        }
+        // what these texts name by its form (an address, a profile folder, a server) has its pseudonym before the first line is printed
+        foreach (var t in texts) Mask(t);
         return this;
+    }
+
+    private static IEnumerable<string> Names(string list) => (list ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static IEnumerable<string> TextsOf(Finding f) =>
+        new[] { f.Title, f.Description, f.Plain, f.File, f.Process, f.Ip, f.Domain, f.ClassificationReason }
+            .Concat(f.SupportingEvidence.SelectMany(e => new[] { e.Locator, e.Quote, e.Description }))
+            .Concat(f.ContradictingEvidence).Concat(f.AlternativeExplanations).Concat(f.MissingEvidence).Concat(f.Limitations).Concat(f.RecommendedNextSteps)
+            .Where(t => !string.IsNullOrEmpty(t));
+
+    private void KnownAccountOrPerson(string name)
+    {
+        name = (name ?? "").Trim();
+        if (name.Contains(' ') && !name.Contains('\\')) KnownPerson(name); else if (name.Length > 0) KnownUser(name);
+    }
+
+    /// <summary>
+    /// The masker of a case: every masked output of the case (the report, the timeline, the preview) is made with one taught by this method, the same things in the same
+    /// order, so a value has the same pseudonym in all of them, also when they are exported on different days. New findings or new evidence can move the numbers.
+    /// </summary>
+    /// <param name="people">Persons of the users register that the sentences name beside the accounts.</param>
+    public static PiiMasker ForCase(CaseInfo info, IReadOnlyCollection<TimelineEvent> timeline, IEnumerable<Finding> findings, IEnumerable<EvidenceItem> evidence, IEnumerable<string>? people = null)
+    {
+        var m = FromTimeline(timeline, info.Host, info.User, info.CaseId);
+        foreach (var p in people ?? []) m.KnownPerson(p);
+        m.Learn(info, findings, evidence);
+        foreach (var e in timeline) m.MaskRow(e);   // what a row alone names by its form (an address, a SID, a server) has its number now, whatever is printed first
+        return m;
     }
 
     public static bool IsBuiltIn(string name) => BuiltIn.Contains(name.Trim());
@@ -169,29 +316,45 @@ public sealed class PiiMasker
     /// <summary>Declares a user name that must be masked wherever it appears as a word (not only in known fields).</summary>
     public PiiMasker KnownUser(string name)
     {
-        name = name.Trim();
-        if (name.Contains('\\')) name = name[(name.LastIndexOf('\\') + 1)..];
-        if (name.Contains('@')) return this;   // a UPN is masked as an e-mail address (its own category), not learned as a bare account word
-        if (name.Length >= 2 && !IsBuiltIn(name) && !name.EndsWith('$'))
+        name = (name ?? "").Trim();
+        if (name.IndexOf('\\') is > 0 and var at)
         {
+            var domain = name[..at];
+            if (WellKnownDomains.Contains(domain) && !domain.Equals("WORKGROUP", StringComparison.OrdinalIgnoreCase) && !domain.EndsWith("AD", StringComparison.Ordinal) && !domain.StartsWith("Microsoft", StringComparison.Ordinal))
+                return this;   // NT SERVICE\…, Window Manager\DWM-1: an account Windows makes for itself
+            KnownAccountDomain(domain);
+            name = name[(name.LastIndexOf('\\') + 1)..];
+        }
+        if (name.Contains('@')) return this;   // a UPN is masked as an e-mail address (its own category), not learned as a bare account word
+        if (name.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase)) return this;   // a SID is masked as one
+        if (name.EndsWith('$')) return KnownHost(name);   // the account of a computer is the computer
+        if (_users.ContainsKey(name) && !_parts.Contains(name)) return this;
+        if (name.Length >= 2 && !IsNobody(name) && !IsPseudonym(name))
+        {
+            if (_parts.Remove(name)) _users[name] = NewUser();   // the surname of somebody else is an account of its own
             var p = User(name);
             // UserAssist writes paths in ROT13: the account is the same account there
             if (name.Length >= 5) _users.TryAdd(Rot13(name), p);
-            _known = null;
+            // „ion.popescu” and „Ion Popescu” name a person: a file „CV_popescu.docx” is hers too
+            var words = name.Split([' ', '.'], StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length is 2 or 3 && words.All(w => w.All(char.IsLetter)))
+                LearnParts(words.Select(w => char.ToUpperInvariant(w[0]) + w[1..].ToLowerInvariant()), 4, p);
         }
         return this;
     }
 
+    private static bool IsAddress(string name) => (name.Contains('.') || name.Contains(':')) && System.Net.IPAddress.TryParse(name, out _);
+
     public PiiMasker KnownHost(string name)
     {
-        name = name.Trim().TrimEnd('$');
-        if (name.Contains('.') && !Ipv4.IsMatch(name))
+        name = (name ?? "").Trim().TrimStart('\\').TrimEnd('$', '.');
+        if (name.Length == 0 || IsAddress(name)) return this;   // an address is masked as an address; its first number is not a name
+        if (name.Contains('.'))
         {
             KnownDomain(name[(name.IndexOf('.') + 1)..]);   // the DNS suffix of a known host is learned, so every name under it is masked
             name = name[..name.IndexOf('.')];
         }
-        else if (name.Contains('.')) name = name[..name.IndexOf('.')];
-        if (name.Length >= 2 && !IsBuiltIn(name) && !Ipv4.IsMatch(name)) { Host(name); _known = null; }
+        if (name.Length >= 2 && name.Any(char.IsLetter) && !IsNobody(name)) Host(name);
         return this;
     }
 
@@ -199,11 +362,34 @@ public sealed class PiiMasker
     public PiiMasker KnownDomain(string domain)
     {
         domain = domain.Trim().Trim('.');
+        if (_domains.ContainsKey(domain)) return this;
         if (domain.Contains('.') && Fqdn.IsMatch(domain) && !_domains.ContainsKey(domain)) Pseudo(_domains, domain, "Domeniu");
         // the parent organisation domain is masked too: a host learned as pc1.corp.example.com also covers mail.example.com
         if (Registrable(domain) is { } reg && !_domains.ContainsKey(reg) && Fqdn.IsMatch(reg)) Pseudo(_domains, reg, "Domeniu");
         return this;
     }
+
+    /// <summary>The domain of an account, as the logs write it: „CONTOSO” or „contoso.local”. The short name of a DNS domain already known is the same domain.</summary>
+    private void KnownAccountDomain(string name)
+    {
+        name = name.Trim().Trim('.');
+        if (name.Contains('.')) { if (!IsAddress(name)) KnownDomain(name); return; }
+        if (name.Length < 2 || !name.Any(char.IsLetter) || IsNobody(name) || WellKnownDomains.Contains(name) || IsPseudonym(name) || _hosts.ContainsKey(name)) return;   // a local account: the domain is the station
+        DomainOf(name);
+        if (_shortDomains.Add(name)) _known = null;
+    }
+
+    private string DomainOf(string name)
+    {
+        if (IsPseudonym(name)) return name;
+        if (_hosts.TryGetValue(name, out var station)) return station;
+        if (_domains.TryGetValue(name, out var has)) return has;
+        if (name.Contains('.')) { KnownDomain(name); return _domains.TryGetValue(name, out has) ? has : Pseudo(_domains, name, "Domeniu"); }
+        return _domains.Keys.FirstOrDefault(k => k.StartsWith(name + ".", StringComparison.OrdinalIgnoreCase)) is { } dns ? _domains[name] = _domains[dns] : Pseudo(_domains, name, "Domeniu");
+    }
+
+    /// <summary>Short domain names that a log field confirms: masked as words. Any other name before „\” is masked only there.</summary>
+    private readonly HashSet<string> _shortDomains = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> SecondLevel = new(StringComparer.OrdinalIgnoreCase) { "co", "com", "org", "net", "gov", "edu", "ac", "or", "ne", "go" };
 
@@ -222,7 +408,7 @@ public sealed class PiiMasker
     {
         name = name.Trim().TrimEnd('$');
         if (!name.Contains('.')) { KnownHost(name); return; }
-        if (!Ipv4.IsMatch(name) && IsOwnHost(name)) KnownHost(name);
+        if (!IsAddress(name) && IsOwnHost(name)) KnownHost(name);
     }
 
     private bool IsOwnHost(string name)
@@ -232,13 +418,15 @@ public sealed class PiiMasker
     }
 
     private static readonly string[] RemoteHostFields = ["TargetServerName", "ClientName"];
+    private static readonly string[] DomainFields = ["TargetDomainName", "SubjectDomainName"];
 
     /// <summary>Collects user and host names from the known fields of a timeline so they are masked everywhere, also inside free text.</summary>
-    public static PiiMasker FromTimeline(IEnumerable<TimelineEvent> events, string? caseHost = null, string? caseUser = null)
+    public static PiiMasker FromTimeline(IEnumerable<TimelineEvent> events, string? caseHost = null, string? caseUser = null, string? caseId = null)
     {
         var m = new PiiMasker();
         if (!string.IsNullOrWhiteSpace(caseHost)) m.KnownHost(caseHost);
         if (!string.IsNullOrWhiteSpace(caseUser)) m.KnownUser(caseUser);
+        m.KnownCase(caseId ?? "");   // before the names of the rows: the station of the case is always the first one numbered
         foreach (var e in events)
         {
             if (e.User.Length > 0) m.KnownUser(e.User);
@@ -254,53 +442,163 @@ public sealed class PiiMasker
             m.LearnSerialsIn(e.Locator);
         }
         foreach (var e in events)
+        {
             foreach (var k in RemoteHostFields) if (e.Fields.TryGetValue(k, out var v) && v.Length > 0) m.KnownRemoteHost(v);
+            foreach (var k in DomainFields) if (e.Fields.TryGetValue(k, out var v) && v.Length > 0) m.KnownAccountDomain(v);
+        }
         return m;
     }
 
     public static readonly string[] UserFields = ["TargetUserName", "SubjectUserName", "User", "UserName", "Account", "AccountName", "SamAccountName", "MemberName"];
     public static readonly string[] HostFields = ["Computer", "WorkstationName", "Workstation", "Hostname", "HostName", "ComputerName", "TargetServerName", "ClientName", "MachineId"];
 
+    /// <summary>Printed instead of a text the masker could not check in time: a masked output never carries a text that was not checked.</summary>
+    public const string NotChecked = "[text omis: nu a putut fi verificat pentru mascare]";
+
     /// <summary>Masks every personal identifier in <paramref name="text"/>, except the categories in <see cref="Keep"/>. Idempotent: masking masked text changes nothing.</summary>
-    public string Mask(string text) => Restore(MaskAll(text));
+    public string Mask(string text)
+    {
+        try { return Restore(MaskAll(text)); }
+        catch (RegexMatchTimeoutException) { return NotChecked; }
+    }
 
     private string MaskAll(string text)
     {
-        if (string.IsNullOrEmpty(text)) return text;
-        var s = Email.Replace(text, m => Pseudo(_mails, m.Value, "email", "@mascat.invalid"));
-        s = Sid.Replace(s, m => Pseudo(_sids, m.Value, "SID"));
+        if (string.IsNullOrWhiteSpace(text)) return text;
+        if (WholeNames(text) is { } names) return names;
+        var s = text;
+        foreach (var (id, masked) in _caseIds) s = s.Replace(id, masked, StringComparison.OrdinalIgnoreCase);
+        if (s.Contains('…')) s = CutWord.Replace(s, m => MaskCut(m.Value));
+        // most texts hold few of the signs an identifier needs: a pattern whose sign is missing is not run
+        if (s.Contains('@')) s = Email.Replace(s, m => Pseudo(_mails, m.Value, "email", "@mascat.invalid"));
+        if (s.Contains("S-1-", StringComparison.OrdinalIgnoreCase)) s = Sid.Replace(s, m => Pseudo(_sids, m.Value, "SID"));
+        LearnSerialsIn(s);
+        if (s.Contains('{')) s = PrefetchVolume.Replace(s, m => _serials.TryGetValue(m.Groups["s"].Value, out var v) ? m.Groups["pre"].Value + v : m.Value);
         s = MaskKnownSerials(s);
-        s = Mac.Replace(s, m => Pseudo(_macs, MacKey(m.Value), "MAC"));
-        s = MacDotted.Replace(s, m => Pseudo(_macs, MacKey(m.Value), "MAC"));
-        s = MappedIpv4.Replace(s, m => m.Groups["v4"].Value is "127.0.0.1" or "0.0.0.0" ? m.Value : Pseudo(_ips, m.Groups["v4"].Value, "IP"));
-        s = Ipv6.Replace(s, m => MaskIpv6(m.Value));
-        s = Ipv4.Replace(s, m => m.Value is "127.0.0.1" or "0.0.0.0" or "255.255.255.255" ? m.Value : Pseudo(_ips, m.Value, "IP"));
-        s = Fqdn.Replace(s, m => MaskFqdn(m.Value));
-        s = ProfilePath.Replace(s, m => IsBuiltIn(m.Groups["u"].Value) || IsPseudonym(m.Groups["u"].Value) ? m.Value : m.Groups["pre"].Value + User(m.Groups["u"].Value));
-        s = Unc.Replace(s, m => IsPseudonym(m.Groups["h"].Value) ? m.Value : m.Groups["pre"].Value + Host(m.Groups["h"].Value.Contains('.') ? m.Groups["h"].Value[..m.Groups["h"].Value.IndexOf('.')] : m.Groups["h"].Value));
-        s = InstanceSerialHash.Replace(s, MaskInstanceSerial);
-        s = InstanceSerial.Replace(s, MaskInstanceSerial);
-        s = HexSerial.Replace(s, m => Pseudo(_serials, m.Value, "Serial"));
-        s = DomainUser.Replace(s, m =>
+        if (s.Contains(':') || s.Contains('-')) s = Mac.Replace(s, m => Pseudo(_macs, MacKey(m.Value), "MAC"));
+        if (s.Contains('.')) s = MacDotted.Replace(s, m => Pseudo(_macs, MacKey(m.Value), "MAC"));
+        if (s.Contains(':'))
         {
-            var d = m.Groups["d"].Value; var u = m.Groups["u"].Value;
-            if (IsBuiltIn(d) || IsBuiltIn(u) || u.EndsWith('$') || IsPseudonym(u) || d.Length == 1) return m.Value;   // "C:\..." is a drive, not a domain
-            if (d.Equals("Users", StringComparison.OrdinalIgnoreCase)) return d + "\\" + (_users.TryGetValue(u, out var known) ? known : u);   // the profile folder, not a domain
-            if (!_users.ContainsKey(u) && !_hosts.ContainsKey(d)) return m.Value;   // only names that a known field confirms as an account
-            return (IsPseudonym(d) ? d : Host(d)) + "\\" + User(u);
-        });
-        var known = _known ??= BuildKnown();
-        if (known is not null)
-            s = known.Replace(s, m => _users.TryGetValue(m.Value, out var u) ? u : _hosts.TryGetValue(m.Value, out var h) ? h : m.Value);
+            if (s.Contains('.')) s = DottedIpv6.Replace(s, m => MaskIpv6(m.Value));
+            s = Ipv6.Replace(s, m => MaskIpv6(m.Value));
+        }
+        if (s.Contains('.'))
+        {
+            s = Ipv4.Replace(s, m => IsNobodysAddress(m.Value) ? m.Value : Pseudo(_ips, m.Value, "IP"));
+            s = Fqdn.Replace(s, m => MaskFqdn(m.Value));
+        }
+        if (s.Contains("sers", StringComparison.OrdinalIgnoreCase) || s.Contains("Documents and", StringComparison.OrdinalIgnoreCase)) s = MaskProfiles(s);
+        if (s.Contains('\\') || s.Contains("file:", StringComparison.OrdinalIgnoreCase)) s = Unc.Replace(s, m => MaskServer(m));
+        if (s.Contains("://", StringComparison.Ordinal)) s = UrlHost.Replace(s, m => MaskServer(m));
+        if (s.Contains('#')) s = InstanceSerialHash.Replace(s, MaskInstanceSerial);
+        if (s.Contains('\\')) s = InstanceSerial.Replace(s, MaskInstanceSerial);
+        if (s.Length >= 12) s = HexSerial.Replace(s, m => _macs.TryGetValue(m.Value, out var mac) ? mac : Pseudo(_serials, m.Value, "Serial"));
+        if (s.Contains('\\')) s = DomainUser.Replace(s, MaskDomainUser);
+        s = MaskNames(s, _known ??= new NameIndex(this));
+        if (_shortUsers is not null) s = _shortUsers.Replace(s, m => m.Groups["pre"].Value + (_users.TryGetValue(m.Groups["u"].Value, out var u) ? u : m.Groups["u"].Value));
         return s;
+    }
+
+    /// <summary>A text that is nothing but names („ab”, „ion, SYSTEM”), as in a cell of a table: masked whatever their length. Null = the text is something else.</summary>
+    private string? WholeNames(string text)
+    {
+        if (text.Length > 200) return null;
+        var t = text.Trim();
+        if (_users.TryGetValue(t, out var user)) return user;
+        if (_hosts.TryGetValue(t, out var host)) return host;
+        if (!t.Contains(',') && !t.Contains(';')) return null;
+        var parts = Names(t).ToList();
+        if (parts.Count < 2 || !parts.Any(_users.ContainsKey) || !parts.All(x => _users.ContainsKey(x) || _hosts.ContainsKey(x) || IsBuiltIn(x) || IsPseudonym(x))) return null;
+        return string.Join(", ", parts.Select(x => _users.TryGetValue(x, out var u) ? u : _hosts.TryGetValue(x, out var h) ? h : x));
+    }
+
+    /// <summary>The beginning of a name, an address or a serial of the case, left where a quote was cut („contul popes…”, „CV_popes…”): it gets the pseudonym of the whole one.</summary>
+    private string MaskCut(string word)
+    {
+        for (int i = 0; i + 3 <= word.Length; i++)
+        {
+            if (!char.IsLetterOrDigit(word[i]) || i > 0 && char.IsLetterOrDigit(word[i - 1])) continue;
+            var left = word[i..];
+            if (CommonWords.Contains(left) || IsPseudonym(left)) return word;
+            if (left.Length < 6 && left.All(char.IsDigit)) continue;   // „primele 100…” is a count
+            var mac = left.All(c => Uri.IsHexDigit(c) || c is ':' or '-' or '.') ? MacKey(left) : "";
+            string? whole = null;
+            foreach (var (_, map) in Maps())
+            {
+                if (map.ContainsKey(left)) return word;   // not cut: the name is whole
+                whole ??= map.Where(kv => kv.Key.StartsWith(left, StringComparison.OrdinalIgnoreCase) || mac.Length >= 5 && ReferenceEquals(map, _macs) && kv.Key.StartsWith(mac, StringComparison.Ordinal))
+                    .Select(kv => kv.Value).FirstOrDefault();
+            }
+            if (whole is not null) return word[..i] + whole;
+        }
+        return word;
+    }
+
+    /// <summary>Loopback, „no address”, a subnet mask and a multicast group are the same on every network: they identify nobody.</summary>
+    private static bool IsNobodysAddress(string v4)
+    {
+        int first = int.Parse(v4[..v4.IndexOf('.')], System.Globalization.CultureInfo.InvariantCulture);
+        return first is 127 or 255 or >= 224 and <= 239 || v4 == "0.0.0.0";
+    }
+
+    private string MaskServer(Match m)
+    {
+        var h = m.Groups["h"].Value;
+        if (IsPseudonym(h) || IsBuiltIn(h) || FolderWords.Contains(h) || IsAddress(h)) return m.Value;
+        return m.Groups["pre"].Value + Host(h.Contains('.') ? h[..h.IndexOf('.')] : h);
+    }
+
+    private string MaskProfiles(string s) => ProfilePath.Replace(s, m =>
+    {
+        var u = m.Groups["u"].Value;
+        var name = m.Groups["more"].Success ? u : ProfileName(u, wholeText: m.Index == 0 && m.Length == s.Length);
+        if (name.Length == 0 || IsBuiltIn(name) || IsPseudonym(name) || name[0] is '%' or '<' or '$' or '{') return m.Value;
+        // an address of the browser writes the blank of „Ion Popescu” as %20
+        return m.Groups["pre"].Value + User(name.Contains('%') ? Uri.UnescapeDataString(name) : name) + u[name.Length..] + m.Groups["more"].Value;
+    });
+
+    /// <summary>
+    /// The account at the end of a path that has nothing after the profile folder („Folderul C:\Users\ion.popescu a fost șters.”): the known account the text begins with,
+    /// else the first word with the capitalised words that follow it („Ion Popescu”). The rest of the sentence stays.
+    /// </summary>
+    private string ProfileName(string rest, bool wholeText)
+    {
+        var known = _users.Keys.Where(k => rest.StartsWith(k, StringComparison.OrdinalIgnoreCase) && (rest.Length == k.Length || !char.IsLetterOrDigit(rest[k.Length]) && !(rest[k.Length] == '.' && k.Length + 1 < rest.Length && char.IsLetterOrDigit(rest[k.Length + 1]))))
+            .MaxBy(k => k.Length);
+        if (known is not null) return rest[..known.Length];
+        int end = rest.IndexOfAny([' ', '\t', ',', ';', ')', '(', ']', '}', '”', '“', '„', '»', '\'', '…']);
+        if (end < 0) end = rest.Length;
+        else if (wholeText && rest.Split(' ').Length <= 3 && rest.All(c => char.IsLetterOrDigit(c) || c is ' ' or '.' or '_' or '-')) end = rest.Length;   // the whole text is a path: „C:\Users\ion popescu”
+        else
+            while (end > 0 && end < rest.Length && rest[end] == ' ' && char.IsLetterOrDigit(rest[end - 1]))   // „C:\Users\ion.popescu. Apoi …”: the name ends with the sentence
+            {
+                int next = rest.IndexOfAny([' ', ',', ';', ')', '.', '”'], end + 1);
+                if (next < 0) next = rest.Length;
+                if (!NameToken.IsMatch(rest[(end + 1)..next])) break;
+                end = next;
+            }
+        return rest[..end].TrimEnd('.', '!', '-');
+    }
+
+    private string MaskDomainUser(Match m)
+    {
+        var d = m.Groups["d"].Value; var u = m.Groups["u"].Value;
+        if (d.Length == 1 || IsBuiltIn(d) || WellKnownDomains.Contains(d) || IsBuiltIn(u)) return m.Value;   // "C:\..." is a drive, not a domain
+        bool account = _users.ContainsKey(u) || IsPseudonym(u);
+        if (FolderWords.Contains(d)) return account && !IsPseudonym(u) ? m.Value[..^u.Length] + User(u) : m.Value;   // a folder, not a domain
+        if (!account && !_hosts.ContainsKey(d) && !_shortDomains.Contains(d) && !_domains.ContainsKey(d)) return m.Value;   // only names that a known field confirms as an account
+        return DomainOf(d) + m.Value[d.Length..^u.Length] + (IsPseudonym(u) ? u : User(u));
     }
 
     private string MaskInstanceSerial(Match m)
     {
         var id = m.Groups["s"].Value;
         if (IsPseudonym(id)) return m.Value;
-        var port = PortSuffix.Match(id).Value;
-        return m.Groups["pre"].Value + Pseudo(_serials, id[..^port.Length], "Serial") + port;
+        var core = id.TrimEnd(Punctuation.ToCharArray());
+        if (core.Length == 0) return m.Value;
+        var port = PortSuffix.Match(core).Value;
+        var serial = core[..^port.Length];
+        return m.Groups["pre"].Value + (serial.Length == 0 ? "" : _serials.TryGetValue(serial, out var p) ? p : Pseudo(_serials, serial, "Serial")) + port + id[core.Length..];
     }
 
     private string MaskKnownSerials(string s)
@@ -315,19 +613,21 @@ public sealed class PiiMasker
         return _knownSerials.Replace(s, m => InHash(s, m.Index, m.Length) || !_serials.TryGetValue(m.Value, out var p) ? m.Value : p);
     }
 
-    /// <summary>True when the match sits inside a run of 32 or more hex digits: a hash is printed whole, a chance match inside it is not a serial.</summary>
+    /// <summary>True when the match is a part of a run of 32 or more hex digits: a hash is printed whole, a chance match inside it is not a serial.</summary>
     private static bool InHash(string s, int at, int length)
     {
         int a = at, b = at + length;
         while (a > 0 && Uri.IsHexDigit(s[a - 1])) a--;
         while (b < s.Length && Uri.IsHexDigit(s[b])) b++;
-        return b - a >= 32;
+        return b - a >= 32 && b - a > length;
     }
 
     private static string MacKey(string mac) => new string(mac.Where(Uri.IsHexDigit).ToArray()).ToUpperInvariant();
 
     private string MaskIpv6(string candidate)
     {
+        // „de la fe80::1: refuzat”: the colon after the address belongs to the sentence
+        if (candidate.EndsWith(':') && !candidate.EndsWith("::", StringComparison.Ordinal)) return MaskIpv6(candidate[..^1]) + ":";
         var zoneAt = candidate.IndexOf('%');
         var addr = zoneAt >= 0 ? candidate[..zoneAt] : candidate;
         if (!System.Net.IPAddress.TryParse(addr, out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6) return candidate;
@@ -335,8 +635,8 @@ public sealed class PiiMasker
         if (addr.Split(':', StringSplitOptions.RemoveEmptyEntries).Length < 2) return candidate;   // "::Add" is a scope operator, not an address
         if (ip.IsIPv4MappedToIPv6)
         {
-            var v4 = ip.MapToIPv4();
-            return System.Net.IPAddress.IsLoopback(v4) || v4.Equals(System.Net.IPAddress.Any) ? candidate : Pseudo(_ips, v4.ToString(), "IP");   // one address, one pseudonym, shared with the plain IPv4
+            var v4 = ip.MapToIPv4().ToString();
+            return IsNobodysAddress(v4) ? candidate : Pseudo(_ips, v4, "IP");   // one address, one pseudonym, shared with the plain IPv4
         }
         // the same address in full or compressed notation (and with any zone) is one value
         return Pseudo(_ips, ip.ToString(), "IP");
@@ -347,13 +647,15 @@ public sealed class PiiMasker
         var labels = name.Split('.');
         var first = labels[0];
         if (IsPseudonym(first) || IsBuiltIn(first)) return name;
-        foreach (var d in _domains.Keys.OrderByDescending(k => k.Length))
+        foreach (var d in _domains.Keys.Where(k => k.Contains('.')).OrderByDescending(k => k.Length))
         {
             if (name.Equals(d, StringComparison.OrdinalIgnoreCase)) return _domains[d];
             if (name.EndsWith("." + d, StringComparison.OrdinalIgnoreCase)) return Host(first);
         }
         // a known host name with any DNS suffix is that host (host.corp.tld, host.local); "host.log" is a file name, not a name
         if (_hosts.ContainsKey(first) && (labels.Length >= 3 || labels.Length == 2 && PrivateSuffix.Contains(labels[1]))) return Host(first);
+        // srv01.unitate.local, not known from any field: a name that ends so exists only inside a network. System.AppDomain.Domain is code: its last word is capitalised.
+        if (labels.Length >= 3 && PrivateSuffix.Contains(labels[^1]) && (labels[^1] == labels[^1].ToLowerInvariant() || name == name.ToUpperInvariant())) { KnownHost(name); return Host(first); }
         return name;
     }
 
@@ -375,39 +677,143 @@ public sealed class PiiMasker
         };
     }
 
+    private string MaskField(string text)
+    {
+        try { return MaskAll(text); }
+        catch (RegexMatchTimeoutException) { return NotChecked; }
+    }
+
     private TimelineEvent MaskRow(TimelineEvent e)
     {
         foreach (var h in HostFields.Except(RemoteHostFields).Select(k => e.Fields.TryGetValue(k, out var hv) ? hv : "").Append(e.Host))
-            if (h.Contains('.') && !Ipv4.IsMatch(h) && !IsBuiltIn(h)) KnownDomain(h[(h.IndexOf('.') + 1)..]);
+            if (h.Contains('.') && !IsAddress(h) && !IsBuiltIn(h)) KnownDomain(h[(h.IndexOf('.') + 1)..]);
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in e.Fields)
-            fields[k] = UserFields.Contains(k, StringComparer.OrdinalIgnoreCase) && v.Contains('@') ? Mask(v)   // a UPN is an e-mail-shaped value: masked as one, so the e-mail policy governs it
-                      : UserFields.Contains(k, StringComparer.OrdinalIgnoreCase) && v.Length > 0 && !IsBuiltIn(v) && !v.EndsWith('$') ? User(v.Contains('\\') ? v[(v.LastIndexOf('\\') + 1)..] : v)
-                      : RemoteHostFields.Contains(k, StringComparer.OrdinalIgnoreCase) && v.Contains('.') && !Ipv4.IsMatch(v) && !IsOwnHost(v) ? Mask(v)   // a public host stays readable
-                      : HostFields.Contains(k, StringComparer.OrdinalIgnoreCase) && v.Length > 0 && !IsBuiltIn(v) ? Mask(v.Contains('.') && !Ipv4.IsMatch(v) ? Host(v[..v.IndexOf('.')]) : v)
-                      : k.Contains("serial", StringComparison.OrdinalIgnoreCase) && v.Trim().Length > 0 && !IsPseudonym(v) ? Pseudo(_serials, v, "Serial")
-                      : Mask(v);
+            fields[k] = UserFields.Contains(k, StringComparer.OrdinalIgnoreCase) ? MaskAccount(v)
+                      : RemoteHostFields.Contains(k, StringComparer.OrdinalIgnoreCase) && v.Contains('.') && !IsAddress(v) && !IsOwnHost(v) ? MaskField(v)   // a public host stays readable
+                      : HostFields.Contains(k, StringComparer.OrdinalIgnoreCase) ? MaskStation(v)
+                      : IsSerialField(k) && v.Trim().Length > 0 && !IsPseudonym(v) ? MaskSerial(v)
+                      : MaskField(v);
         return new TimelineEvent
         {
             Time = e.Time, Source = e.Source, EvidenceId = e.EvidenceId, EventId = e.EventId, Provider = e.Provider,
-            Host = e.Host.Length > 0 && !IsBuiltIn(e.Host) ? Host(e.Host.Contains('.') ? e.Host[..e.Host.IndexOf('.')] : e.Host) : e.Host,
-            User = e.User.Length > 0 && !IsBuiltIn(e.User) && !e.User.EndsWith('$') ? (e.User.Contains('\\') || e.User.Contains('@') ? Mask(e.User) : User(e.User)) : e.User,
-            Process = Mask(e.Process), Pid = e.Pid, Ppid = e.Ppid, Path = Mask(e.Path), RemoteIp = Mask(e.RemoteIp), RemotePort = e.RemotePort,
-            Dns = Mask(e.Dns), Task = Mask(e.Task), Service = Mask(e.Service), Hash = e.Hash, Summary = Mask(e.Summary), TimeSemantics = e.TimeSemantics,
-            TemporalType = e.TemporalType, Classification = e.Classification, Confidence = e.Confidence, Locator = Mask(e.Locator), Fields = fields,
-            Notes = Mask(e.Notes), SourceSha256 = e.SourceSha256, ParserId = e.ParserId, ParserVersion = e.ParserVersion, SemanticType = e.SemanticType,
+            Host = MaskStation(e.Host), User = MaskAccount(e.User),
+            Process = MaskField(e.Process), Pid = e.Pid, Ppid = e.Ppid, Path = MaskField(e.Path), RemoteIp = MaskField(e.RemoteIp), RemotePort = e.RemotePort,
+            Dns = MaskField(e.Dns), Task = MaskField(e.Task), Service = MaskField(e.Service), Hash = e.Hash, Summary = MaskField(e.Summary), TimeSemantics = e.TimeSemantics,
+            TemporalType = e.TemporalType, Classification = e.Classification, Confidence = e.Confidence, Locator = MaskField(e.Locator), Fields = fields,
+            Notes = MaskField(e.Notes), SourceSha256 = e.SourceSha256, ParserId = e.ParserId, ParserVersion = e.ParserVersion, SemanticType = e.SemanticType,
             TimeZoneBasis = e.TimeZoneBasis, TimeUncertainty = e.TimeUncertainty,
         };
     }
 
-    private Regex? BuildKnown()
+    /// <summary>The value of an account field: a UPN is masked as an e-mail (so the e-mail policy governs it), the account of a computer as the computer.</summary>
+    private string MaskAccount(string v)
     {
-        var names = _users.Keys.Concat(_hosts.Keys).Where(n => n.Length >= 3).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(n => n.Length)
-            // a station name of five characters or more is also masked inside an identifier joined with „-” or „_” (the case id)
-            .Select(n => _hosts.ContainsKey(n) && n.Length >= 5 ? @"(?<![\p{L}\p{N}])" + Regex.Escape(n) + @"(?![\p{L}\p{N}])"
-                                                                : @"(?<![\p{L}\p{N}_-])" + Regex.Escape(n) + @"(?![\p{L}\p{N}_-])").ToList();
-        if (names.Count == 0) return null;
-        return new Regex(string.Join("|", names), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Rx);
+        if (v.Length == 0 || IsNobody(v)) return v;
+        if (v.EndsWith('$')) KnownUser(v);
+        return v.Contains('@') || v.Contains('\\') || v.EndsWith('$') || v.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase) || v.Contains(',') || v.Contains(';') ? MaskField(v) : User(v);
+    }
+
+    private string MaskStation(string v)
+    {
+        if (v.Length == 0 || IsNobody(v)) return v;
+        if (IsAddress(v)) return MaskField(v);
+        KnownHost(v);
+        var name = v.Trim().TrimStart('\\').TrimEnd('$', '.');
+        return name.Length == 0 ? v : Host(name.Contains('.') ? name[..name.IndexOf('.')] : name);
+    }
+
+    private string MaskSerial(string v)
+    {
+        var core = PortSuffix.Replace(v.Trim(), "");
+        KnownSerial(core);
+        return (_serials.TryGetValue(core, out var p) ? p : Pseudo(_serials, core, "Serial")) + v.Trim()[core.Length..];
+    }
+
+    // ---- the names of the case, as words ----
+
+    /// <summary>The accounts of two letters: the word „ab” of a sentence is not one, „contul ab” is.</summary>
+    private Regex? _shortUsers;
+    private static readonly string[] PseudonymWords = ["Utilizator", "Statie", "IP", "SID", "email", "Serial", "Domeniu", "MAC"];
+    private static readonly string PseudonymWord = "(?:" + string.Join("|", PseudonymWords) + ")-[0-9]+";
+
+    /// <summary>
+    /// The names of the case found by their first word, the longest first. A case can have hundreds of accounts and a timeline hundreds of thousands of texts: the time a text
+    /// takes does not grow with the number of names, as it does when every name is one more branch of a pattern.
+    /// </summary>
+    private sealed class NameIndex
+    {
+        public Dictionary<string, List<string>> ByFirstWord { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Common words (<see cref="CommonWords"/>) that are names in this case, spelled as the case writes them.</summary>
+        public HashSet<string> Spelled { get; } = new(StringComparer.Ordinal);
+        /// <summary>NetBIOS cuts a name at 15 characters: a longer word that begins so is the same station.</summary>
+        public HashSet<string> Cut { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public NameIndex(PiiMasker m)
+        {
+            foreach (var n in m._users.Keys.Where(n => n.Length >= 3).Concat(m._hosts.Keys.Where(n => n.Length >= 2 && n.Any(char.IsLetter))).Concat(m._shortDomains).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(n => n.Length))
+            {
+                var first = IsWordChar(n[0]) ? n[..WordEnd(n, 0)] : n[..1];
+                if (!ByFirstWord.TryGetValue(first, out var names)) ByFirstWord[first] = names = [];
+                names.Add(n);
+                if (CommonWords.Contains(n)) Spelled.Add(n);
+                if (n.Length == 15 && m._hosts.ContainsKey(n)) Cut.Add(n);
+            }
+            var two = m._users.Keys.Where(n => n.Length == 2 && !m._hosts.ContainsKey(n)).Select(Regex.Escape).ToList();
+            m._shortUsers = two.Count == 0 ? null : Make(@"(?<pre>" + Left + @"(?:cont(?:ul|ului|urile)?|utilizator(?:ul|ului)?|operator(?:ul|ului)?|user(?:name)?|account(?: name)?|login)\s*[:=]?\s*[„“”""'(]?)(?<u>" + string.Join("|", two) + ")" + Right, RegexOptions.IgnoreCase);
+        }
+    }
+
+    // the same edge as Left and Right
+    private static bool IsWordChar(char c) => char.IsLetter(c) || char.IsNumber(c);
+
+    private static int WordEnd(string s, int at)
+    {
+        while (at < s.Length && IsWordChar(s[at])) at++;
+        return at;
+    }
+
+    /// <summary>Replaces every name of the case written as a word, also inside „CV_popescu.docx” and „CASE-PC01-20261222”, never inside a longer word.</summary>
+    private string MaskNames(string s, NameIndex index)
+    {
+        if (index.ByFirstWord.Count == 0) return s;
+        var byWord = index.ByFirstWord.GetAlternateLookup<ReadOnlySpan<char>>();
+        System.Text.StringBuilder? made = null;
+        int copied = 0;
+        for (int i = 0; i < s.Length;)
+        {
+            int word = IsWordChar(s[i]) ? WordEnd(s, i) : i + 1;
+            if (PseudonymEnd(s, i, word) is > 0 and var done) { i = done; continue; }   // an account called „serial” never breaks „Serial-3”
+            string? name = null;
+            if (byWord.TryGetValue(s.AsSpan(i, word - i), out var names))
+                foreach (var n in names) if (IsNameAt(s, i, n, index)) { name = n; break; }
+            bool cut = index.Cut.Count > 0 && (name is null ? s.Length - i > 15 && IsWordChar(s[i]) && index.Cut.TryGetValue(s.Substring(i, 15), out name) : index.Cut.Contains(name));
+            if (name is null) { i = word; continue; }
+            int end = i + name.Length;
+            while (cut && end < s.Length && (IsWordChar(s[end]) || s[end] == '-')) end++;
+            (made ??= new()).Append(s, copied, i - copied).Append(_users.TryGetValue(name, out var u) ? u : _hosts.TryGetValue(name, out var h) ? h : _domains[name]);
+            copied = i = end;
+        }
+        return made is null ? s : made.Append(s, copied, s.Length - copied).ToString();
+    }
+
+    private static bool IsNameAt(string s, int at, string name, NameIndex index)
+    {
+        int end = at + name.Length;
+        if (end > s.Length || string.Compare(s, at, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) != 0) return false;
+        if (end < s.Length && IsWordChar(name[^1]) && IsWordChar(s[end])) return false;
+        // a word that names a function („server”) is a name only when it stands alone and is written the same way
+        return !CommonWords.Contains(name)
+            || index.Spelled.Contains(s.Substring(at, name.Length)) && !(end < s.Length && s[end] is '_' or '-') && !(at > 0 && s[at - 1] is '_' or '-');
+    }
+
+    /// <summary>Where the pseudonym that begins here ends („Utilizator-12”); 0 when there is none.</summary>
+    private static int PseudonymEnd(string s, int at, int word)
+    {
+        if (word >= s.Length - 1 || s[word] != '-' || !char.IsAsciiDigit(s[word + 1]) || !Array.Exists(PseudonymWords, w => w.Length == word - at && string.Compare(s, at, w, 0, w.Length, StringComparison.OrdinalIgnoreCase) == 0)) return 0;
+        int end = word + 1;
+        while (end < s.Length && char.IsAsciiDigit(s[end])) end++;
+        return end;
     }
 
     // ---- master plan 6.15: redaction policy (which categories are masked) and the record of what was replaced ----
@@ -443,7 +849,7 @@ public sealed class PiiMasker
             foreach (var (_, map) in Maps().Where(m => Keep.Contains(m.Category)))
                 foreach (var kv in map) _restoreMap.TryAdd(kv.Value, kv.Key);   // the first original given a pseudonym is the one restored
             _restoreRx = _restoreMap.Count == 0 ? null
-                : new Regex(@"(?<![\p{L}\p{N}_-])(?:" + string.Join("|", _restoreMap.Keys.OrderByDescending(k => k.Length).Select(Regex.Escape)) + @")(?![\p{N}])", RegexOptions.CultureInvariant, Rx);
+                : new Regex(Left + "(?:" + string.Join("|", _restoreMap.Keys.OrderByDescending(k => k.Length).Select(Regex.Escape)) + @")(?![\p{N}])", RegexOptions.CultureInvariant, Rx);
             _restoreVersion = version;
         }
         if (_restoreRx is null) return s;
@@ -467,7 +873,7 @@ public sealed class PiiMasker
         return _hostRx.Replace(original, m => _hosts.TryGetValue(m.Value, out var h) ? h : m.Value);
     }
 
-    private static readonly Regex PseudoRx = new(@"^(?:Utilizator|Statie|IP|SID|email|Serial|Domeniu|MAC)-\d+", RegexOptions.CultureInvariant, Rx);
+    private static readonly Regex PseudoRx = new("^" + PseudonymWord, RegexOptions.CultureInvariant, Rx);
     private static bool IsPseudonym(string s) => PseudoRx.IsMatch(s);
 
     private string Pseudo(Dictionary<string, string> map, string value, string prefix, string suffix = "")
@@ -476,9 +882,9 @@ public sealed class PiiMasker
         if (value.Length == 0 || IsPseudonym(value)) return value;
         if (!map.TryGetValue(value, out var p))
         {
-            p = $"{prefix}-{map.Count + 1}{suffix}";
+            p = ReferenceEquals(map, _users) ? NewUser() : $"{prefix}-{map.Count + 1}{suffix}";
             map[value] = p;
-            _known = null;
+            if (ReferenceEquals(map, _users) || ReferenceEquals(map, _hosts)) _known = null;   // the only maps whose names are looked for as words
         }
         return p;
     }
