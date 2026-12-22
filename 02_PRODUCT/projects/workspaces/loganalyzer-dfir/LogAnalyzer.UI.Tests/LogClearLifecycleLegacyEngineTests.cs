@@ -110,9 +110,10 @@ namespace LogAnalyzer.UI.Tests
             Assert.DoesNotContain("neevaluat", factor.Description);
         }
 
+        // the hour is the station's own: the engines compare local hours, and the tests also run on a computer that is not on UTC
         private static ParsedEvent Logon(int hour) => new()
         {
-            EventId = 4624, MachineName = "WS-01", Message = "TargetUserName: bob", TimeCreated = new DateTime(2026, 9, 19, hour, 30, 0, DateTimeKind.Utc),
+            EventId = 4624, MachineName = "WS-01", Message = "TargetUserName: bob", TimeCreated = new DateTime(2026, 9, 19, hour, 30, 0, DateTimeKind.Local),
         };
 
         [Fact]

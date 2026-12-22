@@ -218,6 +218,33 @@ namespace LogAnalyzer.Core.Services
             return sid => map.TryGetValue(sid, out var names) && names.Count == 1 ? names.First() : null;
         }
 
+        // ---------------------------------------------------------------- logons
+
+        /// <summary>A logon (4624) or a refused one (4625): the account, how it logged on (null when the event does not say) and from where.</summary>
+        public sealed record LogonFact(string User, string? Domain, int? Type, string? Address)
+        {
+            /// <summary>Not one of Windows' own accounts (SYSTEM, DWM-1, UMFD-0, a service's) and not a computer's.</summary>
+            public bool IsPerson => !User.EndsWith('$') && !PlainStory.IsStationAccount(Account(User, Domain));
+            /// <summary>Somebody at the keyboard, through Remote Desktop or unlocking the screen. A network logon (3), a task (4) or a service (5) needs nobody at the computer.</summary>
+            public bool IsInteractive => Type is 2 or 7 or 10 or 11 or 12 or 13;
+            public string How => Type switch
+            {
+                2 => "la tastatură", 7 => "deblocarea ecranului", 10 => "prin Remote Desktop", 11 => "la tastatură, cu parola păstrată pe stație", 12 => "prin Remote Desktop, cu parola păstrată pe stație",
+                13 => "deblocarea ecranului, cu parola păstrată pe stație", 3 => "prin rețea", 4 => "o activitate programată", 5 => "un serviciu", 9 => "cu alte date de conectare pentru rețea", { } n => $"tip {n}",
+                _ => "felul conectării nu apare în eveniment",
+            };
+        }
+
+        public static LogonFact? Logon(ParsedEvent e)
+        {
+            if (e.EventId is not (4624 or 4625) || !From(e, "Security")) return null;
+            var section = e.EventId == 4624 ? "New Logon" : "Account For Which Logon Failed";
+            // some exports write the XML names as the labels of the message
+            string? F(string name, string label, string? under = null) => Field(e, name, label, under) ?? (EventFields.HasXml(e) ? null : EventFields.Line(e.Message, name));
+            return F("TargetUserName", "Account Name", section) is not { } user ? null
+                : new LogonFact(user, F("TargetDomainName", "Account Domain", section), int.TryParse(F("LogonType", "Logon Type"), out var type) ? type : null, F("IpAddress", "Source Network Address"));
+        }
+
         // ---------------------------------------------------------------- connected devices
 
         /// <summary>A device Windows recognised (6416) or installed a driver or service for (UserPnp 20001 / 20003).</summary>
@@ -270,7 +297,8 @@ namespace LogAnalyzer.Core.Services
             foreach (var prefix in new[] { @"\\?\", @"\\.\", @"\??\" })
                 if (p.StartsWith(prefix, StringComparison.Ordinal)) { p = p[prefix.Length..]; break; }
             p = p.ToUpperInvariant();
-            if (p.StartsWith(@"\DEVICE\HARDDISKVOLUME", StringComparison.Ordinal)) { int i = p.IndexOf('\\', 8); p = i < 0 ? "" : p[i..]; }
+            if (p.StartsWith(@"\DEVICE\MUP\", StringComparison.Ordinal)) p = @"\\" + p[12..];   // a network share
+            else if (p.StartsWith(@"\DEVICE\", StringComparison.Ordinal)) { int i = p.IndexOf('\\', 8); p = i < 0 ? "" : p[i..]; }   // HarddiskVolume3, or VhdHardDisk{…} inside a container
             else if (p.Length > 1 && p[1] == ':') p = p[2..];
             foreach (var root in new[] { @"\SYSTEMROOT\", @"%SYSTEMROOT%\", @"%WINDIR%\" })
                 if (p.StartsWith(root, StringComparison.Ordinal)) { p = @"\WINDOWS\" + p[root.Length..]; break; }

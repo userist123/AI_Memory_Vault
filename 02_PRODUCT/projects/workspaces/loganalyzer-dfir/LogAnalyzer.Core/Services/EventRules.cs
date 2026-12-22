@@ -71,9 +71,9 @@ namespace LogAnalyzer.Core.Services
 
         // ================================================================ the event around the fact
 
-        private static string On(ParsedEvent e) => string.IsNullOrWhiteSpace(e.MachineName) ? "Pe o stație nenumită în eveniment" : $"Pe [{e.MachineName}]";
+        internal static string On(ParsedEvent e) => string.IsNullOrWhiteSpace(e.MachineName) ? "Pe o stație nenumită în eveniment" : $"Pe [{e.MachineName}]";
 
-        private static string By(ParsedEvent e) => EventFacts.Actor(e) is { } account ? $", din contul „{account}”" : "";
+        internal static string By(ParsedEvent e) => EventFacts.Actor(e) is { } account ? $", din contul „{account}”" : "";
 
         private static EventJudgement? OfProcess(ParsedEvent e, EventFacts.ProcessStart p, LogMaintenancePolicy? policy)
         {
