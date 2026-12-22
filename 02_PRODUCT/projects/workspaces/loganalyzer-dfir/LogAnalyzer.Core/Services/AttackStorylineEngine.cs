@@ -45,19 +45,27 @@ namespace LogAnalyzer.Core.Services
         private static readonly Dictionary<string, Stage> ByTechnique =
             Stages.SelectMany(s => s.Techniques.Split(' ').Select(t => (Id: t.Split('.')[0], Stage: s))).ToDictionary(x => x.Id, x => x.Stage, StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Categories of the case findings that tell how a station is set up or used, not what somebody did to it; a technique on such a finding says what the setting would allow.</summary>
-        private static readonly HashSet<string> NotAStep =
-            new(new[] { "Configurație", "Control gap", "Air-gap integrity", "Removable media" }.Select(RoLabels.Category), StringComparer.OrdinalIgnoreCase);
+        /// <summary>Categories of the case findings that tell how a station is set up; a technique on such a finding says what the setting would allow, not what somebody did.</summary>
+        private static readonly HashSet<string> Settings = new(new[] { "Configurație", "Control gap" }.Select(RoLabels.Category), StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The findings about removable media and about an isolated station tell both how the station stands and what was done with it: only the techniques of <see cref="Acts"/> are acts.</summary>
+        private static readonly HashSet<string> MediaAndIsolation = new(new[] { "Air-gap integrity", "Removable media" }.Select(RoLabels.Category), StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>A program started from a removable medium (T1091), data copied onto one (T1052), a device plugged in to act by itself (T1200), remote access (T1219).</summary>
+        private static readonly HashSet<string> Acts = new(StringComparer.OrdinalIgnoreCase) { "T1091", "T1052", "T1200", "T1219" };
+
+        private static bool IsSetting(DetectedIssue issue) => Settings.Contains(RoLabels.Category((issue.MitreTacticName ?? "").Trim()));
 
         private static Stage? StageOf(DetectedIssue issue)
         {
+            if (IsSetting(issue)) return null;
             var category = RoLabels.Category((issue.MitreTacticName ?? "").Trim());
-            if (NotAStep.Contains(category)) return null;
+            bool media = MediaAndIsolation.Contains(category);
             // „Comandă și control / Exfiltrare” stands with the first of the two
-            if (category.Length > 0 && Stages.FirstOrDefault(s => category.StartsWith(s.Name, StringComparison.OrdinalIgnoreCase)) is { } named) return named;
+            if (!media && category.Length > 0 && Stages.FirstOrDefault(s => category.StartsWith(s.Name, StringComparison.OrdinalIgnoreCase)) is { } named) return named;
             // a correlated alert carries more than one technique („T1110.001 / T1078”)
             return (issue.MitreTechniqueId ?? "").Split(['/', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(id => ByTechnique.GetValueOrDefault(id.Split('.')[0])).FirstOrDefault(s => s is not null);
+                .Select(id => id.Split('.')[0]).Where(id => !media || Acts.Contains(id)).Select(id => ByTechnique.GetValueOrDefault(id)).FirstOrDefault(s => s is not null);
         }
 
         public AttackStoryline GenerateStoryline(IEnumerable<DetectedIssue> issues, Func<DetectedIssue, (DateTime? First, DateTime? Last)>? times = null)
@@ -77,7 +85,8 @@ namespace LogAnalyzer.Core.Services
             }
 
             var staged = issueList.Select(i => (Issue: i, Stage: StageOf(i))).ToList();
-            var elsewhere = staged.Where(x => x.Stage is null).Select(x => x.Issue.Title).ToList();
+            var settings = staged.Where(x => x.Stage is null && IsSetting(x.Issue)).Select(x => x.Issue.Title).ToList();
+            var elsewhere = staged.Where(x => x.Stage is null && !IsSetting(x.Issue)).Select(x => x.Issue.Title).ToList();
             var found = new List<(Stage Stage, AttackStorylineNode Node)>();
             foreach (var stage in Stages)
             {
@@ -124,9 +133,12 @@ namespace LogAnalyzer.Core.Services
                     sb.AppendLine($"• {f.Stage.Name}: {f.Node.Title}{(f.Node.Issues.Count > 1 ? $", prima din {RoText.Count(f.Node.Issues.Count, "alertă", "alerte")}" : "")} ({f.Node.TimeText}).");
             }
             else sb.AppendLine("Nicio alertă ridicată sau critică nu s-a putut așeza într-o etapă. Aceasta nu dovedește că nu a avut loc un atac.");
+            static string Named(List<string> titles) => $"{string.Join("; ", titles.Take(10))}{(titles.Count > 10 ? $" și încă {RoText.Number(titles.Count - 10)}" : "")}.";
+            // „nu ține de o etapă a unui atac” is true for a setting of the station only; for the others the rule just does not name the stage
+            if (settings.Count > 0)
+                sb.AppendLine($"{RoText.Capitalize(RoText.CountFem(settings.Count, "alertă ridicată sau critică nu ține", "alerte ridicate sau critice nu țin"))} de o etapă a unui atac (setări ale stației) și {(settings.Count == 1 ? "rămâne" : "rămân")} în lista de alerte: {Named(settings)}");
             if (elsewhere.Count > 0)
-                sb.AppendLine($"{RoText.Capitalize(RoText.CountFem(elsewhere.Count, "alertă ridicată sau critică nu ține", "alerte ridicate sau critice nu țin"))} de o etapă a unui atac (de exemplu o setare a stației) și {(elsewhere.Count == 1 ? "rămâne" : "rămân")} în lista de alerte: " +
-                              $"{string.Join("; ", elsewhere.Take(10))}{(elsewhere.Count > 10 ? $" și încă {RoText.Number(elsewhere.Count - 10)}" : "")}.");
+                sb.AppendLine($"{RoText.Capitalize(RoText.CountFem(elsewhere.Count, "alertă ridicată sau critică nu are", "alerte ridicate sau critice nu au"))} o etapă cunoscută (pot ține totuși de un atac) și {(elsewhere.Count == 1 ? "rămâne" : "rămân")} în lista de alerte: {Named(elsewhere)}");
 
             storyline.OverallSummary = sb.ToString().TrimEnd();
             // the shown level is the highest severity among the grouped alerts, not a score made from the number of stages

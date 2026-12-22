@@ -60,7 +60,7 @@ namespace LogAnalyzer.UI.Tests
         [Theory]
         [InlineData("Configurație", "T1548.002", "F-7 · Controlul contului de utilizator (UAC) este dezactivat")]
         [InlineData("Control gap", "T1562.002", "F-8 · Decalaj de control: auditul este configurat, dar evenimentele nu se văd")]
-        [InlineData("Air-gap integrity", "T1200", "F-9 · Placă de rețea activă pe o stație izolată")]
+        [InlineData("Air-gap integrity", "T1599", "F-9 · Placă de rețea activă pe o stație izolată")]
         public void A_setting_of_the_station_is_not_a_step_of_an_attack_but_is_named(string category, string technique, string title)
         {
             var story = Story(Alert(technique, title, tactic: RoLabels.Category(category)));
@@ -68,6 +68,42 @@ namespace LogAnalyzer.UI.Tests
             Assert.Contains(title, story.OverallSummary);
             Assert.Equal("NEDETERMINAT", story.RiskLevel);
             Assert.Equal("Nicio etapă de atac grupată", story.IncidentTitle);
+        }
+
+        /// <summary>T1-6 (wave 13): what was done with a stick, a device that types by itself and remote access are steps of an attack, also when the finding stands in the category of the media or of the isolated station.</summary>
+        [Theory]
+        [InlineData("Air-gap integrity", "T1091", "F-1 · Program rulat de pe un suport amovibil", "Acces inițial")]
+        [InlineData("Removable media", "T1091", "F-1 · Program rulat de pe un suport amovibil", "Acces inițial")]
+        [InlineData("Air-gap integrity", "T1052.001", "F-2 · Comandă de arhivare pe un suport amovibil", "Exfiltrare")]
+        [InlineData("Air-gap integrity", "T1200", "F-3 · Dispozitiv care tastează singur", "Acces inițial")]
+        [InlineData("Air-gap integrity", "T1219", "F-4 · Unealtă de acces de la distanță", "Comandă și control")]
+        public void What_was_done_with_a_medium_or_a_device_is_a_step(string category, string technique, string title, string stage)
+        {
+            var alert = Alert(technique, title, tactic: RoLabels.Category(category));
+            Assert.Contains(stage, Stage(alert));
+            Assert.DoesNotContain("nu ține de o etapă", Story(alert).OverallSummary);
+        }
+
+        [Fact]
+        public void Only_a_setting_is_said_not_to_belong_to_an_attack()
+        {
+            var setting = Story(Alert("T1548.002", "UAC este dezactivat", tactic: RoLabels.Category("Configurație"))).OverallSummary;
+            Assert.Contains("nu ține de o etapă a unui atac (setări ale stației)", setting);
+            var unknown = Story(Alert("", "Serviciu nou RunC2 cu privilegii"), Alert("T1599", "Placă de rețea activă", tactic: RoLabels.Category("Air-gap integrity"))).OverallSummary;
+            Assert.DoesNotContain("de o etapă a unui atac", unknown);
+            Assert.Contains("nu au o etapă cunoscută (pot ține totuși de un atac)", unknown);
+        }
+
+        [Theory]
+        [InlineData("T1091", "Acces inițial")]
+        [InlineData("T1200", "Acces inițial")]
+        [InlineData("T1219", "Comandă și control")]
+        [InlineData("T1052.001", "Exfiltrare")]
+        public void The_matrix_has_a_place_for_media_devices_and_remote_access(string technique, string tactic)
+        {
+            var map = new MitreMatrixCoverageEngine().GenerateHeatmap([Alert(technique)]);
+            Assert.DoesNotContain(map.Columns, c => c.TacticName == "Alte tehnici detectate");
+            Assert.Contains(tactic, Assert.Single(map.Columns, c => c.DetectedTechniquesCount > 0).TacticName);
         }
 
         [Fact]
