@@ -117,9 +117,10 @@ namespace LogAnalyzer.Infrastructure.Watchers
                     EventId = rec.Id,
                     // Missing record time stays unknown (default), never the time it was received.
                     TimeCreated = rec.TimeCreated ?? default,
-                    Level = rec.LevelDisplayName ?? "Information",
+                    // the number, never the level name: Windows translates the name
+                    Level = EventLevels.FromNumber(rec.Level),
                     ProviderName = rec.ProviderName ?? "SecurityLog",
-                    MachineName = rec.MachineName ?? Environment.MachineName,
+                    MachineName = rec.MachineName,
                     Message = message ?? $"Eveniment ID {rec.Id}",
                     // the record's XML: who did it (SubjectUserName…), so log-clear subjects and field explanations work live too (senior review L9)
                     XmlData = TryXml(rec),

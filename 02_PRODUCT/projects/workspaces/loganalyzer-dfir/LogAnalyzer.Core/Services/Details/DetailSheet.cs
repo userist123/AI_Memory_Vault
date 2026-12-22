@@ -83,7 +83,7 @@ namespace LogAnalyzer.Core.Services.Details
             };
             Add(sheet, "Antet", "Event ID", ev.EventId.ToString());
             Add(sheet, "Antet", "Furnizor", ev.ProviderName);
-            Add(sheet, "Antet", "Nivel", ev.Level);
+            Add(sheet, "Antet", "Nivel", EventLevelText.Romanian(ev.Level));
             Add(sheet, "Antet", "Calculator", ev.MachineName);
 
             var data = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

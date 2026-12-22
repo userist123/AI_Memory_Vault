@@ -253,9 +253,9 @@ namespace LogAnalyzer.Core.Services
                         ? ev.OfficialDescription
                         : $"Activitate înregistrată de provider-ul [{ev.ProviderName}] pe mașina [{ev.MachineName}]. Evenimentul furnizează context operațional pentru reconstrucția liniei temporale forenzice.";
                     assessment.MitreTtpRo = !string.IsNullOrWhiteSpace(ev.PotentialCriticality) ? ev.PotentialCriticality : "Traseu de Audit Standard Windows";
-                    assessment.ForensicDetailsRo = $"ID Eveniment: {eid} | Provider: {ev.ProviderName} | Nivel: {ev.Level} | Data: {ev.TimeCreated:yyyy-MM-dd HH:mm:ss}";
+                    assessment.ForensicDetailsRo = $"ID Eveniment: {eid} | Provider: {ev.ProviderName} | Nivel: {EventLevelText.Romanian(ev.Level)} | Data: {EventTimeText.Utc(ev.TimeCreated)}";
                     assessment.ContainmentPlaybookRo = "1. Examinați parametrii din tab-ul 'Proprietăți Parsate'.\n2. Comparați frecvența apariției cu starea normală a echipamentului.\n3. Corelați cu evenimentele adiacente din Cronologie.";
-                    assessment.SeverityRo = ev.Level ?? "Informativ";
+                    assessment.SeverityRo = ev.Level is { Length: > 0 } ? EventLevelText.Romanian(ev.Level) : "nedeterminat";
                     assessment.RiskColor = ev.Level?.Equals("Critical", StringComparison.OrdinalIgnoreCase) == true ? "#ef4444" :
                                           ev.Level?.Equals("High", StringComparison.OrdinalIgnoreCase) == true ? "#f97316" :
                                           ev.Level?.Equals("Warning", StringComparison.OrdinalIgnoreCase) == true ? "#f59e0b" : "#38bdf8";
