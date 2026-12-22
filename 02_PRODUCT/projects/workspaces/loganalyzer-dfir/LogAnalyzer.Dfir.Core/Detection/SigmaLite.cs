@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
+using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
 namespace LogAnalyzer.Dfir.Detection;
@@ -12,8 +13,10 @@ namespace LogAnalyzer.Dfir.Detection;
 /// logsource product windows with service security | system | application | powershell | windefend | taskscheduler |
 /// sysmon | firewall; detection with selections as a map (AND of fields, list values OR) or a list of maps (OR);
 /// field modifiers contains, startswith, endswith, all, re; condition with selection names, and, or, not, parentheses,
-/// "1 of name*", "all of name*", "1 of them", "all of them". Field names are the event's EventData names; EventID and
-/// Provider_Name map to the event header. Strings compare case-insensitively, as in Sigma. Anything else is a load
+/// "1 of name*", "all of name*", "1 of them", "all of them" (names starting with "_" are not part of "them"). Field names are the event's
+/// EventData names; EventID, Provider_Name, Channel, Computer, Level and EventRecordID also come from the event header. Strings compare
+/// case-insensitively and take the Sigma wildcards (<see cref="SigmaGlob"/>); <c>null</c> (or an empty unquoted value) means the field is
+/// absent or empty; every other test needs the field to be present. Anything else is a load
 /// error, never ignored. Every <c>|re</c> pattern is compiled at load (an invalid one is a load error) with a match timeout:
 /// a pattern that times out on an event is recorded as a <see cref="RuleTimeout"/>, the rule is not evaluated on that event
 /// (never a match, and never a silent "no match"), and it is stopped for the rest of that run.
@@ -37,11 +40,35 @@ public sealed class SigmaLite
     public const int MaxPatternChars = 2048;
     private const string ConditionToken = @"\(|\)|[A-Za-z0-9_\*]+";
 
-    private sealed record FieldTest(string Field, string Modifier, bool All, IReadOnlyList<string> Values, IReadOnlyList<Regex> Patterns);
-    private sealed record Selection(string Name, IReadOnlyList<IReadOnlyList<FieldTest>> Alternatives);   // OR of ANDs
+    /// <summary>Header fields of a Windows event that the application's readers do not keep: only an EventData field of the same name can fill them.</summary>
+    private static readonly HashSet<string> HeaderFieldsNotKept = new(StringComparer.OrdinalIgnoreCase)
+        { "Keywords", "Opcode", "Task", "ThreadID", "Qualifiers", "ActivityID", "RelatedActivityID" };
+
+    private sealed record FieldTest(string Field, bool All, IReadOnlyList<Func<string?, bool>> Values);   // a null argument: the field is absent
+    private sealed record Selection(string Name, IReadOnlyList<IReadOnlyList<FieldTest>> Alternatives)    // OR of ANDs
+    {
+        public bool Holds(TimelineEvent e)
+        {
+            foreach (var and in Alternatives)
+            {
+                bool all = true;
+                foreach (var t in and)
+                    if (!Test(e, t)) { all = false; break; }
+                if (all) return true;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>A compiled rule: the condition is a tree built once at load.</summary>
+    internal sealed record CompiledRule(SigmaRule Rule, Func<TimelineEvent, bool> Condition, bool HasRegex);
 
     public sealed record SigmaRule(string Title, string Id, string Level, string Channel, string Condition,
-                                   IReadOnlyList<string> Tags, DetectionRule Identity, string Description, string Name = "");
+                                   IReadOnlyList<string> Tags, DetectionRule Identity, string Description, string Name = "")
+    {
+        /// <summary>Field names the detection tests, without modifiers.</summary>
+        public IReadOnlyList<string> Fields { get; init; } = [];
+    }
 
     /// <summary>A correlation document found in a loaded file; it is resolved against the base rules by <see cref="SigmaCorrelation.Parse"/> once every file is loaded.</summary>
     public sealed record PendingCorrelation(string File, string Yaml, string Id, string Name);
@@ -50,7 +77,11 @@ public sealed class SigmaLite
     /// <summary>Correlation documents (top-level <c>correlation:</c>) seen in the loaded text. SigmaLite itself never evaluates them: <see cref="DetectionEngine"/> does.</summary>
     public IReadOnlyList<PendingCorrelation> Correlations => _correlations;
 
-    private readonly List<(SigmaRule Rule, Dictionary<string, Selection> Selections)> _rules = [];
+    private readonly List<CompiledRule> _rules = [];
+    internal IReadOnlyList<CompiledRule> Compiled => _rules;
+    private readonly List<string> _notes = [];
+    /// <summary>What a loaded rule cannot do (a field the application does not keep): shown next to the results.</summary>
+    public IReadOnlyList<string> Notes => _notes;
     private readonly TimeSpan _matchTimeout;
 
     private SigmaLite(TimeSpan matchTimeout) => _matchTimeout = matchTimeout;
@@ -99,17 +130,43 @@ public sealed class SigmaLite
         foreach (var seg in segments) AddDocument(name, seg);
     }
 
-    internal static string Value(TimelineEvent e, string field) => field switch
+    internal static string Value(TimelineEvent e, string field) => Present(e, field) ?? "";
+
+    /// <summary>The value of a field, or null when the event does not have it.</summary>
+    private static string? Present(TimelineEvent e, string field)
     {
-        "EventID" => e.EventId,
-        "Provider_Name" => e.Provider,
-        _ => e.Fields.TryGetValue(field, out var v) ? v : "",
-    };
+        static string? Some(string v) => v.Length > 0 ? v : null;
+        static bool Is(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
+        if (Is(field, "EventID")) return Some(e.EventId);
+        if (Is(field, "Provider_Name")) return Some(e.Provider);
+        if (e.Fields.TryGetValue(field, out var v)) return v;
+        if (Is(field, "Channel")) return e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) ? Some(e.Source[9..]) : null;
+        if (Is(field, "Computer")) return Some(e.Host);
+        if (Is(field, "Level")) return e.Fields.TryGetValue("_xLevel", out var level) ? level : null;
+        if (Is(field, "EventRecordID") && e.Locator.StartsWith("EventRecordID=", StringComparison.Ordinal)) return Some(e.Locator[14..].Split(';')[0]);
+        return null;
+    }
+
+    /// <summary>YAML null, decided from the scalar style: a quoted 'null' is text.</summary>
+    private static bool IsNull(YamlNode node) =>
+        node is YamlScalarNode { Style: ScalarStyle.Plain, Value: null or "" or "~" or "null" or "Null" or "NULL" };
+
+    /// <summary>Absent, null or an empty text = no items; one text = one item; otherwise a list of texts.</summary>
+    internal static List<string> TextList(YamlMappingNode map, string key, string what)
+    {
+        if (!map.Children.TryGetValue(new YamlScalarNode(key), out var v) || IsNull(v)) return [];
+        return v switch
+        {
+            YamlSequenceNode seq => seq.Children.Where(x => !IsNull(x)).Select(x => SafeYaml.Item(x, key, what)).Where(x => x.Length > 0).ToList(),
+            YamlScalarNode s => s.Value is { Length: > 0 } one ? [one] : [],
+            _ => throw new FormatException($"{what}: {key} trebuie să fie un text sau o listă."),
+        };
+    }
 
     private void AddDocument(string name, string yaml)
     {
         if (SafeYaml.Load(yaml, SafeYamlLimits.Rule, name) is not YamlMappingNode root) throw new FormatException($"{name}: nu este o regulă Sigma.");
-        string S(YamlMappingNode m, string k) => SafeYaml.Text(m, k, name) ?? "";
+        string S(YamlMappingNode m, string k) => SafeYaml.Text(m, k, name) is var text && m.Children.TryGetValue(new YamlScalarNode(k), out var n) && IsNull(n) ? "" : text ?? "";
         var title = S(root, "title");
         if (title.Length == 0) throw new FormatException($"{name}: lipsește title.");
         if (root.Children.ContainsKey(new YamlScalarNode("correlation")))
@@ -122,10 +179,14 @@ public sealed class SigmaLite
         if (S(ls, "product") is var product && product.Length > 0 && !product.Equals("windows", StringComparison.OrdinalIgnoreCase))
             throw new FormatException($"{name}: product „{product}” nu este acceptat.");
         if (S(ls, "category").Length > 0) throw new FormatException($"{name}: logsource.category nu este acceptat (doar service).");
+        if (S(root, "status").Equals("unsupported", StringComparison.OrdinalIgnoreCase))
+            throw new FormatException($"{name}: status „unsupported” înseamnă că regula nu poate fi folosită în forma ei; nu se încarcă.");
         if (!Channels.TryGetValue(S(ls, "service"), out var channel)) throw new FormatException($"{name}: service „{S(ls, "service")}” nu este acceptat.");
         if (!root.Children.TryGetValue(new YamlScalarNode("detection"), out var detNode) || detNode is not YamlMappingNode det) throw new FormatException($"{name}: lipsește detection.");
 
         var selections = new Dictionary<string, Selection>(StringComparer.Ordinal);
+        var fields = new List<string>();
+        bool hasRegex = false;
         string condition = "";
         foreach (var (k, v) in det.Children)
         {
@@ -135,76 +196,141 @@ public sealed class SigmaLite
             if (v is YamlMappingNode { Children.Count: 0 } or YamlSequenceNode { Children.Count: 0 }) throw new FormatException($"{name}: selecția {key} este goală.");
             selections[key] = new Selection(key, v switch
             {
-                YamlMappingNode m => [Fields(name, m)],
-                YamlSequenceNode seq => seq.Children.Select(x => x is YamlMappingNode { Children.Count: > 0 } mm ? Fields(name, mm) : throw new FormatException($"{name}: selecția {key} conține un element care nu este o hartă cu câmpuri.")).ToList(),
-                _ => throw new FormatException($"{name}: selecția {key} are o formă neacceptată."),
+                YamlMappingNode m => [Fields(name, m, fields, ref hasRegex)],
+                YamlSequenceNode seq => Maps(name, key, seq, fields, ref hasRegex),
+                _ => throw new FormatException($"{name}: selecția {key} are o formă neacceptată (o hartă cu câmpuri sau o listă de hărți; căutarea după cuvinte-cheie nu este acceptată)."),
             });
         }
         if (condition.Length == 0) throw new FormatException($"{name}: lipsește condition.");
         if (condition.Length > MaxConditionChars) throw new FormatException($"{name}: condiția depășește {MaxConditionChars} de caractere.");
         if (Regex.Replace(condition, ConditionToken, "").Trim() is { Length: > 0 } extra)
             throw new FormatException($"{name}: condiția conține caractere neacceptate („{extra[..1]}”).");
-        var falsePositives = root.Children.TryGetValue(new YamlScalarNode("falsepositives"), out var fpNode)
-            ? fpNode switch { YamlSequenceNode fs => string.Join("; ", fs.Children.Select(x => SafeYaml.Item(x, "falsepositives", name)).Where(x => x.Length > 0)), YamlScalarNode fv => fv.Value ?? "", _ => throw new FormatException($"{name}: falsepositives trebuie să fie un text sau o listă.") } : "";
-        var tags = !root.Children.TryGetValue(new YamlScalarNode("tags"), out var t) ? []
-            : t is YamlSequenceNode ts ? ts.Children.Select(x => SafeYaml.Item(x, "tags", name)).ToList()
-            : throw new FormatException($"{name}: tags trebuie să fie o listă.");
+        var falsePositives = string.Join("; ", TextList(root, "falsepositives", name));
+        var tags = TextList(root, "tags", name);
         var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(yaml)));
         var mitre = tags.FirstOrDefault(x => Regex.IsMatch(x, @"^attack\.t\d{4}", RegexOptions.IgnoreCase))?[7..].ToUpperInvariant() ?? "";
         var rule = new SigmaRule(title, S(root, "id"), S(root, "level"), channel, condition, tags,
             new DetectionRule($"SIGMA:{(S(root, "id") is { Length: > 0 } id ? id : name)}", S(root, "modified") is { Length: > 0 } mod ? mod : S(root, "date") is { Length: > 0 } d ? d : sha[..12],
-                DetectionKind.Sigma, title, sha, name, mitre, S(root, "level"), falsePositives), S(root, "description"), S(root, "name"));
-        var entry = (rule, selections);
-        _ = Evaluate(entry, null);                                     // condition syntax checked at load time
-        _rules.Add(entry);
+                DetectionKind.Sigma, title, sha, name, mitre, S(root, "level"), falsePositives), S(root, "description"), S(root, "name"))
+            { Fields = fields.Distinct(StringComparer.OrdinalIgnoreCase).ToList() };
+        _rules.Add(new CompiledRule(rule, Compile(title, condition, selections), hasRegex));
+        foreach (var f in rule.Fields.Where(HeaderFieldsNotKept.Contains))
+            _notes.Add($"{name}: „{title}”: câmpul {f} nu există în evenimentele citite de aplicație (ține de antetul evenimentului, care nu este păstrat): regula nu poate potrivi pe baza lui, în afară de cazul în care evenimentul are în date un câmp cu același nume.");
     }
 
-    private List<FieldTest> Fields(string rule, YamlMappingNode m) => m.Children.Select(kv =>
+    private List<IReadOnlyList<FieldTest>> Maps(string rule, string key, YamlSequenceNode seq, List<string> fields, ref bool hasRegex)
     {
-        var parts = ((YamlScalarNode)kv.Key).Value!.Split('|');
-        var mods = parts.Skip(1).Select(p => p.ToLowerInvariant()).ToList();
-        if (mods.Except(["contains", "startswith", "endswith", "all", "re"]).FirstOrDefault() is { } bad) throw new FormatException($"{rule}: modificatorul „{bad}” nu este acceptat.");
-        if (mods.Count(x => x != "all") > 1) throw new FormatException($"{rule}: câmpul {parts[0]} are mai mulți modificatori care nu se pot combina.");
-        var values = kv.Value switch
+        var maps = new List<IReadOnlyList<FieldTest>>();
+        foreach (var x in seq.Children)
+            maps.Add(x is YamlMappingNode { Children.Count: > 0 } mm ? Fields(rule, mm, fields, ref hasRegex)
+                : throw new FormatException($"{rule}: selecția {key} conține un element care nu este o hartă cu câmpuri (căutarea după cuvinte-cheie nu este acceptată)."));
+        return maps;
+    }
+
+    private List<FieldTest> Fields(string rule, YamlMappingNode m, List<string> fields, ref bool hasRegex)
+    {
+        var tests = new List<FieldTest>();
+        foreach (var kv in m.Children)
         {
-            YamlScalarNode s => [s.Value ?? ""],
-            YamlSequenceNode { Children.Count: > 0 } seq => seq.Children.Select(x => SafeYaml.Item(x, parts[0], rule)).ToList(),
-            _ => throw new FormatException($"{rule}: valoare neacceptată pentru {parts[0]} (un text sau o listă de texte, cu cel puțin un element)."),
+            var parts = ((YamlScalarNode)kv.Key).Value!.Split('|');
+            var field = parts[0];
+            if (field.Trim().Length == 0) throw new FormatException($"{rule}: lipsește numele câmpului (căutarea după cuvinte-cheie nu este acceptată).");
+            var mods = parts.Skip(1).Select(p => p.ToLowerInvariant()).ToList();
+            if (mods.Except(["contains", "startswith", "endswith", "all", "re"]).FirstOrDefault() is { } bad) throw new FormatException($"{rule}: modificatorul „{bad}” nu este acceptat.");
+            if (mods.Count(x => x != "all") > 1) throw new FormatException($"{rule}: câmpul {field} are mai mulți modificatori care nu se pot combina.");
+            var nodes = kv.Value switch
+            {
+                YamlScalarNode s => [(YamlNode)s],
+                YamlSequenceNode { Children.Count: > 0 } seq => seq.Children.ToList(),
+                _ => throw new FormatException($"{rule}: valoare neacceptată pentru {field} (un text sau o listă de texte, cu cel puțin un element)."),
+            };
+            var modifier = mods.FirstOrDefault(x => x != "all") ?? "equals";
+            var values = new List<Func<string?, bool>>();
+            foreach (var node in nodes)
+            {
+                if (IsNull(node))
+                {
+                    if (mods.Count > 0) throw new FormatException($"{rule}: câmpul {field}: valoarea null (sau goală) nu se combină cu un modificator.");
+                    values.Add(static actual => string.IsNullOrEmpty(actual));
+                    continue;
+                }
+                var expected = SafeYaml.Item(node, field, rule);
+                if (modifier == "re")
+                {
+                    if (expected.Length > MaxPatternChars) throw new FormatException($"{rule}: expresia regulată din câmpul {field} depășește {MaxPatternChars} de caractere.");
+                    var regex = RuleRegex.Create(rule, $"câmpul {field}", expected, RegexOptions.None, _matchTimeout);
+                    hasRegex = true;
+                    values.Add(actual => actual is not null && regex.IsMatch(actual));   // may throw RegexMatchTimeoutException: the whole rule is then not evaluated
+                    continue;
+                }
+                values.Add(Matcher(rule, field, modifier, expected));
+            }
+            fields.Add(field);
+            tests.Add(new FieldTest(field, mods.Contains("all"), values));
+        }
+        return tests;
+    }
+
+    private static Func<string?, bool> Matcher(string rule, string field, string modifier, string value)
+    {
+        var glob = SigmaGlob.Parse(value, modifier is "contains" or "endswith", modifier is "contains" or "startswith", out var text);
+        if (glob is not null)
+        {
+            if (value.Length > MaxPatternChars) throw new FormatException($"{rule}: valoarea cu metacaractere din câmpul {field} depășește {MaxPatternChars} de caractere.");
+            return actual => actual is not null && glob.IsMatch(actual);
+        }
+        var expected = text!;
+        return modifier switch
+        {
+            "contains" => actual => actual is not null && actual.Contains(expected, StringComparison.OrdinalIgnoreCase),
+            "startswith" => actual => actual is not null && actual.StartsWith(expected, StringComparison.OrdinalIgnoreCase),
+            "endswith" => actual => actual is not null && actual.EndsWith(expected, StringComparison.OrdinalIgnoreCase),
+            _ => actual => actual is not null && actual.Equals(expected, StringComparison.OrdinalIgnoreCase),
         };
-        var modifier = mods.FirstOrDefault(x => x != "all") ?? "equals";
-        if (modifier == "re" && values.Any(v => v.Length > MaxPatternChars))
-            throw new FormatException($"{rule}: expresia regulată din câmpul {parts[0]} depășește {MaxPatternChars} de caractere.");
-        var patterns = modifier == "re" ? values.Select(v => RuleRegex.Create(rule, $"câmpul {parts[0]}", v, RegexOptions.None, _matchTimeout)).ToList() : [];
-        return new FieldTest(parts[0], modifier, mods.Contains("all"), values, patterns);
-    }).ToList();
+    }
 
     /// <param name="events">Timeline events to test.</param>
     /// <param name="timeouts">Receives each regex timeout. When null, a timeout throws <see cref="RuleEvaluationTimeoutException"/> instead of being dropped.</param>
     public IEnumerable<(SigmaRule Rule, TimelineEvent Event)> Match(IEnumerable<TimelineEvent> events, ICollection<RuleTimeout>? timeouts = null)
     {
-        var byChannel = _rules.ToLookup(r => "EventLog:" + r.Rule.Channel, StringComparer.OrdinalIgnoreCase);
-        var stopped = new Dictionary<string, (SigmaRule Rule, int Skipped)>(StringComparer.Ordinal);   // rules that timed out in this run
-        foreach (var e in events)
-            foreach (var r in byChannel[e.Source])
+        var byChannel = ByChannel(events);
+        foreach (var r in _rules)
+            foreach (var e in Matches(r, Of(byChannel, r), timeouts, null))
+                yield return (r.Rule, e);
+    }
+
+    internal static Dictionary<string, List<TimelineEvent>> ByChannel(IEnumerable<TimelineEvent> events) =>
+        events.GroupBy(e => e.Source, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+    internal static IReadOnlyList<TimelineEvent> Of(Dictionary<string, List<TimelineEvent>> byChannel, CompiledRule r) =>
+        byChannel.TryGetValue("EventLog:" + r.Rule.Channel, out var list) ? list : [];
+
+    /// <summary>The events of the rule's channel that match it, until the rule's time runs out or one of its regexes times out.</summary>
+    internal IEnumerable<TimelineEvent> Matches(CompiledRule r, IReadOnlyList<TimelineEvent> events, ICollection<RuleTimeout>? timeouts, RuleMeter? meter)
+    {
+        // the clock is read every 256 events; a regex can take seconds on one event, so then before each one
+        int interval = r.HasRegex ? 1 : 256;
+        for (int i = 0; i < events.Count; i++)
+        {
+            if (meter is not null && i % interval == 0 && meter.Expired()) { meter.Evaluated = i; yield break; }
+            var e = events[i];
+            bool hit;
+            try { hit = r.Condition(e); }
+            catch (RegexMatchTimeoutException ex)
             {
-                var ruleKey = r.Rule.Identity.RuleId + "|" + r.Rule.Identity.Sha256;
-                if (stopped.TryGetValue(ruleKey, out var st)) { stopped[ruleKey] = (st.Rule, st.Skipped + 1); continue; }
-                bool hit;
-                try { hit = Evaluate(r, e); }
-                catch (RegexMatchTimeoutException ex)
-                {
-                    var timeout = new RuleTimeout(r.Rule.Identity.RuleId, r.Rule.Title,
-                        $"expresia regulată a depășit {ex.MatchTimeout.TotalSeconds:0.##} s pe evenimentul {e.EventId}; regula nu a fost evaluată pe acesta și este oprită pentru restul evenimentelor",
-                        e.EvidenceId, e.Locator);
-                    if (timeouts is null) throw new RuleEvaluationTimeoutException(timeout, ex);
-                    timeouts.Add(timeout);
-                    stopped.Add(ruleKey, (r.Rule, 0));
-                    continue;
-                }
-                if (hit) yield return (r.Rule, e);
+                var timeout = new RuleTimeout(r.Rule.Identity.RuleId, r.Rule.Title,
+                    $"expresia regulată a depășit {ex.MatchTimeout.TotalSeconds:0.##} s pe evenimentul {e.EventId}; regula nu a fost evaluată pe acesta și este oprită pentru restul evenimentelor",
+                    e.EvidenceId, e.Locator);
+                if (timeouts is null) throw new RuleEvaluationTimeoutException(timeout, ex);
+                timeouts.Add(timeout);
+                if (events.Count - i - 1 is > 0 and var skipped)      // what the stop cost: events never evaluated
+                    timeouts.Add(new RuleTimeout(r.Rule.Identity.RuleId, r.Rule.Title, $"{LogAnalyzer.Dfir.Language.RoText.Count(skipped, "eveniment", "evenimente")} ulterioare nu au fost evaluate cu această regulă după timeout"));
+                if (meter is not null) meter.Evaluated = events.Count;
+                yield break;
             }
-        foreach (var (rule, skipped) in stopped.Values.Where(v => v.Skipped > 0))      // what the stop cost: events never evaluated
-            timeouts!.Add(new RuleTimeout(rule.Identity.RuleId, rule.Title, $"{LogAnalyzer.Dfir.Language.RoText.Count(skipped, "eveniment", "evenimente")} ulterioare nu au fost evaluate cu această regulă după timeout"));
+            if (hit) yield return e;
+        }
+        if (meter is not null) meter.Evaluated = events.Count;
     }
 
     public IEnumerable<DetectionResult> Detect(IEnumerable<TimelineEvent> events, ICollection<RuleTimeout>? timeouts = null) => Match(events, timeouts).Select(m => ToResult(m.Rule, m.Event));
@@ -212,65 +338,80 @@ public sealed class SigmaLite
     public static DetectionResult ToResult(SigmaRule rule, TimelineEvent e) => new(
         rule.Identity.RuleId, rule.Identity.Version, rule.Identity.Sha256, DetectionKind.Sigma, rule.Title,
         e.EvidenceId, e.Locator, e.SourceSha256, $"{e.Source} {e.EventId}: {e.Summary}",
-        Classification.Direct, rule.Level is "high" or "critical" ? Confidence.High : Confidence.Medium,
+        Classification.Direct, rule.Level.ToLowerInvariant() is "high" or "critical" ? Confidence.High : Confidence.Medium,
         $"Evenimentul îndeplinește regula Sigma „{rule.Title}”. {rule.Description}", e.Time.Utc);
 
     private static bool Test(TimelineEvent e, FieldTest t)
     {
-        var actual = Value(e, t.Field);
-        bool One(int i)
-        {
-            var expected = t.Values[i];
-            return t.Modifier switch
-            {
-                "contains" => actual.Contains(expected, StringComparison.OrdinalIgnoreCase),
-                "startswith" => actual.StartsWith(expected, StringComparison.OrdinalIgnoreCase),
-                "endswith" => actual.EndsWith(expected, StringComparison.OrdinalIgnoreCase),
-                "re" => t.Patterns[i].IsMatch(actual),                          // may throw RegexMatchTimeoutException: the whole rule is then not evaluated
-                _ => actual.Equals(expected, StringComparison.OrdinalIgnoreCase),
-            };
-        }
-        var indexes = Enumerable.Range(0, t.Values.Count);
-        return t.All ? indexes.All(One) : indexes.Any(One);
+        var actual = Present(e, t.Field);
+        foreach (var value in t.Values)
+            if (value(actual) != t.All) return !t.All;
+        return t.All;
     }
 
-    /// <summary>With a null event only the condition syntax is checked.</summary>
-    private static bool Evaluate((SigmaRule Rule, Dictionary<string, Selection> Selections) r, TimelineEvent? e)
+    /// <summary>Parses the condition once into a tree of delegates; every error is a load error.</summary>
+    private static Func<TimelineEvent, bool> Compile(string title, string condition, Dictionary<string, Selection> selections)
     {
-        var tokens = Regex.Matches(r.Rule.Condition, ConditionToken).Select(m => m.Value).ToList();
+        var tokens = Regex.Matches(condition, ConditionToken).Select(m => m.Value).ToList();
         int p = 0, depth = 0;
         void Deeper()
         {
-            if (++depth > MaxConditionDepth) throw new FormatException($"{r.Rule.Title}: condiția are peste {MaxConditionDepth} niveluri de paranteze sau „not”.");
+            if (++depth > MaxConditionDepth) throw new FormatException($"{title}: condiția are peste {MaxConditionDepth} niveluri de paranteze sau „not”.");
         }
         string Peek() => p < tokens.Count ? tokens[p] : "";
-        string Next() => p < tokens.Count ? tokens[p++] : throw new FormatException($"{r.Rule.Title}: condiție incompletă.");
-        bool Sel(string name)
+        string Next() => p < tokens.Count ? tokens[p++] : throw new FormatException($"{title}: condiție incompletă.");
+        Func<TimelineEvent, bool> Sel(string name) =>
+            selections.TryGetValue(name, out var s) ? s.Holds : throw new FormatException($"{title}: selecția „{name}” nu există.");
+        static Func<TimelineEvent, bool> Any(List<Func<TimelineEvent, bool>> parts) => parts.Count == 1 ? parts[0] : e =>
         {
-            if (!r.Selections.TryGetValue(name, out var s)) throw new FormatException($"{r.Rule.Title}: selecția „{name}” nu există.");
-            return e is not null && s.Alternatives.Any(and => and.All(t => Test(e, t)));
+            foreach (var part in parts) if (part(e)) return true;
+            return false;
+        };
+        static Func<TimelineEvent, bool> Every(List<Func<TimelineEvent, bool>> parts) => parts.Count == 1 ? parts[0] : e =>
+        {
+            foreach (var part in parts) if (!part(e)) return false;
+            return true;
+        };
+        Func<TimelineEvent, bool> Or()
+        {
+            var parts = new List<Func<TimelineEvent, bool>> { And() };
+            while (Peek() == "or") { Next(); parts.Add(And()); }
+            return Any(parts);
         }
-        bool Or() { var v = And(); while (Peek() == "or") { Next(); var x = And(); v = v || x; } return v; }
-        bool And() { var v = Not(); while (Peek() == "and") { Next(); var x = Not(); v = v && x; } return v; }
-        bool Not() { if (Peek() == "not") { Next(); Deeper(); var v = !Not(); depth--; return v; } return Primary(); }
-        bool Primary()
+        Func<TimelineEvent, bool> And()
+        {
+            var parts = new List<Func<TimelineEvent, bool>> { Not() };
+            while (Peek() == "and") { Next(); parts.Add(Not()); }
+            return Every(parts);
+        }
+        Func<TimelineEvent, bool> Not()
+        {
+            if (Peek() != "not") return Primary();
+            Next(); Deeper();
+            var inner = Not();
+            depth--;
+            return e => !inner(e);
+        }
+        Func<TimelineEvent, bool> Primary()
         {
             var t = Next();
-            if (t == "(") { Deeper(); var v = Or(); depth--; if (Next() != ")") throw new FormatException($"{r.Rule.Title}: paranteză neînchisă."); return v; }
+            if (t == "(") { Deeper(); var v = Or(); depth--; if (Next() != ")") throw new FormatException($"{title}: paranteză neînchisă."); return v; }
             if (t is "1" or "all" && Peek() == "of")
             {
                 Next();
                 var target = Next();
-                var names = target == "them" ? r.Selections.Keys.ToList()
-                          : target.EndsWith('*') ? r.Selections.Keys.Where(k => k.StartsWith(target[..^1], StringComparison.Ordinal)).ToList()
+                // the Sigma specification keeps names starting with "_" out of "them"
+                var names = target is "them" or "*" ? selections.Keys.Where(k => !k.StartsWith('_')).ToList()
+                          : target.EndsWith('*') ? selections.Keys.Where(k => k.StartsWith(target[..^1], StringComparison.Ordinal)).ToList()
                           : [target];
-                if (names.Count == 0) throw new FormatException($"{r.Rule.Title}: „{target}” nu corespunde niciunei selecții.");
-                return t == "1" ? names.Any(Sel) : names.All(Sel);
+                if (names.Count == 0) throw new FormatException($"{title}: „{target}” nu corespunde niciunei selecții.");
+                var parts = names.Select(Sel).ToList();
+                return t == "1" ? Any(parts) : Every(parts);
             }
             return Sel(t);
         }
         var result = Or();
-        if (p != tokens.Count) throw new FormatException($"{r.Rule.Title}: text în plus în condiție („{tokens[p]}”).");
+        if (p != tokens.Count) throw new FormatException($"{title}: text în plus în condiție („{tokens[p]}”).");
         return result;
     }
 }
