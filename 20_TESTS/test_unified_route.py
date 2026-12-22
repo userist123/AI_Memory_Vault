@@ -311,6 +311,18 @@ def test_work_of_the_main_session_keeps_the_skill_and_names_no_helper(monkeypatc
     assert (got["run_in"], got["agent"], got["skill"]) == ("main", None, {"id": "x", "path": "p"})
 
 
+def test_the_owners_cloud_mark_opens_work_whose_words_read_as_private():
+    """Only the reading of privacy goes: the class and the risk come from the whole prompt."""
+    for goal in ("#cloud Implement the parser for the signed contract and do not upload it anywhere",
+                 "#cloud Drop the customers table in production, nothing may leave this computer",
+                 "#cloud do not upload anything anywhere"):
+        kept, opened = unified_route(goal, runtime="codex"), unified_route(goal, runtime="codex", cloud_ok=True)
+        assert kept["claude_model"] is None and (kept["vault_agent"] or {}).get("runtime") in (None, "local_llm"), goal
+        assert opened["claude_model"] and opened["vault_agent"]["runtime"] not in (None, "local_llm"), goal
+        assert (opened["task_class"], opened["risk"]) == (kept["task_class"], kept["risk"]), goal
+    assert unified_route(goal, local_only=True, cloud_ok=True)["claude_model"] is None, "the argument is the guarantee"
+
+
 def test_risky_local_work_names_no_hosted_reviewer():
     got = unified_route("deploy the release to production and migrate the database", runtime="codex", local_only=True)
     assert got["verify"]["required"] is True and got["verify"]["agent"] is None

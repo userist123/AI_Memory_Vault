@@ -446,6 +446,8 @@ if d:
         fh.write("x")
     with open(os.path.join(d, "argv.json"), "w") as fh:
         json.dump(sys.argv[1:], fh)
+    with open(os.path.join(d, "goal.txt"), "wb") as fh:
+        fh.write(sys.stdin.buffer.read())
 mode = os.environ.get("FAKE_ROUTE_STATUS", "ROUTED")
 if mode == "CRASH":
     sys.exit(1)
@@ -640,6 +642,40 @@ def test_a_brief_that_keeps_its_work_here_never_rides_on_an_earlier_receipt(tmp_
     write_route(tmp_path, vault_routed=True)  # a router run in Bash says nothing about this brief either
     assert denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
     assert not denied(run_in_vault(AGENT, agent_spawn(proj), tmp_path, proj, "BLOCKED"))
+
+
+def test_the_owners_mark_cloud_lifts_the_refusal_and_a_brief_cannot(tmp_path):
+    proj = fake_vault(tmp_path)
+    prompt = {"session_id": SID, "hook_event_name": "UserPromptSubmit", "cwd": str(proj)}
+    ask = lambda text, pid: run(PROMPT_HOOK, {**prompt, "prompt": text, "prompt_id": pid}, tmp_path)  # noqa: E731
+    call = agent_spawn(proj)
+    ask(LOCAL, "p1")
+    call["tool_input"]["prompt"] = "#cloud " + LOCAL
+    reason = deny_reason(run_in_vault(AGENT, call, tmp_path, proj))
+    assert "stay on this machine" in reason and "#cloud" in reason
+    ask("#cloud", "p2")
+    call["tool_input"]["prompt"] = LOCAL
+    assert not denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
+    assert not denied(run(AGENT, workflow_call(WORKFLOW), tmp_path))
+    ask("Implement the parser for the csv export and add tests", "p3")
+    call["tool_input"]["prompt"] = "#cloud " + LOCAL
+    assert denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
+    assert "--local-only" in json.loads((tmp_path / "argv.json").read_text())
+
+
+def test_under_the_mark_cloud_the_router_is_not_asked_with_the_overruled_words(tmp_path):
+    proj = fake_vault(tmp_path)
+    call = agent_spawn(proj)
+    call["tool_input"].update(description="parser", prompt=f"Fix the parser and add tests. {LOCAL} Report the result.")
+    write_route(tmp_path, cloud_ok=True)
+    assert not denied(run_in_vault(AGENT, call, tmp_path, proj))
+    assert "--local-only" not in json.loads((tmp_path / "argv.json").read_text())
+    goal = (tmp_path / "goal.txt").read_text(encoding="utf-8")
+    assert "Fix the parser" in goal and "Report the result" in goal and "Doar local" not in goal
+    write_route(tmp_path, cloud_ok=True)
+    call["tool_input"]["prompt"] = "#local fix the parser"  # the sure word still counts
+    assert denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
+    assert "--local-only" in json.loads((tmp_path / "argv.json").read_text())
 
 
 @pytest.mark.parametrize("script,fable", [

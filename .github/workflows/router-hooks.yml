@@ -38,8 +38,10 @@ on:
       - '20_TESTS/test_claude_model_router.py'
       - '20_TESTS/test_fable_consultant_routing.py'
       - '20_TESTS/test_native_agents.py'
+      - '20_TESTS/test_privacy_signals.py'
       - '20_TESTS/test_project_hooks_wiring.py'
       - '20_TESTS/test_provider_packages.py'
+      - '20_TESTS/test_route_cli_exit_codes.py'
       - '20_TESTS/test_router_intent.py'
       - '20_TESTS/test_router_language_corpus.py'
       - '20_TESTS/test_runtime_adapters.py'
@@ -85,8 +87,10 @@ on:
       - '20_TESTS/test_claude_model_router.py'
       - '20_TESTS/test_fable_consultant_routing.py'
       - '20_TESTS/test_native_agents.py'
+      - '20_TESTS/test_privacy_signals.py'
       - '20_TESTS/test_project_hooks_wiring.py'
       - '20_TESTS/test_provider_packages.py'
+      - '20_TESTS/test_route_cli_exit_codes.py'
       - '20_TESTS/test_router_intent.py'
       - '20_TESTS/test_router_language_corpus.py'
       - '20_TESTS/test_runtime_adapters.py'
@@ -112,6 +116,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # Two halves of about the same length: on Windows the whole takes more than half an hour.
+        part: [installer, hooks]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -122,27 +128,38 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install --disable-pip-version-check -r requirements.txt pytest==9.1.1 pyyaml==6.0.3
-      # bash on both systems: it expands the patterns, so a new test file of these families is never forgotten.
+      # bash on both systems: it expands the patterns, so a new test file of these families is never forgotten. The two
+      # native files run in the job below.
       - name: Router, hook and adapter tests
         shell: bash
-        run: >-
-          python -m pytest -q -rfEs --durations=15
-          20_TESTS/test_cost_router_*.py
-          20_TESTS/test_*antigravity*.py
-          20_TESTS/test_agent_dispatcher*.py
-          20_TESTS/test_agent_integrity_guard.py
-          20_TESTS/test_agent_router*.py
-          20_TESTS/test_claude_model_router.py
-          20_TESTS/test_fable_consultant_routing.py
-          20_TESTS/test_native_agents.py
-          20_TESTS/test_project_hooks_wiring.py
-          20_TESTS/test_provider_packages.py
-          20_TESTS/test_router_intent.py
-          20_TESTS/test_router_language_corpus.py
-          20_TESTS/test_runtime_adapters.py
-          20_TESTS/test_skills_on_every_runtime.py
-          20_TESTS/test_unified_route.py
-          20_TESTS/test_user_skill_suites.py
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          shopt -s extglob
+          installer='@(follow_main|global_boundary|install_robustness|pinned_update|self_update|signed_release|skill|skill_sync_status)'
+          if [ "$PART" = installer ]; then
+            set -- 20_TESTS/test_cost_router_$installer.py
+          else
+            set -- 20_TESTS/test_cost_router_!($installer|native_gate|native_install).py \
+              20_TESTS/test_*antigravity*.py \
+              20_TESTS/test_agent_dispatcher*.py \
+              20_TESTS/test_agent_integrity_guard.py \
+              20_TESTS/test_agent_router*.py \
+              20_TESTS/test_claude_model_router.py \
+              20_TESTS/test_fable_consultant_routing.py \
+              20_TESTS/test_native_agents.py \
+              20_TESTS/test_privacy_signals.py \
+              20_TESTS/test_project_hooks_wiring.py \
+              20_TESTS/test_provider_packages.py \
+              20_TESTS/test_route_cli_exit_codes.py \
+              20_TESTS/test_router_intent.py \
+              20_TESTS/test_router_language_corpus.py \
+              20_TESTS/test_runtime_adapters.py \
+              20_TESTS/test_skills_on_every_runtime.py \
+              20_TESTS/test_unified_route.py \
+              20_TESTS/test_user_skill_suites.py
+          fi
+          python -m pytest -q -rfEs --durations=15 "$@"
 
   # The compiled gate and its installer, built and run with each system's own Rust compiler. Of the Python packages only
   # pytest and what 20_TESTS/conftest.py imports (PyYAML) are installed, so a hidden need for any other one shows here.

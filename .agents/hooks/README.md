@@ -10,6 +10,11 @@
 
 At session start each one names the router (`vault_route`, or `python -m cognitive_core.route_cli advise --goal "<task>"`).
 
+The owner's marks count as the first or the last word of a prompt's first line. `#local`: the work stays on this machine, so
+the line says `run_in=local`; a helper whose brief starts with it is refused, also with a model name. `#cloud` lifts a wrong
+private reading of that prompt. Antigravity keeps both for the short follow-ups, and for private work it starts no helper at all;
+Codex and Gemini CLI only read the line.
+
 ## Antigravity: route once per prompt, short skill list
 
 The route and the long-session warning are injected once per prompt, as a system message; a helper's conversation gets

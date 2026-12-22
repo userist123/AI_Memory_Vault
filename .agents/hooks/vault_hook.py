@@ -958,6 +958,9 @@ def decide(runtime: str, call: Call, payload: dict) -> Decision:
     if len(call.files) + len(call.urls) > MAX_TARGETS:
         return Decision(DENY, f"vault hook: a call with more than {MAX_TARGETS} files or addresses is not checked. "
                               "Split the work by folder.")
+    if call.kind == "spawn" and _load("_vault_privacy", ROUTER_LIB / "privacy_signals.py").marked_local(call.text):
+        return Decision(DENY, "vault hook: `#local` in this brief keeps the work on this machine, and every helper agent runs "
+                              "on a cloud model. Use a model on this machine, or ask the owner.")
     own, folders = touches_own_files(call, _folders(payload, call))
     if own:
         return Decision(DENY, f"vault hook: {_OWN_REASON}")
@@ -1005,12 +1008,14 @@ def prompt_context(runtime: str, call: Call) -> str:
     shared = _load("_vault_hook_shared", ROUTER_LIB / "hook_shared.py")
     if shared.disabled_by_env():
         return ""
-    prompt, _ = shared.owner_text(call.text)
+    prompt, typed = shared.owner_text(call.text)
     if prompt.startswith("/") or len(prompt.split()) < 4:
         return ""
+    marks = shared.owner_marks(prompt, typed)[0]
     sys.path.insert(0, str(PACKAGES))
     from routing.unified_route import render_line, unified_route  # noqa: E402
-    answer = unified_route(prompt, runtime=DIALECTS[runtime]["router_name"])
+    answer = unified_route(prompt, runtime=DIALECTS[runtime]["router_name"],
+                           cloud_ok="#cloud" in marks and "#local" not in marks)
     if answer.get("status") == "error":
         raise ValueError(answer.get("reason"))
     skill = answer.get("skill") or {}

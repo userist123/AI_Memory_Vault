@@ -132,6 +132,17 @@ folder instead of `<VAULT>`. In this repository `AGENTS.md` says the same, longe
    `heavy`: the strongest one, in the main session. You cannot switch your own model: use a helper agent, or tell the owner.
 5. **Finish with proof:** the command you ran, its result, what you did not check.
 
+**Marcaje pentru proprietar**, scrise ca primul sau ultimul cuvânt din primul rând al mesajului:
+
+| Marcaj | Ce face | Unde |
+|---|---|---|
+| `#local` | lucrarea rămâne pe calculatorul tău: niciun agent ajutător și niciun model din cloud recomandat | peste tot |
+| `#cloud` | ruterul a crezut greșit că lucrarea e privată: agenții au voie | peste tot |
+| `#direct` | fără agenți ajutători la acest mesaj | Claude Code, Antigravity |
+| `#escalate` | la acest mesaj agenții au voie pe un model mai puternic decât cel al sesiunii; costă mai mult | Claude Code |
+
+An agent never writes `#cloud` itself; `#local` it may put in a goal or a brief.
+
 What the router answers (checked by `20_TESTS/test_install_guides.py`), and what a good agent does with it:
 
 | The owner says | Skill | Tier | Review | What you do |

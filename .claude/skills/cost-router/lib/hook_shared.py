@@ -142,38 +142,47 @@ def short_lock(path: Optional[Path]):
 # that starts with one of the second group (or with a bracketed header) comes from outside as a whole.
 _BESIDE_OWNER_TEXT = (r"system-reminder|local-command-[a-z-]{1,40}|command-(?:name|message|args|contents)"
                       r"|bash-(?:input|stdout|stderr)")
-_FROM_OUTSIDE = r"wake|event|webhook-payload|channel|[a-z][a-z0-9-]{0,40}-(?:event|message|notification|ping)"
+_FROM_OUTSIDE = (r"(?:[a-z0-9]{1,20}-)?webhook-(?:payload|activity)"
+                 r"|[a-z][a-z0-9-]{0,40}-(?:event|message|notification|ping)")
 _BLOCK_RE = re.compile(rf"\s*<({_BESIDE_OWNER_TEXT})(?=[\s>/])[^>]*>.*?</\1\s*>", re.I | re.S)
 _MACHINE_RE = re.compile(
     rf"\s*(?:<(?:{_FROM_OUTSIDE}|{_BESIDE_OWNER_TEXT})(?=[\s>/]|\Z)"
     r"|\[(?:Subagent hand-back|SYSTEM NOTIFICATION|Artifact comment)\b"
     r"|\[Message\][^\n]*\bsender=)", re.I)
+# Also ordinary words: "<channel> element is broken in the feed" is the owner's. The harness closes the tag at the end of
+# the turn or writes attributes into it.
+_PLAIN_TAG_RE = re.compile(r"\s*<(wake|event|channel)(?=[\s>/]|\Z)", re.I)
+_WITH_ATTRIBUTE_RE = re.compile(r"\s*<\w+\s+[\w:-]+\s*=")
 _INVISIBLE = "\ufeff\u200b\u200c\u200d\u200e\u200f\u2060"  # not white space for str.strip(), and nobody sees them
 
 
 def owner_text(prompt) -> tuple[str, bool]:
     """(the part of a prompt the owner typed, whether nothing was wrapped around it).
 
-    The text is "" for a turn made by the harness, another agent or an outside event. The flag says whether #direct and
-    #escalate may count: wrapped content can carry a closing tag of its own, so what follows one proves nothing."""
+    The text is "" for a turn made by the harness, another agent or an outside event. The flag says whether the owner's
+    marks may count: wrapped content can carry a closing tag of its own, so what follows one proves nothing."""
     text = str(prompt or "").strip().lstrip(_INVISIBLE).strip()
     rest = text
     while (block := _BLOCK_RE.match(rest)):
         rest = rest[block.end():].strip().lstrip(_INVISIBLE)
     if _MACHINE_RE.match(rest):
         return "", False
-    return rest.strip(), rest == text
+    tag = _PLAIN_TAG_RE.match(rest)
+    if tag and (rest != text or _WITH_ATTRIBUTE_RE.match(rest) or rest.lower().endswith((f"</{tag[1].lower()}>", "/>"))):
+        return "", False
+    return rest.strip(), rest == text and not tag
 
 
-OWNER_MARKS = ("#direct", "#escalate")
-_MARK_RE = re.compile(r"(?<![\w#])#(?:direct|escalate)(?![\w-])", re.I)
+OWNER_MARKS = ("#direct", "#escalate", "#local", "#cloud")
+_MARK_RE = re.compile(r"(?<![\w#])#(?:direct|escalate|local|cloud)(?![\w-])", re.I)
 
 
 def owner_marks(text: str, typed: bool = True) -> tuple[set, set]:
     """(markers that count, markers that are only mentioned) in what owner_text() returned.
 
-    #direct and #escalate count as the first or the last word of the FIRST line (both may stand there together): what
-    is below may be pasted and carry someone else's instructions, and in the middle of a sentence it is a mention."""
+    A mark counts as the first or the last word of the FIRST line (several may stand there together): what is below may
+    be pasted and carry someone else's instructions, and in the middle of a sentence it is a mention. #local also counts
+    in a text that nobody typed: privacy_signals.asks_for_local_only() reads it there."""
     counted: set = set()
     lines = text.splitlines()
     words = [w.lower().rstrip(".,:;!") for w in lines[0].split()] if typed and lines else []

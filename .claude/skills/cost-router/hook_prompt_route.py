@@ -11,10 +11,13 @@ so the PreToolUse hooks can make it binding:
 - a trivial prompt (continua, ok) keeps the current route: it continues that task. A prompt of 2-3 words and the
   arguments of a slash command start a new route only when they name a task class or a high risk;
 - "#direct" as the first or last word of the FIRST line stores subagent null (owner override: the main session does
-  the work itself); "#escalate" in the same places authorizes a stronger tier for this prompt;
+  the work itself); "#escalate" in the same places authorizes a stronger tier for this prompt; "#local" says that the
+  work is private and "#cloud" that cloud agents are allowed whatever the words say ("#local" wins over it);
 - text that the harness wraps in an envelope (an event, a message of another agent) is not the owner's: see
   hook_shared.owner_text();
-- work that must stay on this machine gets no subagent, because every subagent is a cloud model.
+- work that must stay on this machine gets no subagent, because every subagent is a cloud model;
+- a follow-up of fewer than four words keeps #direct, #cloud and the privacy of the prompt it continues, also when it
+  starts a route of its own. A slash command never starts a binding route: it runs in the main session.
 
 Once the main transcript's context (last assistant usage, lib/transcript_usage.py) exceeds
 MAIN_WARN_TOKENS (250k; env COST_ROUTER_MAIN_MAX_TOKENS) every prompt, trivial ones included, also
@@ -27,6 +30,7 @@ import json
 import os
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
@@ -132,12 +136,21 @@ def sync_escalation(data: dict, flag: bool) -> None:
         pass
 
 
-def renew_epoch(data: dict, prompt: str, esc: bool, local_only: bool = False) -> None:
+def earlier(data: dict) -> dict:
+    """The route state that a follow-up continues; {} when there is none."""
+    try:
+        import route_state  # noqa: E402
+        return route_state.load(data.get("session_id")) or {}
+    except Exception:
+        return {}
+
+
+def renew_epoch(data: dict, prompt: str, esc: bool, local_only: bool = False, cloud_ok: bool = False) -> None:
     """A follow-up ("continua", a short prompt that names no work) keeps the current route, but it is a NEW owner
     prompt: route_state.reset() gives it a fresh epoch and call budget, and the check/spawn failure ladder of the
     previous prompt no longer counts for the fable-executor gate. The local_only scan of the prompt is merged into
-    `spec`, and an order to keep the work on this machine takes the subagent away. No state yet: an unrouted one is
-    written so the scan is still recorded. Never raises."""
+    `spec`, an order to keep the work on this machine takes the subagent away, #cloud lifts such an order. No state yet:
+    an unrouted one is written so the scan is still recorded. Never raises."""
     try:
         import route_state  # noqa: E402
         sid = data.get("session_id")
@@ -147,25 +160,27 @@ def renew_epoch(data: dict, prompt: str, esc: bool, local_only: bool = False) ->
         with route_state.state_lock(sid):
             state = route_state.load(sid)
             if state is None:
-                persist(data, prompt, None, spec=hits, esc=esc, followup=True, local_only=local_only)
+                persist(data, prompt, None, spec=hits, esc=esc, followup=True, local_only=local_only, cloud_ok=cloud_ok)
                 return
             old = state.get("spec") if isinstance(state.get("spec"), list) else []
             state.update(escalation_authorized=esc,
                          followup=True,  # gate (i): a short/slash/trivial prompt never authorizes the fable-executor
                          spec=([str(x)[:40] for x in old if x] + [x for x in hits if x not in old])[:MAX_SPEC])
+            if local_only or cloud_ok:
+                state.update(local_only=local_only, cloud_ok=not local_only)
             if local_only:
-                state.update(local_only=True, subagent=None)
+                state["subagent"] = None
             route_state.reset(sid, state)
     except Exception:
         sync_escalation(data, esc)
 
 
 def persist(data: dict, prompt: str, d=None, direct: bool = False, same_tier: bool = False, spec=(),
-            esc: bool = False, followup: bool = False, local_only: bool = False) -> None:
+            esc: bool = False, followup: bool = False, local_only: bool = False, cloud_ok: bool = False) -> None:
     """Write the session's route state; never raises. `followup` marks a short prompt or a slash command, which may
     start a route but never authorizes the fable-executor (gate (i) of hook_agent_model). `spec`: the specialist ids
     hinted for this prompt (lead, overlay), so that the same gate can refuse a prompt of a local_only specialist.
-    `local_only`: the owner wants this work to stay on the machine."""
+    `local_only`: the owner wants this work to stay on the machine; `cloud_ok`: #cloud says that it may leave."""
     try:
         import route_state  # noqa: E402
         sid = data.get("session_id")
@@ -182,6 +197,8 @@ def persist(data: dict, prompt: str, d=None, direct: bool = False, same_tier: bo
             state["followup"] = True
         if local_only:
             state["local_only"] = True
+        elif cloud_ok:
+            state["cloud_ok"] = True
         if d is not None:
             state["risk"] = _risk_of(d)
         if same_tier and not state.get("direct"):
@@ -208,7 +225,6 @@ def for_main_session(d, sel):
     try:
         if not isinstance(sel, dict) or sel.get("subagent_type") or sel.get("kind") == "external":
             return None
-        from dataclasses import replace
         from specialists import load  # noqa: E402
         entry = (load() or {}).get(sel["id"])
         if not entry or entry.get("untrusted"):
@@ -271,8 +287,17 @@ def compact_line(d, skill: str, same_tier: bool, spec: str, lang: str, direct: b
 
 def local_line(task_class: str) -> str:
     """The route line of work that the owner wants on this machine only. It is printed on every such prompt."""
-    return (f"cost-router: {task_class} -> local only: no subagent, no cloud model; lib/local_llm.py or ask the"
-            " owner")[:MAX_LINE]
+    return (f"cost-router: {task_class} -> local only: no subagent or cloud model; use lib/local_llm.py; misread? owner"
+            " writes #cloud")[:MAX_LINE]
+
+
+def unread_wish(text: str) -> bool:
+    """A privacy order in the part of a long text that decide() leaves out, because it may be pasted."""
+    try:
+        from route import asks_for_local_only  # noqa: E402
+        return routing()[0].class_window(text) != text and asks_for_local_only(text)
+    except Exception:
+        return False
 
 
 def main() -> int:
@@ -282,6 +307,7 @@ def main() -> int:
             return 0
         data = route_state.read_payload()
         from hook_shared import owner_marks, owner_text  # noqa: E402
+        from privacy_signals import marked_local  # noqa: E402
         from route import decide, is_local_only, is_shadowed, one_line  # noqa: E402
         if not data or is_shadowed(Path(__file__)):
             return 0
@@ -306,26 +332,50 @@ def main() -> int:
     if command:
         text = text[command.end():].strip()
     marks, mentioned = owner_marks(text, typed)
-    direct, esc = "#direct" in marks, "#escalate" in marks
+    direct, esc, local = "#direct" in marks, "#escalate" in marks, "#local" in marks or marked_local(text)
+    cloud_ok = "#cloud" in marks and not local
+    if local:
+        mentioned -= {"#local"}
     if mentioned:
         notes.insert(0, "/".join(sorted(mentioned)) + " ignored: put it first or last on the first line")
-    words = text.split()
-    short = bool(command) or len(words) < 4
-    d, local = None, False
+    words = [w for w in text.split() if w.lower().rstrip(".,:;!") not in marks]
+    follows = len(words) < 4
+    short = bool(command) or follows
+    d = None
     if len(words) > 1 and text.lower().rstrip(".!") not in TRIVIAL:
         try:
             d = decide(text, using=routing())
-            local = is_local_only(d)
+            if cloud_ok and is_local_only(d):
+                router, policy = routing()
+                d = router.route(policy, text)  # the same decision without the reading of privacy
+            local = local or is_local_only(d)
+            if local and not is_local_only(d):
+                d = decide(text, local_only=True, using=routing())
         except Exception:
             if not short:  # router error: the privacy scan still runs and is recorded
-                persist(data, prompt, direct=direct, spec=_local_only(prompt), esc=esc)
-                return say()
+                persist(data, prompt, direct=direct, spec=_local_only(prompt), esc=esc, local_only=local, cloud_ok=cloud_ok)
+                return say(local_line("this work") if local else "")
+    if not local and not cloud_ok and unread_wish(text):
+        notes.insert(0, "a privacy wish in the middle of this long text is not followed; if it is yours, write #local")
+    before = earlier(data) if follows else {}
+    if not typed and text.startswith("<"):  # perhaps an event with a line after its closing tag: it never ends private work
+        before = {"local_only": earlier(data).get("local_only")}
     if short and (d is None or (d.task_class not in routing()[1].task_classes and not _risk_of(d))):
         if direct:  # owner override, however short the prompt
-            persist(data, prompt, direct=True, spec=_local_only(prompt), esc=esc, followup=True, local_only=local)
+            kept = not cloud_ok and before.get("local_only") is True
+            persist(data, prompt, direct=True, spec=_local_only(prompt), esc=esc, followup=True, local_only=local or kept,
+                    cloud_ok=cloud_ok or before.get("cloud_ok") is True)
         else:  # route kept; new prompt epoch + local_only scan (M12)
-            renew_epoch(data, prompt, esc, local)
-        return say(local_line("this work") if local else "")  # the size reminder applies to a follow-up too
+            renew_epoch(data, prompt, esc, local, cloud_ok)
+        # the size reminder applies to a follow-up too
+        return say(local_line("this work") if local else "cost-router: #cloud: agents may do this work" if cloud_ok else "")
+    if not local and not cloud_ok:  # a follow-up that names its own work still continues the same prompt
+        cloud_ok = before.get("cloud_ok") is True
+        if before.get("local_only") is True:
+            local, d = True, decide(text, local_only=True, using=routing())
+    direct = direct or before.get("direct") is True
+    if command:
+        d = replace(d, subagent=None)
     sel = None if local else pick_specialist(text, d)  # a specialist is a cloud agent, or guides this session
     here = for_main_session(d, sel)
     skill = sel["id"] if here is not None else ""
@@ -335,10 +385,11 @@ def main() -> int:
     spec_ids = [sel.get("id"), sel.get("overlay")] if isinstance(sel, dict) else []
     # a privacy (local_only) trigger anywhere in the prompt is recorded whatever the class (fable-executor gate)
     spec_ids += [x for x in _local_only(prompt) if x not in spec_ids]
-    persist(data, prompt, d, direct=direct, same_tier=same_tier, spec=spec_ids, esc=esc, followup=short, local_only=local)
+    persist(data, prompt, d, direct=direct, same_tier=same_tier, spec=spec_ids, esc=esc, followup=short, local_only=local,
+            cloud_ok=cloud_ok)
     verbose = os.environ.get("COST_ROUTER_VERBOSE_ROUTE", "").strip() == "1"
     if local:
-        return say(one_line(d) + "." if verbose else local_line(d.task_class))
+        return say(one_line(d) + "; if that is a misreading, the owner writes #cloud." if verbose else local_line(d.task_class))
     if not verbose:  # compact is the default (<=120 chars)
         try:
             from specialists import spec_token  # noqa: E402

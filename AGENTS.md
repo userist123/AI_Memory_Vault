@@ -19,7 +19,7 @@ Apply `00_GOVERNANCE/protocols/Critical_Review_Protocol_V1.md`. Tier 1 (routine 
 
 Every runtime follows this. Outside Claude Code little or nothing enforces it but you.
 
-1. **Route before substantial work.** Ask the MCP tool `vault_route(goal, local_only=false)` of the server `vault-memory`: it answers with task class, risk, tier, your runtime's model name, the owner skill to open first and whether a separate verifier is required. `agent` names the helper to start, if this repository has one for your runtime (elsewhere: your program's general helper). It advises only. Private work passes `local_only=true`: recognising it from the wording is best effort, the argument is the guarantee.
+1. **Route before substantial work.** Ask the MCP tool `vault_route(goal, local_only=false)` of the server `vault-memory`: it answers with task class, risk, tier, your runtime's model name, the owner skill to open first and whether a separate verifier is required. `agent` names the helper to start, if this repository has one for your runtime (elsewhere: your program's general helper). It advises only. Private work passes `local_only=true`: recognising it from the wording is best effort, the argument is the guarantee. `#local` as the first or last word of a text's first line says the same to every router. `#cloud` there is the owner's permission in a typed prompt: never write it into a goal or a brief.
 2. **Without MCP**, this command, run from the repository root, gives the same answer. Add `--local-only` for private work and `--host <your runtime>` (`codex`, `gemini`, `antigravity`) to get your model's name. No skill in the answer: check the table below before working without one.
 
 ```bash
@@ -71,7 +71,7 @@ The runtime MUST use sparse context. Current configuration and governance are or
 - `04_CONFIG/` — machine-readable runtime configuration;
 - `06_INBOX/RAW_IMPORTS/` — untrusted external input.
 
-The previous `99_SYSTEM/` paths are retired and must not be used as canonical locations.
+The `99_SYSTEM/` paths are retired: never use them.
 
 ```text
 MAX_COUNCIL_AGENTS = 3
@@ -110,7 +110,7 @@ CLASSIFY
 10. Raw imports, audit reports, progress, handoff, briefing, dispatch and generated artifacts are excluded by default.
 11. Specialists return compact evidence; the lead performs one synthesis.
 12. No recursive council unless explicitly required; use staged execution for exceptional cases.
-13. A proposed council context SHOULD be validated against the current repository validation tooling before execution when a runtime can execute local validation.
+13. A runtime that can run local checks SHOULD validate a proposed council context with the repository's tooling before execution.
 
 ## Memory Rules
 
@@ -136,9 +136,7 @@ Before substantial execution, the router may select:
 
 The router does not execute providers and does not own vendor-specific prompt bodies.
 
-Each runtime keeps its own prompt/profile: Claude / Claude Code, Codex, Antigravity, Perplexity, local LLM, future runtimes.
-
-The router returns a `prompt_profile` identifier, not prompt text.
+Each runtime keeps its own prompt/profile: the router returns a `prompt_profile` identifier, not prompt text.
 
 Route status semantics:
 - `ROUTED`: eligible and runtime availability confirmed by the host;
@@ -147,8 +145,7 @@ Route status semantics:
 
 Hard policy gates execute before ranking. Historical feedback can influence ranking only; it can never override privacy, risk, capability, authority or verification policy.
 
-The central routing protocol is:
-`00_GOVERNANCE/protocols/AI_Memory_Vault_Agent_Routing_Protocol_V1.md`.
+Protocol: `00_GOVERNANCE/protocols/AI_Memory_Vault_Agent_Routing_Protocol_V1.md`.
 
 ### Unified Secure Retrieval Policy
 

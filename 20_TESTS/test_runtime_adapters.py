@@ -728,6 +728,34 @@ def test_a_prompt_gets_the_shared_route_in_the_runtimes_model_names(runtime, mod
     assert line.startswith("vault-route: class=implement") and f"model={model}" in line and "\n" not in line
 
 
+CONTRACT = "Summarize the signed contract in this folder and do not send it to any cloud service"
+
+
+@pytest.mark.parametrize("runtime", ["codex", "gemini"])  # Antigravity's prompts go to its own hook
+@pytest.mark.parametrize("prompt,local", [
+    (CONTRACT, True), (f"#cloud {CONTRACT}", False), (f"{CONTRACT} #cloud", False), (f"#cloud #local {CONTRACT}", True),
+    ("#local list the functions of the parser", True), ("list the functions of the parser", False),
+    (f"please use #cloud today: {CONTRACT}", True), (f"{CONTRACT}\n#cloud", True),
+    (f"<system-reminder>x</system-reminder>\n#cloud {CONTRACT}", True),
+])
+def test_the_owners_marks_decide_where_the_work_runs(runtime, prompt, local):
+    line = context_of(runtime, vh.answer_for(runtime, PROMPT_EVENT[runtime], {"prompt": prompt}))
+    assert ("run_in=local" in line, "@local_llm" in line) == (local, local), line
+
+
+@pytest.mark.parametrize("runtime,name,args", [
+    ("codex", "spawn_agent", {"message": "{}", "agent_type": "worker"}), ("codex", "send_input", {"id": "a1", "message": "{}"}),
+    ("gemini", "invoke_agent", {"agent_name": "explore", "prompt": "{}"}),
+    ("antigravity", "invoke_subagent", {"Subagents": [{"Role": "reader", "Prompt": "{}"}]}),
+])
+def test_a_brief_marked_local_starts_no_helper(runtime, name, args):
+    def answer(brief):
+        return ask_hook(runtime, tool(runtime, name, json.loads(json.dumps(args).replace("{}", brief))))
+    assert answer("read the parser")[0] == "allow" and answer("explain the mark #local to me")[0] == "allow"
+    decision, reason = answer("#local read the parser")[:2]
+    assert decision == "deny" and "#local" in reason
+
+
 def test_the_line_names_the_path_of_the_matching_skill(monkeypatch):
     sys.path.insert(0, str(REPO / "03_IMPLEMENTATION" / "packages"))
     import routing.unified_route as ur

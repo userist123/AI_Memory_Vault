@@ -483,7 +483,8 @@ def test_a_private_change_comes_back_as_a_proposal_from_the_local_model(tmp_path
     assert packet.write_required is True and "proposal" not in packet.metadata
 
 
-@pytest.mark.parametrize("goal", ["compare my contracts, offline", "analizează offline contractele mele",
+@pytest.mark.parametrize("goal", ["Offline review of my tax documents", "offline analysis of my salary file", "compare my contracts, offline",
+                                  "analizează offline contractele mele", "Do an offline summary of my therapy notes",
                                   "Review my contract, local only", "fix the script with my passwords list, local only"])
 def test_private_work_starts_no_cloud_program(tmp_path, monkeypatch, service, goal):
     service.tags = [{"name": REG.runtimes["local_llm"].model}]

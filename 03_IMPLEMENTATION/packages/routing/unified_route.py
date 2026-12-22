@@ -31,7 +31,7 @@ from typing import Any, Optional
 from .agent_router import LOOK_UP_CLASSES, AgentRouter
 from .claude_model_router import RISK_LEVELS, ClaudeModelPolicy, detect_risk, route
 from .models import PrivacyMode, QualityTier, RiskLevel, TaskRequest
-from .privacy_signals import asks_for_local_only
+from .privacy_signals import asks_for_local_only, without_private_orders
 from .registry import RouteRegistry, runtime_available
 
 SCHEMA = 1
@@ -235,13 +235,14 @@ def tier_word(policy: ClaudeModelPolicy, alias: str) -> str:
     return "light" if rank <= 1 else "standard" if rank == 2 else "heavy"
 
 
-def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = False,
+def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = False, cloud_ok: bool = False,
                   repo_root: Optional[Path] = None) -> dict[str, Any]:
     """The routing advice for one goal; see the module docstring.
 
     `status`: "ok", "blocked" (no route satisfies the policy; `reason` says why and the other fields still
     describe the task) or "error" (no recommendation at all). `local_only=True` always excludes the cloud;
-    without it only a recognised wording does. `claude_model` is the policy alias, which is
+    without it only a recognised wording does, unless `cloud_ok` says that the owner typed #cloud: only a hook that saw
+    the prompt may pass it. `claude_model` is the policy alias, which is
     what the Agent tool's `model` parameter takes. `risk` is the higher of the two detectors', and both
     routers get that same value, so neither can recommend less than the other's floor.
     """
@@ -264,14 +265,16 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
         return _answer(name, reason="policy_invalid", **identity)
 
     rules = list(decision.applied_rules)
-    local = bool(local_only) or asks_for_local_only(text)
+    local = bool(local_only) or not cloud_ok and asks_for_local_only(text)
     if local:
         rules.append("privacy:local_only(argument)" if local_only else "privacy:local_only(goal)")
 
     vault_agent, blocked = None, registry_problem
     if registry is not None:
         try:
-            vault_agent, blocked = _vault_agent(registry, policy, text, risk, name, local)
+            # that router reads the privacy of a goal by itself; the class and the risk are already known here
+            open_goal = (without_private_orders(text) or f"{decision.task_class} task") if cloud_ok and not local else text
+            vault_agent, blocked = _vault_agent(registry, policy, open_goal, risk, name, local)
         except Exception:  # noqa: BLE001 - see _load_registry
             blocked = "agent_registry_invalid"
 

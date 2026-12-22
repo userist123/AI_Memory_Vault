@@ -104,7 +104,7 @@ _SPAWN: dict = {}  # what the brief of this spawn says: text_class and risk; emp
 
 LOCAL_ONLY_REASON = ("cost-router: the owner wants this work to stay on this machine, and every agent started here runs"
                      " on a cloud model. Use a model on this machine (lib/local_llm.py) without opening the private files"
-                     " here, or ask the owner")
+                     " here, or ask the owner; if that is a misreading, the owner writes #cloud as the first word of a prompt")
 
 
 def _owner_keeps_it_here(route_state, state) -> bool:
@@ -112,13 +112,25 @@ def _owner_keeps_it_here(route_state, state) -> bool:
     return bool(state and state.get("local_only") is True and not route_state.enforcement_disabled())
 
 
-def _brief_keeps_it_here(tool_input: dict):
-    """The brief or its label says so; None when that cannot be read (an older lib copy)."""
+def _brief_keeps_it_here(tool_input: dict, state: dict):
+    """The brief or its label says so; None when that cannot be read (an older lib copy). While the owner's #cloud holds
+    only the mark #local counts: the words are the ones the owner has already judged."""
+    texts = [str(tool_input.get(key) or "") for key in ("description", "prompt")]
     try:
+        from privacy_signals import marked_local  # noqa: E402
         from route import asks_for_local_only  # noqa: E402
-        return asks_for_local_only(_brief(tool_input))
+        if any(map(marked_local, texts)):
+            return True
+        return state.get("cloud_ok") is not True and asks_for_local_only(_brief(tool_input))
     except Exception:
         return None
+
+
+def _goal_without_privacy_words(goal: str) -> str:
+    """The router reads the goal by itself and knows nothing of #cloud, so the sentences the owner has overruled stay
+    out. The risk that this hook read in the whole brief goes to the router as an option."""
+    from privacy_signals import without_private_orders  # noqa: E402
+    return without_private_orders(goal) or f"{_SPAWN.get('text_class', 'unclassified')} task"
 
 
 def _goal(tool_input: dict) -> str:
@@ -285,13 +297,16 @@ def gate_and_mark(data: dict):
         tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
         if (not route_state.enforcement_disabled() and not state.get("direct")
                 and task_class in route_state.VAULT_GATED_CLASSES and route_state.in_vault(data)
-                and ((private := _brief_keeps_it_here(tool_input)) is not False  # no earlier answer covers such a brief
+                and ((private := _brief_keeps_it_here(tool_input, state)) is not False  # no earlier answer covers such a brief
                      or not state.get("vault_routed") and not _cached_receipt(route_state, sid, task_class, risk))):
             asked = str(tool_input.get("subagent_type") or "").strip().lower()
             options = [f"--subagent={_router_subagent(asked)}", "--host=claude_code", *(["--local-only"] if private else [])]
             if _SPAWN.get("risk") in ("high", "critical"):
                 options.append(f"--risk={risk}")  # as this hook read it, description included
-            dec, cause = _run_vault_router(route_state, data, _goal(tool_input), options)
+            goal = _goal(tool_input)
+            if state.get("cloud_ok") is True and private is False:
+                goal = _goal_without_privacy_words(goal)
+            dec, cause = _run_vault_router(route_state, data, goal, options)
             status = dec.get("status") if dec else None
             if status in ("ROUTED", "PLANNED"):
                 contract = dec.get("execution_contract")

@@ -573,6 +573,22 @@ def test_offline_is_an_ability_of_the_runtime_only():
     assert all(rt.id == "local_llm" for rt in runtimes_of(d))
 
 
+# Private work whose only sign is an adverb or a label: "offline", "air-gapped", "local only".
+OFFLINE_REQUESTS = [
+    "Offline review of my tax documents", "offline analysis of my salary file", "Do an offline summary of my therapy notes",
+    "compare my contracts, offline", "please work offline: compare my two contracts", "Air-gapped analysis of my bank statements",
+    "Local only please: analyze my payslips", "analizează offline contractele mele", "mod offline: rezumă scrisoarea medicului",
+    "verifică offline declarația mea de venit", "Offline check of my mother's hospital bill",
+]
+
+
+@pytest.mark.parametrize("goal", OFFLINE_REQUESTS)
+def test_offline_work_on_private_papers_names_no_cloud_runtime(goal):
+    for up in ((), PROGRAMS, HOST, tuple(REG.runtimes)):
+        d = route(goal, up, allow_parallel=True)
+        assert all(rt.model_local and not rt.network for rt in runtimes_of(d)), (up, d.primary.runtime_id)
+
+
 @pytest.mark.parametrize("goal", ["Review my contract, local only", "verifică contractul meu doar local", "verifica cv-ul meu, doar local",
                                   "review my cover letter, do not upload it anywhere", "list the vulnerabilities in my login page, local only"])
 def test_a_private_review_is_done_by_the_model_on_this_machine(goal):

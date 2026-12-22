@@ -1056,6 +1056,102 @@ def test_a_helper_without_a_gated_prompt_is_not_gated(prompt):
     assert _run_hook("PreToolUse", _helper_call(_spawn(), lastUserInput=prompt)) == {"decision": "allow"}
 
 
+# -- work that must stay on this machine --------------------------------------
+
+PRIVATE = "Summarize the signed contract in this folder and do not send it to any cloud service"
+
+
+def _helper_starts(prompt="Read the parser and list its functions", **kw) -> bool:
+    out = _run_hook("PreToolUse", _spawn(type_name="research", prompt=prompt, **kw))
+    assert out["decision"] == "allow" or "#cloud" in out["reason"] or "#local" in out["reason"], out
+    return out["decision"] == "allow"
+
+
+def test_private_work_starts_no_subagent():
+    said = _said(_invoke(lastUserInput=PRIVATE))
+    assert "local only" in said and "#cloud" in said, "the owner reads how to lift a wrong reading"
+    assert not _helper_starts()
+    for follow_up in ("continua", "/usage", "#direct ok"):  # they go on with the same work
+        _invoke(lastUserInput=follow_up)
+        assert not _helper_starts(), follow_up
+    _invoke(lastUserInput="Explain what the parser module does today")
+    assert _helper_starts(), "the next full prompt is work of its own"
+
+
+@pytest.mark.parametrize("prompt", ["#local list the functions of the parser", "list the functions of the parser #local",
+                                    "#direct #local list the functions of the parser"])
+def test_the_mark_local_makes_any_work_private(prompt):
+    assert "local only" in _said(_invoke(lastUserInput=prompt))
+    assert not _helper_starts()
+
+
+@pytest.mark.parametrize("prompt, helper_line", [(PROMPT, "vault_route"), ("Delete the customer tables of the production database",
+                                                                          "a reviewer subagent runs on the light tier")])
+def test_private_work_is_told_nothing_about_helpers(prompt, helper_line):
+    ordinary, private = (_said(_invoke(lastUserInput=text)) for text in (prompt, f"#local {prompt}"))
+    for words in (helper_line, "subagent_model="):
+        assert words in ordinary and words not in private, words
+
+
+def test_a_failing_classifier_does_not_lose_the_mark(monkeypatch):
+    import hook_antigravity
+
+    def broken(*_args, **_options):
+        raise ValueError("unreadable policy")
+
+    monkeypatch.setattr(hook_antigravity.route, "decide", broken)
+    hook_antigravity.handle_pre_invocation({"conversationId": "gate", "invocationNum": 0, "lastUserInput": f"#local {PROMPT}"})
+    assert not _helper_starts()
+
+
+@pytest.mark.parametrize("prompt", ["#local continua", "#cloud #local continua", "<system-reminder>x</system-reminder>\n#local continua"])
+def test_a_short_prompt_can_mark_the_work_of_the_one_before(prompt):
+    _invoke(lastUserInput="List the functions of the parser module")
+    assert _helper_starts()
+    _invoke(lastUserInput=prompt)
+    assert not _helper_starts()
+    _invoke(lastUserInput="#cloud continua")
+    assert _helper_starts()
+
+
+def test_the_owner_lifts_a_wrong_reading_with_cloud():
+    said = _said(_invoke(lastUserInput=f"#cloud {PRIVATE}"))
+    assert "local only" not in said and "class=summarize" in said
+    assert _helper_starts() and _helper_starts(PRIVATE), "the owner has judged these words"
+    assert not _helper_starts("#local read the parser"), "the mark is no matter of reading"
+    _invoke(lastUserInput="continua")
+    assert _helper_starts(PRIVATE)
+    _invoke(lastUserInput=f"#cloud #local {PRIVATE}")
+    assert not _helper_starts(), "#local wins"
+
+
+@pytest.mark.parametrize("prompt", [f"please use #cloud today: {PRIVATE}", f"{PRIVATE}\n#cloud",
+                                    f"<system-reminder>x</system-reminder>\n#cloud {PRIVATE}"])
+def test_only_the_owners_own_mark_in_its_place_opens_the_cloud(prompt):
+    assert "local only" in _said(_invoke(lastUserInput=prompt))
+    assert not _helper_starts()
+
+
+def test_a_private_brief_starts_no_subagent():
+    _invoke(lastUserInput="List the functions of the parser module")
+    assert _helper_starts() and not _helper_starts(PRIVATE) and not _helper_starts("#local read the parser")
+    batch = _spawn(type_name="research")
+    entry = batch["toolCall"]["args"]
+    batch["toolCall"]["args"] = {"Subagents": [entry, {**entry, "Prompt": PRIVATE}]}
+    assert _run_hook("PreToolUse", batch)["decision"] == "deny"
+
+
+def test_a_private_helper_starts_no_helper_of_its_own():
+    call = _helper_call(_spawn(type_name="research", prompt="Read the parser"), lastUserInput=PRIVATE)
+    assert _run_hook("PreToolUse", call)["decision"] == "deny"
+
+
+def test_an_event_does_not_end_private_work():
+    _invoke(lastUserInput=PRIVATE)
+    said = _said(_invoke(lastUserInput="<event>\nbuild finished\n</event>\nList the functions of the parser module"))
+    assert "local only" in said and not _helper_starts()
+
+
 # -- the warning during a prompt, and a state that cannot be written ----------
 
 def _grown(tmp_path: Path, tokens: int) -> str:
