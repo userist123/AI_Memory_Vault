@@ -27,9 +27,10 @@ There is no attest tool: only the owner verifies a note. There is no tool that w
 ontology slot. Search uses the production defaults; nothing here turns the graph or spreading
 activation on.
 
-Every call appends one line to the per-user usage log (security/vault_secret_runtime.py, also reachable as interfaces.vault_runtime): the
-tool, the client, the SHA-256 of the query (never its text), the number of results, their ids
-and the latency. stdout belongs to the protocol, so this module never prints to it.
+Every memory_* and vault_route call appends one line to the per-user usage log (security/vault_secret_runtime.py,
+also reachable as interfaces.vault_runtime): the tool, the client, the SHA-256 of the query (never its text), the
+number of results, their ids and the latency. The controller and vault_access keep their own audit logs. stdout
+belongs to the protocol, so this module never prints to it.
 
 Register it in `.mcp.json` (already done at the repository root):
 
@@ -44,6 +45,7 @@ package in the same Python may have installed; see the import below for what dif
 from __future__ import annotations
 
 import functools
+import inspect
 import os
 import sys
 import threading
@@ -55,23 +57,29 @@ if str(_PACKAGES) not in sys.path:
     sys.path.insert(0, str(_PACKAGES))
 
 try:
-    from mcp.server.fastmcp import Context, FastMCP  # noqa: E402
-except ImportError:
+    from mcp.types import ToolAnnotations  # noqa: E402
+    try:
+        from mcp.server.fastmcp import Context, FastMCP  # noqa: E402
+        MCPServer = None
+    except ImportError:
+        from mcp.server.mcpserver import Context, MCPServer  # noqa: E402
+        from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
+    # Without them a client asks about, or cancels, every look-up and nobody learns why.
+    if "annotations" not in inspect.signature((MCPServer or FastMCP).tool).parameters:
+        raise ImportError("tools cannot declare annotations")
+except ImportError as exc:
+    _REMEDY = (f"vault-memory: the Python package mcp is missing or incompatible ({type(exc).__name__}); "
+               "run: python -m pip install -r requirements.txt")
+    if __name__ == "__main__":
+        print(_REMEDY, file=sys.stderr)
+        raise SystemExit(1) from None
+    raise ImportError(_REMEDY) from exc
+
+if MCPServer is not None:
     # mcp 2.x: FastMCP is called MCPServer and two behaviours changed. A tool exception other than
     # ToolError reaches the client without its text, which would hide the command that creates a missing
     # secret or the reason of a refusal; and sync tools run on worker threads, while the controller
     # behind them was only ever called one tool at a time.
-    try:
-        from mcp.server.mcpserver import Context, MCPServer  # noqa: E402
-        from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
-    except ImportError as exc:
-        _REMEDY = (f"vault-memory: the Python package mcp is missing or incompatible ({type(exc).__name__}); "
-                   "run: python -m pip install -r requirements.txt")
-        if __name__ == "__main__":
-            print(_REMEDY, file=sys.stderr)
-            raise SystemExit(1) from None
-        raise ImportError(_REMEDY) from exc
-
     class FastMCP(MCPServer):
         """MCPServer with the 1.x tool semantics described above. Only the refusals this server words
         itself are passed on; any other exception stays in the server's own log."""
@@ -93,8 +101,6 @@ except ImportError:
             return decorator
 
 _TOOL_LOCK = threading.Lock()
-
-from mcp.types import ToolAnnotations  # noqa: E402
 
 from interfaces import memory_access, vault_runtime  # noqa: E402
 
@@ -119,8 +125,9 @@ mcp = FastMCP(
 )
 
 # What a client may assume before a call; clients ask the user about every tool that declares nothing, and a
-# non-interactive one cancels it. A look-up changes nothing but this server's own usage log. The proposal says
-# only that it writes, so clients keep asking. Hints decide nothing here: access is checked on every call.
+# non-interactive one cancels it. A look-up changes no vault content; it writes only this server's own records, by
+# default in the per-user state folder: usage log, two audit logs, retrieval telemetry and the route cache. The
+# proposal says only that it writes, so clients keep asking. Hints decide nothing here: access is checked on every call.
 _READS = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 _WRITES = ToolAnnotations(readOnlyHint=False)
 

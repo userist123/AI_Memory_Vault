@@ -247,10 +247,25 @@ def test_parallel_calls_each_get_their_own_answer(server):
         assert answer == unified_route(call["goal"], runtime="codex", local_only=call.get("local_only", False))
 
 
-def test_an_incompatible_mcp_package_gives_one_line_with_the_remedy(tmp_path):
-    """Neither the 1.x nor the 2.x server class can be imported: say what to run, not a traceback."""
-    (tmp_path / "mcp").mkdir()
-    (tmp_path / "mcp" / "__init__.py").write_text("", encoding="utf-8")
+ONE = {"server/fastmcp.py": "class Context: pass\nclass FastMCP:\n    def tool(self, name=None, annotations=None): pass\n"}
+TWO = {"server/mcpserver/__init__.py": "class Context: pass\nclass MCPServer:\n    def tool(self, name=None, annotations=None): pass\n",
+       "server/mcpserver/exceptions.py": "class ToolError(Exception): pass\n"}
+TYPES = {"types.py": "class ToolAnnotations: pass\n"}
+
+
+def _without_annotations(files: dict) -> dict:
+    return {name: text.replace(", annotations=None", "") for name, text in files.items()}
+
+
+@pytest.mark.parametrize("files", [
+    {}, TYPES, ONE, TWO, {**_without_annotations(ONE), **TYPES}, {**_without_annotations(TWO), **TYPES},
+], ids=["empty", "no server class", "1.x without hints", "2.x without hints", "1.x tool() without hints", "2.x tool() without hints"])
+def test_an_incompatible_mcp_package_gives_one_line_with_the_remedy(tmp_path, files):
+    """A package without a server class, or one that cannot declare what a tool may do: say what to run, not a traceback."""
+    for name, text in {"__init__.py": "", "server/__init__.py": "", **files}.items():
+        path = tmp_path / "mcp" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
     out = subprocess.run([sys.executable, str(SERVER), "--help"], cwd=REPO, capture_output=True, text=True, timeout=60,
                          env={**os.environ, "PYTHONPATH": str(tmp_path), "PYTHONIOENCODING": "utf-8"})
     assert out.returncode == 1 and out.stdout == ""
