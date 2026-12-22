@@ -1,5 +1,5 @@
 {
- "generated_from": "route() of claude_model_router.py as on origin/main 2026-12-11; keys: default, risk=high, for_subagent=True, role=implementer",
+ "generated_from": "route() of claude_model_router.py as on origin/main 2026-12-11; keys: default, risk=high, for_subagent=True, role=implementer; seven entries renewed 2026-12-22: a change ordered after a lookup is an implementation (3), a keyword matches whole words (4)",
  "entries": [
   {
    "goal": "implement the router fix",
@@ -1869,32 +1869,35 @@
   {
    "goal": "search the repo for TODOs and implement them",
    "main": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:change_after_lookup(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "search the repo"
+     "implement"
     ]
    },
    "main_high": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
     "model": "opus",
     "model_id": "claude-opus-5-5",
     "effort": "high",
     "subagent": null,
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
     "applied_rules": [
+     "intent:change_after_lookup(explore->implement)",
      "risk_floor:high->opus",
      "risk_effort:high->high",
      "independent_verifier->opus"
@@ -1905,43 +1908,47 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
-     "search the repo"
+     "implement"
     ]
    },
    "main_subagent": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:change_after_lookup(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "search the repo"
+     "implement"
     ]
    },
    "main_implementer": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:change_after_lookup(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "search the repo"
+     "implement"
     ]
    }
   },
@@ -2189,32 +2196,35 @@
   {
    "goal": "grep for the deprecated call and replace it",
    "main": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:change_after_lookup(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "grep"
+     "replace"
     ]
    },
    "main_high": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
     "model": "opus",
     "model_id": "claude-opus-5-5",
     "effort": "high",
     "subagent": null,
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
     "applied_rules": [
+     "intent:change_after_lookup(explore->implement)",
      "risk_floor:high->opus",
      "risk_effort:high->high",
      "independent_verifier->opus"
@@ -2225,43 +2235,47 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
-     "grep"
+     "replace"
     ]
    },
    "main_subagent": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:change_after_lookup(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "grep"
+     "replace"
     ]
    },
    "main_implementer": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:change_after_lookup(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "grep"
+     "replace"
     ]
    }
   },
@@ -5567,32 +5581,35 @@
   {
    "goal": "search for who calls foo and rename foo",
    "main": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:change_after_lookup(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "who calls"
+     "rename"
     ]
    },
    "main_high": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
     "model": "opus",
     "model_id": "claude-opus-5-5",
     "effort": "high",
     "subagent": null,
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
     "applied_rules": [
+     "intent:change_after_lookup(explore->implement)",
      "risk_floor:high->opus",
      "risk_effort:high->high",
      "independent_verifier->opus"
@@ -5603,43 +5620,47 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
-     "who calls"
+     "rename"
     ]
    },
    "main_subagent": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:change_after_lookup(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "who calls"
+     "rename"
     ]
    },
    "main_implementer": {
-    "task_class": "explore",
+    "task_class": "implement",
     "confidence": "medium",
-    "model": "haiku",
-    "model_id": "claude-haiku-5-5",
-    "effort": "low",
-    "subagent": "Explore",
-    "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion.",
-    "applied_rules": [],
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "rationale": "Well-specified change with tests as the failure signal. Run cheap first; escalate only the failures (re-run-failures policy).",
+    "applied_rules": [
+     "intent:change_after_lookup(explore->implement)"
+    ],
     "verifier_model": null,
-    "escalate_to": "sonnet",
-    "estimated_cost_usd": 0.004,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
     "cost_on_fable_usd": 0.32,
-    "savings_vs_fable_usd": 0.316,
+    "savings_vs_fable_usd": 0.24,
     "matched_keywords": [
-     "who calls"
+     "rename"
     ]
    }
   },
@@ -5896,7 +5917,7 @@
    "goal": "write a tool that shows which files changed",
    "main": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "haiku",
     "model_id": "claude-haiku-5-5",
     "effort": "low",
@@ -5909,13 +5930,12 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
-     "which file",
      "which files"
     ]
    },
    "main_high": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "opus",
     "model_id": "claude-opus-5-5",
     "effort": "high",
@@ -5932,13 +5952,12 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
-     "which file",
      "which files"
     ]
    },
    "main_subagent": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "haiku",
     "model_id": "claude-haiku-5-5",
     "effort": "low",
@@ -5951,13 +5970,12 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
-     "which file",
      "which files"
     ]
    },
    "main_implementer": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "haiku",
     "model_id": "claude-haiku-5-5",
     "effort": "low",
@@ -5970,7 +5988,6 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
-     "which file",
      "which files"
     ]
    }
@@ -7093,7 +7110,7 @@
    "goal": "which files implement the router",
    "main": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "haiku",
     "model_id": "claude-haiku-5-5",
     "effort": "low",
@@ -7106,13 +7123,12 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
-     "which file",
      "which files"
     ]
    },
    "main_high": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "opus",
     "model_id": "claude-opus-5-5",
     "effort": "high",
@@ -7129,13 +7145,12 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
-     "which file",
      "which files"
     ]
    },
    "main_subagent": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "haiku",
     "model_id": "claude-haiku-5-5",
     "effort": "low",
@@ -7148,13 +7163,12 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
-     "which file",
      "which files"
     ]
    },
    "main_implementer": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "haiku",
     "model_id": "claude-haiku-5-5",
     "effort": "low",
@@ -7167,7 +7181,6 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
-     "which file",
      "which files"
     ]
    }
@@ -8369,7 +8382,7 @@
    "goal": "unde este funcția care scrie în log",
    "main": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "haiku",
     "model_id": "claude-haiku-5-5",
     "effort": "low",
@@ -8382,13 +8395,12 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
-     "unde este",
-     "unde e"
+     "unde este"
     ]
    },
    "main_high": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "opus",
     "model_id": "claude-opus-5-5",
     "effort": "high",
@@ -8405,13 +8417,12 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
-     "unde este",
-     "unde e"
+     "unde este"
     ]
    },
    "main_subagent": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "haiku",
     "model_id": "claude-haiku-5-5",
     "effort": "low",
@@ -8424,13 +8435,12 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
-     "unde este",
-     "unde e"
+     "unde este"
     ]
    },
    "main_implementer": {
     "task_class": "explore",
-    "confidence": "high",
+    "confidence": "medium",
     "model": "haiku",
     "model_id": "claude-haiku-5-5",
     "effort": "low",
@@ -8443,8 +8453,7 @@
     "cost_on_fable_usd": 0.32,
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
-     "unde este",
-     "unde e"
+     "unde este"
     ]
    }
   },
@@ -9255,8 +9264,7 @@
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
      "găsește",
-     "unde este",
-     "unde e"
+     "unde este"
     ]
    },
    "main_high": {
@@ -9279,8 +9287,7 @@
     "savings_vs_fable_usd": 0.16,
     "matched_keywords": [
      "găsește",
-     "unde este",
-     "unde e"
+     "unde este"
     ]
    },
    "main_subagent": {
@@ -9299,8 +9306,7 @@
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
      "găsește",
-     "unde este",
-     "unde e"
+     "unde este"
     ]
    },
    "main_implementer": {
@@ -9319,8 +9325,7 @@
     "savings_vs_fable_usd": 0.316,
     "matched_keywords": [
      "găsește",
-     "unde este",
-     "unde e"
+     "unde este"
     ]
    }
   },
