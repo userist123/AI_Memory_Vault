@@ -31,7 +31,7 @@ namespace LogAnalyzer.Core.Services
             if (events == null) return rows;
 
             // an event without a time cannot bound an interval
-            var all = events.Where(e => e.EventId is Logon or Logoff or UserLogoff or Lock or Unlock && e.TimeCreated != default)
+            var all = events.Where(e => e.EventId is 4624 or 4634 or 4647 or 4800 or 4801 && e.TimeCreated != default)
                 .Select(Read).Where(e => IsPerson(e.User)).OrderBy(e => e.Time).ThenBy(e => e.Id == Logon ? 0 : 1).ToList();
 
             foreach (var group in all.GroupBy(e => (User: e.User.ToUpperInvariant(), Machine: e.Machine.ToUpperInvariant())))
