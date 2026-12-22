@@ -34,7 +34,7 @@ Pachetul se acceptă numai dacă sunt îndeplinite toate condițiile:
 
 ## Depozitul
 
-- **Locație:** `%ProgramData%\LogAnalyzer\threat_intel` (`Staging/`, `Versions/`, `active.json`, `history.jsonl`).
+- **Locație:** `%ProgramData%\LogAnalyzer\threat_intel` (`Staging/`, `Versions/`, `active.json`, `history.jsonl`; `Snapshot/` ține copia verificată pe care o citește motorul de detecție).
 - **Drepturi:** la fiecare folosire se verifică drepturile folderului, adică proprietar și scriere doar pentru Administrators și SYSTEM. Dacă aplicația rulează ca administrator, folderul se restricționează. Un depozit cu drepturi neconfirmate nu se folosește deloc.
 - **Istoricul:** este un `HashChain` sigilat cu cheia de mașină (DPAPI, doar administratori), ca auditul autentificării. Tăierea capătului istoricului rupe lanțul. Fără cheie (aplicația nu rulează ca administrator), pagina spune „cheia de sigilare … nu poate fi citită”, nu „compromis”.
 

@@ -56,6 +56,8 @@ Only Administrators and SYSTEM have rights on `%PROGRAMDATA%\LogAnalyzer\auth\`.
 only read there can hold `accounts.json` open without sharing it, which stops every sign-in and unlock, and can read the password hash of the primary
 administrator and the audit.
 
+The whole data folder (`%ProgramData%\LogAnalyzer`) has these rights, not only `auth`: standard accounts have no right in it.
+
 The application sets these rights itself, in the check of its data folder that runs before anything else at every start. A new folder is created with a
 protected list (nothing inherited) for Administrators and SYSTEM, owner Administrators. On a station with an older folder, where Users could read, the rights of
 every other account are removed from the folder and from what is in it, without a question; the change is recorded in the auth audit as `data_root.restricted`.

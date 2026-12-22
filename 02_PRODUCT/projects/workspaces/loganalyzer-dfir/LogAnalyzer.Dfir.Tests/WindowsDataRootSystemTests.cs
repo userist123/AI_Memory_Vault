@@ -67,6 +67,16 @@ public sealed class WindowsDataRootSystemTests : IDisposable
     [SupportedOSPlatform("windows")]
     private EntryFacts Facts(string relative) => new WindowsDataRootSystem().Read(relative.Length == 0 ? @"\\?\" + Root : Long(relative));
 
+    [SupportedOSPlatform("windows")]
+    private void UsersReadAsInThePreviousVersion()
+    {
+        var folder = new DirectoryInfo(Root);
+        var sec = folder.GetAccessControl();
+        sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(Users), FileSystemRights.ReadAndExecute, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None, AccessControlType.Allow));
+        folder.SetAccessControl(sec);
+    }
+
     /// <summary>Finding 1: the folder inherited „Users: read” from the data folder, so a standard user could read the accounts and hold them open.</summary>
     [Fact]
     public void An_auth_folder_that_users_can_read_becomes_administrators_only_once_and_the_application_still_writes_in_it()
@@ -74,6 +84,7 @@ public sealed class WindowsDataRootSystemTests : IDisposable
         if (!Elevated() || !OperatingSystem.IsWindows()) return;
         Assert.True(Start().Outcome.Continue);
         Directory.Delete(Path.Combine(Root, "auth"));
+        UsersReadAsInThePreviousVersion();
         Put(@"auth\accounts.json", "conturi"); Put(@"auth\trust\ca.cer", "CA");      // an ordinary folder, as the older versions made it
         Assert.Contains(Facts("auth").AllowAces, a => a.Sid == Users);
         Assert.Contains(Facts(@"auth\accounts.json").AllowAces, a => a.Sid == Users);
@@ -88,7 +99,7 @@ public sealed class WindowsDataRootSystemTests : IDisposable
         foreach (var item in new[] { "auth", @"auth\accounts.json", @"auth\trust", @"auth\trust\ca.cer" })
             Assert.True(AuthStoreProtection.OnlyAdministrators(Facts(item).AllowAces), item);
         Assert.True(AuthStoreProtection.CheckDirectory(Path.Combine(Root, "auth")).Protected);
-        Assert.Contains(Facts("").AllowAces, a => a.Sid == Users);                       // the data folder itself stays readable
+        Assert.DoesNotContain(Facts("").AllowAces, a => a.Sid == Users);                 // nor is the data folder readable any more
         Assert.Equal("conturi", Get(@"auth\accounts.json"));
         Put(@"auth\auth_audit.jsonl", "{}");
         Assert.True(AuthStoreProtection.OnlyAdministrators(Facts(@"auth\auth_audit.jsonl").AllowAces));
@@ -126,7 +137,7 @@ public sealed class WindowsDataRootSystemTests : IDisposable
             var facts = Facts(item);
             Assert.Equal(Administrators, facts.OwnerSid);
             Assert.Empty(AuthStoreProtection.Evaluate(item, facts.OwnerSid, facts.AllowAces));                  // nobody else writes
-            if (item != deep) Assert.True(facts.AllowAces.Any(a => a.Sid == Users && (a.Rights & 0x1) != 0), item);      // the rights of the folder above: others read
+            Assert.DoesNotContain(facts.AllowAces, a => a.Sid == Users);                                        // the rights of the folder above: others have none
         }
         var next = Start();
         Assert.True(next.Outcome.Continue, Text(next));
@@ -148,8 +159,8 @@ public sealed class WindowsDataRootSystemTests : IDisposable
         Assert.Equal(Administrators, Facts("").OwnerSid);
         Assert.True(AuthStoreProtection.OnlyAdministrators(Facts("auth").AllowAces));
         Assert.True(AuthStoreProtection.OnlyAdministrators(Facts(@"auth\accounts.json").AllowAces));
-        Assert.Contains(Facts(@"profile\p.json").AllowAces, a => a.Sid == Users);
-        Assert.Contains(Facts("device_monitor").AllowAces, a => a.Sid == Authenticated);
+        Assert.DoesNotContain(Facts(@"profile\p.json").AllowAces, a => a.Sid == Users);
+        Assert.DoesNotContain(Facts("device_monitor").AllowAces, a => a.Sid == Authenticated);
         Assert.DoesNotContain(Facts("device_monitor").AllowAces, a => a.Sid == Users);
         Assert.Empty(Directory.GetDirectories(_parent, "LogAnalyzer.preluare-*"));
         var next = Start();
@@ -232,5 +243,51 @@ public sealed class WindowsDataRootSystemTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Root, "tools")));
         Assert.Equal("secret", File.ReadAllText(Path.Combine(target, "secret.txt")));
         Assert.True(Start().Outcome.Continue);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool CreateHardLinkW(string link, string existing, IntPtr security);
+
+    [SupportedOSPlatform("windows")]
+    private static string Sddl(string path) => new DirectoryInfo(path).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Owner | AccessControlSections.Access);
+
+    [Fact]
+    public void A_new_data_folder_has_exactly_the_described_rights_and_the_rights_of_the_previous_version_are_taken_away()
+    {
+        if (!Elevated() || !OperatingSystem.IsWindows()) return;
+        Assert.True(Start().Outcome.Continue);
+        Assert.Equal(DataRootGuard.RootSddl, Sddl(Root).Replace("D:PAI", "D:P"));
+        UsersReadAsInThePreviousVersion();
+        Put(@"profile\procedure_profile.json", "{}");
+        var start = Start();
+        Assert.True(start.Outcome.Continue, Text(start));
+        Assert.Contains(start.Outcome.Audit, a => a.Event == DataRootGuard.RestrictedEvent);
+        foreach (var item in new[] { "", "profile", @"profile\procedure_profile.json" }) Assert.DoesNotContain(Facts(item).AllowAces, a => a.Sid == Users);
+    }
+
+    [Fact]
+    public void A_hard_linked_journal_is_replaced_and_the_other_name_keeps_the_old_file()
+    {
+        if (!Elevated() || !OperatingSystem.IsWindows()) return;
+        Assert.True(Start().Outcome.Continue);
+        Put(@"device_monitor\device_monitor.json", "jurnal");
+        var other = Path.Combine(_parent, "alt.json");
+        Assert.True(CreateHardLinkW(other, Path.Combine(Root, "device_monitor", "device_monitor.json"), IntPtr.Zero));
+        var start = Start();
+        Assert.True(start.Outcome.Continue, Text(start));
+        Assert.Empty(start.Asked);
+        Assert.Contains(start.Outcome.Audit, a => a.Event == DataRootGuard.JournalReplacedEvent);
+        Assert.Equal(1, Facts(@"device_monitor\device_monitor.json").HardLinks);
+        Assert.Equal("jurnal", Get(@"device_monitor\device_monitor.json"));
+        Assert.Equal("jurnal", File.ReadAllText(other));
+    }
+
+    [Fact]
+    public void The_monitor_lock_is_refused_to_a_second_instance()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var path = Path.Combine(_parent, "monitor.lock");
+        Assert.Equal(Devices.MonitorOwnership.Owner, Devices.DeviceJournalStore.TryLock(path, out var first).State);
+        using (first) Assert.Equal(Devices.MonitorOwnership.OtherInstance, Devices.DeviceJournalStore.TryLock(path, out _).State);
     }
 }
