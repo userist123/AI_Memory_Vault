@@ -1078,6 +1078,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportCsv()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere CSV (*.csv)|*.csv",
@@ -1704,6 +1705,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task LoadFolderAsync()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Selectează folderul cu loguri sau mediul de stocare" };
             if (dialog.ShowDialog() == true)
             {
@@ -1739,6 +1741,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task LoadFilesAsync()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new OpenFileDialog { Title = "Selectează fișiere", Multiselect = true, Filter = "Toate fișierele (*.*)|*.*" };
             if (dialog.ShowDialog() == true) await ProcessFilesAsync(dialog.FileNames);
         }
@@ -1755,6 +1758,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportPdfReport()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog { Filter = "Raport PDF (*.pdf)|*.pdf", FileName = $"Raport_Forenzic_{DateTime.Now:yyyyMMdd_HHmmss}.pdf" };
             if (dialog.ShowDialog() == true)
             {
@@ -1796,6 +1800,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportStixJson()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog { Filter = "STIX 2.1 Bundle (*.json)|*.json", FileName = $"STIX21_Incident_{DateTime.Now:yyyyMMdd_HHmmss}.json" };
             if (dialog.ShowDialog() == true)
             {
@@ -1815,6 +1820,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportMispJson()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new SaveFileDialog { Filter = "MISP Event JSON (*.json)|*.json", FileName = $"MISP_Event_{DateTime.Now:yyyyMMdd_HHmmss}.json" };
             if (dialog.ShowDialog() == true)
             {
@@ -2104,6 +2110,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Review 2026-11-05: a manual import and a case load never run at the same time on the shared working database.</summary>
         private async Task ProcessFilesAsync(string[] allFiles)
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             _caseWorkspaceCts?.Cancel();
             await _workspaceGate.WaitAsync();
             try { await ProcessFilesCoreAsync(allFiles); }
