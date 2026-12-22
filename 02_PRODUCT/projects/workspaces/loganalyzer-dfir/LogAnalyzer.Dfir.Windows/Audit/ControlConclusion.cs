@@ -51,7 +51,7 @@ public sealed record ControlConclusion(string Verdict, IReadOnlyList<string> Ser
         }
 
         string meaning = nc > 0
-            ? "Până la remediere, problemele de mai sus lasă deschise căi prin care datele pot ieși de pe stație sau prin care cineva poate ajunge la ea fără aprobare. "
+            ? "Până la remediere, stația nu respectă regulile de mai sus. "
               + "Raportul nu spune că s-a produs un incident; spune că regulile de protecție nu sunt toate aplicate, iar fiecare neconformitate trebuie remediată sau justificată în scris."
             : nd > 0
                 ? "Nu s-a găsit nimic neconform, dar o parte din verificări nu au putut fi făcute, deci rezultatul nu dovedește că stația respectă toate regulile."
@@ -72,13 +72,15 @@ public sealed record ControlConclusion(string Verdict, IReadOnlyList<string> Ser
             notChecked.Add("Controlul a rulat FĂRĂ drepturi de administrator: jurnalul de securitate și o parte din setări nu au putut fi citite"
                 + (needAdmin.Count > 0 ? $"; verificări rămase nedeterminate: {string.Join(", ", needAdmin)}." : "."));
         }
+        notChecked.AddRange(ControlTrust.LogCoverage(f).Select(l => Ro.Capitalize(l) + "; activitatea mai veche nu a putut fi verificată din el."));
+        if (ControlTrust.Clears(f) is { } clears) notChecked.Add(Ro.Capitalize(clears) + " în perioada controlată; ce conțineau nu a putut fi verificat.");
         var unreadable = f.Coverage.Where(c => !c.Readable).Select(c => c.Channel).ToList();
         if (unreadable.Count > 0) notChecked.Add($"Surse necitite: {string.Join(", ", unreadable)}.");
         var undetermined = r.Checks.Where(c => c.Status == ControlStatus.Nedeterminat).ToList();
         notChecked.AddRange(undetermined.Take(MaxNotCheckedLines).Select(c => $"{c.Id} {c.Title}: {c.Detail}"));
         if (undetermined.Count > MaxNotCheckedLines)
             notChecked.Add($"încă {Ro.CountFem(undetermined.Count - MaxNotCheckedLines, "verificare nedeterminată", "verificări nedeterminate")} (vezi secțiunea 1).");
-        if (undetermined.Count == 0 && unreadable.Count == 0) notChecked.Add("Toate verificările automate au putut fi făcute.");
+        if (undetermined.Count == 0 && unreadable.Count == 0 && notChecked.Count == 0) notChecked.Add("Toate verificările automate au putut fi făcute.");
 
         return new ControlConclusion(verdict, serious, meaning, steps.Take(MaxNextSteps).ToList(), notChecked);
     }

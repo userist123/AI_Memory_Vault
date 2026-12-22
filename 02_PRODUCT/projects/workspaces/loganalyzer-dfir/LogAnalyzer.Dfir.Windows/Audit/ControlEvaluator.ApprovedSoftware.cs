@@ -20,7 +20,7 @@ public static partial class ControlEvaluator
                   + (s.InvalidRows > 0 ? $" {s.InvalidRows} {(s.InvalidRows == 1 ? "rând invalid a fost ignorat" : "rânduri invalide au fost ignorate")} (vezi validarea profilului)." : "");
         if (s.Rows.Count == 0)
         {
-            Add(r, id, area, title, ControlStatus.Nedeterminat, "Profilul nu conține programe aprobate cu cale și amprentă SHA-256, deci integritatea programelor nu se poate verifica." + notes, rec: rec);
+            Add(r, id, area, title, ControlStatus.Nedeterminat, "Profilul nu conține programe aprobate cu cale și amprentă SHA-256, deci integritatea programelor nu se poate verifica." + notes, rec: rec, cause: UndeterminedCause.RegulaInstitutiei);
             return;
         }
         static string Short(string h) => h.Length > 16 ? h[..16] : h;

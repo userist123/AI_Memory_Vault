@@ -24,12 +24,13 @@ public static partial class ControlEvaluator
         if (f.UsersRegister is not { } reg)
         {
             Add(r, id, area, title, ControlStatus.Nedeterminat,
-                (f.UsersRegisterProblem.Length > 0 ? $"Registrul utilizatori nu a putut fi citit: {f.UsersRegisterProblem}" : "Registrul utilizatori nu este folosit pe această stație (nu există fișierul registrului).") + " Fără registru nu se pot compara conturile, abilitările, instruirea și angajamentul.", rec: rec);
+                (f.UsersRegisterProblem.Length > 0 ? $"Registrul utilizatori nu a putut fi citit: {f.UsersRegisterProblem}" : "Registrul utilizatori nu este folosit pe această stație (nu există fișierul registrului).") + " Fără registru nu se pot compara conturile, abilitările, instruirea și angajamentul.", rec: rec,
+                cause: f.UsersRegisterProblem.Length > 0 ? UndeterminedCause.SursaNecitita : UndeterminedCause.RegistrulInstitutiei);
             return;
         }
         if (reg.Rows.Count == 0)
         {
-            Add(r, id, area, title, ControlStatus.Nedeterminat, "Registrul utilizatori este gol (registru nedefinit): nu se pot compara conturile, abilitările, instruirea și angajamentul." + limit, rec: rec);
+            Add(r, id, area, title, ControlStatus.Nedeterminat, "Registrul utilizatori este gol (registru nedefinit): nu se pot compara conturile, abilitările, instruirea și angajamentul." + limit, rec: rec, cause: UndeterminedCause.RegistrulInstitutiei);
             return;
         }
 

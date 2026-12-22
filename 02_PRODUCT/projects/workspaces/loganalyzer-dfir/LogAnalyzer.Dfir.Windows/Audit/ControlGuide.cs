@@ -160,6 +160,103 @@ public static class ProfileSummary
 }
 
 /// <summary>
+/// "Sunt probele de încredere?": only what this control really checked (administrator rights, unreadable sources, the span of the Security and System logs
+/// against the period, with the same test as A03/A04, the log clears of A05, the undetermined checks and the evidence gaps). It never says "complete":
+/// the best case is that the sources read cover the whole period.
+/// </summary>
+public static class ControlTrust
+{
+    public const int MaxReasons = 3;
+
+    public static int PeriodDays(StationFacts f) => Math.Max(1, (int)Math.Round((End(f) - f.PeriodStartUtc).TotalDays));
+
+    private static DateTimeOffset End(StationFacts f) => f.PeriodEndUtc != default ? f.PeriodEndUtc : f.CollectedUtc;
+
+    private static string LogName(string channel) => channel == "Security" ? "Securitate" : "Sistem";
+
+    /// <summary>What the Security and System logs do not cover of the period, in plain words; empty = both reach back to its start.</summary>
+    public static IReadOnlyList<string> LogCoverage(StationFacts f)
+    {
+        var lines = new List<string>();
+        int total = PeriodDays(f);
+        var cut = new List<(string Name, int Days)>();
+        foreach (var c in f.Coverage.Where(c => c.Readable && c.Channel is "Security" or "System"))
+        {
+            if (c.OldestUtc is not { } oldest) lines.Add($"nu se știe ce perioadă acoperă jurnalul {LogName(c.Channel)} (nu conține niciun eveniment)");
+            else if (oldest > f.PeriodStartUtc) cut.Add((LogName(c.Channel), Math.Clamp((int)Math.Floor((End(f) - oldest).TotalDays), 0, total - 1)));
+        }
+        foreach (var g in cut.GroupBy(x => x.Days))
+        {
+            string what = g.Count() == 1 ? $"jurnalul {g.First().Name} acoperă" : $"jurnalele {string.Join(" și ", g.Select(x => x.Name))} acoperă";
+            string days = g.Key == 0 ? "mai puțin de o zi" : g.Key == 1 ? "o zi" : LogAnalyzer.Dfir.Language.RoText.Number(g.Key);
+            lines.Add($"{what} {days} din {(total == 1 ? "ziua controlată" : $"cele {LogAnalyzer.Dfir.Language.RoText.Count(total, "zi", "zile")}")}");
+        }
+        return lines;
+    }
+
+    public static string? Clears(StationFacts f)
+    {
+        int n = ControlEvaluator.LogClears(f).Count;
+        return n == 0 ? null : n == 1 ? "jurnalele au fost șterse o dată" : $"jurnalele au fost șterse de {LogAnalyzer.Dfir.Language.RoText.Times(n)}";
+    }
+
+    /// <summary>Why the evidence is partial, the most important reason first; empty = nothing of what is checked limits it.</summary>
+    public static IReadOnlyList<string> Reasons(ControlReport r)
+    {
+        var f = r.Facts;
+        var l = new List<string>();
+        if (!f.IsAdministrator) l.Add("controlul a rulat FĂRĂ drepturi de administrator");
+        if (f.Coverage.Count == 0) l.Add("nu s-a citit nicio sursă");
+        else
+        {
+            var unread = f.Coverage.Where(c => !c.Readable).Select(c => c.Channel).ToList();
+            foreach (var log in new[] { "Security", "System" })
+                if (f.Coverage.All(c => c.Channel != log)) unread.Add(log);
+            if (unread.Count > 0) l.Add($"surse necitite: {string.Join(", ", unread)}");
+        }
+        l.AddRange(LogCoverage(f));
+        if (Clears(f) is { } clears) l.Add(clears);
+        int nd = r.Count(ControlStatus.Nedeterminat);
+        if (nd > 0) l.Add(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare nu s-a putut face", "verificări nu s-au putut face"));
+        if (f.Gaps.Count > 0) l.Add(LogAnalyzer.Dfir.Language.RoText.CountFem(f.Gaps.Count, "sursă este lipsă sau incompletă", "surse sunt lipsă sau incomplete"));
+        return l;
+    }
+
+    public static string Sentence(ControlReport r)
+    {
+        var reasons = Reasons(r);
+        if (reasons.Count == 0) return $"Sursele citite acoperă toată perioada controlului ({LogAnalyzer.Dfir.Language.RoText.Count(PeriodDays(r.Facts), "zi", "zile")}).";
+        int more = reasons.Count - MaxReasons;
+        return "Probe parțiale: " + string.Join("; ", reasons.Take(MaxReasons))
+               + (more > 0 ? $"; și {(more == 1 ? "încă un motiv" : $"încă {LogAnalyzer.Dfir.Language.RoText.Count(more, "motiv", "motive")}")} (vezi raportul)" : "") + ".";
+    }
+}
+
+/// <summary>Why the NEDETERMINAT checks are undetermined, from the cause each check carries (never read back from its text).</summary>
+public static class UndeterminedCauses
+{
+    public static string Phrase(UndeterminedCause c) => c switch
+    {
+        UndeterminedCause.RegulaInstitutiei => "pentru că regula instituției nu este completată în Profilul de proceduri",
+        UndeterminedCause.RegistrulInstitutiei => "pentru că registrul instituției nu este completat",
+        UndeterminedCause.CodulAnterior => "pentru că nu s-a introdus codul de ancorare de la controlul anterior",
+        UndeterminedCause.SursaNecitita => "pentru că sursa nu a putut fi citită",
+        _ => "din altă cauză, scrisă în dreptul verificării",
+    };
+
+    public static string Describe(IEnumerable<ControlCheck> checks)
+    {
+        var groups = checks.Where(c => c.Status == ControlStatus.Nedeterminat).GroupBy(c => c.Cause)
+            .OrderBy(g => Array.IndexOf(Order, g.Key)).ToList();
+        if (groups.Count == 1) return (groups[0].Count() == 1 ? "" : "toate ") + Phrase(groups[0].Key);
+        return string.Join(", ", groups.Select(g => $"{g.Count()} {Phrase(g.Key)}"));
+    }
+
+    private static readonly UndeterminedCause[] Order =
+        [UndeterminedCause.RegulaInstitutiei, UndeterminedCause.RegistrulInstitutiei, UndeterminedCause.CodulAnterior, UndeterminedCause.SursaNecitita, UndeterminedCause.Necunoscuta];
+}
+
+/// <summary>
 /// The single result screen of the guided control (WP18 S4): the five answers, computed from the report. There is no SAFE: with nothing
 /// non-compliant it says "nimic neconform găsit în sursele citite" together with what was read and what was not.
 /// </summary>
@@ -192,13 +289,11 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
             : applicable == 0 ? $"Nu se știe. Nicio verificare nu a fost evaluată. {coverage}"
             : $"Nimic neconform găsit în sursele citite. {coverage}";
         var areas = r.Checks.Where(c => c.Status == ControlStatus.Neconform).Select(c => c.Area).Distinct().ToList();
-        string seriousness = nc > 0 ? $"Neconformitățile privesc: {string.Join(", ", areas)}." + (nd > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare este NEDETERMINATĂ", "verificări sunt NEDETERMINATE"))} (sursa nu a putut fi citită)." : "")
-            : nd > 0 ? $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare NEDETERMINATĂ", "verificări NEDETERMINATE"))}: sursa nu a putut fi citită, deci nu se poate spune nici că totul este în ordine."
+        string causes = UndeterminedCauses.Describe(r.Checks);
+        string seriousness = nc > 0 ? $"Neconformitățile privesc: {string.Join(", ", areas)}." + (nd > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare este NEDETERMINATĂ", "verificări sunt NEDETERMINATE"))}: {causes}." : "")
+            : nd > 0 ? $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare NEDETERMINATĂ", "verificări NEDETERMINATE"))}: {causes}, deci nu se poate spune nici că totul este în ordine."
             : ok > 0 ? $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(ok, "verificare CONFORMĂ", "verificări CONFORME"))}, {dv} DE VERIFICAT." : "Nu există verificări evaluate.";
-        string trust = !f.IsAdministrator
-            ? "Probe parțiale: controlul a rulat FĂRĂ drepturi de administrator, deci jurnalul de securitate și o parte din setări nu au putut fi citite."
-            : unreadable.Count > 0 || f.Gaps.Count > 0 ? $"Probe parțiale. {coverage}"
-            : $"Probele sunt complete pentru acest control. {coverage}";
+        string trust = ControlTrust.Sentence(r);
         var top = r.Checks.Where(c => c.Status == ControlStatus.Neconform).Take(3).Select(c => c.Title).ToList();
         // plain counts, no score (docs/dfir/RESEARCH_2026-10-11_UX_NESPECIALISTI.md R9); what could not be checked is never counted as „în regulă”
         string found = $"{LogAnalyzer.Dfir.Language.RoText.CountFem(nc, "problemă", "probleme")} · {dv} de lămurit cu organizația · {nd} nu s-au putut verifica · {ok} în regulă" + (top.Count > 0 ? $". De exemplu: {string.Join("; ", top)}." : ".")

@@ -28,7 +28,7 @@ public static partial class ControlEvaluator
         }
         if (f.SignedMedia is not { } reg)
         {
-            Add(r, id, area, title, ControlStatus.Nedeterminat, "Registrul de medii semnat nu a fost verificat la acest control.", seen.Select(m => $"{m.Description} SN {m.Serial}"), rec);
+            Add(r, id, area, title, ControlStatus.Nedeterminat, "Registrul de medii semnat nu a fost verificat la acest control.", seen.Select(m => $"{m.Description} SN {m.Serial}"), rec, UndeterminedCause.Necunoscuta);
             return;
         }
         var regLine = reg.Usable ? $"Registrul semnat în vigoare: versiunea {reg.Doc!.Version}, emis de „{reg.Doc.StationId}” la {reg.Doc.IssuedUtc}, {reg.Doc.Active.Count()} medii active (SHA-256 {reg.Sha256})." : "";

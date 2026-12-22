@@ -40,7 +40,7 @@ public static partial class ControlEvaluator
         if (f.DeviceMonitor is not { } journal)
         {
             Add(r, "D05", "Dispozitive", title, ControlStatus.Nedeterminat,
-                "Jurnalul monitorului de dispozitive lipsește: monitorul nu a rulat pe această stație (pornește automat cu aplicația)." + limit, rec: rec);
+                "Jurnalul monitorului de dispozitive lipsește: monitorul nu a rulat pe această stație (pornește automat cu aplicația)." + limit, rec: rec, cause: UndeterminedCause.Necunoscuta);
             return;
         }
         bool isolated = f.Posture != StationPosture.Internet;
@@ -186,7 +186,8 @@ public static partial class ControlEvaluator
                 ? $" În aceste intervale istoricul Windows arată {Ro.CountFem(history.Count, "conectare de dispozitiv de stocare", "conectări de dispozitive de stocare")} (listate în dovezi), pe care monitorul nu le-a văzut."
                 : " În aceste intervale istoricul Windows (Partition/Diagnostic și lista dispozitivelor cunoscute) nu arată niciun dispozitiv de stocare; absența observațiilor nu dovedește că nu s-a conectat nimic.";
         }
-        Add(r, "D05", "Dispozitive", title, status, detail + limit, evidence, rec);
+        // no sealed audit or no monitor window over the period is not a source that failed to read: the detail says which
+        Add(r, "D05", "Dispozitive", title, status, detail + limit, evidence, rec, UndeterminedCause.Necunoscuta);
     }
 
     private static string UtcMinutes(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " UTC";

@@ -19,12 +19,13 @@ public static partial class ControlEvaluator
         if (f.BackupRegister is not { } rows)
         {
             Add(r, id, area, title, ControlStatus.Nedeterminat,
-                (f.BackupRegisterProblem.Length > 0 ? $"Registrul copiilor de siguranță nu a putut fi citit: {f.BackupRegisterProblem}" : "Registrul copiilor de siguranță nu este folosit pe această stație (nu există fișierul registrului).") + " Fără registru nu se poate verifica vechimea ultimei copii și testul de restaurare.", rec: rec);
+                (f.BackupRegisterProblem.Length > 0 ? $"Registrul copiilor de siguranță nu a putut fi citit: {f.BackupRegisterProblem}" : "Registrul copiilor de siguranță nu este folosit pe această stație (nu există fișierul registrului).") + " Fără registru nu se poate verifica vechimea ultimei copii și testul de restaurare.", rec: rec,
+                cause: f.BackupRegisterProblem.Length > 0 ? UndeterminedCause.SursaNecitita : UndeterminedCause.RegistrulInstitutiei);
             return;
         }
         if (rows.Count == 0)
         {
-            Add(r, id, area, title, ControlStatus.Nedeterminat, "Registrul copiilor de siguranță este gol (registru nedefinit): nu se poate verifica vechimea ultimei copii și testul de restaurare." + limit, rec: rec);
+            Add(r, id, area, title, ControlStatus.Nedeterminat, "Registrul copiilor de siguranță este gol (registru nedefinit): nu se poate verifica vechimea ultimei copii și testul de restaurare." + limit, rec: rec, cause: UndeterminedCause.RegistrulInstitutiei);
             return;
         }
         int maxAge = ProcedureProfile.EffectiveBackupMaxAgeDays(f.BackupMaxAgeDays);

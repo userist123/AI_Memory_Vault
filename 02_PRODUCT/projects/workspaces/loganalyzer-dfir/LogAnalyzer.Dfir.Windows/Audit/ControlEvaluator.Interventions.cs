@@ -20,12 +20,13 @@ public static partial class ControlEvaluator
         if (f.InterventionRegister is not { } rows)
         {
             Add(r, id, area, title, ControlStatus.Nedeterminat,
-                (f.InterventionRegisterProblem.Length > 0 ? $"Registrul intervențiilor nu a putut fi citit: {f.InterventionRegisterProblem}" : "Registrul intervențiilor nu este folosit pe această stație (nu există fișierul registrului).") + " Fără registru nu se poate verifica martorul și verificarea după intervenție.", rec: rec);
+                (f.InterventionRegisterProblem.Length > 0 ? $"Registrul intervențiilor nu a putut fi citit: {f.InterventionRegisterProblem}" : "Registrul intervențiilor nu este folosit pe această stație (nu există fișierul registrului).") + " Fără registru nu se poate verifica martorul și verificarea după intervenție.", rec: rec,
+                cause: f.InterventionRegisterProblem.Length > 0 ? UndeterminedCause.SursaNecitita : UndeterminedCause.RegistrulInstitutiei);
             return;
         }
         if (rows.Count == 0)
         {
-            Add(r, id, area, title, ControlStatus.Nedeterminat, "Registrul intervențiilor este gol (registru nedefinit): nu se poate verifica martorul și verificarea după intervenție." + limit, rec: rec);
+            Add(r, id, area, title, ControlStatus.Nedeterminat, "Registrul intervențiilor este gol (registru nedefinit): nu se poate verifica martorul și verificarea după intervenție." + limit, rec: rec, cause: UndeterminedCause.RegistrulInstitutiei);
             return;
         }
         var start = DateOnly.FromDateTime(f.PeriodStartUtc.UtcDateTime);

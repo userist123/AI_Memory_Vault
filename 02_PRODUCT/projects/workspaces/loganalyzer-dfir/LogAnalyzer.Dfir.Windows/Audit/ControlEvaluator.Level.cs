@@ -28,7 +28,7 @@ public static partial class ControlEvaluator
     {
         const string id = "A18", area = "Audit", title = "Retenția registrelor de acces cerută de nivelul stației";
         const string rec = "Păstrați jurnalele Security exportate (arhivate) pe toată durata cerută de nivel și consemnați exporturile; la control, prezentați arhivele care acoperă intervalul.";
-        if (rules is null) { Add(r, id, area, title, ControlStatus.Nedeterminat, LevelUndefinedDetail, rec: rec); return; }
+        if (rules is null) { Add(r, id, area, title, ControlStatus.Nedeterminat, LevelUndefinedDetail, rec: rec, cause: UndeterminedCause.RegulaInstitutiei); return; }
         var sec = f.Coverage.FirstOrDefault(c => c.Channel == "Security");
         string lvl = $"Nivelul stației: {rules.Level.Name}. Cerința: {rules.RetentionBasis}.";
         if (sec is null || !sec.Readable || sec.OldestUtc is not { } oldest)
@@ -112,7 +112,7 @@ public static partial class ControlEvaluator
         const string id = "N14", area = "Rețea", title = "Conectarea la internet este permisă la nivelul stației";
         const string rec = "La strict secret de importanță deosebită stația nu se conectează la internet: folosiți ediția Standalone sau Rețea izolată. La celelalte niveluri, interconectarea se face doar cu aprobarea agenției de acreditare.";
         if (f.Posture != StationPosture.Internet) { Add(r, id, area, title, ControlStatus.Conform, "Ediția stației nu are acces la internet.", rec: rec); return; }
-        if (rules is null) { Add(r, id, area, title, ControlStatus.Nedeterminat, LevelUndefinedDetail, rec: rec); return; }
+        if (rules is null) { Add(r, id, area, title, ControlStatus.Nedeterminat, LevelUndefinedDetail, rec: rec, cause: UndeterminedCause.RegulaInstitutiei); return; }
         if (rules.InternetForbidden)
             Add(r, id, area, title, ControlStatus.Neconform,
                 $"Stația are nivelul {rules.Level.Name} și rulează ediția cu acces la internet; la acest nivel conectarea la internet este interzisă (matricea HG 585, rândul 26).", rec: rec);
