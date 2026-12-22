@@ -36,6 +36,21 @@ public sealed class MotorSelfTestTests
         finally { File.Delete(path); }
     }
 
+    /// <summary>The long log of MotorWindowsTests is made of several chunks: their numbers go on from one to the next.</summary>
+    [Fact]
+    public void A_synthetic_log_of_several_chunks_passes_them_too()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            List<EvtxTestLog.Entry> chunk = [new(1, 133170048000000000, 4000, "a", null), new(2, 133170048000000001, 4000, "b", null)];
+            File.WriteAllBytes(path, EvtxTestLog.Write(chunk, chunk, chunk));
+            Assert.Equal([(true, 1L, 2L), (true, 3L, 4L), (true, 5L, 6L)], LogAnalyzer.Dfir.IO.EvtxRepair.Inspect(path).Select(c => (c.Valid, c.FirstRecordId, c.LastRecordId)));
+            Assert.Null(LogAnalyzer.Dfir.Windows.Parsers.EvtxParser.Truncation(path));
+        }
+        finally { File.Delete(path); }
+    }
+
     private static MotorRecord Record(int i, string? xml = null)
     {
         var e = MotorSelfTest.Expected[i];
