@@ -80,4 +80,4 @@ Fără ele, aplicația nu poate arăta faptele și raportează NEDETERMINAT sau 
 - La mascare, un câmp și rezumatul aceluiași rând pot ajunge mascate diferit. Verificați exportul mascat înainte de predare.
 
 ### Componentă terță cu condiție de licență
-Rapoartele PDF folosesc QuestPDF. Licența gratuită „Community” nu este permisă entităților publice și nici organizațiilor peste pragul de venit din termenii ei. Vedeți fișierul `THIRD_PARTY_NOTICES.md` din pachet.
+Rapoartele PDF folosesc QuestPDF. Licența gratuită „Community” nu este permisă entităților publice și nici organizațiilor peste pragul de venit din termenii ei. Licența potrivită o obține furnizorul (contract, 5.2). Vedeți fișierul `THIRD_PARTY_NOTICES.md` din pachet.

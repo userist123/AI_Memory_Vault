@@ -26,9 +26,9 @@ intrare de audit `verification.run`.
 
 ## Verdict (cel mai sever câștigă)
 REJECTED → CONTRADICTED → UNPROVEN → UNKNOWN → SUPPORTED → VERIFIED; NOT_ASSESSED când nicio verificare nu se aplică.
-- **SUPPORTED:** suficient, proveniență intactă, consecvent, dintr-un singur tip de sursă.
-- **VERIFIED:** la fel, dar cel puțin două tipuri independente de artefact concordă. Înseamnă doar atât; nu este o
-  dovadă în sens juridic.
+- **SUPPORTED:** suficient, proveniență intactă, consecvent, dar fără coroborarea de mai jos.
+- **VERIFIED:** la fel, dar cel puțin două surse independente care arată același fapt despre același obiect.
+  Altfel rămâne SUPPORTED. Înseamnă doar atât; nu este o dovadă în sens juridic.
 - O constatare de tip CORRELATION rămâne cel mult SUPPORTED (corelația nu este dovadă).
 
 ## Porți și afișare
