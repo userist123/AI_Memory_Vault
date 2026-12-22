@@ -177,6 +177,65 @@ public static class NtfsTimestomp
         return new Outcome(hits.OrderByDescending(h => h.Level).ThenBy(h => h.Path, StringComparer.Ordinal).ThenBy(h => h.Key, StringComparer.Ordinal).ToList(), tunnel);
     }
 
+    /// <summary>Fewest files of one folder tree that make a burst.</summary>
+    internal const int BurstMinFiles = 20;
+    /// <summary>A burst ends at a pause longer than this between two creations (an installer writes file after file; a large one takes seconds) ...</summary>
+    internal static readonly TimeSpan BurstMaxPause = TimeSpan.FromSeconds(60);
+    /// <summary>... and never lasts longer than this, so files added little by little over hours are not one installation.</summary>
+    internal static readonly TimeSpan BurstMaxSpan = TimeSpan.FromMinutes(10);
+
+    /// <param name="Folder">The folder tree the files are in.</param>
+    public sealed record Burst(string Folder, List<Hit> Hits);
+
+    /// <summary>
+    /// The hits an installer or an archive tool explains together (customer run 2026-12-22: 5.002 files of one installed kit): $MFT-only mismatches
+    /// (never High, which the journal confirms) of one folder tree whose real creation ($FILE_NAME) happened in one burst. A file of the same tree created
+    /// outside the burst, and everything in the rest, is left as its own hit.
+    /// </summary>
+    public static (List<Burst> Bursts, List<Hit> Single) Bursts(IReadOnlyList<Hit> hits)
+    {
+        var bursts = new List<Burst>();
+        var grouped = new HashSet<Hit>(ReferenceEqualityComparer.Instance);
+        foreach (var tree in hits.Where(h => h.Level != Level.High && h.Kind == Kind.Mismatch)
+                                 .Select(h => (Hit: h, Folder: Tree(h.Path))).Where(x => x.Folder.Length > 0)
+                                 .GroupBy(x => (x.Hit.Mft.EvidenceId, Key: x.Folder.ToUpperInvariant())))
+        {
+            var run = new List<(Hit Hit, string Folder)>();
+            void Close()
+            {
+                if (run.Count >= BurstMinFiles)
+                {
+                    bursts.Add(new Burst(run[0].Folder, run.Select(x => x.Hit).ToList()));
+                    foreach (var x in run) grouped.Add(x.Hit);
+                }
+                run.Clear();
+            }
+            foreach (var x in tree.OrderBy(x => x.Hit.FnCreated).ThenBy(x => x.Hit.Path, StringComparer.Ordinal))
+            {
+                if (run.Count > 0 && (x.Hit.FnCreated - run[^1].Hit.FnCreated > BurstMaxPause || x.Hit.FnCreated - run[0].Hit.FnCreated > BurstMaxSpan)) Close();
+                run.Add(x);
+            }
+            Close();
+        }
+        return (bursts.OrderBy(b => b.Folder, StringComparer.Ordinal).ThenBy(b => b.Hits[0].FnCreated).ToList(), hits.Where(h => !grouped.Contains(h)).ToList());
+    }
+
+    /// <summary>
+    /// The folder tree of a file: two folders deep ("\ProgramData\Kit"), three under Users, five under a profile's AppData; a shallower file uses its own
+    /// folder. Empty (never grouped) for a file in a root, or directly in a general folder such as a profile.
+    /// </summary>
+    private static string Tree(string path)
+    {
+        var parts = path.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        int first = parts.Length > 0 && (parts[0].EndsWith(':') || parts[0].StartsWith("VOLUME{", StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
+        int folders = parts.Length - first - 1;
+        if (folders < 2) return "";
+        bool users = parts[first].Equals("Users", StringComparison.OrdinalIgnoreCase);
+        if (users && folders < 3) return "";
+        int depth = !users ? 2 : folders >= 3 && parts[first + 2].Equals("AppData", StringComparison.OrdinalIgnoreCase) ? 5 : 3;
+        return "\\" + string.Join('\\', parts.Skip(first).Take(Math.Min(depth, folders)));
+    }
+
     /// <summary>An operation (one Close record) that only changed basic information: no data written, no creation, no rename (an operation that also renames is not a separate change).</summary>
     private static bool IsBasicInfoOnly(TimelineEvent e)
     {

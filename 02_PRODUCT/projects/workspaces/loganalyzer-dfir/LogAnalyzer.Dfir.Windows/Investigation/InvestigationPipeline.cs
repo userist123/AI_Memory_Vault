@@ -719,6 +719,10 @@ public sealed class InvestigationPipeline
             }
             found.AddRange(LiveStateAnalyzer.Analyze(live, liveFull, LiveStateAnalyzer.MaxFindingNo(found)).ToList());   // evaluation 2026-11-05: found.Count collided with a reserved id (F-0305 twice -> EvidenceGraph crash)
         }
+        // the same service / task from the registry, the events and the live snapshot is one finding with the highest severity (before LiveFindingMerger, which keeps the stored copy)
+        var sameObject = LogAnalyzer.Dfir.Analysis.SameObjectMerge.Merge(found, r.Timeline);
+        if (sameObject.Merged > 0) ws.Audit("finding.same_object_merged", $"{sameObject.Merged} constatări despre același serviciu sau aceeași activitate planificată unite (același program)");
+        found = sameObject.Findings;
         // Planner #12 B2: one finding per task / Run value / Startup entry seen both live and in a stored copy (before sequences and the rest point at finding ids)
         var merged = LiveFindingMerger.Merge(found);
         if (merged.Merged > 0) { found = merged.Findings; ws.Audit("finding.live_merged", $"{merged.Merged} constatări din starea live unite cu copia stocată a aceluiași obiect"); }
@@ -916,7 +920,8 @@ public sealed class InvestigationPipeline
         ws.RecordTransformation("CASE", "IdentityGraph", LogAnalyzer.Dfir.Identity.IdentityGraph.Version, LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath,
             $"{r.IdentityGraph.ProcessesLinked} procese și {r.IdentityGraph.ResourcesLinked} resurse legate de sesiuni");
         r.AntiForensics.AddRange(LogAnalyzer.Dfir.Analysis.AntiForensics.Evaluate(r.Timeline, r.Gaps, maintenance,
-            found.Where(x => x.Severity >= Severity.High && x.RuleId != "LOG-TAMPER" && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList()));
+            found.Where(x => x.Severity >= Severity.High && x.RuleId != "LOG-TAMPER" && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList(),
+            r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)));
         File.WriteAllText(Path.Combine(analysisDir, "anti_forensics.json"), JsonSerializer.Serialize(r.AntiForensics, new JsonSerializerOptions { WriteIndented = true }));
         ws.RecordOutput("Analysis/anti_forensics.json", "AntiForensics", "1.0", evidenceIds);
         ws.RecordTransformation("CASE", "AntiForensics", "1.0", "Analysis/anti_forensics.json",
