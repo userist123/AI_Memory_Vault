@@ -238,6 +238,19 @@ impl Chunk {
         })
     }
 
+    /// As [`Self::record`], with one more value behind the others: binary XML, written in its place by `write`.
+    pub fn record_nested(&mut self, id: u64, template: u32, body: &[Node], values: &[Value], write: impl FnOnce(&mut Self)) -> usize {
+        self.record_with(id, |c| {
+            c.put(&[0x0F, 1, 1, 0]);
+            c.instance(template, body, &[values, &[(BINXML, Vec::new())]].concat());
+            let start = c.at();
+            let size_at = start - values.iter().map(|v| v.1.len()).sum::<usize>() - 4;
+            write(c);
+            let size = (c.at() - start) as u16;
+            c.bytes[size_at..size_at + 2].copy_from_slice(&size.to_le_bytes());
+        })
+    }
+
     /// An event whose data are `data`, with the values of `System` and then `values`.
     pub fn event(&mut self, id: u64, template: u32, data: Vec<Node>, values: &[Value]) -> usize {
         self.record(id, template, &event(data), &[system(id), values.to_vec()].concat())

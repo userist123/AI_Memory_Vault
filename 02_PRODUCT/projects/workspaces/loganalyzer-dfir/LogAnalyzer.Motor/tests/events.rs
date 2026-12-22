@@ -168,31 +168,11 @@ fn what_depends_on_a_value_is_left_out_when_the_value_is_null() {
     assert_eq!(code(data_xml(nodes(), &[])), 3);
 }
 
-/// Binary XML as the value of a record: it lies at a place in the chunk that is known only when it is written.
-fn nested(outer: Vec<Node>, write: impl Fn(&mut Chunk)) -> Answer {
-    let body = event(outer);
-    let mut size = 0;
-    // written twice: the first time to learn its size
-    for last in [false, true] {
-        let mut chunk = Chunk::new(1);
-        chunk.record_with(77, |c| {
-            c.put(&[0x0F, 1, 1, 0]);
-            c.instance(1, &body, &[system(77), vec![(BINXML, vec![0; size])]].concat());
-            c.bytes.truncate(c.bytes.len() - size);
-            let start = c.at();
-            write(c);
-            assert!(!last || c.at() - start == size);
-            size = c.at() - start;
-        });
-        if last {
-            return read_chunk(&chunk.finish());
-        }
-    }
-    unreachable!()
-}
-
-fn nested_data(outer: Vec<Node>, write: impl Fn(&mut Chunk)) -> Result<String, Problem> {
-    let mut answer = nested(outer, write);
+/// The data of an event whose value [`DATA`] is binary XML.
+fn nested_data(outer: Vec<Node>, write: impl FnOnce(&mut Chunk)) -> Result<String, Problem> {
+    let mut chunk = Chunk::new(1);
+    chunk.record_nested(77, 1, &event(outer), &system(77), write);
+    let mut answer = read_chunk(&chunk.finish());
     match answer.problems.pop() {
         Some(problem) => Err(problem),
         None => {
