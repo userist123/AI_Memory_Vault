@@ -25,6 +25,9 @@ internal sealed class ControlBench : IDisposable
     private readonly bool _required = OperatorIdentity.AuthenticationRequired;
     private readonly IPolicyApprovalLedger? _ledger = PolicyApprovals.Ledger;
     private readonly Func<string, OperationAudit.ExportMedium>? _medium;
+    private static readonly FieldInfo Service = typeof(AuthApp).GetField("_service", BindingFlags.Static | BindingFlags.NonPublic)!;
+    private readonly object? _service = Service.GetValue(null);
+    private readonly Func<string, string, bool>? _sink = CollectorExec.Sink;
     private readonly bool _audit;
 
     public string Dir { get; } = Path.Combine(Path.GetTempPath(), "la-control-" + Guid.NewGuid().ToString("N"));
@@ -90,7 +93,13 @@ internal sealed class ControlBench : IDisposable
     {
         StationControlViewModel.ReportHeaderPath = _header;
         StationControlViewModel.ConfirmExportDestination = _confirm;
-        if (_audit) OperationAudit.MediumOf = _medium;
+        if (_audit)
+        {
+            // the tests that run after this one must not write (and so make again) the audit of a folder that is deleted here
+            Service.SetValue(null, _service);
+            CollectorExec.Sink = _sink;
+            OperationAudit.MediumOf = _medium;
+        }
         OperatorIdentity.AuthenticationRequired = _required;   // AuthApp.Initialize sets process-wide gates: put them back
         PolicyApprovals.Ledger = _ledger;
         try { Directory.Delete(Dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }

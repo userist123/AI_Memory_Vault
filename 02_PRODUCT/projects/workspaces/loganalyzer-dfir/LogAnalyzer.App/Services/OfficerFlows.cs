@@ -49,22 +49,17 @@ namespace LogAnalyzer.UI.Services
                 throw new InvalidOperationException($"Certificatul „{OfficerFingerprint.CommonName(cert)}” (amprenta {fp}) nu aparține unui ofițer de securitate înregistrat. Înregistrați-l întâi.");
             var signed = Sign(File.ReadAllBytes(pdfPath), cert, location, "Raport de control semnat de ofiterul de securitate", nowUtc);
             var outPath = SignedPathFor(pdfPath, nowUtc);
-            WriteWhole(outPath, signed);
-            try { return (outPath, OfficialReportVerifier.Verify(signed, SignedCmsVerifier.Instance, reportHashes, trusted, null, trust)); }
-            catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
-            { throw new SignedButNotVerifiedException(outPath, ex); }
-        }
-
-        /// <summary>The signed file appears under its name only when it is complete: a cut one would go to the officer as the signed report.</summary>
-        private static void WriteWhole(string path, byte[] bytes)
-        {
-            var part = path + ".tmp";
-            try { File.WriteAllBytes(part, bytes); File.Move(part, path); }
+            // the signed file gets its name only when it is complete: a cut one would go to the officer as the signed report
+            var part = outPath + ".tmp";
+            try { File.WriteAllBytes(part, signed); File.Move(part, outPath); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 try { File.Delete(part); } catch (Exception again) when (again is IOException or UnauthorizedAccessException) { }
                 throw;
             }
+            try { return (outPath, OfficialReportVerifier.Verify(signed, SignedCmsVerifier.Instance, reportHashes, trusted, null, trust)); }
+            catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
+            { throw new SignedButNotVerifiedException(outPath, ex); }
         }
 
         public static byte[] Sign(byte[] pdf, X509Certificate2 cert, string location, string reason, DateTimeOffset nowUtc) =>
