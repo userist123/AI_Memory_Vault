@@ -224,7 +224,7 @@ namespace LogAnalyzer.Core.Services
             if (!LicenseFeatures.IsKnownModule(module)) throw new ArgumentException("Modul necunoscut: insula, arhipelag sau continent.", nameof(module));
             holder = (holder ?? "").Trim();
             if (holder.Length == 0 || holder.Length > MaxHolderLength || holder.Any(char.IsControl)) throw new ArgumentException($"Titularul trebuie să aibă între 1 și {MaxHolderLength} caractere, fără caractere de control.", nameof(holder));
-            var feat = (features ?? LicenseFeatures.DefaultFor(module)).ToArray();
+            var feat = (features ?? LicenseFeatures.IssueDefaultFor(module)).ToArray();
             if (feat.Length == 0 || feat.Distinct(StringComparer.Ordinal).Count() != feat.Length) throw new ArgumentException("Lista de capabilități este goală sau are duplicate.", nameof(features));
             foreach (var f in feat)
             {

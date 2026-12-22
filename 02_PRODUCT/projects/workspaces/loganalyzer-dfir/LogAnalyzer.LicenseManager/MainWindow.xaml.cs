@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DpCustom.SelectedDate = DateTime.Today.AddYears(1);
+        foreach (var box in FeatureBoxes) box.Content = LicenseFeatures.DisplayName((string)box.Tag);
         ApplyModuleDefaults();
         RefreshLedger();
         // B10: a runtime older than .NET 10.0.13 is shown in the status line; the window opens and works either way
@@ -42,16 +43,16 @@ public partial class MainWindow : Window
 
     private IEnumerable<CheckBox> FeatureBoxes => PnlFeatures.Children.OfType<CheckBox>();
 
-    /// <summary>Capabilities pre-filled with the base set of the module; those the module can never carry are unchecked and disabled.</summary>
+    /// <summary>Rights pre-filled with the default set of the module; those the module can never carry are unchecked and disabled.</summary>
     private void ApplyModuleDefaults()
     {
         if (PnlFeatures is null) return;
-        var module = SelectedModule;
+        var choices = LicenseIssue.Choices(SelectedModule);
         foreach (var c in FeatureBoxes)
         {
-            var allowed = LicenseFeatures.IsAllowedFor(module, (string)c.Tag);
-            c.IsEnabled = allowed;
-            c.IsChecked = allowed;
+            var choice = choices.Single(x => x.Id == (string)c.Tag);
+            c.IsEnabled = choice.Allowed;
+            c.IsChecked = choice.ByDefault;
         }
     }
 
@@ -81,39 +82,12 @@ public partial class MainWindow : Window
     private void Generate_Click(object sender, RoutedEventArgs e)
     {
         var hwid = TxtHwid.Text.Trim().ToUpperInvariant();
-        if (!HwidFormat.IsMatch(hwid))
-        {
-            ShowStatus("Hardware ID invalid: trebuie să aibă exact 16 caractere hexazecimale, așa cum apare în fereastra de activare a aplicației.", ok: false);
-            return;
-        }
-
         var holderText = TxtHolder.Text.Trim();
-        if (holderText.Length == 0 || holderText.Length > LicenseService.MaxHolderLength)
-        {
-            ShowStatus($"Titularul este obligatoriu (1–{LicenseService.MaxHolderLength} caractere).", ok: false);
-            return;
-        }
-        if (!FeatureBoxes.Any(c => c.IsChecked == true))
-        {
-            ShowStatus("Alege cel puțin o capabilitate.", ok: false);
-            return;
-        }
-
-        DateTime expiry;
-        if (RbCustom.IsChecked == true)
-        {
-            if (DpCustom.SelectedDate is not DateTime d || d.Date <= DateTime.UtcNow.Date)
-            {
-                ShowStatus("Alege o dată de expirare din viitor.", ok: false);
-                return;
-            }
-            expiry = d.Date;
-        }
-        else
-        {
-            int years = Rb10.IsChecked == true ? 10 : Rb3.IsChecked == true ? 3 : 1;
-            expiry = DateTime.UtcNow.Date.AddYears(years);
-        }
+        var features = FeatureBoxes.Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
+        if (LicenseIssue.Problem(hwid, holderText, SelectedModule, features) is { } problem) { ShowStatus(problem, ok: false); return; }
+        var preset = Rb30.IsChecked == true ? ExpiryPreset.Trial30Days : Rb2.IsChecked == true ? ExpiryPreset.TwoYears
+            : RbCustom.IsChecked == true ? ExpiryPreset.Custom : ExpiryPreset.OneYear;
+        if (LicenseIssue.Expiry(preset, DpCustom.SelectedDate, DateTime.UtcNow, out var expiryError) is not { } expiry) { ShowStatus(expiryError, ok: false); return; }
 
         if (!File.Exists(TxtKeyPath.Text.Trim()))
         {
@@ -121,13 +95,13 @@ public partial class MainWindow : Window
             return;
         }
         string licenseString;
+        var unprotectedKey = false;
         try
         {
             var keyText = File.ReadAllText(TxtKeyPath.Text.Trim());
             using var key = LogAnalyzer.Dfir.Reporting.ReportSignature.LoadPrivateKey(keyText,
                 LogAnalyzer.Dfir.Reporting.ReportKeyProtection.NeedsPassphrase(keyText) ? PwdKey.Password : null);
-            licenseString = LicenseService.SignV2(key, hwid, expiry, SelectedModule, TxtHolder.Text,
-                FeatureBoxes.Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList());
+            licenseString = LicenseService.SignV2(key, hwid, expiry, SelectedModule, holderText, features);
             // Self-check with the exact verification the application performs at activation and at every start (as the module it is issued for).
             var verifier = new LicenseService([Convert.ToBase64String(key.ExportSubjectPublicKeyInfo())], null, null, LicenseFeatures.PostureOf(SelectedModule));
             if (!verifier.VerifyLicenseString(hwid, licenseString, DateTime.UtcNow))
@@ -135,8 +109,7 @@ public partial class MainWindow : Window
                 ShowStatus("Auto-verificarea a eșuat: licența nu ar fi acceptată de aplicație. Nu o distribui.", ok: false);
                 return;
             }
-            if (!LogAnalyzer.Dfir.Reporting.ReportKeyProtection.IsProtected(keyText))
-                ShowStatus("Atenție: cheia privată este stocată necriptat.", ok: false);
+            unprotectedKey = !LogAnalyzer.Dfir.Reporting.ReportKeyProtection.IsProtected(keyText);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Security.Cryptography.CryptographicException or ArgumentException)
         {
@@ -144,11 +117,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        _current = new IssuedLicense(DateTime.UtcNow, TxtClient.Text.Trim(), hwid, expiry, licenseString, TxtNotes.Text.Trim());
-        _ledger.Append(_current);
+        var client = TxtClient.Text.Trim();
+        _current = new IssuedLicense(DateTime.UtcNow, client.Length > 0 ? client : holderText, hwid, expiry, licenseString, TxtNotes.Text.Trim());
         TxtLicense.Text = licenseString;
         BtnCopy.IsEnabled = BtnSave.IsEnabled = true;
-        ShowStatus($"Licență validă pentru {hwid}, până la {expiry:yyyy-MM-dd} (verificată cu aceeași logică ca aplicația). Înregistrată în registru.", ok: true);
+        var summary = LicenseIssue.Summary(SelectedModule, hwid, holderText, features, expiry);
+        var keyWarning = unprotectedKey ? " Atenție: cheia privată este stocată necriptat." : "";
+        try { _ledger.Append(_current); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowStatus($"Licența a fost generată și verificată ({summary}), dar NU a fost trecută în registru: {ex.Message}{keyWarning}", ok: false);
+            return;
+        }
+        ShowStatus($"Licență verificată cu aceeași logică ca aplicația și trecută în registru: {summary}.{keyWarning}", ok: !unprotectedKey);
         RefreshLedger();
     }
 
@@ -175,20 +156,23 @@ public partial class MainWindow : Window
             Title = "Salvează license.lic lângă executabilul aplicației pe stația clientului",
         };
         if (dlg.ShowDialog(this) != true) return;
-        File.WriteAllText(dlg.FileName, _current.License);
+        try { File.WriteAllText(dlg.FileName, _current.License); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowStatus("Fișierul license.lic nu a putut fi scris: " + ex.Message, ok: false); return; }
         ShowStatus($"Salvat: {dlg.FileName}. Fișierul trebuie pus în același folder cu LogAnalyzer.exe.", ok: true);
     }
 
     private void OpenLedger_Click(object sender, RoutedEventArgs e)
     {
         Directory.CreateDirectory(LicenseLedger.Folder);
-        Process.Start(new ProcessStartInfo("explorer.exe", LicenseLedger.Folder) { UseShellExecute = true });
+        var explorer = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = false };
+        explorer.ArgumentList.Add(LicenseLedger.Folder);
+        Process.Start(explorer);
     }
 
     private void RefreshLedger()
     {
         try { GridLedger.ItemsSource = _ledger.ReadAll().OrderByDescending(l => l.IssuedUtc).ToList(); }
-        catch (IOException ex) { ShowStatus($"Registrul nu poate fi citit: {ex.Message}", ok: false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowStatus($"Registrul nu poate fi citit: {ex.Message}", ok: false); }
     }
 
     private void ShowStatus(string text, bool ok)

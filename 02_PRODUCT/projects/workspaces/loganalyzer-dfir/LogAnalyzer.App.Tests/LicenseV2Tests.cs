@@ -68,8 +68,8 @@ public sealed class LicenseV2Tests : IDisposable
         Assert.Equal("Unitatea X", c.Holder);
         Assert.Equal("LIC0001", c.LicenseId);
         Assert.Equal(Expiry, c.ExpiresUtcDate);
-        Assert.Equal(LicenseFeatures.DefaultFor(Id(p)), c.Features);
-        Assert.All(LicenseFeatures.DefaultFor(Id(p)), f => Assert.True(c.Has(f)));
+        Assert.Equal(LicenseFeatures.IssueDefaultFor(Id(p)), c.Features);
+        Assert.All(LicenseFeatures.IssueDefaultFor(Id(p)), f => Assert.True(c.Has(f)));
     }
 
     [Fact]
