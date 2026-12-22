@@ -333,6 +333,15 @@ function Wait-Dialog([int] $Seconds, [string] $What) {
     throw "fereastra '$What' nu a apărut în $Seconds s"
 }
 
+# A file or folder dialog that was answered closes by itself after a moment; while it is still there it is not a message of the application.
+function Wait-DialogClosed($Dialog, [int] $Seconds, [string] $What) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    while (Get-AppWindows | Where-Object { $_.Handle -eq $Dialog.Handle }) {
+        if ((Get-Date) -ge $until) { Save-Picture $Dialog 'dialog-deschis'; throw "fereastra '$What' nu s-a închis în $Seconds s" }
+        Start-Sleep -Milliseconds 300
+    }
+}
+
 # Answers a message box with its first button.
 function Close-Message($Window) {
     $button = [LaDesk]::Children($Window.Handle) | Where-Object { $_.Class -eq 'Button' } | Select-Object -First 1
@@ -640,6 +649,7 @@ if ($ready) {
             $pick = Wait-Dialog 20 'folderul unui caz existent'
             if (-not [LaDesk]::Type($pick.Handle, $case.FullName)) { Save-Picture $pick 'alege-folderul'; throw 'fereastra de alegere a folderului nu are o casetă de text' }
             [LaDesk]::Accept($pick.Handle)
+            Wait-DialogClosed $pick 20 'folderul unui caz existent'
             Wait-Idle $main {
                 Assert-NoMessage 'deschiderea cazului demonstrativ'
                 $said = Get-Texts $main 200 | Where-Object { $_ -like 'Caz* deschis*' -or $_ -like '*nu a * deschis*' } | Select-Object -First 1

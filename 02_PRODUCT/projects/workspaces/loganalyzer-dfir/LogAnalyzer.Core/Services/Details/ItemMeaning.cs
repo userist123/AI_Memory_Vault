@@ -149,6 +149,7 @@ namespace LogAnalyzer.Core.Services.Details
             ["T1003.006"] = "imitarea unui controler de domeniu pentru a primi parolele tuturor conturilor (DCSync)",
             ["T1005"] = "colectarea de date de pe stație",
             ["T1016.002"] = "aflarea rețelelor Wi-Fi cunoscute de stație și a parolelor lor (Wi-Fi Discovery)",
+            ["T1016"] = "aflarea setărilor de rețea ale calculatorului (adrese, rute, servere DNS)",
             ["T1018"] = "căutarea altor calculatoare în rețea",
             ["T1021"] = "conectarea la alte calculatoare cu conturi valide (mișcare laterală)",
             ["T1021.001"] = "conectare la alt calculator prin Remote Desktop",

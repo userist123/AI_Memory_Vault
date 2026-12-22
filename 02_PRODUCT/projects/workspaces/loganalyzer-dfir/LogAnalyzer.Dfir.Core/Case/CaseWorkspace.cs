@@ -487,11 +487,15 @@ public sealed partial class CaseWorkspace
         }
     }
 
+    /// <summary>Characters and names that Windows refuses. A fixed list, not the one of the machine that writes: a case written anywhere must open and travel on Windows.</summary>
+    private static readonly System.Buffers.SearchValues<char> RefusedInNames = System.Buffers.SearchValues.Create("<>:\"/\\|?*");
+    private static readonly HashSet<string> DeviceNames = new(["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).SelectMany(i => new[] { $"COM{i}", $"LPT{i}" })], StringComparer.OrdinalIgnoreCase);
+
     public static string SafeName(string name)
     {
-        var invalid = Path.GetInvalidFileNameChars();
-        var s = new string(name.Select(c => invalid.Contains(c) || c == '/' || c == '\\' ? '_' : c).ToArray()).Trim(' ', '.');
-        return string.IsNullOrEmpty(s) ? "_" : s;
+        var s = new string(name.Select(c => char.IsControl(c) || RefusedInNames.Contains(c) ? '_' : c).ToArray()).Trim(' ', '.');
+        if (string.IsNullOrEmpty(s)) return "_";
+        return DeviceNames.Contains(s.Split('.')[0].TrimEnd()) ? "_" + s : s;   // „aux.log” would open the device, not the file
     }
 
     private static string UniquePath(string path)
