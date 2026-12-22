@@ -22,7 +22,10 @@ public class ControlReportTwoSavesTests
     {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo("pdftotext") { ArgumentList = { "-layout", pdf, "-" }, RedirectStandardOutput = true })!;
+            using var p = Process.Start(new ProcessStartInfo("pdftotext")
+            {
+                ArgumentList = { "-enc", "UTF-8", "-layout", pdf, "-" }, RedirectStandardOutput = true, StandardOutputEncoding = System.Text.Encoding.UTF8,   // the one of Git for Windows writes Latin-1 by default
+            })!;
             var text = p.StandardOutput.ReadToEnd();
             p.WaitForExit();
             return System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");

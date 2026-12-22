@@ -85,12 +85,13 @@ public sealed class MistakesSectionTests : IDisposable
     }
 
     [Fact]
-    public void The_section_is_capped_and_says_how_many_more_exist()
+    public void Beyond_fifty_the_section_says_so_and_prints_every_other_mistake_as_a_short_card()
     {
         var text = Print(Enumerable.Range(1, 53).Select(i => F($"F-{i:0000}", Severity.High, "Problema numarul " + i, i % 50)));
         var sec = Section(text);
         Assert.Equal(50, Regex.Matches(sec, "(?m)^Grad de încredere:").Count);
-        Assert.Contains("Încă 3 greșeli nu sunt afișate aici", sec);
+        Assert.Contains(InvestigationReportText.ShortCardsNote(3), sec);
+        for (int i = 1; i <= 53; i++) Assert.Contains($"Pentru specialiști: F-{i:0000} · Problema numarul {i}\n", sec);
         Assert.Contains("Greșeli găsite: 53 (", text);
     }
 

@@ -190,7 +190,9 @@ public static class LaLog
         foreach (var writer in writers) writer.Join();
     }
 
-    /// <summary>What the reader of Windows needs for the file: the records alone, with their XML, with their XML and their description.</summary>
+    public static int Records;
+
+    /// <summary>What the reader of Windows needs for the file: the records alone, with their XML, with their XML and their description, and the same in four parts at once.</summary>
     public static string Cost(string path)
     {
         var said = new StringBuilder();
@@ -204,8 +206,29 @@ public static class LaLog
                         if (how > 0) characters += record.ToXml().Length;
                         if (how > 1) characters += (record.FormatDescription() ?? "").Length;
                     }
+            Records = records;
             said.AppendFormat("{0}{1} {2:0.0} s", how == 0 ? records + " înregistrări: " : ", ", how == 0 ? "numai citite" : how == 1 ? "cu XML" : "cu XML și descriere", clock.Elapsed.TotalSeconds);
         }
+        Stopwatch whole = Stopwatch.StartNew(); int inParts = 0;
+        var parts = new System.Threading.Thread[4];
+        for (int t = 0; t < parts.Length; t++)
+        {
+            int part = t;
+            parts[t] = new System.Threading.Thread(delegate()
+            {
+                int first = (int)((long)Records * part / parts.Length), end = (int)((long)Records * (part + 1) / parts.Length), read = 0;
+                using (var reader = new EventLogReader(new EventLogQuery(path, PathType.FilePath)))
+                {
+                    reader.Seek(System.IO.SeekOrigin.Begin, first);
+                    for (EventRecord record; read < end - first && (record = reader.ReadEvent()) != null; read++)
+                        using (record) { record.ToXml(); record.FormatDescription(); }
+                }
+                System.Threading.Interlocked.Add(ref inParts, read);
+            });
+            parts[t].Start();
+        }
+        foreach (var part in parts) part.Join();
+        said.AppendFormat(", la fel în patru părți deodată {0:0.0} s ({1} înregistrări)", whole.Elapsed.TotalSeconds, inParts);
         return said.ToString();
     }
 }
@@ -498,7 +521,8 @@ function New-LargeLog([string] $Path, [int] $Events) {
     $log = 'LogAnalyzerProba'
     New-EventLog -LogName $log -Source $log
     try {
-        Limit-EventLog -LogName $log -MaximumSize 1GB -OverflowAction OverwriteAsNeeded
+        & "$env:SystemRoot\System32\wevtutil.exe" sl $log /ms:1073741824      # through the service: a size written in the registry counts only later, and the log would keep its last megabyte
+        if ($LASTEXITCODE -ne 0) { throw "mărimea jurnalului nu s-a putut schimba (cod $LASTEXITCODE)" }
         [LaLog]::Fill($log, $Events, 4)
         & "$env:SystemRoot\System32\wevtutil.exe" epl $log $Path /ow:true
         if ($LASTEXITCODE -ne 0) { throw "wevtutil s-a oprit cu codul $LASTEXITCODE" }
@@ -730,6 +754,7 @@ if ($ready) {
             New-LargeLog $file $LargeLogEvents
             Write-Host ('  jurnalul: {0} evenimente, {1:0} MB, scris în {2:0} s' -f $LargeLogEvents, ((Get-Item -LiteralPath $file).Length / 1MB), $clock.Elapsed.TotalSeconds)
             Write-Host "  cititorul Windows, $([LaLog]::Cost($file))"
+            if ([LaLog]::Records -lt $LargeLogEvents) { Add-Problem "jurnalul mare are numai $([LaLog]::Records) din cele $LargeLogEvents evenimente cerute" }
             Set-Expert $main $true
             Invoke-Click (Find-Element $main 'Jurnale Windows (EVTX)' $Type::RadioButton)
             # the buttons under the menu wait hidden while the long list of pages is open
@@ -752,7 +777,23 @@ if ($ready) {
             Invoke-Click (Find-Element $main 'Jurnale Windows (EVTX)' $Type::RadioButton); Start-Sleep -Seconds 1
             Wait-Idle $main { return $true } 5 'pagina jurnalelor după import'
             Save-Picture $main 'jurnal-mare'
-            Read-Page 'Jurnale Windows (EVTX), jurnal mare' $main | Select-Object -First 60 | ForEach-Object { Write-Host "    | $_" }
+            # searching, turning a page, changing the page: none of them may stop the window
+            $rows = { (Get-Texts $main | Where-Object { $_ -match '^(Rândurile|Niciun|Nu )' } | Select-Object -First 1) }
+            Write-Host "  pe pagină: $(& $rows)"
+            foreach ($try in @(
+                    @{ Say = 'caut un document'; Do = { Set-Value (Find-Element $main 'Filtrează evenimentele' $Type::Edit) 'document4999' } },
+                    @{ Say = 'caut ce nu există'; Do = { Set-Value (Find-Element $main 'Filtrează evenimentele' $Type::Edit) 'nu există așa ceva' } },
+                    @{ Say = 'șterg căutarea'; Do = { Set-Value (Find-Element $main 'Filtrează evenimentele' $Type::Edit) '' } },
+                    @{ Say = 'ultima pagină'; Do = { Invoke-Click (Find-Element $main 'Ultima pagină' $Type::Button) } },
+                    @{ Say = 'pagina Cronologia evenimentelor'; Do = { Invoke-Click (Find-Element $main 'Cronologia evenimentelor' $Type::RadioButton) } },
+                    @{ Say = 'înapoi la Jurnale Windows (EVTX)'; Do = { Invoke-Click (Find-Element $main 'Jurnale Windows (EVTX)' $Type::RadioButton) } })) {
+                Write-Host "  $($try.Say):"
+                & $try.Do
+                $clock.Restart()
+                Wait-Idle $main { if ($clock.Elapsed.TotalSeconds -lt 3) { return '' }; return $true } 5 $try.Say
+                Write-Host ('    după {0:0.0} s: {1}' -f $clock.Elapsed.TotalSeconds, (& $rows))
+            }
+            Save-Picture $main 'jurnal-mare-cautare'
             Set-Expert $main $false
             Remove-Item -LiteralPath $file
         })

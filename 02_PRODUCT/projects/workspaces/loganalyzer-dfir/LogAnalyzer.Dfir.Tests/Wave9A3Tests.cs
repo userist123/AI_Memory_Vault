@@ -11,7 +11,11 @@ namespace LogAnalyzer.Dfir.Tests;
 public sealed class Wave9A3Tests(ITestOutputHelper output) : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("la-w9a3-").FullName;
-    public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
+    public void Dispose()
+    {
+        foreach (var f in Directory.GetFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);   // the evidence of a case is read-only
+        Directory.Delete(_root, true);
+    }
 
     private string Print(InvestigationResult r, LogAnalyzer.Dfir.Privacy.PiiMasker? masker = null)
     {

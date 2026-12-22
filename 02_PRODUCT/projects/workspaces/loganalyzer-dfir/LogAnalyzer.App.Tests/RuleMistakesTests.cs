@@ -62,7 +62,7 @@ public sealed class RuleMistakesTests : IDisposable
         Assert.Contains("Căutați regula SIGMA:11111111-aaaa „PowerShell codat”", sec);
         Assert.Contains(InvestigationReportText.RuleNotProven, sec);
         Assert.Contains("Scripturi administrative legitime", sec);
-        Assert.Contains("nivelul regulii: high", sec);
+        Assert.Contains("nivelul regulii: ridicat", sec);
         Assert.Contains("Greșeli găsite: 1 (din care 1 potrivire de reguli)", text);
     }
 

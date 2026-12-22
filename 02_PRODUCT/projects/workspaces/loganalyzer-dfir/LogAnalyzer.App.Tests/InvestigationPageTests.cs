@@ -9,8 +9,13 @@ using Xunit;
 
 namespace LogAnalyzer.App.Tests;
 
-public class InvestigationPageTests
+[Collection(GlobalStateCollection.Name)]   // PlainStory.CurrentPersonOf: a users register loaded by another test would tell the stored sentences again
+public sealed class InvestigationPageTests : IDisposable
 {
+    private readonly Func<string, string?>? _personOf = LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf;
+    public InvestigationPageTests() { if (_personOf is not null) LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf = null; }
+    public void Dispose() { if (_personOf is not null) LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf = _personOf; }
+
     private static string Src(params string[] parts)
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);

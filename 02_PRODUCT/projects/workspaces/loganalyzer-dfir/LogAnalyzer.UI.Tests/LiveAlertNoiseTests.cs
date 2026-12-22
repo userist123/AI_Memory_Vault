@@ -92,26 +92,30 @@ namespace LogAnalyzer.UI.Tests
                 }
                 return last;
             }
-            // growth, not seconds: a busy machine slows both runs, work that grows with the square of the events makes four times as many cost sixteen times as much
-            static double Fastest(int count)
+            static double Seconds(int count, int times)
             {
-                var best = double.MaxValue;
-                for (int run = 0; run < 3; run++)
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                for (int run = 0; run < times; run++)
                 {
-                    var watch = System.Diagnostics.Stopwatch.StartNew();
                     Last(count, _ => "ion", _ => "10.0.0.5");
                     Last(count, i => "cont" + i, _ => "10.0.0.5");
                     Last(count, i => "cont" + i, i => $"10.{i / 250}.0.{i % 250}");
-                    best = Math.Min(best, watch.Elapsed.TotalSeconds);
                 }
-                return best;
+                return watch.Elapsed.TotalSeconds;
             }
             const int count = 20_000;
             Assert.Contains("a primit 20.000 de autentificări eșuate", Last(count, _ => "ion", _ => "10.0.0.5"));
             Assert.Contains("20.000 de conturi diferite", Last(count, i => "cont" + i, _ => "10.0.0.5"));
             Assert.Equal("", Last(count, i => "cont" + i, i => $"10.{i / 250}.0.{i % 250}"));
-            var (small, large) = (Fastest(count / 4), Fastest(count));
-            Assert.True(large < 8 * small + 0.2, $"3 x {count / 4} events took {small:0.00} s, 3 x {count} took {large:0.00} s");
+            // growth, not seconds: the same number of events, in four parts and in one, a moment apart. Each costs the same: the two take as long. With work that grows with the
+            // square of the events the whole takes four times as long, in every round; the tests that run beside this one can slow a round down, not all of them
+            var rounds = new List<double>();
+            while (rounds.Count < 6 && (rounds.Count == 0 || rounds.Min() >= 2))
+            {
+                var inFour = Seconds(count / 4, 4);
+                rounds.Add(Seconds(count, 1) / inFour);
+            }
+            Assert.True(rounds.Min() < 2, $"{count} events in one run cost, against the same events in four runs: {string.Join(", ", rounds.Select(r => r.ToString("0.0")))} times as much");
         }
 
         [Fact]

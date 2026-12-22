@@ -21,8 +21,9 @@ namespace LogAnalyzer.App.Tests;
 public sealed class BeginnerPolish20261022Tests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "la-polish-" + Guid.NewGuid().ToString("N"));
-    public BeginnerPolish20261022Tests() { Directory.CreateDirectory(_dir); LanguageLevelContext.ResetForTests(); }
-    public void Dispose() { LanguageLevelContext.ResetForTests(); try { Directory.Delete(_dir, true); } catch (IOException) { } }
+    public BeginnerPolish20261022Tests() { Directory.CreateDirectory(_dir); LanguageLevelContext.ResetForTests(); ForgetScope(); }
+    private static void ForgetScope() { LiveCase.ResetSessionScope(); LiveCase.ScopePrompt = null; }   // a scope confirmed by another test of this process
+    public void Dispose() { LanguageLevelContext.ResetForTests(); ForgetScope(); try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
     private static string AppDir()
     {

@@ -492,6 +492,9 @@ namespace LogAnalyzer.Core.Services
         public bool Is(params string[] programs) =>
             programs.Contains(Program, StringComparer.OrdinalIgnoreCase) || OriginalName.Length > 0 && programs.Contains(OriginalName, StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>The same as <see cref="Is"/>, for one program given without its extension.</summary>
+        public bool IsNamed(string program) => Is(WithExtension(program));
+
         /// <summary>An argument is exactly one of these words.</summary>
         public bool Has(params string[] words) => Args.Any(a => words.Contains(a, StringComparer.OrdinalIgnoreCase));
 

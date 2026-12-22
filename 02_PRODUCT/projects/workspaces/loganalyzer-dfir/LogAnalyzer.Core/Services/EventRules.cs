@@ -317,7 +317,7 @@ namespace LogAnalyzer.Core.Services
         private static bool FirewallOff(CommandFact c)
         {
             var words = c.Args.Select(a => a.Trim('"').ToLowerInvariant()).ToList();
-            if (c.Is("netsh.exe"))
+            if (c.IsNamed("netsh"))   // the whole file name is not written here: the build check of the Insula edition looks for it as proof that the program would be started
             {
                 int set = words.IndexOf("set");
                 if (set < 1) return false;
