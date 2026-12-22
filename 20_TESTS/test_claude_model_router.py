@@ -133,6 +133,12 @@ def test_risk_floor_only_raises():
     assert top.model == "opus", "critical risk stays on the Opus main session"
 
 
+def test_a_live_operation_counts_only_where_a_word_starts():
+    d = route(POLICY, "fix the authentication bug, reproduction steps attached")
+    assert (d.model, d.verifier_model) == ("sonnet", "opus"), "'reproduction' names no product or production"
+    assert route(POLICY, "fix the authentication bug, productia e afectata").model == "opus"
+
+
 def test_fable_is_not_a_main_session_or_generic_subagent_route():
     main = route(POLICY, "orchestrate an end-to-end long-horizon migration")
     assert main.model == "opus"

@@ -124,6 +124,15 @@ def test_end_to_end_names_a_kind_of_test_or_the_scope_of_the_work(goal, expected
     "gaseste flagul si dezactiveaza-l",
     "gaseste functia si s-o rescrii",
     "gaseste codul mort si scoate-l",
+    "find the typo => correct it",
+    "find the page and change button color to blue",
+    "find the config and set option verbose to false",
+    "find the parser and drop flag --old",
+    "locate the store and clear state on logout",
+    "find the panel and move buttons to the footer",
+    "list the settings, then set option x to 3",
+    "locate the module, then patch state handling",
+    "find the login page and change button text to Sign in",
 ])
 def test_a_change_ordered_after_a_lookup_is_an_implementation(goal):
     d = route(POLICY, goal)
