@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Runtime.Versioning;
+using System.Threading;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 using LogAnalyzer.Core.Interfaces;
@@ -160,8 +161,8 @@ namespace LogAnalyzer.Infrastructure.Services
                 if (File.Exists(path)) File.Move(path, path + suffix);
         }
 
-        // sqlite3.h: SQLITE_CORRUPT, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
-        private const int SqliteCorrupt = 11, SqliteNotADatabase = 26;
+        // sqlite3.h: SQLITE_INTERRUPT, SQLITE_CORRUPT, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
+        private const int SqliteInterrupt = 9, SqliteCorrupt = 11, SqliteNotADatabase = 26;
 
         public void ClearDatabase()
         {
@@ -172,6 +173,7 @@ namespace LogAnalyzer.Infrastructure.Services
             // give the freed pages back to the disk (senior review 2026-10-11: a cleared database stayed ~990 MB, 98.5 % empty pages)
             command.CommandText = "VACUUM;";
             command.ExecuteNonQuery();
+            lock (_totalsLock) _totals = new Totals(0, 0, []);
         }
 
         /// <summary>
@@ -217,8 +219,12 @@ namespace LogAnalyzer.Infrastructure.Services
             var pReferenceUrl = command.Parameters.Add("$ReferenceUrl", SqliteType.Text);
             var pPotentialCriticality = command.Parameters.Add("$PotentialCriticality", SqliteType.Text);
             
+            var saved = 0;
+            var hosts = new HashSet<string>(StringComparer.Ordinal);
             foreach (var ev in events)
             {
+                saved++;
+                if (ev.MachineName is { } host) hosts.Add(host);
                 pEventId.Value = ev.EventId;
                 pTimeCreated.Value = StoredTime.Write(ev.TimeCreated);
                 pProviderName.Value = ev.ProviderName ?? (object)DBNull.Value;
@@ -234,6 +240,7 @@ namespace LogAnalyzer.Infrastructure.Services
                 command.ExecuteNonQuery();
             }
             transaction.Commit();
+            AddToTotals(saved, 0, hosts);
         }
 
         public void SaveRegistryArtifacts(IEnumerable<RegistryArtifact> artifacts)
@@ -258,8 +265,10 @@ namespace LogAnalyzer.Infrastructure.Services
             var pValueData = command.Parameters.Add("$ValueData", SqliteType.Text);
             var pSuspicionLevel = command.Parameters.Add("$SuspicionLevel", SqliteType.Text);
             
+            var saved = 0;
             foreach (var art in artifacts)
             {
+                saved++;
                 pHiveType.Value = art.HiveType ?? (object)DBNull.Value;
                 pCategory.Value = art.Category ?? (object)DBNull.Value;
                 pKeyPath.Value = art.KeyPath ?? (object)DBNull.Value;
@@ -270,13 +279,49 @@ namespace LogAnalyzer.Infrastructure.Services
                 command.ExecuteNonQuery();
             }
             transaction.Commit();
+            AddToTotals(0, saved, []);
         }
 
-        public IEnumerable<ParsedEvent> GetEvents(int limit, int offset, string search, string profileName, List<int> targetEventIds)
+        // What the database holds, as far as this process knows it without reading: from a clear on, or from the first count. Null = not known.
+        private sealed record Totals(int Events, int RegistryValues, HashSet<string> Hosts);
+        private readonly object _totalsLock = new();
+        private Totals? _totals;
+
+        /// <inheritdoc/>
+        public DatabaseTotals? KnownTotals
+        {
+            get { lock (_totalsLock) return _totals is { } t ? new DatabaseTotals(t.Events, t.RegistryValues, t.Hosts.Count) : null; }
+        }
+
+        private void AddToTotals(int events, int registryValues, HashSet<string> hosts)
+        {
+            lock (_totalsLock)
+            {
+                if (_totals is not { } t) return;
+                t.Hosts.UnionWith(hosts);
+                _totals = t with { Events = t.Events + events, RegistryValues = t.RegistryValues + registryValues };
+            }
+        }
+
+        /// <summary>
+        /// Runs a read that stops inside SQLite as soon as it is not wanted any more: asked every thousand steps of the statement, so also one that has not begun when the
+        /// request was replaced (sqlite3_interrupt reaches only a statement that runs).
+        /// </summary>
+        private T Read<T>(CancellationToken stop, Func<SqliteConnection, T> read)
+        {
+            stop.ThrowIfCancellationRequested();
+            using var connection = OpenConnection();
+            if (stop.CanBeCanceled) raw.sqlite3_progress_handler(connection.Handle, 1000, _ => stop.IsCancellationRequested ? 1 : 0, null);
+            try { return read(connection); }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteInterrupt && stop.IsCancellationRequested) { throw new OperationCanceledException(ex.Message, ex, stop); }
+        }
+
+        public IEnumerable<ParsedEvent> GetEvents(int limit, int offset, string search, string profileName, List<int> targetEventIds) =>
+            GetEvents(limit, offset, search, profileName, targetEventIds, CancellationToken.None);
+
+        public IEnumerable<ParsedEvent> GetEvents(int limit, int offset, string search, string profileName, List<int> targetEventIds, CancellationToken stop) => Read(stop, connection =>
         {
             var list = new List<ParsedEvent>();
-            using var connection = OpenConnection();
-            
             var command = connection.CreateCommand();
             var where = EventsWhere(command, search, targetEventIds);
             command.CommandText = "SELECT * FROM Events" + where + " ORDER BY TimeCreated DESC, Id DESC LIMIT $limit OFFSET $offset";
@@ -302,20 +347,22 @@ namespace LogAnalyzer.Infrastructure.Services
                 });
             }
             return list;
-        }
+        });
 
-        public int GetEventsCount(string search, string profileName, List<int> targetEventIds)
+        public int GetEventsCount(string search, string profileName, List<int> targetEventIds) => GetEventsCount(search, profileName, targetEventIds, CancellationToken.None);
+
+        public int GetEventsCount(string search, string profileName, List<int> targetEventIds, CancellationToken stop) => Read(stop, connection =>
         {
-            using var connection = OpenConnection();
             var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM Events" + EventsWhere(command, search, targetEventIds);
             return Convert.ToInt32(command.ExecuteScalar());
-        }
+        });
 
-        public IEnumerable<RegistryArtifact> GetRegistryArtifacts(int limit, int offset, string search)
+        public IEnumerable<RegistryArtifact> GetRegistryArtifacts(int limit, int offset, string search) => GetRegistryArtifacts(limit, offset, search, CancellationToken.None);
+
+        public IEnumerable<RegistryArtifact> GetRegistryArtifacts(int limit, int offset, string search, CancellationToken stop) => Read(stop, connection =>
         {
             var list = new List<RegistryArtifact>();
-            using var connection = OpenConnection();
             var command = connection.CreateCommand();
             command.CommandText = "SELECT * FROM RegistryArtifacts" + RegistryWhere(command, search) + " ORDER BY Id LIMIT $limit OFFSET $offset";
             AddPage(command, limit, offset);
@@ -334,20 +381,22 @@ namespace LogAnalyzer.Infrastructure.Services
                 });
             }
             return list;
-        }
+        });
 
-        public int GetRegistryArtifactsCount(string search)
+        public int GetRegistryArtifactsCount(string search) => GetRegistryArtifactsCount(search, CancellationToken.None);
+
+        public int GetRegistryArtifactsCount(string search, CancellationToken stop) => Read(stop, connection =>
         {
-            using var connection = OpenConnection();
             var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM RegistryArtifacts" + RegistryWhere(command, search);
             return Convert.ToInt32(command.ExecuteScalar());
-        }
+        });
 
-        public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search)
+        public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search) => GetTimeline(limit, offset, search, CancellationToken.None);
+
+        public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search, CancellationToken stop) => Read(stop, connection =>
         {
             var list = new List<TimelineItem>();
-            using var connection = OpenConnection();
             var command = connection.CreateCommand();
             command.CommandText = "SELECT * FROM Timeline" + TimelineWhere(command, search) + " ORDER BY Timestamp DESC, Id DESC LIMIT $limit OFFSET $offset";
             AddPage(command, limit, offset);
@@ -368,15 +417,16 @@ namespace LogAnalyzer.Infrastructure.Services
                 });
             }
             return list;
-        }
+        });
 
-        public int GetTimelineCount(string search)
+        public int GetTimelineCount(string search) => GetTimelineCount(search, CancellationToken.None);
+
+        public int GetTimelineCount(string search, CancellationToken stop) => Read(stop, connection =>
         {
-            using var connection = OpenConnection();
             var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM Timeline" + TimelineWhere(command, search);
             return Convert.ToInt32(command.ExecuteScalar());
-        }
+        });
 
         public void SaveTimeline(IEnumerable<TimelineItem> timelineItems)
         {
@@ -416,13 +466,14 @@ namespace LogAnalyzer.Infrastructure.Services
             transaction.Commit();
         }
 
-        public int GetUniqueHostsCount()
+        public int GetUniqueHostsCount() => GetUniqueHostsCount(CancellationToken.None);
+
+        public int GetUniqueHostsCount(CancellationToken stop) => Read(stop, connection =>
         {
-            using var connection = OpenConnection();
             var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(DISTINCT MachineName) FROM Events";
             return Convert.ToInt32(command.ExecuteScalar());
-        }
+        });
 
         // A negative LIMIT means "no limit" in SQLite: a page is never that.
         private static void AddPage(SqliteCommand command, int limit, int offset)

@@ -1,0 +1,256 @@
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using LogAnalyzer.Core.Interfaces;
+using LogAnalyzer.Core.Models;
+using LogAnalyzer.Core.Services;
+using LogAnalyzer.UI.Services;
+using LogAnalyzer.UI.ViewModels;
+using Xunit;
+
+namespace LogAnalyzer.App.Tests;
+
+/// <summary>
+/// No Reload… method of the main window reads the working database on the thread that called it (a search of 150,000 events froze the window 3.7 s), and no page ever shows the rows
+/// of an earlier filter, page or data set. The thread of the test is the window. The view model is made without its constructor (which needs a WPF dispatcher) and gets only what
+/// these methods use.
+/// </summary>
+public sealed class ReloadOffTheWindowTests
+{
+    private readonly BlockingCollection<Action> _window = [];
+    private readonly RecordingDatabase _db = new();
+    private readonly MainViewModel _vm;
+
+    public ReloadOffTheWindowTests()
+    {
+        _vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+        Set("_databaseService", _db);
+        Set("_toWindow", (Action<Action>)_window.Add);
+        Set("_mitreMatrixEngine", new MitreMatrixCoverageEngine());
+        foreach (var text in new[] { "_searchEventsText", "_searchArtifactsText", "_filterEventId", "_filterTimeframePreset", "_workspaceCaseId", "_caseRegistryEmptyText", "_ruleCatalogOf", "_statusMessage" }) Set(text, "");
+        Set("_selectedRegistryCategory", "Toate Cheile");
+        foreach (var shown in new[] { "_filterCritical", "_filterHigh", "_filterMedium", "_filterInfo" }) Set(shown, true);
+        foreach (var page in new[] { "_evtxCurrentPage", "_evtxTotalPages", "_registryCurrentPage", "_registryTotalPages", "_timelineCurrentPage", "_timelineTotalPages" }) Set(page, 1);
+        typeof(MainViewModel).GetField("<Investigation>k__BackingField", Hidden)!.SetValue(_vm, new InvestigationViewModel());
+        (_vm.Events, _vm.RegistryArtifacts, _vm.TimelineItems, _vm.DetectedIssues, _vm.MitreTacticColumns) = (new(), new(), new(), new(), new ObservableCollection<MitreTacticColumn>());
+    }
+
+    private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+    private void Set(string field, object value) => (typeof(MainViewModel).GetField(field, Hidden) ?? throw new MissingFieldException(field)).SetValue(_vm, value);
+    private void Call(string method, params object[] arguments) => typeof(MainViewModel).GetMethod(method, Hidden)!.Invoke(_vm, arguments);
+
+    /// <summary>The window handles what was posted to it until <paramref name="done"/>.</summary>
+    private void HandleUntil(Func<bool> done)
+    {
+        while (!done())
+        {
+            Assert.True(_window.TryTake(out var action, TimeSpan.FromSeconds(20)), "nothing more reached the window");
+            action!();
+        }
+    }
+
+    private void HandleWhatComesWithin(int milliseconds)
+    {
+        while (_window.TryTake(out var action, milliseconds)) action();
+    }
+
+    public static IEnumerable<object[]> ReloadMethods() =>
+        from m in typeof(MainViewModel).GetMethods(Hidden | BindingFlags.Public)
+        where m.Name.StartsWith("Reload", StringComparison.Ordinal) && m.GetParameters().Length == 0
+        orderby m.Name
+        select new object[] { m.Name };
+
+    [Fact]
+    public void The_four_reload_methods_are_the_ones_the_import_and_the_case_call() =>
+        Assert.Equal(["ReloadDashboardStats", "ReloadEvtxFromDb", "ReloadRegistryFromDb", "ReloadTimelineFromDb"], ReloadMethods().Select(row => (string)row[0]).Order(StringComparer.Ordinal));
+
+    [Theory]
+    [MemberData(nameof(ReloadMethods))]
+    public void A_reload_never_reads_the_database_on_the_thread_that_called_it(string method)
+    {
+        Call(method);
+        HandleUntil(() => _db.Reads.Count >= 2);
+        HandleWhatComesWithin(100);
+        Assert.NotEmpty(_db.Reads);
+        Assert.All(_db.Reads, read => Assert.True(read.Thread != Environment.CurrentManagedThreadId, $"{method}: {read.Name} ran on the window's thread"));
+        Assert.Equal("", _vm.StatusMessage);
+    }
+
+    [Fact]
+    public void The_pages_show_the_rows_their_count_and_the_page_number()
+    {
+        _db.Events = 250;
+        Call("ReloadEvtxFromDb");
+        HandleUntil(() => _vm.Events.Count > 0);
+        Assert.Equal((100, 3, 1), (_vm.Events.Count, _vm.EvtxTotalPages, _vm.EvtxCurrentPage));
+        Assert.Equal("Rândurile 1-100 din 250", _vm.EvtxRowsText);
+
+        // a page after the last one: the last one is shown, and correcting the number does not start another read
+        _db.Reads.Clear();
+        _vm.EvtxCurrentPage = 9;
+        HandleUntil(() => _vm.EvtxCurrentPage == 3);
+        HandleWhatComesWithin(100);
+        Assert.Equal(("Rândurile 201-250 din 250", 50), (_vm.EvtxRowsText, _vm.Events.Count));
+        Assert.Equal(["events count", "events 200"], _db.Reads.Select(r => r.Name));
+    }
+
+    [Fact]
+    public void Only_the_newest_search_is_shown_and_the_one_before_is_stopped()
+    {
+        _db.Block("first");
+        Set("_searchEventsText", "first");
+        Call("ReloadEvtxFromDb");
+        Assert.True(_db.Blocked.Wait(TimeSpan.FromSeconds(20)));
+        Set("_searchEventsText", "second");
+        Call("ReloadEvtxFromDb");
+        HandleUntil(() => _vm.Events.Count > 0);
+        HandleWhatComesWithin(100);
+        Assert.True(_db.Stopped, "the superseded search ran to its end");
+        Assert.All(_vm.Events, e => Assert.Equal("second", e.Message));
+    }
+
+    [Fact]
+    public void An_import_or_a_case_that_empties_the_lists_is_never_covered_by_rows_of_the_data_before()
+    {
+        _db.Block("old");
+        Set("_searchEventsText", "old");
+        Set("_searchArtifactsText", "old");
+        Call("ReloadEvtxFromDb");
+        Call("ReloadTimelineFromDb");
+        Call("ReloadRegistryFromDb");
+        Assert.True(_db.Blocked.Wait(TimeSpan.FromSeconds(20)));
+        _vm.Events.Clear(); _vm.RegistryArtifacts.Clear(); _vm.DetectedIssues.Clear(); _vm.TimelineItems.Clear();   // what the import and the case do first
+        _db.Release();
+        HandleWhatComesWithin(300);
+        Assert.Empty(_vm.Events);
+        Assert.Empty(_vm.TimelineItems);
+        Assert.Empty(_vm.RegistryArtifacts);
+    }
+
+    [Fact]
+    public void The_events_of_an_alert_put_on_the_page_are_not_replaced_by_a_read_that_was_running()
+    {
+        _db.Block("old");
+        Set("_searchEventsText", "old");
+        Call("ReloadEvtxFromDb");
+        Assert.True(_db.Blocked.Wait(TimeSpan.FromSeconds(20)));
+        _vm.Events.Clear();
+        _vm.Events.AddRange([new ParsedEvent { EventId = 4625, Message = "of the alert" }]);   // MainViewModel.ShowDetectionEvents
+        _db.Release();
+        HandleWhatComesWithin(300);
+        Assert.Equal("of the alert", Assert.Single(_vm.Events).Message);
+    }
+
+    [Fact]
+    public void A_search_that_takes_long_says_so_and_keeps_the_rows_until_it_ends()
+    {
+        Call("ReloadEvtxFromDb");
+        HandleUntil(() => _vm.Events.Count > 0);
+        var before = _vm.Events.ToList();
+        _db.Block("slow");
+        Set("_searchEventsText", "slow");
+        Call("ReloadEvtxFromDb");
+        Assert.NotEqual(MainViewModel.SearchingText, _vm.EvtxRowsText);   // not said at once
+        HandleUntil(() => _vm.EvtxRowsText == MainViewModel.SearchingText);
+        Assert.Equal(before, _vm.Events);
+        _db.Release();
+        HandleUntil(() => _vm.EvtxRowsText != MainViewModel.SearchingText);
+        Assert.All(_vm.Events, e => Assert.Equal("slow", e.Message));
+    }
+
+    [Fact]
+    public void A_database_that_cannot_be_read_keeps_the_sentences_of_the_pages()
+    {
+        _db.Failure = new InvalidOperationException("motiv");
+        Call("ReloadEvtxFromDb");
+        HandleUntil(() => _vm.EvtxRowsText == "Evenimentele nu au putut fi citite din baza locală.");
+        Assert.Equal("Evenimentele nu au putut fi citite din baza locală: motiv", _vm.StatusMessage);
+        Call("ReloadRegistryFromDb");
+        HandleUntil(() => _vm.RegistryRowsText == "Artefactele de registru nu au putut fi citite din baza locală.");
+        Assert.Equal("Artefactele de registru nu au putut fi citite din baza locală: motiv", _vm.StatusMessage);
+        Call("ReloadTimelineFromDb");
+        HandleUntil(() => _vm.TimelineRowsText == "Cronologia nu a putut fi citită din baza locală.");
+        Assert.Equal("Cronologia nu a putut fi citită din baza locală: motiv", _vm.StatusMessage);
+        Call("ReloadDashboardStats");
+        HandleUntil(() => _vm.StatusMessage == "Statisticile nu au putut fi calculate: motiv");
+    }
+
+    [Fact]
+    public void After_an_import_the_totals_are_there_at_once_for_its_closing_message()
+    {
+        // ProcessFilesCoreAsync calls ReloadDashboardStats and writes „Import terminat: {TotalEventsCount} evenimente…” in the next statements
+        _db.Totals = new DatabaseTotals(150_000, 12, 3);
+        Call("ReloadDashboardStats");
+        Assert.Equal((150_000, 12, 3), (_vm.TotalEventsCount, _vm.TotalRegistryCount, _vm.TotalHostsCount));
+        Assert.Empty(_db.Reads);
+    }
+
+    [Fact]
+    public void The_analysis_asks_the_questions_of_the_tiles_in_its_background_part()
+    {
+        // ShowStandaloneTiles used to read up to 5000 events on the window's thread after every analysis
+        var parameters = typeof(MainViewModel).GetMethods(Hidden).Single(m => m.Name == "ShowStandaloneTiles").GetParameters();
+        Assert.Equal(["eventsWereRead", "securityRead", "deviceSourceRead"], parameters.Select(p => p.Name));
+        var code = File.ReadAllText(Path.Combine(AppSource.Dir(), "ViewModels", "MainViewModel.cs"));
+        var background = code[code.IndexOf("var bg = await Task.Run(() =>", StringComparison.Ordinal)..code.IndexOf("var eventsForAnalysis = bg.Events;", StringComparison.Ordinal)];
+        Assert.Contains("SecurityLogLoaded()", background);
+        Assert.Contains("DeviceSourceLoaded()", background);
+        foreach (var question in new[] { "SecurityLogLoaded()", "DeviceSourceLoaded()", "RuleCatalogCoverage.Read(" }) Assert.DoesNotContain(question, code.Replace(background, ""));
+    }
+
+    /// <summary>Answers from memory and writes down which thread asked. A search given to <see cref="Block"/> waits until it is stopped or released.</summary>
+    private sealed class RecordingDatabase : IDatabaseService
+    {
+        public ConcurrentQueue<(string Name, int Thread)> Reads { get; } = new();
+        public int Events { get; set; } = 5;
+        public Exception? Failure { get; set; }
+        public DatabaseTotals? Totals { get; set; }
+        public ManualResetEventSlim Blocked { get; } = new();
+        public bool Stopped { get; private set; }
+        private readonly ManualResetEventSlim _go = new();
+        private string? _blockOn;
+
+        public void Block(string search) => _blockOn = search;
+        public void Release() => _go.Set();
+
+        private T Answer<T>(string name, string? search, CancellationToken stop, Func<T> answer)
+        {
+            Reads.Enqueue((name, Environment.CurrentManagedThreadId));
+            if (Failure is not null) throw Failure;
+            if (_blockOn is not null && search == _blockOn && !_go.IsSet)
+            {
+                Blocked.Set();
+                Stopped |= WaitHandle.WaitAny([stop.WaitHandle, _go.WaitHandle], TimeSpan.FromSeconds(20)) == 0;
+                stop.ThrowIfCancellationRequested();
+            }
+            return answer();
+        }
+
+        public int GetEventsCount(string search, string profileName, List<int> targetEventIds, CancellationToken stop) => Answer("events count", search, stop, () => Events);
+        public IEnumerable<ParsedEvent> GetEvents(int limit, int offset, string search, string profileName, List<int> targetEventIds, CancellationToken stop) =>
+            Answer("events " + offset, search, stop, () => Enumerable.Range(offset, Math.Clamp(Events - offset, 0, limit)).Select(i => new ParsedEvent { EventId = i, Message = search }).ToList());
+        public int GetRegistryArtifactsCount(string search, CancellationToken stop) => Answer("registry count", search, stop, () => 1);
+        public IEnumerable<RegistryArtifact> GetRegistryArtifacts(int limit, int offset, string search, CancellationToken stop) => Answer("registry " + offset, search, stop, () => new List<RegistryArtifact> { new() });
+        public int GetTimelineCount(string search, CancellationToken stop) => Answer("timeline count", search, stop, () => 1);
+        public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search, CancellationToken stop) => Answer("timeline " + offset, search, stop, () => new List<TimelineItem> { new() });
+        public int GetUniqueHostsCount(CancellationToken stop) => Answer("hosts", null, stop, () => 1);
+        public DatabaseTotals? KnownTotals => Totals;
+
+        public int GetEventsCount(string search, string profileName, List<int> targetEventIds) => GetEventsCount(search, profileName, targetEventIds, default);
+        public IEnumerable<ParsedEvent> GetEvents(int limit, int offset, string search, string profileName, List<int> targetEventIds) => GetEvents(limit, offset, search, profileName, targetEventIds, default);
+        public int GetRegistryArtifactsCount(string search) => GetRegistryArtifactsCount(search, default);
+        public IEnumerable<RegistryArtifact> GetRegistryArtifacts(int limit, int offset, string search) => GetRegistryArtifacts(limit, offset, search, default);
+        public int GetTimelineCount(string search) => GetTimelineCount(search, default);
+        public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search) => GetTimeline(limit, offset, search, default);
+        public int GetUniqueHostsCount() => GetUniqueHostsCount(default);
+        public void InitializeDatabase() { }
+        public string? WhyUnreadable(Exception error) => null;
+        public void SetAsideUnreadable() { }
+        public void ClearDatabase() { }
+        public void SaveEvents(IEnumerable<ParsedEvent> events) { }
+        public void SaveRegistryArtifacts(IEnumerable<RegistryArtifact> artifacts) { }
+        public void SaveTimeline(IEnumerable<TimelineItem> timelineItems) { }
+    }
+}

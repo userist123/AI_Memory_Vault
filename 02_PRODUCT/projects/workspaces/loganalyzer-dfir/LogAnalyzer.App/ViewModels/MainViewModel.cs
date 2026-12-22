@@ -699,143 +699,20 @@ namespace LogAnalyzer.UI.ViewModels
             StatusMessage = $"Mod {(IsAirGappedMode ? "AirGapped" : "Network")}: {ModeReasonText}";
             if (IsAirGappedMode)
                 WatchIsolatedStationConnectivity();
-            // Asynchronous startup initialization to guarantee instantaneous window launch (< 50ms)
-            Task.Run(() =>
+            // The stored data is asked for after the first frame of the window (Background priority) and read off its thread (MainViewModel.Reload.cs); the file is compacted last.
+            Application.Current?.Dispatcher?.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
             {
-                try
-                {
-                    try
-                    {
-                        var freed = _databaseService.CompactIfWasteful();
-                        if (freed > 0) Application.Current?.Dispatcher?.BeginInvoke(() => StatusMessage = $"Baza locală a fost compactată: {freed / (1024 * 1024)} MB eliberați pe disc.");
-                    }
-                    catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException) { }
-                    // queued at Background priority: the first frame of the window is drawn before the stored data is reloaded
-                    Application.Current?.Dispatcher?.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
-                    {
-                        UpdateDatabaseSize();
-                        ReloadEvtxFromDb();
-                        ReloadRegistryFromDb();
-                        ReloadTimelineFromDb();
-                        ReloadDashboardStats();
-                        // the data stored by an earlier session is re-read, but no summary is announced for it: the status bar says what ran in THIS session
-                        _ = RunAnalysisAsync(announce: false);
-                        if (IsNetworkMode)
-                            StartLiveMonitoring();
-                    });
-                }
-                catch (Exception ex) { StatusMessage = $"Reîncărcarea datelor din baza locală a eșuat: {ex.Message}"; }
+                UpdateDatabaseSize();
+                ReloadEvtxFromDb();
+                ReloadRegistryFromDb();
+                ReloadTimelineFromDb();
+                ReloadDashboardStats();
+                // the data stored by an earlier session is re-read, but no summary is announced for it: the status bar says what ran in THIS session
+                _ = RunAnalysisAsync(announce: false);
+                if (IsNetworkMode)
+                    StartLiveMonitoring();
+                CompactDatabaseAfterThePages();
             });
-        }
-
-        private void ReloadEvtxFromDb()
-        {
-            try
-            {
-                string filteredSearch = GetFilteredSearchText(SearchEventsText);
-                var targetIds = SelectedProfile?.TargetEventIds ?? new List<int>();
-                int count = _databaseService.GetEventsCount(filteredSearch, null, targetIds);
-                EvtxTotalPages = GridPaging.TotalPages(count, PageSize);
-                if (EvtxCurrentPage != GridPaging.Clamp(EvtxCurrentPage, EvtxTotalPages)) { EvtxCurrentPage = GridPaging.Clamp(EvtxCurrentPage, EvtxTotalPages); return; }   // the change reloads
-                EvtxRowsText = GridPaging.RowsText(EvtxCurrentPage, PageSize, count);
-                
-                var list = _databaseService.GetEvents(PageSize, (EvtxCurrentPage - 1) * PageSize, filteredSearch, null, targetIds);
-                Events.Clear();
-                Events.AddRange(list);
-            }
-            catch (Exception ex)
-            {
-                Events.Clear();
-                EvtxRowsText = "Evenimentele nu au putut fi citite din baza locală.";
-                StatusMessage = $"Evenimentele nu au putut fi citite din baza locală: {ex.Message}";
-            }
-        }
-
-        private void ReloadRegistryFromDb()
-        {
-            try
-            {
-                string searchPayload = SearchArtifactsText;
-                if (SelectedRegistryCategory == "Persistență (Run/Autorun)")
-                {
-                    searchPayload = $"[CAT:Persist]{SearchArtifactsText}";
-                }
-                else if (SelectedRegistryCategory == "Configurație (Sistem)")
-                {
-                    searchPayload = $"[CAT:Config]{SearchArtifactsText}";
-                }
-
-                int count = _databaseService.GetRegistryArtifactsCount(searchPayload);
-                RegistryTotalPages = GridPaging.TotalPages(count, PageSize);
-                if (RegistryCurrentPage != GridPaging.Clamp(RegistryCurrentPage, RegistryTotalPages)) { RegistryCurrentPage = GridPaging.Clamp(RegistryCurrentPage, RegistryTotalPages); return; }
-                RegistryRowsText = GridPaging.RowsText(RegistryCurrentPage, PageSize, count);
-                IsRegistryEmpty = count == 0;
-                RegistryEmptyText = string.IsNullOrEmpty(searchPayload) ? (_workspaceCaseId.Length > 0 ? _caseRegistryEmptyText : NoRegistryLoaded) : NoRegistryMatch;
-                RegistrySourceLine = _workspaceCaseId.Length > 0 && count > 0 ? $"Rândurile vin din fișierele de registru ale cazului {_workspaceCaseId}, așa cum le-au citit parserele lui." : "";
-                
-                var list = _databaseService.GetRegistryArtifacts(PageSize, (RegistryCurrentPage - 1) * PageSize, searchPayload);
-                RegistryArtifacts.Clear();
-                RegistryArtifacts.AddRange(list);
-            }
-            catch (Exception ex)
-            {
-                RegistryArtifacts.Clear();
-                RegistryRowsText = "Artefactele de registru nu au putut fi citite din baza locală.";
-                IsRegistryEmpty = false;
-                StatusMessage = $"Artefactele de registru nu au putut fi citite din baza locală: {ex.Message}";
-            }
-        }
-
-        private void ReloadTimelineFromDb()
-        {
-            try
-            {
-                string filteredSearch = GetFilteredSearchText(SearchEventsText);
-                int count = _databaseService.GetTimelineCount(filteredSearch);
-                TimelineTotalPages = GridPaging.TotalPages(count, PageSize);
-                if (TimelineCurrentPage != GridPaging.Clamp(TimelineCurrentPage, TimelineTotalPages)) { TimelineCurrentPage = GridPaging.Clamp(TimelineCurrentPage, TimelineTotalPages); return; }
-                TimelineRowsText = GridPaging.RowsText(TimelineCurrentPage, PageSize, count);
-                TimelineFilterNote = TimelineNoteNow();
-                TimelineEmptyText = filteredSearch.Length > 0 ? "Niciun eveniment nu trece căutarea și filtrele de pe pagina „Jurnale Windows”."
-                    : _workspaceCaseId.Length > 0 ? $"Cazul {_workspaceCaseId} nu are niciun eveniment în cronologie și nici citit din copii EVTX. Ce nu s-a putut citi este în „Investigație completă”, secțiunea „Surse lipsă sau incomplete”."
-                    : "Nu este niciun eveniment în listă. Cronologia se completează din jurnalele încărcate în paginile avansate („Încarcă jurnale Windows” sau „Încarcă un folder de probe”, jos în bara din stânga).";
-                
-                var list = _databaseService.GetTimeline(PageSize, (TimelineCurrentPage - 1) * PageSize, filteredSearch);
-                TimelineItems.Clear();
-                TimelineItems.AddRange(list);
-            }
-            catch (Exception ex)
-            {
-                // Nothing loaded: the timeline stays empty (no sample data is ever shown as evidence), and the page says why.
-                TimelineItems.Clear();
-                TimelineRowsText = "Cronologia nu a putut fi citită din baza locală.";
-                StatusMessage = $"Cronologia nu a putut fi citită din baza locală: {ex.Message}";
-            }
-        }
-
-        private void ReloadDashboardStats()
-        {
-            try
-            {
-                TotalEventsCount = _databaseService.GetEventsCount(null, null, null);
-                TotalRegistryCount = _databaseService.GetRegistryArtifactsCount(null);
-                TotalHostsCount = _timelineHosts ?? _databaseService.GetUniqueHostsCount();
-                var distribution = SeverityDistribution.Count(DetectedIssues);
-                TotalAlertsCount = distribution.Total;
-                CriticalAlertsCount = distribution.Critical;
-                HighAlertsCount = distribution.High;
-                MediumAlertsCount = distribution.Medium;
-                LowAlertsCount = distribution.LowOrInfo;
-                LoadedAlertTechniques = DetectedIssues
-                    .Where(i => !i.IsTestAlert && !string.IsNullOrWhiteSpace(i.MitreTechniqueId))
-                    .GroupBy(i => i.MitreTechniqueId.Trim(), StringComparer.OrdinalIgnoreCase)
-                    .Select(g => new AlertTechniqueCount(g.Key, g.Count()))
-                    .OrderByDescending(t => t.Count).ThenBy(t => t.TechId, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
-                PopulateMitreMatrix();
-            }
-            catch (Exception ex) { StatusMessage = $"Statisticile nu au putut fi calculate: {ex.Message}"; }
         }
 
         [RelayCommand]
@@ -2295,11 +2172,7 @@ namespace LogAnalyzer.UI.ViewModels
             var roots = new List<string> { Path.Combine(AppContext.BaseDirectory, "Rules") };
             if (Investigation.CurrentResult?.Case is { } open) roots.Add(Path.Combine(open.Root, "Rules"));
             var builtIn = _analysisEngine is AnalysisEngine ae ? ae.SigmaEngine.Rules.Select(r => r.MitreTechnique).ToList() : [];
-            var catalog = RuleCatalogCoverage.Read(roots, builtIn);
-            MitreHeatmap = _mitreMatrixEngine.GenerateHeatmap(DetectedIssues, catalog?.Techniques);
-            MitreTacticColumns.Clear();
-            foreach (var col in MitreHeatmap.Columns) MitreTacticColumns.Add(col);
-            MitreCoverageText = RuleCatalogCoverage.Describe(catalog, MitreHeatmap);
+            ShowMitreMatrix(roots, builtIn);
         }
 
         private void UpdateDatabaseSize()
@@ -2342,6 +2215,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var wh = LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.WorkingHours;
                 // with a case open the alerts are its findings: what the score adds from the session must not count their events again
                 var caseFindings = Investigation.CurrentResult?.Case is null ? null : DetectedIssues.ToList();
+                var dataSet = _dataSet;
                 var bg = await Task.Run(() =>
                 {
                     var stored = _databaseService.GetEvents(50000, 0, null, null, null).ToList();
@@ -2363,8 +2237,11 @@ namespace LogAnalyzer.UI.ViewModels
                         Deltas = _adDeltaEngine.ExtractDeltas(ev), Files = _fileServerEngine.Analyze(ev),
                         Employees = _employeeActivityEngine.AnalyzeWorkHours(ev),
                         Lolbas = _lolbasEngine.Analyze(ev), Multi = _correlationEngine.CorrelateEvents(ev),
+                        SecurityRead = ev.Count > 0 && SecurityLogLoaded(), DeviceRead = ev.Count > 0 && DeviceSourceLoaded(),
                     };
                 });
+                // another data set came while this one was read: its own analysis follows, and nothing of the old one is shown next to it
+                if (_analysisRerun || dataSet != _dataSet) return;
                 var eventsForAnalysis = bg.Events;
                 var anomalies = bg.Anomalies;
                 var yaraMatches = bg.Yara;
@@ -2496,7 +2373,7 @@ namespace LogAnalyzer.UI.ViewModels
                 {
                     LolbasFindings.Add(lf);
                 }
-                ShowStandaloneTiles(eventsForAnalysis.Count > 0);
+                ShowStandaloneTiles(eventsForAnalysis.Count > 0, bg.SecurityRead, bg.DeviceRead);
 
                 var multiCorrelations = bg.Multi;
                 ShowScenarios(multiCorrelations, eventsForAnalysis.Count, evidence);

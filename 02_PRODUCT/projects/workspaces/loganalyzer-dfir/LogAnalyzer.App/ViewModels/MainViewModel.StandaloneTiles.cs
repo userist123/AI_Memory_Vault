@@ -30,9 +30,7 @@ namespace LogAnalyzer.UI.ViewModels
         public string AdPolicyTile => TileText.Count(AdGpoPolicyChangesCount, SecurityLogRead);
         public string AdLogonsTile => TileText.Count(UbaAnomalies.Count, SecurityLogRead);
 
-        /// <summary>Called after the analysis filled the counts.</summary>
-        private void ShowStandaloneTiles(bool eventsWereRead) => ShowStandaloneTiles(eventsWereRead, eventsWereRead && SecurityLogLoaded());
-
+        // The two questions below read the database: the analysis asks them on its background thread and the tiles get the answers.
         private bool SecurityLogLoaded()
         {
             try { return _databaseService.GetEvents(1, 0, "", null!, SecurityLogEventIds.ToList()).Any(); }
@@ -46,9 +44,10 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Microsoft.Data.Sqlite.SqliteException) { return false; }
         }
 
-        private void ShowStandaloneTiles(bool eventsWereRead, bool securityRead)
+        /// <summary>Called after the analysis filled the counts.</summary>
+        private void ShowStandaloneTiles(bool eventsWereRead, bool securityRead, bool deviceSourceRead)
         {
-            _deviceSourceRead = eventsWereRead && DeviceSourceLoaded();
+            _deviceSourceRead = deviceSourceRead;
             _standaloneDataRead = eventsWereRead;
             _securityLogRead = securityRead;
             foreach (var name in new[] { nameof(StandaloneDataRead), nameof(SecurityLogRead), nameof(SamEventsTile), nameof(SamAdminTile), nameof(SamUsbTile), nameof(SamAuditTile),
