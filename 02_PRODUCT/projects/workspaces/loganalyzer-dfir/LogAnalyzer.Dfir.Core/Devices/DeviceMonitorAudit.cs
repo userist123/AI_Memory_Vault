@@ -66,9 +66,9 @@ public sealed record DeviceAuditReading(bool ChainValid, IReadOnlyDictionary<str
         for (int i = 0; i < 16 && Renames.TryGetValue(id, out var next); i++) id = next;
         return id;
     }
-    /// <summary>Whether a record written at <paramref name="recordUtc"/> fell in a time whose records never reached the journal (<see cref="DeviceJournalStore.UnreadNeverWritten"/>).</summary>
+    /// <summary>Whether a record written at <paramref name="recordUtc"/> fell in a time whose records may never have reached the journal (<see cref="DeviceJournalStore.Unwritten"/>).</summary>
     public bool NeverWritten(DateTimeOffset recordUtc) =>
-        Gaps.Any(g => g.Reason.StartsWith(DeviceJournalStore.UnreadNeverWritten, StringComparison.Ordinal) && recordUtc >= g.FromUtc.AddMinutes(-1) && recordUtc <= g.ToUtc.AddMinutes(1));
+        DeviceJournalStore.Unwritten(Gaps, Runs).Any(g => recordUtc >= g.FromUtc.AddMinutes(-1) && recordUtc <= g.ToUtc.AddMinutes(1));
     /// <summary>The time of the last journal reset, or null.</summary>
     public DateTimeOffset? LastResetUtc => Resets.Count > 0 ? Resets.Max(r => r.TimeUtc) : null;
 }

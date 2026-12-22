@@ -367,6 +367,34 @@ public static class DeviceJournalStore
     /// <summary>The same, when the monitor was closed before it could read it: what it saw meanwhile is in the sealed audit and not in the journal (check D05 must not call that tampering).</summary>
     public const string UnreadNeverWritten = UnreadGap + " până la închiderea aplicației, deci ce s-a văzut în acest interval nu este scris în el";
 
+    /// <summary>
+    /// The reason of the record sealed as soon as the running monitor finds it cannot read its journal. Until a <see cref="UnreadGap"/> record of the same start
+    /// says the journal was read, nothing says that what was sealed since is in the file: the application may have been killed before it could write it.
+    /// </summary>
+    public const string UnreadSince = UnreadGap + ": ce se vede de acum este ținut în memorie și intră în jurnal numai după o citire reușită";
+
+    /// <summary>The start of the reason of the gap sealed when such a journal has been read at last.</summary>
+    public const string UnreadRead = UnreadGap + " în acest interval";
+
+    /// <summary>
+    /// The times whose sealed records may honestly be missing from the journal file: the sealed <see cref="UnreadNeverWritten"/> gaps, and every
+    /// <see cref="UnreadSince"/> record with no <see cref="UnreadRead"/> record of the same start, up to the start of the next monitor run.
+    /// </summary>
+    public static IReadOnlyList<SealedGap> Unwritten(IEnumerable<SealedGap> gaps, IEnumerable<MonitorRun> sealedRuns)
+    {
+        var all = gaps.ToList();
+        var result = all.Where(g => g.Reason.StartsWith(UnreadNeverWritten, StringComparison.Ordinal)).ToList();
+        var starts = sealedRuns.Select(r => r.StartUtc).Order().ToList();
+        foreach (var open in all.Where(g => g.Reason.StartsWith(UnreadSince, StringComparison.Ordinal)))
+        {
+            if (all.Any(g => g.Reason.StartsWith(UnreadRead, StringComparison.Ordinal) && (g.FromUtc - open.FromUtc).Duration() < TimeSpan.FromSeconds(1))) continue;
+            // the first run that starts from then on is the one that could not read; the one after it read the file as it was left
+            var own = starts.Where(s => s >= open.FromUtc.AddSeconds(-1)).Take(2).ToList();
+            result.Add(new SealedGap(open.FromUtc, own.Count == 2 ? own[1].AddMinutes(-1) : DateTimeOffset.MaxValue.AddDays(-1), UnreadNeverWritten));
+        }
+        return result;
+    }
+
     /// <summary>One more reading of a journal that could not be read: null while it still cannot be (<paramref name="problem"/> says why); a damaged one is treated as at the start.</summary>
     public static DeviceJournal? ReadAgain(string path, Func<string, string, string?> audit, Func<DeviceAuditReading?>? history, out string problem)
     {

@@ -107,6 +107,44 @@ public sealed class DeviceJournalUnreadTests : IDisposable
         Assert.True(File.Exists(legacy));
     }
 
+    [Fact]
+    public void The_old_journal_that_is_held_is_not_moved_and_stays_for_the_next_start()
+    {
+        var legacy = Path.Combine(_dir, "legacy.json");
+        Assert.Null(DeviceJournalStore.Save(legacy, new DeviceJournal { Devices = [Row("OLD", T0)] }));
+        using (new FileStream(legacy, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Contains("nu a putut fi mutat", DeviceJournalStore.MigrateLegacy(legacy, File_, NoAudit));
+        Assert.False(File.Exists(File_));
+        Assert.Null(DeviceJournalStore.MigrateLegacy(legacy, File_, (_, _) => null));
+        Assert.Equal("OLD", Assert.Single(DeviceJournalStore.Load(File_, out _).Devices).Identity);
+    }
+
+    /// <summary>The application killed before the journal was read: the record sealed at the start explains it. Once the journal was read, nothing is excused.</summary>
+    [Fact]
+    public void A_killed_monitor_that_never_read_its_journal_is_not_accused_and_a_read_journal_is_not_excused()
+    {
+        var t = T0.AddHours(1);
+        var (from, to) = (T0.AddDays(-1), T0.AddDays(3));
+        var audit = new DeviceAuditReading(true, new Dictionary<string, string>(), [], 0)
+        {
+            Devices = [new SealedDevice("C", "UsbStorage", "", t, t, "C")],
+            Runs = [new MonitorRun { RunId = "r", StartUtc = T0.AddSeconds(1), LastBeatUtc = t }],
+            Gaps = [new SealedGap(T0, T0, DeviceJournalStore.UnreadSince)],
+        };
+        Assert.Empty(DeviceMonitorAuditCheck.DeviceMismatches(new DeviceJournal(), audit, from, to, []));
+        Assert.Empty(DeviceMonitorCoverage.CrossCheck([], audit.Runs, from, to, audit.Gaps));
+        var read = audit with { Gaps = [.. audit.Gaps, new SealedGap(T0, t, DeviceJournalStore.UnreadRead + " (adăugat după citire)")] };
+        Assert.NotEmpty(DeviceMonitorAuditCheck.DeviceMismatches(new DeviceJournal(), read, from, to, []));
+        // a record sealed after the next run started is that run's: the journal must have it
+        var next = audit with
+        {
+            Devices = [new SealedDevice("D", "UsbStorage", "", T0.AddDays(2), T0.AddDays(2), "D")],
+            Runs = [.. audit.Runs, new MonitorRun { RunId = "s", StartUtc = T0.AddDays(1), LastBeatUtc = T0.AddDays(2) }],
+        };
+        Assert.NotEmpty(DeviceMonitorAuditCheck.DeviceMismatches(new DeviceJournal(), next, from, to, []));
+        Assert.Equal(DeviceJournalStore.UnreadSince, OperationAudit.DeviceField(DeviceJournalStore.UnreadSince));
+    }
+
     /// <summary>What the monitor sealed while it could never write its journal is not a row somebody removed; the same without that sealed gap still is.</summary>
     [Fact]
     public void Records_of_a_time_the_journal_was_never_written_in_are_not_a_tampering_finding()

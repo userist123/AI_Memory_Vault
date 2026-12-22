@@ -100,10 +100,10 @@ public static class DeviceMonitorCoverage
     public static IReadOnlyList<string> CrossCheck(IEnumerable<MonitorRun> journalRuns, IEnumerable<MonitorRun> sealedRuns, DateTimeOffset fromUtc, DateTimeOffset toUtc,
         IEnumerable<SealedGap>? neverWritten = null)
     {
-        var unwritten = (neverWritten ?? []).Where(g => g.Reason.StartsWith(DeviceJournalStore.UnreadNeverWritten, StringComparison.Ordinal)).ToList();
         var findings = new List<string>();
         var jr = journalRuns.OrderBy(r => r.StartUtc).ToList();
         var sr = sealedRuns.OrderBy(r => r.StartUtc).ToList();
+        var unwritten = DeviceJournalStore.Unwritten(neverWritten ?? [], sr);
         bool Overlaps(MonitorRun r, bool latest) => r.StartUtc <= toUtc && EffectiveEnd(r, latest, toUtc) >= fromUtc;
         static string T(DateTimeOffset t) => DeviceMonitorReport.UtcText(t);
         static MonitorRun? Match(MonitorRun r, List<MonitorRun> others) =>
