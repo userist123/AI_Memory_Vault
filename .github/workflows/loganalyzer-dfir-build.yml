@@ -144,6 +144,16 @@ jobs:
         shell: powershell
         run: ./eng/tests/Test-Installer.ps1
 
+      - name: Self-test report check self-test
+        if: always()
+        shell: pwsh
+        run: ./eng/tests/Test-SelfTestReport.ps1
+
+      - name: Package document links self-test
+        if: always()
+        shell: pwsh
+        run: ./eng/tests/Test-PackageLinks.ps1
+
       - name: Release gate self-test
         if: always()
         shell: pwsh
@@ -244,6 +254,34 @@ jobs:
           [IO.File]::WriteAllText((Join-Path $PWD 'LogAnalyzer.Core/Licensing/license-public-keys.txt'), (($keys -join "`n") + "`n"))
           Write-Host "OK: $($keys.Count) cheie(i) publică(e) de licență"
 
+      # Public key of the station policy (a repository variable), embedded at publish by the Retea and Internet projects only. Standalone never
+      # gets one. Without it those packages cannot accept any signed station policy: a warning, not an error (a valid, safe product).
+      - name: Station policy public key (Retea, Internet)
+        if: matrix.edition != 'LogAnalyzer.Standalone'
+        shell: pwsh
+        env:
+          POLICY_KEY: ${{ vars.LOGANALYZER_EDITION_POLICY_PUBLIC_KEY }}
+        run: |
+          $file = 'LogAnalyzer.App/Edition/Unclassified/edition-policy-public-key.b64'
+          $key = "$env:POLICY_KEY".Trim()
+          if (-not $key) {
+            if (Test-Path -LiteralPath $file) { Write-Host "OK: se folosește cheia comisă în $file"; exit 0 }
+            $limit = if ($env:EDITION -eq 'LogAnalyzer.Internet') { 'rămâne în modul izolat (nu poate primi modul de rețea)' } else { 'nu poate fi restrâns la modul izolat și nu poate primi rolul CSIRT' }
+            Write-Host "::warning::LOGANALYZER_EDITION_POLICY_PUBLIC_KEY nu este setată: pachetul $env:EDITION nu acceptă nicio politică de stație semnată, deci $limit"
+            exit 0
+          }
+          try {
+            if ($key -match '\s') { throw 'mai multe linii' }
+            $der = [Convert]::FromBase64String($key)
+            $ecdsa = [Security.Cryptography.ECDsa]::Create()
+            $read = 0
+            $ecdsa.ImportSubjectPublicKeyInfo($der, [ref]$read)
+            $curve = $ecdsa.ExportParameters($false).Curve.Oid
+            if ($read -ne $der.Length -or ($curve.Value -ne '1.2.840.10045.3.1.7' -and $curve.FriendlyName -ne 'nistP256')) { throw 'nu este o cheie P-256' }
+          } catch { Write-Host "::error::LOGANALYZER_EDITION_POLICY_PUBLIC_KEY nu este o singură linie cu o cheie publică ECDSA P-256 (SubjectPublicKeyInfo, base64)"; exit 1 }
+          [IO.File]::WriteAllText((Join-Path $PWD $file), $key)
+          Write-Host "OK: cheia publică a politicii de stație este încorporată"
+
       # Optional Authenticode (owner decision pending): with both secrets the certificate is imported now, because its thumbprint is
       # compiled into the executable (LaExpectedSignerThumbprints) before publish. Without them the package is unsigned.
       - name: Signing certificate (optional)
@@ -271,8 +309,15 @@ jobs:
         env:
           PROJECT: ${{ matrix.project }}
           SIGNER_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+          SUPPORT_CONTACT: ${{ vars.LOGANALYZER_SUPPORT_CONTACT }}
         run: |
           $publishArgs = @('publish', $env:PROJECT, '-c', 'Release', '-p:PublishProfile=win-x64-singlefile')
+          # Support contact shown in „Despre și licență”: free text, passed as an environment property (never on the command line).
+          $contact = "$env:SUPPORT_CONTACT".Trim()
+          if ($contact) {
+            if ($contact.Length -gt 200 -or $contact -match '\p{C}|\p{Zl}|\p{Zp}') { Write-Host "::error::LOGANALYZER_SUPPORT_CONTACT: cel mult 200 de caractere, pe o singură linie, fără caractere de control"; exit 1 }
+            $env:LaSupportContact = $contact.Replace('%', '%25')   # MSBuild unescapes %XX in property values
+          } else { Write-Host "::warning::LOGANALYZER_SUPPORT_CONTACT nu este setată: pachetul nu are contactul de suport" }
           if ($env:SIGNER_THUMBPRINT) { $publishArgs += "-p:LaExpectedSignerThumbprints=$env:SIGNER_THUMBPRINT" }
           dotnet @publishArgs
           exit $LASTEXITCODE
@@ -304,13 +349,16 @@ jobs:
           $m = [regex]::Match((Get-Content -Raw LogAnalyzer.Dfir.Core/Model/CaseInfo.cs), 'public const string ApplicationVersion\s*=\s*"([^"]+)"')
           if (-not $m.Success) { Write-Host "::error::DfirInfo.ApplicationVersion nu a fost găsit"; exit 1 }
           [IO.File]::WriteAllText((Join-Path (Resolve-Path $out) 'VERSIUNE.txt'), $m.Groups[1].Value + "`r`n")
-          Copy-Item -LiteralPath THIRD_PARTY_NOTICES.md -Destination $out -Force
-          if (Test-Path docs/vanzare/LICENTA_UTILIZATOR_FINAL.md) { Copy-Item docs/vanzare/LICENTA_UTILIZATOR_FINAL.md (Join-Path $out 'LICENTA.md') -Force }
-          else { Write-Host "::warning::Pachet fără LICENTA.md (lipsește docs/vanzare/LICENTA_UTILIZATOR_FINAL.md)" }
-          New-Item -ItemType Directory -Force -Path (Join-Path $out 'docs') | Out-Null
-          foreach ($name in 'GHID_DE_UTILIZARE.md', 'GHID_DE_INSTALARE_SI_ACTIVARE.md', 'NOTE_DE_LANSARE.md') {
-            if (Test-Path "docs/utilizare/$name") { Copy-Item "docs/utilizare/$name" (Join-Path $out 'docs') -Force }
+          # Every document named here is part of the product: a missing one, or a link between them that leads nowhere, fails the build.
+          $documents = @{ 'THIRD_PARTY_NOTICES.md' = 'THIRD_PARTY_NOTICES.md'; 'docs/vanzare/LICENTA_UTILIZATOR_FINAL.md' = 'LICENTA.md' }
+          foreach ($name in 'GHID_DE_UTILIZARE.md', 'GHID_DE_INSTALARE_SI_ACTIVARE.md', 'NOTE_DE_LANSARE.md', 'ANEXA_VERIFICARI_SI_CODURI.md') {
+            $documents["docs/utilizare/$name"] = "docs/$name"
           }
+          $missing = @($documents.Keys | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
+          if ($missing.Count -gt 0) { Write-Host "::error::Documente lipsă pentru pachet: $($missing -join ', ')"; exit 1 }
+          New-Item -ItemType Directory -Force -Path (Join-Path $out 'docs') | Out-Null
+          foreach ($source in $documents.Keys) { Copy-Item -LiteralPath $source -Destination (Join-Path $out $documents[$source]) -Force }
+          ./eng/Test-PackageLinks.ps1 -PackageDirectory $out
 
       - name: Sign executable and installer scripts
         if: steps.signing.outputs.thumbprint != ''
@@ -339,6 +387,19 @@ jobs:
       - name: SBOM (CycloneDX) and SHA256SUMS
         shell: pwsh
         run: ./eng/New-EditionSbom.ps1 -Project '${{ matrix.project }}' -Edition $env:EDITION -OutputDirectory sbom -PackageDirectory "publish/$env:EDITION/win-x64"
+
+      # Package authenticity: with a signing certificate, SHA256SUMS itself is signed (detached CMS, SHA256SUMS.p7s), after it is written and
+      # before the package is installed and zipped. Without a certificate there is nothing to sign with and the step does not run.
+      - name: Sign SHA256SUMS
+        if: steps.signing.outputs.thumbprint != ''
+        shell: pwsh
+        env:
+          SIGNER_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+          TIMESTAMP_URL: ${{ vars.LOGANALYZER_TIMESTAMP_URL }}
+        run: |
+          $out = "publish/$env:EDITION/win-x64"
+          ./eng/New-PackageSignature.ps1 -PackageDirectory $out -CertificateThumbprint $env:SIGNER_THUMBPRINT -TimestampUrl $env:TIMESTAMP_URL
+          if (-not (Test-Path -LiteralPath "$out/SHA256SUMS.p7s" -PathType Leaf)) { Write-Host "::error::SHA256SUMS.p7s nu a fost creat"; exit 1 }
 
       # Decision 14: the package must run on a bare PC. The package is installed with its own installer under Windows PowerShell 5.1,
       # then self-tested with no .NET on PATH, DOTNET_ROOT unset and outbound traffic blocked, upgraded and uninstalled.

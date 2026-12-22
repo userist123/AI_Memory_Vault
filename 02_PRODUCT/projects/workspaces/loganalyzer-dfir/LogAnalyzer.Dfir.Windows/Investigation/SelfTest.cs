@@ -106,18 +106,30 @@ public static class SelfTest
         string.Join(Environment.NewLine, steps.Select(s => $"{s.Ms,7} ms  {(s.Ok ? "OK  " : "FAIL")} {s.Name}")) + Environment.NewLine +
         $"{steps.Sum(s => s.Ms),7} ms  total" + Environment.NewLine;
 
-    public static string Format(IEnumerable<Step> steps) =>
-        string.Join(Environment.NewLine, steps.Select(s => $"{(s.Ok ? "OK  " : "FAIL")} {s.Name} {s.Detail}")) + Environment.NewLine +
-        (steps.All(s => s.Ok) ? "SELF-TEST PASSED" : "SELF-TEST FAILED") + Environment.NewLine;
+    /// <summary>The step lines and the verdict. <paramref name="refusal"/> is why the run fails although the steps may pass: then the verdict is FAILED.</summary>
+    public static string Format(IEnumerable<Step> steps, string? refusal = null)
+    {
+        var failed = steps.Where(s => !s.Ok).Select(s => s.Name).ToList();
+        var reason = refusal ?? (failed.Count > 0 ? "failed steps: " + string.Join(", ", failed) : null);
+        return string.Join(Environment.NewLine, steps.Select(s => $"{(s.Ok ? "OK  " : "FAIL")} {s.Name} {s.Detail}")) + Environment.NewLine +
+            (reason is null ? "SELF-TEST PASSED" : $"REASON {reason.ReplaceLineEndings(" ")}{Environment.NewLine}SELF-TEST FAILED") + Environment.NewLine;
+    }
 
     public static int Execute(IReadOnlyList<string> args, string baseDirectory, IReadOnlyList<string>? startupLines = null, int startupExit = 0)
     {
         var steps = Run(baseDirectory);
-        var text = (startupLines is { Count: > 0 } ? string.Join(Environment.NewLine, startupLines) + Environment.NewLine : "") + Format(steps);
-        try { Console.Out.Write(text); } catch (IOException) { }
+        var head = startupLines is { Count: > 0 } ? string.Join(Environment.NewLine, startupLines) + Environment.NewLine : "";
+        // The last line of the report and the exit code must say the same thing.
+        var refusal = startupExit == 0 ? null
+            : $"the start-up was refused (exit {startupExit})" + (startupLines?.FirstOrDefault(l => l.Contains("REFUSED", StringComparison.Ordinal)) is { } why ? ": " + why : "");
+        var text = head + Format(steps, refusal);
         var writeProblem = OutputPath(args) is { Length: > 0 } p ? WriteReport(p, text) : null;
         if (writeProblem is not null)
+        {
+            text = head + Format(steps, refusal ?? writeProblem);   // nothing was written: the console must not say PASSED
             try { Console.Error.WriteLine(writeProblem); } catch (IOException) { }
+        }
+        try { Console.Out.Write(text); } catch (IOException) { }
         // The step timings, next to the executable like startup_debug.log (best effort: the folder may be read-only).
         try { File.WriteAllText(Path.Combine(baseDirectory, "startup_debug_selftest.log"), FormatTimings(steps), new UTF8Encoding(false)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

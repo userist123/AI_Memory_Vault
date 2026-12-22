@@ -11,7 +11,8 @@ public static partial class Authenticode
     /// <summary>
     /// Release signature self-check: the EMBEDDED signature of <paramref name="path"/> only (a catalog signature does not count) and the
     /// certificate that signed it, taken from the same WinVerifyTrust state. No revocation check and cache-only retrieval: no network traffic.
-    /// Expiry and time stamps are whatever WinVerifyTrust decides.
+    /// Expiry and time stamps are whatever WinVerifyTrust decides; a missing chain is answered separately, because the application's own check of the
+    /// signature (EmbeddedSignature) decides then, with the pinned certificate.
     /// </summary>
     public static SignatureCheck VerifyOwnExecutable(string path)
     {
@@ -49,8 +50,9 @@ public static partial class Authenticode
     {
         TRUST_E_NOSIGNATURE => SignatureState.Unsigned,
         unchecked((int)0x80096010) => SignatureState.Invalid,                     // TRUST_E_BAD_DIGEST
-        unchecked((int)0x800B0101) or unchecked((int)0x800B0109) or unchecked((int)0x800B010A)
-            or unchecked((int)0x800B0111) or unchecked((int)0x800B0004) => SignatureState.Untrusted,
+        unchecked((int)0x800B0109) or unchecked((int)0x800B010A) => SignatureState.ChainNotInstalled,   // CERT_E_UNTRUSTEDROOT, CERT_E_CHAINING
+        unchecked((int)0x800B0101) => SignatureState.Expired,                                             // CERT_E_EXPIRED
+        unchecked((int)0x800B0111) or unchecked((int)0x800B0004) => SignatureState.Untrusted,             // explicit distrust, subject not trusted
         _ => SignatureState.Unknown,
     };
 

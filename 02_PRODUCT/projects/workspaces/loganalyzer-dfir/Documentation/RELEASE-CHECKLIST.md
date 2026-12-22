@@ -20,13 +20,15 @@ Se parcurge în ordine, înainte de orice distribuție externă. Există trei ex
 ### Pachet, instalator și semnare
 
 - [ ] Variabila de repository `LOGANALYZER_LICENSE_PUBLIC_KEYS` (chei publice ECDSA P-256, base64) este setată; fără ea un tag `loganalyzer-v*` eșuează, iar pachetul refuză orice licență
-- [ ] Variabilele `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` și `LOGANALYZER_SUPPORT_CONTACT` sunt setate
+- [ ] Variabila `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` (cheia publică a politicii de stație, o singură linie base64, ECDSA P-256) este setată sau cheia este comisă; fără ea pachetele Arhipelag și Continent se construiesc (cu avertisment), dar nu acceptă nicio politică de stație: Continent rămâne izolat, Arhipelag nu poate fi restrâns și nu primește rolul CSIRT. Insula nu primește niciodată cheia
+- [ ] Variabila `LOGANALYZER_SUPPORT_CONTACT` (text, cel mult 200 de caractere) este setată; apare în „Despre și licență”. Fără ea pachetul se construiește (cu avertisment), fără rând de contact
 - [ ] Derogarea `release-gate/waivers/<versiune>.json` este semnată și comisă (fără ea poarta nu trece: corpusul real și comparația nu rulează în CI)
 - [ ] Semnare (opțională, decizie a proprietarului): secretele `LOGANALYZER_SIGN_PFX_BASE64` și `LOGANALYZER_SIGN_PFX_PASSWORD`, plus variabila `LOGANALYZER_TIMESTAMP_URL` (RFC 3161). Fără ele pachetul este nesemnat și `SHA256SUMS` dovedește doar integritatea
 - [ ] Se livrează `LogAnalyzer-<Ediție>-<versiune>-win-x64.zip` cu `.zip.sha256`; hash-ul se comunică clientului pe alt canal decât arhiva (la pachetul semnat, și amprenta certificatului)
 - [ ] Pe o stație curată: dezarhivare, `Instaleaza.cmd` ca administrator (verificare strictă: `-ExpectedThumbprint <amprentă>`), actualizare peste versiunea anterioară, `Dezinstaleaza.cmd`
 - [ ] Datele și probele rămân după dezinstalare; `license.lic` și fișierele care nu vin din pachet sunt în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`
-- [ ] Pachetul conține `LICENTA.md`, `THIRD_PARTY_NOTICES.md` și folderul `docs\`
+- [ ] Pachetul conține `LICENTA.md`, `THIRD_PARTY_NOTICES.md` și folderul `docs\` (ghidurile, notele de lansare și `ANEXA_VERIFICARI_SI_CODURI.md`); CI eșuează dacă un document lipsește sau o legătură dintre ele nu duce nicăieri în pachet
+- [ ] La pachetul semnat există și `SHA256SUMS.p7s` (semnătură CMS separată a listei de amprente)
 
 ## 3. Fluxuri funcționale (smoke test pe mașină curată, pe fiecare modul)
 

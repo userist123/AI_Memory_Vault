@@ -31,9 +31,11 @@ namespace LogAnalyzer.UI
 
         /// <summary>
         /// Release signature self-check: when the build carries the thumbprints of the expected signers (LaExpectedSignerThumbprints), the
-        /// running executable must have a valid EMBEDDED Authenticode signature by one of them, otherwise the application does not start.
+        /// running executable must have an EMBEDDED Authenticode signature by one of them over exactly this file (checked by the application itself
+        /// and by WinVerifyTrust, which may object only to a certificate chain not installed on the station or to the validity period), otherwise
+        /// the application does not start.
         /// Limit: whoever can patch the executable can also patch this check out. It raises the bar and gives the installer, Windows and the
-        /// operator a signal that can be verified from outside; it is not DRM. No network: see Authenticode.VerifyOwnExecutable.
+        /// operator a signal that can be verified from outside; it is not DRM. No network: see Authenticode.VerifyOwnExecutable and EmbeddedSignature.
         /// </summary>
         private static void VerifyReleaseSignatureOrExit()
         {
@@ -43,7 +45,15 @@ namespace LogAnalyzer.UI
             bool codeInsideExecutable = string.IsNullOrEmpty(typeof(App).Assembly.Location);
 #pragma warning restore IL3000
             var signature = LogAnalyzer.Dfir.Integrity.ReleaseSignature.Evaluate(expected, Environment.ProcessPath,
-                path => LogAnalyzer.Dfir.Windows.Native.Authenticode.VerifyOwnExecutable(path), codeInsideExecutable);
+                path =>
+                {
+                    var windows = LogAnalyzer.Dfir.Windows.Native.Authenticode.VerifyOwnExecutable(path);
+                    // Own check of the signature, independent of the certificate chain of the station (needed only when a signer is pinned).
+                    return string.IsNullOrEmpty(expected) ? windows : windows with
+                    {
+                        Embedded = LogAnalyzer.Dfir.Integrity.EmbeddedSignature.Check(path, LogAnalyzer.UI.Services.AuthenticodeCmsVerifier.Instance),
+                    };
+                }, codeInsideExecutable);
             LogAnalyzer.Dfir.Integrity.ReleaseSignature.Current = signature;
             if (signature.Verdict != LogAnalyzer.Dfir.Integrity.ReleaseSignatureVerdict.Refused) return;
             // --self-test reports the refusal as a CHECK line and exits non-zero (OnStartup); every other start stops here.

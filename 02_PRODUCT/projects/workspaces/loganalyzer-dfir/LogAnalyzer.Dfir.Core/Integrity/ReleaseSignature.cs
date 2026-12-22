@@ -3,11 +3,19 @@ using System.Reflection;
 
 namespace LogAnalyzer.Dfir.Integrity;
 
-/// <summary>Signature state of the running executable. The default is <see cref="Unknown"/> (not checked, or the check failed).</summary>
-public enum SignatureState { Unknown = 0, Valid, Unsigned, Invalid, Untrusted }
+/// <summary>
+/// Signature state of the running executable as Windows (WinVerifyTrust) sees it. The default is <see cref="Unknown"/> (not checked, or the check
+/// failed). <see cref="ChainNotInstalled"/> (root missing or chain incomplete) and <see cref="Expired"/> are the only answers, besides
+/// <see cref="Valid"/>, that the application's own check of the signature can complete.
+/// </summary>
+public enum SignatureState { Unknown = 0, Valid, Unsigned, Invalid, Untrusted, ChainNotInstalled, Expired }
 
-/// <summary>What the verifier found: the state of the EMBEDDED signature and, when valid, the thumbprint and name of its signer.</summary>
-public sealed record SignatureCheck(SignatureState State, string? SignerThumbprint = null, string SignerName = "", string Detail = "");
+/// <summary>
+/// What the verifiers found: the state of the EMBEDDED signature according to Windows and, when valid, the thumbprint and name of its signer;
+/// <paramref name="Embedded"/> is the application's own check (<see cref="EmbeddedSignature"/>), null when it was not made.
+/// </summary>
+public sealed record SignatureCheck(SignatureState State, string? SignerThumbprint = null, string SignerName = "", string Detail = "",
+    EmbeddedSignatureResult? Embedded = null);
 
 /// <summary>The default is <see cref="Refused"/>.</summary>
 public enum ReleaseSignatureVerdict { Refused = 0, Allowed, NotConfigured }
@@ -18,8 +26,10 @@ public sealed record ReleaseSignatureDecision(ReleaseSignatureVerdict Verdict, s
 
 /// <summary>
 /// Decides whether the running executable may start, from the signer thumbprints compiled into the build and the state of its own
-/// Authenticode signature. Portable and pure (the Windows verifier is passed in). Fail closed: with an expectation compiled in, only a
-/// valid embedded signature by an expected signer is allowed. Limit: whoever can patch the executable can also patch this check out; it
+/// Authenticode signature. Portable and pure (the verifiers are passed in). Fail closed: with an expectation compiled in, the start is allowed
+/// only when the application's own check shows that an expected certificate signed exactly this file AND Windows finds the signature valid, or
+/// objects only to the certificate chain (root or intermediate not installed, as on an isolated station) or to the validity period. The pinned
+/// thumbprint, not the chain, is what establishes the publisher. Limit: whoever can patch the executable can also patch this check out; it
 /// raises the bar and gives a signal that the installer, Windows and the operator can verify, it is not DRM.
 /// </summary>
 public static class ReleaseSignature
@@ -32,6 +42,10 @@ public static class ReleaseSignature
 
     public const string NotSignedBuildText = "build nesemnat: verificarea semnăturii nu este configurată";
     public const string NotConfiguredText = "verificarea semnăturii nu este configurată în acest build";
+    public const string NotCheckedText = "semnătura programului nu a fost verificată: verificarea nu este configurată în acest build";
+    public const string ChainNotInstalledText =
+        "lanțul de încredere al certificatului nu este instalat pe această stație (obișnuit pe o stație izolată)";
+    public const string ExpiredText = "certificatul sau lanțul lui este în afara perioadei de valabilitate după ceasul acestei stații";
 
     /// <summary>The result of the start-up check of this process; null before (or without) it.</summary>
     public static ReleaseSignatureDecision? Current { get; set; }
@@ -69,8 +83,8 @@ public static class ReleaseSignature
     {
         if (string.IsNullOrEmpty(expected))
         {
-            // "nesemnat" only when the file was not found signed; a signed file without an expectation is not called unsigned.
-            var text = check.State is SignatureState.Unsigned or SignatureState.Unknown ? NotSignedBuildText : NotConfiguredText;
+            // "nesemnat" only when the file was found without a signature: a signed file is not called unsigned, and neither is one that was not checked.
+            var text = check.State switch { SignatureState.Unsigned => NotSignedBuildText, SignatureState.Unknown => NotCheckedText, _ => NotConfiguredText };
             return new(ReleaseSignatureVerdict.NotConfigured, text, text);
         }
 
@@ -79,20 +93,30 @@ public static class ReleaseSignature
         var detail = check.Detail.Length > 0 ? $" ({check.Detail})" : "";
         switch (check.State)
         {
-            case SignatureState.Valid: break;
+            case SignatureState.Valid or SignatureState.ChainNotInstalled or SignatureState.Expired: break;
             case SignatureState.Unsigned: return Refuse("executabilul nu are semnătură digitală" + detail);
             case SignatureState.Invalid: return Refuse("semnătura nu este validă: fișierul a fost modificat după semnare" + detail);
             case SignatureState.Untrusted: return Refuse("semnătura nu este de încredere pe această stație" + detail);
             default: return Refuse("semnătura executabilului nu a putut fi verificată" + detail);
         }
-        if (Normalize(check.SignerThumbprint) is not { } signer || !allowed.Contains(signer))
-            return Refuse("executabilul este semnat cu alt certificat decât cel al editorului");
+        if (check.Embedded is not { Ok: true } own)
+            return Refuse("verificarea proprie a semnăturii fișierului nu a reușit"
+                + (check.Embedded is { Detail.Length: > 0 } failed ? $" ({failed.Detail})" : ""));
+        const string otherSigner = "executabilul este semnat cu alt certificat decât cel al editorului";
+        if (Normalize(own.SignerThumbprint) is not { } signer || !allowed.Contains(signer)) return Refuse(otherSigner);
+        if (check.State == SignatureState.Valid && (Normalize(check.SignerThumbprint) is not { } windows || !allowed.Contains(windows)))
+            return Refuse(otherSigner);
         if (!signatureCoversCode)
             return Refuse("codul aplicației se află în fișiere separate, pe care semnătura executabilului nu le acoperă");
 
-        var by = check.SignerName.Length > 0 ? $"{check.SignerName} ({signer})" : signer;
-        return new(ReleaseSignatureVerdict.Allowed, $"semnătură verificată la pornire, semnatar {by}",
-            $"verificată la pornire: semnat de {(check.SignerName.Length > 0 ? check.SignerName : signer)}");
+        var name = check.SignerName.Length > 0 ? check.SignerName : own.SignerName;
+        var by = name.Length > 0 ? $"{name} ({signer})" : signer;
+        if (check.State == SignatureState.Valid)
+            return new(ReleaseSignatureVerdict.Allowed, $"semnătură verificată la pornire, semnatar {by}",
+                $"verificată la pornire: semnat de {(name.Length > 0 ? name : signer)}");
+        var chain = check.State == SignatureState.Expired ? ExpiredText : ChainNotInstalledText;
+        var pinned = $"programul este cel semnat cu certificatul editorului (amprenta {signer}); {chain}";
+        return new(ReleaseSignatureVerdict.Allowed, $"semnătură verificată la pornire: {pinned}", $"verificată la pornire: {pinned}");
     }
 
     /// <summary>The line of the self-test report.</summary>

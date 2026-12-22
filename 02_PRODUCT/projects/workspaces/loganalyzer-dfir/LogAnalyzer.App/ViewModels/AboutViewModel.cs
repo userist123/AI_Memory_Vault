@@ -19,11 +19,16 @@ namespace LogAnalyzer.UI.ViewModels
     {
         public const int WarningDays = 30;
         public const string NoticesFileName = "THIRD_PARTY_NOTICES.md";
+        /// <summary>Assembly metadata set by the build (Directory.Build.props, from the repository variable LOGANALYZER_SUPPORT_CONTACT).</summary>
+        public const string SupportContactKey = "LaSupportContact";
 
         /// <param name="signatureText">The result of the start-up signature check (ReleaseSignature.Current); null when none was made.</param>
         /// <param name="readOnlyBanner">LicenseGate.ReadOnlyBanner: not null when the application is read-only now.</param>
-        public AboutViewModel(LicenseService license, string? signatureText, string? readOnlyBanner, DateTime effectiveUtcNow, string baseDirectory, Func<string>? hardwareId = null)
+        public AboutViewModel(LicenseService license, string? signatureText, string? readOnlyBanner, DateTime effectiveUtcNow, string baseDirectory, Func<string>? hardwareId = null,
+            string? supportContact = null)
         {
+            var contact = (supportContact ?? SupportContactOf(typeof(AboutViewModel).Assembly))?.Trim();
+            SupportContact = string.IsNullOrEmpty(contact) ? null : contact;
             var posture = license.CompiledPosture;
             ProductName = ModuleCatalog.ProductName + " · " + ModuleCatalog.DisplayName(posture);
             Version = VersionOf(typeof(AboutViewModel).Assembly);
@@ -72,6 +77,9 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         public string ProductName { get; }
+        /// <summary>The vendor's support contact compiled into this build; null when the build has none (then no row is shown).</summary>
+        public string? SupportContact { get; }
+        public bool HasSupportContact => SupportContact is not null;
         public string Version { get; }
         public string SignatureState { get; }
         public string LicenseState { get; }
@@ -88,6 +96,9 @@ namespace LogAnalyzer.UI.ViewModels
         public bool CanCopyHardwareId { get; }
         public string? NoticesPath { get; }
         public bool HasNotices => NoticesPath is not null;
+
+        internal static string? SupportContactOf(Assembly assembly) =>
+            assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == SupportContactKey)?.Value;
 
         /// <summary>The informational version without the source-revision suffix ("1.0.0").</summary>
         internal static string VersionOf(Assembly assembly) =>

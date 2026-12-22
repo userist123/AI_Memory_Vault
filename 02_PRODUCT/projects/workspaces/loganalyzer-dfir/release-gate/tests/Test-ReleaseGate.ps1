@@ -165,8 +165,23 @@ try {
     Assert-That (Test-Path (Join-Path $r6 'out1/gate-report.json')) 'report mode writes gate-report.json'
     $rep = Get-Content -Raw (Join-Path $r6 'out1/gate-report.json') | ConvertFrom-Json
     Assert-That ($rep.ready -eq $false -and @($rep.items).Count -eq 9) 'report lists the 9 gate items and ready=false'
-    & $pwsh -NoProfile -File (Join-Path $r6 'release-gate/Invoke-ReleaseGate.ps1') -Mode Enforce -ProjectRoot $r6 -TestResultsDir (Join-Path $r6 'trx') -Version 9.9.9-test -OutDir (Join-Path $r6 'out2') *> $null
-    Assert-That ($LASTEXITCODE -eq 1) 'enforce mode exits 1 while any item is not PASS/WAIVED'
+    New-Item -ItemType Directory -Force -Path (Join-Path $r6 'LogAnalyzer.Dfir.Core/Model') | Out-Null
+    Set-Content -LiteralPath (Join-Path $r6 'LogAnalyzer.Dfir.Core/Model/CaseInfo.cs') -Value 'public const string ApplicationVersion = "9.9.9-test";'
+    function Enforce([string[]]$more, [string]$out) {
+        & $pwsh -NoProfile -File (Join-Path $r6 'release-gate/Invoke-ReleaseGate.ps1') -Mode Enforce -ProjectRoot $r6 -TestResultsDir (Join-Path $r6 'trx') -OutDir (Join-Path $r6 $out) @more *> (Join-Path $r6 "$out.log")
+        $LASTEXITCODE
+    }
+    Assert-That ((Enforce @('-Version', '9.9.9-test') 'out2') -eq 1) 'enforce mode exits 1 while any item is not PASS/WAIVED'
+    Assert-That (Test-Path (Join-Path $r6 'out2/gate-report.json')) 'enforce mode with the published version evaluates the matrix'
+
+    Write-Host '== enforce mode evaluates only the published version (an old waiver cannot release new code)'
+    Assert-That ((Enforce @('-Version', '0.1.0-dfir') 'out3') -eq 1) 'enforce with another version fails'
+    Assert-That (-not (Test-Path (Join-Path $r6 'out3/gate-report.json'))) 'no matrix is produced for another version'
+    Assert-That ((Get-Content -Raw (Join-Path $r6 'out3.log')) -match "0\.1\.0-dfir.*9\.9\.9-test") 'the message names both versions'
+    Assert-That ((Enforce @('-Version', '9.9.9-TEST') 'out4') -eq 1 -and -not (Test-Path (Join-Path $r6 'out4/gate-report.json'))) 'the version must match exactly'
+    Assert-That ((Enforce @() 'out5') -eq 1 -and (Test-Path (Join-Path $r6 'out5/gate-report.json'))) 'without -Version enforce takes the published one'
+    Remove-Item -LiteralPath (Join-Path $r6 'LogAnalyzer.Dfir.Core/Model/CaseInfo.cs')
+    Assert-That ((Enforce @('-Version', '9.9.9-test') 'out6') -eq 1 -and -not (Test-Path (Join-Path $r6 'out6/gate-report.json'))) 'an unreadable published version refuses enforce mode'
 }
 finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 
