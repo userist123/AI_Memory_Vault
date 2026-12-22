@@ -19,6 +19,7 @@ from mcp.client.stdio import stdio_client
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "03_IMPLEMENTATION" / "packages"))
+sys.path.insert(0, str(REPO / "20_TESTS"))
 SERVER = REPO / "03_IMPLEMENTATION" / "packages" / "interfaces" / "memory_mcp_server.py"
 SECRET = "test-secret-for-the-mcp-server-" + "x" * 20
 
@@ -26,6 +27,7 @@ _spec = importlib.util.spec_from_file_location("memory_vault_fixture", REPO / "2
 fx = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fx)
 
+import mcp_client_compat as compat  # noqa: E402
 from interfaces import vault_runtime  # noqa: E402
 
 
@@ -49,9 +51,7 @@ def contains_any(text, needles):
 
 
 async def _call(session, tool, **arguments):
-    result = await session.call_tool(tool, arguments)
-    assert not result.isError, result.content
-    return result.structuredContent["result"] if "result" in (result.structuredContent or {}) else result.structuredContent
+    return compat.answer(await session.call_tool(tool, arguments))
 
 
 def test_the_server_exposes_exactly_the_memory_and_route_tools_and_no_attest():
@@ -66,7 +66,7 @@ def test_the_server_exposes_exactly_the_memory_and_route_tools_and_no_attest():
     names = asyncio.run(go(env))
     assert names == {"memory_search", "memory_get", "memory_propose",
                      "vault_resolve", "vault_list", "vault_read", "vault_search",
-                     "vault_get_metadata", "vault_check_quotes"}
+                     "vault_get_metadata", "vault_check_quotes", "vault_route"}
     assert not any("attest" in n or "slot" in n or "verify" in n for n in names)
 
 
@@ -86,7 +86,7 @@ def test_search_propose_get_over_stdio_and_the_usage_log(setup):
                 again = await _call(session, "memory_search", query="propunere sesiunea de test MCP gasita in aceeasi sesiune", limit=5)
                 note = await _call(session, "memory_get", note_id=proposed["id"])
                 active = await _call(session, "memory_get", note_id=found["query_results"][0]["id"])
-                return info.serverInfo.name, found, proposed, again, note, active
+                return compat.server_name(info), found, proposed, again, note, active
 
     server_name, found, proposed, again, note, active = asyncio.run(go())
 
@@ -128,7 +128,7 @@ def test_a_bad_proposal_is_an_error_result_and_is_logged(setup):
                                                                     "provenance": {"source_type": "official"}})
 
     result = asyncio.run(go())
-    assert result.isError
+    assert compat.failed(result)
     rows = vault_runtime.read_usage_log(state / "usage.jsonl")
     assert rows and rows[-1]["tool"] == "memory_propose" and rows[-1]["outcome"] == "error"
     assert not list((vault / "01_ARCHITECTURE" / "knowledge").glob("t_*.md"))
@@ -146,7 +146,7 @@ def test_negative_control_the_server_without_a_secret_names_the_fix_and_writes_n
                 return await session.call_tool("memory_search", {"query": "orice"})
 
     result = asyncio.run(go())
-    assert result.isError
+    assert compat.failed(result)
     text = json.dumps([c.model_dump() for c in result.content])
     assert "--init-secret" in text
     assert list((vault / "01_ARCHITECTURE" / "knowledge").glob("*.md")).__len__() == len(fx.SEED_NOTES)

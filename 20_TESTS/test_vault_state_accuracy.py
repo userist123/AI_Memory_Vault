@@ -13,6 +13,7 @@ Tolerance is deliberate: exact equality would make the file fail on every note
 added, and a file that fails constantly gets deleted. The bands are wide enough
 to absorb ordinary drift and narrow enough to catch a structural change.
 """
+import json
 import re
 from pathlib import Path
 
@@ -265,14 +266,68 @@ def _production_importers(package: str, allowed_dirs: tuple[str, ...]) -> list[s
     return hits
 
 
-def test_routing_and_agent_bridge_are_still_unwired_as_the_card_says(state_text):
-    """The card says routing is manual-CLI only and agent_bridge has no consumer.
-    If a production module starts importing either, the card must change in the same commit."""
+def _row(text: str, first_cell: str) -> str:
+    """The one table row of the card whose first cell contains `first_cell`."""
+    rows = [l for l in text.splitlines() if l.startswith("|") and first_cell in l.split("|")[1]]
+    assert len(rows) == 1, f"expected one row about {first_cell}, found {len(rows)}"
+    return rows[0]
+
+
+_MCP_SERVER = "03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py"
+_ROUTE_CONSUMERS = {  # source file -> what in it consults the router
+    ".claude/skills/cost-router/hook_agent_model.py": "run_module('routing.route_cli'",
+    ".claude/skills/cost-router/lib/vault_router.py": "run_module('routing.route_cli'",
+    _MCP_SERVER: "from routing.unified_route import",
+}
+
+
+def test_the_routing_row_names_exactly_the_consumers_the_code_has(state_text):
+    """`route` is consulted by the cost-router spawn hook and helper (as a child process, so no import
+    shows it) and by the MCP server. If one appears or disappears, the row must change in the same commit."""
+    row = _row(state_text, "packages/routing/")
+    assert _production_importers("routing", ("routing", "agent_bridge")) == [_MCP_SERVER], "update VAULT_STATE.md section 3"
+    skill = REPO / ".claude" / "skills" / "cost-router"
+    children = {p.relative_to(REPO).as_posix() for p in skill.rglob("*.py")
+                if "run_module('routing.route_cli'" in p.read_text(encoding="utf-8")}
+    assert children | {_MCP_SERVER} == set(_ROUTE_CONSUMERS), "a consumer changed; update VAULT_STATE.md section 3"
+    for path, call in _ROUTE_CONSUMERS.items():
+        assert call in (REPO / path).read_text(encoding="utf-8")
+        assert path.rsplit("/", 1)[-1] in row, f"the routing row does not name {path}"
+    assert "`vault_route`" in row and "NOT wired" not in row
+
+
+def test_dispatch_and_feedback_are_still_manual_as_the_card_says(state_text):
+    """Giving advice is wired, acting on it is not: neither the server nor the module it calls may reach
+    the dispatcher or the feedback store, and the hooks only ever ask for `route`."""
+    row = _row(state_text, "packages/routing/")
+    assert "`dispatch` and feedback are manual only" in row and "python -m routing.route_cli" in row
+    acting = re.compile(r"\.(?:dispatcher|feedback|adapters)\b|\b\w*Dispatcher\b|\bFeedbackStore\b")
+    for path in (_MCP_SERVER, "03_IMPLEMENTATION/packages/routing/unified_route.py"):
+        assert not acting.search((REPO / path).read_text(encoding="utf-8")), f"{path} reaches dispatch or feedback"
+    assert acting.search("from .dispatcher import x") and acting.search("from routing.feedback import FeedbackStore")
+    hook = (REPO / ".claude/skills/cost-router/hook_agent_model.py").read_text(encoding="utf-8")
+    assert '_ROUTER_RUNNER, pkgs, "route"' in hook
+
+
+def test_agent_bridge_is_still_unwired_as_the_card_says(state_text):
     assert _production_importers("agent_bridge", ("agent_bridge",)) == [], "agent_bridge gained a consumer; update VAULT_STATE.md section 3"
-    assert _production_importers("routing", ("routing", "agent_bridge")) == [], "routing gained a consumer; update VAULT_STATE.md section 3"
-    assert "NOT wired into production" in state_text
-    assert "no transport" in state_text
-    assert "python -m routing.route_cli" in state_text
+    row = _row(state_text, "packages/agent_bridge/")
+    assert "NOT wired" in row and "no transport" in row
+
+
+def test_the_card_names_every_tool_of_the_mcp_server(state_text):
+    row = _row(state_text, "MCP server `vault-memory`")
+    source = (REPO / _MCP_SERVER).read_text(encoding="utf-8")
+    tools = set(re.findall(r"^@mcp\.tool\(\)\ndef (\w+)\(", source, re.M))
+    assert len(tools) >= 10 and set(re.findall(r"`((?:memory|vault)_\w+)`", row)) == tools
+
+
+def test_the_card_gives_the_remedy_when_the_fetch_server_cannot_start(state_text):
+    row = _row(state_text, "MCP server `fetch`")
+    args = json.loads((REPO / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["fetch"]["args"]
+    assert args[args.index("--exclude-newer") + 1] in row and args[-1] in row, "the pins in .mcp.json changed"
+    remedy = re.search(r"`python -m pip install -r (\S+)`", row)
+    assert remedy and re.search(r"^uv==[\d.]+$", (REPO / remedy.group(1)).read_text(encoding="utf-8"), re.M)
 
 
 # ── Direct routes (`vault://`): the route count the card states ──────────────────────────

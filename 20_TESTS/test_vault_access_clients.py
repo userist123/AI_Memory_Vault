@@ -24,8 +24,10 @@ from mcp.client.stdio import stdio_client
 REPO = Path(__file__).resolve().parents[1]
 PACKAGES = REPO / "03_IMPLEMENTATION" / "packages"
 sys.path.insert(0, str(PACKAGES))
+sys.path.insert(0, str(REPO / "20_TESTS"))
 SERVER = PACKAGES / "interfaces" / "memory_mcp_server.py"
 
+import mcp_client_compat as compat  # noqa: E402
 from vault_access.audit import AuditLog  # noqa: E402
 from vault_access.core import VaultAccess  # noqa: E402
 from vault_access.policy import AccessPolicy  # noqa: E402
@@ -161,10 +163,7 @@ def test_vault_tools_over_real_stdio(tmp_path, state_home):
                 await session.initialize()
 
                 async def call(tool, **args):
-                    res = await session.call_tool(tool, args)
-                    assert not res.isError, res.content
-                    sc = res.structuredContent or {}
-                    return sc.get("result", sc)
+                    return compat.answer(await session.call_tool(tool, args))
                 return (await call("vault_resolve", query="VAULT_STATE"),
                         await call("vault_read", uri="vault://governance/vault_state", line_start=1, line_end=4),
                         await call("vault_read", uri="vault://inbox/readme"),
@@ -189,7 +188,7 @@ def test_an_mcp_client_cannot_claim_to_be_the_owner(tmp_path):
                 await session.initialize()
                 return await session.call_tool("vault_read", {"uri": "vault://inbox/readme"})
     result = asyncio.run(go())
-    assert result.isError
+    assert compat.failed(result)
     assert "cannot be asserted through mcp" in json.dumps([c.model_dump() for c in result.content])
 
 
