@@ -152,6 +152,26 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         Assert.All(rows, e => Assert.Contains("date sintetice", e.Summary));
     }
 
+    /// <summary>What the seller reads out must be what the buyer sees.</summary>
+    [Fact]
+    public void The_numbers_in_the_sellers_guide_are_those_of_the_package()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "docs", "vanzare", "GHID_DEMONSTRATIE.md"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var guide = File.ReadAllText(Path.Combine(dir.FullName, "docs", "vanzare", "GHID_DEMONSTRATIE.md"));
+        var found = demo.Result.Findings;
+        int In(StandardState s) => found.Count(f => f.Verification.State == s);
+        var verdict = $"{In(StandardState.Verified)} coroborate, {In(StandardState.Supported)} susținute, {In(StandardState.Unproven)} nedemonstrată, {In(StandardState.Unknown)} nedeterminate";
+        Assert.Contains(verdict, demo.PdfText);
+        Assert.Contains(verdict, guide);
+        Assert.Contains($"{found.Count} constatări, dintre care {found.Count(f => f.Severity >= Severity.High)} de severitate ridicată", guide);
+        Assert.Contains($"se vor importa {DemoEvidence.Files().Count} de fișiere", guide);
+        Assert.Contains($"are {demo.Result.Timeline.Count(e => e.Source.StartsWith("EventLog:", StringComparison.Ordinal))} rânduri", guide);
+        var mistakes = System.Text.RegularExpressions.Regex.Match(demo.PdfText, @"Greșeli găsite: (\d+)").Groups[1].Value;
+        Assert.Contains($"„Greșeli găsite” ({mistakes})", guide);
+    }
+
     [Fact]
     public void Custody_names_the_demonstration_operator()
     {

@@ -53,17 +53,17 @@ Spuneți: „Fiecare mediu conectat se vede pe loc și poate primi numărul de �
 
 **Minutul 7–12. Cazul pregătit.** Pe „Acasă”: „Deschide un control anterior”. În fereastra „Folderul unui caz existent (conține case.json)” alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`. Apoi, în meniu, „Investigație completă (caz)”.
 Clientul vede: mesajul „Caz deschis: DEMONSTRATIE-STATIE-DEMO-20261112”, atenție ridicată, 18 constatări, dintre care 5 de severitate ridicată.
-Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv`, iar verificările anti-forensics și etichetele din seturile de amprente nu se reîncarcă la redeschidere (detecțiile și regulile se reîncarcă). De aceea **fila „Ascunderea sau ștergerea urmelor” este goală**; subiectul se arată în PDF. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”: cazul nu conține fișiere de jurnal Windows.
-Arătați filele „Lanțul incidentului” (stick necunoscut, apoi programul de pe el, apoi persistența și accesul la distanță), „Constatări” (deschideți una și arătați dovada) și „Surse lipsă sau incomplete”.
-Activitatea planificată `SincronizareDemo` apare o singură dată, deși se vede în mai multe locuri (jurnalul de securitate și definiția ei din registru și din fișierul XML): este o singură constatare, cu toate probele, „Coroborată”. În custodie, pașii sunt trecuți pe numele „Operator demonstrativ”.
+Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv` (doar coloanele lui), iar detecțiile și regulile sunt citite din caz. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”, deși pagina „Jurnale Windows” are 13 rânduri: cazul nu conține fișiere de jurnal Windows (.evtx), iar cele 13 rânduri sunt evenimente inventate. Spuneți asta înainte să fiți întrebat.
+Arătați filele „Lanțul incidentului” (stick necunoscut, apoi programul de pe el, apoi persistența și accesul la distanță), „Constatări” (deschideți una și arătați dovada) și, la nivelul „Expert”, „Surse lipsă sau incomplete”.
+Activitatea planificată `SincronizareDemo` apare o singură dată, deși se vede în mai multe locuri (jurnalul de securitate și definiția ei din registru și din fișierul XML): este o singură constatare, cu toate probele, „Coroborată”. Deschideți și pagina „Istoricul probelor”: la „Cine”, pașii făcuți la pregătirea cazului sunt trecuți pe numele „Operator demonstrativ” (ce faceți dumneavoastră cu cazul apare pe contul cu care ați intrat). Pagina „Analiza registrului” arată rândurile citite din registrul cazului, între care cele două stickuri.
 Spuneți: „Fiecare constatare trimite la proba din care provine, iar ce nu s-a putut verifica este scris separat.”
 
 **Minutul 12–15. Raportul.** Deschideți `raport-demonstratie-date-sintetice.pdf`.
-Raportul are în jur de 17 pagini. Clientul vede:
+Raportul are în jur de 18 pagini. Clientul vede:
 
 - pagina 1: „Concluzie pe scurt” (ce este grav, ce nu s-a putut verifica, pașii următori, ce poate și ce nu poate dovedi raportul); „DEMONSTRAȚIE – date sintetice” apare în titlu și în antetul paginilor următoare;
-- de la pagina 2, lanțul incidentului și „Greșeli găsite” (15): fiecare constatare gravă descrisă o singură dată, cu proba și pașii de verificare;
-- spre final: anexa cu amprentele SHA-256 și „Lista de verificare”, unde un specialist bifează fiecare constatare.
+- de la pagina 2, „Ce s-a întâmplat (lanțuri de incident)”, „Surse lipsă sau incomplete” și „Greșeli găsite” (15): fiecare greșeală descrisă o singură dată, cu proba și pașii de verificare;
+- spre final: „Ascunderea sau ștergerea urmelor” și anexa cu amprentele SHA-256.
 
 Numerele de pagină pot diferi cu una sau două; verificați-le în PDF-ul primit, la pregătire.
 Spuneți: „Acesta este un material de lucru cu amprente verificabile, nu un raport de expertiză.”
@@ -94,7 +94,7 @@ Arătați:
 
 - „Constatări”: programul de pe stick, activitatea planificată, AnyDesk, golul din jurnal;
 - „Lanțul incidentului” și „Cine ce a făcut”;
-- „Cronologie” (fila din caz; pagina separată „Cronologia evenimentelor” rămâne goală pentru acest caz, nu o deschideți);
+- „Cronologie” (fila din caz, la nivelul „Expert”);
 - tehnicile de atac: treceți la nivelul „Expert” și deschideți din „Avansat (toate paginile)” pagina „Tehnici de atac (MITRE ATT&CK)”.
 
 Spuneți: „Ordinea evenimentelor este o asociere în timp; nu dovedește singură cine a făcut și cu ce intenție.”
@@ -104,12 +104,21 @@ Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentr
 
 ## 4. Ce să spuneți despre rezultate
 
-- Pe prima pagină a PDF-ului scrie verdictul verificării automate: **8 coroborate, 7 susținute de o singură sursă, 1 nedemonstrată, 2 nedeterminate**; niciuna contrazisă.
+- Pe prima pagină a PDF-ului scrie verdictul verificării automate: **4 coroborate, 11 susținute, 1 nedemonstrată, 2 nedeterminate**; niciuna contrazisă. „Susținută” înseamnă că probele sunt bune, dar nu vin din două surse independente sau constatarea este o asociere.
   - „Coroborată” înseamnă cel puțin două surse independente; registrul, definiția unei activități și starea live a aceleiași setări sunt o singură sursă.
   - „Nedemonstrată” este golul din jurnal: este o deducție, nu o observație.
   - Cele două „Nedeterminate” sunt presupunerile despre cine a folosit stickurile. Nu le prezentați ca fapte.
 - Suporturile apar ca „NEDETERMINAT”: în demonstrație nu există un registru de medii cu care să fie comparate. Aplicația nu afirmă că un stick este autorizat sau neautorizat. Pagina „Registrul de medii” este dezactivată în versiunea curentă; nu o promiteți.
 - Evenimentele din cazul pregătit au în raport mențiuni care par de jurnal Windows (de exemplu „EVTX TimeCreated”). Sunt date sintetice; nu există fișiere EVTX și nu se pot verifica cu uneltele Windows.
+
+### Ce pagini să nu deschideți cu acest caz
+
+Aceste pagini nu au ce arăta din cazul demonstrativ; goale, ar părea o lipsă de probe:
+
+- „Analiza riscului”: scorul se calculează numai din fișiere de jurnal Windows (.evtx), iar cazul nu are;
+- „Conturi locale și USB”: la fel, se completează numai din fișiere .evtx (stickurile se arată din „Constatări” și „Analiza registrului”);
+- „Informații despre amenințări”: depinde de pachetele de amenințări instalate, nu de acest caz;
+- „Arborele proceselor”: arată procesele care rulează acum pe calculatorul de demonstrație, nu pe cele din poveste.
 
 ## 5. Întrebări ale clientului și răspunsuri cinstite
 
