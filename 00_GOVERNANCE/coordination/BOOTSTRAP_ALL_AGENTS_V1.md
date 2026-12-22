@@ -1,43 +1,26 @@
 # UNIVERSAL AGENT COLD-START BOOTSTRAP V1
 
-This file is the startup contract for every agent working on this Vault.
+The startup contract for every agent, in every runtime. It points; the rules live where it points.
 
-## On every start, regardless of PC, IDE, chat, or runtime
+## On every start
 
-1. Pull/read `main` and record its SHA.
-2. Read `00_GOVERNANCE/coordination/UNIVERSAL_AGENT_MEMORY_PROTOCOL_V1.md`.
-3. Read `00_GOVERNANCE/coordination/agents/<AGENT>/CURRENT.md`.
-4. Identify the active `project_id` and read `00_GOVERNANCE/coordination/projects/<project-id>/CURRENT.md`.
-5. Open the latest task/session records referenced by those files.
-6. Verify the working branch and current commit in Git.
-7. Check whether another agent has changed the same area since the saved state.
-8. Continue from the persisted `NEXT` action; do not reconstruct state from memory of a previous chat.
-
-## During work
-
-After every substantive milestone:
-
-- update the task record;
-- record exact paths;
-- record test/command evidence;
-- record evidence level;
-- update `CURRENT.md`.
+1. Read `00_GOVERNANCE/VAULT_STATE.md`: what is verified now. It wins over every description.
+2. Read `AGENTS.md`, the operating contract. Before substantial work apply its section
+   "Cost routing, delegation and verification".
+3. Resume from your newest `todo-<agent-name>.md` in `00_GOVERNANCE/coordination/tasks/` that is not
+   `STATUS: DONE`; rules: `00_GOVERNANCE/coordination/tasks/README.md`. None: start from the task you were given.
+4. Check the branch, the commit and whether another agent is working on the same files.
 
 ## Before stopping
 
-The agent MUST leave:
+Update the checkpoint (done, evidence, what remains, next step), then apply the "REGULA SFÂNTĂ" cleanup rule
+of `AGENTS.md`.
 
-`WHAT I DID → WHERE → EVIDENCE → WHAT FAILED/REMAINS → EXACT NEXT ACTION`
+## Older records
 
-and commit the memory update to Git.
-
-## Portable continuity target
-
-A fresh machine must be able to determine without the old chat:
-
-`agent → project → application → folder → branch → commit → task → changes → evidence → blockers → next action`
-
-This is mandatory for all future projects too. For a new application, create a new `projects/<project-id>/CURRENT.md` and continue using the same protocol.
+History only, never a next action: `00_GOVERNANCE/coordination/agents/<AGENT>/CURRENT.md` and
+`00_GOVERNANCE/coordination/projects/<project-id>/CURRENT.md` (history: September 2026 snapshots).
+The protocol that described them, `00_GOVERNANCE/coordination/UNIVERSAL_AGENT_MEMORY_PROTOCOL_V1.md`, is superseded.
 
 
 ## 🔗 Legături Sinaptice

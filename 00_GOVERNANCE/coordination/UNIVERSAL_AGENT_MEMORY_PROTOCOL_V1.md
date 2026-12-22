@@ -1,8 +1,12 @@
 # UNIVERSAL AGENT MEMORY PROTOCOL V1
 
-Status: ACTIVE POLICY
+Status: SUPERSEDED (kept as history; do not follow it)
 Scope: CODEX, ANTIGRAVITY, PERPLEXITY, LUNA and any future agent
 Purpose: every agent must leave persistent, portable, resumable execution memory in the Vault.
+
+> **SUPERSEDED.** The operating contract is `AGENTS.md`; checkpoints and cold resume are in
+> `00_GOVERNANCE/coordination/tasks/README.md`. The repository works through branches and pull requests.
+> Sections 10 and 11 below are not in force: do not commit to `main`, and do not delete branches on their authority.
 
 ## 1. Non-negotiable rule
 
@@ -197,6 +201,8 @@ or
 
 ## 10. Sequential single-main workflow
 
+> **NOT IN FORCE.** Kept as history. Work goes on your own branch and reaches `main` through a pull request.
+
 The repository now uses a single canonical working branch:
 
 `main`
@@ -226,6 +232,8 @@ The receiving agent must be able to continue even when the previous agent stoppe
 A handoff is complete only when the next agent has an exact task entry point, evidence references and an explicit `NEXT:` action.
 
 ## 11. Legacy branch policy
+
+> **NOT IN FORCE.** Kept as history. Deleting a branch is the owner's decision.
 
 Existing feature branches are legacy/archive references only.
 

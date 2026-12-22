@@ -41,7 +41,7 @@ vault-worker, vault-reviewer, fable-consultant. fable-executor only as a gated l
 
 ## Hooks (from cost-router, global, case A: already installed)
 
-Wired in C:\Users\Marius\.claude\settings.json; they apply to this project automatically.
+Wired in ~/.claude/settings.json; they apply to this project automatically.
 This project defines no hooks of its own.
 
 | Event | Matcher | Script (cost-router) | Effect |
@@ -54,7 +54,7 @@ This project defines no hooks of its own.
 | SessionStart | startup\|clear\|compact | hook_repo_map.py | injects the repo map |
 | SessionStart | startup\|resume | hook_self_update.py | cost-router self-update |
 
-Script directory: C:\Users\Marius\.claude\skills\cost-router. Do not edit these scripts here.
+Script directory: ~/.claude/skills/cost-router. Do not edit these scripts here.
 
 ## Parallelization map
 
