@@ -12,7 +12,7 @@
         <DockPanel LastChildFill="False">
             <StackPanel DockPanel.Dock="Top">
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Informații despre amenințări"/>
-                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Suprapunerea tehnicilor observate cu profile publice de actori. Nu este atribuire: aceleași tehnici sunt folosite de mulți actori, iar atribuirea cere dovezi separate (infrastructură, malware, context)."/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Grupuri pentru care sunt raportate public unele dintre tehnicile din alertele de acum. Nu este atribuire: aceleași tehnici sunt folosite de mulți actori, iar atribuirea cere dovezi separate. Fără tehnici comune, lista este goală."/>
             </StackPanel>
             <!-- lab 2026-11-07: under the title and wrapping, so at 1024 px no button is cut off -->
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
@@ -40,8 +40,8 @@
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0" Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="Profile de actori cu tehnici comune (nu este atribuire)" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding AptAttributionProfiles.Count, StringFormat='{}{0} profile'}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock Text="Grupuri cu tehnici comune (nu este atribuire)" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding AptAttributionProfiles.Count, StringFormat='{}{0} grupuri'}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
                     </Grid>
                     
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -58,17 +58,9 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock Text="{Binding ActorName}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource PrimaryAccentBrush}"/>
-                                                <Border HorizontalAlignment="Left" Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,6,0,0">
-                                                    <TextBlock Text="{Binding Origin}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource HighBrush}"/>
-                                                </Border>
-                                                <TextBlock Text="{Binding Aliases, StringFormat='Alte nume: {0}'}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0"/>
-                                                <TextBlock Text="{Binding TargetSectors, StringFormat='Ținte: {0}'}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
-                                                <TextBlock Text="{Binding KnownTools, StringFormat='Instrumente: {0}'}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0"/>
-                                                <TextBlock Text="Suprapunerea nu este atribuire." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"/>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" Margin="16,0,0,0" ToolTip="{Binding MatchLevel}">
-                                                <TextBlock Text="{Binding MatchScore, StringFormat='{}{0:F0}%'}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Right" Foreground="{StaticResource CyanAccentBrush}"/>
-                                                <TextBlock Text="suprapunere tehnici" FontSize="11" HorizontalAlignment="Right" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                <TextBlock Text="{Binding TechniquesText}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,8,0,0"/>
+                                                <TextBlock Text="{Binding Source, StringFormat='Sursă publică: {0}'}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                                                <TextBlock Text="Nu este atribuire. Lista de tehnici din aplicație nu a fost reverificată cu sursa." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>

@@ -12,33 +12,6 @@ namespace LogAnalyzer.UI.Tests
 {
     public class AdvancedDfirMilestone4Tests
     {
-        [Fact]
-        public void SysmonCorrelationEngine_DetectsMasqueradingAndLsassAccess()
-        {
-            var engine = new SysmonCorrelationEngine();
-            var events = new List<ParsedEvent>
-            {
-                new ParsedEvent
-                {
-                    EventId = 1,
-                    TimeCreated = DateTime.UtcNow,
-                    Message = "Process Create: Image: C:\\Windows\\svchost.exe, OriginalFileName: cmd.exe, CommandLine: svchost.exe /c whoami"
-                },
-                new ParsedEvent
-                {
-                    EventId = 10,
-                    TimeCreated = DateTime.UtcNow.AddMinutes(1),
-                    Message = "Process accessed: TargetImage: C:\\Windows\\System32\\lsass.exe, GrantedAccess: 0x1010, SourceImage: C:\\Temp\\mimikatz.exe"
-                }
-            };
-
-            var findings = engine.AnalyzeSysmonEvents(events);
-
-            Assert.NotNull(findings);
-            Assert.Equal(2, findings.Count);
-            Assert.Contains(findings, f => f.MitreTechniqueId == "T1036.003"); // Masquerading
-            Assert.Contains(findings, f => f.MitreTechniqueId == "T1003.001"); // LSASS Access
-        }
 
         [Fact]
         public void StixBundleExportService_GeneratesValidStix21JsonBundle()

@@ -1,6 +1,7 @@
 <UserControl xmlns:sevc="clr-namespace:LogAnalyzer.UI.Views" x:Class="LogAnalyzer.UI.Views.KerberosAndLateralMovementView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:LogAnalyzer.UI.Views">
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -113,7 +114,7 @@
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
                                 <DataGridTextColumn Header="Proces / dispozitiv sursă" Binding="{Binding SourceProcessOrDevice}" Width="220" MinWidth="220"/>
                                 <DataGridTextColumn Header="Descriere și acțiune recomandată" Binding="{Binding Description}" Width="*" MinWidth="270"/>
-                                <DataGridTextColumn Header="Marcaj de timp" Binding="{Binding Timestamp, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}" Width="140" MinWidth="140"/>
+                                <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="140" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -129,7 +130,7 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Auditare și lanț de custodie pentru dispozitive USB și medii removabile (EID 20001, 6416)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource HighBrush}"/>
+                            <TextBlock DockPanel.Dock="Left" Text="Dispozitive USB și medii removabile din evenimentele analizate (EID 20001, 6416)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource HighBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
                                 <TextBlock Text="{Binding SamUsbStorageEventsCount, StringFormat='{}{0} Medii Detectate'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
@@ -141,7 +142,7 @@
                                 <DataGridTextColumn Header="Identificator hardware / serie" Binding="{Binding TargetAccountOrResource}" Width="250" MinWidth="250"/>
                                 <DataGridTextColumn Header="Driver / serviciu sursă" Binding="{Binding SourceProcessOrDevice}" Width="200" MinWidth="200"/>
                                 <DataGridTextColumn Header="Diagnostic &amp; măsură (referință HG 585, neatestată)" Binding="{Binding Description}" Width="*" MinWidth="320"/>
-                                <DataGridTextColumn Header="Ora conectării" Binding="{Binding Timestamp, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}" Width="145" MinWidth="145"/>
+                                <DataGridTextColumn Header="Ora conectării (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="145" MinWidth="145"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -243,7 +244,7 @@
                                 <DataGridTextColumn Header="Titlu control" Binding="{Binding ControlTitle}" Width="200" MinWidth="200"/>
                                 <DataGridTextColumn Header="Stare" Binding="{Binding Status}" Width="100" MinWidth="100"/>
                                 <DataGridTextColumn Header="Evidență forensică corelată" Binding="{Binding EvidenceSummary}" Width="*" MinWidth="230"/>
-                                <DataGridTextColumn Header="Măsură corectivă impusă" Binding="{Binding RequiredAction}" Width="260" MinWidth="260"/>
+                                <DataGridTextColumn Header="Acțiune sugerată" Binding="{Binding RequiredAction}" Width="260" MinWidth="260"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>

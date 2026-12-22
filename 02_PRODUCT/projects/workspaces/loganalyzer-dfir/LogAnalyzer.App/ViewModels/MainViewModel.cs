@@ -55,7 +55,6 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<ProcessNode> ProcessTreeNodes { get; set; } = new();
         public ObservableCollection<SigmaRule> SigmaRules { get; set; } = new();
         [ObservableProperty] private SigmaRule? _selectedSigmaRule;
-        public ObservableCollection<MitreTechnique> AttackTechniques { get; set; } = new();
 
         [ObservableProperty] private ICollectionView? _issuesView;
 
@@ -91,9 +90,6 @@ namespace LogAnalyzer.UI.ViewModels
         public string ProductName => LogAnalyzer.Core.Services.Edition.ModuleCatalog.ProductName;
         /// <summary>The name of this PC, shown in the header instead of the station role (owner, 2026-10-11).</summary>
         public string StationName => Environment.MachineName;
-        [ObservableProperty] private string _securityShieldStatusText = AppModeContext.IsAirGapped
-            ? "Mod AirGapped: rețeaua este blocată de aplicație; izolarea fizică a stației nu este verificată"
-            : "Mod Network: serviciile online sunt permise; aplicația nu evaluează siguranța stației";
         [ObservableProperty] private string _modeReasonText = AppModeContext.Current.Reason;
         // Station role (WP18): decided once at startup from the signed policy; shown next to the mode badge with the full decision as tooltip.
         [ObservableProperty] private string _stationRoleBadgeText = LogAnalyzer.Core.Services.Edition.StationRoleContext.Current.BadgeText;
@@ -185,7 +181,6 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private int _selectedModuleIndex = 0; // 0 for Forensics, 1 for Collection
 
         // AI / Heuristic Analysis Properties
-        public ObservableCollection<AiAnomalyItem> AiAnomalies { get; set; } = new();
         [ObservableProperty] private int _aiRiskScore = 0;
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(AiRiskVerdict))]
@@ -204,10 +199,8 @@ namespace LogAnalyzer.UI.ViewModels
         public const string NoDataSummary = "Nu există date analizate.";
         [ObservableProperty] private int _aiHighEntropyCount = 0;
         [ObservableProperty] private int _aiMasqueradingCount = 0;
-        [ObservableProperty] private int _aiOffHoursCount = 0;
         [ObservableProperty] private int _aiYaraMatchesCount = 0;
         [ObservableProperty] private string _aiExecutiveSummary = "Sistemul este pregătit. Încărcați jurnale sau fișiere de triage pentru a iniția analiza euristică și calculul de entropie.";
-        [ObservableProperty] private string _aiTacticalRecommendation = "1. Încărcați jurnalele EVTX sau folderul de triage.\n2. Examinați scorul de entropie al comenzilor PowerShell.\n3. Verificați alertele de securitate și corelările Sigma/YARA.";
 
         // Next-Gen Attack Storyline & APT Attribution
         private readonly AttackStorylineEngine _storylineEngine = new();
@@ -228,10 +221,9 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<LolbasFinding> LolbasFindings { get; set; } = new();
         public ObservableCollection<ProvenanceLedgerEntry> ProvenanceEntries { get; set; } = new();
         public ObservableCollection<MitreTacticColumn> MitreTacticColumns { get; set; } = new();
-        public ObservableCollection<MultiEventCorrelationFinding> MultiEventCorrelations { get; set; } = new();
         [ObservableProperty] private string _provenanceStatusMessage = "Lanțul de custodie nu a fost verificat în această sesiune";
 
-        // ADAudit Plus & Active Directory Analytics Properties
+        // Active Directory page
         [ObservableProperty] private int _adEventsAnalyzedCount = 0;
         [ObservableProperty] private int _adAccountsCreatedCount = 0;
         [ObservableProperty] private int _adAccountsModifiedCount = 0;
@@ -253,31 +245,24 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<DnsAuditFinding> DnsFindings { get; set; } = new();
         public ObservableCollection<ComplianceCheckResult> ComplianceResults { get; set; } = new();
         public ObservableCollection<AdAttributeDelta> AdAttributeDeltas { get; set; } = new();
-        public ObservableCollection<AzureAdFinding> AzureAdFindings { get; set; } = new();
+        /// <summary>How much of the stored events the Active Directory rows were computed from.</summary>
+        [ObservableProperty] private string _adAnalysisScopeText = string.Empty;
         public ObservableCollection<FileServerAuditFinding> FileServerFindings { get; set; } = new();
         public ObservableCollection<EmployeeSessionActivity> EmployeeActivities { get; set; } = new();
-        public ObservableCollection<StorageAuditItem> StorageAuditItems { get; set; } = new();
-        public ObservableCollection<CorrelatedProcessNode> CorrelatedProcessLineage { get; set; } = new();
 
         private readonly UserBehaviorAnalyticsEngine _ubaEngine = new();
         private readonly AdAuditReportService _adAuditReportService = new();
         private readonly StandaloneSamAuditEngine _samAuditEngine = new();
         private readonly DnsAuditEngine _dnsAuditEngine = new();
         private readonly ComplianceAuditEngine _complianceAuditEngine = new();
-        private readonly AlertActionTriggerService _actionTriggerService = new();
         private readonly AdAttributeDeltaEngine _adDeltaEngine = new();
-        private readonly AzureAdAuditEngine _azureAdEngine = new();
         private readonly FileServerAuditEngine _fileServerEngine = new();
-        private readonly AdSnapshotRollbackEngine _rollbackEngine = new();
         private readonly EmployeeActivityAuditEngine _employeeActivityEngine = new();
-        private readonly FileStorageAnalyticsEngine _storageAnalyticsEngine = new();
         private readonly AdAuditHtmlReportService _adAuditHtmlReportService = new();
         private readonly AdAuditPdfReportService _adAuditPdfReportService = new();
         private readonly MediaSanitizationEngine _sanitizationEngine = new();
         private readonly SanitizationPdfCertificateGenerator _sanitizationPdfGenerator = new();
         private readonly SanitizationCertificateGenerator _sanitizationCertGenerator = new();
-        private readonly AiCopilotInvestigationEngine _copilotEngine = new();
-        private readonly ProcessLineageCorrelator _processLineageCorrelator = new();
 
         // Live Rule Workbench (Sigma & YARA)
         // Command Palette & Global Search
@@ -350,7 +335,6 @@ namespace LogAnalyzer.UI.ViewModels
         // Cyber Telemetry & System Status
         [ObservableProperty] private string _operatorName = "-";
         [ObservableProperty] private string _databaseSize = "0.0 MB";
-        [ObservableProperty] private string _licenseTier = "Ediție Standard";
 
         // Registry Sidebar Categories
         public ObservableCollection<string> RegistryCategories { get; } = new()
@@ -384,18 +368,12 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _collectionHostname = Environment.MachineName;
         [ObservableProperty] private string _collectionLogs = string.Empty;
         [ObservableProperty] private bool _isCollectionRunning;
-        [ObservableProperty] private int _syslogPort = 514;
         // Security audit #7: the receiver listens on one chosen local address (loopback by default) and accepts only the listed senders
         // (comma-separated IPs; empty = loopback senders only).
-        [ObservableProperty] private string _syslogBindAddress = "127.0.0.1";
-        [ObservableProperty] private string _syslogAllowedSources = string.Empty;
-        [ObservableProperty] private bool _isSyslogActive;
 
         public bool IsCollectionNotRunning => !IsCollectionRunning;
-        public bool IsSyslogInactive => !IsSyslogActive;
 
         partial void OnIsCollectionRunningChanged(bool value) => OnPropertyChanged(nameof(IsCollectionNotRunning));
-        partial void OnIsSyslogActiveChanged(bool value) => OnPropertyChanged(nameof(IsSyslogInactive));
 
         public ObservableCollection<DfirProfile> Profiles { get; } = new()
         {
@@ -414,6 +392,7 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly IConnectivityWatcher _connectivityWatcher;
         private readonly LiveSecurityMonitoringEngine _liveEngine = new();
         public ObservableCollection<ParsedEvent> LiveStreamingEvents { get; } = new();
+        public string LiveFeedLimitText => $"Se afișează cel mult cele mai noi {LiveStreamRows:N0} evenimente; contorul „Primite” le numără pe toate.";
         public ObservableCollection<DetectedIssue> LiveAlerts { get; } = new();
         [ObservableProperty] private bool _isLiveMonitoringActive;
         [ObservableProperty] private string _liveMonitoringStatusText = "Monitorizare oprită. Apăsați 'Pornește Monitorizare Live'.";
@@ -426,19 +405,8 @@ namespace LogAnalyzer.UI.ViewModels
         private System.Timers.Timer? _toastAutoDismissTimer;
 
         // Countermeasure & Anti-Phishing Modal Engine
-        private readonly CyberAttackCountermeasureEngine _countermeasureEngine = new();
-        [ObservableProperty] private bool _isCountermeasureModalVisible;
-        [ObservableProperty] private DetectedIssue? _activeCountermeasureAlert;
-        [ObservableProperty] private CountermeasurePlaybook? _activeCountermeasurePlaybook;
-        [ObservableProperty] private bool _isAutoShieldTriggered;
-        [ObservableProperty] private string _autoShieldMessage = string.Empty;
 
         // Full Raw Event Detail Properties for Modal & Inspector
-        [ObservableProperty] private string _rawEventMessage = string.Empty;
-        [ObservableProperty] private string _rawEventId = string.Empty;
-        [ObservableProperty] private string _rawEventProvider = string.Empty;
-        [ObservableProperty] private string _rawEventTimestamp = string.Empty;
-        [ObservableProperty] private string _rawEventHost = string.Empty;
 
         partial void OnSelectedLiveAlertChanged(DetectedIssue? value)
         {
@@ -464,33 +432,10 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <param name="show">True when the operator asked for it (a click): the alert opens in the standard detail window with „Ce înseamnă”, the raw
-        /// event and the related events. Alerts that arrive by themselves never open a window over the operator's work (senior review L1: the old
-        /// modal was bound to nothing, so a click showed nothing).</param>
+        /// event and the related events. Alerts that arrive by themselves never open a window over the operator's work (senior review L1).</param>
         public void OpenAlertModal(DetectedIssue alert, string hostname, bool show = true)
         {
-            ActiveCountermeasureAlert = alert;
-            ActiveCountermeasurePlaybook = _countermeasureEngine.GeneratePlaybook(alert, hostname);
-            var ev = alert.RelatedEvents?.FirstOrDefault();
-            RawEventMessage = ev?.Message ?? alert.Explanation ?? string.Empty;
-            RawEventId = ev != null ? $"EID: {ev.EventId} | Nivel: {LiveLevelLabelConverter.Label(ev.Level)}" : "EID: nedisponibil (alerta nu are eveniment sursă)";
-            RawEventProvider = ev?.ProviderName ?? "nedisponibil";
-            RawEventTimestamp = EvidenceTime(ev?.TimeCreated ?? alert.CreatedAt);
-            RawEventHost = MachineOf(alert);
             if (show) OpenGenericDetail(alert);
-        }
-
-        [RelayCommand]
-        private void CopyRawEventMessage()
-        {
-            if (!string.IsNullOrEmpty(RawEventMessage))
-            {
-                try
-                {
-                    if (!CopyAudited("raw_event", RawEventMessage)) return;
-                    StatusMessage = "Detalii eveniment copiate în Clipboard.";
-                }
-                catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or System.Runtime.InteropServices.ExternalException) { StatusMessage = $"Clipboard indisponibil: {ex.Message}"; }
-            }
         }
 
         // Trigger DB reloading when search parameters change
@@ -742,12 +687,10 @@ namespace LogAnalyzer.UI.ViewModels
             LogAnalyzer.Core.Services.Details.DetailSheetBuilder.EventCorpus = () => Events.ToList();
             if (IsNetworkMode)
             {
-                LicenseTier = "Enterprise Network SOC (Live EDR)";
                 // WP18: the application opens on Home in every mode and role (WP5); Live SOC stays reachable under "Avansat".
             }
             else
             {
-                LicenseTier = "Enterprise Air-Gapped";
             }
             StatusMessage = $"Mod {(IsAirGappedMode ? "AirGapped" : "Network")}: {ModeReasonText}";
             if (IsAirGappedMode)
@@ -862,7 +805,6 @@ namespace LogAnalyzer.UI.ViewModels
             }
         }
 
-
         private void ReloadDashboardStats()
         {
             try
@@ -886,19 +828,6 @@ namespace LogAnalyzer.UI.ViewModels
                 PopulateMitreMatrix();
             }
             catch (Exception ex) { StatusMessage = $"Statisticile nu au putut fi calculate: {ex.Message}"; }
-        }
-
-        [RelayCommand]
-        private void SwitchModule(string indexStr)
-        {
-            if (int.TryParse(indexStr, out int index))
-            {
-                SelectedModuleIndex = index;
-                if (index == 0)
-                {
-                    ReloadDashboardStats();
-                }
-            }
         }
 
         [RelayCommand]
@@ -1027,43 +956,6 @@ namespace LogAnalyzer.UI.ViewModels
             }
         }
 
-        [RelayCommand]
-        private void ClearCache()
-        {
-            var result = MessageBox.Show(
-                "Ești sigur că vrei să ștergi memoria cache și toate datele colectate în investigația curentă? Această acțiune este ireversibilă.",
-                "Confirmare Ștergere Date",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-
-            if (result == MessageBoxResult.Yes)
-            {
-                // review 2026-11-05: never while a case load or an import writes the store (Wait(0): the UI thread must not block on a load whose
-                // continuation needs it)
-                _caseWorkspaceCts?.Cancel();
-                if (!_workspaceGate.Wait(0)) { StatusMessage = "Datele se încarcă încă în paginile avansate; reîncercați curățarea peste câteva secunde."; return; }
-                try
-                {
-                    _databaseService.ClearDatabase();
-                    _workspaceCaseId = ""; WorkspaceSourceLine = NoCaseSourceLine;
-                    
-                    Events.Clear();
-                    RegistryArtifacts.Clear();
-                    TimelineItems.Clear();
-                    DetectedIssues.Clear();
-                    
-                    ReloadDashboardStats();
-                    UpdateDatabaseSize();
-                    StatusMessage = "Baza de date și memoria cache au fost curățate cu succes.";
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"Eroare la ștergerea bazei de date: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
-                finally { _workspaceGate.Release(); }
-            }
-        }
-
         /// <summary>The .NET runtime is older than 10.0.13 (finding B10): a banner on every page, never blocking.</summary>
         public string RuntimeWarning => LogAnalyzer.UI.Services.StartupNotices.RuntimeWarning;
         public bool HasRuntimeWarning => LogAnalyzer.UI.Services.StartupNotices.HasRuntimeWarning;
@@ -1137,14 +1029,14 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Writes every row the pages give, one page at a time; returns how many rows were written.</summary>
         internal static int WriteTimelineCsv(TextWriter writer, Func<int, int, IEnumerable<TimelineItem>> page)
         {
-            writer.WriteLine("Timestamp,Source,Category,Severity,MitreTags,UserOrHost,Description");
+            writer.WriteLine("Timestamp (UTC),Source,Category,Severity,MitreTags,UserOrHost,Description");
             int written = 0, got;
             do
             {
                 got = 0;
                 foreach (var item in page(CsvPageRows, written))
                 {
-                    writer.WriteLine($"{item.Timestamp:yyyy-MM-dd HH:mm:ss},{CsvCell(item.Source)},{CsvCell(item.Category)},{CsvCell(item.Severity)},{CsvCell(item.MitreTags)},{CsvCell(item.UserOrHost)},{CsvCell(item.Description)}");
+                    writer.WriteLine($"{EventTimeText.Utc(item.Timestamp)},{CsvCell(item.Source)},{CsvCell(item.Category)},{CsvCell(item.Severity)},{CsvCell(item.MitreTags)},{CsvCell(item.UserOrHost)},{CsvCell(item.Description)}");
                     got++;
                 }
                 written += got;
@@ -1160,7 +1052,7 @@ namespace LogAnalyzer.UI.ViewModels
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere CSV (*.csv)|*.csv",
-                FileName = $"ADAudit_Plus_Report_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
+                FileName = $"Raport_AD_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
             };
 
             if (dialog.ShowDialog() == true)
@@ -1183,11 +1075,11 @@ namespace LogAnalyzer.UI.ViewModels
                     var csv = _adAuditReportService.GenerateCsvReport(summary, KerberosFindings, UbaAnomalies);
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv-adaudit", KerberosFindings.Count + UbaAnomalies.Count, dialog.FileName,
                             () => File.WriteAllText(dialog.FileName, csv, Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
-                    MessageBox.Show("Raportul complet ADAudit Plus (AD & UBA) a fost exportat cu succes!", "Export ADAudit Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show("Raportul Active Directory (CSV) a fost exportat.", "Export reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Eroare la exportul raportului ADAudit: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show($"Eroare la exportul raportului Active Directory: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
         }
@@ -1199,7 +1091,7 @@ namespace LogAnalyzer.UI.ViewModels
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere HTML (*.html)|*.html",
-                FileName = $"ADAudit_Executive_Report_{DateTime.Now:yyyyMMdd_HHmmss}.html"
+                FileName = $"Raport_executiv_AD_{DateTime.Now:yyyyMMdd_HHmmss}.html"
             };
 
             if (dialog.ShowDialog() == true)
@@ -1240,7 +1132,7 @@ namespace LogAnalyzer.UI.ViewModels
 
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "html-adaudit", KerberosFindings.Count + StandaloneSamFindings.Count + UbaAnomalies.Count, dialog.FileName,
                             () => File.WriteAllText(dialog.FileName, html, Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
-                    MessageBox.Show("Raportul Executiv HTML ADAudit Plus a fost exportat cu succes!", "Export HTML Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show("Raportul executiv HTML a fost exportat.", "Export HTML Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
@@ -1256,7 +1148,7 @@ namespace LogAnalyzer.UI.ViewModels
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere PDF (*.pdf)|*.pdf",
-                FileName = $"ADAudit_Executive_Report_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
+                FileName = $"Raport_executiv_AD_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
             };
 
             if (dialog.ShowDialog() == true)
@@ -1295,93 +1187,15 @@ namespace LogAnalyzer.UI.ViewModels
                                 StandaloneSamFindings,
                                 UbaAnomalies,
                                 ComplianceResults,
-                                AzureAdFindings,
                                 FileServerFindings,
                                 IsAirGappedMode)) is { } refused) { ShowExportRefused(refused); return; }
 
-                    MessageBox.Show("Raportul Executiv PDF ADAudit Plus a fost exportat cu succes!", "Export PDF Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show("Raportul executiv PDF a fost exportat.", "Export PDF Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
                     MessageBox.Show($"Eroare la exportul raportului PDF: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
-            }
-        }
-
-        [RelayCommand]
-        private void TriggerContainmentPlaybook(string target)
-        {
-            var res = _actionTriggerService.ExecuteContainmentScript("Izolare Cont / Stație", target ?? "SelectedEntity", IsAirGappedMode);
-            MessageBox.Show(res.OutputLog, "Acțiune neexecutată (Containment Playbook)", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-
-        [RelayCommand]
-        private void InvestigateWithCopilot(object finding)
-        {
-            if (finding == null) return;
-            string type = "Amenințare Securitate";
-            string cat = "Forensic Investigation";
-            string target = "Entity";
-            string desc = "Detaliu activitate corelată";
-            string mitre = "T1078";
-
-            if (finding is KerberosAdFinding kf)
-            {
-                type = kf.AttackType;
-                cat = kf.Category;
-                target = kf.TargetAccount;
-                desc = kf.Description;
-                mitre = kf.MitreTechniqueId;
-            }
-            else if (finding is StandaloneSamFinding sf)
-            {
-                type = sf.FindingType;
-                cat = sf.Category;
-                target = sf.TargetAccountOrResource;
-                desc = sf.Description;
-                mitre = sf.MitreTechniqueId;
-            }
-            else if (finding is FileServerAuditFinding ff)
-            {
-                type = ff.ActivityType;
-                cat = "File Server Audit";
-                target = ff.SharePathOrFileName;
-                desc = ff.Description;
-                mitre = ff.MitreTechniqueId;
-            }
-
-            var inv = _copilotEngine.InvestigateFinding(type, cat, target, desc, mitre);
-            var sb = new StringBuilder();
-            sb.AppendLine($"=== {inv.Title} (Risc: {inv.RiskLevel}) ===");
-            sb.AppendLine();
-            sb.AppendLine($"SUMAR EXECUTIV:\n{inv.ExecutiveSummaryRo}");
-            sb.AppendLine();
-            sb.AppendLine($"CARTOGRAFIERE MITRE ATT&CK:\n{inv.MitreKillChainMapping}");
-            sb.AppendLine();
-            sb.AppendLine($"IMPACT REGLEMENTAR:\n{inv.RegulatoryImpactRo}");
-            sb.AppendLine();
-            sb.AppendLine("Dovezi forensice corelate:");
-            foreach (var ev in inv.ForensicEvidenceBullets) sb.AppendLine($" • {ev}");
-            sb.AppendLine();
-            sb.AppendLine("GHID DE IZOLARE & CONTAINMENT (HG 585 / NIS2):");
-            foreach (var st in inv.RecommendedContainmentSteps) sb.AppendLine($" {st}");
-
-            MessageBox.Show(sb.ToString(), "AI Copilot DFIR Assistant — Analiză & Playbook", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
-        [RelayCommand]
-        private void GenerateRollbackScript(KerberosAdFinding finding)
-        {
-            if (finding == null) return;
-            var script = _rollbackEngine.GenerateRollbackForFinding(finding.AttackType, finding.TargetAccount);
-            try
-            {
-                if (!CopyAudited("rollback_script", script.GeneratedPowerShellScript)) return;
-                MessageBox.Show($"Scriptul de rollback PowerShell a fost copiat în Clipboard!\n\nȚintă: {script.TargetObject}\nAcțiune: {script.ActionDescription}", "Script Rollback ADAudit Generat", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Eroare la generarea scriptului de rollback: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -1394,27 +1208,6 @@ namespace LogAnalyzer.UI.ViewModels
             var cell = LogAnalyzer.Dfir.IO.CsvWriter.Escape(field ?? "");
             // a spreadsheet set to „;” as list separator (Romanian Windows) would split an unquoted value and read the rest as a new cell
             return cell.StartsWith('"') || cell.IndexOfAny([';', '\t']) < 0 ? cell : "\"" + cell + "\"";
-        }
-
-        [RelayCommand]
-        private void OpenAuditFolder()
-        {
-            try
-            {
-                if (Directory.Exists(CollectionOutputDir))
-                {
-                    if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(Path.GetFullPath(CollectionOutputDir)) is { } notOpened) StatusMessage = notOpened;
-                }
-                else
-                {
-                    Directory.CreateDirectory(CollectionOutputDir);
-                    if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(Path.GetFullPath(CollectionOutputDir)) is { } notOpened) StatusMessage = notOpened;
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Nu s-a putut deschide folderul: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
         }
 
         [RelayCommand]
@@ -1465,49 +1258,6 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 IsCollectionRunning = false;
             }
-        }
-
-        [RelayCommand]
-        private void StartSyslog()
-        {
-            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CollectLan, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
-            CollectionLogs = string.Empty;
-            try
-            {
-                if (!System.Net.IPAddress.TryParse(SyslogBindAddress?.Trim(), out var bind))
-                {
-                    CollectionLogs = LogAnalyzer.Core.Services.BoundedText.Append(CollectionLogs, $"[Eroare syslog] Adresa de ascultare „{SyslogBindAddress}” nu este o adresă IP.");
-                    return;
-                }
-                var allowed = new System.Collections.Generic.List<System.Net.IPAddress>();
-                foreach (var part in (SyslogAllowedSources ?? "").Split(',', ';', ' ').Where(x => x.Length > 0))
-                {
-                    if (!System.Net.IPAddress.TryParse(part, out var ip))
-                    {
-                        CollectionLogs = LogAnalyzer.Core.Services.BoundedText.Append(CollectionLogs, $"[Eroare syslog] „{part}” din lista surselor permise nu este o adresă IP.");
-                        return;
-                    }
-                    allowed.Add(ip);
-                }
-                var syslogDir = CollectionOutputDir;
-                if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "live-triage-syslog", 1, syslogDir, () => _collectionService.StartSyslogListener(
-                    new SyslogListenerOptions(SyslogPort, syslogDir, CollectionHostname, bind, allowed),
-                    log => App.Current.Dispatcher.Invoke(() => CollectionLogs = LogAnalyzer.Core.Services.BoundedText.Append(CollectionLogs, log))
-                )) is { } refused) { ShowExportRefused(refused); return; }
-            }
-            catch (NetworkBlockedException ex)
-            {
-                CollectionLogs += "[BLOCAT] " + ex.Message + Environment.NewLine;
-            }
-            IsSyslogActive = _collectionService.IsSyslogListenerActive;
-        }
-
-        [RelayCommand]
-        private void StopSyslog()
-        {
-            _collectionService.StopSyslogListener();
-            IsSyslogActive = false;
-            CollectionLogs += "[SYSLOG] Receptorul de syslog a fost oprit de investigator." + Environment.NewLine;
         }
 
         private void UpdateInspector(string machine, string provider, string time, string message)
@@ -1615,14 +1365,14 @@ namespace LogAnalyzer.UI.ViewModels
 
             if (value.SuspicionLevel == "High" || value.SuspicionLevel == "Critical")
             {
-                SelectedEventThreatScenario = "Persistență în registry printr-o cheie de rulare automată nesemnificativă sau un serviciu nou.";
+                SelectedEventThreatScenario = "Valoare marcată de regulile aplicației ca posibil mijloc de persistență (rulare automată sau serviciu); verificați.";
                 SelectedEventMitreMapping = "Persistence - Boot or Logon Autostart Execution (T1547.001)";
                 SelectedEventMitigation = "1. Analizarea fișierului executabil indicat în calea cheii.\n2. Verificarea semnăturii digitale a executabilului.\n3. Ștergerea cheii dacă executabilul este nelegitim.";
             }
             else
             {
                 SelectedEventThreatScenario = "Modificare sau configurare registru Windows.";
-                SelectedEventMitreMapping = "Defense Evasion - Modify Registry (T1112)";
+                SelectedEventMitreMapping = string.Empty;
                 SelectedEventMitigation = "1. Verificați dacă modificarea provine de la un installer autorizat.\n2. Comparați cheia cu baseline-ul unui sistem curat.";
             }
         }
@@ -1648,7 +1398,7 @@ namespace LogAnalyzer.UI.ViewModels
             SelectedEventProperties.Add(new("Etichete MITRE", value.MitreTags ?? "-"));
             SelectedEventProperties.Add(new("Utilizator/Host", value.UserOrHost ?? "-"));
 
-            SelectedEventThreatScenario = $"Eveniment detectat în investigație: {value.Category}.";
+            SelectedEventThreatScenario = $"Intrare din cronologie, categoria: {value.Category}.";
             SelectedEventMitreMapping = value.MitreTags ?? "Eveniment Standard";
             SelectedEventMitigation = "1. Verificați evenimentele adiacente în timeline-ul din jurul acestei ore.\n2. Examinați detaliile hostului afectat.";
         }
@@ -1690,50 +1440,47 @@ namespace LogAnalyzer.UI.ViewModels
             Application.Current.Dispatcher.InvokeAsync(() => LogAnalyzer.UI.Views.GenericDetailWindow.ShowFor(item, EscalateToAlert));
         }
 
+        /// <summary>An alert the analyst adds from a row: it says what the row says; a technique or a severity the row does not have is not invented.</summary>
         private void EscalateToAlert(object item)
         {
-            string title = "Alertă Manuală Escalată", msg = "Artefact suspect identificat.", mitre = "T1059 (Manual Triage)", host = Environment.MachineName;
+            string title = "Alertă adăugată de analist", msg = "Element marcat de analist, fără text propriu.", mitre = "";
             var relatedEvs = new List<ParsedEvent>();
-            
-            if (item is ParsedEvent ev) 
-            { 
-                title = $"EID {ev.EventId} ({ev.ProviderName})"; 
-                msg = ev.Message ?? ""; 
-                host = ev.MachineName ?? Environment.MachineName;
+
+            if (item is ParsedEvent ev)
+            {
+                title = $"EID {ev.EventId} ({ev.ProviderName})";
+                msg = ev.Message ?? "";
                 relatedEvs.Add(ev);
             }
-            else if (item is RegistryArtifact reg) 
-            { 
-                title = $"Registru Suspect: {reg.KeyPath}"; 
-                msg = reg.ValueData ?? ""; 
-                mitre = "T1547.001 (Registry Run Keys)";
+            else if (item is RegistryArtifact reg)
+            {
+                title = $"Valoare de registru marcată: {reg.KeyPath}";
+                msg = reg.ValueData ?? "";
             }
-            else if (item is TimelineItem tl) 
-            { 
-                title = tl.Category ?? "Investigație Incident"; 
-                msg = tl.Description ?? ""; 
-                mitre = tl.MitreTags ?? "T1059";
-                host = tl.UserOrHost ?? Environment.MachineName;
+            else if (item is TimelineItem tl)
+            {
+                title = tl.Category ?? title;
+                msg = tl.Description ?? "";
+                mitre = tl.MitreTags ?? "";
             }
 
-            var newAlert = new DetectedIssue 
-            { 
-                Title = title, 
-                Severity = "Critical", 
-                Explanation = msg, 
+            var newAlert = new DetectedIssue
+            {
+                Title = title,
+                Severity = "Medium",
+                Explanation = msg,
                 MitreTechniqueId = mitre,
                 RelatedEvents = relatedEvs,
-                Status = AlertStatus.Nouă 
+                Status = AlertStatus.Nouă
             };
-            
-            Application.Current.Dispatcher.Invoke(() => 
+
+            Application.Current.Dispatcher.Invoke(() =>
             {
                 DetectedIssues.Insert(0, newAlert);
                 LiveAlerts.Insert(0, newAlert);
                 IssuesView?.Refresh();
                 ReloadDashboardStats();
-                StatusMessage = "Alertă escaladată în Centrul de Combatere & Live SOC!";
-                OpenAlertModal(newAlert, host, show: false);
+                StatusMessage = "Alertă adăugată de analist în lista alertelor (gravitate medie).";
             });
         }
 
@@ -1798,15 +1545,6 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             var dialog = new OpenFileDialog { Title = "Selectează fișiere", Multiselect = true, Filter = "Toate fișierele (*.*)|*.*" };
             if (dialog.ShowDialog() == true) await ProcessFilesAsync(dialog.FileNames);
-        }
-
-        [RelayCommand]
-        private void PivotProcess(ProcessNode? node)
-        {
-            if (node == null) return;
-            SearchEventsText = node.PID.ToString();
-            StatusMessage = $"Filtrare investigație pe procesul: {node.ProcessName} (PID: {node.PID})";
-            SelectedTabIndex = 1;
         }
 
         [RelayCommand]
@@ -1990,7 +1728,6 @@ namespace LogAnalyzer.UI.ViewModels
             if (_liveStatus.Next(dropped, _liveThrottle.Suppressed) is { } statusText) LiveMonitoringStatusText = statusText;
             if (loudest is null) return;
 
-            IsAutoShieldTriggered = false;
             // a low or informational alert goes to the status bar only; the card opens for medium and above
             bool showToast = ShouldShowToast(loudest.Severity);
             if (showToast)
@@ -2040,7 +1777,6 @@ namespace LogAnalyzer.UI.ViewModels
             LiveAlerts.Clear();
             TotalLiveEventsCaptured = 0;
             IsLiveToastVisible = false;
-            IsCountermeasureModalVisible = false;
             LiveMonitoringStatusText = "Feed live curățat.";
         }
 
@@ -2048,27 +1784,6 @@ namespace LogAnalyzer.UI.ViewModels
         private void DismissLiveToast()
         {
             IsLiveToastVisible = false;
-        }
-
-        [RelayCommand]
-        private void DismissCountermeasureModal()
-        {
-            IsCountermeasureModalVisible = false;
-        }
-
-        [RelayCommand]
-        private void ExecuteIsolateHost()
-        {
-            if (MessageBox.Show("Izolați ÎNTREAGA stație de rețea (tot traficul de ieșire blocat)?\n\nPentru un singur program suspect folosiți „Izolare procese suspecte”, care lasă restul PC-ului conectat.",
-                    "Izolare stație", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            var res = RecordResponse(_hostDefense.IsolateHostFromNetwork());
-            StatusMessage = $"{res.Message}";
-            IsCountermeasureModalVisible = false;
-            _auditService.LogAction("HOST_ISOLATION", $"{OperatorName} - {res.Status} - {res.Message}");
-            MessageBox.Show(res.Message + (res.Success ? "\n\n(Puteți ridica izolarea oricând din bara laterală prin butonul de restaurare rețea)." : $"\n\n{res.ExecutionDetails}"),
-                res.Success ? "Izolare stație — verificată" : $"Izolare stație — {res.Status}",
-                MessageBoxButton.OK, 
-                res.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
 
         /// <summary>
@@ -2097,58 +1812,6 @@ namespace LogAnalyzer.UI.ViewModels
             MessageBox.Show(res.Success ? res.Message : $"{res.Message}\n\n{res.ExecutionDetails}", $"Restaurare rețea — {res.Status}", MessageBoxButton.OK,
                 res.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
-
-
-
-
-
-
-        [RelayCommand]
-        private void ExecuteKillProcess()
-        {
-            // Killing every process with a guessed name (the former behaviour) is not acceptable on evidence.
-            // The suspicious program is contained individually, scanned and documented in the containment tab.
-            IsCountermeasureModalVisible = false;
-            if (!OpenTab(13)) return;
-            StatusMessage = "Selectați programul în „Izolare procese suspecte”: i se blochează doar lui rețeaua, este scanat, iar incidentul se salvează cu probe.";
-        }
-
-        [RelayCommand]
-        private void ExecuteBlockIoC()
-        {
-            // Only addresses that appear in the alert itself, never a fixed address; the operator confirms.
-            var text = string.Join(" ", new[] { ActiveCountermeasureAlert?.Explanation ?? "" }
-                .Concat(ActiveCountermeasureAlert?.RelatedEvents?.Select(e => e.Message ?? "") ?? Enumerable.Empty<string>()));
-            var ips = Regex.Matches(text, @"\b(?:\d{1,3}\.){3}\d{1,3}\b").Select(m => m.Value).Distinct()
-                .Where(ip => LogAnalyzer.Dfir.Analysis.IpClassifier.IsExternal(ip)).ToList();
-            IsCountermeasureModalVisible = false;
-            if (ips.Count == 0)
-            {
-                MessageBox.Show("Alerta nu conține nicio adresă IP publică de blocat.", "Blocare IoC", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            if (MessageBox.Show($"Blocați în Windows Firewall traficul de ieșire către:\n\n{string.Join("\n", ips)}\n\nAdresele provin din textul alertei. Pentru fiecare se creează regula „DFIR_BLOCK_IOC <adresă>”, care se șterge din Windows Defender Firewall.",
-                    "Blocare IoC", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            foreach (var ip in ips)
-            {
-                var res = RecordResponse(_hostDefense.BlockMaliciousIoC(ip));
-                _auditService.LogAction("BLOCK_IOC_FIREWALL", $"{OperatorName} - Tinta: {ip}, {res.Status}: {res.Message}");
-                StatusMessage = res.Message;
-                if (!res.Success)
-                    MessageBox.Show($"{res.Message}\n\n{res.ExecutionDetails}", $"Blocare IoC — {res.Status}", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-
-
-
-
-
-
-
-
-
-
 
         private static readonly HashSet<string> ForensicExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -2484,7 +2147,6 @@ namespace LogAnalyzer.UI.ViewModels
             }
         }
 
-
         /// <summary>Parses one EVTX file into the working database (events + timeline); a problem is added to <paramref name="importErrors"/>, never skipped silently. Returns the events saved.</summary>
         private int IngestEvtxFile(string file, List<string> importErrors, System.Threading.CancellationToken ct = default)
         {
@@ -2672,77 +2334,24 @@ namespace LogAnalyzer.UI.ViewModels
                     var samSummary = _samAuditEngine.GetSummary(ev);
                     return new
                     {
-                        Events = ev, Anomalies = anomalies, Yara = yara, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
+                        Total = _databaseService.GetEventsCount(null, null, null), Events = ev, Anomalies = anomalies, Yara = yara, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
                         SamSummary = samSummary, Sam = _samAuditEngine.Analyze(ev), Dns = _dnsAuditEngine.Analyze(ev),
                         Compliance = _complianceAuditEngine.Evaluate(ev, ad, samSummary, yara.Count, anomalies.Count),
-                        Deltas = _adDeltaEngine.ExtractDeltas(ev), Azure = _azureAdEngine.Analyze(ev), Files = _fileServerEngine.Analyze(ev),
-                        Employees = _employeeActivityEngine.AnalyzeWorkHours(ev), Storage = _storageAnalyticsEngine.AnalyzeStorageRisks(ev),
-                        Lolbas = _lolbasEngine.Analyze(ev), Processes = _processLineageCorrelator.BuildLineageTrees(ev), Multi = _correlationEngine.CorrelateEvents(ev),
+                        Deltas = _adDeltaEngine.ExtractDeltas(ev), Files = _fileServerEngine.Analyze(ev),
+                        Employees = _employeeActivityEngine.AnalyzeWorkHours(ev),
+                        Lolbas = _lolbasEngine.Analyze(ev), Multi = _correlationEngine.CorrelateEvents(ev),
                     };
                 });
                 var eventsForAnalysis = bg.Events;
                 var anomalies = bg.Anomalies;
                 var yaraMatches = bg.Yara;
 
-                AiAnomalies.Clear();
-                int entropyCount = 0;
-                int masqCount = 0;
-                int offHoursCount = 0;
-
-                foreach (var a in anomalies)
-                {
-                    string type = "Anomalie Comportamentală";
-                    double score = 4.0;
-                    if (a.Title.Contains("Entropie"))
-                    {
-                        type = "Entropie Shannon";
-                        entropyCount++;
-                        score = 5.2;
-                    }
-                    else if (a.Title.Contains("Masquerading"))
-                    {
-                        type = "Process Masquerading";
-                        masqCount++;
-                        score = 7.8;
-                    }
-                    else if (a.Title.Contains("Nocturnă") || a.Title.Contains("Off-Hours"))
-                    {
-                        type = "Autentificare Nocturnă";
-                        offHoursCount++;
-                        score = 3.5;
-                    }
-
-                    AiAnomalies.Add(new AiAnomalyItem
-                    {
-                        AnomalyType = type,
-                        TargetEntity = MachineOf(a),
-                        Details = a.Explanation,
-                        Score = score,
-                        Severity = a.Severity,
-                        SeverityColor = a.Severity == "Critical" ? ThemeColors.Critical : a.Severity == "High" ? ThemeColors.High : ThemeColors.Medium,
-                        MitreId = a.MitreTechniqueId ?? "T1027",
-                        Timestamp = EvidenceTime(a.CreatedAt)
-                    });
-                }
-
-                foreach (var y in yaraMatches)
-                {
-                    AiAnomalies.Add(new AiAnomalyItem
-                    {
-                        AnomalyType = "Semnătură YARA",
-                        TargetEntity = MachineOf(y),
-                        Details = y.Explanation,
-                        Score = 8.5,
-                        Severity = y.Severity,
-                        SeverityColor = ThemeColors.Critical,
-                        MitreId = y.MitreTechniqueId ?? "T1059",
-                        Timestamp = EvidenceTime(y.CreatedAt)
-                    });
-                }
+                int entropyCount = anomalies.Count(a => a.Title.Contains("Entropie"));
+                int masqCount = anomalies.Count(a => a.Title.Contains("Masquerading"));
+                int offHoursCount = anomalies.Count(a => !a.Title.Contains("Entropie") && !a.Title.Contains("Masquerading") && (a.Title.Contains("Nocturnă") || a.Title.Contains("Off-Hours")));
 
                 AiHighEntropyCount = entropyCount;
                 AiMasqueradingCount = masqCount;
-                AiOffHoursCount = offHoursCount;
                 AiYaraMatchesCount = yaraMatches.Count;
 
                 int totalCount = anomalies.Count + yaraMatches.Count;
@@ -2759,7 +2368,6 @@ namespace LogAnalyzer.UI.ViewModels
                 AiRiskColor = evidence ? explainableRisk.LevelColor : NeutralRiskColor;
                 AiExecutiveSummary = evidence ? explainableRisk.ExecutiveSummaryRo
                     : eventsForAnalysis.Count > 0 ? "Nicio analiză în această sesiune: importați sau colectați jurnale ori apăsați butonul de analiză." : NoDataSummary;
-                AiTacticalRecommendation = "1. Examinați factorii de risc ponderați din tabelul explicabil.\n2. Verificați alertele Kerberos/AD și procesele LOLBAS identificate.\n3. Generați draftul de notificare NIS2 / DNSC dacă incidentul este semnificativ.\n4. Exportați lanțul de custodie în format CASE/UCO 1.3.";
 
                 ExplainableRiskFactors.Clear();
                 foreach (var factor in explainableRisk.Factors.Where(_ => evidence))
@@ -2767,8 +2375,11 @@ namespace LogAnalyzer.UI.ViewModels
                     ExplainableRiskFactors.Add(factor);
                 }
 
-                // Analiză ADAudit Plus & Kerberos Active Directory
+                // Analiză: Plus & Kerberos Active Directory
                 var adSummary = bg.Ad;
+                AdAnalysisScopeText = bg.Total > eventsForAnalysis.Count
+                    ? $"Analizate cele mai noi {eventsForAnalysis.Count:N0} din {bg.Total:N0} evenimente; restul nu intră în tabelele și cifrele de mai jos."
+                    : $"Analizate {eventsForAnalysis.Count:N0} evenimente.";
                 AdEventsAnalyzedCount = adSummary.TotalAdEventsAnalyzed;
                 AdAccountsCreatedCount = adSummary.UserAccountsCreated;
                 AdAccountsModifiedCount = adSummary.UserAccountsModified;
@@ -2794,7 +2405,7 @@ namespace LogAnalyzer.UI.ViewModels
                     UbaAnomalies.Add(uf);
                 }
 
-                // Analiză ADAudit Standalone PC & SAM Forensics (pentru PC-uri izolate / fără domeniu)
+                // Analiză: Standalone PC & SAM Forensics (pentru PC-uri izolate / fără domeniu)
                 var samSummary = bg.SamSummary;
                 SamAccountsCreatedCount = samSummary.LocalAccountsCreated;
                 SamAccountsDeletedCount = samSummary.LocalAccountsDeleted;
@@ -2810,7 +2421,7 @@ namespace LogAnalyzer.UI.ViewModels
                     StandaloneSamFindings.Add(sf);
                 }
 
-                // Analiză ADAudit DNS Server & Zone Changes
+                // Analiză: DNS Server & Zone Changes
                 var dnsFindings = bg.Dns;
                 DnsFindings.Clear();
                 foreach (var df in dnsFindings)
@@ -2826,7 +2437,7 @@ namespace LogAnalyzer.UI.ViewModels
                     ComplianceResults.Add(cr);
                 }
 
-                // Analiză ADAudit Delta Valori Atribute Active Directory (Before / After)
+                // Analiză: Delta Valori Atribute Active Directory (Before / After)
                 var deltas = bg.Deltas;
                 AdAttributeDeltas.Clear();
                 foreach (var d in deltas)
@@ -2834,15 +2445,7 @@ namespace LogAnalyzer.UI.ViewModels
                     AdAttributeDeltas.Add(d);
                 }
 
-                // Analiză ADAudit Azure AD & Cloud Hybrid Identity
-                var azure = bg.Azure;
-                AzureAdFindings.Clear();
-                foreach (var az in azure)
-                {
-                    AzureAdFindings.Add(az);
-                }
-
-                // Analiză ADAudit File Server, NAS & Ransomware Pattern
+                // Analiză: File Server, NAS & Ransomware Pattern
                 var files = bg.Files;
                 FileServerFindings.Clear();
                 foreach (var fs in files)
@@ -2850,20 +2453,12 @@ namespace LogAnalyzer.UI.ViewModels
                     FileServerFindings.Add(fs);
                 }
 
-                // Analiză ADAudit Employee Work Hours & Session Activity
+                // Analiză: Employee Work Hours & Session Activity
                 var emp = bg.Employees;
                 EmployeeActivities.Clear();
                 foreach (var ea in emp)
                 {
                     EmployeeActivities.Add(ea);
-                }
-
-                // Analiză ADAudit File Storage, Open ACLs & Orphaned SIDs
-                var stor = bg.Storage;
-                StorageAuditItems.Clear();
-                foreach (var si in stor)
-                {
-                    StorageAuditItems.Add(si);
                 }
 
                 // Analiză LOLBAS & Relații Anomale Părinte-Copil
@@ -2874,21 +2469,7 @@ namespace LogAnalyzer.UI.ViewModels
                     LolbasFindings.Add(lf);
                 }
 
-                // Corelare Arbore Procese (Process Lineage Tree - Sysmon EID 1 & 4688)
-                var procs = bg.Processes;
-                CorrelatedProcessLineage.Clear();
-                foreach (var p in procs)
-                {
-                    CorrelatedProcessLineage.Add(p);
-                }
-
-                // Corelare Multi-Eveniment Temporală (ex: Brute-Force -> Logon Success, Ransomware VSS Delete)
                 var multiCorrelations = bg.Multi;
-                MultiEventCorrelations.Clear();
-                foreach (var mc in multiCorrelations)
-                {
-                    MultiEventCorrelations.Add(mc);
-                }
 
                 // Matricea MITRE ATT&CK: detecțiile reale și acoperirea regulilor încărcate
                 PopulateMitreMatrix();
@@ -3018,50 +2599,6 @@ namespace LogAnalyzer.UI.ViewModels
             }
         }
 
-        [RelayCommand]
-        private void RunTimelineDiff()
-        {
-            try
-            {
-                var dialog = new OpenFileDialog
-                {
-                    Title = "Selectează Cronologia Baseline Curată (CSV / Golden Image)",
-                    Filter = "Fișiere CSV (*.csv)|*.csv|Toate Fișierele (*.*)|*.*"
-                };
-
-                if (dialog.ShowDialog() == true)
-                {
-                    var baselineItems = new List<TimelineItem>();
-                    var lines = File.ReadAllLines(dialog.FileName);
-                    foreach (var line in lines.Skip(1))
-                    {
-                        var parts = line.Split(',');
-                        if (parts.Length >= 5)
-                        {
-                            baselineItems.Add(new TimelineItem
-                            {
-                                Source = parts[1].Trim('"'),
-                                Category = parts[2].Trim('"'),
-                                Description = parts.Length > 6 ? parts[6].Trim('"') : parts[4].Trim('"')
-                            });
-                        }
-                    }
-
-                    var diffEngine = new TimelineDiffEngine();
-                    var diffResult = diffEngine.CompareTimelines(TimelineItems, baselineItems);
-
-                    MessageBox.Show(
-                        $"{diffResult.SummaryRo}\n\nEvenimente suspecte unice izolate: {diffResult.TotalDiffCount}\nEvenimente comune cu baseline: {diffResult.CommonBaselineEvents.Count}",
-                        "Rezultat Diferențial Cronologie (Timeline Diff)",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Eroare la analiza diferențială: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
     }
 
     public class ProcessNode
@@ -3114,15 +2651,4 @@ namespace LogAnalyzer.UI.ViewModels
         public string DotColor { get; set; } = ThemeColors.Critical;
     }
 
-    public class AiAnomalyItem
-    {
-        public string AnomalyType { get; set; } = string.Empty;
-        public string TargetEntity { get; set; } = string.Empty;
-        public string Details { get; set; } = string.Empty;
-        public double Score { get; set; }
-        public string Severity { get; set; } = "High";
-        public string SeverityColor { get; set; } = ThemeColors.Critical;
-        public string MitreId { get; set; } = "T1027";
-        public string Timestamp { get; set; } = string.Empty;
-    }
 }

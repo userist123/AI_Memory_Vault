@@ -23,7 +23,13 @@ namespace LogAnalyzer.Core.Services
             var list = events.ToList();
             summary.TotalAdEventsAnalyzed = list.Count;
             summary.PrivilegedGroupChanges = list.Count(e => (e.EventId == 4728 || e.EventId == 4732 || e.EventId == 4756) && e.Message != null && (e.Message.Contains("Domain Admins", StringComparison.OrdinalIgnoreCase) || e.Message.Contains("Enterprise Admins", StringComparison.OrdinalIgnoreCase) || e.Message.Contains("Schema Admins", StringComparison.OrdinalIgnoreCase)));
-            summary.GpoPolicyChanges = list.Count(e => e.EventId == 5136 || e.EventId == 5137 || e.EventId == 5141 || (e.Message != null && e.Message.Contains("groupPolicyContainer", StringComparison.OrdinalIgnoreCase)));
+            summary.GpoPolicyChanges = list.Count(e => e.EventId == 4739 || (e.EventId is 5136 or 5137 or 5141
+                && ((e.Message ?? "") + (e.XmlData ?? "")).Contains("groupPolicyContainer", StringComparison.OrdinalIgnoreCase)));
+            summary.UserAccountsCreated = list.Count(e => e.EventId == 4720);
+            summary.UserAccountsModified = list.Count(e => e.EventId == 4738);
+            summary.UserAccountsDeleted = list.Count(e => e.EventId == 4726);
+            summary.PasswordResets = list.Count(e => e.EventId == 4724);
+            summary.AccountLockouts = list.Count(e => e.EventId == 4740);
             summary.KerberosAttacksDetected = Analyze(list).Count;
 
             return summary;
@@ -40,21 +46,21 @@ namespace LogAnalyzer.Core.Services
 
             // 1. Kerberoasting (T1558.003)
             var kerbEvents = list.Where(e => e.EventId == 4769 && e.Message != null &&
-                (e.Message.Contains("0x17", StringComparison.OrdinalIgnoreCase) || e.Message.Contains("Ticket Options: 0x40810010", StringComparison.OrdinalIgnoreCase)) &&
+                e.Message.Contains("0x17", StringComparison.OrdinalIgnoreCase) &&
                 !IsMachineOrKrbtgtAccount(e.Message)).ToList();
 
             foreach (var g in kerbEvents.GroupBy(e => ExtractServiceAccount(e.Message)))
             {
-                var first = g.Min(e => e.TimeCreated);
+                var first = EventTimeText.Utc(g.Min(e => e.TimeCreated));
                 var last = g.Max(e => e.TimeCreated);
                 findings.Add(new KerberosAdFinding
                 {
                     Category = "Credential Access",
-                    AttackType = "Kerberoasting (TGS Request RC4-HMAC)",
+                    AttackType = "Indiciu de Kerberoasting (cereri de tichet cu RC4)",
                     Severity = "High",
-                    TargetAccount = $"SPN / Cont Serviciu: {g.Key}",
+                    TargetAccount = $"Serviciu: {g.Key}",
                     MitreTechniqueId = "T1558.003",
-                    Description = $"Detectate {g.Count()} cereri TGS cu criptare slabă RC4 (0x17) pentru '{g.Key}' (interval {first:HH:mm:ss} - {last:HH:mm:ss}). Risc de offline password cracking.",
+                    Description = $"{g.Count()} cereri de tichet de serviciu (EID 4769) cu criptare RC4 (0x17) pentru „{g.Key}” (între {first} și {EventTimeText.Utc(last)}). RC4 permite încercarea de spargere a parolei în afara domeniului; verificați dacă cererile sunt legitime.",
                     Timestamp = last
                 });
             }
@@ -73,11 +79,11 @@ namespace LogAnalyzer.Core.Services
                 findings.Add(new KerberosAdFinding
                 {
                     Category = "Credential Access",
-                    AttackType = "AS-REP Roasting (Pre-Authentication Disabled)",
+                    AttackType = "Indiciu de AS-REP Roasting (fără pre-autentificare)",
                     Severity = "High",
-                    TargetAccount = $"Cont Utilizator: {g.Key}",
+                    TargetAccount = $"Cont: {g.Key}",
                     MitreTechniqueId = "T1558.004",
-                    Description = $"Cerere TGT fără pre-autentificare Kerberos pentru utilizatorul '{g.Key}'. Permite extragerea hash-ului AS-REP pentru spargere offline.",
+                    Description = $"Cerere de tichet (EID 4768) fără pre-autentificare Kerberos pentru contul „{g.Key}”. Un astfel de cont permite încercarea de spargere a parolei în afara domeniului.",
                     Timestamp = last
                 });
             }
@@ -93,11 +99,11 @@ namespace LogAnalyzer.Core.Services
                 findings.Add(new KerberosAdFinding
                 {
                     Category = "Credential Access",
-                    AttackType = "DCSync Attack (DS-Replication Abuse)",
+                    AttackType = "Indiciu de DCSync (drepturi de replicare folosite)",
                     Severity = "Critical",
-                    TargetAccount = $"Apelant Neautorizat: {g.Key}",
+                    TargetAccount = $"Apelant: {g.Key}",
                     MitreTechniqueId = "T1003.006",
-                    Description = $"Apel neautorizat al drepturilor de replicare director (Get-Changes-All). Tentativă de extragere a bazei de date ntds.dit și hash-urilor KRBTGT.",
+                    Description = $"Folosire a drepturilor de replicare a directorului (EID 4662) de către un cont pe care aplicația nu îl recunoaște drept controler de domeniu (recunoașterea se face doar după nume). Verificați contul.",
                     Timestamp = last
                 });
             }
@@ -115,11 +121,11 @@ namespace LogAnalyzer.Core.Services
                 findings.Add(new KerberosAdFinding
                 {
                     Category = "Defense Evasion / Persistence",
-                    AttackType = "DCShadow Attack (Rogue Domain Controller Injection)",
+                    AttackType = "Indiciu de DCShadow (înregistrare ca DC)",
                     Severity = "Critical",
-                    TargetAccount = $"Cont Suspect: {g.Key}",
+                    TargetAccount = $"Cont: {g.Key}",
                     MitreTechniqueId = "T1207",
-                    Description = $"Detectată înregistrare de SPN sau obiect nTDSDSA de Domain Controller de către o entitate neautorizată. Tentativă de injectare modificări AD ocolind SIEM-ul.",
+                    Description = $"Eveniment (EID 4742 / 5137) cu SPN de catalog global sau obiect nTDSDSA, făcut de un cont pe care aplicația nu îl recunoaște drept controler de domeniu (doar după nume). Verificați modificarea.",
                     Timestamp = last
                 });
             }
@@ -153,7 +159,7 @@ namespace LogAnalyzer.Core.Services
 
         private static string ExtractServiceAccount(string? msg)
         {
-            if (string.IsNullOrEmpty(msg)) return "UnknownService";
+            if (string.IsNullOrEmpty(msg)) return EventFields.Unknown;
             var match = Regex.Match(msg, @"Service Name:\s*([^\r\n\t]+)", RegexOptions.IgnoreCase);
             if (match.Success)
             {
@@ -165,14 +171,14 @@ namespace LogAnalyzer.Core.Services
 
         private static string ExtractTargetUser(string? msg)
         {
-            if (string.IsNullOrEmpty(msg)) return "UnknownAccount";
+            if (string.IsNullOrEmpty(msg)) return EventFields.Unknown;
             var match = Regex.Match(msg, @"(?:TargetUserName|Account Name):\s*([^\r\n\t]+)", RegexOptions.IgnoreCase);
             if (match.Success)
             {
                 var val = match.Groups[1].Value.Trim();
                 if (!string.IsNullOrEmpty(val) && !val.Equals("-")) return val;
             }
-            return "UnknownAccount";
+            return EventFields.Unknown;
         }
     }
 }

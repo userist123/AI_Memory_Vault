@@ -204,7 +204,7 @@ public sealed class ExportAuditTests : IDisposable
         ["StationControlViewModel.PickFolder"] = "the picker helper itself: returns the folder; every caller that writes is checked here",
         ["StationControlViewModel.ChooseOfficerExportFolder"] = "only chooses and remembers the folder; writes nothing",
         ["MainViewModel.LoadFolderAsync"] = "reads a folder of logs or a storage medium (read)",
-        ["MainViewModel.SelectCollectionOutputDir"] = "only chooses the folder; the writes of the legacy collector and of the syslog listener are audited in StartCollectionAsync / StartSyslog (ExportAudit.RunAsync / Run, finding B3)",
+        ["MainViewModel.SelectCollectionOutputDir"] = "only chooses the folder; the writes of the legacy collector are audited in StartCollectionAsync (ExportAudit.RunAsync, finding B3)",
     };
 
     /// <summary>
@@ -410,11 +410,11 @@ public sealed class ExportAuditTests : IDisposable
     }
 
     [Fact]
-    public void The_legacy_collector_and_the_syslog_listener_write_through_the_export_audit()
+    public void The_legacy_collector_writes_through_the_export_audit()
     {
         var text = File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "MainViewModel.cs"));
         var decls = MethodDecl.Matches(text).Cast<Match>().ToList();
-        foreach (var (name, call) in new[] { ("StartCollectionAsync", "ExportAudit.RunAsync("), ("StartSyslog", "ExportAudit.Run(") })
+        foreach (var (name, call) in new[] { ("StartCollectionAsync", "ExportAudit.RunAsync(") })
         {
             var decl = decls.Single(d => d.Groups[1].Value == name);
             var next = decls.First(d => d.Index > decl.Index);

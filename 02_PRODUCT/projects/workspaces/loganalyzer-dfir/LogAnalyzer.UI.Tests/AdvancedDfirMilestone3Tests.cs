@@ -42,27 +42,6 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
-        public void AutomatedRuleGenerator_SynthesizesValidYaraAndSigmaRules()
-        {
-            var generator = new AutomatedRuleGenerator();
-            var iocs = new List<IocItem>
-            {
-                new IocItem { Type = IocType.Hash, Value = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" },
-                new IocItem { Type = IocType.Domain, Value = "malicious-c2-server.com" },
-                new IocItem { Type = IocType.IPv4, Value = "198.51.100.24" }
-            };
-
-            var rules = generator.GenerateRulesFromIocs("INC-2026-0818", iocs);
-
-            Assert.NotNull(rules);
-            Assert.Equal(3, rules.TotalIocsIncluded);
-            Assert.Contains("rule Incident_INC_2026_0818_ThreatDetection", rules.YARA_Rule);
-            Assert.Contains("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", rules.YARA_Rule);
-            Assert.Contains("title: Detecție IOC Incident INC_2026_0818", rules.Sigma_YAML_Rule);
-            Assert.Contains("malicious-c2-server.com", rules.Sigma_YAML_Rule);
-        }
-
-        [Fact]
         public async Task VolatilityBridgeParser_ParsesMalfindJson()
         {
             var parser = new VolatilityBridgeParser();

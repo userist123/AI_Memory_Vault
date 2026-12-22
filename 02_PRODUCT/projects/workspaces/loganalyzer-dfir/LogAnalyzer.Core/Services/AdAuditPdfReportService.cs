@@ -18,7 +18,6 @@ namespace LogAnalyzer.Core.Services
             IEnumerable<StandaloneSamFinding> samFindings,
             IEnumerable<UbaAnomalyItem> ubaAnomalies,
             IEnumerable<ComplianceCheckResult> complianceResults,
-            IEnumerable<AzureAdFinding>? azureFindings = null,
             IEnumerable<FileServerAuditFinding>? fileFindings = null,
             bool isAirGapped = true)
         {
@@ -28,7 +27,6 @@ namespace LogAnalyzer.Core.Services
             var sList = samFindings?.ToList() ?? new List<StandaloneSamFinding>();
             var uList = ubaAnomalies?.ToList() ?? new List<UbaAnomalyItem>();
             var compList = complianceResults?.ToList() ?? new List<ComplianceCheckResult>();
-            var azList = azureFindings?.ToList() ?? new List<AzureAdFinding>();
             var fsList = fileFindings?.ToList() ?? new List<FileServerAuditFinding>();
 
             var doc = Document.Create(container =>
@@ -47,9 +45,9 @@ namespace LogAnalyzer.Core.Services
                         {
                             row.RelativeItem().Column(c =>
                             {
-                                c.Item().Text(isAirGapped ? "STANDALONE ENDPOINT FORENSICS & SAM AUDIT" : "ACTIVE DIRECTORY & ENTERPRISE ADAUDIT 360")
+                                c.Item().Text(isAirGapped ? "STANDALONE ENDPOINT FORENSICS & SAM AUDIT" : "AUDIT ACTIVE DIRECTORY")
                                     .Bold().FontSize(15).FontColor("#0f172a");
-                                c.Item().Text($"ADAUDIT PLUS & FORENSIC SUITE | Raport Executiv Forensice & Conformitate | {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC")
+                                c.Item().Text($"LogAnalyzer | Raport din evenimentele analizate | {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC")
                                     .FontSize(8.5f).FontColor("#64748b");
                             });
 
@@ -75,7 +73,7 @@ namespace LogAnalyzer.Core.Services
 
                             if (isAirGapped)
                             {
-                                AddKpiCard(row, "EVENIMENTE AUDIT", (samSummary?.LocalAccountsCreated ?? 0) + (samSummary?.LocalAdminGroupModifications ?? 0) + 120, "#0284c7", "Jurnale Securitate");
+                                AddKpiCard(row, "EVENIMENTE", adSummary?.TotalAdEventsAnalyzed ?? 0, "#0284c7", "Jurnale analizate");
                                 AddKpiCard(row, "ADMINI SAM", samSummary?.LocalAdminGroupModifications ?? 0, (samSummary?.LocalAdminGroupModifications ?? 0) > 0 ? "#ef4444" : "#10b981", "Modificări Membri");
                                 AddKpiCard(row, "MEDII USB", samSummary?.UsbStorageEventsCount ?? 0, (samSummary?.UsbStorageEventsCount ?? 0) > 0 ? "#f59e0b" : "#10b981", "USBSTOR Conectate");
                                 AddKpiCard(row, "ALTERĂRI POLITICI", samSummary?.AuditPolicyTamperingCount ?? 0, (samSummary?.AuditPolicyTamperingCount ?? 0) > 0 ? "#ef4444" : "#10b981", "auditpol / EID 4719");
@@ -84,10 +82,10 @@ namespace LogAnalyzer.Core.Services
                             else
                             {
                                 AddKpiCard(row, "EVENIMENTE AD", adSummary?.TotalAdEventsAnalyzed ?? 0, "#0284c7", "Jurnale Domeniu");
-                                AddKpiCard(row, "ATACURI KERBEROS", adSummary?.KerberosAttacksDetected ?? 0, (adSummary?.KerberosAttacksDetected ?? 0) > 0 ? "#ef4444" : "#10b981", "Kerberoast / AS-REP");
+                                AddKpiCard(row, "INDICII KERBEROS", adSummary?.KerberosAttacksDetected ?? 0, (adSummary?.KerberosAttacksDetected ?? 0) > 0 ? "#ef4444" : "#10b981", "Kerberoast / AS-REP");
                                 AddKpiCard(row, "GRUPURI PRIVILEGIATE", adSummary?.PrivilegedGroupChanges ?? 0, (adSummary?.PrivilegedGroupChanges ?? 0) > 0 ? "#ef4444" : "#10b981", "Domain Admins");
                                 AddKpiCard(row, "ALTERĂRI GPO", adSummary?.GpoPolicyChanges ?? 0, (adSummary?.GpoPolicyChanges ?? 0) > 0 ? "#f59e0b" : "#10b981", "Politici Modificate");
-                                AddKpiCard(row, "ANOMALII UBA", uList.Count, uList.Count > 0 ? "#f97316" : "#10b981", "Deviații de Sesiune");
+                                AddKpiCard(row, "CONECTĂRI DE VERIFICAT", uList.Count, uList.Count > 0 ? "#f97316" : "#10b981", "EID 4624 / 4625");
                             }
                         });
 
@@ -142,12 +140,12 @@ namespace LogAnalyzer.Core.Services
                         }
                         else
                         {
-                            col.Item().Text("1. Detecții Atacuri Active Directory & Kerberos")
+                            col.Item().Text("1. Indicii Active Directory și Kerberos")
                                 .Bold().FontSize(11).FontColor("#0f172a");
 
                             if (kList.Count == 0)
                             {
-                                col.Item().Background("#f8fafc").Padding(8).Text("Niciun atac Kerberos / Active Directory detectat.").Italic();
+                                col.Item().Background("#f8fafc").Padding(8).Text("Regulile aplicației nu au găsit indicii în evenimentele analizate. Aceasta nu dovedește că nu a existat un atac.").Italic();
                             }
                             else
                             {
@@ -238,7 +236,7 @@ namespace LogAnalyzer.Core.Services
                                 cBox.Spacing(2);
                                 cBox.Item().Text("INTEGRITATE PROBATORIE & LANȚ DE CUSTODIE (ISO/IEC 27042)")
                                     .Bold().FontSize(8f).FontColor("#334155");
-                                cBox.Item().Text("Toate evenimentele analizate și metadatele aferente sunt imutabile și indexate cu hash-uri criptografice SHA-256 în depozitul securizat SQLCipher.")
+                                cBox.Item().Text("Acest raport nu verifică integritatea probelor. Ea se verifică în fluxul de investigație și în lanțul de custodie al cazului.")
                                     .FontSize(7.5f).FontColor("#64748b");
                             });
                     });
@@ -249,7 +247,7 @@ namespace LogAnalyzer.Core.Services
                         col.Item().LineHorizontal(0.5f).LineColor("#cbd5e1");
                         col.Item().PaddingTop(4).Row(row =>
                         {
-                            row.RelativeItem().Text("LogAnalyzer Enterprise — Threat Operations & Incident Command Center | Conformitatea nu este atestată automat de acest raport")
+                            row.RelativeItem().Text("LogAnalyzer | Conformitatea nu este atestată automat de acest raport")
                                 .FontSize(7.5f).FontColor("#94a3b8");
                             row.ConstantItem(80).AlignRight().DefaultTextStyle(s => s.FontSize(7.5f).FontColor("#94a3b8")).Text(x =>
                             {

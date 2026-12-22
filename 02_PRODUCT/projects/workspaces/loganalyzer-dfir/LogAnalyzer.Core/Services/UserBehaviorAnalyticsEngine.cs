@@ -26,7 +26,7 @@ namespace LogAnalyzer.Core.Services
             // 1. Autentificări în afara orelor (context, nu penalizare) - Agregat per Utilizator. Fără program de lucru definit se
             //    listează intervalul nocturn 23:00 - 06:00 ca informație, fără a-l considera o abatere.
             var offHoursLogons = list.Where(e => e.EventId == 4624 &&
-                (workingHours is null ? e.TimeCreated.Hour >= 23 || e.TimeCreated.Hour < 6 : !workingHours.Contains(TimeOnly.FromDateTime(e.TimeCreated)))).ToList();
+                (workingHours is null ? Local(e).Hour >= 23 || Local(e).Hour < 6 : !workingHours.Contains(TimeOnly.FromDateTime(Local(e))))).ToList();
             string hoursNote = workingHours is null
                 ? "Context, neevaluat: programul de lucru nu este definit (intervalul 23:00-06:00 este doar informație)."
                 : $"Comparație cu programul de lucru al profilului ({workingHours.Describe()}); nu este o penalizare automată.";
@@ -42,11 +42,11 @@ namespace LogAnalyzer.Core.Services
                 anomalies.Add(new UbaAnomalyItem
                 {
                     Username = g.Key,
-                    Workstation = g.FirstOrDefault()?.Event.MachineName ?? "Workstation",
-                    AnomalyType = "Autentificare în Afara Orelor Normale (Off-Hours Logon)",
+                    Workstation = g.First().Event.MachineName ?? EventFields.Unknown,
+                    AnomalyType = "Conectare în afara orelor de lucru (context)",
                     Severity = "Info",
                     RiskWeight = 0.0,
-                    Description = $"Utilizatorul {g.Key} a înregistrat {g.Count()} autentificări în afara orelor între {first:HH:mm} și {last:HH:mm}. {hoursNote}",
+                    Description = $"Utilizatorul {g.Key} a înregistrat {g.Count()} autentificări în afara orelor între {EventTimeText.Utc(first)} și {EventTimeText.Utc(last)}. {hoursNote}",
                     Timestamp = last
                 });
             }
@@ -71,10 +71,10 @@ namespace LogAnalyzer.Core.Services
                         {
                             Username = userGroup.Key,
                             Workstation = $"{e1.MachineName}, {e2.MachineName}",
-                            AnomalyType = "Sesiuni Concurente Multi-Stație (Impossible Concurrent Logon)",
-                            Severity = "Critical",
+                            AnomalyType = "Conectări pe două stații la interval scurt",
+                            Severity = "Medium",
                             RiskWeight = 90.0,
-                            Description = $"Utilizatorul {userGroup.Key} s-a autentificat simultan pe {e1.MachineName} și {e2.MachineName} într-un interval de {Math.Round((e2.TimeCreated - e1.TimeCreated).TotalMinutes, 1)} minute.",
+                            Description = $"Contul {userGroup.Key} are conectări reușite (EID 4624) pe {e1.MachineName} și pe {e2.MachineName} la {Math.Round((e2.TimeCreated - e1.TimeCreated).TotalMinutes, 1)} minute distanță. Aceasta poate fi activitate normală.",
                             Timestamp = e2.TimeCreated
                         });
                         break;
@@ -105,11 +105,11 @@ namespace LogAnalyzer.Core.Services
                         anomalies.Add(new UbaAnomalyItem
                         {
                             Username = userGroup.Key,
-                            Workstation = subsequentSuccess.Event.MachineName ?? "Workstation",
-                            AnomalyType = "Succes după Rafală Eșuată (Brute-Force Compromise)",
-                            Severity = "Critical",
+                            Workstation = subsequentSuccess.Event.MachineName ?? EventFields.Unknown,
+                            AnomalyType = "Conectare reușită după mai multe eșecuri",
+                            Severity = "High",
                             RiskWeight = 95.0,
-                            Description = $"Contul {userGroup.Key} a înregistrat {userGroup.Count()} eșecuri consecutive urmate de o autentificare reușită la {subsequentSuccess.Event.TimeCreated:HH:mm:ss}.",
+                            Description = $"Contul {userGroup.Key} are {userGroup.Count()} conectări eșuate (EID 4625) în datele analizate, ultima la {EventTimeText.Utc(lastFail)}, și o conectare reușită la {EventTimeText.Utc(subsequentSuccess.Event.TimeCreated)}. Verificați dacă a fost ghicită parola.",
                             Timestamp = subsequentSuccess.Event.TimeCreated
                         });
                     }
@@ -118,6 +118,9 @@ namespace LogAnalyzer.Core.Services
 
             return anomalies;
         }
+
+        /// <summary>Working hours are local hours: the event's instant in this computer's time zone.</summary>
+        private static DateTime Local(ParsedEvent e) => EventTimeText.ToUtc(e.TimeCreated).ToLocalTime();
 
         private static bool IsRealUser(string? user)
         {

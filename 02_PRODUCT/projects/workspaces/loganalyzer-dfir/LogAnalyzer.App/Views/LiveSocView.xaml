@@ -62,6 +62,7 @@
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                     <TextBlock DockPanel.Dock="Left" Text="Flux de telemetrie în timp real" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding LiveFeedLimitText}" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}"/>
                 </DockPanel>
                 <DataGrid Grid.Row="1" ItemsSource="{Binding LiveStreamingEvents}" SelectedItem="{Binding SelectedLiveStreamingEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                     <DataGrid.Columns>

@@ -64,7 +64,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = mshtaUrl ? "T1218.005" : scriptFromDownload ? "T1204.002" : "T1105",
                     MitreTacticName = mshtaUrl ? "Defense Evasion" : scriptFromDownload ? "Execution" : "Command and Control",
                     Explanation = $"Pe [{ev.MachineName}] o unealtă a sistemului (certutil, curl, mshta sau wscript/cscript) a adus un fișier din Internet sau a pornit un script din Descărcări/Temp. Este calea obișnuită prin care ajunge un program rău pe stație după un mesaj înșelător. Verificați cine a rulat comanda (vedeți evenimentul) și ce fișier a rezultat.",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -81,7 +81,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1490",
                     MitreTacticName = "Impact",
                     Explanation = $"Detectată execuția comenzii de distrugere a copiilor de rezervă pe hostul [{ev.MachineName}]. Tehnica este caracteristică etapelor premergătoare criptării de către grupările de Ransomware (LockBit, BlackCat, Akira).",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -96,7 +96,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1059.001",
                     MitreTacticName = "Execution",
                     Explanation = $"A fost interceptată o execuție suspectă de script PowerShell ascuns/obfuscat pe [{ev.MachineName}]. Comanda încearcă descărcarea de payload direct în memorie sau eludarea politicilor de execuție.",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -111,7 +111,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1003.001",
                     MitreTacticName = "Credential Access",
                     Explanation = $"Un proces a solicitat drepturi de acces la memoria procesului de autentificare LSASS pe [{ev.MachineName}]. Indicator puternic de atac cu unelte de tip Mimikatz sau Procdump.",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -128,7 +128,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1033",
                     MitreTacticName = "Discovery",
                     Explanation = $"Comandă de enumerare a privilegiilor utilizatorului sau a membrilor grupurilor de administratori executată pe [{ev.MachineName}].",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -143,7 +143,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1136.001",
                     MitreTacticName = "Persistence",
                     Explanation = $"A fost creat un cont local nou sau a fost adăugat un membru într-un grup administrativ pe [{ev.MachineName}].",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -163,7 +163,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1070.001",
                     MitreTacticName = "Defense Evasion",
                     Explanation = $"Golire de jurnal ({channel}) (EID {ev.EventId} / wevtutil cl) pe [{ev.MachineName}]. Golirea poate fi mentenanță planificată sau ascundere de urme după compromitere; {clear.Reason}",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -179,7 +179,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1543.003",
                     MitreTacticName = "Persistence",
                     Explanation = $"A fost înregistrat un nou serviciu de sistem pe [{ev.MachineName}]. {ev.Message}",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -204,7 +204,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1068",
                     MitreTacticName = "Privilege Escalation",
                     Explanation = $"A fost detectată tentativa de încărcare a unui driver de sistem vulnerabil cunoscut (BYOVD - Bring Your Own Vulnerable Driver) pe [{ev.MachineName}]. Atacatorii folosesc această tehnică pentru a eluda EDR-ul și a obține execuție de cod la nivel de Kernel Ring 0.",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -221,7 +221,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1055.012",
                     MitreTacticName = "Defense Evasion",
                     Explanation = $"A fost detectată o anomalie gravă de memorie RAM pe [{ev.MachineName}]: un proces legitim de sistem a fost golit și injectat cu cod malițios direct în memorie fără scriere de fișiere pe disc (Process Hollowing).",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -238,7 +238,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1200",
                     MitreTacticName = "Initial Access",
                     Explanation = $"A fost detectat un dispozitiv hardware neautorizat care simulează tastarea umană la viteză mare (BadUSB/Rubber Ducky) încercând injectarea de comenzi pe [{ev.MachineName}].",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -255,7 +255,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1539",
                     MitreTacticName = "Credential Access",
                     Explanation = $"Tentativă de extragere a bazelor de date cu credențiale și cookie-uri de sesiune OAuth/MFA din browser pe [{ev.MachineName}].",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -269,8 +269,8 @@ namespace LogAnalyzer.Core.Services.Network
                     Severity = "High",
                     MitreTechniqueId = "T1557.001",
                     MitreTacticName = "Credential Access",
-                    Explanation = $"Activitate malițioasă de broadcast/spoofing LLMNR/NBT-NS detectată în subrețea pe [{ev.MachineName}]. Un atacator interceptează hash-urile de autentificare NTLMv2.",
-                    CreatedAt = DateTime.UtcNow,
+                    Explanation = $"Textul unui eveniment de pe [{ev.MachineName}] numește o unealtă de tip Responder / Inveigh / ntlmrelayx. Aplicația nu a observat trafic de rețea; verificați dacă unealta a rulat.",
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -286,7 +286,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1134.001",
                     MitreTacticName = "Privilege Escalation",
                     Explanation = $"Tentativă de escaladare la NT AUTHORITY\\SYSTEM prin exploatarea dreptului SeImpersonatePrivilege pe [{ev.MachineName}].",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -300,8 +300,8 @@ namespace LogAnalyzer.Core.Services.Network
                     Severity = "High",
                     MitreTechniqueId = "T1114.003",
                     MitreTacticName = "Collection",
-                    Explanation = $"Regulă automată suspectă de copiere/redirecționare a mesajelor de email către o destinație externă neautorizată pe [{ev.MachineName}].",
-                    CreatedAt = DateTime.UtcNow,
+                    Explanation = $"Textul unui eveniment de pe [{ev.MachineName}] menționează o regulă de redirecționare a e-mailului sau un drept de citire a e-mailului. Aplicația nu știe destinația și nici dacă regula este autorizată.",
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -316,7 +316,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "",
                     MitreTacticName = "",
                     Explanation = $"Mesajul de pe [{ev.MachineName}] conține un cuvânt asociat atacurilor asupra procesorului (Rowhammer, Zenbleed). Un jurnal de evenimente nu poate arăta un astfel de atac; aceasta NU este o detecție, doar un indiciu de verificat manual.",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -332,7 +332,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTechniqueId = "T1052",
                     MitreTacticName = "Exfiltration",
                     Explanation = $"Mesajul de pe [{ev.MachineName}] conține un cuvânt cheie asociat tehnicii Fansmitter. Nu există nicio măsurătoare acustică sau de hardware a ventilatoarelor; aceasta NU este o detecție confirmată de exfiltrare, doar un indiciu de verificat manual.",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -348,7 +348,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTacticName = "Execution",
                     Explanation = $"Alertă de test, nu o detecție reală. Mesajul de test primit de pe [{ev.MachineName}] a declanșat calea de alertare; nu indică vreo activitate malițioasă.",
                     IsTestAlert = true,
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             }
@@ -378,7 +378,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTacticName = "Credential Access",
                     Explanation = $"Din sursa {source}, pe [{ev.MachineName}], s-au încercat fără succes {accounts} conturi diferite în ultimele {FailureWindow.TotalMinutes:0} minute. " +
                                   "Cineva încearcă aceeași parolă pe multe conturi. Verificați ce calculator este sursa și dacă vreunul din conturi a reușit apoi să intre (eveniment 4624).",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             int same = list.Count(f => f.User.Equals(user, StringComparison.OrdinalIgnoreCase));
@@ -394,7 +394,7 @@ namespace LogAnalyzer.Core.Services.Network
                     Explanation = $"Contul tehnic {user} a primit {same} autentificări eșuate pe [{ev.MachineName}] în ultimele {FailureWindow.TotalMinutes:0} minute. " +
                                   "Nu este un cont real și nu este o parolă ghicită: fiecare conexiune PowerShell Direct făcută de pe gazda Hyper-V lasă o astfel de urmă în mașina virtuală. " +
                                   "Verificați cine administrează gazda și dacă aceste conexiuni erau așteptate.",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             if (same >= SameAccountThreshold)
@@ -406,7 +406,7 @@ namespace LogAnalyzer.Core.Services.Network
                     MitreTacticName = "Credential Access",
                     Explanation = $"Contul {user} a primit {same} parole greșite din sursa {source} pe [{ev.MachineName}] în ultimele {FailureWindow.TotalMinutes:0} minute. " +
                                   "Poate fi un utilizator care și-a uitat parola sau cineva care o ghicește. Întrebați titularul contului; dacă nu a fost el, tratați ca incident.",
-                    CreatedAt = DateTime.UtcNow,
+                    CreatedAt = EventTimeText.ToUtc(ev.TimeCreated),
                     RelatedEvents = new List<ParsedEvent> { ev }
                 };
             return null;

@@ -19,11 +19,9 @@ namespace LogAnalyzer.Core.Services.Details
         private static readonly Dictionary<string, (string Name, string What)> Kinds = new()
         {
             ["ExplainableRiskFactor"] = ("Factor de risc", "Un motiv pentru care aplicația a crescut scorul de risc al stației. Punctele arată cât contează din scorul total de 100."),
-            ["AiAnomalyItem"] = ("Anomalie detectată automat", "Un comportament care iese din tiparul obișnuit al stației. Anomalia nu înseamnă automat un atac; este un semn de verificat."),
             ["UbaAnomalyItem"] = ("Comportament neobișnuit al unui utilizator", "Activitatea unei persoane diferă de obiceiurile ei (oră, stație, volum)."),
             ["AttackStorylineNode"] = ("Etapă în firul atacului", "Un pas din succesiunea reconstruită a unui posibil atac (de exemplu intrare, persistență, exfiltrare)."),
             ["AptActorProfile"] = ("Profil de grup de atacatori", "Un grup cunoscut ale cărui tehnici seamănă cu ce s-a găsit. Asemănarea NU înseamnă că grupul a atacat; arată doar tipare comune."),
-            ["AzureAdFinding"] = ("Constatare în contul cloud (Azure AD / Entra)", "O activitate a unui cont din cloud care merită verificată."),
             ["ComplianceCheckResult"] = ("Rezultat de conformitate", "Cum se raportează stația la o cerință dintr-un standard sau o lege (de exemplu NIS2, ISO 27001)."),
             ["CorrelatedProcessNode"] = ("Proces (program care a rulat)", "Un program pornit pe stație, cu cine l-a pornit și ce a pornit la rândul lui."),
             ["ProcessNode"] = ("Proces (program care a rulat)", "Un program în arborele proceselor: cine l-a pornit și ce a pornit la rândul lui."),

@@ -66,13 +66,13 @@
                             </StackPanel>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="Cadru de conformitate:" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                <TextBlock x:Name="ComplianceBlock" Text="NIS2 / DNSC (Directiva (UE) 2022/2555)" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="ComplianceBlock" Text="—" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Grid>
                     </Border>
 
                     <!-- Detailed Explanation -->
-                    <TextBlock Text="Analiză tehnică și artefacte detectate:" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Ce s-a observat:" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
                     <TextBox x:Name="DetailsTextBox" IsReadOnly="True" TextWrapping="Wrap" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource CodeTextBrush}" BorderBrush="{StaticResource BorderBrush}" FontFamily="{StaticResource CodeFontFamily}" FontSize="11.5" Padding="12" MinHeight="140" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
                 </StackPanel>
             </ScrollViewer>

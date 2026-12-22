@@ -1,6 +1,7 @@
 <UserControl x:Class="LogAnalyzer.UI.Views.ActiveDirectoryAuditView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:LogAnalyzer.UI.Views">
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -14,11 +15,9 @@
             <StackPanel DockPanel.Dock="Top">
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                     <TextBlock Style="{StaticResource PageTitleStyle}" Text="Active Directory"/>
-                    <Border Margin="12,0,0,0" Background="{StaticResource Surface3Brush}" BorderBrush="{StaticResource PrimaryAccentBrush}" BorderThickness="1" CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
-                        <TextBlock Text="Rețea de întreprindere și cloud hibrid" FontSize="9" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
-                    </Border>
                 </StackPanel>
-                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Auditare completă a domeniului: exploatări Kerberos, replicare AD, GPO, atribute înainte și după, Azure AD / Entra ID, server DNS, UBA și NIS2"/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Indicii din jurnalele Windows încărcate sau colectate (controler de domeniu, server de fișiere, server DNS). Fiecare filă spune ce jurnal și ce evenimente citește. Un tabel gol nu dovedește că nu s-a întâmplat nimic."/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="{Binding AdAnalysisScopeText}"/>
             </StackPanel>
 
             <!-- lab 2026-11-07: under the title and wrapping, so at 1024 px no button is cut off -->
@@ -32,29 +31,29 @@
         </StackPanel>
 
         <!-- 2. Enterprise AD & Network KPI Ribbon -->
-        <UniformGrid Grid.Row="1" Columns="6" Margin="0,0,0,16">
+        <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,0,16">
             <!-- Metric 1: Total AD Events -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Evenimente Active Directory" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Evenimente analizate" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding AdEventsAnalyzedCount, FallbackValue=0, StringFormat={}{0:N0}}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="Jurnale DC și securitate domeniu" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Toate jurnalele încărcate" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 
             <!-- Metric 2: Domain Admins Changes -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Grupuri Domain Admins" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Modificări grupuri de administratori" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding AdPrivilegedGroupChangesCount, FallbackValue=0, StringFormat={}{0:N0}}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="Enterprise / Schema Admins" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="EID 4728 / 4732 / 4756: Domain, Enterprise, Schema Admins" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 
             <!-- Metric 3: Kerberos Exploits -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Atacuri Kerberos / AD" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Indicii Kerberos / AD" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding AdKerberosAttacksCount, FallbackValue=0, StringFormat={}{0:N0}}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="Kerberoast, DCSync, DCShadow" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
@@ -65,25 +64,16 @@
                 <StackPanel>
                     <TextBlock Text="Modificări GPO și politici" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding AdGpoPolicyChangesCount, FallbackValue=0, StringFormat={}{0:N0}}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="EID 4739 / 5136 / 5137" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                </StackPanel>
-            </Border>
-
-            <!-- Metric 5: Azure AD / Cloud Identity -->
-            <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
-                <StackPanel>
-                    <TextBlock Text="Evenimente cloud Entra" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding AzureAdFindings.Count, FallbackValue=0}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="Roluri PIM, deplasare imposibilă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="EID 4739; 5136 / 5137 / 5141 pe obiecte GPO" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 
             <!-- Metric 6: UBA Behavioral Anomalies -->
             <Border Style="{StaticResource ObsidianCardStyle}" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Anomalii de comportament UBA" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Conectări de verificat" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding UbaAnomalies.Count, FallbackValue=0}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="Sesiuni concurente și în afara programului" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="EID 4624 / 4625, inclusiv context în afara programului" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </UniformGrid>
@@ -99,9 +89,9 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Anomalii de autentificare în domeniu, modificări GPO, DCShadow și exploatări ale replicării AD" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Security al controlerului de domeniu: 4768, 4769, 4662, 4742, 5137. Necesită subcategoriile de audit &#x201E;Kerberos Authentication Service&#x201D;, &#x201E;Kerberos Service Ticket Operations&#x201D;, &#x201E;Directory Service Access&#x201D;, &#x201E;Directory Service Changes&#x201D; și &#x201E;Computer Account Management&#x201D;. Rândurile sunt indicii de verificat, nu atacuri confirmate." FontSize="12" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding KerberosFindings.Count, StringFormat='{}{0} Detecții AD'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding KerberosFindings.Count, StringFormat='{}{0} indicii AD'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding KerberosFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -112,7 +102,7 @@
                                 <DataGridTextColumn Header="Cont țintă" Binding="{Binding TargetAccount}" Width="140" MinWidth="140"/>
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
                                 <DataGridTextColumn Header="Sursă / IP" Binding="{Binding ClientIp}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Sumar analiză și recomandare răspuns" Binding="{Binding Description}" Width="*" MinWidth="300"/>
+                                <DataGridTextColumn Header="Ce s-a observat" Binding="{Binding Description}" Width="*" MinWidth="300"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -128,9 +118,9 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Audit granular al valorilor atributelor obiectelor Active Directory (valori înainte / după — EID 5136 / 4738)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Security al controlerului de domeniu: 5136 (subcategoria &#x201E;Directory Service Changes&#x201D;, plus SACL pe obiecte) și 4738 (&#x201E;User Account Management&#x201D;). Un eveniment 5136 conține o singură valoare: cea veche la ștergere, cea nouă la adăugare. Contul și celelalte câmpuri sunt citite din XML-ul sau textul evenimentului; ce lipsește apare ca necunoscut." FontSize="12" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding AdAttributeDeltas.Count, StringFormat='{}{0} Modificări Atribute'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding AdAttributeDeltas.Count, StringFormat='{}{0} modificări de atribute'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding AdAttributeDeltas}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -143,37 +133,7 @@
                                 <DataGridTextColumn Header="Operațiune" Binding="{Binding Operation}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Impact securitate" Binding="{Binding SecurityImpact}" Width="*" MinWidth="160"/>
                                 <DataGridTextColumn Header="Modificat De" Binding="{Binding ModifiedBy}" Width="120" MinWidth="120"/>
-                                <DataGridTextColumn Header="Marcaj de timp" Binding="{Binding Timestamp, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}" Width="135" MinWidth="135"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Grid>
-                </Border>
-            </TabItem>
-
-            <!-- TAB 3: Azure AD & Cloud Identity -->
-            <TabItem Header="Azure AD / Entra ID" Style="{StaticResource InspectorTabItemStyle}">
-                <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,10,0,0">
-                    <Grid Margin="4">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Auditare de securitate hibridă Azure AD și Entra ID (autentificări riscante, roluri PIM, acces condiționat)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
-                            <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding AzureAdFindings.Count, StringFormat='{}{0} Evenimente Cloud'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                            </Border>
-                        </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding AzureAdFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Tip activitate cloud" Binding="{Binding ActivityType}" Width="200" MinWidth="200"/>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Cont UPN" Binding="{Binding UserPrincipalName}" Width="170" MinWidth="170"/>
-                                <DataGridTextColumn Header="Locație / sursă" Binding="{Binding SourceLocationOrIp}" Width="140" MinWidth="140"/>
-                                <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="80" MinWidth="80"/>
-                                <DataGridTextColumn Header="Descriere și impact" Binding="{Binding Description}" Width="*" MinWidth="170"/>
-                                <DataGridTextColumn Header="Măsură răspuns" Binding="{Binding RemediationActionRo}" Width="240" MinWidth="240"/>
-                                <DataGridTextColumn Header="Marcaj de timp" Binding="{Binding Timestamp, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}" Width="135" MinWidth="135"/>
+                                <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="135" MinWidth="135"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -181,7 +141,7 @@
             </TabItem>
 
             <!-- TAB 4: File Server & NAS Auditing -->
-            <TabItem Header="Server de fișiere și NAS" Style="{StaticResource InspectorTabItemStyle}">
+            <TabItem Header="Server de fișiere" Style="{StaticResource InspectorTabItemStyle}">
                 <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,10,0,0">
                     <Grid Margin="4">
                         <Grid.RowDefinitions>
@@ -189,9 +149,9 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Auditare partajări de fișiere Windows și NAS (detecție ransomware, acces la dosare confidențiale)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Security al serverului Windows de fișiere: 4656 și 4663 (subcategoria &#x201E;File System&#x201D;, plus SACL pe dosare) și 5145 (subcategoria &#x201E;Detailed File Share&#x201D;). Sunt semnalate numai căile cu .locked, .crypto, Confidential sau salarii. Un dispozitiv NAS care nu scrie în jurnale Windows nu este citit." FontSize="12" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding FileServerFindings.Count, StringFormat='{}{0} Evenimente Fișiere'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding FileServerFindings.Count, StringFormat='{}{0} constatări'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding FileServerFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -204,7 +164,7 @@
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="80" MinWidth="80"/>
                                 <DataGridTextColumn Header="Descriere și diagnostic" Binding="{Binding Description}" Width="*" MinWidth="200"/>
                                 <DataGridTextColumn Header="Recomandare răspuns" Binding="{Binding RemediationActionRo}" Width="240" MinWidth="240"/>
-                                <DataGridTextColumn Header="Marcaj de timp" Binding="{Binding Timestamp, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}" Width="135" MinWidth="135"/>
+                                <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="135" MinWidth="135"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -220,9 +180,9 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Auditare modificări ale înregistrărilor și zonelor DNS (otrăvire DNS și redirecționare)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Microsoft-Windows-DNSServer/Audit al serverului DNS: 513, 515, 516, 519, 520 (activ implicit pe serverele DNS; trebuie inclus în colectare sau încărcat ca fișier)." FontSize="12" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding DnsFindings.Count, StringFormat='{}{0} Evenimente DNS'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding DnsFindings.Count, StringFormat='{}{0} modificări DNS'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding DnsFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -234,7 +194,7 @@
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
                                 <DataGridTextColumn Header="Descriere și impact" Binding="{Binding Description}" Width="*" MinWidth="170"/>
                                 <DataGridTextColumn Header="Acțiune recomandată" Binding="{Binding RemediationActionRo}" Width="250" MinWidth="250"/>
-                                <DataGridTextColumn Header="Marcaj de timp" Binding="{Binding Timestamp, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}" Width="140" MinWidth="140"/>
+                                <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="140" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -242,7 +202,7 @@
             </TabItem>
 
             <!-- TAB 6: User Behavior Analytics (UBA) -->
-            <TabItem Header="UBA (comportamentul utilizatorilor)" Style="{StaticResource InspectorTabItemStyle}">
+            <TabItem Header="Conectări de verificat" Style="{StaticResource InspectorTabItemStyle}">
                 <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,10,0,0">
                     <Grid Margin="4">
                         <Grid.RowDefinitions>
@@ -250,18 +210,17 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Analiza comportamentului utilizatorilor (UBA): sesiuni concurente pe mai multe stații și autentificări în afara orelor de lucru" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource EvidenceAccentBrush}"/>
+                            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Security: 4624 și 4625 (subcategoria de audit &#x201E;Logon&#x201D;). Semnalează conectări pe două stații la interval scurt, reușite după eșecuri și, ca simplu context, conectări în afara programului." FontSize="12" Foreground="{StaticResource EvidenceAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding UbaAnomalies.Count, StringFormat='{}{0} Anomalii Comportament'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding UbaAnomalies.Count, StringFormat='{}{0} conectări de verificat'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid Grid.Row="1" ItemsSource="{Binding UbaAnomalies}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Utilizator domeniu" Binding="{Binding Username}" Width="160" MinWidth="160"/>
-                                <DataGridTextColumn Header="Tip anomalie UBA" Binding="{Binding AnomalyType}" Width="210" MinWidth="210"/>
+                                <DataGridTextColumn Header="Utilizator" Binding="{Binding Username}" Width="160" MinWidth="160"/>
+                                <DataGridTextColumn Header="Tip" Binding="{Binding AnomalyType}" Width="210" MinWidth="210"/>
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding Severity}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Punctaj risc" Binding="{Binding RiskWeight, StringFormat='{}{0}/100'}" Width="120" MinWidth="120"/>
-                                <DataGridTextColumn Header="Descriere și diagnostic comportamental" Binding="{Binding Description}" Width="*" MinWidth="310"/>
+                                <DataGridTextColumn Header="Descriere" Binding="{Binding Description}" Width="*" MinWidth="310"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -269,7 +228,7 @@
             </TabItem>
 
             <!-- TAB 7: Automated Compliance Checks Matrix -->
-            <TabItem Header="Conformitate la nivel de întreprindere" Style="{StaticResource InspectorTabItemStyle}">
+            <TabItem Header="Legături orientative cu cerințe" Style="{StaticResource InspectorTabItemStyle}">
                 <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,10,0,0">
                     <Grid Margin="4">
                         <Grid.RowDefinitions>
@@ -277,9 +236,9 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
-                            <TextBlock DockPanel.Dock="Left" Text="Matrice orientativă, neatestată, la nivel de întreprindere (referințe: NIS2, HG 585/2002, GDPR, PCI-DSS)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Matrice orientativă, neatestată: arată doar ce constatări au legătură cu un text de referință (HG 585/2002, Directiva NIS2, GDPR, ISO/IEC 27042, PCI-DSS). Nu stabilește conformitatea sau neconformitatea." FontSize="12" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding ComplianceResults.Count, StringFormat='{}{0} controale (NEEVALUAT = fără verdict)'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding ComplianceResults.Count, StringFormat='{}{0} rânduri (NEEVALUAT = fără verdict)'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding ComplianceResults}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -289,7 +248,7 @@
                                 <DataGridTextColumn Header="Titlu control" Binding="{Binding ControlTitle}" Width="200" MinWidth="200"/>
                                 <DataGridTextColumn Header="Stare" Binding="{Binding Status}" Width="100" MinWidth="100"/>
                                 <DataGridTextColumn Header="Evidență forensică corelată" Binding="{Binding EvidenceSummary}" Width="*" MinWidth="230"/>
-                                <DataGridTextColumn Header="Măsură corectivă impusă" Binding="{Binding RequiredAction}" Width="260" MinWidth="260"/>
+                                <DataGridTextColumn Header="Acțiune sugerată" Binding="{Binding RequiredAction}" Width="260" MinWidth="260"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
