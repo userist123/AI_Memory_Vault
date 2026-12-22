@@ -12,8 +12,9 @@ namespace LogAnalyzer.Dfir.Case;
 /// first activation, to that licence only. Every other licence stays measured against all the records, so a new licence never reopens the period of an old one,
 /// and each licence gives at most its own signed period.
 /// </para>
-/// Accepted residual: an administrator can delete the whole store (the accounts go with it); a licence that was issued but never used can still be used after its
-/// calendar end on a station kept on a false clock, once and at most for its own length (the reports of such a station carry the clock warning).
+/// Accepted residual: an administrator can delete the audit file, and the recorded times go with it. The accounts and cards stay, in their own files; the audit no
+/// longer vouches for them, so card sign-in is refused until the primary administrator accepts the state. A licence that was issued but never used can still be used
+/// after its calendar end on a station kept on a false clock, once and at most for its own length (the reports of such a station carry the clock warning).
 /// </summary>
 public sealed class LicenseTimeRecord
 {
