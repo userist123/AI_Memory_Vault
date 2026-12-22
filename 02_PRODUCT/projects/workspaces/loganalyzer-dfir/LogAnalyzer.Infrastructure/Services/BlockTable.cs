@@ -62,6 +62,9 @@ namespace LogAnalyzer.Infrastructure.Services
         public string CreateSql => string.Concat(new[] { _heads, _texts, _shown }.Take(columns.Shown.Length == 0 ? 2 : 3)
             .Select(t => $"DROP TABLE IF EXISTS {t}; CREATE TABLE {t} (No INTEGER PRIMARY KEY, Body BLOB NOT NULL); "));
 
+        /// <summary>The condition "some row is in the blocks".</summary>
+        public string HoldsRowsSql => $"EXISTS (SELECT 1 FROM {_heads})";
+
         // ---- reading
 
         public int Count(BlockFilter filter, CancellationToken stop)
@@ -418,6 +421,7 @@ namespace LogAnalyzer.Infrastructure.Services
                         if (!row.SameAs(rows[at++])) throw new InvalidDataException($"un rând nu a putut fi trecut la formatul acestei versiuni ({columns.Table}, {last - rows.Count + at}); rândurile vechi au rămas neschimbate");
                 Add(connection, blocks);
                 DatabaseService.Execute(connection, $"DELETE FROM {columns.Table} WHERE Id <= {last}");
+                DatabaseService.KeepOlderTables(connection);
             });
         }
 

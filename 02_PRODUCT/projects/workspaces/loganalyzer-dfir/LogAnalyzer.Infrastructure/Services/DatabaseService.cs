@@ -71,19 +71,54 @@ namespace LogAnalyzer.Infrastructure.Services
             try
             {
                 using var connection = OpenEncryptedConnection(_dbPath);
-                if (!IsCurrent(connection) && Number(connection, "SELECT count(*) FROM sqlite_master") == 0) MakeTables(connection);
+                _ = LayoutOf(connection);
+                if (Number(connection, "SELECT count(*) FROM sqlite_master") == 0) MakeTables(connection);
             }
             catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
         }
 
-        /// <summary>True when the tables are those of this version. The database of a newer version is refused: this one would not see what it holds.</summary>
-        private static bool IsCurrent(SqliteConnection connection)
+        /// <summary>The layout of the tables in the file. The database of a newer version is refused: this one would not see what it holds.</summary>
+        private static long LayoutOf(SqliteConnection connection)
         {
             var layout = Number(connection, "PRAGMA user_version");
             if (layout > Layout) throw new DatabaseNewerException($"a fost scrisă de o versiune mai nouă a aplicației (formatul {layout}; această versiune citește formatele până la {Layout})");
-            // version 1.0.0 makes its indexes at every start: when they are back, it used the file after this version and did not see the blocks
-            return layout == Layout && Number(connection, "SELECT count(*) FROM sqlite_master WHERE name = 'idx_events_eid'") == 0;
+            return layout;
         }
+
+        /// <summary>
+        /// True when the tables are those of this version and no older one used the file since. That one makes its indexes at every start and compacts the file (which counts schema_version up) when
+        /// it empties its tables. Without one of these signs, rows that came to its tables belong to the import whose first part was taken over already.
+        /// </summary>
+        private static bool IsCurrent(SqliteConnection connection) => LayoutOf(connection) == Layout && Exists(connection, "OlderTables")
+            && Number(connection, $"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'idx_events_eid') OR SchemaVersion <> {SchemaVersionNow} FROM OlderTables") == 0;
+
+        private static bool Exists(SqliteConnection connection, string name) => Number(connection, $"SELECT count(*) FROM sqlite_master WHERE name = '{name}'") > 0;
+
+        // An older version that is started on this account works in the same file and sees only its own tables, which are still there. What this version left in them (the numbers they gave to
+        // their rows, which are never given twice, and the last row of each) is kept in OlderTables with every change it makes there itself: the same again = nothing was stored since.
+        private static readonly string LeftInOlderTables = string.Join(" || ' ' || ", new[] { "Events", "Timeline", "RegistryArtifacts" }.Select(table =>
+            $"ifnull((SELECT seq FROM sqlite_sequence WHERE name = '{table}'), 0) || ' ' || ifnull((SELECT max(Id) FROM {table}), 0)"));
+
+        private static string WatchOlderTables(string schemaVersion) =>
+            $"DROP TABLE IF EXISTS OlderTables; CREATE TABLE OlderTables (State TEXT NOT NULL, SchemaVersion INTEGER NOT NULL); INSERT INTO OlderTables SELECT {LeftInOlderTables}, {schemaVersion}; ";
+
+        private const string SchemaVersionNow = "(SELECT schema_version FROM pragma_schema_version)";
+
+        /// <summary>To be called in the transaction in which this version changes a table of the older one.</summary>
+        internal static void KeepOlderTables(SqliteConnection connection) => Execute(connection, "UPDATE OlderTables SET State = " + LeftInOlderTables);
+
+        /// <summary>
+        /// True when an older version that used the file emptied or filled its tables for data of its own: the blocks are not what the database holds any more. A build of this version that did
+        /// not watch the tables yet left them empty, with the registry values numbered from 1.
+        /// </summary>
+        private static bool OlderVersionStored(SqliteConnection connection) => Number(connection, Exists(connection, "OlderTables")
+            ? $"SELECT State <> {LeftInOlderTables} FROM OlderTables"
+            : "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'idx_events_eid') AND (EXISTS (SELECT 1 FROM Events) OR EXISTS (SELECT 1 FROM Timeline) OR ifnull((SELECT min(Id) FROM RegistryArtifacts), 1) <> 1)") != 0;
+
+        private int _olderVersionReplaced;
+
+        /// <inheritdoc/>
+        public bool OlderVersionReplacedTheData() => Interlocked.Exchange(ref _olderVersionReplaced, 0) == 1;
 
         /// <summary>
         /// Makes the tables of this version in the database of version 1.0.0. Its rows stay in its tables until they are taken over; its indexes would only slow that down. Those of a
@@ -101,9 +136,27 @@ namespace LogAnalyzer.Infrastructure.Services
         /// The tables of this version, the blocks empty, unless they are there. SQLite tells by schema_version alone that the tables another connection knows are gone. An emptied file
         /// begins that number anew, so the same one would come back and a page that is being read or converted would go on in the places of the old tables: each time a new one is drawn.
         /// </summary>
-        private void MakeTables(SqliteConnection connection) => InTransaction(connection, () =>
+        private void MakeTables(SqliteConnection connection)
         {
-            if (IsCurrent(connection)) return;                   // asked here, where nobody else writes: made a second time (the application may be open twice) they would lose their rows
+            var replaced = false;
+            InTransaction(connection, () => replaced = MakeTablesUnlessCurrent(connection));
+            if (!replaced) return;
+            lock (_totalsLock) _totals = null;                   // they are not those of the database any more
+            Interlocked.Exchange(ref _olderVersionReplaced, 1);
+        }
+
+        /// <summary>True when rows this version had stored gave way to what an older one imported.</summary>
+        private bool MakeTablesUnlessCurrent(SqliteConnection connection)
+        {
+            if (IsCurrent(connection)) return false;             // asked here, where nobody else writes: made a second time (the application may be open twice) they would lose their rows
+            var ofThisVersion = LayoutOf(connection) == Layout;
+            if (ofThisVersion && !OlderVersionStored(connection))
+            {
+                Execute(connection, "DROP INDEX IF EXISTS idx_events_eid; " + WatchOlderTables(SchemaVersionNow));   // it was only started
+                return false;
+            }
+            var replaced = ofThisVersion && Number(connection, $"SELECT {_events.HoldsRowsSql} OR {_timeline.HoldsRowsSql}") != 0;
+            var schemaVersion = RandomNumberGenerator.GetInt32(10_000_000, int.MaxValue / 2);
             Execute(connection, @"
                 CREATE TABLE IF NOT EXISTS Events (
                     Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,13 +192,14 @@ namespace LogAnalyzer.Infrastructure.Services
                     Description TEXT
                 );
                 DROP INDEX IF EXISTS idx_events_eid;   -- the mark of version 1.0.0 (IsCurrent): it goes when the blocks are made anew, not before
-                " + _events.CreateSql + _timeline.CreateSql + $@"
+                " + _events.CreateSql + _timeline.CreateSql + WatchOlderTables(schemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)) + $@"
                 DROP TABLE IF EXISTS DataSet;
                 CREATE TABLE DataSet (Id INTEGER NOT NULL);
                 INSERT INTO DataSet VALUES ({BitConverter.ToInt64(RandomNumberGenerator.GetBytes(8))});
                 PRAGMA user_version = {Layout};
-                PRAGMA schema_version = {RandomNumberGenerator.GetInt32(10_000_000, int.MaxValue / 2)};");
-        });
+                PRAGMA schema_version = {schemaVersion};");
+            return replaced;
+        }
 
         /// <summary>
         /// One change of the database: all of it or nothing. When the disk is full SQLite may have ended the transaction itself; ended once more, as SqliteTransaction does, its
@@ -183,7 +237,8 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <inheritdoc/>
         public string? WhyUnreadable(Exception error) => error switch
         {
-            DatabaseKeyUnreadableException or DatabaseNewerException => error.Message,
+            DatabaseKeyUnreadableException or DatabaseNewerException or DatabaseDamagedException => error.Message,
+            InvalidDataException => error.Message,               // a block that cannot be unpacked, or a row that did not come out of it as it went in
             SqliteException { SqliteErrorCode: SqliteNotADatabase } => "fișierul bazei de lucru este deteriorat sau a fost scris cu altă cheie",
             SqliteException { SqliteErrorCode: SqliteCorrupt } => "fișierul bazei de lucru este deteriorat",
             _ => null,
@@ -192,11 +247,27 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <inheritdoc/>
         public void SetAsideUnreadable()
         {
-            lock (_keyLock) _cachedKey = null;
-            var suffix = ".necitibil-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
-            // The database first: a step that fails leaves files that are asked about again at the next start, never a new database next to an old key.
-            foreach (var path in new[] { _dbPath, _dbPath + "-wal", _dbPath + "-shm", _keyPath })
-                if (File.Exists(path)) File.Move(path, path + suffix);
+            _files.EnterWriteLock();                             // nobody opens the old file, or begins a new one with the old key, between two steps
+            try
+            {
+                lock (_keyLock) _cachedKey = null;
+                var suffix = ".necitibil-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
+                // The database first: a step that fails leaves files that are asked about again at the next start, never a new database next to an old key.
+                foreach (var path in new[] { _dbPath, _dbPath + "-wal", _dbPath + "-shm", _keyPath })
+                    if (File.Exists(path)) MoveWhenFree(path, path + suffix);
+                lock (_totalsLock) _totals = null;
+            }
+            finally { _files.ExitWriteLock(); }
+        }
+
+        private readonly ReaderWriterLockSlim _files = new();
+
+        /// <summary>A read that is just ending still holds the file, and Windows does not rename it before that.</summary>
+        private static void MoveWhenFree(string path, string to)
+        {
+            for (var tries = 0; ; tries++)
+                try { File.Move(path, to); return; }
+                catch (IOException) when (tries < 50 && File.Exists(path)) { Thread.Sleep(100); }
         }
 
         // sqlite3.h: SQLITE_ERROR (a table that is not there), SQLITE_BUSY, SQLITE_INTERRUPT, SQLITE_IOERR, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_CANTOPEN, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
@@ -209,7 +280,11 @@ namespace LogAnalyzer.Infrastructure.Services
         {
             try { Writing.Write(write); }
             catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
+            catch (Exception ex) when (IsDamage(ex)) { throw new DatabaseDamagedException(WhyUnreadable(ex)!, ex); }
         }
+
+        /// <summary>What was read shows that the database itself is damaged. Every place that tells why something failed then has the Romanian sentence, not that of SQLite.</summary>
+        private bool IsDamage(Exception error) => error is SqliteException or InvalidDataException && WhyUnreadable(error) is not null;
 
         private const string DiskFull = "nu mai este loc pe discul pe care se află baza de lucru; eliberați spațiu și încercați din nou";
 
@@ -226,7 +301,7 @@ namespace LogAnalyzer.Infrastructure.Services
         public void ClearDatabase() => Write(() =>
         {
             using var connection = OpenEncryptedConnection(_dbPath);
-            _ = IsCurrent(connection);
+            _ = LayoutOf(connection);                            // no more than that is read: a damaged database can be emptied
             Interlocked.Increment(ref _emptied);
             try
             {
@@ -237,6 +312,7 @@ namespace LogAnalyzer.Infrastructure.Services
                 MakeTables(connection);
             }
             finally { Interlocked.Increment(ref _emptied); }
+            Interlocked.Exchange(ref _olderVersionReplaced, 0);
             lock (_totalsLock) _totals = new Totals(0, 0, []);
         });
 
@@ -257,7 +333,13 @@ namespace LogAnalyzer.Infrastructure.Services
             long given = 0;
             Writing.WriteInBetween(() =>
             {
-                try { compact.ExecuteNonQuery(); }
+                try
+                {
+                    var before = Number(connection, "PRAGMA schema_version");
+                    compact.ExecuteNonQuery();
+                    // compacting counts it up, as an older version does (OlderVersionStored); that one may be in the middle of an import whose first part was taken over
+                    Execute(connection, $"PRAGMA busy_timeout = 5000; UPDATE OlderTables SET SchemaVersion = {SchemaVersionNow} WHERE SchemaVersion = {before}");
+                }
                 catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteInterrupt or SqliteBusy) { return; }
                 // what was being read when it ended still uses the file as it was: the file gets smaller when that is over
                 bool smaller;
@@ -325,6 +407,7 @@ namespace LogAnalyzer.Infrastructure.Services
 
                     command.ExecuteNonQuery();
                 }
+                KeepOlderTables(connection);
             });
             AddToTotals(0, saved, []);
         });
@@ -368,6 +451,7 @@ namespace LogAnalyzer.Infrastructure.Services
                 catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteError && ++noTables <= 5) { }   // emptied by another window, which makes the tables in its next step
                 catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteInterrupt && stop.IsCancellationRequested) { throw new OperationCanceledException(ex.Message, ex, stop); }
                 catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
+                catch (Exception ex) when (IsDamage(ex)) { throw new DatabaseDamagedException(WhyUnreadable(ex)!, ex); }
             }
         }
 
@@ -569,7 +653,9 @@ namespace LogAnalyzer.Infrastructure.Services
             var connection = OpenEncryptedConnection(_dbPath);
             try
             {
-                if (!IsCurrent(connection)) Update(connection);
+                bool current;
+                using (connection.BeginTransaction(deferred: true)) current = IsCurrent(connection);   // all its questions about one state of the database
+                if (!current) Update(connection);
                 return connection;
             }
             catch
@@ -688,10 +774,20 @@ namespace LogAnalyzer.Infrastructure.Services
         private SqliteConnection OpenEncryptedConnection(string path)
         {
             var connection = new SqliteConnection(CreateConnectionString(path));
-            connection.Open();
+            _files.EnterReadLock();
             try
             {
+                connection.Open();
                 ApplyKey(connection);
+            }
+            catch
+            {
+                connection.Dispose();
+                throw;
+            }
+            finally { _files.ExitReadLock(); }
+            try
+            {
                 Opened?.Invoke(connection);
                 return connection;
             }
@@ -705,6 +801,9 @@ namespace LogAnalyzer.Infrastructure.Services
 
     /// <summary>The key of the working database exists but cannot be used by this account.</summary>
     public sealed class DatabaseKeyUnreadableException(string message, Exception? inner) : Exception(message, inner);
+
+    /// <summary>A part of the working database can no longer be read. An IOException, as for a full disk: the callers that can go on without the database know that one.</summary>
+    public sealed class DatabaseDamagedException(string message, Exception inner) : IOException(message, inner);
 
     /// <summary>The working database was written by a newer version of the application.</summary>
     public sealed class DatabaseNewerException(string message) : Exception(message);
