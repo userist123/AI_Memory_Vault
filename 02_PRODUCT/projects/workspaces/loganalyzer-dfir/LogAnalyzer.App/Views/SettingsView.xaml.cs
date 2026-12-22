@@ -11,8 +11,8 @@ namespace LogAnalyzer.UI.Views
         public SettingsView()
         {
             InitializeComponent();
-            // the page is loaded each time it is opened: what it shows is read again
-            Loaded += (_, _) => Refresh();
+            // the page is loaded each time it is opened: it begins at the top, with the links to its sections, and what it shows is read again
+            Loaded += (_, _) => { PageScroll.ScrollToTop(); Refresh(); };
         }
 
         private void Refresh()
@@ -31,6 +31,15 @@ namespace LogAnalyzer.UI.Views
         private void List_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {
             if (sender is not ComboBox { IsDropDownOpen: false }) return;
+            e.Handled = true;
+            PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset - e.Delta);
+        }
+
+        /// <summary>Over the text of the package the wheel moves that text; where it ends, or when all of it is in view, it moves the page.</summary>
+        private void Text_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (sender is not TextBox text) return;
+            if (e.Delta > 0 ? text.VerticalOffset > 0 : text.VerticalOffset + text.ViewportHeight < text.ExtentHeight - 1) return;
             e.Handled = true;
             PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset - e.Delta);
         }

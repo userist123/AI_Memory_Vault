@@ -76,6 +76,7 @@ namespace LogAnalyzer.UI.ViewModels
             Auth.ReloadPolicy();
             SigningStatus = DataStatus = DisplayStatus = InstalledStatus = "";   // the answers of an earlier visit
             InstalledDetails.Clear();
+            ForgetSupport(); SupportStatus = "";
             RaiseDisplay();
             RaiseRights();
             ReadHeader();

@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Core.Services.Connectivity;
+using LogAnalyzer.Core.Services.Edition;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Devices;
@@ -12,6 +14,7 @@ using LogAnalyzer.Dfir.Integrity;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Reporting;
+using LogAnalyzer.Dfir.Windows.Investigation;
 using LogAnalyzer.UI.ViewModels;
 
 namespace LogAnalyzer.UI.Services
@@ -40,12 +43,40 @@ namespace LogAnalyzer.UI.Services
         public string CommonDirectory { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "LogAnalyzer");
         public Func<string, string?> OpenFolder { get; init; } = path => ShellOpen.OpenFolder(path);
         public Func<AboutViewModel?> About { get; init; } = AboutThisProgram;
+        /// <summary>The application's own log.</summary>
+        public string LogDirectory { get; init; } = StartupLog.DefaultDirectory;
+        /// <summary>What the package for the support says about the program and its state; the station itself is read by <see cref="Services.SupportFacts"/>.</summary>
+        public Func<SupportFacts> SupportFacts { get; init; } = FactsOfThisProgram;
+        /// <summary>The checks of „--self-test”, on the folder of the program; they take a few seconds.</summary>
+        public Func<string, IReadOnlyList<SupportCheck>> SelfChecks { get; init; } = directory => [.. SelfTest.Run(directory).Select(SelfCheckNames.Of)];
 
         /// <summary>The same facts as „Despre și licență”, without reading the identifier of the station again (it is not shown on the page).</summary>
         private static AboutViewModel? AboutThisProgram() =>
             AppComposition.ServiceProvider?.GetService(typeof(LicenseService)) is LicenseService license
                 ? new AboutViewModel(license, ReleaseSignature.Current?.DisplayText, LicenseGate.ReadOnlyBanner, LicenseGate.EffectiveUtcNow, AppContext.BaseDirectory, () => "")
                 : null;
+
+        private static SupportFacts FactsOfThisProgram()
+        {
+            var licence = AppComposition.ServiceProvider?.GetService(typeof(LicenseService)) as LicenseService;
+            ChainStatus? audit = null;
+            try { if (AuthApp.IsReady) audit = AuthApp.Service.VerifyAuditSnapshot(out _).Status; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // said in the package: „nu a putut fi citit”
+            return new SupportFacts
+            {
+                Edition = StationPostureContext.Current, Version = AboutViewModel.VersionOf(typeof(AboutViewModel).Assembly), AirGapped = AppModeContext.IsAirGapped, Signature = ReleaseSignature.Current?.Verdict,
+                LicenceUntil = (licence?.VerifiedClaims ?? licence?.ExpiredClaims)?.ExpiresUtcDate, LicenceReadOnly = LicenseGate.IsReadOnly, Audit = audit,
+            };
+        }
+    }
+
+    /// <summary>A step of the self-test for a person: its name in words, and only the type of the error when it failed.</summary>
+    internal static class SelfCheckNames
+    {
+        public static SupportCheck Of(SelfTest.Step step) => new(step.Name switch
+        {
+            "assemblies" => "Componentele programului", "sqlcipher" => "Baza de date criptată", "pdf" => "Raportul PDF", "pipeline" => "Analiza unui caz de probă", _ => "Altă verificare",
+        }, step.Ok, step.Ok ? "" : SupportLog.TypeOf(step.Detail));
     }
 
     /// <summary>The state of the sealed audit and the last things signed or anchored in it.</summary>
@@ -77,9 +108,9 @@ namespace LogAnalyzer.UI.Services
                 AuthAuditEntry? entry;
                 try { entry = JsonSerializer.Deserialize<AuthAuditEntry>(line, Json.Line); }
                 catch (JsonException) { continue; }   // the verdict above already covers the lines; an entry of another shape is not a signature
-                if (entry is not null && Describe(entry) is { } what) lines.Add(new(CaseClock.At(entry.WhenUtc), what));
+                if (entry is not null && Describe(entry) is { } what) lines.Add(new(CaseClock.At(entry.WhenUtc, TimeZoneInfo.Local), what));   // the clock of this station, not the one of an open case
             }
-            return new("Jurnalul de audit: " + verdict.Message, true, lines);
+            return new(RoText.Capitalize(verdict.Message) + ".", true, lines);
         }
 
         private static string? Describe(AuthAuditEntry e)
@@ -124,7 +155,7 @@ namespace LogAnalyzer.UI.Services
 
         private static string WorkingDatabase(string path)
         {
-            try { return DatabaseFileSize.Text(path); }
+            try { return DatabaseFileSize.Text(path).Replace('.', ','); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "mărimea nu a putut fi citită"; }
         }
 

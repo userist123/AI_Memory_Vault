@@ -80,6 +80,8 @@
                 <Button Content="Date" Click="Section_Click" CommandParameter="{Binding ElementName=DataCard}" Style="{StaticResource SectionLink}"/>
                 <Button Content="Liste de detecție" Click="Section_Click" CommandParameter="{Binding ElementName=ListsCard}" Style="{StaticResource SectionLink}"/>
                 <Button Content="Licență și versiune" Click="Section_Click" CommandParameter="{Binding ElementName=LicenceCard}" Style="{StaticResource SectionLink}"/>
+                <Button Content="Asistență" Click="Section_Click" CommandParameter="{Binding ElementName=SupportCard}" Style="{StaticResource SectionLink}"/>
+                <Button Content="Scurtături de la tastatură" Click="Section_Click" CommandParameter="{Binding ElementName=KeysCard}" Style="{StaticResource SectionLink}"/>
             </WrapPanel>
             <Border Style="{StaticResource PageRuleStyle}"/>
 
@@ -177,7 +179,7 @@
                         <CheckBox IsChecked="{Binding MissingCrlRefuse}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,2" AutomationProperties.Name="Refuză autentificarea cu cardul fără o listă la zi a cardurilor retrase (CRL)">
                             <TextBlock Text="Refuză autentificarea cu cardul dacă lista cardurilor retrase (CRL) lipsește sau nu este la zi" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
                         </CheckBox>
-                        <TextBlock Text="Nebifat, aplicația doar avertizează. La instalare este bifat în ediția Standalone și nebifat în celelalte. Listele se aduc din „Autentificare și conturi”." Style="{StaticResource OptionHelp}"/>
+                        <TextBlock Text="Nebifat, aplicația doar avertizează. La instalare este bifat în modulul Insula și nebifat în Arhipelag și Continent. Listele se aduc din „Autentificare și conturi”." Style="{StaticResource OptionHelp}"/>
                         <Button Content="Salvează parametrii" Command="{Binding SavePolicyCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,4,0,0"/>
                         <TextBlock Text="{Binding PolicyStatus}" Style="{StaticResource Answer}"/>
                     </StackPanel>
@@ -252,6 +254,42 @@
                             <DataTemplate><TextBlock Text="{Binding}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Asistență -->
+            <Border x:Name="SupportCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Asistență" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Text="Pachet pentru asistență (.zip)" Style="{StaticResource OptionName}" Margin="0,4,0,2"/>
+                    <TextBlock Text="Versiunea, ediția, sistemul Windows, rezultatul verificărilor pe care aplicația le face pe ea însăși și jurnalul ei de pornire. Nu intră nume de persoane, de conturi, de stații sau de organizații, numere de serie, căi de fișiere, licența sau date din cazuri. Vedeți tot conținutul înainte de salvare."
+                               Style="{StaticResource OptionHelp}"/>
+                    <WrapPanel>
+                        <Button Content="Arată conținutul pachetului" Command="{Binding PrepareSupportCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,4"/>
+                        <Button Content="Salvează pachetul…" Command="{Binding SaveSupportCommand}" IsEnabled="{Binding HasSupport}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,4"/>
+                        <Button Content="Deschide folderul jurnalului" Command="{Binding OpenLogFolderCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding SupportStatus}" Style="{StaticResource Answer}"/>
+                    <ItemsControl ItemsSource="{Binding SupportFiles}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,10,0,0">
+                                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
+                                    <TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" TextWrapping="NoWrap" FontFamily="Consolas" FontSize="12" MaxHeight="260"
+                                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" PreviewMouseWheel="Text_PreviewMouseWheel" AutomationProperties.Name="Conținutul fișierului din pachet" AutomationProperties.HelpText="{Binding Name}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Scurtături de la tastatură -->
+            <Border x:Name="KeysCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Scurtături de la tastatură" Style="{StaticResource CardTitle}"/>
+                    <ItemsControl ItemsSource="{Binding Shortcuts}" Style="{StaticResource Lines}"/>
+                    <TextBlock Text="{Binding ShortcutsNote, Mode=OneWay}" Style="{StaticResource OptionHelp}" Margin="0,8,0,0"/>
                 </StackPanel>
             </Border>
         </StackPanel>

@@ -58,6 +58,7 @@ Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul in
 | „Registru utilizatori”, „Registrul de transferuri” | registrele | ce s-a scris în ele |
 | „Politici”, „Profil de proceduri” | politicile importate și procedurile unității | aplicarea unei politici: numai în Arhipelag și Continent |
 | „Autentificare și conturi” | conturi, carduri, certificate, liste de revocare | |
+| „Setări” | opțiunile aplicației, cu valoarea lor de acum, și scurtăturile de la tastatură | secțiunea 10; pe cele de securitate le schimbă numai administratorul global |
 | „Informații despre amenințări” (Arhipelag, Continent) | suprapunerea tehnicilor cu profile publice; export STIX 2.1 și MISP | nu este atribuire |
 | „Monitorizare în timp real” (Arhipelag, Continent) | evenimente citite pe măsură ce apar | cere modul de rețea |
 | „Izolare procese suspecte” (Arhipelag, Continent) | izolarea unui program prin Windows Firewall | cere drepturi de administrator |
@@ -300,3 +301,45 @@ Elementele pe care aplicația nu le poate citi din politică sunt listate în fi
 | „Calea nu a fost deschisă: are … de caractere” | Explorer acceptă cel mult 259 de caractere. | Fișierul există la calea scrisă în mesaj; mutați sau redenumiți folderele mai lungi. |
 | Monitorul spune că niște înregistrări „în așteptare” nu au fost trecute în audit | Au fost găsite în jurnalul monitorului, pe care orice cont îl poate modifica; în audit se trece doar numărul lor. | Verificați cine a avut acces la stație. |
 | Un cod din probe nu are explicație | Codul nu este încă în catalogul aplicației; nu i se inventează un sens. | Arătați înregistrarea unui specialist IT. |
+
+## 10. „Setări”
+
+Pagina se deschide din butonul „Setări” al barei de sus (rotița, la ambele niveluri), cu Ctrl + virgulă, din „Salt rapid la o pagină” (Ctrl + K) sau din meniul „Avansat (toate paginile)” → „Administrare”. Rândul de linkuri de sub titlu duce la fiecare secțiune.
+
+| Secțiunea | Ce găsiți |
+|---|---|
+| „Afișare” | Limbajul (același ca în bara de sus), „Mărimea textului” (100, 115 sau 130 %; mărește conținutul paginilor, nu meniul) și „Pagina de pornire”. Se păstrează pentru dumneavoastră. |
+| „Rapoarte” | Antetul care se tipărește (se schimbă în „Profil de proceduri”), semnătura digitală a rapoartelor investigației (cheia, semnatarul, cheile publice de încredere) și ce ascunde exportul cu date personale mascate. |
+| „Securitate” | Blocarea după inactivitate, încercările greșite până la blocarea temporară, refuzul fără o listă la zi a cardurilor retrase. Le schimbă numai administratorul global; ceilalți văd valorile și motivul. Fiecare schimbare intră în jurnalul de audit. Administratorul vede aici și dacă jurnalul de audit se verifică și ultimele coduri de ancorare și semnături. |
+| „Date” | Folderul cu date, spațiul liber, câte cazuri sunt și cât ocupă, mărimea bazei de lucru. „Golește baza de lucru…” scoate datele arătate în paginile avansate, după o întrebare; cazurile, probele, rapoartele și registrele nu se ating. |
+| „Liste de detecție” | Ce liste și câte reguli se folosesc; aducerea unui pachet nou, dacă versiunea are cheia cu care se verifică. |
+| „Licență și versiune” | Versiunea, modulul, valabilitatea și starea licenței. „Verifică fișierele instalate” compară programul cu lista din pachetul de instalare. |
+| „Asistență” | Pachetul pentru asistență, mai jos. |
+| „Scurtături de la tastatură” | Lista de mai jos. |
+
+**Dacă pagina de pornire aleasă nu există** în ediția sau în licența stației ori nu se vede la nivelul „Simplu”, aplicația pornește cu „Acasă”, iar „Setări” spune de ce.
+
+**Dacă fișierul cu alegerile de afișare este deteriorat**, aplicația folosește valorile obișnuite, spune ce a găsit și nu scrie peste el. „Înlocuiește fișierul deteriorat” păstrează o copie alături.
+
+### 10.1 Pachetul pentru asistență
+
+1. Apăsați „Arată conținutul pachetului”. Aplicația se verifică pe ea însăși câteva secunde, apoi arată pe pagină tot ce va conține arhiva.
+2. Citiți textul. Sunt versiunea și ediția, versiunea Windows și .NET, memoria, limba și fusul orar, rezultatul verificărilor și jurnalul de pornire al aplicației.
+3. Apăsați „Salvează pachetul…”. Se scrie exact ce ați citit, iar exportul se trece în jurnalul de audit. Aplicația nu trimite pachetul; îl predați dumneavoastră.
+
+Din jurnal rămân numai orele, pașii programului, tipul erorilor și locul din program în care au apărut. Mesajele erorilor, căile și orice alt rând se scot, iar textul spune câte rânduri lipsesc. Pachetul nu conține nume de persoane, de conturi, de stații sau de organizații, numere de serie, licența sau date din cazuri.
+
+### 10.2 Scurtături de la tastatură
+
+| Taste | Ce fac |
+|---|---|
+| Ctrl + K | „Salt rapid la o pagină”: scrieți o parte din nume, Enter deschide prima pagină găsită |
+| Esc | închide saltul rapid |
+| Ctrl + , | deschide „Setări” |
+| F1 | deschide „Ce înseamnă?”, explicația termenilor |
+| Ctrl + Enter | face controlul stației cu opțiunile obișnuite; rezultatul apare pe „Acasă” |
+| Ctrl + O | deschide raportul controlului făcut |
+| Ctrl + Shift + S | semnează raportul ca ofițer; Windows cere PIN-ul cardului |
+| Ctrl + E | exportă pentru ofițer raportul și jurnalul |
+
+Ultimele patru sunt pentru stațiile cu rol de control. Pe celelalte nu pornesc nimic, iar motivul apare pe „Acasă”.

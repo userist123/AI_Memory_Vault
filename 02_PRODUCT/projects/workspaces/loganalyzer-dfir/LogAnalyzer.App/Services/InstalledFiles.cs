@@ -11,7 +11,9 @@ namespace LogAnalyzer.UI.Services
 {
     /// <summary>The answer of „Verifică fișierele instalate”: one sentence, and the files it is about.</summary>
     /// <param name="Same">Every file that could be compared is the one of the package. False also when nothing could be compared.</param>
-    public sealed record InstalledCheck(bool Same, string Sentence, IReadOnlyList<string> Details);
+    /// <param name="Compared">How many files the list of the package names; 0 = nothing could be compared.</param>
+    /// <param name="Differences">How many differences there are; <paramref name="Details"/> names only the first ones.</param>
+    public sealed record InstalledCheck(bool Same, string Sentence, IReadOnlyList<string> Details, int Compared = 0, int Differences = 0);
 
     /// <summary>
     /// The files of the program folder against the list that came with them in the package (<see cref="ListName"/>), and the native libraries against the list inside the
@@ -32,11 +34,11 @@ namespace LogAnalyzer.UI.Services
             var libraryText = !libraries.Checked ? "" : libraries.Ok ? " Bibliotecile native corespund listei din program." : " Bibliotecile native nu corespund listei din program.";
             if (!libraries.Ok) details = [.. libraries.Problems.Select(p => "bibliotecă: " + p), .. details];
             var shown = details.Count <= ShownDetails ? details : [.. details.Take(ShownDetails), $"și încă {details.Count - ShownDetails}"];
-            if (problem is not null) return new(false, problem + libraryText, shown);
+            if (problem is not null) return new(false, problem + libraryText, shown, 0, details.Count);
             var verdict = same
                 ? $"Toate cele {RoText.Count(compared, "fișier", "fișiere")} din lista pachetului sunt neschimbate de la instalare."
                 : "Unele fișiere nu mai sunt cele din pachet. Reinstalați aplicația din pachetul original, apoi verificați din nou.";
-            return new(same && libraries.Ok, verdict + libraryText + " Lista stă lângă program: cine a făcut pachetul se vede din semnătura programului.", shown);
+            return new(same && libraries.Ok, verdict + libraryText + " Lista stă lângă program: cine a făcut pachetul se vede din semnătura programului.", shown, compared, details.Count);
         }
 
         private static (bool Same, int Compared, IReadOnlyList<string> Details) Compare(string directory, out string? problem)
