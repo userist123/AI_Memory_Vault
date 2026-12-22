@@ -61,4 +61,6 @@
     <!-- the edition code that starts the firewall tool and the collection script registers them in the program inventory (CollectorExec) -->
     <InternalsVisibleTo Include="LogAnalyzer.Response" />
   </ItemGroup>
+  <!-- the SHA-256 of the engine this build was made with (LaMotorPath) -->
+  <Import Project="..\eng\Motor.targets" />
 </Project>
