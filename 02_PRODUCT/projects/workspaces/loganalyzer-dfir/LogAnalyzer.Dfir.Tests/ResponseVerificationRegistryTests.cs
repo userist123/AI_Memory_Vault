@@ -21,6 +21,8 @@ public sealed class ResponseVerificationRegistryTests
     private static readonly Dictionary<string, string> NotAResponse = new()
     {
         ["LogAnalyzer.Dfir.Policy.PolicyStore.Approve"] = "approval only records an authorisation in the store; it changes nothing on the station",
+        ["LogAnalyzer.Dfir.Windows.Containment.TrustedProgramStore.Trust"] = "writes the program into the application's own list, with the right of the host actions; it changes nothing on the station",
+        ["LogAnalyzer.Dfir.Windows.Containment.TrustedProgramStore.Remove"] = "takes the program off the application's own list, with the right of the host actions; it changes nothing on the station",
         ["LogAnalyzer.Dfir.Windows.Containment.ProcessScanner.DefenderScan"] = "kills only the Defender scan process it started itself, on timeout",
         ["LogAnalyzer.Dfir.Windows.Acquisition.ToolRunner.Run"] = "kills only the collector process it started itself, on timeout or cancel",
     };
