@@ -241,6 +241,9 @@ namespace LogAnalyzer.UI
                 splash.Show();
                 Step(debugLogPath, "SplashWindow shown.\n");
 
+                // 1a. Before anything is read from or written under %ProgramData%\LogAnalyzer: content planted by a standard user is never used silently.
+                if (!LogAnalyzer.UI.Services.DataRootStartup.Run(splash)) { splash.Close(); this.Shutdown(); return; }
+
                 // 1b. Review of PR #290: the first start is recorded in the application's audit chain BEFORE licence activation, so the runs of a normal
                 // deployment (start, read the Hardware ID, wait for the licence, configure) are inside the chain and never read as "history lost".
                 try { if (LogAnalyzer.Dfir.Case.AppInstallDate.RecordFirstStart()) Step(debugLogPath, "First start recorded in the application audit chain.\n"); }
@@ -282,6 +285,7 @@ namespace LogAnalyzer.UI
                 // 2b. Autentificare (decizia 33): card + PIN pentru utilizatori; cont + parolă numai pentru administratorul principal.
                 splash.Hide();
                 AuthApp.Initialize();
+                LogAnalyzer.UI.Services.DataRootStartup.RecordAudit();
                 // Independent review #5: the audit head was sealed but the record of it could not be appended (shown again at sign-in).
                 if (AuthApp.Service.SealNotRecorded is { } sealIssue) Step(debugLogPath, $"Auth audit seal not recorded: {sealIssue}\n");
                 // Planner #9 item 3: the anti-rollback witness folder was not protected and was moved aside (audited, shown again at sign-in).
