@@ -44,7 +44,7 @@ public static partial class Wp14Rules
             var times = deleted.Select(T).Where(t => t is not null).Select(t => t!.Value).OrderBy(t => t).ToList();
             lines.Add($"Au fost recuperate din spațiul liber al registry-ului {deleted.Count} înregistrări șterse legate de dispozitive ({string.Join("; ", byArea)}).");
             if (serials.Count > 0) lines.Add($"Serii de dispozitive găsite în înregistrările șterse: {string.Join(", ", serials.Take(10))}{(serials.Count > 10 ? $" și încă {serials.Count - 10}" : "")}.");
-            if (times.Count > 0) lines.Add($"Ultima scriere a cheilor șterse, înainte de ștergere: de la {Time(times[0])} până la {Time(times[^1])}. Registry-ul nu păstrează ora ștergerii.");
+            if (times.Count > 0) lines.Add($"Ultima scriere a cheilor șterse, înainte de ștergere: {LogAnalyzer.Dfir.Language.CaseClock.Between(times[0], times[^1])}. Registry-ul nu păstrează ora ștergerii.");
         }
         if (missing.Count > 0)
         {

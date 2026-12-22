@@ -107,7 +107,7 @@ public static partial class Wp11Rules
                     AgentAction.ConfigChanged => "și-a schimbat configurația",
                     _ => "a fost dezinstalat",
                 } + (items.Count > 1 ? $" ({PlainPhrases.Times(items.Count)})" : "") + (corroborating.Count > 0 ? "; în aceeași perioadă au apărut și alte lucruri grave" : ""),
-                Description = $"{agent.Name}: {ActionText(action)} — {LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "eveniment", "evenimente")}, {Time(T(items[0].Event))}" + (items.Count > 1 ? $" – {Time(T(items[^1].Event))}" : "") + $". Detalii: {Join(items.Select(h => h.Detail), 4)}." +
+                Description = $"{agent.Name}: {ActionText(action)} — {LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "eveniment", "evenimente")}, {LogAnalyzer.Dfir.Language.CaseClock.Span(T(items[0].Event), T(items[^1].Event))}. Detalii: {Join(items.Select(h => h.Detail), 4)}." +
                               (action == AgentAction.Installed && sev == Severity.Medium ? " Imaginea serviciului este într-o locație în care utilizatorii pot scrie: posibilă suprapunere de nume (nu s-a verificat semnătura)." : "") +
                               (corroborating.Count > 0 ? $" Constatări High în ±{c.Options.CorroborationWindow.TotalMinutes:0} min: {Join(corroborating.Select(f => f.Title), 3)}." : "") +
                               " Evenimentul nu arată cine sau de ce.",

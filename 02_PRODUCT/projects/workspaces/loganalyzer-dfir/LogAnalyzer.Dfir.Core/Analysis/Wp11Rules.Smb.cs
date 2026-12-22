@@ -48,7 +48,7 @@ public static partial class Wp11Rules
             var sev = exeTargets.Count > 0 ? Severity.Medium : onlyIpc && pipeHits.Count == 0 ? Severity.Info : Severity.Low;
             var acc = Account(items[0].User, items[0].Domain);
             var parts = new List<string> { $"{n5140} × 5140 (acces la partajare)", $"{n5145} × 5145 (acces la obiect)" };
-            var desc = $"{acc} de la {g.Key.Ip}: partajări {string.Join(", ", shares)}; {string.Join(", ", parts)}; {Time(T(items[0].E))} – {Time(T(items[^1].E))}." +
+            var desc = $"{acc} de la {g.Key.Ip}: partajări {string.Join(", ", shares)}; {string.Join(", ", parts)}; {LogAnalyzer.Dfir.Language.CaseClock.Span(T(items[0].E), T(items[^1].E))}." +
                        (exeTargets.Count > 0 ? $" Fișiere executabile/script atinse prin partajare: {Join(exeTargets)}." : "") +
                        (pipeHits.Count > 0 ? $" Pipe-uri IPC$ de interes: {Join(pipeHits)}" + (pipeHits.Contains("winreg", StringComparer.OrdinalIgnoreCase) ? " (winreg = acces la registru de la distanță)" : "") + "." : "") +
                        (targets.Count > 0 && exeTargets.Count == 0 ? $" Obiecte accesate: {Join(targets, 5)}." : "");

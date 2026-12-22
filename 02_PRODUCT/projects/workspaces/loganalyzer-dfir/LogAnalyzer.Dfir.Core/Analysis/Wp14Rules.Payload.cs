@@ -215,7 +215,7 @@ public static partial class Wp14Rules
                 var times = recent.Select(e => (e.LastWriteUtc ?? e.CreatedUtc)!.Value).OrderBy(t => t).ToList();
                 var size = files.Sum(e => e.Size);
                 var desc = $"Pe suportul {m.Identity} există folderul ascuns „{dir}”, care conține {files.Count} fișiere ({size.ToString("N0", CultureInfo.InvariantCulture)} octeți), dintre care {recent.Count} fișiere de date (documente, arhive, imagini) modificate în ultimele {l.MailboxRecentDays} zile " +
-                           $"({Time(times[0])} – {Time(times[^1])}): {string.Join(", ", recent.Take(6).Select(e => WinPath.GetFileName(e.RelativePath)))}{(recent.Count > 6 ? " …" : "")}" +
+                           $"({LogAnalyzer.Dfir.Language.CaseClock.Span(times[0], times[^1])}): {string.Join(", ", recent.Take(6).Select(e => WinPath.GetFileName(e.RelativePath)))}{(recent.Count > 6 ? " …" : "")}" +
                            (runnable.Count > 0 ? $"; în același folder sunt și {runnable.Count} fișiere care rulează la deschidere ({string.Join(", ", runnable.Take(3).Select(e => WinPath.GetFileName(e.RelativePath)))})" : "") + ". " +
                            "Programele dăunătoare care trec granița unei rețele izolate pe stick-uri folosesc un folder ascuns de pe suport ca „cutie poștală”: copiază acolo documente de pe stația izolată și le scot când stick-ul ajunge pe o stație conectată. " +
                            "Listarea arată ce este în folder și când s-a modificat; nu arată ce stație a scris fișierele și nici ce conțin.";
@@ -304,7 +304,7 @@ public static partial class Wp14Rules
             var users = list.Select(h => h.User).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var times = list.Select(h => T(h.E)).Where(t => t is not null).Select(t => t!.Value).ToList();
             var desc = exec
-                ? $"Programul „{path}” a rulat de pe un suport amovibil (literă sau volum al unui suport amovibil pe această stație); surse: {string.Join(", ", sources)}; {(times.Count > 0 ? $"{Time(times[0])} – {Time(times[^1])}" : "oră necunoscută")}. " +
+                ? $"Programul „{path}” a rulat de pe un suport amovibil (literă sau volum al unui suport amovibil pe această stație); surse: {string.Join(", ", sources)}; {(times.Count > 0 ? $"{LogAnalyzer.Dfir.Language.CaseClock.Span(times[0], times[^1])}" : "oră necunoscută")}. " +
                   "Un program pornit direct de pe stick ocolește instalarea controlată și lista de programe aprobate; este și pasul prin care programele dăunătoare de pe stick-uri ajung să ruleze. Înregistrarea arată execuția, nu cine a adus programul sau ce a făcut."
                 : $"Programul „{path}” de pe un suport amovibil apare în {string.Join(", ", sources)}, fără o urmă de execuție (Prefetch, 4688, Sysmon 1) în probele colectate. Amcache / ShimCache arată că fișierul a fost văzut de sistem, nu că a rulat.";
             o.Add(Chan(c, "EXEC-FROM-REMOVABLE", exec ? $"Program rulat de pe un suport amovibil: {WinPath.GetFileName(path)}" : $"Program de pe un suport amovibil văzut de sistem (fără urmă de execuție): {WinPath.GetFileName(path)}",

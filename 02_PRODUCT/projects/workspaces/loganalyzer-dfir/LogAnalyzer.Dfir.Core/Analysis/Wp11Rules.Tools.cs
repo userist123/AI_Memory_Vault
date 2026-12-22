@@ -538,7 +538,7 @@ public static partial class Wp11Rules
                 Severity = severity,
                 Category = "Command and Control", Classification = Classification.Direct, Confidence = realExec ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1219",
                 FirstSeenUtc = times.FirstOrDefault(), LastSeenUtc = times.LastOrDefault(), Process = tool.Executables.FirstOrDefault() ?? "", File = ToolSafe(paths.FirstOrDefault() ?? ""),
-                Description = $"{tool.Name}: {kinds}; {Time(times.FirstOrDefault())}" + (times.Count > 1 ? $" – {Time(times.LastOrDefault())}" : "") + "." +
+                Description = $"{tool.Name}: {kinds}; {LogAnalyzer.Dfir.Language.CaseClock.Span(times.FirstOrDefault(), times.LastOrDefault())}." +
                               (paths.Count > 0 ? $" Căi: {Join(paths.Select(ToolSafe), 4)}." : "") + (runCounts.Count > 0 ? $" Prefetch: număr de rulări {Join(runCounts)}." : "") +
                               (executed ? present.Count > 0 ? $" Alte dovezi de prezență: {present.Count} (instalare/serviciu/amcache/log/DNS)." : "" : dnsOnly ? " Există doar interogări DNS către domeniul uneltei: arată că stația a căutat domeniul, nu că unealta este instalată sau a rulat." : " Prezența unui artefact nu dovedește execuția; nu există în caz un artefact de execuție pentru această unealtă.") +
                               (approved is not null ? $" Software aprobat în profil: {ToolSafe(approved.Name)} ({ToolSafe(approved.PathPattern.Length > 0 ? approved.PathPattern : approved.Publisher)})" + (approvedInfo ? "; aprobat în profil, deci informativ." : ".") : "") + why +

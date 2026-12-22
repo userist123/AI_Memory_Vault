@@ -47,7 +47,7 @@ public static class EvtxCompleteness
         return long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : -1;
     }
 
-    private static string Time(DateTimeOffset? t) => t is { } x ? x.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC" : "oră necunoscută";
+    private static string Time(DateTimeOffset? t) => LogAnalyzer.Dfir.Language.CaseClock.At(t);
 
     /// <summary>The channel of a timeline row ("" when the row is not from an event log).</summary>
     public static string ChannelOf(TimelineEvent e) => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) ? e.Source[9..] : "";
@@ -74,7 +74,7 @@ public static class EvtxCompleteness
                 long diff = ordered[i].id - ordered[i - 1].id;
                 if (diff <= 1) continue;
                 incomplete = true;
-                missing.Add($"RecordID {ordered[i - 1].id + 1}–{ordered[i].id - 1} ({diff - 1} înregistrări) între {Time(ordered[i - 1].e.Time.Utc)} și {Time(ordered[i].e.Time.Utc)}");
+                missing.Add($"RecordID {ordered[i - 1].id + 1}–{ordered[i].id - 1} ({diff - 1} înregistrări) {LogAnalyzer.Dfir.Language.CaseClock.Between(ordered[i - 1].e.Time.Utc, ordered[i].e.Time.Utc)}");
             }
         }
         if (numbered == 0)
@@ -114,7 +114,7 @@ public static class EvtxCompleteness
         else if (oldest is { } o && o > p)
         {
             incomplete = true;
-            missing.Add($"{Time(p)} – {Time(o)} (începutul perioadei controlate până la cea mai veche înregistrare păstrată)");
+            missing.Add($"{LogAnalyzer.Dfir.Language.CaseClock.Span(p, o)} (începutul perioadei controlate până la cea mai veche înregistrare păstrată)");
             reasons.Add(firstId > 1
                 ? $"cea mai veche înregistrare păstrată (RecordID {firstId}, {Time(o)}) este după începutul perioadei: jurnalul a fost suprascris (circular) sau golit"
                 : $"cea mai veche înregistrare ({Time(o)}) este după începutul perioadei: jurnalul nu acoperă începutul perioadei");
@@ -133,7 +133,7 @@ public static class EvtxCompleteness
             if (active)
             {
                 incomplete = true;
-                missing.Add($"{Time(n)} – {Time(end)} (de la ultima înregistrare până la sfârșitul perioadei)");
+                missing.Add($"{LogAnalyzer.Dfir.Language.CaseClock.Span(n, end)} (de la ultima înregistrare până la sfârșitul perioadei)");
                 reasons.Add($"ultima înregistrare ({Time(n)}) este cu mult înainte de sfârșitul perioadei ({Time(end)}) pe un jurnal în care Windows scrie permanent: jurnalul a fost oprit sau serviciul de jurnalizare a fost oprit");
             }
             else

@@ -103,7 +103,7 @@ public static partial class Wp14Rules
             var times = items.Select(T).Where(t => t is not null).Select(t => t!.Value).ToList();
             var outputs = toFile ? PrintOutputCandidates(c, items) : [];
             var kind = toFile ? "imprimantă virtuală care scrie un fișier (PDF/XPS): documentul nu iese pe hârtie, ci devine un fișier nou" : network ? "imprimantă de rețea" : "imprimantă locală";
-            var desc = $"{LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "document trimis", "documente trimise")} la imprimanta „{printer}” ({kind}) pe un sistem {ScopeWord(c)}, {Time(times.Count > 0 ? times[0] : null)} – {Time(times.Count > 0 ? times[^1] : null)}; {pages} pagini în total. " +
+            var desc = $"{LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "document trimis", "documente trimise")} la imprimanta „{printer}” ({kind}) pe un sistem {ScopeWord(c)}, {LogAnalyzer.Dfir.Language.CaseClock.Span(times.Count > 0 ? times[0] : null, times.Count > 0 ? times[^1] : null)}; {pages} pagini în total. " +
                        "Documente: " + string.Join("; ", docs) + (items.Count > 6 ? $" … (+{items.Count - 6})" : "") + ". " +
                        "Evenimentul 307 arată că un document a fost trimis la imprimantă; nu arată conținutul, nivelul de clasificare și nu dovedește că foaia a fost predată sau că ieșirea a fost înregistrată în registrul de tipărire." +
                        (outputs.Count > 0 ? $" Fișiere PDF/XPS apărute în cele {PrintOutputWindow.TotalMinutes:0} minute de după (legătură probabilă după oră, nedovedită): {string.Join("; ", outputs.Select(x => $"„{x.Path}” ({Time(x.At)})"))}." : "");
@@ -153,7 +153,7 @@ public static partial class Wp14Rules
             var names = shots.Take(6).Select(x => WinPath.GetFileName(x.Path));
             var desc = $"Pe sistemul {ScopeWord(c)} există {LogAnalyzer.Dfir.Language.RoText.Count(shots.Count, "fișier de captură de ecran", "fișiere de capturi de ecran")} în folderul Capturi de ecran" +
                        (shots.Count > 0 ? $" ({string.Join(", ", names)}{(shots.Count > 6 ? " …" : "")})" : "") + (traces.Count > 0 ? $" și {LogAnalyzer.Dfir.Language.RoText.Count(traces.Count, "urmă", "urme")} ale Snipping Tool / Screen Sketch" : "") +
-                       $", în perioada cazului ({Time(times.Count > 0 ? times[0] : null)} – {Time(times.Count > 0 ? times[^1] : null)}). O captură de ecran este o copie a ceea ce se vedea pe monitor, adică un al doilea canal prin care conținutul clasificat poate ajunge într-un fișier neînregistrat. " +
+                       $", în perioada cazului ({LogAnalyzer.Dfir.Language.CaseClock.Span(times.Count > 0 ? times[0] : null, times.Count > 0 ? times[^1] : null)}). O captură de ecran este o copie a ceea ce se vedea pe monitor, adică un al doilea canal prin care conținutul clasificat poate ajunge într-un fișier neînregistrat. " +
                        "Fișierul arată că imaginea există, nu ce conține și nici că a fost scoasă din stație.";
             o.Add(Chan(c, "AIRGAP-SCREENSHOTS", $"Capturi de ecran pe un sistem izolat: {shots.Count + traces.Count}", Sev(c, Severity.Medium), "FILE TRANSFER", "Pictures\\Screenshots / Snipping Tool",
                 $"{shots.Count} capturi de ecran, {traces.Count} urme de instrument de decupare", times.Count > 0 ? times[0] : null, times.Count > 0 ? times[^1] : null, "necunoscut: fișierul nu conține contul", "capturi de ecran", "necunoscută: fișierul arată crearea, nu transferul", "fișiere locale",

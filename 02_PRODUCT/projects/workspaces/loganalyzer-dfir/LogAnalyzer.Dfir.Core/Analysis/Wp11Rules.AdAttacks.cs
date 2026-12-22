@@ -155,7 +155,7 @@ public static partial class Wp11Rules
             MitreTechniqueId = "T1558.003", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(first), LastSeenUtc = T(last), User = user, Host = first.Host,
             PlainWhat = $"a cerut, în câteva minute, tichete Kerberos slab criptate (RC4) pentru {RoT(services.Count, "serviciu", "servicii")} diferite ({Join(services, 4)}), cum se adună datele care apoi se sparg offline",
-            Description = $"Contul {user} a primit tichete de serviciu cu criptare RC4 pentru {RoT(services.Count, "serviciu", "servicii")} diferite ({Join(services, 8)}) între {Time(T(first))} și {Time(T(last))}, de la adresa {(ips.Length > 0 ? ips : "necunoscută")}. " +
+            Description = $"Contul {user} a primit tichete de serviciu cu criptare RC4 pentru {RoT(services.Count, "serviciu", "servicii")} diferite ({Join(services, 8)}) {LogAnalyzer.Dfir.Language.CaseClock.Between(T(first), T(last))}, de la adresa {(ips.Length > 0 ? ips : "necunoscută")}. " +
                           "Ce s-a întâmplat: un cont a cerut tichete pentru mai multe servicii, toate cu criptarea veche RC4. " +
                           "De ce contează: tichetele RC4 se pot sparge offline pentru a afla parola contului de serviciu (Kerberoasting). " +
                           "Ce verificați: dacă adresa sursă este o stație obișnuită a contului și dacă parolele conturilor de serviciu vizate sunt lungi sau au fost schimbate.",
@@ -198,7 +198,7 @@ public static partial class Wp11Rules
             MitreTechniqueId = "T1558.004", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(evs[0]), LastSeenUtc = T(evs[^1]), User = user, Host = evs[0].Host,
             PlainWhat = $"Contul {PlainPhrases.Q(user)} nu cere pre-autentificare Kerberos și i s-a dat un tichet ({RoTextCount(evs.Count)}){(rc4 ? ", cu criptare slabă RC4" : "")}",
-            Description = $"Contul {user} a primit un tichet Kerberos (TGT) fără pre-autentificare, {RoTextCount(evs.Count)}, între {Time(T(evs[0]))} și {Time(T(evs[^1]))}" +
+            Description = $"Contul {user} a primit un tichet Kerberos (TGT) fără pre-autentificare, {RoTextCount(evs.Count)}, {LogAnalyzer.Dfir.Language.CaseClock.Between(T(evs[0]), T(evs[^1]))}" +
                           (ips.Length > 0 ? $", de la {ips}" : "") + (rc4 ? "; tichetul a folosit criptarea RC4, cea mai ușor de spart offline" : "") + ". " +
                           "Ce s-a întâmplat: contul are setat „Nu cere pre-autentificare Kerberos” și oricine a putut cere un tichet pentru el fără să-i știe parola. " +
                           "De ce contează: partea criptată a răspunsului se poate sparge offline pentru a afla parola (AS-REP roasting). " +
@@ -335,7 +335,7 @@ public static partial class Wp11Rules
             MitreTechniqueId = "T1557.001", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(first.E), LastSeenUtc = T(list[^1].E), User = name, Host = first.E.Host,
             PlainWhat = $"Contul calculatorului {name} s-a autentificat prin NTLM de la o adresă nouă ({first.Ip}), de pe care nu se mai autentificase prin Kerberos ({RoTextCount(list.Count)})",
-            Description = $"Pe {(first.E.Host.Length > 0 ? first.E.Host : "stația analizată")}, contul {name} s-a autentificat în rețea (tip 3) prin NTLM de la {first.Ip}, {RoTextCount(list.Count)}, între {Time(T(first.E))} și {Time(T(list[^1].E))}. " +
+            Description = $"Pe {(first.E.Host.Length > 0 ? first.E.Host : "stația analizată")}, contul {name} s-a autentificat în rețea (tip 3) prin NTLM de la {first.Ip}, {RoTextCount(list.Count)}, {LogAnalyzer.Dfir.Language.CaseClock.Between(T(first.E), T(list[^1].E))}. " +
                           $"Înainte de această autentificare, în același jurnal, contul se autentificase prin Kerberos doar de la {Join(known, 4)}" + (ws.Length > 0 ? $"; numele de stație din eveniment: {ws}" : "") + ". " +
                           "Ce s-a întâmplat: un cont de calculator a folosit NTLM de la o adresă diferită de cele de la care se autentifică prin Kerberos. " +
                           "De ce contează: una dintre explicații este o autentificare forțată (PetitPotam, PrinterBug) retransmisă de un atacator, caz în care numai adresa sursă este a atacatorului, iar numele de stație este al victimei; alte explicații sunt nevinovate (vezi mai jos). " +
@@ -413,7 +413,7 @@ public static partial class Wp11Rules
             MitreTechniqueId = "T1562.001", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(list[0]), LastSeenUtc = T(list[^1]), Host = list[0].Host,
             PlainWhat = $"Au apărut filtre de rețea numite „Custom Outbound Filter”, nume folosit de uneltele care taie legătura programelor de securitate cu serverul lor ({RoTextCount(list.Count)})",
-            Description = $"Pe {host} au fost înregistrate {RoTextCount(list.Count)} (5441 / 5447) cu filtre Windows Filtering Platform numite „Custom Outbound Filter”, între {Time(T(list[0]))} și {Time(T(list[^1]))}. " +
+            Description = $"Pe {host} au fost înregistrate {RoTextCount(list.Count)} (5441 / 5447) cu filtre Windows Filtering Platform numite „Custom Outbound Filter”, {LogAnalyzer.Dfir.Language.CaseClock.Between(T(list[0]), T(list[^1]))}. " +
                           "Ce s-a întâmplat: au fost adăugate filtre de rețea pentru trafic de ieșire, cu numele implicit al unei unelte de reducere la tăcere a EDR-ului (EDRSilencer). " +
                           "De ce contează: astfel de filtre pot tăia legătura unui agent de securitate cu consola lui, fără să-l oprească; ce program blochează aceste filtre nu se vede din 5441 / 5447. " +
                           "Ce verificați: ce aplicații blochează filtrele (netsh wfp show filters), cine le-a creat și dacă agentul mai raportează.",
@@ -437,7 +437,7 @@ public static partial class Wp11Rules
             MitreTechniqueId = "T1562.001", SemanticType = SemanticType.Observation,
             FirstSeenUtc = T(win[0]), LastSeenUtc = T(win[^1]), Host = win[0].Host, Process = app,
             PlainWhat = $"Conexiunile agentului de securitate {app} au fost blocate (cel puțin {win.Count} în {Math.Max(1, (int)Math.Ceiling((T(win[^1])!.Value - T(win[0])!.Value).TotalMinutes))} min)",
-            Description = $"Pe {host}, Windows a blocat {LogAnalyzer.Dfir.Language.RoText.Count(win.Count, "conexiune", "conexiuni")} ale {app} (5157) între {Time(T(win[0]))} și {Time(T(win[^1]))}" + (dests.Length > 0 ? $", spre {dests}" : "") + ". " +
+            Description = $"Pe {host}, Windows a blocat {LogAnalyzer.Dfir.Language.RoText.Count(win.Count, "conexiune", "conexiuni")} ale {app} (5157) {LogAnalyzer.Dfir.Language.CaseClock.Between(T(win[0]), T(win[^1]))}" + (dests.Length > 0 ? $", spre {dests}" : "") + ". " +
                           "Ce s-a întâmplat: un program de securitate cunoscut a fost oprit repetat din a ieși în rețea. " +
                           "De ce contează: blocările repetate pot însemna că agentul nu mai ajunge la consola lui; dacă alertele au mai ajuns se vede doar în consola EDR. " +
                           "Ce verificați: ce filtru blochează conexiunea (Filter Run-Time ID din 5157) și cine l-a creat.",

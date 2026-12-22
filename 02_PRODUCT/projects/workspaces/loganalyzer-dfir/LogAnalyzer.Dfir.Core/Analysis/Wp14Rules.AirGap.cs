@@ -70,7 +70,7 @@ public static partial class Wp14Rules
     private static Finding NetworkHistory(Ctx c, string kind, string key, List<TimelineEvent> items, string subcategory, string channel, string extra = "")
     {
         var inst = c.AppInstalledUtc!.Value;
-        var desc = $"DE VERIFICAT (istoric): {kind} „{key}” a fost observată de {LogAnalyzer.Dfir.Language.RoText.Times(items.Count)} ({Time(T(items[0]))} – {Time(T(items[^1]))}), " +
+        var desc = $"DE VERIFICAT (istoric): {kind} „{key}” a fost observată de {LogAnalyzer.Dfir.Language.RoText.Times(items.Count)} ({LogAnalyzer.Dfir.Language.CaseClock.Span(T(items[0]), T(items[^1]))}), " +
                    $"înainte de instalarea aplicației ({Time(inst)}; {c.AppInstallBasis}). Este istoricul stației dinaintea punerii ei în funcțiune ca stație Standalone, nu o încălcare a posturii; " +
                    "verificați că stația a fost pregătită (reinstalată sau curățată) înainte de izolare și că nimic din acea perioadă nu a rămas pe ea." + extra;
         return Net(c, "AIRGAP-NETWORK-HISTORY", $"Istoric dinaintea instalării aplicației (DE VERIFICAT): {kind} „{key}”", Sev(c, Severity.Low), subcategory, channel,
@@ -159,7 +159,7 @@ public static partial class Wp14Rules
             var (auth, basis) = Authorize(c, [g.Key], c.Data.Network.NetworkKeywords);
             var ev = GatherNetworkEvidence(c, g.Key, items);
             var where = c.Standalone ? "o stație Standalone (autonomă)" : "un sistem air-gapped";
-            var desc = $"Profilul de rețea „{g.Key}” a fost conectat de {LogAnalyzer.Dfir.Language.RoText.Times(items.Count)} ({Time(T(items[0]))} – {Time(T(items[^1]))}) pe {where}." +
+            var desc = $"Profilul de rețea „{g.Key}” a fost conectat de {LogAnalyzer.Dfir.Language.RoText.Times(items.Count)} ({LogAnalyzer.Dfir.Language.CaseClock.Span(T(items[0]), T(items[^1]))}) pe {where}." +
                        (c.Standalone ? StandaloneVerdict(c) : auth == AirGapAuthorization.Authorized ? $" Autorizat: {basis}." : $" Conectivitate observată, necesită explicație: {basis}.") +
                        (ev.Known.Count > 0 ? " " + string.Join(" ", ev.Known) : "");
             o.Add(Net(c, "AIRGAP-NETWORK-CONNECTED", c.Standalone ? $"NECONFORM: conectare la rețea pe o stație Standalone: {g.Key}" : $"Conectare la rețea pe un sistem izolat: {g.Key}",
@@ -188,7 +188,7 @@ public static partial class Wp14Rules
             if (items.Count == 0) continue;
             var attempts = all.Count(e => Ev(e, Ch, 11000, 11002, 11003, 11004) && F(e, "SSID", "Name").Equals(g.Key, StringComparison.OrdinalIgnoreCase));
             var (auth, basis) = Authorize(c, [g.Key], c.Data.Network.WifiKeywords);
-            var desc = $"Asociere Wi-Fi la „{g.Key}” ({string.Join(", ", items.Select(e => e.EventId).Distinct())}; {LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "eveniment", "evenimente")}, {attempts} încercări/etape asociate) {Time(T(items[0]))} – {Time(T(items[^1]))} pe " +
+            var desc = $"Asociere Wi-Fi la „{g.Key}” ({string.Join(", ", items.Select(e => e.EventId).Distinct())}; {LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "eveniment", "evenimente")}, {attempts} încercări/etape asociate) {LogAnalyzer.Dfir.Language.CaseClock.Span(T(items[0]), T(items[^1]))} pe " +
                        (c.Standalone ? "o stație Standalone (autonomă)" : "un sistem air-gapped") + "." +
                        (c.Standalone ? StandaloneVerdict(c) : auth == AirGapAuthorization.Authorized ? $" Autorizat: {basis}." : $" Conectivitate observată, necesită explicație: {basis}.") + " Evenimentul arată asocierea la rețeaua radio, nu traficul.";
             o.Add(Net(c, "AIRGAP-WIFI-ASSOCIATED", c.Standalone ? $"NECONFORM: asociere Wi-Fi pe o stație Standalone: {g.Key}" : $"Asociere Wi-Fi pe un sistem izolat: {g.Key}", NetSeverity(c, auth, Severity.High), "WIRELESS", "WLAN-AutoConfig/Operational " + string.Join("/", items.Select(e => e.EventId).Distinct()), auth, basis,
@@ -231,7 +231,7 @@ public static partial class Wp14Rules
             var items = g.OrderBy(h => T(h.E)).ToList();
             var evs = items.Select(h => h.E).ToList();
             var (auth, basis) = Authorize(c, [g.Key, .. items.Select(h => h.Name).Where(n => n.Length > 0).Distinct()], c.Data.Network.BluetoothKeywords);
-            var desc = $"Dispozitiv Bluetooth {g.Key}{(items[0].Name.Length > 0 ? " (" + items[0].Name + ")" : "")}: {LogAnalyzer.Dfir.Language.RoText.Count(evs.Count, "eveniment", "evenimente")} ({string.Join(", ", evs.Select(e => e.Source.StartsWith("EventLog:") ? e.Source[9..] + " " + e.EventId : e.Source).Distinct())}), {Time(T(evs[0]))} – {Time(T(evs[^1]))} " +
+            var desc = $"Dispozitiv Bluetooth {g.Key}{(items[0].Name.Length > 0 ? " (" + items[0].Name + ")" : "")}: {LogAnalyzer.Dfir.Language.RoText.Count(evs.Count, "eveniment", "evenimente")} ({string.Join(", ", evs.Select(e => e.Source.StartsWith("EventLog:") ? e.Source[9..] + " " + e.EventId : e.Source).Distinct())}), {LogAnalyzer.Dfir.Language.CaseClock.Span(T(evs[0]), T(evs[^1]))} " +
                        "pe un sistem " + (c.Scope.Network == NetworkCategory.StandalonePc ? "autonom" : "air-gapped") + ". Nodul de dispozitiv Bluetooth sau evenimentul de asociere arată că dispozitivul a fost asociat sau descoperit; nu arată ce s-a transmis." +
                        (auth == AirGapAuthorization.Authorized ? $" Autorizat: {basis}." : $" Conectivitate observată, necesită explicație: {basis}.");
             o.Add(Net(c, "AIRGAP-BLUETOOTH-PAIRED", $"Dispozitiv Bluetooth asociat pe un sistem izolat: {g.Key}", NetSeverity(c, auth, Severity.Medium), "BLUETOOTH", "Kernel-PnP/Configuration 400 / Bluetooth", auth, basis,
@@ -279,7 +279,7 @@ public static partial class Wp14Rules
             var (auth, basis) = Authorize(c, [g.Key, name], PortableKeywords);
             var shown = name.Length > 0 ? $"„{name}”" : g.Key;
             var desc = $"Dispozitiv portabil (telefon, cameră sau player, prin MTP/PTP) {shown}: {LogAnalyzer.Dfir.Language.RoText.Count(evs.Count, "eveniment", "evenimente")} " +
-                       $"({string.Join(", ", evs.Select(e => e.Source.StartsWith("EventLog:") ? e.Source[9..] + " " + e.EventId : e.Source).Distinct())}), {Time(T(evs[0]))} – {Time(T(evs[^1]))} pe un sistem " +
+                       $"({string.Join(", ", evs.Select(e => e.Source.StartsWith("EventLog:") ? e.Source[9..] + " " + e.EventId : e.Source).Distinct())}), {LogAnalyzer.Dfir.Language.CaseClock.Span(T(evs[0]), T(evs[^1]))} pe un sistem " +
                        (c.Scope.Network == NetworkCategory.StandalonePc ? "autonom" : "air-gapped") + ". Un astfel de dispozitiv nu primește literă de disc: Windows nu ține evidența fișierelor copiate pe el, " +
                        "iar auditul „Removable Storage” nu îl acoperă. Constatarea arată că dispozitivul a fost conectat, nu ce s-a copiat." +
                        (auth == AirGapAuthorization.Authorized ? $" Autorizat: {basis}." : $" Necesită explicație: {basis}.");
@@ -311,7 +311,7 @@ public static partial class Wp14Rules
             var servers = items.Select(e => F(e, "DhcpServer", "ServerAddress", "DhcpServerAddress", "Server")).Where(x => x.Length > 0).Distinct().ToList();
             var gws = items.Select(e => F(e, "Gateway", "DefaultGateway", "Router")).Where(x => x.Length > 0).Distinct().ToList();
             var (auth, basis) = Authorize(c, [.. ips, .. servers, .. gws], c.Data.Network.NetworkKeywords.Where(_ => false).ToList());
-            var desc = $"Clientul DHCP a înregistrat {LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "eveniment", "evenimente")} ({string.Join(", ", items.Select(e => e.EventId).Distinct())}) {Time(T(items[0]))} – {Time(T(items[^1]))} pe " +
+            var desc = $"Clientul DHCP a înregistrat {LogAnalyzer.Dfir.Language.RoText.Count(items.Count, "eveniment", "evenimente")} ({string.Join(", ", items.Select(e => e.EventId).Distinct())}) {LogAnalyzer.Dfir.Language.CaseClock.Span(T(items[0]), T(items[^1]))} pe " +
                        (c.Standalone ? "o stație Standalone (autonomă)" : "un sistem air-gapped") + ". " +
                        (ips.Count > 0 ? $"Adresă: {string.Join(", ", ips)}" : "câmpul adresei IP lipsește din eveniment (șabloanele DHCP-Client 50036/50037/50065 nu îl conțin)") + (servers.Count > 0 ? $"; server DHCP: {string.Join(", ", servers)}" : "") + (gws.Count > 0 ? $"; gateway: {string.Join(", ", gws)}" : "") +
                        ". Semnificația exactă a ID-ului depinde de versiunea Windows; evenimentul arată activitatea clientului DHCP, nu un transfer de date." +
@@ -356,7 +356,7 @@ public static partial class Wp14Rules
             bool outbound = !radio && kindOf is AdapterKind.PhoneTethering or AdapterKind.Cellular;
             var sev = kernelDebug ? Severity.Info : virt ? Sev(c, Severity.Low) : outbound ? Sev(c, Severity.High) : Sev(c, Severity.Medium);
             var kind = radio ? "adaptor Bluetooth" : virt ? "adaptor de rețea virtual" : outbound || kindOf == AdapterKind.UsbEthernet ? "adaptor de rețea: " + AdapterKinds.Describe(kindOf) : "adaptor de rețea fizic";
-            var desc = $"Kernel-PnP a configurat {kind} {(name.Length > 0 ? "„" + name + "” " : "")}({string.Join(", ", instances.Take(10))}{(instances.Count > 10 ? $" și încă {instances.Count - 10}" : "")}) {Time(T(items[0]))}{(items.Count > 1 ? " – " + Time(T(items[^1])) : "")}{(items.Count > 1 ? $" ({PlainPhrases.Times(items.Count)})" : "")} pe un sistem " +
+            var desc = $"Kernel-PnP a configurat {kind} {(name.Length > 0 ? "„" + name + "” " : "")}({string.Join(", ", instances.Take(10))}{(instances.Count > 10 ? $" și încă {instances.Count - 10}" : "")}) {LogAnalyzer.Dfir.Language.CaseClock.Span(T(items[0]), T(items[^1]))}{(items.Count > 1 ? $" ({PlainPhrases.Times(items.Count)})" : "")} pe un sistem " +
                        (c.Scope.Network == NetworkCategory.StandalonePc ? "autonom" : "air-gapped") + ". Evenimentul 400 apare la prima instalare și la schimbări de driver: nu dovedește un adaptor nou fizic și nu arată dacă a fost activat sau folosit. " +
                        (kernelDebug ? "Este adaptorul de depanare a nucleului pe care Windows îl instalează pe orice calculator, nu o placă de rețea adăugată de cineva. " : "") +
                        (virt ? "Adaptorul pare virtual (listă de date), deci nu este neapărat o ieșire din sistem. " : "") +
