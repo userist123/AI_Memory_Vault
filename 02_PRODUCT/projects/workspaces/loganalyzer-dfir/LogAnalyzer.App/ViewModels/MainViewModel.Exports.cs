@@ -177,6 +177,23 @@ namespace LogAnalyzer.UI.ViewModels
             return lines;
         }
 
+        /// <summary>
+        /// What the AD / station reports were made from, or null with the reason shown: the numbers and findings belong to the last analysis, so a report
+        /// is refused while loading and when the events in the store are no longer the ones that were analysed.
+        /// </summary>
+        private AdReportScope? AdScope()
+        {
+            if (LoadingRefusal() is { } loading) { StatusMessage = loading; return null; }
+            try
+            {
+                var read = _databaseService.GetEvents(AdReportScope.ReadLimit, 0, null!, null!, null!).ToList();
+                if (read.Count == AdEventsAnalyzedCount) return AdReportScope.From(read, _databaseService.GetEventsCount(null!, null!, null!));
+                StatusMessage = "Datele din baza de lucru nu mai sunt cele analizate. Rulați din nou analiza, apoi exportați; nu s-a creat niciun fișier.";
+            }
+            catch (Exception ex) { StatusMessage = $"Raportul nu poate fi făcut: evenimentele nu au putut fi citite ({ex.Message})."; }
+            return null;
+        }
+
         /// <summary>The alerts that are detections (the synthetic „test alert” is never reported).</summary>
         private List<DetectedIssue> ReportableIssues() => DetectedIssues.Where(i => !i.IsTestAlert).ToList();
 

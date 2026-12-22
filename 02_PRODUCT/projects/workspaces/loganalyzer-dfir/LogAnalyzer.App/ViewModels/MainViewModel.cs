@@ -1038,6 +1038,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void ExportAdAuditReport()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
+            if (AdScope() is not { } scope) return;
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere CSV (*.csv)|*.csv",
@@ -1061,8 +1062,17 @@ namespace LogAnalyzer.UI.ViewModels
                         KerberosAttacksDetected = AdKerberosAttacksCount
                     };
 
-                    var csv = _adAuditReportService.GenerateCsvReport(summary, KerberosFindings, UbaAnomalies);
-                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv-adaudit", KerberosFindings.Count + UbaAnomalies.Count, dialog.FileName,
+                    var samSummary = new StandaloneSamSummary
+                    {
+                        LocalAccountsCreated = SamAccountsCreatedCount,
+                        LocalAccountsDeleted = SamAccountsDeletedCount,
+                        LocalAdminGroupModifications = SamAdminGroupModificationsCount,
+                        AuditPolicyTamperingCount = SamAuditPolicyTamperingCount,
+                        UsbStorageEventsCount = SamUsbStorageEventsCount,
+                        HighPrivilegeAssignmentsCount = SamHighPrivilegeAssignmentsCount
+                    };
+                    var csv = _adAuditReportService.GenerateCsvReport(summary, KerberosFindings, UbaAnomalies, samSummary, StandaloneSamFindings, scope);
+                    if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv-adaudit", KerberosFindings.Count + StandaloneSamFindings.Count + UbaAnomalies.Count, dialog.FileName,
                             () => File.WriteAllText(dialog.FileName, csv, Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
                     MessageBox.Show("Raportul Active Directory (CSV) a fost exportat.", "Export reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
@@ -1077,6 +1087,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void ExportAdAuditHtmlReport()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
+            if (AdScope() is not { } scope) return;
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere HTML (*.html)|*.html",
@@ -1117,7 +1128,8 @@ namespace LogAnalyzer.UI.ViewModels
                         StandaloneSamFindings, 
                         UbaAnomalies, 
                         ComplianceResults,
-                        IsAirGappedMode);
+                        IsAirGappedMode,
+                        scope);
 
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "html-adaudit", KerberosFindings.Count + StandaloneSamFindings.Count + UbaAnomalies.Count, dialog.FileName,
                             () => File.WriteAllText(dialog.FileName, html, Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
@@ -1134,6 +1146,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void ExportAdAuditPdfReport()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
+            if (AdScope() is not { } scope) return;
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere PDF (*.pdf)|*.pdf",
@@ -1177,7 +1190,8 @@ namespace LogAnalyzer.UI.ViewModels
                                 UbaAnomalies,
                                 ComplianceResults,
                                 FileServerFindings,
-                                IsAirGappedMode)) is { } refused) { ShowExportRefused(refused); return; }
+                                IsAirGappedMode,
+                                scope)) is { } refused) { ShowExportRefused(refused); return; }
 
                     MessageBox.Show("Raportul executiv PDF a fost exportat.", "Export PDF Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
