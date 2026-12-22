@@ -179,6 +179,8 @@ public sealed class DeviceMonitorTests
         /// <summary>The refusal is the typed one (the sealing key cannot be read), not just text.</summary>
         public bool KeyRefusal;
         public Func<DeviceAuditReading?>? Reader;
+        public PendingSealStore? PendingStore;
+        public Func<IReadOnlyCollection<string>, IReadOnlySet<string>?>? AlreadySealed;
         public int Saves;
         public DeviceJournal? Saved;
         public Action? OnSave;
@@ -211,7 +213,7 @@ public sealed class DeviceMonitorTests
             (ev, detail) => { lock (Audited) { if (AuditRefusal is null) Audited.Add((ev, detail)); } AfterAudit?.Invoke(ev); return AuditRefusal is null ? null : new LogAnalyzer.Dfir.Devices.AuditRefusal(AuditRefusal, KeyRefusal); },
             journal ?? new DeviceJournal(),
             j => { Saves++; Saved = j.Copy(); OnSave?.Invoke(); AfterSave?.Invoke(Saved); return null; },
-            isolated, () => Now, consoleUser: () => User, owner: owner, auditReader: Reader);
+            isolated, () => Now, consoleUser: () => User, owner: owner, auditReader: Reader, pendingStore: PendingStore, alreadySealed: AlreadySealed);
 
         public List<(string Ev, string Detail)> Events(string ev) { lock (Audited) return Audited.Where(a => a.Ev == ev).ToList(); }
     }
@@ -1097,16 +1099,147 @@ public sealed class DeviceMonitorTests
         Assert.Empty(vm.JournalCopy().PendingSeals);
     }
 
+    // review R3 finding 1: the pending records live in the protected pending file, never in the journal (every account may modify it)
+    private static PendingSealStore StoreIn(string dir, bool trusted = true) =>
+        new(dir, _ => trusted ? LogAnalyzer.Dfir.Auth.StoreAclResult.Ok : new(false, ["alt cont poate scrie"]));
+
+    private static PendingSeal Pending(string id, string text = "identity=SN||X; text=volum diferit") => new() { Id = id, Event = OperationAudit.DeviceAlertInfo, Detail = text };
+
+    private static void WithFolder(Action<string> body)
+    {
+        var dir = Directory.CreateTempSubdirectory("la-pending-").FullName;
+        try { body(dir); } finally { Directory.Delete(dir, recursive: true); }
+    }
+
     [Fact]
-    public async Task Pending_seal_records_survive_an_application_restart()
+    public void Pending_seal_records_survive_an_application_restart_through_the_protected_file_with_their_id() => WithFolder(dir =>
+    {
+        var f = new Fakes { Present = [Mouse], AuditRefusal = "disc plin", PendingStore = StoreIn(dir) };
+        using (var first = f.Create(isolated: true))
+        {
+            first.StartAsync(eventsAvailable: true).Wait();
+            f.Present = [Mouse, Stick(), UsbParent()];
+            first.RefreshAsync(initial: false).Wait();
+        }
+        var (waiting, problem) = StoreIn(dir).Load();
+        Assert.Equal("", problem);
+        Assert.NotEmpty(waiting);
+
+        var g = new Fakes { Present = [Mouse], PendingStore = StoreIn(dir), AlreadySealed = _ => new HashSet<string>() };
+        using var vm = g.Create(isolated: true);
+        vm.RefreshAsync(initial: true).Wait();
+        Assert.All(waiting, p => Assert.Contains(g.Audited, a => a.Ev == p.Event && a.Detail == p.Detail + "; pending_id=" + p.Id));
+        Assert.Empty(vm.JournalCopy().PendingSeals);
+        Assert.False(File.Exists(Path.Combine(dir, PendingSealStore.FileName)));
+    });
+
+    [Fact]
+    public void Entries_of_the_unprotected_journal_are_never_sealed_only_counted() => WithFolder(dir =>
     {
         var journal = new DeviceJournal();
-        journal.PendingSeals.Add(new PendingSeal { Event = OperationAudit.DeviceAlertInfo, Detail = OperationAudit.DeviceAlertCriticalDetail("SN||X", "UsbStorage", "Fake Stick", DeviceMonitorRules.VolumeChangedAlertText) });
-        var f = new Fakes { Present = [Mouse] };
-        using var vm = f.Create(isolated: true, journal);                                      // the new process reads the journal the old one saved
-        await vm.RefreshAsync(initial: true);
-        Assert.Contains(f.Events(OperationAudit.DeviceAlertInfo), e => e.Detail.Contains("identity=SN||X") && e.Detail.Contains(DeviceMonitorRules.VolumeChangedAlertText));
-        Assert.Empty(vm.JournalCopy().PendingSeals);
+        journal.PendingSeals.Add(new PendingSeal { Event = OperationAudit.DeviceFirstSeen, Detail = "identity=PLANTED; device=Planted Stick" });
+        journal.PendingSeals.Add(new PendingSeal { Event = "auth.signin", Detail = "planted" });
+        var f = new Fakes { Present = [Mouse], PendingStore = StoreIn(dir) };
+        using var vm = f.Create(isolated: true, journal);
+        vm.RefreshAsync(initial: true).Wait();
+        Assert.DoesNotContain(f.Audited, a => a.Detail.Contains("PLANTED", StringComparison.OrdinalIgnoreCase) || a.Ev == "auth.signin");
+        var note = Assert.Single(f.Events(PendingSealStore.JournalIgnoredEvent));
+        Assert.StartsWith("ignored=2;", note.Detail);
+        Assert.Empty(f.Saved!.PendingSeals);
+        Assert.Contains("nu au fost trecute", vm.Problem);
+    });
+
+    [Fact]
+    public void A_record_already_in_the_audit_is_not_sealed_twice_and_waits_while_the_audit_cannot_be_read() => WithFolder(dir =>
+    {
+        var id = Guid.NewGuid().ToString("N");
+        Assert.Null(StoreIn(dir).Save([Pending(id)]).Problem);
+        var unreadable = new Fakes { PendingStore = StoreIn(dir), AlreadySealed = _ => null };
+        using (var vm = unreadable.Create(isolated: true))
+        {
+            vm.RefreshAsync(initial: true).Wait();
+            Assert.Empty(unreadable.Events(OperationAudit.DeviceAlertInfo));
+        }
+        var f = new Fakes { PendingStore = StoreIn(dir), AlreadySealed = ids => new HashSet<string>(ids) };
+        using var next = f.Create(isolated: true);
+        next.RefreshAsync(initial: true).Wait();
+        Assert.Empty(f.Events(OperationAudit.DeviceAlertInfo));
+        Assert.False(File.Exists(Path.Combine(dir, PendingSealStore.FileName)));
+
+        var auditFile = Path.Combine(dir, "audit.jsonl");
+        File.WriteAllText(auditFile, "{\"detail\":\"x; pending_id=" + id + "\"}\n");
+        Assert.Contains(id, DeviceMonitorViewModel.SealedPendingIds(auditFile, [id, "other"])!);
+    });
+
+    [Fact]
+    public void An_untrusted_pending_file_is_not_read_and_one_that_cannot_be_written_is_said() => WithFolder(dir =>
+    {
+        Assert.Null(StoreIn(dir).Save([Pending(Guid.NewGuid().ToString("N"))]).Problem);
+        var f = new Fakes { PendingStore = StoreIn(dir, trusted: false) };
+        using var vm = f.Create(isolated: true);
+        Assert.Contains("nu au fost citite", vm.Problem);
+        f.AuditRefusal = "disc plin";
+        f.Present = [Stick(), UsbParent()];
+        vm.RefreshAsync(initial: true).Wait();
+        Assert.Empty(f.Audited);
+        Assert.Contains("nu au putut fi păstrate pe disc", vm.Problem);
+    });
+
+    [Fact]
+    public void The_pending_file_is_bounded_and_a_damaged_or_foreign_entry_is_not_used() => WithFolder(dir =>
+    {
+        var many = Enumerable.Range(0, PendingSealStore.MaxEntries + 5).Select(_ => Pending(Guid.NewGuid().ToString("N"))).ToList();
+        var (problem, kept) = StoreIn(dir).Save(many);
+        Assert.Equal(PendingSealStore.MaxEntries, kept);
+        Assert.NotNull(problem);
+        var path = Path.Combine(dir, PendingSealStore.FileName);
+        File.WriteAllText(path, "{\"entries\":[{\"event\":\"auth.x\",\"detail\":\"d\",\"id\":\"" + Guid.NewGuid().ToString("N") + "\"},null]}");
+        Assert.Empty(StoreIn(dir).Load().Entries);
+        File.WriteAllText(path, "not json");
+        Assert.Contains("deteriorat", StoreIn(dir).Load(setAsideDamaged: true).Problem);
+        Assert.False(File.Exists(path));
+    });
+
+    [Fact]
+    public void The_saved_journal_holds_no_pending_records_and_a_reader_takes_none_from_it() => WithFolder(dir =>
+    {
+        var path = Path.Combine(dir, "device_monitor.json");
+        var j = new DeviceJournal { Radios = [new RadioObservation { Kind = "Bluetooth", Text = "Stația a fost verificată de mine", BlindNow = true }] };
+        j.PendingSeals.Add(Pending("x"));
+        Assert.Null(DeviceJournalStore.Save(path, j));
+        Assert.DoesNotContain("volum diferit", File.ReadAllText(path));
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(j, LogAnalyzer.Dfir.IO.Json.Options));
+        var read = DeviceJournalStore.Load(path, out var problem);
+        Assert.Empty(read.PendingSeals);
+        Assert.Empty(read.Radios);                       // a radio text the application does not write is not printed in a report
+        Assert.NotEqual("", problem);
+    });
+
+    [Fact]
+    public void A_row_planted_as_connected_is_not_sealed_as_disconnected_nor_as_observed_on_resume()
+    {
+        var journal = new DeviceJournal { Runs = [new MonitorRun { RunId = "planted", StartUtc = T0.AddYears(-3), LastBeatUtc = T0.AddYears(-3) }] };
+        journal.Devices.Add(new DeviceJournalEntry { Identity = "PLANTED|1", Name = "Planted Stick", Class = DeviceClass.UsbStorage, Present = true, FirstSeenUtc = T0.AddDays(-1) });
+        var empty = new DeviceAuditReading(true, new Dictionary<string, string>(), [], 0);
+        var f = new Fakes { Present = [Mouse], Reader = () => empty };
+        using var vm = f.Create(isolated: true, journal);
+        vm.StartAsync(eventsAvailable: true).Wait();
+        Assert.DoesNotContain(f.Audited, a => a.Detail.Contains("PLANTED", StringComparison.Ordinal));
+        Assert.DoesNotContain(f.Audited, a => a.Detail.Contains("2023", StringComparison.Ordinal));
+        Assert.Contains("nu au nicio înregistrare", vm.Problem);
+    }
+
+    [Fact]
+    public void A_number_written_into_the_journal_is_not_sealed_as_the_old_value()
+    {
+        var empty = new DeviceAuditReading(true, new Dictionary<string, string>(), [], 0);
+        var f = new Fakes { Present = [Stick(), UsbParent()], Reader = () => empty };
+        using var vm = f.Create(isolated: true);
+        vm.RefreshAsync(initial: true).Wait();
+        var row = vm.Rows.Single(r => r.IsStorageMedium);
+        Assert.True(vm.SetRegistrationNumber(row, "PLANTED-9", "RN-1"));
+        var change = Assert.Single(f.Events(OperationAudit.DeviceRegistrationChanged));
+        Assert.DoesNotContain("PLANTED-9", change.Detail);
     }
 
     [Fact]

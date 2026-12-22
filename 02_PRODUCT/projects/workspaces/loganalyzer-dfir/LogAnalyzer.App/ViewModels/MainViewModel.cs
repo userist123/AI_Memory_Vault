@@ -1403,12 +1403,12 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 if (Directory.Exists(CollectionOutputDir))
                 {
-                    if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(Path.GetFullPath(CollectionOutputDir), allowUnc: true) is { } notOpened) StatusMessage = notOpened;
+                    if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(Path.GetFullPath(CollectionOutputDir)) is { } notOpened) StatusMessage = notOpened;
                 }
                 else
                 {
                     Directory.CreateDirectory(CollectionOutputDir);
-                    if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(Path.GetFullPath(CollectionOutputDir), allowUnc: true) is { } notOpened) StatusMessage = notOpened;
+                    if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(Path.GetFullPath(CollectionOutputDir)) is { } notOpened) StatusMessage = notOpened;
                 }
             }
             catch (Exception ex)

@@ -109,8 +109,12 @@ public sealed class ThreatIntelStore
     {
         var data = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         return data.Length > 0 && root.StartsWith(Path.GetFullPath(data) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-            ? LogAnalyzer.Dfir.IO.TrustedDataFolder.Problem(root) : "";
+            ? FolderProblemText(root) : "";
     }
+
+    /// <summary>"" when the store folder may be used, otherwise the reason, the folder that fails and what to do about it.</summary>
+    public static string FolderProblemText(string root, Func<string, LogAnalyzer.Dfir.Auth.StoreAclResult>? contents = null, Func<string, LogAnalyzer.Dfir.IO.FolderAclFacts>? parent = null) =>
+        LogAnalyzer.Dfir.IO.TrustedDataFolder.Find(root, contents, parent) is { } p ? p.Reason + " " + p.Remedy : "";
 
     /// <summary>Why this store cannot be used at all ("" = it can).</summary>
     public string Refusal { get; }

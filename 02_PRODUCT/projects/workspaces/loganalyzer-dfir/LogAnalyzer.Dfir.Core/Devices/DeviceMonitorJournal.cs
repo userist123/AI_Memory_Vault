@@ -156,7 +156,10 @@ public static class DeviceJournalStore
             {
                 var full = Path.GetFullPath(path);
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-                var bytes = JsonSerializer.SerializeToUtf8Bytes(journal, LogAnalyzer.Dfir.IO.Json.Options);
+                // pending records never go into this file (every account may modify it): they live in PendingSealStore
+                var stored = journal.Copy();
+                stored.PendingSeals = [];
+                var bytes = JsonSerializer.SerializeToUtf8Bytes(stored, LogAnalyzer.Dfir.IO.Json.Options);
                 var temp = full + ".tmp-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
                 bool tempWritten = false;
                 try
@@ -194,7 +197,29 @@ public static class DeviceJournalStore
     /// The journal at <paramref name="path"/>, READ-ONLY (the control collector uses it: it never renames, moves or writes the journal). A missing file is an empty
     /// journal without a problem; an unreadable or damaged file gives an empty journal and the reason.
     /// </summary>
-    public static DeviceJournal Load(string path, out string problem) => Load(path, out problem, out _);
+    public static DeviceJournal Load(string path, out string problem)
+    {
+        var j = Load(path, out problem, out _);
+        // the journal's own pending records are not a record of anything (any account can write them): the station's readers get the protected ones
+        j.PendingSeals = [];
+        if (OperatingSystem.IsWindows() && Path.GetFullPath(path).Equals(Path.GetFullPath(DefaultPath), StringComparison.OrdinalIgnoreCase))
+        {
+            var (entries, pendingProblem) = PendingSealStore.ForStation().Load();
+            j.PendingSeals = [.. entries];
+            if (pendingProblem.Length > 0) problem = (problem + " " + pendingProblem).Trim();
+        }
+        return j;
+    }
+
+    /// <summary>Most bytes of a journal that are read (far above the bounds of its lists): a larger file is treated as damaged.</summary>
+    public const long MaxJournalBytes = 64 * 1024 * 1024;
+
+    private static bool KnownRadio(RadioObservation r) => r.Kind switch
+    {
+        "Bluetooth" => r.Text is DeviceMonitorRules.BluetoothOffText or DeviceMonitorRules.BluetoothAbsentText,
+        "Wi-Fi" => r.Text == DeviceMonitorRules.WifiOffText,
+        _ => false,
+    };
 
     /// <summary>A row the JSON gave a null text field (a hand-edited or damaged file): the rules would throw on it.</summary>
     private static bool HasNullText(DeviceJournalEntry d) =>
@@ -209,6 +234,7 @@ public static class DeviceJournalStore
         try
         {
             if (!File.Exists(path)) return new DeviceJournal();
+            if (new FileInfo(path).Length > MaxJournalBytes) throw new InvalidDataException("fișierul depășește " + MaxJournalBytes + " octeți");
             var j = LogAnalyzer.Dfir.IO.Json.Read<DeviceJournal>(path);
             if (j is null) throw new JsonException("fișier gol");
             j.Devices ??= [];
@@ -222,6 +248,8 @@ public static class DeviceJournalStore
             damagedRows += j.Alerts.RemoveAll(a => a is null || a.Identity is null || a.Device is null || a.Text is null);
             damagedRows += j.Runs.RemoveAll(r => r is null || r.RunId is null);
             damagedRows += j.Radios.RemoveAll(r => r is null || r.Kind is null || r.Text is null);
+            // the report prints the text of a radio: only the application's own sentences are taken from this file
+            damagedRows += j.Radios.RemoveAll(r => !KnownRadio(r));
             damagedRows += j.PendingSeals.RemoveAll(p => p is null || p.Event is null || p.Detail is null);
             j.Devices.RemoveAll(d => d.Identity.Length == 0);
             // the stored clone marks are not trusted: recomputed from the rows (older versions marked the nodes of one stick as clones of each other)
@@ -262,11 +290,11 @@ public static class DeviceJournalStore
         var j = Load(path, out problem, out var damaged);
         if (!damaged) return j;
         string sha = "";
-        try { sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant(); }
+        try { using var damagedFile = File.OpenRead(path); sha = Convert.ToHexString(SHA256.HashData(damagedFile)).ToLowerInvariant(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem += "; amprenta lui nu a putut fi calculată: " + ex.Message; }
         var aside = path + ".deteriorat-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
         if (audit(LogAnalyzer.Dfir.Auth.OperationAudit.DeviceJournalReset,
-                LogAnalyzer.Dfir.Auth.OperationAudit.DeviceJournalResetDetail(Path.GetFileName(aside), sha, "jurnal deteriorat: " + problem)) is { } refused)
+                LogAnalyzer.Dfir.Auth.OperationAudit.DeviceJournalResetDetail(Path.GetFileName(aside), sha, "jurnal deteriorat: nu poate fi citit ca jurnal valid")) is { } refused)
             problem += "; resetarea nu a putut fi trecută în jurnalul de audit (" + refused + ")";
         try
         {

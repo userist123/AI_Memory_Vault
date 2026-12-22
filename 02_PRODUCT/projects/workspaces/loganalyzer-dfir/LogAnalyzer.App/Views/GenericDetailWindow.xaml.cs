@@ -68,7 +68,7 @@ namespace LogAnalyzer.UI.Views
                 return;
             }
             StatusText.Text = "PDF salvat: " + dlg.FileName;
-            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, allowUnc: true) is { } notOpened) StatusText.Text += " " + notOpened;
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, /* UNC: just chosen in the dialog */ allowUnc: true) is { } notOpened) StatusText.Text += " " + notOpened;
         }
 
         private void Escalate_Click(object sender, RoutedEventArgs e)

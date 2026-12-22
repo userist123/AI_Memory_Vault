@@ -681,7 +681,7 @@ namespace LogAnalyzer.UI.ViewModels
             // the copy leaves the case unmasked: audited first, refused when the audit cannot be written (the original stays in the case)
             var refused = LogAnalyzer.UI.Services.ExportAudit.Run(Path.GetFileName(ws.Root.TrimEnd('\\', '/')), "pdf-control", _report?.Checks.Count ?? 0, dlg.FileName, () => CopyWithSignature(pdf, dlg.FileName));
             Status = refused is null ? $"Copia raportului a fost salvată: {dlg.FileName}." : "Copia nu a fost salvată: " + refused;
-            if (refused is null) OpenFile(dlg.FileName);
+            if (refused is null) OpenFile(dlg.FileName, chosenInDialog: true);   // UNC allowed: just chosen in the dialog
         }
 
         private static void CopyWithSignature(string pdf, string destination)
@@ -692,9 +692,9 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>Opens a document through <see cref="LogAnalyzer.UI.Services.ShellOpen"/>; a failure is said in Status, never thrown.</summary>
-        private void OpenFile(string path)
+        private void OpenFile(string path, bool chosenInDialog = false)
         {
-            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(path, allowUnc: true) is { } notOpened) Status = $"Fișierul a fost salvat ({path}). {notOpened}";
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(path, allowUnc: chosenInDialog) is { } notOpened) Status = $"Fișierul a fost salvat ({path}). {notOpened}";
         }
 
         /// <summary>
@@ -746,7 +746,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (live is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
             var dir = Path.Combine(live.Root, "Control");
             Directory.CreateDirectory(dir);
-            if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(dir, allowUnc: true) is { } notOpened) Status = notOpened;
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(dir) is { } notOpened) Status = notOpened;
         }
     }
 }

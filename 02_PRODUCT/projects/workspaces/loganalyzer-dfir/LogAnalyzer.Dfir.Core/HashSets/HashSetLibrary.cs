@@ -243,9 +243,8 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
     /// </summary>
     public static string FolderTrustProblem(string dir, Func<string, StoreAclResult>? contents = null, Func<string, FolderAclFacts>? parent = null)
     {
-        var why = TrustedDataFolder.Problem(dir, contents, parent);
-        return why.Length == 0 ? "" : $"Folderul seturilor de amprente ({dir}) nu este de încredere și niciun set nu este folosit: {why} " +
-            "Un administrator trebuie să verifice conținutul, să șteargă folderul și să reimporte seturile.";
+        if (TrustedDataFolder.Find(dir, contents, parent) is not { } p) return "";
+        return $"Folderul seturilor de amprente ({dir}) nu este de încredere și niciun set nu este folosit: {p.Reason} " + p.Remedy;
     }
 
     private static bool IsAdministrator()
