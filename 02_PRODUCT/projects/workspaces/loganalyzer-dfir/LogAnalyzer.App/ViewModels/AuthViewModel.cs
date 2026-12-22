@@ -130,7 +130,7 @@ namespace LogAnalyzer.UI.ViewModels
                 foreach (var c in found) Detected.Add(new DetectedCardRow(c, c.Certificate.Subject, c.Reader, c.SerialHex));
                 Status = found.Count == 0 ? "Niciun card cu certificat și cheie privată în cititor (un badge RFID doar cu UID nu este acceptat)." : $"{found.Count} certificate pe card.";
             }
-            catch (CardException ex) { Status = ex.Message; }
+            catch (CardException ex) { Status = LogAnalyzer.UI.Views.UiSentence.Start(ex.Message); }
         }
 
         /// <summary>Enrols the selected detected card for the signed-in user (a replacement or an additional card). The card signs a challenge (PIN prompt).</summary>

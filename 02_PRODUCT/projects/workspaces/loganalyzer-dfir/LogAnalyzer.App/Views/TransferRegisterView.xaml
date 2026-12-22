@@ -61,6 +61,8 @@
                     <TextBlock Text="Mediul de stocare (conectat acum)" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
                     <ComboBox ItemsSource="{Binding Media}" SelectedItem="{Binding SelectedMedium}" DisplayMemberPath="Device.DisplayName" AutomationProperties.Name="Mediul folosit" Margin="0,2,0,2"/>
                     <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8">
+                        <!-- no medium chosen: no line of empty labels -->
+                        <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding MediumType}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                         <Run Text="{Binding MediumType, Mode=OneWay}"/><Run Text=" · S/N "/><Run Text="{Binding MediumSerial, Mode=OneWay}"/><Run Text=" · nr. registru "/><Run Text="{Binding MediumRegistration, Mode=OneWay}"/>
                     </TextBlock>
         
@@ -187,6 +189,8 @@
                     </ItemsControl>
                 </StackPanel>
                 </Expander>
+                <TextBlock DockPanel.Dock="Top" Text="Transferurile înregistrate" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding TransfersEmptyText}" Style="{StaticResource EmptyHintStyle}" Margin="0,0,0,6"/>
                 <DataGrid ItemsSource="{Binding Transfers}" SelectedItem="{Binding SelectedTransfer, Mode=TwoWay}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" AutomationProperties.Name="Transferurile înregistrate"
                           HorizontalScrollBarVisibility="Auto" FrozenColumnCount="1">
                     <DataGrid.Columns>

@@ -44,6 +44,8 @@
                         <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding AptAttributionProfiles.Count, StringFormat='{}{0} grupuri'}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
                     </Grid>
                     
+                    <TextBlock Grid.Row="1" Tag="{Binding AptAttributionProfiles.Count}" Style="{StaticResource EmptyTableHintStyle}" Margin="16"
+                               Text="Niciun grup de afișat. Panoul se completează când alertele de acum conțin tehnici MITRE ATT&amp;CK raportate public pentru un grup din lista aplicației."/>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding AptAttributionProfiles}">
                             <ItemsControl.ItemTemplate>
@@ -97,6 +99,8 @@
                             <DataGridTextColumn Header="Valoare indicator (IP / hash / domeniu)" Binding="{Binding Value}" Width="*" MinWidth="320"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <TextBlock Grid.Row="1" Tag="{Binding CurrentIocs.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                               Text="Niciun indicator în listă. Indicatorii se extrag din textul evenimentului sau al artefactului selectat, de exemplu în „Jurnale Windows”."/>
                 </Grid>
             </Border>
         </Grid>

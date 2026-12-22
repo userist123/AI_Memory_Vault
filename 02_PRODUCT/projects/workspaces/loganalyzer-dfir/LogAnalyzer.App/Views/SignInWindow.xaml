@@ -65,17 +65,22 @@
                 </StackPanel>
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel>
+                <!-- room for the scroll bar, so it does not lie over the right border of the cards -->
+                <StackPanel Margin="0,0,16,0">
                     <!-- Card sign-in (default) -->
                     <Border x:Name="CardPanel" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="Card + PIN" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,4,0,10" Foreground="{StaticResource TextSecondaryBrush}"
                                        Text="Introduceți cardul (smart card cu contacte) în slotul tastaturii, apăsați butonul și introduceți PIN-ul în fereastra Windows / SafeNet. Aplicația nu vede, nu stochează și nu înregistrează PIN-ul."/>
+                            <Grid>
                             <ListBox x:Name="CardList" MinHeight="56" MaxHeight="120" BorderThickness="1" BorderBrush="{StaticResource BorderBrush}"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Carduri detectate">
                                 <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
                             </ListBox>
+                            <TextBlock Tag="{Binding Items.Count, ElementName=CardList}" Style="{StaticResource EmptyTableHintStyle}" Margin="12,8"
+                                       Text="Niciun certificat de card în listă. Introduceți cardul și apăsați „Reîncarcă cardurile”."/>
+                            </Grid>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                 <Button x:Name="CardButton" Content="Autentificare cu card" Click="Card_Click" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Margin="0,0,8,0"/>
                                 <Button Content="Reîncarcă cardurile" Click="Refresh_Click" Style="{StaticResource OutlineButtonStyle}" Padding="12,6"/>

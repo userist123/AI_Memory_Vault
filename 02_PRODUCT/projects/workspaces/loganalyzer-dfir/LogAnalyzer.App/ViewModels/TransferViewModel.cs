@@ -59,6 +59,8 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         [ObservableProperty] private string _unregisteredSummary = "";
+        /// <summary>The sentence above an empty register table ("" when it has rows).</summary>
+        [ObservableProperty] private string _transfersEmptyText = "";
         /// <summary>Date of the transfer being recorded; empty = now. Pre-filled from an unregistered connection.</summary>
         [ObservableProperty] private DateTime? _transferDate;
 
@@ -164,6 +166,10 @@ namespace LogAnalyzer.UI.ViewModels
             Source = Source.Length > 0 ? Source : _header.Unit;
             PersonFunction = PersonFunction.Length > 0 ? PersonFunction : _header.InspectorFunction;
             NextNumber = _register.NextNumber(Prefix, DateTime.Now.Year);
+            // a register that could not be read is not an empty register
+            TransfersEmptyText = Transfers.Count > 0 ? ""
+                : issues.Count > 0 ? "Registrul de transferuri nu a putut fi citit complet; vedeți problemele de lângă formular."
+                : "Niciun transfer înregistrat încă. Completați formularul și apăsați „Înregistrează transferul”.";
             foreach (var f in TransferChecks.Check(_register, _media.Register.Snapshot())) Problems.Add($"{f.RegistrationNumber}: {f.Message}");
             RefreshUnregistered();
         }

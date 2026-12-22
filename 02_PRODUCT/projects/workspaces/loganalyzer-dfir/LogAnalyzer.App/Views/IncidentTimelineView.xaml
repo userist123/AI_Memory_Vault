@@ -37,6 +37,9 @@
 
             <!-- Vertical Timeline Track -->
             <Border Grid.Column="0" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,16,0" Padding="16">
+                <Grid>
+                <TextBlock Tag="{Binding TimelineItems.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                           Text="Nu este niciun eveniment în listă. Cronologia se completează din jurnalele încărcate în paginile avansate („Încarcă jurnale Windows” sau „Încarcă un folder de probe”, jos în bara din stânga); un filtru activ pe pagina „Jurnale Windows” o poate lăsa goală."/>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <ItemsControl ItemsSource="{Binding TimelineItems}" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
                         <ItemsControl.ItemsPanel>
@@ -84,6 +87,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
+                </Grid>
             </Border>
 
             <!-- Right: Chronological Summary & Metrics -->
