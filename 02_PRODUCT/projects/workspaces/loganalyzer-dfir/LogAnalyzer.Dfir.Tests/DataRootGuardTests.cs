@@ -211,6 +211,49 @@ public sealed class DataRootGuardTests : IDisposable
         Assert.Contains(system.Read(sub.FullName).AllowAces, a => a.Sid == users.Value && (a.Rights & 0x1) != 0);
     }
 
+    /// <summary>Review round 2: the structure was read 4 bytes too far, so the number of links of every ordinary file was its record number and the second start was refused.</summary>
+    [Fact]
+    public void The_file_information_has_the_layout_Windows_writes()
+    {
+        var t = typeof(WindowsDataRootSystem).GetNestedType("FileInformation", System.Reflection.BindingFlags.NonPublic)!;
+        Assert.Equal(52, System.Runtime.InteropServices.Marshal.SizeOf(t));
+        Assert.Equal(new[] { 0, 4, 12, 20, 28, 32, 36, 40, 44, 48 },
+            new[] { "FileAttributes", "CreationTime", "LastAccessTime", "LastWriteTime", "VolumeSerialNumber", "FileSizeHigh", "FileSizeLow", "NumberOfLinks", "FileIndexHigh", "FileIndexLow" }
+                .Select(f => (int)System.Runtime.InteropServices.Marshal.OffsetOf(t, f)));
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool CreateHardLinkW(string link, string existing, IntPtr security);
+
+    [Fact]
+    public void On_Windows_a_second_start_over_the_applications_own_files_asks_nothing_and_a_real_hard_link_is_seen()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        if (!new System.Security.Principal.WindowsPrincipal(me).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)) return;
+        var root = Path.Combine(_root, "data");
+        var system = new WindowsDataRootSystem();
+        var asked = new List<DataRootQuestion>();
+        DataRootOutcome Start() => DataRootGuard.Run(root, system, true, q => { asked.Add(q); return false; });
+        Assert.True(Start().Continue);
+        foreach (var f in new[] { "auth/accounts.json", "auth/auth_audit.jsonl", "registers/people.json", "profile/profile.json", "device_monitor/device_monitor.json" })
+        {
+            var full = Path.Combine(root, f);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, "{}");
+            Assert.Equal(1, system.Read(full).HardLinks);
+        }
+        var second = Start();
+        Assert.True(second.Continue, string.Join("; ", asked.SelectMany(q => q.Decision.Links.Concat(q.Decision.Foreign)).Select(e => e.Path)));
+        Assert.Empty(asked);
+        Assert.Equal("", second.Notice);
+
+        Assert.True(CreateHardLinkW(Path.Combine(root, "profile", "copy.json"), Path.Combine(root, "profile", "profile.json"), IntPtr.Zero));
+        Assert.Equal(2, system.Read(Path.Combine(root, "profile", "profile.json")).HardLinks);
+        Assert.False(Start().Continue);
+        Assert.Equal(["profile/copy.json", "profile/profile.json"], Assert.Single(asked).Decision.Links.Select(e => e.Path).Order());
+    }
+
     [Fact]
     public void On_Windows_the_extra_rights_end_with_the_call_so_a_locked_folder_stays_unread_for_the_rest_of_the_application()
     {

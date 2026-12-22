@@ -168,7 +168,9 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
         return token;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
+    /// <summary>BY_HANDLE_FILE_INFORMATION. The times are pairs of 32-bit values there, so nothing is aligned to 8 bytes: without Pack every field after the first is read
+    /// 4 bytes too far, and an ordinary file looks like one with thousands of hard links.</summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
     private struct FileInformation
     {
         public uint FileAttributes;
