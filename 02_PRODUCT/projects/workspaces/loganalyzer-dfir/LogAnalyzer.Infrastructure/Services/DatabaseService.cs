@@ -81,11 +81,15 @@ namespace LogAnalyzer.Infrastructure.Services
             return layout == Layout && Number(connection, "SELECT count(*) FROM sqlite_master WHERE name = 'idx_events_eid'") == 0;
         }
 
-        /// <summary>The tables of this version, the blocks empty. The rows of version 1.0.0 stay in its tables until they are taken over; its indexes would only slow that down.</summary>
+        /// <summary>
+        /// The tables of this version, the blocks empty, unless they are there. The rows of version 1.0.0 stay in its tables until they are taken over; its indexes would only slow
+        /// that down.
+        /// </summary>
         private void MakeTables(SqliteConnection connection)
         {
             Execute(connection, "PRAGMA secure_delete = OFF");   // for the pages of the indexes: what they hold stays in the rows
             using var transaction = connection.BeginTransaction();
+            if (IsCurrent(connection)) return;                   // asked here, where nobody else writes: made a second time (the application may be open twice) they would lose their rows
             Execute(connection, @"
                 CREATE TABLE IF NOT EXISTS Events (
                     Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -166,8 +170,8 @@ namespace LogAnalyzer.Infrastructure.Services
                 if (File.Exists(path)) File.Move(path, path + suffix);
         }
 
-        // sqlite3.h: SQLITE_INTERRUPT, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
-        private const int SqliteInterrupt = 9, SqliteCorrupt = 11, SqliteFull = 13, SqliteNotADatabase = 26;
+        // sqlite3.h: SQLITE_ERROR (a table that is not there), SQLITE_INTERRUPT, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
+        private const int SqliteError = 1, SqliteInterrupt = 9, SqliteCorrupt = 11, SqliteFull = 13, SqliteNotADatabase = 26;
 
         internal WriteTurn Writing { get; } = new();
         private int _emptied;   // goes up when the database begins to be emptied and when that is done: odd = a reader may find no tables
@@ -287,15 +291,19 @@ namespace LogAnalyzer.Infrastructure.Services
             }
         }
 
-        /// <summary>A read that meets an emptied database (an import or a case that is opened while it runs) starts again and gives what is there then, never an error or a mix.</summary>
+        /// <summary>
+        /// A read that meets an emptied database (an import or a case that is opened while it runs, here or in another window of the application) starts again and gives what is there
+        /// then, never an error or a mix.
+        /// </summary>
         private T Read<T>(CancellationToken stop, Func<T> read)
         {
-            while (true)
+            for (var noTables = 0; ;)
             {
                 stop.ThrowIfCancellationRequested();
                 var emptied = Volatile.Read(ref _emptied);
                 try { return read(); }
                 catch (Exception ex) when (ex is DataReplacedException || (ex is not OperationCanceledException && ((emptied & 1) == 1 || Volatile.Read(ref _emptied) != emptied))) { }
+                catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteError && ++noTables <= 5) { }   // emptied by another window, which makes the tables in its next step
                 catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteInterrupt && stop.IsCancellationRequested) { throw new OperationCanceledException(ex.Message, ex, stop); }
                 catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteFull) { throw new IOException(DiskFull, ex); }
             }
@@ -499,8 +507,7 @@ namespace LogAnalyzer.Infrastructure.Services
             var connection = OpenEncryptedConnection(_dbPath);
             try
             {
-                Opened?.Invoke(connection);
-                if (!IsCurrent(connection)) Writing.WriteInBetween(() => { if (!IsCurrent(connection)) MakeTables(connection); });
+                if (!IsCurrent(connection)) Writing.WriteInBetween(() => MakeTables(connection));
                 return connection;
             }
             catch
@@ -623,6 +630,7 @@ namespace LogAnalyzer.Infrastructure.Services
             try
             {
                 ApplyKey(connection);
+                Opened?.Invoke(connection);
                 return connection;
             }
             catch

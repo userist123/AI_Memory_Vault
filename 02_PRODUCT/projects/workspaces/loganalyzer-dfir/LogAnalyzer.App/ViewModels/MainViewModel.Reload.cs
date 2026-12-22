@@ -170,11 +170,11 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void ReloadDashboardStats()
         {
-            // The alerts are in memory; only the totals are read. After an import the totals are known without a read, and its closing message states them at once.
+            // The alerts are in memory; only the totals are read. After an import they are known before that, and its closing message states them at once.
             try
             {
-                if (_databaseService.KnownTotals is { } known) { Pages.Drop(Statistics); ShowTotals(known); }
-                else Pages.Read(Statistics,
+                if (_databaseService.KnownTotals is { } known) ShowTotals(known);
+                Pages.Read(Statistics,
                     stop => new DatabaseTotals(_databaseService.GetEventsCount(null!, null!, null!, stop), _databaseService.GetRegistryArtifactsCount(null!, stop), _databaseService.GetUniqueHostsCount(stop)),
                     ShowTotals, StatisticsFailed, SayThatTheTotalsComeLater);
                 var distribution = SeverityDistribution.Count(DetectedIssues);

@@ -47,7 +47,7 @@ namespace LogAnalyzer.Core.Interfaces
         int GetUniqueHostsCount(CancellationToken stop)
         { stop.ThrowIfCancellationRequested(); return GetUniqueHostsCount(); }
 
-        /// <summary>The totals of the database when they are known without reading it (from a <see cref="ClearDatabase"/> on); null when they are not.</summary>
+        /// <summary>The totals of what was saved here since the last <see cref="ClearDatabase"/>, known without reading the database; null when there was none.</summary>
         DatabaseTotals? KnownTotals => null;
 
         /// <summary>Rows stored by an older version that a read is bringing to the layout of this one right now, so it takes longer (once, after an update); 0 = none.</summary>

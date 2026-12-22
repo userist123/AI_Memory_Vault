@@ -233,7 +233,9 @@ public sealed class ReloadOffTheWindowTests
         _db.Totals = new DatabaseTotals(150_000, 12, 3);
         Call("ReloadDashboardStats");
         Assert.Equal((150_000, 12, 3), (_vm.TotalEventsCount, _vm.TotalRegistryCount, _vm.TotalHostsCount));
-        Assert.Empty(_db.Reads);
+        // what the database holds is read all the same, in the background: another window of the application may have put other data there since
+        HandleUntil(() => _vm.TotalEventsCount == 5);
+        Assert.Equal((5, 1, 1), (_vm.TotalEventsCount, _vm.TotalRegistryCount, _vm.TotalHostsCount));
     }
 
     [Fact]

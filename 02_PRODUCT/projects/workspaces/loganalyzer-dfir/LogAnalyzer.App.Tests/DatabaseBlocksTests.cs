@@ -1,6 +1,7 @@
 using System.IO;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Infrastructure.Services;
+using SQLitePCL;
 using Xunit;
 
 namespace LogAnalyzer.App.Tests;
@@ -73,17 +74,19 @@ public sealed class DatabaseBlocksTests : IDisposable
         using var over = new CancellationTokenSource();
         var problems = new List<string>();
         var reads = 0;
+        var otherWindow = new DatabaseService(_dir, Key);        // the application may be open twice: the second one does not know of the import
         using var begun = new CountdownEvent(3);
         var readers = Enumerable.Range(0, 3).Select(n => Task.Factory.StartNew(() =>      // threads of their own: the tests that run beside this one may hold all the shared ones
         {
+            var db = n == 2 ? otherWindow : _db;
             begun.Signal();
             for (var i = n; !over.IsCancellationRequested; i++)
             {
                 try
                 {
                     var search = (i % 4) switch { 0 => null, 1 => "jurnalul", 2 => "import_1", _ => "[FILTER:LEVELS:Info]rândul" };
-                    if (i % 5 == 0) { _db.GetEventsCount(search!, null!, null!); _db.GetUniqueHostsCount(); _db.GetTimelineCount(search!); _db.GetRegistryArtifactsCount(null!); continue; }
-                    var rows = _db.GetEvents(2000, 0, search!, null!, null!).ToList();
+                    if (i % 5 == 0) { db.GetEventsCount(search!, null!, null!); db.GetUniqueHostsCount(); db.GetTimelineCount(search!); db.GetRegistryArtifactsCount(null!); continue; }
+                    var rows = db.GetEvents(2000, 0, search!, null!, null!).ToList();
                     if (rows.Any(e => e.Message is null || !e.Message.Contains(e.MachineName!)) || rows.Select(e => e.MachineName).Distinct().Count() > 1)
                         lock (problems) problems.Add("rows of two imports on a page: " + string.Join(", ", rows.Select(e => e.MachineName).Distinct()));
                     Interlocked.Increment(ref reads);
@@ -110,6 +113,31 @@ public sealed class DatabaseBlocksTests : IDisposable
         over.Cancel();
         Task.WaitAll(readers);
         Assert.Empty(problems.Distinct());
+    }
+
+    [Fact]
+    public void A_page_read_while_another_window_empties_the_database_is_read_again()
+    {
+        // for a moment the file has no tables: this read has found the database in order, then the import of the other window begins
+        _db.SaveEvents([Event(1, "de dinainte")]);
+        using var read = new ManualResetEventSlim();
+        using var emptied = new ManualResetEventSlim();
+        var page = new DatabaseService(_dir, Key)
+        {
+            Opened = connection => raw.sqlite3_trace(connection.Handle, (_, sql) =>
+            {
+                if (emptied.IsSet || !sql.Contains("max(Id)")) return;
+                read.Set();
+                emptied.Wait(TimeSpan.FromSeconds(20));
+            }, null),
+        };
+        var count = Task.Factory.StartNew(() => page.GetEventsCount(null!, null!, null!), TaskCreationOptions.LongRunning);
+        Assert.True(read.Wait(TimeSpan.FromSeconds(20)));
+        var import = new DatabaseService(_dir, Key) { Opened = connection => raw.sqlite3_commit_hook(connection.Handle, _ => { emptied.Set(); Thread.Sleep(200); return 0; }, null) };   // its new tables are not there yet
+        import.ClearDatabase();
+        import.SaveEvents([Event(1, "a"), Event(2, "b")]);
+        Assert.InRange(count.Result, 0, 2);                      // what was there when it was read again
+        Assert.Equal(2, page.GetEventsCount(null!, null!, null!));
     }
 
     [Fact]

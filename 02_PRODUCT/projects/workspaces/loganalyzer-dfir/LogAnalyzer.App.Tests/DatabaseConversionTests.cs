@@ -149,16 +149,29 @@ public sealed class DatabaseConversionTests : IDisposable
     public void Pages_that_ask_at_the_same_time_convert_every_row_once()
     {
         var expected = Filled();
-        var db = new DatabaseService(_dir, Key);
+        int opened = 0, made = 0;
         using var together = new Barrier(5);
+        DatabaseService Window() => new(_dir, Key)
+        {
+            Opened = connection =>
+            {
+                raw.sqlite3_update_hook(connection.Handle, (_, _, _, table, _) => { if (table == "DataSet") Interlocked.Increment(ref made); }, null);
+                if (Interlocked.Increment(ref opened) <= 5) together.SignalAndWait();   // all five find the layout of version 1.0.0
+            },
+        };
+        DatabaseService one = Window(), other = Window();             // the application may be open twice: only SQLite knows of both
         var answers = Enumerable.Range(0, 5).Select(i => Task.Factory.StartNew(() =>
         {
-            together.SignalAndWait();
-            return i % 2 == 0 ? (db.GetEventsCount(null!, null!, null!), db.GetTimelineCount(null!)) : (db.GetTimelineCount(null!), db.GetEventsCount(null!, null!, null!)) is var (timeline, events) ? (events, timeline) : default;
+            var db = i < 3 ? one : other;
+            if (i % 2 == 0) return (Events: db.GetEventsCount(null!, null!, null!), Timeline: db.GetTimelineCount(null!));
+            var timeline = db.GetTimelineCount(null!);
+            return (Events: db.GetEventsCount(null!, null!, null!), Timeline: timeline);
         }, TaskCreationOptions.LongRunning)).ToArray();
         Task.WaitAll(answers);
+        Assert.Equal(1, made);                                        // tables made a second time would drop the rows taken over in between
         Assert.All(answers, a => Assert.Equal((EventRows, TimelineRows), a.Result));
-        Assert.Equal(expected, Shown(db));
+        Assert.Equal(expected, Shown(one));
+        Assert.Equal(expected, Shown(other));
     }
 
     [Fact]
@@ -176,6 +189,28 @@ public sealed class DatabaseConversionTests : IDisposable
         Assert.All(page.Result, message => Assert.Equal("importul nou", message));   // empty when the page was read between the two
         Assert.Equal((10, 0), (db.GetEventsCount(null!, null!, null!), db.GetTimelineCount(null!)));
         Assert.Equal((2, 0, 0), OldRows(_dir));
+    }
+
+    [Fact]
+    public void An_import_that_waits_goes_before_the_rest_of_the_work_in_between_every_time()
+    {
+        // the thread that lets a lock go usually gets it again at once: the window would wait for the whole conversion instead of one part of it
+        var turn = new WriteTurn();
+        for (var i = 0; i < 50; i++)
+        {
+            var order = new List<string>();
+            using var inside = new ManualResetEventSlim();
+            var between = new Thread(() =>
+            {
+                turn.WriteInBetween(() => { inside.Set(); SpinWait.SpinUntil(() => turn.Wanted, TimeSpan.FromSeconds(20)); order.Add("a part"); });
+                turn.WriteInBetween(() => order.Add("the next part"));
+            });
+            between.Start();
+            inside.Wait();
+            turn.Write(() => { order.Add("import"); turn.WriteInBetween(() => order.Add("its own old rows")); });
+            between.Join();
+            Assert.Equal(["a part", "import", "its own old rows", "the next part"], order);
+        }
     }
 
     [Fact]
