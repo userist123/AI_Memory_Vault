@@ -222,6 +222,7 @@ namespace LogAnalyzer.UI.ViewModels
         public InvestigationViewModel(Func<InvestigationViewModel, object?>? aiFactory = null)
         {
             AiAnalysis = aiFactory?.Invoke(this);
+            _signingGuard.Loaded(SigningSettingsPath, SigningFileProblem() is null);   // an unread settings file left the fields empty
             // a person written in the users register after the analysis is named in „Cine ce a făcut” too (review 2026-11-07); weak, so a closed screen is not kept alive
             var weak = new WeakReference<InvestigationViewModel>(this);
             Action? onRegister = null;

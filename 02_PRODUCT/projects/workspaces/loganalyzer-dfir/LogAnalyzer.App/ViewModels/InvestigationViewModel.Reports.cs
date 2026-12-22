@@ -36,6 +36,14 @@ namespace LogAnalyzer.UI.ViewModels
 
         internal static string? SigningSettingsPathOverride { get; set; }
 
+        private readonly SaveGuard _signingGuard = new();
+        private static string SigningSettingsPath => SigningSettingsPathOverride ?? ReportSigningSettings.DefaultPath;
+        private static string? SigningFileProblem() => SaveGuard.Problem(SigningSettingsPath, json =>
+        {
+            try { return System.Text.Json.JsonSerializer.Deserialize<ReportSigningSettings>(json) is not null; }
+            catch (System.Text.Json.JsonException) { return false; }
+        });
+
         private ReportSigningSettings CurrentSigning() => new()
         {
             PrivateKeyPath = SigningKeyPath.Trim(), Signer = SignerName.Trim(),
@@ -47,8 +55,9 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Log = licenseRefusal; return; }
             var s = CurrentSigning();
+            if (_signingGuard.Refusal(SigningSettingsPath, SigningFileProblem(), out var kept) is { } refused) { ReportStatus = refused; return; }
             s.Save(SigningSettingsPathOverride);
-            ReportStatus = $"Setările semnăturii au fost salvate: {(s.CanSign ? "cheia de semnare este accesibilă" : "fără cheie de semnare accesibilă (rapoartele nu vor fi semnate)")}, {s.TrustedPublicKeys.Count} chei de încredere.";
+            ReportStatus = kept.TrimStart() + (kept.Length > 0 ? " " : "") + $"Setările semnăturii au fost salvate: {(s.CanSign ? "cheia de semnare este accesibilă" : "fără cheie de semnare accesibilă (rapoartele nu vor fi semnate)")}, {s.TrustedPublicKeys.Count} chei de încredere.";
             // Security audit #20: a legacy bare key is accepted but never silently; the warning names the re-protection command.
             try { if (s.CanSign && ReportKeyProtection.IsLegacyBareKey(File.ReadAllText(s.PrivateKeyPath))) ReportStatus += " " + ReportKeyProtection.LegacyBareKeyWarning; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

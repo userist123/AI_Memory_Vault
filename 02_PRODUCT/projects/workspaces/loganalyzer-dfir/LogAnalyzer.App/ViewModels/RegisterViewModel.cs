@@ -24,6 +24,11 @@ namespace LogAnalyzer.UI.ViewModels
         private bool _replaceOnImport;
         private string _sha256 = "";
         private string _definition = "";
+        private readonly SaveGuard _guard = new();
+        /// <summary>True when the register file is there but could not be read and nothing on the page came from it.</summary>
+        private bool _contentUnknown;
+
+        private static string? FileProblem(string path) => SaveGuard.Problem(path, json => RegisterImport.FromJson<T>(json).Register is not null);
 
         protected RegisterViewModel(string? path = null)
         {
@@ -49,7 +54,7 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>True while the grid holds no row: the page then shows the "Ce este / de ce contează / primul pas" panel (rows 16-17).</summary>
-        public bool IsEmpty => !Data.Rows.Cast<DataRow>().Any(r => r.ItemArray.Any(v => !string.IsNullOrWhiteSpace(v?.ToString())));
+        public bool IsEmpty => !_contentUnknown && !Data.Rows.Cast<DataRow>().Any(r => r.ItemArray.Any(v => !string.IsNullOrWhiteSpace(v?.ToString())));
         public string Title => _register.Title;
         public string Columns => string.Join(" · ", System.Linq.Enumerable.Select(_register.Columns, LogAnalyzer.UI.Views.ColumnLabels.For));
         /// <summary>A shown-always line under the title (for the users register: who may edit it, and that the application cannot enforce it yet).</summary>
@@ -94,6 +99,8 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (!CanPrint) return;
+            if (FileProblem(RegisterPath) is { } unread) { Status = $"Nu s-a tipărit nimic: registrul există, dar nu poate fi citit ({unread}). Un registru necitit nu se tipărește ca registru gol."; return; }
+            if (_contentUnknown) { Status = "Nu s-a tipărit nimic: apăsați întâi „Reîncarcă”; ce este în tabel nu provine din registru."; return; }
             var dlg = new SaveFileDialog { FileName = $"Registru_{_register.Kind}_{DateTime.Now:yyyyMMdd}.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = $"Tipărește: {Title}" };
             if (dlg.ShowDialog() != true) return;
             Pull();
@@ -162,12 +169,23 @@ namespace LogAnalyzer.UI.ViewModels
         private void LoadFrom(string path, bool startup = false)
         {
             var r = RegisterStore.Load<T>(path);
+            bool unread = r.Register is null && r.Issues.Count > 0;
+            _guard.Loaded(path, !unread);
+            if (unread)
+            {
+                // the table stays as it was: a register that cannot be read is never shown (or saved) as an empty one
+                ShowIssues(r.Issues);
+                if (startup) { _contentUnknown = true; Definition = "necunoscut: fișierul nu a putut fi citit"; OnPropertyChanged(nameof(IsEmpty)); }
+                Status = $"Registrul din {path} există, dar nu poate fi citit ({FileProblem(path) ?? "vezi lista de mai jos"}). Nu s-a înlocuit nimic; ce este în tabel nu provine din el.";
+                return;
+            }
+            _contentUnknown = false;
             if (r.Register is null)
             {
                 _register = new T();
                 Push();
                 ShowIssues(r.Issues);
-                Status = r.Issues.Count > 0 ? "Registrul nu a putut fi citit; lista de mai jos arată motivul. Nu s-a înlocuit nimic." : startup ? "Nu există un registru salvat." : "Fișierul nu există.";
+                Status = startup ? "Nu există un registru salvat." : "Fișierul nu există.";
                 return;
             }
             _register = r.Register;
@@ -195,6 +213,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.Registers, out var licenseRefusal)) { Status = licenseRefusal; return; }
             Pull();
+            if (_guard.Refusal(RegisterPath, FileProblem(RegisterPath), out var kept) is { } refused) { Status = refused; return; }
             try
             {
                 var issues = RegisterStore.Save(_register, RegisterPath, out var sha, action: "save");
@@ -202,8 +221,10 @@ namespace LogAnalyzer.UI.ViewModels
                 if (issues.Any(i => i.IsError)) { Status = $"Nu s-a salvat nimic: {issues.Count(i => i.IsError)} erori (vezi lista, pe linii)."; return; }
                 Sha256 = sha;
                 Announce();
+                _contentUnknown = false;
                 Definition = DefinitionText();
-                Status = $"Registru salvat în {RegisterPath} (SHA-256 {sha}). Se folosește la următoarea analiză; fiecare caz își păstrează o copie și hash-ul în custodie. Modificarea este în jurnalul de audit al registrelor.";
+                OnPropertyChanged(nameof(IsEmpty));
+                Status = $"Registru salvat în {RegisterPath} (SHA-256 {sha}). Se folosește la următoarea analiză; fiecare caz își păstrează o copie și hash-ul în custodie. Modificarea este în jurnalul de audit al registrelor." + kept;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

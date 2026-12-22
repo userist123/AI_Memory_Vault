@@ -28,9 +28,10 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly LogAnalyzer.Dfir.Reporting.ReportHeaderProfile _header = LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(null, out _);
         private TransferRegister _register = new();
 
-        public TransferViewModel(MediaCenterViewModel media)
+        public TransferViewModel(MediaCenterViewModel media, string? registerPath = null)
         {
             _media = media;
+            _path = registerPath ?? TransferStore.DefaultPath;
             _media.ConnectedNow.CollectionChanged += (_, _) => RefreshMedia();
             _media.DevicesRefreshed += RefreshUnregistered;
             System.ComponentModel.PropertyChangedEventManager.AddHandler(LogAnalyzer.UI.Services.LanguageLevelState.Instance, OnLevelChanged, nameof(LogAnalyzer.UI.Services.LanguageLevelState.IsSimple));
@@ -163,9 +164,20 @@ namespace LogAnalyzer.UI.ViewModels
             if (Media.Count == 0) Status = "Niciun mediu de stocare conectat acum (stick USB, card, disc extern sau CD). Conectați mediul sau completați seria de mână.";
         }
 
+        /// <summary>Set while the register file is there but cannot be read: the sentence the page shows instead of anything computed from it.</summary>
+        private string _unreadable = "";
+
+        /// <summary>The register's file; settable so tests do not touch the real one.</summary>
+        private readonly string _path;
+
         private void Reload()
         {
-            _register = TransferStore.Load(null, out var issues);
+            var read = RegisterStore.Load<TransferRegister>(_path);
+            var issues = read.Issues;
+            _register = read.Register ?? new TransferRegister();
+            _unreadable = read.Register is null && issues.Count > 0
+                ? $"Registrul de transferuri din {_path} există, dar nu poate fi citit; nimic nu s-a înlocuit."
+                : "";
             Problems.Clear();
             foreach (var i in issues) Problems.Add(i.ToString());
             Transfers.Clear();
@@ -176,10 +188,11 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var w in _register.Rows.Select(r => r.Witness).Where(s => s.Length > 0).Distinct().Take(30)) KnownWitnesses.Add(w);
             Source = Source.Length > 0 ? Source : _header.Unit;
             PersonFunction = PersonFunction.Length > 0 ? PersonFunction : _header.InspectorFunction;
-            NextNumber = _register.NextNumber(Prefix, DateTime.Now.Year);
+            NextNumber = _unreadable.Length > 0 ? "necunoscut" : _register.NextNumber(Prefix, DateTime.Now.Year);
             // a register that could not be read is not an empty register
-            TransfersEmptyText = Transfers.Count > 0 ? ""
-                : issues.Count > 0 ? "Registrul de transferuri nu a putut fi citit complet; vedeți problemele de lângă formular."
+            TransfersEmptyText = _unreadable.Length > 0 ? _unreadable + " Motivul este lângă formular."
+                : Transfers.Count > 0 ? ""
+                : issues.Count > 0 ? "Registrul de transferuri are probleme; vedeți-le lângă formular."
                 : "Niciun transfer înregistrat încă. Completați formularul și apăsați „Înregistrează transferul”.";
             foreach (var f in TransferChecks.Check(_register, TransferChecks.CheckedAgainst(_media.Register.Snapshot()))) Problems.Add($"{f.RegistrationNumber}: {f.Message}");
             RefreshUnregistered();
@@ -188,6 +201,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void RefreshUnregistered()
         {
             UnregisteredConnections.Clear();
+            if (_unreadable.Length > 0) { UnregisteredSummary = "Registrul de transferuri nu a putut fi citit: nu se poate spune care conectări nu au transfer înregistrat."; return; }
             var today = DateOnly.FromDateTime(DateTime.Now);
             var all = _media.AllDevices;
             var regOf = all.ToDictionary(a => a.Device.InstanceId, a => a.RegistrationNumber, StringComparer.OrdinalIgnoreCase);
@@ -247,6 +261,8 @@ namespace LogAnalyzer.UI.ViewModels
         private void Register()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.Registers, out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (_unreadable.Length > 0) Reload();   // the lock may have been released since
+            if (_unreadable.Length > 0) { Status = "Transferul NU a fost înregistrat. " + _unreadable; return; }
             if (Files.Count == 0) { Status = "Ca să înregistrați transferul, alegeți întâi fișierele (amprentele lor intră în registru)."; return; }
             var row = new TransferRow
             {
@@ -263,7 +279,10 @@ namespace LogAnalyzer.UI.ViewModels
             };
             // Control research P2: only the channels approved in the procedure profile (zone to zone, medium). A transfer outside them is stopped
             // once with a plain message; pressing again records it, with the deviation written in the notes for the controller.
-            var channel = TransferChannelCheck.Check(row, CurrentProfile());
+            var profileProblem = ProfileUnreadable();
+            var channel = profileProblem is null ? TransferChannelCheck.Check(row, CurrentProfile())
+                : new TransferChannelResult(false, false, $"Profilul de proceduri există, dar nu poate fi citit ({profileProblem}), deci canalul acestui transfer NU a fost verificat.");
+            if (profileProblem is not null) row.Notes = (row.Notes.Length > 0 ? row.Notes + " " : "") + "[Canalul nu a fost verificat: profilul de proceduri nu a putut fi citit.]";
             var signature = $"{row.Source}|{row.SourceStation}|{row.Destination}|{row.DestinationStation}|{row.MediumType}";
             if (channel.NeedsConfirmation && _confirmedChannelDeviation != signature)
             {
@@ -275,7 +294,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (channel.NeedsConfirmation)
                 row.Notes = (row.Notes.Length > 0 ? row.Notes + " " : "") + "[Canal neaprobat în profilul de proceduri: " + channel.Message + "]";
             _confirmedChannelDeviation = null;
-            var issues = TransferStore.Append(row, null, out _);
+            var issues = TransferStore.Append(row, _path, out _);
             var errors = issues.Where(i => i.IsError).ToList();
             if (errors.Count > 0)
             {
@@ -291,6 +310,9 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>The route of a transfer the operator was warned about (outside the approved channels); a second press with the same route records it.</summary>
         private string? _confirmedChannelDeviation;
+
+        /// <summary>Why a procedure profile that is there cannot be read (null = read, or none): said as such, not as „nedefinit”.</summary>
+        internal Func<string?> ProfileUnreadable { get; set; } = () => LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.Unreadable;
 
         /// <summary>The procedure profile in force; null when there is none or it cannot be read (the channel check then says it is not defined).</summary>
         internal Func<LogAnalyzer.Dfir.Profile.ProcedureProfile?> CurrentProfile { get; set; } = () =>
@@ -334,6 +356,8 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task VerifyAt(string root)
         {
             if (IsVerifying) return;
+            if (_unreadable.Length > 0) Reload();
+            if (_unreadable.Length > 0) { VerifySummary = "Verificarea nu s-a făcut. " + _unreadable; return; }
             if (_register.Rows.Count == 0) { VerifySummary = "Registrul nu are niciun transfer de verificat."; return; }
             var scope = SelectedTransfer is { } t ? new List<TransferRow> { t } : _register.Rows.ToList();
             var all = _register.Rows.ToList();
@@ -366,6 +390,8 @@ namespace LogAnalyzer.UI.ViewModels
         private void Report()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
+            Reload();   // the report prints the register as it is on disk now
+            if (_unreadable.Length > 0) { Status = "Raportul nu s-a făcut: un registru necitit nu se tipărește ca registru gol. " + _unreadable; return; }
             var dlg = new SaveFileDialog { FileName = $"Registru_transferuri_{DateTime.Now:yyyyMMdd}.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = "Raportul registrului de transferuri" };
             if (dlg.ShowDialog() != true) return;
             var findings = TransferChecks.Check(_register, TransferChecks.CheckedAgainst(_media.Register.Snapshot()));

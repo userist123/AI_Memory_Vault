@@ -96,6 +96,10 @@ namespace LogAnalyzer.UI.ViewModels
     public partial class ProcedureProfileViewModel : ObservableObject
     {
         private ProcedureProfile _profile = new();
+        private readonly SaveGuard _guard = new();
+        private readonly SaveGuard _headerGuard = new();
+        /// <summary>True when the profile file is there but could not be read and nothing on the page came from it.</summary>
+        private bool _contentUnknown;
         private readonly ProfileProvider _provider;
 
         /// <summary>R7a: the library of known-good / known-bad fingerprint sets, shown under the tables.</summary>
@@ -158,16 +162,25 @@ namespace LogAnalyzer.UI.ViewModels
         private void LoadHeader()
         {
             var h = LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(HeaderPath, out var problem);
+            var unread = HeaderFileProblem() ?? problem;
+            _headerGuard.Loaded(HeaderPath, unread is null);
+            if (unread is not null) { HeaderStatus = $"Antetul unității există, dar nu poate fi citit ({unread}). Câmpurile de pe ecran nu provin din fișier; nu s-a înlocuit nimic."; return; }
             HeaderUnit = h.Unit; HeaderStructure = h.Structure; HeaderInspectorFunction = h.InspectorFunction; HeaderSignatureLeft = h.SignatureLeft; HeaderSignatureRight = h.SignatureRight;
-            HeaderStatus = problem is null ? (System.IO.File.Exists(HeaderPath) ? "Antetul unității este încărcat." : "Antetul unității nu este încă definit; câmpurile goale apar cu „—” pe raport.")
-                                            : "Antetul nu a putut fi citit: " + problem;
+            HeaderStatus = System.IO.File.Exists(HeaderPath) ? "Antetul unității este încărcat." : "Antetul unității nu este încă definit; câmpurile goale apar cu „—” pe raport.";
         }
+
+        private string? HeaderFileProblem() => SaveGuard.Problem(HeaderPath, json =>
+        {
+            try { return System.Text.Json.JsonSerializer.Deserialize<LogAnalyzer.Dfir.Reporting.ReportHeaderProfile>(json) is not null; }
+            catch (System.Text.Json.JsonException) { return false; }
+        });
 
         [RelayCommand]
         private void SaveHeader()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { HeaderStatus = licenseRefusal; return; }
             if (!CanEdit) { HeaderStatus = LogAnalyzer.Dfir.Auth.OperatorIdentity.AdministratorOnlyMessage; return; }
+            if (_headerGuard.Refusal(HeaderPath, HeaderFileProblem(), out var kept) is { } refused) { HeaderStatus = refused; return; }
             try
             {
                 LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Save(new LogAnalyzer.Dfir.Reporting.ReportHeaderProfile
@@ -175,7 +188,7 @@ namespace LogAnalyzer.UI.ViewModels
                     Unit = HeaderUnit.Trim(), Structure = HeaderStructure.Trim(), InspectorFunction = HeaderInspectorFunction.Trim(),
                     SignatureLeft = HeaderSignatureLeft.Trim(), SignatureRight = HeaderSignatureRight.Trim(),
                 }, HeaderPath);
-                HeaderStatus = "Antetul unității a fost salvat; apare pe următoarele rapoarte de control.";
+                HeaderStatus = "Antetul unității a fost salvat; apare pe următoarele rapoarte de control." + kept;
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { HeaderStatus = "Antetul nu a putut fi salvat: " + ex.Message; }
         }
@@ -202,7 +215,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Shown when the signed-in user may read but not change the profile (only the global administrator edits; decision 33).</summary>
         public string AccessNotice => LogAnalyzer.Dfir.Auth.OperatorIdentity.MayEditAdministration ? "" : LogAnalyzer.Dfir.Auth.OperatorIdentity.AdministratorOnlyMessage + ". Puteți citi profilul, nu îl puteți modifica.";
         /// <summary>True while no table of the profile holds a row: the page then shows the "Ce este / de ce contează / primul pas" panel (rows 16-17).</summary>
-        public bool IsEmpty => Tables.All(t => t.Rows().Count == 0);
+        public bool IsEmpty => !_contentUnknown && Tables.All(t => t.Rows().Count == 0);
         public bool CanEdit => LogAnalyzer.Dfir.Auth.OperatorIdentity.MayEditAdministration;
 
         private void Pull()
@@ -243,12 +256,28 @@ namespace LogAnalyzer.UI.ViewModels
         private void LoadFrom(string path, bool startup = false)
         {
             var r = ProfileStore.Load(path);
+            _guard.Loaded(path, r.Unreadable is null);
+            if (r.Unreadable is not null)
+            {
+                // the tables stay as they were: a profile that cannot be read is never shown (or saved) as an empty one
+                ShowIssues(r.Issues);
+                if (startup)
+                {
+                    _contentUnknown = true;
+                    SectionLines.Clear();
+                    SectionLines.Add("Starea secțiunilor este necunoscută: fișierul profilului nu a putut fi citit.");
+                    OnPropertyChanged(nameof(IsEmpty));
+                }
+                Status = $"Profilul din {path} există, dar nu poate fi citit ({r.Unreadable}). Nu s-a înlocuit nimic; ce este în tabele nu provine din el.";
+                return;
+            }
+            _contentUnknown = false;
             if (r.Profile is null)
             {
                 _profile = new ProcedureProfile();
                 Push();
                 ShowIssues(r.Issues);
-                Status = r.Issues.Count > 0 ? "Profilul nu a putut fi citit; lista de mai jos arată motivul. Nu s-a înlocuit nimic." : startup ? "Nu există un profil salvat: toate secțiunile sunt nedefinite." : "Fișierul nu există.";
+                Status = startup ? "Nu există un profil salvat: toate secțiunile sunt nedefinite." : "Fișierul nu există.";
                 return;
             }
             _profile = r.Profile;
@@ -292,6 +321,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             Pull();
+            if (_guard.Refusal(path, ProfileStore.Load(path).Unreadable, out var kept) is { } refused) { Status = refused; return; }
             try
             {
                 var before = ProfileStore.Load(path).Profile;
@@ -300,6 +330,8 @@ namespace LogAnalyzer.UI.ViewModels
                 Refresh();
                 if (issues.Any(i => i.IsError)) { Status = $"Nu s-a salvat nimic: {issues.Count(i => i.IsError)} erori (vezi lista, pe linii)."; return; }
                 Sha256 = sha;
+                _contentUnknown = false;
+                OnPropertyChanged(nameof(IsEmpty));
                 // the profile is written at this point: a failure of the audit below is reported as such, never as a failed save (review 2026-10-15)
                 string? auditError = null;
                 if (LogAnalyzer.UI.Services.AuthApp.IsReady)
@@ -313,7 +345,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(_provider.Path), StringComparison.OrdinalIgnoreCase)) _provider.Replace(_profile);
                 Status = $"Profil salvat în {path} (SHA-256 {sha}). Se folosește la următoarea analiză; fiecare caz își păstrează o copie și hash-ul în custodie." +
-                         (auditError is null ? "" : $" ATENȚIE: modificarea nu a putut fi trecută în jurnalul de audit: {auditError}");
+                         (auditError is null ? "" : $" ATENȚIE: modificarea nu a putut fi trecută în jurnalul de audit: {auditError}") + kept;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
