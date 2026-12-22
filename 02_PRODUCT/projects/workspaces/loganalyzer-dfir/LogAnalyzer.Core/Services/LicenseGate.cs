@@ -10,7 +10,7 @@ namespace LogAnalyzer.Core.Services
     /// their page (catalogue: <see cref="LicenseFeatures"/>) before they do anything; the navigation gate (MainViewModel.OpenTab) stays as the first line.
     /// (2) <see cref="RequireWritable"/>: a write on a page that has no capability (profile, policies, accounts, case notes, signing on Home) is refused only while the licence is expired (read-only).
     /// Both read the licence verified at start (<see cref="LicenseService.VerifiedClaims"/>, the same source as navigation) and fail closed: no verified licence, a capability the licence does not
-    /// name, a name outside the catalogue, or an expiry day that has passed (checked against max(clock, latest time the station has recorded) at every call, so also while the application runs
+    /// name, a name outside the catalogue, or an expiry day that has passed (checked against max(clock, the time the station recorded for this licence) at every call, so also while the application runs
     /// and after a clock set back) all refuse. An expired-but-otherwise-valid licence is the read-only state (<see cref="IsReadOnly"/>): reading is never gated here, every write is refused.
     /// What is NOT enforced: operations the catalogue does not tie to a capability and that this gate was not added to (see the task report); a process in which <see cref="Configure"/> was never
     /// called has no licence regime and allows (the application calls it at start; <see cref="IsConfigured"/> is asserted there).
@@ -23,7 +23,6 @@ namespace LogAnalyzer.Core.Services
         private static readonly object Sync = new();
         private static LicenseService? _service;
         private static Func<DateTime> _utcNow = () => DateTime.UtcNow;
-        private static DateTime _seenFloor = DateTime.MinValue;
 
         /// <summary>Called with (capability, reason) for every refusal so the application records it in its sealed audit; set by the application after the audit is open.</summary>
         public static Action<string, string>? Refusal { get; set; }
@@ -31,16 +30,7 @@ namespace LogAnalyzer.Core.Services
         /// <summary>Binds the gate to the licence service of this process (null removes the binding). <paramref name="utcNow"/> is for tests.</summary>
         public static void Configure(LicenseService? service, Func<DateTime>? utcNow = null)
         {
-            lock (Sync) { _service = service; _utcNow = utcNow ?? (() => DateTime.UtcNow); _seenFloor = DateTime.MinValue; }
-        }
-
-        /// <summary>
-        /// The latest time this station has recorded (the application's clock memory, ClockMemory.LatestRecorded). The expiry comparison uses max(clock, this), so setting the
-        /// clock back before the expiry day, after the station has seen a later time, does not bring an expired licence back. Only raises, never lowers.
-        /// </summary>
-        public static void RaiseClockFloor(DateTime seenUtc)
-        {
-            lock (Sync) { if (seenUtc > _seenFloor) _seenFloor = seenUtc; }
+            lock (Sync) { _service = service; _utcNow = utcNow ?? (() => DateTime.UtcNow); }
         }
 
         private static DateTime Now()
@@ -48,13 +38,14 @@ namespace LogAnalyzer.Core.Services
             lock (Sync)
             {
                 var n = _utcNow();
-                if (_seenFloor > n) n = _seenFloor;
+                var floor = Floor();
+                if (floor > n) n = floor;
                 // never earlier than the signed issue date of the licence in use
                 return (_service?.VerifiedClaims ?? _service?.ExpiredClaims)?.IssuedUtcDate is { } issued && issued > n ? issued : n;
             }
         }
 
-        /// <summary>The time the gate measures expiry against: max(clock, latest time the station has recorded).</summary>
+        /// <summary>The time the gate measures expiry against: max(clock, the time the station recorded for the licence in use).</summary>
         public static DateTime EffectiveUtcNow => Now();
 
         /// <summary>True when the licence regime applies in this process.</summary>
@@ -80,7 +71,10 @@ namespace LogAnalyzer.Core.Services
         /// <summary>„Licență expirată — mod doar citire (data expirării …)”; null when the licence is not expired.</summary>
         public static string? ReadOnlyBanner => ReadOnlyClaims() is { } c ? $"Licență expirată — mod doar citire (data expirării {Day(c.ExpiresUtcDate)})" + (ClockBehind() ? " — ceasul stației este în urmă față de ultima oră înregistrată; expirarea se măsoară față de aceasta" : "") : null;
 
-        private static bool ClockBehind() { lock (Sync) { return _seenFloor > DateTime.MinValue && _utcNow() < _seenFloor - LicenseService.ClockBehindTolerance; } }   // review L2: tolerance
+        /// <summary>What the station recorded for the licence in use (<see cref="LicenseService.RecordedFloorFor"/>): a clock set back before the expiry day does not bring it back. Under <see cref="Sync"/>.</summary>
+        private static DateTime Floor() => _service is { } s ? s.RecordedFloorFor(s.VerifiedClaims ?? s.ExpiredClaims) : DateTime.MinValue;
+
+        private static bool ClockBehind() { lock (Sync) { var floor = Floor(); return floor > DateTime.MinValue && _utcNow() < floor - LicenseService.ClockBehindTolerance; } }   // review L2: tolerance
 
         /// <summary>
         /// True when the verified licence grants <paramref name="capability"/> now. Otherwise false, with <paramref name="message"/> (Romanian) for the status line, and the

@@ -418,23 +418,21 @@ public sealed class LicenseGateTests : IDisposable
         LogAnalyzer.Dfir.Case.ClockMemory.RecordSeen(audit, back.AddMinutes(5), "start 2");
         LogAnalyzer.Dfir.Case.ClockMemory.Acknowledge(audit, back.AddMinutes(6), "admin", "ora a fost corectată");
         Assert.NotEqual(feb, LogAnalyzer.Dfir.Case.ClockMemory.LatestRecorded(audit));   // the baseline forgot February (that was the hole)
-        Assert.Equal(feb, LogAnalyzer.Dfir.Case.ClockMemory.HighestRecorded(audit));
-        Assert.Null(LogAnalyzer.Dfir.Case.ClockMemory.HighestRecorded(Path.Combine(_dir, "none.jsonl")));
+        Assert.Equal(feb.UtcDateTime, LogAnalyzer.Dfir.Case.LicenseTimeRecord.Read(audit).FloorFor("LIC-GATE"));
+        Assert.Equal(DateTime.MinValue, LogAnalyzer.Dfir.Case.LicenseTimeRecord.Read(Path.Combine(_dir, "none.jsonl")).FloorFor("LIC-GATE"));
     }
 
     [Fact]
     public void A_clock_set_back_after_the_station_saw_a_later_time_stays_expired()
     {
         var clock = new DateTime(2098, 12, 1, 0, 0, 0, DateTimeKind.Utc);     // set back: before the expiry day 2099-01-01
-        Start(Issue(Future), now: () => clock);
+        var svc = Start(Issue(Future), now: () => clock);
         Assert.True(LicenseGate.Require(LicenseFeatures.CaseLocal, out _));   // control: without a recorded later time it is valid
-        LicenseGate.RaiseClockFloor(new DateTime(2099, 2, 1, 0, 0, 0, DateTimeKind.Utc));   // the clock memory has seen February 2099
+        svc.UseTimeMemory(new RecordedTime(Feb2099));                         // the station has recorded February 2099
         Assert.False(LicenseGate.Require(LicenseFeatures.CaseLocal, out var message));
         Assert.Contains("doar citire", message);
         Assert.False(LicenseGate.RequireWritable(out _));
         Assert.True(LicenseGate.IsReadOnly);
-        LicenseGate.RaiseClockFloor(new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));   // the floor only rises
-        Assert.False(LicenseGate.Require(LicenseFeatures.CaseLocal, out _));
     }
 
     private static readonly DateTime Feb2099 = new(2099, 2, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -449,13 +447,11 @@ public sealed class LicenseGateTests : IDisposable
         Assert.False(control.ClockBehindFloor);
 
         var svc = Service();
-        svc.RaiseExpiryFloor(DateTime.UtcNow.Date.AddDays(30));                // the station recorded a later time
+        svc.UseTimeMemory(new RecordedTime(DateTime.UtcNow.Date.AddDays(30)));   // the station recorded a later time
         Assert.Equal(LicenseCheck.Expired, svc.CheckSaved());
         Assert.False(svc.IsActivated());
         Assert.NotNull(svc.ExpiredClaims);                                     // the activation window offers read-only
         Assert.True(svc.ClockBehindFloor);
-        svc.RaiseExpiryFloor(new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));   // only raises
-        Assert.Equal(LicenseCheck.Expired, svc.CheckSaved());
     }
 
     [Fact]
@@ -466,7 +462,7 @@ public sealed class LicenseGateTests : IDisposable
         {
             File.WriteAllText(LicFile, text);
             var svc = Service(p, hw);
-            svc.RaiseExpiryFloor(Feb2099);
+            svc.UseTimeMemory(new RecordedTime(Feb2099));
             Assert.NotEqual(LicenseCheck.Valid, svc.CheckSaved());
             Assert.Null(svc.ExpiredClaims);
         }
@@ -476,10 +472,13 @@ public sealed class LicenseGateTests : IDisposable
     public void The_start_up_reads_the_floor_before_the_licence_check_and_tells_that_the_clock_is_behind()
     {
         var app = Src("LogAnalyzer.App", "App.xaml.cs");
-        var floor = app.IndexOf("licenseService.RaiseExpiryFloor(", StringComparison.Ordinal);
+        var floor = app.IndexOf("licenseService.UseTimeMemory(", StringComparison.Ordinal);
         Assert.True(floor > 0);
-        Assert.True(floor < app.IndexOf("if (!licenseService.IsActivated())", StringComparison.Ordinal));
-        Assert.True(floor < app.IndexOf("AuthApp.Initialize()", StringComparison.Ordinal));   // read-only read of the audit file, before AuthApp exists
+        Assert.True(floor < app.IndexOf("licenseService.IsActivated()", StringComparison.Ordinal));
+        Assert.True(floor < app.IndexOf("AuthApp.Initialize();", StringComparison.Ordinal));   // read-only read of the audit file, before AuthApp exists
+        // what waits in the memory is written once the audit is open and before anyone signs in
+        var open = app.IndexOf("licenseTime.Open(AuthApp.Record", StringComparison.Ordinal);
+        Assert.InRange(open, app.IndexOf("AuthApp.Initialize();", StringComparison.Ordinal), app.IndexOf("SignInBeforeMainWindow(debugLogPath)", StringComparison.Ordinal));
         Assert.Contains("licenseService.ClockBehindFloor", app);
         Assert.Contains("ceasul stației este în urmă față de ultima oră înregistrată", Src("LogAnalyzer.Core", "Services", "LicenseGate.cs"));
         Assert.Contains("ceasul stației este în urmă față de ultima oră înregistrată", Src("LogAnalyzer.App", "Views", "ActivationWindow.xaml.cs"));
@@ -488,9 +487,9 @@ public sealed class LicenseGateTests : IDisposable
     [Fact]
     public void The_gate_banner_says_the_expiry_is_measured_against_the_recorded_time_only_when_the_clock_is_behind()
     {
-        Start(Issue(Past), now: () => new DateTime(2098, 12, 1, 0, 0, 0, DateTimeKind.Utc));
+        var svc = Start(Issue(Past), now: () => new DateTime(2098, 12, 1, 0, 0, 0, DateTimeKind.Utc));
         Assert.DoesNotContain("în urmă", LicenseGate.ReadOnlyBanner!);
-        LicenseGate.RaiseClockFloor(Feb2099);
+        svc.UseTimeMemory(new RecordedTime(Feb2099));
         Assert.Contains("ceasul stației este în urmă față de ultima oră înregistrată", LicenseGate.ReadOnlyBanner!);
     }
 

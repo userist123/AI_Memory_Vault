@@ -261,17 +261,13 @@ namespace LogAnalyzer.UI
 
                 // 2. Verificăm licența
                 var licenseService = ServiceProvider.GetRequiredService<LogAnalyzer.Core.Services.LicenseService>();
-                Step(debugLogPath, $"Verifying license... (IsActivated: {licenseService.IsActivated()})\n");
+                // The expiry is measured against max(clock, the time recorded for this licence in the sealed auth audit), read here BEFORE the licence check (read-only: no
+                // write, no AuthApp needed), so a clock set back past the expiry still gets the read-only start, the banner and the audit line.
+                var licenseTime = new LogAnalyzer.UI.Services.LicenseTimeMemory(System.IO.Path.Combine(LogAnalyzer.Dfir.Auth.AuthService.DefaultDir, LogAnalyzer.Dfir.Auth.AuthService.AuditFileName));
+                licenseService.UseTimeMemory(licenseTime);
+                Step(debugLogPath, $"Verifying license... (IsActivated: {licenseService.IsActivated()}{(licenseTime.ReadError is { } unread ? $", recorded time not read: {unread}" : "")})\n");
                 // Planner #9 item 6: the licence gate of the operations reads the licence verified here (a process that never calls Configure has no licence regime).
                 LogAnalyzer.Core.Services.LicenseGate.Configure(licenseService);
-                // Planner #10 item 6: the expiry is decided with max(clock, highest time recorded in the sealed auth audit), read here BEFORE the licence check (read-only: no write, no AuthApp needed),
-                // so a clock set back past the expiry still gets the read-only start, the banner and the audit line. Unreadable memory = no floor (the later floor below still applies to the gate).
-                try
-                {
-                    if (LogAnalyzer.Dfir.Case.ClockMemory.HighestRecorded(System.IO.Path.Combine(LogAnalyzer.Dfir.Auth.AuthService.DefaultDir, LogAnalyzer.Dfir.Auth.AuthService.AuditFileName)) is { } earlyFloor)
-                    { licenseService.RaiseExpiryFloor(earlyFloor.UtcDateTime); LogAnalyzer.Core.Services.LicenseGate.RaiseClockFloor(earlyFloor.UtcDateTime); }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Step(debugLogPath, $"Early clock floor for the licence not read: {ex.GetType().Name}\n"); }
                 // An EXPIRED licence that is otherwise valid (trusted signature, product, this PC, this module) starts the application READ-ONLY instead of closing it: cases are kept for years
                 // and must stay readable. Every other failure (bad signature, wrong module / hardware, malformed, missing) still goes to the activation window and then shuts down.
                 if (!licenseService.IsActivated())
@@ -296,6 +292,16 @@ namespace LogAnalyzer.UI
                 splash.Hide();
                 AuthApp.Initialize();
                 LogAnalyzer.UI.Services.DataRootStartup.RecordAudit();
+                // The audit is open: what the station remembers about the licence is written before the licence is used.
+                try { licenseTime.Open(AuthApp.Record, licenseService.VerifiedClaims?.LicenseId); }
+                catch (InvalidOperationException ex)
+                {
+                    Step(debugLogPath, "Licence activation not recorded in the auth audit; shutting down.\n");
+                    MessageBox.Show(ex.Message + " Aplicația se închide.", "LogAnalyzer – licență", MessageBoxButton.OK, MessageBoxImage.Error);
+                    splash.Close();
+                    this.Shutdown();
+                    return;
+                }
                 // Independent review #5: the audit head was sealed but the record of it could not be appended (shown again at sign-in).
                 if (AuthApp.Service.SealNotRecorded is { } sealIssue) Step(debugLogPath, $"Auth audit seal not recorded: {sealIssue}\n");
                 // Planner #9 item 3: the anti-rollback witness folder was not protected and was moved aside (audited, shown again at sign-in).
@@ -316,10 +322,6 @@ namespace LogAnalyzer.UI
                 }
                 // The application's own time memory: compare the clock with the last recorded time BEFORE sign-in writes its own entries,
                 // then record "clock.seen" in the chained auth audit.
-                // Planner #9 item 6: the licence expiry is compared with max(clock, highest time ever recorded in the sealed chain), so a clock set back
-                // does not undo an expiry (review round 2: not the clock baseline, which forgets a later time after a correction or a suspect record).
-                try { if (LogAnalyzer.Dfir.Case.ClockMemory.HighestRecorded(AuthApp.Service.AuditPath) is { } seenBefore) LogAnalyzer.Core.Services.LicenseGate.RaiseClockFloor(seenBefore.UtcDateTime); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Step(debugLogPath, $"Clock floor for the licence not read: {ex.GetType().Name}\n"); }
                 if (!LogAnalyzer.Core.Services.LicenseGate.IsConfigured) throw new InvalidOperationException("LicenseGate is not configured at start-up.");   // fail closed: never run the operations without the licence regime
                 try
                 {

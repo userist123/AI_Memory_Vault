@@ -195,7 +195,7 @@ Dacă o licență salvată nu este acceptată la pornire, fereastra de activare 
 
 ### Numai pentru „Continent”: politica stației
 
-În modulul Continent, funcțiile de rețea (Active Directory, monitorizare, syslog) rămân blocate până când stația primește o **politică semnată** de la furnizor. Administratorul copiază fișierul `LogAnalyzer.policy` în `%ProgramData%\LogAnalyzer\` și repornește aplicația. Fără politică validă, ecranul arată „Mod: izolat (fără rețea)”.
+În modulul Continent, funcțiile de rețea (Active Directory, monitorizare) rămân blocate până când stația primește o **politică semnată** de la furnizor. Administratorul copiază fișierul `LogAnalyzer.policy` în `%ProgramData%\LogAnalyzer\` și repornește aplicația. Fără politică validă, ecranul arată „Mod: izolat (fără rețea)”.
 
 În Arhipelag funcțiile de rețea internă merg fără politică. Insula nu are funcții de rețea.
 
@@ -211,7 +211,7 @@ Dacă o licență salvată nu este acceptată la pornire, fereastra de activare 
 - **Nu puteți:** colecta, rula controlul, salva registre, exporta rapoarte noi, izola.
 - Sus apare „Licență expirată — mod doar citire” cu data și butonul „Reînnoiește licența”.
 - Dacă dați ceasul înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație.
-- **Dacă ceasul a fost cândva dat înainte din greșeală**, aplicația păstrează data aceea: o licență valabilă după data reală poate fi refuzată ca expirată. Mesajul arată data stației și data înregistrată. Această versiune nu poate anula data înregistrată; cereți vânzătorului o licență a cărei dată de expirare este cel puțin data înregistrată.
+- **Dacă ceasul a fost cândva dat înainte din greșeală**, licența folosită până atunci poate fi refuzată ca expirată, deși data ei nu a trecut. Mesajul arată data stației și data înregistrată. Corectați ceasul și cereți vânzătorului o licență nouă: o licență care nu a mai fost folosită pe stație se măsoară de la data emiterii ei.
 
 ## 8. Hardware ID: schimbare de componente sau de calculator
 

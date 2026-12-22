@@ -29,7 +29,7 @@ LogAnalyzer.KeyGen license-keygen E:\chei\licenta.key E:\chei\licenta-publica.tx
 | Variabilă | Ce conține | Fără ea |
 |---|---|---|
 | `LOGANALYZER_LICENSE_PUBLIC_KEYS` | cheia publică de licență (base64); mai multe chei pe linii separate sau cu `;` | pachetul refuză orice licență; o etichetă de versiune eșuează |
-| `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` | cheia publică a politicii de stație (secțiunea 8) | Continent nu poate primi modul de rețea |
+| `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` | cheia publică a politicii de stație (secțiunea 8) | Arhipelag și Continent nu acceptă nicio politică semnată; Continent rămâne în mod izolat |
 | `LOGANALYZER_SUPPORT_CONTACT` | contactul de suport încorporat la construire | pachetul nu are contactul dumneavoastră |
 
 Pentru construire locală, cheile publice de licență se pun în `<W>/LogAnalyzer.Core/Licensing/license-public-keys.txt` (fișierul se creează).
@@ -138,7 +138,7 @@ Consola nu scrie în registrul de licențe emise: notați singur.
 ## 7. Reînnoire și reemitere
 
 - **Reînnoire:** emiteți o licență nouă, cu aceeași cerere (același Hardware ID). Clientul o importă din „Despre și licență” → „Licență nouă / reînnoire”.
-- **Client al cărui ceas a fost cândva dat înainte:** aplicația păstrează data înregistrată și măsoară expirarea față de ea; nu există anulare. O licență emisă pentru el trebuie să expire cel puțin la data înregistrată, afișată în mesajul de refuz (atenție: rămâne valabilă până la acea dată calendaristică).
+- **Client al cărui ceas a fost cândva dat înainte:** licența folosită deja pe stație rămâne refuzată ca expirată (altfel ar putea fi redeschisă oricând prin mutarea ceasului). Clientul corectează ceasul, apoi îi emiteți o licență **nouă**, obișnuită: aplicația o măsoară de la data emiterii ei. Același fișier trimis din nou nu ajută, iar data de pe calculatorul dumneavoastră trebuie să fie corectă, fiindcă se scrie în licență.
 - **Schimbare de procesor, placă de bază sau calculator:** cereți o cerere nouă.
 - **Licențe vechi:** `LA1` (fără modul) este acceptată numai de Insula. Instrumentele emit numai `LA2`.
 - **Stații cu serie generică a plăcii de bază:** Hardware ID-ul folosește identificatorul SMBIOS. O licență emisă de o versiune anterioară pentru o astfel de stație trebuie reemisă.

@@ -53,7 +53,8 @@ namespace LogAnalyzer.UI.ViewModels
                 Holder = claims.IsLegacy ? "nu este înscris în licență (format vechi LA1)" : claims.Holder;
                 Module = LicenseFeatures.PostureOf(claims.Module) is { } licensed ? ModuleCatalog.ModuleName(licensed) : claims.Module;
                 if (claims.IsLegacy) Module += " (licență în format vechi, fără modul înscris)";
-                var now = effectiveUtcNow > license.ExpiryFloorUtc ? effectiveUtcNow : license.ExpiryFloorUtc;
+                var floor = license.RecordedFloorFor(claims);
+                var now = effectiveUtcNow > floor ? effectiveUtcNow : floor;
                 var day = claims.ExpiresUtcDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 Expiry = day + " (toată ziua, UTC)";
                 var days = (claims.ExpiresUtcDate.Date - now.Date).Days;

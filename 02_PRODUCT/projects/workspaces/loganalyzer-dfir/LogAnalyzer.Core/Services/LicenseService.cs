@@ -66,25 +66,45 @@ namespace LogAnalyzer.Core.Services
         private readonly StationPosture? _module;
         private readonly Func<DateTime> _utcNow;
         private LicenseClaims? _savedClaims;
-        private DateTime _expiryFloorUtc = DateTime.MinValue;
+        private ILicenseTimeMemory? _timeMemory;
 
         /// <summary>
-        /// Planner #10 item 6: the highest time the station has recorded (read from the sealed audit BEFORE the start-up licence check). The expiry comparison of this service uses
-        /// max(UtcNow, this), so a clock set back past the expiry date does not skip the read-only start. It only ever raises the effective time (never lowers it) and is used for the
-        /// expiry comparison only: signature, product, hardware and module checks are untouched.
+        /// What the station recorded about time and licences (read from the sealed audit), given BEFORE the start-up licence check. The expiry comparison uses
+        /// max(clock, the time recorded for that licence), so a clock set back past the expiry date does not skip the read-only start. Only the expiry
+        /// comparison uses it: signature, product, hardware and module checks are untouched.
         /// </summary>
-        public void RaiseExpiryFloor(DateTime seenUtc) { if (seenUtc > _expiryFloorUtc) _expiryFloorUtc = seenUtc; }
+        public void UseTimeMemory(ILicenseTimeMemory? memory) => _timeMemory = memory;
 
-        /// <summary>The floor of <see cref="RaiseExpiryFloor"/>; <see cref="DateTime.MinValue"/> when none.</summary>
-        public DateTime ExpiryFloorUtc => _expiryFloorUtc;
+        /// <summary>The recorded time the expiry of this licence is measured against, besides the clock; <see cref="DateTime.MinValue"/> when none.</summary>
+        public DateTime RecordedFloorFor(LicenseClaims? claims) =>
+            claims is null || _timeMemory is null ? DateTime.MinValue : _timeMemory.FloorFor(claims.LicenseId);
 
-        /// <summary>True when the clock is behind the recorded floor (the expiry is then measured against the floor).</summary>
-        public bool ClockBehindFloor => _expiryFloorUtc > DateTime.MinValue && _utcNow() < _expiryFloorUtc - ClockBehindTolerance;
+        /// <summary>True when the clock is behind the recorded floor of the licence in use (the expiry is then measured against the floor).</summary>
+        public bool ClockBehindFloor => RecordedFloorFor(VerifiedClaims ?? ExpiredClaims) is var floor && floor > DateTime.MinValue && _utcNow() < floor - ClockBehindTolerance;
 
         /// <summary>Review L2: a small clock step back (NTP) is not reported as "ceasul este în urmă" (same tolerance as ClockMemoryCheck).</summary>
         public static readonly TimeSpan ClockBehindTolerance = TimeSpan.FromMinutes(2);
 
-        private DateTime EffectiveNow() { var n = _utcNow(); return n > _expiryFloorUtc ? n : _expiryFloorUtc; }
+        /// <summary><see cref="Check"/> with the expiry measured against max(clock, the recorded time of this very licence).</summary>
+        private LicenseCheck CheckRecorded(string hardwareId, string text, out LicenseClaims? claims)
+        {
+            var now = _utcNow();
+            var result = Check(hardwareId, text, now, out claims);
+            if (result is not (LicenseCheck.Valid or LicenseCheck.WrongModule)) return result;   // a later time can only make it expired
+            var floor = RecordedFloorFor(claims);
+            return floor > now ? Check(hardwareId, text, floor, out claims) : result;
+        }
+
+        /// <summary>
+        /// The issue date an own time can start from: this station has never met the licence, the licence is signed with an issue date, and at
+        /// max(clock, issue date) it is valid. Null otherwise.
+        /// </summary>
+        private DateTime? OwnTimeStart(string hardwareId, string text, LicenseClaims? claims)
+        {
+            if (_timeMemory is null || claims?.IssuedUtcDate is not { } issued || !LogAnalyzer.Dfir.Case.LicenseTimeRecord.IsRecordableId(claims.LicenseId) || _timeMemory.HasSeen(claims.LicenseId)) return null;
+            var now = _utcNow();
+            return Check(hardwareId, text, now > issued ? now : issued, out _) == LicenseCheck.Valid ? issued : null;
+        }
 
         /// <summary>Production: public keys compiled into this assembly, license.lic next to the executable, hardware id of this PC.</summary>
         public LicenseService() : this(EmbeddedPublicKeys(), null, null) { }
@@ -380,7 +400,7 @@ namespace LogAnalyzer.Core.Services
             try
             {
                 if (!File.Exists(_licenseFilePath) || TryHardwareId() is not { } hw) return _savedClaims = null;
-                var r = Check(hw, File.ReadAllText(_licenseFilePath), EffectiveNow(), out var c);
+                var r = CheckRecorded(hw, File.ReadAllText(_licenseFilePath), out var c);
                 return _savedClaims = r == LicenseCheck.Valid ? c : null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return _savedClaims = null; }
@@ -451,7 +471,7 @@ namespace LogAnalyzer.Core.Services
         public bool ValidateAndSaveKey(string fullInput, out LicenseCheck result)
         {
             if (TryHardwareId() is not { } hw) { result = LicenseCheck.HardwareIdUnavailable; return false; }
-            result = Check(hw, fullInput, EffectiveNow(), out var claims);
+            result = CheckRecorded(hw, fullInput, out var claims);
             LastClaims = claims;
             LastFloorExplanation = null;
             // signature, product and hardware passed (Check orders them before the expiry): a station clock more than a day before the issue date is wrong
@@ -460,9 +480,20 @@ namespace LogAnalyzer.Core.Services
                 result = LicenseCheck.ClockBeforeIssue;
                 return false;
             }
+            // expired only by a time recorded before this station met the licence: it gets its own time (once, see LicenseTimeRecord)
+            var ownTimeFrom = result == LicenseCheck.Expired ? OwnTimeStart(hw, fullInput, claims) : null;
+            if (ownTimeFrom is not null) result = LicenseCheck.Valid;
             if (result == LicenseCheck.Expired) LastFloorExplanation = FloorExplanation(claims);
             if (result != LicenseCheck.Valid) return false;
             LastSaveError = null;
+            // remembered BEFORE it is saved: a licence whose own time could not be recorded is not used
+            try { _timeMemory?.Remember(claims!.LicenseId, ownTimeFrom); }
+            catch (InvalidOperationException ex)
+            {
+                result = LicenseCheck.SaveFailed;
+                LastSaveError = ex.Message + " Licența nu a fost salvată.";
+                return false;
+            }
             try { WriteReplacing(_licenseFilePath, fullInput.Trim()); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -500,11 +531,12 @@ namespace LogAnalyzer.Core.Services
             var now = _utcNow();
             if (claims is null) return null;
             var end = claims.ExpiresUtcDate.Date.AddDays(1);
-            if (now >= end || _expiryFloorUtc < end) return null;
-            return $"Data stației este {Day(now)}, dar aplicația a înregistrat deja o dată mai târzie: {Day(_expiryFloorUtc)}. Expirarea se măsoară față de data " +
-                   $"înregistrată, iar la acea dată licența (valabilă până la {Day(claims.ExpiresUtcDate)}) este expirată. Dacă data stației nu este cea reală, corectați-o. " +
-                   "Dacă greșită a fost data înregistrată (ceasul a fost cândva dat înainte), această versiune a aplicației nu o poate anula: cereți vânzătorului o licență " +
-                   $"a cărei dată de expirare este cel puțin {Day(_expiryFloorUtc)}.";
+            var floor = RecordedFloorFor(claims);
+            if (now >= end || floor < end) return null;
+            return $"Data stației este {Day(now)}, dar aplicația a înregistrat deja o dată mai târzie: {Day(floor)}. Expirarea se măsoară față de data înregistrată, " +
+                   $"iar la acea dată licența (valabilă până la {Day(claims.ExpiresUtcDate)}) este expirată. Dacă data stației nu este cea reală, corectați-o. " +
+                   "Dacă greșită a fost data înregistrată (ceasul a fost cândva dat înainte), corectați ceasul și cereți vânzătorului o licență nouă: " +
+                   "o licență care nu a mai fost folosită pe această stație se măsoară de la data emiterii ei.";
         }
 
         /// <summary>Writes a temporary file in the same folder and then replaces the target with it, so a failed write never loses the old licence.</summary>
@@ -538,7 +570,7 @@ namespace LogAnalyzer.Core.Services
             {
                 if (!File.Exists(_licenseFilePath)) return LicenseCheck.Malformed;
                 if (TryHardwareId() is not { } hw) return LicenseCheck.HardwareIdUnavailable;
-                var r = Check(hw, File.ReadAllText(_licenseFilePath), EffectiveNow(), out var claims);
+                var r = CheckRecorded(hw, File.ReadAllText(_licenseFilePath), out var claims);
                 _savedRefusalClaims = claims;
                 if (r == LicenseCheck.Valid) { VerifiedClaims = claims; ExpiredClaims = null; }
                 // read-only state (planner #9 item 6): ONLY an expired licence whose signature, product and hardware passed (Check orders them before expiry) and whose module is this build's

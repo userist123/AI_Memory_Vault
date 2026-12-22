@@ -92,22 +92,20 @@ public sealed class LicenseIssueDateTests : IDisposable
     }
 
     [Fact]
-    public void A_licence_expired_only_by_the_recorded_date_names_both_dates_and_a_way_out()
+    public void A_licence_already_used_here_and_expired_only_by_the_recorded_date_names_both_dates_and_the_way_out()
     {
         var s = Service();
-        s.RaiseExpiryFloor(Utc(2030, 1, 1));
+        s.UseTimeMemory(new RecordedTime(Utc(2030, 1, 1)));
         var licence = Issue(Utc(2027, 6, 15), Utc(2026, 6, 15));
         Assert.False(s.ValidateAndSaveKey(licence, out var r));
         Assert.Equal(LicenseCheck.Expired, r);
         var message = s.ExplainRefusal(r);
         Assert.Contains("2026-06-15", message);
         Assert.Contains("2030-01-01", message);
-        Assert.Contains("cereți vânzătorului", message);
+        Assert.Contains("cereți vânzătorului o licență nouă", message);   // that way out is exercised by LicenseOwnTimeTests
         File.WriteAllText(File_, licence);
         Assert.Equal(LicenseCheck.Expired, s.CheckSaved());
         Assert.Equal(message, s.FloorExplanation(s.ExpiredClaims));
-        // the way out the message names does work
-        Assert.True(s.ValidateAndSaveKey(Issue(Utc(2030, 1, 1), Utc(2026, 6, 15)), out _));
         // expired by the station's own date too: no talk of the recorded date
         _now = Utc(2028, 1, 1);
         Assert.False(s.ValidateAndSaveKey(licence, out r));
