@@ -75,6 +75,14 @@ public class MediaStatementsTests
         new[] { f.Title, f.Description, f.PlainWhat, f.ClassificationReason, f.AirGap?.ToString() ?? "" }.Concat(f.RecommendedNextSteps).Concat(f.MissingEvidence)));
 
     [Fact]
+    public void An_undetermined_stick_says_why_once_in_a_sentence_that_starts_with_a_capital()
+    {
+        var text = One(Go(InstallThenConnectThenRemoval()), "MEDIA-UNKNOWN").Description;
+        Assert.Contains("Stare: NEDETERMINAT. Aplicația nu cunoaște evidența suporturilor", text);
+        Assert.DoesNotContain("evidența unității nu este cunoscută aplicației", text);
+    }
+
+    [Fact]
     public void With_the_register_switched_off_nothing_sends_the_reader_to_it()
     {
         var found = Go(InstallThenConnectThenRemoval());

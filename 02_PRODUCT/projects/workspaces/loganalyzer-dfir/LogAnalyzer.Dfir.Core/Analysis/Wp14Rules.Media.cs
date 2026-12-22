@@ -320,7 +320,7 @@ public static partial class Wp14Rules
                 ObservedMediaStatus.Registered => "ÎNREGISTRAT (înregistrat, dar utilizatorul, zona, valabilitatea sau VID/PID nu se potrivesc)",
                 ObservedMediaStatus.Unregistered => "NEÎNREGISTRAT (seria nu este în registru)",
                 ObservedMediaStatus.Unauthorized => "NEAUTORIZAT (retras / distrus sau în afara valabilității)",
-                _ => inUse ? "NEDETERMINAT (fără serie sau registru nedefinit)" : m.Serial.Length == 0 ? "NEDETERMINAT (fără serie)" : "NEDETERMINAT (evidența unității nu este cunoscută aplicației)",
+                _ => "NEDETERMINAT",   // why is said once, by the reasons that follow
             };
             var regLine = v.Row is { } r ? $"Registru: {r.RegistrationNumber} (tip {r.Type}, nivel {SecrecyLevels.Describe(r.Classification)}, atribuit {(r.AssignedUser.Length > 0 ? r.AssignedUser : "nespecificat")}, zona {(r.Zone.Length > 0 ? r.Zone : "nespecificată")})."
                 : c.Input.Media is { IsDefined: true } ? "Registru: niciun rând pentru această serie." : inUse ? "Registru: nedefinit." : "";
@@ -333,7 +333,7 @@ public static partial class Wp14Rules
             var clearanceNote = v.Row?.Level is not null && c.Input.Users is not { IsDefined: true } ? " Registrul de utilizatori este nedefinit: abilitarea utilizatorului nu a putut fi verificată." : "";
             var desc = $"{Kind(m)} (seria {(m.Serial.Length > 0 ? m.Serial : "necunoscută")}{(m.VidPid.Length > 0 ? ", " + m.VidPid : "")}): {LogAnalyzer.Dfir.Language.RoText.Count(m.Events.Count, "observație", "observații")} în {string.Join(", ", m.Channels)}; " +
                        $"{Moments(m).Count}: {Moments(m).Detail}. Stare: {word}. " +
-                       (v.Reasons.Count > 0 ? string.Join("; ", v.Reasons) + ". " : "") + regLine + clearanceNote + " " + copyLine;
+                       (v.Reasons.Count > 0 ? LogAnalyzer.Dfir.Language.RoText.Capitalize(string.Join("; ", v.Reasons)) + ". " : "") + regLine + clearanceNote + " " + copyLine;
             // who: the accounts the traces of the medium itself carry; when none is a real account, the accounts MEDIA-USAGE lists for the same stick
             var hostName = PlainPhrases.HostOf(c.Events);
             var realOwn = m.Users.Where(u => !PlainPhrases.IsStationAccount(u, hostName)).ToList();
