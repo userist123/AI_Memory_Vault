@@ -24,6 +24,9 @@ namespace LogAnalyzer.Dfir.Windows.Parsers;
 /// </summary>
 public sealed class EvtxParser : EvidenceParserBase
 {
+    /// <summary>The two readers as <see cref="ParseResult.Reader"/> names them, for the technical annex.</summary>
+    internal const string EngineReader = "motorul rapid LogAnalyzer.Motor", WindowsReader = "cititorul Windows";
+
     private readonly Func<string, CancellationToken, IMotorReading>? _motor;
     private readonly Func<string, IEvtxReader> _windows, _descriptions;
 
@@ -140,6 +143,7 @@ public sealed class EvtxParser : EvidenceParserBase
     private void ReadRecords(Course course, string fullPath, bool endsEarly, ParseResult result, CancellationToken ct)
     {
         var name = Path.GetFileName(fullPath);
+        result.Reader = WindowsReader;
         if (_motor is null) ReadWithWindows(course, fullPath, result, ct);
         else if (!TryStart(_motor, fullPath, ct, out var motor, out var refusal))
         {
@@ -149,6 +153,7 @@ public sealed class EvtxParser : EvidenceParserBase
         else if (ReadWithMotor(course, motor, fullPath, endsEarly, ct) is { } stopped)
         {
             int before = result.Records;
+            if (before > 0) result.Reader = $"{EngineReader}, apoi {WindowsReader}";
             bool whole = false;
             course.FromTheBeginning();
             try
@@ -158,6 +163,7 @@ public sealed class EvtxParser : EvidenceParserBase
             }
             finally { result.Gaps.Add(Interrupted(name, stopped, before, whole)); }
         }
+        else result.Reader = EngineReader;
         if (course.Problems.Gap(name) is { } problems) result.Gaps.Add(problems);
         if (course.StepsBack(name) is { } steps) result.Gaps.Add(steps);
     }

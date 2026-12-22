@@ -319,7 +319,7 @@ public static class InvestigationReportPdf
                     Box(row, r.Findings.Count(f => f.Severity == Severity.High).ToString(), "RIDICATE", Split(summary.HighConfirmed, summary.HighIndicative), "#b45309");
                     Box(row, r.Findings.Count(f => f.Severity == Severity.Medium).ToString(), "MEDII", "", "#78716c");
                     Box(row, RoText.Number(r.Timeline.Count), "EVENIMENTE", "", "#334155");
-                    Box(row, r.Gaps.Count.ToString(), "SURSE LIPSĂ SAU INCOMPLETE", "", "#475569");
+                    Box(row, ReadingNotes.Missing(r.Gaps).Count.ToString(), "SURSE LIPSĂ SAU INCOMPLETE", "", "#475569");
                 });
                 P(col, InvestigationReportText.SupportedMeans).FontSize(7).FontColor(Muted);
                 P(col, r.ProcedureProfileLine).FontSize(7.5f).FontColor(Muted);
@@ -345,9 +345,15 @@ public static class InvestigationReportPdf
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.Gaps))
                 {
                     Head("Surse lipsă sau incomplete (înaintea constatărilor: limitează ce se poate afirma)");
-                    if (r.Gaps.Count == 0) P(col, "Nicio sursă lipsă raportată.").FontColor(Muted);
-                    foreach (var g in r.Gaps)
+                    var missing = ReadingNotes.Missing(r.Gaps);
+                    if (missing.Count == 0) P(col, "Nicio sursă lipsă raportată.").FontColor(Muted);
+                    foreach (var g in missing)
                         P(col, RoText.FixSentences($"{LogAnalyzer.Dfir.Language.SourceNames.WithId(RoText.CleanPathsInText(g.Artifact))} — {RoLabels.Source(g.Status)}: {Sentence(RoText.CleanPathsInText(g.Reason))} Impact: {Sentence(g.Impact)} {(g.AlternativeSource.Length > 0 ? "Sursă alternativă: " + Sentence(g.AlternativeSource) : "")}".TrimEnd())).FontSize(7.5f);
+                    if (ReadingNotes.Lines(r.Gaps) is { Count: > 0 } readingNotes)
+                    {
+                        P(col, ReadingNotes.Heading + ":").FontSize(7.5f).FontColor(Muted);
+                        foreach (var n in readingNotes) P(col, RoText.FixSentences(n)).FontSize(7.5f).FontColor(Muted);
+                    }
                 }
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.Findings))
                 {
@@ -470,7 +476,7 @@ public static class InvestigationReportPdf
                         Table(col, [4.2f, 2, 0.8f, 1.1f, 1.2f], ["Parser și versiune", "Cât de testat", "Fișiere", "Înregistrări", "Stări"],
                             parsed.Select(g => new[]
                             {
-                                $"{LogAnalyzer.Dfir.Language.SourceNames.WithId(g.Key.Parser)} {g.Key.ParserVersion}",
+                                $"{LogAnalyzer.Dfir.Language.SourceNames.WithId(g.Key.Parser)} {g.Key.ParserVersion}{ReadingNotes.ReadBy(g)}",
                                 g.Key.ParserStatus.Length > 0 ? InvestigationReportText.ParserStatusRomanian(g.Key.ParserStatus) : "—",
                                 RoText.Number(g.Count()), RoText.Number(g.Sum(p => p.Records)), string.Join(", ", g.Select(p => RoLabels.Source(p.Status)).Distinct()),
                             }));
@@ -561,7 +567,7 @@ public static class InvestigationReportPdf
                         P(col, "Ce poate și ce nu poate dovedi acest raport: " + summary.CanProve + " " + summary.CannotProve).FontSize(7.5f);
                     else
                         P(col, "Ce poate și ce nu poate dovedi acest raport: vezi caseta „Concluzie pe scurt” de pe prima pagină.").FontSize(7.5f);
-                    P(col, "Stările constatărilor folosesc cuvinte cu sens precis: „coroborată” înseamnă că cel puțin două surse independente arată același fapt (o asociere sau o constatare despre mai multe obiecte nu devine coroborată); „susținută de o singură sursă” nu este coroborată; „asociată” înseamnă doar legătură în timp sau în cale; „indiciu – de confirmat” cere confirmarea unui analist. Nicio stare nu stabilește intenția sau vinovăția.").FontSize(7.5f);
+                    P(col, "Stările constatărilor folosesc cuvinte cu sens precis: „coroborată” înseamnă că cel puțin două surse independente arată același fapt (o asociere sau o constatare despre mai multe fapte ori obiecte nu devine coroborată); „susținută” înseamnă că probele există și sunt intacte, dar nu două surse independente arată același fapt; „asociată” înseamnă doar legătură în timp sau în cale; „indiciu – de confirmat” cere confirmarea unui analist. Nicio stare nu stabilește intenția sau vinovăția.").FontSize(7.5f);
                     P(col, "Lanțul de custodie și jurnalul de audit au amprente în subsolul fiecărei pagini; amprenta fiecărui element de probă este în anexă. Orice modificare ulterioară a unui element de probă schimbă amprenta și este semnalată la reverificare.").FontSize(7.5f);
                 }
                 // F10: what this application wrote or changed on the analysed station, paths generalised.

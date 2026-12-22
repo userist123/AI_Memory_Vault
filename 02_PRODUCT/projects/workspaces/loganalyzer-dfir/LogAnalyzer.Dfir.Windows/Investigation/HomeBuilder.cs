@@ -16,7 +16,7 @@ public static class HomeBuilder
         return HomeAggregator.Build(new HomeInputs
         {
             CaseOpen = true, CaseName = ws.Info.Name, AnalysisState = r.State, AnalysisStateReason = r.StateReason,
-            FindingsBySeverity = bySeverity, TopFindings = top, GapCount = r.Gaps.Count,
+            FindingsBySeverity = bySeverity, TopFindings = top, GapCount = ReadingNotes.Missing(r.Gaps).Count,
             VerificationCounts = r.Verification?.Counts,
             Integrity = ws.LastRecheck?.Verdict, IntegritySummary = ws.LastRecheck?.Summary ?? "",
             Coverage = coverage, ScopeNote = ws.ScopeNote, ReadOnly = readOnlyReasons is { Count: > 0 }, ReadOnlyReasons = readOnlyReasons ?? [],

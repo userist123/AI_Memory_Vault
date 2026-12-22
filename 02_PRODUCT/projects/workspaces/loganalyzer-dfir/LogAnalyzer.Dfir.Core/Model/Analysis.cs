@@ -155,7 +155,14 @@ public sealed record SequenceStepInfo(int Order, string Name, bool Observed, Dat
 public sealed record SequenceDetail(string Window, string Link, IReadOnlyList<SequenceStepInfo> Steps);
 
 /// <summary>Evidence gap (spec §48, §67). "Not available" never means "did not happen".</summary>
-public sealed record EvidenceGap(string Artifact, EvidenceStatus Status, string Reason, string Impact, string AlternativeSource, string Recoverability, string Notes = "");
+public sealed record EvidenceGap(string Artifact, EvidenceStatus Status, string Reason, string Impact, string AlternativeSource, string Recoverability, string Notes = "")
+{
+    /// <summary>
+    /// A note about how a source was read, when nothing is missing because of it (the fast engine stopped and Windows read the rest of the log): it is said once
+    /// and never counted among the missing sources.
+    /// </summary>
+    [JsonIgnore] public bool IsNote => Status == EvidenceStatus.Success;
+}
 
 /// <summary>Outcome of one parser over one evidence item (spec §75). Exceptions become FAILED, never EMPTY.</summary>
 public sealed class ParseResult
@@ -179,6 +186,8 @@ public sealed class ParseResult
     public string SourceSha256After { get; set; } = "";
     /// <summary>Format recognised from content (<c>EvidenceFingerprint</c>), e.g. "evtx", "regf", "ese".</summary>
     public string SourceFingerprint { get; set; } = "";
+    /// <summary>Which reader read the file, in words for a person, when the parser has more than one (event logs: the engine of the package or Windows); empty = one reader only.</summary>
+    public string Reader { get; set; } = "";
 
     public ParseResult Finish()
     {

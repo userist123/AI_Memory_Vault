@@ -89,8 +89,10 @@ namespace LogAnalyzer.UI.ViewModels
             return head + ": indicii de verificat, nu constatări. Vedeți „Reguli potrivite”.";
         }
 
-        public static string CouldNotReadLine(IReadOnlyList<EvidenceGap> gaps)
+        /// <summary>What could not be read or checked. A note about how a source was read, with nothing missing because of it, is not counted here (<see cref="GapsText"/> says it).</summary>
+        public static string CouldNotReadLine(IReadOnlyList<EvidenceGap> all)
         {
+            var gaps = ReadingNotes.Missing(all);
             if (gaps.Count == 0) return "Nu s-au înregistrat surse lipsă sau incomplete.";
             var names = gaps.Select(g => SourceNames.Of(g.Artifact)).Distinct(StringComparer.Ordinal).ToList();
             return $"Ce nu s-a putut citi sau verifica: {RoText.Count(gaps.Count, "intrare", "intrări")} ({string.Join("; ", names.Take(MaxNamedGaps))}"
@@ -99,6 +101,15 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>One line of „Surse lipsă sau incomplete”: the source by its name, its state in words, the reason.</summary>
         public static string GapLine(EvidenceGap g) => $"{SourceNames.Title(g.Artifact)}: {RoLabels.Source(g.Status)} — {g.Reason}";
+
+        /// <summary>The whole „Surse lipsă sau incomplete”: what is missing first, then, under its own heading, what must be known about the reading although nothing is missing.</summary>
+        public static string GapsText(IReadOnlyList<EvidenceGap> all)
+        {
+            var missing = ReadingNotes.Missing(all);
+            var lines = missing.Count == 0 ? ["Nicio sursă lipsă sau incompletă nu a fost înregistrată în acest caz."] : missing.Select(GapLine).ToList();
+            if (ReadingNotes.Lines(all) is { Count: > 0 } notes) lines.AddRange(["", ReadingNotes.Heading + ":", .. notes]);
+            return string.Join(Environment.NewLine, lines);
+        }
 
         /// <summary>The one line the collapsed form becomes: what was collected, when.</summary>
         public static string CollectionLine(InvestigationResult r, int evidenceCount)

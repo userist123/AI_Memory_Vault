@@ -91,7 +91,7 @@ namespace LogAnalyzer.UI.ViewModels
             IReadOnlyList<EvidenceItem> items;
             try { items = r.Case.LoadEvidence(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { items = []; }
-            return new LogAnalyzer.Dfir.Presentation.EvidenceContext { CaseRoot = r.Case.Root, Items = items, Timeline = r.Timeline, Parsing = r.Parsing, Gaps = r.Gaps, PeriodFromUtc = r.Case.Info.Scope.PeriodFromUtc, PeriodToUtc = r.Case.Info.Scope.PeriodToUtc };
+            return new LogAnalyzer.Dfir.Presentation.EvidenceContext { CaseRoot = r.Case.Root, Items = items, Timeline = r.Timeline, Parsing = r.Parsing, Gaps = ReadingNotes.Missing(r.Gaps), PeriodFromUtc = r.Case.Info.Scope.PeriodFromUtc, PeriodToUtc = r.Case.Info.Scope.PeriodToUtc };
         }
         /// <summary>WP14a: the findings of the "Air-gap integrity" category (Finding.AirGap carries channel, authorised?, who, when, object, classification, direction, destination, evidence).</summary>
         public ObservableCollection<Finding> AirGapFindings { get; } = new();
@@ -621,7 +621,7 @@ namespace LogAnalyzer.UI.ViewModels
             Chains = chains.Count == 0 ? "Niciun lanț de incident (constatări grave grupate în timp)." :
                 string.Join(Environment.NewLine + Environment.NewLine, chains.Select(c => $"{c.Title} [{LogAnalyzer.Dfir.Language.RoLabels.Severity(c.Severity).ToLower(Ro)}]{Environment.NewLine}" +
                     string.Join(Environment.NewLine, c.Description.Split(" → ").Select(s => "  → " + s))));
-            GapsText = _result.Gaps.Count == 0 ? "Nicio sursă lipsă sau incompletă nu a fost înregistrată în acest caz." : string.Join(Environment.NewLine, _result.Gaps.Select(InvestigationCasePage.GapLine));
+            GapsText = InvestigationCasePage.GapsText(_result.Gaps);
             AntiForensics.Clear();
             foreach (var a in _result.AntiForensics.OrderBy(a => a.Result).ThenBy(a => a.Id)) AntiForensics.Add(a);
             AntiForensicsEmpty = AntiForensics.Count > 0 ? "" : _result.AntiForensicsNotKept.Length > 0 ? _result.AntiForensicsNotKept
@@ -632,7 +632,7 @@ namespace LogAnalyzer.UI.ViewModels
             FillGraphEntities();
             GraphStatus = _result.Graph is { } gr ? $"Graf: {gr.Entities.Count} entități, {gr.Relationships.Count} relații." : "Graful nu a fost construit.";
             Summary = $"{_result.Timeline.Count.ToString("N0", Ro)} evenimente · {_result.Findings.Count(f => f.Severity == Severity.Critical)} critice · " +
-                      $"{_result.Findings.Count(f => f.Severity == Severity.High)} ridicate · {_result.Findings.Count} constatări · {_result.Gaps.Count} goluri · caz {_result.Case.Info.CaseId}";
+                      $"{_result.Findings.Count(f => f.Severity == Severity.High)} ridicate · {_result.Findings.Count} constatări · {ReadingNotes.Missing(_result.Gaps).Count} goluri · caz {_result.Case.Info.CaseId}";
         }
 
         /// <summary>Fills the "Activitatea utilizatorului" tab from the user-activity view of a result (internal for the tests); null = nothing analysed yet.</summary>

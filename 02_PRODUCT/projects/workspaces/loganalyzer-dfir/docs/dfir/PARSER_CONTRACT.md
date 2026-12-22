@@ -50,7 +50,7 @@ Registrul refuză doi parseri cu același `ParserId`.
 
 | ParserId | Artefact | Formate | Status | Validare |
 |---|---|---|---|---|
-| EvtxParser 1.0 | EVTX | EVTX 3.x | VALIDATED | corpus (Defender, Application), EvtxRepairTests |
+| EvtxParser 1.1 | EVTX | EVTX 3.x | VALIDATED | corpus (Defender, Application), EvtxRepairTests; motorul rapid: MotorWindowsTests, EvtxMotorTests |
 | PrefetchParser 1.0 | Prefetch | SCCA v30/v31, MAM | VALIDATED | corpus (SETUP.EXE, MSIEXEC.EXE) |
 | SrumNetworkParser 1.0 | SRUM Network Data Usage | ESE | VALIDATED | corpus (msbuild.exe, bytes exacți) |
 | DefenderDetectionHistoryParser 1.0 | Istoricul detecțiilor Defender (DetectionHistory) | TLV binar | TESTED | înregistrare reală EICAR din laborator + teste de input ostil |
