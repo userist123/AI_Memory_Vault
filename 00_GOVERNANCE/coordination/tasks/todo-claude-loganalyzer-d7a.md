@@ -19,5 +19,6 @@ BLOCKERS / OWNER QUESTIONS:
 KEY FILES (in 02_PRODUCT/projects/workspaces/loganalyzer-dfir): LogAnalyzer.Dfir.Windows/Parsers/{EvtxParser,EvtxRecords}.cs, LogAnalyzer.Dfir.Windows/Investigation/{SelfTest,MotorSelfTest}.cs,
 LogAnalyzer.Dfir.Core/Motor/MotorProcess.cs, LogAnalyzer.Dfir.Tests/{EvtxMotorTests,MotorSelfTestTests,MotorWindowsTests,EvtxTestLog}.cs
 VERIFICATION SO FAR (Linux container): the filtered classes that use the changed code show no failure outside the list of known Linux failures; the Linux build of the engine through the parser: 37 logs,
-6,660 records, no interruption; 241 of them against reference output made on Windows: same values, except the letter case of GUIDs in logs rendered by an older Windows.
+6,660 records, no interruption; 241 of them against reference output made on Windows: same values, apart from what the reference itself rewrites (the %%nnnn codes translated, the
+time of Sysmon events taken from UtcTime) and the letter case of GUIDs in four logs (the engine writes small letters, the reference capitals: the version of Windows decides, see D6).
 UNVERIFIED: everything that needs Windows (sandbox, EventLogReader next to the engine, texts of events, times).
