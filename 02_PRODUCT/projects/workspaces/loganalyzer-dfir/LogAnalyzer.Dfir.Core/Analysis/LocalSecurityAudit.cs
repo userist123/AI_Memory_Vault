@@ -144,6 +144,7 @@ public static class LocalSecurityAudit
             Description = $"Grupul local Administrators (SID {AdminSid}) conține, pe lângă {expected}: {shown}. Verificați dacă fiecare cont are nevoie de drepturi de administrator.",
             PlainWhat = onlyInteractive ? "Contul cu care este folosit PC-ul are drepturi de administrator" : "Windows are conturi cu drepturi de administrator în afara celor așteptate",
             FirstSeenUtc = first.Time.Utc, LastSeenUtc = first.Time.Utc, SupportingEvidence = evidence,
+            RecommendedNextSteps = ConfigurationSteps.For(RuleExtraAdmins, "rulați „Get-LocalGroupMember -SID S-1-5-32-544”, apoi faceți o nouă colectare."),
             ClassificationReason = $"Apartenență citită direct din grupul cu SID-ul {AdminSid} (după SID, deci numele localizat al grupului nu contează), păstrată în caz cu SHA-256; " +
                                    (onlyInteractive ? "gravitate mică: singurul membru în plus este contul utilizatorului curent." : "gravitate medie: fiecare cont în plus poate schimba setările sistemului."),
             AlternativeExplanations =
@@ -226,6 +227,9 @@ public static class LocalSecurityAudit
     {
         FindingId = nextId(), RuleId = rule, Title = title, Description = description, Severity = sev, Confidence = conf, Classification = Classification.Direct,
         Category = Category, Host = host, FirstSeenUtc = row.Time.Utc, LastSeenUtc = row.Time.Utc, PlainWhat = plainWhat, SemanticType = SemanticType.Configuration,
+        RecommendedNextSteps = ConfigurationSteps.For(rule, row.Source == AuditSource
+            ? "rulați „auditpol /get /category:*” într-o consolă de administrator, apoi faceți o nouă colectare."
+            : $"rulați „net user \"{F(row, "Name")}\"”, apoi faceți o nouă colectare."),
         SupportingEvidence = [Ref(row, row.Source == AuditSource ? $"linia subcategoriei {F(row, "Subcategory")} din politica de audit păstrată în caz" : $"contul {F(row, "Name")} din instantaneul conturilor locale păstrat în caz")],
         ClassificationReason = $"Valoare citită direct din copia păstrată în caz (SHA-256 în indexul probelor); {sevReason}.",
         AlternativeExplanations = [.. alternatives],

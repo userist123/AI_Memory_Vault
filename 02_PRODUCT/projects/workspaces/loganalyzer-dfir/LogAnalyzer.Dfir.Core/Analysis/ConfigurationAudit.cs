@@ -577,6 +577,13 @@ public static class ConfigurationAudit
             Classification = Classification.Direct, Category = Category, Host = host,
             FirstSeenUtc = first, LastSeenUtc = last, PlainWhat = plainWhat, SemanticType = SemanticType.Configuration,
             SupportingEvidence = evidence,
+            RecommendedNextSteps = ConfigurationSteps.For(rule,
+                rule == RuleDefenderExcl ? "rulați „Get-MpPreference” și comparați listele de excluderi; o nouă colectare nu trebuie să mai arate excluderile șterse."
+                : rule is RuleOsEol or RuleOsInsider or RulePsv2 ? "faceți o nouă colectare și rulați din nou analiza."
+                : ConfigurationSteps.Registry(evidence.Select(e => e.Locator)),
+                rule == RuleAutologon ? (evidence.Any(e => e.Quote.Contains(SecretNotShown, StringComparison.Ordinal))
+                    ? "Opriți autentificarea automată (AutoAdminLogon = 0), ștergeți valoarea DefaultPassword din registru fără să o copiați, apoi schimbați parola contului, pentru că a stat în clar."
+                    : "Opriți autentificarea automată (AutoAdminLogon = 0) dacă nu aveți un motiv documentat; dacă parola este în secretele LSA, schimbați parola contului.") : null),
             ClassificationReason = $"Valoare citită direct din hive-ul {h.Hive} păstrat în caz (SHA-256 în indexul probelor); {sevReason}.",
             AlternativeExplanations = [.. alternatives],
             Limitations = [.. limitations, "Ora afișată este ultima scriere a cheii care conține valoarea (Registry LastWrite), nu momentul în care valoarea a fost setată." + OriginNote(h)],

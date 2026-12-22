@@ -87,7 +87,7 @@ public static class HostsFileRules
                 {
                     FindingId = nextId(), RuleId = "HOSTS-SECURITY-DOMAIN",
                     Title = redirect ? $"Fișierul hosts asociază un nume de server de actualizări sau de securitate cu o altă adresă: {shown}" : $"Fișierul hosts blochează un nume de server de actualizări sau de securitate: {shown}",
-                    Severity = redirect ? Severity.High : Severity.Medium, Category = "Defense Evasion",
+                    Severity = redirect ? Severity.High : Severity.Medium, Category = "Defense Evasion", SemanticType = SemanticType.Configuration,
                     Classification = Classification.Direct, Confidence = e.Confidence, MitreTechniqueId = "T1565.001",
                     Host = e.Host,
                     PlainWhat = redirect ? $"Fișierul hosts de pe calculator trimite {shown} la adresa {ipText}" : $"Fișierul hosts de pe calculator trimite {shown} la {ipText}, adică numele nu se mai rezolvă către serverul real",
@@ -97,7 +97,7 @@ public static class HostsFileRules
                     ClassificationReason = "Rândul este în copia fișierului hosts din caz (Direct). Faptul că numele a fost într-adevăr rezolvat așa pe stație nu este dovedit (cache DNS, proxy, DNS peste HTTPS); intenția nu este dovedită.",
                     SupportingEvidence = [new EvidenceRef(e.EvidenceId, e.Locator, rd, e.SourceSha256)],
                     AlternativeExplanations = ["Program de confidențialitate sau de blocare a telemetriei care scrie în hosts.", "Administrator care a asociat un nume la un server intern sau de test."],
-                    RecommendedNextSteps = ["Verificați cine a adăugat rândul și dacă este aprobat, apoi comparați cu fișierul hosts de pe stație."],
+                    RecommendedNextSteps = ConfigurationSteps.For("HOSTS-SECURITY-DOMAIN", "deschideți fișierul hosts de pe stație: rândul nu trebuie să mai fie, apoi faceți o nouă colectare."),
                 }));
             }
             else if (!loop && !unspec)
@@ -108,7 +108,7 @@ public static class HostsFileRules
                 {
                     FindingId = nextId(), RuleId = "HOSTS-REDIRECT",
                     Title = $"Fișierul hosts asociază un nume cu o adresă de rețea: {shown}",
-                    Severity = benign is null ? Severity.Low : Severity.Info, Category = "Defense Evasion",
+                    Severity = benign is null ? Severity.Low : Severity.Info, Category = "Defense Evasion", SemanticType = SemanticType.Configuration,
                     Classification = benign is null ? Classification.Direct : Classification.BenignKnown, Confidence = e.Confidence, MitreTechniqueId = "T1565.001",
                     Host = e.Host,
                     PlainWhat = $"Fișierul hosts de pe calculator asociază {shown} cu adresa {ipText}",
@@ -118,11 +118,13 @@ public static class HostsFileRules
                         : $"{char.ToUpperInvariant(benign.Reason[0]) + benign.Reason[1..]} (nume sau bloc din lista de intrări cunoscute); rândul este în copia fișierului hosts din caz.",
                     SupportingEvidence = [new EvidenceRef(e.EvidenceId, e.Locator, rd, e.SourceSha256)],
                     AlternativeExplanations = ["Server intern, VPN sau unealtă pentru containere/virtualizare care scrie în hosts."],
-                    RecommendedNextSteps = ["Verificați dacă asocierea este cunoscută și aprobată."],
+                    RecommendedNextSteps = benign is null ? ConfigurationSteps.For("HOSTS-REDIRECT", "deschideți fișierul hosts de pe stație: rândurile șterse nu trebuie să mai fie, apoi faceți o nouă colectare.")
+                        : ["Verificați dacă asocierea este cunoscută și aprobată."],
                 }));
             }
         }
-        var ordered = found.OrderBy(x => x.Rank).Take(MaxFindings).Select(x => x.Make()).ToList();
+        var sorted = found.OrderBy(x => x.Rank).ToList();
+        var ordered = sorted.Take(MaxFindings).Select(x => x.Make()).ToList();
         if (found.Count > MaxFindings)
             ordered.Add(new Finding
             {
@@ -130,7 +132,8 @@ public static class HostsFileRules
                 Severity = Severity.Low, Category = "Defense Evasion", Classification = Classification.Candidate, Confidence = Confidence.Low, MitreTechniqueId = "T1565.001",
                 PlainWhat = $"Mai multe intrări din fișierul hosts ({found.Count - MaxFindings}, peste cele {MaxFindings} afișate) nu au fost listate individual; ele se găsesc în cronologie",
                 Description = $"Raportul listează primele {MaxFindings} de intrări, cele pentru domenii de securitate întâi; restul sunt în cronologie (evenimente HostsFile).",
-                ClassificationReason = "Limită de afișare, nu o concluzie.",
+                ClassificationReason = "Limită de afișare, nu o concluzie.", SemanticType = SemanticType.Configuration,
+                SupportingEvidence = sorted.Skip(MaxFindings).Take(20).Select(x => x.Make().SupportingEvidence[0]).ToList(),
             });
         return ordered;
     }
