@@ -44,7 +44,7 @@ Colectarea de probe din pagina „Investigație completă (caz)” merge în toa
 | Lanț de custodie | Intrările se adaugă înlănțuit, fiecare legată de precedenta. |
 | Jurnal sigilat | Autentificările și acțiunile intră într-un jurnal înlănțuit și sigilat cu cheie; o rescriere se poate detecta. |
 | Lacune declarate | O sursă care nu s-a putut citi apare ca lipsă sau eșec, nu ca „nimic găsit”. |
-| „Cum verifici tu” | Pași cu unelte Windows obișnuite pentru a reverifica o dovadă. |
+| „Cum se verifică” | Pași cu unelte Windows obișnuite pentru a reverifica o dovadă. |
 | Lucru fără internet | Activarea și analiza nu cer internet. Insula nu conține cod de rețea. |
 
 ## Date personale și asistență

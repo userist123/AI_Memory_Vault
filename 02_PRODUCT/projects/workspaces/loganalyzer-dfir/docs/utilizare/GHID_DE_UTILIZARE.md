@@ -312,9 +312,9 @@ Coloanele sunt: **Relevanță** (folder clasificat din profilul de proceduri, vo
 
 **Important:** lipsa urmelor nu dovedește că un lucru nu s-a întâmplat. De aceea, de exemplu, faptul că nu s-a găsit niciun stick USB apare DE VERIFICAT, nu CONFORM: jurnalele au o istorie limitată.
 
-### 5.1 Cum verifici tu o constatare
+### 5.1 Cum verificați dumneavoastră o constatare
 
-Butonul „Verifică” de la o constatare arată verificarea automată, făcută de aplicație. Pentru o verificare a dumneavoastră, cu instrumente obișnuite din Windows, deschideți „Arată dovezile”: sub tabel apare „Cum verifici tu”, iar raportul de investigație (PDF) tipărește același bloc sub fiecare dovadă. Pentru fiecare dovadă primiți pași în ordine: instrumentul (Event Viewer, PowerShell, Registry Editor, Proprietăți fișier), comanda sau calea exactă și ce trebuie să comparați. De exemplu, pentru o înregistrare din jurnalul de evenimente: o comandă `Get-WinEvent` pe copia din caz, apoi, dacă jurnalul original este cunoscut, căutarea aceleiași înregistrări în Event Viewer (jurnalul de pe stație poate fi ciclat între timp, iar atunci contează copia din caz). Pentru orice fișier din caz: `Get-FileHash -Algorithm SHA256` trebuie să dea amprenta din raport. Comenzile doar citesc; singura excepție este încărcarea unui fișier de registru, care se face doar pe o copie de lucru, sub numele `LA_VERIFY`, și se descarcă la final. Procese și conexiuni din starea live sunt un instantaneu de la colectare: se pot reverifica doar din copia din caz. Dacă pentru o dovadă nu există procedură automată, apare „Verificare de specialist”, fără nicio comandă.
+Butonul „Verifică” de la o constatare arată verificarea automată, făcută de aplicație. Pentru o verificare a dumneavoastră, cu instrumente obișnuite din Windows, deschideți „Arată dovezile”: sub tabel apare „Cum se verifică”. Raportul de investigație (PDF) are aceiași pași la fiecare constatare, sub „Cum verificați”; pașii tipăriți deja la altă constatare nu se repetă, ci se spune unde sunt. Pentru fiecare dovadă primiți pași în ordine: instrumentul (Event Viewer, PowerShell, Registry Editor, Proprietăți fișier), comanda sau calea exactă și ce trebuie să comparați. De exemplu, pentru o înregistrare din jurnalul de evenimente: o comandă `Get-WinEvent` pe copia din caz, apoi, dacă jurnalul original este cunoscut, căutarea aceleiași înregistrări în Event Viewer (jurnalul de pe stație poate fi ciclat între timp, iar atunci contează copia din caz). Pentru orice fișier din caz: `Get-FileHash -Algorithm SHA256` trebuie să dea amprenta din raport. Comenzile doar citesc; singura excepție este încărcarea unui fișier de registru, care se face doar pe o copie de lucru, sub numele `LA_VERIFY`, și se descarcă la final. Procese și conexiuni din starea live sunt un instantaneu de la colectare: se pot reverifica doar din copia din caz. Dacă pentru o dovadă nu există procedură automată, apare „Verificare de specialist”, fără nicio comandă.
 
 ## 6. Mediile de stocare și dispozitivele
 
@@ -399,7 +399,7 @@ Elementele pe care aplicația nu le poate citi din politică sunt listate în fi
 | O acțiune de pe „Acasă” spune că nu e disponibilă | Ediția sau modul stației nu o permit. | Motivul este scris în mesaj; nu este o eroare. |
 | „Calea nu a fost deschisă: este o cale de rețea” | Aplicația rulează ca administrator și nu deschide foldere de rețea, în afara celui ales chiar atunci într-un dialog. | Deschideți calea dintr-un Explorer pornit normal. |
 | „Calea nu a fost deschisă: are … de caractere” | Explorer acceptă cel mult 259 de caractere. | Fișierul există la calea scrisă în mesaj; mutați sau redenumiți folderele mai lungi. |
-| Monitorul spune că niște înregistrări „în așteptare” nu au fost trecute în audit | Au fost găsite în jurnalul monitorului, pe care orice cont îl poate modifica; în audit se trece doar numărul lor. | Verificați cine a avut acces la stație. |
+| Monitorul spune că niște înregistrări „în așteptare” nu au fost trecute în audit | Au fost găsite în jurnalul monitorului, care nu este sigilat: îl pot modifica administratorii stației, iar la o versiune mai veche a aplicației îl putea modifica orice cont. În audit se trece doar numărul lor. | Verificați cine a avut acces la stație. |
 | Un cod din probe nu are explicație | Codul nu este încă în catalogul aplicației; nu i se inventează un sens. | Arătați înregistrarea unui specialist IT. |
 
 ## 10. „Setări”
@@ -424,10 +424,10 @@ Pagina se deschide din butonul „Setări” al barei de sus (rotița, la ambele
 ### 10.1 Pachetul pentru asistență
 
 1. Apăsați „Arată conținutul pachetului”. Aplicația se verifică pe ea însăși câteva secunde, apoi arată pe pagină tot ce va conține arhiva.
-2. Citiți textul. Sunt versiunea și ediția, versiunea Windows și .NET, memoria, limba și fusul orar, rezultatul verificărilor și jurnalul de pornire al aplicației.
+2. Citiți textul. Sunt versiunea și ediția, data până la care este valabilă licența, alegerile de afișare, versiunea Windows și .NET, procesoarele, memoria, limba și fusul orar, rezultatul verificărilor și jurnalul de pornire al aplicației.
 3. Apăsați „Salvează pachetul…”. Se scrie exact ce ați citit, iar exportul se trece în jurnalul de audit. Aplicația nu trimite pachetul; îl predați dumneavoastră.
 
-Din jurnal rămân numai orele, pașii programului, tipul erorilor și locul din program în care au apărut. Mesajele erorilor, căile și orice alt rând se scot, iar textul spune câte rânduri lipsesc. Pachetul nu conține nume de persoane, de conturi, de stații sau de organizații, numere de serie, licența sau date din cazuri.
+Din jurnal rămân numai orele, pașii programului, tipul erorilor și locul din program în care au apărut. Mesajele erorilor, căile și orice alt rând se scot, iar textul spune câte rânduri lipsesc. Pachetul nu conține nume de persoane, de conturi, de stații sau de organizații, numere de serie, fișierul sau numărul licenței ori date din cazuri.
 
 ### 10.2 Scurtături de la tastatură
 
