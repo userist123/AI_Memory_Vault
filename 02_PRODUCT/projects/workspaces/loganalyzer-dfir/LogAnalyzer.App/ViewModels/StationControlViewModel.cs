@@ -392,7 +392,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task FlowNext()
         {
-            if (_flow.Completed) { _flow.Restart(); Result = null; Comparison = null; ComparisonChanges.Clear(); ClearCorrectiveActions(); RaiseFlow(); return; }
+            if (_flow.Completed) { _flow.Restart(); DiscardControl(newControl: true); RaiseFlow(); return; }
             bool wasLast = _flow.IsLastStep;
             // The case scope (why, period, systems, approver, act) is asked once, at the start; the report step does not ask again when it is complete.
             if (_flow.StepIndex == 0 && !LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart() && LogAnalyzer.UI.Services.LiveCase.ScopePrompt is not null)
@@ -411,7 +411,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         [RelayCommand] private void FlowBack() { _flow.Back(); SetFlowHint(); RaiseFlow(); }
         [RelayCommand] private void FlowStop() { _flow.Stop(); RaiseFlow(); Status = "Controlul a fost oprit. Ce ați ales rămâne; apăsați „Înainte” ca să continuați."; }
-        [RelayCommand] private void FlowRestart() { _flow.Restart(); Result = null; Comparison = null; ComparisonChanges.Clear(); ClearCorrectiveActions(); SetFlowHint(); RaiseFlow(); }
+        [RelayCommand] private void FlowRestart() { _flow.Restart(); DiscardControl(newControl: true); SetFlowHint(); RaiseFlow(); }
 
         /// <summary>"Compară cu controlul anterior": a difference against the selected (or the most recent) saved control.</summary>
         [RelayCommand]
@@ -459,22 +459,21 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ControlStation, out var licenseRefusal)) { Status = licenseRefusal; return; }   // planner #9 item 6: the right is checked here too, not only at navigation
             if (PeriodDays is < 1 or > 3650) { Status = "Perioada trebuie să fie între 1 și 3650 de zile."; return; }
+            if (IsBusy) return;
+            // from here on the previous control is gone, also when this run fails or stops: no button may act on it
+            DiscardControl(newControl: false);
             IsBusy = true;
             Status = "Se colectează datele stației (conturi, politici, jurnale, USB, rețele)…";
             try
             {
+                RunStarting?.Invoke();
                 var start = DateTimeOffset.UtcNow.AddDays(-PeriodDays);
                 var posture = Posture;
-                SavedReportInfo = "";
                 var (folders, updates, transfers, unread, profile) = ControlInputs();
                 // one id per control run: the start, the hashing window and the end carry it, so a hashing window is accepted only inside its own control
                 var runId = Guid.NewGuid().ToString("N");
                 var previousAnchor = PreviousAnchorCode;
                 var previousFromStation = PreviousCodeIsStationHint();
-                _lastReportPdf = null;
-                // a comparison or result left from the previous run never reaches this run's report
-                Comparison = null; ComparisonChanges.Clear(); Result = null;
-                _controlFinishAudited = false;
                 bool auditedStart = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlStarted,
                     LogAnalyzer.Dfir.Auth.OperationAudit.ControlStartedDetail(LogAnalyzer.Core.Services.Edition.StationPostures.EditionLabel(posture), posture.ToString(),
                         new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator), PeriodDays, folders.Count, runId, LogAnalyzer.Dfir.Windows.Audit.ClassifiedFactCollector.AppSha256()));
@@ -584,6 +583,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
+                DiscardControl(newControl: false);
                 var audited = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlFailed, $"error={ex.GetType().Name}; message={ex.Message}");
                 Status = "Eroare la colectare: " + ex.Message + (audited ? " Eroarea a fost trecută în jurnalul de audit." : " ATENȚIE: eroarea NU a putut fi trecută în jurnalul de audit.");
             }
@@ -591,6 +591,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 // an unexpected error must not take the application down: it is written to the trace and to the sealed audit and shown to the operator
                 System.Diagnostics.Trace.TraceError($"Controlul stației a eșuat: {ex}");
+                DiscardControl(newControl: false);
                 var audited = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlFailed, $"error={ex.GetType().Name}; message={ex.Message}");
                 Status = $"Controlul s-a oprit din cauza unei erori neașteptate ({ex.GetType().Name}: {ex.Message}). " +
                          (audited ? "Eroarea a fost trecută în jurnalul de audit; repetați controlul." : "ATENȚIE: eroarea NU a putut fi trecută în jurnalul de audit (vezi avertismentul de sus); repetați controlul.");
@@ -712,6 +713,8 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return null; }   // "Raport pentru proces-verbal": report.pv
             if (_report is null) { Status = "Rulați întâi controlul."; return null; }
+            // refused on its own when the list lost the measure of a NECONFORM check, whatever emptied it
+            if (MissingMeasureRefusal(_report, CorrectiveActionItems) is { } lost) { Status = lost; return null; }
             var ws = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
             if (ws is null) { Status = ReportScopeMessage(_report.Anchor is not null, _controlFinishAudited); return null; }
             var gate = CorrectiveActionsGate(CorrectiveActionItems);
