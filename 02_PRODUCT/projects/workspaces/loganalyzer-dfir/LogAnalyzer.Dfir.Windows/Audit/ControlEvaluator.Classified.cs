@@ -217,7 +217,7 @@ public static partial class ControlEvaluator
         if (rep.SelfActivity.Count > 0)
             detail += $" {Ro.Capitalize(Ro.CountFem(rep.SelfActivity.Count, "înregistrare", "înregistrări"))} sunt {ClassifiedAccess.SelfLabel} la un control anterior și nu sunt socotite accese.";
         Add(r, "A15", "Audit", title, status, detail,
-            rep.Ordered.SelectMany(fr => fr.Exits.OrderBy(x => x.Verdict).Select(x => $"{x.VerdictText} · {x.ChannelText} · {fr.Path} → {x.Target} · {(x.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm") + " UTC" : "ora necunoscută")} · {x.Who}"))
+            rep.Ordered.SelectMany(fr => fr.Exits.OrderBy(x => x.Verdict).Select(x => $"{x.VerdictText} · {x.ChannelText} · {fr.Path} → {x.Target} · {(x.TimeUtc is { } t ? ReportClock.Stamp(t) : "ora necunoscută")} · {x.Who}"))
                .Concat(rep.SecurityChanges.Select(s => $"{(s.AuditRules ? "SACL schimbat" : "permisiuni schimbate")} · {s.Object} · {s.Who} · {s.Evidence}")),
             "Pentru fiecare ieșire nejustificată cereți intrarea din registrul transferurilor și aprobarea; dacă nu există, tratați-o ca posibil incident de securitate. Fila „Informații clasificate” arată fiecare fișier.");
     }

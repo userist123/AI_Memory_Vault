@@ -58,7 +58,7 @@ public static class ControlWorkListPdf
                 h.Item().AlignCenter().Text(markingLine).Bold().FontSize(8).FontColor("#b91c1c");
                 h.Item().AlignCenter().Text(Say(Banner)).Bold().FontSize(11).FontColor("#b91c1c");
                 h.Item().Text(Say(Title)).Bold().FontSize(13).FontColor("#0f172a");
-                h.Item().Text(Say($"Stația {f.Host} · control din {f.CollectedUtc.ToLocalTime():dd.MM.yyyy HH:mm} · " +
+                h.Item().Text(Say($"Stația {f.Host} · control din {ReportClock.Stamp(f.CollectedUtc)} · " +
                                   LogAnalyzer.Dfir.Language.RoText.CountFem(open.Count, "neconformitate deschisă", "neconformități deschise"))).FontSize(8).FontColor("#64748b");
                 h.Item().PaddingVertical(4).LineHorizontal(1).LineColor("#0f172a");
             });

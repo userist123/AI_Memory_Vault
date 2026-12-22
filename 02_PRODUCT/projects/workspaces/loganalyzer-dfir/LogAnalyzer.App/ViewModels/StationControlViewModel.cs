@@ -623,7 +623,7 @@ namespace LogAnalyzer.UI.ViewModels
                 foreach (var step in x.Chain) SelectedClassifiedLines.Add("    – " + step);
             }
             foreach (var a in value.Accesses.OrderByDescending(a => a.TimeUtc).Take(200))
-                SelectedClassifiedLines.Add($"Acces {(a.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")} · {a.Who} · {a.Process} · {a.Access}{(a.Weak ? " (dovadă mai slabă)" : "")}");
+                SelectedClassifiedLines.Add($"Acces {(a.TimeUtc is { } t ? ReportClock.Seconds(t) : "ora necunoscută")} · {a.Who} · {a.Process} · {a.Access}{(a.Weak ? " (dovadă mai slabă)" : "")}");
         }
 
         /// <summary>Fills the „Informații clasificate” tab from a control report (internal for the tests).</summary>

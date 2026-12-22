@@ -544,24 +544,24 @@ public static class ControlReportPdf
                $"schimbări de permisiuni sau de reguli de audit: {c.SecurityChanges.Count} · înregistrări de audit citite: {c.AuditRecords}.", false, Ink));
         foreach (var n in c.Notes) l.Add((n, false, "#b45309"));
         foreach (var s in c.SecurityChanges)
-            l.Add(($"{(s.AuditRules ? "REGULI DE AUDIT SCHIMBATE" : "PERMISIUNI SCHIMBATE")}: {s.Object} — {s.Who}, {s.Process}, {(s.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")} [{s.Evidence}]", false, s.AuditRules ? "#b91c1c" : "#b45309"));
+            l.Add(($"{(s.AuditRules ? "REGULI DE AUDIT SCHIMBATE" : "PERMISIUNI SCHIMBATE")}: {s.Object} — {s.Who}, {s.Process}, {(s.TimeUtc is { } t ? ReportClock.Seconds(t) : "ora necunoscută")} [{s.Evidence}]", false, s.AuditRules ? "#b91c1c" : "#b45309"));
         if (c.Files.Count == 0) l.Add(("Niciun acces și nicio ieșire a unui fișier clasificat în sursele citite.", false, Muted));
         if (c.SelfActivity.Count > 0)
         {
             l.Add(($"Înregistrări lăsate de aplicație la calculul amprentelor ({ClassifiedAccess.SelfLabel}): {c.SelfActivity.Count}; nu sunt accese ale cuiva.", false, Muted));
-            foreach (var a in c.SelfActivity.Take(10)) l.Add(($"  {(a.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")} · {a.Who} · {a.Access} [{a.Evidence}]", false, Muted));
+            foreach (var a in c.SelfActivity.Take(10)) l.Add(($"  {(a.TimeUtc is { } t ? ReportClock.Seconds(t) : "ora necunoscută")} · {a.Who} · {a.Access} [{a.Evidence}]", false, Muted));
         }
         foreach (var f in c.Ordered)
         {
             l.Add(($"{f.StatusText} · {f.Path}", true, f.Rank == 0 ? "#b91c1c" : f.Rank == 1 ? "#b45309" : Ink));
             foreach (var x in f.Exits.OrderBy(x => x.Verdict))
             {
-                l.Add(($"  Ieșire {x.VerdictText}: {x.ChannelText} → {x.Target}, {(x.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")}, {x.Who}. {x.Detail}" + (x.Weak ? " (dovadă mai slabă)" : ""),
+                l.Add(($"  Ieșire {x.VerdictText}: {x.ChannelText} → {x.Target}, {(x.TimeUtc is { } t ? ReportClock.Seconds(t) : "ora necunoscută")}, {x.Who}. {x.Detail}" + (x.Weak ? " (dovadă mai slabă)" : ""),
                        false, x.Verdict == ExitVerdict.Unjustified ? "#b91c1c" : x.Verdict == ExitVerdict.ToVerify ? "#b45309" : Ink));
                 foreach (var step in x.Chain) l.Add(("      – " + step, false, Muted));
             }
             foreach (var a in f.Accesses.OrderBy(a => a.TimeUtc).Take(maxAccessesPerFile))
-                l.Add(($"  Acces {(a.TimeUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" : "ora necunoscută")} · {a.Who} · {a.Process} · {a.Access}{(a.Weak ? " (dovadă mai slabă)" : "")} [{a.Evidence}]", false, Muted));
+                l.Add(($"  Acces {(a.TimeUtc is { } t ? ReportClock.Seconds(t) : "ora necunoscută")} · {a.Who} · {a.Process} · {a.Access}{(a.Weak ? " (dovadă mai slabă)" : "")} [{a.Evidence}]", false, Muted));
             if (f.Accesses.Count > maxAccessesPerFile) l.Add(($"  … încă {LogAnalyzer.Dfir.Language.RoText.Count(f.Accesses.Count - maxAccessesPerFile, "acces", "accese")} (în fișierul JSON al raportului)", false, Muted));
         }
         AddUserActivity(r, l);
@@ -584,7 +584,7 @@ public static class ControlReportPdf
             "Lipsa unei urme nu dovedește că un fapt nu a avut loc: jurnalele au o capacitate limitată, se suprascriu și pot fi șterse.",
             "Windows păstrează pentru fiecare dispozitiv doar ultima conectare; istoricul complet depinde de jurnale.",
             "Faptele „DE VERIFICAT” trebuie confirmate cu documentele organizației (aprobări, registre); aplicația nu le poate califica singură.",
-            "Orele sunt cele ale stației (fusul orar este trecut la începutul raportului și în subsolul fiecărei pagini); unde apare „UTC”, ora este în timp universal.",
+            "Orele sunt cele ale stației (fusul orar este trecut la începutul raportului și în subsolul fiecărei pagini).",
         };
         if (!f.IsAdministrator) l.Insert(0, "Controlul a rulat FĂRĂ drepturi de administrator: jurnalul Security, politica de audit și o parte din setări nu au putut fi citite.");
         if (f.Gaps.Count > 0) l.Add($"{(f.Gaps.Count == 1 ? "Există o sursă lipsă sau incompletă" : "Există " + LogAnalyzer.Dfir.Language.RoText.Count(f.Gaps.Count, "sursă lipsă sau incompletă", "surse lipsă sau incomplete"))} (punctul 4); verificările care depind de {(f.Gaps.Count == 1 ? "ea" : "ele")} pot fi NEDETERMINATE sau incomplete.");
