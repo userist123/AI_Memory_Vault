@@ -32,7 +32,7 @@ What it does (idempotent, prints every path it touched):
      dfir-analyst, test-author, workflow-step: every .claude/agents/*.md, all pinned in agents.pinned.json) to
      ~/.claude/agents/; a file of that name is replaced only when it is still the copy an earlier
      install wrote (owner edits are kept; --force overwrites them too);
-  3. merges seven hooks into ~/.claude/settings.json (kept out with --no-hook): UserPromptSubmit (one
+  3. merges six hooks into ~/.claude/settings.json (kept out with --no-hook): UserPromptSubmit (one
      route line per non-trivial prompt; stores the route per session), PreToolUse on Agent|Task
      (sets each subagent's model from the route of its brief, with the exact read-only Fable
      consultant exception), PreToolUse on

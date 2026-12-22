@@ -585,7 +585,7 @@ def test_r1_p1_registered_hook_commands_run_python_isolated(tmp_path):
     data = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
     cmds = [h["command"] for entries in data["hooks"].values() for e in entries for h in e["hooks"]
             if "cost-router/hook_" in h["command"]]
-    assert len(cmds) == 7
+    assert len(cmds) == 6
     assert all('"$py" -I "' in c for c in cmds), cmds
 
 
