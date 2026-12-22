@@ -19,7 +19,7 @@ Verificările de control se aplică după postură; ce nu se aplică apare ca �
 | Instalare, verificarea pachetului, activare, probleme | `docs/utilizare/GHID_DE_INSTALARE_SI_ACTIVARE.md` |
 | Folosire zilnică | `docs/utilizare/GHID_DE_UTILIZARE.md` |
 | Ce include versiunea și limitele ei | `docs/utilizare/NOTE_DE_LANSARE.md` |
-| Cumpărător | `docs/vanzare/FISA_DE_PRODUS.md`, `docs/vanzare/LICENTA_UTILIZATOR_FINAL.md` (proiect, de revizuit de jurist) |
+| Cumpărător | `docs/vanzare/PREZENTARE_PRODUS.md`, `docs/vanzare/LICENTA_UTILIZATOR_FINAL.md` (proiect, de revizuit de jurist) |
 | Furnizor: chei, licențe, livrare, poarta de lansare | `docs/vanzare/GHID_FURNIZOR_EMITERE_LICENTE_SI_LIVRARE.md` |
 
 Licența este semnată ECDSA P-256, legată de Hardware ID, de modul și de capabilități, cu dată de expirare. După expirare aplicația pornește numai în citire. Aplicația conține doar cheia publică; fără ea refuză orice licență.
