@@ -140,10 +140,10 @@ namespace LogAnalyzer.Infrastructure
             catch (Exception ex) when (ex is not OutOfMemoryException) { return (null, false); }
         }
 
-        /// <summary>The name of the level is looked up through the same texts of the provider (those kept beside the log, then those of this station), and says it when they cannot be opened.</summary>
+        /// <summary>The name of the task is looked up through the same texts of the provider (those kept beside the log, then those of this station), and says it when they cannot be opened.</summary>
         private static bool HasTexts(EventRecord record)
         {
-            try { _ = record.LevelDisplayName; return true; }
+            try { _ = record.TaskDisplayName; return true; }
             catch (Exception ex) when (ex is EventLogNotFoundException or EventLogProviderDisabledException) { return false; }
             catch (Exception ex) when (ex is not OutOfMemoryException) { return true; }
         }
