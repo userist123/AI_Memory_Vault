@@ -1,0 +1,33 @@
+[package]
+name = "loganalyzer-motor"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.97"
+description = "LogAnalyzer: motorul de citire a jurnalelor"
+publish = false
+build = "build.rs"
+
+# No dependencies, on purpose: Cargo.lock lists this crate and nothing else.
+[dependencies]
+
+[lib]
+name = "loganalyzer_motor"
+path = "src/lib.rs"
+
+# rustc does not accept a dot in a crate name, so the built file is `loganalyzer-motor(.exe)`; the package installs it as
+# `LogAnalyzer.Motor.exe` (README.md, "Compilare").
+[[bin]]
+name = "loganalyzer-motor"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+overflow-checks = true
+debug-assertions = false
