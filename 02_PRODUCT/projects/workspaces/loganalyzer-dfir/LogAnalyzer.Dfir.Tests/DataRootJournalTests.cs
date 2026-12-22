@@ -110,4 +110,20 @@ public sealed class DataRootJournalTests : IDisposable
         Assert.True(start.Outcome.Continue);
         Assert.Contains("nu a putut fi înlocuit", start.Outcome.Notice);
     }
+
+    /// <summary>A linked journal inside a folder of another account does not make that folder impossible to take over.</summary>
+    [Fact]
+    public void A_linked_journal_in_a_foreign_folder_does_not_stop_the_take_over()
+    {
+        Put(Journal, "{}");
+        Put("profile/p.json", "P");
+        var s = new FakeDataRootSystem(_root);
+        s.Own("", FakeDataRootSystem.Planted);
+        s.Own(Journal, new EntryFacts(FakeDataRootSystem.Admins, [(FakeDataRootSystem.Admins, FakeDataRootSystem.Full)], HardLinks: 2));
+        var outcome = DataRootGuard.Run(_root, s, true, q => { Assert.True(q.CanTakeOver); return true; });
+        Assert.True(outcome.Continue, outcome.Notice);
+        Assert.Equal("P", File.ReadAllText(Full("profile/p.json")));
+        Assert.False(File.Exists(Full(Journal)));
+        Assert.Contains(outcome.Audit, a => a.Event == DataRootGuard.JournalReplacedEvent && a.Detail.Contains("copied=nu"));
+    }
 }
