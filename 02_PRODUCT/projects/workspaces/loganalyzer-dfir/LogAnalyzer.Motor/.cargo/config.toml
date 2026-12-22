@@ -1,0 +1,16 @@
+# Only for the program that is delivered (Windows). README.md, "Compilare", explains each line. cargo reads this file when it is started in this
+# folder or below it; RUSTFLAGS in the environment would replace all of it.
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    # the C runtime is in the program: nothing to install, no DLL to replace
+    "-C", "target-feature=+crt-static",
+    "-C", "control-flow-guard=yes",
+    # the same source gives the same file
+    "-C", "link-arg=/Brepro",
+    # DLLs only from System32
+    "-C", "link-arg=/DEPENDENTLOADFLAG:0x800",
+    "-C", "link-arg=/HIGHENTROPYVA",
+    "-C", "link-arg=/DYNAMICBASE",
+    "-C", "link-arg=/NXCOMPAT",
+    "-C", "link-arg=/CETCOMPAT",
+]
