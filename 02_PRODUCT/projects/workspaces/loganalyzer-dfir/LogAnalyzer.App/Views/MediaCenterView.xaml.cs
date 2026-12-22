@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.UI.Services;
 using LogAnalyzer.UI.ViewModels;
 
@@ -46,7 +47,7 @@ namespace LogAnalyzer.UI.Views
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                vm.ExportNote = "Exportul nu s-a făcut: " + ex.Message;
+                vm.ExportNote = "Exportul nu s-a făcut: " + ErrorText.Of(ex);
             }
         }
     }
