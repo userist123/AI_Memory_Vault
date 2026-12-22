@@ -20,6 +20,13 @@ public sealed class SessionExportsRemovedTests
     [InlineData("GenerateHostIsolationScript")]
     [InlineData("GenerateKillProcessScript")]
     [InlineData("RunC2BeaconingAnalysis")]
+    [InlineData("ExportToCsv")]
+    [InlineData("ExportHtmlReport")]
+    [InlineData("ExportNis2EarlyWarning")]
+    [InlineData("ExportNis2Notification")]
+    [InlineData("ExportCaseUcoJson")]
+    [InlineData("VerifyProvenanceChain")]
+    [InlineData("ExportSuperTimeline")]
     public void The_command_that_no_page_used_is_removed(string name)
     {
         Assert.Null(typeof(MainViewModel).GetProperty(name + "Command"));
@@ -29,5 +36,16 @@ public sealed class SessionExportsRemovedTests
     [InlineData("SuspiciousProcess.exe")]
     [InlineData("c2.malicious-domain.com")]
     [InlineData("198.51.100.24")]
+    [InlineData("Unitate Forenzică / Echipa SOC")]
+    [InlineData("Guid.NewGuid().ToString(\"N\").Substring(0, 8)")]
     public void No_invented_process_or_destination_is_left(string value) => Assert.DoesNotContain(value, MainViewModelSource());
+
+    [Fact]
+    public void With_no_case_open_nothing_is_sealed_and_the_operator_is_told_what_to_do()
+    {
+        var said = "";
+        MainViewModel.SealOpenCase(new InvestigationViewModel(), m => said = m);
+        Assert.Equal(MainViewModel.NoOpenCaseForArchive, said);
+        Assert.StartsWith("Deschideți sau creați un caz în pagina Investigație", said);
+    }
 }

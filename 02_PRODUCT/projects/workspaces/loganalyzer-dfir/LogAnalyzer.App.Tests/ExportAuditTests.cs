@@ -294,7 +294,7 @@ public sealed class ExportAuditTests : IDisposable
                 if (!body.Contains("ExportAudit.Run(", StringComparison.Ordinal)) problems.Add($"{key}: writes a file chosen in a SaveFileDialog without ExportAudit.Run");
             }
         }
-        Assert.True(dialogs >= 25, $"only {dialogs} SaveFileDialog found: the scan is broken");
+        Assert.True(dialogs >= 23, $"only {dialogs} SaveFileDialog found: the scan is broken");   // 2026-12-22: nine dialogs of unbound, data-inventing commands were removed
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         // the allowlist stays exact: an entry for a method that no longer opens a save dialog is removed
         Assert.DoesNotContain(NotUnmaskedExports.Keys, k => !seen.Contains(k));
