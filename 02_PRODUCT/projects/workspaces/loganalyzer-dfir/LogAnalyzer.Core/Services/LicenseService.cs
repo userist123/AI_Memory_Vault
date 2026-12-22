@@ -104,16 +104,33 @@ namespace LogAnalyzer.Core.Services
         }
 
         /// <summary>The hardware id of this PC; throws <see cref="HardwareIdUnavailableException"/> when WMI cannot be read.</summary>
-        public string GetHardwareId() => ComputeHardwareId(GetWmiProperty("Win32_Processor", "ProcessorId"), GetWmiProperty("Win32_BaseBoard", "SerialNumber"));
+        public string GetHardwareId()
+        {
+            var cpu = GetWmiProperty("Win32_Processor", "ProcessorId");
+            var board = GetWmiProperty("Win32_BaseBoard", "SerialNumber");
+            var fallback = board is not null && IsPlaceholderBoardSerial(board);
+            var id = ComputeHardwareId(cpu, board, fallback ? GetWmiProperty("Win32_ComputerSystemProduct", "UUID") : null);
+            HardwareIdUsesSmbiosUuid = fallback;
+            return id;
+        }
+
+        /// <summary>True after <see cref="GetHardwareId"/> when the base board reports no usable serial, so the id was computed with the SMBIOS UUID.</summary>
+        public bool HardwareIdUsesSmbiosUuid { get; private set; }
+
+        /// <summary>Shown by the activation window on a station whose id is computed with the SMBIOS UUID.</summary>
+        public const string HardwareIdChangedNotice =
+            "Placa de bază a acestei stații nu raportează un număr de serie propriu, deci Hardware ID-ul este calculat și din identificatorul SMBIOS al calculatorului. " +
+            "Dacă stația a avut o licență emisă de o versiune anterioară, Hardware ID-ul ei s-a schimbat: cereți vânzătorului o licență nouă pentru ID-ul afișat aici.";
 
         public const string HardwareIdUnavailableMessage =
             "Hardware ID-ul acestei stații nu poate fi citit (interogarea WMI a procesorului sau a plăcii de bază a eșuat), deci licența nu poate fi activată " +
             "sau verificată. Reporniți stația sau serviciul Windows Management Instrumentation și încercați din nou; dacă problema rămâne, contactați administratorul.";
 
         public const string HardwareIdPlaceholderMessage =
-            "Hardware ID-ul acestei stații nu poate fi calculat: nici procesorul, nici placa de bază nu raportează o valoare care identifică stația " +
-            "(valoare goală sau text generic al producătorului, de exemplu „To be filled by O.E.M.” sau „Default string”). Un astfel de Hardware ID ar fi " +
-            "același pe multe stații, deci licența nu poate fi activată sau verificată. Contactați administratorul sau furnizorul stației.";
+            "Hardware ID-ul acestei stații nu poate fi calculat: nici placa de bază, nici identificatorul SMBIOS al calculatorului nu raportează o valoare " +
+            "care identifică stația (valoare goală sau text generic al producătorului, de exemplu „To be filled by O.E.M.” sau „Default string”); procesorul " +
+            "singur este același pe toate stațiile cu același model. Un astfel de Hardware ID ar fi același pe multe stații, deci licența nu poate fi activată " +
+            "sau verificată. Contactați administratorul sau furnizorul stației.";
 
         /// <summary>
         /// Values firmware reports when the real one was never written (review of the remediations #5): empty, a known placeholder text, or only
@@ -122,7 +139,7 @@ namespace LogAnalyzer.Core.Services
         public static bool IsPlaceholderHardwareValue(string? value)
         {
             if (value is null) return true;
-            var v = value.Trim();
+            var v = string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
             if (v.Length == 0) return true;
             if (PlaceholderHardwareValues.Contains(v)) return true;
             var compact = new string(v.Where(c => c is not (' ' or '-' or '.' or ':' or '_')).ToArray());
@@ -135,16 +152,43 @@ namespace LogAnalyzer.Core.Services
             "Base Board Serial Number", "Not Specified", "Not Applicable", "Not Available", "N/A", "NA", "Unknown", "Invalid", "Serial", "SerialNumber",
         };
 
+        /// <summary>A base-board serial that identifies no board: a placeholder, one character repeated, or the usual counting filler.</summary>
+        public static bool IsPlaceholderBoardSerial(string? value)
+        {
+            if (IsPlaceholderHardwareValue(value)) return true;
+            var v = value!.Trim();
+            return v.Length >= 4 && v.Distinct().Count() == 1 || v is "123456789" or "1234567890" or "0123456789";
+        }
+
+        /// <summary>A SMBIOS UUID that identifies no computer: not a GUID, all zeros, all F, one digit repeated, or a value vendors ship unchanged.</summary>
+        public static bool IsPlaceholderSmbiosUuid(string? value)
+        {
+            if (IsPlaceholderHardwareValue(value) || !Guid.TryParse(value!.Trim(), out var g)) return true;
+            var compact = g.ToString("N").ToUpperInvariant();
+            return compact.Distinct().Count() == 1 || VendorConstantUuids.Contains(compact);
+        }
+
+        private static readonly HashSet<string> VendorConstantUuids = new(StringComparer.Ordinal)
+        {
+            "03000200040005000006000700080009",   // AMI firmware default, shipped by several board makers
+            "00020003000400050006000700080009",
+            "12345678123456781234567812345678",
+            "123456781234567890ABCDDEEFAABBCC",
+        };
+
         /// <summary>
-        /// The 16-hex-character id from the processor and base-board values. A value that could not be read (null) is refused, never replaced; when
-        /// both values are empty or placeholders the id would be the same on many stations and is refused too. Otherwise the id is computed exactly
-        /// as before from both raw values, so licences already issued stay valid.
+        /// The 16-hex-character id of a station. With a real base-board serial it is computed exactly as before (processor id + serial), so licences
+        /// already issued stay valid. With a placeholder serial the processor id is not enough (it is the same on every machine with that model), so
+        /// the SMBIOS UUID is the second factor; without one the id is refused. A value that could not be read (null) is refused, never replaced.
         /// </summary>
-        public static string ComputeHardwareId(string? cpuId, string? boardId)
+        public static string ComputeHardwareId(string? cpuId, string? boardId, string? smbiosUuid = null)
         {
             if (cpuId is null || boardId is null) throw new HardwareIdUnavailableException(HardwareIdUnavailableMessage);
-            if (IsPlaceholderHardwareValue(cpuId) && IsPlaceholderHardwareValue(boardId)) throw new HardwareIdUnavailableException(HardwareIdPlaceholderMessage);
-            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cpuId + boardId)))[..16];
+            string source;
+            if (!IsPlaceholderBoardSerial(boardId)) source = cpuId + boardId;
+            else if (!IsPlaceholderSmbiosUuid(smbiosUuid)) source = "smbios|" + cpuId + "|" + Guid.Parse(smbiosUuid!.Trim()).ToString("D").ToUpperInvariant();
+            else throw new HardwareIdUnavailableException(HardwareIdPlaceholderMessage);
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)))[..16];
         }
 
         /// <summary>Runs the hardware-id provider; null when it cannot be read.</summary>

@@ -20,7 +20,15 @@ namespace LogAnalyzer.UI.Views
             ModuleText.Text = LogAnalyzer.Core.Services.Edition.ModuleCatalog.DisplayName(posture);
             ModulePurposeText.Text = LogAnalyzer.Core.Services.Edition.ModuleCatalog.Purpose(posture);
 
-            try { TxtHardwareId.Text = _licenseService.GetHardwareId(); }
+            try
+            {
+                TxtHardwareId.Text = _licenseService.GetHardwareId();
+                if (_licenseService.HardwareIdUsesSmbiosUuid)
+                {
+                    TxtHardwareIdNotice.Text = LicenseService.HardwareIdChangedNotice;
+                    TxtHardwareIdNotice.Visibility = Visibility.Visible;
+                }
+            }
             catch (LogAnalyzer.Core.Services.HardwareIdUnavailableException ex)
             {
                 // Independent review #6 + review of the remediations #5: no placeholder id; activation is refused with the exact reason

@@ -54,6 +54,7 @@
                                 <Button DockPanel.Dock="Right" Content="Copiază" Click="CopyHwid_Click" Style="{StaticResource OutlineButtonStyle}" Padding="12,6" Margin="8,0,0,0"/>
                                 <TextBox x:Name="TxtHardwareId" IsReadOnly="True" Padding="8,6" FontFamily="{StaticResource CodeFontFamily}" FontSize="13" AutomationProperties.Name="Hardware ID"/>
                             </DockPanel>
+                            <TextBlock x:Name="TxtHardwareIdNotice" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource WarningBrush}"/>
                             <Button Content="Salvează cererea de licență…" Click="SaveRequest_Click" Style="{StaticResource OutlineButtonStyle}" Padding="12,6" Margin="0,10,0,0" HorizontalAlignment="Left"
                                     ToolTip="Scrie un fișier cu Hardware ID-ul, modulul programului și data cererii; îl duceți celui care emite licența. Nu conține nimic altceva."/>
                         </StackPanel>
