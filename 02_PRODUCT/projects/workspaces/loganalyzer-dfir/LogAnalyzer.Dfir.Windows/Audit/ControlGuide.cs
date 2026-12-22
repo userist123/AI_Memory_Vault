@@ -231,10 +231,28 @@ public static class ControlTrust
         return l;
     }
 
+    /// <summary>„Acoperă toată perioada” only of the logs that really reach back to its start; every other readable one is named, with the time it begins.</summary>
+    private static string Covered(StationFacts f)
+    {
+        var period = LogAnalyzer.Dfir.Language.RoText.Count(PeriodDays(f), "zi", "zile");
+        var readable = f.Coverage.Where(c => c.Readable).ToList();
+        static string Name(ChannelCoverage c) => c.Channel is "Security" or "System" ? LogName(c.Channel) : c.Channel;
+        var late = readable.Where(c => c.OldestUtc is null || c.OldestUtc > f.PeriodStartUtc).ToList();
+        if (late.Count == 0) return $"Sursele citite acoperă toată perioada controlului ({period}).";
+        var full = readable.Except(late).Select(Name).ToList();
+        var begin = late.Where(c => c.OldestUtc is not null).Select(c => $"{Name(c)} (de la {ReportClock.Stamp(c.OldestUtc!.Value)})").ToList();
+        var empty = late.Where(c => c.OldestUtc is null).Select(Name).ToList();
+        var parts = new List<string>();
+        if (full.Count > 0) parts.Add($"Acoperă toată perioada controlului ({period}) jurnalele: {string.Join(", ", full)}.");
+        if (begin.Count > 0) parts.Add($"Încep mai târziu decât perioada: {string.Join(", ", begin)}.");
+        if (empty.Count > 0) parts.Add($"Fără niciun eveniment, deci fără perioadă cunoscută: {string.Join(", ", empty)}.");
+        return string.Join(" ", parts);
+    }
+
     public static string Sentence(ControlReport r)
     {
         var reasons = Reasons(r);
-        if (reasons.Count == 0) return $"Sursele citite acoperă toată perioada controlului ({LogAnalyzer.Dfir.Language.RoText.Count(PeriodDays(r.Facts), "zi", "zile")}).";
+        if (reasons.Count == 0) return Covered(r.Facts);
         int more = reasons.Count - MaxReasons;
         return "Probe parțiale: " + string.Join("; ", reasons.Take(MaxReasons))
                + (more > 0 ? $"; și {(more == 1 ? "încă un motiv" : $"încă {LogAnalyzer.Dfir.Language.RoText.Count(more, "motiv", "motive")}")} (vezi raportul)" : "") + ".";
