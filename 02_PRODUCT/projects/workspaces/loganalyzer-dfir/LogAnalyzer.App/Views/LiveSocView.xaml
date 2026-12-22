@@ -72,7 +72,18 @@
                         <DataGridTextColumn Header="Nivel" Binding="{Binding Level, Converter={x:Static local:LiveLevelLabelConverter.Instance}}" Width="100" MinWidth="100"/>
                         <DataGridTextColumn Header="Sursă" Binding="{Binding ProviderName}" Width="140" MinWidth="140"/>
                         <DataGridTextColumn Header="Gazdă" Binding="{Binding MachineName}" Width="140" MinWidth="140"/>
-                        <DataGridTextColumn Header="Conținut" Binding="{Binding Message}" Width="*" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <!-- the plain Romanian line first; what Windows wrote (English on an English Windows) under it, whole in the tooltip -->
+                        <DataGridTemplateColumn Header="Ce s-a întâmplat (dedesubt: mesajul Windows)" Width="*" MinWidth="200" SortMemberPath="Message">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,2">
+                                        <TextBlock Text="{Binding Converter={x:Static local:LiveEventLineConverter.Instance}}" TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Converter={x:Static local:LiveEventLineConverter.Instance}}"/>
+                                        <TextBlock Text="{Binding Message}" ToolTip="{Binding Message}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" MaxHeight="16"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
