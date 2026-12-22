@@ -230,6 +230,15 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>„Vezi toate detaliile”: the full control page (checks, users, timeline).</summary>
         [RelayCommand] private void ShowControlDetails() => _navigate(RoleProfiles.TabStationControl);
 
+        /// <summary>„Completează măsurile”: the control page, at the table of measures.</summary>
+        [RelayCommand]
+        private void CompleteMeasures()
+        {
+            if (QuickGate() is not { } q) return;
+            _navigate(RoleProfiles.TabStationControl);
+            q.ShowMissingMeasures();
+        }
+
         /// <summary>WP7 hook: maps a question to an existing workflow. Intentionally empty in WP5.</summary>
         public void ChooseQuestion(string question) { }
 

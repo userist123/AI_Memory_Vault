@@ -67,6 +67,12 @@
                             </ItemsControl>
                             <TextBox Text="{Binding QuickControl.AnchorLine, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontWeight="Bold"
                                      Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Codul de ancorare al acestui control, de trecut pe procesul-verbal"/>
+                            <WrapPanel Margin="0,8,0,0" Visibility="{Binding QuickControl.HasMissingMeasures, Converter={StaticResource BoolToVis}}">
+                                <Button x:Name="HomeCompleteMeasuresButton" AutomationProperties.AutomationId="HomeCompleteMeasuresButton" AutomationProperties.Name="Completează măsurile"
+                                        Content="Completează măsurile" Command="{Binding CompleteMeasuresCommand}" Margin="0,0,10,6"
+                                        ToolTip="Pagina „Control stație”, la tabelul neconformităților: fără măsură, responsabil și termen raportul pentru procesul-verbal nu se face."/>
+                                <TextBlock Text="Neconformitățile nu au încă toate măsura, responsabilul și termenul." TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center" Margin="0,0,0,6"/>
+                            </WrapPanel>
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Command="{Binding OpenControlReportCommand}" Margin="0,0,8,6"
                                         AutomationProperties.Name="Deschide raportul" ToolTip="Salvează raportul pentru procesul-verbal în cazul stației și îl deschide. Tastatură: Ctrl+O.">

@@ -1,0 +1,147 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LogAnalyzer.Core.Services;
+using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.Windows.Audit;
+using LogAnalyzer.UI.Services;
+
+namespace LogAnalyzer.UI.ViewModels
+{
+    /// <summary>
+    /// The measures of the non-conformities in a few clicks, without the application deciding anything silently: proposals from the checks' own
+    /// recommendations (marked until accepted), one responsible person and deadline for many rows, and the printable working list.
+    /// </summary>
+    public partial class StationControlViewModel
+    {
+        /// <summary>The sealed audit of an acceptance of proposed measures; returns the reason when it could not be written. Replaceable by tests.</summary>
+        internal Func<string, string, string?> AuditMeasures { get; set; } = AuthApp.TryRecord;
+        public const string MeasuresAcceptedEvent = "control.measures_accepted";
+
+        [ObservableProperty] private string _responsibleForAll = "";
+        [ObservableProperty] private string _deadlineForAll = "";
+        [ObservableProperty] private string _measuresStatus = "";
+        /// <summary>Raised to make the page scroll to the table; the number only has to change.</summary>
+        [ObservableProperty] private int _measuresFocusRequest;
+
+        public bool HasMissingMeasures => CorrectiveActionItems.Any(a => a.IsIncomplete);
+        public bool HasProposals => CorrectiveActionItems.Any(a => a.State == CorrectiveState.Deschisa && a.Proposed);
+        public bool HasMeasures => CorrectiveActionItems.Count > 0;
+
+        private void HookMeasures() => CorrectiveActionItems.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == NotifyCollectionChangedAction.Add)
+                foreach (CorrectiveAction a in e.NewItems!) a.PropertyChanged += OnMeasureChanged;
+            RaiseMeasures();
+        };
+
+        private void OnMeasureChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            InvalidateSavedReport();
+            RefreshCorrectiveActionsMissing();
+        }
+
+        /// <summary>A report saved before a measure changed no longer matches: it is generated again (through the same gate) when needed.</summary>
+        private void InvalidateSavedReport()
+        {
+            if (_lastReportPdf is null) return;
+            _lastReportPdf = null;
+            Status = "Măsurile s-au schimbat după salvarea raportului; raportul se generează din nou la următoarea deschidere, semnare sau copiere.";
+        }
+
+        private void RaiseMeasures()
+        {
+            OnPropertyChanged(nameof(HasMissingMeasures));
+            OnPropertyChanged(nameof(HasProposals));
+            OnPropertyChanged(nameof(HasMeasures));
+        }
+
+        [RelayCommand]
+        private void ProposeMeasures()
+        {
+            if (!LicenseGate.Require(LicenseFeatures.ReportPv, out var refusal)) { MeasuresStatus = refusal; return; }
+            if (_report is null) { MeasuresStatus = "Rulați întâi controlul."; return; }
+            var (filled, remaining) = CorrectiveActions.Propose(CorrectiveActionItems, _report.Checks);
+            MeasuresStatus = (filled == 0 ? "Nu s-a completat nicio propunere: măsurile scrise nu se înlocuiesc."
+                                          : $"{RoText.Capitalize(RoText.CountFem(filled, "măsură propusă completată", "măsuri propuse completate"))}. Citiți-le, schimbați ce nu se potrivește, apoi apăsați „Acceptă propunerile”.")
+                + (remaining > 0 ? $" {RoText.Capitalize(RoText.CountFem(remaining, "măsură rămâne de scris", "măsuri rămân de scris"))}." : "");
+        }
+
+        /// <summary>One explicit act for every proposal (or for one row), written to the sealed audit first; without the audit nothing is accepted.</summary>
+        [RelayCommand]
+        private void AcceptProposals(CorrectiveAction? one)
+        {
+            if (!LicenseGate.Require(LicenseFeatures.ReportPv, out var refusal)) { MeasuresStatus = refusal; return; }
+            var rows = CorrectiveActionItems.Where(a => a.State == CorrectiveState.Deschisa && a.Proposed && (one is null || ReferenceEquals(a, one))).ToList();
+            if (rows.Count == 0) { MeasuresStatus = "Nu există propuneri de acceptat."; return; }
+            var detail = $"count={rows.Count.ToString(CultureInfo.InvariantCulture)}; checks={string.Join(",", rows.Select(a => a.CheckId))}";
+            if (AuditMeasures(MeasuresAcceptedEvent, detail) is { } error) { MeasuresStatus = "Propunerile nu au fost acceptate: acceptarea nu a putut fi trecută în jurnalul de audit (" + error + ")."; return; }
+            if (LiveCase.ScopeConfirmed) LiveCase.GetConfirmed()?.Audit(MeasuresAcceptedEvent, detail);
+            foreach (var a in rows) a.Proposed = false;
+            MeasuresStatus = $"{RoText.Capitalize(RoText.CountFem(rows.Count, "propunere acceptată", "propuneri acceptate"))}; acceptarea este trecută în jurnalul de audit.";
+        }
+
+        [RelayCommand] private void ApplyToIncomplete() => ApplyFields(CorrectiveActionItems.ToList(), onlyEmpty: true);
+
+        /// <param name="selected">The rows selected in the table (DataGrid.SelectedItems).</param>
+        [RelayCommand]
+        private void ApplyToSelected(IList? selected)
+        {
+            var rows = selected?.OfType<CorrectiveAction>().ToList() ?? new List<CorrectiveAction>();
+            if (rows.Count == 0) { MeasuresStatus = "Selectați întâi rândurile din tabel (clic, apoi Ctrl+clic sau Shift+clic)."; return; }
+            ApplyFields(rows, onlyEmpty: false);
+        }
+
+        private void ApplyFields(IReadOnlyList<CorrectiveAction> rows, bool onlyEmpty)
+        {
+            if (!LicenseGate.Require(LicenseFeatures.ReportPv, out var refusal)) { MeasuresStatus = refusal; return; }
+            var (error, changed, replaced) = CorrectiveActions.Apply(rows, ResponsibleForAll, DeadlineForAll, onlyEmpty, DateOnly.FromDateTime(DateTime.Now));
+            MeasuresStatus = error ?? (changed == 0 ? "Niciun rând de completat." : $"{RoText.Capitalize(RoText.CountMasc(changed, "rând completat", "rânduri completate"))}."
+                + (replaced > 0 ? $" La {RoText.CountMasc(replaced, "rând", "rânduri")} s-a înlocuit ce era scris." : ""));
+        }
+
+        /// <summary>„30 / 60 / 90 de zile”: fills the deadline field; it is applied only by one of the two apply buttons.</summary>
+        [RelayCommand]
+        private void DeadlinePreset(string? days)
+        {
+            if (int.TryParse(days, NumberStyles.None, CultureInfo.InvariantCulture, out var n))
+                DeadlineForAll = DateTime.Now.AddDays(n).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>„Completează măsurile”: brings the table into view.</summary>
+        [RelayCommand]
+        public void ShowMissingMeasures() => MeasuresFocusRequest++;
+
+        /// <summary>
+        /// „Lista neconformităților pentru stabilirea măsurilor (document de lucru)”: saved in the case apart from the reports, never remembered as a report
+        /// (it cannot be signed, copied or exported as one) and audited like every export.
+        /// </summary>
+        [RelayCommand]
+        private void PrintWorkList()
+        {
+            if (!LicenseGate.Require(LicenseFeatures.ReportPv, out var refusal)) { MeasuresStatus = refusal; return; }
+            if (_report is null) { MeasuresStatus = "Rulați întâi controlul."; return; }
+            if (!CorrectiveActionItems.Any(a => a.State == CorrectiveState.Deschisa)) { MeasuresStatus = "Nu există neconformități deschise de listat."; return; }
+            var ws = LiveCase.GetConfirmed();
+            if (ws is null) { MeasuresStatus = LiveCase.ScopeRequiredMessage; return; }
+            var path = ControlWorkListPdf.PathFor(ws.Root, _report.Facts.Host, DateTimeOffset.Now);
+            try
+            {
+                var refused = ExportAudit.Run(Path.GetFileName(ws.Root.TrimEnd('\\', '/')), "pdf-lista-de-lucru", CorrectiveActionItems.Count, path,
+                    () => ControlWorkListPdf.Write(path, _report, CorrectiveActionItems.ToList(), MarkingLevel, LogAnalyzer.Dfir.Case.ReportSeal.For(ws)));
+                if (refused is not null) { MeasuresStatus = "Lista nu a fost salvată: " + refused; return; }
+                ws.Audit("control.worklist", path);
+                MeasuresStatus = $"Lista de lucru a fost salvată (nu este raportul pentru procesul-verbal): {path}";
+                OpenFile(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { MeasuresStatus = "Lista nu a fost salvată: " + ex.Message; }
+        }
+    }
+}
