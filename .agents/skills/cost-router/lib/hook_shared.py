@@ -18,7 +18,9 @@ from typing import Optional
 
 LOCK_STALE_SECONDS = 10.0  # a lock file older than this belongs to a hook process that was killed
 LOCK_WAIT_SECONDS = 3.0
-STATE_LOCK_WAIT_SECONDS = 0.3  # a tool call waits for this long at most
+# Twelve parallel tool calls on a slow disk need most of a second to take their turns. Only the lock of a hook that was
+# killed keeps a call waiting to the end.
+STATE_LOCK_WAIT_SECONDS = 1.5
 
 
 def read_payload() -> dict:
@@ -121,16 +123,19 @@ class Locked:
 
 
 _HELD: set = set()  # lock paths this process already holds, so that reset() can run inside a caller's lock
+_NOT_FREE: set = set()  # paths whose lock did not come free in one wait: a second one would only cost time
 
 
 @contextmanager
 def short_lock(path: Optional[Path]):
-    """Best effort: hold the lock of `path`, or go on without it after STATE_LOCK_WAIT_SECONDS. For state whose
-    loss costs a miscounted call; budgets use Locked and fail when the lock cannot be had."""
+    """Best effort: hold the lock of `path`, or go on without it after STATE_LOCK_WAIT_SECONDS, spent once per hook. For
+    state whose loss costs a miscounted call; budgets use Locked and fail when the lock cannot be had."""
     if path is None or path in _HELD:
         yield
         return
-    with Locked(path, STATE_LOCK_WAIT_SECONDS):
+    with Locked(path, 0 if path in _NOT_FREE else STATE_LOCK_WAIT_SECONDS) as lock:
+        if not lock.acquired:
+            _NOT_FREE.add(path)
         _HELD.add(path)
         try:
             yield

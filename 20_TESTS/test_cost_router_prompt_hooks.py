@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -262,6 +263,26 @@ def test_parallel_calls_are_all_counted(home):
     assert not list(_cache(home).glob("*.lock")) and not list(_cache(home).glob("*.tmp"))
 
 
+def test_a_call_waits_for_its_turn_when_the_calls_before_it_are_slow(home):
+    """Twelve parallel calls on a slow disk need most of a second. Who does not wait writes over the count of another."""
+    import hook_shared
+    import route_state
+    _write_state(home)
+    order = []
+
+    def call():
+        with route_state.state_lock(SID):
+            order.append("call")
+
+    with hook_shared.Locked(route_state.state_path(SID)):  # another hook process
+        waiting = threading.Thread(target=call)
+        waiting.start()
+        time.sleep(0.9)
+        order.append("released")
+    waiting.join(timeout=10)
+    assert order == ["released", "call"]
+
+
 def test_a_lock_that_is_never_released_delays_a_call_only_briefly(home):
     import route_state
     _write_state(home)
@@ -270,7 +291,9 @@ def test_a_lock_that_is_never_released_delays_a_call_only_briefly(home):
     with route_state.state_lock(SID):
         with route_state.state_lock(SID):  # reset() inside a caller's lock does not wait for itself
             pass
-    assert time.monotonic() - start < 2
+    with route_state.state_lock(SID):  # nor does the same hook wait a second time
+        pass
+    assert time.monotonic() - start < 2.5, "one wait, not one for every use"
     for _ in range(3):
         assert _hook(ENFORCE, _call(), home) == {}
     assert _denied(_hook(ENFORCE, _call(), home)), "the count goes on without the lock"

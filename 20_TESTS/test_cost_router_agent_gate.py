@@ -721,7 +721,9 @@ def test_a_look_up_by_its_label_only_passes(real_router):
 
 def test_all_questions_fit_into_the_time_of_the_hook():
     hook = _hook_module()
-    assert hook.ROUTER_TIMEOUT + 2 * hook.ADVICE_TIMEOUT <= 8  # Claude Code gives 10 s; the starts of Python need the rest
+    from hook_shared import STATE_LOCK_WAIT_SECONDS
+    # Claude Code gives 10 s; the starts of Python need the rest
+    assert hook.ROUTER_TIMEOUT + 2 * hook.ADVICE_TIMEOUT + STATE_LOCK_WAIT_SECONDS <= 9.5
 
 
 def test_words_and_questions_are_read_in_time():
