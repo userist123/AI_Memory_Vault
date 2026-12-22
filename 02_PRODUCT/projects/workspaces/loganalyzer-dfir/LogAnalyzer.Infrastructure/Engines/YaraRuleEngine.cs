@@ -153,12 +153,13 @@ namespace LogAnalyzer.Infrastructure.Engines
                         {
                             Title = $"Potrivire Regulă YARA: {rule.Name}",
                             Severity = rule.Severity,
-                            Explanation = $"{rule.Description}\n\nSursă: EID {ev.EventId} pe {ev.MachineName} la {ev.TimeCreated:yyyy-MM-dd HH:mm:ss}.\nText extras: {Truncate(text, 250)}",
+                            Explanation = $"{rule.Description}\n\nSursă: EID {ev.EventId} pe {ev.MachineName} la {EventTimeText.Utc(ev.TimeCreated)}.\nText extras: {Truncate(text, 250)}",
                             ComplianceTag = $"YARA Signature - {rule.Name}",
                             MitreTechniqueId = rule.MitreId,
                             MitreTacticName = "Threat Detection",
                             Status = AlertStatus.Nouă,
-                            RelatedEvents = new List<ParsedEvent> { ev }
+                            RelatedEvents = new List<ParsedEvent> { ev },
+                            MatchCount = 1,
                         });
                     }
                 }
