@@ -16,6 +16,8 @@
             <WrapPanel>
                 <Button Content="Licență nouă / reînnoire" Click="Renew_Click" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Margin="0,0,8,4"
                         AutomationProperties.Name="Licență nouă sau reînnoire"/>
+                <Button Content="Ghid de utilizare" Click="Guide_Click" Style="{StaticResource OutlineButtonStyle}" Padding="12,6" Margin="0,0,8,4"
+                        AutomationProperties.Name="Ghid de utilizare" Visibility="{Binding HasGuide, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                 <Button Content="Componente terțe și licențele lor" Click="Notices_Click" Style="{StaticResource OutlineButtonStyle}" Padding="12,6" Margin="0,0,8,4"
                         AutomationProperties.Name="Componente terțe și licențele lor" Visibility="{Binding HasNotices, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                 <Button Content="Închide" Click="Close_Click" IsCancel="True" Style="{StaticResource OutlineButtonStyle}" Padding="16,6" Margin="0,0,0,4" AutomationProperties.Name="Închide"/>

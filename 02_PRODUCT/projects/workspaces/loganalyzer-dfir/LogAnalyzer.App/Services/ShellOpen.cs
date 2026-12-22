@@ -28,6 +28,55 @@ namespace LogAnalyzer.UI.Services
         /// <summary>Opens a document of a kind the application writes; an .html or .zip file is revealed instead; any other extension is refused.</summary>
         public static string? OpenDocument(string path, bool allowUnc = false) => Run(path, Kind.Document, allowUnc);
 
+        /// <summary>The pages shipped with the product (folder docs next to the program). The only .html files that may be opened.</summary>
+        internal static readonly string[] ProductDocuments = ["GHID_DE_UTILIZARE.html"];
+
+        /// <summary>Opens one of the product's own pages. The caller gives a name of the fixed list, never a path: any other page stays reveal-only.</summary>
+        public static string? OpenProductDocument(string name)
+        {
+            try
+            {
+                var psi = BuildProductDocument(name, AppContext.BaseDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.SystemDirectory, out var refused);
+                if (psi is null) return refused;
+                Process.Start(psi)?.Dispose();
+                return null;
+            }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                return $"Nu s-a putut deschide: {ex.Message}";
+            }
+        }
+
+        /// <summary>Why the product page cannot be opened from <paramref name="baseDirectory"/>\docs, or null.</summary>
+        internal static string? ProductDocumentProblem(string name, string baseDirectory, out string path)
+        {
+            path = "";
+            if (!ProductDocuments.Contains(name, StringComparer.Ordinal)) return "Calea nu a fost deschisă: nu este un document al programului.";
+            path = Path.Combine(baseDirectory, "docs", name);
+            var problem = PathProblem(path, allowUnc: false, OperatingSystem.IsWindows());
+            if (problem is not null) return problem;
+            try
+            {
+                if (!File.Exists(path)) return $"Fișierul nu există: {path}.";
+                // a junction or symbolic link anywhere on the way could put another page under this name
+                for (var current = path; current is not null; current = Path.GetDirectoryName(current))
+                    if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return $"Calea nu a fost deschisă: conține o legătură: {current}.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"Nu s-a putut deschide: {ex.Message}"; }
+            return null;
+        }
+
+        internal static ProcessStartInfo? BuildProductDocument(string name, string baseDirectory, string windowsDirectory, string systemDirectory, out string? refused)
+        {
+            refused = ProductDocumentProblem(name, baseDirectory, out var path);
+            if (refused is not null) return null;
+            if (!Path.IsPathFullyQualified(windowsDirectory)) { refused = "Nu s-a putut deschide: folderul Windows nu a fost determinat."; return null; }
+            return Explorer($"\"{path}\"", windowsDirectory, systemDirectory);
+        }
+
+        private static ProcessStartInfo Explorer(string arguments, string windowsDirectory, string systemDirectory) =>
+            new(Path.Combine(windowsDirectory, "explorer.exe")) { Arguments = arguments, UseShellExecute = false, WorkingDirectory = systemDirectory };
+
         private static string? Run(string path, Kind kind, bool allowUnc)
         {
             try
@@ -100,12 +149,7 @@ namespace LogAnalyzer.UI.Services
                 }
             }
             var target = isFolder && path.TrimEnd('\\', '/') is { Length: > 2 } trimmed ? trimmed : path;
-            return new ProcessStartInfo(Path.Combine(windowsDirectory, "explorer.exe"))
-            {
-                Arguments = reveal ? $"/select,\"{target}\"" : $"\"{target}\"",
-                UseShellExecute = false,
-                WorkingDirectory = systemDirectory,
-            };
+            return Explorer(reveal ? $"/select,\"{target}\"" : $"\"{target}\"", windowsDirectory, systemDirectory);
         }
     }
 }

@@ -75,6 +75,7 @@ namespace LogAnalyzer.UI.ViewModels
 
             var notices = Path.Combine(baseDirectory, NoticesFileName);
             NoticesPath = File.Exists(notices) ? notices : null;
+            HasGuide = LogAnalyzer.UI.Services.ProductGuide.ExistsIn(baseDirectory);
         }
 
         public string ProductName { get; }
@@ -97,6 +98,7 @@ namespace LogAnalyzer.UI.ViewModels
         public bool CanCopyHardwareId { get; }
         public string? NoticesPath { get; }
         public bool HasNotices => NoticesPath is not null;
+        public bool HasGuide { get; }
 
         internal static string? SupportContactOf(Assembly assembly) =>
             assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == SupportContactKey)?.Value;

@@ -95,5 +95,9 @@ public sealed class AboutViewModelTests : IDisposable
         Assert.Equal("0", vm.DaysLeft);
         Assert.Equal("Licență expirată — mod doar citire", vm.Warning);
         Assert.True(vm.HasNotices);
+        Assert.False(vm.HasGuide);
+        Directory.CreateDirectory(Path.Combine(_dir, "docs"));
+        File.WriteAllText(Path.Combine(_dir, "docs", "GHID_DE_UTILIZARE.html"), "x");
+        Assert.True(Model(s, DateTime.UtcNow).HasGuide);
     }
 }
