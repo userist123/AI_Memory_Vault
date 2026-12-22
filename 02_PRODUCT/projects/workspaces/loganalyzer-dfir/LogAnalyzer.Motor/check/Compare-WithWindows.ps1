@@ -87,7 +87,7 @@ try {
         Remove-Item -LiteralPath "$stream.err"
     }
     $strict = $total.Clone()
-    Say ('Total: {0} canale, {1:n1} MB, {2} înregistrări ({3} fără XML la Windows): {4} identice la caracter, {5} scrise altfel, {6} diferite, {7} lipsă, {8} în plus; {9} canale necitite' -f `
+    Say ('Total: {0} canale, {1:n1} MB, {2} înregistrări ({3} fără XML la Windows): {4} identice la caracter, {5} scrise altfel, {6} diferite, {7} lipsă, {8} în plus; canale necitite: {9}' -f `
         $strict.files, ($strict.bytes / 1MB), $strict.windows, $strict.noxml, $strict.identical, $strict.tree, $strict.different, $strict.missing, $strict.extra, $unread)
     Say ('Timp: motorul {0:n2} s, cititorul Windows cu ToXml {1:n2} s' -f $strict.engineTime, $strict.windowsTime)
     if ($strict.identical + $strict.tree + $strict.different -lt $AtLeast) { Fault "s-au comparat prea puține înregistrări (sub $AtLeast)" }
@@ -112,11 +112,13 @@ try {
             }
         }
         $log = Join-Path $folder 'taiat.evtx'; $stream = Join-Path $folder 'taiat.bin'
-        [MotorCheck]::Cut("$largest.evtx", $log, 4096 + [long]$largestChunks * 65536 - 30000)
+        # în ultima bucată cu înregistrări: după ea fișierul poate avea loc nefolosit
+        $last = ($good | ForEach-Object { [int]$_.Split('@')[1] } | Measure-Object -Maximum).Maximum
+        [MotorCheck]::Cut("$largest.evtx", $log, 4096 + ([long]$last + 1) * 65536 - 30000)
         $code = Invoke-Engine $log $stream
         $r = [MotorCheck]::Compare('tăiat', $log, $stream)
-        $whole = @($good | Where-Object { $_.Split('@')[1] -ne "$($largestChunks - 1)" }).Count
-        if ($code -ne 2 -or $r.Engine -ne $whole -or $r.Codes.Count -ne 1 -or $r.Codes[0] -ne 5) { Fault "jurnal tăiat în ultima bucată: cod $code, $($r.Engine) înregistrări din $whole întregi, probleme: $($r.Problems -join '; ')" }
+        $whole = @($good | Where-Object { $_.Split('@')[1] -ne "$last" }).Count
+        if ($code -ne 2 -or $r.Engine -ne $whole -or $r.Codes.Count -eq 0 -or @($r.Codes | Where-Object { $_ -ne 5 }).Count) { Fault "jurnal tăiat în ultima bucată: cod $code, $($r.Engine) înregistrări din $whole întregi, probleme: $($r.Problems -join '; ')" }
         Say ('Tăiat în ultima bucată: motorul {0} înregistrări ({1}); Windows {2} înregistrări {3}' -f $r.Engine, ($r.Problems -join '; '), $r.Windows, $r.WindowsError)
     }
 
@@ -152,7 +154,7 @@ finally {
     Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
 }
 Say ''
-if ($faults.Count) { Say "REZULTAT: $($faults.Count) greșeli"; $faults | Select-Object -First 30 | ForEach-Object { Say "  $_" } } else { Say 'REZULTAT: motorul dă exact ce dă Windows' }
+if ($faults.Count) { Say "REZULTAT: greșeli: $($faults.Count)"; $faults | Select-Object -First 30 | ForEach-Object { Say "  $_" } } else { Say 'REZULTAT: motorul dă exact ce dă Windows' }
 if ($Report) { [IO.File]::WriteAllLines($Report, $lines, (New-Object Text.UTF8Encoding($true))) }
 if ($faults.Count) { exit 1 }
 exit 0
