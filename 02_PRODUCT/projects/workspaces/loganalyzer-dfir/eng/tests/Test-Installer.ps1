@@ -232,7 +232,7 @@ try {
     Check ($null -ne (Test-LaPackage -Source $signed).SignatureBytes) 'pachet: SHA256SUMS.p7s permis fără a fi listat'
     $script:signature = [pscustomobject]@{ Status = 'UnknownError'; Thumbprint = $publisher.Thumbprint; Subject = 'CN=Furnizor de test'; StatusMessage = 'rădăcină necunoscută' }
     $verdict = Get-LaSignatureVerdict -Signature $script:signature -ExpectedThumbprint $publisher.Thumbprint
-    Check ($verdict -match 'lanțul de încredere nu este instalat' -and $verdict -notmatch 'validă|invalid') 'semnătură: rădăcină lipsă spusă corect'
+    Check ($verdict -match 'Windows nu a putut confirma lanțul certificatului \(lipsă, expirat sau revocat\)' -and $verdict -match 'Răspunsul Windows: rădăcină necunoscută' -and $verdict -notmatch 'validă|invalid') 'semnătură: lanț neconfirmat spus corect, cu mesajul Windows'
     Refuses { Get-LaSignatureVerdict -Signature ([pscustomobject]@{ Status = 'NotTrusted'; Thumbprint = $publisher.Thumbprint; Subject = 'x' }) -ExpectedThumbprint $publisher.Thumbprint } 'Refuz' 'semnătură: certificat respins de Windows'
     $pfS = P $root 'pf semnat'; [void][IO.Directory]::CreateDirectory($pfS)
     $signedTarget = Get-LaTargetPath -ProgramFiles $pfS -Edition 'LogAnalyzer.Retea'
@@ -488,6 +488,110 @@ try {
     New-Link (P $pd4 'LogAnalyzer') $outside
     $out = (Invoke-LaInstall -Source $v1 -ProgramFiles $pf4 -ProgramData $pd4 -Actions $actions 6>&1 | Out-String -Width 1000)
     Check ($out -match 'joncțiune sau o legătură' -and $script:createdData.Count -eq 0 -and [IO.File]::Exists((P $outside 'evil.dll'))) 'date: legătură: avertisment, fără modificări'
+
+    # ---- întreruperi și resturi ----
+    $pfI = P $root 'pf intrerupt'; [void][IO.Directory]::CreateDirectory($pfI)
+    $iRoot = P $pfI 'LogAnalyzer'
+    $iTarget = Get-LaTargetPath -ProgramFiles $pfI -Edition 'LogAnalyzer.Retea'
+    $i1 = New-Package 'intrerupt v1' '1.0' 'v1'
+    $i2 = New-Package 'intrerupt v2' '2.0' 'v2'
+    function Folders { @([IO.Directory]::GetDirectories($iRoot) | ForEach-Object { [IO.Path]::GetFileName($_) } | Where-Object { $_.StartsWith('.') }) }
+    function Reset-Installed {
+        if ([IO.Directory]::Exists($iRoot)) { [IO.Directory]::Delete($iRoot, $true) }
+        $script:registry.Clear()
+        [void](Invoke-LaInstall -Source $i1 -ProgramFiles $pfI -Actions $actions)
+        Put (P $iTarget 'license.lic') 'LICENTA-INTRERUPTA'
+    }
+    function Old-Intact { [IO.Directory]::Exists($iTarget) -and [IO.File]::ReadAllText((P $iTarget 'LogAnalyzer.Retea.exe')) -eq 'exe v1' -and [IO.File]::ReadAllText((P $iTarget 'license.lic')) -eq 'LICENTA-INTRERUPTA' }
+
+    # O altă rulare a instalatorului, oprită exact în așteptarea dintre mutarea versiunii vechi și punerea celei noi.
+    $waiting = P $root 'asteptare.ps1'
+    Put $waiting @'
+param($module, $source, $programFiles, $signal)
+$ErrorActionPreference = 'Stop'
+Import-Module $module -Force
+& (Get-Module LogAnalyzer.Installer) {
+    param($signal)
+    $script:signalFile = $signal
+    function script:Move-LaFolder {
+        param([string] $Source, [string] $Destination)
+        if ([IO.Path]::GetFileName($Source).StartsWith('.staging-')) { [IO.File]::WriteAllText($script:signalFile, 'x'); Start-Sleep -Seconds 120 }
+        [IO.Directory]::Move($Source, $Destination)
+    }
+} $signal
+$acl = { [pscustomobject]@{ Owner = 'S-1-5-32-544'; Aces = @() } }
+$actions = @{ GetAcl = $acl; SetOwner = { }; CreateDataRoot = { }; Running = { $false }; Register = { }; Unregister = { }; GetRegistration = { }
+    Signature = { [pscustomobject]@{ Status = 'NotSigned'; Thumbprint = ''; Subject = '' } } }
+Invoke-LaInstall -Source $source -ProgramFiles $programFiles -Actions $actions -SkipSelfTest
+'@
+    $module = [IO.Path]::Combine($install, 'LogAnalyzer.Installer.psm1')
+    function Wait-Signal([string] $signal) {
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while (-not [IO.File]::Exists($signal) -and $clock.Elapsed.TotalSeconds -lt 60) { [Threading.Thread]::Sleep(100) }
+        if (-not [IO.File]::Exists($signal)) { throw 'instalarea de probă nu a ajuns la așteptare' }
+    }
+
+    # Ctrl+C: conducta este oprită, „finally” rulează.
+    Reset-Installed
+    $signal = P $root 'semnal-ctrlc'
+    $shell = [PowerShell]::Create()
+    try {
+        [void]$shell.AddCommand($waiting).AddArgument($module).AddArgument($i2).AddArgument($pfI).AddArgument($signal)
+        [void]$shell.BeginInvoke()
+        Wait-Signal $signal
+        Check (-not [IO.Directory]::Exists($iTarget)) 'întrerupere: în așteptare ținta lipsește (proba este în fereastra critică)'
+        $shell.Stop()
+    } finally { $shell.Dispose() }
+    Import-Module $module -Force; Set-BusySeconds 1
+    Check ((Old-Intact) -and @(Folders).Count -eq 0) 'Ctrl+C în timpul actualizării: versiunea veche este pusă la loc, fără resturi'
+
+    # Fereastra închisă: procesul este omorât, „finally” nu rulează; rularea următoare reface.
+    Reset-Installed
+    $signal = P $root 'semnal-kill'
+    $exe = (Get-Process -Id $PID).Path
+    # pwsh instalat ca unealtă .NET rulează în procesul dotnet: atunci se dă și pwsh.dll.
+    $host1 = @(); if ([IO.Path]::GetFileNameWithoutExtension($exe) -eq 'dotnet') { $host1 = @("`"$([IO.Path]::Combine($PSHOME, 'pwsh.dll'))`"") }
+    $child = Start-Process -FilePath $exe -ArgumentList ($host1 + @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$waiting`"", "`"$module`"", "`"$i2`"", "`"$pfI`"", "`"$signal`"")) -PassThru
+    try { Wait-Signal $signal } finally { $child.Kill(); $child.WaitForExit() }
+    Check (-not [IO.Directory]::Exists($iTarget) -and @(Folders).Count -eq 2) 'proces omorât: rămân .old și .staging'
+    $out = (Invoke-LaInstall -Source $i1 -ProgramFiles $pfI -Actions $actions 6>&1 | Out-String -Width 1000)
+    Check ($out -match 'versiunea anterioară a fost pusă la loc' -and (Old-Intact) -and @(Folders).Count -eq 0) 'proces omorât: rularea următoare pune versiunea la loc și curăță'
+
+    # Revenirea însăși eșuează: se spune unde este versiunea veche.
+    Reset-Installed
+    & (Get-Module LogAnalyzer.Installer) { function script:Move-LaFolder { param([string] $Source, [string] $Destination)
+            $name = [IO.Path]::GetFileName($Source)
+            if ($name.StartsWith('.staging-') -or $name.StartsWith('.old-')) { throw 'folder ținut deschis (probă)' }
+            [IO.Directory]::Move($Source, $Destination) } }
+    $out = (& { try { Invoke-LaInstall -Source $i2 -ProgramFiles $pfI -Actions $actions } catch { "EROARE: $($_.Exception.Message)" } } 6>&1 | Out-String -Width 2000)
+    Import-Module $module -Force; Set-BusySeconds 1
+    $oldName = @(Folders | Where-Object { $_.StartsWith('.old-') })
+    Check ($oldName.Count -eq 1 -and $out.Contains((P $iRoot $oldName[0])) -and $out -match 'rulați din nou Instaleaza.cmd') 'revenire eșuată: calea versiunii vechi și „rulați din nou”'
+
+    # Dezinstalare în starea aceea: numește, păstrează licența, șterge.
+    Put (P $iRoot '.removing-LogAnalyzer.Retea-0a0b0c0d/x.txt') 'x'
+    $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pfI -Actions $actions -PlanOnly
+    Check (@($r.Removed).Count -eq 2 -and @(Folders).Count -eq 2) 'dezinstalare întreruptă, simulare: resturile sunt numite, nimic șters'
+    $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pfI -Actions $actions
+    Check (@($r.Removed).Count -eq 2 -and @($r.Left).Count -eq 0 -and @(Folders).Count -eq 0) 'dezinstalare în starea întreruptă: resturile șterse'
+    Check ($r.PreservedIn -and [IO.File]::ReadAllText((P $r.PreservedIn 'license.lic')) -eq 'LICENTA-INTRERUPTA') 'dezinstalare în starea întreruptă: license.lic păstrat'
+
+    # Foldere puse de altcineva cu numele resturilor: nu sunt mutate, șterse sau urmate.
+    $planted = P $root 'plantat'; Put (P $planted 'important.txt') 'x'
+    Reset-Installed
+    New-Link (P $iRoot '.staging-LogAnalyzer.Retea-aaaaaaaa') $planted
+    Put (P $iRoot '.removing-LogAnalyzer.Retea-bbbbbbbb/y.txt') 'y'
+    Put (P $iRoot '.staging-LogAnalyzer.Retea-ale-mele/z.txt') 'z'
+    $script:insecure = @('*bbbbbbbb*')
+    $out = (& { Invoke-LaInstall -Source $i2 -ProgramFiles $pfI -Actions $actions } 6>&1 | Out-String -Width 2000)
+    Check ($out -match 'aaaaaaaa' -and $out -match 'bbbbbbbb' -and [IO.File]::Exists((P $planted 'important.txt')) -and [IO.File]::Exists((P $iRoot '.removing-LogAnalyzer.Retea-bbbbbbbb/y.txt')) -and [IO.File]::Exists((P $iRoot '.staging-LogAnalyzer.Retea-ale-mele/z.txt'))) 'resturi străine (legătură, drepturi nesigure, alt nume): neatinse, cele numite anunțate'
+    [IO.Directory]::Delete($iTarget, $true)
+    Put (P $iRoot '.old-LogAnalyzer.Retea-bbbbbbbb/LogAnalyzer.Retea.exe') 'plantat'
+    Refuses { Invoke-LaInstall -Source $i2 -ProgramFiles $pfI -Actions $actions } 'nu poate fi pus la loc' 'rest .old cu drepturi nesigure: nu este pus la loc'
+    Check (-not [IO.Directory]::Exists($iTarget)) 'rest .old nesigur: ținta rămâne goală'
+    $r = Invoke-LaUninstall -Edition 'LogAnalyzer.Retea' -ProgramFiles $pfI -Actions $actions
+    Check (@($r.Left).Count -eq 3 -and [IO.File]::Exists((P $planted 'important.txt'))) 'dezinstalare: resturile nesigure rămân și sunt raportate'
+    $script:insecure = @()
 
     # folderul LogAnalyzer care este o joncțiune (proba 3)
     $pf2 = P $root 'pf2'; [void][IO.Directory]::CreateDirectory($pf2)
