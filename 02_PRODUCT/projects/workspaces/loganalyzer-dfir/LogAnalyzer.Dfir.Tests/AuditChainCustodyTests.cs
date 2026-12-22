@@ -198,7 +198,7 @@ public sealed class AuditChainCustodyTests : IDisposable
         File.Delete(Path.Combine(ws.Root, "Logs", "audit_chain.jsonl"));
         var r = CaseWorkspace.Open(ws.Root).VerifyChains();
         Assert.Equal(ChainStatus.Legacy, r.Custody.Status);
-        Assert.Contains("lanț neverificabil (caz creat înainte de WP3)", r.Custody.Message);
+        Assert.Contains("lanț neverificabil (caz creat cu o versiune mai veche a aplicației)", r.Custody.Message);
         Assert.NotEqual(ChainStatus.Valid, r.Custody.Status);
     }
 
@@ -217,7 +217,7 @@ public sealed class AuditChainCustodyTests : IDisposable
         var c = reopened.VerifyChains().Custody;
         Assert.Equal(ChainStatus.Valid, c.Status);
         Assert.True(c.LegacyLines >= 1);
-        Assert.Contains("înainte de WP3", c.Message);
+        Assert.Contains("versiune mai veche", c.Message);
     }
 
     [Fact]
