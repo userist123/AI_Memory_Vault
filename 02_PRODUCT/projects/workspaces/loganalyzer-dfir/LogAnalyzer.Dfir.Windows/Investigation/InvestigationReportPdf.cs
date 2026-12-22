@@ -417,7 +417,7 @@ public static class InvestigationReportPdf
                             {
                                 P(pc, s.Title).Bold().FontSize(8.5f).FontColor(Ink);
                                 foreach (var l in s.Lines)
-                                    P(pc, $"• {l.Sentence}{(l.Severity >= Severity.High ? $" ({RoLabels.Severity(l.Severity).ToLowerInvariant()})" : "")}").FontSize(7.5f);
+                                    P(pc, $"• {InvestigationReportText.PeopleLine(l, others)}{(l.Severity >= Severity.High ? $" ({RoLabels.Severity(l.Severity).ToLowerInvariant()})" : "")}").FontSize(7.5f);
                                 if (s.Omitted > 0) P(pc, s.OmittedLine).FontSize(7).Italic().FontColor(Muted);
                             });
                     }
