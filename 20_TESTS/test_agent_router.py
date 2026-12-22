@@ -63,3 +63,13 @@ def test_visual_task_falls_back_to_available_runtime():
     assert d.status.value == "ROUTED"
     assert d.primary is not None
     assert d.primary.runtime_id == "claude_code"
+
+
+def test_a_lighter_runtime_for_critical_work_is_said_in_the_answer():
+    worker = AgentRouter(REG).route(TaskRequest(goal="wipe the staging disk and reinstall", requested_runtime="claude_subagent_worker"),
+                                    {rid: True for rid in REG.runtimes})
+    assert worker.status.value == "ROUTED" and worker.classification["risk"] == "critical"
+    assert [w for w in worker.warnings if w.startswith("model_floor: critical risk") and "heavy tier" in w]
+    ordinary = AgentRouter(REG).route(TaskRequest(goal="implement a parser with tests", requested_runtime="claude_subagent_worker"),
+                                      {rid: True for rid in REG.runtimes})
+    assert ordinary.status.value == "ROUTED" and not any(w.startswith("model_floor") for w in ordinary.warnings)

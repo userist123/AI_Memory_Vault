@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (matcher "Edit|Write|NotebookEdit|Bash|PowerShell|Read|Grep|Glob|Workflow") for the cost-router skill.
+"""PreToolUse hook (matcher "Edit|Write|NotebookEdit|Bash|Read|Grep|Glob") for the cost-router skill. It also
+judges PowerShell and Workflow calls; Claude Code sends those only where the matcher in the settings names them.
 
 Makes the route binding: when the current prompt's route (written by hook_prompt_route.py to
 ~/.claude/cache/cost-router/route-<session_id>.json) names a subagent and the main session has not
@@ -300,7 +301,7 @@ def _advisory_note(sid, state: dict):
 # the payload carries agent_type. Bash is Turing-complete (python -c, encoded commands, aliases): this is a speed bump,
 # not a sandbox. It fails open on any error; only the explicit denials below are enforced.
 _CMDPOS = r"(?:^|[;&|(`\n\r]|\$\()[ \t]*(?:(?:sudo|env|time|command|call|start|&)\s+)*"
-_ASSIGNED = _Lazy(r"(?<![^\s;&|(`])[A-Za-z_]\w*=\S*+(?:\s+|\Z)")  # `VAR=x ` in front of a command
+_ASSIGNED = _Lazy(r"(?<![^\s;&|(`])[A-Za-z_]\w*=\S*(?:\s+|\Z)")  # `VAR=x ` in front of a command
 _DFIR_CMDS = (
     r"curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|ssh|scp|sftp|ftp|nc|ncat|npm|npx|pnpm|yarn|"
     r"pip3?\s+install|python[\d.]*(?:\.exe)?\s+(?:-\w+\s+)*-m\s+(?:http\.server|pip\s+install|ensurepip)|py\s+(?:-[\d.]+\s+)?-m\s+(?:http\.server|pip\s+install)|"

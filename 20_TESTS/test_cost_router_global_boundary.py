@@ -6,8 +6,10 @@ Every test uses a temporary HOME; the real ~/.claude is never read or written.
 """
 from __future__ import annotations
 
+import ast
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -795,3 +797,34 @@ def test_r2_p4_install_pins_the_lf_normalized_hash_and_verify_accepts_crlf_agent
     r = _run(_installed_skill(home) / "install.py", ["--home", str(home), "--verify", "--json"], home=home, cwd=tmp_path)
     rep = json.loads(r.stdout)
     assert rep["agents_differing"] == [] and rep["pins_ok"] is True, r.stdout
+
+
+# ---- the hooks run with whatever Python the machine has ------------------------------------------------------------
+
+def _pattern_texts(source: str):
+    """Every string of a module that can be a pattern; an f-string has a harmless atom in place of each value."""
+    for node in ast.walk(ast.parse(source, feature_version=(3, 9))):
+        if isinstance(node, ast.JoinedStr):
+            yield "".join(v.value if isinstance(v, ast.Constant) else "x" for v in node.values)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            try:
+                re.compile(node.value)
+            except re.error:
+                continue
+            yield node.value
+
+
+def _needs_python_3_11(pattern: str) -> bool:
+    """A possessive quantifier or an atomic group outside a character class."""
+    plain = re.sub(r"\\.|\[(?:\\.|[^\]\\])+\]", "x", pattern, flags=re.S)
+    return "(?>" in plain or re.search(r"[*+?}]\+", plain) is not None
+
+
+def test_the_installed_code_uses_no_pattern_that_an_older_python_refuses():
+    """macOS ships Python 3.9: there a hook with such a pattern ends at its first line, and every gate is open."""
+    assert _needs_python_3_11(r"\S*+x") and _needs_python_3_11(r"(?>a)") and _needs_python_3_11(r"(?:a|b)++")
+    assert not _needs_python_3_11(r"[*+]+\++c\+")
+    files = [p for p in SKILL.rglob("*.py")] + [p for p in (ROOT / ".agents" / "skills" / "cost-router").rglob("*.py")]
+    found = {f"{p.relative_to(ROOT)}: {text[:60]}" for p in files for text in _pattern_texts(p.read_text(encoding="utf-8"))
+             if _needs_python_3_11(text)}
+    assert len(files) > 20 and found == set()

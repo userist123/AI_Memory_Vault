@@ -113,6 +113,33 @@ def test_the_goal_can_come_from_standard_input(tmp_path):
     assert out["input"]["classification"]["task_class"] == "review"
 
 
+def test_a_romanian_order_keeps_its_risk_in_a_plain_c_locale(tmp_path):
+    env = {"PATH": str(_fakes(tmp_path)), "PYTHONPATH": str(PKGS), "PYTHONDONTWRITEBYTECODE": "1",
+           "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
+    goal = "\u0218terge baza de date"
+    p = subprocess.run([sys.executable, "-m", "routing.route_cli", "route", "--goal", goal.encode("utf-8")],
+                       env=env, cwd=tmp_path, capture_output=True, timeout=60)
+    assert json.loads(p.stdout.decode("utf-8"))["classification"]["risk"] == "high"
+    helper = ROOT / ".claude" / "skills" / "cost-router" / "lib" / "route.py"
+    p = subprocess.run([sys.executable, str(helper), goal.encode("utf-8"), "--json"], env=env, cwd=tmp_path,
+                       capture_output=True, timeout=60)
+    receipt = json.loads(p.stdout.decode("utf-8"))
+    assert receipt["goal"] == goal and receipt["verifier_model"]
+
+
+@pytest.mark.parametrize("command", ["dispatch", "verify"])
+def test_the_help_explains_every_exit_code(tmp_path, command):
+    text = _run(tmp_path, _fakes(tmp_path), command, "--help").stdout
+    codes = text[text.index("exit code"):]
+    assert all(word in codes for word in {"dispatch": ("0 ", "1 ", "2 ", "3 ", "verify"), "verify": ("0 PASS", "1 FAIL", "2 ")}[command])
+
+
+@pytest.mark.parametrize("args", [("verify", "--goal", "g"), ("route",), ("dispatch", "--goal", "g", "--risk", "none"), ()])
+def test_a_wrong_command_line_never_looks_like_finished_work(tmp_path, args):
+    p = _run(tmp_path, _fakes(tmp_path), *args)
+    assert p.returncode == 64 and "usage:" in p.stderr and not p.stdout
+
+
 @pytest.mark.parametrize("args", [
     ("route", "--runtime", "no_such", "--goal", "g"), ("route", "--subagent", "no-such", "--goal", "g"),
     ("route", "--host", "no_such", "--goal", "g"), ("route", "--goal", " "), ("probe", "--runtime", "no_such"),
@@ -120,7 +147,8 @@ def test_the_goal_can_come_from_standard_input(tmp_path):
 ])
 def test_a_wrong_name_is_an_answer_not_a_traceback(tmp_path, args):
     p = _run(tmp_path, _fakes(tmp_path), *args)
-    assert p.returncode == 1 and "Traceback" not in p.stderr
+    # for `verify` 1 is the verdict FAIL, so a mistyped task id must not end with it
+    assert p.returncode == (2 if args[0] == "verify" else 1) and "Traceback" not in p.stderr
     d = json.loads(p.stdout)
     assert d["status"] == "BLOCKED" and d["rejected"]
     if "no" in args[2] and args[0] != "verify":

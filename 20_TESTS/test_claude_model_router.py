@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -361,3 +364,13 @@ def test_bare_fa_mi_no_longer_forces_implement(goal, task_class, model):
     assert d.task_class == task_class, (d.task_class, d.matched_keywords)
     if model:
         assert d.model == model
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "cp852"])
+def test_the_command_line_answers_on_a_windows_console(encoding):
+    """The matched words can hold letters that the console's code page lacks."""
+    p = subprocess.run([sys.executable, "-m", "routing.claude_model_cli", "route", "--goal", "sterge fisierele vechi, fa deploy in productie"],
+                       cwd=ROOT / "03_IMPLEMENTATION" / "packages", env={**os.environ, "PYTHONIOENCODING": encoding},
+                       capture_output=True, timeout=60)
+    assert p.returncode == 0, p.stderr.decode("utf-8", "replace")
+    assert "\u0219terge" in p.stdout.decode("utf-8")

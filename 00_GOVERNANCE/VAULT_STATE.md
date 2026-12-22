@@ -197,12 +197,11 @@ whole-corpus retrieval numbers.
   --goal "<same goal>"` runs it read-only and exits 0 PASS, 1 FAIL or unknown
   task, 2 BLOCKED. Nothing calls `verify` automatically, and only the latest
   verdict is kept.
-- **Six gates of the agent router have no regression test:** an agent's highest
-  allowed risk, its minimum quality, the requirements checked on the runtime,
-  the task classes of the explorer, the risk words, and a heavy runtime for
-  judgement work at high risk. Risk words are read as whole words, so joined
-  forms (`autodelete`, `diskwipe`) do not raise the risk there. Both wait for an
-  owner decision.
+- **Each gate of the agent router has a test that fails when the gate is taken
+  out** (`20_TESTS/test_agent_router_policy.py`). Its risk words match every
+  ending (`deploy*`: deployeaza, deploymentul) and the joined names `main` caught
+  (`autodelete`, `diskwipe`); `swipe`, `secretary` and `reproduction` no longer
+  count as risky.
 - **All 114 declared typed relations in the live graph have been audited once; the audit is single-rater and unreplicated.** The remaining 65
   relations were evaluated by one LLM rater (Perplexity) in Wave 2: 10 accepted, 55 rejected (15.4% precision).
   A second rater, or a sample re-labelled by the owner, has not been run, so "100% audited" means "every edge was

@@ -4,7 +4,7 @@
   - the task class, risk and model tier from `claude_model_router.route()` (04_CONFIG/claude_model_routing.json);
   - the runtime's own model name from 04_CONFIG/provider_native_catalogues.json;
   - the agent, runtime and verifier from `AgentRouter` (04_CONFIG/agent_router.json);
-  - the specialist from the cost-router's compiled registry, when that registry exists.
+  - the specialist from the cost-router's registry (compiled in memory from the shipped entries).
 
 It is advice: nothing is executed, dispatched, written or sent, and no model is called.
 
@@ -17,10 +17,12 @@ caller that knows the work is private passes the argument.
 """
 from __future__ import annotations
 
+import dataclasses
 import functools
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import unicodedata
 from pathlib import Path
@@ -39,7 +41,9 @@ MAX_LINE = 200
 
 _SPECIALISTS_REL = Path(".claude", "skills", "cost-router")
 _CATALOGUE_BY_RUNTIME = {"codex": "codex", "gemini": "gemini_cli", "gemini_cli": "gemini_cli", "antigravity": "antigravity"}
-_NO_SUBAGENTS = frozenset({"claude_desktop", "claude_chat", "chatgpt", "gemini_app"})
+# Where each runtime keeps the definitions of its helper agents; one without such a file cannot start that agent.
+_AGENT_FILES = {"claude_code": ".claude/agents/{}.md", "codex": ".codex/agents/{}.toml",
+                "gemini": ".gemini/agents/{}.md", "gemini_cli": ".gemini/agents/{}.md"}
 _ROLE_BY_CLASS = {"explore": "explorer", "summarize": "explorer", "implement": "worker", "review": "reviewer"}
 _RUNTIME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 
@@ -124,25 +128,34 @@ def _specialists_module():
     return module
 
 
-def _specialist(root: Path, goal: str, task_class: str, local: bool) -> Optional[dict[str, str]]:
-    """{id, path} of the matching specialist, or None (also when the registry has not been compiled)."""
+def _specialist_file(root: Path, entry: dict, runtime: str) -> Optional[str]:
+    """The file that describes this specialist to the calling runtime: a skill for any of them, a helper agent only
+    for a runtime that has it."""
+    name = entry["id"]
+    if not entry.get("subagent_type"):  # "~": a skill the owner installed on this machine only
+        places = [f"{base}/skills/{name}/SKILL.md" for base in (".claude", ".agents", "~/.claude", "~/.agents")]
+    elif runtime in _AGENT_FILES:
+        places = [_AGENT_FILES[runtime].format(n) for n in (name, entry["subagent_type"])]
+    else:
+        places = []
+    return next((rel for rel in places if (root / os.path.expanduser(rel)).is_file()), None)
+
+
+def _specialist(root: Path, goal: str, task_class: str, runtime: str, local: bool) -> Optional[dict[str, str]]:
+    """{id, path} of the matching specialist, or None."""
     try:
         module = _specialists_module()
-        entries = module.load(root / _SPECIALISTS_REL / "registry.json")
-        if entries and local:  # a hosted subagent or a skill that talks to the network is not local work
+        # a checkout holds no compiled registry: without a path the selector compiles the shipped entries itself
+        entries = module.load() if root.resolve() == ROOT else module.load(root / _SPECIALISTS_REL / "registry.json")
+        files = {i: _specialist_file(root, e, runtime) for i, e in (entries or {}).items()}
+        entries = {i: e for i, e in (entries or {}).items() if files[i]}
+        if local:  # a hosted subagent or a skill that talks to the network is not local work
             entries = {i: e for i, e in entries.items()
                        if not e.get("subagent_type") and not (e.get("authority") or {}).get("network")}
         chosen = module.select(goal, task_class, entries) if entries else None
-        if not chosen:
-            return None
-        names = [chosen["id"]] + ([chosen["subagent_type"]] if chosen.get("subagent_type") else [])
-        for rel in ([f".claude/skills/{chosen['id']}/SKILL.md", f".agents/skills/{chosen['id']}/SKILL.md"]
-                    + [f".claude/agents/{n}.md" for n in names]):
-            if (root / rel).is_file():
-                return {"id": chosen["id"], "path": rel}
+        return {"id": chosen["id"], "path": files[chosen["id"]]} if chosen else None
     except Exception:  # noqa: BLE001 - a specialist is optional; the route does not depend on it
-        pass
-    return None
+        return None
 
 
 def _available(registry: RouteRegistry, runtime: str) -> dict[str, bool]:
@@ -159,11 +172,18 @@ def _available(registry: RouteRegistry, runtime: str) -> dict[str, bool]:
 
 
 def _vault_agent(registry: RouteRegistry, policy: ClaudeModelPolicy, goal: str, risk: str, runtime: str, local: bool) -> tuple[dict[str, Any], Optional[str]]:
-    """(summary of the AgentRouter decision, why it is blocked or None)."""
-    decision = AgentRouter(registry, policy=policy).route(
-        TaskRequest(goal=goal, risk=RiskLevel[risk.upper()],
-                    privacy=PrivacyMode.LOCAL_ONLY if local else PrivacyMode.STANDARD),
-        _available(registry, runtime))
+    """(summary of the AgentRouter decision, why it is blocked or None).
+
+    The caller comes first: the rest of the answer tells it how to do the work, so another runtime is named only
+    when the caller cannot do it (no web research, private work, no independent verifier for it)."""
+    router, available = AgentRouter(registry, policy=policy), _available(registry, runtime)
+    request = TaskRequest(goal=goal, risk=RiskLevel[risk.upper()],
+                          privacy=PrivacyMode.LOCAL_ONLY if local else PrivacyMode.STANDARD)
+    decision = None
+    if runtime in _AGENT_FILES or runtime in _CATALOGUE_BY_RUNTIME:
+        decision = router.route(dataclasses.replace(request, requested_runtime=runtime), available)
+    if decision is None or decision.status.value == "BLOCKED":
+        decision = router.route(request, available)
     primary, verifier = decision.primary, decision.verifier
     blocked = None
     if decision.status.value == "BLOCKED":
@@ -234,8 +254,8 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
     run_in = "subagent" if decision.subagent and role != "main" else "main"
     if run_in == "main":  # the class subagent was withdrawn (risk floor): the main session does the work
         role = "main"
-    elif name in _NO_SUBAGENTS:
-        run_in = "main"
+    elif name not in _AGENT_FILES and name not in _CATALOGUE_BY_RUNTIME:
+        run_in = "main"  # a chat app, a local worker or a caller we do not know: no helper agents to count on
         rules.append("runtime:no_subagents")
 
     native = None
@@ -261,7 +281,7 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
         claude_model=None if local else decision.model, native_model=native,
         run_in="local" if local else run_in, role=role,
         verify={"required": why is not None, "role": "reviewer" if why else None, "reason": why},
-        skill=_specialist(root, text, decision.task_class, local), vault_agent=vault_agent,
+        skill=_specialist(root, goal, decision.task_class, name, local), vault_agent=vault_agent,
         applied_rules=rules, **identity)
 
 
@@ -282,14 +302,14 @@ def render_line(d: Any) -> str:
     skill = d.get("skill") if isinstance(d.get("skill"), dict) else {}
     parts = [f"class={_token(d.get('task_class'), 16)}", f"risk={_token(d.get('risk'), 8)}",
              f"tier={_token(d.get('tier'), 8)}", f"run_in={_token(d.get('run_in'), 8)}", f"role={_token(d.get('role'), 8)}"]
-    model = d.get("native_model") or d.get("claude_model")
-    if model:
+    model = d.get("native_model") or (d.get("claude_model") if str(d.get("runtime")).startswith("claude") else None)
+    if model:  # another runtime without a catalogue has only the tier: "sonnet" is no model it could start
         parts.append(f"model={_token(model)}")
     parts.append(f"verify={'yes' if verify.get('required') else 'no'}")
     if d["status"] == "blocked":
         parts.append(f"BLOCKED({_token(d.get('reason'), 40)})")
     elif agent:
-        # the agent may belong to another runtime than the caller, whose model name stands on the same line
+        # "@runtime": the work belongs to that other runtime, not to the caller whose model stands on the same line
         where = agent.get("runtime")
         where = f"@{_token(where)}" if where and where != d.get("runtime") else ""
         parts.append(f"vault={_token(agent.get('status'), 8)}:{_token(agent.get('primary'), 24)}{where}")

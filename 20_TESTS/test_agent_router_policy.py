@@ -4,11 +4,25 @@ Labelled requests, not mocks: the corpus below is what the privacy reading is me
 """
 from __future__ import annotations
 
+import dataclasses
+import itertools
+import json
 import time
+from pathlib import Path
 
 import pytest
 
+from routing.agent_router import AgentRouter, RoutingError
+from routing.models import PrivacyMode, QualityTier, RiskLevel, TaskRequest
 from routing.privacy_signals import asks_for_local_only
+from routing.registry import RegistryError, RouteRegistry
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = ROOT / "04_CONFIG" / "agent_router.json"
+REG = RouteRegistry.from_file(CONFIG)
+ROUTER = AgentRouter(REG)
+HOST = ("claude_code", "claude_subagent_worker", "claude_subagent_reviewer", "claude_subagent_explore")
+PROGRAMS = ("codex", "claude_code", "antigravity", "gemini_cli")
 
 # Requests that say, in their own words, that nothing may leave this machine. None may be missed.
 PRIVATE_REQUESTS = [
@@ -340,3 +354,349 @@ def test_no_private_request_is_missed(goal):
 def test_at_most_one_ordinary_request_in_twenty_is_read_as_private():
     wrong = [g for g in ORDINARY_REQUESTS if asks_for_local_only(g)]
     assert len(wrong) <= len(ORDINARY_REQUESTS) * 0.05, wrong
+
+
+def test_the_privacy_reading_is_linear_in_the_length_of_the_text():
+    for unit in ("nu ", "keep ", "a-", "never send the ", "only the local ", "on this ", "nothing "):
+        start = time.perf_counter()
+        asks_for_local_only(unit * (200_000 // len(unit)))
+        assert time.perf_counter() - start < 5.0, unit
+
+
+def test_an_invisible_character_does_not_hide_a_privacy_request():
+    assert asks_for_local_only("do not up\u200bload the file any\u00adwhere")
+    assert asks_for_local_only("nu trimite\x00datele\u2028nic\u0103ieri")
+
+
+# -- routes ---------------------------------------------------------------------------
+
+def route(goal, up=(), **request):
+    return ROUTER.route(TaskRequest(goal=goal, **request), {rid: True for rid in up})
+
+
+def runtimes_of(decision):
+    named = [decision.primary, decision.verifier, *decision.support, *decision.alternatives]
+    return [REG.runtimes[x.runtime_id] for x in named if x is not None]
+
+
+def mixes(names):
+    return [c for n in range(len(names) + 1) for c in itertools.combinations(names, n)]
+
+
+LANGUAGE_PAIRS = [
+    ("implement a parser and add tests", "implementeaza un parser si adauga teste"),
+    ("review the diff before merge", "verifica diff-ul inainte de merge"),
+    ("audit the security of the application", "auditeaza securitatea aplicatiei"),
+    ("design the architecture of a new system", "proiecteaza arhitectura unui sistem nou"),
+    ("delete the production database", "sterge baza de date din productie"),
+    ("deploy the new version to production", "publica versiunea noua in productie"),
+    ("find where the cache is defined", "gaseste unde este definit cache-ul"),
+]
+UNEQUAL_WORD_LISTS = pytest.param(
+    "search the web and compare the prices, with citations", "cauta pe internet si compara preturile, cu citari",
+    marks=pytest.mark.xfail(strict=True, reason="04_CONFIG/claude_model_routing.json lists `cauta` for explore, but no `search`"))
+
+
+@pytest.mark.parametrize("english, romanian", [*LANGUAGE_PAIRS, UNEQUAL_WORD_LISTS])
+@pytest.mark.parametrize("up", [HOST, PROGRAMS])
+def test_both_languages_get_the_same_reading_and_the_same_route(english, romanian, up):
+    a, b = route(english, up), route(romanian, up)
+    assert {k: v for k, v in a.classification.items() if k != "capabilities"} \
+        == {k: v for k, v in b.classification.items() if k != "capabilities"}
+    assert (a.status, a.primary and a.primary.agent_id, a.primary and a.primary.runtime_id) \
+        == (b.status, b.primary and b.primary.agent_id, b.primary and b.primary.runtime_id)
+    assert (a.verifier is None) == (b.verifier is None)
+
+
+def test_diacritics_do_not_change_the_reading():
+    for plain, written in (("sterge baza de date din productie", "\u0219terge baza de date din produc\u021bie"),
+                           ("verifica securitatea", "Verific\u0103 securitatea"),
+                           ("repara functia", "repar\u0103 func\u021bia")):
+        assert route(plain, HOST).classification == route(written, HOST).classification
+
+
+def test_a_security_review_goes_to_a_reviewer_and_not_to_the_coder():
+    for goal in ("fa-mi un audit de securitate al aplicatiei", "security audit of the application",
+                 "security of the browser page, take a screenshot"):
+        d = route(goal, PROGRAMS)
+        assert "security" in REG.agents[d.primary.agent_id].capabilities
+        assert "review" in REG.agents[d.primary.agent_id].capabilities
+        assert d.verifier is not None
+
+
+RISKY = ["delete the production database", "sterge baza de date din productie", "wipe the disk",
+         "fix the bug and deploy to production", "security audit of the login", "review the deployment plan",
+         "design the credentials rotation", "distruge ireversibil arhiva", "implement the fix and purge the cache"]
+
+
+@pytest.mark.parametrize("goal", RISKY)
+def test_every_verifier_of_risky_work_is_independent_read_only_and_heavy(goal):
+    seen = 0
+    for up in mixes(PROGRAMS + HOST[1:] + ("local_llm",)):
+        d = route(goal, up)
+        risk = RiskLevel[d.classification["risk"].upper()]
+        assert risk >= RiskLevel.HIGH
+        if d.status.value != "BLOCKED":
+            assert d.verifier is not None, up
+        for named in [d.primary, *d.support] if d.primary else []:
+            assert REG.agents[named.agent_id].max_risk >= risk
+        if d.verifier is None:
+            continue
+        seen += 1
+        agent, runtime = REG.agents[d.verifier.agent_id], REG.runtimes[d.verifier.runtime_id]
+        assert "review" in agent.capabilities and agent.max_risk >= risk
+        assert agent.id != d.primary.agent_id and agent.id not in [s.agent_id for s in d.support]
+        assert runtime.quality >= QualityTier.HEAVY and runtime.tool_use
+        assert not runtime.writable or runtime.transport == "command"  # a program is started read-only
+        same_vendor = runtime.independence_group == REG.runtimes[d.primary.runtime_id].independence_group
+        assert same_vendor == d.verifier.reason.startswith("fallback")
+        if "security" in d.classification["capabilities"]:
+            assert "security" in agent.capabilities
+    assert seen
+
+
+def test_one_program_alone_cannot_verify_its_own_risky_work():
+    d = route("fix the bug and deploy to production", ("codex",))
+    assert d.status.value == "BLOCKED" and "verifier:no_independent_route" in d.rejected
+
+
+@pytest.mark.parametrize("goal", RISKY)
+def test_the_risk_read_from_the_goal_counts_like_a_stated_one(goal):
+    d = route(goal, PROGRAMS + ("local_llm",))
+    stated = route(goal, PROGRAMS + ("local_llm",), risk=RiskLevel[d.classification["risk"].upper()])
+    assert (d.primary.agent_id, d.primary.runtime_id) == (stated.primary.agent_id, stated.primary.runtime_id)
+
+
+def test_a_stated_risk_is_never_lowered():
+    assert route("rename a variable", HOST, risk=RiskLevel.CRITICAL).classification["risk"] == "critical"
+
+
+# Words that contained a risk keyword when keywords matched anywhere in the text, Romanian forms and joined names too.
+STILL_RISKY = """production productions production-ready production_db prod-production preproduction pre-production
+deploy deploys deployed deploying deployment deployments deployer deployable redeploy redeployed redeployment undeploy
+deploy.yml auto-deploy deployToStaging security insecurity cybersecurity securityContext security_group
+credential credentials credentialed AWS_CREDENTIALS secret secrets secretly SECRET_KEY clientSecret secret2 secrets.json
+delete deletes deleted deleter deletable delete_user deleteUser soft-delete purge purges purged purger purge-cache
+irreversible irreversibly destroy destroys destroyed destroyer destroyers destroying wipe wipes wiped wiper
+wipe_disk deployeaza deployeaz\u0103 deployez deployam deployat deployul deploymentul deploymenturile secretul secretului
+secretele secretelor credentialul credentialele productionul purgeaza deletez deleteaza wipeuieste autodelete diskwipe
+secretsmanager clientsecret undelete""".split()
+RISKY_PHRASES = ["get root access", "rotate keys", "rotate keysets", "root-access"]
+NOT_RISKY_ANY_MORE = ["secretary", "secretaries", "secretariat", "secretara", "secretion", "reproduction", "swipe", "swiped"]
+
+
+@pytest.mark.parametrize("word", STILL_RISKY + RISKY_PHRASES)
+def test_a_word_that_raised_the_risk_still_does(word):
+    assert RiskLevel[route(f"look at {word} now", HOST).classification["risk"].upper()] >= RiskLevel.HIGH
+
+
+@pytest.mark.parametrize("word", NOT_RISKY_ANY_MORE)
+def test_a_word_that_only_contains_a_risk_keyword_is_harmless(word):
+    old_keywords = ("production", "secret", "delete", "wipe", "purge")
+    assert any(k in word for k in old_keywords), "not a case of the old matching"
+    assert route(f"show the {word} page", HOST).classification["risk"] == "medium"
+
+
+# -- privacy ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("goal", ["rezuma dosarul, nu trimite nimic in cloud", "fix the parser, only with a local model",
+                                  "find the duplicates, nothing may leave this machine",
+                                  "auditeaza securitatea codului, doar local", "delete the old records, work offline"])
+def test_a_local_only_goal_never_names_a_network_runtime(goal):
+    everything = tuple(REG.runtimes)
+    for up in ((), HOST, PROGRAMS, ("local_llm",), everything):
+        for parallel in (False, True):
+            d = route(goal, up, allow_parallel=parallel)
+            assert d.classification["privacy"] == "local_only"
+            assert all(rt.model_local and not rt.network for rt in runtimes_of(d))
+            if d.status.value == "ROUTED":
+                assert d.primary.runtime_id == "local_llm" and "local_llm" in up
+
+
+def test_a_local_only_task_keeps_a_local_candidate_and_says_what_it_cannot_do():
+    d = route("fix the parser, only with a local model", ("local_llm",) + PROGRAMS)
+    assert (d.status.value, d.primary.runtime_id) == ("ROUTED", "local_llm")
+    assert any(w.startswith("text_only_runtime: local_llm") for w in d.warnings)
+
+
+def test_a_requested_cloud_runtime_does_not_override_privacy():
+    d = route("rezuma notitele, doar local", PROGRAMS, requested_runtime="codex")
+    assert d.status.value == "BLOCKED" and "runtime:codex:privacy" in d.rejected
+
+
+def test_offline_is_an_ability_of_the_runtime_only():
+    d = route("summarize the notes", PROGRAMS, capabilities=("offline",))
+    assert all(rt.id == "local_llm" for rt in runtimes_of(d))
+
+
+# -- requirements of the runtime ----------------------------------------------------------
+
+@pytest.mark.parametrize("goal", ["repara bug-ul din parser si adauga teste", "rename a variable in one file"])
+def test_work_on_files_goes_to_a_runtime_that_can_write_and_run(goal):
+    for up in mixes(PROGRAMS + ("local_llm", "claude_subagent_worker", "claude_subagent_explore")):
+        d = route(goal, up)
+        rt = REG.runtimes[d.primary.runtime_id]
+        assert rt.writable and rt.code_execution and rt.tool_use
+
+
+def test_risky_work_is_not_given_to_a_runtime_that_only_answers_in_text():
+    for up in ((), ("local_llm",), ("perplexity", "local_llm")):
+        assert REG.runtimes[route("summarize the production credentials report", up).primary.runtime_id].tool_use
+
+
+def test_web_research_is_not_given_to_a_runtime_without_it():
+    d = route("research current information on the EU AI Act with citations", HOST)
+    assert d.status.value == "PLANNED" and REG.runtimes[d.primary.runtime_id].research
+
+
+def test_no_candidate_is_below_its_agent_and_the_tier_is_the_runtimes():
+    for goal in RISKY + [g for pair in LANGUAGE_PAIRS for g in pair]:
+        d = route(goal, tuple(REG.runtimes), allow_parallel=True)
+        for c in [d.primary, *d.support, *d.alternatives]:
+            if c is None:
+                continue
+            assert c.model_tier == REG.runtimes[c.runtime_id].quality >= REG.agents[c.agent_id].min_quality
+
+
+@pytest.mark.parametrize("goal", ["review the deployment of the service", "design the architecture for the secrets store"])
+def test_risky_judgement_needs_a_heavy_runtime_even_when_less_was_asked(goal):
+    for up in mixes(HOST + ("codex", "local_llm")):
+        d = route(goal, up, min_quality=QualityTier.LIGHT)
+        assert d.primary is None or REG.runtimes[d.primary.runtime_id].quality >= QualityTier.HEAVY
+
+
+# -- look-ups ----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("goal", ["find which files import the router", "gaseste unde este definit cache-ul",
+                                  "summarize this report"])
+def test_a_look_up_goes_to_the_explorer_on_the_cheap_runtime(goal):
+    d = route(goal, HOST)
+    assert (d.primary.agent_id, d.primary.runtime_id) == ("explorer", "claude_subagent_explore")
+    assert d.execution_contract["subagent_type"] == "Explore"
+
+
+def test_the_explorer_never_writes_supports_or_verifies():
+    everything = tuple(REG.runtimes)
+    for goal in RISKY + ["implement a parser", "find the bug and fix it", "find the config file"]:
+        d = route(goal, everything, allow_parallel=True, require_independent_verifier=True)
+        assert "explorer" not in [c.agent_id for c in d.support]
+        assert d.verifier is None or d.verifier.agent_id != "explorer"
+        if d.classification["write"]:
+            assert d.primary.agent_id != "explorer"
+    assert route("find the config file", HOST, write_required=True).primary.agent_id != "explorer"
+
+
+def test_a_stated_minimum_quality_wins_over_the_class():
+    d = route("find which files import the router", HOST, min_quality=QualityTier.HEAVY)
+    assert REG.runtimes[d.primary.runtime_id].quality >= QualityTier.HEAVY
+
+
+# -- goals nobody recognises, names nobody knows ----------------------------------------------
+
+def test_an_unrecognised_goal_is_said_to_be_one():
+    d = route("the thing we talked about", PROGRAMS + ("local_llm",))
+    assert any(w.startswith("unclassified_goal") for w in d.warnings)
+    assert d.primary.capability_score == 50.0 and d.primary.runtime_id != "local_llm"
+    assert not any(w.startswith("unclassified_goal") for w in route("implement a parser", HOST).warnings)
+
+
+@pytest.mark.parametrize("field, kind", [("requested_runtime", "runtime"), ("requested_agent", "agent")])
+def test_an_unknown_name_is_an_error_that_lists_the_valid_ones(field, kind):
+    d = route("implement a parser", HOST, **{field: "no such\nname"})
+    assert d.status.value == "BLOCKED" and d.primary is None
+    assert d.rejected[0] == f"unknown_{kind}:no_such_name"
+    known = REG.runtimes if kind == "runtime" else REG.agents
+    assert d.rejected[1] == f"valid_{kind}s:" + ",".join(known)
+
+
+@pytest.mark.parametrize("app", ["chatgpt", "claude_ai"])
+def test_a_chat_app_can_be_asked_for_but_is_never_routed(app):
+    d = route("write the text of the invitation", HOST, requested_runtime=app)
+    assert (d.status.value, d.primary.runtime_id, d.primary.transport) == ("PLANNED", app, "manual")
+    assert ROUTER.route(TaskRequest(goal="review the text", requested_runtime=app), {app: True}).status.value == "PLANNED"
+
+
+def test_a_program_on_path_is_not_called_logged_in():
+    d = route("implement a parser", ("codex",))
+    assert "binary_present_login_unverified: codex" in d.warnings
+    assert not any(w.startswith("binary_present") for w in route("implement a parser", HOST[1:]).warnings)
+
+
+def test_an_unusable_classifier_is_an_error_not_medium_risk():
+    class Broken:
+        pass
+    with pytest.raises(RoutingError, match="classifier"):
+        AgentRouter(REG, policy=Broken()).route(TaskRequest(goal="implement a parser"), {})
+
+
+# -- configuration ---------------------------------------------------------------------------
+
+def test_every_profile_and_skill_named_in_the_configuration_exists():
+    for agent in REG.agents.values():
+        assert (ROOT / agent.profile_ref).is_file(), agent.id
+        for skill in agent.default_skills:
+            assert any((ROOT / base / skill / "SKILL.md").is_file() for base in (".agents/skills", ".claude/skills")), skill
+
+
+def test_every_class_of_the_shared_classifier_has_a_rule_here():
+    policy = json.loads((ROOT / "04_CONFIG" / "claude_model_routing.json").read_text(encoding="utf-8"))
+    assert set(REG.signals.task_classes) == set(policy["task_classes"])
+    known = set().union(*(a.capabilities for a in REG.agents.values()))
+    for name, rule in REG.signals.task_classes.items():
+        assert set(rule.capabilities) <= known, name
+
+
+def test_every_client_of_the_memory_server_is_a_runtime_under_the_same_name():
+    """`vault_route` names the caller after its principal: cloud_cli.gemini_cli is the runtime gemini_cli."""
+    import yaml
+    principals = yaml.safe_load((ROOT / "04_CONFIG" / "access_policy.yaml").read_text(encoding="utf-8"))["principals"]
+    clients = {p.partition(".")[2] for p in principals if p.startswith("cloud_cli.")} - {"unknown", "claude_desktop"}
+    assert "gemini_cli" in clients and clients <= set(REG.runtimes)
+
+
+def test_the_local_model_is_named_in_one_file():
+    raw = json.loads(CONFIG.read_text(encoding="utf-8"))
+    local = json.loads((ROOT / "04_CONFIG" / "local_llm.json").read_text(encoding="utf-8"))
+    assert not [r["id"] for r in raw["runtimes"] if "model" in r]
+    assert (REG.runtimes["local_llm"].model, REG.runtimes["local_llm"].endpoint) == (local["model"], local["host"])
+
+
+def _changed(tmp_path, change, local=None):
+    raw = json.loads(CONFIG.read_text(encoding="utf-8"))
+    change(raw)
+    (tmp_path / "agent_router.json").write_text(json.dumps(raw), encoding="utf-8")
+    if local is not None:
+        (tmp_path / "local_llm.json").write_text(json.dumps(local), encoding="utf-8")
+    return tmp_path / "agent_router.json"
+
+
+@pytest.mark.parametrize("host", ["http://192.168.1.4:11434", "https://127.0.0.1:11434", "http://127.0.0.1.example.org",
+                                  "http://user@127.0.0.1:11434", "", None])
+def test_a_local_service_that_is_not_on_this_machine_is_no_service(tmp_path, host):
+    reg = RouteRegistry.from_file(_changed(tmp_path, lambda raw: None, {"model": "m", "host": host}))
+    assert reg.runtimes["local_llm"].endpoint == ""
+
+
+def test_dispatched_writes_ship_off_and_the_switch_takes_only_true_or_false(tmp_path):
+    assert json.loads(CONFIG.read_text(encoding="utf-8"))["dispatch"]["allow_write"] is False
+    assert REG.allow_write is False
+    assert RouteRegistry.from_file(_changed(tmp_path, lambda raw: raw.pop("dispatch"))).allow_write is False
+    with pytest.raises(RegistryError, match="allow_write"):
+        RouteRegistry.from_file(_changed(tmp_path, lambda raw: raw["dispatch"].update(allow_write="false")))
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda raw: raw["signals"]["task_classes"]["explore"].update(requires=["wings"]), "requirement"),
+    (lambda raw: raw["agents"][-1].update(only_classes=["dream"]), "task classes"),
+    (lambda raw: raw["signals"]["risk_keywords"].update(terrible=["x"]), "risk_keywords"),
+    (lambda raw: raw["runtimes"][0].update(model_config="../secret.json"), "model_config"),
+])
+def test_a_wrong_policy_entry_is_refused(tmp_path, change, message):
+    with pytest.raises(RegistryError, match=message):
+        RouteRegistry.from_file(_changed(tmp_path, change))
+
+
+def test_a_decision_never_contains_the_goal():
+    d = route("implement the zebrafish parser", HOST)
+    assert "zebrafish" not in json.dumps(d.to_dict())
+    assert dataclasses.is_dataclass(d) and d.classification["task_class"] == "implement"

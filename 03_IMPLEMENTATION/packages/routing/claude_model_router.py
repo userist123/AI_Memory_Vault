@@ -323,7 +323,8 @@ _CLASS_WINDOW = (3000, 1500)  # class scoring reads the start and the end of a l
 _E2E = r"(?:end[- ]to[- ]end|e2e|cap[- ]coada)"
 _E2E_TESTS = re.compile(rf"\b{_E2E}(?= (?:[\w-]+ )?(?:test|suite))|(\btest\w*(?:-\w+)?) {_E2E}\b")
 
-def _class_window(goal: str) -> str:
+def class_window(goal: str) -> str:
+    """The start and the end of a long text: where an order stands. `lib/route.py` reads a privacy order there too."""
     head, tail = _CLASS_WINDOW
     return goal if len(goal) <= head + tail else goal[:head] + "\n" + goal[-tail:]
 
@@ -346,7 +347,7 @@ def _count(hits: tuple[str, ...]) -> int:
 
 def _decide_class(policy: "ClaudeModelPolicy", goal: str) -> tuple[Optional[str], tuple[str, ...], Optional[str]]:
     """(class name or None, words that decided it, "intent:..." rule when it overruled the keyword count)."""
-    goal = _class_window(goal)
+    goal = class_window(goal)
     text = _class_text(goal)
     hits = {name: _keyword_hits(tc, text, goal) for name, tc in policy.task_classes.items()}
     counted = max((n for n in hits if hits[n]), default=None,
@@ -387,7 +388,7 @@ def classify(policy: ClaudeModelPolicy, goal: str) -> tuple[Optional[TaskClass],
 
 def classify_hits(tc: TaskClass, goal: str) -> tuple[str, ...]:
     """Keywords of one class that match `goal` (the matching rule of classify())."""
-    window = _class_window(goal)
+    window = class_window(goal)
     return _keyword_hits(tc, _class_text(window), window)
 
 
@@ -402,11 +403,11 @@ def classify_hits(tc: TaskClass, goal: str) -> tuple[str, ...]:
 # made by the agent. "Your files" and "the files it created" can be anybody's data.
 _CLEANUP_FILES = r"(?:files?|folders?|logs?|outputs?|screenshots?|leftovers?|artifacts?|fisierele|fisiere|folderele|logurile|resturile)"
 _CLEANUP_ALL = r"(?:the|all|any|every|each|toate|orice)"
-_CLEANUP_CLAUSE = re.compile(
+_CLEANUP_CLAUSE = re.compile(  # (?=(?P<what>...))(?P=what): the longest run of these words, never a shorter one
     r"\b(?:delete|remove|sterge|stergi|stergeti)"
-    rf"(?P<what>(?:(?:, ?| ?/ ?| )(?:{_CLEANUP_FILES}|{_CLEANUP_ALL}|of|and|or|your|own|temp|temporary|scratch|collected"
+    rf"(?=(?P<what>(?:(?:, ?| ?/ ?| )(?:{_CLEANUP_FILES}|{_CLEANUP_ALL}|of|and|or|your|own|temp|temporary|scratch|collected"
     r"|untracked|unused|you|have|that|which|created|made|generated|produced|left|behind|before|finishing|finish|when|done"
-    r"|directly|si|sau|temporare|proprii|colectate|tale|pe|care|le-ai|creat|facut|generat|la|final)(?![\w-]))++)"
+    r"|directly|si|sau|temporare|proprii|colectate|tale|pe|care|le-ai|creat|facut|generat|la|final)(?![\w-]))+))(?P=what)"
     r"(?P<end>[.;!)](?=\s|$)|, ?|(?=\n)|$)"
 )
 _CLEANUP_PART = re.compile(rf"(?:, ?| ?/ ?| )(?:(?:and|or|si|sau) )?(?={_CLEANUP_ALL}\b)")

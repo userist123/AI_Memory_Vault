@@ -141,6 +141,67 @@ def test_render_line_accepts_anything():
         assert line.startswith("vault-route: ") and len(line) <= MAX_LINE and "\n" not in line
 
 
+GOLDEN = json.loads((REPO / "20_TESTS" / "fixtures" / "specialist_golden.json").read_text(encoding="utf-8"))
+
+
+def _in_the_repository(skill: str) -> bool:
+    return any((REPO / base / "skills" / skill / "SKILL.md").is_file() for base in (".claude", ".agents"))
+
+
+@pytest.mark.parametrize("runtime", ["codex", "gemini_cli", "antigravity", "chatgpt"])
+def test_every_runtime_is_told_the_same_specialist(runtime):
+    """The labelled examples both selectors answer to; a checkout holds no compiled registry, so it is built here."""
+    wrong = {}
+    for row in GOLDEN["prompts"]:
+        want = row["skill"] if row["skill"] and _in_the_repository(row["skill"]) else None
+        got = unified_route(row["prompt"], runtime=runtime)["skill"]
+        if (got and got["id"]) != want:
+            wrong[row["prompt"]] = (want, got)
+        assert got is None or (REPO / got["path"]).is_file()
+    assert wrong == {}
+    assert sum(1 for r in GOLDEN["prompts"] if r["skill"] and _in_the_repository(r["skill"])) > 100
+
+
+def test_a_helper_agent_is_named_only_to_a_runtime_that_has_it():
+    goal = "repara testul care pica in test_route.py"
+    assert unified_route(goal, runtime="claude_code")["skill"] == {"id": "vault-worker", "path": ".claude/agents/vault-worker.md"}
+    for runtime in ("codex", "gemini_cli", "antigravity", "chatgpt", "unknown"):
+        got = unified_route(goal, runtime=runtime)["skill"]
+        assert got is None or got["path"].startswith((".codex/agents/", ".gemini/agents/")), runtime
+
+
+DOERS = ("claude_code", "codex", "gemini_cli", "antigravity")
+
+
+@pytest.mark.parametrize("runtime", DOERS)
+def test_the_work_is_given_to_the_runtime_that_asks(runtime):
+    """One answer names one executor: the caller, unless it cannot do the work."""
+    for goal in ("implement a parser for the export file, with tests", "find which files import the router",
+                 "review the diff of the parser before merge"):
+        answer = unified_route(goal, runtime=runtime)
+        assert answer["vault_agent"]["runtime"] == runtime and "@" not in render_line(answer), goal
+    web = unified_route("search the web for the newest release notes of sqlite and cite sources", runtime=runtime)
+    assert web["vault_agent"]["runtime"] not in DOERS and "@" in render_line(web)
+
+
+@pytest.mark.parametrize("runtime", ["unknown", "ollama", "local_llm", "chatgpt", "claude_desktop"])
+def test_a_caller_without_helper_agents_keeps_the_work(runtime):
+    answer = unified_route("implement a parser for the export file, with tests", runtime=runtime)
+    assert answer["run_in"] == "main" and "runtime:no_subagents" in answer["applied_rules"]
+    assert ("model=" in render_line(answer)) == runtime.startswith("claude"), "an alias of Claude is no model of another runtime"
+
+
+def test_a_skill_installed_only_on_this_machine_is_found_in_the_home_folder(tmp_path, monkeypatch):
+    for variable in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(variable, str(tmp_path))
+    goal = "Ask Codex about this plan"
+    assert unified_route(goal, runtime="codex")["skill"] is None
+    skill = tmp_path / ".claude" / "skills" / "agent-bridge" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("x", encoding="utf-8")
+    assert unified_route(goal, runtime="codex")["skill"] == {"id": "agent-bridge", "path": "~/.claude/skills/agent-bridge/SKILL.md"}
+
+
 @pytest.mark.parametrize("content", [None, b"", b"{", b"[]", b"null", b"\xff\xfe\x00", b"{}", b'{"runtimes": 5}'])
 @pytest.mark.parametrize("name, status, reason", [
     (CONFIGS[0], "error", ("policy_missing", "policy_invalid")),

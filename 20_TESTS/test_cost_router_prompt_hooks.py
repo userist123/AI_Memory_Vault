@@ -203,6 +203,14 @@ def test_state_carries_its_format_and_an_unknown_one_is_no_state(home):
         assert route_state.load(SID) is None, other
 
 
+def test_nobody_is_sent_to_a_subagent_with_text_that_must_not_leave_the_machine(home):
+    prompt = "Rezuma acest document medical, datele nu pleaca de pe laptop"
+    _hook(SKILL / "hook_prompt_route.py", {"session_id": SID, "prompt": prompt}, home)
+    assert (_state(home)["task_class"], _state(home)["subagent"]) == ("summarize", None)
+    for i in range(6):
+        assert not _denied(_hook(ENFORCE, _call("Bash", {"command": f"wc -l note{i}.txt"}), home))
+
+
 def test_a_marker_read_by_load_is_never_written_back(home):
     import route_state
     _write_state(home)

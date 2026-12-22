@@ -173,7 +173,7 @@ STEM_SUFFIX_MAX = 6  # letters a declared stem may be followed by: "legislati" c
 # "repara-l" keeps its pronoun in every view: it says that the thing already named is what has to be repaired
 # A chain of pronouns is read once, from its first one; a run of "-mi-mi-mi" would otherwise cost its length squared.
 _CLITICS = re.compile(r"(?<=[a-z]{2})(?<!repara)(?<!repar)(?<!corecteaza)(?<!depaneaza)(?<!-mi)(?<!-ne)(?<!-le)(?<!-l)(?<!-i)(?<!-o)"
-                      r"(?:-(?:mi|ne|le|l|i|o))++(?![a-z0-9-])")
+                      r"(?:-(?:mi|ne|le|l|i|o))+(?![a-z0-9-])")
 
 
 def without_clitics(folded: str) -> str:

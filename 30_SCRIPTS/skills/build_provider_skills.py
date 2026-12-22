@@ -40,6 +40,7 @@ ROOT = Path(__file__).resolve().parents[2]
 POLICY_PATH = ROOT / "04_CONFIG" / "claude_model_routing.json"
 CATALOGUE_PATH = ROOT / "04_CONFIG" / "provider_native_catalogues.json"
 ROUTER_SRC = ROOT / "03_IMPLEMENTATION" / "packages" / "routing" / "claude_model_router.py"
+PRIVACY_SRC = ROUTER_SRC.with_name("privacy_signals.py")
 ROUTE_SRC = ROOT / ".claude" / "skills" / "cost-router" / "lib" / "route.py"
 RUNTIMES = ("codex", "gemini_cli", "antigravity")
 RUNTIME_ALIASES = {"gemini": "gemini_cli"}
@@ -136,6 +137,11 @@ CORE_RULES = """## Delegation, review and proof
   (changes files), `reviewer` (read-only check), `main` (stays in this session).
 - Verification: when the receipt names `native_verifier_model`, a second agent on that model, in a fresh
   context, reviews the result before DONE. Without helper agents, say it was not independently verified.
+- Local only: when the receipt says `local_only`, the text must not leave this machine and the native model
+  fields are null. Give it to no helper agent and to no other cloud model: use a model on this machine, or
+  stop and ask the owner. This session is itself a cloud model, so do not open the private files here.
+- `vault_route` (tool of the vault's MCP server) also reads the vault's own risk words: where it asks for a
+  higher risk or a reviewer and this receipt does not, follow `vault_route`.
 - One resume per helper agent, then start a new one from a checkpoint of at most 40 lines.
 - Review rounds: at most 2; round 2 looks only at what changed since round 1; then the main session decides.
 - A check fails: retry once on `native_escalate_to` when the receipt has it.
@@ -246,6 +252,7 @@ def build_package(runtime: str, out_dir: Path, *, catalogue: dict | None = None,
         "policy.json": policy_raw,
         "native_catalogue.json": (json.dumps(native_cat, indent=2, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"),
         "lib/claude_model_router.py": ROUTER_SRC.read_bytes(),
+        "lib/privacy_signals.py": PRIVACY_SRC.read_bytes(),
         "lib/route.py": ROUTE_SRC.read_bytes(),
     }
     if runtime == "antigravity":

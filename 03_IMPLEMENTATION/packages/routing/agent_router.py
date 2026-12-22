@@ -13,6 +13,7 @@ class RoutingError(ValueError): pass
 # Work that is a judgement: with high or critical risk only a heavy runtime may take it.
 JUDGEMENT_CLASSES=("review","design","frontier")
 UNCLASSIFIED="unclassified"
+_TIER_BY_RANK={1:QualityTier.LIGHT,2:QualityTier.STANDARD}  # policy tier_rank of the light and the standard model
 _REQUIREMENT_LABEL={"writable":"write"}
 
 
@@ -23,10 +24,11 @@ def _default_policy() -> ClaudeModelPolicy:
 
 def _phrases(words: tuple[str,...]) -> re.Pattern[str]|None:
     """One pattern for a list of words and phrases, matched on whole words of folded text. Digits and `_`
-    end a word (`delete_user`, `secret2`); the words of a phrase may be joined by a space, `-` or `_`."""
+    end a word (`delete_user`, `secret2`); the words of a phrase may be joined by a space, `-` or `_`.
+    A `*` in a listed word stands for any letters: `deploy*` is also "deployeaza" and "deploymentul"."""
     folded=sorted({fold(w) for w in words if w.strip()},key=len,reverse=True)
     if not folded: return None
-    body="|".join(r"[\s_-]+".join(map(re.escape,w.split(" "))) for w in folded)
+    body="|".join(r"[\s_-]+".join(re.escape(part).replace(r"\*",r"[^\W\d_]*") for part in w.split(" ")) for w in folded)
     return re.compile(rf"(?<![^\W\d_])(?:{body})(?![^\W\d_])")
 
 
@@ -48,6 +50,7 @@ class TaskProfile:
     requires:frozenset[str]          # properties the runtime itself must have
     write:bool
     security:bool
+    model_floor:QualityTier          # what the shared classifier asks of the model at this risk
     warnings:tuple[str,...]=()
 
     @property
@@ -68,12 +71,14 @@ class AgentRouter:
     def _fingerprint(text:str)->str:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
-    def _classify(self, goal:str)->tuple[str,RiskLevel]:
-        """Task class and risk of the shared classifier (claude_model_router), the one the cost-router uses.
-        Its Claude model is not used here: which runtime runs the work is decided below."""
+    def _classify(self, goal:str, risk:RiskLevel)->tuple[str,RiskLevel,QualityTier]:
+        """Task class, risk and model tier of the shared classifier (claude_model_router), the one the cost-router
+        uses. Which runtime runs the work is decided below; the tier only warns when that runtime is a lighter one."""
         try:
             policy=self._policy or _default_policy()
-            return classify_route(policy,goal).task_class, RiskLevel[detect_risk(policy,goal)[0].upper()]
+            risk=max(risk,RiskLevel[detect_risk(policy,goal)[0].upper()])
+            decision=classify_route(policy,goal,risk=risk.name.lower())
+            return decision.task_class, risk, _TIER_BY_RANK.get(policy.rank(decision.model),QualityTier.HEAVY)
         except Exception as exc:  # an unusable policy must not turn into "medium risk, no verifier"
             raise RoutingError(f"task classifier unusable: {type(exc).__name__}") from exc
 
@@ -81,9 +86,9 @@ class AgentRouter:
         if not request.goal.strip(): raise RoutingError("goal must not be empty")
         texts=_readings(request.goal)
         def found(pattern): return pattern is not None and any(pattern.search(t) for t in texts)
-        task_class,risk=self._classify(request.goal)
+        risk=max([request.risk]+[level for level,pattern in self._risk_signals.items() if found(pattern)])
+        task_class,risk,model_floor=self._classify(request.goal,risk)
         rule=self.registry.signals.task_classes.get(task_class)
-        risk=max([request.risk,risk]+[level for level,pattern in self._risk_signals.items() if found(pattern)])
 
         warnings=[]
         privacy=request.privacy
@@ -117,7 +122,7 @@ class AgentRouter:
             if local: quality=min(quality,QualityTier.STANDARD)
         if risk>=RiskLevel.HIGH and task_class in JUDGEMENT_CLASSES: quality=max(quality,QualityTier.HEAVY)
         return TaskProfile(task_class,rule,stated,frozenset(recognised),risk,privacy,QualityTier(quality),
-                           frozenset(requires),write,security,tuple(warnings))
+                           frozenset(requires),write,security,model_floor,tuple(warnings))
 
     def normalize(self, request: TaskRequest) -> dict[str,Any]:
         p=self.profile(request)
@@ -241,6 +246,9 @@ class AgentRouter:
             lacks=[_REQUIREMENT_LABEL.get(x,x) for x in sorted(p.requires) if not getattr(rt,x)]
             if lacks: out.append(f"text_only_runtime: {rt.id} answers in text; it lacks {', '.join(lacks)}")
             if "visual" in p.capabilities and not rt.visual: out.append(f"runtime_without_visual: {rt.id} cannot look at the result")
+            if p.risk>=RiskLevel.HIGH and primary.model_tier<p.model_floor:
+                out.append(f"model_floor: {p.risk.name.lower()} risk work of this kind needs the {p.model_floor.name.lower()} tier: "
+                           f"keep it in the main session, or start {rt.id} on a model of that tier")
         if status==RouteStatus.ROUTED:
             # a program on PATH says nothing about its login or subscription
             for rid in dict.fromkeys(x.runtime_id for x in (primary,verifier) if x is not None):

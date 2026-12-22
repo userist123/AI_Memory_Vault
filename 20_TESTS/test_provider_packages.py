@@ -116,6 +116,7 @@ def test_whole_corpus_is_identical_to_main_in_every_package(built, pkg):
         got = json.loads(json.dumps(mod.receipt(mod.decide(e["goal"]))))
         for extra in ("goal", "policy_version", "policy_sha256", *NATIVE_FIELDS):
             got.pop(extra, None)
+        assert got.pop("local_only") is False, f"{pkg}: {e['goal']!r}"
         if e["goal"] in EXPECTED_DOWNGRADES:
             assert e["main"]["task_class"] == "implement" and got["task_class"] == "explore"
             continue
@@ -158,6 +159,40 @@ def test_the_receipt_says_who_verifies_and_who_takes_over(built, rt):
         roles = {"explore": "explorer", "summarize": "explorer", "implement": "worker", "review": "reviewer"}
         assert got["role"] == (roles.get(got["task_class"], "main") if got["subagent"] else "main")
     assert seen == {"native_verifier_model", "native_escalate_to"}, "the vectors must exercise both"
+
+
+LOCAL_ONLY_GOALS = ("Rezuma acest document medical, datele nu pleaca de pe laptop",
+                    "Fix the parser of the patient export. Nothing may leave this computer.")
+
+
+@pytest.mark.parametrize("pkg", PACKAGES)
+@pytest.mark.parametrize("goal", LOCAL_ONLY_GOALS)
+def test_local_only_work_is_given_to_no_cloud_model(built, pkg, goal):
+    got = _cli(built[pkg], goal)
+    assert got["local_only"] is True and got["subagent"] is None
+    named = [got[k] for k in got if k.startswith("native_") and k != "native_runtime"]
+    assert named == ([] if pkg == "claude" else [None] * 3)
+    p = subprocess.run([sys.executable, str(built[pkg]), goal], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert "local only" in p.stdout and not any(word in p.stdout for word in ("haiku", "sonnet", "opus", "flash", "gpt"))
+    asked = subprocess.run([sys.executable, str(built[pkg]), "Rezuma documentul", "--local-only", "--json"],
+                           capture_output=True, timeout=60)
+    assert json.loads(asked.stdout.decode("utf-8"))["local_only"] is True
+
+
+@pytest.mark.parametrize("pkg", PACKAGES)
+def test_ordinary_work_is_not_taken_for_local_only(built, pkg):
+    got = _cli(built[pkg], "Implement offline mode for the player and run the tests locally")
+    assert got["local_only"] is False and got["subagent"] == "vault-worker"
+
+
+def test_a_privacy_order_is_read_where_an_order_stands(built):
+    """At the start or at the end of a long prompt; the middle is pasted text and may talk about anything."""
+    decide = _load(built["claude"], "window").decide
+    order, page = "Nothing may leave this computer.", "The meeting moved to Tuesday.\n" * 400
+    local = {name: "privacy:local_only" in decide(text).applied_rules for name, text in
+             {"start": f"Summarize the notes. {order}\n{page}", "end": f"Summarize the notes.\n{page}{order}",
+              "middle": f"Summarize the notes.\n{page}{order}\n{page}", "none": f"Summarize the notes.\n{page}"}.items()}
+    assert local == {"start": True, "end": True, "middle": False, "none": False}
 
 
 @pytest.mark.parametrize("rt", bps.RUNTIMES)
@@ -230,6 +265,8 @@ def test_repo_copies_do_not_drift_from_the_canonical_policy_and_router():
     assert (agents / "policy.json").read_bytes() == POLICY_FILE.read_bytes()
     assert (agents / "lib" / "claude_model_router.py").read_bytes() == bps.ROUTER_SRC.read_bytes()
     assert (agents / "lib" / "route.py").read_bytes() == CLAUDE_ROUTE.read_bytes()
+    for lib in (agents / "lib", CLAUDE_ROUTE.parent):
+        assert (lib / "privacy_signals.py").read_bytes() == bps.PRIVACY_SRC.read_bytes(), lib
 
 
 # -- install / verify ---------------------------------------------------------------------------

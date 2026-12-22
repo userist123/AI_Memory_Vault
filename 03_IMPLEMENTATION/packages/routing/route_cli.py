@@ -29,13 +29,29 @@ def _add_goal(x):
     g=x.add_mutually_exclusive_group(required=True)
     g.add_argument("--goal"); g.add_argument("--goal-stdin",action="store_true",help="read the goal from standard input (UTF-8)")
 
+_USAGE_EXIT=64  # argparse would exit with 2, which here means "the work is done, check it"
+_ROUTE_CODES=f"""exit code of `route`: 0 a route exists (ROUTED or PLANNED), 1 BLOCKED, {_USAGE_EXIT} wrong usage"""
+_DISPATCH_CODES=_ROUTE_CODES+"""
+exit code of `dispatch --execute`:
+  0  the work is done
+  1  nothing was done, or it failed; `status` and `error` say why
+  2  the work is done and waits for the independent check: run `verify`, do not dispatch it again
+  3  a hand-off that a person pastes into a chat app"""
+_VERIFY_CODES=f"""exit code: 0 PASS, 1 FAIL, 2 no verdict (unknown task, another goal, unfinished work, verifier not
+available), {_USAGE_EXIT} wrong usage"""
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr); self.exit(_USAGE_EXIT,f"{self.prog}: error: {message}\n")
+
 def build_parser():
-    p=argparse.ArgumentParser(prog="python -m routing.route_cli")
+    p=_Parser(prog="python -m routing.route_cli")
     sub=p.add_subparsers(dest="cmd",required=True)
     q=sub.add_parser("probe"); q.add_argument("--runtime",action="append")
     q.add_argument("--json",action="store_true")
-    for name in ("route","dispatch"):
-        x=sub.add_parser(name)
+    plain=argparse.RawDescriptionHelpFormatter
+    for name,codes in (("route",_ROUTE_CODES),("dispatch",_DISPATCH_CODES)):
+        x=sub.add_parser(name,epilog=codes,formatter_class=plain)
         _add_goal(x); x.add_argument("--capability",action="append",default=[])
         x.add_argument("--runtime"); x.add_argument("--agent"); x.add_argument("--risk",choices=["low","medium","high","critical"],default="medium")
         x.add_argument("--subagent",help="judge this Claude Code subagent type (vault-worker, vault-reviewer, Explore)")
@@ -46,12 +62,10 @@ def build_parser():
         x.add_argument("--write",action="store_true"); x.add_argument("--tool-use",action="store_true")
         x.add_argument("--verify",action="store_true"); x.add_argument("--source-agent",default="router_cli")
         x.add_argument("--accept",action="append",default=[]); x.add_argument("--execute",action="store_true")
-    v=sub.add_parser("verify",help="let the route's verifier judge a finished dispatch; attests nothing")
+    v=sub.add_parser("verify",help="let the route's verifier judge a finished dispatch; attests nothing",epilog=_VERIFY_CODES,formatter_class=plain)
     v.add_argument("--task",required=True); _add_goal(v); v.add_argument("--accept",action="append",default=[])
     return p
 
-# Exit code reflects the outcome: 0 completed, 2 awaiting independent verification, 3 a hand-off that a person
-# must paste into a chat app, 1 anything else.
 _EXIT_BY_DISPATCH={"completed":0,"pending-verification":2,"input-required":3}
 
 def _interrupt(*_):
@@ -64,14 +78,19 @@ def main():
     try: code=_main()
     except (RegistryError, RoutingError, DispatchError) as exc:
         print(json.dumps({"status":"BLOCKED","rejected":[f"{type(exc).__name__}: {exc}"],"warnings":[]},ensure_ascii=False,indent=2))
-        code=1
+        code=2 if sys.argv[1:2]==["verify"] else 1  # 1 is the verdict FAIL there
     except KeyboardInterrupt:
         print("interrupted",file=sys.stderr); code=130
     if code: raise SystemExit(code)
 
+def _typed(arg:str)->str:
+    """An argument as the UTF-8 it was typed in: under LC_ALL=C Python hands over broken letters, and with them
+    a Romanian order such as "Șterge baza de date" would lose its risk."""
+    try: return os.fsencode(arg).decode("utf-8")
+    except UnicodeError: return arg.encode("utf-8",errors="replace").decode("utf-8")
+
 def _goal(a)->str:
-    raw=sys.stdin.buffer.read().decode("utf-8",errors="replace") if a.goal_stdin else a.goal
-    return raw.encode("utf-8",errors="replace").decode("utf-8")
+    return sys.stdin.buffer.read().decode("utf-8",errors="replace") if a.goal_stdin else _typed(a.goal)
 
 def _requested_runtime(reg, a)->str|None:
     if not a.subagent: return a.runtime
