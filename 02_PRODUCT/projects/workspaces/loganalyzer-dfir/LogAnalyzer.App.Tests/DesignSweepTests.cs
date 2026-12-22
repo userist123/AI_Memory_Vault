@@ -549,7 +549,7 @@ public sealed class DesignSweepTests
         Assert.Contains("<ColumnDefinition Width=\"Auto\"/>", card);
         var ad = StripXmlComments(Read(Path.Combine(AppDir(), "Views/ActiveDirectoryAuditView.xaml")));
         var ribbon = ad.Substring(ad.IndexOf("<UniformGrid Grid.Row=\"1\"", StringComparison.Ordinal), ad.IndexOf("</UniformGrid>", StringComparison.Ordinal) - ad.IndexOf("<UniformGrid Grid.Row=\"1\"", StringComparison.Ordinal));
-        Assert.Equal(6, Regex.Matches(ribbon, @"FontSize=""12"" FontWeight=""SemiBold"" Foreground=""\{StaticResource TextMutedBrush\}"" TextWrapping=""Wrap""").Count);
+        Assert.Equal(5, Regex.Matches(ribbon, @"FontSize=""12"" FontWeight=""SemiBold"" Foreground=""\{StaticResource TextMutedBrush\}"" TextWrapping=""Wrap""").Count);
         Assert.DoesNotContain("FontSize=\"8.5\"", ribbon);
         var risk = StripXmlComments(Read(Path.Combine(AppDir(), "Views/RiskAnalysisView.xaml")));
         Assert.DoesNotContain("TextTrimming", risk);

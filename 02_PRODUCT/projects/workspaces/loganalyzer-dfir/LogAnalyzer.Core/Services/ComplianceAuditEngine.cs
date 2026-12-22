@@ -7,9 +7,8 @@ namespace LogAnalyzer.Core.Services
 {
     /// <summary>
     /// Legacy compliance matrix over the summaries of the SQLCipher/ParsedEvent path.
-    /// It cannot prove conformity: the absence of events in a log is not evidence that a control is met
-    /// (the log may not cover it). So a control is NON-CONFORM / ATENȚIE only when the summaries show something,
-    /// and otherwise NEEVALUAT (not assessed). This engine never returns CONFORM.
+    /// It cannot prove conformity or its absence: it only points to findings related to a text. A row is ATENȚIE only when the summaries show something,
+    /// and otherwise NEEVALUAT (not assessed). This engine never returns CONFORM or NON-CONFORM.
     /// The formal control audit with evidence is the station/domain control audit (ControlStatus), not this matrix.
     /// </summary>
     public class ComplianceAuditEngine
@@ -36,9 +35,9 @@ namespace LogAnalyzer.Core.Services
                 Framework = "HG 585/2002 (România)",
                 ArticleOrControl = "Control Acces Privilegii (articol neconfirmat)",
                 ControlTitle = "Gestiunea și Auditarea Rolurilor Administrative",
-                Status = hg585Finding ? ComplianceStatus.NonConform : ComplianceStatus.NotAssessed,
+                Status = hg585Finding ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
                 EvidenceSummary = $"Modificări Admini AD: {adSummary?.PrivilegedGroupChanges ?? 0}, Modificări Admini SAM: {samSummary?.LocalAdminGroupModifications ?? 0}, Alterări Politici: {policyTamper}" + (hg585Finding ? "" : NoFindingNote),
-                RequiredAction = hg585Finding ? "Revizuirea imediată a numirilor în grupurile administrative și raportarea incidentului către Ofițerul de Securitate." : NotAssessedAction
+                RequiredAction = hg585Finding ? "Verificați numirile în grupurile administrative și modificările de politică; dacă nu sunt autorizate, anunțați ofițerul de securitate." : NotAssessedAction
             });
 
             // 2. Directiva NIS2 (UE 2022/2555) - Incident Response & Lanț de Aprovizionare (TODO owner: articolul exact)
@@ -48,16 +47,16 @@ namespace LogAnalyzer.Core.Services
                 Framework = "Directiva NIS2 (UE 2022/2555)",
                 ArticleOrControl = "Securitatea Lanțului & Incident Response (articol neconfirmat)",
                 ControlTitle = "Capabilități de Detecție și Răspuns la Atacuri Avansate",
-                Status = criticalThreats > 1 ? ComplianceStatus.NonConform : ComplianceStatus.NotAssessed,
+                Status = criticalThreats > 1 ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
                 EvidenceSummary = $"Atacuri Kerberos / AD: {adSummary?.KerberosAttacksDetected ?? 0}, Semnături YARA Malicioase: {yaraCount}" + (criticalThreats > 1 ? "" : criticalThreats == 1 ? ". O detecție observată, sub pragul de neconformitate; nu este o evaluare de conformitate." : NoFindingNote),
-                RequiredAction = criticalThreats > 1 ? "Inițiați raportarea timpurie de 24h conform OUG 155/2024 / mecanismului CSIRT." : NotAssessedAction
+                RequiredAction = criticalThreats > 1 ? "Verificați detecțiile; dacă incidentul se confirmă, evaluați obligațiile de raportare (OUG 155/2024)." : NotAssessedAction
             });
 
             // 3. ISO/IEC 27042 - Clauza 7.4 (Integritatea Lanțului de Custodie)
             results.Add(new ComplianceCheckResult
             {
                 Framework = "ISO/IEC 27042",
-                ArticleOrControl = "Clauza 7.4 / Integritatea Lanțului de Custodie",
+                ArticleOrControl = "Integritatea probelor (clauză neconfirmată)",
                 ControlTitle = "Păstrarea Integrității Probatorii cu Hash Criptografic SHA-256",
                 Status = ComplianceStatus.NotAssessed,
                 EvidenceSummary = "Acest modul nu verifică integritatea probelor. Integritatea se verifică în fluxul de investigație (SHA-256 înainte și după parsare) și în lanțul de custodie al cazului.",
@@ -80,10 +79,10 @@ namespace LogAnalyzer.Core.Services
             results.Add(new ComplianceCheckResult
             {
                 Framework = "PCI-DSS v4.0",
-                ArticleOrControl = "Cerința 8.3 & 10.2 / Audit Log & Autentificare",
+                ArticleOrControl = "Jurnalizare și autentificare (cerință neconfirmată)",
                 ControlTitle = "Protecția Mecanismelor de Autentificare și Contorizare Blocări",
                 Status = ComplianceStatus.NotAssessed,
-                EvidenceSummary = $"Blocări de Conturi (EID 4740): {adSummary?.AccountLockouts ?? 0}, Resetări Parole (EID 4724): {adSummary?.PasswordResets ?? 0}. Numărătorile nu constituie o evaluare a cerinței 8.3 / 10.2.",
+                EvidenceSummary = $"Blocări de Conturi (EID 4740): {adSummary?.AccountLockouts ?? 0}, Resetări Parole (EID 4724): {adSummary?.PasswordResets ?? 0}. Numărătorile nu constituie o evaluare a cerinței.",
                 RequiredAction = NotAssessedAction
             });
 

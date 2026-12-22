@@ -12,21 +12,21 @@ namespace LogAnalyzer.Core.Services
         public string GenerateCsvReport(AdAuditSummary summary, IEnumerable<KerberosAdFinding> findings, IEnumerable<UbaAnomalyItem> ubaAnomalies)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("=== RAPORT DE AUDIT ACTIVE DIRECTORY (ADAUDIT PLUS SUITE) ===");
-            sb.AppendLine($"Data Generarii,{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
+            sb.AppendLine("=== RAPORT DE AUDIT ACTIVE DIRECTORY ===");
+            sb.AppendLine($"Data generării,{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
             sb.AppendLine($"Evenimente AD Totale,{summary.TotalAdEventsAnalyzed}");
             sb.AppendLine($"Conturi Create,{summary.UserAccountsCreated}");
             sb.AppendLine($"Conturi Modificate,{summary.UserAccountsModified}");
-            sb.AppendLine($"Conturi Sterse,{summary.UserAccountsDeleted}");
-            sb.AppendLine($"Resetari Parole,{summary.PasswordResets}");
-            sb.AppendLine($"Blocari Conturi (Lockout),{summary.AccountLockouts}");
-            sb.AppendLine($"Modificari Grupuri Privilegiate,{summary.PrivilegedGroupChanges}");
-            sb.AppendLine($"Modificari Politici GPO,{summary.GpoPolicyChanges}");
-            sb.AppendLine($"Atacuri Kerberos/AD Detectate,{summary.KerberosAttacksDetected}");
+            sb.AppendLine($"Conturi șterse,{summary.UserAccountsDeleted}");
+            sb.AppendLine($"Resetări de parole,{summary.PasswordResets}");
+            sb.AppendLine($"Blocări de conturi,{summary.AccountLockouts}");
+            sb.AppendLine($"Modificări grupuri privilegiate,{summary.PrivilegedGroupChanges}");
+            sb.AppendLine($"Modificări de politici (GPO),{summary.GpoPolicyChanges}");
+            sb.AppendLine($"Indicii Kerberos/AD,{summary.KerberosAttacksDetected}");
             sb.AppendLine();
 
-            sb.AppendLine("=== DETECȚII ATACURI ACTIVE DIRECTORY & KERBEROS ===");
-            sb.AppendLine("Categorie,Tip Atac,Severitate,Cont Tinta,MITRE ID,Sursa IP,Sumar Analiza,Recomandare Containment,Data Detectiei");
+            sb.AppendLine("=== INDICII ACTIVE DIRECTORY ȘI KERBEROS ===");
+            sb.AppendLine("Categorie,Tip Atac,Severitate,Cont țintă,MITRE ID,Sursă IP,Sumar Analiza,Recomandare Containment,Data evenimentului");
 
             if (findings != null)
             {
@@ -37,14 +37,14 @@ namespace LogAnalyzer.Core.Services
             }
             sb.AppendLine();
 
-            sb.AppendLine("=== ANALITICĂ COMPORTAMENTALĂ UTILIZATORI (UBA LOGON ANOMALIES) ===");
-            sb.AppendLine("Utilizator,Tip Anomalie,Severitate,Scor Risc,Statie / Sursa,Descriere,Data Eveniment");
+            sb.AppendLine("=== CONECTĂRI DE VERIFICAT ===");
+            sb.AppendLine("Utilizator,Tip,Severitate,Stație,Descriere,Data evenimentului");
 
             if (ubaAnomalies != null)
             {
                 foreach (var u in ubaAnomalies)
                 {
-                    sb.AppendLine($"\"{Escape(u.Username)}\",\"{Escape(u.AnomalyType)}\",\"{u.Severity}\",{u.RiskWeight},\"{Escape(u.Workstation)}\",\"{Escape(u.Description)}\",\"{u.Timestamp:yyyy-MM-dd HH:mm:ss}\"");
+                    sb.AppendLine($"\"{Escape(u.Username)}\",\"{Escape(u.AnomalyType)}\",\"{u.Severity}\",\"{Escape(u.Workstation)}\",\"{Escape(u.Description)}\",\"{EventTimeText.Utc(u.Timestamp)}\"");
                 }
             }
 

@@ -223,7 +223,7 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<MitreTacticColumn> MitreTacticColumns { get; set; } = new();
         [ObservableProperty] private string _provenanceStatusMessage = "Lanțul de custodie nu a fost verificat în această sesiune";
 
-        // ADAudit Plus & Active Directory Analytics Properties
+        // Active Directory page
         [ObservableProperty] private int _adEventsAnalyzedCount = 0;
         [ObservableProperty] private int _adAccountsCreatedCount = 0;
         [ObservableProperty] private int _adAccountsModifiedCount = 0;
@@ -245,7 +245,8 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<DnsAuditFinding> DnsFindings { get; set; } = new();
         public ObservableCollection<ComplianceCheckResult> ComplianceResults { get; set; } = new();
         public ObservableCollection<AdAttributeDelta> AdAttributeDeltas { get; set; } = new();
-        public ObservableCollection<AzureAdFinding> AzureAdFindings { get; set; } = new();
+        /// <summary>How much of the stored events the Active Directory rows were computed from.</summary>
+        [ObservableProperty] private string _adAnalysisScopeText = string.Empty;
         public ObservableCollection<FileServerAuditFinding> FileServerFindings { get; set; } = new();
         public ObservableCollection<EmployeeSessionActivity> EmployeeActivities { get; set; } = new();
 
@@ -255,7 +256,6 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly DnsAuditEngine _dnsAuditEngine = new();
         private readonly ComplianceAuditEngine _complianceAuditEngine = new();
         private readonly AdAttributeDeltaEngine _adDeltaEngine = new();
-        private readonly AzureAdAuditEngine _azureAdEngine = new();
         private readonly FileServerAuditEngine _fileServerEngine = new();
         private readonly EmployeeActivityAuditEngine _employeeActivityEngine = new();
         private readonly AdAuditHtmlReportService _adAuditHtmlReportService = new();
@@ -1051,7 +1051,7 @@ namespace LogAnalyzer.UI.ViewModels
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere CSV (*.csv)|*.csv",
-                FileName = $"ADAudit_Plus_Report_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
+                FileName = $"Raport_AD_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
             };
 
             if (dialog.ShowDialog() == true)
@@ -1074,11 +1074,11 @@ namespace LogAnalyzer.UI.ViewModels
                     var csv = _adAuditReportService.GenerateCsvReport(summary, KerberosFindings, UbaAnomalies);
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "csv-adaudit", KerberosFindings.Count + UbaAnomalies.Count, dialog.FileName,
                             () => File.WriteAllText(dialog.FileName, csv, Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
-                    MessageBox.Show("Raportul complet ADAudit Plus (AD & UBA) a fost exportat cu succes!", "Export ADAudit Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show("Raportul Active Directory (CSV) a fost exportat.", "Export reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Eroare la exportul raportului ADAudit: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show($"Eroare la exportul raportului Active Directory: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
         }
@@ -1090,7 +1090,7 @@ namespace LogAnalyzer.UI.ViewModels
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere HTML (*.html)|*.html",
-                FileName = $"ADAudit_Executive_Report_{DateTime.Now:yyyyMMdd_HHmmss}.html"
+                FileName = $"Raport_executiv_AD_{DateTime.Now:yyyyMMdd_HHmmss}.html"
             };
 
             if (dialog.ShowDialog() == true)
@@ -1131,7 +1131,7 @@ namespace LogAnalyzer.UI.ViewModels
 
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "html-adaudit", KerberosFindings.Count + StandaloneSamFindings.Count + UbaAnomalies.Count, dialog.FileName,
                             () => File.WriteAllText(dialog.FileName, html, Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
-                    MessageBox.Show("Raportul Executiv HTML ADAudit Plus a fost exportat cu succes!", "Export HTML Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show("Raportul executiv HTML a fost exportat.", "Export HTML Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
@@ -1147,7 +1147,7 @@ namespace LogAnalyzer.UI.ViewModels
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere PDF (*.pdf)|*.pdf",
-                FileName = $"ADAudit_Executive_Report_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
+                FileName = $"Raport_executiv_AD_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
             };
 
             if (dialog.ShowDialog() == true)
@@ -1186,11 +1186,10 @@ namespace LogAnalyzer.UI.ViewModels
                                 StandaloneSamFindings,
                                 UbaAnomalies,
                                 ComplianceResults,
-                                AzureAdFindings,
                                 FileServerFindings,
                                 IsAirGappedMode)) is { } refused) { ShowExportRefused(refused); return; }
 
-                    MessageBox.Show("Raportul Executiv PDF ADAudit Plus a fost exportat cu succes!", "Export PDF Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show("Raportul executiv PDF a fost exportat.", "Export PDF Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
@@ -2337,10 +2336,10 @@ namespace LogAnalyzer.UI.ViewModels
                     var samSummary = _samAuditEngine.GetSummary(ev);
                     return new
                     {
-                        Events = ev, Anomalies = anomalies, Yara = yara, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
+                        Total = _databaseService.GetEventsCount(null, null, null), Events = ev, Anomalies = anomalies, Yara = yara, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
                         SamSummary = samSummary, Sam = _samAuditEngine.Analyze(ev), Dns = _dnsAuditEngine.Analyze(ev),
                         Compliance = _complianceAuditEngine.Evaluate(ev, ad, samSummary, yara.Count, anomalies.Count),
-                        Deltas = _adDeltaEngine.ExtractDeltas(ev), Azure = _azureAdEngine.Analyze(ev), Files = _fileServerEngine.Analyze(ev),
+                        Deltas = _adDeltaEngine.ExtractDeltas(ev), Files = _fileServerEngine.Analyze(ev),
                         Employees = _employeeActivityEngine.AnalyzeWorkHours(ev),
                         Lolbas = _lolbasEngine.Analyze(ev), Multi = _correlationEngine.CorrelateEvents(ev),
                     };
@@ -2378,8 +2377,11 @@ namespace LogAnalyzer.UI.ViewModels
                     ExplainableRiskFactors.Add(factor);
                 }
 
-                // Analiză ADAudit Plus & Kerberos Active Directory
+                // Analiză: Plus & Kerberos Active Directory
                 var adSummary = bg.Ad;
+                AdAnalysisScopeText = bg.Total > eventsForAnalysis.Count
+                    ? $"Analizate cele mai noi {eventsForAnalysis.Count:N0} din {bg.Total:N0} evenimente; restul nu intră în tabelele și cifrele de mai jos."
+                    : $"Analizate {eventsForAnalysis.Count:N0} evenimente.";
                 AdEventsAnalyzedCount = adSummary.TotalAdEventsAnalyzed;
                 AdAccountsCreatedCount = adSummary.UserAccountsCreated;
                 AdAccountsModifiedCount = adSummary.UserAccountsModified;
@@ -2405,7 +2407,7 @@ namespace LogAnalyzer.UI.ViewModels
                     UbaAnomalies.Add(uf);
                 }
 
-                // Analiză ADAudit Standalone PC & SAM Forensics (pentru PC-uri izolate / fără domeniu)
+                // Analiză: Standalone PC & SAM Forensics (pentru PC-uri izolate / fără domeniu)
                 var samSummary = bg.SamSummary;
                 SamAccountsCreatedCount = samSummary.LocalAccountsCreated;
                 SamAccountsDeletedCount = samSummary.LocalAccountsDeleted;
@@ -2421,7 +2423,7 @@ namespace LogAnalyzer.UI.ViewModels
                     StandaloneSamFindings.Add(sf);
                 }
 
-                // Analiză ADAudit DNS Server & Zone Changes
+                // Analiză: DNS Server & Zone Changes
                 var dnsFindings = bg.Dns;
                 DnsFindings.Clear();
                 foreach (var df in dnsFindings)
@@ -2437,7 +2439,7 @@ namespace LogAnalyzer.UI.ViewModels
                     ComplianceResults.Add(cr);
                 }
 
-                // Analiză ADAudit Delta Valori Atribute Active Directory (Before / After)
+                // Analiză: Delta Valori Atribute Active Directory (Before / After)
                 var deltas = bg.Deltas;
                 AdAttributeDeltas.Clear();
                 foreach (var d in deltas)
@@ -2445,15 +2447,7 @@ namespace LogAnalyzer.UI.ViewModels
                     AdAttributeDeltas.Add(d);
                 }
 
-                // Analiză ADAudit Azure AD & Cloud Hybrid Identity
-                var azure = bg.Azure;
-                AzureAdFindings.Clear();
-                foreach (var az in azure)
-                {
-                    AzureAdFindings.Add(az);
-                }
-
-                // Analiză ADAudit File Server, NAS & Ransomware Pattern
+                // Analiză: File Server, NAS & Ransomware Pattern
                 var files = bg.Files;
                 FileServerFindings.Clear();
                 foreach (var fs in files)
@@ -2461,7 +2455,7 @@ namespace LogAnalyzer.UI.ViewModels
                     FileServerFindings.Add(fs);
                 }
 
-                // Analiză ADAudit Employee Work Hours & Session Activity
+                // Analiză: Employee Work Hours & Session Activity
                 var emp = bg.Employees;
                 EmployeeActivities.Clear();
                 foreach (var ea in emp)

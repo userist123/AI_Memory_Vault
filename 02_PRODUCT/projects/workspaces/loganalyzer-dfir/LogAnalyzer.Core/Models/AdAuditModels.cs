@@ -53,21 +53,6 @@ namespace LogAnalyzer.Core.Models
     }
 
     /// <summary>
-    /// Detecție securitate identitate hibridă Azure AD / Entra ID Cloud.
-    /// </summary>
-    public class AzureAdFinding
-    {
-        public string ActivityType { get; set; } = string.Empty;
-        public string UserPrincipalName { get; set; } = string.Empty;
-        public string Severity { get; set; } = "High";
-        public string SourceLocationOrIp { get; set; } = string.Empty;
-        public string MitreTechniqueId { get; set; } = "T1078.004";
-        public string Description { get; set; } = string.Empty;
-        public string RemediationActionRo { get; set; } = string.Empty;
-        public DateTime Timestamp { get; set; } = DateTime.UtcNow;
-    }
-
-    /// <summary>
     /// Detecție activitate fișiere pe servere Windows și stocare NAS.
     /// </summary>
     public class FileServerAuditFinding

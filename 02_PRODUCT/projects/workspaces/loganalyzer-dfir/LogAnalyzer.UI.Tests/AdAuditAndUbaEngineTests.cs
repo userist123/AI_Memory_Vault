@@ -88,7 +88,7 @@ namespace LogAnalyzer.UI.Tests
 
             Assert.NotNull(html);
             Assert.Contains("<!DOCTYPE html>", html);
-            Assert.Contains("ADAUDIT PLUS", html);
+            Assert.Contains("LogAnalyzer | Raport din evenimentele analizate", html);
             Assert.Contains("500", html);
         }
 
@@ -163,8 +163,8 @@ namespace LogAnalyzer.UI.Tests
             var engine = new DnsAuditEngine();
             var events = new List<ParsedEvent>
             {
-                new ParsedEvent { EventId = 258, Message = "DNS Server resource record modified", TimeCreated = DateTime.UtcNow },
-                new ParsedEvent { EventId = 259, Message = "DNS Server resource record deleted", TimeCreated = DateTime.UtcNow }
+                new ParsedEvent { EventId = 515, ProviderName = "Microsoft-Windows-DNSServer", Message = "DNS record created", TimeCreated = DateTime.UtcNow },
+                new ParsedEvent { EventId = 516, ProviderName = "Microsoft-Windows-DNSServer", Message = "DNS record deleted", TimeCreated = DateTime.UtcNow }
             };
 
             var findings = engine.Analyze(events);
@@ -207,23 +207,6 @@ namespace LogAnalyzer.UI.Tests
             Assert.Equal(2, deltas.Count);
             Assert.Contains(deltas, d => d.AttributeName.Contains("adminCount"));
             Assert.Contains(deltas, d => d.AttributeName.Contains("DONT_REQ_PREAUTH"));
-        }
-
-        [Fact]
-        public void AzureAdAuditEngine_Detects_GlobalAdminAndRiskySignIns()
-        {
-            var engine = new AzureAdAuditEngine();
-            var events = new List<ParsedEvent>
-            {
-                new ParsedEvent { EventId = 50126, ProviderName = "Microsoft-Windows-AzureAD-Authentication", Message = "Global Administrator role activated for user", TimeCreated = DateTime.UtcNow },
-                new ParsedEvent { EventId = 50126, ProviderName = "Microsoft-Windows-AzureAD-Authentication", Message = "Risky Sign-in / Impossible Travel detected", TimeCreated = DateTime.UtcNow }
-            };
-
-            var findings = engine.Analyze(events);
-
-            Assert.Equal(2, findings.Count);
-            Assert.Contains(findings, f => f.ActivityType.Contains("Global Administrator"));
-            Assert.Contains(findings, f => f.ActivityType.Contains("Impossible Travel"));
         }
 
         [Fact]

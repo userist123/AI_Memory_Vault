@@ -21,40 +21,38 @@ namespace LogAnalyzer.Core.Services
                  e.Message.Contains("Share Name:", StringComparison.OrdinalIgnoreCase) ||
                  e.Message.Contains("Object Name:", StringComparison.OrdinalIgnoreCase))).ToList();
 
-            // 1. Detecție Ransomware
+            // 1. Multe accese la nume cu extensii folosite de ransomware
             var lockedEvents = fileEvents.Where(e => e.Message != null && (e.Message.Contains(".locked", StringComparison.OrdinalIgnoreCase) || e.Message.Contains(".crypto", StringComparison.OrdinalIgnoreCase))).ToList();
             if (lockedEvents.Count >= 5)
             {
-                var first = lockedEvents.Min(e => e.TimeCreated);
-                var last = lockedEvents.Max(e => e.TimeCreated);
                 findings.Add(new FileServerAuditFinding
                 {
-                    ActivityType = "Ransomware Mass Encryption Attack",
-                    Severity = "Critical",
-                    SharePathOrFileName = ExtractShareOrFile(lockedEvents.FirstOrDefault()?.Message) ?? @"\\FileServer\DataShare\",
-                    AccessedBy = ExtractUserOrIp(lockedEvents.FirstOrDefault()?.Message),
-                    ServerHost = lockedEvents.FirstOrDefault()?.MachineName ?? "FileServer",
+                    ActivityType = "Indiciu de Ransomware: multe accese la fișiere .locked / .crypto",
+                    Severity = "High",
+                    SharePathOrFileName = ShareOrFile(lockedEvents[0]),
+                    AccessedBy = UserOf(lockedEvents[0]),
+                    ServerHost = lockedEvents[0].MachineName ?? EventFields.Unknown,
                     MitreTechniqueId = "T1486",
-                    Description = $"Identificate {lockedEvents.Count} fișiere redenumite/criptate (.locked). Risc iminent de atac ransomware.",
-                    RemediationActionRo = "Deconectați imediat sesiunea SMB a utilizatorului și opriți serviciul Server pe gazdă.",
-                    Timestamp = last
+                    Description = $"{lockedEvents.Count} evenimente de acces (4663 / 5145 / 4656) la nume cu extensia .locked sau .crypto. Coloanele arată primul eveniment. Evenimentele nu arată dacă fișierele sunt criptate.",
+                    RemediationActionRo = "Verificați fișierele și sesiunea contului; dacă sunt criptate, deconectați sesiunea SMB.",
+                    Timestamp = lockedEvents.Max(e => e.TimeCreated)
                 });
             }
 
-            // 2. Detecție Acces Folder Confidențial
+            // 2. Acces pe o cale cu nume sensibil
             var sensitiveEvents = fileEvents.Where(e => e.Message != null && (e.Message.Contains("Confidential", StringComparison.OrdinalIgnoreCase) || e.Message.Contains("salarii", StringComparison.OrdinalIgnoreCase))).ToList();
             foreach (var se in sensitiveEvents)
             {
                 findings.Add(new FileServerAuditFinding
                 {
-                    ActivityType = "Acces Neautorizat Director Confidențial",
-                    Severity = "High",
-                    SharePathOrFileName = ExtractShareOrFile(se.Message) ?? @"\\FileServer\Confidential\",
-                    AccessedBy = ExtractUserOrIp(se.Message),
-                    ServerHost = se.MachineName ?? "FileServer",
+                    ActivityType = "Acces pe o cale cu nume sensibil",
+                    Severity = "Medium",
+                    SharePathOrFileName = ShareOrFile(se),
+                    AccessedBy = UserOf(se),
+                    ServerHost = se.MachineName ?? EventFields.Unknown,
                     MitreTechniqueId = "T1039",
-                    Description = $"Acces înregistrat pe director sensibil ({ExtractShareOrFile(se.Message)}).",
-                    RemediationActionRo = "Verificați permisiunile NTFS și calitatea de membru în grupul de acces.",
+                    Description = $"Acces înregistrat (EID {se.EventId}) pe o cale care conține „Confidential” sau „salarii”. Aplicația nu știe dacă accesul era permis.",
+                    RemediationActionRo = "Verificați permisiunile NTFS și apartenența la grupul de acces.",
                     Timestamp = se.TimeCreated
                 });
             }
@@ -62,23 +60,9 @@ namespace LogAnalyzer.Core.Services
             return findings;
         }
 
-        private static string ExtractUserOrIp(string? msg)
-        {
-            if (string.IsNullOrEmpty(msg)) return "Utilizator";
-            var match = Regex.Match(msg, @"(?:TargetUserName|Account Name|Source IP|Caller):\s*([^\r\n\t,;]+)", RegexOptions.IgnoreCase);
-            if (match.Success)
-            {
-                var val = match.Groups[1].Value.Trim();
-                if (!string.IsNullOrEmpty(val) && !val.Equals("-")) return val;
-            }
-            return "Sesiune Rețea";
-        }
+        private static string UserOf(ParsedEvent e) => EventFields.Find(e, "SubjectUserName", "TargetUserName", "Account Name", "Caller") ?? EventFields.Unknown;
 
-        private static string? ExtractShareOrFile(string? msg)
-        {
-            if (string.IsNullOrEmpty(msg)) return null;
-            var match = Regex.Match(msg, @"(?:Share Name|Object Name|File Name):\s*([^\r\n\t,;]+)", RegexOptions.IgnoreCase);
-            return match.Success ? match.Groups[1].Value.Trim() : null;
-        }
+        private static string ShareOrFile(ParsedEvent e) =>
+            EventFields.Find(e, "ObjectName", "Object Name", "File Name") ?? EventFields.Get(e, "ShareName", "Share Name");
     }
 }

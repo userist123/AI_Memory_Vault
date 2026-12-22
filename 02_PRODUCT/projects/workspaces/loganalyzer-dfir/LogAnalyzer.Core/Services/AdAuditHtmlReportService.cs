@@ -25,7 +25,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine(HtmlText.CspMetaTag);
             sb.AppendLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"/>");
             
-            string title = isAirGapped ? "Raport Securitate & Audit Forensic Stație Standalone (HG 585 / ISO 27042)" : "Raport Executiv Securitate Active Directory & Enterprise SOC";
+            string title = isAirGapped ? "Raport Securitate & Audit Forensic Stație Standalone (HG 585 / ISO 27042)" : "Raport de audit Active Directory";
             sb.AppendLine($"<title>{HtmlText.Encode(title)}</title>");
             sb.AppendLine("<style>");
             sb.AppendLine("body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0A0E17; color: #E2E8F0; margin: 0; padding: 32px; line-height: 1.5; }");
@@ -56,10 +56,10 @@ namespace LogAnalyzer.Core.Services
             // Header
             sb.AppendLine("<div class=\"header\">");
             sb.AppendLine("<div>");
-            sb.AppendLine($"<h1 class=\"title\">{(isAirGapped ? "STANDALONE ENDPOINT FORENSICS &amp; SAM AUDIT" : "ACTIVE DIRECTORY &amp; ENTERPRISE ADAUDIT 360")}</h1>");
-            sb.AppendLine($"<div class=\"subtitle\">ADAUDIT PLUS &amp; FORENSIC SUITE | Raport Executiv Forensice &amp; Conformitate Securitate | Generat la: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC</div>");
+            sb.AppendLine($"<h1 class=\"title\">{(isAirGapped ? "STANDALONE ENDPOINT FORENSICS &amp; SAM AUDIT" : "AUDIT ACTIVE DIRECTORY")}</h1>");
+            sb.AppendLine($"<div class=\"subtitle\">LogAnalyzer | Raport din evenimentele analizate | Generat la: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC</div>");
             sb.AppendLine("</div>");
-            sb.AppendLine($"<div class=\"badge-mode\">{(isAirGapped ? "Ediție Standalone / Air-Gapped" : "Ediție Network SOC Enterprise")}</div>");
+            sb.AppendLine($"<div class=\"badge-mode\">{(isAirGapped ? "Ediție Standalone / Air-Gapped" : "Ediție de rețea")}</div>");
             sb.AppendLine("</div>");
 
             if (isAirGapped)
@@ -98,13 +98,13 @@ namespace LogAnalyzer.Core.Services
                 sb.AppendLine("<div class=\"kpi-grid\">");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Evenimente Active Directory</div><div class=\"card-val\">{HtmlText.Encode(adSummary.TotalAdEventsAnalyzed)}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Grupuri Domain Admins</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(adSummary.PrivilegedGroupChanges)}</div></div>");
-                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Atacuri Kerberos / AD</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(adSummary.KerberosAttacksDetected)}</div></div>");
+                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Indicii Kerberos / AD</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(adSummary.KerberosAttacksDetected)}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Modificări Politici GPO</div><div class=\"card-val\" style=\"color:#F59E0B;\">{HtmlText.Encode(adSummary.GpoPolicyChanges)}</div></div>");
-                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Anomalii UBA Domeniu</div><div class=\"card-val\" style=\"color:#38BDF8;\">{HtmlText.Encode(ubaAnomalies?.Count() ?? 0)}</div></div>");
+                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Conectări de verificat</div><div class=\"card-val\" style=\"color:#38BDF8;\">{HtmlText.Encode(ubaAnomalies?.Count() ?? 0)}</div></div>");
                 sb.AppendLine("</div>");
 
                 // 1. AD Attack Findings
-                sb.AppendLine("<h2>1. Detecții Atacuri Active Directory &amp; Kerberos (Domain Level)</h2>");
+                sb.AppendLine("<h2>1. Indicii Active Directory și Kerberos</h2>");
                 sb.AppendLine("<table>");
                 sb.AppendLine("<tr><th style=\"width:180px;\">Categorie</th><th style=\"width:200px;\">Tip Atac</th><th style=\"width:90px;\">Severitate</th><th style=\"width:160px;\">Cont Țintă</th><th style=\"width:90px;\">MITRE</th><th>Descriere &amp; Acțiune Recomandată</th></tr>");
                 var adList = findings?.ToList() ?? new List<KerberosAdFinding>();
@@ -118,26 +118,26 @@ namespace LogAnalyzer.Core.Services
                 }
                 else
                 {
-                    sb.AppendLine("<tr><td colspan=\"6\" class=\"empty-row\">Nu au fost detectate atacuri Kerberos sau modificări neautorizate în Active Directory.</td></tr>");
+                    sb.AppendLine("<tr><td colspan=\"6\" class=\"empty-row\">Regulile aplicației nu au găsit indicii în evenimentele analizate. Aceasta nu dovedește că nu a existat un atac.</td></tr>");
                 }
                 sb.AppendLine("</table>");
 
                 // 2. UBA Anomalies
-                sb.AppendLine("<h2>2. Anomalii Comportamentale Utilizatori (User Behavior Analytics)</h2>");
+                sb.AppendLine("<h2>2. Conectări de verificat</h2>");
                 sb.AppendLine("<table>");
-                sb.AppendLine("<tr><th style=\"width:160px;\">Utilizator</th><th style=\"width:220px;\">Tip Anomalie</th><th style=\"width:90px;\">Severitate</th><th style=\"width:100px;\">Punctaj Risc</th><th>Descriere Diagnostic UBA</th></tr>");
+                sb.AppendLine("<tr><th style=\"width:160px;\">Utilizator</th><th style=\"width:220px;\">Tip Anomalie</th><th style=\"width:90px;\">Severitate</th><th>Descriere</th></tr>");
                 var ubaList = ubaAnomalies?.ToList() ?? new List<UbaAnomalyItem>();
                 if (ubaList.Count > 0)
                 {
                     foreach (var u in ubaList)
                     {
                         string badgeClass = u.Severity == "Critical" || u.Severity == "High" ? "badge-crit" : "badge-warn";
-                        sb.AppendLine($"<tr><td><strong>{HtmlText.Encode(u.Username)}</strong></td><td>{HtmlText.Encode(u.AnomalyType)}</td><td><span class=\"{badgeClass}\">{HtmlText.Encode(u.Severity)}</span></td><td>{HtmlText.Encode(u.RiskWeight)}/100</td><td>{HtmlText.Encode(u.Description)}</td></tr>");
+                        sb.AppendLine($"<tr><td><strong>{HtmlText.Encode(u.Username)}</strong></td><td>{HtmlText.Encode(u.AnomalyType)}</td><td><span class=\"{badgeClass}\">{HtmlText.Encode(u.Severity)}</span></td><td>{HtmlText.Encode(u.Description)}</td></tr>");
                     }
                 }
                 else
                 {
-                    sb.AppendLine("<tr><td colspan=\"5\" class=\"empty-row\">Nu au fost identificate anomalii comportamentale în sesiunile de domeniu.</td></tr>");
+                    sb.AppendLine("<tr><td colspan=\"4\" class=\"empty-row\">Nicio conectare de semnalat în evenimentele analizate.</td></tr>");
                 }
                 sb.AppendLine("</table>");
             }
@@ -145,7 +145,7 @@ namespace LogAnalyzer.Core.Services
             // 3. Compliance Matrix (Applicable to both, evaluated per environment)
             sb.AppendLine("<h2>" + (isAirGapped ? "2. Matrice orientativă, neatestată, pentru stația izolată (referințe: HG 585/2002, ISO/IEC 27042)" : "3. Matrice orientativă, neatestată (referințe: Directiva NIS2, HG 585/2002, GDPR, PCI-DSS)") + "</h2>");
             sb.AppendLine("<table>");
-            sb.AppendLine("<tr><th style=\"width:180px;\">Cadru Reglementar</th><th style=\"width:150px;\">Articol / Control</th><th style=\"width:200px;\">Titlu Control</th><th style=\"width:110px;\">Status</th><th>Evidență Forensică Corelată</th><th style=\"width:240px;\">Măsură Impusă</th></tr>");
+            sb.AppendLine("<tr><th style=\"width:180px;\">Cadru Reglementar</th><th style=\"width:150px;\">Articol / Control</th><th style=\"width:200px;\">Titlu Control</th><th style=\"width:110px;\">Status</th><th>Evidență Forensică Corelată</th><th style=\"width:240px;\">Acțiune sugerată</th></tr>");
             var cList = complianceResults?.ToList() ?? new List<ComplianceCheckResult>();
             if (cList.Count > 0)
             {
@@ -157,7 +157,7 @@ namespace LogAnalyzer.Core.Services
             }
             sb.AppendLine("</table>");
 
-            sb.AppendLine("<div class=\"footer\">LogAnalyzer Enterprise — Threat Operations &amp; Incident Command Center | Referințe: HG 585/2002, Directiva NIS2, ISO/IEC 27042 (conformitatea nu este atestată de acest raport)</div>");
+            sb.AppendLine("<div class=\"footer\">LogAnalyzer | Referințe: HG 585/2002, Directiva NIS2, ISO/IEC 27042 (conformitatea nu este atestată de acest raport)</div>");
             sb.AppendLine("</div>");
             sb.AppendLine("</body>");
             sb.AppendLine("</html>");

@@ -60,8 +60,8 @@ namespace LogAnalyzer.UI.Tests
 
             var results = new ComplianceAuditEngine().Evaluate(new List<ParsedEvent>(), ad, sam, 0, 0);
 
-            Assert.Equal(ComplianceStatus.NonConform, results.Single(r => r.Framework.Contains("585")).Status);
-            Assert.Equal(ComplianceStatus.NonConform, results.Single(r => r.Framework.Contains("NIS2")).Status);
+            Assert.Equal(ComplianceStatus.Attention, results.Single(r => r.Framework.Contains("585")).Status);
+            Assert.Equal(ComplianceStatus.Attention, results.Single(r => r.Framework.Contains("NIS2")).Status);
             Assert.Equal(ComplianceStatus.Attention, results.Single(r => r.Framework.Contains("GDPR")).Status);
             Assert.DoesNotContain(results, r => r.Status == ComplianceStatus.Conform);
         }
