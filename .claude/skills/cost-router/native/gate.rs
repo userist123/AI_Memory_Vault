@@ -8,7 +8,7 @@
 //! with the bytes it received and passes on its output and exit code. The rules live in the hook: `is_quiet` mirrors
 //! its needs_no_decision(), and may only ever be stricter. No deny text, allowlist or route logic belongs here.
 //!
-//! Mirrors: d41d8cd98f00b204e9800998ecf8427ed41d8cd98f00b204e9800998ecf8427e
+//! Mirrors: 68eee3560a799158d2efd013dabbbed1b4935feefb977a491705924b1e44f00f
 //! (sha256 of the mirrored Python source; test_cost_router_native_gate.py prints the new value once the rules change)
 
 use std::borrow::Cow;
