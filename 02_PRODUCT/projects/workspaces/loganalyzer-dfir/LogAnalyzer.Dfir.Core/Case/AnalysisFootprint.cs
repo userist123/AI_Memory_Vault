@@ -52,7 +52,7 @@ public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, i
                   $"{LogAnalyzer.Dfir.Language.RoText.Count(SavedHives, "copie de registru (hive)", "copii de registru (hive)")} (reg save: copie, registrul nu este modificat), {LogAnalyzer.Dfir.Language.RoText.Count(OtherCopies, "altă copie de fișier", "alte copii de fișiere")} — toate în folderul cazului."
                 : "Nicio colectare live: probele au fost aduse ca fișiere; pe stația de proveniență aplicația nu a scris nimic.",
             "Foldere de lucru (create la nevoie; niciunul în %TEMP%): " + string.Join("; ", TempFolders) + ".",
-            "Registru (Registry): doar citire — " + string.Join("; ", RegistryReads) + ". Aplicația nu creează, nu modifică și nu șterge chei sau valori pe țintă.",
+            "Registry: doar citire — " + string.Join("; ", RegistryReads) + ". Aplicația nu creează, nu modifică și nu șterge chei sau valori pe țintă.",
             "Efecte secundare inevitabile: sistemul de operare poate înregistra singur pornirea aplicației și a uneltelor ei (de ex. 4688, Prefetch, jurnalul Application); " +
             "acestea aparțin analizei, nu incidentului, și au ora de după începerea cazului.",
         };
