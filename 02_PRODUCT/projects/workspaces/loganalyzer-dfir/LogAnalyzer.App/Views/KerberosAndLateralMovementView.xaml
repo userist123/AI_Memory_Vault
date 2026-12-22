@@ -138,7 +138,7 @@
                                 <DataGridTextColumn Header="Cine sau din ce eveniment" Binding="{Binding SourceProcessOrDevice}" Width="220" MinWidth="220"/>
                                 <DataGridTextColumn Header="Descriere" Binding="{Binding Description}" Width="*" MinWidth="270"/>
                                 <DataGridTextColumn Header="Ce aveți de făcut" Binding="{Binding RemediationActionRo}" Width="260" MinWidth="200"/>
-                                <DataGridTextColumn Header="Ultimul eveniment (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="140" MinWidth="140"/>
+                                <DataGridTextColumn Header="{conv:ClockHeader 'Ultimul eveniment'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="140" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Row="1" Tag="{Binding LocalAccountFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="{Binding StandaloneTableHint}"/>
@@ -168,7 +168,7 @@
                                 <DataGridTextColumn Header="Din ce evenimente" Binding="{Binding SourceProcessOrDevice}" Width="200" MinWidth="200"/>
                                 <DataGridTextColumn Header="Ce arată evenimentele" Binding="{Binding Description}" Width="*" MinWidth="320"/>
                                 <DataGridTextColumn Header="Ce aveți de făcut" Binding="{Binding RemediationActionRo}" Width="260" MinWidth="200"/>
-                                <DataGridTextColumn Header="Ultimul eveniment (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="145" MinWidth="145"/>
+                                <DataGridTextColumn Header="{conv:ClockHeader 'Ultimul eveniment'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="145" MinWidth="145"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Row="1" Tag="{Binding StorageMediaFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="{Binding StandaloneMediaHint}"/>

@@ -148,7 +148,7 @@
                                 <DataGridTextColumn Header="Operațiune" Binding="{Binding Operation}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Impact securitate" Binding="{Binding SecurityImpact}" Width="*" MinWidth="160"/>
                                 <DataGridTextColumn Header="Modificat De" Binding="{Binding ModifiedBy}" Width="120" MinWidth="120"/>
-                                <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="135" MinWidth="135"/>
+                                <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="135" MinWidth="135"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -179,7 +179,7 @@
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="80" MinWidth="80"/>
                                 <DataGridTextColumn Header="Descriere și diagnostic" Binding="{Binding Description}" Width="*" MinWidth="200"/>
                                 <DataGridTextColumn Header="Recomandare răspuns" Binding="{Binding RemediationActionRo}" Width="240" MinWidth="240"/>
-                                <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="135" MinWidth="135"/>
+                                <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="135" MinWidth="135"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -209,7 +209,7 @@
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
                                 <DataGridTextColumn Header="Descriere și impact" Binding="{Binding Description}" Width="*" MinWidth="170"/>
                                 <DataGridTextColumn Header="Acțiune recomandată" Binding="{Binding RemediationActionRo}" Width="250" MinWidth="250"/>
-                                <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding Timestamp, Converter={x:Static conv:EventTimeConverter.Instance}}" Width="140" MinWidth="140"/>
+                                <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="140" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>

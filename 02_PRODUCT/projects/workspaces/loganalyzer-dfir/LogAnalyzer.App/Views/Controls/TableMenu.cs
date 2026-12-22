@@ -63,7 +63,14 @@ namespace LogAnalyzer.UI.Views.Controls
             public Predicate<object>? Previous;
             public DataGridColumn? Marked;
             public object? Header;
+            public Binding? HeaderBinding;
             public bool Searched, HasOwnEntries;
+        }
+
+        private sealed class Marked(string mark) : IValueConverter
+        {
+            public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => mark + value;
+            public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => Binding.DoNothing;
         }
 
         private static void Attach(DataGrid grid)
@@ -198,7 +205,16 @@ namespace LogAnalyzer.UI.Views.Controls
             state.View = view;
             state.Previous = previous;
             // the table says it is filtered for as long as it is
-            if (column.Header is string header) { state.Marked = column; state.Header = header; column.Header = FilteredMark + header; }
+            if (column.Header is string header)
+            {
+                state.Marked = column;
+                state.Header = header;
+                // a header bound to the clock of the tables stays bound, so it never names a clock the cells no longer show
+                state.HeaderBinding = BindingOperations.GetBinding(column, DataGridColumn.HeaderProperty);
+                if (state.HeaderBinding is { } bound)
+                    BindingOperations.SetBinding(column, DataGridColumn.HeaderProperty, new Binding { Source = bound.Source, Path = bound.Path, Mode = BindingMode.OneWay, Converter = new Marked(FilteredMark) });
+                else column.Header = FilteredMark + header;
+            }
             DependencyPropertyDescriptor.FromProperty(ItemsControl.ItemsSourceProperty, typeof(DataGrid)).AddValueChanged(grid, OnSourceChanged);
             Say(grid, $"Tabelul arată {view.Cast<object>().Count()} din {total} rânduri. Clic dreapta, apoi „Arată tot”.");
         }
@@ -220,7 +236,11 @@ namespace LogAnalyzer.UI.Views.Controls
             if (state.View is null) return;
             DependencyPropertyDescriptor.FromProperty(ItemsControl.ItemsSourceProperty, typeof(DataGrid)).RemoveValueChanged(grid, OnSourceChanged);
             state.View.Filter = state.Previous;
-            if (state.Marked is not null) state.Marked.Header = state.Header;
+            if (state.Marked is not null)
+            {
+                if (state.HeaderBinding is { } bound) BindingOperations.SetBinding(state.Marked, DataGridColumn.HeaderProperty, bound);
+                else state.Marked.Header = state.Header;
+            }
             state.View = null;
             state.Previous = null;
             state.Marked = null;

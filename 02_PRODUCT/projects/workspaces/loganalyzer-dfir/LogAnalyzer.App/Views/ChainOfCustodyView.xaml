@@ -1,6 +1,7 @@
 <UserControl x:Class="LogAnalyzer.UI.Views.ChainOfCustodyView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:LogAnalyzer.UI.Views">
     <!-- 2026-11-05: the page shows the custody chain of the open case (Logs/chain_of_custody.jsonl, read with its chain verdict);
          the in-memory analysis ledger of this session stays below, labelled as not part of the case. -->
     <Grid Margin="24">
@@ -55,7 +56,7 @@
                           AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True" HeadersVisibility="Column" SelectionMode="Single">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="#" Binding="{Binding SeqText}" Width="55" MinWidth="55"/>
-                        <DataGridTextColumn Header="Ora (locală)" Binding="{Binding LocalText}" Width="140" MinWidth="140"/>
+                        <DataGridTextColumn Header="{conv:ClockHeader Ora}" Binding="{conv:TableTime TimestampUtc, Format='yyyy-MM-dd HH:mm:ss', Empty='—'}" SortMemberPath="TimestampUtc" Width="140" MinWidth="140"/>
                         <DataGridTextColumn Header="Cine" Binding="{Binding Who}" Width="140" MinWidth="140"/>
                         <DataGridTextColumn Header="Ce s-a făcut" Binding="{Binding ActionText}" Width="160" MinWidth="160"/>
                         <DataGridTextColumn Header="Proba" Binding="{Binding EvidenceId}" Width="110" MinWidth="110"/>
@@ -80,7 +81,7 @@
                       AutomationProperties.Name="Jurnalul analizei din această sesiune">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="#" Binding="{Binding SequenceNumber}" Width="45" MinWidth="45"/>
-                    <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding TimestampUtc, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Width="180" MinWidth="180"/>
+                    <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime TimestampUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimestampUtc" Width="180" MinWidth="180"/>
                     <DataGridTextColumn Header="Acțiune / etapă" Binding="{Binding ActionType}" Width="150" MinWidth="150"/>
                     <DataGridTextColumn Header="Fișier / referință" Binding="{Binding EvidenceReference}" Width="200" MinWidth="200"/>
                     <DataGridTextColumn Header="Sumă de control SHA-256" Binding="{Binding SourceSha256}" FontFamily="{StaticResource CodeFontFamily}" Width="240" MinWidth="240"/>

@@ -99,6 +99,18 @@ namespace LogAnalyzer.UI.ViewModels
             }
         }
 
+        public IReadOnlyList<string> ClockNames { get; } = ["ora României", "UTC"];
+
+        public int ClockIndex
+        {
+            get => _store.Current.Clock == ClockChoice.Utc ? 1 : 0;
+            set
+            {
+                var clock = value == 1 ? ClockChoice.Utc : ClockChoice.Romania;
+                if (value is 0 or 1 && clock != _store.Current.Clock) _store.Update(s => s with { Clock = clock });
+            }
+        }
+
         public IReadOnlyList<StartPageChoice> StartPageChoices =>
         [
             .. new StartPageChoice[]
@@ -135,7 +147,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void RaiseDisplay()
         {
-            foreach (var p in new[] { nameof(TextScaleIndex), nameof(StartPageChoices), nameof(SelectedStartPage), nameof(StartPageNote), nameof(HasStartPageNote), nameof(DisplayFileNote), nameof(HasDisplayFileNote), nameof(CanReplaceDisplayFile) })
+            foreach (var p in new[] { nameof(TextScaleIndex), nameof(ClockIndex), nameof(StartPageChoices), nameof(SelectedStartPage), nameof(StartPageNote), nameof(HasStartPageNote), nameof(DisplayFileNote), nameof(HasDisplayFileNote), nameof(CanReplaceDisplayFile) })
                 OnPropertyChanged(p);
         }
 

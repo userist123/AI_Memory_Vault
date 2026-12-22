@@ -97,7 +97,7 @@
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Marcaj de timp (UTC)" Binding="{Binding TimeCreated, Converter={x:Static conv:EventTimeConverter.Instance}}" SortMemberPath="TimeCreated" Width="180" MinWidth="180"/>
+                    <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime TimeCreated}" SortMemberPath="TimeCreated" Width="180" MinWidth="180"/>
                     <DataGridTextColumn Header="EID" Binding="{Binding EventId}" Width="60" MinWidth="60"/>
                     <DataGridTextColumn Header="Nivel" Binding="{Binding Level, Converter={x:Static conv:LiveLevelLabelConverter.Instance}}" Width="100" MinWidth="100">
                         <DataGridTextColumn.ElementStyle>

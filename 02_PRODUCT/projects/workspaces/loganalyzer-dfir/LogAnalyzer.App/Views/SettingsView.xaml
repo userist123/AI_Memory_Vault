@@ -108,6 +108,11 @@
                               PreviewMouseWheel="List_PreviewMouseWheel" AutomationProperties.Name="Pagina de pornire"/>
                     <TextBlock Text="{Binding StartPageNote}" Style="{StaticResource Warn}"/>
 
+                    <TextBlock Text="Ora din tabele" Style="{StaticResource OptionName}"/>
+                    <TextBlock Text="Ceasul coloanelor al căror antet spune „(România)” sau „(UTC)”. Alte liste, fără această mențiune, pot arăta ora calculatorului sau ora universală (UTC). Rapoartele și fișierele exportate nu se schimbă. Se păstrează pentru acest utilizator Windows." Style="{StaticResource OptionHelp}"/>
+                    <ComboBox ItemsSource="{Binding ClockNames}" SelectedIndex="{Binding ClockIndex}" Width="280" HorizontalAlignment="Left"
+                              PreviewMouseWheel="List_PreviewMouseWheel" AutomationProperties.Name="Ora din tabele"/>
+
                     <TextBlock Text="{Binding DisplayFileNote}" Style="{StaticResource Warn}"/>
                     <Button Content="Înlocuiește fișierul deteriorat" Command="{Binding ReplaceDisplayFileCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,0"
                             Visibility="{Binding CanReplaceDisplayFile, Converter={StaticResource BooleanToVisibilityConverter}}"/>

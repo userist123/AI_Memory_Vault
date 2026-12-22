@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -81,7 +82,10 @@ namespace LogAnalyzer.UI.Services
             foreach (var (header, path) in columns)
             {
                 if (parts.Count >= MaxColumns) break;
-                var value = Value(item, path);
+                // a column of the chosen clock: the name says the same hour as the cell
+                var value = TableClock.IsClockHeader(header) && Raw(item, path) is DateTime or DateTimeOffset or string
+                    ? (Views.TableTimeConverter.Text(Raw(item, path), Views.TableTimeConverter.DefaultFormat) ?? "").Trim()
+                    : Value(item, path);
                 if (value.Length == 0) continue;
                 if (value.Length > MaxValueChars) value = value[..MaxValueChars] + "…";
                 parts.Add(header.Length > 0 ? $"{header}: {value}" : value);
@@ -90,18 +94,25 @@ namespace LogAnalyzer.UI.Services
         }
 
         /// <summary>One simple property (or DataRowView column) of the item as text; "" when the path is not a plain name or the value is missing.</summary>
-        private static string Value(object item, string path)
+        private static string Value(object item, string path) =>
+            Raw(item, path) is var v && v is null or System.DBNull ? "" : (System.Convert.ToString(v, CultureInfo.CurrentCulture) ?? "").Trim();
+
+        private static object? Raw(object item, string path)
         {
-            if (path.Length == 0) return "";
+            if (path.Length == 0) return null;
             path = path.Trim('[', ']');
             object? v = null;
             try
             {
                 if (item is System.Data.DataRowView row) v = row.Row.Table.Columns.Contains(path) ? row[path] : null;
-                else if (path.All(ch => char.IsLetterOrDigit(ch) || ch == '_')) v = item.GetType().GetProperty(path)?.GetValue(item);
+                else if (path.All(ch => char.IsLetterOrDigit(ch) || ch is '_' or '.'))
+                {
+                    v = item;
+                    foreach (var part in path.Split('.')) v = v?.GetType().GetProperty(part)?.GetValue(v);
+                }
             }
-            catch (System.Exception ex) when (ex is System.Reflection.TargetInvocationException or System.ArgumentException or System.Data.DataException) { return ""; }
-            return v is null or System.DBNull ? "" : (System.Convert.ToString(v, CultureInfo.CurrentCulture) ?? "").Trim();
+            catch (System.Exception ex) when (ex is System.Reflection.TargetInvocationException or System.ArgumentException or System.Data.DataException) { return null; }
+            return v;
         }
     }
 }

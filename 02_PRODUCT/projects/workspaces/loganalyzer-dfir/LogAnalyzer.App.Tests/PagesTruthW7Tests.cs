@@ -81,7 +81,7 @@ public sealed class PagesTruthW7Tests
     public void The_detail_window_labels_the_time_as_UTC_and_shows_what_was_searched()
     {
         var xaml = XDocument.Parse(Src("Views", "GenericDetailWindow.xaml"));
-        Assert.Contains(xaml.Descendants(), e => (string?)e.Attribute("Header") == "Ora (UTC)");
+        Assert.Contains(xaml.Descendants(), e => (string?)e.Attribute("Header") == "{views:ClockHeader Ora}");
         Assert.DoesNotContain(xaml.Descendants(), e => (string?)e.Attribute("Header") == "Ora");
         Assert.Contains("RelatedScopeText.Text = _sheet.RelatedScope", Src("Views", "GenericDetailWindow.xaml.cs"));
     }
