@@ -1,0 +1,441 @@
+using System.Text.RegularExpressions;
+
+namespace LogAnalyzer.Dfir.Privacy;
+
+/// <summary>
+/// Reads the commands of a text word by word and finds the passwords among them (<see cref="SecretMask"/>). Outside quotation marks <c>&amp; | ; { } ( )</c> end the word and start a
+/// new command, glued or not; <c>@</c> only in front of one („@net user …”), because „P@ssw0rd” is one word. A text in quotation marks is one word and is also read on its own,
+/// because it can be a command („cmd /c "net user …"”). Every reading moves forward, so the time is proportional to the text.
+/// </summary>
+internal sealed class SecretWords(string text, List<(int Start, int End)> hide, int depth)
+{
+    private const int MaxDepth = 6;
+
+    // ---------------------------------------------------------------- the programs that are known
+
+    /// <summary>Where a program takes a password: glued to the option („-pSecret”) or as the next word („-p Secret”). What is not listed for a known program is not a password.</summary>
+    private sealed record Takes(string[] Glued, string[] Apart);
+
+    private static readonly Dictionary<string, Takes> Programs = Table(
+        (["net", "net1", "ssh", "scp", "sftp", "nc", "ncat", "netcat", "nmap", "docker", "podman", "netstat", "forfiles", "mkdir", "msiexec", "msbuild", "dotnet", "xcopy", "robocopy",
+          "curl", "wget", "plink", "pscp", "psftp", "putty", "kitty", "reg", "setx", "set-itemproperty", "new-itemproperty"], [], []),
+        (["mysql", "mysqldump", "mysqladmin", "mysqlimport", "mysqlshow", "mariadb", "mariadb-dump", "7z", "7za", "7zr", "7zg"], ["p"], []),   // „-p” alone asks for the password
+        (["rar", "unrar", "winrar"], ["hp", "p"], []),
+        (["sshpass", "psexec", "psexec64", "paexec", "pskill", "pslist", "psservice", "psloggedon", "psinfo", "pspasswd"], ["p"], ["p"]),
+        (["sqlcmd", "osql", "isql", "bcp"], ["P"], ["P"]),                                                                                     // „-p” prints the statistics
+        (["schtasks", "tasklist", "taskkill", "systeminfo", "driverquery", "gpresult", "getmac", "openfiles", "eventcreate", "waitfor", "wevtutil", "winrs", "winrm", "signtool", "certutil",
+          "certreq", "crackmapexec", "netexec", "evil-winrm", "hydra", "xfreerdp", "wfreerdp", "mongo", "mongosh", "mongodump", "mongorestore"], [], ["p", "P"]));
+
+    private static Dictionary<string, Takes> Table(params (string[] Names, string[] Glued, string[] Apart)[] rows)
+    {
+        var table = new Dictionary<string, Takes>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (names, glued, apart) in rows)
+            foreach (var name in names) table[name] = new(glued, apart);
+        return table;
+    }
+
+    /// <summary>Commands whose „-p” is never a password and whose name is also an ordinary word: they count only where a command starts.</summary>
+    private static readonly HashSet<string> OnlyFirst = new(StringComparer.OrdinalIgnoreCase)
+        { "md", "route", "copy", "del", "erase", "dir", "more", "find", "findstr", "ping", "tar", "cp", "ls", "install", "git", "grep", "sed", "shutdown", "type", "unzip", "format", "chkdsk", "cipher", "powercfg" };
+    /// <summary>What only starts another command: the word after it still stands where a command starts.</summary>
+    private static readonly HashSet<string> Launchers = new(StringComparer.OrdinalIgnoreCase) { "cmd", "start", "call", "powershell", "pwsh", "sudo", "bash", "sh", "nohup" };
+    /// <summary>Names that are recognised as a command right after an operator glued to a password („…Secret&amp;whoami”).</summary>
+    private static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "whoami", "hostname", "ipconfig", "ifconfig", "sc", "wmic", "bitsadmin", "rundll32", "regsvr32", "mshta", "cscript", "wscript", "netsh", "echo", "move", "ren", "cd", "chdir", "exit", "set", "if", "for", "rem",
+        "nslookup", "arp", "query", "quser", "qwinsta", "logoff", "vssadmin", "wbadmin", "bcdedit", "fsutil", "icacls", "cacls", "takeown", "attrib", "sort", "timeout", "sleep", "iex", "iwr", "irm", "gc", "calc", "notepad",
+        "explorer", "mstsc", "runas", "at", "tree", "nltest", "dsquery", "dsadd", "dsmod", "klist", "gpupdate", "auditpol", "dism", "java", "python", "python3", "py", "node", "perl", "wsl", "ftp", "tftp", "telnet", "null",
+        "nul", "clip", "tee", "pause", "cls", "ver", "vol", "popd", "pushd", "rd", "rmdir", "wusa", "esentutl", "makecab", "expand", "hh", "mmc", "psql", "pg_dump", "pg_restore", "sqlplus", "foreach", "while", "return",
+        "try", "catch", "else", "select", "where", "kill", "ps", "cat", "rm", "mv", "cmdkey", "ssh-keygen", "openssl", "tar", "mimikatz", "procdump", "adfind",
+    };
+
+    private static readonly Regex LikeCommand = SecretMask.Make(@"^(?:\$\w{1,60}[=.:(\[]|%\w{1,60}%|[a-z]:[\\/]|[a-z][a-z0-9+.-]{1,20}://|[\w.-]{1,60}=|[a-z]{2,20}-[a-z]{3,40}$)|\\|\.[a-z][a-z0-9]{0,4}$");
+    private static readonly Regex Port = SecretMask.Make(@"^(?:\d{1,5}(?:[:,-]\d{1,5})*(?:/(?:tcp|udp))?|(?:tcp|udp|icmp|ip)(?:v6)?)$");
+    private static readonly Regex Property = SecretMask.Make(@"^[\w.]{1,60}=");
+    private static readonly Regex Device = SecretMask.Make(@"^(?:[a-z]:|\*|(?:lpt|com)\d:?)$");
+    private static readonly Regex NotAPassword = SecretMask.Make(@"^(?:no|ask|prompt|require|use|change|reset|save|show|keep|clear|allow|disable|enable)[-_]?(?:for[-_]?)?pass");
+    /// <summary>domain/name:password@host, as the tools that work from a distance take it.</summary>
+    private static readonly Regex AtHost = SecretMask.Make(@"^(?<d>[\w.$-]{1,64}[/\\])?(?<u>[\w.$-]{1,64}):(?![\\/])(?<v>.{1,256})@(?!sha\d{1,3}:)(?:\d{1,3}(?:\.\d{1,3}){3}|[a-z][\w-]{0,62}(?:\.[\w-]{1,63}){0,8})(?::\d{1,5})?(?:[:/]|$)");
+    /// <summary>„cont:ana@firma.local” is a label and an account, not a name and a password.</summary>
+    private static readonly HashSet<string> Labels = new(StringComparer.OrdinalIgnoreCase)
+        { "mailto", "smtp", "sip", "user", "username", "utilizator", "cont", "contul", "account", "login", "from", "to", "cc", "bcc", "mail", "email", "e-mail", "upn", "sender", "recipient", "owner" };
+
+    // ---------------------------------------------------------------- characters
+
+    internal static bool IsQuote(char c) => Closing(c) != '\0';
+    private static char Closing(char c) => c switch { '"' => '"', '\'' => '\'', '“' or '„' or '”' => '”', '‘' or '’' => '’', '«' => '»', _ => '\0' };
+    private static bool IsOperator(char c) => c is '&' or '|' or ';' or '<' or '>' or '(' or ')' or '{' or '}';
+    private static bool IsDash(char c) => c is '-' or '–' or '—' or '―';   // PowerShell takes them all
+    private static bool IsLineEnd(char c) => c is '\r' or '\n';
+    private bool EscapedOperator(int i, int to) => text[i] == '^' && i + 1 < to && IsOperator(text[i + 1]);
+
+    // ---------------------------------------------------------------- the command that is being read
+
+    private string _program = "", _step = "";
+    private Takes? _takes;
+    private bool _first = true, _named, _share, _secretName;
+    private (int Start, int End)? _data;   // the /d of a „reg add” whose /v has not come yet
+    private int _open;
+
+    private void NewCommand()
+    {
+        (_program, _step, _takes, _first) = ("", "", null, true);
+        (_named, _share, _secretName, _data) = (false, false, false, null);
+    }
+
+    public void Read(int i, int to)
+    {
+        while (i < to)
+        {
+            char c = text[i];
+            if (IsLineEnd(c)) { NewCommand(); i++; }
+            else if (char.IsWhiteSpace(c)) i++;
+            else if (c is '^' or '`' && i + 1 < to && IsLineEnd(text[i + 1])) i += i + 2 < to && text[i + 1] == '\r' && text[i + 2] == '\n' ? 3 : 2;   // the command goes on on the next line
+            else if (IsOperator(c)) i = Operator(i, to);
+            else if (EscapedOperator(i, to)) i = Operator(i + 1, to);
+            else i = ReadWord(i, to);
+        }
+    }
+
+    private int Operator(int i, int to)
+    {
+        char c = text[i++];
+        if (c is '<' or '>')
+        {
+            // a file or a stream; the command goes on after it
+            while (i < to && text[i] is '<' or '>') i++;
+            if (i < to && text[i] == '&') { i++; while (i < to && char.IsAsciiDigit(text[i])) i++; return i; }
+            while (i < to && text[i] is ' ' or '\t') i++;
+            return i < to && !IsLineEnd(text[i]) && !IsOperator(text[i]) ? Math.Max(i + 1, WordEnd(i, to)) : i;
+        }
+        if (c is '(' or '{') _open++;
+        else if (c is ')' or '}' && _open > 0) _open--;
+        NewCommand();
+        return i;
+    }
+
+    /// <summary>The end of a word: a space or an operator outside quotation marks. A quotation never goes past its line; an apostrophe opens one only at the start of a value.</summary>
+    private int WordEnd(int i, int to)
+    {
+        char close = '\0';
+        for (int start = i; i < to; i++)
+        {
+            char c = text[i];
+            if (IsLineEnd(c)) break;
+            if (close != '\0') { if (c == close) close = '\0'; continue; }
+            if (c == '^' && i + 1 < to && !IsLineEnd(text[i + 1])) { if (IsOperator(text[i + 1])) break; i++; continue; }
+            if (c is '"' or '“' or '„' or '«' || c is '\'' or '‘' && (i == start || text[i - 1] is '=' or ':' or ',')) close = Closing(c);
+            else if (char.IsWhiteSpace(c) || IsOperator(c)) break;
+        }
+        return i;
+    }
+
+    private int ReadWord(int i, int to)
+    {
+        if (char.IsAsciiDigit(text[i]) && i + 1 < to && text[i + 1] is '<' or '>') return i + 1;   // 2>nul
+        int content = i;
+        while (content < to && (IsQuote(text[content]) || text[content] is '\\' or '`' && content + 1 < to && IsQuote(text[content + 1]))) content++;
+        bool option = content < to && (IsDash(text[content]) || text[content] == '/');
+
+        // cmd /c ""C:\a b\x.exe" …": the outer quotation marks end with the last ones of the line
+        if (i + 2 < to && text[i] == '"' && text[i + 1] == '"' && text[i + 2] != '"' && !char.IsWhiteSpace(text[i + 2]) && !IsOperator(text[i + 2]) && depth < MaxDepth)
+        {
+            int line = i; while (line < to && !IsLineEnd(text[line])) line++;
+            int last = text.LastIndexOf('"', line - 1, line - i);
+            if (last > i + 1) { new SecretWords(text, hide, depth + 1).Read(i + 1, last); return last + 1; }
+        }
+
+        if (!option && content < to && ExpectsPassword(i, to)) { _step = "done"; _secretName = false; return HideValue(i, to); }
+
+        int end = WordEnd(i, to);
+        if (end == i) return i + 1;
+        bool adopted = ReadInside(i, end);
+        if (option) return Option(i, content, end, to);
+        if (adopted) return end;
+
+        var word = text[i..end];
+        var name = ProgramName(word);
+        if (Programs.TryGetValue(name, out var takes)) { NewCommand(); (_program, _takes, _first) = (name, takes, false); }
+        else if (_first && OnlyFirst.Contains(name)) (_program, _takes, _first) = (name, new([], []), false);
+        else
+        {
+            if (!Launchers.Contains(name)) _first = false;
+            if (word[0] is '→' or '·' or '…' or '–' or '—') NewCommand();   // a sentence goes on around the command
+            else Argument(word);
+        }
+        if (word.Contains('@') && word.Contains(':')) CredentialsAtHost(i, end, to);
+        return end;
+    }
+
+    /// <summary>
+    /// A text in quotation marks can be a command. When the word goes on after the marks („"powershell \"net user …\""”) the command does too, and its state is kept: true.
+    /// </summary>
+    private bool ReadInside(int i, int end)
+    {
+        if (depth >= MaxDepth) return false;
+        int quote = i;
+        while (quote < end && !(text[quote] is '"' or '\'' or '“' or '„' or '‘' or '«')) quote++;
+        if (quote >= end) return false;
+        bool worth = false;
+        for (int k = quote + 1; k < end && !worth; k++) worth = char.IsWhiteSpace(text[k]) || IsOperator(text[k]);
+        if (!worth) return false;
+        bool closed = end - 1 > quote && text[end - 1] == Closing(text[quote]);
+        int inner = closed ? end - 1 : end;
+        if (closed && quote > i && text[quote - 1] is '\\' or '`' && text[inner - 1] == text[quote - 1]) inner--;
+        var inside = new SecretWords(text, hide, depth + 1);
+        inside.Read(quote + 1, inner);
+        if (closed || inside._program.Length == 0) return false;
+        (_program, _step, _takes, _first) = (inside._program, inside._step, inside._takes, false);
+        (_named, _share, _secretName, _data) = (inside._named, inside._share, inside._secretName, inside._data);
+        return true;
+    }
+
+    private static string Plain(string word) => word.AsSpan().IndexOfAny("\"'^`“”„‘’«»") < 0 ? word : string.Concat(word.Where(c => c is not ('^' or '`') && !IsQuote(c) && c != '»'));
+
+    private static string ProgramName(string word)
+    {
+        var name = Plain(word).TrimStart('@');
+        name = name[(name.LastIndexOfAny(['\\', '/']) + 1)..];
+        foreach (var extension in new[] { ".exe", ".com", ".cmd", ".bat", ".py", ".ps1" })
+            if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) return name[..^extension.Length];
+        return name;
+    }
+
+    private bool Is(string program) => _program.Equals(program, StringComparison.OrdinalIgnoreCase);
+    private bool IsNet => Is("net") || Is("net1");
+    private bool WritesValues => Is("setx") || Is("set-itemproperty") || Is("new-itemproperty");
+
+    /// <summary>net user NAME PASSWORD;  net use [DEVICE] \\server\folder PASSWORD;  setx PGPASSWORD PASSWORD</summary>
+    private bool ExpectsPassword(int i, int to)
+    {
+        if (WritesValues) return _secretName;
+        if (!IsNet) return false;
+        if (text[i] is '→' or '·' or '…' or '–' or '—') return false;   // a sentence goes on around the command
+        if (_step == "user" && _named) return text[i] != '*';
+        if (_step != "use" || !_share) return false;
+        var plain = Plain(text[i..WordEnd(i, to)]);
+        return !Device.IsMatch(plain) && !plain.StartsWith(@"\\", StringComparison.Ordinal);
+    }
+
+    private void Argument(string word)
+    {
+        var plain = Plain(word);
+        if (IsNet)
+        {
+            if (_step == "") _step = plain.ToLowerInvariant() switch { "user" or "users" => "user", "use" => "use", _ => "done" };
+            else if (_step == "user") _named = true;
+            else if (_step == "use" && plain.StartsWith(@"\\", StringComparison.Ordinal)) _share = true;
+        }
+        else if (WritesValues) _secretName = IsSecretName(plain);
+        else if ((Is("docker") || Is("podman")) && plain.Equals("login", StringComparison.OrdinalIgnoreCase)) _takes = new([], ["p"]);
+    }
+
+    // ---------------------------------------------------------------- options
+
+    internal static bool IsSecretName(string name)
+    {
+        bool Ends(string s) => name.EndsWith(s, StringComparison.OrdinalIgnoreCase);
+        return (Ends("password") || Ends("passwd") || Ends("pwd") || Ends("passphrase") || Ends("parola") || Ends("pass") && !Ends("bypass")
+            || name.ToLowerInvariant() is "pw" or "rp" or "passin" or "passout") && !NotAPassword.IsMatch(name);
+    }
+
+    private int Option(int i, int content, int end, int to)
+    {
+        int at = content;
+        while (at < end && at - content < 2 && IsDash(text[at])) at++;
+        int dashes = at - content;
+        if (dashes == 0) at++;                                       // „/”
+        int nameEnd = at;
+        while (nameEnd < end && (char.IsLetterOrDigit(text[nameEnd]) || text[nameEnd] is '-' or '_' or '.' or '^' or '`')) nameEnd++;
+        var raw = text[at..nameEnd];
+        var name = raw.Replace("^", "").Replace("`", "");
+        // „"-pmy password"”: the value goes up to the closing quotation mark
+        int limit = content > i && end - 1 > content && IsQuote(text[end - 1]) ? end - 1 : 0;
+
+        if (dashes == 1 && Is("curl") && raw.Length > 1 && Cluster(at, nameEnd) is var user and > 0) return user < end ? NamePassword(user, to, limit) : NextWord(end, to) is var w and >= 0 ? NamePassword(w, to, 0) : end;
+        if (dashes == 1 && _takes is { Glued.Length: > 0 } takes)
+            foreach (var glued in takes.Glued)
+                if (raw.StartsWith(glued, StringComparison.Ordinal) && at + glued.Length < end - (limit > 0 ? 1 : 0))
+                {
+                    int value = at + glued.Length;
+                    if (text[value] == '-' && value + 1 == end) return end;   // rar „-p-”: do not ask
+                    if (limit == 0) return HideValue(value, to);
+                    hide.Add((value, limit));
+                    return end;
+                }
+
+        bool inline = nameEnd < end && text[nameEnd] is ':' or '=' && nameEnd + 1 < end;
+        int start = inline ? nameEnd + 1 : nameEnd < end && limit == 0 ? -1 : NextWord(end, to);
+        if (!inline) limit = 0;
+        if (start < 0 || !inline && (IsDash(text[start]) || text[start] == '/')) return end;
+        // looked at up to a space, or whole when it is in quotation marks
+        int valueEnd = limit > 0 ? limit : IsQuote(text[start]) || text[start] is '\\' or '`' ? WordEnd(start, to) : BareEnd(text, start, to);
+        var shown = Plain(text[start..valueEnd]);
+        var low = name.ToLowerInvariant();
+
+        if (dashes > 0 && low is "u" or "user" or "proxy-user") return NamePassword(start, to, limit) is var after && after > start ? after : end;
+        if (low is "e" or "ec" || low.Length > 1 && "encodedcommand".StartsWith(low, StringComparison.Ordinal))
+        {
+            // the Base64 itself gives the password away
+            if (depth <= MaxDepth && shown.Length >= 16 && SecretMask.Decoded(shown) is { } script && SecretMask.Find(script, depth + 1).Count > 0) { hide.Add((start, valueEnd)); return valueEnd; }
+            return end;
+        }
+        if (Is("reg") || WritesValues)
+        {
+            if (low is "v" or "name")
+            {
+                _secretName = IsSecretName(shown);
+                if (_secretName && _data is { } waiting && !SecretMask.IsFlag(Plain(text[waiting.Start..waiting.End]))) hide.Add(waiting);
+                return Math.Max(valueEnd, end);
+            }
+            if (low is "d" or "value")
+            {
+                if (_secretName && !SecretMask.IsFlag(shown)) { _secretName = false; return HideValue(start, to, limit); }
+                _data = (start, valueEnd);
+                return Math.Max(valueEnd, end);
+            }
+        }
+        if (low == "p")
+        {
+            if (_takes is not null ? !_takes.Apart.Contains(name) : Port.IsMatch(shown)) return end;
+            if (Property.IsMatch(shown)) return end;                 // /p:Configuration=Release
+        }
+        else if (!IsSecretName(name)) return end;
+        if (SecretMask.IsPathOrAddress(text[start..valueEnd])) return end;
+        return HideValue(start, to, limit);
+    }
+
+    /// <summary>curl takes several letters after one dash („-sku name:password”): where the value of -u or -U starts (the end of the word when it is the next one); 0 = there is none.</summary>
+    private int Cluster(int at, int nameEnd)
+    {
+        for (; at < nameEnd; at++)
+        {
+            if (text[at] is 'u' or 'U') return at + 1;
+            if (!"#01246aBfgGiIjJklLMnNOpqRsSvVZ".Contains(text[at])) return 0;   // a letter that takes a value itself
+        }
+        return 0;
+    }
+
+    private int NextWord(int i, int to)
+    {
+        while (i < to && text[i] is ' ' or '\t') i++;
+        return i < to && !IsLineEnd(text[i]) && !IsOperator(text[i]) && !char.IsWhiteSpace(text[i]) && !EscapedOperator(i, to) ? i : -1;
+    }
+
+    // ---------------------------------------------------------------- values
+
+    private int NamePassword(int at, int to, int limit)
+    {
+        int from = at;
+        while (from < to && (IsQuote(text[from]) || text[from] is '\\' or '`' && from + 1 < to && IsQuote(text[from + 1]))) from++;
+        int end = limit > 0 ? limit : from > at ? QuoteEnd(from, to, Closing(text[from - 1])) : BareEnd(text, from, to);
+        int colon = end > from ? text.IndexOf(':', from, end - from) : -1;
+        if (colon <= from || colon + 1 >= end || IsDash(text[from]) || text[from] == '/') return at;
+        if (text[colon + 1] == '/' && colon + 2 < end && text[colon + 2] == '/' || colon == from + 1 && text[colon + 1] == '\\') return at;    // an address or a drive
+        if (!Is("curl") && text.AsSpan(from, end - from).IndexOfAnyExcept("0123456789:") < 0) return at;                                         // -u 1000:1000
+        hide.Add((colon + 1, end));
+        return from > at || limit > 0 ? end : Rest(text, end, to, _open > 0, hide);
+    }
+
+    private int QuoteEnd(int from, int to, char close)
+    {
+        int k = from;
+        while (k < to && text[k] != close && !IsLineEnd(text[k])) k++;
+        if (k > from && k < to && text[k - 1] is '\\' or '`') k--;
+        return k;
+    }
+
+    private void CredentialsAtHost(int i, int end, int to)
+    {
+        while (i < end && IsQuote(text[i])) i++;
+        while (end > i && IsQuote(text[end - 1])) end--;
+        var m = AtHost.Match(text[i..end]);
+        if (!m.Success || !m.Groups["d"].Success && Labels.Contains(m.Groups["u"].Value)) return;
+        var v = m.Groups["v"];
+        hide.Add((i + v.Index, i + v.Index + v.Length));
+    }
+
+    /// <summary>
+    /// Hides the value that starts here and returns where reading goes on. A quoted value ends at its first closing mark, whatever stands before it: cmd does not know „\"”, so what follows
+    /// („"x\" &amp; evil.exe”) can be a second command, and it must not disappear behind the mask.
+    /// </summary>
+    private int HideValue(int at, int to, int limit = 0)
+    {
+        if (limit > 0) { hide.Add((at, limit)); return limit; }
+        int open = at < to - 1 && text[at] is '\\' or '`' ? at + 1 : at;
+        char close = Closing(text[open]);
+        if (close == '\0')
+        {
+            int bare = BareEnd(text, at, to);
+            if (bare == at) return Math.Max(at + 1, WordEnd(at, to));
+            hide.Add((at, bare));
+            return Rest(text, bare, to, _open > 0, hide);
+        }
+        bool twice = open + 2 < to && text[open + 1] == text[open] && text[open + 2] != text[open] && !char.IsWhiteSpace(text[open + 2]) && !IsOperator(text[open + 2]);
+        int from = open + (twice ? 2 : 1), end = from;
+        while (end < to && text[end] != close && !IsLineEnd(text[end])) end++;
+        if (end >= to || IsLineEnd(text[end])) return HidePieces(text, at, end, hide);
+        if (end == from) return end + 1;                             // an empty password hides nothing, and says something: \\srv\ipc$ ""
+        end += twice && end + 1 < to && text[end + 1] == close ? 2 : 1;
+        int tail = end < to && !IsQuote(text[end]) ? BareEnd(text, end, to) : end;
+        if (tail > end && tail < to && text[tail] == close) tail++;
+        hide.Add((at, Math.Max(end, tail)));
+        return Rest(text, Math.Max(end, tail), to, _open > 0, hide);
+    }
+
+    /// <summary>
+    /// Hides a value that can hold operators: a quotation that is never closed (the text was cut, or it is so on purpose), a password in an address. What reads as a command after an
+    /// operator is not hidden; returns where it starts, else the end.
+    /// </summary>
+    internal static int HidePieces(string text, int at, int end, List<(int Start, int End)> hide)
+    {
+        for (int from = at; ;)
+        {
+            int k = from;
+            while (k < end && !(text[k] is '&' or '|' or ';')) k++;
+            int stop = k;
+            while (stop > from && char.IsWhiteSpace(text[stop - 1])) stop--;
+            if (stop > from) hide.Add((from, stop));
+            if (k >= end) return end;
+            for (from = k; from < end && (text[from] is '&' or '|' or ';' || char.IsWhiteSpace(text[from]));) from++;
+            if (from >= end || ReadsAsCommand(text[from..Math.Max(from, BareEnd(text, from, end))])) return k;
+        }
+    }
+
+    /// <summary>The end of a value without quotation marks; the marks that close a quotation around it are not a part of it.</summary>
+    private static int BareEnd(string text, int at, int to)
+    {
+        int end = at;
+        while (end < to && !char.IsWhiteSpace(text[end]) && !IsOperator(text[end]) && !(text[end] == '^' && end + 1 < to && IsOperator(text[end + 1])) && text[end] is not ('”' or '»')) end++;
+        while (end > at && (IsQuote(text[end - 1]) || text[end - 1] is '\\' or '`' && end < to && IsQuote(text[end]))) end--;
+        return end;
+    }
+
+    /// <summary>
+    /// What is glued to a password after an operator is the next command, or the rest of the password (PowerShell passes „Par&amp;ola” on without its quotation marks). What reads as a
+    /// command stays readable; anything else is hidden too, and the operator between the two masks shows that there was something more.
+    /// </summary>
+    internal static int Rest(string text, int at, int to, bool inBlock, List<(int Start, int End)> hide)
+    {
+        while (at < to && (IsOperator(text[at]) || text[at] == '^'))
+        {
+            if (inBlock && text[at] is ')' or '}') return at;        // it closes the block the command stands in
+            int next = at;
+            while (next < to && (IsOperator(text[next]) || text[next] == '^')) next++;
+            if (next == to || char.IsWhiteSpace(text[next])) return at;
+            if (next - at > 1 && text[next - 1] is '&' or '|' && (text[next - 2] == text[next - 1] || text[next - 2] == '>')) return at;   // &&, ||, >&1
+            int end = BareEnd(text, next, to);
+            if (end == next || ReadsAsCommand(text[next..end])) return at;
+            hide.Add((next, end));
+            at = end;
+        }
+        return at;
+    }
+
+    private static bool ReadsAsCommand(string piece)
+    {
+        piece = Plain(piece).TrimStart('@');
+        if (piece.Length == 0 || LikeCommand.IsMatch(piece)) return true;
+        return Programs.ContainsKey(piece) || Commands.Contains(piece) || OnlyFirst.Contains(piece) || Launchers.Contains(piece);
+    }
+}

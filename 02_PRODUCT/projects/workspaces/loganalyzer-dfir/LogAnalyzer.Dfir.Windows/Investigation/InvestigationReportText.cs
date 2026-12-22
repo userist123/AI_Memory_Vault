@@ -3,6 +3,7 @@ using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 
 namespace LogAnalyzer.Dfir.Windows.Investigation;
 
@@ -50,7 +51,7 @@ public static class InvestigationReportText
         if (zone.Id == TimeZoneInfo.Local.Id) return Plain(f);
         var personOf = LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf;
         bool retell = personOf is not null || f.Plain.Length == 0 || f.Plain == LogAnalyzer.Dfir.Language.PlainStory.Tell(f, null, TimeZoneInfo.Local, accountOfSid);
-        return RoText.StripVolumes(retell ? LogAnalyzer.Dfir.Language.PlainStory.Tell(f, personOf, zone, accountOfSid) : f.Plain);
+        return RoText.StripVolumes(SecretMask.Apply(retell ? LogAnalyzer.Dfir.Language.PlainStory.Tell(f, personOf, zone, accountOfSid) : f.Plain));
     }
 
     // ---- Repeated collector errors ----
@@ -59,7 +60,7 @@ public static class InvestigationReportText
 
     /// <summary>"A: x; B: x; C: y" → "x — 2 canale: A, B; C: y". Identical messages become one line with the list of channels.</summary>
     /// <summary>The finding told in plain words (who, what, with what, when; owner 2026-11-06), the first thing the report says about it; codes stay in the technical lines.</summary>
-    public static string Plain(Finding f) => RoText.StripVolumes(LogAnalyzer.Dfir.Language.PlainStory.Current(f));
+    public static string Plain(Finding f) => RoText.StripVolumes(SecretMask.Apply(LogAnalyzer.Dfir.Language.PlainStory.Current(f)));
     public static string GroupErrors(string errors)
     {
         if (string.IsNullOrWhiteSpace(errors)) return "";
@@ -168,7 +169,7 @@ public static class InvestigationReportText
         var named = bad.Where(f => f.FindingId != line.FindingId && System.Text.RegularExpressions.Regex.IsMatch(line.Sentence, $@"[(,] ?{System.Text.RegularExpressions.Regex.Escape(f.FindingId)}[,)]"))
             .Select(f => f.FindingId).ToList();
         if (named.Count > 0) mark += $" — contrazise sau respinse de verificarea automată dintre ele: {string.Join(", ", named)}";
-        return line.Sentence + mark;
+        return SecretMask.Apply(line.Sentence) + mark;
     }
 
     /// <summary>
@@ -198,13 +199,18 @@ public static class InvestigationReportText
         + "numele și seriile cunoscute aplicației sunt înlocuite cu pseudonime. Nu se maschează: amprentele SHA-256 (ale probelor și ale jurnalelor), datele codificate altfel decât ca text "
         + "și numele sau seriile pe care aplicația nu le-a recunoscut într-un citat sau într-un text liber. Comenzile și căile care conțin un pseudonim nu se pot rula ca atare. Verificați textul înainte de a-l trimite.";
 
+    /// <summary>Once in the report, beside the other notes of page 1: where the commands have „•••”. Null when no finding, rule match or timeline row it can show had a password.</summary>
+    public static string? PasswordNotice(InvestigationResult r) =>
+        r.Findings.Any(f => !ReferenceEquals(SecretMask.Of(f), f) || SecretMask.AnyHidden(f.SupportingEvidence.Select(e => e.Quote).Append(f.Title).Append(f.Description).Append(f.Plain).Append(f.PlainWhat)))
+        || r.Detections.Any(d => SecretMask.Apply(d.Match) != d.Match) ? SecretMask.Notice : null;
+
     public const string SupportedMeans = "„Susținută de probele verificate” = verificarea automată a găsit proba indicată, neschimbată; nu înseamnă că este adevărată concluzia trasă din ea. „Indicativă” = încă neverificată, de confirmat.";
 
     /// <summary>One row of the table of further matches of a rule already printed in full.</summary>
     public static string[] RuleRowOf(RuleMistake m, TimeZoneInfo zone, TimelineEvent? row)
     {
         var quote = row is null ? "" : LogAnalyzer.Dfir.Integrity.EvidenceQuote.From(row).Quote;
-        var what = LogAnalyzer.Dfir.Integrity.EvidenceQuote.Truncate(quote.Length > 0 ? quote : m.Hit.Match, 200);
+        var what = LogAnalyzer.Dfir.Integrity.EvidenceQuote.Truncate(quote.Length > 0 ? quote : SecretMask.Apply(m.Hit.Match), 200);
         if (m.Count > 1) what += $" — apare de {RoText.Count(m.Count, "dată", "ori")} pe același element";
         return [$"{m.Hit.Title}: {what}", $"{m.Hit.EvidenceId} · {m.Hit.Locator}", m.Hit.TimeUtc is { } t ? At(t, zone) : "oră necunoscută"];
     }
@@ -285,7 +291,7 @@ public static class InvestigationReportText
         lines.Add("Unde: " + string.Join(" · ", where));
         lines.Add("Dovada:");
         string quote = row is null ? "" : LogAnalyzer.Dfir.Integrity.EvidenceQuote.From(row).Quote;
-        lines.Add(quote.Length > 0 ? $"  {d.EvidenceId} · {d.Locator} · Citat: „{quote}”" : $"  {d.EvidenceId} · {d.Locator} · Valoare potrivită: „{LogAnalyzer.Dfir.Integrity.EvidenceQuote.Truncate(d.Match, 300)}”");
+        lines.Add(quote.Length > 0 ? $"  {d.EvidenceId} · {d.Locator} · Citat: „{quote}”" : $"  {d.EvidenceId} · {d.Locator} · Valoare potrivită: „{LogAnalyzer.Dfir.Integrity.EvidenceQuote.Truncate(SecretMask.Apply(d.Match), 300)}”");
         lines.Add("Cum verificați:");
         var ev = new EvidenceRef(d.EvidenceId, d.Locator, d.Title, d.EvidenceSha256, quote, row is null ? "Necunoscut" : ts, "");
         var how = steps(ev).Take(2).ToList();
@@ -321,8 +327,9 @@ public static class InvestigationReportText
     public static MistakeBlock MistakeBlockOf(Finding f, TimeZoneInfo zone, Func<EvidenceRef, IReadOnlyList<string>> steps,
                                               IReadOnlyList<EvidenceRef>? evidence = null, int sameKind = 0, string? plain = null)
     {
-        var refs = evidence ?? f.SupportingEvidence;
-        var lines = new List<string> { "Ce s-a întâmplat: " + (plain ?? Plain(f)) + (sameKind > 0 ? $" (și {RoText.MoreOfSameKind(sameKind)}, în tabelul de mai jos)" : "") };
+        f = SecretMask.Of(f);
+        var refs = evidence?.Select(SecretMask.Of).ToList() ?? f.SupportingEvidence;
+        var lines = new List<string> { "Ce s-a întâmplat: " + (plain is null ? Plain(f) : SecretMask.Apply(plain)) + (sameKind > 0 ? $" (și {RoText.MoreOfSameKind(sameKind)}, în tabelul de mai jos)" : "") };
         lines.Add($"Pentru specialiști: {f.FindingId} · {RoText.StripVolumes(f.Title)}");
         lines.Add($"{RoLabels.Severity(f.Severity)} · {RoLabels.Classification(f.Classification)} · {RoLabels.Confidence(f.Confidence)} · {RoLabels.Category(f.Category)}{(f.MitreTechniqueId.Length > 0 ? " · MITRE " + f.MitreTechniqueId : "")} · tip: {RoLabels.Semantic(f.SemanticType)} · stare: {StateLabels.Romanian(f.Status)}");
         var first = refs.FirstOrDefault();
@@ -384,8 +391,9 @@ public static class InvestigationReportText
     public static MistakeBlock ShortBlockOf(Finding f, TimeZoneInfo zone, Func<EvidenceRef, IReadOnlyList<string>> steps,
                                             IReadOnlyList<EvidenceRef>? evidence = null, int sameKind = 0, string? plain = null)
     {
-        var refs = evidence ?? f.SupportingEvidence;
-        var lines = new List<string> { "Ce s-a întâmplat: " + (plain ?? Plain(f)) + (sameKind > 0 ? $" (și {RoText.MoreOfSameKind(sameKind)}, în tabelul de mai jos)" : "") };
+        f = SecretMask.Of(f);
+        var refs = evidence?.Select(SecretMask.Of).ToList() ?? f.SupportingEvidence;
+        var lines = new List<string> { "Ce s-a întâmplat: " + (plain is null ? Plain(f) : SecretMask.Apply(plain)) + (sameKind > 0 ? $" (și {RoText.MoreOfSameKind(sameKind)}, în tabelul de mai jos)" : "") };
         lines.Add($"Pentru specialiști: {f.FindingId} · {RoText.StripVolumes(f.Title)}");
         lines.Add($"{RoLabels.Severity(f.Severity)} · {RoLabels.Classification(f.Classification)} · încredere {ConfidenceWord(f.Confidence)} · stare: {StateLabels.Romanian(f.Status)} · verificarea automată: {StateLabels.Romanian(f.Verification.State)}");
         lines.Add(f.FirstSeenUtc is null && f.LastSeenUtc is null ? "Când: oră necunoscută" : $"Când: {Span(f.FirstSeenUtc, f.LastSeenUtc, zone)}");
@@ -435,6 +443,7 @@ public static class InvestigationReportText
 
     public static MemberRow MemberRowOf(Finding lead, Finding m, TimeZoneInfo zone)
     {
+        (lead, m) = (SecretMask.Of(lead), SecretMask.Of(m));
         var title = RoText.StripVolumes(m.Title);
         var what = new List<string>();
         if (m.Title != lead.Title) what.Add(title);   // the same title on every row says nothing
@@ -472,7 +481,7 @@ public static class InvestigationReportText
     private static string SeverityWord(Severity s) => RoText.Capitalize(RoLabels.Severity(s).ToLowerInvariant());
 
     private static string ShortTitle(FindingGroup g) =>
-        RoText.StripVolumes(g.Lead.Title) + (g.Members.Count > 1 ? $" (și {RoText.MoreOfSameKind(g.Members.Count - 1)})" : "");
+        RoText.StripVolumes(SecretMask.Apply(g.Lead.Title)) + (g.Members.Count > 1 ? $" (și {RoText.MoreOfSameKind(g.Members.Count - 1)})" : "");
 
     public const string SettingsBlockHeading = "Setări de corectat";
     public const string TracesBlockHeading = "Urme de investigat";

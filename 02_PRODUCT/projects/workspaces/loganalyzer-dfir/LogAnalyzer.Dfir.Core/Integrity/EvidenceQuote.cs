@@ -1,12 +1,14 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 
 namespace LogAnalyzer.Dfir.Integrity;
 
 /// <summary>
 /// Planner #11 A1: what a piece of evidence QUOTES from the original (the key fields of the row, or the raw line), where the time of the row comes from, and its channel,
 /// so the owner can put the report next to the original on paper. Built only from the timeline row the reference points to; nothing is invented.
+/// A password in it is hidden (<see cref="SecretMask"/>): the quote is read by people and written in every output, the row itself keeps the original.
 /// </summary>
 public static class EvidenceQuote
 {
@@ -26,6 +28,7 @@ public static class EvidenceQuote
         "ProcessName", "NewProcessName", "ParentProcessName", "Image", "CommandLine", "ServiceName", "ImagePath", "TaskName", "ObjectName",
         "ValueName", "Name", "Command", "Data", "Value", "Key", "updateTitle",
     ];
+    private static readonly string[] NameFields = ["ValueName", "ObjectValueName", "TargetObject", "Name"], ContentFields = ["Data", "Value", "NewValue", "OldValue", "Details"];
     private const int MaxFields = 10;
     private static readonly Regex TextLine = new(@"(^|:)line=\d+$", RegexOptions.Compiled);
     private static readonly Regex Control = new(@"[\r\n\t\0]+", RegexOptions.Compiled);
@@ -61,22 +64,25 @@ public static class EvidenceQuote
     private static string RawLine(TimelineEvent row)
     {
         foreach (var k in new[] { "RawLine", "Raw", "Text" })
-            if (row.Fields.TryGetValue(k, out var v) && !string.IsNullOrWhiteSpace(v)) return Clean(v);
+            if (row.Fields.TryGetValue(k, out var v) && !string.IsNullOrWhiteSpace(v)) return Clean(SecretMask.Apply(v));
         return SummaryQuote(row);
     }
 
     /// <summary>Main-session review 2026-11-19: the parser's summary is NOT the original text; it is labelled so nobody compares it word for word with the source.</summary>
     public const string SummaryLabel = "Rezumat (nu textul original): ";
-    private static string SummaryQuote(TimelineEvent row) => string.IsNullOrWhiteSpace(row.Summary) ? "" : SummaryLabel + Clean(row.Summary);
+    private static string SummaryQuote(TimelineEvent row) => string.IsNullOrWhiteSpace(row.Summary) ? "" : SummaryLabel + Clean(SecretMask.Apply(row.Summary));
 
     private static string FieldsQuote(TimelineEvent row, Func<string, string>? hide)
     {
         var shown = new List<string>();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // the event that writes a registry value tells its name and its content in two fields (Security 4657, Sysmon 13)
+        bool secret = NameFields.Any(k => row.Fields.TryGetValue(k, out var name) && SecretMask.IsSecretName(name));
         void Add(string key)
         {
             if (shown.Count >= MaxFields || !used.Add(key) || !row.Fields.TryGetValue(key, out var v) || string.IsNullOrWhiteSpace(v)) return;
-            shown.Add($"{key}={Clean(hide is null ? v : hide(v))}");
+            // masked before the lines are joined and before the quote is cut
+            shown.Add($"{key}={(secret && ContentFields.Contains(key, StringComparer.OrdinalIgnoreCase) ? SecretMask.Hidden : Clean(SecretMask.Apply(hide is null ? v : hide(v))))}");
         }
         foreach (var k in Priority) Add(k);
         foreach (var k in row.Fields.Keys.Where(k => !k.StartsWith('_')).OrderBy(k => k, StringComparer.Ordinal)) Add(k);
@@ -102,7 +108,7 @@ public static class EvidenceQuote
     {
         for (int i = 0; i < refs.Count; i++)
         {
-            var r = refs[i];
+            var r = refs[i] = SecretMask.Of(refs[i]);
             if (!rows.TryGetValue((r.EvidenceId, r.Locator), out var row)) continue;
             var (quote, ts, channel) = From(row, hide);
             refs[i] = r with { Quote = quote, TimeSource = ts, Channel = channel };

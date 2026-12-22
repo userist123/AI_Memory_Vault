@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 using LogAnalyzer.Dfir.Windows.Containment;
 using LogAnalyzer.Dfir.Windows.Native;
 using Microsoft.Win32;
@@ -320,13 +321,13 @@ namespace LogAnalyzer.UI.ViewModels
             sb.AppendLine($"{i.IncidentId} — {Path.GetFileName(i.ProgramPath)} — {ContainmentText.State(i)}");
             foreach (var line in ContainmentText.Verification("Re-verificarea izolării", i.Verification)) sb.AppendLine(line);
             if (i.ReleaseVerification is not null) foreach (var line in ContainmentText.Verification("Re-verificarea ridicării", i.ReleaseVerification)) sb.AppendLine(line);
-            sb.AppendLine($"Declanșator: {i.Trigger}");
+            sb.AppendLine($"Declanșator: {SecretMask.Apply(i.Trigger)}");
             sb.AppendLine($"Izolat la: {L(i.CreatedUtc)}   Suspendat: {(i.ProcessSuspended ? "da" : "nu")}");
             sb.AppendLine($"Cale: {i.ProgramPath}");
             if (s is not null)
             {
                 sb.AppendLine($"PID: {s.Process.Pid?.ToString() ?? "—"}   Părinte: {s.Process.ParentPid?.ToString() ?? "—"} {s.Process.ParentName}");
-                if (s.Process.CommandLine.Length > 0) sb.AppendLine($"Linie de comandă: {s.Process.CommandLine}");
+                if (s.Process.CommandLine.Length > 0) sb.AppendLine($"Linie de comandă: {SecretMask.Apply(s.Process.CommandLine)}");
                 if (s.File is { } f)
                 {
                     sb.AppendLine($"SHA-256: {f.Sha256}");
@@ -337,7 +338,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (s.Defender is { } d) sb.AppendLine($"Defender: {(d.ThreatFound == true ? "AMENINȚARE" : d.ThreatFound == false ? "curat" : "nedeterminat")}");
                 sb.AppendLine();
                 sb.AppendLine("MOTIVE DE SUSPICIUNE");
-                foreach (var r in s.SuspicionReasons) sb.AppendLine("  • " + r);
+                foreach (var r in s.SuspicionReasons) sb.AppendLine("  • " + SecretMask.Apply(r));
             }
             sb.AppendLine();
             sb.AppendLine("UNDE A MERS / A ÎNCERCAT SĂ MEARGĂ");
@@ -348,26 +349,27 @@ namespace LogAnalyzer.UI.ViewModels
             if (s is { Iocs.Count: > 0 })
             {
                 sb.AppendLine("  Din conținutul fișierului (intenții): " +
-                              string.Join(", ", s.Iocs.Where(x => x.Type is "url" or "domain" or "ipv4").Select(x => x.Value).Take(30)));
+                              string.Join(", ", s.Iocs.Where(x => x.Type is "url" or "domain" or "ipv4").Select(x => SecretMask.Apply(x.Value)).Take(30)));
             }
             if (s is { Persistence.Count: > 0 })
             {
                 sb.AppendLine();
                 sb.AppendLine("Pornire automată");
-                foreach (var p in s.Persistence) sb.AppendLine($"  {p.Mechanism}: {p.Location}  {p.Value}");
+                foreach (var p in s.Persistence) sb.AppendLine($"  {p.Mechanism}: {p.Location}  {SecretMask.Apply(p.Value)}");
             }
             sb.AppendLine();
             sb.AppendLine("CONSTATĂRI");
-            foreach (var f in i.Findings) sb.AppendLine($"  [{f.Severity.ToSpec()}/{f.Classification.ToSpec()}] {f.Title}: {f.Description}");
+            foreach (var f in i.Findings.Select(SecretMask.Of)) sb.AppendLine($"  [{f.Severity.ToSpec()}/{f.Classification.ToSpec()}] {f.Title}: {f.Description}");
             sb.AppendLine();
             sb.AppendLine("Jurnal de acțiuni");
-            foreach (var a in i.Actions) sb.AppendLine($"  {L(a.TimeUtc)}  {a.Action}  {ContainmentText.Action(a.Success)}  {a.Target}  {a.Detail}");
+            foreach (var a in i.Actions) sb.AppendLine($"  {L(a.TimeUtc)}  {a.Action}  {ContainmentText.Action(a.Success)}  {SecretMask.Apply(a.Target)}  {SecretMask.Apply(a.Detail)}");
             if (s is { Gaps.Count: > 0 })
             {
                 sb.AppendLine();
                 sb.AppendLine("Surse lipsă sau incomplete");
                 foreach (var g in s.Gaps) sb.AppendLine($"  {g.Artifact}: {g.Status.ToSpec()} — {g.Reason}");
             }
+            if (SecretMask.AnyHidden([sb.ToString()])) sb.AppendLine().AppendLine(SecretMask.Notice);
             return sb.ToString();
         }
     }
