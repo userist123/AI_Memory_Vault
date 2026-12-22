@@ -1,7 +1,5 @@
 using System.Runtime.Versioning;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using System.Text.Json.Nodes;
 using LogAnalyzer.Dfir.Case;
@@ -45,7 +43,7 @@ public sealed class FileHeadWitness : IHeadWitness
 
     [SupportedOSPlatform("windows")]
     public static FileHeadWitness ForLog(string logPath) =>
-        new(DefaultDir, logPath, d => AuthStoreProtection.CheckDirectory(d).Protected && OnlyAdminsCanRead(d), ApplyAdminOnlyAcl);
+        new(DefaultDir, logPath, d => AuthStoreProtection.CheckDirectory(d).Protected && AuthStoreProtection.OnlyAdministrators(d), AuthStoreProtection.CreateForAdministrators);
 
     public string FilePath => _path;
 
@@ -133,31 +131,5 @@ public sealed class FileHeadWitness : IHeadWitness
         Directory.CreateDirectory(Path.GetDirectoryName(_dir)!);
         _protect(_dir);   // creates the folder WITH its DACL in one step (no window in which an inherited ACE lets others plant a file)
         if (!Directory.Exists(_dir) || !_isProtected(_dir)) throw new UnauthorizedAccessException($"Folderul martorului anti-revenire nu a putut fi restricționat la Administrators și SYSTEM: {_dir}");
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static bool OnlyAdminsCanRead(string dir)
-    {
-        var acl = new DirectoryInfo(dir).GetAccessControl();
-        foreach (FileSystemAccessRule r in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
-            if (r.AccessControlType == AccessControlType.Allow && !AuthStoreProtection.IsTrusted(r.IdentityReference.Value)
-                && r.IdentityReference.Value != "S-1-3-0" && ((r.FileSystemRights & FileSystemRights.ReadData) != 0 || ((int)r.FileSystemRights & unchecked((int)0x80000000)) != 0)) return false;   // ReadData or GENERIC_READ
-        return true;
-    }
-
-    /// <summary>Creates the folder (or re-permissions an existing one) with Administrators and SYSTEM full control, nothing inherited, owner Administrators
-    /// (no read for standard users: they cannot lock the file either).</summary>
-    [SupportedOSPlatform("windows")]
-    private static void ApplyAdminOnlyAcl(string dir)
-    {
-        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-        var sec = new DirectorySecurity();
-        sec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        const InheritanceFlags inh = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-        sec.AddAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
-        sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, inh, PropagationFlags.None, AccessControlType.Allow));
-        sec.SetOwner(admins);
-        var info = new DirectoryInfo(dir);
-        if (info.Exists) info.SetAccessControl(sec); else info.Create(sec);
     }
 }

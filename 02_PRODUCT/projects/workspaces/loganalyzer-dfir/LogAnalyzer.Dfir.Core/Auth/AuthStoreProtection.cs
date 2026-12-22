@@ -56,7 +56,37 @@ public static class AuthStoreProtection
     /// </summary>
     private const int WriteMask = 0x2 | 0x4 | 0x10 | 0x40 | 0x100 | 0x10000 | 0x40000 | 0x80000 | 0x40000000 | 0x10000000;
 
+    /// <summary>
+    /// Rights that let a holder open an object for reading, and so also keep everyone else out of it (a handle opened without sharing): ReadData / ListDirectory 0x1,
+    /// Execute / Traverse 0x20 and the generic bits.
+    /// </summary>
+    private const int OpenMask = 0x1 | 0x20 | unchecked((int)0x80000000) | 0x20000000 | 0x10000000;
+
     public static bool IsTrusted(string sid) => sid == Administrators || sid == LocalSystem || sid == TrustedInstaller;
+
+    /// <summary>
+    /// Whether nobody but the trusted accounts may read or change an object with these allow-ACEs: the rule of the auth folder and of the witness folder. A standard user
+    /// who may read accounts.json may also hold it open, and then nobody can sign in; he could also read the password hash of the administrator.
+    /// </summary>
+    public static bool OnlyAdministrators(IEnumerable<(string Sid, int Rights)> allowAces) =>
+        allowAces.All(a => a.Sid == CreatorOwner || IsTrusted(a.Sid) || (a.Rights & (WriteMask | OpenMask)) == 0);
+
+    [SupportedOSPlatform("windows")]
+    public static bool OnlyAdministrators(string dir) => OnlyAdministrators(AllowAces(new DirectoryInfo(dir).GetAccessControl()));
+
+    /// <summary>Administrators and SYSTEM full control, nothing inherited, owner Administrators. A folder that exists gets the same rights.</summary>
+    [SupportedOSPlatform("windows")]
+    public static void CreateForAdministrators(string dir)
+    {
+        var sec = new DirectorySecurity();
+        sec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        const InheritanceFlags all = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+        foreach (var sid in new[] { Administrators, LocalSystem })
+            sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid), FileSystemRights.FullControl, all, PropagationFlags.None, AccessControlType.Allow));
+        sec.SetOwner(new SecurityIdentifier(Administrators));
+        var info = new DirectoryInfo(dir);
+        if (info.Exists) info.SetAccessControl(sec); else info.Create(sec);
+    }
 
     /// <summary>Pure evaluation of one object's owner and allow-ACEs (sid, rights mask). CREATOR OWNER is a placeholder and is not counted.</summary>
     public static IReadOnlyList<string> Evaluate(string objectName, string ownerSid, IEnumerable<(string Sid, int Rights)> allowAces)
@@ -104,11 +134,14 @@ public static class AuthStoreProtection
     private static IEnumerable<string> Check(string name, FileSystemSecurity sec)
     {
         var owner = sec.GetOwner(typeof(SecurityIdentifier))?.Value ?? "";
-        var aces = sec.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+        return Evaluate(name, owner, AllowAces(sec));
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static IEnumerable<(string Sid, int Rights)> AllowAces(FileSystemSecurity sec) =>
+        sec.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
             .Where(r => r.AccessControlType == AccessControlType.Allow)
             .Select(r => (((SecurityIdentifier)r.IdentityReference).Value, (int)r.FileSystemRights));
-        return Evaluate(name, owner, aces);
-    }
 
     /// <summary>
     /// The HMAC key for the auth audit head: 32 random bytes, DPAPI LocalMachine protected, in a file whose DACL grants only Administrators and SYSTEM
@@ -122,7 +155,7 @@ public static class AuthStoreProtection
         {
             if (File.Exists(path))
                 return (ProtectedData.Unprotect(File.ReadAllBytes(path), Entropy, DataProtectionScope.LocalMachine), false);
-            Directory.CreateDirectory(dir);
+            if (!Directory.Exists(dir)) CreateForAdministrators(dir);
             var key = RandomNumberGenerator.GetBytes(32);
             var sec = new FileSecurity();
             sec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
