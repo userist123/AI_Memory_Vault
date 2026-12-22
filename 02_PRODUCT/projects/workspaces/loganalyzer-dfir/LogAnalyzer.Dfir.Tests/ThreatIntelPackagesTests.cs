@@ -23,8 +23,18 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
     /// </summary>
     private string Snap => Path.Combine(_dir, "snap");
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "la_ti_" + Guid.NewGuid().ToString("N"));
+    /// <summary>What a test loads is given back at its end: on Windows the lock of a snapshot that is still held cannot be deleted.</summary>
+    private readonly List<ActiveThreatIntel> _loaded = [];
+    private ActiveThreatIntel Load(ThreatIntelStore store)
+    {
+        var active = store.LoadActive(Cms, P.Trust(), P.Trusted, Snap);
+        _loaded.Add(active);
+        return active;
+    }
+
     public void Dispose()
     {
+        foreach (var active in _loaded) active.Dispose();
         if (!Directory.Exists(_dir)) return;
         foreach (var f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
         Directory.Delete(_dir, true);
@@ -97,11 +107,11 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         var (check, staged) = s.Stage(Package("v1", 1), "ana", Cms, P.Trust(), P.Trusted);
         Assert.True(check.Ok, check.Headline);
         Assert.NotNull(staged);
-        Assert.Null(s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).RulesRoot);
+        Assert.Null(Load(s).RulesRoot);
 
         Assert.Contains("motiv", s.Approve(staged!.Id, "ioana", "", Cms, P.Trust(), P.Trusted).Result.Reason);
         Assert.True(s.Approve(staged.Id, "ioana", "pachet lunar CERT", Cms, P.Trust(), P.Trusted).Result.Ok);
-        var active = s.LoadActive(Cms, P.Trust(), P.Trusted, Snap);
+        var active = Load(s);
         Assert.Equal(("CERT-TEST", 1), (active.PackageId, active.Version));
         var engine = DetectionEngine.Load(active.RulesRoot!);
         Assert.Contains(engine.Rules, r => r.RuleId.Contains("cert.csv", StringComparison.OrdinalIgnoreCase));
@@ -137,7 +147,7 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         File.AppendAllText(Path.Combine(stagedDir, "ioc", "cert.csv"), "ip,6.6.6.6,strecurat\n");
         var (r, _) = s.Approve(staged.Id, "ioana", "ok", Cms, P.Trust(), P.Trusted);
         Assert.Contains("nu se mai verifică", r.Reason);
-        Assert.Null(s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).RulesRoot);
+        Assert.Null(Load(s).RulesRoot);
     }
 
     [Fact]
@@ -152,12 +162,12 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         var (_, st2) = s.Stage(Package("v2", 2, previousSha: ShaOf(v1), ioc: "Type,Value\nip,10.0.0.9,c2\n"), "ana", Cms, P.Trust(), P.Trusted);
         Assert.True(s.Approve(st2!.Id, "ana", "v2", Cms, P.Trust(), P.Trusted).Result.Ok);
         Assert.Contains(s.HistoryEvents(), e => e.Kind == "approved" && e.Detail.Contains("aceeași persoană"));
-        Assert.Equal(2, s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).Version);
+        Assert.Equal(2, Load(s).Version);
 
         Assert.Contains("nu este mai nouă", s.Stage(Package("replay", 1), "ana", Cms, P.Trust(), P.Trusted).Check.Headline);   // re-import of v1 refused
         Assert.Contains("motiv", s.Rollback("CERT-TEST", 1, "ioana", "").Reason);
         Assert.True(s.Rollback("CERT-TEST", 1, "ioana", "v2 dă fals pozitive").Ok);
-        Assert.Equal(1, s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).Version);
+        Assert.Equal(1, Load(s).Version);
         Assert.Contains("nu este mai nouă", s.Stage(Package("v2again", 2, previousSha: ShaOf(v1)), "ana", Cms, P.Trust(), P.Trusted).Check.Headline);
         Assert.Contains("nu a fost aprobată", s.Rollback("CERT-TEST", 7, "ioana", "x").Reason);
     }
@@ -171,17 +181,17 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         var csv = Path.Combine(s.Root, "Versions", "CERT-TEST-v1", "ioc", "cert.csv");
         var original = File.ReadAllText(csv);
         File.AppendAllText(csv, "ip,6.6.6.6,strecurat\n");
-        Assert.Contains("nu se mai verifică", s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).Problem);
+        Assert.Contains("nu se mai verifică", Load(s).Problem);
         File.WriteAllText(csv, original);
-        Assert.NotNull(s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).RulesRoot);
+        Assert.NotNull(Load(s).RulesRoot);
 
         File.WriteAllText(Path.Combine(s.Root, "active.json"), File.ReadAllText(Path.Combine(s.Root, "active.json")).Replace("\"version\": 1", "\"version\": 9"));
-        Assert.Contains("nu corespunde ultimei aprobări", s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).Problem);
+        Assert.Contains("nu corespunde ultimei aprobări", Load(s).Problem);
 
         var lines = File.ReadAllLines(s.HistoryPath);
         lines[0] = lines[0].Replace("\"ana\"", "\"mallory\"");
         File.WriteAllLines(s.HistoryPath, lines);
-        Assert.Contains("compromis", s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).Problem);
+        Assert.Contains("compromis", Load(s).Problem);
     }
 
     [Fact]
@@ -190,7 +200,7 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         var s = Store();
         var (_, st) = s.Stage(Package("v1", 1), "ana", Cms, P.Trust(), P.Trusted);
         Assert.True(s.Approve(st!.Id, "ioana", "v1", Cms, P.Trust(), P.Trusted).Result.Ok);
-        var active = s.LoadActive(Cms, P.Trust(), P.Trusted, Snap);
+        var active = Load(s);
 
         var evidence = Path.Combine(_dir, "note.txt");
         File.WriteAllText(evidence, "x");
@@ -215,7 +225,7 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         var s = store ?? Store();
         var (_, st) = s.Stage(Package("v1", 1), "ana", Cms, P.Trust(), P.Trusted);
         Assert.True(s.Approve(st!.Id, "ioana", "v1", Cms, P.Trust(), P.Trusted).Result.Ok);
-        return (s, s.LoadActive(Cms, P.Trust(), P.Trusted, Path.Combine(_dir, "snap")));
+        return (s, Load(s));
     }
 
     [Fact]
@@ -225,7 +235,7 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         Assert.StartsWith(Path.Combine(_dir, "snap"), active.RulesRoot);                                      // never the store folder
         Assert.Single(Directory.EnumerateFiles(active.RulesRoot!, "*", SearchOption.AllDirectories));
         File.WriteAllText(Path.Combine(s.Root, "Versions", "CERT-TEST-v1", "ioc", "plantat.csv"), "Type,Value\nip,6.6.6.6\n");
-        Assert.Contains("fișiere nesemnate", s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).Problem);
+        Assert.Contains("fișiere nesemnate", Load(s).Problem);
     }
 
     [Fact]
@@ -244,7 +254,7 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         File.WriteAllLines(s.HistoryPath, linesAtV1);
         File.WriteAllText(Path.Combine(s.Root, "active.json"), oldActive);
         Assert.Equal(ChainStatus.Broken, s.VerifyHistory().Status);
-        Assert.Contains("compromis", s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).Problem);
+        Assert.Contains("compromis", Load(s).Problem);
     }
 
     [Fact]
@@ -252,7 +262,7 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
     {
         var (s, _) = Approved();
         File.Delete(s.HistoryPath);
-        Assert.Contains("istoricul pachetelor lipsește", s.LoadActive(Cms, P.Trust(), P.Trusted, Snap).Problem);
+        Assert.Contains("istoricul pachetelor lipsește", Load(s).Problem);
     }
 
     [Fact]
@@ -284,7 +294,7 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         File.WriteAllBytes(Path.Combine(dir, ThreatIntelManifest.SignatureName), FakeCms.Sign(json));
         var (_, st) = s.Stage(dir, "ana", Cms, P.Trust(), P.Trusted);
         Assert.True(s.Approve(st!.Id, "ioana", "x", Cms, P.Trust(), P.Trusted).Result.Ok);
-        var a = s.LoadActive(Cms, P.Trust(), P.Trusted, Snap);
+        var a = Load(s);
         Assert.NotNull(a.RulesRoot);
         Assert.Contains("a expirat", a.Problem);
     }
@@ -293,7 +303,7 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
     public void Round2_a_missing_seal_key_or_an_unsafe_store_is_said_as_such_and_refuses_everything_and_snapshots_do_not_pile_up()
     {
         var noKey = new ThreatIntelStore(Path.Combine(_dir, "nokey"), null, @sealed: true);
-        Assert.Contains("cheia de sigilare", noKey.LoadActive(Cms, P.Trust(), P.Trusted, Snap).Problem);
+        Assert.Contains("cheia de sigilare", Load(noKey).Problem);
         Assert.Contains("cheia de sigilare", noKey.Stage(Package("k", 1), "ana", Cms, P.Trust(), P.Trusted).Check.Headline);
 
         var unsafeStore = new ThreatIntelStore(Path.Combine(_dir, "unsafe"), refusal: "depozitul pachetelor are drepturi nesigure");
@@ -302,8 +312,8 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
 
         var (s, first) = Approved();
         first.Dispose();
-        s.LoadActive(Cms, P.Trust(), P.Trusted, Path.Combine(_dir, "snap")).Dispose();
-        s.LoadActive(Cms, P.Trust(), P.Trusted, Path.Combine(_dir, "snap")).Dispose();
+        Load(s).Dispose();
+        Load(s).Dispose();
         Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(_dir, "snap")));
     }
 
@@ -311,13 +321,12 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
     public void A_package_approved_while_an_analysis_has_not_read_its_rules_yet_takes_nothing_from_it()
     {
         var (s, _) = Approved();
-        var snap = Path.Combine(_dir, "snap");
-        var running = s.LoadActive(Cms, P.Trust(), P.Trusted, snap);
+        var running = Load(s);
         var files = Directory.GetFiles(running.RulesRoot!, "*", SearchOption.AllDirectories);
         Assert.NotEmpty(files);
         var (_, staged) = s.Stage(Package("v2", 2, s.HistoryEvents().Last(e => e.Kind == "approved").ManifestSha256), "ana", Cms, P.Trust(), P.Trusted);
         Assert.True(s.Approve(staged!.Id, "ioana", "x", Cms, P.Trust(), P.Trusted).Result.Ok);
-        using (var next = s.LoadActive(Cms, P.Trust(), P.Trusted, snap))
+        using (var next = Load(s))
         {
             Assert.Equal(2, next.Version);
             Assert.NotEqual(running.RulesRoot, next.RulesRoot);
@@ -338,7 +347,7 @@ public sealed partial class ThreatIntelPackagesTests : IDisposable
         File.WriteAllText(Path.Combine(other, "rule.csv"), "x");
         var old = Directory.CreateDirectory(Path.Combine(_dir, "snap", "CERT-TEST-v1-1111111111111111-p999998")).FullName;
         Directory.SetLastWriteTimeUtc(old, DateTime.UtcNow - ThreatIntelStore.SnapshotMaxAge - TimeSpan.FromHours(1));
-        s.LoadActive(Cms, P.Trust(), P.Trusted, Path.Combine(_dir, "snap"));
+        Load(s);
         Assert.True(Directory.Exists(other));                                         // another process, recent: kept
         Assert.False(Directory.Exists(old));                                          // another process, older than a day: removed
         Assert.Single(Directory.GetDirectories(Path.Combine(_dir, "snap")), d => d.EndsWith($"-p{Environment.ProcessId}", StringComparison.Ordinal));

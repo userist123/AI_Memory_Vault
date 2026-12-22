@@ -39,6 +39,7 @@ namespace LogAnalyzer.UI.Views
         {
             InitializeComponent();
             DataContext = viewModel;
+            LogAnalyzer.UI.Views.Controls.PageShortcuts.Attach(this);   // F5 and Ctrl+F
             // plan 2026-11-04: product, module and descriptor ("LogAnalyzer DFIR · Insula — Stație izolată")
             Title = LogAnalyzer.Core.Services.Edition.ModuleCatalog.ProductName + " · " + LogAnalyzer.Core.Services.Edition.ModuleCatalog.DisplayName(LogAnalyzer.Core.Services.Edition.StationPostureContext.Current);
             // the media page is „alive” for the whole session: first inventory and live supervision start with the main window

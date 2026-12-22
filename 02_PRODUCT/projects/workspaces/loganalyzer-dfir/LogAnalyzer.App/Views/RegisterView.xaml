@@ -59,7 +59,7 @@
                             AutomationProperties.HelpText="Tipărește registrul ca PDF: titlul, coloanele, toate rândurile, amprenta fișierului, marcajul și liniile de semnătură."/>
                     <Button Content="Salvează" views:SimpleLevel.HideInSimple="True" Command="{Binding SaveCommand}" IsEnabled="{Binding CanEdit}" Margin="0,0,6,0"/>
                     <Button Content="Salvează" views:SimpleLevel.OnlyInSimple="True" Command="{Binding SaveCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                    <Button Content="Reîncarcă" views:SimpleLevel.HideInSimple="True" Command="{Binding ReloadCommand}" ToolTip="Citește din nou registrul (F5)" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="Reîncarcă" views:SimpleLevel.HideInSimple="True" Command="{Binding ReloadCommand}" ToolTip="Citește din nou registrul: tasta F5" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                     <Button Content="Deschide…" views:SimpleLevel.HideInSimple="True" Command="{Binding OpenFileCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                     <Button Content="Validează" views:SimpleLevel.HideInSimple="True" Command="{Binding ValidateCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
                     <Button Content="Importă JSON…" views:SimpleLevel.HideInSimple="True" Command="{Binding ImportJsonCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
@@ -72,7 +72,7 @@
                 <Expander Header="Avansat" IsExpanded="False" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" AutomationProperties.Name="Avansat: fișierul registrului">
                     <StackPanel>
                     <WrapPanel Margin="0,6,0,0" views:SimpleLevel.OnlyInSimple="True">
-                        <Button Content="Reîncarcă" Command="{Binding ReloadCommand}" ToolTip="Citește din nou registrul (F5)" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>
+                        <Button Content="Reîncarcă" Command="{Binding ReloadCommand}" ToolTip="Citește din nou registrul: tasta F5" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>
                         <Button Content="Deschide…" Command="{Binding OpenFileCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>
                         <Button Content="Validează" Command="{Binding ValidateCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,4"/>
                         <Button Content="Importă JSON…" Command="{Binding ImportJsonCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>

@@ -22,7 +22,7 @@ public class AirGapChannelTests
     private static TimelineEvent Ev(string channel, int id, double minute, string provider = "", params (string K, string V)[] f) => new()
     {
         Time = Timestamp.FromUtc(T0.AddMinutes(minute), "", "test"), Source = "EventLog:" + channel, EventId = id.ToString(), Provider = provider,
-        EvidenceId = "EV-1", Locator = $"EventRecordID={Interlocked.Increment(ref _rec)}", Summary = "t",
+        EvidenceId = "EV-" + channel, Locator = $"EventRecordID={Interlocked.Increment(ref _rec)}", Summary = "t",   // in a case every log file is an evidence item of its own
         Fields = f.ToDictionary(x => x.K, x => x.V, StringComparer.OrdinalIgnoreCase),
     };
 

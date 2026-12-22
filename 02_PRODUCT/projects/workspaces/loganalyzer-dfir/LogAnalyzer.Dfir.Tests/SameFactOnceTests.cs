@@ -199,8 +199,8 @@ public class SameFactOnceTests
     {
         var all = new[]
         {
-            Seen("F-0001", "PERSIST-RUNKEY-USERPATH", "Pornire", Severity.High, @"C:\ProgramData\a.exe ""a b"" c"),
-            Seen("F-0002", "PERSIST-RUNKEY-USERPATH", "Pornire", Severity.High, @"C:\ProgramData\a.exe a ""b c"""),
+            Seen("F-0001", "PERSIST-RUNKEY-USERPATH", "Pornire automată dintr-o locație în care conturi fără drepturi de administrator pot scrie", Severity.High, @"C:\ProgramData\a.exe ""a b"" c"),
+            Seen("F-0002", "PERSIST-RUNKEY-USERPATH", "Pornire automată dintr-o locație în care conturi fără drepturi de administrator pot scrie", Severity.High, @"C:\ProgramData\a.exe a ""b c"""),
         };
         Assert.All(SameObjectMerge.Merge(all, []).Findings, f => Assert.Single(f.Limitations, l => l.StartsWith("Vederile diferă", StringComparison.Ordinal)));
     }

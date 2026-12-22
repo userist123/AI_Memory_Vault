@@ -337,6 +337,8 @@ Din jurnal rămân numai orele, pașii programului, tipul erorilor și locul din
 | Esc | închide saltul rapid |
 | Ctrl + , | deschide „Setări” |
 | F1 | deschide „Ce înseamnă?”, explicația termenilor |
+| F5 | reîncarcă pagina, unde pagina are butonul „Reîncarcă” sau „Reîmprospătează” |
+| Ctrl + F | mută cursorul în câmpul de filtrare al paginii; unde nu există, în căutarea din antet |
 | Ctrl + Enter | face controlul stației cu opțiunile obișnuite; rezultatul apare pe „Acasă” |
 | Ctrl + O | deschide raportul controlului făcut |
 | Ctrl + Shift + S | semnează raportul ca ofițer; Windows cere PIN-ul cardului |

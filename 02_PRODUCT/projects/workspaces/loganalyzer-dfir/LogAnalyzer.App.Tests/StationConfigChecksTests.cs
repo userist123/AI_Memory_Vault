@@ -57,7 +57,7 @@ public sealed class StationConfigChecksTests
     [InlineData(false)]
     public void Every_non_conformity_of_a_badly_configured_station_names_a_measure(bool bitLockerInstalled)
     {
-        var f = Station(true, ("Firewall.Domain", "oprit"), ("Firewall.Private", "oprit"), ("Firewall.Public", "activ"), ("Defender.AntivirusEnabled", "False"),
+        var f = Station(true, ("Firewall.Domain", "inactiv"), ("Firewall.Private", "inactiv"), ("Firewall.Public", "activ"), ("Defender.AntivirusEnabled", "False"),
             ("SMB1.Server", "1"), ("WDigest.UseLogonCredential", "1"), ("AppLocker.Collections", "Exe: mod 1"), ("AppLocker.AppIDSvcStart", "4"), ("SecurityLog.MaxSizeMB", "20"),
             bitLockerInstalled ? ("BitLocker.SystemDrive", "0") : (StationFactCollector.BitLockerNotInstalledKey, "1"));
         if (bitLockerInstalled) f.Volumes = [new("C:", VolumeKind.Sistem, 0, 0, [])];

@@ -9,7 +9,11 @@ namespace LogAnalyzer.Dfir.Tests;
 public sealed class C3PipelineTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("c3pipe_").FullName;
-    public void Dispose() => Directory.Delete(_dir, true);
+    public void Dispose()
+    {
+        foreach (var f in Directory.GetFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);   // the evidence of a case is read-only
+        Directory.Delete(_dir, true);
+    }
 
     [Fact]
     public void Rules_of_a_package_that_disappeared_are_said_as_a_gap()
@@ -25,7 +29,11 @@ public sealed class C3PipelineTests : IDisposable
 public sealed class C3TimingTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("c3time_").FullName;
-    public void Dispose() => Directory.Delete(_dir, true);
+    public void Dispose()
+    {
+        foreach (var f in Directory.GetFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);   // the evidence of a case is read-only
+        Directory.Delete(_dir, true);
+    }
 
     private sealed class Lines : IProgress<string>
     {

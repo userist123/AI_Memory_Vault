@@ -135,6 +135,11 @@ public sealed partial class SettingsPageTests
     {
         var bindings = Regex.Matches(Xaml("MainWindow.xaml"), "<KeyBinding Key=\"(\\w+)\"(?: Modifiers=\"([\\w+]+)\")? Command=").Select(m => (m.Groups[1].Value, m.Groups[2].Value)).Order().ToList();
         Assert.True(bindings.Count >= 8, "no key bindings found: the scan is broken");
+        // F5 and Ctrl+F need the page on screen, so they are not bindings of the window but a listener of their own
+        Assert.Contains("PageShortcuts.Attach(this)", Xaml("MainWindow.xaml.cs"));
+        var listener = Regex.Matches(Xaml("Views/Controls/PageShortcuts.cs"), @"e\.Key == Key\.(\w+) && Keyboard\.Modifiers == ModifierKeys\.(\w+)").Select(m => (m.Groups[1].Value, m.Groups[2].Value == "None" ? "" : m.Groups[2].Value)).ToList();
+        Assert.Equal(2, listener.Count);
+        bindings = [.. bindings.Concat(listener).Order()];
         Assert.Equal(bindings, KeyboardShortcuts.All.Select(s => (s.Key, s.Modifiers)).Order().ToList());
         Assert.Equal(KeyboardShortcuts.All.Count, KeyboardShortcuts.All.Select(s => s.Keys).Distinct().Count());
     }
