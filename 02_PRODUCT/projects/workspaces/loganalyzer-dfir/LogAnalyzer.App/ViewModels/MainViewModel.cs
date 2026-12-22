@@ -2395,9 +2395,10 @@ namespace LogAnalyzer.UI.ViewModels
                 AiRiskColor = evidence ? explainableRisk.LevelColor : NeutralRiskColor;
                 var noScore = !evidence && _workspaceCaseId.Length > 0 ? AdvancedCaseData.NoCaseScore(eventsForAnalysis.Count) : default;
                 if (noScore.Level is not null) AiRiskLevel = noScore.Level;
-                AiExecutiveSummary = noScore.Summary is not null ? noScore.Summary : evidence ? explainableRisk.ExecutiveSummaryRo + (caseFindings is null ? "" : CaseOverlap.Sources(caseFindings.Count, bg.InFindings))
+                AiExecutiveSummary = evidence ? explainableRisk.ExecutiveSummaryRo + (caseFindings is null ? "" : CaseOverlap.Sources(caseFindings.Count, bg.InFindings))
                         + (yaraMatches.NotEvaluated.Count > 0 ? $" Reguli YARA neevaluate: {yaraMatches.NotEvaluated.Count}; lipsa unei potriviri pentru ele nu înseamnă că evenimentele sunt curate." : "")
                     : eventsForAnalysis.Count > 0 ? "Nicio analiză în această sesiune: importați sau colectați jurnale ori apăsați butonul de analiză." : NoDataSummary;
+                if (noScore.Summary is not null) AiExecutiveSummary = noScore.Summary;   // an open case without a score says why, not „importați jurnale”
 
                 ExplainableRiskFactors.Clear();
                 foreach (var factor in explainableRisk.Factors.Where(_ => evidence))

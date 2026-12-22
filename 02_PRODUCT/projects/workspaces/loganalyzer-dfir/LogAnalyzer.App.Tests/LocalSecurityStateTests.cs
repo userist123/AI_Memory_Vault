@@ -160,7 +160,7 @@ public sealed class LocalSecurityStateTests : IDisposable
         Assert.NotNull(ParserCapabilities.For("AuditPolicyCsvParser"));
         Assert.NotNull(ParserCapabilities.For("LocalAccountsParser"));
         var row = CoverageMatrix.Build(new CoverageInputs([], [], [new CollectorRun("LocalSecurityStateCollector", EvidenceStatus.Failed, 0, "auditpol: exit 1")], [], WindowsParsers.Registry.Descriptors.ToList())).Rows.Single(r => r.FamilyId == "local_security");
-        Assert.Contains("LocalSecurityStateCollector", row.Reason);
+        Assert.Contains("politica de audit și conturile locale", row.Reason);
         foreach (var id in new[] { "CFG-AUDIT-PROCESS", "CFG-AUDIT-LOGON", "CFG-AUDIT-CREDVAL", "CFG-GUEST-ENABLED", "CFG-EXTRA-ADMINS" })
             Assert.NotNull(RuleContracts.For(id));
     }
