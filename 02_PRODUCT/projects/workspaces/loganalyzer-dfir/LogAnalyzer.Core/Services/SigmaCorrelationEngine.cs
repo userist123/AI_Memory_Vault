@@ -47,13 +47,19 @@ namespace LogAnalyzer.Core.Services
         private static void PasswordsThenLogon(List<ParsedEvent> station, List<MultiEventCorrelationFinding> findings)
         {
             var failures = station.Where(e => FailedLogons.Is(e) && !FailedLogons.HadRightPassword(e) && FailedLogons.User(e) is not null)
-                .ToLookup(e => FailedLogons.User(e)!, StringComparer.OrdinalIgnoreCase);
+                .GroupBy(e => FailedLogons.User(e)!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
             var used = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
             foreach (var success in station)
             {
                 if (success.EventId != 4624 || EventFacts.Logon(success) is not { Type: 2 or 3 or 7 or 10 or 11 } logon || logon.User.EndsWith('$')) continue;
                 var after = used.GetValueOrDefault(logon.User);
-                var before = failures[logon.User].Where(f => At(f) <= At(success) && At(f) > after && SameSource(f, success)).ToList();
+                if (!failures.TryGetValue(logon.User, out var all)) continue;
+                // the series ends at most one window before the logon and is at most one window long: older failures are never read (they are in time order)
+                var oldest = At(success) - 2 * FailedLogons.Window;
+                int from = FirstAt(all, oldest);
+                var before = new List<ParsedEvent>();
+                for (int i = from; i < all.Count && At(all[i]) <= At(success); i++)
+                    if (At(all[i]) > after && SameSource(all[i], success)) before.Add(all[i]);
                 if (before.Count < FailedLogons.SameAccount || At(success) - At(before[^1]) > FailedLogons.Window) continue;
                 var series = before.Where(f => At(before[^1]) - At(f) <= FailedLogons.Window).ToList();
                 if (series.Count < FailedLogons.SameAccount) continue;
@@ -77,6 +83,18 @@ namespace LogAnalyzer.Core.Services
                     ContainmentActionRo = "Propunere: întrebați titularul contului. Dacă nu a fost el, schimbați parola contului, închideți sesiunile lui și verificați calculatorul de unde au venit încercările."
                 });
             }
+        }
+
+        /// <summary>The index of the first event, in time order, at or after <paramref name="time"/>.</summary>
+        private static int FirstAt(List<ParsedEvent> events, DateTime time)
+        {
+            int low = 0, high = events.Count;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (At(events[middle]) < time) low = middle + 1; else high = middle;
+            }
+            return low;
         }
 
         private static string? Address(ParsedEvent e)
