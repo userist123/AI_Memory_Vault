@@ -618,7 +618,7 @@ namespace LogAnalyzer.UI.ViewModels
             // (a test host; production always registers it) the module base set applies.
             _licenseRights = RightsFrom(license);
             // the timeline side panel is recomputed from the events shown whenever they change (never fixed sample text)
-            TimelineItems.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(TimelineSummary)); OnPropertyChanged(nameof(TimelinePageSummary)); };
+            TimelineItems.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(TimelineSummary)); OnPropertyChanged(nameof(TimelinePageSummary)); OnPropertyChanged(nameof(ShownTimelineSummary)); };
             // a failure to write the sealed audit is never silent: banner (AuditHealth) and the status line (weak: the health object lives for the process)
             System.ComponentModel.PropertyChangedEventManager.AddHandler(AuditHealth, (_, e) => { if (AuditHealth.HasWarning) StatusMessage = AuditHealth.Warning; },
                 nameof(LogAnalyzer.UI.Services.AuditHealth.Warning));

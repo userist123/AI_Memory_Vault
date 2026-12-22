@@ -76,6 +76,16 @@ public sealed class CaseWorkspaceTests : IDisposable
     }
 
     [Fact]
+    public void The_timeline_summary_claims_no_date_and_no_severity_it_does_not_have()
+    {
+        var at = new DateTimeOffset(2026, 11, 11, 8, 43, 0, TimeSpan.Zero);
+        var s = AdvancedCaseData.PageSummary([AdvancedCaseData.TimelineRow(Row("Prefetch", at: at)), AdvancedCaseData.TimelineRow(Row("BAM"))]);
+        Assert.Equal(("11.11.2026 08:43:00 UTC", 2), (s.First, s.Count));
+        Assert.StartsWith("nestabilită", s.Peak);
+        Assert.Equal("ora necunoscută", AdvancedCaseData.PageSummary([AdvancedCaseData.TimelineRow(Row("BAM"))]).First);
+    }
+
+    [Fact]
     public void Without_evtx_events_the_source_line_says_the_timeline_is_shown_and_no_score_is_claimed()
     {
         var ws = InvestigationPipeline.NewCase(Path.Combine(_dir, "cases"), "fără jurnale", Scope());

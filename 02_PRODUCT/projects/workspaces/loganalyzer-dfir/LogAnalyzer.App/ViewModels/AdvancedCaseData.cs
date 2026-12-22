@@ -6,6 +6,7 @@ using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Infrastructure.Services;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -56,13 +57,31 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>In the place of an event's XML, for a record taken from the case timeline: the analysis engines do not count such records.</summary>
         public const string CaseTimelineMarker = "<FromCaseTimeline/>";
 
+        private const string SeverityNotSet = "nestabilită";
+
+        /// <summary>The summary next to the timeline: a row without a time is not „01.01.0001”, and rows without a severity are not „Informativ”.</summary>
+        public static TimelineSummary PageSummary(IReadOnlyList<TimelineItem> items)
+        {
+            static TimelineItem Utc(TimelineItem i) => new() { Timestamp = StoredTime.ToUtc(i.Timestamp), Severity = i.Severity };
+            var all = TimelineSummary.From(items.Select(Utc));
+            if (items.Count == 0) return all;
+            var timed = TimelineSummary.From(items.Where(i => i.Timestamp.Ticks != 0).Select(Utc));
+            var noTime = timed.Count == 0 ? "ora necunoscută" : null;
+            return all with
+            {
+                First = noTime ?? timed.First, Last = noTime ?? timed.Last,
+                Peak = items.All(i => i.Severity == SeverityNotSet) ? "nestabilită (cronologia cazului nu dă severitate rândurilor)" : all.Peak,
+            };
+        }
+
         /// <summary>One row of the case timeline as the page „Cronologia evenimentelor” shows it. The timeline has no severity, so none is claimed.</summary>
         public static TimelineItem TimelineRow(TimelineEvent e) => new()
         {
             Timestamp = e.Time.Utc?.UtcDateTime ?? default,
             Source = e.Source,
+            Title = e.Source.StartsWith("EventLog:", StringComparison.Ordinal) ? "Jurnal Windows: " + e.Source["EventLog:".Length..] : Meaning(e.Source),
             Category = int.TryParse(e.EventId, out var id) ? $"EID {id}" : Meaning(e.Source),
-            Severity = "nestabilită",
+            Severity = SeverityNotSet,
             Description = e.Summary + (TimeMeaning(e.TimeSemantics) is { Length: > 0 } m ? $" (ora este {m})" : ""),
             UserOrHost = e.User.Length > 0 ? e.User : e.Host.Length > 0 ? e.Host : "-",
         };

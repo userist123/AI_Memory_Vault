@@ -35,6 +35,7 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _alertsCaption = "Alerte generate din evenimentele încărcate";
         [ObservableProperty] private string _hostsCaption = "Stații distincte din evenimentele încărcate";
         [ObservableProperty] private string _timelineBadge = "Din jurnale";
+        public TimelineSummary ShownTimelineSummary => AdvancedCaseData.PageSummary(TimelineItems.ToList());
         /// <summary>Stations named by the case timeline, when the pages show the timeline; null = they are counted from the loaded events.</summary>
         private int? _timelineHosts;
 
