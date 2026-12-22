@@ -115,3 +115,16 @@ public sealed class CaseWorkspaceTests : IDisposable
     [Fact]
     public void Conturi_locale_si_USB_is_a_working_data_page() => Assert.Contains(8, MainViewModel.LegacyDataTabs);
 }
+
+/// <summary>The investigation page names a missing source in words, never by the class that reads it.</summary>
+public class CaseGapWordsTests
+{
+    [Fact]
+    public void A_gap_of_a_collector_is_said_by_the_name_of_its_source()
+    {
+        var gap = new LogAnalyzer.Dfir.Model.EvidenceGap("EventLogCollector", LogAnalyzer.Dfir.Model.EvidenceStatus.NotAvailable, "acces refuzat", "", "", "");
+        var line = LogAnalyzer.UI.ViewModels.InvestigationCasePage.GapLine(gap);
+        Assert.Equal("Jurnalele Windows: indisponibil — acces refuzat", line);
+        Assert.DoesNotContain("Collector", LogAnalyzer.UI.ViewModels.InvestigationCasePage.CouldNotReadLine([gap]));
+    }
+}
