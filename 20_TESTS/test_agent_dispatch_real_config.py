@@ -37,12 +37,18 @@ with open(os.environ["FAKE_AGENT_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps({{"prog": name, "argv": sys.argv[1:], "stdin": stdin}}) + "\\n")
 if name == "agy":
     print(json.dumps({{"event": "result", "result": {{"response": "agy fake ok"}}}}))
+elif name == "codex":
+    print(json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": "codex fake ok"}}}}))
+elif name == "gemini":
+    print(json.dumps({{"response": "gemini fake ok"}}))
 else:
     print(name + " fake ok")
 """
 
 
-def _install_fakes(tmp_path: Path, monkeypatch, names=("claude", "codex", "agy", "ollama"), isolate_path=False):
+def _install_fakes(tmp_path: Path, monkeypatch, names=("claude", "codex", "agy", "gemini", "ollama"), isolate_path=False):
+    # the fake `ollama` has no service behind it: the probe of the local model is answered here
+    monkeypatch.setattr("routing.registry.local_model_ready", lambda endpoint, model, timeout=0.3: "ollama" in names)
     bindir = tmp_path / "fakebin"
     bindir.mkdir()
     for name in names:
@@ -67,7 +73,7 @@ def real_registry() -> RouteRegistry:
 def test_real_config_declares_the_executable_of_every_command_runtime(real_registry):
     command = {rid: rt for rid, rt in real_registry.runtimes.items() if rt.transport == "command"}
     assert {rid: rt.executable for rid, rt in command.items()} == {
-        "claude_code": "claude", "codex": "codex", "antigravity": "agy", "local_llm": "ollama"}
+        "claude_code": "claude", "codex": "codex", "antigravity": "agy", "gemini_cli": "gemini", "local_llm": "ollama"}
     # The hand-built adapter fallback must not drift from the registry.
     for rid, rt in command.items():
         assert CommandAdapter(rid).binary == rt.executable
@@ -77,7 +83,7 @@ def test_real_config_declares_the_executable_of_every_command_runtime(real_regis
 
 
 @pytest.mark.parametrize("runtime_id,executable", [
-    ("claude_code", "claude"), ("codex", "codex"), ("antigravity", "agy"), ("local_llm", "ollama")])
+    ("claude_code", "claude"), ("codex", "codex"), ("antigravity", "agy"), ("gemini_cli", "gemini"), ("local_llm", "ollama")])
 def test_real_config_route_then_dispatch_reaches_the_adapter(real_registry, tmp_path, monkeypatch, runtime_id, executable):
     log = _install_fakes(tmp_path, monkeypatch)
     available = {rid: route_cli._runtime_available(rt) for rid, rt in real_registry.runtimes.items()}
@@ -118,6 +124,7 @@ def test_route_cli_probe_uses_the_registry_executable(tmp_path, monkeypatch, cap
     route_cli.main()
     probe = json.loads(capsys.readouterr().out)
     assert probe == {"claude_code": True, "codex": False, "antigravity": True, "perplexity": False, "local_llm": False,
+                     "gemini_cli": False, "chatgpt": False, "claude_ai": False,
                      "claude_subagent_worker": False, "claude_subagent_reviewer": False, "claude_subagent_explore": False}
 
 

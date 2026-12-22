@@ -9,6 +9,10 @@
     "max_council_agents": 3,
     "max_total_selected_skills": 4
   },
+  "dispatch": {
+    "allow_write": false,
+    "note": "Every dispatched program starts read-only. Only the owner sets allow_write to true: then a write task may change files in the working directory, with the write mode each program documents and never with a permission bypass. While it is false a write task is answered BLOCKED."
+  },
   "signals": {
     "capabilities": {
       "coding": [
@@ -19,7 +23,15 @@
         "bug",
         "refactor",
         "script",
-        "program"
+        "program",
+        "cod",
+        "codul",
+        "repara",
+        "implementeaza",
+        "corecteaza",
+        "refactorizeaza",
+        "scriptul",
+        "programul"
       ],
       "repo": [
         "repository",
@@ -27,7 +39,10 @@
         "git",
         "pull request",
         "commit",
-        "branch"
+        "branch",
+        "depozit",
+        "depozitul",
+        "ramura"
       ],
       "testing": [
         "test",
@@ -35,10 +50,23 @@
         "pytest",
         "unit test",
         "integration test",
-        "regression"
+        "regression",
+        "teste",
+        "testele",
+        "testul",
+        "regresie"
       ],
       "ci": [
-        "ci",
+        "ci/cd",
+        "ci pipeline",
+        "ci job",
+        "ci build",
+        "ci run",
+        "ci checks",
+        "ci workflow",
+        "in ci",
+        "on ci",
+        "the ci",
         "github actions",
         "pipeline",
         "workflow"
@@ -48,104 +76,321 @@
         "investigate",
         "survey",
         "literature",
-        "sources"
+        "sources",
+        "cercetare",
+        "cerceteaza",
+        "studiu",
+        "surse",
+        "sursele",
+        "investigheaza"
       ],
       "external_research": [
         "current information",
         "web research",
         "search the web",
-        "citations"
+        "citations",
+        "current sources",
+        "online sources",
+        "research online",
+        "informatii actuale",
+        "informatii curente",
+        "cauta pe internet",
+        "cauta pe net",
+        "verifica pe internet",
+        "surse online",
+        "citari",
+        "cu surse"
       ],
       "architecture": [
         "architecture",
         "design",
         "system design",
-        "review architecture"
+        "review architecture",
+        "arhitectura",
+        "arhitecturii",
+        "proiecteaza",
+        "proiectare"
       ],
       "visual": [
         "visual",
         "ui",
         "ux",
         "browser",
-        "screenshot"
+        "screenshot",
+        "visually",
+        "layout",
+        "vizual",
+        "vizuala",
+        "interfata",
+        "interfetei",
+        "captura de ecran"
       ],
       "review": [
         "review",
         "code review",
         "verify",
-        "second opinion"
+        "second opinion",
+        "validate",
+        "verifica",
+        "revizuieste",
+        "revizuire",
+        "valideaza",
+        "a doua opinie"
       ],
       "security": [
         "security",
         "threat",
         "vulnerability",
         "audit",
-        "secure"
+        "secure",
+        "threats",
+        "vulnerabilities",
+        "securitate",
+        "securitatea",
+        "securitatii",
+        "vulnerabilitate",
+        "vulnerabilitati",
+        "vulnerabilitatile",
+        "amenintare",
+        "amenintari",
+        "auditeaza"
       ],
       "reasoning": [
         "reason",
         "analyze",
         "analyse",
         "compare",
-        "deduce"
+        "deduce",
+        "analizeaza",
+        "compara",
+        "de ce"
       ],
       "memory": [
         "memory",
         "vault",
         "retrieval",
-        "knowledge"
+        "knowledge",
+        "memorie",
+        "memoria",
+        "cunostinte"
       ],
-      "offline": [
-        "offline",
-        "local only",
-        "air gapped",
-        "air-gapped"
+      "debugging": [
+        "debug",
+        "debugging",
+        "root cause",
+        "diagnose",
+        "stack trace",
+        "depaneaza",
+        "diagnosticheaza",
+        "cauza"
       ]
     },
     "risk_keywords": {
       "high": [
         "production",
+        "productions",
+        "preproduction",
+        "preproductions",
+        "postproduction",
+        "postproductions",
+        "nonproduction",
+        "productionize",
+        "productionizes",
+        "productionized",
+        "productionizing",
+        "productionization",
         "deploy",
+        "deploys",
+        "deployed",
+        "deploying",
+        "deployment",
+        "deployments",
+        "deployer",
+        "deployers",
+        "deployable",
+        "deployables",
+        "deployability",
+        "predeploy",
+        "predeploys",
+        "predeployed",
+        "predeploying",
+        "predeployment",
+        "predeployments",
+        "postdeploy",
+        "postdeploys",
+        "postdeployed",
+        "postdeploying",
+        "postdeployment",
+        "postdeployments",
+        "redeploy",
+        "redeploys",
+        "redeployed",
+        "redeploying",
+        "redeployment",
+        "redeployments",
+        "undeploy",
+        "undeploys",
+        "undeployed",
+        "undeploying",
+        "undeployment",
+        "autodeploy",
+        "autodeploys",
+        "autodeployed",
+        "autodeploying",
+        "autodeployment",
+        "autodeployments",
         "security",
+        "insecurity",
+        "cybersecurity",
         "credential",
+        "credentials",
+        "credentialed",
         "secret",
+        "secrets",
+        "secretly",
+        "secretkey",
+        "clientsecret",
         "delete",
-        "purge"
+        "deletes",
+        "deleted",
+        "deleter",
+        "deletable",
+        "deleting",
+        "deletion",
+        "deletions",
+        "purge",
+        "purges",
+        "purged",
+        "purger",
+        "purging",
+        "productie",
+        "productia",
+        "productiei",
+        "credentiale",
+        "credentialele",
+        "secrete",
+        "secretele",
+        "parola",
+        "parole",
+        "parolele",
+        "parolei",
+        "securitate",
+        "securitatea",
+        "securitatii",
+        "autentificare",
+        "autentificarea",
+        "autentificarii",
+        "autorizare",
+        "autorizarea",
+        "sterge",
+        "stergi",
+        "stergem",
+        "stergeti",
+        "sterg",
+        "stergere",
+        "stergerea",
+        "stergerii",
+        "sters",
+        "stearsa",
+        "sterse",
+        "roteste",
+        "rotim",
+        "rotiti",
+        "rotirea"
       ],
       "critical": [
         "irreversible",
+        "irreversibly",
         "root access",
         "rotate keys",
+        "rotate the keys",
+        "rotate all keys",
+        "rotate keyset",
+        "rotate keysets",
         "destroy",
-        "wipe"
+        "destroys",
+        "destroyed",
+        "destroyer",
+        "destroyers",
+        "destroying",
+        "wipe",
+        "wipes",
+        "wiped",
+        "wiper",
+        "wipers",
+        "wiping",
+        "ireversibil",
+        "ireversibila",
+        "ireversibile",
+        "acces root",
+        "roteste cheile",
+        "rotirea cheilor",
+        "distruge",
+        "distrugi",
+        "distrugem",
+        "distrugeti",
+        "distrugere",
+        "distrugerea",
+        "distrus"
       ]
     },
     "task_classes": {
-      "coding": [
-        "code",
-        "coding",
-        "implement",
-        "fix",
-        "bug",
-        "refactor"
-      ],
-      "research": [
-        "research",
-        "survey",
-        "literature",
-        "sources"
-      ],
-      "security": [
-        "security",
-        "vulnerability",
-        "threat",
-        "audit"
-      ],
-      "architecture": [
-        "architecture",
-        "system design",
-        "design review"
-      ]
+      "explore": {
+        "capabilities": [
+          "lookup",
+          "repo"
+        ],
+        "requires": [
+          "tool_use"
+        ],
+        "min_quality": "light"
+      },
+      "summarize": {
+        "capabilities": [
+          "lookup",
+          "reasoning"
+        ],
+        "requires": [],
+        "min_quality": "light"
+      },
+      "implement": {
+        "capabilities": [
+          "coding"
+        ],
+        "requires": [
+          "tool_use",
+          "writable",
+          "code_execution"
+        ],
+        "min_quality": "standard"
+      },
+      "review": {
+        "capabilities": [
+          "review"
+        ],
+        "requires": [
+          "tool_use"
+        ],
+        "min_quality": "standard"
+      },
+      "design": {
+        "capabilities": [
+          "reasoning"
+        ],
+        "requires": [
+          "tool_use"
+        ],
+        "min_quality": "heavy"
+      },
+      "frontier": {
+        "capabilities": [
+          "reasoning"
+        ],
+        "requires": [
+          "tool_use"
+        ],
+        "min_quality": "heavy"
+      }
     }
   },
   "runtimes": [
@@ -229,6 +474,32 @@
       "executable": "agy"
     },
     {
+      "id": "gemini_cli",
+      "capabilities": [
+        "coding",
+        "repo",
+        "testing",
+        "debugging",
+        "reasoning"
+      ],
+      "quality": "heavy",
+      "cost_score": 45,
+      "latency_score": 40,
+      "model_local": false,
+      "network": true,
+      "tool_use": true,
+      "code_execution": true,
+      "visual": false,
+      "research": false,
+      "writable": true,
+      "max_context_tokens": 100000,
+      "independence_group": "antigravity",
+      "enabled": true,
+      "transport": "command",
+      "adapter_ref": "gemini_cli",
+      "executable": "gemini"
+    },
+    {
       "id": "perplexity",
       "capabilities": [
         "research",
@@ -248,6 +519,50 @@
       "writable": false,
       "max_context_tokens": 50000,
       "independence_group": "perplexity",
+      "enabled": true,
+      "transport": "manual",
+      "adapter_ref": ""
+    },
+    {
+      "id": "chatgpt",
+      "capabilities": [
+        "research",
+        "reasoning"
+      ],
+      "quality": "heavy",
+      "cost_score": 35,
+      "latency_score": 60,
+      "model_local": false,
+      "network": true,
+      "tool_use": false,
+      "code_execution": false,
+      "visual": false,
+      "research": true,
+      "writable": false,
+      "max_context_tokens": 50000,
+      "independence_group": "codex",
+      "enabled": true,
+      "transport": "manual",
+      "adapter_ref": ""
+    },
+    {
+      "id": "claude_ai",
+      "capabilities": [
+        "research",
+        "reasoning"
+      ],
+      "quality": "heavy",
+      "cost_score": 35,
+      "latency_score": 60,
+      "model_local": false,
+      "network": true,
+      "tool_use": false,
+      "code_execution": false,
+      "visual": false,
+      "research": true,
+      "writable": false,
+      "max_context_tokens": 50000,
+      "independence_group": "claude",
       "enabled": true,
       "transport": "manual",
       "adapter_ref": ""
@@ -277,7 +592,7 @@
       "transport": "command",
       "adapter_ref": "ollama",
       "executable": "ollama",
-      "model": "llama3.2"
+      "model_config": "local_llm.json"
     },
     {
       "id": "claude_subagent_worker",
@@ -370,7 +685,8 @@
         "testing",
         "ci",
         "debugging",
-        "reasoning"
+        "reasoning",
+        "memory"
       ],
       "preferred_runtimes": [
         "claude_subagent_worker",
@@ -380,8 +696,8 @@
       "min_quality": "standard",
       "max_risk": "critical",
       "default_skills": [
-        "coding",
-        "testing"
+        "clean-code",
+        "test-driven-development"
       ],
       "max_skills": 2,
       "independence_group": "engineering",
@@ -402,7 +718,7 @@
       "min_quality": "standard",
       "max_risk": "high",
       "default_skills": [
-        "research"
+        "efficient-web-research"
       ],
       "max_skills": 2,
       "independence_group": "research",
@@ -426,7 +742,7 @@
       "max_risk": "high",
       "default_skills": [
         "architecture",
-        "visual"
+        "web-design-guidelines"
       ],
       "max_skills": 2,
       "independence_group": "visual",
@@ -447,7 +763,7 @@
       "min_quality": "standard",
       "max_risk": "high",
       "default_skills": [
-        "local-ai"
+        "ollama-local-llm-integration"
       ],
       "max_skills": 2,
       "independence_group": "local-ai",
@@ -491,7 +807,7 @@
       "max_risk": "critical",
       "default_skills": [
         "security-review",
-        "research"
+        "efficient-web-research"
       ],
       "max_skills": 2,
       "independence_group": "security-challenge",
@@ -513,7 +829,7 @@
       "min_quality": "heavy",
       "max_risk": "critical",
       "default_skills": [
-        "architecture-review"
+        "architect-review"
       ],
       "max_skills": 2,
       "independence_group": "architecture",
@@ -521,7 +837,7 @@
     },
     {
       "id": "engineering_reviewer",
-      "profile_ref": ".agents/agents/engineering_reviewer/agent.md",
+      "profile_ref": ".claude/agents/vault-reviewer.md",
       "capabilities": [
         "coding",
         "repo",
@@ -539,12 +855,35 @@
       "min_quality": "heavy",
       "max_risk": "critical",
       "default_skills": [
-        "code-review",
-        "testing"
+        "code-review-excellence",
+        "test-driven-development"
       ],
       "max_skills": 2,
       "independence_group": "engineering-review",
       "prompt_profile": "engineering-reviewer"
+    },
+    {
+      "id": "explorer",
+      "profile_ref": ".claude/agents/Explore.md",
+      "capabilities": [
+        "lookup",
+        "repo",
+        "memory",
+        "reasoning"
+      ],
+      "preferred_runtimes": [
+        "claude_subagent_explore"
+      ],
+      "min_quality": "light",
+      "max_risk": "medium",
+      "default_skills": [],
+      "max_skills": 0,
+      "independence_group": "exploration",
+      "prompt_profile": "explorer",
+      "only_classes": [
+        "explore",
+        "summarize"
+      ]
     }
   ]
 }

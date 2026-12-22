@@ -22,7 +22,6 @@ import hashlib
 import importlib.util
 import json
 import re
-import shutil
 import unicodedata
 from pathlib import Path
 from typing import Any, Optional
@@ -30,7 +29,8 @@ from typing import Any, Optional
 from .agent_router import AgentRouter
 from .claude_model_router import RISK_LEVELS, ClaudeModelPolicy, detect_risk, route
 from .models import PrivacyMode, RiskLevel, TaskRequest
-from .registry import RouteRegistry
+from .privacy_signals import asks_for_local_only
+from .registry import RouteRegistry, runtime_available
 
 SCHEMA = 1
 ROOT = Path(__file__).resolve().parents[3]
@@ -42,90 +42,6 @@ _CATALOGUE_BY_RUNTIME = {"codex": "codex", "gemini": "gemini", "gemini_cli": "ge
 _NO_SUBAGENTS = frozenset({"claude_desktop", "claude_chat", "chatgpt", "gemini_app"})
 _ROLE_BY_CLASS = {"explore": "explorer", "summarize": "explorer", "implement": "worker", "review": "reviewer"}
 _RUNTIME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
-
-
-# -- privacy ------------------------------------------------------------------
-# Matched on lowercase text without diacritics. A sentence that could be read either way counts as
-# local-only: a wrong "local" costs quality, a wrong "cloud" cannot be taken back.
-_GAP = r"[^.;!?]{0,100}?"
-_CLOUD = (r"(?:cloud\w*|internet\w*|online|exterior\w*|afara|in extern|"
-          r"(?:external|third[\s-]party|remote)\s+(?:\w+\s+)?(?:api|service|server|provider|tool|model|ai|host|site|vendor)s?|"
-          r"(?:api\w*|servici\w*|server\w*|furnizor\w*|site\w*|model\w*|instrument\w*)\s+extern\w*|third[\s-]parties)")
-_HERE = (r"(?:machine|computer|pc|laptop|device|workstation|premises|network|"
-         r"calculator\w*|laptop\w*|pc-?\w*|statie\w*|statia|masina|dispozitiv\w*|retea\w*)")
-_SEND = (r"(?:send(?:ing)?|upload(?:ing)?|shar(?:e|ing)|us(?:e|ing)|call(?:ing)?|transmit(?:ting)?|"
-         r"expos(?:e|ing)|post(?:ing)?|push(?:ing)?|sync(?:ing)?|"
-         r"trimi\w*|incarc\w*|urc\w*|folos\w*|transmi\w*|public\w*|partaj\w*|expedi\w*|ajung\w*|plec\w*|plece|pleac\w*|ies\w*|iasa)")
-_NOT = r"(?:not|never|nothing|no|don'?t|cannot|can'?t|mustn'?t|without|nu|nimic|niciodata|fara)"
-# Handing data over, said as an order to whoever does the work: "do not send", not "it does not send".
-_HAND_OVER = (r"\b(?:do not|don'?t|never|must not|mustn'?t|without|nu|fara sa)\s+(?:\w+\s+){0,2}?"
-              r"(?:send(?:ing)?|upload(?:ing)?|shar(?:e|ing)|transmit(?:ting)?|post(?:ing)?|publish(?:ing)?|"
-              r"trimi\w*|incarc\w*|urc\w*|transmi\w*|partaj\w*|impartas\w*|distribu\w*|public\w*|expedi\w*)\s+")
-_LOCAL_MODEL = (r"(?:models?|llms?|ai|inference|ollama|machine|compute|hardware|processing|resources|tools|"
-                r"runtime|worker|agent)")
-_MODEL_LOCAL = r"(?:model\w*|llm\w*|ai|ollama|inferent\w*|procesar\w*|resurs\w*|unelt\w*|instrument\w*|agent\w*)"
-_LOCAL_ONLY = re.compile("|".join((
-    # also the flag itself, unless the text sets it to false
-    r"(?<![a-z0-9])local(?:ly)?[\s_-]+only\b(?!\s*[=:]\s*[\"']?(?:false|0|no|off)\b)",
-    r"\b(?:only|exclusively|solely|strictly)\s+local\b(?=\s*(?:$|[,.;:!?]))",
-    # the work as a whole; running a program or its tests on this machine is ordinary development
-    r"(?<!n't )(?<!not )\b(?:run|do|work|execute|perform)(?:\s+[\w'-]+){0,5}?"
-    r"(?<!tests)(?<!test)(?<!suite)(?<!server)(?<!app)(?<!build)\s+locally\b",
-    r"\b(?:only|just|exclusively|solely|nothing\s+but)\s+(?:(?:use|using|run|with|on|via|the|an?|my|our|any)\s+){0,4}"
-    r"local\s+(?:\w+\s+)?" + _LOCAL_MODEL + r"\b",
-    r"\b(?:use|using|with)\s+(?:(?:the|a|my|our)\s+)?local\s+(?:\w+\s+)?(?:model|llm|ai)\b",
-    r"\bon[\s-]device[\s-]+only\b",
-    r"\b(?:without|fara)\s+(?:\w+\s+){0,3}?(?:cloud|internet(?!\s+(?:connection|access|error)))\w*\b",
-    r"\b(?:no|zero|fara)\s+(?:external|third[\s-]party|remote)\s+(?:api|service|server|provider|model)s?\b",
-    r"\b" + _NOT + r"\s+(?:\w+\s+){0,2}?(?:go|reach|get)\s+(?:\w+\s+){0,2}?cloud\w*\b",
-    r"\b(?:fa|faci|faceti)\s+(?:totul|tot|asta|aceasta|treaba)\s+local\b",
-    r"\b(?:avoid|evit\w*)\s+(?:\w+\s+){0,2}?cloud\w*\b",
-    r"\b" + _NOT + r"\s+(?:\w+\s+){0,2}?(?:want|allow\w*|vreau|vrem|vrea|doresc|dorim|accept\w*|permit\w*)\s+"
-    r"(?:\w+\s+){0,3}?(?:cloud|internet)\w*\b",
-    _HAND_OVER + r"(?:\S+\s+){0,6}?(?:anywhere|to\s+any(?:one|body)|with\s+any(?:one|body)|"
-    r"nimic|nicaieri|niciunde|nimanui|cu\s+nimeni)\b",
-    _HAND_OVER + r"(?:anything|any\s+(?:data|of\s+\w+)|it|this|them|(?:my|our|the|these|those)\s+(?:\w+\s+)?"
-    r"(?:data|notes?|files?|documents?|texts?|contents?))(?=\s*(?:$|[,.;:!?]))",
-    r"\bnothing\s+(?:should|may|must|can|shall|is\s+to)\s+(?:\w+\s+){0,2}?(?:leave|sent|uploaded|shared|transmitted)\b",
-    r"\bnimic\s+(?:\w+\s+){0,4}?(?:plec\w*|plece|pleac\w*|iese|iasa|trimis\w*)\b",
-    r"\b(?:only|just|doar|numai|strict|exclusiv)\s+(?:(?:use|using|with|via|on|cu|prin|pe|folosi\w*|foloseste)\s+){0,2}ollama\b",
-    r"\bollama\s+(?:only|doar|numai|exclusiv)\b",
-    r"\b(?:doar|numai|strict|exclusiv)\s+(?:\w+\s+){0,2}?" + _MODEL_LOCAL + r"\s+local(?:a|e|i|ele)?\b",
-    r"\b(?:folos\w*|cu|prin)\s+(?:un\s+)?(?:model\w*|llm\w*)\s+local(?:e|ele)?\b",
-    r"\b(?:proces\w*|prelucr\w*|ruleaza|rulati|executa|lucreaza|lucrati|rezuma|analizeaza|tradu)(?:\s+[\w'-]+){0,5}?"
-    r"(?<!teste)(?<!testele)(?<!serverul)(?<!aplicatia)\s+local\b",
-    r"\bonly\s+(?:run\s+|work\s+)?(?:locally|on[\s-]device)\b",
-    r"\bstrictly\s+(?:local(?:ly)?|on[\s-]device)\b",
-    r"\b(?:only|just)\s+on\s+(?:this|my|the|our)\s+(?:own\s+)?" + _HERE + r"\b",
-    r"\b(?:process|handle|analy[sz]e|summari[sz]e|translate)\b" + _GAP + r"\blocally\b",
-    r"\bair[\s-]?gapped\b",
-    # "offline" as an instruction, not as a feature of the thing being built
-    r"(?<!works )(?<!working )(?<!modul )(?<!mod )(?<!suport )\boffline\b"
-    r"(?![\s-]+(?:mode|first|support|capab|cach|page|access|queue|storage|sync|version|app|map|editor|feature|banner|state))",
-    r"\b(?:no|without|zero|fara|not in|not on|not to|nu in|nu pe|nu prin)\s+(?:the\s+|any\s+)?(?:cloud|internet(?!\s+(?:connection|access|error)))\b",
-    r"\b" + _NOT + r"\b" + _GAP + r"\b" + _SEND + r"\b" + _GAP + r"\b" + _CLOUD + r"\b",
-    r"\b" + _NOT + r"\b" + _GAP + r"\b(?:leav\w*|plec\w*|plece|pleac\w*|ies\w*|iasa|paras\w*)\b" + _GAP + r"\b" + _HERE + r"\b",
-    # "tine" (keep), but not "tine cont" (take into account)
-    r"\b(?:keep|stays?|remains?|pastr\w*|raman\w*|tine(?:ti|m)?(?!\s+(?:cont|seama)))\b" + _GAP
-    + r"\b(?:local|locally|on[\s-]device|(?:on|pe)\s+(?:(?:this|my|the|our|acest\w*)\s+)?" + _HERE + r")\b",
-    r"\blocal\s+(?:models?|llms?|ai)\s+only\b",
-    r"\bon[\s-]prem(?:ises?)?\s+only\b",
-    r"\b(?:doar|numai|strict|exclusiv)\s+(?:\w+\s+){0,2}?local\b",
-    r"\b(?:doar|numai|strict|exclusiv)\s+pe\s+(?:acest\w*\s+)?" + _HERE + r"\b",
-    r"\bfara\s+(?:api|servicii|servere)\s+extern\w*",
-)))
-
-
-def _fold(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text.lower())
-    return " ".join("".join(c for c in text if not unicodedata.combining(c)).replace("\u2019", "'").split())
-
-
-def asks_for_local_only(goal: str) -> bool:
-    """True when the text itself says that the work must stay on this machine (English or Romanian).
-
-    A list of wordings: False means "not recognised", never "the goal allows the cloud"."""
-    return _LOCAL_ONLY.search(_fold(goal)) is not None
 
 
 # -- input --------------------------------------------------------------------
@@ -182,7 +98,7 @@ def _load_registry(root: Path) -> tuple[Optional[RouteRegistry], Optional[str]]:
         return None, "agent_registry_invalid"
 
 
-def _native_model(root: Path, runtime: str, alias: str) -> tuple[Optional[str], Optional[str]]:
+def native_model(root: Path, runtime: str, alias: str) -> tuple[Optional[str], Optional[str]]:
     """(model name of the calling runtime, None), or (None, rule) when its catalogue cannot be used."""
     family = _CATALOGUE_BY_RUNTIME.get(runtime)
     if family is None:
@@ -237,16 +153,14 @@ def _available(registry: RouteRegistry, runtime: str) -> dict[str, bool]:
     for rid, rt in registry.runtimes.items():
         if rt.transport == "claude_subagent":
             out[rid] = runtime == "claude_code"
-        elif rt.transport == "command":
-            out[rid] = rid == runtime or bool(rt.executable and shutil.which(rt.executable))
         else:
-            out[rid] = False
+            out[rid] = rid == runtime or runtime_available(rt)
     return out
 
 
-def _vault_agent(registry: RouteRegistry, goal: str, risk: str, runtime: str, local: bool) -> tuple[dict[str, Any], Optional[str]]:
+def _vault_agent(registry: RouteRegistry, policy: ClaudeModelPolicy, goal: str, risk: str, runtime: str, local: bool) -> tuple[dict[str, Any], Optional[str]]:
     """(summary of the AgentRouter decision, why it is blocked or None)."""
-    decision = AgentRouter(registry).route(
+    decision = AgentRouter(registry, policy=policy).route(
         TaskRequest(goal=goal, risk=RiskLevel[risk.upper()],
                     privacy=PrivacyMode.LOCAL_ONLY if local else PrivacyMode.STANDARD),
         _available(registry, runtime))
@@ -278,7 +192,7 @@ def _answer(runtime: str, **values: Any) -> dict[str, Any]:
     return out
 
 
-def _tier(policy: ClaudeModelPolicy, alias: str) -> str:
+def tier_word(policy: ClaudeModelPolicy, alias: str) -> str:
     rank = policy.rank(alias)
     return "light" if rank <= 1 else "standard" if rank == 2 else "heavy"
 
@@ -305,7 +219,7 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
     try:
         given = "medium"
         if registry is not None:
-            given = AgentRouter(registry).normalize(TaskRequest(goal=text))["risk"].name.lower()
+            given = AgentRouter(registry, policy=policy).normalize(TaskRequest(goal=text))["risk"].name.lower()
         decision = route(policy, text, risk=given)  # raises the risk itself, and records the words it matched
         risk = max(given, detect_risk(policy, text)[0], key=RISK_LEVELS.index)
     except Exception:  # noqa: BLE001 - a policy that parses but cannot route is an unusable policy
@@ -326,14 +240,14 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
 
     native = None
     if not local:
-        native, note = _native_model(root, name, decision.model)
+        native, note = native_model(root, name, decision.model)
         if note:
             rules.append(note)
 
     vault_agent, blocked = None, registry_problem
     if registry is not None:
         try:
-            vault_agent, blocked = _vault_agent(registry, text, risk, name, local)
+            vault_agent, blocked = _vault_agent(registry, policy, text, risk, name, local)
         except Exception:  # noqa: BLE001 - see _load_registry
             blocked = "agent_registry_invalid"
 
@@ -343,7 +257,7 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
         why += "; independent review in a fresh context"
     return _answer(
         name, status="blocked" if blocked else "ok", reason=blocked,
-        task_class=decision.task_class, risk=risk, tier=_tier(policy, decision.model),
+        task_class=decision.task_class, risk=risk, tier=tier_word(policy, decision.model),
         claude_model=None if local else decision.model, native_model=native,
         run_in="local" if local else run_in, role=role,
         verify={"required": why is not None, "role": "reviewer" if why else None, "reason": why},

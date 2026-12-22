@@ -90,3 +90,65 @@ def test_route_smoke_case_still_exits_zero(tmp_path):
 
 def test_probe_exits_zero(tmp_path):
     assert _run(tmp_path, _fakes(tmp_path), "probe").returncode == 0
+
+
+def test_a_subagent_is_judged_as_the_candidate_and_the_host_is_named(tmp_path):
+    bindir = _fakes(tmp_path)
+    p = _run(tmp_path, bindir, "route", "--subagent", "vault-worker", "--host", "claude_code", "--goal", "implement a parser")
+    d = json.loads(p.stdout)
+    assert (d["status"], d["primary"]["runtime_id"]) == ("ROUTED", "claude_subagent_worker") and p.returncode == 0
+    p = _run(tmp_path, bindir, "route", "--subagent", "vault-worker", "--host", "claude_code", "--goal", "rezuma notitele, doar local")
+    assert json.loads(p.stdout)["status"] == "BLOCKED" and p.returncode == 1
+
+
+def test_the_goal_can_come_from_standard_input(tmp_path):
+    env = {"PATH": str(_fakes(tmp_path)), "PYTHONPATH": str(PKGS), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "ascii"}
+    goal = "auditeaz\u0103 securitatea aplica\u021biei"
+    out = {}
+    for name, args, text in (("argument", ["--goal", goal], b""), ("input", ["--goal-stdin"], goal.encode("utf-8"))):
+        p = subprocess.run([sys.executable, "-m", "routing.route_cli", "route", *args], env=env, cwd=tmp_path, input=text,
+                           capture_output=True, timeout=60)
+        out[name] = json.loads(p.stdout.decode("utf-8"))
+    assert out["argument"]["task_fingerprint"] == out["input"]["task_fingerprint"]
+    assert out["input"]["classification"]["task_class"] == "review"
+
+
+@pytest.mark.parametrize("args", [
+    ("route", "--runtime", "no_such", "--goal", "g"), ("route", "--subagent", "no-such", "--goal", "g"),
+    ("route", "--host", "no_such", "--goal", "g"), ("route", "--goal", " "), ("probe", "--runtime", "no_such"),
+    ("verify", "--task", "../x", "--goal", "g"), ("verify", "--task", "task_none", "--goal", "g"),
+])
+def test_a_wrong_name_is_an_answer_not_a_traceback(tmp_path, args):
+    p = _run(tmp_path, _fakes(tmp_path), *args)
+    assert p.returncode == 1 and "Traceback" not in p.stderr
+    d = json.loads(p.stdout)
+    assert d["status"] == "BLOCKED" and d["rejected"]
+    if "no" in args[2] and args[0] != "verify":
+        assert "codex" in json.dumps(d["rejected"]), "the valid names are listed"
+
+
+def test_a_write_task_is_blocked_and_a_chat_app_gets_a_hand_off(tmp_path):
+    bindir = _fakes(tmp_path)
+    p = _run(tmp_path, bindir, "dispatch", "--runtime", "claude_code", "--execute", "--goal", "fix the parser bug")
+    assert p.returncode == 1 and "allow_write" in p.stdout
+    p = _run(tmp_path, bindir, "dispatch", "--runtime", "chatgpt", "--execute", "--goal", "compare the two offers")
+    assert p.returncode == 3 and '"status": "input-required"' in p.stdout
+
+
+@pytest.mark.parametrize("verdict, code", [("PASS", 0), ("FAIL", 1), ("maybe", 2)])
+def test_dispatch_then_verify(tmp_path, verdict, code):
+    bindir = _fakes(tmp_path)
+    judge = (f"#!{sys.executable}\nimport sys\ntext = sys.stdin.read()\n"
+             "token = text.rsplit('VERDICT ', 1)[1].split(':')[0] if 'VERDICT ' in text else ''\n"
+             f"print('seen\\nVERDICT ' + token + ': {verdict}')\n")
+    for name in ("claude", "codex"):
+        (bindir / name).write_text(judge, encoding="utf-8")
+    (bindir / "agy").unlink()
+    goal = "review the notes"
+    p = _run(tmp_path, bindir, "dispatch", "--verify", "--execute", "--goal", goal)
+    assert p.returncode == 2, p.stdout + p.stderr
+    (run_dir,) = (tmp_path / "home" / "dispatch").iterdir()
+    p = _run(tmp_path, bindir, "verify", "--task", run_dir.name, "--goal", goal)
+    assert p.returncode == code, p.stdout + p.stderr
+    stored = json.loads((run_dir / "verification.json").read_text(encoding="utf-8"))
+    assert stored["verdict"] == (verdict if code < 2 else "BLOCKED")
