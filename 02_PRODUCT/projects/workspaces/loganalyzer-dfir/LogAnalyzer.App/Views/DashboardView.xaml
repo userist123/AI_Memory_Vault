@@ -38,7 +38,7 @@
                         <DockPanel LastChildFill="False" Margin="0,0,0,8">
                             <TextBlock DockPanel.Dock="Left" Text="Evenimente încărcate" Foreground="{StaticResource TextMutedBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
-                        <TextBlock Text="{Binding TotalEventsCount, FallbackValue=0, StringFormat={}{0:N0}}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="28" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding TotalEventsTile}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="28" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding EventsCaption}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
@@ -60,7 +60,7 @@
                         <DockPanel LastChildFill="False" Margin="0,0,0,8">
                             <TextBlock DockPanel.Dock="Left" Text="Artefacte de registru" Foreground="{StaticResource TextMutedBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
-                        <TextBlock Text="{Binding TotalRegistryCount, FallbackValue=0, StringFormat={}{0:N0}}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="28" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding TotalRegistryTile}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="28" FontWeight="SemiBold"/>
                         <TextBlock Text="Chei de registru încărcate" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
@@ -71,7 +71,7 @@
                         <DockPanel LastChildFill="False" Margin="0,0,0,8">
                             <TextBlock DockPanel.Dock="Left" Text="Stații în analiză" Foreground="{StaticResource TextMutedBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
-                        <TextBlock Text="{Binding TotalHostsCount, FallbackValue=0, StringFormat={}{0:N0}}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="28" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding TotalHostsTile}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="28" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding HostsCaption}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>

@@ -41,15 +41,31 @@ public sealed class ReloadOffTheWindowTests
     private void Set(string field, object value) => (typeof(MainViewModel).GetField(field, Hidden) ?? throw new MissingFieldException(field)).SetValue(_vm, value);
     private void Call(string method, params object[] arguments) => typeof(MainViewModel).GetMethod(method, Hidden)!.Invoke(_vm, arguments);
 
-    /// <summary>The window handles what was posted to it until <paramref name="done"/>.</summary>
+    /// <summary>The window handles what was posted to it until <paramref name="done"/>. A read that waits says so again and again, so there is an end to the waiting as a whole too.</summary>
     private void HandleUntil(Func<bool> done)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         while (!done())
         {
             Assert.True(_window.TryTake(out var action, TimeSpan.FromSeconds(20)), "nothing more reached the window");
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), $"never came; the status line says: {_vm.StatusMessage}");
             action!();
         }
     }
+
+    /// <summary>
+    /// A failure to write the sealed audit stays in front of the lines about the work until the process ends (<see cref="AuditHealth"/>, one for the process). Any test that does an
+    /// audited operation without the audit being there reports one, so a line that is compared here has it in front or not, by the order of the tests. The failure made here is taken back
+    /// at the end of the test.
+    /// </summary>
+    private static IDisposable? AuditFailed(bool failed) => failed ? new AuditFailure() : null;
+    private sealed class AuditFailure : IDisposable
+    {
+        private readonly (int Failures, string Warning) _before = (AuditHealth.Instance.Failures, AuditHealth.Instance.Warning);
+        public AuditFailure() => AuditHealth.Instance.Report("test", "motiv");
+        public void Dispose() => (AuditHealth.Instance.Failures, AuditHealth.Instance.Warning) = _before;
+    }
+    private bool StatusSays(string line) => _vm.StatusMessage == line || (AuditHealth.Instance.HasWarning && _vm.StatusMessage.EndsWith(" · " + line, StringComparison.Ordinal));
 
     private void HandleWhatComesWithin(int milliseconds)
     {
@@ -160,9 +176,12 @@ public sealed class ReloadOffTheWindowTests
         Assert.All(_vm.Events, e => Assert.Equal("slow", e.Message));
     }
 
-    [Fact]
-    public void The_first_reads_after_an_update_say_what_they_wait_for_and_how_much_of_it_is_left()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_first_reads_after_an_update_say_what_they_wait_for_and_how_much_of_it_is_left(bool auditFailed)
     {
+        using var audit = AuditFailed(auditFailed);
         // the rows of the earlier version change their layout before a page can show them; the totals of the start page are 0 until then, and the status line says why
         const string events = "Baza de lucru trece la formatul acestei versiuni; rămase: 105.000 de evenimente.", timeline = "Baza de lucru trece la formatul acestei versiuni; rămase: 2 rânduri ale cronologiei.";
         Set("_statusMessage", "linia de dinainte");
@@ -181,17 +200,21 @@ public sealed class ReloadOffTheWindowTests
 
         _db.RowsToTakeOver = (105_000, 0);
         Call("ReloadDashboardStats");
-        HandleUntil(() => _vm.StatusMessage == events + " Totalurile apar după aceea.");
+        HandleUntil(() => StatusSays(events + " Totalurile apar după aceea."));
+        if (auditFailed) Assert.StartsWith("Jurnalul de audit nu a putut fi scris", _vm.StatusMessage);
         _db.RowsToTakeOver = (1, 0);
-        HandleUntil(() => _vm.StatusMessage == "Baza de lucru trece la formatul acestei versiuni; rămase: 1 eveniment. Totalurile apar după aceea.");
+        HandleUntil(() => StatusSays("Baza de lucru trece la formatul acestei versiuni; rămase: 1 eveniment. Totalurile apar după aceea."));
         _db.Release();
         HandleUntil(() => _vm.TotalEventsCount == 5);
         Assert.Equal("linia de dinainte", _vm.StatusMessage);
     }
 
-    [Fact]
-    public void The_status_line_about_the_totals_never_covers_what_is_said_there_after_it()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_status_line_about_the_totals_never_covers_what_is_said_there_after_it(bool auditFailed)
     {
+        using var audit = AuditFailed(auditFailed);
         Set("_selectedTabIndex", 1);
         _db.Block("slow");
         _db.RowsToTakeOver = (300, 0);
@@ -199,7 +222,7 @@ public sealed class ReloadOffTheWindowTests
         Call("ReloadEvtxFromDb");
         Assert.True(_db.Blocked.Wait(TimeSpan.FromSeconds(20)));
         Call("ReloadDashboardStats");
-        HandleUntil(() => _vm.StatusMessage.StartsWith("Baza de lucru trece", StringComparison.Ordinal));
+        HandleUntil(() => StatusSays("Baza de lucru trece la formatul acestei versiuni; rămase: 300 de evenimente. Totalurile apar după aceea."));
         _vm.StatusMessage = "Raport PDF generat";
         var handled = 0;
         HandleUntil(() => handled++ == 4);                                 // the page and the totals each say again, every half second, that they wait
@@ -224,6 +247,33 @@ public sealed class ReloadOffTheWindowTests
         Assert.Equal("Cronologia nu a putut fi citită din baza locală: motiv", _vm.StatusMessage);
         Call("ReloadDashboardStats");
         HandleUntil(() => _vm.StatusMessage == "Statisticile nu au putut fi calculate: motiv");
+    }
+
+    [Fact]
+    public void The_tiles_show_a_number_only_when_it_was_counted()
+    {
+        string[] Tiles() => [_vm.TotalEventsTile, _vm.TotalRegistryTile, _vm.TotalHostsTile];
+        var told = new List<string?>();
+        _vm.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        Assert.Equal(["…", "…", "…"], Tiles());                                      // not 0: nobody has looked yet
+        _db.Events = 0;
+        Call("ReloadDashboardStats");
+        Assert.Equal(["…", "…", "…"], Tiles());
+        HandleUntil(() => told.Contains("TotalHostsTile"));
+        Assert.Equal(["0", "1", "1"], Tiles());                                      // looked for, and none found
+        Assert.Contains("TotalEventsTile", told);
+        Assert.Contains("TotalRegistryTile", told);
+        _db.Events = 12_345;
+        Call("ReloadDashboardStats");
+        HandleUntil(() => _vm.TotalEventsCount == 12_345);
+        Assert.Equal("12.345", _vm.TotalEventsTile);
+        _db.Failure = new InvalidOperationException("motiv");
+        Call("ReloadDashboardStats");
+        HandleUntil(() => _vm.StatusMessage == "Statisticile nu au putut fi calculate: motiv");
+        Assert.Equal(["—", "—", "—"], Tiles());                                      // not the numbers of before, and not 0
+
+        var xaml = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "DashboardView.xaml"));
+        foreach (var tile in new[] { "TotalEventsTile", "TotalRegistryTile", "TotalHostsTile" }) Assert.Contains($"Text=\"{{Binding {tile}}}\"", xaml);
     }
 
     [Fact]
