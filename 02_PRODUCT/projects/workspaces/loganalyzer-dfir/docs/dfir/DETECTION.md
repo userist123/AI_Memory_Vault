@@ -49,8 +49,12 @@ Un fișier de reguli care nu se încarcă devine gol de probă (`Regulă …`) c
 - **logsource:** `product: windows` și `service` ∈ security, system, application, powershell, windefend, taskscheduler, sysmon, firewall. `category` nu este acceptat.
 - **Selecții:** hartă (AND între câmpuri, OR între valorile unei liste) sau listă de hărți (OR).
 - **Modificatori:** `contains`, `startswith`, `endswith`, `all`, `re`.
-- **Condiții:** nume, `and`, `or`, `not`, paranteze, `1|all of nume*`, `1|all of them`.
-- **Câmpuri:** numele din EventData. `EventID` și `Provider_Name` vin din antetul evenimentului. Comparațiile de șiruri ignoră majusculele, ca în Sigma.
+- **Metacaractere (specificația Sigma):** `*` = orice șir, și gol; `?` = exact un caracter (o unitate UTF-16); `\*` și `\?` = caracterele ca atare; `\\` = o singură bară inversă; o bară inversă înaintea oricărui alt caracter rămâne bară inversă. Atenție: o cale UNC se scrie `\\\\server`. Valabile și cu `contains`, `startswith`, `endswith`; nu cu `re`. O valoare cu metacaractere are cel mult 2048 de caractere.
+- **`null`:** `câmp: null` (sau valoare goală, fără ghilimele) = câmpul lipsește sau este gol. `'null'` este text. `câmp: ''` = câmpul există și este gol. Orice altă comparație, inclusiv `re` și `*`, cere ca câmpul să existe. `null` nu se combină cu modificatori.
+- **Text sau listă:** `tags` și `falsepositives` pot lipsi, pot fi goale, un text sau o listă.
+- **Refuzate:** căutarea după cuvinte-cheie, `status: unsupported`, `logsource.category`, `timeframe`, orice alt modificator.
+- **Condiții:** nume, `and`, `or`, `not`, paranteze, `1|all of nume*`, `1|all of them` (fără selecțiile al căror nume începe cu `_`). Ordinea: `not`, apoi `and`, apoi `or`.
+- **Câmpuri:** numele din EventData. `EventID`, `Provider_Name`, `Channel`, `Computer`, `Level` și `EventRecordID` vin din antetul evenimentului. `Keywords`, `Opcode`, `Task`, `ThreadID`, `Qualifiers`, `ActivityID`, `RelatedActivityID` nu sunt păstrate: regula se încarcă, iar rezultatul are o notă. Pentru celelalte câmpuri nu se poate ști dinainte (fiecare furnizor are numele lui); laboratorul de reguli numește câmpurile pe care niciun eveniment testat nu le are. Comparațiile de șiruri ignoră majusculele, ca în Sigma.
 
 ## Regulile livrate și validarea lor
 
@@ -63,7 +67,24 @@ Un fișier de reguli care nu se încarcă devine gol de probă (`Regulă …`) c
 | Sigma 7045 din AppData/Temp/Public | aceleași înregistrări ca `wevtutil` + ImagePath; în corpus e driverul GPU-Z extras în Temp: semantica regulii e respectată, contextul e benign |
 | IOC (inventarul investigației) | toate cele 9 probe cu SHA-256 în inventar au hash identic la import; folderul loader-ului apare în Prefetch-ul MSIEXEC |
 
+## Limite de timp și de rezultate
+
+| Limită | Implicit |
+|---|---|
+| Timpul unei reguli (pe toate evenimentele sau fișierele) | 5 min |
+| Timpul întregii rulări | 30 min |
+| Potriviri păstrate pentru o regulă Sigma | 50.000 |
+| Potriviri Sigma și IOC păstrate în total | 200.000 |
+| Potriviri date corelărilor | 1.000.000 |
+| Fișiere de reguli pe tip și folder | 5.000 |
+
+O limită atinsă apare ca lacună, cu cât s-a evaluat („evaluată pe 12.000 din 80.000 de evenimente”) sau păstrat. Fără o limită atinsă, două rulări pe aceleași date dau aceleași rezultate. Anularea analizei oprește și regulile.
+
+Măsurat pe o cronologie sintetică (1.000.000 de evenimente, 200 de reguli, Release, container Linux cu 4 nuclee ocupate și de alte procese): 24–39 s, față de 113 s înainte de compilarea condiției. O rulare obișnuită rămâne mult sub limite.
+
 ## Reguli refuzate și plafoane
+
+- Două reguli diferite cu același identificator sunt semnalate, cu numele ambelor fișiere.
 
 - Un fișier YAML cu formă greșită sau peste plafoane este refuzat cu motivul. Regula refuzată rămâne listată în rezultat și în `Analysis/findings.json`.
 - Plafoane pentru condiții (4096 de caractere, adâncime 32) și pentru expresii regulate (2048 de caractere). Lista IOC: cel mult 32 MB.

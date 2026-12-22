@@ -203,3 +203,41 @@ public sealed class YaraTextTests
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), clock.Elapsed.ToString());
     }
 }
+
+/// <summary>The shipped rules keep their meaning, and the rule lab names the fields no event has.</summary>
+public sealed class ShippedRuleTests
+{
+    private static TimelineEvent E(string channel, string id, params (string K, string V)[] f) => new()
+    {
+        Time = Timestamp.Unknown(), Source = "EventLog:" + channel, EventId = id, EvidenceId = "EV-1", Locator = "EventRecordID=" + id, Summary = "s",
+        Fields = f.ToDictionary(x => x.K, x => x.V, StringComparer.OrdinalIgnoreCase),
+    };
+
+    [Fact]
+    public void The_shipped_rules_load_and_match_as_before()
+    {
+        var engine = DetectionEngine.Load(Path.Combine(AppContext.BaseDirectory, "Rules"));
+        Assert.Empty(engine.LoadErrors);
+        TimelineEvent[] events =
+        [
+            E("Microsoft-Windows-Windows Defender/Operational", "1116"), E("Microsoft-Windows-Windows Defender/Operational", "1000"),
+            E("System", "7045", ("ImagePath", @"C:\Users\user\AppData\Local\Temp\x.sys")), E("System", "7045", ("ImagePath", @"C:\Windows\x.sys")),
+        ];
+        var sigma = engine.Run(events, [], _ => []).Where(r => r.Kind == DetectionKind.Sigma).Select(r => r.Locator + " " + r.RuleId[6..14]).Order().ToList();
+        Assert.Equal(["EventRecordID=1116 8c3e2b4a", "EventRecordID=7045 9e7b1c3d"], sigma);
+        Assert.Contains(engine.Rules, r => r.RuleId == "YARA:MSBuild_PropertyFunction_EntityObfuscation");
+    }
+
+    [Theory]
+    [InlineData("User: x", true)]
+    [InlineData("Image|endswith: x", true)]
+    [InlineData("User: null", false)]
+    [InlineData("Channel: System", false)]
+    public void The_rule_lab_names_the_fields_no_event_has(string test, bool noted)
+    {
+        var run = RuleLab.Test(RuleLabKind.Sigma, "r", $"title: t\nlogsource: {{ product: windows, service: system }}\ndetection:\n  sel:\n    {test}\n  condition: sel\n",
+            [E("System", "1")], [], _ => []);
+        Assert.True(run.Valid, run.Summary);
+        Assert.Equal(noted, run.Notes.Any(n => n.Contains("niciun eveniment al cazului nu are câmpurile")));
+    }
+}

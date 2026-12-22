@@ -66,7 +66,7 @@ public sealed class SigmaLite
     public sealed record SigmaRule(string Title, string Id, string Level, string Channel, string Condition,
                                    IReadOnlyList<string> Tags, DetectionRule Identity, string Description, string Name = "")
     {
-        /// <summary>Field names the detection tests, without modifiers.</summary>
+        /// <summary>Field names (without modifiers) of the tests that only a present field can satisfy (no null alternative).</summary>
         public IReadOnlyList<string> Fields { get; init; } = [];
     }
 
@@ -133,7 +133,7 @@ public sealed class SigmaLite
     internal static string Value(TimelineEvent e, string field) => Present(e, field) ?? "";
 
     /// <summary>The value of a field, or null when the event does not have it.</summary>
-    private static string? Present(TimelineEvent e, string field)
+    internal static string? Present(TimelineEvent e, string field)
     {
         static string? Some(string v) => v.Length > 0 ? v : null;
         static bool Is(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
@@ -215,7 +215,7 @@ public sealed class SigmaLite
             { Fields = fields.Distinct(StringComparer.OrdinalIgnoreCase).ToList() };
         _rules.Add(new CompiledRule(rule, Compile(title, condition, selections), hasRegex));
         foreach (var f in rule.Fields.Where(HeaderFieldsNotKept.Contains))
-            _notes.Add($"{name}: „{title}”: câmpul {f} nu există în evenimentele citite de aplicație (ține de antetul evenimentului, care nu este păstrat): regula nu poate potrivi pe baza lui, în afară de cazul în care evenimentul are în date un câmp cu același nume.");
+            _notes.Add($"{name}: „{title}”: câmpul {f} nu există în evenimentele citite de aplicație (ține de antetul evenimentului, care nu este păstrat): condiția pe el nu poate fi îndeplinită, deci regula nu poate potrivi prin ea, în afară de cazul în care evenimentul are în date un câmp cu același nume.");
     }
 
     private FieldTest[][] Maps(string rule, string key, YamlSequenceNode seq, List<string> fields, ref bool hasRegex)
@@ -265,7 +265,7 @@ public sealed class SigmaLite
                 }
                 values.Add(Matcher(rule, field, modifier, expected));
             }
-            fields.Add(field);
+            if (!nodes.Any(IsNull)) fields.Add(field);
             tests.Add(new FieldTest(field, mods.Contains("all"), values.ToArray()));
         }
         return tests.ToArray();

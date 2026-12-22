@@ -35,6 +35,9 @@ public sealed class DetectionEngine
             .Concat(_sigma.SelectMany(s => s.Rules.Select(r => r.Identity)))
             .Concat(_correlations.Select(c => c.Identity)).ToList();
 
+    /// <summary>Fields the loaded Sigma rules need to find in an event.</summary>
+    internal IEnumerable<string> SigmaFields => _sigma.SelectMany(s => s.Rules).SelectMany(r => r.Fields).Distinct(StringComparer.OrdinalIgnoreCase);
+
     public static DetectionEngine Load(params string[] ruleRoots) => Load(null, ruleRoots);
 
     /// <param name="matchTimeout">Regex match timeout for every Sigma and YARA pattern; null keeps each engine's default.</param>
