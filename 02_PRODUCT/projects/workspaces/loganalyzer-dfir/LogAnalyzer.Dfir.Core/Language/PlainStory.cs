@@ -151,7 +151,8 @@ public static class PlainStory
         var f = TimeZoneInfo.ConvertTime(a, zone);
         var l = lastUtc is { } b ? TimeZoneInfo.ConvertTime(b, zone) : f;
         string Day(DateTimeOffset d) => d.ToString("d MMMM yyyy", Ro);
-        string Hour(DateTimeOffset d) => d.ToString("HH:mm", Ro);
+        // across a change of the clock „între orele 03:50 și 03:10” reads backwards: each end then says its offset
+        string Hour(DateTimeOffset d) => d.ToString("HH:mm", Ro) + (f.Offset == l.Offset ? "" : $" (UTC{(d.Offset < TimeSpan.Zero ? "-" : "+")}{d.Offset:hh\\:mm})");
         if (l - f < TimeSpan.FromMinutes(1)) return $"Pe {Day(f)}, la ora {Hour(f)}";
         if (f.Date == l.Date) return $"Pe {Day(f)}, între orele {Hour(f)} și {Hour(l)}";
         return $"Între {Day(f)}, ora {Hour(f)}, și {Day(l)}, ora {Hour(l)}";
