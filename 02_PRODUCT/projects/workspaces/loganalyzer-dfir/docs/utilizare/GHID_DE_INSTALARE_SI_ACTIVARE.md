@@ -12,7 +12,9 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 | „Arhipelag — Rețea izolată” | Rețea air-gap (`Retea`) | `LogAnalyzer.Retea.exe` | rețea închisă, fără internet |
 | „Continent — Rețea conectată” | Internet | `LogAnalyzer.Internet.exe` | stații conectate |
 
-În arhivă: aplicația, `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md` și folderul `docs/`. În `docs/` sunt: ghidul de utilizare (`GHID_DE_UTILIZARE.html`), acest ghid (`GHID_DE_INSTALARE_SI_ACTIVARE.html`), notele de lansare (`NOTE_DE_LANSARE.html`), anexa verificărilor și a codurilor (`ANEXA_VERIFICARI_SI_CODURI.html`) și anexa regulilor de detecție (`ANEXA_REGULI_DE_DETECTIE.html`). Fișierele `.html` se deschid cu dublu clic, în browser, și se citesc fără rețea.
+În arhivă: aplicația (programul din tabel, `LogAnalyzer.Motor.exe` și fișierele lor), `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM, fișierul `.cdx.json`), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html` (contractul), `THIRD_PARTY_NOTICES.md` și folderul `third-party-licenses/` (componentele altora și licențele lor) și folderul `docs/`. În `docs/` sunt: ghidul de utilizare (`GHID_DE_UTILIZARE.html`), acest ghid (`GHID_DE_INSTALARE_SI_ACTIVARE.html`), notele de lansare (`NOTE_DE_LANSARE.html`), anexa verificărilor și a codurilor (`ANEXA_VERIFICARI_SI_CODURI.html`), anexa regulilor de detecție (`ANEXA_REGULI_DE_DETECTIE.html`), pagina „Raportarea unei vulnerabilități” (`RAPORTAREA_UNEI_VULNERABILITATI.html`) și declarația de accesibilitate (`DECLARATIE_DE_ACCESIBILITATE.html`). Fișierele `.html` se deschid cu dublu clic, în browser, și se citesc fără rețea.
+
+**Ce este `LogAnalyzer.Motor.exe`.** Este partea aplicației care citește, la o investigație, jurnalele de evenimente Windows ale cazului; o pornește numai aplicația, nu dumneavoastră. Un jurnal poate veni de pe o stație compromisă, de aceea este citit într-un proces separat, fără drepturi de administrator, care nu poate porni alte programe: un jurnal făcut anume ca să înșele cititorul nu capătă drepturile aplicației.
 
 ## 2. Cerințe
 
@@ -92,7 +94,9 @@ Nu rulați aplicația dintr-un folder în care orice utilizator poate scrie (Des
 
 ### Actualizare
 
-Faceți întâi copia de siguranță (secțiunea 10). Închideți aplicația și rulați `Instaleaza.cmd` din pachetul nou, la fel ca la instalare. Fișierul `license.lic` se păstrează. Fișierele modificate de dumneavoastră care nu se reiau sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`. Aplicația nu se actualizează singură.
+Faceți întâi copia de siguranță (secțiunea 10). Închideți aplicația și rulați `Instaleaza.cmd` din pachetul nou, la fel ca la instalare. Fișierul `license.lic` se păstrează. Fișierele modificate de dumneavoastră care nu se reiau sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`. Aplicația nu se actualizează singură și nu anunță singură o versiune nouă.
+
+**Până când primiți corecții.** Corecțiile pentru versiunea 1.0.0 se dau până la data de sfârșit a suportului, scrisă în Anexa de comandă a contractului (`LICENTA.html`, clauza 11), dar nu mai puțin decât ține licența cumpărată. După această dată programul nu se oprește: merge cât este valabilă licența, apoi în mod doar citire, dar o problemă de securitate găsită mai târziu poate rămâne necorectată. O licență de probă nu cuprinde suport. Dacă găsiți o problemă de securitate: [raportarea unei vulnerabilități](RAPORTAREA_UNEI_VULNERABILITATI.md).
 
 ### Revenire la o versiune mai veche
 

@@ -44,8 +44,17 @@ Colectarea de probe din pagina „Investigație completă (caz)” merge în toa
 | Lanț de custodie | Intrările se adaugă înlănțuit, fiecare legată de precedenta. |
 | Jurnal sigilat | Autentificările și acțiunile intră într-un jurnal înlănțuit și sigilat cu cheie; o rescriere se poate detecta. |
 | Lacune declarate | O sursă care nu s-a putut citi apare ca lipsă sau eșec, nu ca „nimic găsit”. |
-| „Cum verifici tu” | Pași cu unelte Windows obișnuite pentru a reverifica o dovadă. |
+| „Cum se verifică” | Pași cu unelte Windows obișnuite pentru a reverifica o dovadă. |
 | Lucru fără internet | Activarea și analiza nu cer internet. Insula nu conține cod de rețea. |
+
+## Date personale și asistență
+- Raportul și cronologia unei investigații se pot exporta cu utilizatorii, stațiile, adresele și seriile înlocuite cu pseudonime.
+- Pachetul pentru asistență se citește pe ecran înainte de salvare. Nu conține nume, numere de serie sau date din cazuri, iar programul nu îl trimite nicăieri.
+- Corecțiile și anunțurile de securitate se dau până la data scrisă în Anexa de comandă (contract, clauza 11).
+
+## Ce s-a măsurat
+- Un jurnal Windows cu 150.000 de evenimente (64 MB) s-a importat în **33 de secunde**. În timpul importului, al căutării și al trecerii de la o pagină la alta, fereastra a răspuns fără întrerupere.
+- Sursa: rularea automată a programului din 22.12.2026, modulul Insula, pe Windows Server 2025 (mașină virtuală). Pe alt calculator timpul poate fi altul: cereți furnizorului o măsurătoare pe stația dumneavoastră.
 
 ## Ce nu face
 - **Nu este certificat și nu este acreditat.** Nu înlocuiește acreditarea unui sistem.
@@ -90,5 +99,5 @@ Aplicația nu pornește fără licență.
 | `intel.online`, `update.online` | rezervate, fără funcție în 1.0; nu se emit implicit | nu | nu | da |
 
 ## Ce cuprinde pachetul
-O arhivă pe modul, cu amprentă `.sha256`: aplicația, `SHA256SUMS`, lista componentelor (SBOM), instalare și dezinstalare, `LICENTA.html`, `THIRD_PARTY_NOTICES.md` și ghidurile în `docs/`, ca pagini care se deschid cu dublu clic.
+O arhivă pe modul, cu amprentă `.sha256`: aplicația, împreună cu `LogAnalyzer.Motor.exe` (partea care citește jurnalele Windows la o investigație), `SHA256SUMS`, lista componentelor (SBOM), instalare și dezinstalare, `LICENTA.html`, `THIRD_PARTY_NOTICES.md` cu licențele componentelor în `third-party-licenses/` și ghidurile în `docs/`, ca pagini care se deschid cu dublu clic.
 Semnătura digitală a programului există numai dacă furnizorul a configurat-o.

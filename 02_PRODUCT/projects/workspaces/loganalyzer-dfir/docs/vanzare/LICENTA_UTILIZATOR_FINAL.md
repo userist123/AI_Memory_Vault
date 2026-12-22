@@ -1,26 +1,25 @@
-**PROIECT — acest text trebuie revizuit de un jurist înainte de folosire. Nu este consultanță juridică.**
-
-> **De completat înainte de folosire** (fiecare câmp dintre paranteze drepte): [FURNIZOR], [CUI], [ADRESĂ], [REPREZENTANT], [BENEFICIAR], [CUI BENEFICIAR], [ADRESĂ BENEFICIAR], [ANEXA DE COMANDĂ], [CONDIȚII DE REEMITERE], [FURNIZORULUI / BENEFICIARULUI — de stabilit] (licența QuestPDF), [CLAUZE GDPR / PRELUCRARE], [GARANȚIA COMERCIALĂ OFERITĂ, DACĂ EXISTĂ], [SUMA / prețul plătit pentru licență în ultimele LUNI luni], [NUMĂR], [CONDIȚII DE SUPORT ȘI ACTUALIZARE], [LOCALITATE], [NUME, SEMNĂTURĂ, DATĂ] (ambele părți). Ștergeți această notă după completare.
-
 # Contract de licență pentru utilizatorul final — LogAnalyzer 1.0.0
 
-**Furnizor:** [FURNIZOR], CUI [CUI], cu sediul în [ADRESĂ], reprezentat de [REPREZENTANT].
+**Părțile** sunt Furnizorul și Beneficiarul numiți în Anexa de comandă.
 
-**Beneficiar:** [BENEFICIAR], CUI [CUI BENEFICIAR], cu sediul în [ADRESĂ BENEFICIAR].
+**Anexa de comandă** este documentul semnat de ambele părți la cumpărare și face parte din contract. Ea cuprinde datele părților, stațiile și modulele, prețul, data de sfârșit a suportului, persoanele de contact și condițiile convenite separat. Dacă anexa și acest text spun lucruri diferite, se aplică anexa.
+
+**Licență de probă, fără Anexă de comandă:** Furnizorul este cel care a emis licența, iar Beneficiarul este titularul înscris în ea. Clauza 11 (suport) nu se aplică.
 
 ## 1. Definiții
 „Software” este aplicația LogAnalyzer și documentația din pachet. „Stație” este un calculator identificat prin Hardware ID. „Modul” este Insula, Arhipelag sau Continent. „Licență tehnică” este textul semnat care activează Software-ul.
 
 ## 2. Acordarea licenței
 
-2.1. Furnizorul acordă Beneficiarului o licență neexclusivă și netransferabilă de folosire a Software-ului, pentru stațiile și modulele din [ANEXA DE COMANDĂ].
+2.1. Furnizorul acordă Beneficiarului o licență neexclusivă și netransferabilă de folosire a Software-ului, pentru stațiile și modulele din Anexa de comandă.
 
 2.2. Fiecare Licență tehnică este legată de o Stație și de un Modul, are o dată de expirare și o listă de capabilități.
 
-2.3. Dacă se schimbă procesorul, placa de bază sau alt element din care se calculează Hardware ID-ul Stației, Furnizorul emite o licență nouă în condițiile [CONDIȚII DE REEMITERE].
+2.3. Dacă se schimbă procesorul, placa de bază sau alt element din care se calculează Hardware ID-ul Stației, Furnizorul emite o licență nouă pentru durata rămasă, după ce primește o cerere nouă de pe Stație, în condițiile din Anexa de comandă.
 
 ## 3. Restricții
 Beneficiarul nu are dreptul:
+
 a) să copieze, vândă, închirieze sau sublicențieze Software-ul în afara celor permise aici;
 b) să ocolească, modifice sau falsifice mecanismul de licențiere;
 c) să modifice, decompileze sau dezasambleze Software-ul, în afara cazurilor permise de lege;
@@ -37,9 +36,9 @@ e) să folosească Software-ul pentru a accesa sisteme sau date fără drept.
 
 ## 5. Componente ale terților
 
-5.1. Software-ul include componente ale terților, fiecare cu licența ei, enumerate în `THIRD_PARTY_NOTICES.md`. Acele licențe prevalează pentru componentele respective.
+5.1. Software-ul include componente ale terților, fiecare cu licența ei, enumerate în `THIRD_PARTY_NOTICES.md`; textele licențelor sunt în folderul `third-party-licenses`. Acele licențe prevalează pentru componentele respective.
 
-5.2. Componenta de rapoarte PDF (QuestPDF) are condiții de eligibilitate pentru licența ei gratuită. Obținerea licenței QuestPDF potrivite revine [FURNIZORULUI / BENEFICIARULUI — de stabilit].
+5.2. Componenta de rapoarte PDF (QuestPDF) are condiții proprii de licențiere. Obținerea licenței potrivite pentru ea revine Furnizorului.
 
 ## 6. Datele și confidențialitatea
 
@@ -57,7 +56,9 @@ e) să folosească Software-ul pentru a accesa sisteme sau date fără drept.
 
 6.4. Scripturile pe care Software-ul le generează pentru e-mail sunt rulate de administratorul Beneficiarului și se conectează la serviciile lui de e-mail.
 
-6.5. Beneficiarul răspunde de temeiul legal al prelucrării datelor personale și clasificate și de protecția lor. [CLAUZE GDPR / PRELUCRARE]
+6.5. Beneficiarul hotărăște ce date se prelucrează și de ce și răspunde de temeiul legal al prelucrării datelor personale și clasificate și de protecția lor. Furnizorul nu are acces la aceste date. Dacă pentru asistență ar trebui să primească date personale, părțile încheie întâi, în scris, un acord de prelucrare (art. 28 din Regulamentul (UE) 2016/679).
+
+6.6. Software-ul citește urme ale activității persoanelor care au folosit Stația. Înainte de a-l folosi pe stațiile angajaților, Beneficiarul îndeplinește condițiile din art. 5 al Legii nr. 190/2018. Ghidul de utilizare arată ce citește Software-ul și unde rămân datele.
 
 ## 7. Natura rezultatelor
 
@@ -68,28 +69,37 @@ e) să folosească Software-ul pentru a accesa sisteme sau date fără drept.
 7.3. Software-ul nu este certificat și nu este acreditat de ORNISS sau de alt organism. Nu înlocuiește acreditarea unui sistem informatic și de comunicații.
 
 ## 8. Garanție
-Software-ul este furnizat „așa cum este”. În limitele permise de lege, Furnizorul nu garantează că este lipsit de erori, că detectează toate incidentele sau că se potrivește unui scop anume. [GARANȚIA COMERCIALĂ OFERITĂ, DACĂ EXISTĂ]
+Software-ul este furnizat „așa cum este”. În limitele permise de lege, Furnizorul nu garantează că este lipsit de erori, că detectează toate incidentele sau că se potrivește unui scop anume. O garanție comercială suplimentară există numai dacă este scrisă în Anexa de comandă. Această clauză nu micșorează obligațiile din clauza 11.
 
 ## 9. Limitarea răspunderii
 
 9.1. În limitele permise de lege, Furnizorul nu răspunde pentru pierderi indirecte, pierderi de date sau de profit.
 
-9.2. Răspunderea totală a Furnizorului nu depășește [SUMA / prețul plătit pentru licență în ultimele LUNI luni].
+9.2. Răspunderea totală a Furnizorului nu depășește suma scrisă în Anexa de comandă; dacă anexa nu scrie o sumă, nu depășește prețul plătit pentru licențele din ea.
 
 9.3. Limitările nu se aplică în cazurile în care legea nu permite limitarea, inclusiv prejudiciile cauzate cu intenție sau din culpă gravă.
 
 ## 10. Încetare
-Licența încetează la expirare sau dacă Beneficiarul încalcă acest contract și nu remediază în [NUMĂR] zile de la notificare. La încetare, Beneficiarul nu mai folosește Software-ul. Datele și cazurile sale rămân ale sale.
+Licența încetează la expirare sau dacă Beneficiarul încalcă acest contract și nu remediază în 30 de zile de la notificare. La încetare, Beneficiarul nu mai folosește Software-ul. Datele și cazurile sale rămân ale sale.
 
 ## 11. Suport și actualizări
-[CONDIȚII DE SUPORT ȘI ACTUALIZARE]
+
+11.1. **Ce primiți.** În perioada de suport, fără plată separată, Furnizorul:
+
+a) corectează vulnerabilitățile Software-ului și greșelile din cauza cărora un rezultat este fals sau se pierd date, și livrează corecția ca pachet nou;
+b) anunță persoana de contact din Anexa de comandă despre o vulnerabilitate care privește versiunea livrată și despre ce se poate face până la corecție;
+c) răspunde la întrebările despre instalare și folosire, la contactul din Anexa de comandă.
+
+11.2. **Până când.** Perioada de suport a versiunii 1.0.0 începe la livrare și se încheie la data (luna și anul) din Anexa de comandă. Ea nu se încheie înainte de expirarea licențelor cumpărate prin acea anexă.
+
+11.3. **Cum vine o corecție.** Software-ul nu se actualizează singur și nu anunță singur o versiune nouă. Corecția este un pachet complet, cu amprentă SHA-256, pe care îl instalează Beneficiarul; pe o Stație fără rețea se aduce pe un suport înregistrat. Suportul se acordă pentru cea mai nouă versiune corectată care a fost livrată Beneficiarului.
+
+11.4. **Ce se întâmplă după.** După data de sfârșit, Furnizorul nu mai datorează corecții și răspunsuri. Software-ul nu se oprește și nu șterge date din această cauză: merge cât este valabilă licența, apoi în mod doar citire (4.2). O vulnerabilitate descoperită după această dată poate rămâne necorectată; Beneficiarul hotărăște dacă îl mai folosește.
+
+11.5. **Ce nu este cuprins**, dacă anexa nu prevede altfel: un termen garantat de răspuns, deplasări, instruire, recuperarea datelor, modificări la cerere și versiunile cu funcții noi.
 
 ## 12. Lege aplicabilă și litigii
-Contractul este guvernat de legea română. Litigiile se rezolvă pe cale amiabilă și, în lipsă, de instanțele competente din [LOCALITATE].
+Contractul este guvernat de legea română. Litigiile se rezolvă pe cale amiabilă și, în lipsă, de instanțele competente potrivit legii.
 
 ## 13. Dispoziții finale
-Dacă o clauză este nulă, restul rămân valabile. Modificările se fac în scris.
-
-| Furnizor | Beneficiar |
-|---|---|
-| [NUME, SEMNĂTURĂ, DATĂ] | [NUME, SEMNĂTURĂ, DATĂ] |
+Dacă o clauză este nulă, restul rămân valabile. Modificările se fac în scris. Semnăturile părților sunt pe Anexa de comandă.

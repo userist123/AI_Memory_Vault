@@ -19,6 +19,8 @@ param(
         'docs/utilizare/NOTE_DE_LANSARE.md'               = 'docs/NOTE_DE_LANSARE.html'
         'docs/utilizare/ANEXA_VERIFICARI_SI_CODURI.md'    = 'docs/ANEXA_VERIFICARI_SI_CODURI.html'
         'docs/utilizare/ANEXA_REGULI_DE_DETECTIE.md'      = 'docs/ANEXA_REGULI_DE_DETECTIE.html'
+        'docs/utilizare/RAPORTAREA_UNEI_VULNERABILITATI.md' = 'docs/RAPORTAREA_UNEI_VULNERABILITATI.html'
+        'docs/utilizare/DECLARATIE_DE_ACCESIBILITATE.md'  = 'docs/DECLARATIE_DE_ACCESIBILITATE.html'
     }
 )
 $ErrorActionPreference = 'Stop'
@@ -105,6 +107,8 @@ function ConvertTo-Page([string]$source, [string]$page, [string]$template) {
     foreach ($tag in [regex]::Matches($html, '<[^>]*>?')) {
         $m = [regex]::Match($tag.Value, '\A</?([a-z][a-z0-9]*)((?:\s+[a-z\-]+="[^"<>]*")*)\s*/?>\z')
         if (-not $m.Success -or -not $allowed.ContainsKey($m.Groups[1].Value)) { throw "$($source): marcaj HTML nepermis: $($tag.Value)" }
+        # Only the form that Markdown writes is checked below; an <img> written by hand in another one would pass unchecked.
+        if ($m.Groups[1].Value -eq 'img' -and $tag.Value -cnotmatch '\A<img src="[^"]*" alt="') { throw "$($source): imagine scrisă altfel decât în Markdown: $($tag.Value)" }
         foreach ($a in [regex]::Matches($m.Groups[2].Value, '([a-z\-]+)="([^"]*)"')) {
             $name = $a.Groups[1].Value
             if ($allowed[$m.Groups[1].Value] -cnotcontains $name -or ($name -eq 'style' -and $a.Groups[2].Value -cnotmatch '\Atext-align: (left|right|center);\z')) {
