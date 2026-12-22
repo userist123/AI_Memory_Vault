@@ -6,8 +6,8 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
     </UserControl.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24">
+    <!-- one scroll area only: the page host (LazyPage) scrolls; the view asks for the height of its content (HomeView.xaml.cs) -->
+        <StackPanel x:Name="PageRoot" Margin="24" VerticalAlignment="Top">
             <!-- WP18 redesign (docs/dfir/RESEARCH_2026-10-11_UI_SI_POLITICI.md): one question, one list of actions, no card grid -->
             <StackPanel MaxWidth="760" HorizontalAlignment="Left">
                 <ctrl:NoDataPanel HideAfterControl="True" HideInSimpleLevel="True"/>
@@ -250,5 +250,4 @@
                 </StackPanel>
             </Border>
         </StackPanel>
-    </ScrollViewer>
 </UserControl>

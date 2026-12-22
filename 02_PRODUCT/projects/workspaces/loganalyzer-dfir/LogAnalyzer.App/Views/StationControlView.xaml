@@ -140,7 +140,7 @@
                     <Button Content="Control nou" Command="{Binding FlowRestartCommand}" Margin="0,0,8,6"/>
                 </WrapPanel>
                 <WrapPanel Visibility="{Binding HasMissingMeasures, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
-                    <TextBlock Text="{Binding CorrectiveActionsMissing}" Foreground="{StaticResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,6"/>
+                    <TextBlock x:Name="MeasuresMissingText" AutomationProperties.AutomationId="MeasuresMissingText" Text="{Binding CorrectiveActionsMissing}" Foreground="{StaticResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,6"/>
                     <Button x:Name="CompleteMeasuresButton" AutomationProperties.AutomationId="CompleteMeasuresButton" AutomationProperties.Name="Completează măsurile" Content="Completează măsurile" Command="{Binding ShowMissingMeasuresCommand}" Margin="0,0,0,6"/>
                 </WrapPanel>
                 <!-- matrix HG 585 row 38: every non-conformity needs a measure, a responsible person and a deadline before the proces-verbal (visible in Simplu and Expert) -->
@@ -169,7 +169,6 @@
                         <Button x:Name="ApplyToSelectedButton" AutomationProperties.AutomationId="ApplyToSelectedButton" AutomationProperties.Name="Aplică la rândurile selectate" Content="Aplică la rândurile selectate" Command="{Binding ApplyToSelectedCommand}" CommandParameter="{Binding SelectedItems, ElementName=CorrectiveActionsGrid}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,6"/>
                     </WrapPanel>
                     <TextBlock x:Name="MeasuresStatusText" AutomationProperties.AutomationId="MeasuresStatusText" Text="{Binding MeasuresStatus}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                    <TextBlock x:Name="MeasuresMissingText" AutomationProperties.AutomationId="MeasuresMissingText" Text="{Binding CorrectiveActionsMissing}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4"/>
                     <DataGrid x:Name="CorrectiveActionsGrid" AutomationProperties.AutomationId="CorrectiveActionsGrid" AutomationProperties.Name="Neconformități: măsuri, responsabili și termene" ItemsSource="{Binding CorrectiveActionItems}" AutoGenerateColumns="False"
                               CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" MaxHeight="460" SelectionMode="Extended" HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>

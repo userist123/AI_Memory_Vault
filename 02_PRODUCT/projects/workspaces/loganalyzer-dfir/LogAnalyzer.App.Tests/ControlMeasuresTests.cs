@@ -176,4 +176,15 @@ public sealed class ControlMeasuresTests : IDisposable
         Assert.DoesNotContain("Proposed", json);       // an accepted or typed measure is an ordinary measure
         Assert.DoesNotContain("NeedsMeasure", json);
     }
+
+    [Fact]
+    public void The_start_page_has_one_scroll_area()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "LogAnalyzer.App", "Views"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var views = Path.Combine(dir!.FullName, "LogAnalyzer.App", "Views");
+        Assert.DoesNotContain("<ScrollViewer", File.ReadAllText(Path.Combine(views, "HomeView.xaml")));   // the page host is the scroll area
+        Assert.Contains("MinHeight =", File.ReadAllText(Path.Combine(views, "HomeView.xaml.cs")));        // ... and it must learn the height of the content
+    }
 }
