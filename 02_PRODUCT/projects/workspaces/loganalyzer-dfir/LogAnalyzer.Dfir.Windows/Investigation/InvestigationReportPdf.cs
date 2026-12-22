@@ -573,7 +573,7 @@ public static class InvestigationReportPdf
                         P(col, "Ce poate și ce nu poate dovedi acest raport: " + summary.CanProve + " " + summary.CannotProve).FontSize(7.5f);
                     else
                         P(col, "Ce poate și ce nu poate dovedi acest raport: vezi caseta „Concluzie pe scurt” de pe prima pagină.").FontSize(7.5f);
-                    P(col, "Stările constatărilor folosesc cuvinte cu sens precis: „coroborată” înseamnă susținută de cel puțin două surse independente; „susținută de o singură sursă” nu este coroborată; „asociată” înseamnă doar legătură în timp sau în cale; „indiciu – de confirmat” cere confirmarea unui analist. Nicio stare nu stabilește intenția sau vinovăția.").FontSize(7.5f);
+                    P(col, "Stările constatărilor folosesc cuvinte cu sens precis: „coroborată” înseamnă că cel puțin două surse independente arată același fapt (o asociere sau o constatare despre mai multe obiecte nu devine coroborată); „susținută de o singură sursă” nu este coroborată; „asociată” înseamnă doar legătură în timp sau în cale; „indiciu – de confirmat” cere confirmarea unui analist. Nicio stare nu stabilește intenția sau vinovăția.").FontSize(7.5f);
                     P(col, "Lanțul de custodie și jurnalul de audit au amprente în subsolul fiecărei pagini; amprenta fiecărui element de probă este în anexă. Orice modificare ulterioară a unui element de probă schimbă amprenta și este semnalată la reverificare.").FontSize(7.5f);
                 }
                 // F10: what this application wrote or changed on the analysed station, paths generalised.
