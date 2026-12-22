@@ -243,7 +243,7 @@ public sealed class SigmaLite
         var mitre = tags.FirstOrDefault(x => Regex.IsMatch(x, @"^attack\.t\d{4}", RegexOptions.IgnoreCase))?[7..].ToUpperInvariant() ?? "";
         var rule = new SigmaRule(title, S(root, "id"), S(root, "level"), channel, condition, tags,
             new DetectionRule($"SIGMA:{(S(root, "id") is { Length: > 0 } id ? id : name)}", S(root, "modified") is { Length: > 0 } mod ? mod : S(root, "date") is { Length: > 0 } d ? d : sha[..12],
-                DetectionKind.Sigma, title, sha, name, mitre, S(root, "level"), RuleStatus.Limits(falsePositives, S(root, "status"))), S(root, "description"), S(root, "name"))
+                DetectionKind.Sigma, RuleAuthor.Sign(title, root), sha, name, mitre, S(root, "level"), RuleStatus.Limits(falsePositives, S(root, "status"))), S(root, "description"), S(root, "name"))
             { Fields = fields.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), Status = RuleStatus.Normalize(S(root, "status")), OwnFalsePositives = falsePositives };
         var compiled = Compile(title, condition, selections);
         _rules.Add(new CompiledRule(rule, compiled.Holds, hasRegex, compiled.Ids is { Count: > 0 } ? compiled.Ids : null));
@@ -387,7 +387,7 @@ public sealed class SigmaLite
     public IEnumerable<DetectionResult> Detect(IEnumerable<TimelineEvent> events, ICollection<RuleTimeout>? timeouts = null) => Match(events, timeouts).Select(m => ToResult(m.Rule, m.Event));
 
     public static DetectionResult ToResult(SigmaRule rule, TimelineEvent e) => new(
-        rule.Identity.RuleId, rule.Identity.Version, rule.Identity.Sha256, DetectionKind.Sigma, rule.Title,
+        rule.Identity.RuleId, rule.Identity.Version, rule.Identity.Sha256, DetectionKind.Sigma, rule.Identity.Title,
         e.EvidenceId, e.Locator, e.SourceSha256, $"{e.Source} {e.EventId}: {e.Summary}",
         Classification.Direct, RuleStatus.Of(rule.Level, RuleStatus.IsMature(rule.Status)),
         RuleStatus.Reason($"Evenimentul îndeplinește regula Sigma „{rule.Title}”. {rule.Description}", RuleStatus.Caveat(rule.Status)), e.Time.Utc);

@@ -200,7 +200,7 @@ public sealed class SigmaCorrelation
         // a correlation is only as mature as the least mature of itself and the rules it counts
         var status = RuleStatus.Normalize(Scalar(root, "status"));
         if (RuleStatus.IsMature(status)) status = statuses.FirstOrDefault(s => !RuleStatus.IsMature(s), status);
-        var identity = new DetectionRule($"SIGMA-CORR:{(id.Length > 0 ? id : name.Length > 0 ? name : file)}", version, DetectionKind.Correlation, title, sha, file, mitre, level,
+        var identity = new DetectionRule($"SIGMA-CORR:{(id.Length > 0 ? id : name.Length > 0 ? name : file)}", version, DetectionKind.Correlation, RuleAuthor.Sign(title, root), sha, file, mitre, level,
             RuleStatus.Limits(string.Join("; ", SigmaLite.TextList(root, "falsepositives", who)), status));
         return new SigmaCorrelation(title, id, name, level, Scalar(root, "description") ?? "", type, refs, referenced, groupBy, timespan, field, gt, gte, eq, generate, identity) { Status = status };
     }
@@ -385,7 +385,7 @@ public sealed class SigmaCorrelation
         };
         var match = $"corelare {TypeName(c.Type)} [{group}]: {countText}; fereastra {h.WindowStart:yyyy-MM-dd HH:mm:ss}Z – {h.WindowEnd:yyyy-MM-dd HH:mm:ss}Z; "
                   + $"{LogAnalyzer.Dfir.Language.RoText.Count(h.SupportingTotal, "eveniment", "evenimente")}: {refs}" + (h.Truncated ? $" (… încă {h.SupportingTotal - h.Events.Count}, listă tăiată la {MaxRefs})" : "");
-        return new DetectionResult(c.Identity.RuleId, c.Identity.Version, c.Identity.Sha256, DetectionKind.Correlation, c.Title,
+        return new DetectionResult(c.Identity.RuleId, c.Identity.Version, c.Identity.Sha256, DetectionKind.Correlation, c.Identity.Title,
             first.EvidenceId, first.Locator, first.SourceSha256, match, Classification.Correlated, RuleStatus.Of(c.Level, RuleStatus.IsMature(c.Status)),
             RuleStatus.Reason($"Corelare Sigma „{c.Title}” ({TypeName(c.Type)}, interval {c.Timespan}, reguli: {string.Join(", ", c.RuleRefs)}). Corelația în timp nu dovedește cauzalitate. {c.Description}".TrimEnd(), RuleStatus.Caveat(c.Status)), h.WindowStart);
     }
