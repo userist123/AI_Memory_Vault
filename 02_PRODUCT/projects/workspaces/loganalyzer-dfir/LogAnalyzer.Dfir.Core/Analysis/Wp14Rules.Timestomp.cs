@@ -17,7 +17,10 @@ public static partial class Wp14Rules
     {
         var hits = NtfsTimestomp.Detect(c.Events);
         if (hits.Count == 0) return;
-        foreach (var h in hits.Take(TimestompFindingCap)) o.Add(TimestompFinding(c, h));
+        var (bursts, single) = NtfsTimestomp.Bursts(hits);
+        foreach (var h in single.Take(TimestompFindingCap)) o.Add(TimestompFinding(c, h));
+        foreach (var b in bursts) o.Add(TimestompBurstFinding(c, b));
+        hits = single;
         if (hits.Count <= TimestompFindingCap) return;
 
         var rest = hits.Skip(TimestompFindingCap).ToList();
@@ -33,6 +36,39 @@ public static partial class Wp14Rules
             SemanticType = SemanticType.Observation,
             Limitations = ["Constatare de sinteză: fiecare dintre aceste fișiere are aceleași limite ca o constatare obișnuită NTFS-TIMESTOMP."],
         });
+    }
+
+    private static readonly string[] ProgramExtensions = [".exe", ".dll", ".sys", ".scr", ".com", ".cpl", ".ps1", ".bat", ".cmd", ".vbs", ".js", ".hta", ".msi", ".lnk", ".jar"];
+
+    /// <summary>One Low finding for the files an installer or an archive tool explains together; every one of them stays in the timeline.</summary>
+    private static Finding TimestompBurstFinding(Ctx c, NtfsTimestomp.Burst b)
+    {
+        var folder = MftParser.SafeText(b.Folder);
+        var byAge = b.Hits.OrderBy(h => h.SiCreated).ThenBy(h => h.Path, StringComparer.Ordinal).ToList();
+        DateTime from = b.Hits.Min(h => h.FnCreated), to = b.Hits.Max(h => h.FnCreated);
+        int programs = b.Hits.Count(h => ProgramExtensions.Any(x => h.Path.EndsWith(x, StringComparison.OrdinalIgnoreCase)));
+        var count = LogAnalyzer.Dfir.Language.RoText.Count(b.Hits.Count, "fișier", "fișiere");
+        return new Finding
+        {
+            FindingId = c.NextId(), RuleId = TimestompRuleId,
+            Title = $"Orele de creare păstrate la {count} create într-o singură rafală: {folder}",
+            PlainWhat = $"are în folderul «{folder}» {count} create în câteva minute, cu ore de creare mai vechi decât momentul în care au fost scrise; așa lasă un program de instalare sau o arhivă care păstrează orele fișierelor",
+            Severity = Severity.Low, Category = "Defense Evasion", Classification = Classification.Candidate, Confidence = Confidence.Low, MitreTechniqueId = "T1070.006",
+            File = b.Folder, FirstSeenUtc = new DateTimeOffset(from, TimeSpan.Zero), LastSeenUtc = new DateTimeOffset(to, TimeSpan.Zero),
+            Description = $"Folder: {folder}. {count} cu ora de creare din $STANDARD_INFORMATION cu mult înaintea celei din $FILE_NAME, toate create ($FILE_NAME) între {NtfsTimestomp.Iso(from)} și {NtfsTimestomp.Iso(to)}. " +
+                          $"Cea mai veche oră de „creare”: {NtfsTimestomp.Iso(byAge[0].SiCreated)} ({MftParser.SafeText(byAge[0].Path)}); cea mai nouă: {NtfsTimestomp.Iso(byAge[^1].SiCreated)} ({MftParser.SafeText(byAge[^1].Path)}). " +
+                          $"Exemple: {string.Join("; ", byAge.Take(5).Select(h => MftParser.SafeText(h.Path)))}. " +
+                          (programs > 0 ? $"Dintre ele, {LogAnalyzer.Dfir.Language.RoText.Count(programs, "este program sau script", "sunt programe sau scripturi")}. " : "") +
+                          "Explicația obișnuită: un program de instalare sau o arhivă care scrie fișierele și le păstrează orele proprii. Nu dovedește că sunt legitime: aceeași unealtă poate aduce și fișiere nedorite. " +
+                          "Lista completă este în cronologia cazului (Analysis/timeline.csv, sursa MFT).",
+            ClassificationReason = $"Un singur indicator ($MFT), comun la cel puțin {NtfsTimestomp.BurstMinFiles} fișiere din același arbore de foldere, create fără pauze mai mari de {(int)NtfsTimestomp.BurstMaxPause.TotalSeconds} de secunde; jurnalul USN nu confirmă o schimbare separată a orelor.",
+            SemanticType = SemanticType.Observation,
+            SupportingEvidence = GroupKeys.FirstAndLast(byAge).Select(h => Ref(h.Mft, "înregistrare $MFT: orele $STANDARD_INFORMATION și $FILE_NAME")).ToList(),
+            AlternativeExplanations = ["Program de instalare, actualizare sau dezarhivare care păstrează orele fișierelor."],
+            MissingEvidence = ["Ce program a scris fișierele (jurnalul USN nu păstrează procesul sau contul)."],
+            RecommendedNextSteps = ["Verificați că în acel interval a fost instalat sau dezarhivat un produs cunoscut în acest folder.", "Verificați semnătura programelor din folder."],
+            Limitations = ["Constatare de sinteză: un fișier adăugat de cineva în aceeași rafală nu se deosebește de celelalte după ore."],
+        };
     }
 
     private static Finding TimestompFinding(Ctx c, NtfsTimestomp.Hit h)

@@ -141,4 +141,48 @@ public class SameFactOnceTests
         var text = Correlation.ChainSteps(steps);
         Assert.Matches(@"^\[\d\d:\d\d UTC\] .* \(3 ori, ultima la \d\d:\d\d UTC\)$", text);
     }
+
+    private static readonly DateTime Install = new(2026, 12, 14, 0, 10, 0, DateTimeKind.Utc);
+
+    private static TimelineEvent Mft(int n, string path, DateTime fnCreated)
+    {
+        static string T(DateTime t) => t.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        return new TimelineEvent
+        {
+            Time = Timestamp.FromUtc(fnCreated, "", "test"), Source = "MFT", EvidenceId = "EV-MFT", Locator = $"record={n}", Summary = "t", Path = path,
+            Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Category"] = "mismatch", ["FileId"] = "0x" + (1000 + n).ToString("x16"), ["SiCreated"] = T(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(n)),
+                ["FnCreated"] = T(fnCreated), ["SiMftModified"] = T(fnCreated.AddSeconds(1)),
+            },
+        };
+    }
+
+    private static List<Finding> Timestomp(List<TimelineEvent> events) => Wp14Rules.Run(events, () => $"F-{Guid.NewGuid():N}", new Wp14Input()).Where(x => x.RuleId == "NTFS-TIMESTOMP").ToList();
+
+    [Fact]
+    public void An_installed_folder_is_one_Low_finding_and_a_file_added_later_or_alone_stays_its_own()
+    {
+        const string Kit = @"\ProgramData\Windows App Certification Kit\";
+        var events = Enumerable.Range(0, 5000).Select(i => Mft(i, $@"{Kit}sub{i % 7}\f{i:D4}.dll", Install.AddMilliseconds(i * 20))).ToList();
+        events.Add(Mft(6001, Kit + "evil.exe", Install.AddHours(5)));
+        events.Add(Mft(6002, @"\Users\user\Downloads\x.exe", Install));
+        var found = Timestomp(events);
+        Assert.Equal(3, found.Count);
+        var burst = Assert.Single(found, x => x.Severity == Severity.Low);
+        Assert.Contains("5.000 de fișiere", burst.Title);
+        Assert.Equal(20, burst.SupportingEvidence.Count);
+        Assert.Contains("Analysis/timeline.csv", burst.Description);
+        Assert.Contains(found, x => x.Severity == Severity.Medium && x.File == Kit + "evil.exe");
+        Assert.Contains(found, x => x.Severity == Severity.Medium && x.File.EndsWith("x.exe", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Nineteen_files_or_files_added_over_hours_are_not_a_burst()
+    {
+        var few = Enumerable.Range(0, 19).Select(i => Mft(i, $@"\ProgramData\Kit\f{i}.dll", Install.AddSeconds(i))).ToList();
+        Assert.Equal(19, Timestomp(few).Count);
+        var slow = Enumerable.Range(0, 30).Select(i => Mft(i, $@"\ProgramData\Kit\f{i}.dll", Install.AddMinutes(i * 5))).ToList();
+        Assert.Equal(30, Timestomp(slow).Count);
+    }
 }
