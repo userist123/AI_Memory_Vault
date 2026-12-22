@@ -1,7 +1,8 @@
 name: LogAnalyzer customer run
 
 # The published application on a real Windows desktop, driven through its own windows the way a customer does: activation with a licence issued by
-# the vendor's tool, the first administrator, every page, the station control with its report, an investigation of the station, a second start.
+# the vendor's tool, the first administrator, every page, the station control with its report, an investigation of the station, the demonstration case,
+# a second start; with the regional settings and the time zone of a Romanian customer.
 # The licence key pair is made for this run and dies with the runner; the package built here is never delivered (the delivered one comes from
 # loganalyzer-dfir-build.yml, with the vendor's public key).
 
@@ -78,18 +79,29 @@ jobs:
           dotnet publish $env:PROJECT -c Release -p:PublishProfile=win-x64-singlefile -nologo -v q
           exit $LASTEXITCODE
 
+      - name: Demonstration case
+        shell: pwsh
+        env:
+          LA_DEMO_OUT: 'C:\Demo'
+        run: |
+          Set-TimeZone -Id 'GTB Standard Time'
+          dotnet test LogAnalyzer.Dfir.Tests/LogAnalyzer.Dfir.Tests.csproj -c Release -nologo -v q --filter "FullyQualifiedName~Demo.DemoTests.Writes_the_package"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem $env:LA_DEMO_OUT -Recurse -File | Measure-Object Length -Sum | Format-List Count, Sum
+
       - name: Use the application
         shell: pwsh
         env:
           # Only while the run is being written: the pictures are in the artifact.
           E2E_PRINT_PICTURES: 'true'
         run: |
+          & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -Command "Set-Culture ro-RO"
           $target = Join-Path $env:ProgramFiles "LogAnalyzer/$env:EDITION"
           New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
           Copy-Item -Path "publish/$env:EDITION/win-x64" -Destination $target -Recurse
           & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File eng/e2e/Invoke-CustomerRun.ps1 `
             -Exe (Join-Path $target "$env:EDITION.exe") -KeyGen "$env:RUNNER_TEMP/keygen/LogAnalyzer.KeyGen.exe" -PrivateKey "$env:RUNNER_TEMP/licence.key" `
-            -Module $env:MODULE -OutputDirectory "$env:RUNNER_TEMP/customer-run"
+            -Module $env:MODULE -OutputDirectory "$env:RUNNER_TEMP\customer-run" -DemoFolder 'C:\Demo'
           exit $LASTEXITCODE
 
       - name: Upload pictures and reports

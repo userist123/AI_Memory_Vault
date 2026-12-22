@@ -3,7 +3,8 @@
   Runs a published edition on a real Windows desktop the way a customer does and says what it saw.
 .DESCRIPTION
   Activation with a licence issued by LogAnalyzer.KeyGen for the hardware ID shown by the application, the first administrator, the first-run
-  guide, every page of the menu, the station control with its PDF report, an investigation of this station, then a second start. Everything
+  guide, every page of the menu, the station control with its PDF report, an investigation of this station with its report, the demonstration
+  case when there is one, then a second start. Everything
   goes through the windows of the application (UI Automation for reading and typing, the real mouse for clicking), nothing through its code.
   Exit 0 = every step passed. A step that fails is an error annotation, a picture in the output folder and exit code 1; the later steps still run
   when they can. Runs under Windows PowerShell 5.1 (UI Automation is part of the .NET Framework there).
@@ -17,6 +18,7 @@ param(
     [Parameter(Mandatory)] [string] $PrivateKey,
     [Parameter(Mandatory)] [ValidateSet('insula', 'arhipelag', 'continent')] [string] $Module,
     [Parameter(Mandatory)] [string] $OutputDirectory,
+    [string] $DemoFolder = '',      # the seller's demonstration folder (with the subfolder 'caz'), opened as a saved case
     [int] $ControlMinutes = 10,
     [int] $InvestigationMinutes = 15
 )
@@ -69,6 +71,8 @@ public static class LaDesk
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref DEVMODE value, uint flags);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, UIntPtr w, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr window, uint message, UIntPtr w, string l);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
 
     public static string Screen { get { return GetSystemMetrics(0) + "x" + GetSystemMetrics(1); } }
 
@@ -130,6 +134,17 @@ public static class LaDesk
     /// <summary>The default answer of a native dialog (OK, Save), and the request to close any window.</summary>
     public static void Accept(IntPtr dialog) { PostMessageW(dialog, 0x0111, new UIntPtr(1), IntPtr.Zero); }
     public static void Close(IntPtr window) { PostMessageW(window, 0x0010, UIntPtr.Zero, IntPtr.Zero); }
+
+    /// <summary>Types into the name box of a native file or folder dialog.</summary>
+    public static bool Type(IntPtr dialog, string text)
+    {
+        LaWindow box = null;
+        foreach (LaWindow child in Children(dialog))
+            if (child.Class == "Edit" && (box == null || GetDlgCtrlID(child.Handle) == 1152)) box = child;
+        if (box == null) return false;
+        SendMessageW(box.Handle, 0x000C, UIntPtr.Zero, text);
+        return true;
+    }
 
     public static void Click(int x, int y)
     {
@@ -258,6 +273,7 @@ function Save-Picture($Window, [string] $Name) {
         try {
             $bitmap.Save($file, [Drawing.Imaging.ImageFormat]::Png)
             if ($env:E2E_PRINT_PICTURES -eq 'true') { Write-Picture $bitmap ([IO.Path]::GetFileNameWithoutExtension($file)) }
+            if ($env:E2E_PRINT_FULL -and $Name -match $env:E2E_PRINT_FULL) { Write-Report $file }
         } finally { $bitmap.Dispose() }
     } catch { Write-Host "  (imaginea $Name nu a putut fi făcută: $($_.Exception.Message))" }
 }
@@ -278,7 +294,7 @@ function Write-Picture($Bitmap, [string] $Name) {
 }
 
 function Write-Report([string] $Path) {
-    Copy-Item -LiteralPath $Path -Destination $OutputDirectory -ErrorAction SilentlyContinue
+    if ((Split-Path $Path) -ne $OutputDirectory) { Copy-Item -LiteralPath $Path -Destination $OutputDirectory -ErrorAction SilentlyContinue }
     if ($env:E2E_PRINT_PICTURES -ne 'true') { return }
     $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes($Path))
     for ($i = 0; $i -lt $text.Length; $i += 3000) { Write-Host ('FILE|{0}|{1}' -f [IO.Path]::GetFileName($Path), $text.Substring($i, [Math]::Min(3000, $text.Length - $i))) }
@@ -307,6 +323,16 @@ function Step([string] $Name, [scriptblock] $Body) {
     return $ok
 }
 
+function Wait-Dialog([int] $Seconds, [string] $What) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $until) {
+        $d = Get-AppWindows | Where-Object { $_.Class -eq '#32770' } | Select-Object -First 1
+        if ($d) { Start-Sleep -Milliseconds 500; return $d }
+        Start-Sleep -Milliseconds 300
+    }
+    throw "fereastra '$What' nu a apărut în $Seconds s"
+}
+
 # Answers a message box with its first button.
 function Close-Message($Window) {
     $button = [LaDesk]::Children($Window.Handle) | Where-Object { $_.Class -eq 'Button' } | Select-Object -First 1
@@ -326,12 +352,16 @@ function Assert-NoMessage([string] $Where) {
 }
 
 # What must never be read on a screen: names of types, exceptions, unresolved bindings.
-$Leak = 'System\.[A-Z]\w+\.|NullReference|InvalidOperation|Exception\b|\{Binding|\bNaN\b|LogAnalyzer\.\w+\.\w+'
+$Leak = 'System\.[A-Z]\w+\.|NullReference|InvalidOperation|Exception\b|\{Binding|\bNaN\b|LogAnalyzer\.(?!(Standalone|Retea|Internet)\b)\w+\.\w+'
+# The text of an event or of a script found on the station may hold such words: it is evidence, not a text of the application.
+$Evidence = 'HostApplication|Host Version|EncodedCommand|powershell|PowerShell|CommandLine'
 
 function Read-Page([string] $Name, $Main) {
     $texts = Get-Texts $Main
     Write-Host "  $Name`: $($texts.Count) texte pe ecran"
-    foreach ($t in $texts | Where-Object { $_ -match $Leak }) { Add-Problem "pagina '$Name' arată un text intern: $($t.Substring(0, [Math]::Min(200, $t.Length)))" }
+    $bad = @($texts | Where-Object { $_ -match $Leak -and ($_ -match '\{Binding' -or $_ -notmatch $Evidence) } | ForEach-Object { $_.Substring(0, [Math]::Min(200, $_.Length)) } | Select-Object -Unique)
+    foreach ($t in $bad | Select-Object -First 5) { Add-Problem "pagina '$Name' arată un text intern: $t" }
+    if ($bad.Count -gt 5) { Add-Problem "pagina '$Name': încă $($bad.Count - 5) texte interne" }
     return $texts
 }
 
@@ -539,10 +569,7 @@ if ($ready) {
         Save-Picture $main 'investigatie-gata'
         Read-Page 'Investigație, după analiză' $main | Select-Object -First 200 | ForEach-Object { Write-Host "    | $_" }
         Invoke-Click (Find-Element $main 'Raport de incident (PDF)' $Type::Button)
-        $until = (Get-Date).AddSeconds(20); $save = $null
-        while ((Get-Date) -lt $until -and -not $save) { Start-Sleep -Milliseconds 500; $save = Get-AppWindows | Where-Object { $_.Class -eq '#32770' } | Select-Object -First 1 }
-        if (-not $save) { throw 'fereastra de salvare a raportului nu a apărut' }
-        [LaDesk]::Accept($save.Handle)
+        [LaDesk]::Accept((Wait-Dialog 20 'salvarea raportului').Handle)
         $until = (Get-Date).AddMinutes(4); $pdf = @()
         while ((Get-Date) -lt $until -and $pdf.Count -eq 0) { Start-Sleep -Seconds 2; $pdf = @(Get-NewFiles $since 'Raport_*.pdf' | Where-Object { $_.Length -gt 0 }) }
         if ($pdf.Count -eq 0) { throw 'raportul investigației nu a apărut în 4 minute' }
@@ -557,6 +584,29 @@ if ($ready) {
         Visit-Pages $main 'date'
         Set-Expert $main $false
     })
+
+    if ($DemoFolder) {
+        [void](Step 'Cazul demonstrativ' {
+            $case = Get-ChildItem -LiteralPath (Join-Path $DemoFolder 'caz') -Directory | Select-Object -First 1
+            Invoke-Click (Find-Element $main 'Acasă' $Type::RadioButton); Start-Sleep -Seconds 1
+            Invoke-Click (Find-Element $main 'Deschide un control anterior' $Type::Button)
+            $pick = Wait-Dialog 20 'folderul unui caz existent'
+            if (-not [LaDesk]::Type($pick.Handle, $case.FullName)) { Save-Picture $pick 'alege-folderul'; throw 'fereastra de alegere a folderului nu are o casetă de text' }
+            [LaDesk]::Accept($pick.Handle)
+            Wait-Idle $main {
+                Assert-NoMessage 'deschiderea cazului demonstrativ'
+                $said = Get-Texts $main 200 | Where-Object { $_ -like 'Caz* deschis*' -or $_ -like '*nu a * deschis*' } | Select-Object -First 1
+                if (-not $said) { return 'se deschide cazul' }
+                Write-Host "  $said"
+                if ($said -notlike "Caz deschis: $($case.Name)*") { throw "cazul demonstrativ: $said" }
+                return $true
+            } 5 'deschiderea cazului demonstrativ'
+            Save-Picture $main 'demo-acasa'
+            Set-Expert $main $true
+            Visit-Pages $main 'demo'
+            Set-Expert $main $false
+        })
+    }
 
     [void](Step 'A doua pornire' {
         (Get-Root $main).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()

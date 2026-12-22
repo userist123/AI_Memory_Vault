@@ -512,7 +512,7 @@ public sealed class InvestigationPipeline
                 foreach (var c in AllCollectors.Where(c => (c.Profiles & profile) != 0))
                 {
                     ct.ThrowIfCancellationRequested();
-                    progress?.Report($"Colectare: {c.Name}");
+                    progress?.Report($"Colectare: {LogAnalyzer.Dfir.Language.SourceNames.Of(c.Name)}");
                     var start = DateTimeOffset.UtcNow;
                     var mark = AcquisitionRunRecorder.EvidenceMark(ws);   // planner #9 item 2: index position, not the clock
                     CollectorOutcome o;
@@ -624,7 +624,7 @@ public sealed class InvestigationPipeline
             var pre = sel.Preflight!;
             foreach (var parser in sel.Parsers)
             {
-                progress?.Report($"Parsare: {Path.GetFileName(ev.StoredPath)} ({parser.Descriptor.ParserId})");
+                progress?.Report($"Citire: {Path.GetFileName(ev.StoredPath)} · {LogAnalyzer.Dfir.Language.SourceNames.Of(parser.Descriptor.ParserId)}");
                 var mark = sink.Events.Count;
                 var pr = parser.Parse(ev, full, sink, ct);
                 // Derived files a parser kept in the case (e.g. a repaired EVTX, security audit #14) are hashed into custody, linked to their evidence.

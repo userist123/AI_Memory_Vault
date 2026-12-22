@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Profile;
 using LogAnalyzer.Dfir.Registers;
@@ -63,6 +64,25 @@ public sealed class AuthTests : IDisposable
     private string AuditText => File.ReadAllText(Path.Combine(_dir, AuthService.AuditFileName));
 
     // ───────────── primary administrator: password ─────────────
+
+    [Theory]
+    [InlineData("")]            // the empty output of any password would match it
+    [InlineData("AA==")]        // one byte: one password in 256 would match it
+    [InlineData(null)]
+    [InlineData("nu este base64!")]
+    public void A_password_record_with_a_shortened_hash_or_salt_accepts_no_password(string? value)
+    {
+        Assert.True(Svc().CreatePrimaryAdmin(Admin, "Administrator Principal", Pw).Ok);
+        var path = Path.Combine(_dir, AuthService.PasswordFileName);
+        var good = Json.Read<PasswordRecord>(path);
+        Assert.True(PasswordRules.Verify(good, Pw));
+        foreach (var edited in new[] { "Hash", "Salt" })
+        {
+            var record = Json.Read<PasswordRecord>(path);
+            if (edited == "Hash") record.Hash = value!; else record.Salt = value!;
+            foreach (var typed in new[] { "", Pw, "orice altceva" }) Assert.False(PasswordRules.Verify(record, typed));
+        }
+    }
 
     [Theory]
     [InlineData("scurta123")]
