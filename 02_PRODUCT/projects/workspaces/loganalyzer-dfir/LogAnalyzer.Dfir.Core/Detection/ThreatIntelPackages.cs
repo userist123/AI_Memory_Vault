@@ -73,9 +73,82 @@ public sealed record ThreatIntelHistoryEvent(DateTimeOffset TimestampUtc, string
     public long Seq { get; init; }
 }
 
-public sealed record ActiveThreatIntel(string? RulesRoot, string PackageId, int Version, string Problem)
+/// <summary>
+/// <see cref="RulesRoot"/> is a folder made for this load alone: whoever reads the rules disposes this when done, which removes it. A folder nobody disposed
+/// stays until the load that follows its process's end (see <see cref="SnapshotLease"/>).
+/// </summary>
+public sealed record ActiveThreatIntel(string? RulesRoot, string PackageId, int Version, string Problem) : IDisposable
 {
+    internal SnapshotLease? Lease { get; init; }
+    public void Dispose() => Lease?.Dispose();
     public static ActiveThreatIntel None(string why) => new(null, "", 0, why);
+}
+
+/// <summary>
+/// The use of one rules snapshot: the file „&lt;folder&gt;.lock” held open without sharing. A snapshot is stale, and may be removed by a later load, only when that
+/// file can be opened: whoever made it has disposed it or its process has ended.
+/// </summary>
+internal sealed class SnapshotLease : IDisposable
+{
+    private const string Suffix = ".lock";
+    private readonly string _folder;
+    private FileStream? _held;
+
+    private SnapshotLease(string folder, FileStream held) { _folder = folder; _held = held; }
+
+    /// <summary>The lock is taken before the folder exists, so no other load ever sees the folder without it.</summary>
+    public static SnapshotLease Take(string folder)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+        var held = new FileStream(folder + Suffix, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+        Directory.CreateDirectory(folder);
+        return new(folder, held);
+    }
+
+    public void Dispose()
+    {
+        if (_held is null) return;
+        bool removed = TryDelete(_folder);
+        _held.Dispose();
+        _held = null;
+        if (removed) TryDeleteFile(_folder + Suffix);
+    }
+
+    /// <summary>Removes the snapshots nobody uses. A folder without a lock file (made by an earlier version) goes once it is older than <paramref name="unlockedMaxAge"/>.</summary>
+    public static void RemoveStale(string snapshots, TimeSpan unlockedMaxAge)
+    {
+        if (!Directory.Exists(snapshots)) return;
+        foreach (var file in Directory.GetFiles(snapshots, "*" + Suffix))
+        {
+            var folder = file[..^Suffix.Length];
+            try
+            {
+                using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    if (!TryDelete(folder)) continue;
+                TryDeleteFile(file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* in use: left where it is */ }
+        }
+        foreach (var folder in Directory.GetDirectories(snapshots))
+            if (!File.Exists(folder + Suffix) && DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) > unlockedMaxAge) TryDelete(folder);
+    }
+
+    private static bool TryDelete(string folder)
+    {
+        try
+        {
+            if (!Directory.Exists(folder)) return true;
+            foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(folder, true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static void TryDeleteFile(string file)
+    {
+        try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
 }
 
 public sealed record StagedPackage(string Id, string PackageId, int Version, string ManifestSha256, string StagedBy, DateTimeOffset StagedUtc);
@@ -347,7 +420,7 @@ public sealed class ThreatIntelStore
     /// The rules root to give the detection engine, or why there is none. Verified on every load: the active pointer must name an approved version
     /// with the same manifest hash as the history, and the folder must still pass <see cref="Verify"/>.
     /// </summary>
-    /// <summary>A snapshot of another process is removed only after this age (it may belong to an analysis still running there).</summary>
+    /// <summary>A snapshot folder without a lock file is removed only after this age (it may belong to an analysis of an earlier version still running).</summary>
     public static readonly TimeSpan SnapshotMaxAge = TimeSpan.FromDays(1);
 
     public ActiveThreatIntel LoadActive(ICmsDetachedVerifier verifier, QualifiedSignatureTrust trust, IReadOnlyList<string> trustedPublishers, string? snapshotRoot = null)
@@ -379,34 +452,30 @@ public sealed class ThreatIntelStore
 
         // The engine reads a private snapshot written from bytes hashed while being copied, never the store folder itself (review 2026-11-08: a file
         // swapped between this check and the engine's load, much later in the run, would have been used).
-        // one snapshot per manifest, rewritten from the verified bytes each time; older snapshots are removed (review round 2: one new folder per load)
-        // 2026-11-16 (a CI failure traced to it): the snapshot folder is shared by every process of the station, and the engine reads the files much later
-        // without holding them open, so deleting "every other snapshot" removed the rules of an analysis running in ANOTHER process (two app instances,
-        // or parallel test runs) between its load and its use. A snapshot is now per process; a load removes this process' older snapshots and only
-        // the snapshots of other processes that are more than a day old.
+        // every load has its own folder: the rules are read much later and no file in it is held open, so a shared one could be removed or rewritten under an
+        // analysis by another load (a package approved meanwhile, a second instance of the application)
         // beside the store, in the folder only administrators can write (in %TEMP% another process of the same account could swap the rules before the engine read them)
         var snapBase = snapshotRoot ?? Path.Combine(Root, "Snapshot");
-        var mine = $"-p{Environment.ProcessId}";
-        var snap = Path.Combine(snapBase, $"{a.PackageId}-v{a.Version}-{a.ManifestSha256[..16]}{mine}");
-        if (Directory.Exists(snapBase))
-            foreach (var old in Directory.GetDirectories(snapBase))
-            {
-                bool ours = Path.GetFileName(old).EndsWith(mine, StringComparison.Ordinal);
-                bool stale = DateTime.UtcNow - Directory.GetLastWriteTimeUtc(old) > SnapshotMaxAge;
-                if (!ours && !stale) continue;
-                try { DeleteTree(old); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* in use: left for a later load */ }
-            }
-        foreach (var f in check.Manifest!.Files)
+        SnapshotLease.RemoveStale(snapBase, SnapshotMaxAge);
+        var snap = Path.Combine(snapBase, $"{a.PackageId}-v{a.Version}-{a.ManifestSha256[..16]}-{Guid.NewGuid().ToString("N")[..8]}-p{Environment.ProcessId}");
+        var lease = SnapshotLease.Take(snap);
+        bool complete = false;
+        try
         {
-            var bytes = File.ReadAllBytes(Path.Combine(dir, f.Path.Replace('/', Path.DirectorySeparatorChar)));
-            if (!string.Equals(Sha(bytes), f.Sha256, StringComparison.OrdinalIgnoreCase)) return ActiveThreatIntel.None($"fișierul „{f.Path}” s-a schimbat în timpul citirii; pachetul nu se folosește");
-            var dst = Path.Combine(snap, f.Path.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-            File.WriteAllBytes(dst, bytes);
+            foreach (var f in check.Manifest!.Files)
+            {
+                var bytes = File.ReadAllBytes(Path.Combine(dir, f.Path.Replace('/', Path.DirectorySeparatorChar)));
+                if (!string.Equals(Sha(bytes), f.Sha256, StringComparison.OrdinalIgnoreCase)) return ActiveThreatIntel.None($"fișierul „{f.Path}” s-a schimbat în timpul citirii; pachetul nu se folosește");
+                var dst = Path.Combine(snap, f.Path.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                File.WriteAllBytes(dst, bytes);
+            }
+            complete = true;
         }
+        finally { if (!complete) lease.Dispose(); }
         var expired = check.Manifest.ValidUntilUtc is { } until && until < DateTimeOffset.UtcNow
             ? $"pachetul a expirat la {until:yyyy-MM-dd}; regulile lui pot fi depășite" : "";
-        return new ActiveThreatIntel(snap, a.PackageId, a.Version, expired);
+        return new ActiveThreatIntel(snap, a.PackageId, a.Version, expired) { Lease = lease };
     }
 
     private static void DeleteTree(string dir)
