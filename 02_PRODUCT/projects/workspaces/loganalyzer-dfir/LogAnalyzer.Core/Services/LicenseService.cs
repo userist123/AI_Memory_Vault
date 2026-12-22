@@ -257,6 +257,9 @@ namespace LogAnalyzer.Core.Services
             var today = DateTime.UtcNow.Date;
             var issued = issuedUtcDate?.Date ?? (today < expiryDate.Date ? today : expiryDate.Date);
             if (issued > expiryDate.Date) throw new ArgumentException("Data emiterii nu poate fi după data expirării.", nameof(issuedUtcDate));
+            // an id the station cannot write in its audit never gets an own time there, and its activation is not remembered
+            if (licenseId is not null && !LogAnalyzer.Dfir.Case.LicenseTimeRecord.IsRecordableId(licenseId))
+                throw new ArgumentException("Id de licență invalid: 1–64 caractere, numai litere fără diacritice, cifre, „-”, „_” și „.”.", nameof(licenseId));
             var hw = NormaliseHardwareId(hardwareId);
             if (!IsHardwareId(hw)) throw new ArgumentException("Hardware ID invalid: 16 caractere hexazecimale, exact cum apare în fereastra de activare.", nameof(hardwareId));
             if (!LicenseFeatures.IsKnownModule(module)) throw new ArgumentException("Modul necunoscut: insula, arhipelag sau continent.", nameof(module));

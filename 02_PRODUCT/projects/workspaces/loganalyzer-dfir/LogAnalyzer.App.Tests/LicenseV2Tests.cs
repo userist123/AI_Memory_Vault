@@ -454,6 +454,31 @@ public sealed class LicenseV2Tests : IDisposable
     }
 
     [Fact]
+    public void An_id_the_station_cannot_record_is_refused_and_a_reused_one_is_warned_about()
+    {
+        var priv = Path.Combine(_dir, "id.key");
+        File.WriteAllText(priv, ReportKeyProtection.ProtectWithPassphrase(Convert.ToBase64String(_key.ExportPkcs8PrivateKey()), "parola de test"));
+        var register = Path.Combine(_dir, "issued.csv");
+        File.WriteAllText(register, "IssuedUtc,Client,HardwareId,ExpiryDate,License,Notes\n2026-01-01,C,H,2027-01-01," + Issue("insula") + ",\n");
+        string Sign(string id, int expected)
+        {
+            var o = new StringWriter();
+            Assert.Equal(expected, LicenseCli.Sign(["license-sign", priv, "--hardware-id", Hwid, "--expires", Future, "--module", "insula", "--holder", "H", "--id", id],
+                o, new StringReader("parola de test\n"), register));
+            return o.ToString();
+        }
+
+        foreach (var bad in new[] { "", "a b", "A;licence_id=B", "ș1", new string('A', 65) })
+        {
+            var refused = Sign(bad, 1);
+            Assert.Contains("Id de licență invalid", refused);
+            Assert.DoesNotContain("LA2.", refused);
+        }
+        Assert.Contains("apare deja în registrul", Sign("LIC0001", 0));
+        Assert.DoesNotContain("apare deja", Sign("LIC0002", 0));
+    }
+
+    [Fact]
     public void A_signed_holder_with_control_characters_is_refused()
     {
         Assert.Equal(LicenseCheck.Malformed, Edition(StationPosture.Standalone).Check(Hwid, SignRaw(Json(holder: "A\\u0007B")), Now, out _));
