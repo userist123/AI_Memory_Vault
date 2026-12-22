@@ -406,8 +406,10 @@ public sealed class DesignSweepTests
     {
         Assert.Contains("x:Key=\"OneLineCellTextStyle\"", Read(Path.Combine(AppDir(), "Themes/Components/DataGrids.xaml")));
         var alerts = StripXmlComments(Read(Path.Combine(AppDir(), "Views/AlertsAndRulesView.xaml")));
-        foreach (var header in new[] { "Severitate", "Tehnică", "Titlul alertei" })
+        foreach (var header in new[] { "Severitate", "Tehnică" })
             Assert.Matches("<DataGridTextColumn Header=\"" + header + "\"[^>]*ElementStyle=\"\\{StaticResource OneLineCellTextStyle\\}\"", alerts);
+        // wave 7: the title is the main text and was cut on real stations: two lines, still trimmed, the whole text in the tooltip
+        Assert.Matches("<DataGridTextColumn Header=\"Titlul alertei\"[^>]*ElementStyle=\"\\{StaticResource TwoLineCellTextStyle\\}\"", alerts);
     }
 
     [Fact]
@@ -435,7 +437,8 @@ public sealed class DesignSweepTests
     [Fact]
     public void The_English_button_labels_of_the_data_collection_page_are_Romanian_sentences()
     {
-        var x = Read(Path.Combine(AppDir(), "Views/DataCollectionView.xaml"));
+        // wave 7: the overwrite report and the sealing moved to „Istoricul probelor”, which every edition has
+        var x = Read(Path.Combine(AppDir(), "Views/DataCollectionView.xaml")) + Read(Path.Combine(AppDir(), "Views/ChainOfCustodyView.xaml"));
         Assert.Contains("Rulează trierea pe loc", x);
         Assert.Contains("Raport de suprascriere (PDF)", x);
         Assert.Contains("Sigilează pachetul cazului", x);

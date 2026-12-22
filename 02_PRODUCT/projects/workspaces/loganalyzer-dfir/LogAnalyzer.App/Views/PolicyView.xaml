@@ -230,7 +230,7 @@
                 </DataGrid>
             </TabItem>
             <TabItem Header="Neacceptate la import" local:SimpleLevel.HideInSimple="True" Style="{StaticResource InspectorTabItemStyle}">
-                <ListBox Margin="8" ItemsSource="{Binding Unsupported}" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}"/>
+                <ListBox AutomationProperties.Name="Elemente neacceptate la import" Margin="8" ItemsSource="{Binding Unsupported}" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}"/>
             </TabItem>
             <TabItem Header="Istoric ciclu de viață" local:SimpleLevel.HideInSimple="True" Style="{StaticResource InspectorTabItemStyle}">
                 <DataGrid Margin="8" ItemsSource="{Binding History}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">

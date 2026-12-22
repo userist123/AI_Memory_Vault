@@ -399,10 +399,8 @@ namespace LogAnalyzer.UI.ViewModels
             "Autorizare valabilă de la / până la: aaaa-LL-zz; Necesitatea de a cunoaște: note; Zone permise: zone separate prin ; sau |; " +
             "Ultima instruire și Angajament semnat: aaaa-LL-zz (opționale; verificarea U07 din control le cere). Abilitările se introduc manual; nu se deduc din nimic.";
 
-        private const string ExpertHint =
-            "Rândurile vin de pe stație (conturile existente sau folosite pe ea); persoana completează doar ce stația nu poate ști: autorizația (nivelul), zonele și nevoia de a cunoaște. " +
-            "Persoana (Person); Conturile (Accounts): DOMENIU\\utilizator, separate prin ; sau |; Identificatorii de cont (Sids): opțional; Autorizația (Clearance): nivel NATO, UE sau național (un rând pentru fiecare abilitare; gol = fără abilitare); " +
-            "Autorizație valabilă de la / până la (ClearanceValidFrom/To): aaaa-LL-zz; Necesitatea de a cunoaște (NeedToKnow): note; Zone permise (ZonesAllowed): zone separate prin ; sau |; " +
-            "Ultima instruire (LastTraining) și Angajament semnat (PledgeSigned): aaaa-LL-zz (opționale; verificarea U07 din control le cere). Abilitările se introduc manual; nu se deduc din nimic.";
+        // the English words are the column names an imported CSV / JSON file must carry: said as such, never mixed into the legend
+        private const string ExpertHint = SimpleHint +
+            " Numele coloanelor la import (CSV / JSON): Person, Accounts, Sids, Clearance, ClearanceValidFrom, ClearanceValidTo, NeedToKnow, ZonesAllowed, LastTraining, PledgeSigned.";
     }
 }

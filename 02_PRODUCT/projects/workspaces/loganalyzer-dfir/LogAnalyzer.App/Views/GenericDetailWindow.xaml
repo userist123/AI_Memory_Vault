@@ -45,17 +45,18 @@
             </TabItem>
 
             <TabItem Header="Ce înseamnă" Style="{StaticResource InspectorTabItemStyle}">
-                <TextBox x:Name="MeaningBox" Margin="8" VerticalContentAlignment="Top" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                <TextBox AutomationProperties.Name="Ce înseamnă" x:Name="MeaningBox" Margin="8" VerticalContentAlignment="Top" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
                          Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="12" FontSize="12.5"/>
             </TabItem>
 
             <TabItem x:Name="RelatedTab" Header="Corelate" Style="{StaticResource InspectorTabItemStyle}">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,6" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
-                               Text="Elemente din sesiune legate de acesta (aceeași sesiune de logon, același proces, IP sau cont, în ±10 minute). Dublu-click deschide fișa lor."/>
+                               Text="Elemente din sesiune legate de acesta. Sub listă este scris ce s-a căutat. Dublu-click deschide fișa lor."/>
+                    <TextBlock x:Name="RelatedScopeText" DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                     <DataGrid x:Name="RelatedGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MouseDoubleClick="Related_DoubleClick">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Ora" Binding="{Binding TimeUtc, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="150" MinWidth="150"/>
+                            <DataGridTextColumn Header="Ora (UTC)" Binding="{Binding TimeUtc, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="150" MinWidth="150"/>
                             <DataGridTextColumn Header="Tip" Binding="{Binding Kind}" Width="90" MinWidth="90"/>
                             <DataGridTextColumn Header="Legătură" Binding="{Binding Link}" Width="200" MinWidth="200"/>
                             <DataGridTextColumn Header="Rezumat" Binding="{Binding Summary}" Width="*" MinWidth="80"/>
@@ -65,7 +66,7 @@
             </TabItem>
 
             <TabItem Header="XML / brut" Style="{StaticResource InspectorTabItemStyle}">
-                <TextBox x:Name="RawBox" Margin="8" VerticalContentAlignment="Top" IsReadOnly="True" TextWrapping="NoWrap" AcceptsReturn="True"
+                <TextBox AutomationProperties.Name="Forma brută" x:Name="RawBox" Margin="8" VerticalContentAlignment="Top" IsReadOnly="True" TextWrapping="NoWrap" AcceptsReturn="True"
                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                          Background="{StaticResource CanvasBrush}" Foreground="{StaticResource CodeTextBrush}" BorderThickness="0"
                          FontFamily="{StaticResource CodeFontFamily}" FontSize="12" Padding="12"/>

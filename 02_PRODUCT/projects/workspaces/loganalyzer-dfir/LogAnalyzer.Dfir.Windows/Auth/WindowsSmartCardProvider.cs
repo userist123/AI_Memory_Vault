@@ -29,7 +29,7 @@ public sealed class WindowsSmartCardProvider : ICardProvider
         }
         catch (CryptographicException ex)
         {
-            throw new CardException("no_card", "magazinul de certificate nu poate fi citit: " + ex.Message);
+            throw new CardException("no_card", "Magazinul de certificate nu poate fi citit: " + ex.Message);
         }
         return list;
     }

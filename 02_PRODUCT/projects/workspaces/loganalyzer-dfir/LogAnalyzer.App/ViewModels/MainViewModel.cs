@@ -395,7 +395,7 @@ namespace LogAnalyzer.UI.ViewModels
         public string LiveFeedLimitText => $"Se afișează cel mult cele mai noi {LiveStreamRows:N0} evenimente; contorul „Primite” le numără pe toate.";
         public ObservableCollection<DetectedIssue> LiveAlerts { get; } = new();
         [ObservableProperty] private bool _isLiveMonitoringActive;
-        [ObservableProperty] private string _liveMonitoringStatusText = "Monitorizare oprită. Apăsați 'Pornește Monitorizare Live'.";
+        [ObservableProperty] private string _liveMonitoringStatusText = "Monitorizare oprită. Apăsați „Pornește fluxul”.";
         [ObservableProperty] private int _totalLiveEventsCaptured = 0;
         [ObservableProperty] private string _liveRemoteTargetHost = "localhost";
         [ObservableProperty] private DetectedIssue? _selectedLiveAlert;
@@ -589,12 +589,13 @@ namespace LogAnalyzer.UI.ViewModels
         partial void OnSelectedTabIndexChanged(int value)
         {
             var home = value == HomeViewModel.HomeTabIndex;
+            if (!home) PageNotice = "";
             if (home && StatusMessage == IdleLineElsewhere) StatusMessage = IdleLineHome;
             else if (!home && StatusMessage == IdleLineHome) StatusMessage = IdleLineElsewhere;
         }
 
         /// <summary>The pages that show an event table: only there do „Încarcă un folder de probe / Încarcă jurnale Windows / Exportă tabelul (CSV)” act on something (row 9).</summary>
-        internal static readonly int[] EventTablePages = [1, 3, 4];
+        internal static readonly int[] EventTablePages = [1, 2, 3, 4];
         internal static bool IsEventTablePage(int tab) => EventTablePages.Contains(tab);
         public bool ShowEventTableButtons => IsEventTablePage(SelectedTabIndex);
         public string ShowEventTableButtonsVisibility => EventTableButtonsVisibility(ShowEventTableButtons, AdvancedPagesOpen);
@@ -793,7 +794,7 @@ namespace LogAnalyzer.UI.ViewModels
                 TimelineTotalPages = GridPaging.TotalPages(count, PageSize);
                 if (TimelineCurrentPage != GridPaging.Clamp(TimelineCurrentPage, TimelineTotalPages)) { TimelineCurrentPage = GridPaging.Clamp(TimelineCurrentPage, TimelineTotalPages); return; }
                 TimelineRowsText = GridPaging.RowsText(TimelineCurrentPage, PageSize, count);
-                TimelineFilterNote = filteredSearch.Length == 0 ? "" : "Lista este filtrată de căutarea și de filtrele de pe pagina „Jurnale Windows”.";
+                TimelineFilterNote = TimelineNoteNow();
                 
                 var list = _databaseService.GetTimeline(PageSize, (TimelineCurrentPage - 1) * PageSize, filteredSearch);
                 TimelineItems.Clear();
@@ -863,6 +864,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The single door to a page: refuses a tab the licence or the module does not allow (message in the status line) instead of opening it.</summary>
         internal bool OpenTab(int tab)
         {
+            if (HiddenPageNotice(tab, StationPostureContext.Current) is { } absent) { SelectedTabIndex = HomeViewModel.HomeTabIndex; PageNotice = StatusMessage = absent; return false; }
             if (!CanOpenTab(tab)) { StatusMessage = NotLicensedMessage; return false; }
             SelectedTabIndex = tab;
             return true;

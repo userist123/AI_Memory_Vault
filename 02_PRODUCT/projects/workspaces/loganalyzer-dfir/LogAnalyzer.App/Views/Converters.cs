@@ -40,6 +40,17 @@ namespace LogAnalyzer.UI.Views
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
     }
 
+    /// <summary>The plain Romanian line of a live event (<see cref="LogAnalyzer.UI.ViewModels.LiveEventLine"/>).</summary>
+    public sealed class LiveEventLineConverter : IValueConverter
+    {
+        public static readonly LiveEventLineConverter Instance = new();
+
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+            value is LogAnalyzer.Core.Models.ParsedEvent ev ? LogAnalyzer.UI.ViewModels.LiveEventLine.Plain(ev) : "";
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+    }
+
     /// <summary>Romanian screen wording of a Windows event level ("Information" is shown as "Informativ"); the stored value is not changed.</summary>
     public sealed class LiveLevelLabelConverter : IValueConverter
     {

@@ -36,7 +36,10 @@
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
                     <TextBlock Text="Evenimente analizate" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding AdEventsAnalyzedCount, FallbackValue=0, StringFormat={}{0:N0}}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="{Binding SamEventsTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="nu s-a citit încă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding StandaloneDataRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
                     <TextBlock Text="Toate jurnalele încărcate" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
@@ -45,7 +48,10 @@
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
                     <TextBlock Text="Modificări grupuri de administratori" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding AdPrivilegedGroupChangesCount, FallbackValue=0, StringFormat={}{0:N0}}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="{Binding AdGroupTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SecurityLogRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
                     <TextBlock Text="EID 4728 / 4732 / 4756: Domain, Enterprise, Schema Admins" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
@@ -54,7 +60,10 @@
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
                     <TextBlock Text="Indicii Kerberos / AD" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding AdKerberosAttacksCount, FallbackValue=0, StringFormat={}{0:N0}}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="{Binding AdKerberosTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SecurityLogRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
                     <TextBlock Text="Kerberoast, DCSync, DCShadow" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
@@ -63,7 +72,10 @@
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
                     <TextBlock Text="Modificări GPO și politici" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding AdGpoPolicyChangesCount, FallbackValue=0, StringFormat={}{0:N0}}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="{Binding AdPolicyTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SecurityLogRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
                     <TextBlock Text="EID 4739; 5136 / 5137 / 5141 pe obiecte GPO" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
@@ -72,7 +84,10 @@
             <Border Style="{StaticResource ObsidianCardStyle}" Padding="10">
                 <StackPanel>
                     <TextBlock Text="Conectări de verificat" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding UbaAnomalies.Count, FallbackValue=0}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="{Binding AdLogonsTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SecurityLogRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
                     <TextBlock Text="EID 4624 / 4625, inclusiv context în afara programului" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>

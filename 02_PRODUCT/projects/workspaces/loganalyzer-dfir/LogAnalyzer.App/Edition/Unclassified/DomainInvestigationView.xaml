@@ -50,14 +50,14 @@
                 <DockPanel Margin="8">
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <TextBlock Text="Utilizator:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,10,0"/>
+                        <TextBox AutomationProperties.Name="Utilizator" Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,10,0"/>
                         <TextBlock Text="Controlere (jurnale):" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox Text="{Binding DomainControllers, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,10,0"/>
+                        <TextBox AutomationProperties.Name="Controlere de domeniu pentru jurnale" Text="{Binding DomainControllers, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,10,0"/>
                         <TextBlock Text="Zile:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox Text="{Binding Days, UpdateSourceTrigger=PropertyChanged}" Width="50" Margin="0,0,10,0"/>
+                        <TextBox AutomationProperties.Name="Număr de zile" Text="{Binding Days, UpdateSourceTrigger=PropertyChanged}" Width="50" Margin="0,0,10,0"/>
                         <Button Content="Investighează utilizatorul" Command="{Binding InvestigateUserCommand}" Style="{StaticResource AccentButtonStyle}"/>
                     </WrapPanel>
-                    <TextBox DockPanel.Dock="Top" Text="{Binding UserSummary, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="140" VerticalScrollBarVisibility="Auto"
+                    <TextBox AutomationProperties.Name="Rezumatul utilizatorului" DockPanel.Dock="Top" Text="{Binding UserSummary, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="140" VerticalScrollBarVisibility="Auto"
                              Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="8" Margin="0,0,0,8" VerticalContentAlignment="Top"/>
                     <DataGrid ItemsSource="{Binding UserTimeline}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                         <DataGrid.Columns>
@@ -74,11 +74,11 @@
                 <DockPanel Margin="8">
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="Cutia poștală:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox Text="{Binding Mailbox, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,10,0"/>
+                        <TextBox AutomationProperties.Name="Cutia poștală" Text="{Binding Mailbox, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,10,0"/>
                         <TextBlock Text="Domenii interne:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox Text="{Binding InternalDomains, UpdateSourceTrigger=PropertyChanged}" Width="180" Margin="0,0,10,0"/>
+                        <TextBox AutomationProperties.Name="Domenii interne" Text="{Binding InternalDomains, UpdateSourceTrigger=PropertyChanged}" Width="180" Margin="0,0,10,0"/>
                         <TextBlock Text="Zile:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox Text="{Binding Days, UpdateSourceTrigger=PropertyChanged}" Width="50" Margin="0,0,10,0"/>
+                        <TextBox AutomationProperties.Name="Număr de zile" Text="{Binding Days, UpdateSourceTrigger=PropertyChanged}" Width="50" Margin="0,0,10,0"/>
                     </WrapPanel>
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Button Content="1a. Script Exchange Online" Command="{Binding GenerateOnlineScriptCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
