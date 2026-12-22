@@ -179,7 +179,9 @@ namespace LogAnalyzer.Core.Services
                     "{who} a dat comanda de ștergere a tuturor copiilor de rezervă făcute cu Windows Backup; rezultatul nu se vede în acest eveniment");
 
             // ---- brought from the network, or run from where downloads land
-            if (c.Is("certutil.exe") && c.HasOption("urlcache", "verifyctl") && c.Args.FirstOrDefault(IsUrl) is { } address)
+            // „certutil -verifyctl” against Microsoft's own trust lists is what Windows administration does; only its host makes it ordinary
+            if (c.Is("certutil.exe") && c.HasOption("urlcache", "verifyctl") && c.Args.FirstOrDefault(IsUrl) is { } address
+                && (c.HasOption("urlcache") || !c.Args.Where(IsUrl).All(IsMicrosoft)))
             {
                 bool certificate = HasExtension(UrlFile(address), CertificateFiles);   // the honest use: a revocation list or a certificate
                 yield return Hit(certificate ? "Medium" : "High", "T1105", "Fișier adus din rețea cu unealta de certificate a Windows (certutil)",
@@ -306,6 +308,12 @@ namespace LogAnalyzer.Core.Services
         }
 
         private static bool IsUrl(string word) => word.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || word.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || word.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase);
+        private static bool IsMicrosoft(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u)
+            && new[] { "microsoft.com", "windowsupdate.com" }.Any(d => u.Host.Equals(d, StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith("." + d, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>The program is on a share of a computer (<c>\\host\ADMIN$\x.exe</c>).</summary>
+        internal static bool RunsFromShare(CommandFact c) => EventFacts.Folder(c.Image).StartsWith(@"\\", StringComparison.Ordinal);
+
         private static string UrlFile(string url) => url.Split('?', '#')[0];
         private static bool HasExtension(string file, string[] extensions) => extensions.Any(x => file.Trim('"', '\'').EndsWith(x, StringComparison.OrdinalIgnoreCase));
 
@@ -650,6 +658,9 @@ namespace LogAnalyzer.Core.Services
             if (s.Command.Is(Interpreters))
                 hits.Add(Hit("Medium", "T1543.003", "Serviciu nou care pornește un interpretor de comenzi", $"Serviciul pornește {s.Command.Program}, nu un program de serviciu.",
                     "Unii administratori fac astfel de servicii pentru scripturi; la fel fac și uneltele de atac de la distanță. Verificați comanda și cine a cerut serviciul."));
+            if (RunsFromShare(s.Command))
+                hits.Add(Hit("Medium", "T1543.003", "Serviciu nou al cărui program stă într-un folder partajat din rețea", "Fișierul nu este pe un disc al stației, ci într-un folder partajat.",
+                    "Așa pornesc programe unele unelte de administrare de la distanță, dar și unele unelte de atac. Verificați calculatorul numit în cale, fișierul și cine a cerut serviciul."));
             if (EventFacts.IsUserFolder(s.Command.Image))
                 hits.Add(Hit("Medium", "T1543.003", s.IsDriver ? "Driver nou al cărui fișier stă într-un folder în care pot scrie utilizatorii" : "Serviciu nou al cărui program stă într-un folder în care pot scrie utilizatorii", "Fișierul stă într-un folder în care se poate scrie, de obicei, fără drepturi de administrator.",
                     "Unele programe cinstite își pun acolo serviciul sau driverul. Verificați semnătura fișierului și cine a instalat programul."));

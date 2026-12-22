@@ -54,9 +54,10 @@ namespace LogAnalyzer.Infrastructure
 
             // Security 4697 writes the installation of a service a second time: an ordinary one is told from it only when the System log does not have it
             var services = list.Where(e => e.EventId == 7045).Select(ServiceKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var raise = SigmaCorrelationEngine.RaiseAfterNetworkLogon(list);
             foreach (var e in list)
                 if ((EventRules.Judge(e, MaintenancePolicy) ?? (e.EventId == 4697 && !services.Contains(ServiceKey(e)) ? EventRules.NewService(e) : null)) is { } judgement)
-                    alerts.Add(judgement, [e]);
+                    alerts.Add(raise(e, judgement), [e]);
             foreach (var (judgement, series) in FailedLogons.Judge(list)) alerts.Add(judgement, series);
 
             foreach (var (rule, matched) in _sigmaEngine.Match(list))
