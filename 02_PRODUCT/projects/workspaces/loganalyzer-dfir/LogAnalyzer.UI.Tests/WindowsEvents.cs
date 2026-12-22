@@ -193,6 +193,58 @@ namespace LogAnalyzer.UI.Tests
                 $"Network Information:\t\r\n\tObject Type:\t\tFile\r\n\tSource Address:\t\t192.0.2.20\r\n\tSource Port:\t\t56926\r\n\t\r\nShare Information:\r\n\tShare Name:\t\t{share}\r\n\tShare Path:\t\t\\??\\D:\\Date\r\n\tRelative Target Name:\t{file}\r\n\r\nAccess Request Information:\r\n\tAccess Mask:\t\t{mask}\r\n\tAccesses:\t\tWriteData (or AddFile)\r\n\t\t\t\t",
                 Data([.. SubjectData(user), ("ObjectType", "File"), ("IpAddress", "192.0.2.20"), ("IpPort", "56926"), ("ShareName", share), ("ShareLocalPath", @"\??\D:\Date"), ("RelativeTargetName", file), ("AccessMask", mask), ("AccessList", "%%4417\r\n\t\t\t\t"), ("AccessReason", "-")]), minute);
 
+        // ---- what a domain controller writes
+
+        private static ParsedEvent OnController(ParsedEvent e, string controller = "SRV-AD01")
+        {
+            e.MachineName = controller + ".lab.local";
+            e.XmlData = e.XmlData!.Replace($"<Computer>{Host}</Computer>", $"<Computer>{controller}.lab.local</Computer>");
+            return e;
+        }
+
+        /// <summary>Security 4769: a service ticket was asked for. Encryption 0x17 = RC4, 0x12 = AES-256.</summary>
+        public static ParsedEvent ServiceTicket(string account, string service, string encryption = "0x17", string ip = "::ffff:192.0.2.31", int minute = 0, string status = "0x0") =>
+            OnController(Event(4769, Security, "Security", "A Kerberos service ticket was requested.\r\n\r\n" +
+                $"Account Information:\r\n\tAccount Name:\t\t{account}@LAB.LOCAL\r\n\tAccount Domain:\t\tLAB.LOCAL\r\n\tLogon GUID:\t\t{{0}}\r\n\r\nService Information:\r\n\tService Name:\t\t{service}\r\n\tService ID:\t\tLAB\\{service}\r\n\r\n" +
+                $"Network Information:\r\n\tClient Address:\t\t{ip}\r\n\tClient Port:\t\t49272\r\n\r\nAdditional Information:\r\n\tTicket Options:\t\t0x40810000\r\n\tTicket Encryption Type:\t{encryption}\r\n\tFailure Code:\t\t{status}\r\n\tTransited Services:\t-\r\n\r\n" +
+                "This event is generated every time access is requested to a resource such as a computer or a Windows service.",
+                Data(("TargetUserName", account + "@LAB.LOCAL"), ("TargetDomainName", "LAB.LOCAL"), ("ServiceName", service), ("ServiceSid", "S-1-5-21-1-2-3-1108"), ("TicketOptions", "0x40810000"), ("TicketEncryptionType", encryption),
+                     ("IpAddress", ip), ("IpPort", "49272"), ("Status", status), ("LogonGuid", "{0}"), ("TransmittedServices", "-")), minute));
+
+        /// <summary>Security 4768: a TGT was asked for. Pre-authentication 2 = a password, 15 = a smart card, 0 = none.</summary>
+        public static ParsedEvent LogonTicket(string account, string preAuthentication = "2", string encryption = "0x12", string ip = "::ffff:192.0.2.31", int minute = 0, string status = "0x0") =>
+            OnController(Event(4768, Security, "Security", "A Kerberos authentication ticket (TGT) was requested.\r\n\r\n" +
+                $"Account Information:\r\n\tAccount Name:\t\t{account}\r\n\tSupplied Realm Name:\tLAB\r\n\tUser ID:\t\t\tLAB\\{account}\r\n\r\nService Information:\r\n\tService Name:\t\tkrbtgt\r\n\tService ID:\t\tLAB\\krbtgt\r\n\r\n" +
+                $"Network Information:\r\n\tClient Address:\t\t{ip}\r\n\tClient Port:\t\t49273\r\n\r\nAdditional Information:\r\n\tTicket Options:\t\t0x40810010\r\n\tResult Code:\t\t{status}\r\n\tTicket Encryption Type:\t{encryption}\r\n\tPre-Authentication Type:\t{preAuthentication}\r\n\r\n" +
+                "Certificate Information:\r\n\tCertificate Issuer Name:\t\t\r\n\tCertificate Serial Number:\t\r\n\tCertificate Thumbprint:\t\t",
+                Data(("TargetUserName", account), ("TargetDomainName", "LAB"), ("TargetSid", "S-1-5-21-1-2-3-1104"), ("ServiceName", "krbtgt"), ("ServiceSid", "S-1-5-21-1-2-3-502"), ("TicketOptions", "0x40810010"), ("Status", status),
+                     ("TicketEncryptionType", encryption), ("PreAuthType", preAuthentication), ("IpAddress", ip), ("IpPort", "49273"), ("CertIssuerName", null), ("CertSerialNumber", null), ("CertThumbprint", null)), minute));
+
+        public const string GetChanges = "{1131f6aa-9c07-11d1-f79f-00c04fc2dcd2}", GetChangesAll = "{1131f6ad-9c07-11d1-f79f-00c04fc2dcd2}";
+
+        /// <summary>Security 4662: an account used extended rights on the domain object; the message has „Subject :” with a space.</summary>
+        public static ParsedEvent DirectoryObjectUsed(string by, string right, int minute = 0) =>
+            OnController(Event(4662, Security, "Security", "An operation was performed on an object.\r\n\r\n" + Subject(by, "Subject ") +
+                "Object:\r\n\tObject Server:\t\tDS\r\n\tObject Type:\t\tdomainDNS\r\n\tObject Name:\t\tDC=lab,DC=local\r\n\tHandle ID:\t\t0x0\r\n\r\nOperation:\r\n\tOperation Type:\t\tObject Access\r\n\tAccesses:\t\tControl Access\r\n\t\t\t\t\r\n" +
+                $"\tAccess Mask:\t\t0x100\r\n\tProperties:\t\tControl Access\r\n\t\t\t\t{right}\r\n\t{{19195a5b-6da0-11d0-afd3-00c04fd930c9}}\r\n\r\n\r\nAdditional Information:\r\n\tParameter 1:\t\t-\r\n\tParameter 2:\t\t",
+                Data([.. SubjectData(by), ("ObjectServer", "DS"), ("ObjectType", "%{19195a5b-6da0-11d0-afd3-00c04fd930c9}"), ("ObjectName", "%{00000000-0000-0000-0000-000000000001}"), ("OperationType", "Object Access"), ("HandleId", "0x0"),
+                      ("AccessList", "%%7688\r\n\t\t\t\t"), ("AccessMask", "0x100"), ("Properties", $"%%7688\r\n\t\t\t\t{right}\r\n\t{{19195a5b-6da0-11d0-afd3-00c04fd930c9}}\r\n"), ("AdditionalInfo", "-"), ("AdditionalInfo2", null)]), minute));
+
+        /// <summary>Security 4742: a computer account was changed; every service name stands on its own line.</summary>
+        public static ParsedEvent ComputerChanged(string computer, string by, params string[] servicePrincipalNames)
+        {
+            var names = servicePrincipalNames.Length == 0 ? "-" : string.Concat(servicePrincipalNames.Select(n => "\r\n\t\t" + n));
+            return OnController(Event(4742, Security, "Security", "A computer account was changed.\r\n\r\n" + Subject(by) +
+                $"Computer Account That Was Changed:\r\n\tSecurity ID:\t\tLAB\\{computer}\r\n\tAccount Name:\t\t{computer}\r\n\tAccount Domain:\t\tLAB\r\n\r\nChanged Attributes:\r\n\tSAM Account Name:\t-\r\n\tDisplay Name:\t\t-\r\n\tDNS Host Name:\t\t-\r\n\tService Principal Names:\t{names}\r\n\r\nAdditional Information:\r\n\tPrivileges:\t\t-",
+                Data([("ComputerAccountChange", "-"), ("TargetUserName", computer), ("TargetDomainName", "LAB"), ("TargetSid", "S-1-5-21-1-2-3-1120"), .. SubjectData(by), ("PrivilegeList", "-"), ("SamAccountName", "-"), ("DisplayName", "-"), ("DnsHostName", "-"), ("ServicePrincipalNames", names)])));
+        }
+
+        /// <summary>Security 5136 (changed), 5137 (created) or 5141 (deleted): an object of the directory.</summary>
+        public static ParsedEvent DirectoryObject(int id, string dn, string objectClass, string by) =>
+            OnController(Event(id, Security, "Security", $"A directory service object was {(id == 5136 ? "modified" : id == 5137 ? "created" : "deleted")}.\r\n\t\r\n" + Subject(by) +
+                $"Directory Service:\r\n\tName:\tlab.local\r\n\tType:\tActive Directory Domain Services\r\n\t\r\nObject:\r\n\tDN:\t{dn}\r\n\tGUID:\t{{0}}\r\n\tClass:\t{objectClass}\r\n\t\r\nOperation:\r\n\tCorrelation ID:\t{{0}}\r\n\tApplication Correlation ID:\t-",
+                Data([("OpCorrelationID", "{0}"), ("AppCorrelationID", "-"), .. SubjectData(by), ("DSName", "lab.local"), ("DSType", "%%14676"), ("ObjectDN", dn), ("ObjectGUID", "{0}"), ("ObjectClass", objectClass)])));
+
         /// <summary>The same event on a Windows in another language: the message is translated, the XML is not.</summary>
         public static ParsedEvent Translated(ParsedEvent e)
         {

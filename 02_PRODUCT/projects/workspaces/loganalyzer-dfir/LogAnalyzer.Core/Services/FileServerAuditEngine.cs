@@ -46,7 +46,7 @@ namespace LogAnalyzer.Core.Services
                     ServerHost = g.Key.Server,
                     MitreTechniqueId = "T1486",
                     Description = $"Contul {g.Key.Account} a cerut scriere, redenumire sau ștergere pe {RoText.Count(busiest.Names, "fișier diferit", "fișiere diferite")} cu extensia {extensions} în cel mult {RoText.Minutes((int)ShortTime.TotalMinutes)} "
-                        + $"({EventTimeText.Utc(busiest.From)} – {EventTimeText.Utc(busiest.To)}); în toate evenimentele analizate: {RoText.Count(files.Count, "fișier", "fișiere")}. "
+                        + $"({EventSeries.Period([busiest.From, busiest.To])}); în toate evenimentele analizate: {RoText.Count(files.Count, "fișier", "fișiere")}. "
                         + "Calea și dreptul cerut sunt citite din evenimentele 4663 / 5145 (câmpul AccessMask). Evenimentele nu arată dacă fișierele sunt criptate.",
                     RemediationActionRo = "Verificați dacă fișierele se mai deschid și ce program le-a scris (câmpul ProcessName din evenimentul 4663). Dacă sunt criptate, întrerupeți conexiunea contului la server și păstrați jurnalele.",
                     Timestamp = g.Max(u => u.Time)
@@ -66,7 +66,7 @@ namespace LogAnalyzer.Core.Services
                     AccessedBy = g.Key.Account,
                     ServerHost = g.Key.Server,
                     Description = $"{RoText.Count(g.Count(), "eveniment", "evenimente")} de acces (EID {ids}) de la contul {g.Key.Account} pe {RoText.CountFem(paths.Count, "cale", "căi diferite")} cu „Confidential” sau „salarii” în nume, "
-                        + $"între {EventTimeText.Utc(g.Min(u => u.Time))} și {EventTimeText.Utc(g.Max(u => u.Time))}. "
+                        + $"{EventSeries.Period(g.Select(u => u.Time))}. "
                         + (g.Any(u => u.EventId != 4663) ? "Evenimentele 4656 și 5145 arată accesul cerut, nu neapărat acordat. " : "") + "Aplicația nu știe dacă accesul era permis.",
                     RemediationActionRo = "Dacă accesul nu ține de atribuțiile titularului, verificați permisiunile folderului și grupurile care dau accesul.",
                     Timestamp = g.Max(u => u.Time)

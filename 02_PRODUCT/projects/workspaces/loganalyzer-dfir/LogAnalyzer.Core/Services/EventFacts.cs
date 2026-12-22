@@ -32,6 +32,10 @@ namespace LogAnalyzer.Core.Services
         public static string? Field(ParsedEvent e, string name, string? label = null, string? section = null) =>
             EventFields.HasXml(e) ? EventFields.Xml(e.XmlData, name) : label is null ? null : EventFields.Line(e.Message, label, section);
 
+        /// <summary>The words of a field that holds several of them; for an event without its XML, the label's line and the lines under it.</summary>
+        public static string[] Words(ParsedEvent e, string name, string label) =>
+            (EventFields.HasXml(e) ? EventFields.Xml(e.XmlData, name) : EventFields.Block(e.Message, label))?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+
         /// <summary>Who asked for what the event reports: „DOMAIN\account”, the account alone, or null.</summary>
         public static string? Actor(ParsedEvent e) =>
             ActorName(e) is not { } name ? null
@@ -267,6 +271,31 @@ namespace LogAnalyzer.Core.Services
             return F("TargetUserName", "Account Name", section) is not { } user ? null
                 : new LogonFact(user, F("TargetDomainName", "Account Domain", section), int.TryParse(F("LogonType", "Logon Type"), out var type) ? type : null, F("IpAddress", "Source Network Address"));
         }
+
+        // ---------------------------------------------------------------- what a domain controller writes
+
+        /// <summary>A Kerberos ticket a domain controller was asked for: 4769 for a service, 4768 for the logon itself.</summary>
+        public sealed record TicketRequest(string Account, string Service, uint? Encryption, bool Issued, string? PreAuthentication, string? Address)
+        {
+            /// <summary>The old encryption, with which a password can be tried quickly outside the network.</summary>
+            public bool IsRc4 => Encryption is 0x17 or 0x18;
+            /// <summary>„ana@LAB.LOCAL” without the realm.</summary>
+            public string AccountName => Account.Split('@')[0];
+        }
+
+        public static TicketRequest? Ticket(ParsedEvent e)
+        {
+            if (e.EventId is not (4768 or 4769) || !From(e, "Security")) return null;
+            if (Field(e, "TargetUserName", "Account Name", "Account Information") is not { } account || Field(e, "ServiceName", "Service Name", "Service Information") is not { } service) return null;
+            var address = Field(e, "IpAddress", "Client Address");
+            if (address?.StartsWith("::ffff:", StringComparison.OrdinalIgnoreCase) is true) address = address[7..];
+            return new TicketRequest(account, service, Hex(Field(e, "TicketEncryptionType", "Ticket Encryption Type")), Hex(Field(e, "Status", e.EventId == 4769 ? "Failure Code" : "Result Code")) == 0,
+                Field(e, "PreAuthType", "Pre-Authentication Type"), address);
+        }
+
+        /// <summary>The class of the directory object a 5136, 5137 or 5141 is about („user”, „groupPolicyContainer”).</summary>
+        public static string? ObjectClass(ParsedEvent e) =>
+            e.EventId is 5136 or 5137 or 5141 && From(e, "Security") ? Field(e, "ObjectClass", "Class", "Object") ?? (EventFields.HasXml(e) ? null : EventFields.Line(e.Message, "ObjectClass")) : null;
 
         // ---------------------------------------------------------------- connected devices
 

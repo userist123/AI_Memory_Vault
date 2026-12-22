@@ -27,5 +27,14 @@ namespace LogAnalyzer.Core.Services
             }
             return most;
         }
+
+        /// <summary>„la …” for one moment, „între … și …” for several; events without a time do not move the limits.</summary>
+        public static string Period(IEnumerable<DateTime> times)
+        {
+            var known = times.Where(t => t.Ticks != 0).Select(EventTimeText.ToUtc).ToList();
+            if (known.Count == 0) return "fără oră în evenimente";
+            string from = EventTimeText.Utc(known.Min()), to = EventTimeText.Utc(known.Max());
+            return from == to ? $"la {from}" : $"între {from} și {to}";
+        }
     }
 }

@@ -32,18 +32,9 @@ namespace LogAnalyzer.UI.Tests
             var engine = new KerberosAdAttackEngine();
             var events = new List<ParsedEvent>
             {
-                new ParsedEvent
-                {
-                    EventId = 4662,
-                    TimeCreated = DateTime.UtcNow,
-                    Message = "An operation was performed on an object. Properties: {1131f6aa-9c07-11d1-f79f-00c04fc2dcd2}"
-                },
-                new ParsedEvent
-                {
-                    EventId = 4768,
-                    TimeCreated = DateTime.UtcNow.AddMinutes(1),
-                    Message = "A Kerberos authentication ticket (TGT) was requested. Pre-Authentication Type: 0"
-                }
+                // as a domain controller writes them (the one-line messages that stood here named no account, no result and no rights)
+                WindowsEvents.DirectoryObjectUsed("ana", WindowsEvents.GetChanges),
+                WindowsEvents.LogonTicket("svc_vechi", "0", minute: 1)
             };
 
             var findings = engine.AnalyzeEvents(events);

@@ -63,13 +63,32 @@ namespace LogAnalyzer.Core.Services
                 if (line.IsEmpty) continue;
                 if (section is not null && !char.IsWhiteSpace(raw[0]))
                 {
-                    inside = line.Length == section.Length + 1 && line[^1] == ':' && line.StartsWith(section, StringComparison.OrdinalIgnoreCase);
+                    inside = line[^1] == ':' && line[..^1].TrimEnd().Equals(section, StringComparison.OrdinalIgnoreCase);   // 4662 writes „Subject :”
                     continue;
                 }
                 if (inside && line.Length > label.Length && line[label.Length] == ':' && line.StartsWith(label, StringComparison.OrdinalIgnoreCase))
                     return Usable(line[(label.Length + 1)..].ToString());
             }
             return null;
+        }
+
+        /// <summary>The words after a label whose value goes on over several lines (4662 „Properties”, 4742 „Service Principal Names”), up to the next empty line. For an event that came without its XML.</summary>
+        public static string? Block(string? message, string label)
+        {
+            if (string.IsNullOrEmpty(message)) return null;
+            System.Text.StringBuilder? words = null;
+            foreach (var raw in message.AsSpan().EnumerateLines())
+            {
+                var line = raw.Trim();
+                if (words is null)
+                {
+                    if (line.Length > label.Length && line[label.Length] == ':' && line.StartsWith(label, StringComparison.OrdinalIgnoreCase)) words = new(line[(label.Length + 1)..].Trim().ToString());
+                    continue;
+                }
+                if (line.IsEmpty) break;
+                words.Append(' ').Append(line);
+            }
+            return words is null ? null : Usable(words.ToString());
         }
 
         private static bool IsEvent(string xml) => xml.Contains("<System>", StringComparison.Ordinal) || xml.Contains("<EventData", StringComparison.Ordinal);
