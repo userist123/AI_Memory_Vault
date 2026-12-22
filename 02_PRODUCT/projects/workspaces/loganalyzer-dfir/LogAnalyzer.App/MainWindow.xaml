@@ -92,11 +92,11 @@
                 </Button>
                 <Grid Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="120" MaxWidth="440" Margin="12,0" VerticalAlignment="Center"
                       Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1180}">
-                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="34" Padding="32,6,64,6" FontSize="11.5" ToolTip="Căutare în evenimente, reguli și artefacte (Ctrl+K)" AutomationProperties.Name="Căutare"/>
+                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FrameSearchBoxStyle}" Tag="Caută în evenimente, reguli și artefacte" Height="34" Padding="32,6,64,6" FontSize="11.5" ToolTip="Căutare în evenimente, reguli și artefacte (Ctrl+K)" AutomationProperties.Name="Căutare"/>
                     <Path Data="M 9 2 C 5.1 2 2 5.1 2 9 C 2 12.9 5.1 16 9 16 C 10.7 16 12.2 15.4 13.4 14.4 L 17.3 18.3 C 17.7 18.7 18.3 18.7 18.7 18.3 C 19.1 17.9 19.1 17.3 18.7 16.9 L 14.8 13 C 15.6 11.8 16 10.5 16 9 C 16 5.1 12.9 2 9 2 Z M 9 4 C 11.8 4 14 6.2 14 9 C 14 11.8 11.8 14 9 14 C 6.2 14 4 11.8 4 9 C 4 6.2 6.2 4 9 4 Z"
-                          Fill="{StaticResource TextMutedBrush}" Stretch="Uniform" Width="14" Height="14" HorizontalAlignment="Left" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                    <Border Background="{StaticResource Surface3Brush}" CornerRadius="3" Padding="4,1" HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <TextBlock Text="Ctrl+K" FontSize="11" Foreground="{StaticResource TextMutedBrush}"/>
+                          Fill="{StaticResource FrameTextMutedBrush}" IsHitTestVisible="False" Stretch="Uniform" Width="14" Height="14" HorizontalAlignment="Left" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                    <Border Background="{StaticResource FrameActiveBrush}" CornerRadius="3" Padding="4,1" HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <TextBlock Text="Ctrl+K" FontSize="11" Foreground="{StaticResource FrameTextMutedBrush}"/>
                     </Border>
                 </Grid>
 
@@ -167,11 +167,14 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Margin="8,10">
-                        <StackPanel>
+                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Margin="8,10,2,10">
+                        <ScrollViewer.Resources>
+                            <!-- the frame's own thin scroll bar; the list keeps room for it so it never lies over an item -->
+                            <Style TargetType="ScrollBar" BasedOn="{StaticResource FrameScrollBarStyle}"/>
+                        </ScrollViewer.Resources>
+                        <StackPanel Margin="0,0,10,0">
                             <!-- GROUP 0: HOME (WP5): the first page; the case answers, coverage matrix and the three starting intents -->
-                            <TextBlock Text="Acasă" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FrameTextMutedBrush}" Margin="12,10,0,6"/>
-                            <RadioButton Content="Acasă" GroupName="Sidebar" Style="{StaticResource SidebarTabStyle}" Command="{Binding NavigateCommand}" CommandParameter="22" IsChecked="True"/>
+                            <RadioButton Content="Acasă" GroupName="Sidebar" Style="{StaticResource SidebarTabStyle}" Margin="0,4,0,1" Command="{Binding NavigateCommand}" CommandParameter="22" IsChecked="True"/>
 
                             <!-- WP18 S2: the pages of this PC's role, from the role profile (data); unavailable ones stay visible, disabled, with the reason -->
                             <TextBlock Text="Pagini principale" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FrameTextMutedBrush}" Margin="12,16,0,6" TextWrapping="Wrap"/>
@@ -235,9 +238,19 @@
                                 <TextBlock Text="Urmărește jurnalele Windows ale stației (fără driver de kernel)." FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
-                        <StackPanel Visibility="{Binding ShowEventTableButtons, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <Button Content="Încarcă un folder de probe" Command="{Binding LoadFolderCommand}" Margin="0,3"/>
-                            <Button Content="Încarcă jurnale Windows" Command="{Binding LoadFilesCommand}" Margin="0,3"/>
+                        <!-- while the long page list is open the buttons keep their room (Hidden), so the list never jumps under the pointer -->
+                        <StackPanel AutomationProperties.Name="Acțiunile tabelului de evenimente">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding AdvancedPagesOpen}" Value="True"><Setter Property="Visibility" Value="Hidden"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding ShowEventTableButtons}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Button Content="Încarcă un folder de probe" Command="{Binding LoadFolderCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
+                            <Button Content="Încarcă jurnale Windows" Command="{Binding LoadFilesCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
                             <Button Content="Exportă tabelul (CSV)" Command="{Binding ExportCsvCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
                         </StackPanel>
                     </StackPanel>
