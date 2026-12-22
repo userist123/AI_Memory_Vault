@@ -31,7 +31,7 @@ namespace LogAnalyzer.UI.ViewModels
             "Registru", "Artefacte de registru", db.GetRegistryArtifactsCount(search),
             w => Paged(w, "Tip hive,Categorie,Cale cheie,Nume valoare,Date valoare,Nivel de suspiciune",
                 (limit, offset) => db.GetRegistryArtifacts(limit, offset, search),
-                a => [a.HiveType, a.Category, a.KeyPath, a.ValueName, a.ValueData, a.SuspicionLevel]));
+                a => [a.HiveType, a.Category, a.KeyPath, a.ValueName, a.ValueData, MainViewModel.RegistryLevelText(a.SuspicionLevel)]));
 
         public static TableCsv Timeline(IDatabaseService db, string search) => new(
             "Cronologie", "Cronologie", db.GetTimelineCount(search),

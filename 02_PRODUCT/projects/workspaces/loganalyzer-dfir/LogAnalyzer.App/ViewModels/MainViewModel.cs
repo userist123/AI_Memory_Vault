@@ -1368,12 +1368,7 @@ namespace LogAnalyzer.UI.ViewModels
             SelectedEventProperties.Add(new("Cale Cheie", value.KeyPath ?? "-"));
             SelectedEventProperties.Add(new("Nume Valoare", value.ValueName ?? "-"));
             SelectedEventProperties.Add(new("Date Valoare", value.ValueData ?? "-"));
-            string suspLevel = (value.SuspicionLevel ?? "None") switch
-            {
-                "High" => "Ridicată",
-                "Critical" => "Critic",
-                _ => "Niciunul"
-            };
+            string suspLevel = RegistryLevelText(value.SuspicionLevel);
             SelectedEventProperties.Add(new("Nivel Suspiciune", suspLevel));
 
             if (value.SuspicionLevel == "High" || value.SuspicionLevel == "Critical")
@@ -2497,6 +2492,7 @@ namespace LogAnalyzer.UI.ViewModels
                 ShowStandaloneTiles(eventsForAnalysis.Count > 0);
 
                 var multiCorrelations = bg.Multi;
+                ShowScenarios(multiCorrelations, eventsForAnalysis.Count, evidence);
 
                 // Matricea MITRE ATT&CK: detecțiile reale și acoperirea regulilor încărcate
                 PopulateMitreMatrix();
@@ -2514,7 +2510,7 @@ namespace LogAnalyzer.UI.ViewModels
                 // 2026-10-22 round 2: nor right after sign-in, when only the data of an earlier session was re-read (announce = false)
                 StatusMessage = eventsForAnalysis.Count == 0 || !announce
                     ? NoAnalysisLine(LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity, LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls, Home?.RecentList.Count ?? 0, SelectedTabIndex == HomeViewModel.HomeTabIndex)
-                    : $"Analiză finalizată: Risc {AiRiskScore}/100 | {kerbFindings.Count} Kerberos | {lolbas.Count} LOLBAS | {multiCorrelations.Count} Lanțuri Corelate";
+                    : $"Analiză finalizată: Risc {AiRiskScore}/100 | {kerbFindings.Count} Kerberos | {lolbas.Count} LOLBAS | {multiCorrelations.Count} scenarii din mai multe evenimente";
                 UpdateStorylineAndAptAttribution();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
