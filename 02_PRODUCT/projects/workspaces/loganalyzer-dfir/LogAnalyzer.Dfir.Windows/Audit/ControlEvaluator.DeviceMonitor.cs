@@ -17,7 +17,8 @@ public static partial class ControlEvaluator
     /// <item>NECONFORM on an isolated station (DE VERIFICAT on an internet station) when a storage medium has no number, a forbidden class was seen active or a
     /// serial appeared on two devices (possible clone, also a device without a unique serial next to a serialled twin).</item>
     /// <item>NEDETERMINAT when the journal or the sealed audit cannot be read or verified, or when no SEALED running window of the monitor covers any part of the
-    /// period (coverage is computed only from sealed records).</item>
+    /// period (coverage is computed only from sealed records). A journal that cannot be read or is missing takes nothing away from what the sealed audit proves:
+    /// the devices and the alerts come from the audit then, and a violation among them gives the results above (<see cref="JudgeWithoutJournal"/>).</item>
     /// <item>DE VERIFICAT, never CONFORM, when the monitor did not run during the whole period or recorded a lost interval however short (each uncovered
     /// interval is named, and the storage devices Windows' own history shows in them are listed), when it observed devices on resume, when the journal is not
     /// trusted or was reset (damaged, sealed), when a critical alert exists only in the journal, when sealed records cannot be read, when a device came back
@@ -25,17 +26,24 @@ public static partial class ControlEvaluator
     /// </list>
     /// CONFORM only with the whole period covered by sealed running windows, at least one device seen, none breaking the rule, no unsealed critical alert and the
     /// journal agreeing with the sealed audit.
+    /// <para>What was sealed while the monitor could not read its journal is honestly missing from the file: that is not called tampering, but the devices are rebuilt from the
+    /// audit, listed, counted and judged like the others, and that time counts as not covered (<see cref="DeviceJournalStore.Unwritten"/>).</para>
     /// </summary>
     private static void DeviceMonitorCheck(StationFacts f, ControlReport r)
     {
         const string title = "Medii de stocare și dispozitive conectate extern, văzute de monitorul în timp real";
         const string rec = "Pentru fiecare mediu de stocare fără număr de înregistrare: aflați al cui este și treceți numărul în coloana „Nr. de înregistrare” a monitorului; pentru o clasă interzisă: aflați cine a conectat dispozitivul și de ce; pentru un număr care nu corespunde jurnalului sigilat, o serie dublă sau o rulare care nu apare în jurnalul sigilat: tratați-l ca pe o posibilă alterare sau clonare și anunțați responsabilul de securitate; pentru un interval neacoperit: verificați dispozitivele din istoricul Windows listat.";
         const string limit = " Monitorul vede doar cât timp aplicația este pornită; ce s-a conectat cât a fost închisă apare doar în istoricul Windows (D01).";
+        // the sealed audit says that the monitor ran on this station: a journal that is not there was deleted or moved, it is not „the monitor never ran”
+        if (f is { DeviceMonitor: null, DeviceMonitorProblem.Length: 0, DeviceAudit: { ChainValid: true } proof } && (proof.Runs.Count > 0 || proof.Events.Count > 0 || proof.Devices.Count > 0
+                || proof.CriticalAlerts.Count > 0 || proof.InfoAlerts.Count > 0 || proof.LastRegistration.Count > 0))
+            f.DeviceMonitorProblem = "Jurnalul monitorului de dispozitive lipsește, deși jurnalul sigilat arată că monitorul a rulat pe această stație.";
         if (f.DeviceMonitorProblem.Length > 0 || f.DeviceMonitor is not { } journal)
         {
             bool journalUnread = f.DeviceMonitorProblem.Length > 0;
-            var why = journalUnread ? "Jurnalul monitorului de dispozitive nu poate fi folosit: " + f.DeviceMonitorProblem : "Jurnalul monitorului de dispozitive lipsește";
-            if (SealedProofWithoutJournal(f, r, title, rec, why, limit)) return;
+            var why = !journalUnread ? "Jurnalul monitorului de dispozitive lipsește"
+                : f.DeviceMonitorProblem.StartsWith("Jurnalul monitorului de dispozitive ", StringComparison.Ordinal) ? f.DeviceMonitorProblem : "Jurnalul monitorului de dispozitive nu poate fi folosit: " + f.DeviceMonitorProblem;
+            if (JudgeWithoutJournal(f, r, title, rec, why, limit)) return;
             Add(r, "D05", "Dispozitive", title, ControlStatus.Nedeterminat,
                 journalUnread ? why + limit : why + ": monitorul nu a rulat pe această stație (pornește automat cu aplicația)." + limit, rec: rec,
                 cause: journalUnread ? UndeterminedCause.SursaNecitita : UndeterminedCause.Necunoscuta);
@@ -44,10 +52,14 @@ public static partial class ControlEvaluator
         bool isolated = f.Posture != StationPosture.Internet;
         var from = f.PeriodStartUtc;
         var to = f.PeriodEndUtc != default ? f.PeriodEndUtc : f.CollectedUtc != default ? f.CollectedUtc : DateTimeOffset.UtcNow;
-        var s = DeviceMonitorReport.Build(journal, from, to, isolated);
         var audit = f.DeviceAudit;
         bool auditUsable = audit is { ChainValid: true };
+        // what was sealed while the monitor had no journal is judged like the rest; the file's own content is what is compared with the audit
+        journal.ForControl = auditUsable ? DeviceJournalRebuild.ForControl(journal, audit!) : null;
+        var never = auditUsable ? audit!.Unwritten() : [];
+        var s = DeviceMonitorReport.Build(journal, from, to, isolated);
         var devices = s.Devices;
+        var ownRows = DeviceMonitorReport.InPeriod(journal, from, to).ToList();
 
         // 1. the journal against the sealed audit
         var mismatches = auditUsable ? DeviceMonitorAuditCheck.Mismatches(journal.Devices, audit!) : [];
@@ -56,7 +68,7 @@ public static partial class ControlEvaluator
         var journalCloneAlerts = s.Alerts.Where(a => a.Severity == DeviceAlertSeverity.Critical && DeviceMonitorAuditCheck.IsCloneAlert(a.Text)).ToList();
         // every journal row against the device's sealed first-seen record, both ways, and every sealed alert of the period against an in-period row (B1)
         var deviceFindings = auditUsable
-            ? DeviceMonitorAuditCheck.DeviceMismatches(journal, audit!, from, to, devices).Concat(DeviceMonitorAuditCheck.PresenceMismatches(journal, audit!, from, to, devices)).ToList() : [];
+            ? DeviceMonitorAuditCheck.DeviceMismatches(journal, audit!, from, to, ownRows).Concat(DeviceMonitorAuditCheck.PresenceMismatches(journal, audit!, from, to, ownRows)).ToList() : [];
         // what the sealed audit alone says about a class the policy forbids (the plain journal's problem code and "active" time can be edited)
         // a kind that changed because the application's classifier changed (sealed "device.reclassified"): informational, never a finding
         var reclassified = auditUsable ? DeviceMonitorAuditCheck.Reclassifications(journal, audit!) : [];
@@ -71,9 +83,11 @@ public static partial class ControlEvaluator
         var coverage = auditUsable ? DeviceMonitorCoverage.Analyze(audit!.Runs, audit.Gaps, from, to) : null;
         var gaps = coverage?.Gaps ?? [];
         var runDisagreements = auditUsable ? DeviceMonitorCoverage.CrossCheck(journal.Runs, audit!.Runs, from, to, audit.Gaps) : [];
-        var history = coverage is { Gaps.Count: > 0 } ? WindowsStorageHistoryInGaps(f, gaps).ToList() : [];
+        // the times the monitor ran without its journal, and the losses of events it recorded itself: not the same sentence
+        var noJournal = auditUsable ? DeviceJournalStore.WithoutJournal(audit!.Gaps, audit.Runs).Where(g => g.ToUtc >= from && g.FromUtc <= to).ToList() : [];
+        var history = coverage is { Gaps.Count: > 0 } ? WindowsStorageHistoryInGaps(f, gaps, noJournal).ToList() : [];
         var resumed = auditUsable ? audit!.ObservedOnResume.Where(o => o.TimeUtc >= from && o.TimeUtc <= to).ToList() : [];
-        var lostInPeriod = auditUsable ? audit!.Gaps.Where(g => g.ToUtc >= from && g.FromUtc <= to).ToList() : [];
+        var lostInPeriod = auditUsable ? audit!.Gaps.Where(g => g.ToUtc >= from && g.FromUtc <= to && !g.Reason.StartsWith(DeviceJournalStore.UnreadGap, StringComparison.Ordinal)).ToList() : [];
         var resets = auditUsable ? audit!.Resets.Where(x => x.TimeUtc >= from && x.TimeUtc <= to).ToList() : [];
         var volumeAlerts = (auditUsable ? audit!.InfoAlerts.Concat(audit.CriticalAlerts).Where(a => a.TimeUtc >= from && a.TimeUtc <= to && DeviceMonitorRules.IsVolumeChangedAlert(a.Text))
                                .Select(a => $"VOLUM DIFERIT {DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (jurnal sigilat)")
@@ -89,7 +103,7 @@ public static partial class ControlEvaluator
         bool tamper = mismatches.Count > 0 || deviceFindings.Count > 0 || runDisagreements.Count > 0 && coverage is { AnyCoverage: true };
         bool policy = s.Offending.Count > 0 || cloneAlerts.Count > 0 || journalCloneAlerts.Count > 0 || forbiddenSealed.Count > 0;
         // owner decision 2026-10-16: never CONFORM while anything happened that the controller has to look at
-        bool toVerify = gaps.Count > 0 || lostInPeriod.Count > 0 || resumed.Count > 0 || devices.Count == 0 || unsealed.Count > 0 || untrusted || unreadable > 0
+        bool toVerify = gaps.Count > 0 || lostInPeriod.Count > 0 || noJournal.Count > 0 || resumed.Count > 0 || devices.Count == 0 || unsealed.Count > 0 || untrusted || unreadable > 0
                         || resets.Count > 0 || volumeAlerts.Count > 0 || pendingSeals > 0 || noSealRights;
         var status = tamper ? ControlStatus.Neconform
             : policy ? (isolated ? ControlStatus.Neconform : ControlStatus.DeVerificat)
@@ -115,17 +129,17 @@ public static partial class ControlEvaluator
         evidence.AddRange(s.Offending.Select(e => "ÎNCALCĂ REGULA: " + DeviceMonitorReport.Line(e, audit, journal.PendingSeals)));
         foreach (var a in sealedAlerts)
             evidence.Add($"ALERTĂ CRITICĂ {DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (jurnal sigilat)" +
-                         (DeviceMonitorAuditCheck.HasDevice(journal, a) ? "" : " — dispozitivul nu are rând în jurnalul monitorului"));
+                         (DeviceMonitorAuditCheck.HasDevice(journal, a) ? "" : " — dispozitivul nu are rând în jurnalul monitorului" + (never.Any(u => u.Holds(a.TimeUtc)) ? ", pe care monitorul nu îl putea scrie atunci" : "")));
         evidence.AddRange(alerts.UnconfirmedCritical.Select(a =>
             DeviceMonitorReport.AlertLine(a) + (auditUsable ? " (apare doar în jurnalul monitorului, nu și în cel sigilat)" : " (numai din jurnalul monitorului, neconfirmată)")));
         if (alerts.UnconfirmedInfoText.Length > 0) evidence.Add(alerts.UnconfirmedInfoText);
         if (coverage is { AnyCoverage: false })
             evidence.Add($"NICIO ACOPERIRE: nicio rulare sigilată a monitorului nu acoperă vreo parte din perioadă ({UtcMinutes(from)} – {UtcMinutes(to)})");
         else
-            foreach (var g in gaps) evidence.Add($"INTERVAL NEACOPERIT: {NotWatched(g, lostInPeriod)} între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}");
-        if (auditUsable)
-            foreach (var g in audit!.Gaps.Where(g => g.ToUtc >= from && g.FromUtc <= to))
-                evidence.Add($"INTERVAL PIERDUT (înregistrat de monitor): {UtcMinutes(g.FromUtc)} – {UtcMinutes(g.ToUtc)} — {g.Reason}");
+            foreach (var g in gaps) evidence.Add($"INTERVAL NEACOPERIT: {NotWatched(g, noJournal)} între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}");
+        foreach (var g in lostInPeriod) evidence.Add($"INTERVAL PIERDUT (înregistrat de monitor): {UtcMinutes(g.FromUtc)} – {UtcMinutes(g.ToUtc)} — {g.Reason}");
+        foreach (var g in noJournal)
+            evidence.Add($"MONITOR FĂRĂ JURNAL: {UtcMinutes(g.FromUtc)} – {UtcMinutes(g.ToUtc < to ? g.ToUtc : to)} — monitorul nu și-a putut citi jurnalul (sau nu rula); dispozitivele și alertele acestui interval sunt luate din jurnalul sigilat");
         evidence.AddRange(resumed.Select(o => $"observat la reluare {DeviceMonitorReport.UtcText(o.TimeUtc)}: {o.Device} ({o.Change})"));
         evidence.AddRange(blind.Select(x => x.Text + (x.BlindNow ? "" : $" (văzut așa la {DeviceMonitorReport.UtcText(x.LastBlindUtc ?? to)})")));
         evidence.AddRange(history);
@@ -152,6 +166,10 @@ public static partial class ControlEvaluator
             detail += $" {Ro.Capitalize(Ro.CountFem(reclassified.Count, "reclasificare informativă", "reclasificări informative"))}: tipul unui dispozitiv a fost schimbat de aplicația însăși când i s-a schimbat regula de clasificare (nota sigilată „device.reclassified”, listată în dovezi); nu este o constatare.";
         if (resets.Count > 0) detail += " Jurnalul monitorului a fost resetat în perioadă (fișier deteriorat, păstrat deoparte; resetarea este sigilată).";
         if (lostInPeriod.Count > 0 || resumed.Count > 0) detail += " Monitorul a pierdut evenimente în perioadă (intervale pierdute sau dispozitive observate la reluare, listate în dovezi).";
+        int fromAudit = devices.Count(d => d.FromSealedAudit);
+        if (noJournal.Count > 0)
+            detail += " O parte din perioadă monitorul a rulat fără jurnalul lui, pe care nu l-a putut citi: ce s-a conectat atunci este luat din jurnalul sigilat" +
+                      (fromAudit > 0 ? $" ({Ro.CountMasc(fromAudit, "dispozitiv cunoscut", "dispozitive cunoscute")} numai de acolo)" : "") + " și judecat ca restul.";
         if (volumeAlerts.Count > 0)
             detail += auditUsable ? " Un dispozitiv a revenit cu altă serie de volum (reformatat sau clonă)."
                 : " Jurnalul monitorului arată un dispozitiv revenit cu altă serie de volum (reformatat sau clonă), neconfirmat de jurnalul sigilat.";
@@ -178,10 +196,10 @@ public static partial class ControlEvaluator
             detail += " Nicio rulare a monitorului, înregistrată în jurnalul sigilat, nu acoperă vreo parte din perioadă, deci nu se poate spune nimic despre ea (jurnalul simplu al monitorului nu este luat ca dovadă de acoperire).";
         else if (gaps.Count > 0)
         {
-            detail += $" Acoperire incompletă (din rulările sigilate): {string.Join("; ", gaps.Take(5).Select(g => $"{NotWatched(g, lostInPeriod)} între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}"))}" +
+            detail += $" Acoperire incompletă (din rulările sigilate): {string.Join("; ", gaps.Take(5).Select(g => $"{NotWatched(g, noJournal)} între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}"))}" +
                       (gaps.Count > 5 ? $" și încă {gaps.Count - 5}" : "") + ".";
             detail += history.Count > 0
-                ? $" În aceste intervale istoricul Windows arată {Ro.CountFem(history.Count, "conectare de dispozitiv de stocare", "conectări de dispozitive de stocare")} (listate în dovezi), pe care monitorul nu le-a văzut."
+                ? $" În aceste intervale istoricul Windows arată {Ro.CountFem(history.Count, "conectare de dispozitiv de stocare", "conectări de dispozitive de stocare")} (listate în dovezi)" + (noJournal.Count > 0 ? "." : ", pe care monitorul nu le-a văzut.")
                 : " În aceste intervale istoricul Windows (Partition/Diagnostic și lista dispozitivelor cunoscute) nu arată niciun dispozitiv de stocare; absența observațiilor nu dovedește că nu s-a conectat nimic.";
         }
         // no sealed audit or no monitor window over the period is not a source that failed to read: the detail says which
@@ -189,47 +207,62 @@ public static partial class ControlEvaluator
     }
 
     /// <summary>
-    /// What the SEALED audit alone proves, when the journal cannot be read or is missing: a forbidden class active on an isolated station and a clone alert of the
-    /// period. A file somebody can hold open must not take a proven finding away. Returns false when the audit proves nothing (the caller says NEDETERMINAT).
+    /// What the SEALED audit alone proves, when the journal cannot be read, is damaged or is missing: a file somebody can hold open or delete takes away the comparison with it, never a device,
+    /// an alert or a violation. The devices are rebuilt from the audit (<see cref="DeviceJournalRebuild.ForControl"/>; report section 3c lists and counts the same ones) and judged by the same
+    /// policy: NECONFORM on an isolated station (DE VERIFICAT on an internet one) with a violation, NEDETERMINAT without. Returns false when there is no sealed audit to judge by.
     /// </summary>
-    private static bool SealedProofWithoutJournal(StationFacts f, ControlReport r, string title, string rec, string why, string limit)
+    private static bool JudgeWithoutJournal(StationFacts f, ControlReport r, string title, string rec, string why, string limit)
     {
-        if (f.DeviceAudit is not { ChainValid: true } audit) return false;
+        if (f.DeviceMonitorProblem.Length == 0 || f.DeviceAudit is not { ChainValid: true } audit) return false;
         bool isolated = f.Posture != StationPosture.Internet;
         var from = f.PeriodStartUtc;
         var to = f.PeriodEndUtc != default ? f.PeriodEndUtc : f.CollectedUtc != default ? f.CollectedUtc : DateTimeOffset.UtcNow;
+        var journal = f.DeviceMonitor ??= new DeviceJournal();
+        journal.Unusable = true;
+        journal.ForControl = DeviceJournalRebuild.ForControl(journal, audit);
+        var s = DeviceMonitorReport.Build(journal, from, to, isolated);
+        var alerts = DeviceMonitorAuditCheck.AlertsInPeriod(audit, from, to);
+        var clones = alerts.Where(a => DeviceMonitorAuditCheck.IsCloneAlert(a.Text)).ToList();
         var forbidden = DeviceMonitorAuditCheck.ForbiddenSealed(audit, from, to, isolated);
-        var clones = DeviceMonitorAuditCheck.AlertsInPeriod(audit, from, to).Where(a => DeviceMonitorAuditCheck.IsCloneAlert(a.Text)).ToList();
-        if (forbidden.Count == 0 && clones.Count == 0) return false;
         var evidence = forbidden.Select(x => "ÎNCALCĂ REGULA (jurnal sigilat): " + x)
-            .Concat(clones.Select(a => $"ALERTĂ CRITICĂ {DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (jurnal sigilat)")).ToList();
-        var detail = "Jurnalul sigilat arată singur o încălcare în perioada controlată" +
-                     (forbidden.Count > 0 ? $": {Ro.Count(forbidden.Count, "constatare despre o clasă interzisă", "constatări despre o clasă interzisă")}" : "") +
-                     (clones.Count > 0 ? $"{(forbidden.Count > 0 ? " și" : ":")} {Ro.CountFem(clones.Count, "alertă de clonă", "alerte de clonă")}" : "") +
-                     " (listate în dovezi). " + why.TrimEnd('.') + ". Restul verificării (rânduri, numere de înregistrare, acoperire) nu a putut fi făcut.";
-        Add(r, "D05", "Dispozitive", title, isolated ? ControlStatus.Neconform : ControlStatus.DeVerificat,
-            ReportClock.Localize(detail + limit), evidence.Select(ReportClock.Localize), rec);
+            .Concat(s.Offending.Select(e => "ÎNCALCĂ REGULA: " + DeviceMonitorReport.Line(e, audit, journal.PendingSeals)))
+            .Concat(alerts.Select(a => $"ALERTĂ CRITICĂ {DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (jurnal sigilat)"))
+            .Concat(s.Devices.Except(s.Offending).Select(d => DeviceMonitorReport.Line(d, audit, journal.PendingSeals))).ToList();
+        bool violation = forbidden.Count > 0 || clones.Count > 0 || s.Offending.Count > 0;
+        int noNumber = s.Devices.Count(d => DeviceMonitorRules.IsStorageMedium(d.Class) && DeviceMonitorRules.EffectiveNumber(d).Trim().Length == 0);
+        int sealedDevices = s.Devices.Count(d => DeviceMonitorAuditCheck.IsSealed(audit, d)), sealedInfo = audit.InfoAlerts.Count(a => a.TimeUtc >= from && a.TimeUtc <= to);
+        var broken = new List<string>();
+        if (noNumber > 0) broken.Add(Ro.CountMasc(noNumber, "mediu de stocare", "medii de stocare") + " " + DeviceMonitorReport.NoRegistration);
+        if (forbidden.Count > 0) broken.Add(Ro.CountFem(forbidden.Count, "constatare despre o clasă interzisă", "constatări despre o clasă interzisă"));
+        if (clones.Count > 0) broken.Add(Ro.CountFem(clones.Count, "alertă de clonă", "alerte de clonă"));
+        if (violation && broken.Count == 0) broken.Add(Ro.CountMasc(s.Offending.Count, "dispozitiv care încalcă regula", "dispozitive care încalcă regula"));
+        var detail = (violation ? $"Jurnalul sigilat arată singur o încălcare în perioada controlată: {string.Join(", ", broken)} (listate în dovezi). " : "") + why.TrimEnd('.') + ". " +
+                     (sealedDevices + alerts.Count + sealedInfo > 0
+                         ? $"Din jurnalul sigilat se cunosc, în perioadă, {Ro.CountMasc(sealedDevices, "dispozitiv", "dispozitive")} și {Ro.CountFem(alerts.Count + sealedInfo, "alertă", "alerte")} ({(alerts.Count == 1 ? "1 critică" : $"{alerts.Count} critice")}); dispozitivele și alertele critice sunt listate în dovezi. " : "") +
+                     "Restul verificării (compararea rândurilor și a numerelor de înregistrare cu jurnalul monitorului) nu a putut fi făcut.";
+        Add(r, "D05", "Dispozitive", title, !violation ? ControlStatus.Nedeterminat : isolated ? ControlStatus.Neconform : ControlStatus.DeVerificat,
+            ReportClock.Localize(detail + limit), evidence.Select(ReportClock.Localize), rec, violation ? UndeterminedCause.Necunoscuta : UndeterminedCause.SursaNecitita);
         return true;
     }
 
     /// <summary>A monitor that could not read its journal did run: the sentence says only what is known for such an interval.</summary>
-    private static string NotWatched(CoverageGap g, IReadOnlyList<SealedGap> lost) =>
-        lost.Any(x => x.Reason.StartsWith(DeviceJournalStore.UnreadGap, StringComparison.Ordinal) && x.FromUtc < g.ToUtc && x.ToUtc > g.FromUtc)
-            ? "monitorul nu a avut jurnalul lui (nu l-a putut citi sau nu rula)" : "monitorul nu a rulat";
+    private static string NotWatched(CoverageGap g, IReadOnlyList<CoverageGap> noJournal) =>
+        noJournal.Any(x => x.FromUtc < g.ToUtc && x.ToUtc > g.FromUtc) ? "monitorul nu a avut jurnalul lui (nu l-a putut citi sau nu rula)" : "monitorul nu a rulat";
 
     private static string UtcMinutes(DateTimeOffset t) => ReportClock.Stamp(t);
 
     /// <summary>
-    /// The storage devices Windows' own history shows in the intervals the monitor did not run: the same sources as D01 and D04 (the Partition/Diagnostic log and
+    /// The storage devices Windows' own history shows in the intervals the monitor did not run or had no journal: the same sources as D01 and D04 (the Partition/Diagnostic log and
     /// the removable media the station knows), not read again.
     /// </summary>
-    private static IEnumerable<string> WindowsStorageHistoryInGaps(StationFacts f, IReadOnlyList<CoverageGap> gaps)
+    private static IEnumerable<string> WindowsStorageHistoryInGaps(StationFacts f, IReadOnlyList<CoverageGap> gaps, IReadOnlyList<CoverageGap> noJournal)
     {
         bool In(DateTimeOffset t) => gaps.Any(g => t >= g.FromUtc && t <= g.ToUtc);
+        string While(DateTimeOffset t) => noJournal.Any(g => t >= g.FromUtc && t <= g.ToUtc) ? "cât monitorul nu avea jurnalul lui" : "cât monitorul nu rula";
         foreach (var l in PartitionConnections(f).Where(l => In(l.TimeUtc)))
-            yield return $"Windows (Partition/Diagnostic), cât monitorul nu rula — {DeviceMonitorReport.UtcText(l.TimeUtc)}: {Clean(V(l, "Manufacturer"))} {Clean(V(l, "Model"))} SN {Clean(V(l, "SerialNumber"))} ({FormatBytes(V(l, "Capacity"))}) · {Ev(l)}";
+            yield return $"Windows (Partition/Diagnostic), {While(l.TimeUtc)} — {DeviceMonitorReport.UtcText(l.TimeUtc)}: {Clean(V(l, "Manufacturer"))} {Clean(V(l, "Model"))} SN {Clean(V(l, "SerialNumber"))} ({FormatBytes(V(l, "Capacity"))}) · {Ev(l)}";
         foreach (var m in f.ObservedMedia ?? [])
             foreach (var t in m.Seen.Where(In).OrderBy(t => t))
-                yield return $"Windows (istoricul dispozitivelor), cât monitorul nu rula — {DeviceMonitorReport.UtcText(t)}: {m.Description} SN {(m.Serial.Length > 0 ? m.Serial : "(fără serie)")}";
+                yield return $"Windows (istoricul dispozitivelor), {While(t)} — {DeviceMonitorReport.UtcText(t)}: {m.Description} SN {(m.Serial.Length > 0 ? m.Serial : "(fără serie)")}";
     }
 }

@@ -92,7 +92,7 @@ public sealed class PendingSealStore
                 return ([], Head + (length > MaxBytes ? "fișierul depășește " + MaxBytes + " octeți." : "fișierul este deteriorat.") + kept);
             }
             var good = model.Entries.Where(p => p is { Event: not null, Detail: not null, Id: not null }
-                && p.Event.StartsWith("device.", StringComparison.Ordinal) && Guid.TryParseExact(p.Id, "N", out _)).Select(p => p!).ToList();
+                && p.Event.StartsWith("device.", StringComparison.Ordinal) && !NeverWaits(p.Event) && Guid.TryParseExact(p.Id, "N", out _)).Select(p => p!).ToList();
             var problem = good.Count < model.Entries.Count ? $"{model.Entries.Count - good.Count} înregistrări în așteptare nevalide au fost ignorate." : "";
             if (good.Count > MaxEntries)
             {
@@ -105,6 +105,26 @@ public sealed class PendingSealStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ([], Head + ex.Message); }
     }
+
+    /// <summary>
+    /// The records no run leaves to a later one. The audit dates a record when it is written, so the start, a heartbeat or the stop of a finished run, sealed later, would stretch that run over
+    /// the time in between and prove a watch nobody kept; a registration number that cannot be sealed is refused on the page. One found in the file did not come from the monitor.
+    /// </summary>
+    private static bool NeverWaits(string ev) =>
+        ev is OperationAudit.DeviceMonitorStarted or OperationAudit.DeviceMonitorHeartbeat or OperationAudit.DeviceMonitorStopped or OperationAudit.DeviceRegistrationChanged;
+
+    /// <summary>What the file keeps of a waiting record: the start of the running monitor is written as what a later run may say about it, that this run was there and its start was never sealed.</summary>
+    private static PendingSeal ForALaterRun(PendingSeal p)
+    {
+        const string Key = "mon=";
+        if (p.Event != OperationAudit.DeviceMonitorStarted) return p;
+        var run = p.Detail.StartsWith(Key, StringComparison.Ordinal) ? p.Detail[Key.Length..].Split("; ")[0] : "";
+        var now = DateTimeOffset.UtcNow;
+        return new PendingSeal { Id = p.Id, Event = OperationAudit.DeviceMonitorGap, Detail = OperationAudit.DeviceMonitorGapDetail(run, now, now, StartNotSealed) };
+    }
+
+    /// <summary>The reason of the record that takes the place of the start of a finished run.</summary>
+    public const string StartNotSealed = "pornirea unei rulări a monitorului nu a putut fi trecută în jurnalul de audit cât a rulat, deci timpul ei nu se socotește acoperit";
 
     /// <summary>
     /// Writes the pending records crash-safely (temporary file, flush, replace) and removes the file when there are none. Returns the reason when something was not
@@ -128,7 +148,7 @@ public sealed class PendingSealStore
             byte[] bytes;
             while (true)
             {
-                bytes = JsonSerializer.SerializeToUtf8Bytes(new FileModel { Entries = [.. entries.Take(keep)] }, LogAnalyzer.Dfir.IO.Json.Options);
+                bytes = JsonSerializer.SerializeToUtf8Bytes(new FileModel { Entries = [.. entries.Take(keep).Select(ForALaterRun)] }, LogAnalyzer.Dfir.IO.Json.Options);
                 if (bytes.Length <= MaxBytes || keep == 0) break;
                 keep /= 2;
             }
