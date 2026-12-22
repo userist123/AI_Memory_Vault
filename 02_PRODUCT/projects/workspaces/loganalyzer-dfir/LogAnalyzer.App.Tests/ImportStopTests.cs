@@ -187,6 +187,55 @@ public sealed class ImportStopTests
     }
 
     [Fact]
+    public async Task No_export_begins_while_the_rows_of_an_older_version_change_their_layout()
+    {
+        // the read would hold the export for a minute or more; and what the pages show so far is not everything
+        _db.RowsToTakeOver = (105_000, 0);
+        Assert.Null(Call("HoldDataForExport"));
+        Assert.Equal("Baza de lucru trece la formatul acestei versiuni; rămase: 105.000 de evenimente. Exportați după ce se termină; nu s-a creat niciun fișier.", _vm.StatusMessage);
+        _db.RowsToTakeOver = (0, 2);
+        Assert.Null(Call("HoldDataForExport"));
+        Assert.Equal("Baza de lucru trece la formatul acestei versiuni; rămase: 2 rânduri ale cronologiei. Exportați după ce se termină; nu s-a creat niciun fișier.", _vm.StatusMessage);
+        Assert.Equal(1, ((SemaphoreSlim)typeof(MainViewModel).GetField("_workspaceGate", Hidden)!.GetValue(_vm)!).CurrentCount);
+
+        // an export that began just before that waits for the rows, away from the window's thread, and the status line says it until the export ends
+        _db.RowsToTakeOver = (0, 0);
+        using var window = new System.Collections.Concurrent.BlockingCollection<Action>();
+        Set("_toWindow", (Action<Action>)window.Add);
+        _vm.StatusMessage = "linia de dinainte";
+        var held = (IDisposable)Call("HoldDataForExport")!;
+        Assert.False(window.TryTake(out _, 700));
+        _db.RowsToTakeOver = (300, 0);
+        Assert.True(window.TryTake(out var said, 20_000));
+        said!();
+        Assert.Equal("Baza de lucru trece la formatul acestei versiuni; rămase: 300 de evenimente. Exportul se face după aceea.", _vm.StatusMessage);
+        held.Dispose();
+        _vm.StatusMessage = "Raport PDF generat cu succes!";
+        while (window.TryTake(out var late, 1500)) late();
+        Assert.Equal("Raport PDF generat cu succes!", _vm.StatusMessage);
+        await Task.CompletedTask;
+    }
+
+    [Theory]
+    [InlineData(1, "Evenimente (jurnale Windows)")]
+    [InlineData(2, "Artefacte de registru")]
+    [InlineData(4, "Cronologie")]
+    public async Task The_table_of_the_screen_is_read_for_its_export_away_from_the_window(int tab, string title)
+    {
+        _db.Events.AddRange(Enumerable.Range(0, 12).Select(i => new ParsedEvent { EventId = i }));
+        foreach (var text in new[] { "_searchEventsText", "_searchArtifactsText", "_filterEventId", "_filterTimeframePreset" }) Set(text, "");
+        Set("_selectedRegistryCategory", "Toate Cheile");
+        Set("_selectedTabIndex", tab);
+        var read = Call("ScreenTable");
+        Assert.Empty(_db.Readers);                                         // only what the screen holds is taken here
+        Set("_selectedTabIndex", 3);                                       // the operator goes to another page: the table stays the one that was asked for
+        var (table, filters) = await Task.Run((Func<(TableCsv? Table, string Filters)>)read!);
+        Assert.Equal((title, tab == 1 ? 12 : 0), (table!.Title, table.Count));
+        Assert.StartsWith("Filtre: severități niciuna.", tab == 2 ? "Filtre: severități niciuna." : filters);
+        Assert.NotEmpty(_db.Readers);
+    }
+
+    [Fact]
     public void Imports_and_exports_have_no_read_of_the_database_left_on_the_window_thread()
     {
         var code = File.ReadAllText(Path.Combine(AppSource.Dir(), "ViewModels", "MainViewModel.cs"));
@@ -208,6 +257,14 @@ public sealed class ImportStopTests
             Assert.True(body.IndexOf("HoldDataForExport()", StringComparison.Ordinal) is var held and > 0 && held < body.IndexOf("await AdScope()", StringComparison.Ordinal));
             Assert.DoesNotContain("_databaseService.", body);
         }
+        var table = Body("private async Task ExportCsv()");
+        Assert.Contains("HoldDataForExport()", table);
+        Assert.DoesNotContain("LoadingRefusal()", table);
+        Assert.Contains("await Task.Run(ScreenTable())", table);
+        var exports = File.ReadAllText(Path.Combine(AppSource.Dir(), "ViewModels", "MainViewModel.Exports.cs"));
+        Assert.Contains("await Task.Run(() => LogAnalyzer.UI.Services.ExportAudit.Run(", exports);
+        // a case that could not be loaded: emptying the database of a large log takes seconds
+        foreach (var line in File.ReadAllLines(Path.Combine(AppSource.Dir(), "ViewModels", "MainViewModel.CaseWorkspace.cs")).Where(l => l.Contains("ClearDatabase")).Skip(1)) Assert.Contains("await Task.Run(_databaseService.ClearDatabase);", line);
         // the import: before its background part it asks nothing of the database
         var import = code[code.IndexOf("private async Task ProcessFilesCoreAsync(", StringComparison.Ordinal)..code.IndexOf("EvtxCurrentPage = 1;", code.IndexOf("private async Task ProcessFilesCoreAsync(", StringComparison.Ordinal), StringComparison.Ordinal)];
         Assert.DoesNotContain("_databaseService.", import[..import.IndexOf("await Task.Run(async () =>", StringComparison.Ordinal)]);
@@ -278,6 +335,7 @@ public sealed class ImportStopTests
         public IEnumerable<TimelineItem> GetTimeline(int limit, int offset, string search) => Read(Timeline.Skip(offset).Take(limit).ToList());
         public int GetTimelineCount(string search) => Read(Timeline.Count);
         public int GetUniqueHostsCount() => Read(1);
+        public (long Events, long Timeline) RowsToTakeOver { get; set; }
         public void InitializeDatabase() { }
         public string? WhyUnreadable(Exception error) => null;
         public void SetAsideUnreadable() { }
