@@ -217,18 +217,13 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
-        public void Keyword_only_acoustic_hint_is_not_a_critical_detection()
+        public void A_word_about_acoustic_channels_is_not_an_alert_at_all()
         {
-            var alert = new LiveSecurityMonitoringEngine().EvaluateLiveEvent(new ParsedEvent
+            // until 2026-12 the word alone gave a „[NEVERIFICAT - doar cuvinte cheie]” alert: an event log cannot show such a channel, so there is nothing to tell
+            Assert.Null(new LiveSecurityMonitoringEngine().EvaluateLiveEvent(new ParsedEvent
             {
                 EventId = 1, MachineName = "HOST-2", Message = "fansmitter acoustic test string", TimeCreated = DateTime.UtcNow
-            });
-
-            Assert.NotNull(alert);
-            Assert.NotEqual("Critical", alert!.Severity);
-            Assert.Contains("NEVERIFICAT", alert.Title);
-            Assert.Contains("NU este o detecție confirmată", alert.Explanation);
-            Assert.DoesNotContain("TEMPEST", alert.Explanation);
+            }));
         }
 
         [Fact]

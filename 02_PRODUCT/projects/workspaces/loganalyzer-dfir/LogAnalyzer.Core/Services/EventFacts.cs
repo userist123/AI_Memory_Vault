@@ -1,0 +1,572 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using LogAnalyzer.Core.Models;
+using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.Language;
+
+namespace LogAnalyzer.Core.Services
+{
+    /// <summary>
+    /// What one event states about itself, read from its named fields: a started program, a script, an installed service, a loaded driver, a changed group, a
+    /// connected device. The fields come from the event's XML, whose names are the same in every language of Windows; only an event that came without its XML is
+    /// read from the English labels of its message. A fact whose field the event does not carry is null: such an event is not judged, neither as an attack nor as clean.
+    /// File names are compared whole and folders by whole path segments, so a word inside a document name, a comment or an account name is never taken for a fact.
+    /// </summary>
+    public static class EventFacts
+    {
+        // ---------------------------------------------------------------- the fields
+
+        /// <summary>The event was written by this provider, or the row does not say by which: event ids 1, 6, 8, 10, 104, 400 and 4104 are used by several providers.</summary>
+        public static bool From(ParsedEvent e, string provider)
+        {
+            var p = e.ProviderName;
+            return string.IsNullOrWhiteSpace(p) || p is "-" or "Windows" or "SecurityLog" || p.Contains(provider, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>One field: from the XML; from the English label of the message only when the event came without its XML data.</summary>
+        public static string? Field(ParsedEvent e, string name, string? label = null, string? section = null) =>
+            EventFields.HasXml(e) ? EventFields.Xml(e.XmlData, name) : label is null ? null : EventFields.Line(e.Message, label, section);
+
+        /// <summary>Who asked for what the event reports: „DOMAIN\account”, the account alone, or null.</summary>
+        public static string? Actor(ParsedEvent e) =>
+            ActorName(e) is not { } name ? null
+            : Account(name, Field(e, "SubjectDomainName", "Account Domain", "Subject") ?? Field(e, "SubjectDomainName", "Account Domain", "Creator Subject"));
+
+        /// <summary>The same account without its domain. The subject of 4688 stands under „Creator Subject:” in the message; Sysmon writes „User” or „SourceUser”.</summary>
+        public static string? ActorName(ParsedEvent e) =>
+            Field(e, "SubjectUserName", "Account Name", "Subject") ?? Field(e, "SubjectUserName", "Account Name", "Creator Subject") ?? Field(e, "User", "User") ?? Field(e, "SourceUser", "SourceUser");
+
+        /// <summary>The account an event is about (created, changed, logging on).</summary>
+        public static string? Target(ParsedEvent e, string section) =>
+            Field(e, "TargetUserName", "Account Name", section) is { } name ? Account(name, Field(e, "TargetDomainName", "Account Domain", section)) : null;
+
+        internal static string Account(string name, string? domain) => domain is null || name.Contains('\\') ? name : $"{domain}\\{name}";
+
+        // ---------------------------------------------------------------- a started program
+
+        /// <summary>A started program: its file, the command line, the program that started it. <see cref="Where"/> names the field the command line was read from.</summary>
+        public sealed record ProcessStart(string Image, string ParentImage, CommandFact Command, string Where);
+
+        /// <summary>
+        /// Security 4688, Sysmon 1, or the start of a PowerShell engine (Windows PowerShell 400: its „HostApplication=” line is the command line, and the only one the
+        /// station keeps when the audit of command lines is off; the line has the same name in every language). Null when neither the file nor the command line is there.
+        /// </summary>
+        public static ProcessStart? Process(ParsedEvent e)
+        {
+            string? image = null, line = null, parent = null, original = null, where;
+            if (e.EventId == 4688 && From(e, "Security"))
+            {
+                image = Field(e, "NewProcessName", "New Process Name");
+                line = Field(e, "CommandLine", "Process Command Line") ?? (EventFields.HasXml(e) ? null : EventFields.Line(e.Message, "Process CommandLine"));
+                parent = Field(e, "ParentProcessName", "Creator Process Name");
+                where = "Security 4688";
+            }
+            else if (e.EventId == 1 && From(e, "Sysmon"))
+            {
+                image = Field(e, "Image", "Image");
+                line = Field(e, "CommandLine", "CommandLine");
+                parent = Field(e, "ParentImage", "ParentImage");
+                original = Field(e, "OriginalFileName", "OriginalFileName");
+                where = "Sysmon 1";
+            }
+            else if (e.EventId == 400 && From(e, "PowerShell") && HostApplication(e) is { } host)
+            {
+                line = host;
+                where = "Windows PowerShell 400, HostApplication";
+            }
+            else return null;
+            return image is null && line is null ? null : new ProcessStart(image ?? "", parent ?? "", new CommandFact(line, image, original), where);
+        }
+
+        private static string? HostApplication(ParsedEvent e)
+        {
+            const string key = "HostApplication=";
+            foreach (var text in new[] { System.Net.WebUtility.HtmlDecode(e.XmlData ?? ""), e.Message ?? "" })
+                foreach (var raw in text.AsSpan().EnumerateLines())
+                    if (raw.Trim() is var line && line.StartsWith(key, StringComparison.OrdinalIgnoreCase) && line.Length > key.Length)
+                        return line[key.Length..].Trim().ToString();
+            return null;
+        }
+
+        /// <summary>A script block as PowerShell logged it (4104). The other parts of a long script are events of their own.</summary>
+        public static ScriptFact? Script(ParsedEvent e)
+        {
+            if (e.EventId != 4104 || !From(e, "PowerShell")) return null;
+            if (EventFields.HasXml(e))
+                return EventFields.Xml(e.XmlData, "ScriptBlockText") is { } text
+                    ? new ScriptFact(text, int.TryParse(EventFields.Xml(e.XmlData, "MessageNumber"), out var part) && part > 1) : null;
+            // „Creating Scriptblock text (1 of 1):” … „ScriptBlock ID: {…}”
+            var m = Regex.Match(e.Message ?? "", @"^\s*Creating Scriptblock text(?:\s*\((\d+) of \d+\))?:(.*?)(?=^\s*ScriptBlock ID:|\z)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Multiline);
+            return m.Success && m.Groups[2].Value.Trim() is { Length: > 0 } body ? new ScriptFact(body, m.Groups[1].Success && m.Groups[1].Value != "1") : null;
+        }
+
+        // ---------------------------------------------------------------- services and drivers
+
+        /// <summary>An installed service: System 7045 (never says who installed it) or Security 4697.</summary>
+        public sealed record ServiceInstall(string Name, string File, bool IsDriver, string Where)
+        {
+            /// <summary>The service file as a command: many services start with arguments.</summary>
+            public CommandFact Command { get; } = new(File);
+        }
+
+        public static ServiceInstall? Service(ParsedEvent e)
+        {
+            string? name, file, type;
+            if (e.EventId == 7045 && From(e, "Service Control Manager"))
+                (name, file, type) = (Field(e, "ServiceName", "Service Name"), Field(e, "ImagePath", "Service File Name"), Field(e, "ServiceType", "Service Type"));
+            else if (e.EventId == 4697 && From(e, "Security"))
+                (name, file, type) = (Field(e, "ServiceName", "Service Name"), Field(e, "ServiceFileName", "Service File Name"), Field(e, "ServiceType", "Service Type"));
+            else return null;
+            // the type is a translated text in 7045 and a number in 4697 (1 = kernel driver, 2 = file system driver): the .sys file says the same in every language
+            bool driver = type is "0x1" or "0x2" || FileName(ProgramOf(file ?? "")).EndsWith(".sys", StringComparison.OrdinalIgnoreCase);
+            return new ServiceInstall(name ?? "", file ?? "", driver, e.EventId == 7045 ? "System 7045" : "Security 4697");
+        }
+
+        /// <summary>The file of a driver Windows loaded (Sysmon 6).</summary>
+        public static string? LoadedDriver(ParsedEvent e) => e.EventId == 6 && From(e, "Sysmon") ? Field(e, "ImageLoaded", "ImageLoaded") : null;
+
+        // ---------------------------------------------------------------- one process opening another
+
+        /// <summary>A process that opened another one, with the rights it got or asked for.</summary>
+        public sealed record ProcessAccess(string Source, string Target, uint Mask, string CallTrace, string Where)
+        {
+            /// <summary>PROCESS_VM_READ: without it the memory of the other process cannot be read.</summary>
+            public bool ReadsMemory => (Mask & 0x10) != 0;
+        }
+
+        /// <summary>Sysmon 10, or Security 4656 / 4663 when the object is a process.</summary>
+        public static ProcessAccess? Access(ParsedEvent e)
+        {
+            if (e.EventId == 10 && From(e, "Sysmon"))
+            {
+                // the Sysmon message is English everywhere; the fields may stand on one line, separated by commas (exported lists)
+                string? F(string name) => EventFields.HasXml(e) ? EventFields.Xml(e.XmlData, name)
+                    : Regex.Match(e.Message ?? "", @"(?:^|[\r\n,])\s*" + name + @":\s*([^\r\n,]+)") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
+                return F("SourceImage") is { } source && F("TargetImage") is { } target && Hex(F("GrantedAccess")) is { } mask
+                    ? new ProcessAccess(source, target, mask, F("CallTrace") ?? "", "Sysmon 10") : null;
+            }
+            if (e.EventId is 4656 or 4663 && From(e, "Security") && Field(e, "ObjectType", "Object Type") is { } type && type.Equals("Process", StringComparison.OrdinalIgnoreCase))
+                return Field(e, "ObjectName", "Object Name") is { } target && Field(e, "ProcessName", "Process Name") is { } source && Hex(Field(e, "AccessMask", "Access Mask")) is { } mask
+                    ? new ProcessAccess(source, target, mask, "", $"Security {e.EventId}") : null;
+            return null;
+        }
+
+        /// <summary>An access mask as Windows writes it („0x1010”).</summary>
+        public static uint? Hex(string? value) =>
+            value is { Length: > 2 } && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && uint.TryParse(value.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var n) ? n : null;
+
+        // ---------------------------------------------------------------- groups
+
+        public const string AdministratorsSid = "S-1-5-32-544";
+
+        /// <summary>
+        /// An account put in or taken out of a security group: 4728/4729 (global), 4732/4733 (local), 4756/4757 (universal). The group is <c>TargetUserName</c> /
+        /// <c>TargetSid</c>, the account <c>MemberName</c> / <c>MemberSid</c> („-” for local accounts), and the subject is who made the change.
+        /// </summary>
+        public sealed record GroupChange(bool Added, string? Group, string GroupSid, string? Member, string MemberSid, string? By)
+        {
+            /// <summary>The local group whose members rule the computer. Its name is translated („Administratori”, „Administratoren”), its SID is not.</summary>
+            public bool IsAdministrators => GroupSid == AdministratorsSid;
+            /// <summary>Domain Admins, Schema Admins, Enterprise Admins.</summary>
+            public bool IsDomainAdministrators => DomainAdministratorGroup.IsMatch(GroupSid);
+        }
+
+        private static readonly Regex DomainAdministratorGroup = new(@"^S-1-5-21-\d+-\d+-\d+-(?:512|518|519)$", RegexOptions.CultureInvariant);
+
+        public static GroupChange? Membership(ParsedEvent e)
+        {
+            if (e.EventId is not (4728 or 4729 or 4732 or 4733 or 4756 or 4757) || !From(e, "Security")) return null;
+            var member = Field(e, "MemberName", "Account Name", "Member");
+            var memberSid = Field(e, "MemberSid", "Security ID", "Member") ?? "";
+            // a rendered message shows the name instead of the SID („LAB-PC\ana”, „BUILTIN\Administrators”)
+            if (!AccountResolver.IsSid(memberSid)) { member ??= memberSid.Length > 0 ? memberSid : null; memberSid = ""; }
+            var groupSid = Field(e, "TargetSid", "Security ID", "Group") ?? "";
+            if (groupSid.Equals(@"BUILTIN\Administrators", StringComparison.OrdinalIgnoreCase)) groupSid = AdministratorsSid;
+            return new GroupChange(e.EventId is 4728 or 4732 or 4756, Field(e, "TargetUserName", "Group Name", "Group"), AccountResolver.IsSid(groupSid) ? groupSid : "",
+                member is null || AccountResolver.IsSid(member) ? null : CommonName(member), memberSid, Actor(e));
+        }
+
+        /// <summary>„CN=ana,CN=Users,DC=lab” → „ana”.</summary>
+        private static string CommonName(string member) => Regex.Match(member, "^CN=((?:[^,\\\\]|\\\\.)+)", RegexOptions.IgnoreCase) is { Success: true } m ? m.Groups[1].Value.Replace("\\", "") : member;
+
+        /// <summary>
+        /// The account name the same events give a SID (4720/4722/4738 and the logons name both). Only account SIDs, and only when all events agree on one name:
+        /// a group event often carries the SID alone.
+        /// </summary>
+        public static Func<string, string?> NamesOfAccounts(IEnumerable<ParsedEvent> events)
+        {
+            var map = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in events)
+            {
+                var (sidName, nameName) = e.EventId switch
+                {
+                    4720 or 4722 or 4738 => ("TargetSid", "TargetUserName"),
+                    4624 => ("TargetUserSid", "TargetUserName"),
+                    4672 or 4688 => ("SubjectUserSid", "SubjectUserName"),
+                    _ => ("", ""),
+                };
+                if (sidName.Length == 0 || !From(e, "Security") || EventFields.Xml(e.XmlData, sidName) is not { } sid || !AccountResolver.IsAccountSid(sid)) continue;
+                if (EventFields.Xml(e.XmlData, nameName) is not { } name) continue;
+                if (!map.TryGetValue(sid, out var names)) map[sid] = names = new(StringComparer.OrdinalIgnoreCase);
+                names.Add(name);
+            }
+            return sid => map.TryGetValue(sid, out var names) && names.Count == 1 ? names.First() : null;
+        }
+
+        // ---------------------------------------------------------------- connected devices
+
+        /// <summary>A device Windows recognised (6416) or installed a driver or service for (UserPnp 20001 / 20003).</summary>
+        public sealed record ConnectedDevice(string Id, string Name, string ClassName, string ClassId, string CompatibleIds, string Service)
+        {
+            /// <summary>USB mass storage or a portable device (phone, camera), as the event itself shows it.</summary>
+            public bool IsUsbStorage =>
+                Id.StartsWith(@"USBSTOR\", StringComparison.OrdinalIgnoreCase) || Id.Contains("USBSTOR#", StringComparison.OrdinalIgnoreCase)
+                || UsbMassStorage.IsMatch(CompatibleIds) || Service.Equals("USBSTOR", StringComparison.OrdinalIgnoreCase) || Service.Equals("UASPStor", StringComparison.OrdinalIgnoreCase)
+                || Id.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) && IsPortable;
+
+            /// <summary>A disk or a portable device, without a sign in the event that it is on USB: it can be an internal disk.</summary>
+            public bool IsOtherStorage => !IsUsbStorage && (IsPortable || ClassName.Equals("DiskDrive", StringComparison.OrdinalIgnoreCase) || SameClass("4d36e967-e325-11ce-bfc1-08002be10318"));
+
+            private bool IsPortable => ClassName.Equals("WPD", StringComparison.OrdinalIgnoreCase) || SameClass("eec5ad98-8080-425f-922a-dabf3de3f69a");
+            private bool SameClass(string guid) => ClassId.Trim('{', '}', ' ').Equals(guid, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // class 08 = mass storage; „USB\Class_08&SubClass_06&Prot_50”
+        private static readonly Regex UsbMassStorage = new(@"USB\\Class_08(?![0-9a-f])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex InstanceInMessage = new(@"Device Instance ID\s+(\S+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        public static ConnectedDevice? Device(ParsedEvent e)
+        {
+            if (e.EventId == 6416 && From(e, "Security"))
+                return Field(e, "DeviceId", "Device ID") is { } id
+                    ? new ConnectedDevice(id, Field(e, "DeviceDescription", "Device Name") ?? "", Field(e, "ClassName", "Class Name") ?? "", Field(e, "ClassId", "Class ID") ?? "", Field(e, "CompatibleIds", "Compatible IDs") ?? "", "") : null;
+            if (e.EventId is 20001 or 20003 && From(e, "UserPnp"))
+            {
+                var instance = Field(e, "DeviceInstanceID")
+                               ?? (!EventFields.HasXml(e) && InstanceInMessage.Match(e.Message ?? "") is { Success: true } m ? m.Groups[1].Value : null);
+                return instance is null ? null
+                    : new ConnectedDevice(instance, Field(e, "DriverDescription") ?? "", "", Field(e, "SetupClass") ?? "", "", e.EventId == 20003 ? Field(e, "ServiceName") ?? "" : "");
+            }
+            return null;
+        }
+
+        // ---------------------------------------------------------------- paths
+
+        /// <summary>The name after the last separator („C:\Windows\explorer.exe” → „explorer.exe”), the same on every system the analysis runs on.</summary>
+        public static string FileName(string? path) => WinPath.GetFileName(path?.Trim().Trim('"') ?? "");
+
+        /// <summary>
+        /// The folder of a file without the drive or volume, in capitals and without prefixes: „C:\Windows\System32\a.exe”, „\Device\HarddiskVolume3\Windows\System32\a.exe”,
+        /// „\SystemRoot\System32\a.exe” and „%windir%\System32\a.exe” are all „\WINDOWS\SYSTEM32”. "" when the path has no folder.
+        /// </summary>
+        public static string Folder(string? path)
+        {
+            var p = (path ?? "").Trim().Trim('"').Replace('/', '\\');
+            foreach (var prefix in new[] { @"\\?\", @"\\.\", @"\??\" })
+                if (p.StartsWith(prefix, StringComparison.Ordinal)) { p = p[prefix.Length..]; break; }
+            p = p.ToUpperInvariant();
+            if (p.StartsWith(@"\DEVICE\HARDDISKVOLUME", StringComparison.Ordinal)) { int i = p.IndexOf('\\', 8); p = i < 0 ? "" : p[i..]; }
+            else if (p.Length > 1 && p[1] == ':') p = p[2..];
+            foreach (var root in new[] { @"\SYSTEMROOT\", @"%SYSTEMROOT%\", @"%WINDIR%\" })
+                if (p.StartsWith(root, StringComparison.Ordinal)) { p = @"\WINDOWS\" + p[root.Length..]; break; }
+            if (p.StartsWith(@"SYSTEM32\", StringComparison.Ordinal)) p = @"\WINDOWS\" + p;   // „system32\DRIVERS\x.sys” of a service
+            int cut = p.LastIndexOf('\\');
+            return cut <= 0 ? "" : p[..cut];
+        }
+
+        /// <summary>A folder any user can write to: AppData, Temp, Downloads, Users\Public, ProgramData (without the parts Windows keeps for itself).</summary>
+        public static bool IsUserFolder(string? path) => !string.IsNullOrEmpty(path) && Correlation.IsUserWritable(path.Replace('/', '\\'));
+
+        /// <summary>The program part of a command line or a service file.</summary>
+        public static string ProgramOf(string commandLine) => CommandFact.Split(commandLine.Trim()).Program;
+
+        // ---------------------------------------------------------------- text for the screen
+
+        /// <summary>
+        /// Text written by whoever ran a command, made safe to show: line breaks become spaces, control, direction and invisible characters become visible, the word after a
+        /// password option is hidden, and a long text is cut with „…”.
+        /// </summary>
+        public static string Shown(string? text, int max = 300)
+        {
+            var s = (text ?? "").ReplaceLineEndings(" ").Trim();
+            foreach (var secret in Secrets) s = secret.Replace(s, "$1•••");
+            var sb = new StringBuilder(Math.Min(s.Length, max) + 16);
+            foreach (var r in s.EnumerateRunes())
+            {
+                if (sb.Length >= max) { sb.Append('…'); break; }
+                if (r.Value == '\t') sb.Append(' ');
+                else if (Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) sb.Append($"⟨U+{r.Value:X4}⟩");
+                else sb.Append(r.ToString());
+            }
+            return sb.ToString();
+        }
+
+        // „-p parola”, „/password:parola”; „-u nume:parola” (curl); „https://nume:parola@…”; ConvertTo-SecureString 'parola'
+        private static readonly Regex[] Secrets = new[]
+        {
+            @"((?:^|\s)[-/](?:p|pw|pwd|pass|passwd|password|parola|rp)(?:\s+|[:=]\s*))(?:""[^""]*""|(?![-/])\S+)", @"((?:^|\s)(?:-u|--user|--proxy-user)\s+[^\s:]+:)\S+", @"(://[^/\s:@]+:)[^/\s@]+(?=@)",
+            @"(ConvertTo-SecureString\s+(?:-String\s+)?)(?:'[^']*'|""[^""]*"")",
+        }.Select(p => new Regex(p, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToArray();
+    }
+
+    /// <summary>One command: the program by its file name and its arguments as whole words, without quotation marks.</summary>
+    public sealed class CommandFact
+    {
+        public CommandFact(string? commandLine, string? image = null, string? originalName = null)
+        {
+            Text = commandLine?.Trim() ?? "";
+            var (first, rest) = Split(ComSpec.Replace(Text, "cmd.exe"));
+            Image = string.IsNullOrWhiteSpace(image) ? first : image.Trim();
+            Program = WithExtension(EventFacts.FileName(Image));
+            OriginalName = originalName is null ? "" : WithExtension(originalName.Trim());
+            Rest = rest.Trim();
+            Args = Words(Rest);
+        }
+
+        /// <summary>The command line as the event gives it; "" when the event has none.</summary>
+        public string Text { get; }
+        /// <summary>The program's file, with its folder when the event gives it.</summary>
+        public string Image { get; }
+        /// <summary>The program's file name („vssadmin.exe”).</summary>
+        public string Program { get; }
+        /// <summary>The name the program was built with (Sysmon): the same after somebody renames the file.</summary>
+        public string OriginalName { get; }
+        /// <summary>The command line after the program, as written.</summary>
+        public string Rest { get; }
+        public IReadOnlyList<string> Args { get; }
+
+        /// <summary>The program is one of these, by its whole file name or by the name it was built with.</summary>
+        public bool Is(params string[] programs) =>
+            programs.Contains(Program, StringComparer.OrdinalIgnoreCase) || OriginalName.Length > 0 && programs.Contains(OriginalName, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>An argument is exactly one of these words.</summary>
+        public bool Has(params string[] words) => Args.Any(a => words.Contains(a, StringComparer.OrdinalIgnoreCase));
+
+        /// <summary>An option /x or -x, alone or with a value („/for=C:”, „/quiet”).</summary>
+        public bool HasOption(params string[] names) => names.Any(n => Option(n) is not null);
+
+        /// <summary>The value written with an option („/maxsize=401MB” → „401MB”), "" for an option without one, null when the option is not there.</summary>
+        public string? Option(string name)
+        {
+            foreach (var a in Args)
+                if (a.Length > name.Length && a[0] is '/' or '-' && a.TrimStart('-', '/') is var word && word.StartsWith(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (word.Length == name.Length) return "";
+                    if (word[name.Length] is '=' or ':') return word[(name.Length + 1)..];
+                }
+            return null;
+        }
+
+        // start "title" /b /min program …: what counts is the program
+        private static readonly Regex StartCommand = new(@"^start(?:\.exe)?\s+(?:""[^""]*""\s+)?(?:/\w+\s+)*(?=\S)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex QuotedProgram = new(@"^""[^""]+\.(?:exe|com|bat|cmd)""$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex ShellSwitch = new(@"(?:^|\s)/[ckr](?=[\s""]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>The commands given to cmd.exe after /c or /k, split at &amp; and |; empty for another program.</summary>
+        public IEnumerable<CommandFact> Nested()
+        {
+            if (!Is("cmd.exe") || ShellSwitch.Match(Rest) is not { Success: true } m) yield break;
+            var text = Rest[(m.Index + m.Length)..].Trim();
+            // cmd /c "a & b": cmd takes off the first and the last quotation mark, unless they hold only the path of a program
+            if (text.Length > 1 && text[0] == '"' && !QuotedProgram.IsMatch(text)) text = text.LastIndexOf('"') is > 0 and var last ? text[1..last] + text[(last + 1)..] : text[1..];
+            foreach (var part in SplitOutsideQuotes(text.Replace("^", ""), "&|"))
+                if (StartCommand.Replace(part.Trim().TrimStart('@'), "") is { Length: > 0 } command) yield return new CommandFact(command);
+        }
+
+        /// <summary>The program (quoted, or up to the first program extension that ends a word when an unquoted path has spaces) and what follows it.</summary>
+        internal static (string Program, string After) Split(string text)
+        {
+            if (text.Length == 0) return ("", "");
+            if (text[0] == '"')
+            {
+                int end = text.IndexOf('"', 1);
+                return end < 0 ? (text[1..], "") : (text[1..end], text[(end + 1)..]);
+            }
+            int cut = text.AsSpan().IndexOfAny(' ', '\t', '\n');
+            if (cut < 0) return (text, "");
+            if (text.AsSpan(0, cut).IndexOf('\\') >= 0 && !ProgramExtension.IsMatch(text[..cut]) && ProgramPath.Match(text) is { Success: true } m)
+                return (m.Value, text[m.Length..]);
+            return (text[..cut], text[cut..]);
+        }
+
+        private static readonly Regex ComSpec = new("%comspec%", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex ProgramExtension = new(@"\.(?:exe|com|sys|scr|bat|cmd|ps1|dll)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex ProgramPath = new(@"^[^""\r\n]+?\.(?:exe|com|sys|scr|bat|cmd|ps1|dll)(?=\s|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static string WithExtension(string name) => name.Length == 0 || name.Contains('.') ? name : name + ".exe";
+
+        /// <summary>The words of a command line as Windows splits them: a space inside quotation marks does not end a word, \" is a quotation mark.</summary>
+        internal static List<string> Words(string text)
+        {
+            var words = new List<string>();
+            var sb = new StringBuilder();
+            bool quoted = false, any = false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '\\' && i + 1 < text.Length && text[i + 1] == '"') { sb.Append('"'); i++; any = true; }
+                else if (c == '"') { quoted = !quoted; any = true; }
+                else if (char.IsWhiteSpace(c) && !quoted)
+                {
+                    if (any) words.Add(sb.ToString());
+                    sb.Clear();
+                    any = false;
+                }
+                else { sb.Append(c); any = true; }
+            }
+            if (any) words.Add(sb.ToString());
+            return words;
+        }
+
+        internal static IEnumerable<string> SplitOutsideQuotes(string text, string separators)
+        {
+            char quote = '\0';
+            int from = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (quote != '\0') { if (c == quote) quote = '\0'; }
+                else if (c == '"') quote = c;
+                else if (separators.Contains(c))
+                {
+                    if (i > from) yield return text[from..i];
+                    from = i + 1;
+                }
+            }
+            if (from < text.Length) yield return text[from..];
+        }
+    }
+
+    /// <summary>
+    /// The text of a PowerShell script: <see cref="Code"/> is what runs, without the comments, so that a word in a comment is never taken for something the script does.
+    /// </summary>
+    public sealed class ScriptFact
+    {
+        public ScriptFact(string text, bool continued = false)
+        {
+            Text = text;
+            Code = WithoutComments(text, continued);
+        }
+
+        public string Text { get; }
+        public string Code { get; }
+
+        /// <summary>
+        /// The programs the script starts, one per statement whose first word is one of <paramref name="programs"/> (names without extension): „vssadmin delete shadows /all”,
+        /// „&amp; "C:\Windows\System32\vssadmin.exe" …”, „Start-Process vssadmin -ArgumentList '…'”. A name inside a text the script only writes or compares is not a start.
+        /// </summary>
+        public IEnumerable<CommandFact> Commands(IReadOnlySet<string> programs)
+        {
+            if (!programs.Any(p => Code.Contains(p, StringComparison.OrdinalIgnoreCase))) yield break;
+            foreach (var start in Starts())
+            {
+                var statement = start;
+                if (statement[0] == '\'') statement = "\"" + (statement.IndexOf('\'', 1) is > 0 and var q ? statement[1..q] + "\"" + statement[(q + 1)..] : statement[1..]);
+                var (first, rest) = CommandFact.Split(statement);
+                var name = EventFacts.FileName(first);
+                if (name.Equals("Start-Process", StringComparison.OrdinalIgnoreCase) || name.Equals("saps", StringComparison.OrdinalIgnoreCase) || name.Equals("start", StringComparison.OrdinalIgnoreCase))
+                {
+                    var words = CommandFact.Words(StartOptions.Replace(rest.Replace('\'', '"'), " ").Replace(',', ' ')).SelectMany(w => w.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToList();
+                    if (words.Count == 0) continue;
+                    name = EventFacts.FileName(words[0]);
+                    statement = string.Join(' ', words);
+                }
+                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+                if (programs.Contains(name)) yield return new CommandFact(statement);
+            }
+        }
+
+        /// <summary>
+        /// The statements that can start something, from their first word on: without „$x = ” and the call operators &amp; and . Left out are a text in quotation marks that no
+        /// operator calls and the „name = value” lines of a table: PowerShell runs neither.
+        /// </summary>
+        public IEnumerable<string> Starts()
+        {
+            foreach (var raw in Statements(Code))
+            {
+                var bare = Assignment.Replace(raw.Trim(), "");
+                var called = bare.TrimStart('&', '.', ' ', '\t');
+                if (called.Length == 0 || called[0] is '"' or '\'' && called.Length == bare.Length || TableLine.IsMatch(called)) continue;
+                yield return called;
+            }
+        }
+
+        private static readonly Regex TableLine = new(@"^[\w.-]+\s*=", RegexOptions.CultureInvariant);
+
+        private static readonly Regex Assignment = new(@"^(?:\[[\w.\[\]]+\]\s*)?\$[\w:]+\s*\+?=\s*", RegexOptions.CultureInvariant);
+        // the options of Start-Process itself, with the value of those that take one; -FilePath and -ArgumentList only lose their name
+        private static readonly Regex StartOptions = new(@"-(?:Verb|WindowStyle|WorkingDirectory|Credential|RedirectStandard\w+)\s+(?:""[^""]*""|\S+)|-[A-Za-z]+(?=\s|$)(?<=-(?:FilePath|ArgumentList|Args|NoNewWindow|Wait|PassThru|LoadUserProfile|UseNewEnvironment))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>The statements of the code: split at line ends, ; | and brackets, never inside quotation marks; a line that ends in ` goes on.</summary>
+        internal static IEnumerable<string> Statements(string code)
+        {
+            char quote = '\0';
+            int from = 0;
+            for (int i = 0; i < code.Length; i++)
+            {
+                char c = code[i];
+                if (c == '`' && quote != '\'') { i++; continue; }
+                if (quote != '\0') { if (c == quote) quote = '\0'; continue; }
+                if (c is '"' or '\'') { quote = c; continue; }
+                if (c is '\n' or ';' or '|' or '{' or '}' or '(' or ')')
+                {
+                    if (i > from) yield return code[from..i].Replace("`\r", " ").Replace("`", "");
+                    from = i + 1;
+                }
+            }
+            if (from < code.Length) yield return code[from..];
+        }
+
+        /// <summary>
+        /// The script without „# …” and „&lt;# … #&gt;”. A # inside a text or a word (a color, „C#”) is not a comment. The later part of a long script can start inside a
+        /// comment that was opened in the part before: up to its end it is a comment too.
+        /// </summary>
+        internal static string WithoutComments(string text, bool continued = false)
+        {
+            int i = 0;
+            if (continued && text.IndexOf("#>", StringComparison.Ordinal) is >= 0 and var close && (text.IndexOf("<#", StringComparison.Ordinal) is var open && (open < 0 || open > close))) i = close + 2;
+            var sb = new StringBuilder(text.Length);
+            char quote = '\0';
+            bool here = false;   // inside @" … "@ or @' … '@
+            for (; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (here)
+                {
+                    if (c == quote && i + 1 < text.Length && text[i + 1] == '@' && (i == 0 || text[i - 1] == '\n')) { here = false; quote = '\0'; }
+                }
+                else if (quote != '\0')
+                {
+                    if (c == '`' && quote == '"' && i + 1 < text.Length) { sb.Append(c); c = text[++i]; }
+                    else if (c == quote) quote = '\0';
+                }
+                else if (c is '"' or '\'')
+                {
+                    quote = c;
+                    here = i > 0 && text[i - 1] == '@' && i + 1 < text.Length && text[i + 1] is '\r' or '\n';
+                }
+                else if (c == '<' && i + 1 < text.Length && text[i + 1] == '#')
+                {
+                    int end = text.IndexOf("#>", i + 2, StringComparison.Ordinal);
+                    if (end < 0) break;
+                    i = end + 1;
+                    c = ' ';
+                }
+                else if (c == '#' && (i == 0 || char.IsWhiteSpace(text[i - 1]) || text[i - 1] is ';' or '(' or ')' or '{' or '}' or '|' or ','))
+                {
+                    int end = text.IndexOf('\n', i);
+                    if (end < 0) break;
+                    i = end;
+                    c = '\n';
+                }
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
+    }
+}

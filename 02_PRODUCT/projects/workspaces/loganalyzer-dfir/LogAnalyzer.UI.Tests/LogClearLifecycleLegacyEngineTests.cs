@@ -16,7 +16,8 @@ namespace LogAnalyzer.UI.Tests
     {
         private static ParsedEvent Ev(int id, string msg = "", int hour = 12) => new()
         {
-            EventId = id, MachineName = "SRV-01", Message = msg, TimeCreated = new DateTime(2026, 9, 19, hour, 0, 0, DateTimeKind.Utc), ProviderName = "Microsoft-Windows-Eventlog",
+            EventId = id, MachineName = "SRV-01", Message = msg, TimeCreated = new DateTime(2026, 9, 19, hour, 0, 0, DateTimeKind.Utc),
+            ProviderName = id == 4688 ? "Microsoft-Windows-Security-Auditing" : "Microsoft-Windows-Eventlog",
         };
 
         [Theory]

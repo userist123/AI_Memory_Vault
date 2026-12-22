@@ -123,7 +123,7 @@ namespace LogAnalyzer.UI.Tests
         [Fact]
         public void Finding3_PsExec_started_here_names_its_account_and_the_service_side_names_no_one()
         {
-            var cmd = Tell(Ev(4688, D("SubjectUserName", "labadmin"), @"C:\Tools\PsExec.exe \\LAB-WS02 cmd"));
+            var cmd = Tell(Ev(4688, D("SubjectUserName", "labadmin") + D("NewProcessName", @"C:\Tools\PsExec.exe") + D("CommandLine", @"C:\Tools\PsExec.exe \\LAB-WS02 cmd")));
             Assert.Contains("utilizatorul cu contul „labadmin” a pornit aici un program care rulează comenzi pe alt calculator, prin rețea", cmd);
             Assert.DoesNotContain("PsExec", cmd);
             var install = Tell(Ev(7045, D("ServiceName", "PSEXESVC") + D("ImagePath", @"%SystemRoot%\PSEXESVC.exe") + D("AccountName", "LocalSystem"), "PSEXESVC"));
@@ -135,15 +135,17 @@ namespace LogAnalyzer.UI.Tests
         [Fact]
         public void Finding4_a_typed_command_says_what_was_typed_and_that_the_result_is_not_in_the_event()
         {
-            var add = Tell(Ev(4688, D("SubjectUserName", "labadmin"), "net user labbackup$ P@ssw0rd1 /add"));
+            // the command as Windows records it, in the CommandLine field of the event (until 2026-12 these tests gave it only as the message, which no 4688 looks like)
+            static ParsedEvent Cmd(string line) => Ev(4688, D("SubjectUserName", "labadmin") + D("CommandLine", line.Replace("\"", "&quot;")));
+            var add = Tell(Cmd("net user labbackup$ P@ssw0rd1 /add"));
             Assert.Contains("utilizatorul cu contul „labadmin” a dat comanda de creare a unui cont nou „labbackup$” („net user … /add”); rezultatul nu se vede în acest eveniment", add);
             Assert.DoesNotContain("P@ssw0rd1", add);
-            var noName = Tell(Ev(4688, D("SubjectUserName", "labadmin"), "net user /add"));
+            var noName = Tell(Cmd("net user /add"));
             Assert.Contains("a dat comanda de creare a unui cont nou („net user … /add”)", noName);
             Assert.DoesNotContain("?", noName);
-            var wipe = Tell(Ev(4688, D("SubjectUserName", "labadmin"), "wevtutil cl \"Windows PowerShell\""));
+            var wipe = Tell(Cmd("wevtutil cl \"Windows PowerShell\""));
             Assert.Contains("utilizatorul cu contul „labadmin” a dat comanda de golire a jurnalului „Windows PowerShell”", wipe);
-            var wipe2 = Tell(Ev(4688, D("SubjectUserName", "labadmin"), "wevtutil.exe cl Security"));
+            var wipe2 = Tell(Cmd("wevtutil.exe cl Security"));
             Assert.Contains("a dat comanda de golire a jurnalului „Security”", wipe2);
         }
 

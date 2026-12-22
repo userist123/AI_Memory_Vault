@@ -90,16 +90,21 @@ namespace LogAnalyzer.UI.Tests
         public void No_live_alert_carries_a_combined_or_invented_technique()
         {
             var e = new LiveSecurityMonitoringEngine();
-            foreach (var text in new[] { "rtcore64.sys loaded", "rubber ducky payload", "lumma stealer", "rowhammer", "fansmitter acoustic" })
+            foreach (var ev in new[] { WindowsEvents.DriverLoaded(@"C:\Users\Public\RTCore64.sys"), Cmd("PsExec.exe \\\\LAB-WS02 cmd"), WindowsEvents.ServiceInstalled("x", @"C:\Users\Public\x.exe") })
             {
-                var a = e.EvaluateLiveEvent(Cmd(text));
+                var a = e.EvaluateLiveEvent(ev);
                 Assert.NotNull(a);
-                Assert.DoesNotContain("/", a!.MitreTechniqueId ?? "");
-                Assert.DoesNotContain(" ", a.MitreTechniqueId ?? "");
+                Assert.Matches(@"^T\d{4}(\.\d{3})?$", a!.MitreTechniqueId);
             }
-            Assert.Equal("", e.EvaluateLiveEvent(Cmd("rowhammer"))!.MitreTechniqueId);
-            Assert.Contains("NEVERIFICAT", e.EvaluateLiveEvent(Cmd("rowhammer"))!.Title);
         }
+
+        [Theory]
+        [InlineData("rtcore64.sys loaded")]
+        [InlineData("rubber ducky payload")]
+        [InlineData("lumma stealer")]
+        [InlineData("rowhammer")]
+        [InlineData("fansmitter acoustic")]
+        public void A_word_in_a_command_is_not_an_alert(string text) => Assert.Null(new LiveSecurityMonitoringEngine().EvaluateLiveEvent(Cmd(text)));
 
         [Fact]
         public void The_same_alert_on_the_same_station_is_shown_once_and_its_repeats_are_kept_on_it()
