@@ -202,6 +202,36 @@ def test_a_weak_trigger_alone_is_not_enough_for_a_repair(prompt, skill):
     assert sp.select(without_repair, "implement", REG)["id"] == skill
 
 
+# prompt-director answers these differently, so they are not in the shared file
+@pytest.mark.parametrize("prompt,want", [
+    ("Debug the login flow first. After that, hardening for the whole server", "aplicatie-securizata"),
+    ("Please fix the CI. Also: is our cookie banner OK under GDPR?", "analist-juridic"),
+    ("Fix the typo, then hardening of the nginx config", "aplicatie-securizata"),
+    ("Fix the landing page, the form does not submit", None),
+    ("Landing page-ul nu se mai deschide, repară-l", None),
+    ("Repara landing page-ul", None),
+    ("Fix the broken link on the landing page", None),
+    ("debug the three.js scene", None),
+    ("Repara, te rog, scena 3d", None),
+    ("The three.js scene crashes, fix it", None),
+    ("Scena three.js crapa pe telefon, repar-o", None),
+    ("Fix the camera in the three.js scene", None),
+    ("Fix the header and the landing page", None),
+    ("Repara headerul si landing page-ul", None),
+    ("Fix the header, the footer and the landing page", None),
+    ("Fix the typo in the threat model", None),
+    ("There is a typo in the threat model, fix it", None),
+    ("Repara linkul rupt din pagina web", None),
+    ("Fix the online store checkout", None),
+    ("Fix the header, then the landing page", None),
+    ("The deploy breaks the three.js scene, fix it", None),
+    ("Fix the button under the landing page title", None),
+    ("Fix the header and tell me why the landing page flickers", None),
+])
+def test_a_repair_verb_counts_only_for_the_thing_it_repairs(prompt, want, route_class):
+    assert _skill_of(sp.select(prompt, route_class(prompt), REG)) == want
+
+
 @pytest.mark.parametrize("prompt,want", [
     ("Build a landing page for a company that fixes phones", "designer-ui"),
     ("Fa un landing page pentru un atelier unde poti sa repari bicicleta", "designer-ui"),
@@ -407,6 +437,8 @@ def test_a_200_kb_prompt_stays_fast():
     for text in ("ce spune legea " * 14000, "scrie-mi " * 23000, "evtx" * 50000, "landing page care " * 11000,
                  "landing page care " * 220 + "si repara " * 20000, "no gdpr yet " * 17000):
         assert _timed(lambda: (sp.select(text, "design", REG), sp.local_only_hits(text, REG))) < 1.0
+    chain = "ab" + "-mi" * 66_000 + "x"  # was read again from every pronoun: over a minute
+    assert _timed(lambda: (sp.select(chain, "design", REG), sp.local_only_hits(chain, REG))) < 1.0
 
 
 # ---- sidecar fields ----------------------------------------------------------------------------------------------------

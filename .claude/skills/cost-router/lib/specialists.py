@@ -29,6 +29,8 @@ import json
 import os
 import re
 import unicodedata
+from bisect import bisect_left, bisect_right
+from operator import itemgetter
 from pathlib import Path
 
 REGISTRY = Path(__file__).resolve().parent.parent / "registry.json"
@@ -169,7 +171,9 @@ def _entries(data) -> dict | None:
 _WORD = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
 STEM_SUFFIX_MAX = 6  # letters a declared stem may be followed by: "legislati" covers legislatia, legislatiei
 # "repara-l" keeps its pronoun in every view: it says that the thing already named is what has to be repaired
-_CLITICS = re.compile(r"(?<=[a-z]{2})(?<!repara)(?<!repar)(?<!corecteaza)(?<!depaneaza)(?:-(?:mi|ne|le|l|i|o))+(?![a-z0-9-])")
+# A chain of pronouns is read once, from its first one; a run of "-mi-mi-mi" would otherwise cost its length squared.
+_CLITICS = re.compile(r"(?<=[a-z]{2})(?<!repara)(?<!repar)(?<!corecteaza)(?<!depaneaza)(?<!-mi)(?<!-ne)(?<!-le)(?<!-l)(?<!-i)(?<!-o)"
+                      r"(?:-(?:mi|ne|le|l|i|o))++(?![a-z0-9-])")
 
 
 def without_clitics(folded: str) -> str:
@@ -247,7 +251,19 @@ _WORK = re.compile(
     r"vreau|vrem|doresc|am nevoie de|imi trebuie|build|make|create|add|write|implement|design|generate|develop|draft|"
     r"prepare|update|run|do|perform|check|review|analy[sz]e|assess|need|want)(?:-[a-z]+)*"
     r"(?: (?!(?:sa|to|fix|debug|repara?|corecteaza|depaneaza)(?![a-z0-9]))[^ .!?,;:]+){0,2} $")
-_DESCRIBES = re.compile(r"(?<![a-z0-9])(?:care|unde|who|that|which|where) [^.!?,;:]*$")
+# The thing named is a rule to keep ("nu respecta GDPR", "GDPR compliant", "ce cere GDPR"), or what is missing from it is
+# what gets repaired ("the gaps in our threat model"): that is work on it too.
+_RULE = re.compile(
+    r"(?<![a-z0-9])(?:respect(?:a|e|i|am|s)?|incalc(?:a|am|i)|cere|prevede|spune|zice|impune|interzice|permite|conform[ae]?|potrivit|"
+    r"violat(?:e|es|ing)|breach(?:es|ing)?|compl(?:y|ies|ying)|compliant|according to|required by|(?:ok|allowed|legal|fix|change) under|"
+    r"gaps?|holes?|lipsuri(?:le)?|goluri(?:le)?)(?: (?!(?:the|a|an) )[^ .!?,;:]+){0,2} $")
+_RULE_SAYS = re.compile(r" (?:requires?|says?|allows?|forbids?|demands?|complian(?:t|ce)|cere|prevede|spune|zice|impune|interzice|permite)(?![a-z0-9])")
+_DESCRIBES = re.compile(r"(?<![a-z0-9])(?:care|unde|who|that|which|where|ce (?:trebuie |pot )?sa|cum sa) [^.!?,;:]*$")
+# What stands between a repair verb and the thing it repairs. A new sentence, the next step or a purpose is about
+# something else ("fix the tests, then a threat model"); "then the footer" goes on with the same repair.
+_ELSEWHERE = re.compile(
+    r"[.!?] |[;\n]|(?<![a-z0-9])(?:(?:then|next|after that|afterwards)(?! (?:the|our|my) )|separately|apoi|dupa aceea|separat"
+    r"|so that|so it|ca sa|astfel incat)(?![a-z0-9])")
 _WINDOW = 80  # characters looked at in front of a trigger
 
 
@@ -255,7 +271,7 @@ def _ruled_out(text: str, trigger: str, start: int, end: int) -> bool:
     """The owner refuses the thing this occurrence names."""
     before = text[max(0, start - _WINDOW):start]
     m = _NEGATED.search(before)
-    if not m or _STATE.match(trigger) or _MISSING.search(before):
+    if not m or _STATE.match(trigger) or _MISSING.search(before) or text.startswith(" compliant", end):
         return False
     return not (m[0].startswith(("no ", "fara ", "without ")) and _NEEDED.match(text, end))
 
@@ -268,13 +284,16 @@ def _orders(text: str) -> list:
 def _repaired(text: str, orders: list, start: int, end: int) -> bool:
     """The request repairs the thing named at start:end instead of working on it."""
     before = text[max(0, start - _WINDOW):start]
-    if _WORK.search(before):
+    if _WORK.search(before) or _RULE.search(before) or _RULE_SAYS.match(text, end):
         return False
-    if _FAULT.search(before) or (orders and orders[0][0] < start):
+    i = bisect_right(orders, start, key=itemgetter(0))
+    order = orders[i - 1][0] if i else -_WINDOW
+    if _FAULT.search(before) or start - order < _WINDOW and not _ELSEWHERE.search(text, order, start):
         return True
-    after, itself = next((o for o in orders if o[0] >= end), (None, False))
-    if after is None:
+    i = bisect_left(orders, end, i, key=itemgetter(0))
+    if i == len(orders):
         return False
+    after, itself = orders[i]
     between = text[max(end, after - _WINDOW):after]
     # "landing page pentru un atelier care vinde si repara biciclete": the verb belongs to the workshop
     if _DESCRIBES.search(between):
