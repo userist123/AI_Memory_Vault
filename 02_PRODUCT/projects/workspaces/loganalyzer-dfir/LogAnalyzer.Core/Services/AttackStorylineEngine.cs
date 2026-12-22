@@ -20,7 +20,7 @@ namespace LogAnalyzer.Core.Services
             return t.Count == 0 ? (null, null) : (t.Min(), t.Max());
         }
 
-        /// <param name="Techniques">MITRE ATT&amp;CK techniques, without the number of the sub-technique. One that serves several tactics stands where an analyst looks for it first.</param>
+        /// <param name="Techniques">The MITRE ATT&amp;CK techniques the rules of the application name; the number before the dot decides. One that serves several tactics stands where an analyst looks for it first.</param>
         private sealed record Stage(string Tactic, string Techniques)
         {
             public string Name { get; } = RoLabels.Category(Tactic);
@@ -28,22 +28,22 @@ namespace LogAnalyzer.Core.Services
 
         private static readonly Stage[] Stages =
         [
-            new("Initial Access", "T1078 T1091 T1133 T1189 T1190 T1195 T1199 T1200 T1566"),
-            new("Execution", "T1047 T1059 T1106 T1129 T1203 T1204 T1569"),
-            new("Persistence", "T1037 T1053 T1098 T1136 T1137 T1197 T1505 T1542 T1543 T1546 T1547 T1554 T1574"),
-            new("Privilege Escalation", "T1068 T1134 T1548 T1611"),
-            new("Defense Evasion", "T1006 T1014 T1027 T1036 T1055 T1070 T1112 T1127 T1140 T1202 T1207 T1218 T1222 T1484 T1497 T1553 T1562 T1564 T1599 T1620"),
-            new("Credential Access", "T1003 T1040 T1056 T1110 T1187 T1212 T1539 T1552 T1555 T1556 T1557 T1558 T1606 T1621 T1649"),
-            new("Discovery", "T1007 T1012 T1016 T1018 T1033 T1046 T1049 T1057 T1069 T1082 T1083 T1087 T1124 T1135 T1201 T1482 T1518"),
-            new("Lateral Movement", "T1021 T1072 T1210 T1534 T1550 T1563 T1570"),
-            new("Collection", "T1005 T1025 T1039 T1074 T1113 T1114 T1115 T1119 T1123 T1125 T1213 T1560"),
-            new("Command and Control", "T1001 T1008 T1071 T1090 T1095 T1102 T1104 T1105 T1132 T1219 T1568 T1571 T1572 T1573"),
-            new("Exfiltration", "T1011 T1020 T1029 T1030 T1041 T1048 T1052 T1537 T1567"),
-            new("Impact", "T1485 T1486 T1489 T1490 T1491 T1495 T1496 T1498 T1499 T1529 T1531 T1561 T1565"),
+            new("Initial Access", "T1078 T1091 T1133 T1189 T1190 T1195 T1200 T1566"),
+            new("Execution", "T1047 T1059 T1106 T1204 T1569"),
+            new("Persistence", "T1053 T1098 T1136 T1137 T1197 T1505 T1542.001 T1543 T1546.003 T1547 T1574.001"),
+            new("Privilege Escalation", "T1068 T1134 T1548"),
+            new("Defense Evasion", "T1014 T1027 T1036 T1055 T1070 T1112 T1127.001 T1140 T1202 T1207 T1218 T1222.001 T1484.001 T1562 T1564.004 T1599"),
+            new("Credential Access", "T1003 T1040 T1110 T1539 T1555 T1556 T1557 T1558 T1621 T1649"),
+            new("Discovery", "T1018 T1033 T1046 T1057 T1082 T1083 T1087 T1135"),
+            new("Lateral Movement", "T1021 T1550 T1563 T1570"),
+            new("Collection", "T1005 T1039 T1074 T1114 T1560"),
+            new("Command and Control", "T1071 T1095 T1105 T1219 T1568.002 T1572 T1573"),
+            new("Exfiltration", "T1041 T1048 T1052 T1567"),
+            new("Impact", "T1485 T1486 T1489 T1490 T1498 T1499 T1529 T1565"),
         ];
 
         private static readonly Dictionary<string, Stage> ByTechnique =
-            Stages.SelectMany(s => s.Techniques.Split(' ').Select(t => (Id: t, Stage: s))).ToDictionary(x => x.Id, x => x.Stage, StringComparer.OrdinalIgnoreCase);
+            Stages.SelectMany(s => s.Techniques.Split(' ').Select(t => (Id: t.Split('.')[0], Stage: s))).ToDictionary(x => x.Id, x => x.Stage, StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Categories of the case findings that tell how a station is set up or used, not what somebody did to it; a technique on such a finding says what the setting would allow.</summary>
         private static readonly HashSet<string> NotAStep =
