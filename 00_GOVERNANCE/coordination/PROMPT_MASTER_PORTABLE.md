@@ -29,9 +29,9 @@ commit `2bd9251` · audited 2026-09-12, see `PROVENANCE.json`.
 | **Claude (web/desktop)** | Settings → Capabilities → Skills, or paste the block below into a Project's custom instructions |
 | **ChatGPT** | Customize ChatGPT → custom instructions, or a Project's instructions; paste the block below |
 | **Gemini (app)** | a Gem's instructions; paste the block below |
-| **Antigravity** | reads this repository's `.agents/skills`; or point it at this file |
-| **Codex** | reads this repository's `.agents/skills` too; or reference `.agents/skills/prompt-master/SKILL.md` by path |
-| **Gemini CLI** | reads this repository's `.agents/skills` too; or reference `.agents/skills/prompt-master/SKILL.md` by path |
+| **Antigravity** | point it at this file, or at `.agents/skills/prompt-master/SKILL.md` by path |
+| **Codex** | reference `.agents/skills/prompt-master/SKILL.md` by path |
+| **Gemini CLI** | reference `.agents/skills/prompt-master/SKILL.md` by path |
 | **Perplexity** | Spaces → AI Instructions; paste the block below |
 | **Ollama / local** | put the block in a `Modelfile` `SYSTEM` directive |
 

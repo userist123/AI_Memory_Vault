@@ -176,7 +176,8 @@ def left_for_you(program: str, log) -> None:
         steps.append([f"Add the \"Block for every folder\" of {GUIDE} to {GLOBAL_FILE[program]}, so that {title} "
                       "uses them outside this repository too."])
     steps.append([f"Start {title} again; a running session does not see new skills."])
-    log("Left for you:")
+    log("Left for you:" + (" (commands for PowerShell; in Git Bash leave out the \"& \" at the start)"
+                           if python.startswith("& ") else ""))
     for number, (text, *commands) in enumerate(steps, 1):
         log(f"  {number}. {text}")
         for command in commands:

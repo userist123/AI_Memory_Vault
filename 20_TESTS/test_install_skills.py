@@ -161,6 +161,7 @@ def test_an_edited_cost_router_package_is_reported_and_left_alone(run, program):
     edited = page.read_bytes()
     code, text = run(program, "--apply")
     assert code == 1 and page.read_bytes() == edited
+    assert "edited by hand" in text and "older tool" not in text
     assert re.search(r"^  cost-router: \S", text, re.M)
     good, bad = ins.look(ins.sm.build_manifest(), program)
     assert set(bad) == {ins.OWN} and "SKILL.md" in bad[ins.OWN] and ins.OWN not in good
@@ -170,6 +171,16 @@ def test_an_edited_cost_router_package_is_reported_and_left_alone(run, program):
     assert Path(words[1]).resolve() == Path(ins.bps.__file__).resolve() and "--force" in words
     assert ins.bps.main(words[2:]) == 0
     assert run(program, "--apply")[0] == 0 and edited in [p.read_bytes() for p in page.parent.glob("SKILL.md.user-backup-*")]
+
+
+def test_a_cost_router_of_an_older_tool_is_not_called_an_edit_only(run):
+    """The older tool left no package_manifest.json, so nobody can tell an edit from an older release."""
+    run("antigravity", "--apply")
+    package = ins.folder_of("antigravity") / ins.OWN
+    (package / ins.bps.MANIFEST).unlink()
+    (package / "SKILL.md").write_bytes(b"older\n")
+    code, text = run("antigravity", "--apply")
+    assert code == 1 and "SKILL.md (differs from this package: installed by an older tool, or edited by hand?)" in text
 
 
 def _link(place: Path, target: Path) -> None:
@@ -301,6 +312,14 @@ def test_it_asks_for_the_python_packages_that_are_missing(run, monkeypatch, abse
     if pip:
         wanted = pip[0].split(" pip install ")[1].split()
         assert len(wanted) == len(absent) and all(pin in pins for pin in wanted), wanted
+
+
+def test_commands_for_powershell_say_what_git_bash_needs(monkeypatch):
+    for python, wanted in (('& "C:/Program Files/Python/python.exe"', 1), ("python", 0)):  # hygiene: intentional-absolute-path
+        monkeypatch.setattr(ins, "interpreter", lambda: python)
+        said: list[str] = []
+        ins.left_for_you("codex", said.append)
+        assert sum("Git Bash" in line for line in said) == wanted, said
 
 
 def test_the_printed_python_is_the_one_that_runs_the_script(monkeypatch, tmp_path):

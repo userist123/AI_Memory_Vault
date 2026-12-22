@@ -4,9 +4,12 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "30_SCRIPTS" / "skills" / "usage_report.py"
@@ -144,6 +147,17 @@ def test_cli_runs_isolated(tmp_path):
                         "--today", TODAY.isoformat()], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert (out / "report.md").is_file()
+
+
+@pytest.mark.parametrize("codepage", ["cp1252", "ascii"])
+def test_a_folder_name_the_console_cannot_show_is_no_error(tmp_path, codepage):
+    home = _home(tmp_path)
+    out = tmp_path / "\u0218tefan"
+    # without -I, which would ignore the code page
+    r = subprocess.run([sys.executable, str(SCRIPT), "--home", str(home), "--out", str(out), "--today", TODAY.isoformat()],
+                       capture_output=True, env={**os.environ, "PYTHONIOENCODING": codepage})
+    assert r.returncode == 0, r.stderr
+    assert b"usage report written to" in r.stdout and (out / "report.md").is_file()
 
 
 def _write_session(home, fname, lines):

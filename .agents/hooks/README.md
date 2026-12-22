@@ -31,6 +31,7 @@ destination to the guard's allowlist by hand. "Shows" means: approval `on-reques
 without network in this very turn; a command you allowed for good runs unasked even then. Gemini CLI hides its approval mode.
 The three files above, `.codex/config.toml`, this folder, the Antigravity hook with its `lib`, their folders and a second copy in
 `.agents/.agents` or `../.agents/skills/cost-router` are closed to file tools and the usual shell commands; in doubt it is a deny.
+Read them with `cat`, `jq` or `git show`, and write documents about them with the file tool.
 
 ## Switching on and off
 

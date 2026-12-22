@@ -329,7 +329,10 @@ def load_manifest(path) -> dict:
         raise ManifestError(f"cannot read manifest {path}: {e}") from e
     if not isinstance(m, dict) or m.get("schema") != SCHEMA or not isinstance(m.get("skills"), list):
         raise ManifestError("manifest: wrong schema")
-    validate_targets(m.get("targets_config"))
+    config = m.get("targets_config")
+    if isinstance(config, dict) and isinstance(config.get("paths"), dict) and not set(TARGETS) <= set(config["paths"]):
+        raise ManifestError(f"{path}: made by an older version of this tool; build it again")
+    validate_targets(config)
     for s in m["skills"]:
         if not isinstance(s, dict):
             raise ManifestError("manifest: skill entry is not an object")

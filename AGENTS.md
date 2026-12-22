@@ -19,7 +19,7 @@ Apply `00_GOVERNANCE/protocols/Critical_Review_Protocol_V1.md`. Tier 1 (routine 
 
 Every runtime follows this. Outside Claude Code little or nothing enforces it but you.
 
-1. **Route before substantial work.** Ask the MCP tool `vault_route(goal, local_only=false)` of the server `vault-memory`: it answers with task class, risk, tier, your runtime's model name, the owner skill to open first and whether a separate verifier is required. It advises only. Private work passes `local_only=true`: recognising it from the wording is best effort, the argument is the guarantee.
+1. **Route before substantial work.** Ask the MCP tool `vault_route(goal, local_only=false)` of the server `vault-memory`: it answers with task class, risk, tier, your runtime's model name, the owner skill to open first and whether a separate verifier is required. `agent` names the helper to start, if this repository has one for your runtime (elsewhere: your program's general helper). It advises only. Private work passes `local_only=true`: recognising it from the wording is best effort, the argument is the guarantee.
 2. **Without MCP**, this command, run from the repository root, gives the same answer. Add `--local-only` for private work and `--host <your runtime>` (`codex`, `gemini`, `antigravity`) to get your model's name. No skill in the answer: check the table below before working without one.
 
 ```bash
@@ -56,7 +56,7 @@ The owner's skills are one `SKILL.md` each. Claude Code lists them by itself; ev
 | `unslop` | repairing an AI-looking interface ("arata facut de ai", "looks ai generated") | `.claude/skills/unslop/SKILL.md` |
 | `vault-agent-contract` | this repository's rules for routing, dispatch, memory or skill promotion, release | `.claude/skills/vault-agent-contract/SKILL.md` |
 
-`agent-bridge` (web research through Codex or Gemini) has no `SKILL.md` here: use its MCP server where one is connected.
+`agent-bridge` (web research through Codex or Gemini) has no `SKILL.md`: it is an MCP server. In Codex and Gemini CLI the project hooks refuse it, like every server and web address that is not on the owner's list.
 
 Reading a skill written for Claude Code: "Skill tool" or `/name` means open that `SKILL.md`; `Read`, `Grep`, `Glob`, `Edit`, `Write`, `Bash` are your read, search, edit and shell tools; `Agent` or `Task` is your helper agent (without one, say there was no independent review); its hooks do not run here, so do by instruction what they would do.
 
@@ -100,7 +100,7 @@ CLASSIFY
 
 1. Select agents before loading skills.
 2. Agent profiles are identity/persona manifests only.
-3. Skill ids per agent profile are listed in `00_GOVERNANCE/protocols/Agent_Capability_Registry.md` (metadata; the code router uses `04_CONFIG/agent_router.json`). The council limits above win over the copy and rationale in `00_GOVERNANCE/protocols/Council_Context_Budget.md`. Both were restored from the retired `99_SYSTEM/*` paths, which must not be used.
+3. Skill ids per agent profile are listed in `00_GOVERNANCE/protocols/Agent_Capability_Registry.md` (metadata; the code router uses `04_CONFIG/agent_router.json`). The council limits above win over the copy and rationale in `00_GOVERNANCE/protocols/Council_Context_Budget.md`.
 4. Assigned capabilities MUST NOT be loaded wholesale.
 5. Load full `SKILL.md` only after selecting the skill for the current task.
 6. Select at most two skills per agent and four skills across the council unless the task is explicitly staged.
@@ -136,13 +136,7 @@ Before substantial execution, the router may select:
 
 The router does not execute providers and does not own vendor-specific prompt bodies.
 
-Each runtime keeps its own prompt/profile:
-- Claude / Claude Code;
-- Codex;
-- Antigravity;
-- Perplexity;
-- local LLM;
-- future runtimes.
+Each runtime keeps its own prompt/profile: Claude / Claude Code, Codex, Antigravity, Perplexity, local LLM, future runtimes.
 
 The router returns a `prompt_profile` identifier, not prompt text.
 

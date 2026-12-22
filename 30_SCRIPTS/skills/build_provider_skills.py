@@ -469,8 +469,11 @@ def install(runtime: str, dest: Path, *, apply: bool = False, force: bool = Fals
         actions, conflicts = _plan(pkg, target)
         for kind, rel in actions:
             log(f"{kind:9} {rel}")
+        why = "differs from this package and from the last install: edited by hand?"
+        if not (target / MANIFEST).is_file():
+            why = "differs from this package: installed by an older tool, or edited by hand?"
         for rel in conflicts:
-            log(f"CONFLICT  {rel} (differs from this package and from the last install: edited by hand?)")
+            log(f"CONFLICT  {rel} ({why})")
         new_files = json.loads((pkg / MANIFEST).read_text(encoding="utf-8"))["files"]
         # files the previous installed manifest listed belonged to the old package: known, not stray
         prev_listed: dict = {}

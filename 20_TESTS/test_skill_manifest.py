@@ -318,6 +318,17 @@ def test_tampered_manifest_path_is_refused(vault, tmp_path, capsys):
     assert not (tmp_path / "escaped.txt").exists() and not (home / "escaped.txt").exists()
 
 
+def test_a_manifest_of_an_older_version_says_so(vault, tmp_path, capsys):
+    man = _build(vault, tmp_path)
+    data = json.loads(man.read_text(encoding="utf-8"))
+    del data["targets_config"]["paths"]["antigravity"]  # a target the older version did not know
+    man.write_text(json.dumps(data), encoding="utf-8")
+    capsys.readouterr()
+    assert sm.main(["verify", "--manifest", str(man), "--home", str(tmp_path / "home")]) == 2
+    said = "".join(capsys.readouterr())
+    assert "older version" in said and "build it again" in said and "targets file" not in said
+
+
 def test_tampered_manifest_hash_is_refused_on_apply(vault, tmp_path):
     man = _build(vault, tmp_path)
     home = tmp_path / "home"

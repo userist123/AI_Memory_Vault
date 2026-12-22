@@ -42,8 +42,9 @@ Start the program in the root of this repository and trust the folder when it as
 
 - **Choose the skill from the table in `AGENTS.md` or with `vault_route`**, not from the program's own list: `.agents/skills`
   holds thousands of imported entries. Here the list is off for Codex and Gemini CLI; Antigravity cuts it to names.
-- **The hooks** put the route on each prompt and ask the vault's guard about each tool call. What a refusal means and how
-  to switch them off: `.agents/hooks/README.md`.
+- **The hooks** put the route on each prompt and ask the vault's guard about each tool call. In Codex and Gemini CLI they
+  refuse every MCP server and web address that is not on the owner's list; Antigravity asks. What a refusal means and
+  how to switch them off: `.agents/hooks/README.md`.
 - A folder that is not trusted has no tools and no hooks; the program does not always say why. Personal Google accounts
   have used Antigravity instead of Gemini CLI since June 2026.
 
@@ -63,9 +64,12 @@ python 30_SCRIPTS/skills/install_skills.py codex --apply    # carry it out and c
 3. Do what it lists under `Left for you`; it prints the commands with the real paths of this computer. They change
    the settings of the program, so they need the owner's yes too.
 4. Claude Code: `cost-router` has its own installer, `python .claude/skills/cost-router/install.py`. It registers
-   hooks in the owner's Claude Code settings: ask the owner to run it. `--no-hook` leaves the hooks out. Optional, when
-   `rustc` is there: a second run with `--build-native` compiles a small program that answers most tool calls faster.
-5. If a permission prompt, a guard or a policy refuses a step, stop there and give the owner the command to run. Do
+   hooks in the owner's Claude Code settings: ask the owner to run it, after `install_skills.py` each time. `--no-hook`
+   leaves the hooks out. Optional, when `rustc` is there: a second run with `--build-native` compiles a small program
+   that answers most tool calls faster.
+5. Where Claude Code's skills refresh themselves (the owner switched it on), the owner signs the new release first:
+   until then the refresh puts the older skills back.
+6. If a permission prompt, a guard or a policy refuses a step, stop there and give the owner the command to run. Do
    not try another way to the same result.
 
 In place does not mean ready. Tell the owner what is missing: `animatie-3d` needs Blender, ffmpeg and Node (its scripts are
@@ -168,7 +172,7 @@ Do not:
 | `memory_search` asks for a secret | the one-time step was not done | `python <VAULT>/cognitive_core/recall_cli.py --init-secret` |
 | a new skill is not in the list | the session is older than the install | start the program again |
 | no skills in the list, only in this repository | the list is off here for Codex and Gemini CLI | the table in `AGENTS.md`; look at the list from another folder |
-| `cost-router: REFUSED` or `CONFLICT` in the plan | another copy with that name, a link, or a file edited by hand | show the owner the line; the command with `--force` printed under it is theirs to run |
+| `cost-router: REFUSED` or `CONFLICT` in the plan | another copy with that name, a link, or a file edited by hand or left by an older tool | show the owner the line; the command with `--force` printed under it is theirs to run |
 | every tool call is denied by `vault hook` | the guard cannot be started, or the call touches a protected file | read the reason; show it to the owner |
 | `not installed: source files do not match the release pin` | the clone has local changes or is between two releases | `git status`; install from a clean `main` |
 | Codex shows skill names without descriptions | its default | name the skill: `$designer-ui` |
