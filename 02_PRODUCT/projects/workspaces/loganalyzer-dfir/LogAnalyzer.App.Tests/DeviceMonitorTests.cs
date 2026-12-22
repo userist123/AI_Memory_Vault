@@ -370,6 +370,32 @@ public sealed class DeviceMonitorTests
     }
 
     [Fact]
+    public async Task A_refused_gap_and_resume_record_is_kept_and_sealed_once_and_in_order_by_the_next_accepted_write()
+    {
+        var f = new Fakes { Present = [Mouse] };
+        var rescanSaved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.AfterSave = j => { if (j.Alerts.Any(a => a.Text.StartsWith("observat la reluare: "))) rescanSaved.TrySetResult(); };
+        using var vm = f.Create(isolated: true);
+        await vm.StartAsync(eventsAvailable: true);
+        f.AuditRefusal = "jurnalul nu poate fi scris";
+        f.Present = [Mouse, Phone];
+        f.Now = T0.AddMinutes(20);
+        vm.ReportLoss("depășire de tampon: evenimente pierdute");
+        await rescanSaved.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Empty(f.Events(OperationAudit.DeviceMonitorGap));
+        Assert.Contains(vm.JournalCopy().PendingSeals, p => p.Event == OperationAudit.DeviceMonitorGap);
+
+        f.AuditRefusal = null;
+        await vm.RefreshAsync(initial: false);
+        await vm.RefreshAsync(initial: false);
+        Assert.Single(f.Events(OperationAudit.DeviceMonitorGap));
+        Assert.Single(f.Events(OperationAudit.DeviceObservedOnResume));
+        var order = f.Audited.Select(a => a.Ev).ToList();
+        Assert.True(order.IndexOf(OperationAudit.DeviceMonitorGap) < order.IndexOf(OperationAudit.DeviceObservedOnResume));
+        Assert.Empty(vm.JournalCopy().PendingSeals);
+    }
+
+    [Fact]
     public async Task A_loss_whose_rescan_never_ran_is_still_sealed_as_a_gap_when_the_monitor_stops()
     {
         // the monitor belongs to a thread whose dispatcher is alive but never pumps: the posted rescan does not run, the stop must still seal the gap
