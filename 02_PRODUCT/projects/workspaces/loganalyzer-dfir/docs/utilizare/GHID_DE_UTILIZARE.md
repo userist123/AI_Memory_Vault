@@ -427,3 +427,5 @@ Din jurnal rămân numai orele, pașii programului, tipul erorilor și locul din
 | Ctrl + E | exportă pentru ofițer raportul și jurnalul |
 
 Ultimele patru sunt pentru stațiile cu rol de control. Pe celelalte nu pornesc nimic, iar motivul apare pe „Acasă”.
+
+Pentru lucrul cu un cititor de ecran sau cu text mărit vedeți [declarația de accesibilitate](DECLARATIE_DE_ACCESIBILITATE.md).

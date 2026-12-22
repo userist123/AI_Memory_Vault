@@ -117,6 +117,7 @@ try {
         'docs/utilizare/ANEXA_VERIFICARI_SI_CODURI.md' = 'docs/ANEXA_VERIFICARI_SI_CODURI.html'
         'docs/utilizare/ANEXA_REGULI_DE_DETECTIE.md' = 'docs/ANEXA_REGULI_DE_DETECTIE.html'
         'docs/utilizare/RAPORTAREA_UNEI_VULNERABILITATI.md' = 'docs/RAPORTAREA_UNEI_VULNERABILITATI.html'
+        'docs/utilizare/DECLARATIE_DE_ACCESIBILITATE.md' = 'docs/DECLARATIE_DE_ACCESIBILITATE.html'
     }
     # The list of the product holds these documents and no other: a document of the vendor (docs/vanzare, except the contract) must never become a page.
     $made = @(Get-ChildItem -LiteralPath $real -Recurse -File -Filter *.html | ForEach-Object { [IO.Path]::GetRelativePath($real, $_.FullName).Replace('\', '/') } | Sort-Object -CaseSensitive)

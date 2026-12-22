@@ -30,7 +30,7 @@ Se parcurge în ordine, înainte de orice distribuție externă. Există trei ex
 - [ ] Pe o stație curată: dezarhivare, `Instaleaza.cmd` ca administrator (verificare strictă: `-ExpectedThumbprint <amprentă>`), actualizare peste versiunea anterioară, `Dezinstaleaza.cmd`
 - [ ] Datele și probele rămân după dezinstalare; `license.lic` și fișierele care nu vin din pachet sunt în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`
 - [ ] Pachetul conține `LogAnalyzer.Motor.exe` (CI îi verifică amprenta cu `eng/Assert-MotorInPackage.ps1`), `THIRD_PARTY_NOTICES.md` și folderul `third-party-licenses\` (scris de `eng/New-EditionSbom.ps1`)
-- [ ] Pachetul conține `LICENTA.html` și folderul `docs\` (ghidurile, notele de lansare, anexele `ANEXA_VERIFICARI_SI_CODURI.html` și `ANEXA_REGULI_DE_DETECTIE.html`, `RAPORTAREA_UNEI_VULNERABILITATI.html`), făcute din fișierele `.md` de `eng/Convert-PackageDocuments.ps1`; CI eșuează dacă un document lipsește sau o legătură dintre ele nu duce nicăieri în pachet
+- [ ] Pachetul conține `LICENTA.html` și folderul `docs\` (ghidurile, notele de lansare, anexele `ANEXA_VERIFICARI_SI_CODURI.html` și `ANEXA_REGULI_DE_DETECTIE.html`, `RAPORTAREA_UNEI_VULNERABILITATI.html`, `DECLARATIE_DE_ACCESIBILITATE.html`), făcute din fișierele `.md` de `eng/Convert-PackageDocuments.ps1`; CI eșuează dacă un document lipsește sau o legătură dintre ele nu duce nicăieri în pachet
 - [ ] La pachetul semnat există și `SHA256SUMS.p7s` (semnătură CMS separată a listei de amprente)
 
 ## 3. Fluxuri funcționale (smoke test pe mașină curată, pe fiecare modul)

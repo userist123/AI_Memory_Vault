@@ -20,6 +20,7 @@ param(
         'docs/utilizare/ANEXA_VERIFICARI_SI_CODURI.md'    = 'docs/ANEXA_VERIFICARI_SI_CODURI.html'
         'docs/utilizare/ANEXA_REGULI_DE_DETECTIE.md'      = 'docs/ANEXA_REGULI_DE_DETECTIE.html'
         'docs/utilizare/RAPORTAREA_UNEI_VULNERABILITATI.md' = 'docs/RAPORTAREA_UNEI_VULNERABILITATI.html'
+        'docs/utilizare/DECLARATIE_DE_ACCESIBILITATE.md'  = 'docs/DECLARATIE_DE_ACCESIBILITATE.html'
     }
 )
 $ErrorActionPreference = 'Stop'
