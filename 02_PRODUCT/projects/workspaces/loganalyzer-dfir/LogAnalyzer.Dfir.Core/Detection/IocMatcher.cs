@@ -35,8 +35,12 @@ public sealed class IocMatcher
 
     private IocMatcher(IReadOnlyList<Ioc> iocs, DetectionRule ruleSet) => (Indicators, RuleSet) = (iocs, ruleSet);
 
+    public const long MaxListBytes = 32L * 1024 * 1024;
+    public const int MaxPathChars = 1024;
+
     public static IocMatcher LoadCsv(string path)
     {
+        if (new FileInfo(path).Length > MaxListBytes) throw new InvalidDataException($"Lista de IOC depășește limita de {MaxListBytes / (1024 * 1024)} MB.");
         var text = File.ReadAllText(path);
         var rows = CsvReader.ReadRows(new StringReader(text)).ToList();
         if (rows.Count == 0) throw new InvalidDataException("Lista de IOC este goală.");
@@ -52,6 +56,7 @@ public sealed class IocMatcher
             var type = Col(iType).ToLowerInvariant();
             if (type.Length == 0 || Col(iValue).Length == 0) continue;
             var conf = Col(iConf).ToUpperInvariant() switch { "HIGH" => Confidence.High, "LOW" => Confidence.Low, _ => Confidence.Medium };
+            if (type == "path" && Col(iValue).Length > MaxPathChars) throw new InvalidDataException($"Lista de IOC are o cale de peste {MaxPathChars} de caractere.");
             list.Add(new Ioc(type, Col(iValue), Col(iContext), conf, Col(iSource)));
         }
         var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
@@ -122,7 +127,7 @@ public sealed class IocMatcher
     {
         var norm = Correlation.Normalize(value);
         var body = Regex.Escape(norm).Replace(@"\*", "[^\\\\]*").Replace(@"\?", "[^\\\\]");
-        return new Regex("^" + body + (norm.EndsWith('\\') ? "" : "$"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return new Regex("^" + body + (norm.EndsWith('\\') ? "" : "$"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     }
 
     /// <summary>"HKLM\SOFTWARE\Microsoft\…" → "Microsoft\…" (the part found in a SOFTWARE-hive locator).</summary>
