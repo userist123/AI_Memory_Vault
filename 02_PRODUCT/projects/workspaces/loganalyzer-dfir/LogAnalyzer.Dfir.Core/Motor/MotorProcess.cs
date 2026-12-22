@@ -78,10 +78,12 @@ public sealed class MotorProcess : IMotorReading
             _output = Own(new MotorPipe(output, _process, silence, ct));
             _stream = new MotorStream(new BufferedStream(_output, ReadBuffer), length);
         }
-        catch
+        catch (Exception ex)
         {
             while (open.TryPop(out var resource)) resource.Dispose();
-            throw;
+            if (ex is MotorException or OperationCanceledException or OutOfMemoryException) throw;
+            // any other error of these steps means the same: the engine does not run, and the caller goes on with the Windows reader
+            throw new MotorException($"nu a putut fi pregătit ({ex.GetType().Name}: {ex.Message})", ex);
         }
     }
 
@@ -164,16 +166,30 @@ public sealed class MotorProcess : IMotorReading
         sid is "S-1-1-0" or "S-1-2-0" or "S-1-2-1" or "S-1-5-2" or "S-1-5-3" or "S-1-5-4" or "S-1-5-6" or "S-1-5-11" or "S-1-5-14" or "S-1-5-15" or "S-1-5-32-545"
         || sid.StartsWith("S-1-5-5-", StringComparison.Ordinal);                // the logon session
 
+    private const string RightsStep = "drepturile motorului nu au putut fi restrânse";
+
+    /// <summary>Every group of a token, also one that is switched off there: WindowsIdentity leaves those out, and a program can switch the groups of its own token on.</summary>
+    internal static List<(SecurityIdentifier Sid, uint Attributes)> Groups(SafeAccessTokenHandle token)
+    {
+        MotorNative.GetTokenInformation(token, MotorNative.TokenGroups, IntPtr.Zero, 0, out int size);      // only asks how large the answer is
+        Check(size > 0, RightsStep);
+        using var memory = new NativeMemory();
+        var groups = memory.Take(size);                            // TOKEN_GROUPS: a count, then the entries
+        Check(MotorNative.GetTokenInformation(token, MotorNative.TokenGroups, groups, size, out _), RightsStep);
+        return [.. Enumerable.Range(0, Marshal.ReadInt32(groups)).Select(i => Marshal.PtrToStructure<MotorNative.SidAndAttributes>(groups + IntPtr.Size + i * Marshal.SizeOf<MotorNative.SidAndAttributes>()))
+            .Select(g => (new SecurityIdentifier(g.Sid), g.Attributes))];
+    }
+
     /// <summary>The own token without privileges, with only the ordinary groups, at low integrity.</summary>
     private static SafeAccessTokenHandle RestrictedToken()
     {
-        const string step = "drepturile motorului nu au putut fi restrânse";
+        const string step = RightsStep;
         Check(MotorNative.OpenProcessToken(MotorNative.GetCurrentProcess(), MotorNative.TokenQuery | MotorNative.TokenDuplicate | MotorNative.TokenAssignPrimary | MotorNative.TokenAdjustDefault,
                                            out var own), step);
         using var _ = own;
         using var me = new WindowsIdentity(own.DangerousGetHandle());
         var user = me.User ?? throw new MotorException(step);
-        var denied = (me.Groups ?? throw new MotorException(step)).OfType<SecurityIdentifier>().Where(g => !IsOrdinaryGroup(g.Value)).ToList();
+        var denied = Groups(own).Where(g => (g.Attributes & MotorNative.GroupIntegrity) == 0 && !IsOrdinaryGroup(g.Sid.Value)).Select(g => g.Sid).ToList();
         SafeAccessTokenHandle? token = null;
         using var memory = new NativeMemory();
         try

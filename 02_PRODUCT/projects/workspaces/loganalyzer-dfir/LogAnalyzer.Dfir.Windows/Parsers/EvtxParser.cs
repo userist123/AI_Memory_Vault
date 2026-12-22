@@ -1,10 +1,13 @@
 using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Motor;
 using LogAnalyzer.Dfir.Parsing;
 
 namespace LogAnalyzer.Dfir.Windows.Parsers;
@@ -14,23 +17,56 @@ namespace LogAnalyzer.Dfir.Windows.Parsers;
 /// uses the EventRecordID as locator, never substitutes "now" for a missing time, and counts malformed
 /// records instead of hiding them. Rendered messages are produced only for providers whose text carries
 /// the evidence (Defender, MsiInstaller, SCM, PowerShell host lines…), to keep large logs fast.
+///
+/// Two readers: the engine (LogAnalyzer.Motor, in a process without rights) and the event log API of Windows. The engine reads as long as everything it
+/// gives can be used; at the first thing that cannot be, the Windows reader goes on from the same place, and a note says so. The events are the same, in the
+/// same order, whoever read them.
 /// </summary>
 public sealed class EvtxParser : EvidenceParserBase
 {
-    public override ParserDescriptor Descriptor { get; } = new()
+    private readonly Func<string, CancellationToken, IMotorReading>? _motor;
+    private readonly Func<string, IEvtxReader> _windows, _descriptions;
+
+    public EvtxParser() : this(MotorIdentity.Sha256 is null ? null : MotorProcess.Start) { }
+
+    /// <summary>The readers of Windows, with another engine or (null) without one.</summary>
+    internal EvtxParser(Func<string, CancellationToken, IMotorReading>? motor) : this(motor, WindowsEvtxReader.Open, path => WindowsEvtxReader.Open(path, MessageProviders)) { }
+
+    /// <param name="motor">Starts the engine on a log; null = a build without it.</param>
+    /// <param name="windows">The Windows reader over a log.</param>
+    /// <param name="descriptions">The Windows reader over the records of <see cref="MessageProviders"/> (others may come too).</param>
+    internal EvtxParser(Func<string, CancellationToken, IMotorReading>? motor, Func<string, IEvtxReader> windows, Func<string, IEvtxReader> descriptions)
     {
-        ParserId = "EvtxParser", Version = "1.0", Artifact = "Jurnal de evenimente Windows (EVTX)",
+        (_motor, _windows, _descriptions) = (motor, windows, descriptions);
+        Descriptor = Describe(motor is not null);
+    }
+
+    public override ParserDescriptor Descriptor { get; }
+
+    private static ParserDescriptor Describe(bool withMotor) => new()
+    {
+        ParserId = "EvtxParser", Version = "1.1", Artifact = "Jurnal de evenimente Windows (EVTX)",
         SourceTypes = ["evtx", "EventLog:*"], FileNames = [".evtx"], Fingerprints = ["evtx"],
-        SupportedOs = "Windows (citește prin API-ul EventLog al Windows, PathType.FilePath)",
+        SupportedOs = withMotor
+            ? "Windows (citește cu motorul rapid LogAnalyzer.Motor, într-un proces separat fără drepturi; unde acesta nu poate citi, prin API-ul EventLog al Windows, PathType.FilePath)"
+            : $"Windows (citește prin API-ul EventLog al Windows, PathType.FilePath; {MotorIdentity.MissingFromBuild})",
         FormatVersions = ["EVTX 3.x (Windows Vista și ulterior)"],
         Limitations =
         [
             "Mesajele sunt randate doar pentru furnizorii a căror descriere conține proba (Defender, MsiInstaller, SCM, PowerShell); restul păstrează câmpurile EventData/UserData.",
             "Chunk-urile corupte sunt eliminate de EvtxRepair; înregistrările lor lipsesc și sunt raportate ca gol de RecordID.",
             "Nu recuperează înregistrări din spațiul nealocat (carving).",
+            .. withMotor
+                ? new[]
+                {
+                    "Mesajele vin întotdeauna de la Windows: cititorul lui parcurge același fișier în pas cu motorul rapid, care dă toate celelalte valori.",
+                    "Când motorul rapid nu poate porni sau se oprește, jurnalul este citit de cititorul Windows, fără repetarea înregistrărilor; o notă din rezultat („Citirea jurnalului …” sau „Citirea jurnalelor de evenimente”) o spune. Fără notă, jurnalul a fost citit de motorul rapid.",
+                }
+                : [],
         ],
         Status = ParserMaturity.Validated,
-        Validation = "CorpusRegressionTests (defenderEvtx, msiEvtx), InvestigationTests pe corpusul VendorAgent, EvtxRepairTests",
+        Validation = "Cititorul Windows: CorpusRegressionTests (defenderEvtx, msiEvtx), InvestigationTests pe corpusul VendorAgent, EvtxRepairTests"
+            + (withMotor ? "; motorul rapid: MotorWindowsTests (aceleași evenimente, câmp cu câmp, ca ale cititorului Windows, pe jurnalele unui Windows real), EvtxMotorTests" : ""),
     };
 
     private static readonly HashSet<string> MessageProviders = new(StringComparer.OrdinalIgnoreCase)
@@ -87,26 +123,116 @@ public sealed class EvtxParser : EvidenceParserBase
             fullPath = repaired;
         }
         // A file shorter than its header says (or not ending on a chunk boundary) lost its tail: say so before reading it.
-        if (Truncation(fullPath) is { } cut)
+        var cut = Truncation(fullPath);
+        if (cut is not null)
         {
             result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial, $"{LogAnalyzer.Dfir.Analysis.AntiForensics.TruncatedMarker}: {cut}",
                 "Înregistrările de la sfârșitul jurnalului lipsesc (copiere întreruptă sau alterare)", "Copii VSS ale jurnalului, SIEM", "Doar din alte copii"));
             result.MalformedRecords++;
         }
-        using var reader = new EventLogReader(fullPath, PathType.FilePath);
+        ReadRecords(new Course(item, sink, result), fullPath, endsEarly: cut is not null, result, ct);
+    }
+
+    /// <summary>
+    /// The engine first. When it does not read the log to its end, the Windows reader takes the file from the beginning and leaves out what is already in the
+    /// timeline, so the events are those the Windows reader alone gives, in the same order.
+    /// </summary>
+    private void ReadRecords(Course course, string fullPath, bool endsEarly, ParseResult result, CancellationToken ct)
+    {
+        var name = Path.GetFileName(fullPath);
+        if (_motor is null) ReadWithWindows(course, fullPath, result, ct);
+        else if (!TryStart(_motor, fullPath, ct, out var motor, out var refusal))
+        {
+            course.SayOnce(refusal);
+            ReadWithWindows(course, fullPath, result, ct);
+        }
+        else if (ReadWithMotor(course, motor, fullPath, endsEarly, ct) is { } stopped)
+        {
+            int before = result.Records;
+            bool whole = false;
+            course.FromTheBeginning();
+            try
+            {
+                ReadWithWindows(course, fullPath, result, ct);
+                whole = true;
+            }
+            finally { result.Gaps.Add(Interrupted(name, stopped, before, whole)); }
+        }
+        if (course.Problems.Gap(name) is { } problems) result.Gaps.Add(problems);
+        if (course.StepsBack(name) is { } steps) result.Gaps.Add(steps);
+    }
+
+    private static bool TryStart(Func<string, CancellationToken, IMotorReading> start, string fullPath, CancellationToken ct,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IMotorReading? motor, out string refusal)
+    {
+        (motor, refusal) = (null, "");
+        try { motor = start(fullPath, ct); return true; }
+        catch (MotorException ex) { refusal = ex.Message; return false; }
+    }
+
+    /// <summary>Null = the engine read the log to its end; otherwise why it is no longer used, in words that follow „motorul rapid s-a oprit”.</summary>
+    private string? ReadWithMotor(Course course, IMotorReading motor, string fullPath, bool endsEarly, CancellationToken ct)
+    {
+        using (motor)
+        {
+            using var descriptions = new EvtxDescriptions(() => _descriptions(fullPath), MessageProviders.Contains);
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                XmlEvtxRecord values;
+                (TimelineEvent, XmlOutcome) read;
+                try
+                {
+                    switch (motor.Read())
+                    {
+                        case null: return null;
+                        // the lost end of the file was already said by the check before the reading; what is there is read to its end
+                        case MotorProblem { Code: MotorProblemCode.FileEndsEarly } when endsEarly: continue;
+                        case MotorProblem problem: return $"nu a putut citi {Place(problem)} ({Meaning(problem.Code)})";
+                        case MotorRecord record: values = new XmlEvtxRecord(record.Xml, descriptions.Of); break;
+                        default: return "a trimis ceva necunoscut";
+                    }
+                    read = ToEvent(course.Item, values);
+                }
+                catch (MotorException ex) { return ex.Message; }
+                catch (Exception ex) when (IsRecordError(ex)) { return $"o înregistrare dată de el nu a putut fi folosită ({(ex is InvalidDataException ? ex.Message : ex.GetType().Name)})"; }
+                course.Add(values, read, byMotor: true);
+            }
+        }
+    }
+
+    private static string Place(MotorProblem p) =>
+        p.FirstRecordId == 0 ? $"chunk-ul {p.Chunk}" : p.LastRecordId <= p.FirstRecordId ? $"înregistrarea {p.FirstRecordId}" : $"înregistrările {p.FirstRecordId}–{p.LastRecordId}";
+
+    private static string Meaning(MotorProblemCode code) => code switch
+    {
+        MotorProblemCode.Chunk => "chunk deteriorat",
+        MotorProblemCode.RecordHeader => "antet de înregistrare deteriorat",
+        MotorProblemCode.BinaryXml => "conținut pe care nu îl înțelege",
+        MotorProblemCode.Limit => "înregistrare peste limitele de siguranță",
+        _ => "fișierul se termină prea devreme",
+    };
+
+    /// <summary>Nothing is missing when the Windows reader reached the end; the note stands because two readers read one log.</summary>
+    private static EvidenceGap Interrupted(string file, string why, int before, bool whole)
+    {
+        var start = before == 0 ? "motorul rapid s-a oprit înainte de prima înregistrare" : $"motorul rapid s-a oprit după {RoText.Count(before, "înregistrare", "înregistrări")}";
+        return whole
+            ? new EvidenceGap($"Citirea jurnalului {Path.GetFileNameWithoutExtension(file)}", EvidenceStatus.Success, $"{start}: {why}; restul jurnalului a fost citit cu cititorul Windows",
+                "Nicio înregistrare nu lipsește din această cauză", "", "Nu este necesar")
+            : new EvidenceGap($"Citirea jurnalului {Path.GetFileNameWithoutExtension(file)}", EvidenceStatus.Partial, $"{start}: {why}; cititorul Windows nu a terminat restul jurnalului",
+                "Înregistrări de după acest loc pot lipsi din cronologie", "Jurnalul original, deschis cu Event Viewer", "Posibil");
+    }
+
+    private void ReadWithWindows(Course course, string fullPath, ParseResult result, CancellationToken ct)
+    {
+        using var reader = _windows(fullPath);
         int consecutiveErrors = 0;
-        // RecordIDs normally only grow. When one repeats, the locator gets ";occurrence=n" so it stays unique, and the step is reported.
-        var seen = new Dictionary<long, int>();
-        long previous = -1;
-        DateTime? previousTime = null;
-        var steps = new List<string>();
-        var records = new RecordProblems();
-        long ordinal = 0;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            EventRecord? rec;
-            try { rec = reader.ReadEvent(); consecutiveErrors = 0; }
+            IEvtxRecord? rec;
+            try { rec = reader.Read(); consecutiveErrors = 0; }
             catch (EventLogException ex)
             {
                 result.MalformedRecords++;
@@ -116,38 +242,103 @@ public sealed class EvtxParser : EvidenceParserBase
             if (rec is null) break;
             using (rec)
             {
-                ordinal++;
-                TimelineEvent e;
-                XmlOutcome xml;
+                (TimelineEvent, XmlOutcome) read;
                 // one record that cannot be converted never ends the reading of the log
-                try { (e, xml) = ToEvent(item, rec); }
-                catch (Exception ex) when (IsRecordError(ex))
+                try
                 {
-                    records.Lost.Add(NameOf(rec, ordinal));
-                    result.MalformedRecords++;
-                    continue;
+                    if (course.IsThere(rec)) continue;
+                    read = ToEvent(course.Item, rec);
                 }
-                if (xml == XmlOutcome.Cleaned) records.Cleaned.Add(NameOf(rec, ordinal));
-                else if (xml == XmlOutcome.Unreadable) records.NoData.Add(NameOf(rec, ordinal));
-                if (rec.RecordId is long id)
-                {
-                    if (id <= previous)
-                        steps.Add($"după RecordID {previous} ({previousTime:yyyy-MM-ddTHH:mm:ssZ}) urmează {id} ({rec.TimeCreated?.ToUniversalTime():yyyy-MM-ddTHH:mm:ssZ})");
-                    int n = seen[id] = seen.GetValueOrDefault(id) + 1;
-                    if (n > 1) e = WithLocator(e, $"EventRecordID={id};occurrence={n}");
-                    previous = id;
-                    previousTime = rec.TimeCreated?.ToUniversalTime();
-                }
-                sink.Add(e);
-                result.Records++;
+                catch (Exception ex) when (IsRecordError(ex)) { course.Lose(rec); continue; }
+                course.Add(rec, read, byMotor: false);
             }
         }
-        if (records.Gap(Path.GetFileName(fullPath)) is { } problems) result.Gaps.Add(problems);
-        if (steps.Count > 0)
-            result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial,
-                $"{LogAnalyzer.Dfir.Analysis.AntiForensics.RecordIdReuseMarker}: {seen.Count(kv => kv.Value > 1)} ID-uri apar de mai multe ori; " + string.Join("; ", steps.Take(10)),
-                "EventRecordID nu identifică unic aceste înregistrări; locatorul celei de-a doua apariții are sufixul ;occurrence=n",
-                "Jurnalul System (6008, Kernel-Power 41) pentru o oprire necurată; alte copii ale jurnalului", "Nu este necesar: toate înregistrările au fost citite"));
+    }
+
+    /// <summary>What is kept while the records of one log come, in the order of the file, whoever reads them.</summary>
+    private sealed class Course(EvidenceItem item, IEventSink sink, ParseResult result)
+    {
+        /// <summary>For each timeline, what was said once about the engine: a station that does not let it start says it for all its logs together.</summary>
+        private static readonly ConditionalWeakTable<IEventSink, HashSet<string>> Said = new();
+
+        // RecordIDs normally only grow. When one repeats, the locator gets ";occurrence=n" so it stays unique, and the step is reported.
+        private readonly Dictionary<long, int> _seen = [];
+        private readonly List<string> _steps = [];
+        private long _previous = -1;
+        private DateTime? _previousTime;
+        private long _ordinal;
+
+        // which records the engine gave: the number alone can repeat, together with the time (100 ns) it does not
+        private readonly Dictionary<(long?, DateTime?), int> _byMotor = [];
+        private long _byMotorLeft;
+
+        public EvidenceItem Item => item;
+        public RecordProblems Problems { get; } = new();
+
+        private static (long?, DateTime?) Key(IEvtxRecord rec) => (rec.RecordId, rec.TimeCreated?.ToUniversalTime());
+
+        public void Add(IEvtxRecord rec, (TimelineEvent Event, XmlOutcome Xml) read, bool byMotor)
+        {
+            _ordinal++;
+            if (read.Xml == XmlOutcome.Cleaned) Problems.Cleaned.Add(NameOf(rec, _ordinal));
+            else if (read.Xml == XmlOutcome.Unreadable) Problems.NoData.Add(NameOf(rec, _ordinal));
+            int occurrence = Number(rec);
+            sink.Add(occurrence > 1 ? WithLocator(read.Event, $"EventRecordID={rec.RecordId};occurrence={occurrence}") : read.Event);
+            result.Records++;
+            if (!byMotor) return;
+            var key = Key(rec);
+            _byMotor[key] = _byMotor.GetValueOrDefault(key) + 1;
+            _byMotorLeft++;
+        }
+
+        public void Lose(IEvtxRecord rec)
+        {
+            Problems.Lost.Add(NameOf(rec, ++_ordinal));
+            result.MalformedRecords++;
+        }
+
+        /// <summary>The next record is the first one of the file again: its numbers are followed anew, what the engine gave stays known.</summary>
+        public void FromTheBeginning()
+        {
+            _seen.Clear();
+            _steps.Clear();
+            (_previous, _previousTime, _ordinal) = (-1, null, 0);
+        }
+
+        /// <summary>True for a record that the engine gave: it is counted and not added again.</summary>
+        public bool IsThere(IEvtxRecord rec)
+        {
+            if (_byMotorLeft == 0) return false;
+            var key = Key(rec);
+            if (_byMotor.GetValueOrDefault(key) == 0) return false;
+            _byMotor[key]--;
+            if (--_byMotorLeft == 0) _byMotor.Clear();
+            _ordinal++;
+            Number(rec);
+            return true;
+        }
+
+        /// <summary>Follows the numbers of the records; returns how many times this one came so far.</summary>
+        private int Number(IEvtxRecord rec)
+        {
+            if (rec.RecordId is not long id) return 0;
+            var time = rec.TimeCreated?.ToUniversalTime();
+            if (id <= _previous) _steps.Add($"după RecordID {_previous} ({_previousTime:yyyy-MM-ddTHH:mm:ssZ}) urmează {id} ({time:yyyy-MM-ddTHH:mm:ssZ})");
+            (_previous, _previousTime) = (id, time);
+            return _seen[id] = _seen.GetValueOrDefault(id) + 1;
+        }
+
+        public EvidenceGap? StepsBack(string file) => _steps.Count == 0 ? null : new EvidenceGap(file, EvidenceStatus.Partial,
+            $"{LogAnalyzer.Dfir.Analysis.AntiForensics.RecordIdReuseMarker}: {_seen.Count(kv => kv.Value > 1)} ID-uri apar de mai multe ori; " + string.Join("; ", _steps.Take(10)),
+            "EventRecordID nu identifică unic aceste înregistrări; locatorul celei de-a doua apariții are sufixul ;occurrence=n",
+            "Jurnalul System (6008, Kernel-Power 41) pentru o oprire necurată; alte copii ale jurnalului", "Nu este necesar: toate înregistrările au fost citite");
+
+        public void SayOnce(string refusal)
+        {
+            if (!Said.GetValue(sink, _ => []).Add(refusal)) return;
+            result.Gaps.Add(new EvidenceGap("Citirea jurnalelor de evenimente", EvidenceStatus.Success, $"motorul rapid nu a fost folosit: {refusal}; pentru jurnale s-a folosit cititorul Windows",
+                "Nicio înregistrare nu lipsește din această cauză; citirea durează mai mult", "", "Nu este necesar"));
+        }
     }
 
     private static TimelineEvent WithLocator(TimelineEvent e, string locator) => new()
@@ -183,14 +374,14 @@ public sealed class EvtxParser : EvidenceParserBase
         }
     }
 
-    private static string NameOf(EventRecord rec, long ordinal)
+    private static string NameOf(IEvtxRecord rec, long ordinal)
     {
         try { if (rec.RecordId is long id) return $"record {id}"; }
         catch (Exception ex) when (IsRecordError(ex)) { }
         return $"a {ordinal}-a înregistrare citită";
     }
 
-    private static bool IsRecordError(Exception ex) =>
+    internal static bool IsRecordError(Exception ex) =>
         ex is EventLogException or XmlException or InvalidDataException or ArgumentException or InvalidOperationException or FormatException or OverflowException;
 
     /// <summary>The fields of one record. A character XML does not allow (an ANSI escape in a script block) is replaced, not allowed to end the parsing.</summary>
@@ -242,10 +433,10 @@ public sealed class EvtxParser : EvidenceParserBase
         return chars is null ? xml : new string(chars);
     }
 
-    private (TimelineEvent Event, XmlOutcome Xml) ToEvent(EvidenceItem item, EventRecord rec)
+    private static (TimelineEvent Event, XmlOutcome Xml) ToEvent(EvidenceItem item, IEvtxRecord rec)
     {
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var outcome = ReadFields(rec.ToXml, fields);
+        var outcome = rec.ReadFields(fields);
 
         string provider = rec.ProviderName ?? "";
         string message = "";
@@ -257,7 +448,7 @@ public sealed class EvtxParser : EvidenceParserBase
 
         string path = PathFields.Select(f => fields.GetValueOrDefault(f, "")).FirstOrDefault(v => v.Length > 0) ?? "";
         if (path.StartsWith("file:_", StringComparison.Ordinal)) path = path[6..];
-        string user = UserFields.Select(f => fields.GetValueOrDefault(f, "")).FirstOrDefault(v => v.Length > 0) ?? (rec.UserId?.Value ?? "");
+        string user = UserFields.Select(f => fields.GetValueOrDefault(f, "")).FirstOrDefault(v => v.Length > 0) ?? (rec.UserId ?? "");
 
         var time = rec.TimeCreated is DateTime t
             ? Timestamp.FromUtc(t.ToUniversalTime(), t.ToString("o"), "EVTX SystemTime")
@@ -307,9 +498,10 @@ public sealed class EvtxParser : EvidenceParserBase
         return null;
     }
 
-    internal static void ExtractFields(string xml, Dictionary<string, string> fields)
+    internal static void ExtractFields(string xml, Dictionary<string, string> fields) => ExtractFields(LogAnalyzer.Dfir.IO.SafeXml.Parse(xml), fields);
+
+    internal static void ExtractFields(XDocument doc, Dictionary<string, string> fields)
     {
-        var doc = LogAnalyzer.Dfir.IO.SafeXml.Parse(xml);
         XNamespace ns = doc.Root?.Name.Namespace ?? XNamespace.None;
         var data = doc.Root?.Element(ns + "EventData");
         if (data is not null)
