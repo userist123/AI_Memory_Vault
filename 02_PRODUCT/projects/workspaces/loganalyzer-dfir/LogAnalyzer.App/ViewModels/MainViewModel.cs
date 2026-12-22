@@ -2348,19 +2348,24 @@ namespace LogAnalyzer.UI.ViewModels
             try
             {
                 var wh = LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.WorkingHours;
+                // with a case open the alerts are its findings: what the score adds from the session must not count their events again
+                var caseFindings = Investigation.CurrentResult?.Case is null ? null : DetectedIssues.ToList();
                 var bg = await Task.Run(() =>
                 {
                     var ev = _databaseService.GetEvents(50000, 0, null, null, null).ToList();
                     var anomalies = ae.AnomalyEngine.DetectAnomalies(ev);
-                    var yara = ae.YaraEngine.Evaluate(ev);
+                    var yara = ae.CountTextRuleMatches(ev);
+                    var fresh = caseFindings is null ? ev : CaseOverlap.NotInAFinding(ev, caseFindings);
+                    var freshAnomalies = caseFindings is null ? anomalies : ae.AnomalyEngine.DetectAnomalies(fresh);
+                    var freshYara = caseFindings is null ? yara.Events : ae.CountTextRuleMatches(fresh).Events;
                     var ad = _kerberosEngine.GetAuditSummary(ev);
                     _samAuditEngine.MaintenancePolicy = StationMaintenancePolicy(ev);
                     var samSummary = _samAuditEngine.GetSummary(ev);
                     return new
                     {
-                        Total = _databaseService.GetEventsCount(null, null, null), Events = ev, Anomalies = anomalies, Yara = yara, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
+                        Total = _databaseService.GetEventsCount(null, null, null), Events = ev, Anomalies = anomalies, Yara = yara, FreshAnomalies = freshAnomalies, FreshYara = freshYara, InFindings = ev.Count - fresh.Count, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
                         SamSummary = samSummary, Sam = _samAuditEngine.Analyze(ev), Dns = _dnsAuditEngine.Analyze(ev),
-                        Compliance = _complianceAuditEngine.Evaluate(ev, ad, samSummary, yara.Count, anomalies.Count),
+                        Compliance = _complianceAuditEngine.Evaluate(ev, ad, samSummary, yara.Events, anomalies.Count),
                         Deltas = _adDeltaEngine.ExtractDeltas(ev), Files = _fileServerEngine.Analyze(ev),
                         Employees = _employeeActivityEngine.AnalyzeWorkHours(ev),
                         Lolbas = _lolbasEngine.Analyze(ev), Multi = _correlationEngine.CorrelateEvents(ev),
@@ -2372,16 +2377,15 @@ namespace LogAnalyzer.UI.ViewModels
 
                 int entropyCount = anomalies.Count(a => a.Title.Contains("Entropie"));
                 int masqCount = anomalies.Count(a => a.Title.Contains("Masquerading"));
-                int offHoursCount = anomalies.Count(a => !a.Title.Contains("Entropie") && !a.Title.Contains("Masquerading") && (a.Title.Contains("Nocturnă") || a.Title.Contains("Off-Hours")));
+                static bool OffHours(DetectedIssue a) => !a.Title.Contains("Entropie") && !a.Title.Contains("Masquerading") && (a.Title.Contains("Nocturnă") || a.Title.Contains("Off-Hours"));
 
                 AiHighEntropyCount = entropyCount;
                 AiMasqueradingCount = masqCount;
-                AiYaraMatchesCount = yaraMatches.Count;
-
-                int totalCount = anomalies.Count + yaraMatches.Count;
+                AiYaraMatchesCount = yaraMatches.Events;   // events whose executed text a YARA rule matches
 
                 // Evaluare Scor de Risc Explicabil (ISO/IEC 27042)
-                var explainableRisk = _explainableAiEngine.Evaluate(DetectedIssues, entropyCount, masqCount, offHoursCount, yaraMatches.Count, LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.WorkingHours);
+                var explainableRisk = _explainableAiEngine.Evaluate(DetectedIssues, bg.FreshAnomalies.Count(a => a.Title.Contains("Entropie")), bg.FreshAnomalies.Count(a => a.Title.Contains("Masquerading")),
+                    bg.FreshAnomalies.Count(OffHours), bg.FreshYara, LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.WorkingHours);
                 // no score without evidence: with no event analysed the engine's baseline (5 points) is not a risk of this station. Review finding 4 (2026-10-22):
                 // nor at start-up, when only an earlier session's data was re-read (announce = false) and the status bar says „Nicio analiză încă.”; then the
                 // page says that nothing was analysed, in a neutral colour, never „Parametrii analizați se încadrează în limitele normale” in green
@@ -2390,7 +2394,8 @@ namespace LogAnalyzer.UI.ViewModels
                 AiRiskScore = evidence ? explainableRisk.TotalScore : 0;
                 AiRiskLevel = evidence ? explainableRisk.Level : eventsForAnalysis.Count > 0 ? "NEDETERMINAT (analiza nu a fost rulată în această sesiune)" : "NEDETERMINAT (nu există date analizate)";
                 AiRiskColor = evidence ? explainableRisk.LevelColor : NeutralRiskColor;
-                AiExecutiveSummary = evidence ? explainableRisk.ExecutiveSummaryRo
+                AiExecutiveSummary = evidence ? explainableRisk.ExecutiveSummaryRo + (caseFindings is null ? "" : CaseOverlap.Sources(caseFindings.Count, bg.InFindings))
+                        + (yaraMatches.NotEvaluated.Count > 0 ? $" Reguli YARA neevaluate: {yaraMatches.NotEvaluated.Count}; lipsa unei potriviri pentru ele nu înseamnă că evenimentele sunt curate." : "")
                     : eventsForAnalysis.Count > 0 ? "Nicio analiză în această sesiune: importați sau colectați jurnale ori apăsați butonul de analiză." : NoDataSummary;
 
                 ExplainableRiskFactors.Clear();

@@ -75,16 +75,33 @@ namespace LogAnalyzer.Infrastructure
         // ---------------------------------------------------------------- the YARA rules
 
         /// <summary>
+        /// How many events have executed text (the same as the alerts look at: a command, a script without its comments) that a YARA rule matches, and the rules that
+        /// could not be evaluated. Words in a message, a file name or a comment are not counted.
+        /// </summary>
+        public (int Events, IReadOnlyList<DetectedIssue> NotEvaluated) CountTextRuleMatches(IEnumerable<ParsedEvent> events)
+        {
+            var issues = _yaraEngine.Evaluate(ExecutedText(events).Keys);
+            return (issues.Where(i => i.MatchCount > 0).SelectMany(i => i.RelatedEvents).Distinct(ReferenceEqualityComparer.Instance).Count(),
+                issues.Where(i => i.MatchCount == 0).ToList());
+        }
+
+        /// <summary>Events that carry only the executed text, each with the event it came from.</summary>
+        private static Dictionary<ParsedEvent, ParsedEvent> ExecutedText(IEnumerable<ParsedEvent> events)
+        {
+            var original = new Dictionary<ParsedEvent, ParsedEvent>(ReferenceEqualityComparer.Instance);
+            foreach (var e in events)
+                if (e is not null && Code(e) is { Length: > 0 } code)
+                    original.Add(new ParsedEvent { EventId = e.EventId, MachineName = e.MachineName, TimeCreated = e.TimeCreated, ProviderName = e.ProviderName, Message = code }, e);
+            return original;
+        }
+
+        /// <summary>
         /// The YARA rules look for words, so they get only text that was run: a command, a script without its comments. The message of the event, file names and comments, which
         /// anyone can write, never reach them. A hit nothing else confirms says only that the text is there.
         /// </summary>
         private void AddTextRules(List<ParsedEvent> events, AlertGroups alerts, List<DetectedIssue> issues)
         {
-            var original = new Dictionary<ParsedEvent, ParsedEvent>(ReferenceEqualityComparer.Instance);
-            foreach (var e in events)
-                if (Code(e) is { Length: > 0 } code)
-                    original.Add(new ParsedEvent { EventId = e.EventId, MachineName = e.MachineName, TimeCreated = e.TimeCreated, ProviderName = e.ProviderName, Message = code }, e);
-
+            var original = ExecutedText(events);
             foreach (var hits in _yaraEngine.Evaluate(original.Keys).GroupBy(i => i.Title))
             {
                 var rule = _yaraEngine.Rules.FirstOrDefault(r => r.Name.Length > 0 && hits.Key.EndsWith(r.Name, StringComparison.Ordinal));

@@ -136,6 +136,33 @@ namespace LogAnalyzer.UI.Tests
             Assert.Empty(Correlate(LoggedOn("ana", 3, "192.0.2.7", station: "ALT-PC"), psexec));
         }
 
+        // ---------------------------------------------------------------- YARA over executed text; the case and the session
+
+        [Fact]
+        public void The_yara_count_looks_at_executed_text_only()
+        {
+            var (count, notEvaluated) = new LogAnalyzer.Infrastructure.AnalysisEngine().CountTextRuleMatches(
+            [
+                Started(Sys + "notepad.exe", @"notepad.exe C:\Kit\note.txt"),
+                FileAccessed(@"D:\Kit\sekurlsa::logonpasswords.txt", "0x1"),
+                Script("# sekurlsa::logonpasswords\r\nGet-Date"),
+                ServiceInstalled("sekurlsa::logonpasswords", @"C:\Program Files\App\svc.exe"),
+                Script("$x = 'sekurlsa::logonpasswords'; Invoke-Mimikatz -Command $x"),
+            ]);
+            Assert.Equal(1, count);
+            Assert.Empty(notEvaluated);
+        }
+
+        [Fact]
+        public void An_event_a_case_finding_tells_is_not_counted_again()
+        {
+            var told = Script("sekurlsa::logonpasswords");
+            var other = At(Script("sekurlsa::logonpasswords"), 5);
+            // the finding's copy of the event carries the summary of the case timeline, not the XML
+            var finding = new DetectedIssue { RelatedEvents = [new ParsedEvent { EventId = 4104, MachineName = Host, TimeCreated = T0, Message = "rezumat" }] };
+            Assert.Same(other, Assert.Single(CaseOverlap.NotInAFinding([told, other], [finding])));
+        }
+
         /// <summary>The same event on a German Windows: only the XML field names stay.</summary>
         private static ParsedEvent Translated(ParsedEvent e)
         {
