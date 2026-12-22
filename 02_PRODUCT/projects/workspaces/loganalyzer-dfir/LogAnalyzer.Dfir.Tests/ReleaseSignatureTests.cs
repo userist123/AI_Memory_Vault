@@ -8,7 +8,9 @@ public sealed class ReleaseSignatureTests
 {
     private const string Mine = "0123456789ABCDEF0123456789ABCDEF01234567";
     private const string Other = "FEDCBA9876543210FEDCBA9876543210FEDCBA98";
-    private static SignatureCheck Signed(string thumbprint) => new(SignatureState.Valid, thumbprint, "Editor");
+    // The application's own check of the signature must also succeed; its cases are in LogAnalyzer.App.Tests (EmbeddedSignatureTests).
+    private static SignatureCheck Signed(string thumbprint) =>
+        new(SignatureState.Valid, thumbprint, "Editor", Embedded: new(true, thumbprint, "Editor"));
 
     private static ReleaseSignatureDecision Eval(string? expected, SignatureCheck check, bool covers = true) =>
         ReleaseSignature.Evaluate(expected, "app.exe", _ => check, covers);
@@ -44,8 +46,51 @@ public sealed class ReleaseSignatureTests
     [InlineData(SignatureState.Invalid)]
     [InlineData(SignatureState.Untrusted)]
     [InlineData((SignatureState)99)]
-    public void Probe3_every_state_but_valid_is_refused_even_with_the_right_thumbprint(SignatureState state) =>
-        Assert.Equal(ReleaseSignatureVerdict.Refused, Eval(Mine, new(state, Mine)).Verdict);
+    public void Probe3_these_windows_answers_are_refused_even_when_the_own_check_succeeds(SignatureState state) =>
+        Assert.Equal(ReleaseSignatureVerdict.Refused, Eval(Mine, new(state, Mine, Embedded: new(true, Mine))).Verdict);
+
+    [Theory]
+    [InlineData(SignatureState.Valid)]
+    [InlineData(SignatureState.ChainNotInstalled)]
+    [InlineData(SignatureState.Expired)]
+    public void Without_a_successful_own_check_nothing_is_allowed(SignatureState state)
+    {
+        foreach (var own in new EmbeddedSignatureResult?[] { null, new(false, Mine, Detail: "amprentă diferită"), new(true, Other), new(true, null) })
+            Assert.Equal(ReleaseSignatureVerdict.Refused, Eval(Mine, new(state, Mine, Embedded: own)).Verdict);
+    }
+
+    [Fact]
+    public void A_pinned_signature_without_an_installed_chain_is_allowed_and_says_so()
+    {
+        var d = Eval(Mine, new(SignatureState.ChainNotInstalled, Embedded: new(true, Mine, "Editor")));
+        Assert.Equal(ReleaseSignatureVerdict.Allowed, d.Verdict);
+        Assert.Contains($"certificatul editorului (amprenta {Mine})", d.DisplayText);
+        Assert.Contains("lanțul de încredere al certificatului nu este instalat pe această stație (obișnuit pe o stație izolată)", d.DisplayText);
+        Assert.DoesNotContain("de încredere pe", d.Message);
+        var expired = Eval(Mine, new(SignatureState.Expired, Embedded: new(true, Mine)));
+        Assert.Equal(ReleaseSignatureVerdict.Allowed, expired.Verdict);
+        Assert.Contains(ReleaseSignature.ExpiredText, expired.DisplayText);
+        Assert.DoesNotContain("nu este instalat", expired.DisplayText);
+    }
+
+    [Fact]
+    public void A_file_that_was_not_checked_is_not_called_unsigned()
+    {
+        var d = Eval(null, new(SignatureState.Unknown));
+        Assert.Equal(ReleaseSignatureVerdict.NotConfigured, d.Verdict);
+        Assert.Contains("nu a fost verificată", d.DisplayText);
+        Assert.DoesNotContain("nesemnat", d.DisplayText);
+    }
+
+    [Fact]
+    public void The_windows_verifier_maps_only_the_chain_and_validity_answers_to_the_states_the_own_check_can_complete()
+    {
+        var source = File.ReadAllText(Path.Combine(TestRepo.Root(), "LogAnalyzer.Dfir.Windows", "Native", "SelfSignature.cs"));
+        Assert.Contains("unchecked((int)0x800B0109) or unchecked((int)0x800B010A) => SignatureState.ChainNotInstalled", source);
+        Assert.Contains("unchecked((int)0x800B0101) => SignatureState.Expired", source);
+        Assert.Contains("unchecked((int)0x800B0111) or unchecked((int)0x800B0004) => SignatureState.Untrusted", source);
+        Assert.DoesNotContain("0x800B010C", source);   // revoked: falls to Unknown, which is refused
+    }
 
     [Theory]
     [InlineData(null)]
