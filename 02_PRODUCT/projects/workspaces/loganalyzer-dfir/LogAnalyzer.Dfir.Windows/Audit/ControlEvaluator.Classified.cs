@@ -183,6 +183,15 @@ public static partial class ControlEvaluator
         r.Classified = rep;
         foreach (var x in rep.Exits.Where(x => x.TimeUtc is not null))
             r.Actions.Add(new ActionEntry(x.TimeUtc!.Value, x.Who, $"informație clasificată: {x.ChannelText} ({x.VerdictText})", $"{x.File} → {x.Target}", x.Chain.LastOrDefault() ?? ""));
+        var v = A15Verdict(f, rep, unknownApproval: 0);
+        Add(r, "A15", "Audit", title, v.Status, v.Detail, v.Evidence,
+            "Pentru fiecare ieșire nejustificată cereți intrarea din registrul transferurilor și aprobarea; dacă nu există, tratați-o ca posibil incident de securitate. Fila „Informații clasificate” arată fiecare fișier.");
+    }
+
+    /// <summary>The verdict, text and evidence of A15 from the analysis. <paramref name="unknownApproval"/> = exits set to „de verificat” only because the
+    /// transfer register could not be read: they are said as such, never as coincidences (see <see cref="UnreadControlInputs"/>).</summary>
+    internal static (ControlStatus Status, string Detail, IEnumerable<string> Evidence) A15Verdict(StationFacts f, ClassifiedAccessReport rep, int unknownApproval)
+    {
         bool secReadable = ChannelReadable(f, "Security");
         var auditChanges = rep.SecurityChanges.Where(s => s.AuditRules).ToList();
         var status = rep.Unjustified > 0 || auditChanges.Count > 0 ? ControlStatus.Neconform
@@ -193,7 +202,8 @@ public static partial class ControlEvaluator
         var parts = new List<string>();
         if (rep.Unjustified > 0) parts.Add($"{Ro.CountFem(rep.Unjustified, "ieșire NEJUSTIFICATĂ", "ieșiri NEJUSTIFICATE")} (fișier clasificat scris pe suport, tipărit, arhivat, mutat sau citit prin rețea fără intrare în registrul transferurilor)");
         if (auditChanges.Count > 0) parts.Add($"regulile de audit ale unor obiecte clasificate au fost schimbate de {string.Join(", ", auditChanges.Select(s => s.Who).Distinct())}");
-        if (rep.ToVerify > 0) parts.Add($"{Ro.CountFem(rep.ToVerify, "urmă de verificat", "urme de verificat")} (coincidențe în timp, redenumiri, arhive fără destinație cunoscută: nu sunt dovezi de copiere)");
+        if (unknownApproval > 0) parts.Add($"{Ro.CountFem(unknownApproval, "ieșire de fișier clasificat", "ieșiri de fișiere clasificate")} pentru care nu se știe dacă există aprobare");
+        if (rep.ToVerify > unknownApproval) parts.Add($"{Ro.CountFem(rep.ToVerify - unknownApproval, "urmă de verificat", "urme de verificat")} (coincidențe în timp, redenumiri, arhive fără destinație cunoscută: nu sunt dovezi de copiere)");
         if (rep.Deleted > 0) parts.Add($"{Ro.CountMasc(rep.Deleted, "fișier clasificat șters", "fișiere clasificate șterse")} (cereți procesul-verbal de distrugere)");
         if (rep.Approved > 0) parts.Add($"{Ro.CountFem(rep.Approved, "ieșire aprobată", "ieșiri aprobate")} (corespund registrului transferurilor)");
         var detail = !secReadable
@@ -216,9 +226,8 @@ public static partial class ControlEvaluator
         }
         if (rep.SelfActivity.Count > 0)
             detail += $" {Ro.Capitalize(Ro.CountFem(rep.SelfActivity.Count, "înregistrare", "înregistrări"))} sunt {ClassifiedAccess.SelfLabel} la un control anterior și nu sunt socotite accese.";
-        Add(r, "A15", "Audit", title, status, detail,
+        return (status, detail,
             rep.Ordered.SelectMany(fr => fr.Exits.OrderBy(x => x.Verdict).Select(x => $"{x.VerdictText} · {x.ChannelText} · {fr.Path} → {x.Target} · {(x.TimeUtc is { } t ? ReportClock.Stamp(t) : "ora necunoscută")} · {x.Who}"))
-               .Concat(rep.SecurityChanges.Select(s => $"{(s.AuditRules ? "SACL schimbat" : "permisiuni schimbate")} · {s.Object} · {s.Who} · {s.Evidence}")),
-            "Pentru fiecare ieșire nejustificată cereți intrarea din registrul transferurilor și aprobarea; dacă nu există, tratați-o ca posibil incident de securitate. Fila „Informații clasificate” arată fiecare fișier.");
+               .Concat(rep.SecurityChanges.Select(s => $"{(s.AuditRules ? "SACL schimbat" : "permisiuni schimbate")} · {s.Object} · {s.Who} · {s.Evidence}")));
     }
 }
