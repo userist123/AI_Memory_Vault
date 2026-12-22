@@ -1,0 +1,144 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Xml.Linq;
+using LogAnalyzer.Dfir.Detection;
+using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.UI.ViewModels;
+using Xunit;
+
+namespace LogAnalyzer.App.Tests;
+
+public class InvestigationPageTests
+{
+    private static string Src(params string[] parts)
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "LogAnalyzer.App"))) d = d.Parent;
+        return File.ReadAllText(Path.Combine([d!.FullName, "LogAnalyzer.App", .. parts]));
+    }
+
+    private static XElement[] Sections() => XDocument.Parse(Src("Views", "InvestigationView.xaml")).Descendants()
+        .Where(e => e.Name.LocalName == "TabItem").ToArray();
+
+    /// <summary>Every panel of the base version (ebfcfb07b) is still there under its name; only „Reguli potrivite” is new.</summary>
+    [Fact]
+    public void No_panel_of_the_base_version_is_lost()
+    {
+        string[] before =
+        [
+            "Lanțul incidentului", "Cine ce a făcut", "Colectări", "Constatări", "Flux de lucru", "Acoperire în timp", "Laborator de reguli", "Executabile", "Identități",
+            "Memorie (Volatility)", "Rulări și diferențe", "Integritate air-gap", "Secvențe", "Activitatea utilizatorului", "Cronologie", "{views:Term evidence_graph}",
+            "Ascunderea sau ștergerea urmelor", "Cronologie politici", "Analiză AI (locală)", "Colectare la distanță", "Surse lipsă sau incomplete", "Semnătură, arhivă, partajare",
+        ];
+        var now = Sections().Select(e => (string)e.Attribute("Header")!).ToList();
+        Assert.Equal(before.Append("Reguli potrivite").OrderBy(x => x, StringComparer.Ordinal), now.OrderBy(x => x, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void The_sections_are_grouped_and_Simplu_can_still_open_every_one()
+    {
+        var items = Sections();
+        Assert.Equal(["Rezultatul", "Probele", "Analize", "Lucrul la caz"], items.Select(e => (string?)e.Attribute("Tag")).Where(t => t is not null));
+        var always = items.Where(e => (string?)e.Attribute("Style") == "{StaticResource NavItemStyle}").Select(e => (string)e.Attribute("Header")!);
+        Assert.Equal(["Lanțul incidentului", "Constatări", "Cine ce a făcut", "Reguli potrivite", "Colectări"], always);
+        Assert.All(items, e => Assert.Contains((string)e.Attribute("Style")!, new[] { "{StaticResource NavItemStyle}", "{StaticResource NavExpertItemStyle}" }));
+        var xaml = Src("Views", "InvestigationView.xaml");
+        Assert.Contains("IsChecked=\"{Binding ShowAllSections}\"", xaml);
+        Assert.Contains("TabStripPlacement=\"Left\"", xaml);
+        Assert.False(new InvestigationViewModel().ShowAllSections);
+    }
+
+    [Fact]
+    public void Before_during_and_after_show_one_state_each()
+    {
+        var vm = new InvestigationViewModel();
+        Assert.True(vm.IsFormShown);
+        Assert.False(vm.ShowSummary);
+        vm.IsBusy = true;
+        Assert.False(vm.IsFormShown);
+        Assert.False(vm.ShowSummary);
+        Assert.StartsWith("Timp scurs: 00:0", vm.ElapsedText);
+        vm.IsBusy = false;
+        vm.HasResult = true;
+        Assert.False(vm.IsFormShown);
+        Assert.True(vm.ShowSummary);
+        vm.ShowFormCommand.Execute(null);
+        Assert.True(vm.IsFormShown);
+        Assert.False(vm.ShowSummary);       // the form's „Pornește analiza” and the report button are never both there
+        vm.BackToResultCommand.Execute(null);
+        Assert.True(vm.ShowSummary);
+        vm.NewInvestigationCommand.Execute(null);
+        Assert.True(vm.IsFormShown);
+        Assert.Empty(vm.ImportFiles);
+        vm.ShowFindingsCommand.Execute(null);
+        Assert.True(vm.IsFindingsSelected);
+    }
+
+    private static Finding F(string id, Severity s) => new() { FindingId = id, RuleId = "R", Title = "t " + id, Severity = s, Description = "d", Plain = "fraza " + id };
+
+    [Fact]
+    public void The_card_counts_by_severity_and_shows_the_five_gravest_in_plain_words()
+    {
+        var list = new[] { F("F1", Severity.Low), F("F2", Severity.High), F("F3", Severity.Critical), F("F4", Severity.Medium), F("F5", Severity.Info), F("F6", Severity.High) };
+        Assert.Equal("6 constatări: 1 critică, 2 ridicate, 1 medie, 1 scăzută, 1 informativă.", InvestigationCasePage.SeverityLine(list));
+        var top = InvestigationCasePage.Gravest(list);
+        Assert.Equal(5, top.Count);
+        Assert.Equal("CRITICĂ · fraza F3", top[0]);
+        Assert.DoesNotContain(top, t => t.Contains("F5"));
+        Assert.NotEqual("", InvestigationCasePage.MoreLine(6));
+        Assert.Equal("", InvestigationCasePage.MoreLine(5));
+        Assert.Contains("nu înseamnă „curat”", InvestigationCasePage.SeverityLine([]));
+    }
+
+    [Fact]
+    public void A_stopped_or_failed_run_says_what_was_kept_and_what_to_do()
+    {
+        var stopped = InvestigationCasePage.StoppedNotice("/cases/CASE-1", earlierShown: true);
+        Assert.Contains("/cases/CASE-1", stopped);
+        Assert.Contains("cazului anterior", stopped);
+        Assert.Contains("Pornește analiza", stopped);
+        var failed = InvestigationCasePage.FailedNotice("disc plin.", null, earlierShown: false);
+        Assert.Contains("disc plin.", failed);
+        Assert.Contains("Nu s-a creat niciun caz nou", failed);
+        Assert.DoesNotContain("cazului anterior", failed);
+    }
+
+    private static LogAnalyzer.Dfir.Windows.Investigation.InvestigationResult Result() =>
+        new() { Case = null! };   // the rule texts do not read the case
+
+    [Fact]
+    public void Rule_matches_are_listed_with_level_count_and_places_and_said_apart_from_findings()
+    {
+        var r = Result();
+        r.RulesUsed.Add(new DetectionRule("S1", "1", DetectionKind.Sigma, "Ștergere jurnale", "aa", "x", Level: "high"));
+        r.RulesUsed.Add(new DetectionRule("S2", "1", DetectionKind.Sigma, "Altceva", "bb", "x", Level: "low"));
+        r.RulesNotCheckable = [new UncheckedRule("S2", "Altceva", "jurnalul Sysmon")];
+        for (int i = 0; i < 5; i++)
+            r.Detections.Add(new DetectionResult("S1", "1", "aa", DetectionKind.Sigma, "Ștergere jurnale", "E1", "rec " + i, "h", "m", Classification.Direct, Confidence.High, "x"));
+        var rule = Assert.Single(InvestigationCasePage.MatchedRules(r));
+        Assert.True(rule.High);
+        Assert.Equal("nivel: ridicat", rule.LevelText);
+        Assert.Equal("5 potriviri", rule.CountText);
+        Assert.Contains("E1", rule.Places);
+        Assert.Contains("încă 2 potriviri", rule.Places);
+        Assert.Contains("2 reguli încărcate: 1 au avut ce verifica, 1 nu au avut.", InvestigationCasePage.RulesIntro(r));
+        Assert.Contains("jurnalul Sysmon", InvestigationCasePage.RulesIntro(r));
+        Assert.StartsWith("1 regulă de detecție cu nivel ridicat sau critic s-a potrivit", InvestigationCasePage.DetectionsLine(r));
+        Assert.Contains("nu constatări", InvestigationCasePage.DetectionsLine(r));
+    }
+
+    [Fact]
+    public void No_matches_is_never_said_without_saying_what_ran()
+    {
+        var r = Result();
+        Assert.Contains("Nicio regulă de detecție nu a fost aplicată", InvestigationCasePage.DetectionsLine(r));
+        r.DetectionsNotKept = "Detecțiile nu au fost păstrate în acest caz.";
+        Assert.Equal(r.DetectionsNotKept, InvestigationCasePage.DetectionsLine(r));
+        Assert.Equal(r.DetectionsNotKept, InvestigationCasePage.RulesIntro(r));
+    }
+
+    [Fact]
+    public void A_run_keeps_which_rules_had_nothing_to_check_beside_it()
+        => Assert.Contains("Analysis/rules_not_checked.json", LogAnalyzer.Dfir.Case.AnalysisRuns.TrackedOutputs);
+}

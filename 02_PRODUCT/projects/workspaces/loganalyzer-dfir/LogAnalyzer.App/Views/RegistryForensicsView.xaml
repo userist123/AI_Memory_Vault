@@ -1,11 +1,13 @@
 <UserControl x:Class="LogAnalyzer.UI.Views.RegistryForensicsView"
+             xmlns:views="clr-namespace:LogAnalyzer.UI.Views"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <DockPanel Margin="20">
         <!-- standard page header: title, one-line explanation, register rule -->
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Style="{StaticResource PageTitleStyle}" Text="Analiza registrului Windows"/>
-            <TextBlock Style="{StaticResource PageLeadStyle}" Text="Cheile din fișierele de registru încărcate (programe pornite automat, dispozitive USB, activitate recentă)."/>
+            <TextBlock Style="{StaticResource PageLeadStyle}" Text="Cheile din fișierele de registru încărcate sau din cazul deschis (programe pornite automat, dispozitive USB, activitate recentă)."/>
+            <TextBlock Text="{Binding RegistrySourceLine}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
             <Border Style="{StaticResource PageRuleStyle}"/>
         </StackPanel>
     <Grid>
@@ -44,10 +46,11 @@
                 </ContextMenu>
             </DataGrid.ContextMenu>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Categorie" Binding="{Binding Category}" Width="140" MinWidth="140"/>
-                <DataGridTextColumn Header="Calea cheii" Binding="{Binding KeyPath}" Width="280" MinWidth="280"/>
-                <DataGridTextColumn Header="Numele valorii" Binding="{Binding ValueName}" Width="160" MinWidth="160"/>
-                <DataGridTextColumn Header="Datele valorii" Binding="{Binding ValueData}" Width="*" MinWidth="130"/>
+                <DataGridTextColumn Header="Ce este" Binding="{Binding Category}" Width="190" MinWidth="190"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                <DataGridTextColumn Header="Calea cheii" Binding="{Binding KeyPath}" Width="260" MinWidth="260"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding KeyPath}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                <DataGridTextColumn Header="Numele valorii" Binding="{Binding ValueName}" Width="130" MinWidth="130"/>
+                <DataGridTextColumn Header="Ora" Binding="{Binding ValueData, Converter={x:Static views:RegistryValuePartConverter.Time}}" Width="190" MinWidth="190"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                <DataGridTextColumn Header="Datele sau ce arată" Binding="{Binding ValueData, Converter={x:Static views:RegistryValuePartConverter.Text}}" Width="*" MinWidth="240"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
             </DataGrid.Columns>
             <DataGrid.InputBindings>
                 <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>

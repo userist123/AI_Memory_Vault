@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using LogAnalyzer.Core.Models;
+using LogAnalyzer.Core.Services;
+using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.Model;
+
+namespace LogAnalyzer.UI.ViewModels
+{
+    /// <summary>What the advanced pages show from a case and from its events in plain words.</summary>
+    public static class AdvancedCaseData
+    {
+        // ---------------------------------------------------------------- the timeline
+
+        /// <summary>A plain line for an event whose meaning is known, from its named fields; null = the raw text is all that is said.</summary>
+        public static string? PlainLine(ParsedEvent e)
+        {
+            string Who() => EventFacts.Actor(e) is { Length: > 0 } a ? $"Contul {a}" : "Un cont care nu este numit în eveniment";
+            if (EventFacts.Process(e) is { } p)
+            {
+                var program = p.Image.Length > 0 ? p.Image : p.Command.Program;
+                var line = p.Command.Text.Length > 0 ? $"linia de comandă: {Short(p.Command.Text)}" : "linia de comandă nu este în eveniment";
+                var parent = p.ParentImage.Length > 0 ? $", pornit de {p.ParentImage}" : "";
+                return $"{Who()} a pornit programul {program}{parent} ({line}).";
+            }
+            if (EventFacts.Service(e) is { } s)
+                return $"S-a instalat {(s.IsDriver ? "driverul" : "serviciul")} „{s.Name}” (fișier: {(s.File.Length > 0 ? Short(s.File) : "nespecificat")}).";
+            if (EventFacts.Script(e) is not null)
+                return "S-a executat un script PowerShell; textul lui este mai jos.";
+            if (!EventFacts.From(e, "Security")) return null;
+            string? Target(string section) => EventFacts.Target(e, section);
+            string From() => EventFacts.Field(e, "IpAddress", "Source Network Address") is { Length: > 1 } ip && ip != "-" ? $" de la adresa {ip}" : "";
+            string LogonType() => EventFacts.Field(e, "LogonType", "Logon Type") is { Length: > 0 } t ? $", tip de autentificare {t}" : "";
+            return e.EventId switch
+            {
+                4624 when Target("New Logon") is { } t => $"S-a autentificat contul {t}{From()}{LogonType()}.",
+                4625 when Target("Account For Which Logon Failed") is { } t => $"Autentificare eșuată pentru contul {t}{From()}{LogonType()}.",
+                4720 when Target("New Account") is { } t => $"{Who()} a creat contul {t}.",
+                4726 when Target("Target Account") is { } t => $"{Who()} a șters contul {t}.",
+                4698 when EventFacts.Field(e, "TaskName", "Task Name") is { } task => $"{Who()} a creat activitatea planificată {task}.",
+                1102 => $"{Who()} a golit jurnalul de securitate.",
+                _ => null,
+            };
+        }
+
+        /// <summary>The text of a timeline card: the plain line first, the event's own text under it; an unknown event keeps only its own text.</summary>
+        public static string TimelineText(ParsedEvent e) =>
+            PlainLine(e) is { } plain ? plain + Environment.NewLine + (e.Message ?? "-") : e.Message ?? "-";
+
+        private static string Short(string text) => text.Length <= 300 ? text : text[..300] + "…";
+
+        // ---------------------------------------------------------------- the registry records of a case
+
+        private static readonly string[] HivePrefixes = ["SYSTEM\\", "SOFTWARE\\", "NTUSER\\", "UsrClass\\", "Amcache.hve\\", "SAM\\", "SECURITY\\"];
+
+        /// <summary>A timeline event a registry parser made: its locator names a place in a hive (the locator survives a reopened case, the parser fields do not).</summary>
+        public static bool IsRegistryRecord(TimelineEvent e) => HivePrefixes.Any(p => e.Locator.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+
+        private static string Meaning(string source) => source switch
+        {
+            "RunKey" => "Persistență · program pornit automat (cheie Run)",
+            "Service" => "Persistență · serviciu",
+            "TaskCache" => "Persistență · activitate planificată",
+            "Winlogon" => "Persistență · valoare Winlogon",
+            "IFEO" => "Persistență · depanator atașat unui program (IFEO)",
+            "SystemConfig" => "Configurație · setare de sistem",
+            "USB" => "Dispozitiv USB",
+            "MountedVolume" => "Volum montat",
+            "MountPoints2" => "Volum folosit de un cont",
+            "BAM" => "Program rulat (BAM)",
+            "ShimCache" => "Program văzut de sistem (ShimCache: nu dovedește rularea)",
+            "Amcache" => "Program inventariat (Amcache: nu dovedește rularea)",
+            "UserAssist" => "Program pornit de utilizator",
+            "MUICache" => "Program folosit de utilizator (MUICache)",
+            "ShellBags" => "Folder deschis în Explorer",
+            "RecentDocs" => "Document folosit recent",
+            "OfficeMRU" => "Document deschis în Office",
+            "OpenSaveMRU" or "LastVisitedMRU" or "CIDSizeMRU" => "Fereastra Deschide/Salvează",
+            "DeletedRegistryKey" => "Urmă de cheie ștearsă",
+            _ => source,
+        };
+
+        private static string TimeMeaning(string semantics) =>
+            semantics.Contains("last written", StringComparison.OrdinalIgnoreCase) ? "ultima scriere a cheii"
+            : semantics.Contains("snapshot", StringComparison.OrdinalIgnoreCase) || semantics.Contains("collection", StringComparison.OrdinalIgnoreCase) ? "momentul colectării"
+            : semantics.Contains("first", StringComparison.OrdinalIgnoreCase) ? "prima apariție"
+            : semantics.Contains("removal", StringComparison.OrdinalIgnoreCase) ? "ultima deconectare"
+            : semantics.Contains("arrival", StringComparison.OrdinalIgnoreCase) ? "ultima conectare"
+            : semantics.Contains("run", StringComparison.OrdinalIgnoreCase) ? "ultima rulare" : "";
+
+        /// <summary>Between the time and the text inside <see cref="RegistryArtifact.ValueData"/> (the working database has no time column).</summary>
+        public const string TimeMark = " ▸ ";
+
+        public static IEnumerable<RegistryArtifact> RegistryRecords(IEnumerable<TimelineEvent> timeline) =>
+            timeline.Where(IsRegistryRecord).Select(e =>
+            {
+                var value = e.Fields.GetValueOrDefault("ValueName", "");
+                var key = value.Length > 0 && e.Locator.EndsWith("\\" + value, StringComparison.Ordinal) ? e.Locator[..^(value.Length + 1)] : e.Locator;
+                var time = e.Time.Utc is { } t
+                    ? t.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC" + (TimeMeaning(e.TimeSemantics) is { Length: > 0 } m ? $" ({m})" : "")
+                    : "oră necunoscută";
+                return new RegistryArtifact
+                {
+                    Category = Meaning(e.Source), HiveType = key.Split('\\')[0], KeyPath = key, ValueName = value, ValueData = time + TimeMark + e.Summary,
+                };
+            });
+
+        /// <summary>Why a case shows no registry record: no hive in it, or hives that gave nothing (with what could not be read).</summary>
+        public static string NoRegistryText(string caseId, IReadOnlyList<EvidenceItem> evidence, IReadOnlyList<ParseResult> parsing)
+        {
+            var hives = evidence.Where(IsHive).ToList();
+            if (hives.Count == 0)
+                return $"Cazul {caseId} nu conține niciun fișier de registru (SYSTEM, SOFTWARE, NTUSER.DAT): registrul nu a fost colectat sau importat, deci nu s-a căutat nimic în el.";
+            var ids = hives.Select(h => h.EvidenceId).ToHashSet(StringComparer.Ordinal);
+            var bad = parsing.Where(p => ids.Contains(p.EvidenceId) && p.Status is EvidenceStatus.Failed or EvidenceStatus.Partial)
+                .Select(p => $"{p.EvidenceId} ({SourceNames.Of(p.Parser)}): {p.Error}").Distinct().ToList();
+            return $"Cazul {caseId} are {RoText.Count(hives.Count, "fișier de registru", "fișiere de registru")}, dar pagina nu are din ele nicio înregistrare."
+                 + (bad.Count > 0 ? " Ce nu s-a putut citi: " + string.Join("; ", bad.Take(5)) + (bad.Count > 5 ? $"; și încă {bad.Count - 5} (vezi „Surse lipsă sau incomplete”)." : ".")
+                                  : " Parserele nu au raportat erori.");
+        }
+
+        private static bool IsHive(EvidenceItem e) =>
+            e.SourceType.EndsWith("_hive", StringComparison.OrdinalIgnoreCase) || e.Source.StartsWith("Registry:", StringComparison.OrdinalIgnoreCase)
+            || e.OriginalName.ToUpperInvariant() is "SYSTEM" or "SOFTWARE" or "NTUSER.DAT" or "USRCLASS.DAT" or "AMCACHE.HVE";
+    }
+}

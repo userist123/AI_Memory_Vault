@@ -770,7 +770,8 @@ namespace LogAnalyzer.UI.ViewModels
                 if (RegistryCurrentPage != GridPaging.Clamp(RegistryCurrentPage, RegistryTotalPages)) { RegistryCurrentPage = GridPaging.Clamp(RegistryCurrentPage, RegistryTotalPages); return; }
                 RegistryRowsText = GridPaging.RowsText(RegistryCurrentPage, PageSize, count);
                 IsRegistryEmpty = count == 0;
-                RegistryEmptyText = string.IsNullOrEmpty(searchPayload) ? NoRegistryLoaded : NoRegistryMatch;
+                RegistryEmptyText = string.IsNullOrEmpty(searchPayload) ? (_workspaceCaseId.Length > 0 ? _caseRegistryEmptyText : NoRegistryLoaded) : NoRegistryMatch;
+                RegistrySourceLine = _workspaceCaseId.Length > 0 && count > 0 ? $"Rândurile vin din fișierele de registru ale cazului {_workspaceCaseId}, așa cum le-au citit parserele lui." : "";
                 
                 var list = _databaseService.GetRegistryArtifacts(PageSize, (RegistryCurrentPage - 1) * PageSize, searchPayload);
                 RegistryArtifacts.Clear();
@@ -795,6 +796,9 @@ namespace LogAnalyzer.UI.ViewModels
                 if (TimelineCurrentPage != GridPaging.Clamp(TimelineCurrentPage, TimelineTotalPages)) { TimelineCurrentPage = GridPaging.Clamp(TimelineCurrentPage, TimelineTotalPages); return; }
                 TimelineRowsText = GridPaging.RowsText(TimelineCurrentPage, PageSize, count);
                 TimelineFilterNote = TimelineNoteNow();
+                TimelineEmptyText = filteredSearch.Length > 0 ? "Niciun eveniment nu trece căutarea și filtrele de pe pagina „Jurnale Windows”."
+                    : _workspaceCaseId.Length > 0 ? $"Din jurnalele EVTX ale cazului {_workspaceCaseId} nu este niciun eveniment aici (cazul nu are fișiere EVTX sau ele nu au putut fi citite). Cronologia din toate sursele este în „Investigație completă”, secțiunea „Cronologie”."
+                    : "Nu este niciun eveniment în listă. Cronologia se completează din jurnalele încărcate în paginile avansate („Încarcă jurnale Windows” sau „Încarcă un folder de probe”, jos în bara din stânga).";
                 
                 var list = _databaseService.GetTimeline(PageSize, (TimelineCurrentPage - 1) * PageSize, filteredSearch);
                 TimelineItems.Clear();
@@ -2193,7 +2197,7 @@ namespace LogAnalyzer.UI.ViewModels
                         Source = "EVTX", 
                         Category = $"EID {ev.EventId}", 
                         Severity = TimelineSeverity(ev.Level),
-                        Description = ev.Message ?? "-", 
+                        Description = AdvancedCaseData.TimelineText(ev), 
                         UserOrHost = ev.MachineName ?? "-" 
                     });
     

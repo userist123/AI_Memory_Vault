@@ -119,7 +119,8 @@ public static class AnalysisRuns
 
     /// <summary>The outputs of the pipeline whose hashes go into the manifest (those that exist).</summary>
     public static readonly string[] TrackedOutputs =
-        ["Analysis/findings.json", "Analysis/timeline.csv", "Analysis/graph.json", "Analysis/detections.json", "Analysis/rules.json", "Analysis/parsing.json", "Analysis/anti_forensics.json"];
+        ["Analysis/findings.json", "Analysis/timeline.csv", "Analysis/graph.json", "Analysis/detections.json", "Analysis/rules.json", "Analysis/parsing.json", "Analysis/anti_forensics.json",
+         "Analysis/rules_not_checked.json"];
 
     public static AnalysisRunManifest Build(CaseWorkspace ws, DateTimeOffset startedUtc, IReadOnlyList<Finding> findings, IReadOnlyList<ParseResult> parsing,
         IReadOnlyList<DetectionRule> rules, int timelineEvents, string state, string findingContractVersion, IReadOnlyDictionary<string, string>? settings = null)

@@ -16,7 +16,7 @@ namespace LogAnalyzer.UI.ViewModels
     {
         public ObservableCollection<RunListItem> AnalysisRunRows { get; } = new();
         public ObservableCollection<string> RunDiffLines { get; } = new();
-        [ObservableProperty] private string _runsLine = "Nicio rulare înregistrată în acest caz.";
+        [ObservableProperty] private string _runsLine = NoCaseText;
         [ObservableProperty] private string _runDiffSummary = "";
         [ObservableProperty] private bool _runDiffNeedsReview;
         [ObservableProperty] private RunListItem? _runBefore;
@@ -25,7 +25,7 @@ namespace LogAnalyzer.UI.ViewModels
         internal void RefreshRuns()
         {
             AnalysisRunRows.Clear(); RunDiffLines.Clear(); RunDiffSummary = ""; RunDiffNeedsReview = false;
-            if (_result?.Case is not { } ws) { RunsLine = "Niciun caz deschis."; return; }
+            if (_result?.Case is not { } ws) { RunsLine = NoCaseText; return; }
             try
             {
                 foreach (var r in AnalysisRuns.List(ws)) AnalysisRunRows.Add(r);

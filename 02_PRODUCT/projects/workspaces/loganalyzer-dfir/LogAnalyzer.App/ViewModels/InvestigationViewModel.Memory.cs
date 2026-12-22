@@ -15,12 +15,12 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<EvidenceItem> MemoryImages { get; } = new();
         public ObservableCollection<string> MemoryRunLines { get; } = new();
         [ObservableProperty] private EvidenceItem? _selectedMemoryImage;
-        [ObservableProperty] private string _memoryToolLine = "";
+        [ObservableProperty] private string _memoryToolLine = NoCaseText;
 
         internal void FillMemoryImages()
         {
             MemoryImages.Clear();
-            if (_result is null) { MemoryToolLine = ""; return; }
+            if (_result is null) { MemoryToolLine = NoCaseText; return; }
             foreach (var e in _result.Case.LoadEvidence().Where(VolatilityRunner.LooksLikeMemoryImage)) MemoryImages.Add(e);
             SelectedMemoryImage = MemoryImages.FirstOrDefault();
             MemoryToolLine = "Se verifică unealta Volatility aprobată …";

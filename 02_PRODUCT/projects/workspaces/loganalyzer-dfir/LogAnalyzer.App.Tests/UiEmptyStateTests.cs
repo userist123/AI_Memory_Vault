@@ -31,7 +31,9 @@ public sealed class UiEmptyStateTests
     {
         var hint = Xaml(view).Descendants().Single(e => e.Name.LocalName == "TextBlock" && Attr(e, "Tag") == "{Binding " + list + ".Count}");
         Assert.Equal("{StaticResource EmptyTableHintStyle}", Attr(hint, "Style"));
-        Assert.True(Attr(hint, "Text").Length > 40);
+        // the timeline's sentence depends on what was looked for (no case, a case without EVTX, a filter): it is bound, the view model says it
+        if (list == "TimelineItems") Assert.Equal("{Binding TimelineEmptyText}", Attr(hint, "Text"));
+        else Assert.True(Attr(hint, "Text").Length > 40);
     }
 
     [Fact]

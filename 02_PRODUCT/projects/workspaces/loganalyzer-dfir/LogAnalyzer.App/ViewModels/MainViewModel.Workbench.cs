@@ -41,6 +41,27 @@ namespace LogAnalyzer.UI.ViewModels
             WorkbenchCompileResult = "";
         }
 
+        /// <summary>The largest evidence file the YARA test of this page reads (the whole file is held in memory).</summary>
+        internal const long MaxWorkbenchFileBytes = 64L * 1024 * 1024;
+
+        /// <summary>The evidence files the YARA test reads, and the sentence that names every file left out and why (none is dropped silently).</summary>
+        internal static (IReadOnlyList<EvidenceItem> Files, string Note) WorkbenchFiles(IReadOnlyList<EvidenceItem> all, Func<EvidenceItem, long?> sizeOf)
+        {
+            var files = new List<EvidenceItem>();
+            var left = new List<string>();
+            foreach (var e in all)
+            {
+                var size = sizeOf(e);
+                if (size is <= MaxWorkbenchFileBytes) { files.Add(e); continue; }
+                left.Add(size is not { } n ? $"{e.EvidenceId} {e.OriginalName}: fișierul nu se găsește în dosarul cazului"
+                    : $"{e.EvidenceId} {e.OriginalName}: {(n + 1024 * 1024 - 1) / (1024 * 1024)} MB, peste limita de 64 MB a acestei pagini"
+                      + (n <= RuleEngineLimit ? "; în investigația completă YARA citește fișiere de cel mult 256 MB" : "; este și peste limita de 256 MB a investigației complete"));
+            }
+            return (files, left.Count == 0 ? "" : $"{Environment.NewLine}Nu sunt testate aici ({left.Count}):{Environment.NewLine}{string.Join(Environment.NewLine, left)}");
+        }
+
+        private const long RuleEngineLimit = DetectionEngine.MaxYaraFileBytes;
+
         [RelayCommand(IncludeCancelCommand = true)]
         private async Task TestWorkbenchRule(CancellationToken ct)
         {
@@ -60,11 +81,14 @@ namespace LogAnalyzer.UI.ViewModels
                         var note = "";
                         if (kind == RuleLabKind.Yara)
                         {
-                            try { files = ws.LoadEvidence().Where(e => ws.TryFullPath(e.StoredPath, out var p) && File.Exists(p) && new FileInfo(p).Length <= 64L * 1024 * 1024).ToList(); }
+                            try
+                            {
+                                (files, note) = WorkbenchFiles(ws.LoadEvidence(), e => ws.TryFullPath(e.StoredPath, out var p) && File.Exists(p) ? new FileInfo(p).Length : null);
+                            }
                             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { note = $" Fișierele probă nu au putut fi citite ({ex.Message})."; }
                         }
                         var corpus = $"Date testate: cazul {ws.Info.CaseId}, {open.Timeline.Count:N0} evenimente din cronologie"
-                            + (kind == RuleLabKind.Yara ? $", {files.Count} fișiere probă de cel mult 64 MB" : "") + "." + note;
+                            + (kind == RuleLabKind.Yara ? $", {LogAnalyzer.Dfir.Language.RoText.Count(files.Count, "fișier probă", "fișiere probă")} de cel mult 64 MB" : "") + "." + note;
                         return RuleWorkbench.Run(kind, name, text, open.Timeline, files, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)), corpus, fromCase: true, ct);
                     }
                     var timeline = RuleWorkbench.ToTimeline(_databaseService.GetEvents(RuleWorkbench.MaxEvents, 0, null, null, null));
