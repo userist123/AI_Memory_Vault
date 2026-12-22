@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    The engine that reads event logs (LogAnalyzer.Motor.exe, written in Rust, built separately with cargo).
+
+    LaMotorPath = the built executable; for a release it is already signed, because its SHA-256 is taken here and the file must not change afterwards.
+    LogAnalyzer.Dfir.Core gets the SHA-256 as assembly metadata (LogAnalyzer.Dfir.Motor.MotorIdentity.MetadataKey), so it sits inside the signed
+    application; the three application projects get the file next to the executable, at build and at publish, never inside the single file. The
+    application starts the engine only when the file next to it has that fingerprint.
+
+    Why not the native library manifest (NativeLibraryManifest.targets): it lists the DLLs of the folder and is embedded in the main assembly after the
+    publish; the engine is not a DLL that the application loads, and its fingerprint is known before the build.
+
+    Without LaMotorPath (a developer's build) nothing is added: the application says that this build has no engine and reads logs with the Windows reader.
+  -->
+  <Target Name="LaMotorFingerprint" BeforeTargets="GetAssemblyAttributes" Condition="'$(LaMotorPath)' != '' And '$(MSBuildProjectName)' == 'LogAnalyzer.Dfir.Core'">
+    <Error Condition="!Exists('$(LaMotorPath)')" Text="LaMotorPath: fisierul motorului nu exista: $(LaMotorPath)" />
+    <GetFileHash Files="$(LaMotorPath)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Hash" PropertyName="_LaMotorSha256" />
+    </GetFileHash>
+    <Error Condition="'$(_LaMotorSha256)' == ''" Text="LaMotorPath: amprenta motorului nu a putut fi calculata." />
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>LaMotorSha256</_Parameter1>
+        <_Parameter2>$(_LaMotorSha256)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup Condition="'$(LaMotorPath)' != '' And '$(OutputType)' == 'WinExe'">
+    <None Include="$(LaMotorPath)" Link="LogAnalyzer.Motor.exe" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" ExcludeFromSingleFile="true" Visible="false" />
+  </ItemGroup>
+</Project>

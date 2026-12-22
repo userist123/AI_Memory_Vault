@@ -12,13 +12,19 @@ namespace LogAnalyzer.Dfir.Windows.Investigation;
 /// `--self-test`: proves a published (self-contained, single-file) executable runs on a bare machine - no .NET installed, no
 /// network, no AI. It loads every LogAnalyzer assembly shipped with the application, opens an encrypted SQLCipher database,
 /// renders a PDF with the bundled QuestPDF natives and runs the deterministic investigation pipeline on a tiny built-in
-/// corpus twice, requiring identical findings. Each line of the report is "OK name detail" or "FAIL name detail".
+/// corpus twice, requiring identical findings. Each line of the report is "OK name detail" or "FAIL name detail"; "NOTE motor detail"
+/// = the engine that reads logs is not used here (see <see cref="MotorSelfTest"/>), which the application can do without. A check that
+/// needs the engine to work (the package jobs) asks for the line "OK   motor …".
 /// </summary>
 public static class SelfTest
 {
     public const string Switch = "--self-test";
 
-    public sealed record Step(string Name, bool Ok, string Detail, long Ms = 0);
+    public sealed record Step(string Name, bool Ok, string Detail, long Ms = 0)
+    {
+        /// <summary>The step found nothing wrong, but did not do its work either; the detail says why.</summary>
+        public bool Note { get; init; }
+    }
 
     public static bool IsRequested(IEnumerable<string> args) => args.Any(a => a.Equals(Switch, StringComparison.OrdinalIgnoreCase));
 
@@ -99,6 +105,14 @@ public static class SelfTest
             return $"{a.Timeline} timeline events, {a.Findings} findings, identical on the second run";
         });
 
+        bool read = false;
+        Do("motor", () =>
+        {
+            (read, var detail) = MotorSelfTest.Run();
+            return detail;
+        });
+        if (steps[^1].Ok && !read) steps[^1] = steps[^1] with { Note = true };
+
         return steps;
     }
 
@@ -107,7 +121,7 @@ public static class SelfTest
     {
         var failed = steps.Where(s => !s.Ok).Select(s => s.Name).ToList();
         var reason = refusal ?? (failed.Count > 0 ? "failed steps: " + string.Join(", ", failed) : null);
-        return string.Join(Environment.NewLine, steps.Select(s => $"{(s.Ok ? "OK  " : "FAIL")} {s.Name} {s.Detail} ({s.Ms} ms)")) + Environment.NewLine +
+        return string.Join(Environment.NewLine, steps.Select(s => $"{(!s.Ok ? "FAIL" : s.Note ? "NOTE" : "OK  ")} {s.Name} {s.Detail} ({s.Ms} ms)")) + Environment.NewLine +
             (reason is null ? "SELF-TEST PASSED" : $"REASON {reason.ReplaceLineEndings(" ")}{Environment.NewLine}SELF-TEST FAILED") + Environment.NewLine;
     }
 
