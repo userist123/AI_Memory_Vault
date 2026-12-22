@@ -272,8 +272,8 @@ namespace LogAnalyzer.Core.Services
 
         private static readonly string[] PoisonScripts = ["responder.py", "multirelay.py", "ntlmrelayx.py", "smbrelayx.py"];
 
-        // „sekurlsa::logonpasswords” as a word of its own, never inside an address or a file name
-        private static readonly Regex PasswordToolModule = new(@"^(?:(?:sekurlsa|lsadump)::\w+|privilege::debug|token::elevate|kerberos::(?:golden|ptt|list|ask)|vault::cred|dpapi::(?:masterkey|cred|chrome))$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // „sekurlsa::logonpasswords” at the start of a word, alone or with its arguments („lsadump::dcsync /user:x”), never inside an address or a file name
+        private static readonly Regex PasswordToolModule = new(@"^[\s']*(?:(?:sekurlsa|lsadump)::\w+|privilege::debug|token::elevate|kerberos::(?:golden|ptt|list|ask)|vault::cred|dpapi::(?:masterkey|cred|chrome))(?=[\s']|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         // rundll32 comsvcs.dll, MiniDump 624 C:\x.dmp full; the same function by its number: #24, #+000024
         private static readonly Regex MemoryDumpLibrary = new(@"comsvcs(?:\.dll)?[""']?\s*(?:,\s*)?[""']?(?:minidump|#[+-]?0*24\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
