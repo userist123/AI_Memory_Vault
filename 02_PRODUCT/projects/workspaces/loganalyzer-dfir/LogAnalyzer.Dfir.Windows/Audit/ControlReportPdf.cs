@@ -505,7 +505,7 @@ public static class ControlReportPdf
         if (!alerts.AuditUsable)
         {
             l.Add(((auditMissing ? "Jurnalul sigilat de audit nu a putut fi citit" : "Jurnalul sigilat de audit nu se verifică (lanț rupt sau sigiliu nevalid)") +
-                   ": ce urmează vine numai din jurnalul monitorului, un fișier pe care îl poate modifica orice cont, și nu este confirmat.", false, Amber));
+                   ": ce urmează vine numai din jurnalul monitorului, un fișier nesigilat, și nu este confirmat.", false, Amber));
             if (alerts.Unconfirmed.Count == 0) l.Add(("Nicio alertă în jurnalul monitorului pentru perioadă.", false, Muted));
             foreach (var a in alerts.Unconfirmed.Take(max)) l.Add((LogAnalyzer.Dfir.Devices.DeviceMonitorReport.AlertLine(a), false, ColorOf(a)));
             if (alerts.Unconfirmed.Count > max) l.Add(($"… încă {LogAnalyzer.Dfir.Language.RoText.Count(alerts.Unconfirmed.Count - max, "alertă", "alerte")} (în jurnalul monitorului).", false, Muted));

@@ -91,7 +91,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ControlStation, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (IsBusy) return;
-            _flow.Restart(); DiscardControl(newControl: false);
+            _flow.Restart(); DiscardControl();
             if (!LiveCase.EnsureScopeAtStart() && LiveCase.ScopePrompt is not null)
                 Status = "Scopul cazului nu a fost completat; veți fi întrebat din nou la salvarea raportului.";
             if (PeriodChoice == ControlPeriodChoice.Custom && CustomDays <= 0) PeriodChoice = ControlPeriodChoice.SinceLastControl;
