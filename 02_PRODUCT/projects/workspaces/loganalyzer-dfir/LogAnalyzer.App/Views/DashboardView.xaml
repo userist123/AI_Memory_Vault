@@ -209,11 +209,11 @@
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding IssuesView}" SelectedItem="{Binding SelectedIssue}" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="260">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Plain}" Width="420" MinWidth="300"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                                <DataGridTextColumn Header="Procedură și acțiune" Binding="{Binding Explanation}" Width="*" MinWidth="180"/>
-                                <DataGridTextColumn Header="Tehnic: tipul alertei" Binding="{Binding Title}" Width="190" MinWidth="190"/>
-                                <DataGridTextColumn Header="Tehnic: tehnică" Binding="{Binding MitreTechniqueId}" Width="140" MinWidth="140"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="90" MinWidth="90"/>
+                                <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Plain}" Width="2*" MinWidth="170"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                                <DataGridTextColumn Header="Procedură și acțiune" Binding="{Binding Explanation}" Width="1.5*" MinWidth="150"/>
+                                <DataGridTextColumn Header="Tip alertă" Binding="{Binding Title}" Width="120" MinWidth="120"/>
+                                <DataGridTextColumn Header="Tehnică" Binding="{Binding MitreTechniqueId}" Width="90" MinWidth="90"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
