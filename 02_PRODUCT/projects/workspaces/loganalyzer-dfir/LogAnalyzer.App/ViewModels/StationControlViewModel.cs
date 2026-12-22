@@ -71,7 +71,7 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var m in ManualItems)
                 m.PropertyChanged += (_, e) =>
                 {
-                    if (e.PropertyName is nameof(ManualCheckItem.Answer) or nameof(ManualCheckItem.Note)) InvalidateSavedReport();   // both are printed
+                    if (e.PropertyName is nameof(ManualCheckItem.Answer) or nameof(ManualCheckItem.Note)) TypedChanged();   // both are printed
                     if (e.PropertyName == nameof(ManualCheckItem.Answer)) ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList());
                 };
         }
@@ -208,6 +208,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             CorrectiveActionItems.Clear();
             if (_report is not null) foreach (var a in BuildCorrectiveActions(_report, _previousAtRun)) CorrectiveActionItems.Add(a);
+            RestoreUnsavedMeasures();
             RefreshCorrectiveActionsMissing();
         }
 
@@ -409,7 +410,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task FlowNext()
         {
-            if (_flow.Completed) { _flow.Restart(); DiscardControl(); _answersDropped = false; RaiseFlow(); return; }
+            if (_flow.Completed) { if (StartNewControl()) RaiseFlow(); return; }
             bool wasLast = _flow.IsLastStep;
             // The case scope (why, period, systems, approver, act) is asked once, at the start; the report step does not ask again when it is complete.
             if (_flow.StepIndex == 0 && !LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart() && LogAnalyzer.UI.Services.LiveCase.ScopePrompt is not null)
@@ -428,7 +429,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         [RelayCommand] private void FlowBack() { _flow.Back(); SetFlowHint(); RaiseFlow(); }
         [RelayCommand] private void FlowStop() { _flow.Stop(); RaiseFlow(); Status = "Controlul a fost oprit. Ce ați ales rămâne; apăsați „Înainte” ca să continuați."; }
-        [RelayCommand] private void FlowRestart() { _flow.Restart(); DiscardControl(); _answersDropped = false; SetFlowHint(); RaiseFlow(); }
+        [RelayCommand] private void FlowRestart() { if (!StartNewControl()) return; SetFlowHint(); RaiseFlow(); }
 
         /// <summary>"Compară cu controlul anterior": a difference against the selected (or the most recent) saved control.</summary>
         [RelayCommand]
@@ -580,7 +581,7 @@ namespace LogAnalyzer.UI.ViewModels
                     LogAnalyzer.Dfir.Auth.OperationAudit.ControlFinishedDetail(_report.Facts.Host, _report.Facts.IsAdministrator, _report.Checks.Count,
                         _report.Count(ControlStatus.Neconform), _report.Count(ControlStatus.DeVerificat), _report.Count(ControlStatus.Nedeterminat), runId));
                 _controlFinishAudited = auditedFinish;
-                AfterControlAnchor();
+                var anchorProblem = AfterControlAnchor();
                 FillChecks();
                 Users.Clear();
                 foreach (var u in _report.Users) Users.Add(u);
@@ -598,6 +599,8 @@ namespace LogAnalyzer.UI.ViewModels
                     : "Control finalizat FĂRĂ drepturi de administrator: jurnalul Security și o parte din setări nu au putut fi citite (verificările respective sunt NEDETERMINATE). Reporniți aplicația ca administrator.";
                 if (!auditedStart || !auditedFinish || !auditedHashing) Status += " ATENȚIE: controlul nu a putut fi trecut în jurnalul de audit (vezi avertismentul de sus).";
                 if (_answersDropped) { Status += AnswersDroppedNote; _answersDropped = false; }
+                if (_answersKept) { Status += AnswersKeptNote; _answersKept = false; }
+                if (anchorProblem is not null) Status += " ATENȚIE: " + anchorProblem;
                 // 2026-10-22 PC walkthrough: the empty-data banner and the status bar must follow a finished control
                 LogAnalyzer.UI.Services.CollectAllState.Instance.RecordControl("Control stație finalizat: " + Summary + ".");
             }
@@ -692,19 +695,35 @@ namespace LogAnalyzer.UI.ViewModels
         private void SaveReportCopy()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
-            var pdf = _lastReportPdf ?? GenerateReport();
+            var pdf = SavedReport();
             if (pdf is null) return;
+            if (PickReportCopy(pdf) is not { } copy) return;
+            if (string.Equals(copy, pdf, StringComparison.OrdinalIgnoreCase)) { Status = "Copia nu a fost salvată: locul ales este chiar raportul din caz. Alegeți alt folder sau alt nume."; return; }
+            var ws = ReportCase();
+            if (ws is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
+            try
+            {
+                // the copy leaves the case unmasked: audited first, refused when the audit cannot be written (the original stays in the case)
+                var refused = LogAnalyzer.UI.Services.ExportAudit.Run(Path.GetFileName(ws.Root.TrimEnd('\\', '/')), "pdf-control", _report?.Checks.Count ?? 0, copy, () => CopyWithSignature(pdf, copy));
+                if (refused is not null) { Status = "Copia nu a fost salvată: " + refused; return; }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = $"Copia nu a fost salvată: {ex.Message} Raportul din caz a rămas neschimbat."; return; }
+            Status = $"Copia raportului a fost salvată: {copy}.";
+            OpenFile(copy, chosenInDialog: true);   // UNC allowed: just chosen in the dialog
+        }
+
+        /// <summary>The report of this control as it is on the screen: the saved one while nothing printed changed and the file is still there, otherwise a new one.</summary>
+        private string? SavedReport() => _lastReportPdf is { } p && File.Exists(p) ? p : GenerateReport();
+
+        /// <summary>Where a copy of the report goes: the save dialog, started in the folder used last time (null = given up). Replaceable by tests.</summary>
+        internal Func<string, string?> PickReportCopy { get; set; } = pdf =>
+        {
             var dlg = new SaveFileDialog { FileName = Path.GetFileName(pdf), Filter = "PDF (*.pdf)|*.pdf", Title = "Salvați o copie a raportului (originalul rămâne în caz)" };
             if (LogAnalyzer.Dfir.Language.FolderMemory.Shared.Get(LogAnalyzer.Dfir.Language.FolderMemory.ReportCopy) is { } last) dlg.InitialDirectory = last;
-            if (dlg.ShowDialog() != true || string.Equals(dlg.FileName, pdf, StringComparison.OrdinalIgnoreCase)) return;
+            if (dlg.ShowDialog() != true) return null;
             LogAnalyzer.Dfir.Language.FolderMemory.Shared.Remember(LogAnalyzer.Dfir.Language.FolderMemory.ReportCopy, dlg.FileName);
-            var ws = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
-            if (ws is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
-            // the copy leaves the case unmasked: audited first, refused when the audit cannot be written (the original stays in the case)
-            var refused = LogAnalyzer.UI.Services.ExportAudit.Run(Path.GetFileName(ws.Root.TrimEnd('\\', '/')), "pdf-control", _report?.Checks.Count ?? 0, dlg.FileName, () => CopyWithSignature(pdf, dlg.FileName));
-            Status = refused is null ? $"Copia raportului a fost salvată: {dlg.FileName}." : "Copia nu a fost salvată: " + refused;
-            if (refused is null) OpenFile(dlg.FileName, chosenInDialog: true);   // UNC allowed: just chosen in the dialog
-        }
+            return dlg.FileName;
+        };
 
         private static void CopyWithSignature(string pdf, string destination)
         {
@@ -764,6 +783,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Raportul NU a fost salvat: " + ex.Message; return null; }
             LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ReportGenerated, LogAnalyzer.Dfir.Auth.OperationAudit.ReportGeneratedDetail(Path.GetFileName(pdf), sha));
             _lastReportPdf = pdf;
+            _typedUnsaved = false;   // every answer, note and number on the screen is in this report
             // F3: the report in the case is signed when the operator configured a signing key; a copy carries a copy of the same signature.
             var signLine = LogAnalyzer.Dfir.Reporting.ReportSigningSettings.Load().SignIfConfigured(pdf);
             ws.Audit("report.signature", $"{Path.GetFileName(pdf)}: {signLine}");

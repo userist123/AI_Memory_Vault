@@ -159,17 +159,19 @@ public sealed class ControlManualAnswersTests
     private static StationControlViewModel Typed(bool finished)
     {
         var vm = new StationControlViewModel();
-        if (finished)
-        {
-            var report = new ControlReport { Facts = new StationFacts { Host = "LAB-PC", CollectedUtc = DateTimeOffset.UtcNow } };
-            typeof(StationControlViewModel).GetField("_report", Private)!.SetValue(vm, report);
-            typeof(StationControlViewModel).GetField("_lastReportPdf", Private)!.SetValue(vm, "Raport_control_LAB-PC.pdf");
-            vm.SavedReportInfo = "Raportul a fost salvat din nou (versiunea 2).";
-        }
         vm.ManualItems[0].Answer = LogAnalyzer.Dfir.Flow.ManualAnswer.Yes;
         vm.ManualItems[0].Note = "sigiliu 12";
         vm.Notes = "observație";
         vm.RegistrationNumber = "15/2026";
+        if (finished)
+        {
+            // finished = its report was saved with these answers in it (ControlTypedAnswersTests saves for real)
+            var report = new ControlReport { Facts = new StationFacts { Host = "LAB-PC", CollectedUtc = DateTimeOffset.UtcNow } };
+            typeof(StationControlViewModel).GetField("_report", Private)!.SetValue(vm, report);
+            typeof(StationControlViewModel).GetField("_lastReportPdf", Private)!.SetValue(vm, "Raport_control_LAB-PC.pdf");
+            typeof(StationControlViewModel).GetField("_typedUnsaved", Private)!.SetValue(vm, false);
+            vm.SavedReportInfo = "Raportul a fost salvat din nou (versiunea 2).";
+        }
         return vm;
     }
 

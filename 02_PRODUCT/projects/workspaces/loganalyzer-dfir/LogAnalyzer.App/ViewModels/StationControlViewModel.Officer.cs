@@ -109,19 +109,19 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { facts.InstallAtPaperAnchor = null; }
         }
 
-        /// <summary>After the control: the anchor of the head of the audit log, recorded in the log itself ("audit.anchor"), and the trusted officers to print.</summary>
-        private void AfterControlAnchor()
+        /// <summary>After the control: the anchor of the head of the audit log, recorded in the log itself ("audit.anchor"), and the trusted officers to print. Returns why no code was issued.</summary>
+        private string? AfterControlAnchor()
         {
-            if (_report is null) return;
+            if (_report is null) return null;
             var w = RecordAnchor("control");
             _report.Anchor = w?.Anchor;
             _report.AnchoredState = w?.Stored;
-            if (w?.Error is { } err) Status = err;
             var officers = OfficerStore.Shared.TryLoad(out var officersProblem);
             if (officersProblem is not null) UnreadControlInputs.Record(_report.Facts, [new UnreadInput(UnreadControlInputs.Officers, officersProblem)]);
             _report.RegisteredOfficers = OfficerFlows.Trusted(officers);
             OfficerStatus = UnsignedOfficerStatus;
             OnPropertyChanged(nameof(AnchorLine)); OnPropertyChanged(nameof(HasAnchor));
+            return w?.Error;
         }
 
         /// <summary>Takes the anchor of the log head now and records it as "audit.anchor" (the event comes after the anchored entry, so the code stays valid).</summary>
@@ -196,22 +196,41 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
-            var pdf = _lastReportPdf ?? GenerateReport();
+            var pdf = SavedReport();
             if (pdf is null) return;
+            string signedPath;
+            OfficialVerification? v = null;
+            var notDone = new System.Collections.Generic.List<string>();
             try
             {
-                if ((SignReportFile ?? SignWithCard)(pdf) is not var (signedPath, v)) return;
-                AfterVerification(Path.GetFileName(signedPath), v);
-                OfficerStatus = $"Raport semnat de ofițerul de securitate {v.SignerName}. Verificare: {v.VerdictWord} — {v.Headline}.";
-                OfficerInfo = $"Raportul semnat: {signedPath}{Environment.NewLine}{v.ToPlainText()}{Environment.NewLine}{AnchorAfterSigningText()}";
-                Status = "Raportul a fost semnat cu certificatul calificat de pe card.";
-                if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(signedPath) is { } notOpened) Status += " " + notOpened;
+                if ((SignReportFile ?? SignWithCard)(pdf) is not var (path, verdict)) return;
+                (signedPath, v) = (path, verdict);
             }
-            catch (Exception ex) when (ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
+            catch (SignedButNotVerifiedException ex)
             {
-                Status = "Raportul NU a fost semnat: " + ex.Message;
+                signedPath = ex.SignedPath;
+                notDone.Add("verificarea semnăturii nu s-a putut face: " + ex.Message);
+                notDone.Add("semnarea nu a fost trecută în jurnalul de audit (se trece după verificare: „Verifică raport semnat…”)");
             }
+            catch (Exception ex) when (SigningFailure(ex)) { Status = "Raportul NU a fost semnat: " + ex.Message; return; }
+
+            // the signed file is on disk: what fails from here on is named apart and never takes the signature back
+            _anchorAfterSigning = "";
+            if (v is not null) notDone.AddRange(AfterVerification(Path.GetFileName(signedPath), v));
+            OfficerStatus = v is null ? "Raport semnat de ofițerul de securitate; semnătura NU a fost încă verificată."
+                : $"Raport semnat de ofițerul de securitate {v.SignerName}. Verificare: {v.VerdictWord} — {v.Headline}.";
+            OfficerInfo = string.Join(Environment.NewLine, new[]
+            {
+                $"Raportul semnat: {signedPath}", v?.ToPlainText() ?? "", AnchorAfterSigningText(),
+                notDone.Count == 0 ? "" : "Semnătura rămâne pe raport, dar după semnare nu s-au putut face: " + string.Join("; ", notDone) + ".",
+            }.Where(l => l.Length > 0));
+            Status = (v?.Verdict == OfficialVerdict.Invalid ? $"Raportul a fost semnat, dar verificarea spune că semnătura NU este valabilă: {v.Headline}." : "Raportul a fost semnat cu certificatul calificat de pe card.")
+                + (notDone.Count == 0 ? "" : $" ATENȚIE, după semnare nu s-au putut face: {string.Join("; ", notDone)}. Raportul semnat este în {signedPath}.");
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(signedPath) is { } notOpened) Status += " " + notOpened;
         }
+
+        private static bool SigningFailure(Exception ex) =>
+            ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException;
 
         /// <summary>Replaces the card in tests: signs the given PDF, or returns null with the reason in Status.</summary>
         internal Func<string, (string SignedPath, OfficialVerification Verdict)?>? SignReportFile { get; set; }
@@ -228,16 +247,33 @@ namespace LogAnalyzer.UI.ViewModels
         private string _anchorAfterSigning = "";
         private string AnchorAfterSigningText() => _anchorAfterSigning.Length == 0 ? "" : "Cod de ancorare după semnare (treceți-l pe procesul-verbal): " + _anchorAfterSigning;
 
-        /// <summary>A signed report that is not INVALID is recorded in the sealed audit, then the log is anchored again so the code covers the signature event.</summary>
-        private void AfterVerification(string file, OfficialVerification v)
+        /// <summary>
+        /// A signed report that is not INVALID is recorded in the sealed audit, then the log is anchored again so the code covers the signature event. Returns what of
+        /// this could not be done, in words: never thrown over the signature, never written where the anchor code is expected.
+        /// </summary>
+        private System.Collections.Generic.List<string> AfterVerification(string file, OfficialVerification v)
         {
-            if (v.Verdict == OfficialVerdict.Invalid) return;
-            AuthApp.Record(OperationAudit.ReportOfficerSigned, OperationAudit.OfficerSignedDetail(file, v.OriginalSha256, v.SignedSha256, v.SignerFingerprint, v.SignerName, v.VerdictWord));
-            var w = RecordAnchor("report.officer_signed");
-            var a = w?.Anchor;
-            _anchorAfterSigning = a?.Line ?? (w?.Error ?? "");
-            if (a is not null && _report is not null) { _report.Anchor = a; _report.AnchoredState = w!.Stored; OnPropertyChanged(nameof(AnchorLine)); OnPropertyChanged(nameof(HasAnchor)); }
+            var notDone = new System.Collections.Generic.List<string>();
+            _anchorAfterSigning = "";
+            if (v.Verdict == OfficialVerdict.Invalid) return notDone;
+            const string NotAudited = "semnarea nu a putut fi trecută în jurnalul de audit al aplicației";
+            try
+            {
+                if (!RecordSigned(OperationAudit.ReportOfficerSigned, OperationAudit.OfficerSignedDetail(file, v.OriginalSha256, v.SignedSha256, v.SignerFingerprint, v.SignerName, v.VerdictWord)))
+                    notDone.Add(NotAudited);
+            }
+            catch (Exception ex) when (SigningFailure(ex)) { notDone.Add($"{NotAudited} ({ex.Message.TrimEnd('.')})"); }
+            AnchorWriteResult? w;
+            try { w = RecordAnchor("report.officer_signed"); }
+            catch (Exception ex) when (SigningFailure(ex)) { w = new AnchorWriteResult(null, null, ex.Message); }
+            if (w?.Anchor is not { } a) { notDone.Add("codul de ancorare de după semnare nu a fost emis" + (w?.Error is { } why ? $" ({why.TrimEnd('.')})" : " (jurnalul aplicației nu este disponibil)")); return notDone; }
+            _anchorAfterSigning = a.Line;
+            if (_report is not null) { _report.Anchor = a; _report.AnchoredState = w.Stored; OnPropertyChanged(nameof(AnchorLine)); OnPropertyChanged(nameof(HasAnchor)); }
+            return notDone;
         }
+
+        /// <summary>Writes the signing in the sealed audit; replaceable by tests (false = not written, an exception = the audit itself failed).</summary>
+        internal Func<string, string, bool> RecordSigned { get; set; } = AuthApp.Record;
 
         [RelayCommand]
         private void VerifySignedReport()
@@ -254,9 +290,9 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 var v = OfficialReportVerifier.Verify(File.ReadAllBytes(dlg.FileName), SignedCmsVerifier.Instance, OfficerFlows.GeneratedReportHashes(AuditLogPath()),
                                                       OfficerFlows.Trusted(officers), VerifyFingerprint, Trust());
-                _anchorAfterSigning = "";
-                AfterVerification(Path.GetFileName(dlg.FileName), v);
-                VerifyResult = v.ToPlainText() + (AnchorAfterSigningText() is { Length: > 0 } t ? Environment.NewLine + t : "");
+                var notDone = AfterVerification(Path.GetFileName(dlg.FileName), v);
+                VerifyResult = v.ToPlainText() + (AnchorAfterSigningText() is { Length: > 0 } t ? Environment.NewLine + t : "")
+                    + (notDone.Count == 0 ? "" : Environment.NewLine + "Verificarea de mai sus rămâne valabilă, dar nu s-au putut face: " + string.Join("; ", notDone) + ".");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { VerifyResult = "Fișierul nu poate fi citit: " + ex.Message; }
         }
