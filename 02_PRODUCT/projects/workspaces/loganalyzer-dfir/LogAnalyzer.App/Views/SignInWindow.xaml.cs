@@ -35,7 +35,12 @@ namespace LogAnalyzer.UI.Views
         private LogAnalyzer.Dfir.Auth.AuthService.NoticeAcceptance? Acceptance() =>
             _mode == SignInWindowMode.Unlock ? null : new(_notice.Text, _notice.Source);
 
-        private void UpdateSignInButtons() { CardButton.IsEnabled = NoticeAccepted; PasswordButton.IsEnabled = NoticeAccepted; }
+        private void UpdateSignInButtons()
+        {
+            CardButton.IsEnabled = NoticeAccepted; PasswordButton.IsEnabled = NoticeAccepted;
+            NoticeReason.Text = SignInHelp.NoticeReason(NoticeAccepted || _mode == SignInWindowMode.Ended);
+            NoticeReason.Visibility = NoticeReason.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
 
         private void NoticeAck_Changed(object sender, RoutedEventArgs e) => UpdateSignInButtons();
 
@@ -143,6 +148,7 @@ namespace LogAnalyzer.UI.Views
                     break;
                 default:
                     TitleText.Text = "Autentificare";
+                    PasswordHint.Text += " " + SignInHelp.ForgottenPassword;
                     IntroText.Text = "Aplicația cere autentificare înaintea oricărei lucrări. Utilizatorii folosesc cardul și PIN-ul; administratorul principal poate folosi și contul cu parola.";
                     break;
             }
