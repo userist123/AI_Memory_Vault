@@ -309,7 +309,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>G3: the older pages under "Avansat" that load their own events (dashboard, events, registry, alerts, timeline, risk, attack chain,
         /// threat intelligence, MITRE); on them the window shows the empty offer while neither "Colectează tot" nor the page has data.</summary>
-        public static readonly int[] LegacyDataTabs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10];   // 8 (Conturi locale și USB) reads the same events (evaluation 2026-11-05)
+        public static readonly int[] LegacyDataTabs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 25];   // 8 (Conturi locale și USB) reads the same events (evaluation 2026-11-05)
         public bool IsLegacyDataPage => LegacyDataTabs.Contains(SelectedTabIndex);
         [ObservableProperty] private int _totalEventsCount;
         [ObservableProperty] private int _totalAlertsCount;
@@ -980,6 +980,7 @@ namespace LogAnalyzer.UI.ViewModels
                 try
                 {
                     if (ReplacedMeanwhile()) return;   // while the name was chosen: the numbers below may be those of the new data already
+                    if (AdMarkingChanged()) return;
                     var adSummary = new AdAuditSummary
                     {
                         TotalAdEventsAnalyzed = AdEventsAnalyzedCount,
@@ -1010,8 +1011,9 @@ namespace LogAnalyzer.UI.ViewModels
                         StandaloneSamFindings, 
                         UbaAnomalies, 
                         ComplianceResults,
-                        IsAirGappedMode,
-                        scope);
+                        IsLocalAccountsReport,
+                        scope,
+                        AdReportHeaderNow());
 
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "html-adaudit", KerberosFindings.Count + StandaloneSamFindings.Count + UbaAnomalies.Count, dialog.FileName,
                             () => File.WriteAllText(dialog.FileName, html, Encoding.UTF8)) is { } refused) { ShowExportRefused(refused); return; }
@@ -1041,6 +1043,7 @@ namespace LogAnalyzer.UI.ViewModels
                 try
                 {
                     if (ReplacedMeanwhile()) return;   // while the name was chosen: the numbers below may be those of the new data already
+                    if (AdMarkingChanged()) return;
                     var adSummary = new AdAuditSummary
                     {
                         TotalAdEventsAnalyzed = AdEventsAnalyzedCount,
@@ -1074,8 +1077,9 @@ namespace LogAnalyzer.UI.ViewModels
                                 UbaAnomalies,
                                 ComplianceResults,
                                 FileServerFindings,
-                                IsAirGappedMode,
-                                scope)) is { } refused) { ShowExportRefused(refused); return; }
+                                IsLocalAccountsReport,
+                                scope,
+                                AdReportHeaderNow())) is { } refused) { ShowExportRefused(refused); return; }
 
                     MessageBox.Show("Raportul executiv PDF a fost exportat.", "Export PDF Reușit", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
@@ -2296,7 +2300,7 @@ namespace LogAnalyzer.UI.ViewModels
                 // 2026-10-22 round 2: nor right after sign-in, when only the data of an earlier session was re-read (announce = false)
                 StatusMessage = eventsForAnalysis.Count == 0 || !announce
                     ? NoAnalysisLine(LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity, LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls, Home?.RecentList.Count ?? 0, SelectedTabIndex == HomeViewModel.HomeTabIndex)
-                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, kerbFindings.Count, lolbas.Count, multiCorrelations.Count);
+                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, kerbFindings.Count, lolbas.Count, multiCorrelations.Count, MissingRows().Length > 0);
                 UpdateStorylineAndAptAttribution();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)

@@ -31,7 +31,7 @@ namespace LogAnalyzer.Core.Services
             // what the analysis itself counted is a figure only when it had at least one event to look at
             string Analysed(int n) => read is null || n > 0 || read.EventsRead > 0 ? n.ToString() : "neevaluat";
 
-            // 1. HG 585/2002 - Control Acces & Privilegii (TODO owner: articolul exact se adaugă când textele juridice sunt furnizate)
+            // 1. HG 585/2002 - Control Acces & Privilegii (no article is cited: none has been checked against the legal text)
             int domainAdmins = adSummary?.PrivilegedGroupChanges ?? 0, localAdmins = samSummary?.LocalAdminGroupModifications ?? 0;
             int groupPolicies = adSummary?.GpoPolicyChanges ?? 0, audit = samSummary?.AuditPolicyTamperingCount ?? 0;
             bool hg585Finding = domainAdmins + localAdmins + groupPolicies + audit > 0;
@@ -39,7 +39,7 @@ namespace LogAnalyzer.Core.Services
             results.Add(new ComplianceCheckResult
             {
                 Framework = "HG 585/2002 (România)",
-                ArticleOrControl = "Control Acces Privilegii (articol neconfirmat)",
+                ArticleOrControl = "Controlul accesului privilegiat",
                 ControlTitle = "Gestiunea și Auditarea Rolurilor Administrative",
                 Status = hg585Finding ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
                 EvidenceSummary = $"Adăugări în grupurile de administratori ai domeniului: {Said(domainAdmins)}. Schimbări în grupul de administratori al stației: {Said(localAdmins)}. " +
@@ -48,13 +48,13 @@ namespace LogAnalyzer.Core.Services
                 RequiredAction = hg585Finding ? "Verificați dacă schimbările grupurilor de administratori, ale politicilor și ale auditului au fost cerute și aprobate; dacă nu, anunțați ofițerul de securitate." : NotAssessedAction
             });
 
-            // 2. Directiva NIS2 (UE 2022/2555) - Incident Response & Lanț de Aprovizionare (TODO owner: articolul exact)
+            // 2. Directiva NIS2 (UE 2022/2555) - the incidents (no article is cited)
             // a word found by a YARA rule in the text of an event is told, but only what the fields of the events show changes the row
             int attacks = adSummary?.KerberosAttacksDetected ?? 0;
             results.Add(new ComplianceCheckResult
             {
                 Framework = "Directiva NIS2 (UE 2022/2555)",
-                ArticleOrControl = "Securitatea Lanțului & Incident Response (articol neconfirmat)",
+                ArticleOrControl = "Descoperirea și tratarea incidentelor de securitate",
                 ControlTitle = "Capabilități de Detecție și Răspuns la Atacuri Avansate",
                 Status = attacks > 1 ? ComplianceStatus.Attention : ComplianceStatus.NotAssessed,
                 EvidenceSummary = $"Indicii de atac asupra Kerberos sau Active Directory: {Said(attacks, AdReportScope.Source.Kerberos)}. Potriviri ale regulilor YARA, care caută numai cuvinte în comenzile și scripturile rulate: {Analysed(yaraCount)}." +
@@ -62,11 +62,11 @@ namespace LogAnalyzer.Core.Services
                 RequiredAction = attacks + yaraCount > 0 ? "Verificați detecțiile; dacă incidentul se confirmă, evaluați obligațiile de raportare (OUG 155/2024)." : NotAssessedAction
             });
 
-            // 3. ISO/IEC 27042 - Clauza 7.4 (Integritatea Lanțului de Custodie)
+            // 3. ISO/IEC 27042 (Integritatea Lanțului de Custodie)
             results.Add(new ComplianceCheckResult
             {
                 Framework = "ISO/IEC 27042",
-                ArticleOrControl = "Integritatea probelor (clauză neconfirmată)",
+                ArticleOrControl = "Integritatea probelor",
                 ControlTitle = "Păstrarea Integrității Probatorii cu Hash Criptografic SHA-256",
                 Status = ComplianceStatus.NotAssessed,
                 EvidenceSummary = "Acest modul nu verifică integritatea probelor. Integritatea se verifică în fluxul de investigație (SHA-256 înainte și după parsare) și în lanțul de custodie al cazului.",
@@ -89,7 +89,7 @@ namespace LogAnalyzer.Core.Services
             results.Add(new ComplianceCheckResult
             {
                 Framework = "PCI-DSS v4.0",
-                ArticleOrControl = "Jurnalizare și autentificare (cerință neconfirmată)",
+                ArticleOrControl = "Jurnalizare și autentificare",
                 ControlTitle = "Protecția Mecanismelor de Autentificare și Contorizare Blocări",
                 Status = ComplianceStatus.NotAssessed,
                 EvidenceSummary = $"Blocări de Conturi (EID 4740): {Said(adSummary?.AccountLockouts ?? 0)}, Resetări Parole (EID 4724): {Said(adSummary?.PasswordResets ?? 0)}. Numărătorile nu constituie o evaluare a cerinței.",

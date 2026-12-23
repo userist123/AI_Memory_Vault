@@ -16,7 +16,8 @@ namespace LogAnalyzer.Core.Services
             IEnumerable<UbaAnomalyItem> ubaAnomalies,
             IEnumerable<ComplianceCheckResult> complianceResults,
             bool isAirGapped = true,
-            AdReportScope? scope = null)
+            AdReportScope? scope = null,
+            AdReportHeader? header = null)
         {
             var read = scope ?? AdReportScope.CountOnly(adSummary.TotalAdEventsAnalyzed);
             string Card(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read.Evaluated(n, from) ? n.ToString() : "neevaluat";
@@ -32,7 +33,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine(HtmlText.CspMetaTag);
             sb.AppendLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"/>");
             
-            string title = isAirGapped ? "Raport de securitate al stației izolate" : "Raport de audit Active Directory";
+            string title = isAirGapped ? (header?.NetworkStation == true ? "Raport de securitate: conturi locale și USB" : "Raport de securitate al stației izolate") : "Raport de audit Active Directory";
             sb.AppendLine($"<title>{HtmlText.Encode(title)}</title>");
             sb.AppendLine("<style>");
             sb.AppendLine("body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0A0E17; color: #E2E8F0; margin: 0; padding: 32px; line-height: 1.5; }");
@@ -63,10 +64,12 @@ namespace LogAnalyzer.Core.Services
             // Header
             sb.AppendLine("<div class=\"header\">");
             sb.AppendLine("<div>");
-            sb.AppendLine($"<h1 class=\"title\">{(isAirGapped ? "AUDITUL STAȚIEI IZOLATE: CONTURI LOCALE ȘI USB" : "AUDIT ACTIVE DIRECTORY")}</h1>");
-            sb.AppendLine($"<div class=\"subtitle\">LogAnalyzer | Raport din evenimentele analizate | Generat la: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC</div>");
+            sb.AppendLine($"<h1 class=\"title\">{(isAirGapped ? (header?.NetworkStation == true ? "CONTURI LOCALE ȘI USB" : "AUDITUL STAȚIEI IZOLATE: CONTURI LOCALE ȘI USB") : "AUDIT ACTIVE DIRECTORY")}</h1>");
+            sb.AppendLine($"<div class=\"subtitle\">LogAnalyzer | Raport din evenimentele analizate</div>");
+            if (!string.IsNullOrWhiteSpace(header?.Marking)) sb.AppendLine($"<div style=\"text-align:center;font-weight:bold;\">{HtmlText.Encode(header.Marking.Trim())}</div>");
+            sb.AppendLine($"<div class=\"subtitle\">{HtmlText.Encode((header ?? new AdReportHeader("", "", "", "")).Line(DateTimeOffset.UtcNow))}</div>");
             sb.AppendLine("</div>");
-            sb.AppendLine($"<div class=\"badge-mode\">{(isAirGapped ? "Stație izolată" : "Ediție de rețea")}</div>");
+            sb.AppendLine($"<div class=\"badge-mode\">{(isAirGapped && header?.NetworkStation != true ? "Stație izolată" : "Ediție de rețea")}</div>");
             sb.AppendLine("</div>");
             foreach (var line in read.Lines()) sb.AppendLine($"<p class=\"subtitle\">{HtmlText.Encode(line)}</p>");
             string Left(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read.Evaluated(n, from) ? n.ToString() : "neevaluate";
@@ -156,10 +159,10 @@ namespace LogAnalyzer.Core.Services
             }
 
             // 3. Compliance Matrix (Applicable to both, evaluated per environment)
-            sb.AppendLine("<h2>" + (isAirGapped ? "2. Matrice orientativă, neatestată, pentru stația izolată (referințe: HG 585/2002, ISO/IEC 27042)" : "3. Matrice orientativă, neatestată (referințe: Directiva NIS2, HG 585/2002, GDPR, PCI-DSS)") + "</h2>");
+            sb.AppendLine("<h2>" + (isAirGapped ? "2. Matrice orientativă, neatestată, pentru conturile stației (referințe: HG 585/2002, ISO/IEC 27042)" : "3. Matrice orientativă, neatestată (referințe: Directiva NIS2, HG 585/2002, GDPR, PCI-DSS)") + "</h2>");
             if (!read.SecurityLoaded) sb.AppendLine($"<p class=\"subtitle\">{HtmlText.Encode(AdReportScope.NotLoaded)} Rândurile matricei nu se sprijină pe evenimente de securitate.</p>");
             sb.AppendLine("<table>");
-            sb.AppendLine("<tr><th style=\"width:180px;\">Cadru Reglementar</th><th style=\"width:150px;\">Articol / Control</th><th style=\"width:200px;\">Titlu Control</th><th style=\"width:110px;\">Status</th><th>Evidență Forensică Corelată</th><th style=\"width:240px;\">Acțiune sugerată</th></tr>");
+            sb.AppendLine("<tr><th style=\"width:180px;\">Cadru Reglementar</th><th style=\"width:150px;\">Articol / domeniu</th><th style=\"width:200px;\">Titlu Control</th><th style=\"width:110px;\">Status</th><th>Evidență Forensică Corelată</th><th style=\"width:240px;\">Acțiune sugerată</th></tr>");
             var cList = complianceResults?.ToList() ?? new List<ComplianceCheckResult>();
             if (cList.Count > 0)
             {
