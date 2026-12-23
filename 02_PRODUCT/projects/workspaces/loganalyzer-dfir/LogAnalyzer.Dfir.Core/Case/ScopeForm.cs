@@ -9,7 +9,7 @@ namespace LogAnalyzer.Dfir.Case;
 public sealed class ScopeForm
 {
     public static readonly string[] LegalBases = ["Incident", "Audit", "Control"];
-    public static readonly string[] NetworkCategories = ["Rețea izolată (fără legătură în afară)", "calculator izolat, fără rețea", "Conectat"];
+    public static readonly string[] NetworkCategories = ["Rețea izolată (fără legătură în afară)", "Calculator izolat, fără rețea", "Conectat"];
     public static readonly string[] ClassificationLevels = ["Clasificat", "Neclasificat"];
 
     /// <summary>

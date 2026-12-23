@@ -506,8 +506,8 @@ function Complete-Scope($Dialog) {
     # the dates in the form every culture reads
     Set-Value (Find-Element $Dialog 'Perioada de la') (Get-Date).ToUniversalTime().AddDays(-90).ToString('yyyy-MM-dd')
     Set-Value (Find-Element $Dialog 'Perioada până la') (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
-    Set-Choice $Dialog 'Temei legal' 'Control'
-    Set-Choice $Dialog 'Categoria sistemului' 'PC standalone'
+    Set-Choice $Dialog 'Motivul' 'Control'
+    Set-Choice $Dialog 'Categoria sistemului' 'Calculator izolat, fără rețea'
     Set-Choice $Dialog 'Nivel de clasificare' 'Neclasificat'
     Save-Picture $Dialog 'scopul-cazului'
     Invoke-Click (Find-Element $Dialog 'Confirmă scopul' $Type::Button); Start-Sleep -Seconds 1
@@ -731,7 +731,7 @@ if ($ready) {
     [void](Step 'Ghidul de început' {
         $guide = Wait-Window 'Ghid de început' 15
         Save-Picture $guide 'ghid-1'
-        for ($i = 0; $i -lt 6 -and (Get-AppWindows | Where-Object { $_.Title -eq 'Ghid de început' }); $i++) {
+        for ($i = 0; $i -lt 12 -and (Get-AppWindows | Where-Object { $_.Title -eq 'Ghid de început' }); $i++) {
             Invoke-Click (Find-Element $guide 'Înainte sau Am înțeles' $Type::Button 5); Start-Sleep -Milliseconds 400
         }
         if (-not (Wait-NoWindow 'Ghid de început' 5)) { throw 'ghidul nu s-a închis' }

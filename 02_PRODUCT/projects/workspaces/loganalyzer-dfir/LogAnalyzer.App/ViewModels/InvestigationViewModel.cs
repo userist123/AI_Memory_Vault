@@ -282,7 +282,7 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private bool _collectFromThisStation = true;
         // Case scope (owner decision 23): mandatory; the case is not created while a field is missing. Nothing is pre-filled on the operator's behalf.
         public string[] LegalBases { get; } = { "Incident", "Audit", "Control" };
-        public string[] NetworkCategories { get; } = { "Rețea izolată (fără legătură în afară)", "calculator izolat, fără rețea", "Conectat" };
+        public string[] NetworkCategories { get; } = { "Rețea izolată (fără legătură în afară)", "Calculator izolat, fără rețea", "Conectat" };
         public string[] ClassificationLevels { get; } = { "Clasificat", "Neclasificat" };
         [ObservableProperty] private string _scopePurpose = "";
         [ObservableProperty] private string _scopeApprover = "";
