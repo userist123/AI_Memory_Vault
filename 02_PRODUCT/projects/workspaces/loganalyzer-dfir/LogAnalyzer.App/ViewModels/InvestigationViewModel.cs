@@ -190,7 +190,13 @@ namespace LogAnalyzer.UI.ViewModels
         public event EventHandler<LogAnalyzer.Dfir.Case.CaseLifecycle>? LifecycleChanged;
 
         private const string CaseStateMark = " · caz deschis, stare: ";
-        private const string ReopenHint = "Aprobatorul îl poate redeschide din „Flux de lucru”, cu motiv.";
+
+        /// <summary>The way back from a closed case, only when the workflow would accept it; otherwise why there is none (R18B-4: the page promised a step that was then refused).</summary>
+        private static string ReopenHint(LogAnalyzer.Dfir.Case.CaseWorkspace ws)
+        {
+            try { return new LogAnalyzer.Dfir.Case.CaseWorkflow(ws).Reopening is { Ok: false } no ? $"Nu se poate redeschide: {no.Reason}." : "Aprobatorul îl poate redeschide din „Flux de lucru”, cu motiv."; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return "Nu se știe dacă poate fi redeschis: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
+        }
 
         /// <summary>The page and Home say the new state at once, as they do when the case is opened.</summary>
         private void ShowLifecycle(LogAnalyzer.Dfir.Case.CaseLifecycle state)
@@ -198,7 +204,7 @@ namespace LogAnalyzer.UI.ViewModels
             bool closed = state == LogAnalyzer.Dfir.Case.CaseLifecycle.Sealed;
             Summary = (Summary.IndexOf(CaseStateMark, StringComparison.Ordinal) is >= 0 and var at ? Summary[..at] : Summary) + CaseStateMark + LogAnalyzer.Dfir.Case.CaseLifecycleNames.Label(state);
             IsReadOnlyCase = closed;
-            ReadOnlyNotice = closed ? "Cazul este închis: în el nu se mai scrie nimic. " + ReopenHint : "";
+            ReadOnlyNotice = closed ? "Cazul este închis: în el nu se mai scrie nimic. " + ReopenHint(_result!.Case) : "";
             LifecycleChanged?.Invoke(this, state);
         }
 
@@ -206,7 +212,9 @@ namespace LogAnalyzer.UI.ViewModels
         public LogAnalyzer.Dfir.Windows.Investigation.LoadedCase? Loaded { get; private set; }
 
         /// <summary>True while an opened case is sealed, archived, invalidated or failed its integrity re-check: the page shows it for reading only.</summary>
-        [ObservableProperty] private bool _isReadOnlyCase;
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(OffersWorkflow))] private bool _isReadOnlyCase;
+        /// <summary>„Deschide „Flux de lucru”” stands beside the notice of a closed case: there it is seen who closed it and how it is reopened (tester T10-8).</summary>
+        public bool OffersWorkflow => IsReadOnlyCase && _result?.Case.IsReadOnlyBecauseClosed == true;
         [ObservableProperty] private string _readOnlyNotice = "";
 
         private static string VerificationText(InvestigationResult r) => r.Verification is { } v
@@ -228,7 +236,7 @@ namespace LogAnalyzer.UI.ViewModels
             OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[loaded.Result.State] + " — " + loaded.Result.StateReason;
             Summary += CaseStateMark + LogAnalyzer.Dfir.Case.CaseLifecycleNames.Label(loaded.Lifecycle);
             IsReadOnlyCase = loaded.ReadOnly;
-            ReadOnlyNotice = loaded.ReadOnly ? "Caz deschis doar pentru citire: " + string.Join("; ", loaded.ReadOnlyReasons) + (loaded.Workspace.IsReadOnlyBecauseClosed ? ". " + ReopenHint : "") : "";
+            ReadOnlyNotice = loaded.ReadOnly ? "Caz deschis doar pentru citire: " + string.Join("; ", loaded.ReadOnlyReasons) + (loaded.Workspace.IsReadOnlyBecauseClosed ? ". " + ReopenHint(loaded.Workspace) : "") : "";
             Log = $"Caz deschis: {loaded.Workspace.Info.CaseId} ({loaded.Workspace.Root}).{Environment.NewLine}" + string.Concat(loaded.Notes.Select(n => "Notă: " + n + Environment.NewLine));
             StateChanged?.Invoke(this, EventArgs.Empty);
             return true;
@@ -708,7 +716,8 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var f in InvestigationCasePage.BySeverity(_result.Findings)) Findings.Add(f);
             FillAcquisitionRuns(_result.AcquisitionRuns, _result.AcquisitionRunsError);
             FillCustody(_result.Custody, _result.CustodyError);
-            WorkflowStatus = "";
+            Answer(WorkflowPart.Stage, "");
+            ParticipantQuestion = ""; TakingOut = null; IsReopenAsked = false;
             RefreshWorkflow();
             RefreshRuns();
             FillExecutables();
@@ -868,7 +877,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { ClosureText = licenseRefusal; return; }
             if (_result is null) { ClosureText = "Rulați întâi o investigație sau deschideți un caz: amprentele sunt ale cazului deschis."; return; }
             if (IsReadOnlyCase) { ClosureText = "Cazul este deschis doar pentru citire: în el nu se mai scrie nimic, nici în jurnalul de audit."; return; }
-            var closure = LogAnalyzer.Dfir.Case.CaseClosure.RegisterPrints(_result.Case, $"{Environment.UserDomainName}\\{Environment.UserName}");
+            var closure = LogAnalyzer.Dfir.Case.CaseClosure.RegisterPrints(_result.Case, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed);   // who works in the application, not the account of Windows (T10-14)
             ClosureText = closure.RegisterText;
             try
             {
