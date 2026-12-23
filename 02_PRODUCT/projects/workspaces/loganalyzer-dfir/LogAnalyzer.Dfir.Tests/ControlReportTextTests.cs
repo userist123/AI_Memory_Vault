@@ -17,6 +17,7 @@ public sealed class ControlReportTextTests
             Host = "LAB-PC", CollectedUtc = Now, PeriodStartUtc = Now.AddDays(-90), PeriodEndUtc = Now, IsAdministrator = true, Posture = StationPosture.Standalone,
         };
         foreach (var ch in new[] { "Security", "System", "Application" }) f.Coverage.Add(new ChannelCoverage(ch, Now.AddDays(-100), 10, true, ""));
+        StationFactCollector.ReadPolicyOverrides(f.Settings, (_, _) => StationFactCollector.Absent);   // the policy keys were read and hold nothing
         foreach (var (k, v) in settings) f.Settings[k] = v;
         return f;
     }

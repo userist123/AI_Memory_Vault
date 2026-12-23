@@ -16,6 +16,7 @@ public class StationChecksWave2Tests
     private static StationFacts Station(bool isolated, params (string K, string V)[] settings)
     {
         var f = new StationFacts { Posture = isolated ? LogAnalyzer.Core.Services.Edition.StationPosture.Standalone : LogAnalyzer.Core.Services.Edition.StationPosture.Internet, IsAdministrator = true };
+        StationFactCollector.ReadPolicyOverrides(f.Settings, (_, _) => StationFactCollector.Absent);   // the policy keys were read and hold nothing
         foreach (var (k, v) in settings) f.Settings[k] = v;
         return f;
     }

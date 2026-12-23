@@ -6,10 +6,16 @@ namespace LogAnalyzer.Dfir.Windows.Audit;
 /// </summary>
 public static partial class ControlEvaluator
 {
-    /// <summary>The value in force and whether the policy gave it. A missing policy entry = no policy.</summary>
+    /// <summary>
+    /// A policy value as it was read: <see cref="Absent"/> = the key was read and holds no policy, "" = not read. The collector writes every key
+    /// (<see cref="StationFactCollector.ReadPolicyOverrides"/>), so one that is missing from the facts was not read: unknown, never „no policy”.
+    /// </summary>
+    private static string Policy(StationFacts f, string key) => f.Settings.GetValueOrDefault(key, "");
+
+    /// <summary>The value in force and whether the policy gave it (or would, had it been read).</summary>
     internal static (string Value, bool FromPolicy) Effective(StationFacts f, string policyKey, string localKey)
     {
-        var policy = f.Settings.GetValueOrDefault(policyKey, Absent);
+        var policy = Policy(f, policyKey);
         return policy == Absent ? (f.Settings.GetValueOrDefault(localKey, ""), false) : (policy, true);
     }
 
@@ -25,7 +31,7 @@ public static partial class ControlEvaluator
         var local = f.Settings.GetValueOrDefault("Firewall." + profile, "");
         var localLine = $"setarea locală a firewall-ului, profilul {FirewallProfileName(profile)}: {(local.Length == 0 ? "necitită" : local)}";
         var policies = StationFactCollector.FirewallPolicyKeys.Where(k => k.Profile == profile || (profile == "Private" && k.Profile == "Standard"))
-            .Select(k => (k.Key, Old: k.Profile == "Standard", Value: f.Settings.GetValueOrDefault("Firewall.Policy." + k.Profile, Absent)))
+            .Select(k => (k.Key, Old: k.Profile == "Standard", Value: Policy(f, "Firewall.Policy." + k.Profile)))
             .Where(k => k.Value != Absent).ToList();
         if (policies.Count == 0) return (local, [localLine]);
 
@@ -48,7 +54,7 @@ public static partial class ControlEvaluator
     /// Store apps, so the consent store still decides there.</summary>
     private static string Consent(StationFacts f, string policyKey, string localKey)
     {
-        var policy = f.Settings.GetValueOrDefault(policyKey, Absent);
+        var policy = Policy(f, policyKey);
         return policy == "1" ? "Allow" : policy.Length == 0 ? "" : f.Settings.GetValueOrDefault(localKey, "");
     }
 
@@ -56,7 +62,7 @@ public static partial class ControlEvaluator
     private static IEnumerable<string> ConsentEvidence(StationFacts f, string device, string store, string localKey, string policyName, string policyKey)
     {
         static string Raw(string v) => v == Absent ? "nesetat" : v.Length == 0 ? "necitit" : v;
-        var policy = f.Settings.GetValueOrDefault(policyKey, Absent);
+        var policy = Policy(f, policyKey);
         yield return $@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{store} → Value = {Raw(f.Settings.GetValueOrDefault(localKey, ""))}";
         yield return $@"HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy → {policyName} = {Raw(policy)} (1 = forțat permis, are prioritate)";
         yield return $"{device}: " + (policy == "1" ? $"a hotărât politica ({policyName} = 1)"
@@ -67,7 +73,7 @@ public static partial class ControlEvaluator
     /// <summary>What could not be read for one device of P19 (empty = everything that decides was read).</summary>
     private static string ConsentUnread(StationFacts f, string device, string localKey, string policyKey)
     {
-        var policy = f.Settings.GetValueOrDefault(policyKey, Absent);
+        var policy = Policy(f, policyKey);
         return policy.Length == 0 ? "politica pentru " + device : policy != "1" && f.Settings.GetValueOrDefault(localKey, "").Length == 0 ? "setarea pentru " + device : "";
     }
 
