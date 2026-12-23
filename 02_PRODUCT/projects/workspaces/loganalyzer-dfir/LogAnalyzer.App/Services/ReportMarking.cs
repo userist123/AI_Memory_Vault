@@ -1,4 +1,5 @@
 using System;
+using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Profile;
 
 namespace LogAnalyzer.UI.Services
@@ -18,7 +19,8 @@ namespace LogAnalyzer.UI.Services
             {
                 if (LiveCase.CurrentScope is { IsConfirmed: true } scope && !string.IsNullOrWhiteSpace(scope.Marking)) return scope.Marking.Trim();
                 var level = Level is null ? ProfileProvider.Shared.Current?.StationLevel : Level();
-                return string.IsNullOrWhiteSpace(level) ? "" : StationLevelRules.Resolve(level)?.Name ?? level.Trim();
+                // „neclasificat” is not a marking (decision 21): the scope window refuses it too
+                return string.IsNullOrWhiteSpace(level) || SecrecyLevels.IsUnclassifiedMarking(level) ? "" : StationLevelRules.Resolve(level)?.Name ?? level.Trim();
             }
         }
     }

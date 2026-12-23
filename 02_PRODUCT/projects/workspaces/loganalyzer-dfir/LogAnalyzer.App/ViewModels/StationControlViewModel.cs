@@ -148,6 +148,7 @@ namespace LogAnalyzer.UI.ViewModels
             StationLineSimple = StationText(PlainStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName)));
             LoadPreviousControls();
             InspectorFunction = _headerFunctionDefault = LoadHeaderProfile(out _).InspectorFunction;
+            ProposeMarking();
             RaiseFlow();
             // the page lives as long as the application: another account may sign in after this view model was made
             LogAnalyzer.UI.Services.AuthApp.SessionChanged += RefreshTrustRight;
@@ -247,11 +248,11 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _inspectorFunction = "";
         [ObservableProperty] private string _registrationNumber = "";
         [ObservableProperty] private string _markingLevel = "";
-        public string MarkingNote => "Marcajul se introduce manual și este tipărit pe fiecare pagină ca „" + ControlReportHeader.MarkingNote + "”.";
+        public string MarkingNote => "Marcajul este propus din scopul confirmat sau din nivelul stației; îl puteți schimba sau șterge. Este tipărit pe fiecare pagină ca „" + ControlReportHeader.MarkingNote + "”.";
         private static string HardwareIdOrUnknown()
         {
             try { return new LogAnalyzer.Core.Services.LicenseService().GetHardwareId(); }
-            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or System.Management.ManagementException or UnauthorizedAccessException) { return "necunoscut (" + ex.Message + ")"; }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or System.Management.ManagementException or UnauthorizedAccessException) { return "necunoscut (" + LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.') + ")"; }
         }
         private ControlReportHeader BuildHeader(ControlReport r, LogAnalyzer.Dfir.Reporting.ReportHeaderProfile profile) =>
             ControlReportHeader.From(profile, r.Facts, HardwareIdOrUnknown(), Inspector, InspectorFunction, LogAnalyzer.Core.Services.Edition.StationRoleContext.Current.HumanRole, RegistrationNumber, MarkingLevel);
@@ -364,7 +365,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (r.Register is null) return (null, string.Join("; ", r.Issues.Where(i => i.IsError).Select(i => i.Message)));
                 return (r.Register.Rows, "");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return (null, ex.Message); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return (null, LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')); }
         }
 
         /// <summary>
@@ -379,7 +380,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (r.Register is null) return (null, string.Join("; ", r.Issues.Where(i => i.IsError).Select(i => i.Message)));
                 return (r.Register.Rows, "");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return (null, ex.Message); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return (null, LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')); }
         }
 
         /// <summary>
@@ -394,7 +395,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (r.Register is null) return (null, string.Join("; ", r.Issues.Where(i => i.IsError).Select(i => i.Message)));
                 return (r.Register, "");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return (null, ex.Message); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return (null, LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')); }
         }
 
         private BackupRegisterViewModel? _backupRegister;
@@ -431,13 +432,13 @@ namespace LogAnalyzer.UI.ViewModels
             // The case scope (why, period, systems, approver, act) is asked once, at the start; the report step does not ask again when it is complete.
             if (_flow.StepIndex == 0)
             {
-                bool asked = !LogAnalyzer.UI.Services.LiveCase.ScopeConfirmed;
-                if (!LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart()) { if (LogAnalyzer.UI.Services.LiveCase.ScopePrompt is not null) Status = "Scopul cazului nu a fost completat; veți fi întrebat din nou la salvarea raportului."; }
-                else if (asked) OfferScopePeriod(LogAnalyzer.UI.Services.LiveCase.CurrentScope, DateTimeOffset.UtcNow);
+                bool asked = !LogAnalyzer.UI.Services.LiveCase.ScopeConfirmedThisSession;
+                if (LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart() && asked) OfferScopePeriod(LogAnalyzer.UI.Services.LiveCase.CurrentScope, DateTimeOffset.UtcNow);
+                ScopeAsked();
             }
             if (!_flow.Next()) { RaiseFlow(); return; }
             SetFlowHint();
-            if (_flow.StepIndex == 3) LoadProfileSections();   // read again before the run: a passing lock may be gone
+            if (_flow.StepIndex == 3) { LoadProfileSections(); ProposeMarking(); }   // read again before the run: a passing lock may be gone, the level of the station may have been written since
             RaiseFlow();
             if (wasLast && _flow.Completed)
             {
@@ -758,7 +759,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (pdf is null) return;
             if (PickReportCopy(pdf) is not { } copy) return;
             if (string.Equals(copy, pdf, StringComparison.OrdinalIgnoreCase)) { Status = "Copia nu a fost salvată: locul ales este chiar raportul din caz. Alegeți alt folder sau alt nume."; return; }
-            var ws = ReportCase();
+            if (!TryCase("Copia nu a fost salvată: cazul stației nu poate fi folosit. ", out var ws)) return;
             if (ws is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
             try
             {
@@ -766,7 +767,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var refused = LogAnalyzer.UI.Services.ExportAudit.Run(Path.GetFileName(ws.Root.TrimEnd('\\', '/')), "pdf-control", _report?.Checks.Count ?? 0, copy, () => CopyWithSignature(pdf, copy));
                 if (refused is not null) { Status = "Copia nu a fost salvată: " + refused; return; }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = $"Copia nu a fost salvată: {ex.Message} Raportul din caz a rămas neschimbat."; return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = $"Copia nu a fost salvată: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)} Raportul din caz a rămas neschimbat."; return; }
             Status = $"Copia raportului a fost salvată: {copy}.";
             OpenFile(copy, chosenInDialog: true);   // UNC allowed: just chosen in the dialog
         }
@@ -820,7 +821,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (_report is null) { Status = "Rulați întâi controlul."; return null; }
             // refused on its own when the list lost the measure of a NECONFORM check, whatever emptied it
             if (MissingMeasureRefusal(_report, CorrectiveActionItems) is { } lost) { Status = lost; return null; }
-            var ws = ReportCase();
+            if (!TryCase("Raportul NU a fost salvat: cazul stației nu poate fi folosit. ", out var ws)) return null;
+            ScopeAsked();   // the window may have come only now: its marking is proposed before the report is made
             if (ws is null) { Status = ReportScopeMessage(_report.Anchor is not null, _controlFinishAudited); return null; }
             var gate = CorrectiveActionsGate(CorrectiveActionItems);
             RefreshCorrectiveActionsMissing();
@@ -881,10 +883,15 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void OpenCaseFolder()
         {
-            var live = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
-            if (live is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
-            var dir = Path.Combine(live.Root, "Control");
-            Directory.CreateDirectory(dir);
+            string dir;
+            try
+            {
+                var live = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
+                if (live is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
+                dir = Path.Combine(live.Root, "Control");
+                Directory.CreateDirectory(dir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException) { Status = "Folderul rapoartelor nu s-a deschis: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
             if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(dir) is { } notOpened) Status = notOpened;
         }
     }

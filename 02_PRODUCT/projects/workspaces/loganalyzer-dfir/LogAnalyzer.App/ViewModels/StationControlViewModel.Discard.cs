@@ -31,7 +31,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         private IEnumerable<CorrectiveAction> TypedMeasures => CorrectiveActionItems.Where(a => a.State == CorrectiveState.Deschisa && (a.Measure.Length > 0 || a.Responsible.Length > 0 || a.Deadline.Length > 0));
 
-        private bool AnythingTyped => Notes.Length > 0 || RegistrationNumber.Length > 0 || MarkingLevel.Length > 0
+        private bool AnythingTyped => Notes.Length > 0 || RegistrationNumber.Length > 0 || MarkingTyped
             || ManualItems.Any(m => m.Answer != ManualAnswer.NotAnswered || m.Note.Length > 0) || TypedMeasures.Any();
 
         /// <summary>After the rows of a repeated control were made: what was typed for the same checks, and is in no report, is on them again.</summary>
@@ -99,7 +99,7 @@ namespace LogAnalyzer.UI.ViewModels
                     foreach (var m in ManualItems) { m.Answer = ManualAnswer.NotAnswered; m.Note = ""; }
                     Notes = "";
                     RegistrationNumber = "";
-                    MarkingLevel = "";
+                    ForgetMarking();
                     _typedUnsaved = false;   // emptied here, not typed
                 }
             }

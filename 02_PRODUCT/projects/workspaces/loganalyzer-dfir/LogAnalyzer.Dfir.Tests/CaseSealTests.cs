@@ -176,6 +176,34 @@ public sealed class CaseSealTests : IDisposable
         Assert.Equal("alt scop", CaseWorkspace.Open(ws.Root).Info.Scope.Purpose);
         Assert.Contains("case.scope_confirmed", File.ReadAllText(ws.AppAuditLogPath));
     }
+
+    [Fact]
+    public void The_audit_of_a_changed_scope_names_the_changed_fields_with_the_old_and_the_new_value()
+    {
+        var ws = NewCase("conf4");
+        var was = ws.Info.Scope;
+        var scope = new CaseScope { Purpose = was.Purpose, PeriodFromUtc = was.PeriodFromUtc, PeriodToUtc = was.PeriodToUtc, SystemsInScope = was.SystemsInScope, Approver = "approver-2",
+                                    LegalBasis = was.LegalBasis, Network = was.Network, Classification = was.Classification, AuthorizingAct = "Ordin 2", Marking = "SECRET", Notes = "n" };
+        ws.ConfirmScope(scope, "inspector");
+        var line = Assert.Single(File.ReadAllLines(ws.AppAuditLogPath), l => l.Contains("case.scope_confirmed"));
+        Assert.Contains("changed: Aprobator: „approver-1” → „approver-2”; Observații: gol → „n”; Actul care autorizează: gol → „Ordin 2”; Marcaj raport: gol → „SECRET”; before:", line);
+        Assert.Empty(ScopeForm.Changes(scope, CaseWorkspace.Open(ws.Root).Info.Scope));
+        Assert.Equal(ChainStatus.Valid, CaseWorkspace.Open(ws.Root).VerifyChains().Audit.Status);
+    }
+
+    [Fact]
+    public void A_case_file_that_cannot_be_written_leaves_the_scope_as_it_was_and_the_audit_says_it()
+    {
+        var ws = NewCase("conf5");
+        var blocked = Directory.CreateDirectory(Path.Combine(ws.Root, "case.json.tmp"));   // case.json is written through this name
+        var scope = new CaseScope { Purpose = "alt scop", PeriodFromUtc = ws.Info.Scope.PeriodFromUtc, PeriodToUtc = ws.Info.Scope.PeriodToUtc, SystemsInScope = ["H"], Approver = "approver-2",
+                                    LegalBasis = LegalBasis.Audit, Network = NetworkCategory.Connected, Classification = ClassificationLevel.Unclassified };
+        Assert.ThrowsAny<Exception>(() => ws.ConfirmScope(scope, "inspector"));
+        blocked.Delete();
+        Assert.Equal("approver-1", ws.Info.Scope.Approver);
+        Assert.Equal("approver-1", CaseWorkspace.Open(ws.Root).Info.Scope.Approver);
+        Assert.Contains("case.scope_not_saved", File.ReadAllText(ws.AppAuditLogPath));
+    }
 }
 
 [CollectionDefinition("ReportFooterObserver", DisableParallelization = true)]
