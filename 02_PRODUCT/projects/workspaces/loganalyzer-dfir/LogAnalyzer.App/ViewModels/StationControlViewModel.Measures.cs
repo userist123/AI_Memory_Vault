@@ -59,8 +59,25 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var before = CorrectiveActionItems.Select(a => (Row: a, a.State, a.Note)).ToList();
             CorrectiveActions.SyncManual(CorrectiveActionItems, ManualItems.Select(x => x.ToResult()).ToList(), collectedUtc);
-            if (CorrectiveActionItems.FirstOrDefault(a => a.CheckId == nowNo) is { } row) CorrectiveActions.ReopenForNewNo(row);
+            if (CorrectiveActionItems.FirstOrDefault(a => a.CheckId == nowNo) is { } row) ReopenForNewNo(row);
             foreach (var b in before.Where(b => b.State != b.Row.State || b.Note != b.Row.Note)) RedrawMeasure(b.Row);
+        }
+
+        public const string MeasureReopenedEvent = "control.measure_reopened_by_answer";
+
+        /// <summary>
+        /// A new „NU” undoes the closing of the officer: the line above the table tells it, in place of „a fost închisă”, and the audit has it next to the closing (R20B-4). The answer is given, so the
+        /// measure is due again also when the audit cannot be written; the line then says that.
+        /// </summary>
+        private void ReopenForNewNo(CorrectiveAction row)
+        {
+            var closedBy = row.ClosedBy;
+            if (!CorrectiveActions.ReopenForNewNo(row)) return;
+            var detail = $"check={row.CheckId}; by={LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed}; closed_by={closedBy}; answer=NU";
+            var error = AuditMeasures(MeasureReopenedEvent, detail);
+            if (LiveCase.ScopeConfirmedThisSession) LiveCase.GetConfirmed()?.Audit(MeasureReopenedEvent, detail);
+            MeasuresStatus = $"Măsura {row.CheckId}, închisă de {closedBy}, este din nou deschisă, pentru că la întrebarea ei s-a răspuns iar „NU”"
+                + (error is null ? "; redeschiderea este trecută în jurnalul de audit și apare în raport." : $". Redeschiderea apare în raport, dar nu a putut fi trecută în jurnalul de audit ({error}).");
         }
 
         private void OnMeasureChanged(object? sender, PropertyChangedEventArgs e)

@@ -68,7 +68,11 @@ public sealed class ControlReopenedMeasureTests
         b.Vm.AskAboutTyped = () => StationControlViewModel.TypedAnswer.Keep;
         b.Vm.FlowRestartCommand.Execute(null);
         Q(b, "M12").IsYes = true;
+        var told = new List<string>();
+        b.Vm.AuditMeasures = (ev, detail) => { told.Add(ev + " " + detail); return null; };
         Q(b, "M12").IsNo = true;
+        Assert.StartsWith(StationControlViewModel.MeasureReopenedEvent + " check=M12; by=", Assert.Single(told));
+        Assert.StartsWith("Măsura M12, închisă de Ion Popescu, este din nou deschisă", b.Vm.MeasuresStatus);
         b.Finish();
         var row = Assert.Single(b.Vm.CorrectiveActionItems);
         Assert.Equal((CorrectiveState.Deschisa, ""), (row.State, row.ClosedBy));
