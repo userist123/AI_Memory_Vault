@@ -170,7 +170,7 @@
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="hb" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4" Padding="0,8,10,8" HorizontalAlignment="Stretch">
                                         <DockPanel>
-                                            <TextBlock x:Name="chev" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFontFamily}" FontSize="10" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="chev" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFontFamily}" FontSize="{StaticResource FontSizeMetadata}" VerticalAlignment="Center"/>
                                             <ContentPresenter Content="{Binding Header, RelativeSource={RelativeSource AncestorType=Expander}}" VerticalAlignment="Center"/>
                                         </DockPanel>
                                     </Border>
@@ -228,7 +228,7 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="bd" Property="Background" Value="{StaticResource Surface3Brush}"/>
                             <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
-                            <Setter Property="Foreground" Value="{StaticResource TextDisabledBrush}"/>
+                            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
