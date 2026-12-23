@@ -13,6 +13,21 @@ public sealed class RegisterViewModelTests : IDisposable
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
     [Fact]
+    public void An_import_over_unsaved_rows_asks_and_Nu_keeps_them()
+    {
+        var vm = new MediaRegisterViewModel(Path.Combine(_dir, "media.json"));
+        vm.Data.Rows.Add("M-9", "S9", "", "USB", "", "", "", "", "", "active", "");
+        var asked = 0;
+        vm.Confirm = _ => { asked++; return false; };
+        vm.ReplaceOnImport = true;
+        vm.ImportText("M-1\tS1\t\tUSB\t\t\t\t\t\tactive\t", "test");
+        vm.ImportJsonText(System.Text.Json.JsonSerializer.Serialize(new MediaRegister()), "test.json");
+        vm.ReloadCommand.Execute(null);
+        Assert.True(asked >= 2);
+        Assert.Equal("M-9", Assert.Single(vm.Rows())[0]);
+    }
+
+    [Fact]
     public void Without_a_saved_register_the_register_is_nedefinit_and_never_conform()
     {
         var vm = new MediaRegisterViewModel(Path.Combine(_dir, "media.json"));

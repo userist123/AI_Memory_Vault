@@ -79,6 +79,7 @@
                 <StackPanel>
                     <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding FlowStepIndex}" Value="3"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                     <TextBlock Text="{Binding ProfileLine}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="O secțiune este una dintre listele profilului de proceduri (ore de lucru, programe aprobate, zone și altele): regulile unității, pe care aplicația nu le poate ghici." Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                     <ItemsControl ItemsSource="{Binding ProfileSections}" Margin="0,4,0,6">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <!-- the undefined sections are named once, in the line above -->
@@ -156,6 +157,7 @@
                 <WrapPanel Visibility="{Binding HasMissingMeasures, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
                     <TextBlock x:Name="MeasuresMissingText" AutomationProperties.AutomationId="MeasuresMissingText" Text="{Binding CorrectiveActionsMissing}" Foreground="{StaticResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,6"/>
                     <Button x:Name="CompleteMeasuresButton" AutomationProperties.AutomationId="CompleteMeasuresButton" AutomationProperties.Name="Completează măsurile" Content="Completează măsurile" Command="{Binding ShowMissingMeasuresCommand}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Programul le cere pentru că procesul-verbal trebuie să arate, pentru fiecare neconformitate, ce se face, cine răspunde și până când." Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                 </WrapPanel>
                 <!-- matrix HG 585 row 38: every non-conformity needs a measure, a responsible person and a deadline before the proces-verbal (visible in Simplu and Expert) -->
                 <StackPanel x:Name="MeasuresSection" Margin="0,10,0,0" Visibility="{Binding HasMeasures, Converter={StaticResource BoolToVis}}">

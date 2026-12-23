@@ -17,6 +17,7 @@
             <StackPanel DockPanel.Dock="Top">
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Istoricul probelor"/>
                 <TextBlock Style="{StaticResource PageLeadStyle}" Text="Lanțul de custodie al cazului deschis: cine a avut fiecare probă, când și ce s-a făcut cu ea"/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" TextWrapping="Wrap" Text="Aici sunt numai pașii din lanțul de custodie. Celelalte acțiuni din program nu apar în acest tabel; cele legate de caz se scriu în fișierul Logs\LogAnalyzer_Audit.log din dosarul cazului („Deschide dosarul cazului”)."/>
             </StackPanel>
             <!-- lab 2026-11-07: under the title and wrapping, so at 1024 px no button is cut off -->
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">

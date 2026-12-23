@@ -16,12 +16,18 @@ namespace LogAnalyzer.UI.Views.Controls
     /// </summary>
     public static class PageShortcuts
     {
-        public static void Attach(Window window) => window.PreviewKeyDown += (_, e) =>
+        public static void Attach(Window window)
+        {
+            // a row still being typed is not yet in its table: it is put there before any button acts (Reîncarcă, Salvează, a change of page),
+            // so the page knows there is something to lose. Click is raised before the command of the button runs.
+            window.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) => { if (!InTable(e.OriginalSource as DependencyObject)) CommitTypedRows(window); }), true);
+            window.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.F5 && Keyboard.Modifiers == ModifierKeys.None)
             {
                 // while somebody types, a reload could take the text away
                 if (e.OriginalSource is TextBoxBase { IsReadOnly: false } or PasswordBox) return;
+                CommitTypedRows(window);
                 foreach (var element in Shown(window))
                     if (element is Button { IsEnabled: true, Content: string label, Command: { } command } button && IsReload(label) && command.CanExecute(button.CommandParameter))
                     {
@@ -44,6 +50,20 @@ namespace LogAnalyzer.UI.Views.Controls
                 e.Handled = true;
             }
         };
+        }
+
+        private static void CommitTypedRows(Window window)
+        {
+            foreach (var element in Shown(window))
+                if (element is DataGrid { IsReadOnly: false } grid) grid.CommitEdit(DataGridEditingUnit.Row, true);
+        }
+
+        private static bool InTable(DependencyObject? element)
+        {
+            for (; element is Visual; element = VisualTreeHelper.GetParent(element))
+                if (element is DataGrid) return true;
+            return false;
+        }
 
         internal static bool IsReload(string label) => label is "Reîncarcă" or "Reîmprospătează";
 
