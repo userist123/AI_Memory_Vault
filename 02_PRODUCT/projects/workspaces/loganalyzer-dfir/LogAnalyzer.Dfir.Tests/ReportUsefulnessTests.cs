@@ -306,8 +306,8 @@ public sealed class ReportUsefulnessTests : IDisposable
         // general limitations once, in their own section; not repeated per finding
         var exec = FindingContract.SemanticLimitation(SemanticType.Configuration);
         Assert.Contains(InvestigationReportText.GenericLimitationsHeading, text);
-        // and with the numbers of the findings it holds for (P3-13)
-        Assert.Equal(1, Regex.Count(text, "(?m)^• [^\n]*F-[^\n:]+: " + Regex.Escape(char.ToLowerInvariant(exec[0]) + exec[1..])));
+        // and said of all the findings, because each of the three has it (P3-13)
+        Assert.Equal(1, Regex.Count(text, "(?m)^• Toate constatările: " + Regex.Escape(char.ToLowerInvariant(exec[0]) + exec[1..]) + "$"));
         Assert.Equal(1, Regex.Count(text, Regex.Escape(exec[1..])));
         Assert.DoesNotContain("Limită: " + exec, text);
         Assert.DoesNotContain("Limită: Verificare independentă", text);
@@ -446,7 +446,7 @@ public sealed class ReportUsefulnessTests : IDisposable
         Assert.DoesNotContain("(cod 87 (", text);
         Assert.Contains("importat la", text);   // the acquisition is in the annex, once
         Assert.DoesNotContain("imported ", body);
-        Assert.Contains("Verificare independentă: neefectuată.", body);
+        Assert.Contains("Toate constatările — verificare independentă: neefectuată.", body);
         Assert.DoesNotContain("NOT_ASSESSED", body);
         Assert.DoesNotContain("și alte ", body);
     }
