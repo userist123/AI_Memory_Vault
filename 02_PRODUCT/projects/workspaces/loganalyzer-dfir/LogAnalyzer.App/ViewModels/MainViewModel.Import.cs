@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Infrastructure;
 using LogAnalyzer.Infrastructure.Parsers;
 
 namespace LogAnalyzer.UI.ViewModels
@@ -42,16 +43,22 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>The source of the pages after an import: the loaded files, and what is missing of them. It stays there, and in the reports, until other data is loaded.</summary>
         /// <param name="openCase">The case that is open on its own page while these pages show the files; "" = none.</param>
-        internal static string ImportSourceLine(string missing, string openCase = "") =>
-            (openCase.Length == 0 ? NoCaseSourceLine : LoadedFiles + ", nu cazul " + openCase + CaseStaysOpen) + (missing.Length == 0 ? "" : " " + missing);
+        /// <param name="loaded">The names of the loaded files (<see cref="ImportRun.Named"/>): said on the line, not part of what is missing.</param>
+        internal static string ImportSourceLine(string missing, string openCase = "", string loaded = "") =>
+            (openCase.Length == 0 ? NoCaseSourceLine : LoadedFiles + ", nu cazul " + openCase + CaseStaysOpen)
+            + (loaded.Length == 0 ? "" : " " + loaded.Replace(NamesEnd.ToString(), "") + "." + NamesEnd) + (missing.Length == 0 ? "" : " " + missing);
+
+        /// <summary>Invisible; closes the names of the files on the source line, so that they are never read back as something missing.</summary>
+        private const char NamesEnd = '\u2063';
+        private static string WithoutNames(string rest) => rest[(rest.IndexOf(NamesEnd) + 1)..].Trim();
 
         /// <summary>What <see cref="ImportSourceLine"/> added; null when the pages show a case.</summary>
         internal static string? MissingFromImport(string sourceLine)
         {
-            if (sourceLine.StartsWith(NoCaseSourceLine, StringComparison.Ordinal)) return sourceLine[NoCaseSourceLine.Length..].Trim();
+            if (sourceLine.StartsWith(NoCaseSourceLine, StringComparison.Ordinal)) return WithoutNames(sourceLine[NoCaseSourceLine.Length..]);
             if (!sourceLine.StartsWith(LoadedFiles + ", nu cazul ", StringComparison.Ordinal)) return null;
             var end = sourceLine.IndexOf(CaseStaysOpen, StringComparison.Ordinal);
-            return end < 0 ? null : sourceLine[(end + CaseStaysOpen.Length)..].Trim();
+            return end < 0 ? null : WithoutNames(sourceLine[(end + CaseStaysOpen.Length)..]);
         }
 
         /// <summary>The case that is open on its own page, also while these pages show loaded files; "" = none.</summary>
@@ -93,6 +100,152 @@ namespace LogAnalyzer.UI.ViewModels
             _folderProblem = "";
             StatusMessage = $"Nu s-a încărcat nimic: paginile avansate arată în continuare cazul {_workspaceCaseId}.";
             return false;
+        }
+
+        // ───────────── before anything is emptied ─────────────
+
+        internal const string NothingLoadedKept = "Nu s-a încărcat nimic; paginile arată în continuare ce era încărcat.";
+
+        /// <summary>
+        /// Asked when the pages already show something: a file that cannot be read empties nothing, and the person says whether the chosen files take the place of what is there.
+        /// False = nothing is loaded and nothing is emptied.
+        /// </summary>
+        private async Task<bool> MayReplaceWhatIsLoadedAsync(string[] files)
+        {
+            (int Events, int Registry) shown = (0, 0);
+            try
+            {
+                shown = await Task.Run(() => _databaseService.KnownTotals is { } known ? (known.Events, known.RegistryValues)
+                    : (_databaseService.GetEventsCount(null!, null!, null!), _databaseService.GetRegistryArtifactsCount(null!)));
+            }
+            catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException or InvalidOperationException)
+            {
+                _auditService.LogAction("IMPORT_ERRORS", "Totalurile bazei de lucru nu au putut fi citite: " + ErrorText.Of(ex));   // the import that follows says what is wrong with the database
+            }
+            if (_workspaceCaseId.Length == 0 && shown is (0, 0)) return true;
+
+            var why = new List<string>();
+            IsLoading = true;
+            LoadingProgress = 0;
+            LoadingStepTitle = StepFiles;
+            LoadingSubDetail = "Se verifică dacă fișierele alese pot fi citite…";
+            bool readable;
+            try { readable = await Task.Run(() => AnyCanBeReadAsync(files, why)); }
+            finally { IsLoading = false; }
+            if (!readable)
+            {
+                _folderProblem = "";
+                StatusMessage = NothingLoadedKept;
+                _auditService.LogAction("IMPORT_ERRORS", NothingLoadedKept + " " + string.Join(" | ", why));
+                TellTheImport(NothingLoadedKept + "\n\n" + ImportReportText(why, []), "Nimic de încărcat");
+                return false;
+            }
+            if (_workspaceCaseId.Length > 0) return MayReplaceTheCase();
+            var from = (_currentSessionHashes ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Split("|  ", 2)).Where(p => p.Length == 2).Select(p => p[1].Trim()).ToList();
+            if (Ask(ImportOverFilesQuestion(shown.Events, shown.Registry, from), "Încărcarea fișierelor")) return true;
+            _folderProblem = "";
+            StatusMessage = NothingLoadedKept;
+            return false;
+        }
+
+        internal static string ImportOverFilesQuestion(int events, int registry, IReadOnlyList<string> from) =>
+            "Paginile arată acum " + RoText.Count(events, "eveniment", "evenimente")
+            + (registry > 0 ? " și " + RoText.Count(registry, "artefact", "artefacte") + " de registru" : "")
+            + (from.Count == 0 ? " din baza de lucru" : " din " + string.Join("; ", from.Take(2)) + (from.Count > 2 ? $" și încă {RoText.Count(from.Count - 2, "fișier", "fișiere")}" : ""))
+            + ". După încărcare vor arăta numai fișierele alese.\n\nÎncărcați fișierele?";
+
+        /// <summary>True at the first of the files that gives a record; <paramref name="why"/> gets the reason of each one before it that gives none.</summary>
+        internal async Task<bool> AnyCanBeReadAsync(IReadOnlyList<string> files, List<string> why)
+        {
+            var paths = new LogAnalyzer.UI.Services.SecurePathService();
+            foreach (var file in files)
+            {
+                var kind = ImportRun.KindOf(file);
+                if (kind == ImportRun.Kind.None) continue;
+                var name = Path.GetFileName(file);
+                try
+                {
+                    if (!paths.IsSafeRegularFile(file)) { why.Add($"{name}: nu este un fișier obișnuit."); continue; }
+                    if (kind == ImportRun.Kind.Csv)
+                    {
+                        var report = new CsvImportReport();
+                        await foreach (var _ in _triageCsvParser.ParseArtifactAsync(file, report, CancellationToken.None)) return true;
+                        why.Add(report.Problem(name) ?? $"{name} (CSV): nu s-a recunoscut niciun rând.");
+                    }
+                    else if (kind == ImportRun.Kind.Evtx)
+                    {
+                        // a parser of its own: a case that is loading keeps the counts of the shared one
+                        if ((_eventParser is EvtxParser ? new EvtxParser() : _eventParser).ParseEvtxFile(file).Any()) return true;
+                        why.Add($"{name} (EVTX): nu s-a citit nicio înregistrare.");
+                    }
+                    else
+                    {
+                        if ((kind == ImportRun.Kind.Reg ? _registryParser.ParseRegFile(file) : _registryParser.ParseNtUserDat(file)).Any()) return true;
+                        why.Add($"{name} (registru): nu s-a citit nicio valoare.");
+                    }
+                }
+                catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+                {
+                    why.Add($"{name}: {ErrorText.Of(ex).TrimEnd('.')}.");
+                }
+            }
+            if (why.Count == 0) why.Add("Niciunul dintre fișierele alese nu este de un tip pe care acest import îl citește (.evtx, .reg, .dat, .csv).");
+            return false;
+        }
+
+        // ───────────── what is said at the end ─────────────
+
+        private const int ProblemsSaid = 8, ProblemLength = 220;
+        // until the parser gives the list apart (CsvImportReport.KnownTables) it is cut out of the sentence of each file
+        private const string TablesMarker = " Se așteaptă coloanele unuia dintre tabelele: ";
+
+        /// <summary>The window at the end of an import: short enough for a small screen. The whole list is in the audit.</summary>
+        internal static string ImportReportText(IReadOnlyList<string> problems, IReadOnlyList<string> notes)
+        {
+            string tables = "";
+            string Short(string problem)
+            {
+                int at = problem.IndexOf(TablesMarker, StringComparison.Ordinal);
+                if (at >= 0)
+                {
+                    var list = problem[(at + TablesMarker.Length)..];
+                    int after = list.IndexOf(" Din acest fișier", StringComparison.Ordinal);
+                    var tail = after < 0 ? "" : list[after..];
+                    tables = string.Join(", ", (after < 0 ? list : list[..after]).Split("); ").Select(t => t.Split(" (")[0].TrimEnd('.')));
+                    problem = problem[..at] + tail;
+                }
+                return problem.Length <= ProblemLength ? problem : problem[..ProblemLength].TrimEnd() + "…";
+            }
+            var said = new List<string>();
+            if (problems.Count > 0)
+            {
+                said.Add("Unele fișiere nu au fost importate complet:\n\n" + string.Join("\n", problems.Take(ProblemsSaid).Select(Short)));
+                if (problems.Count > ProblemsSaid) said.Add($"și încă {problems.Count - ProblemsSaid}.");
+            }
+            if (notes.Count > 0)
+                said.Add("De reținut despre datele citite:\n\n" + string.Join("\n", notes.Take(ProblemsSaid)) + (notes.Count > ProblemsSaid ? $"\nși încă {notes.Count - ProblemsSaid}." : ""));
+            if (tables.Length > 0) said.Add("Tabelele CSV recunoscute: " + tables + ".");
+            if (problems.Count > 0 || notes.Count > ProblemsSaid) said.Add("Textul întreg este în jurnalul de audit al aplicației.");
+            if (problems.Any(p => p.Contains("(EVTX)", StringComparison.Ordinal)))
+                said.Add("Pentru probe EVTX folosiți și „Investigație completă”, care raportează golurile de probă.");
+            return string.Join("\n\n", said);
+        }
+
+        /// <summary>For the tests: takes the place of the message window.</summary>
+        internal Action<string, string>? ImportTold { get; set; }
+
+        private void TellTheImport(string text, string title, MessageBoxImage image = MessageBoxImage.Warning)
+        {
+            if (ImportTold is { } told) told(text, title);
+            else MessageBox.Show(text, title, MessageBoxButton.OK, image);
+        }
+
+        /// <summary>The analysis after an import takes the status line; what was said about the import is said again after it.</summary>
+        private async Task AnalyseThenSayAsync(string warning)
+        {
+            await RunAiAnalysis();
+            if (warning.Length > 0 && !StatusMessage.Contains(warning, StringComparison.Ordinal)) StatusMessage = $"{StatusMessage} {warning}";
         }
 
         internal static string ImportOverCaseQuestion(string caseId) =>
@@ -194,6 +347,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) { broke = ex; }   // the database took no more
             // Never skip a file silently: the operator must know what is missing from the analysis.
             if (broke is not null) importErrors.Add(BrokenOff(file, kind, broke, n, run));
+            if (n > 0) run.Loaded(file);
             return n;
         }
 
@@ -216,9 +370,10 @@ namespace LogAnalyzer.UI.ViewModels
                     batch.Clear();
                     timelineBatch.Clear();
                 }
+                var bytesPerRow = ImportRun.BytesPerRow(file);
                 await foreach (var ev in UpToTheBreak(_triageCsvParser.ParseArtifactAsync(file, report, CancellationToken.None), ex => broke = ex))
                 {
-                    if (run.EndsHere(n + batch.Count)) break;
+                    if (run.EndsHere(n + batch.Count, bytesPerRow: bytesPerRow)) break;
                     batch.Add(ev);
                     timelineBatch.Add(new TimelineItem
                     {
@@ -236,6 +391,13 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) { broke = ex; }
             // Never skip a file silently: the operator must know what is missing from the analysis.
             var problem = report.Problem(Path.GetFileName(file));
+            foreach (var note in report.Notes) if (n > 0) run.Note(file, note);
+            if (n > 0)
+            {
+                run.Loaded(file);
+                if (report.LeftOut > 0) run.ReadInPart(file, n, report.LeftOut);
+                if (broke is null && report.Refusal is not null) run.BrokeOff(file, n);   // the parser keeps its own exceptions
+            }
             if (broke is not null)
             {
                 importErrors.Add(BrokenOff(file, "CSV", broke, n, run));

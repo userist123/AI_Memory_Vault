@@ -1713,7 +1713,7 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task ProcessFilesAsync(string[] allFiles)
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
-            if (!MayReplaceTheCase()) return;
+            if (!await MayReplaceWhatIsLoadedAsync(allFiles)) return;
             _caseWorkspaceCts?.Cancel();
             await _workspaceGate.WaitAsync();
             try { await ProcessFilesCoreAsync(allFiles); }
@@ -1743,6 +1743,7 @@ namespace LogAnalyzer.UI.ViewModels
             }));
             ImportCanBeStopped(run);
             var missing = "";       // of what was chosen, in the pages and in the reports
+            var skipped = allFiles.Where(f => ImportRun.KindOf(f) == ImportRun.Kind.None).ToList();
 
             await Task.Run(async () =>
             {
@@ -1910,29 +1911,33 @@ namespace LogAnalyzer.UI.ViewModels
             ReloadTimelineFromDb();
             ReloadDashboardStats();
             UpdateDatabaseSize();
-            _ = RunAiAnalysis();
             
             LoadingProgress = 100;
             SelectedTabIndex = 0; 
             IsLoading = false;
-            WorkspaceSourceLine = ImportSourceLine(missing, OpenCaseId);   // the status line is soon taken by the analysis
-            // say exactly what was NOT read (senior review C3): accepted types this importer does not parse, and the analysis caps
-            var unparsed = acceptedFiles.Where(f => ImportRun.KindOf(f) == ImportRun.Kind.None).ToList();
+            WorkspaceSourceLine = ImportSourceLine(missing, OpenCaseId, run.Named(skipped));   // the status line is soon taken by the analysis
             StatusMessage = (run.Partial(TotalEventsCount, TotalRegistryCount) is { Length: > 0 } partial ? partial
                     : $"Import terminat: {LogAnalyzer.Dfir.Language.RoText.Count(TotalEventsCount, "eveniment", "evenimente")} și {LogAnalyzer.Dfir.Language.RoText.Count(TotalRegistryCount, "artefact", "artefacte")} de registru salvate.")
                 + (run.Copies.Length > 0 ? " " + run.Copies : "")
-                + (unparsed.Count > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Count(unparsed.Count, "fișier NU a fost citit", "fișiere NU au fost citite")} de acest import (tipuri {string.Join(", ", unparsed.Select(f => Path.GetExtension(f).ToLowerInvariant()).Distinct())}): folosiți „Investigație completă (caz)”, care le citește." : "")
+                // say exactly what was NOT read (senior review C3): types this importer does not parse, and the analysis caps
+                + (skipped.Count > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Count(skipped.Count, "fișier NU a fost citit", "fișiere NU au fost citite")} de acest import (alte tipuri): „Investigație completă (caz)” citește mai multe tipuri." : "")
                 + _sessionAnalysisScope;
             importErrors.AddRange(rejectedFiles);
+            var warning = new List<string>();
             if (importErrors.Count > 0)
             {
-                StatusMessage += $" ATENȚIE: {LogAnalyzer.Dfir.Language.RoText.Count(importErrors.Count, "problemă", "probleme")} la import.";
+                warning.Add($"ATENȚIE: {LogAnalyzer.Dfir.Language.RoText.Count(importErrors.Count, "problemă", "probleme")} la import.");
                 _auditService.LogAction("IMPORT_ERRORS", string.Join(" | ", importErrors));
-                MessageBox.Show("Unele fișiere nu au fost importate complet:\n\n" + string.Join("\n", importErrors.Take(30)) +
-                                (importErrors.Count > 30 ? $"\n… și încă {importErrors.Count - 30}" : "") +
-                                "\n\nPentru probe EVTX/Prefetch/SRUM folosiți și fila „Investigație completă”, care raportează golurile de probă.",
-                    "Import incomplet", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+            if (!string.IsNullOrEmpty(run.Partial(TotalEventsCount, TotalRegistryCount))) warning.Add("Datele nu sunt întregi: vedeți rândul de deasupra paginilor.");
+            if (skipped.Count > 0) warning.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(skipped.Count, "fișier de alt tip nu a fost citit", "fișiere de alte tipuri nu au fost citite")}.");
+            if (warning.Count > 0) StatusMessage += " " + string.Join(" ", warning);
+            var notes = run.Notes;
+            if (notes.Count > 0) _auditService.LogAction("IMPORT_NOTES", string.Join(" | ", notes));
+            _ = AnalyseThenSayAsync(string.Join(" ", warning));
+            if (importErrors.Count > 0 || notes.Count > 0)
+                TellTheImport(ImportReportText(importErrors, notes), importErrors.Count > 0 ? "Import incomplet" : "Import terminat",
+                    importErrors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
         }
 
         /// <summary>Parses one EVTX file into the working database (events + timeline); a problem is added to <paramref name="importErrors"/>, never skipped silently. Returns the events saved.</summary>
@@ -1984,12 +1989,16 @@ namespace LogAnalyzer.UI.ViewModels
                 if (_eventParser is EvtxParser repairedBy && repairedBy.LastRepairNote.Length > 0)
                     importErrors.Add($"{Path.GetFileName(file)} (EVTX): {repairedBy.LastRepairNote}.");
                 if (_eventParser is EvtxParser legacy && legacy.LastMalformedRecords > 0)
+                {
+                    if (n > 0) run?.ReadInPart(file, n, legacy.LastMalformedRecords);
                     importErrors.Add($"{Path.GetFileName(file)} (EVTX): {LogAnalyzer.Dfir.Language.RoText.Count(legacy.LastMalformedRecords, "înregistrare ilizibilă a fost sărită", "înregistrări ilizibile au fost sărite")}" + (run?.StopAsked == true || broke is not null ? "." : "; restul fișierului a fost importat."));
+                }
             } 
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { broke = ex; }   // the database took no more
             // Never skip a file silently: the operator must know what is missing from the analysis.
             if (broke is not null) importErrors.Add(BrokenOff(file, "EVTX", broke, n, run));
+            if (n > 0) run?.Loaded(file);
             return n;
         }
 

@@ -21,6 +21,9 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly Func<TimeSpan> _clock;
         private readonly List<string> _notRead = [], _refused = [], _copies = [], _empty = [];
         private readonly List<(string Name, long Kept)> _broken = [];
+        private readonly List<string> _inPart = [], _loaded = [];
+        /// <summary>Things true about the rows of a file (its times carry no zone), by the note; said at the end of the import.</summary>
+        private readonly Dictionary<string, List<string>> _notes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _seen = new(StringComparer.OrdinalIgnoreCase);
         private volatile bool _stopped;
         private long _all, _before, _size;
@@ -57,6 +60,56 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>The reader of a file gave up before its end: what it had given until then is kept.</summary>
         public void BrokeOff(string file, long kept) => _broken.Add((Path.GetFileName(file), kept));
+
+        /// <summary>A file of which some rows were left out: what was read stays, and the pages and the reports say both numbers.</summary>
+        public void ReadInPart(string file, long read, long leftOut) => _inPart.Add(
+            $"din „{Path.GetFileName(file)}” s-au citit {RoText.Count(read, "rând", "rânduri")}, {RoText.Count(leftOut, "rând a fost lăsat", "rânduri au fost lăsate")} deoparte");
+
+        /// <summary>A file that gave rows to the pages.</summary>
+        public void Loaded(string file) => _loaded.Add(Path.GetFileName(file));
+
+        public void Note(string file, string note)
+        {
+            if (!_notes.TryGetValue(note, out var files)) _notes[note] = files = [];
+            files.Add(Path.GetFileName(file));
+        }
+
+        /// <summary>Each note once, with the files it is about.</summary>
+        public IReadOnlyList<string> Notes => _notes.Select(n => $"{string.Join("; ", n.Value.Take(2))}{(n.Value.Count > 2 ? $" și încă {n.Value.Count - 2}" : "")}: {n.Key}").ToList();
+
+        /// <summary>What the pages show, by the names of the files, and how many of the chosen files are of a kind this import does not read; "" = neither.</summary>
+        public string Named(IReadOnlyList<string> skipped)
+        {
+            var said = new List<string>();
+            if (_loaded.Count > 0)
+                said.Add("Încărcate: " + string.Join("; ", _loaded.Take(2)) + (_loaded.Count > 2 ? $" și încă {RoText.Count(_loaded.Count - 2, "fișier", "fișiere")}" : ""));
+            if (skipped.Count > 0)
+            {
+                var types = skipped.Select(f => Path.GetExtension(f).ToLowerInvariant()).Select(t => t.Length == 0 ? "fără extensie" : t).Distinct().ToList();
+                said.Add(RoText.Count(skipped.Count, "fișier de alt tip NU a fost citit", "fișiere de alte tipuri NU au fost citite")
+                    + $" de acest import ({string.Join(", ", types.Take(6))}{(types.Count > 6 ? " și altele" : "")})");
+            }
+            return string.Join(". ", said);
+        }
+
+        /// <summary>The percentage of a table is by its bytes: about how many one row of it takes, from its beginning. 0 = not known.</summary>
+        internal static double BytesPerRow(string file)
+        {
+            try
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                var start = new byte[65536];
+                int read = stream.ReadAtLeast(start, start.Length, false), rows = 0, end = 0;
+                bool quoted = false;
+                for (int i = 0; i < read; i++)
+                {
+                    if (start[i] == (byte)'"') quoted = !quoted;
+                    else if (start[i] == (byte)'\n' && !quoted) (rows, end) = (rows + 1, i + 1);
+                }
+                return rows == 0 ? 0 : (double)end / rows;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+        }
 
         /// <summary>How the import reads a file, by its name; None = it does not read this kind.</summary>
         internal enum Kind { None, Evtx, Reg, Hive, Csv }
@@ -108,14 +161,15 @@ namespace LogAnalyzer.UI.ViewModels
         /// <param name="taken">Records of the file taken before this one.</param>
         /// <param name="announced">How many the file says it has; 0 = not known.</param>
         /// <param name="events">False = the records are values of the registry.</param>
-        public bool EndsHere(long taken = 0, long announced = 0, bool events = true)
+        /// <param name="bytesPerRow">For a table that does not say how many rows it has: moves the percentage, is never said as a number.</param>
+        public bool EndsHere(long taken = 0, long announced = 0, bool events = true, double bytesPerRow = 0)
         {
             if (_stopped) { _cutIn = _file; return true; }
             var now = _clock();
             if (taken == 0 || now - _shown < ShowEvery) return false;
             _shown = now;
             double share = announced > 0 ? Math.Min(1, (double)taken / announced) : 0;
-            _show(Percent(share), $"Se citește {_file}: " + (announced > 0
+            _show(Percent(announced > 0 || _size <= 0 ? share : Math.Min(1, taken * bytesPerRow / _size)), $"Se citește {_file}: " + (announced > 0
                 ? $"{RoText.Number(taken)} din circa {RoText.Count(announced, "eveniment", "evenimente")} ({(int)(share * 100)}%)"
                 : events ? RoText.Count(taken, "eveniment", "evenimente") : RoText.Count(taken, "valoare de registru", "valori de registru")));
             return false;
@@ -142,6 +196,8 @@ namespace LogAnalyzer.UI.ViewModels
                     + Some(_broken.Select(b => $"{b.Name} ({(b.Kept == 0 ? "nu s-a putut păstra nimic din el" : "s-au păstrat primele " + RoText.Count(b.Kept, "înregistrare", "înregistrări"))})").ToList()) + ".");
             if (_refused.Count > 0)
                 said.Add((_refused.Count == 1 ? "Un fișier a fost respins și nu a fost citit: " : $"{RoText.Count(_refused.Count, "fișier", "fișiere")} au fost respinse și nu au fost citite: ") + Some(_refused) + ".");
+            if (_inPart.Count > 0)
+                said.Add((_inPart.Count == 1 ? "Un fișier a fost citit numai în parte: " : $"{RoText.Count(_inPart.Count, "fișier", "fișiere")} au fost citite numai în parte: ") + Some(_inPart) + ".");
             if (_empty.Count > 0)
                 said.Add((_empty.Count == 1 ? "Într-un fișier nu s-a recunoscut niciun rând, deci nimic din el nu este în pagini: " : $"În {RoText.Count(_empty.Count, "fișier", "fișiere")} nu s-a recunoscut niciun rând, deci nimic din ele nu este în pagini: ") + Some(_empty) + ".");
             if (_notRead.Count > 0)
