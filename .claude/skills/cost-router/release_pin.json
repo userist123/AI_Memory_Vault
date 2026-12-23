@@ -1,5 +1,5 @@
 {
-  "commit": "f96103a552c03bdf8242740436324543ad4a2899",
+  "commit": "181d1f3d16c960e0e88773a54dce07710c815fce",
   "files": {
     ".claude/agents/Explore.md": "071e47fdf97105de10d1169d392c97eb124377908e584234db891354998a5b19",
     ".claude/agents/check-runner.md": "65167c8e85c1d63cc5a08e69b90001eebc7e03ef7b872849fa4c4f5c33d5b74b",
@@ -12,10 +12,10 @@
     ".claude/agents/workflow-step.md": "e2338a6406757d73a352fd6b1e57a3b5e8c4155c12c8a79bb778d45a02ff820c",
     ".claude/skills/cost-router/SKILL.md": "36268790a250936cd6b0a4692852e66bc4b7d18f57bd3f23bb0f6aac510ae40c",
     ".claude/skills/cost-router/chat/SKILL.md": "75f4752c10e6dd365c5e3a35ee327be0b36af4ede054a2332328d27e9d0c67dd",
-    ".claude/skills/cost-router/hook_agent_model.py": "a07362b118b02f7c9dee01ce8b7989734465aa04a3101b06ff348cf9a1c8e8d8",
+    ".claude/skills/cost-router/hook_agent_model.py": "3e2a8ba7ed46d269928c6d16aa18c97cbce49e9fa4526a17c5200b1e2eb4fc1c",
     ".claude/skills/cost-router/hook_agent_usage.py": "16b9ca33623d802505e2033305a147f7eb28638fd89a0cf92402f4832530fc4b",
     ".claude/skills/cost-router/hook_enforce_route.py": "9f914726db8f6ee1d82fb17faa8c1eb99b02f6da041a67e9bf50f5259644a3d6",
-    ".claude/skills/cost-router/hook_prompt_route.py": "f04fa6e0c69098a72b9b01695991ece34af4e6a37db6abd33917b2eb9315a5df",
+    ".claude/skills/cost-router/hook_prompt_route.py": "a42a91eb80428a17a9cfa6496bfafea927e8d4c1a569e252e0dda8075b5f0fb8",
     ".claude/skills/cost-router/hook_repo_map.py": "32047abe07808b36b62f4bace5ce18455c5b9cc766c9b44ae16950725a37c3c5",
     ".claude/skills/cost-router/hook_resume_guard.py": "d411688e3792a0d1df0bfba7784e8a87ebb6024678d80faa134220bd4df9d319",
     ".claude/skills/cost-router/hook_self_update.py": "dc54134545c90facb77bcb12ec74ceb063360479f5a626de826c81efd86168cd",
@@ -25,7 +25,7 @@
     ".claude/skills/cost-router/lib/check.py": "887aab92a2d754d9f35880910cc7dd26e132bd9441be490251d52e706ae6d2c9",
     ".claude/skills/cost-router/lib/hook_shared.py": "5c5e7441d23e339f4b5b53edf235857c0f00a6527fad3d0b5faa00241a4a1373",
     ".claude/skills/cost-router/lib/local_llm.py": "b5280a156f56ef6d8d70c52a2f4eb11bd2f604cfc258a093f29340823958bf75",
-    ".claude/skills/cost-router/lib/privacy_signals.py": "42620de807de9c26e162ca2202b28197f00199b802a02a54f91a919eb524cdd9",
+    ".claude/skills/cost-router/lib/privacy_signals.py": "179a7b380b851a639bfa74abe7a35fc82400a8a47f7606402fbeeb46209f15ea",
     ".claude/skills/cost-router/lib/registry_compile.py": "122f036c525660e79f7eebe2a71dc939892e824161611eec839ae8bdb2afec7e",
     ".claude/skills/cost-router/lib/release_pin.py": "083d73d7c4d32a3825ad74a8b54cbf09c718878b2f0951116355c2d07235bf0a",
     ".claude/skills/cost-router/lib/release_sig.py": "4e26843b2fa4961315bd4483e943f46c604bbc93e90c17b951d4891a9908ea50",
@@ -38,15 +38,15 @@
     ".claude/skills/cost-router/lib/vault_router.py": "11d4aa3aab10653be72179eb62d016ddef11976dc1727f5ce9e1ad25f225c0c2",
     ".claude/skills/cost-router/native/README.md": "858b018f4d645cd600bbf8f2189488828b8e8fab072b393e9ff2277cf47c5693",
     ".claude/skills/cost-router/native/gate.rs": "2752c7e41a65c8e9828fb9e704f67a80db4f10886218f288865fa309f951c52e",
-    ".claude/skills/cost-router/references/budgets-metrics.md": "cb287f72b4a9b705fa1e418b12288282c3697dbd57b9866480c69765d87f6aaa",
+    ".claude/skills/cost-router/references/budgets-metrics.md": "ecfb1d69e4d91a16fb77c17a9ee30c8b14ee9c8cb5cc7c3c877582d2bc4b4131",
     ".claude/skills/cost-router/references/checkpoint.md": "4b37eee7c7f5337c945036336f4c9f60f78742b7e68acf46fbef214b34d4a65c",
     ".claude/skills/cost-router/references/context.md": "7b350bd8643209096b2c2cb396bbb9e898c7c1c15b581bb4e26a3165408c02a7",
-    ".claude/skills/cost-router/references/enforcement.md": "d4d4dd2f2200e42f91537dece4287dac10d780d00ff5435ac3c5c88c6077cbe1",
+    ".claude/skills/cost-router/references/enforcement.md": "4889ab5d089fddcb75bd6a2337acb5ec9f40e50791903647cd75472f632b03bf",
     ".claude/skills/cost-router/references/escalation.md": "3ca8f368a9a15af419b1158fe9941781ab45fa9e16e7c01b4273d40c129bb07f",
     ".claude/skills/cost-router/references/fan-out.md": "9b8bfc099f9c4c0d4e22728f8d8a1070c5c3ce99063ce6d69cfec4327ccac7ac",
     ".claude/skills/cost-router/registry_src/not_routed.json": "efc9d965b0f2cdf9b52a2a6ece6a3587a57f682ff2d1f9cdf0e55fb6f682c950",
     ".claude/skills/cost-router/registry_src/skills/agent-bridge/route.meta.json": "86f4fd59735caf914fd950e322b35777559f7c8fdeaed4be023792ec1c171cc5",
-    ".claude/skills/cost-router/registry_src/skills/analist-juridic/route.meta.json": "2fca1674c26ce5b826d242772cbf1ebf62104abd83fd56c41b9b7a9745c5163f",
+    ".claude/skills/cost-router/registry_src/skills/analist-juridic/route.meta.json": "d9b2778909530626a6a61cffaf343e627c7f614caa17b2c8299067e7dfdf164f",
     ".claude/skills/cost-router/registry_src/skills/animatie-3d/route.meta.json": "5807a68ea5fbb6e0d71e2bbc55023b88ceaac3603b6df2bdce97a834cd38d48f",
     ".claude/skills/cost-router/registry_src/skills/aplicatie-securizata/route.meta.json": "5edaac0d349368460e87e3c23bd90e36f23d37d62c85de56630394d00f08d4c7",
     ".claude/skills/cost-router/registry_src/skills/clip/route.meta.json": "bc22000a7710e37fd2f368cdcde934fefa873970ec23d27fe4b17ad1bea2018f",
@@ -70,10 +70,10 @@
     ".claude/skills/cost-router/roles/test-author.json": "3ae20bbaf5cfb6a64f5159ec630f118034298e2c1fe084e0764d7b312f23b2ce",
     ".claude/skills/cost-router/roles/vault-reviewer.json": "b25fe5439aa56f34a53d3b83f5a88918aee478019ad44941e27e7fca2ded7ef5",
     ".claude/skills/cost-router/roles/vault-worker.json": "ca8a40a719c3b3934a38feb30796aa89f876c9e14bb0e590df91f211b629ce1a",
-    "03_IMPLEMENTATION/packages/routing/claude_model_router.py": "a4d178cbf60768ffc1f872bd3c10f835f9f8fcb2b8cf0b40afc79c70600edff9",
-    "04_CONFIG/claude_model_routing.json": "d36eb23c6805ee245f13df29a191de2758a246d63f5e5e528a7aad6ec9dd8ebf"
+    "03_IMPLEMENTATION/packages/routing/claude_model_router.py": "9b810125d75745786f4fb4b33956c7bd0ff591221c4836d15d1e49a0c0b00d55",
+    "04_CONFIG/claude_model_routing.json": "2a20c26235091d6f73142ad9cee4e7ee4242e495bd0016111b9c738ca0c448a9"
   },
-  "files_sha256": "79e1e9da458367af9d1c45a3ea601948a0be73c398ca6cf3a69fe524e9ad4e8b",
+  "files_sha256": "ba362d03bce28a6dab2e8031251c3a4119034f1a22bd8f4f21acca39f42a7344",
   "schema": 1,
-  "seq": 46
+  "seq": 47
 }
