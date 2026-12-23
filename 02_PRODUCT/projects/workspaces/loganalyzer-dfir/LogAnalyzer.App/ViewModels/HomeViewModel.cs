@@ -39,6 +39,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             _investigation = investigation;
             QuickControl = quickControl;
+            if (quickControl is not null) quickControl.PropertyChanged += OnQuickControlChanged;
             // Owner decision: the Internet edition on an isolated-looking station says so (passive facts only; never changes a result).
             try { EditionWarning = (editionWarning ?? (() => LogAnalyzer.Dfir.Windows.Audit.EditionFit.WarningForThisStation(StationPostureContext.Current)))() ?? ""; }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidOperationException) { EditionWarning = ""; }
@@ -265,6 +266,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Recomputes the answers from the case shown on the Investigation page, or says that no case is open.</summary>
         public void Refresh()
         {
+            (QuickControl as StationControlViewModel)?.RefreshMarkingProposal();   // the level of the station may have been written since (T7-24)
             HomeSummary h;
             if (_investigation.CurrentResult is { } r)
             {
@@ -355,6 +357,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             RecentList.Clear();
             foreach (var c in _recent.Load()) RecentList.Add(c);
+            LogAnalyzer.UI.Services.CollectAllState.Instance.HasSavedCases = RecentList.Count > 0;
         }
 
         private const string OpenCancelled = "Deschiderea cazului a fost anulată.";

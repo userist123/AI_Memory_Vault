@@ -160,10 +160,10 @@ namespace LogAnalyzer.Core.Services.Edition
                         "Monitorul în timp real: tot ce se conectează la stație (stick-uri, telefoane, Bluetooth, rețea, imprimante…), cu numărul de înregistrare al fiecărui mediu.",
                         TabMediaRegister)),
                     A(new("who_worked", "Cine a lucrat și când",
-                        "Conturi, autentificări locale și RDP, sesiuni privilegiate, pe utilizator, cu dovada fiecăreia.",
+                        "Conturi, autentificări la calculator și de la distanță (Desktop la distanță), sesiuni de administrator, pe utilizator, cu dovada fiecăreia.",
                         TabStationControl)),
                     A(new("open_previous", "Deschide un control anterior",
-                        "Deschide dosarul unui caz salvat (cel cu fișierul case.json); probele se reverifică. Rapoartele controalelor făcute sunt fișiere PDF în folderul „Control” al cazului stației.",
+                        "Deschide folderul unui caz salvat; probele se reverifică. Rapoartele controalelor făcute sunt fișiere PDF în folderul „Control” al cazului stației.",
                         TabHome, IntentSource.OpenExistingCase)),
                     A(new("control_report", "Raport pentru proces-verbal",
                         "PDF cu verificările, pe ce se bazează fiecare și golurile de probă, salvat în caz cu amprentă SHA-256.",
@@ -189,6 +189,13 @@ namespace LogAnalyzer.Core.Services.Edition
                     N("Politici", TabPolicies),
                     N("Autentificare și conturi", TabAccounts),
                 });
+                // T8-15: on a connected station („Continent”) the work often starts with evidence brought from elsewhere: it is one of the first actions there
+                if (edition.Posture == StationPosture.Internet && more.FirstOrDefault(i => i.Key == "analyze_evidence") is { } brought
+                    && primary.FirstOrDefault(i => i.Key == "control_report") is { } report)
+                {
+                    primary = primary.Where(i => i != report).Take(1).Append(brought).Concat(primary.Where(i => i != report).Skip(1)).ToArray();
+                    more = more.Where(i => i != brought).Prepend(report).ToArray();
+                }
                 return new RoleProfile(role, "Stație de control",
                     "Verificați o stație izolată după procedurile organizației și obțineți raportul pentru procesul-verbal. Nimic nu se modifică pe stația controlată.",
                     primary, more, nav);

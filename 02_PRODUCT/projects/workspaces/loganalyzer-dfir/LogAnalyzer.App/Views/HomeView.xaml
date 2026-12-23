@@ -5,45 +5,82 @@
              xmlns:local="clr-namespace:LogAnalyzer.UI.Views">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <!-- one blue button at a time: „Completează măsurile” while measures miss, otherwise „Fă controlul stației” (T9-31) -->
+        <Style x:Key="HomeNextStepStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"/>
     </UserControl.Resources>
     <!-- one scroll area only: the page host (LazyPage) scrolls; the view asks for the height of its content (HomeView.xaml.cs) -->
         <StackPanel x:Name="PageRoot" Margin="24" VerticalAlignment="Top">
             <!-- WP18 redesign (docs/dfir/RESEARCH_2026-10-11_UI_SI_POLITICI.md): one question, one list of actions, no card grid -->
             <StackPanel MaxWidth="760" HorizontalAlignment="Left">
-                <ctrl:NoDataPanel HideAfterControl="True" HideInSimpleLevel="True"/>
                 <TextBlock Text="{Binding StationHeading}" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/>
                 <TextBlock Text="{Binding EditionWarning}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,6,0,0">
                     <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasEditionWarning}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                 </TextBlock>
                 <TextBlock Text="Ce doriți să faceți?" FontSize="29" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,16"/>
+                <ctrl:NoDataPanel HideAfterControl="True" HideInSimpleLevel="True"/>
                 <TextBlock Text="{Binding OpenCaseLine}" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,12">
                     <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding OpenCaseLine}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                 </TextBlock>
 
+                <TextBlock Text="O politică așteaptă aprobarea unui al doilea administrator: deschideți pagina „Politici”." TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,12">
+                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding DataContext.Policy.HasWaiting, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                </TextBlock>
+            <!-- The open case: shown only when there is one (no four boxes saying "no case") -->
+            <StackPanel MaxWidth="760" HorizontalAlignment="Left" Margin="0,0,0,20">
+                <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasCase}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                <TextBlock Text="{Binding CaseTitle}" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding AttentionLabel}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,8">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Attention}" Value="Critical"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding Attention}" Value="High"><Setter Property="Foreground" Value="{StaticResource HighBrush}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding Attention}" Value="Medium"><Setter Property="Foreground" Value="{StaticResource MediumBrush}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding Attention}" Value="Undetermined"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding ReadOnlyNotice}" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8">
+                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsReadOnly}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding StartupNotice}" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8">
+                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding StartupNotice}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding ClockWarning}" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8">
+                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding ClockWarning}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                </TextBlock>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding ClockWarning}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                    <TextBox AutomationProperties.Name="Motiv corectare ceas" Text="{Binding ClockAckReason, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,0,6,0" ToolTip="Motivul: cum a fost corectat ceasul"/>
+                    <Button Content="Confirm că ceasul a fost corectat" Command="{Binding ConfirmClockCorrectedCommand}"/>
+                </StackPanel>
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="Există o problemă?" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Problem}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
+                    <TextBlock Grid.Row="1" Text="Cât de grav?" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Seriousness}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
+                    <TextBlock Grid.Row="2" Text="Sunt probele de încredere?" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4"/>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Trust}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
+                    <TextBlock Grid.Row="3" Text="Ce s-a găsit?" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4"/>
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Found}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
+                </Grid>
+                <TextBlock Text="Ce urmează" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,4"/>
+                <ItemsControl ItemsSource="{Binding NextSteps}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/></DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
                 <!-- usability 2026-10-16: the station control in one click; the report, the officer's signature and the export follow in the same panel -->
                 <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,16" Visibility="{Binding ShowQuickControl, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
-                        <!-- owner decision 2026-10-22: the anchor code of the previous proces-verbal is asked in the control wizard (optional step), not first on Home -->
-                        <!-- review of PR #298: the period is said before the control runs, and can be changed on the control page -->
-                        <WrapPanel>
-                            <TextBlock Text="{Binding QuickControl.PlannedPeriod}" TextWrapping="Wrap" MaxWidth="560" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock VerticalAlignment="Center">
-                                <Hyperlink Command="{Binding ShowControlDetailsCommand}" AutomationProperties.Name="Schimbă perioada controlului pe pagina Control stație"><Run Text="Schimbă perioada"/></Hyperlink>
-                            </TextBlock>
-                        </WrapPanel>
-                        <WrapPanel Margin="0,10,0,0">
-                            <Button Command="{Binding RunStationControlCommand}" Style="{StaticResource AccentButtonStyle}" Padding="18,8" Margin="0,0,10,0"
-                                    AutomationProperties.Name="Fă controlul stației" AutomationProperties.AcceleratorKey="Ctrl+Enter"
-                                    ToolTip="Verifică stația de la ultimul control (ultimele 90 de zile la primul control). Aplicația doar citește; nu modifică nimic. Tastatură: Ctrl+Enter.">
-                                <AccessText Text="_Fă controlul stației" FontSize="15" FontWeight="SemiBold"/>
-                            </Button>
-                            <ProgressBar Width="120" Height="4" IsIndeterminate="True" VerticalAlignment="Center" Visibility="{Binding QuickControl.IsBusy, Converter={StaticResource BoolToVis}}"/>
-                        </WrapPanel>
-                        <TextBlock Text="{Binding WhatHappensQuickControl}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,0"/>
-                        <TextBlock Text="{Binding QuickControl.HomeStatus}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0">
-                            <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding QuickControl.HomeStatus}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                        </TextBlock>
-                        <StackPanel Margin="0,8,0,0" Visibility="{Binding QuickControl.HasResult, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Margin="0,0,0,16" Visibility="{Binding QuickControl.HasResult, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding ControlTitle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8"/>
                             <ItemsControl ItemsSource="{Binding QuickControl.ResultCounts}" AutomationProperties.Name="Rezultatele controlului">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
@@ -61,8 +98,8 @@
                                                 </Style>
                                             </Border.Style>
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" local:TermTip.Auto="True"/>
-                                                <TextBlock Text="{Binding Count}" Margin="6,0,0,0"/>
+                                                <TextBlock Text="{Binding Label}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" local:TermTip.Auto="True"/>
+                                                <TextBlock Text="{Binding Count}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -72,11 +109,12 @@
                                      Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Codul de ancorare al acestui control, de trecut pe procesul-verbal"/>
                             <WrapPanel Margin="0,8,0,0" Visibility="{Binding QuickControl.HasMissingMeasures, Converter={StaticResource BoolToVis}}">
                                 <Button x:Name="HomeCompleteMeasuresButton" AutomationProperties.AutomationId="HomeCompleteMeasuresButton" AutomationProperties.Name="Completează măsurile"
-                                        Content="Completează măsurile" Command="{Binding CompleteMeasuresCommand}" Margin="0,0,10,6"
+                                        Content="Completează măsurile" Command="{Binding CompleteMeasuresCommand}" Margin="0,0,10,6" Style="{StaticResource HomeNextStepStyle}"
                                         ToolTip="Pagina „Control stație”, la tabelul neconformităților: fără măsură, responsabil și termen raportul pentru procesul-verbal nu se face."/>
                                 <TextBlock Text="Neconformitățile nu au încă toate măsura, responsabilul și termenul." TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center" Margin="0,0,0,6"/>
                             </WrapPanel>
-                            <WrapPanel Margin="0,8,0,0">
+                            <TextBlock Text="Alte acțiuni" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0"/>
+                            <WrapPanel Margin="0,4,0,0">
                                 <Button Command="{Binding OpenControlReportCommand}" Margin="0,0,8,6"
                                         AutomationProperties.Name="Deschide raportul" ToolTip="Salvează raportul pentru procesul-verbal în cazul stației și îl deschide. Tastatură: Ctrl+O.">
                                     <AccessText Text="_Deschide raportul"/>
@@ -98,6 +136,38 @@
                                         ToolTip="Pagina „Control stație”: fiecare verificare cu explicația ei, utilizatorii și cronologia."/>
                             </WrapPanel>
                         </StackPanel>
+                        <!-- owner decision 2026-10-22: the anchor code of the previous proces-verbal is asked in the control wizard (optional step), not first on Home -->
+                        <!-- review of PR #298: the period is said before the control runs, and can be changed on the control page -->
+                        <WrapPanel>
+                            <TextBlock Text="{Binding QuickControl.PlannedPeriod}" TextWrapping="Wrap" MaxWidth="560" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/><Style.Triggers><DataTrigger Binding="{Binding QuickControl.HasResult}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding QuickControl.ReportMarkingLine}" TextWrapping="Wrap" MaxWidth="560" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding QuickControl.HasResult}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock VerticalAlignment="Center">
+                                <Hyperlink Command="{Binding ShowControlDetailsCommand}" AutomationProperties.Name="Schimbă perioada controlului pe pagina Control stație"><Run Text="Schimbă perioada"/></Hyperlink>
+                            </TextBlock>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Command="{Binding RunStationControlCommand}" Padding="18,8" Margin="0,0,10,0"
+                                    AutomationProperties.Name="Fă controlul stației" AutomationProperties.AcceleratorKey="Ctrl+Enter"
+                                    ToolTip="Verifică stația de la ultimul control (ultimele 90 de zile la primul control). Aplicația doar citește; nu modifică nimic. Tastatură: Ctrl+Enter.">
+                                <Button.Style><Style TargetType="Button" BasedOn="{StaticResource HomeNextStepStyle}"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding QuickControl.HasMissingMeasures}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Button.Style>
+                                <AccessText Text="_Fă controlul stației" FontSize="15" FontWeight="SemiBold"/>
+                            </Button>
+                            <Button Command="{Binding RunStationControlCommand}" Padding="18,8" Margin="0,0,10,0"
+                                    AutomationProperties.Name="Fă controlul stației" AutomationProperties.AcceleratorKey="Ctrl+Enter"
+                                    ToolTip="Verifică stația de la ultimul control (ultimele 90 de zile la primul control). Aplicația doar citește; nu modifică nimic. Tastatură: Ctrl+Enter.">
+                                <Button.Style><Style TargetType="Button" BasedOn="{StaticResource OutlineButtonStyle}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding QuickControl.HasMissingMeasures}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
+                                <AccessText Text="_Fă controlul stației" FontSize="15" FontWeight="SemiBold"/>
+                            </Button>
+                            <ProgressBar Width="120" Height="4" IsIndeterminate="True" VerticalAlignment="Center" Visibility="{Binding QuickControl.IsBusy, Converter={StaticResource BoolToVis}}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding WhatHappensQuickControl}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,0"/>
+                        <TextBlock Text="{Binding QuickControl.HomeStatus}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0">
+                            <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding QuickControl.HomeStatus}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                        </TextBlock>
                     </StackPanel>
                 </Border>
 
@@ -148,57 +218,6 @@
                 </TextBlock>
             </StackPanel>
 
-            <!-- The open case: shown only when there is one (no four boxes saying "no case") -->
-            <StackPanel MaxWidth="760" HorizontalAlignment="Left" Margin="0,28,0,0">
-                <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasCase}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
-                <TextBlock Text="{Binding CaseTitle}" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding AttentionLabel}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,8">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Attention}" Value="Critical"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/></DataTrigger>
-                                <DataTrigger Binding="{Binding Attention}" Value="High"><Setter Property="Foreground" Value="{StaticResource HighBrush}"/></DataTrigger>
-                                <DataTrigger Binding="{Binding Attention}" Value="Medium"><Setter Property="Foreground" Value="{StaticResource MediumBrush}"/></DataTrigger>
-                                <DataTrigger Binding="{Binding Attention}" Value="Undetermined"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/></DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-                <TextBlock Text="{Binding ReadOnlyNotice}" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8">
-                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsReadOnly}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                </TextBlock>
-                <TextBlock Text="{Binding StartupNotice}" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8">
-                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding StartupNotice}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                </TextBlock>
-                <TextBlock Text="{Binding ClockWarning}" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8">
-                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding ClockWarning}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                </TextBlock>
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                    <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding ClockWarning}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
-                    <TextBox AutomationProperties.Name="Motiv corectare ceas" Text="{Binding ClockAckReason, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,0,6,0" ToolTip="Motivul: cum a fost corectat ceasul"/>
-                    <Button Content="Confirm că ceasul a fost corectat" Command="{Binding ConfirmClockCorrectedCommand}"/>
-                </StackPanel>
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="Există o problemă?" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4"/>
-                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Problem}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
-                    <TextBlock Grid.Row="1" Text="Cât de grav?" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4"/>
-                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Seriousness}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
-                    <TextBlock Grid.Row="2" Text="Sunt probele de încredere?" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4"/>
-                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Trust}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
-                    <TextBlock Grid.Row="3" Text="Ce s-a găsit?" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4"/>
-                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Found}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4"/>
-                </Grid>
-                <TextBlock Text="Ce urmează" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,4"/>
-                <ItemsControl ItemsSource="{Binding NextSteps}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/></DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
-
             <!-- Coverage matrix (U21): only with a case open -->
             <Border Margin="0,16,0,10" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
                 <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasCase}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
@@ -238,11 +257,13 @@
                                             Command="{Binding DataContext.ForgetRecentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
                                     <Button DockPanel.Dock="Right" Content="Deschide" AutomationProperties.Name="{Binding Entry.Title, StringFormat='Deschide cazul {0}'}" Style="{StaticResource OutlineButtonStyle}"
                                             Command="{Binding DataContext.OpenRecentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                                    <TextBlock Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Entry.Path}">
+                                    <TextBlock Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" ToolTip="{Binding Entry.Path}">
                                         <Run Text="{Binding Entry.Title, Mode=OneWay}" FontWeight="SemiBold"/>
+                                        <Run Text="{Binding StationText, Mode=OneWay}"/>
                                         <Run Text="{Binding DisplayState, Mode=OneWay, StringFormat='· {0}'}"/>
                                         <Run Text="{Binding LastOpenedLocalText, Mode=OneWay, StringFormat='· {0}'}"/>
-                                        <Run Text="{Binding Entry.Path, Mode=OneWay, StringFormat='· {0}'}" Foreground="{StaticResource TextMutedBrush}"/>
+                                        <LineBreak/>
+                                        <Run Text="{Binding PathTail, Mode=OneWay}" Foreground="{StaticResource TextMutedBrush}"/>
                                     </TextBlock>
                                 </DockPanel>
                             </DataTemplate>

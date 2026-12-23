@@ -31,24 +31,24 @@ namespace LogAnalyzer.UI.Services
     /// <summary>
     /// G3: one „Colectează tot” for the whole application. The last analysis result is held here once and reused by every page (Acasă, Investigație,
     /// Centru medii: „Ce a urmat după conectare” and the connection history); a page with nothing to show offers the same button
-    /// („Nu există încă date — Colectează acum”), bound to <see cref="Command"/>.
+    /// („Nu există încă date — Colectează tot”), bound to <see cref="Command"/>.
     /// </summary>
     public sealed partial class CollectAllState : ObservableObject
     {
-        public const string EmptyText = "Nu există încă date — Colectează acum";
+        public const string EmptyText = "Nu există încă date — Colectează tot";
 
         /// <summary>Banner title of an empty page (G3; 2026-10-22 walkthrough: the title and the subtitle must not repeat each other).</summary>
         public const string EmptyTitle = "Nu există încă date";
 
-        /// <summary>Banner subtitle of an empty page: says what „Colectează acum” does and that the collection only reads.</summary>
-        public const string EmptySubtitle = "„Colectează acum” citește jurnalele, Prefetch, SRUM și starea stației (doar citire), apoi rulează analiza; rezultatele se salvează în caz.";
+        /// <summary>Banner subtitle of an empty page: says what „Colectează tot” does and that the collection only reads.</summary>
+        public const string EmptySubtitle = "„Colectează tot” citește jurnalele, Prefetch, SRUM și starea stației (doar citire), apoi rulează analiza; rezultatele se salvează în caz.";
 
         public static CollectAllState Instance { get; } = new();
 
         /// <summary>Set by the main window: navigates to the investigation page and runs the complete collection and analysis for the role.</summary>
         public static Func<Task>? Handler { get; set; }
 
-        /// <summary>The single command every „Colectează tot” / „Colectează acum” button binds to ({x:Static}).</summary>
+        /// <summary>The single command every „Colectează tot” / „Colectează tot” button binds to ({x:Static}).</summary>
         public static CollectAllCommand Command { get; } = new();
 
         /// <summary>Runs the handler once at a time; a second press while it runs only says so.</summary>
@@ -77,7 +77,22 @@ namespace LogAnalyzer.UI.Services
         [ObservableProperty] [NotifyPropertyChangedFor(nameof(OfferHiddenOnHome))] private bool _hasEarlierControls;
 
         /// <summary>Home and the control page hide „Nu există încă date / Colectează acum” when a control finished in this session or earlier controls exist on disk (2026-10-22 beginner walkthrough, finding 6).</summary>
-        public bool OfferHiddenOnHome => ControlDone || HasEarlierControls;
+        public bool OfferHiddenOnHome => ControlDone || HasEarlierControls || HasSavedCases;
+
+        /// <summary>True when „Cazuri recente” holds a case: after a restart „Nu există încă date” would read as lost work (T8-7). Disk state, as <see cref="HasEarlierControls"/>.</summary>
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(OfferHiddenOnHome))] private bool _hasSavedCases;
+
+        /// <summary>True while the window holds events, alerts or registry artifacts (an import, a file opened by hand, live monitoring): then no page says there are no data (T9-16).</summary>
+        [ObservableProperty] private bool _hasLoadedData;
+
+        /// <summary>Keeps <see cref="HasLoadedData"/> equal to „at least one of these lists holds something”.</summary>
+        public void WatchLoadedData(params System.Collections.ICollection[] lists)
+        {
+            void Count() => HasLoadedData = System.Linq.Enumerable.Any(lists, l => l.Count > 0);
+            foreach (var list in lists)
+                if (list is System.Collections.Specialized.INotifyCollectionChanged changing) changing.CollectionChanged += (_, _) => Count();
+            Count();
+        }
 
         /// <summary>True once a station control finished in this session: the empty-page banner then no longer applies (2026-10-22 PC walkthrough).</summary>
         [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsEmptyForHome), nameof(OfferHiddenOnHome))] private bool _controlDone;
