@@ -1,4 +1,5 @@
 using System.Text;
+using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Presentation;
 using LogAnalyzer.Dfir.Windows.Acquisition;
@@ -151,6 +152,35 @@ public sealed class HostileNamesInCommandsTests
             Assert.Equal(First("LocalAccounts[{0}]"), ManualVerification.NetUser(name));
             Assert.Equal(First(@"SYSTEM\ControlSet001\Services\{0}\ImagePath"), ManualVerification.RegQuery(@"HKLM\SYSTEM\ControlSet001\Services\" + name, "ImagePath"));
             if (!name.Contains('\\')) Assert.Equal(First(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\{0}"), ManualVerification.RegQuery(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run", name));
+        }
+    }
+
+    /// <summary>Review r16a: the same names in the sentences of the configuration findings (the check after the repair, the account rules, the audit policy).</summary>
+    [Fact]
+    public void The_commands_in_the_configuration_findings_are_those_of_the_steps()
+    {
+        int n = 0;
+        foreach (var name in Names)
+        {
+            if (!name.Contains('\\'))
+                Assert.Contains($"„{ManualVerification.RegQuery(@"HKLM\SYSTEM\ControlSet001\Services\" + name, "ImagePath")}”", ConfigurationSteps.Registry([@"SYSTEM\ControlSet001\Services\" + name + @"\ImagePath"]));
+            TimelineEvent Row(string source, string locator, params (string K, string V)[] f)
+            {
+                var e = new TimelineEvent { Time = Timestamp.FromUtc(new DateTime(2026, 10, 1, 10, 0, 0, DateTimeKind.Utc), "", "test"), Source = source, Summary = "s", EvidenceId = "E-0001", Locator = locator };
+                foreach (var (k, v) in f) e.Fields[k] = v;
+                return e;
+            }
+            var found = LocalSecurityAudit.Evaluate([
+                Row(LocalSecurityAudit.AccountsSource, $"LocalAccounts[{name}]", ("Name", name), ("Enabled", "da"), ("PasswordRequired", "nu"), ("PasswordExpires", "nu"), ("Sid", "S-1-5-21-1-2-3-1001")),
+                Row(LocalSecurityAudit.AuditSource, "auditpol:{0CCE9215-69AE-11D9-BED3-505054503030}", ("Subcategory", name), ("SubcategoryGuid", "0CCE9215-69AE-11D9-BED3-505054503030"), ("Setting", "?"), ("AuditSuccess", "necunoscut"), ("AuditFailure", "necunoscut")),
+            ], "LAB-PC", () => $"F-{++n}");
+            // „Înainte de schimbare: …” is the fixed step of the rule, with „nume” in the place of the account
+            var texts = found.Findings.SelectMany(f => f.RecommendedNextSteps.Where(s => !s.StartsWith("Înainte de schimbare: ", StringComparison.Ordinal)).Append(f.Description).Append(f.PlainWhat).Concat(f.Limitations)).Concat(found.Gaps.SelectMany(g => new[] { g.AlternativeSource, g.Reason, g.Impact })).ToList();
+            // the advice of the rule has „nume” in the place of the account
+            var accounts = texts.Where(t => t.Contains("net user", StringComparison.Ordinal) && !t.Contains("net user \"nume\"", StringComparison.Ordinal) || t.Contains("Get-LocalUser", StringComparison.Ordinal)).ToList();
+            Assert.NotEmpty(accounts);
+            Assert.All(accounts, t => Assert.Contains(ManualVerification.NetUser(name), t));
+            Assert.All(texts.Where(t => t.Contains("/subcategory:", StringComparison.Ordinal) && !t.Contains("/subcategory:\"{", StringComparison.Ordinal)), t => Assert.Contains("/subcategory:" + ManualVerification.Dq(name), t));
         }
     }
 

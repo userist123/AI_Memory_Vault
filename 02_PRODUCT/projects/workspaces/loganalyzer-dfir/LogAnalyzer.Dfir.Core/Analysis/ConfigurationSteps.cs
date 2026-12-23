@@ -1,3 +1,5 @@
+using MV = LogAnalyzer.Dfir.Presentation.ManualVerification;
+
 namespace LogAnalyzer.Dfir.Analysis;
 
 /// <summary>
@@ -21,7 +23,7 @@ internal static class ConfigurationSteps
         var commands = locators.Select(l =>
         {
             int hive = l.IndexOf('\\'), name = l.LastIndexOf('\\');
-            return hive > 0 && name > hive ? $"reg query \"HKLM\\{l[..name]}\" /v {l[(name + 1)..]}" : "";
+            return hive > 0 && name > hive ? MV.RegQuery("HKLM\\" + l[..name], l[(name + 1)..]) : "";
         }).Where(c => c.Length > 0 && !c.Contains("DefaultPassword", StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
         return commands.Count == 0 ? "faceți o nouă colectare și rulați din nou analiza."
             : $"rulați „{string.Join("”, „", commands)}” și faceți apoi o nouă colectare: constatarea nu trebuie să mai apară.";
