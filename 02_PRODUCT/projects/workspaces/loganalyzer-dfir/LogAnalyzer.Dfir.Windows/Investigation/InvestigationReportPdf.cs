@@ -1,6 +1,7 @@
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 using LogAnalyzer.Verification;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -135,7 +136,7 @@ public static class InvestigationReportPdf
             page.Header().Column(h =>
             {
                 string title = W($"Raport de investigație — {info.Name}" + (audience == LogAnalyzer.Dfir.Reporting.ReportAudience.Everything ? "" : $" · {LogAnalyzer.Dfir.Reporting.ReportAudiences.Label(audience)}"));
-                string sub = W($"Caz {info.CaseId} · {station.Line} · investigator {investigator}");
+                string sub = W(InvestigationReportText.CaseLine(info, station.Line, investigator));
                 string masked = masker is null ? "" : "EXPORT CU DATE PERSONALE MASCATE (pseudonime consecvente)";
                 bool open = !CaseLoader.IsClosed(r.Case);   // until a case.closed entry exists in the audit chain the report is a working document
                 if (marked) { printed.Add(W(markingLine)); h.Item().AlignCenter().Text(W(markingLine)).Bold().FontSize(8).FontColor("#b91c1c"); }
@@ -228,6 +229,7 @@ public static class InvestigationReportPdf
                 var preColor = pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable && pre.Unverified == 0 ? "#065f46" : "#78350f";
                 P(col, pre.Line).FontSize(7.5f).Bold().FontColor(preColor);
                 if (masker is not null) P(col, InvestigationReportText.MaskedNotice(masker.Keep)).FontSize(7.5f).Bold().FontColor("#78350f");
+                if (InvestigationReportText.PasswordNotice(r) is { } pw) P(col, pw).FontSize(7.5f);
                 col.Item().Background("#f8fafc").Border(1.2f).BorderColor(Ink).Padding(8).Column(sc =>
                 {
                     sc.Spacing(2.5f);
@@ -239,6 +241,11 @@ public static class InvestigationReportPdf
                         Sub("Ce este grav");
                         foreach (var s in summary.Serious) P(sc, "• " + s);
                         if (summary.SeriousMore.Length > 0) P(sc, summary.SeriousMore).FontSize(7.5f);
+                    }
+                    if (summary.DataLeft.Count > 0)
+                    {
+                        Sub(InvestigationReportText.DataLeftHeading);
+                        foreach (var s in summary.DataLeft) P(sc, "• " + s);
                     }
                     Sub("Ce nu s-a putut verifica (surse lipsă sau incomplete)");
                     foreach (var s in summary.NotChecked) P(sc, "• " + s).FontSize(7.5f);
@@ -334,7 +341,7 @@ public static class InvestigationReportPdf
                         {
                             cc.Spacing(1);
                             P(cc, $"{Plain(c)}  [{RoLabels.Severity(c.Severity)} · {RoLabels.Classification(c.Classification)} · {c.FindingId}]").Bold();
-                            foreach (var step in c.Description.Split(" → "))
+                            foreach (var step in SecretMask.Apply(c.Description).Split(" → "))
                                 P(cc, "→ " + ChainStepText(step)).FontSize(7.5f);
                             P(cc, "Atenție: " + string.Join(" ", c.AlternativeExplanations)).FontSize(7).Italic().FontColor(Muted);
                             foreach (var m in c.MissingEvidence) P(cc, "Lipsește: " + m).FontSize(7).Italic().FontColor(Muted);
@@ -469,7 +476,7 @@ public static class InvestigationReportPdf
                             : $"{run.ShortId}: {run.VerificationText}")).FontSize(7.5f);
                         if (run.HasProblem) runLine.Bold();
                         foreach (var rc in run.Collectors)
-                            P(col, RoText.CleanPathsInText($"    {LogAnalyzer.Dfir.Language.SourceNames.WithId(rc.Name)} {rc.Version}: {rc.StatusText}, {RoText.Count(rc.ItemCount, "fișier", "fișiere")}, amprentă listă {rc.ManifestShort}" + (rc.FirstError.Length > 0 ? $", eroare: {rc.FirstError}" : ""))).FontSize(7f).FontColor(Muted);
+                            P(col, RoText.CleanPathsInText($"    {LogAnalyzer.Dfir.Language.SourceNames.WithId(rc.Name)} {rc.Version}: {rc.StatusText}, {RoText.Count(rc.ItemCount, "fișier", "fișiere")}, amprentă listă {rc.ManifestShort}" + (rc.FirstError.Length > 0 ? $", motiv: {rc.FirstError}" : ""))).FontSize(7f).FontColor(Muted);
                     }
                     var parsed = r.Parsing.Where(p => p.Status != EvidenceStatus.SkippedByDesign).GroupBy(p => (p.Parser, p.ParserVersion, p.ParserStatus)).ToList();
                     if (parsed.Count > 0)
@@ -499,7 +506,7 @@ public static class InvestigationReportPdf
                         {
                             P(cc, $"{g.Key.Title} — {RoText.Count(g.Hits.Count, "potrivire", "potriviri")} (nivel {InvestigationReportText.LevelWord(g.Rank)})").Bold().FontSize(8);
                             P(cc, $"Regula {g.Key.RuleId} versiunea {g.Key.RuleVersion}, SHA-256 {Short(g.Key.RuleSha256)}").FontSize(7).FontColor(Muted);
-                            foreach (var d in g.Hits.Take(InvestigationReportText.MaxReportedHits)) P(cc, $"Element de probă {d.EvidenceId} · {RoText.CleanPathsInText(d.Locator)} · {d.Match}").FontSize(7).FontColor(Muted);
+                            foreach (var d in g.Hits.Take(InvestigationReportText.MaxReportedHits)) P(cc, $"Element de probă {d.EvidenceId} · {RoText.CleanPathsInText(d.Locator)} · {SecretMask.Apply(d.Match)}").FontSize(7).FontColor(Muted);
                             if (g.Hits.Count > InvestigationReportText.MaxReportedHits)
                                 P(cc, $"… încă {RoText.Count(g.Hits.Count - InvestigationReportText.MaxReportedHits, "potrivire", "potriviri")} ale acestei reguli, în Analysis/detections.json.").FontSize(7).FontColor(Muted);
                         });
@@ -528,10 +535,10 @@ public static class InvestigationReportPdf
                             {
                                 // the plain sentence leads; the codes stay below for the specialist (owner 2026-11-06)
                                 P(ac, a.Plain).FontSize(7.5f).FontColor(color);
-                                P(ac, RoText.FixSentences($"Pentru specialiști: {a.Id} {a.Technique}{(a.Attack.Length > 0 ? $" ({a.Attack})" : "")} — {a.ResultRomanian}: {RoText.CleanPathsInText(a.Reason)}")).FontSize(7).FontColor(Muted);
+                                P(ac, RoText.FixSentences($"Pentru specialiști: {a.Id} {a.Technique}{(a.Attack.Length > 0 ? $" ({a.Attack})" : "")} — {a.ResultRomanian}: {RoText.CleanPathsInText(SecretMask.Apply(a.Reason))}")).FontSize(7).FontColor(Muted);
                             }
                             else
-                                P(ac, RoText.FixSentences($"{a.Id} {a.Technique}{(a.Attack.Length > 0 ? $" ({a.Attack})" : "")} — {a.ResultRomanian}: {RoText.CleanPathsInText(a.Reason)}")).FontSize(7.5f).FontColor(color);
+                                P(ac, RoText.FixSentences($"{a.Id} {a.Technique}{(a.Attack.Length > 0 ? $" ({a.Attack})" : "")} — {a.ResultRomanian}: {RoText.CleanPathsInText(SecretMask.Apply(a.Reason))}")).FontSize(7.5f).FontColor(color);
                         });
                     }
                     P(col, "DETECTAT = urmă observată în elementele de probă (nu dovedește singură intenția); NEDETECTAT = sursa relevantă a fost analizată și nu arată urma; NEDETERMINAT = sursa lipsește sau nu a fost citită. Nicio verificare nu înseamnă „curat”.").FontSize(7).Italic().FontColor(Muted);
@@ -579,6 +586,9 @@ public static class InvestigationReportPdf
                 Head("Legendă coduri");
                 P(col, "Corpul raportului folosește termeni în română; codurile în engleză din datele cazului (findings.json și celelalte fișiere din Analysis) se potrivesc astfel:").FontSize(7.5f);
                 foreach (var l in InvestigationReportText.Legend()) P(col, l).FontSize(7).FontColor(Muted);
+                // the ATT&CK numbers printed above (findings, checks for hidden traces): which were replaced since, and the notice of their owner
+                foreach (var l in InvestigationReportText.AttackNotes(r.Findings.Select(f => f.MitreTechniqueId).Concat(S(LogAnalyzer.Dfir.Reporting.ReportSection.AntiForensics) ? r.AntiForensics.Select(a => a.Attack) : [])))
+                    P(col, l).FontSize(7).FontColor(Muted);
 
                 // usability 2026-10-16: the technical words printed above (and the SHA-256 of the evidence annex), explained in plain Romanian; only those that appear
                 var explained = LogAnalyzer.Dfir.Windows.Audit.TermCatalog.AppendixLines(string.Join("\n", printed) + (evidence.Count > 0 ? "\nSHA-256" : ""));
