@@ -257,7 +257,24 @@
         "care e calea",
         "fa o lista",
         "da-mi lista",
-        "da-mi o lista"
+        "da-mi o lista",
+        "cum e organizat",
+        "cum este organizat",
+        "cum e structurat",
+        "cum este structurat",
+        "ce contine folderul",
+        "ce e in folderul",
+        "ce este in folderul",
+        "how is this project organized",
+        "how is this project structured",
+        "how is the project organized",
+        "how is the project structured",
+        "how is this repo organized",
+        "how is this repo structured",
+        "how is the repo organized",
+        "how is the repo structured",
+        "how is the code organized",
+        "how is the code structured"
       ],
       "rationale": "Read-only fan-out whose answer is a location or a list, not a judgment. The main session only needs the conclusion."
     },
@@ -451,6 +468,8 @@
         "simplify",
         "split",
         "merge the",
+        "merge these",
+        "merge both",
         "port",
         "swap",
         "upgrade",
@@ -1007,7 +1026,9 @@
         "empty the table",
         "empty the bucket",
         "empty the volume",
-        "empty the backup"
+        "empty the backup",
+        "format the memory card",
+        "formateaza cardul de memorie"
       ]
     },
     "verifier_model": "opus",
@@ -1081,7 +1102,9 @@
         "condense our",
         "tradu",
         "traduc+e",
-        "scurt+eaza"
+        "scurt+eaza",
+        "fa un tabel",
+        "make a table"
       ],
       "code_objects": [
         "code",
@@ -1155,7 +1178,13 @@
         "eticheta",
         "etichetele",
         "form",
-        "formularul"
+        "formularul",
+        "excel",
+        "xlsx",
+        "spreadsheet",
+        "docx",
+        "pptx",
+        "powerpoint"
       ],
       "light_verbs": [
         "fa",
@@ -1317,6 +1346,38 @@
         "modul trebuie",
         "files must",
         "modules must"
+      ],
+      "opinions": [
+        "ce parere ai",
+        "what do you think",
+        "give me feedback",
+        "da-mi un feedback",
+        "da-mi feedback"
+      ],
+      "reviewed": [
+        "pr",
+        "prul",
+        "pull request",
+        "merge request",
+        "diff",
+        "diferentele",
+        "commit",
+        "commits",
+        "commitul",
+        "branch",
+        "branchul",
+        "ramura",
+        "patch",
+        "patchul",
+        "changes",
+        "modificarile",
+        "schimbarile",
+        "implementation",
+        "implementarea",
+        "architecture",
+        "arhitectura",
+        "readme",
+        "documentatia"
       ]
     },
     "risk_stems": {
@@ -1546,6 +1607,52 @@
         ],
         "max_words_between": 3,
         "action_first": true
+      },
+      {
+        "level": "critical",
+        "actions": [
+          "format",
+          "formats",
+          "formatting",
+          "formatez*",
+          "formateaz*"
+        ],
+        "objects": [
+          "stick",
+          "stickul",
+          "stickului",
+          "sticks",
+          "usb",
+          "sd",
+          "microsd",
+          "hardul",
+          "hardului",
+          "drive",
+          "drives",
+          "telefonul",
+          "telefonului",
+          "laptopul",
+          "laptopului",
+          "pc"
+        ],
+        "max_words_between": 3,
+        "action_first": true,
+        "not_across": [
+          "in",
+          "on",
+          "from",
+          "for",
+          "with",
+          "din",
+          "pe",
+          "de",
+          "la",
+          "pentru",
+          "cu"
+        ],
+        "not_after": [
+          "google"
+        ]
       },
       {
         "level": "critical",
@@ -1868,6 +1975,112 @@
           "producti*"
         ],
         "max_words_between": 6
+      },
+      {
+        "level": "high",
+        "actions": [
+          "merge",
+          "imbina",
+          "imbini",
+          "imbinati",
+          "uneste",
+          "unesti"
+        ],
+        "objects": [
+          "pr",
+          "prul",
+          "prului",
+          "prs",
+          "pull"
+        ],
+        "max_words_between": 4,
+        "action_first": true,
+        "not_across": [
+          "conflict",
+          "conflicts",
+          "conflicte",
+          "conflictele",
+          "conflictul",
+          "button",
+          "butonul"
+        ]
+      },
+      {
+        "level": "high",
+        "actions": [
+          "merge",
+          "imbina",
+          "imbini",
+          "imbinati",
+          "uneste",
+          "unesti"
+        ],
+        "objects": [
+          "branch",
+          "branches",
+          "branchul",
+          "branchului",
+          "branchurile",
+          "ramura",
+          "ramurii",
+          "ramurile"
+        ],
+        "max_words_between": 4,
+        "action_first": true,
+        "not_across": [
+          "into",
+          "in",
+          "with",
+          "cu",
+          "from",
+          "din",
+          "conflict",
+          "conflicts",
+          "conflicte",
+          "conflictele",
+          "conflictul",
+          "button",
+          "butonul"
+        ]
+      },
+      {
+        "level": "high",
+        "actions": [
+          "inlocu*",
+          "replac*",
+          "suprascri*",
+          "overwrit*",
+          "schimb*",
+          "chang*",
+          "modific*",
+          "modify*",
+          "edit*",
+          "updat*",
+          "actualiz*",
+          "instal*",
+          "pune",
+          "pui",
+          "puneti"
+        ],
+        "objects": [
+          "server",
+          "serverul",
+          "serverele",
+          "servers",
+          "hosting",
+          "hostingul",
+          "vps"
+        ],
+        "max_words_between": 5,
+        "action_first": true,
+        "only_across": [
+          "pe",
+          "on",
+          "onto"
+        ],
+        "not_across": [
+          "niciun"
+        ]
       }
     ],
     "risk_amounts": {
@@ -1946,7 +2159,9 @@
       "clear button",
       "reset button",
       "buton de stergere",
-      "butonul de stergere"
+      "butonul de stergere",
+      "pull to refresh",
+      "pull-to-refresh"
     ]
   },
   "local_llm": {

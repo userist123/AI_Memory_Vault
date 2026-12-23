@@ -110,7 +110,7 @@ class RouteSignals:
     capabilities: dict[str, tuple[str, ...]]
     risk_keywords: dict[str, tuple[str, ...]]
     task_classes: dict[str, TaskClassRule]
-    risk_exceptions: tuple[str, ...]=()  # harmless words that contain a risk keyword
+    risk_exceptions: tuple[str, ...]=()  # harmless words that contain a risk keyword, phrases in which one is no order
     weaknesses: tuple[str, ...]=()  # what a look-up must name to need the security reviewer; none listed: any security word does
 
 @dataclass(frozen=True)
@@ -173,8 +173,8 @@ class RouteRegistry:
         _reject_unknown(sig,{"capabilities","risk_keywords","risk_exceptions","weaknesses","task_classes"},"signals")
         exceptions=sig.get("risk_exceptions",[])
         # whole words only: a stem such as `secret*` would also cover the words that name the risk
-        if not isinstance(exceptions,list) or not all(isinstance(w,str) and w.isalpha() for w in exceptions):
-            raise RegistryError("signals.risk_exceptions must be a list of single whole words")
+        if not isinstance(exceptions,list) or not all(isinstance(w,str) and w and all(map(str.isalpha,w.split(" "))) for w in exceptions):
+            raise RegistryError("signals.risk_exceptions must be a list of whole words or phrases of them")
         weaknesses=sig.get("weaknesses",[])
         if not isinstance(weaknesses,list) or not all(isinstance(w,str) and w.strip() for w in weaknesses):
             raise RegistryError("signals.weaknesses must be a list of phrases")

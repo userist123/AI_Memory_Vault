@@ -273,6 +273,8 @@ GOLDEN = [
     ("I need a legal memo on the statute of limitations for this claim", "analist-juridic"),
     ("analizeaza OUG 34/2006 si spune ce articole se aplica", "analist-juridic"),
     ("check compliance with the law for this data retention policy", "analist-juridic"),
+    ("scrie o contestatie la procesul verbal de contraventie", "analist-juridic"),
+    ("ce termen am pentru contestarea amenzii", "analist-juridic"),
     # security
     ("construiește o aplicație securizată pentru stocarea facturilor", "aplicatie-securizata"),
     ("build a secure app that stores customer passwords", "aplicatie-securizata"),

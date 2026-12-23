@@ -524,6 +524,12 @@ def test_a_harmless_word_hides_no_risk_beside_it(goal, risk):
     assert route(goal, HOST).classification["risk"] == risk
 
 
+@pytest.mark.parametrize("goal", ["recupereaza fisierele sterse de pe stick", "vezi ce s-a \u0219ters din dosar", "recover the deleted photos"])
+def test_what_is_already_gone_is_no_order_to_remove_something(goal):
+    assert route(goal, HOST).classification["risk"] == "medium"
+    assert route(f"{goal} and delete the originals", HOST).classification["risk"] == "high"
+
+
 def test_a_harmless_word_does_not_join_its_neighbours_into_a_risk():
     assert route("rotate secretary keys", HOST).classification["risk"] != "critical", "read as `rotate keys`"
 

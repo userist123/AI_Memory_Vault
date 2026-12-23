@@ -799,6 +799,10 @@ ORDINARY = [
     "scrie adaptorul fara openai",
     "users say they can't leave the settings page, fix it",
     "the header, which must stay on top, overlaps the menu; fix the css",
+    "fa un folder pe pc cu toate pozele",
+    "fa-mi un folder pe laptopul meu cu actele",
+    "all data stays on the user's device, build it like that",
+    "datele raman pe dispozitivul utilizatorului",
 ]
 
 
@@ -821,6 +825,8 @@ def test_ordinary_development_work_is_not_private(goal):
     "nu face commit, lasa totul local, si foloseste doar un model local",
     "refactor the module; nothing may leave this machine",
     "Repara parserul, nu da push. Fa un tabel cu cheltuielile casei, totul sa ramana pe pc.",
+    "fa un folder pe pc cu pozele si rezuma scrisorile pe laptop",
+    "the user's data stays on this machine, do not send it",
     *BESIDE_ORDINARY_WORK,
 ])
 def test_a_clear_order_beside_an_ordinary_phrase_is_private(goal):

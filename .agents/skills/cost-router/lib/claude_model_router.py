@@ -223,12 +223,18 @@ class _IntentRules:
         self.own_checks = frozenset(f for v in raw.get("own_checks", ()) for f in _order_forms(v))
         self.products = words("products")
         self.subsystems = words("subsystems")
+        self.opinions = frozenset(words("opinions"))
+        self.reviewed = (*self.code_objects, *words("reviewed"))
 
     def changes_its_object(self, order: str, at: int, text: str) -> bool:
         """"Shorten the function", "translate the menu": the order at `at` rewords a part of the program, not a text."""
         clause = " ".join(text[at:at + 80].split()[:5])
         return order in self.code_verbs and any(_has(o, text) for o in self.code_objects) \
             or order in self.rewording_verbs and any(_has(o, clause) for o in self.interface_objects)
+
+    def only_asks_for_a_view(self, order: str, text: str) -> bool:
+        """"What do you think about this idea": there is no piece of work to review."""
+        return order in self.opinions and not any(_has(o, text) for o in self.reviewed)
 
 
 class _RiskWords:
@@ -239,8 +245,9 @@ class _RiskWords:
         self.words: dict[str, list[Any]] = {}
         self.stems: dict[str, list[Any]] = {}
         # level, words allowed between, action first, words that keep the action from reaching the object, words that
-        # right before the object make it something else ("to force a refresh")
-        self.pairs: list[tuple[str, int, bool, frozenset[str], frozenset[str]]] = []
+        # right before the object make it something else ("to force a refresh"), words of which one has to stand between
+        # ("replace the files on the server", not "replace the mock server")
+        self.pairs: list[tuple[str, int, bool, frozenset[str], frozenset[str], frozenset[str]]] = []
         for level, stems in rules.get("risk_stems", {}).items():
             for stem in stems:
                 self._add(level, stem + "*", level)
@@ -249,7 +256,8 @@ class _RiskWords:
             if not pair.get("actions") or not pair.get("objects"):
                 raise ModelRoutingPolicyError(f"risk pair {i} needs actions and objects")
             self.pairs.append((level, int(pair.get("max_words_between", 3)), bool(pair.get("action_first")),
-                               *(frozenset(fold_text(w) for w in pair.get(key, ())) for key in ("not_across", "not_after"))))
+                               *(frozenset(fold_text(w) for w in pair.get(key, ()))
+                                 for key in ("not_across", "not_after", "only_across"))))
             for role, key in enumerate(("actions", "objects")):
                 for word in pair[key]:
                     self._add(level, word, (i, role))
@@ -457,7 +465,7 @@ _ORDER_FILLER = frozenset(
     "imi iti ne se te ma mi frumos as am avem i we vreau".split())
 _CLITIC = re.compile(r"-(?:mi|ti|l|i|o|le|ne|va|te)(?:-(?:l|i|o|le))?$")
 _SECURITY = frozenset({"security", "threat", "vulnerability", "audit", "securitate", "vulnerabilitate", "amenințări", "amenintari"})
-_LONGEST_ORDER = 4  # words in the longest policy order phrase
+_LONGEST_ORDER = 5  # words in the longest policy order phrase
 # An opener of a wish or a duty, what turns it into a question ("daca" does when it hangs on a word: "nu stiu daca"; at the
 # start of a clause it is a condition), what keeps it a request ("poti sa-l muti?") and what only asks for a yes ("..., ok?").
 _WISH = re.compile(r"(?:sa|s|we|i|you|trebuie)\b")
@@ -512,6 +520,8 @@ def _find_orders(policy: "ClaudeModelPolicy", text: str) -> tuple[list[tuple[str
             form = next((f for n in range(len(bare), 0, -1) for f in (" ".join([*words[:1], *bare[1:n]]), " ".join(bare[:n]))
                          if f in policy.orders), None)
             if form:
+                if policy.intent.only_asks_for_a_view(form, text):
+                    break
                 cls, i = policy.orders[form], bisect_left(ends, at)
                 before = text[max(ends[i - 1] + 1 if i else 0, start - _SENTENCE_REACH):start]
                 if _asks_whether(text, start, at, before, ends[i] if i < len(ends) else len(text)):
@@ -864,12 +874,13 @@ def _scan_words(words: _RiskWords, text: str, found: dict[str, dict[str, None]])
                 found[tag][word] = None
                 continue
             pair, role = tag
-            level, between, action_first, not_across, not_after = words.pairs[pair]
+            level, between, action_first, not_across, not_after, only_across = words.pairs[pair]
             if role == 1 and not_after.intersection(tokens[at - 1:at]):
                 continue
             other = last.get((pair, 1 - role))
             if other and at - other[0] <= between + 1 and (role == 1 or not action_first) \
-                    and not (not_across and _is_cut_off(tokens[other[0] + 1:at], not_across)):
+                    and not (not_across and _is_cut_off(tokens[other[0] + 1:at], not_across)) \
+                    and not (only_across and only_across.isdisjoint(tokens[other[0] + 1:at])):
                 found[level][f"{other[1]} {word}"] = None
                 paired = True
             last[tag] = (at, word)
