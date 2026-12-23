@@ -183,6 +183,8 @@ namespace LogAnalyzer.Core.Services
                     ? $"driverul „{driver}” are o semnătură validă{(Cell("Signer") is { } signer && signer != "-" ? $" (semnatar: {signer})" : "")}, după lista adusă de colectare."
                     : $"driverul „{driver}” este în lista adusă de colectare. Rândul nu arată dacă are o semnătură validă."),
                 20103 when Cell("Action") is { } action => Row("Activitate programată", $"activitatea programată „{Cell("Name") ?? "fără nume"}” pornește „{action}”{(Cell("RunAs") is { } runAs ? $", cu contul „{runAs}”" : "")}. {NoRule} activitatea este bună."),
+                20104 when Cell("Name") is { } member && ev.XmlData!.StartsWith("<Member>", StringComparison.Ordinal)
+                    => Row("Membru al unui grup local", $"contul sau grupul „{member}” era la colectare membru al unui grup local; fișierul nu spune care."),
                 20104 when Cell("Name") is { } account => AccountResolver.IsSid(Cell("SID") ?? "")
                     ? Row("Membru al grupului administratorilor", $"contul sau grupul „{account}” era la colectare în grupul administratorilor locali. Membrii lui au drepturi depline pe calculator: verificați dacă trebuie să fie acolo.")
                     : Row("Cont local", $"contul „{account}” era la colectare în lista conturilor locale. Rândul nu arată dacă este administrator."),

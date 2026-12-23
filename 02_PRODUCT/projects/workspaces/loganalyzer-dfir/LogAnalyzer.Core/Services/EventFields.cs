@@ -40,7 +40,7 @@ namespace LogAnalyzer.Core.Services
             {
                 int user = xml.IndexOf("<UserData", StringComparison.Ordinal);
                 if (user >= 0) raw = Between(xml, user, $"<{name}>", "<");
-                else if (!IsEvent(xml)) return Usable(Between(xml, 0, $"<{name}>", $"</{name}>"));   // a triage row holds its text as it was read, not escaped
+                else if (!IsEvent(xml)) raw = Between(xml, 0, $"<{name}>", $"</{name}>");   // a triage row: its cells are escaped where the row is built
             }
             return raw is null ? null : Usable(WebUtility.HtmlDecode(raw));
         }

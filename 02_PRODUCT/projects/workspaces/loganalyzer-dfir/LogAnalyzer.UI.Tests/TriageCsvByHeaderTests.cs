@@ -67,7 +67,7 @@ public class TriageCsvByHeaderTests
     {
         var (rows, report) = await Read("﻿" + header + "\r\n" + line + "\r\n");
         var row = Assert.Single(rows);
-        Assert.Equal((4624, new DateTime(2026, 4, 13, 10, 11, 12), "Microsoft-Windows-Security-Auditing"), (row.EventId, row.TimeCreated, row.ProviderName));
+        Assert.Equal((4624, new DateTime(2026, 4, 13, 7, 11, 12), "Microsoft-Windows-Security-Auditing"), (row.EventId, row.TimeCreated, row.ProviderName));
         Assert.Contains("Logon Type: 3", row.Message);
         Assert.Contains(report.Notes, n => n.Contains("fusul orar"));
         Assert.Null(report.Problem("a.csv"));
@@ -91,7 +91,7 @@ public class TriageCsvByHeaderTests
     {
         const string header = "Level,Date and Time,Source,Event ID\n";
         var (rows, _) = await Read(header + "x,03/04/2026 10:00,s,1\nx,25/04/2026 10:00,s,1\n");
-        Assert.Equal(new DateTime(2026, 4, 3, 10, 0, 0), rows[0].TimeCreated);
+        Assert.Equal(new DateTime(2026, 4, 3, 7, 0, 0), rows[0].TimeCreated);
         var (none, report) = await Read(header + "x,03/04/2026 10:00,s,1\n");
         Assert.Empty(none);
         Assert.Contains("ziua este scrisă înaintea lunii", report.Problem("a.csv"));

@@ -38,6 +38,9 @@ namespace LogAnalyzer.Infrastructure.Parsers
 
         private static string[] Any(params string[] names) => names;
 
+        /// <summary>A cell inside the small XML of a row: escaped, so a cell cannot close its element and hide the rest from the rules (EventFields.Xml decodes it).</summary>
+        private static string X(string cell) => WebUtility.HtmlEncode(cell);
+
         private static ParsedEvent Row(int id, string provider, string message, string? xml, string said) =>
             new() { EventId = id, ProviderName = provider, Level = "Info", Message = message, XmlData = xml, OfficialDescription = said };
 
@@ -62,14 +65,16 @@ namespace LogAnalyzer.Infrastructure.Parsers
             try
             {
                 using var json = JsonDocument.Parse(payload);
-                if (!json.RootElement.TryGetProperty("EventData", out var data) || !data.TryGetProperty("Data", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+                // TryGetProperty throws on what is not an object: {"EventData":""}, null, [], a number or a text is a payload without fields
+                if (json.RootElement.ValueKind != JsonValueKind.Object || !json.RootElement.TryGetProperty("EventData", out var data) || data.ValueKind != JsonValueKind.Object
+                    || !data.TryGetProperty("Data", out var list) || list.ValueKind != JsonValueKind.Array) return null;
                 var xml = new StringBuilder("<Event><EventData>");
                 foreach (var item in list.EnumerateArray())
                     if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty("@Name", out var name) && item.TryGetProperty("#text", out var text))
                         xml.Append($"<Data Name=\"{WebUtility.HtmlEncode(name.ToString())}\">{WebUtility.HtmlEncode(text.ToString())}</Data>");
                 return xml.Append("</EventData></Event>").ToString();
             }
-            catch (JsonException) { return null; }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return null; }
         }
 
         private static IEnumerable<ParsedEvent> Defender(CsvRow r)
@@ -98,7 +103,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
 
         private static ParsedEvent Exclusion(string path, string process) =>
             Row(20105, "Triage-DefenderExclusions", $"[Excludere Windows Defender] Căi excluse: {path} | Procese excluse: {process}",
-                $"<DefenderExclusion><Path>{path}</Path><Process>{process}</Process></DefenderExclusion>", "Rând din tabelele Windows Defender, la momentul colectării.");
+                $"<DefenderExclusion><Path>{X(path)}</Path><Process>{X(process)}</Process></DefenderExclusion>", "Rând din tabelele Windows Defender, la momentul colectării.");
 
         private const string Collected = "la momentul colectării.";
 
@@ -134,7 +139,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                     int extra = r.Header.Count;   // the description stands after the last named column
                     var description = string.Join("\n", r.Cells.Skip(extra).Where(c => c.Length > 0));
                     return Event(r, r["eventid", "ideveniment", "iddeeveniment", "idulevenimentului"], r["source", "sursa"], r["level", "nivel"],
-                        description.Length > 0 ? description : r.AsWritten(), null, "Rând dintr-un export al Vizualizatorului de evenimente.");
+                        description.Length > 0 ? description : r["mesaj", "message"] is { Length: > 0 } message ? message : r.AsWritten(), null, "Rând dintr-un export al Vizualizatorului de evenimente.");
                 }) { TimeColumns = ["dateandtime", "datasiora", "datasiulora"] },
             new("Prefetch (PECmd)", "ExecutableName, RunCount, LastRun", [Any("executablename"), Any("runcount"), Any("lastrun")],
                 r => One(Row(0, "Triage-Prefetch", $"[Prefetch] Program: {r["executablename"]} | Rulări: {Or(r["runcount"])} | Ultima rulare (din fișier): {Or(r["lastrun"])} | Fișier: {r["sourcefilename"]}", null,
@@ -150,11 +155,11 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 {
                     string local = $"{r["localaddress"]}:{r["localport"]}", remote = $"{r["remoteaddress", "foreignaddress"]}:{r["remoteport"]}", state = r["state"], pid = r["owningprocess", "processid", "pid"];
                     return One(Row(20108, "Triage-Netstat", $"[Conexiune Rețea] {local} -> {remote} | Stare: {state} | PID: {pid}",
-                        $"<NetConnection><Local>{local}</Local><Remote>{remote}</Remote><State>{state}</State><PID>{pid}</PID></NetConnection>", "Rând din lista conexiunilor, " + Collected));
+                        $"<NetConnection><Local>{X(local)}</Local><Remote>{X(remote)}</Remote><State>{X(state)}</State><PID>{X(pid)}</PID></NetConnection>", "Rând din lista conexiunilor, " + Collected));
                 }),
             new("reguli de firewall", "DisplayName, Direction, LocalPort, Program", [Any("displayname"), Any("direction"), Any("localport"), Any("program")],
                 r => One(Row(20106, "Triage-FirewallRule", $"[Regulă de firewall] {r["displayname"]} | Direcție: {r["direction"]} | Port local: {r["localport"]} | Program: {r["program"]}",
-                    $"<FirewallRule><Name>{r["name"]}</Name><Port>{r["localport"]}</Port><Program>{r["program"]}</Program></FirewallRule>", "Rând din lista regulilor de firewall, " + Collected))),
+                    $"<FirewallRule><Name>{X(r["name"])}</Name><Port>{X(r["localport"])}</Port><Program>{X(r["program"])}</Program></FirewallRule>", "Rând din lista regulilor de firewall, " + Collected))),
             new("drivere", "Name, Path, IsSigned", [Any("name"), Any("path", "pathname"), Any("issigned", "signer")], Driver),
             new("activități programate", "TaskName, Actions (sau Task To Run)", [Any("taskname"), Any("actions", "action", "tasktorun", "taskpath")],
                 r =>
@@ -163,7 +168,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                     if (action.Contains("CimInstance", StringComparison.Ordinal)) action = "";   // what Export-Csv writes for the list itself
                     string name = r["taskname"], runAs = r["runas", "runasuser"];
                     return name.Length == 0 ? [] : One(Row(20103, "Triage-ScheduledTask", $"[Activitate programată] Nume: {name} | Cale: {r["taskpath"]} | Acțiune: {Or(action)} | Rulează cu contul: {Or(runAs)}",
-                        $"<Task><Name>{name}</Name><Action>{action}</Action><RunAs>{runAs}</RunAs></Task>", "Rând din lista activităților programate, " + Collected));
+                        $"<Task><Name>{X(name)}</Name><Action>{X(action)}</Action><RunAs>{X(runAs)}</RunAs></Task>", "Rând din lista activităților programate, " + Collected));
                 }),
             new("procese", "Name (sau ProcessName), PID (sau Id), Path",
                 [Any("name", "processname", "imagename"), Any("pid", "id", "processid"), Any("path", "executablepath", "handles", "sessionname", "sessionid", "cpu", "ws", "memusage", "company", "sha256", "commandline")],
@@ -171,7 +176,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 {
                     string pid = r["pid", "id", "processid"], name = r["name", "processname", "imagename"], path = r["path", "executablepath"], sha = r["sha256"];
                     return name.Length == 0 ? [] : One(Row(20107, "Triage-ProcessList", $"[Proces activ] PID: {pid} | Nume: {name} | Cale: {Or(path)} | SHA256: {Or(sha)} | Producător: {Or(r["company"])}",
-                        $"<Process><PID>{pid}</PID><Name>{name}</Name><Path>{path}</Path><SHA256>{sha}</SHA256></Process>", "Rând din lista proceselor, " + Collected));
+                        $"<Process><PID>{X(pid)}</PID><Name>{X(name)}</Name><Path>{X(path)}</Path><SHA256>{X(sha)}</SHA256></Process>", "Rând din lista proceselor, " + Collected));
                 }),
             new("servicii", "Name, DisplayName, Status", [Any("name", "servicename"), Any("displayname"), Any("status", "state", "starttype", "startmode")],
                 Plain("Triage-Services", "Serviciu", "Rând din lista serviciilor, " + Collected)),
@@ -179,37 +184,42 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 r =>
                 {
                     string name = r["recordname", "entry"], data = r["data"];
-                    return name.Length == 0 ? [] : One(Row(20101, "Triage-DNSCache", $"[Memoria DNS] Nume: {name} | Răspuns: {data}", $"<DnsEntry><Record>{name}</Record><Data>{data}</Data></DnsEntry>",
+                    return name.Length == 0 ? [] : One(Row(20101, "Triage-DNSCache", $"[Memoria DNS] Nume: {name} | Răspuns: {data}", $"<DnsEntry><Record>{X(name)}</Record><Data>{X(data)}</Data></DnsEntry>",
                         "Rând din memoria cache a clientului DNS, " + Collected));
                 }),
             new("starea Windows Defender", "Setting, Value", [Any("setting"), Any("value")], Defender),
             new("excluderi Windows Defender", "ExclusionPath, ExclusionProcess", [Any("exclusionpath", "exclusionprocess")],
                 r => r["exclusionpath"].Length + r["exclusionprocess"].Length == 0 ? [] : One(Exclusion(r["exclusionpath"], r["exclusionprocess"]))),
-            new("administratori locali", "Name, SID, PrincipalSource", [Any("name"), Any("principalsource")],
-                r => One(Row(20104, "Triage-LocalAdmins", $"[Membru al grupului administratorilor] Cont: {r["name"]} | SID: {Or(r["sid"])} | Sursă: {Or(r["principalsource"])}",
-                    $"<Admin><Name>{r["name"]}</Name><SID>{r["sid"]}</SID></Admin>", "Rând dintr-un tabel de conturi locale, " + Collected))),
-            new("conturi locale", "Name, Enabled, LastLogon", [Any("name"), Any("enabled"), Any("lastlogon", "passwordlastset")],
+            new("conturi locale", "Name, Enabled, LastLogon", [Any("name"), Any("enabled"), Any("lastlogon", "passwordlastset", "principalsource")],
                 r => One(Row(20104, "Triage-LocalUsers", $"[Cont local] Cont: {r["name"]} | Activ: {Or(r["enabled"])} | Rol de administrator: nu este scris în fișier",
-                    $"<Admin><Name>{r["name"]}</Name><SID></SID></Admin>", "Rând dintr-un tabel de conturi locale, " + Collected))),
+                    $"<Admin><Name>{X(r["name"])}</Name><SID></SID></Admin>", "Rând dintr-un tabel de conturi locale, " + Collected))),
+            new("membri ai unui grup local", "Name, PrincipalSource", [Any("name"), Any("principalsource")],
+                r => One(Row(20104, "Triage-LocalGroupMembers", $"[Membru al unui grup local; fișierul nu spune care] Cont: {r["name"]} | SID: {Or(r["sid"])} | Sursă: {Or(r["principalsource"])}",
+                    $"<Member><Name>{X(r["name"])}</Name><SID>{X(r["sid"])}</SID></Member>", "Rând dintr-un tabel cu membrii unui grup local, " + Collected))),
             new("istoricul PowerShell", "User, Command", [Any("user"), Any("command")],
                 r => r["command"].Length == 0 ? [] : One(Row(20109, "Triage-PowerShellHistory", $"[Istoric PowerShell - {r["user"]}] {r["command"]}",
-                    $"<PSHistory><User>{r["user"]}</User><Command>{r["command"]}</Command></PSHistory>", "Rând din istoricul consolei PowerShell (PSReadLine)."))),
+                    $"<PSHistory><User>{X(r["user"])}</User><Command>{X(r["command"])}</Command></PSHistory>", "Rând din istoricul consolei PowerShell (PSReadLine)."))),
             new("istoricul USB", "Device, SerialNumber, FriendlyName", [Any("device"), Any("serialnumber", "friendlyname")],
                 r =>
                 {
                     string device = r["device"], serial = r["serialnumber"], friendly = r["friendlyname", "device"];
                     return One(Row(20110, "Triage-UsbHistory", $"[USB Stor] Dispozitiv: {friendly} | ID: {device} | Serial: {serial}",
-                        $"<UsbDevice><Device>{device}</Device><Serial>{serial}</Serial><FriendlyName>{friendly}</FriendlyName></UsbDevice>", "Dispozitiv de stocare USB montat pe sistem (istoric USBSTOR)."));
+                        $"<UsbDevice><Device>{X(device)}</Device><Serial>{X(serial)}</Serial><FriendlyName>{X(friendly)}</FriendlyName></UsbDevice>", "Dispozitiv de stocare USB montat pe sistem (istoric USBSTOR)."));
                 }),
             new("tabela de rutare", "DestinationPrefix, NextHop", [Any("destinationprefix"), Any("nexthop")],
                 r => One(Row(20112, "Triage-NetRoutes", $"[Rută Rețea] Destinație: {r["destinationprefix"]} -> Next Hop: {r["nexthop"]} (Interfață: {r["interfacealias"]})",
-                    $"<Route><Dest>{r["destinationprefix"]}</Dest><NextHop>{r["nexthop"]}</NextHop><Interface>{r["interfacealias"]}</Interface></Route>", "Tabelă de rutare IP a sistemului, " + Collected))),
+                    $"<Route><Dest>{X(r["destinationprefix"])}</Dest><NextHop>{X(r["nexthop"])}</NextHop><Interface>{X(r["interfacealias"])}</Interface></Route>", "Tabelă de rutare IP a sistemului, " + Collected))),
             new("chei de pornire automată", "Key, Name, Value", [Any("key"), Any("name"), Any("value")],
                 Plain("Triage-RunKeys", "Cheie de pornire automată", "Rând din cheile Run, " + Collected)),
             new("sesiuni active", "SessionName, UserName, State", [Any("sessionname"), Any("username"), Any("state")],
                 r => One(Row(20111, "Triage-ActiveSessions", $"[Sesiune Activă] Sesiune: {r["sessionname"]} | Utilizator: {r["username"]} | Stare: {r["state"]}",
-                    $"<Session><Name>{r["sessionname"]}</Name><User>{r["username"]}</User><State>{r["state"]}</State></Session>", "Sesiune de utilizator, " + Collected))),
+                    $"<Session><Name>{X(r["sessionname"])}</Name><User>{X(r["username"])}</User><State>{X(r["state"])}</State></Session>", "Sesiune de utilizator, " + Collected))),
         ];
+
+        /// <summary>The members of the administrators group: the same columns as the members of any group, so only the name our collector gives the file says it (AuditCollector.ps1).</summary>
+        public static readonly CsvKind LocalAdmins = new("administratori locali", "Name, SID, PrincipalSource", [Any("name"), Any("principalsource")],
+            r => One(Row(20104, "Triage-LocalAdmins", $"[Membru al grupului administratorilor] Cont: {r["name"]} | SID: {Or(r["sid"])} | Sursă: {Or(r["principalsource"])}",
+                $"<Admin><Name>{X(r["name"])}</Name><SID>{X(r["sid"])}</SID></Admin>", "Rând dintr-un tabel de conturi locale, " + Collected)));
 
         private static IEnumerable<ParsedEvent> Driver(CsvRow r)
         {
@@ -218,7 +228,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
             bool? signed = bool.TryParse(r["issigned"], out var value) ? value : null;
             var signature = signed switch { true => "DA", false => "NU", _ => "nu este scris în fișier" };
             return One(Row(20102, "Triage-KernelDriver", $"[Driver] {name} ({r["displayname"]}) | Cale: {path} | Semnătură validă: {signature} | Semnatar: {signer}",
-                $"<Driver><Name>{name}</Name><Path>{path}</Path>{(signed is { } s ? $"<IsSigned>{s}</IsSigned>" : "")}<Signer>{signer}</Signer></Driver>", "Rând din lista driverelor, " + Collected));
+                $"<Driver><Name>{X(name)}</Name><Path>{X(path)}</Path>{(signed is { } s ? $"<IsSigned>{s}</IsSigned>" : "")}<Signer>{X(signer)}</Signer></Driver>", "Rând din lista driverelor, " + Collected));
         }
 
         /// <summary>A driver list without the signature columns: recognised only with the word in the file name, for the same columns can be other things.</summary>

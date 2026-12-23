@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Infrastructure.Parsers
@@ -10,6 +11,11 @@ namespace LogAnalyzer.Infrastructure.Parsers
         public string Kind { get; internal set; } = "";
         /// <summary>Why nothing (or nothing more) was read from the file; null when the file was read to its end.</summary>
         public string? Refusal { get; internal set; }
+        /// <summary>True when the file was refused because no known table has its columns: <see cref="KnownTables"/> then says what is expected, once for all such files.</summary>
+        public bool UnknownColumns { get; internal set; }
+        /// <summary>The tables that can be read, with the columns each needs.</summary>
+        public static string KnownTables { get; } = "Se așteaptă coloanele unuia dintre tabelele: "
+            + string.Join("; ", CsvKind.All.Select(k => $"{k.Name} ({k.Expected})")) + ".";
         public long Read { get; internal set; }
         /// <summary>Rows cut off, too long, or with a quote that never closes.</summary>
         public long Cut { get; internal set; }

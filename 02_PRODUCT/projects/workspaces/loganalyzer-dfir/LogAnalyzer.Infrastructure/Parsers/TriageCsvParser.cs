@@ -18,7 +18,18 @@ namespace LogAnalyzer.Infrastructure.Parsers
     public class TriageCsvParser : IArtifactParser
     {
         public const string UnknownStation = "necunoscută";
-        private const string NoZone = "Ora este cea scrisă în fișier; fișierul nu spune fusul orar.";
+        private const string NoZone = "Fișierul nu spune fusul orar; ora a fost citită ca oră a României.";
+
+        /// <summary>A time without a zone is the clock of the station, read as Romania's: the hour the autumn change makes twice is the first one, the hour spring skips is moved forward.</summary>
+        private static DateTime FromStation(DateTime clock)
+        {
+            if (clock.Year is <= 1 or >= 9999) return clock;   // the edge of the calendar: a hostile cell must not stop the file
+            var zone = StationClock.Romania;
+            var wall = DateTime.SpecifyKind(clock, DateTimeKind.Unspecified);
+            if (zone.IsInvalidTime(wall)) wall = wall.AddHours(1);
+            var offset = zone.IsAmbiguousTime(wall) ? zone.GetAmbiguousTimeOffsets(wall).Max() : zone.GetUtcOffset(wall);
+            return DateTime.SpecifyKind(wall - offset, DateTimeKind.Utc);
+        }
 
         public string ParserName => "Advanced Forensic Triage CSV Parser";
         public string SupportedFileExtension => ".csv";
@@ -74,13 +85,14 @@ namespace LogAnalyzer.Infrastructure.Parsers
             }
 
             var time = file.LastWriteTimeUtc;
+            string? dateTrouble = null;
             foreach (var cells in Data(filePath, table, report, ct))
             {
                 // the Event Viewer writes the description after the last named column
                 bool viewer = table.Kind.Name == "Vizualizatorul de evenimente";
                 if (cells.Count < table.Header.Count || cells.Count > table.Header.Count && !viewer)
                 {
-                    report.Misaligned++;
+                    report.Misaligned += 1 + cells.Sum(c => c.AsSpan().Count('\n'));   // a quote closed later swallows lines: each is one lost
                     continue;
                 }
                 var row = new CsvRow(table.Header, table.Columns, cells);
@@ -90,15 +102,18 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 {
                     at = dates.Read(cells[timeColumn], out bool zone);
                     noZone = !zone && !table.Kind.TimesAreUtc;
+                    const string American = "Nicio zi din coloana de dată nu este peste 12; fiindcă orele au AM/PM, datele au fost citite ca lună/zi/an.";
+                    if (at is not null && dates.MonthFirstByHalfDay && cells[timeColumn].Contains('/') && !report.Notes.Contains(American)) report.Notes.Add(American);
                     if (at is null)
                     {
                         report.BadTime++;
-                        if (dates.Order is SlashOrder.Unknown or SlashOrder.Contradictory && cells[timeColumn].Contains('/') && report.Notes.Count == 0)
-                            report.Notes.Add(dates.Order == SlashOrder.Unknown
+                        if (dates.Order is SlashOrder.Unknown or SlashOrder.Contradictory && cells[timeColumn].Contains('/') && dateTrouble is null)
+                            report.Notes.Add(dateTrouble = dates.Order == SlashOrder.Unknown
                                 ? "Din coloana de dată nu se poate ști dacă ziua este scrisă înaintea lunii (nicio zi peste 12). Exportați cu date de forma 2026-04-03."
                                 : "Coloana de dată amestecă ziua-lună cu luna-zi.");
                         continue;
                     }
+                    if (noZone) at = FromStation(at.Value);
                 }
 
                 var station = row["computer", "computername", "machinename", "hostname", "pscomputername", "calculator", "statie"];
@@ -107,7 +122,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 {
                     any = true;
                     evt.TimeCreated = at.Value;
-                    evt.MachineName = station.Length > 0 ? station : UnknownStation;
+                    evt.MachineName = station.Length > 0 && station != "." ? station : UnknownStation;   // Get-Process and Get-Service write „.” for „this computer”
                     // a row states what the table says; its level comes only from the rules on its fields
                     if (table.Kind.Name != "alertele exportate de acest program" && EventRules.Judge(evt) is { } judged)
                     {
@@ -128,7 +143,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
             }
 
             // the ambiguity of the dates is why nothing came out: said in place of a bare count
-            if (report.Read == 0 && report.BadTime > 0 && report.Notes.Count > 0) report.Refusal = report.Notes[0].TrimEnd('.');
+            if (report.Read == 0 && report.BadTime > 0 && dateTrouble is not null) report.Refusal = dateTrouble.TrimEnd('.');
         }
 
         /// <summary>The records after the header. Repeated headers and the note of this program's own export are not rows. Lines lost are counted in <paramref name="report"/>.</summary>
@@ -189,11 +204,13 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 // the same columns as a list of services: only the word in the file name tells a driver list without signatures
                 if (kind is null or { Name: "servicii" } && Path.GetFileName(filePath).Contains("driver", StringComparison.OrdinalIgnoreCase) && Has(CsvKind.UnsignedDriverList))
                     kind = CsvKind.UnsignedDriverList;
+                if (kind is { Name: "membri ai unui grup local" } && Path.GetFileName(filePath).Contains("LocalAdmins", StringComparison.OrdinalIgnoreCase))
+                    kind = CsvKind.LocalAdmins;
                 if (kind is not null) return new Table(kind, separator, header, columns);
 
                 var found = string.Join(", ", header.Take(12).Select(h => new string(h.Take(40).Where(c => !char.IsControl(c)).ToArray())));
-                report.Refusal = $"nu recunosc coloanele. Găsite: {found}{(header.Count > 12 ? $" și încă {header.Count - 12}" : "")}. Se așteaptă coloanele unuia dintre tabelele: "
-                    + string.Join("; ", CsvKind.All.Select(k => $"{k.Name} ({k.Expected})"));
+                report.Refusal = $"nu recunosc coloanele. Găsite: {found}{(header.Count > 12 ? $" și încă {header.Count - 12}" : "")}";
+                report.UnknownColumns = true;
                 return null;
             }
             report.Refusal = "fișierul nu are niciun antet";
