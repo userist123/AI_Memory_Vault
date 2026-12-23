@@ -898,7 +898,10 @@
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <StackPanel Style="{StaticResource FieldPairStyle}">
                             <TextBlock Text="Sursa:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <ComboBox ItemsSource="{Binding TimelineSources}" SelectedItem="{Binding SelectedTimelineSource}" MinWidth="150" AutomationProperties.Name="Sursa evenimentelor"/>
+                            <ComboBox ItemsSource="{Binding TimelineSources}" SelectedItem="{Binding SelectedTimelineSource}" MinWidth="150" MaxWidth="330" AutomationProperties.Name="Sursa evenimentelor">
+                                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static local:TimelineSourceConverter.Instance}}"/></DataTemplate></ComboBox.ItemTemplate>
+                                <ComboBox.ItemContainerStyle><Style TargetType="ComboBoxItem"><Setter Property="AutomationProperties.Name" Value="{Binding Converter={x:Static local:TimelineSourceConverter.Instance}}"/></Style></ComboBox.ItemContainerStyle>
+                            </ComboBox>
                         </StackPanel>
                         <StackPanel Style="{StaticResource FieldPairStyle}">
                             <TextBlock Text="{local:ClockHeader 'de la'}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{StaticResource TextSecondaryBrush}"/>
@@ -959,7 +962,7 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="&#xE734;" Binding="{Binding Converter={x:Static local:BookmarkMarkConverter.Instance}}" Width="34" MinWidth="34"><DataGridTextColumn.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" FontFamily="{StaticResource IconFontFamily}" ToolTip="Marcat" AutomationProperties.HelpText="Marcaj"/></DataTemplate></DataGridTextColumn.HeaderTemplate><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource IconFontFamily}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime Time.Utc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="Time.Utc" Width="155" MinWidth="155"/>
-                            <DataGridTextColumn Header="Sursă" Binding="{Binding Source}" SortMemberPath="Source" Width="Auto" MinWidth="70" MaxWidth="230" ElementStyle="{StaticResource TwoLineTextStyle}"/>
+                            <DataGridTextColumn Header="Sursă" Binding="{Binding Source, Converter={x:Static local:TimelineSourceConverter.Instance}}" SortMemberPath="Source" Width="Auto" MinWidth="70" MaxWidth="180" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="ID" Binding="{Binding EventId}" SortMemberPath="EventId" Width="Auto" MinWidth="55" MaxWidth="120"/>
                             <DataGridTextColumn Header="Proces" Binding="{Binding Converter={x:Static local:TimelineProgramConverter.Instance}}" SortMemberPath="Process" Width="Auto" MinWidth="80" MaxWidth="170" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" SortMemberPath="User" Width="Auto" MinWidth="90" MaxWidth="170" ElementStyle="{StaticResource TwoLineTextStyle}"/>

@@ -181,4 +181,21 @@ public sealed class CasePageWave19Tests
         Assert.Empty(texts.Where(t => Regex.IsMatch(t, @"\bparse|\bcorelea|timeline\.csv", RegexOptions.IgnoreCase)));
         Assert.Contains(texts, t => t.StartsWith("Adună probele (de pe stație sau din fișiere), le citește, le așază în ordinea timpului", StringComparison.Ordinal));
     }
+
+    // ---- T11-29
+
+    /// <summary>„EventLog:Security”, „Artifact:AnyDeskConnectionTrace” in the timeline and in its filter: a page shows the name, the events and the saved views keep the id.</summary>
+    [Fact]
+    public void The_timeline_names_its_sources_in_words()
+    {
+        const string name = "{Binding Converter={x:Static local:TimelineSourceConverter.Instance}}";
+        var column = CaseTableLayoutTests.Named(Page, "TimelineGrid").Descendants().Single(e => Of(e, "Header") == "Sursă");
+        Assert.Equal("{Binding Source, Converter={x:Static local:TimelineSourceConverter.Instance}}", Of(column, "Binding"));
+        var filter = Page.Descendants().Single(e => Of(e, "AutomationProperties.Name") == "Sursa evenimentelor");
+        Assert.Equal("{Binding SelectedTimelineSource}", Of(filter, "SelectedItem"));                                  // the chosen value stays the id
+        Assert.Equal(name, Of(filter.Descendants().Single(e => e.Name.LocalName == "TextBlock"), "Text"));
+        Assert.Equal(name, Of(filter.Descendants().Single(e => Of(e, "Property") == "AutomationProperties.Name"), "Value"));       // what a screen reader says for a line of the list
+        // no other column or list of the page shows the id of a source
+        Assert.DoesNotContain(Page.Descendants().SelectMany(e => e.Attributes()), a => a.Name.LocalName is "Binding" or "Text" && a.Value == "{Binding Source}" && a.Parent!.Ancestors().All(p => Of(p, "ItemsSource") != "{Binding CoverageRows}"));
+    }
 }

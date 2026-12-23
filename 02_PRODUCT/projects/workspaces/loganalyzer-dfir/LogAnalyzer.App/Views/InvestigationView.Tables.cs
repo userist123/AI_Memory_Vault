@@ -141,4 +141,16 @@ namespace LogAnalyzer.UI.Views
         public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => value is TimelineEvent e ? Of(e) : "";
         public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
     }
+
+    /// <summary>
+    /// „Sursă” in the timeline and in its filter says what the source is (tester T11-29: „EventLog:Security”, „Artifact:AnyDeskConnectionTrace”). The events, the saved views and the
+    /// exported file keep the id.
+    /// </summary>
+    public sealed class TimelineSourceConverter : System.Windows.Data.IValueConverter
+    {
+        public static readonly TimelineSourceConverter Instance = new();
+
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => LogAnalyzer.Dfir.Language.TimelineSourceNames.Title(value as string);
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
+    }
 }
