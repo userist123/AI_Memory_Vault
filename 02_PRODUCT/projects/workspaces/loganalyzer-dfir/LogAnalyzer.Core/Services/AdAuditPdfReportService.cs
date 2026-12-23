@@ -131,6 +131,8 @@ namespace LogAnalyzer.Core.Services
                             }
                             else
                             {
+                                var shown = ReportRows.Of(sList, f => f.Severity, f => f.Timestamp, out var left);
+                                if (left.Length > 0) col.Item().Text(left);
                                 col.Item().Table(table =>
                                 {
                                     table.ColumnsDefinition(columns =>
@@ -155,7 +157,7 @@ namespace LogAnalyzer.Core.Services
                                     });
 
                                     int idx = 0;
-                                    foreach (var f in sList)
+                                    foreach (var f in shown)
                                     {
                                         string bg = idx++ % 2 == 0 ? "#ffffff" : "#f8fafc";
                                         table.Cell().Background(bg).Padding(4).Text(f.Category).FontSize(7.5f);
@@ -179,6 +181,8 @@ namespace LogAnalyzer.Core.Services
                             }
                             else
                             {
+                                var shown = ReportRows.Of(kList, f => f.Severity, f => f.Timestamp, out var left);
+                                if (left.Length > 0) col.Item().Text(left);
                                 col.Item().Table(table =>
                                 {
                                     table.ColumnsDefinition(columns =>
@@ -202,7 +206,7 @@ namespace LogAnalyzer.Core.Services
                                     });
 
                                     int idx = 0;
-                                    foreach (var f in kList)
+                                    foreach (var f in shown)
                                     {
                                         string bg = idx++ % 2 == 0 ? "#ffffff" : "#f8fafc";
                                         table.Cell().Background(bg).Padding(4).Text(f.Category).FontSize(7.5f);

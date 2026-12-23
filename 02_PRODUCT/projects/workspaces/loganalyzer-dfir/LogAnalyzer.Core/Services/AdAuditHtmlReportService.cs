@@ -26,6 +26,12 @@ namespace LogAnalyzer.Core.Services
             var logons = ubaAnomalies?.ToList() ?? new List<UbaAnomalyItem>();
             var local = samFindings?.ToList() ?? new List<StandaloneSamFinding>();
             var sb = new StringBuilder();
+            IReadOnlyList<T> Rows<T>(IReadOnlyList<T> rows, Func<T, string> severity, Func<T, DateTime> time)
+            {
+                var shown = ReportRows.Of(rows, severity, time, out var left);
+                if (left.Length > 0) sb.AppendLine($"<p class=\"subtitle\">{HtmlText.Encode(left)}</p>");
+                return shown;
+            }
             sb.AppendLine("<!DOCTYPE html>");
             sb.AppendLine("<html lang=\"ro\">");
             sb.AppendLine("<head>");
@@ -90,9 +96,9 @@ namespace LogAnalyzer.Core.Services
 
                 // 1. Standalone SAM Findings
                 sb.AppendLine("<h2>1. Constatări privind conturile locale, politica de audit și USB</h2>");
+                var sList = Rows(local, f => f.Severity, f => f.Timestamp);
                 sb.AppendLine("<table>");
                 sb.AppendLine("<tr><th style=\"width:180px;\">Categorie</th><th style=\"width:220px;\">Tip Detecție</th><th style=\"width:90px;\">Severitate</th><th style=\"width:200px;\">Resursă Țintă</th><th style=\"width:90px;\">MITRE</th><th>Descriere &amp; Acțiune Recomandată</th></tr>");
-                var sList = local;
                 if (sList.Count > 0)
                 {
                     foreach (var sf in sList)
@@ -120,9 +126,9 @@ namespace LogAnalyzer.Core.Services
 
                 // 1. AD Attack Findings
                 sb.AppendLine("<h2>1. Indicii Active Directory și Kerberos</h2>");
+                var adList = Rows(kerberos, f => f.Severity, f => f.Timestamp);
                 sb.AppendLine("<table>");
                 sb.AppendLine("<tr><th style=\"width:180px;\">Categorie</th><th style=\"width:200px;\">Tip Atac</th><th style=\"width:90px;\">Severitate</th><th style=\"width:160px;\">Cont Țintă</th><th style=\"width:90px;\">MITRE</th><th>Descriere &amp; Acțiune Recomandată</th></tr>");
-                var adList = kerberos;
                 if (adList.Count > 0)
                 {
                     foreach (var f in adList)
@@ -140,9 +146,9 @@ namespace LogAnalyzer.Core.Services
 
                 // 2. UBA Anomalies
                 sb.AppendLine("<h2>2. Conectări de verificat</h2>");
+                var ubaList = Rows(logons, u => u.Severity, u => u.Timestamp);
                 sb.AppendLine("<table>");
                 sb.AppendLine("<tr><th style=\"width:160px;\">Utilizator</th><th style=\"width:220px;\">Tip Anomalie</th><th style=\"width:90px;\">Severitate</th><th>Descriere</th></tr>");
-                var ubaList = logons;
                 if (ubaList.Count > 0)
                 {
                     foreach (var u in ubaList)

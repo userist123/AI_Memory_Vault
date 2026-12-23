@@ -104,6 +104,38 @@ namespace LogAnalyzer.UI.Tests
             }
         }
 
+        /// <summary>A log made with hundreds of thousands of names gives as many rows: a PDF of all of them took minutes and gigabytes.</summary>
+        [Fact]
+        public void A_report_of_very_many_rows_holds_the_gravest_and_the_newest_and_says_how_many_there_are()
+        {
+            var start = new DateTime(2026, 2, 14, 10, 0, 0, DateTimeKind.Utc);
+            var rows = Enumerable.Range(0, 3_000).Select(i => new KerberosAdFinding { AttackType = "Tichet", Severity = i == 0 ? "High" : "Info", TargetAccount = $"cont-{i:0000}", Timestamp = start.AddMinutes(i) }).ToList();
+
+            var shown = ReportRows.Of(rows, f => f.Severity, f => f.Timestamp, out var left);
+            Assert.Equal(rows.Take(1).Concat(rows.Skip(3_000 - ReportRows.Limit + 1)), shown);   // the grave one is the oldest
+            Assert.StartsWith("În tabel sunt 1.000 din 3.000 de rânduri: cele mai grave", left);
+
+            var html = new AdAuditHtmlReportService().GenerateHtmlReport(new AdAuditSummary(), new StandaloneSamSummary(), rows, [], [], [], isAirGapped: false);
+            Assert.Contains(HtmlText.Encode(left), html);
+            Assert.Equal(ReportRows.Limit, html.Split("<td>cont-").Length - 1);
+            Assert.Equal(rows.Count, new AdAuditReportService().GenerateCsvReport(new AdAuditSummary(), rows, []).Split("cont-").Length - 1);   // the file the sentence sends to
+
+            Assert.Same(shown, ReportRows.Of(shown, f => f.Severity, f => f.Timestamp, out var none));
+            Assert.Equal("", none);
+            var folder = Directory.CreateTempSubdirectory("la-report-rows-");
+            try
+            {
+                long Size(IReadOnlyList<KerberosAdFinding> of)
+                {
+                    var file = Path.Combine(folder.FullName, $"{of.Count}.pdf");
+                    new AdAuditPdfReportService().GeneratePdfReport(file, new AdAuditSummary(), new StandaloneSamSummary(), of, [], [], [], isAirGapped: false);
+                    return new FileInfo(file).Length;
+                }
+                Assert.InRange(Size(rows), 1, Size(shown) * 11 / 10);   // the same table and one sentence more
+            }
+            finally { folder.Delete(recursive: true); }
+        }
+
         [Fact]
         public void SanitizationPdfCertificateGenerator_Generates_ValidPdfCertificate()
         {

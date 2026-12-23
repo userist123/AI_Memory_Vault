@@ -16,8 +16,8 @@ namespace LogAnalyzer.UI.ViewModels
     /// </summary>
     public partial class MainViewModel
     {
-        public ObservableCollection<StandaloneSamFinding> LocalAccountFindings { get; } = new();
-        public ObservableCollection<StandaloneSamFinding> StorageMediaFindings { get; } = new();
+        public LogAnalyzer.UI.Services.RangeObservableCollection<StandaloneSamFinding> LocalAccountFindings { get; } = new();
+        public LogAnalyzer.UI.Services.RangeObservableCollection<StandaloneSamFinding> StorageMediaFindings { get; } = new();
         public string LocalAccountFindingsText => RoText.Count(LocalAccountFindings.Count, "rând", "rânduri");
         public string StorageMediaFindingsText => $"{RoText.Count(StorageMediaFindings.Count, "dispozitiv", "dispozitive")}, din care {SamUsbStorageEventsCount} pe USB";
 
@@ -28,7 +28,9 @@ namespace LogAnalyzer.UI.ViewModels
         {
             LocalAccountFindings.Clear();
             StorageMediaFindings.Clear();
-            foreach (var f in StandaloneSamFindings) (IsStorageRow(f) ? StorageMediaFindings : LocalAccountFindings).Add(f);
+            var rows = StandaloneSamFindings.ToLookup(IsStorageRow);
+            StorageMediaFindings.AddRange(rows[true]);
+            LocalAccountFindings.AddRange(rows[false]);
             OnPropertyChanged(nameof(LocalAccountFindingsText));
             OnPropertyChanged(nameof(StorageMediaFindingsText));
         }

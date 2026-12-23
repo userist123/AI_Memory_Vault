@@ -217,7 +217,7 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<AttackStorylineNode> StorylineNodes { get; set; } = new();
         public ObservableCollection<AptActorProfile> AptAttributionProfiles { get; set; } = new();
         public ObservableCollection<ExplainableRiskFactor> ExplainableRiskFactors { get; set; } = new();
-        public ObservableCollection<KerberosAdFinding> KerberosFindings { get; set; } = new();
+        public LogAnalyzer.UI.Services.RangeObservableCollection<KerberosAdFinding> KerberosFindings { get; set; } = new();
         public ObservableCollection<LolbasFinding> LolbasFindings { get; set; } = new();
         public ObservableCollection<ProvenanceLedgerEntry> ProvenanceEntries { get; set; } = new();
         public ObservableCollection<MitreTacticColumn> MitreTacticColumns { get; set; } = new();
@@ -233,8 +233,8 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private int _adPrivilegedGroupChangesCount = 0;
         [ObservableProperty] private int _adGpoPolicyChangesCount = 0;
         [ObservableProperty] private int _adKerberosAttacksCount = 0;
-        public ObservableCollection<UbaAnomalyItem> UbaAnomalies { get; set; } = new();
-        public ObservableCollection<StandaloneSamFinding> StandaloneSamFindings { get; set; } = new();
+        public LogAnalyzer.UI.Services.RangeObservableCollection<UbaAnomalyItem> UbaAnomalies { get; set; } = new();
+        public LogAnalyzer.UI.Services.RangeObservableCollection<StandaloneSamFinding> StandaloneSamFindings { get; set; } = new();
         [ObservableProperty] private int _samAccountsCreatedCount = 0;
         [ObservableProperty] private int _samAccountsDeletedCount = 0;
         [ObservableProperty] private int _samAdminGroupModificationsCount = 0;
@@ -2217,18 +2217,12 @@ namespace LogAnalyzer.UI.ViewModels
 
                 var kerbFindings = bg.Kerb;
                 KerberosFindings.Clear();
-                foreach (var kf in kerbFindings)
-                {
-                    KerberosFindings.Add(kf);
-                }
+                KerberosFindings.AddRange(kerbFindings);   // at once: a log made with hundreds of thousands of names must not stop the window
 
                 // Analiză Comportamentală Utilizatori UBA (User Behavior Analytics)
                 var ubaFindings = bg.Uba;
                 UbaAnomalies.Clear();
-                foreach (var uf in ubaFindings)
-                {
-                    UbaAnomalies.Add(uf);
-                }
+                UbaAnomalies.AddRange(ubaFindings);
 
                 // Analiză: Standalone PC & SAM Forensics (pentru PC-uri izolate / fără domeniu)
                 var samSummary = bg.SamSummary;
@@ -2241,10 +2235,7 @@ namespace LogAnalyzer.UI.ViewModels
 
                 var samFindings = bg.Sam;
                 StandaloneSamFindings.Clear();
-                foreach (var sf in samFindings)
-                {
-                    StandaloneSamFindings.Add(sf);
-                }
+                StandaloneSamFindings.AddRange(samFindings);
                 ShowStandaloneFindings();
 
                 // Analiză: DNS Server & Zone Changes
