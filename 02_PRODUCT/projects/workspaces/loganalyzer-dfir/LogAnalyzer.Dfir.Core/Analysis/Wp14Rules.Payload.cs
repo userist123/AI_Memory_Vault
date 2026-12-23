@@ -35,7 +35,7 @@ public static partial class Wp14Rules
 
     // ---- helpers ----
 
-    private static HashSet<string> RemovableLetterSet(Ctx c)
+    private static HashSet<string> RemovableLetterSet(Ctx c, IReadOnlyList<Observed>? media = null)
     {
         var s = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (c.Facts is { } f)
@@ -43,7 +43,7 @@ public static partial class Wp14Rules
             foreach (var l in f.RemovableLetters.Select(x => x.Trim().TrimEnd(':')).Where(x => x.Length == 1 && char.IsAsciiLetter(x[0]))) s.Add(l.ToUpperInvariant());
             foreach (var m in f.MediaListings.Where(m => m.Letter.Length == 1)) s.Add(m.Letter.ToUpperInvariant());
         }
-        foreach (var m in ObservedUsb(c.Events)) if (m.Letter.Length > 0) s.Add(m.Letter.ToUpperInvariant());
+        foreach (var m in media ?? c.Sticks.All) if (m.Letter.Length > 0) s.Add(m.Letter.ToUpperInvariant());
         return s;
     }
 
@@ -284,39 +284,44 @@ public static partial class Wp14Rules
     {
         var serials = new HashSet<string>((c.Facts?.MediaListings ?? []).Select(m => m.VolumeSerial.Replace("-", "").Trim()).Where(s => s.Length > 0), StringComparer.OrdinalIgnoreCase);
         if (letters.Count == 0 && serials.Count == 0) return;
-        bool OnRemovable(string path) =>
-            (PathLetter(path) is { Length: > 0 } x && letters.Contains(x)) || (VolumeRx.Match(path) is { Success: true } v && serials.Contains(v.Groups["s"].Value));
+        // with several computers in the case, a letter counts where a removable medium had it; where the computer of the medium, or of the record, is not known, the finding says so
+        var somewhere = c.Stations.Several ? RemovableLetterSet(c, c.Sticks.Unplaced) : letters;
+        bool Here(TimelineEvent e, string letter) => !c.Stations.Several || c.Sticks.Of(RecordStations.Of(e)).Any(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase));
+        bool OnVolume(string path) => VolumeRx.Match(path) is { Success: true } v && serials.Contains(v.Groups["s"].Value);
+        bool OnRemovable(TimelineEvent e, string path) =>
+            (PathLetter(path) is { Length: > 0 } x && letters.Contains(x) && (Here(e, x) || somewhere.Contains(x) || RecordStations.Of(e).Length == 0)) || OnVolume(path);
         var hits = new List<(TimelineEvent E, string Path, bool Exec, string User)>();
         foreach (var p in ProcessStarts(c.Events))
-            if (OnRemovable(p.Image)) hits.Add((p.Event, p.Image, true, p.User));
+            if (OnRemovable(p.Event, p.Image)) hits.Add((p.Event, p.Image, true, p.User));
         foreach (var e in c.Events.Where(e => !e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) && e.Path.Length > 0))
         {
             var sem = AntiOverclaim.SemanticForArtifact(e.Source);
-            if (sem == SemanticType.Execution && OnRemovable(e.Path)) hits.Add((e, e.Path, true, e.User));
-            else if (e.Source is "Amcache" or "ShimCache" && OnRemovable(e.Path)) hits.Add((e, e.Path, false, e.User));
+            if (sem == SemanticType.Execution && OnRemovable(e, e.Path)) hits.Add((e, e.Path, true, e.User));
+            else if (e.Source is "Amcache" or "ShimCache" && OnRemovable(e, e.Path)) hits.Add((e, e.Path, false, e.User));
         }
-        var media = hits.Count == 0 ? [] : ObservedUsb(c.Events).Where(m => m.Letter.Length > 0 && m.Serial.Length > 0).ToList();
-        foreach (var g in hits.GroupBy(h => h.Path, StringComparer.OrdinalIgnoreCase))
+        foreach (var g in hits.GroupBy(h => h.Path, StringComparer.OrdinalIgnoreCase).SelectMany(p => c.Stations.Split(p, h => h.E)))
         {
             var list = g.OrderBy(h => T(h.E)).ToList();
+            bool here = list.Any(h => OnVolume(h.Path) || Here(h.E, PathLetter(h.Path)));
             bool exec = list.Any(h => h.Exec);
             // the stick that had the letter then, when the case shows its serial: the step asks for it, not for „suportul (seria)” (tester P3-12)
-            var stick = list.Select(h => T(h.E) is { } at && PathLetter(h.Path) is { Length: > 0 } l ? ConnectedAt(media, l, at)?.Medium : null).FirstOrDefault(m => m is not null);
-            var path = g.Key;
+            var stick = list.Select(h => T(h.E) is { } at && PathLetter(h.Path) is { Length: > 0 } l ? ConnectedAt(c.Sticks.Of(RecordStations.Of(h.E)).Where(m => m.Serial.Length > 0), l, at)?.Medium : null).FirstOrDefault(m => m is not null);
+            var path = g[0].Path;
             var sources = list.Select(h => h.E.EventId.Length > 0 && h.E.Source.StartsWith("EventLog:", StringComparison.Ordinal) ? $"{h.E.Source[9..]} {h.E.EventId}" : h.E.Source).Distinct().ToList();
             var users = list.Select(h => h.User).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var times = list.Select(h => T(h.E)).Where(t => t is not null).Select(t => t!.Value).ToList();
             var desc = exec
-                ? $"Programul „{path}” a rulat de pe un suport amovibil (literă sau volum al unui suport amovibil pe această stație); surse: {string.Join(", ", sources)}; {(times.Count > 0 ? $"{LogAnalyzer.Dfir.Language.CaseClock.Span(times[0], times[^1])}" : "oră necunoscută")}. " +
+                ? $"Programul „{path}” a rulat de pe {(here ? "un suport amovibil (literă sau volum al unui suport amovibil pe această stație)" : "o literă folosită de un suport amovibil pe un calculator din caz; probele nu arată că este același calculator")}; surse: {string.Join(", ", sources)}; {(times.Count > 0 ? $"{LogAnalyzer.Dfir.Language.CaseClock.Span(times[0], times[^1])}" : "oră necunoscută")}. " +
                   "Un program pornit direct de pe stick ocolește instalarea controlată și lista de programe aprobate; este și pasul prin care programele dăunătoare de pe stick-uri ajung să ruleze. Înregistrarea arată execuția, nu cine a adus programul sau ce a făcut."
-                : $"Programul „{path}” de pe un suport amovibil apare în {string.Join(", ", sources)}, fără o urmă de execuție (Prefetch, 4688, Sysmon 1) în probele colectate. Amcache / ShimCache arată că fișierul a fost văzut de sistem, nu că a rulat.";
-            o.Add(Chan(c, "EXEC-FROM-REMOVABLE", exec ? $"Program rulat de pe un suport amovibil: {WinPath.GetFileName(path)}" : $"Program de pe un suport amovibil văzut de sistem (fără urmă de execuție): {WinPath.GetFileName(path)}",
+                : $"Programul „{path}” de pe {(here ? "un suport amovibil" : "o literă folosită de un suport amovibil pe un calculator din caz (probele nu arată că este același calculator)")} apare în {string.Join(", ", sources)}, fără o urmă de execuție (Prefetch, 4688, Sysmon 1) în probele colectate. Amcache / ShimCache arată că fișierul a fost văzut de sistem, nu că a rulat.";
+            o.Add(Chan(c, "EXEC-FROM-REMOVABLE", exec ? $"Program rulat de pe {(here ? "un suport amovibil" : "o literă folosită de suporturi amovibile")}: {WinPath.GetFileName(path)}" : $"Program de pe {(here ? "un suport amovibil" : "o literă folosită de suporturi amovibile")} văzut de sistem (fără urmă de execuție): {WinPath.GetFileName(path)}",
                 exec ? Sev(c, Severity.High) : Sev(c, Severity.Medium), "PORTABLE STORAGE", string.Join(" / ", sources), $"„{path}”", times.Count > 0 ? times[0] : null, times.Count > 0 ? times[^1] : null,
                 users.Count > 0 ? string.Join(", ", users) : UnknownWho, $"programul „{path}”", "citire de pe suport (program rulat sau văzut de sistem)", "stația analizată", desc,
                 exec ? "Eveniment de pornire de proces (Security 4688 / Sysmon 1) sau artefact de execuție (Prefetch, BAM, UserAssist) cu calea pe litera sau volumul unui suport amovibil." : "Intrare Amcache / ShimCache cu calea pe litera unui suport amovibil, fără artefact de execuție pentru aceeași cale.",
                 ["Programul poate fi un utilitar portabil aprobat prin procedură (de exemplu un instrument de diagnostic).", "Litera poate fi reatribuită între timp unui alt volum; volumul din Prefetch identifică volumul, nu dispozitivul.", "Un instalator lansat de pe stick de un administrator produce aceleași urme."],
                 [.. list.Take(10).Select(h => Ref(h.E, $"{h.E.Source} {path}"))], list.Take(5).Select(h => $"{h.E.Source} {h.E.EventId} {h.E.Locator}".Trim()).ToList(), "T1091",
-                exec ? SemanticType.Execution : SemanticType.Presence, exec ? Confidence.High : Confidence.Medium));
+                exec ? SemanticType.Execution : SemanticType.Presence, !here ? Confidence.Low : exec ? Confidence.High : Confidence.Medium, plain: here ? "" :
+                    $"Programul {PlainPhrases.Q(WinPath.GetFileName(path))} {(exec ? "a rulat" : "a fost văzut, fără dovadă că a rulat,")} de pe unitatea {PathLetter(path)}:; litera a fost a unui suport amovibil pe un calculator din caz, dar probele nu arată că este același calculator"));
             if (stick is not null)
                 o[^1].RecommendedNextSteps.AddRange([$"Căutați în {MediaWording.Pick("registrul de medii", "evidența unității", c.Input.Media)} stick-ul cu seria {stick.Serial}, {(exec ? "de pe care a rulat programul" : "pe care era programul")}.",
                     "Verificați dacă programul este aprobat prin procedură.", "Căutați ce a urmat pornirii (procese copil, fișiere create, conexiuni)."]);

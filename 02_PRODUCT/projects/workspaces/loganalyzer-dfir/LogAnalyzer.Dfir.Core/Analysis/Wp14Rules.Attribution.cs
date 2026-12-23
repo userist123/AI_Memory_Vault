@@ -113,10 +113,15 @@ public static partial class Wp14Rules
         /// <summary>Proved arrivals of media whose letter is not known (a registry key's write time proves none): any of them may have taken the letter.</summary>
         private readonly List<(Observed Medium, DateTimeOffset At)> _letterless;
         private readonly Dictionary<string, DateTimeOffset> _serialFirstSeen = new(StringComparer.OrdinalIgnoreCase);
+        private readonly RecordStations _stations;
+        private readonly Dictionary<string, LetterTraces> _ofStation = [];
+        private readonly Func<string, LetterTraces> _onStation;
 
         public LetterTraces(IReadOnlyList<Observed> media, IReadOnlyList<TimelineEvent> events, string letter)
         {
             _letter = letter;
+            _stations = new RecordStations(events);
+            _onStation = key => new LetterTraces(new StationMedia(events, _stations).Of(key), [.. events.Where(e => _stations.Key(e) == key)], letter);
             _media = media.Select(m => (m, ConnectionTimes(m))).ToList();
             All = ActivityOn(events, letter);
             _letterless = media.Where(m => m.Letter.Length == 0)
@@ -147,6 +152,13 @@ public static partial class Wp14Rules
                 if (holders.Count > 0) return holders.Count == 1 ? holders[0].Medium : null;
             }
             if (UsedAt(e) is not { } at) return null;
+            if (_stations.Several)
+            {
+                // a letter is of one computer: only the media connected on that of the trace count, and a trace that does not name its computer is given by its volume alone
+                if (_stations.Key(e) is not { Length: > 0 } key) return null;
+                if (!_ofStation.TryGetValue(key, out var there)) _ofStation[key] = there = _onStation(key);
+                return there.Owner(e) is { } owner ? _media.Select(x => x.Medium).FirstOrDefault(x => x.Key == owner.Key) : null;
+            }
             // the medium with this letter that connected last before the use
             var last = _media.Where(x => x.Medium.Letter == _letter)
                 .Select(x => (x.Medium, x.Connections, At: x.Connections.Where(t => t <= at).Select(t => (DateTimeOffset?)t).LastOrDefault()))

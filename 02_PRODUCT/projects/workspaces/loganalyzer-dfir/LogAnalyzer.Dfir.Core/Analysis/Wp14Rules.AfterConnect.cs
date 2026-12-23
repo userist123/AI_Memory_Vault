@@ -112,15 +112,18 @@ public static class AfterConnect
     public static IReadOnlyList<string> DetailLines(IReadOnlyList<TimelineEvent> events, string serial, int maxConnections = 5)
     {
         var norm = LogAnalyzer.Dfir.Registers.MediaRegister.NormalizeSerial(serial);
-        var m = Wp14Rules.ObservedUsb(events).FirstOrDefault(o => o.Serial.Equals(norm, StringComparison.OrdinalIgnoreCase));
-        if (m is null) return ["Ce a urmat după conectare: suportul nu apare în cronologia analizată (rulați „Colectează tot” sau o investigație)."];
+        bool Asked(Wp14Rules.Observed o) => o.Serial.Equals(norm, StringComparison.OrdinalIgnoreCase);
+        var sticks = new Wp14Rules.StationMedia(events, new RecordStations(events));
+        if (!sticks.All.Any(Asked)) return ["Ce a urmat după conectare: suportul nu apare în cronologia analizată (rulați „Colectează tot” sau o investigație)."];
         var lines = new List<string>();
-        foreach (var w in Wp14Rules.AfterConnectWindows(events, m).Take(maxConnections))
+        foreach (var (host, w) in sticks.Each().SelectMany(s => s.Media.Where(Asked).SelectMany(m => Wp14Rules.AfterConnectWindows(s.Events, m)).Select(w => (s.Host, w))).Take(maxConnections))
         {
-            lines.Add(w.Heading);
+            lines.Add((host.Length > 0 ? $"Pe calculatorul {host}. " : "") + w.Heading);
             lines.AddRange(w.Items.Select(i => "  • " + i.Text));
         }
-        if (lines.Count == 0) lines.Add("Ce a urmat după conectare: nicio oră de conectare citită pentru acest suport.");
+        if (lines.Count == 0) lines.Add(sticks.Unplaced.Any(o => Asked(o) && Wp14Rules.Connections(o).Count > 0)
+            ? "Ce a urmat după conectare: probele nu arată pe care dintre calculatoarele din caz a fost conectat acest suport."
+            : "Ce a urmat după conectare: nicio oră de conectare citită pentru acest suport.");
         return lines;
     }
 }
@@ -189,17 +192,19 @@ public static partial class Wp14Rules
     /// <summary>One MEDIA-AFTER-CONNECT finding per medium whose connections were followed by activity; linked both ways to the medium's own findings.</summary>
     internal static void AfterConnectFindings(Ctx c, List<Finding> o)
     {
-        foreach (var m in ObservedUsb(c.Events).Where(m => m.Serial.Length > 0))
+        // what followed a connection is looked for on the computer of that connection only
+        foreach (var (host, events, m) in c.Sticks.Each().SelectMany(s => s.Media.Where(m => m.Serial.Length > 0).Select(m => (s.Host, s.Events, m))))
         {
-            var windows = AfterConnectWindows(c.Events, m).Where(w => w.Items.Count > 0).ToList();
+            var windows = AfterConnectWindows(events, m).Where(w => w.Items.Count > 0).ToList();
             if (windows.Count == 0) continue;
             var letterPrefix = m.Letter.Length > 0 ? m.Letter.TrimEnd(':') + @":\" : "\0";
             bool execFromMedium = windows.SelectMany(w => w.Items).Any(i => i.Kind == AfterConnectKind.Execution && i.What.StartsWith(letterPrefix, StringComparison.OrdinalIgnoreCase));
-            var desc = $"Ce a urmat după conectarea suportului {m.Serial}: " + string.Join(" ", windows.Take(6).Select(w =>
+            var desc = $"Ce a urmat după conectarea suportului {m.Serial}{(host.Length > 0 ? $" pe calculatorul {host}" : "")}: " + string.Join(" ", windows.Take(6).Select(w =>
                            w.Heading + " " + string.Join("; ", w.Items.Take(10).Select(i => i.Text)) + (w.Items.Count > 10 ? $"; și încă {w.Items.Count - 10}." : "."))) +
                        (windows.Count > 6 ? $" (și încă {LogAnalyzer.Dfir.Language.RoText.Count(windows.Count - 6, "conectare", "conectări")}, vezi pagina suportului)." : "") +
                        " Scorul crește pentru căi de pe litera suportului, pentru evenimentele din primele 15 minute și pentru utilizatorul sesiunii; scade pentru cele dinaintea conectării.";
-            var untimed = c.Events.Count(e => e.Source is "LNK" or "JumpList" && UsedAt(e) is null && e.Path.StartsWith(letterPrefix, StringComparison.OrdinalIgnoreCase));
+            if (host.Length > 0) desc += " Cazul are date de pe mai multe calculatoare: sunt luate doar înregistrările care spun că sunt de pe acesta; cele care nu își spun calculatorul (Prefetch, scurtături, descărcări) nu sunt în această listă.";
+            var untimed = events.Count(e => e.Source is "LNK" or "JumpList" && UsedAt(e) is null && e.Path.StartsWith(letterPrefix, StringComparison.OrdinalIgnoreCase));
             if (untimed > 0) desc += $" Ora folosirii nu este cunoscută pentru {LogAnalyzer.Dfir.Language.RoText.Count(untimed, "urmă", "urme")} de fișier de pe litera suportului (Jump List personalizată): nu {(untimed == 1 ? "este" : "sunt")} în această listă.";
             var shownItems = windows.SelectMany(w => w.Items).OrderByDescending(i => i.Score).Take(15).ToList();
             var seen = shownItems.Select(i => T(i.Event)).Where(t => t is not null).Select(t => t!.Value)

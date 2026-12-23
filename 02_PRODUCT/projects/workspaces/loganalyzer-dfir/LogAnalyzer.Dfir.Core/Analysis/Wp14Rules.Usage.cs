@@ -63,13 +63,23 @@ public static partial class Wp14Rules
     /// </summary>
     internal static (List<string> Accounts, bool Direct) UsageAccounts(Ctx c, Observed m)
     {
+        if (!c.Stations.Several) return UsageAccounts(c, m, c.Events);
+        // a session of one computer says nothing about a connection on another one
+        var each = c.Sticks.Each().SelectMany(s => s.Media.Where(x => x.Key == m.Key).Select(x => UsageAccounts(c, x, s.Events)))
+            .Concat(c.Sticks.Unplaced.Where(x => x.Key == m.Key).Select(x => UsageAccounts(c, x, []))).ToList();
+        return (each.SelectMany(a => a.Accounts).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList(), each.Any(a => a.Direct));
+    }
+
+    /// <param name="logons">The records of the computer on which the medium was connected.</param>
+    private static (List<string> Accounts, bool Direct) UsageAccounts(Ctx c, Observed m, IReadOnlyList<TimelineEvent> logons)
+    {
         if (m.Serial.Length == 0) return ([], false);
         var volumeToSerial = c.Events.Where(e => e.Source == "MountedVolume" && F(e, "VolumeGuid").Length > 0)
             .GroupBy(e => F(e, "VolumeGuid"), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => MediaRegister.NormalizeSerial(F(g.First(), "Serial")), StringComparer.OrdinalIgnoreCase);
         var mounts = c.Events.Where(e => e.Source == "MountPoints2" && F(e, "VolumeGuid").Length > 0 && T(e) is not null)
             .Select(e => new VolumeMount(F(e, "Account"), F(e, "VolumeGuid"), T(e), e.EvidenceId)).ToList();
-        var sessions = MediaUsageRules.PairSessions(c.Events.Where(e => Ev(e, "Security", 4624, 4634, 4647) && T(e) is not null).Select(e =>
+        var sessions = MediaUsageRules.PairSessions(logons.Where(e => Ev(e, "Security", 4624, 4634, 4647) && T(e) is not null).Select(e =>
         {
             var name = F(e, "TargetUserName");
             return new LogonRecord(F(e, "TargetLogonId", "LogonId"), name.Length > 0 && !PlainPhrases.IsOwnMachineOrWindows(name, e.Host) ? name : "", F(e, "LogonType"), T(e)!.Value, e.EventId == "4624");
@@ -85,7 +95,9 @@ public static partial class Wp14Rules
 
     internal static void MediaUsageFindings(Ctx c, List<Finding> o)
     {
-        var media = ObservedUsb(c.Events).Where(m => m.Serial.Length > 0).OrderBy(m => m.Times.DefaultIfEmpty(DateTimeOffset.MaxValue).Min()).ToList();
+        // each computer with its own connections and sessions; a medium for which nothing says the computer has no session
+        var media = c.Sticks.Each().SelectMany(s => s.Media.Select(m => (Medium: m, s.Events))).Concat(c.Sticks.Unplaced.Select(m => (Medium: m, Events: (IReadOnlyList<TimelineEvent>)[])))
+            .Where(x => x.Medium.Serial.Length > 0).OrderBy(x => x.Medium.Times.DefaultIfEmpty(DateTimeOffset.MaxValue).Min()).ToList();
         if (media.Count == 0) return;
 
         // MountedDevices: volume GUID -> disk serial. The disk serial is not the volume serial that LNK files carry; that one comes from the boot record logged in 1006 (Observed.VolumeSerials).
@@ -94,19 +106,23 @@ public static partial class Wp14Rules
             .ToDictionary(g => g.Key, g => MediaRegister.NormalizeSerial(F(g.First(), "Serial")), StringComparer.OrdinalIgnoreCase);
         var mountEvents = c.Events.Where(e => e.Source == "MountPoints2" && F(e, "VolumeGuid").Length > 0 && T(e) is not null).ToList();
         var mounts = mountEvents.Select(e => new VolumeMount(F(e, "Account"), F(e, "VolumeGuid"), T(e), e.EvidenceId)).ToList();
-        var logonEvents = c.Events.Where(e => Ev(e, "Security", 4624, 4634, 4647) && T(e) is not null).ToList();
-        var sessions = MediaUsageRules.PairSessions(logonEvents.Select(e =>
+        var logonsOf = media.Select(x => x.Events).Distinct().ToDictionary(events => events, events =>
         {
-            var name = F(e, "TargetUserName");
-            return new LogonRecord(F(e, "TargetLogonId", "LogonId"), name.Length > 0 && !PlainPhrases.IsOwnMachineOrWindows(name, e.Host) ? name : "", F(e, "LogonType"), T(e)!.Value, e.EventId == "4624");
-        })).ToList();
+            var logons = events.Where(e => Ev(e, "Security", 4624, 4634, 4647) && T(e) is not null).ToList();
+            return (logons, MediaUsageRules.PairSessions(logons.Select(e =>
+            {
+                var name = F(e, "TargetUserName");
+                return new LogonRecord(F(e, "TargetLogonId", "LogonId"), name.Length > 0 && !PlainPhrases.IsOwnMachineOrWindows(name, e.Host) ? name : "", F(e, "LogonType"), T(e)!.Value, e.EventId == "4624");
+            })).ToList());
+        });
         var files = c.Events.Where(e => e.Source is "LNK" or "JumpList")
             .Select(e => new LinkedFile<TimelineEvent>(e, e.Path, F(e, "VolumeSerial"), F(e, "DriveType"), UsedAt(e)))
             .ToList();
 
         var observed = ObservedUsb(c.Events);
-        foreach (var m in media)
+        foreach (var (m, events) in media)
         {
+            var (logonEvents, sessions) = logonsOf[events];
             var connections = Connections(m);   // the window of a connection ends at its recorded removal, else at the next arrival
             var noArrival = connections.Count == 0;
             if (noArrival) connections = m.Times.OrderBy(t => t).Take(1).Select(t => new MediumConnection(t, null)).ToList();
