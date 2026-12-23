@@ -151,7 +151,7 @@ public static class ConnectionsFromHere
                 var address = Unescaped(v.Name[(colon + 1)..]);
                 if (!said.Add(port + ":" + address)) continue;   // one server has a key of each type
                 yield return new(Putty, true, address, NameOf(address), port, "", keys, v.Name, null, NoTime,
-                    "Conexiune pornită de la această stație prin PuTTY spre ", "Serverul a răspuns, iar cheia lui a fost acceptată; nu arată cu ce cont s-a intrat");
+                    "Conexiune pornită de la această stație prin PuTTY spre ", "Cheia unui server se păstrează după ce el a răspuns și cheia a fost acceptată; nu arată cu ce cont s-a intrat");
             }
         }
         foreach (var r in Sessions(reg, Putty, PuttyKey, unread)) yield return r;
@@ -218,7 +218,7 @@ public static class ConnectionsFromHere
     }
 
     /// <summary>For display: cut, cleaned, and without the quotes that would close the ones of the sentence.</summary>
-    internal static string Shown(string s, int max) => RemoteToolLogText.Sane(s, max).Replace('„', '"').Replace('”', '"').Replace('“', '"');
+    public static string Shown(string s, int max) => RemoteToolLogText.Sane(s, max).Replace('„', '"').Replace('”', '"').Replace('“', '"');
 
     private static readonly Regex Escapes = new("(?:%[0-9A-Fa-f]{2})+", RegexOptions.CultureInvariant, LogAnalyzer.Dfir.RegexDefaults.RuleMatchTimeout);
 

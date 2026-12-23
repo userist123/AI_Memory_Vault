@@ -144,6 +144,7 @@ public static class ArtifactKinds
         "MountPoints2" => "registrul MountPoints2",
         "UserAssist" => "UserAssist",
         "RecentDocs" => "lista documentelor recente",
+        "Căutări în Explorer" => "căutările din File Explorer",
         "OfficeMRU" => "lista de fișiere recente Office",
         "OpenSaveMRU" or "LastVisitedMRU" or "CIDSizeMRU" => "lista ferestrelor Deschide/Salvează",
         "ShellBags" => "ShellBags",

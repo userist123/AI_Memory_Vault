@@ -6,7 +6,7 @@ namespace LogAnalyzer.Dfir.Privacy;
 
 /// <summary>
 /// What the sentences about the own actions of an account hold and no pattern of an identifier finds: the name of a share, the name somebody gave to a saved session, a text typed where an
-/// address belongs. They are hidden whole. They are found by the sentence, which the case keeps, so a reopened case hides the same.
+/// address belongs, the words searched for in File Explorer. They are hidden whole. They are found by the sentence, which the case keeps, so a reopened case hides the same.
 /// </summary>
 public sealed partial class PiiMasker
 {
@@ -14,13 +14,14 @@ public sealed partial class PiiMasker
     public const string TypedHidden = "[ascuns]";
 
     // the fields that repeat such a text whole
-    private static readonly HashSet<string> TypedFields = new(StringComparer.OrdinalIgnoreCase) { "RemoteAddress", "SavedSession" };
+    private static readonly HashSet<string> TypedFields = new(StringComparer.OrdinalIgnoreCase) { "RemoteAddress", "SavedSession", "SearchedText" };
 
-    private static readonly string[] TypedSigns = [" de rețea", ", sesiunea „", @"\Sessions\", ConnectionsFromHere.NotAnAddress];
+    private static readonly string[] TypedSigns = [" de rețea", ", sesiunea „", @"\Sessions\", ConnectionsFromHere.NotAnAddress, "Text căutat în File Explorer"];
     private static readonly Regex TypedText = Make(
         // the server stays for the patterns of the names, what follows it does not
         @"(?<pre>(?:unitatea de rețea [^„\r\n]{1,24} spre|unităților de rețea:) „(?:\\\\[^\\”\r\n]{1,260}\\|[A-Za-z]{2,8}://[^/”\r\n]{1,260}/))[^”\r\n]+" +
         @"|(?<pre>Adresă salvată în (?:PuTTY|WinSCP), sesiunea „)[^”\r\n]+" +
+        @"|(?<pre>Text căutat în File Explorer, păstrat [^\r\n]{1,300}?: „)[^”\r\n]+" +
         @"|(?<pre>\\(?:PuTTY|WinSCP 2)\\Sessions\\)[^\\\r\n]+" +
         @"|(?<pre>„)[^„”\r\n]+(?=”" + Regex.Escape(ConnectionsFromHere.NotAnAddress) + ")");
     private static readonly Regex RemoteUser = Make(@", cu numele de utilizator „(?<u>[^”\r\n]{1,400})”");

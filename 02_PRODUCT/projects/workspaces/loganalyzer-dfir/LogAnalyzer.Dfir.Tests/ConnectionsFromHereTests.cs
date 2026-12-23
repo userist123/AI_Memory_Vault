@@ -131,8 +131,8 @@ public sealed class ConnectionsFromHereTests : IDisposable
         });
         Assert.Equal(
         [
-            "Conexiune pornită de la această stație prin PuTTY spre „srv01”, portul 22" + Kept + "Serverul a răspuns, iar cheia lui a fost acceptată; nu arată cu ce cont s-a intrat.",
-            "Conexiune pornită de la această stație prin PuTTY spre „2001:db8::7”, portul 2222" + Kept + "Serverul a răspuns, iar cheia lui a fost acceptată; nu arată cu ce cont s-a intrat.",
+            "Conexiune pornită de la această stație prin PuTTY spre „srv01”, portul 22" + Kept + "Cheia unui server se păstrează după ce el a răspuns și cheia a fost acceptată; nu arată cu ce cont s-a intrat.",
+            "Conexiune pornită de la această stație prin PuTTY spre „2001:db8::7”, portul 2222" + Kept + "Cheia unui server se păstrează după ce el a răspuns și cheia a fost acceptată; nu arată cu ce cont s-a intrat.",
             "Adresă salvată în PuTTY, sesiunea „server date”, are o parolă de proxy salvată: „srv02”, portul 22, cu numele de utilizator „ion.popescu”" + Kept + "Nu arată că s-a pornit o conexiune.",
             "Adresă salvată în WinSCP, sesiunea „ion@srv03”, are o parolă salvată: „srv03.unitate.example”, cu numele de utilizator „ion”" + Kept + "Nu arată că s-a pornit o conexiune.",
         ], rows.Select(e => e.Summary));

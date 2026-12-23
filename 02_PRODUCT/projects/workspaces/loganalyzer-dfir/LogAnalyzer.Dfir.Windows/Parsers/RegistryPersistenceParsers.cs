@@ -68,7 +68,7 @@ public sealed class UserHiveParser : EvidenceParserBase
 
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "UserHiveParser", Version = "1.2", Artifact = "Hive utilizator (NTUSER.DAT) — UserAssist, Run/RunOnce, RecentDocs, Office MRU, ShellBags (BagMRU), liste Deschide/Salvează (ComDlg32), ultima folosire a camerei și a microfonului (ConsentStore), conexiunile spre alte calculatoare (Remote Desktop, unități de rețea, PuTTY, WinSCP)",
+        ParserId = "UserHiveParser", Version = "1.2", Artifact = "Hive utilizator (NTUSER.DAT) — UserAssist, Run/RunOnce, RecentDocs, Office MRU, ShellBags (BagMRU), liste Deschide/Salvează (ComDlg32), ultima folosire a camerei și a microfonului (ConsentStore), conexiunile spre alte calculatoare (Remote Desktop, unități de rețea, PuTTY, WinSCP), căutările din File Explorer (WordWheelQuery)",
         SourceTypes = ["ntuser_hive"], FileNames = ["NTUSER.DAT", "NTUSER*.hiv", "HKCU.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["UserAssist versiunea 5 (Windows 7 – 11, 72 de octeți) și versiunea 3 (XP, 16 octeți)", "Run / RunOnce (REG_SZ, REG_EXPAND_SZ neexpandat)", "RunMRU (ordinea din MRUList) și TypedPaths (url1 = cea mai nouă); doar intrarea cea mai nouă are ora cheii",
@@ -84,6 +84,7 @@ public sealed class UserHiveParser : EvidenceParserBase
             "Listele ComDlg32 (OpenSavePidlMRU, LastVisitedPidlMRU, CIDSizeMRU) arată că un fișier sau folder a fost ales într-o fereastră comună Deschide/Salvează sub acest cont, la un moment nedatat; nu dovedesc că fișierul a fost citit sau scris și nu arată cine era la tastatură. Doar intrarea cea mai nouă a unei chei primește ora cheii; datele de după nume din CIDSizeMRU nu sunt interpretate. O subcheie ComDlg32 deteriorată poate face ilizibile subcheile care urmează după ea în ordinea din registru (limitare a cititorului de registru); fiecare listă ilizibilă apare ca lipsă separată. Validate pe un hive real de laborator (comparat cu SHGetPathFromIDListW) și pe hive-uri sintetice.",
             CapabilityUseLimit,
             "Conexiunile spre alte calculatoare (Remote Desktop, unități de rețea, PuTTY, WinSCP): registrul păstrează adresa, nu dacă s-a reușit și nici ce s-a făcut acolo; ora este a ultimei scrieri a cheii, nu a unei conexiuni; o sesiune doar salvată în PuTTY sau WinSCP nu arată o conexiune; parolele salvate nu sunt citite; verificat doar pe registre sintetice.",
+            "Căutările din File Explorer (WordWheelQuery): textul scris în caseta de căutare, în ordinea din MRUListEx; numai cea mai nouă are ora cheii; nu arată ce s-a găsit sau s-a deschis; verificat doar pe registre sintetice.",
             "ShellBags din NTUSER.DAT (BagMRU) acoperă în principal Windows XP și locuri speciale; pe Windows 7+ folderele locale sunt în UsrClass.dat. Ora cheii BagMRU este ultima actualizare a intrării de către Explorer, nu prima deschidere, iar orele din elementul shell sunt DOS (oră locală fără fus orar, 2 s).",
         ],
         Status = ParserMaturity.Validated,
@@ -145,6 +146,7 @@ public sealed class UserHiveParser : EvidenceParserBase
         UserActivity.Guarded(RemoteTools.ConnectionsFromHere.EventSource, result, () => RemoteTools.ConnectionsFromHere.Read(reg, owner, item, sink, result, ct));
         EmitMountPoints2(reg, item, sink, result, ct);
         EmitTypedCommands(reg, item, sink, result);
+        UserActivity.Guarded(UserActivityAnalysis.Searches, result, () => UserActivity.Searches(reg, item, sink, result, ct));
         // E7: what the user opened or browsed. A damaged structure is a reported gap; the rest of the hive is still read.
         UserActivity.Guarded("RecentDocs", result, () => UserActivity.RecentDocs(reg, item, sink, result, ct));
         UserActivity.Guarded("Office MRU", result, () => UserActivity.OfficeMru(reg, item, sink, result, ct));

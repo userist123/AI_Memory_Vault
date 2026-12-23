@@ -134,6 +134,7 @@ namespace LogAnalyzer.UI.ViewModels
             "MUICache" => "Program folosit de utilizator (MUICache)",
             "ShellBags" => "Folder deschis în Explorer",
             "RecentDocs" => "Document folosit recent",
+            LogAnalyzer.Dfir.Analysis.UserActivityAnalysis.Searches => "Text căutat în File Explorer",
             "OfficeMRU" => "Document deschis în Office",
             "OpenSaveMRU" or "LastVisitedMRU" or "CIDSizeMRU" => "Fereastra Deschide/Salvează",
             "DeletedRegistryKey" => "Urmă de cheie ștearsă",

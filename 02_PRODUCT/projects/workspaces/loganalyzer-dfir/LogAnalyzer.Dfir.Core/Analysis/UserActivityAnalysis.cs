@@ -68,7 +68,7 @@ public sealed class UserActivityReport
         Total == 0
             ? "Activitatea utilizatorului: nicio urmă ShellBags, RecentDocs, Office MRU, Deschide/Salvează sau Coș de reciclare ($I) în sursele citite; asta nu dovedește că nu s-a întâmplat nimic (hive-urile utilizatorilor sau Coșul pot să nu fi fost colectate: profilul „Complet”)."
             : $"Activitatea utilizatorului: {RoText.Count(Total, "urmă", "urme")} (ShellBags {RoText.Number(Count(UserActivityAnalysis.ShellBags))}, RecentDocs {RoText.Number(Count(UserActivityAnalysis.RecentDocs))}, Office MRU {RoText.Number(Count(UserActivityAnalysis.OfficeMru))}, " +
-              $"fișiere alese în Deschide/Salvează {RoText.Number(Count(UserActivityAnalysis.OpenSaveMru))}, foldere de program din Deschide/Salvează {RoText.Number(Count(UserActivityAnalysis.LastVisitedMru))}, Coș de reciclare {RoText.Number(Count(UserActivityAnalysis.RecycleBin))}{Also(UserActivityAnalysis.Connections, "conexiuni spre alte calculatoare")}) · " +
+              $"fișiere alese în Deschide/Salvează {RoText.Number(Count(UserActivityAnalysis.OpenSaveMru))}, foldere de program din Deschide/Salvează {RoText.Number(Count(UserActivityAnalysis.LastVisitedMru))}, Coș de reciclare {RoText.Number(Count(UserActivityAnalysis.RecycleBin))}{Also(UserActivityAnalysis.Connections, "conexiuni spre alte calculatoare")}{Also(UserActivityAnalysis.Searches, "căutări în Explorer")}) · " +
               (HasFolders ? $"în foldere clasificate: {RoText.Number(Classified.Count)} · " : "foldere clasificate: nedefinite în profil · ") +
               $"pe volume amovibile (confirmate de istoricul dispozitivelor): {RoText.Number(Removable.Count)} · posibil amovibile: {RoText.Number(PossibleRemovable.Count)} · șterse din foldere clasificate sau de pe volume amovibile: {RoText.Number(Deleted.Count)}.";
 }
@@ -91,10 +91,12 @@ public static class UserActivityAnalysis
 
     /// <summary>What an account reached from this station: a row is about a computer, not about a path, so it is never read against folders or letters.</summary>
     public const string Connections = RemoteTools.ConnectionsFromHere.EventSource;
+    /// <summary>What was typed in the search box of File Explorer: a text, not a path, whatever it looks like.</summary>
+    public const string Searches = "Căutări în Explorer";
 
-    private static readonly HashSet<string> Sources = new(StringComparer.Ordinal) { ShellBags, RecentDocs, OfficeMru, OpenSaveMru, LastVisitedMru, RecycleBin, Connections };
+    private static readonly HashSet<string> Sources = new(StringComparer.Ordinal) { ShellBags, RecentDocs, OfficeMru, OpenSaveMru, LastVisitedMru, RecycleBin, Connections, Searches };
 
-    private static bool HasNoPath(string source) => source == Connections;
+    private static bool HasNoPath(string source) => source is Connections or Searches;
 
     /// <summary>Whether a timeline source is one of the user-activity sources (the view, the rules and the saved context use the same list).</summary>
     public static bool IsSource(string source) => Sources.Contains(source);
@@ -114,6 +116,8 @@ public static class UserActivityAnalysis
         LastVisitedMru => "fără oră proprie: doar cea mai recentă intrare a listei LastVisitedMRU primește ora cheii",
         RecycleBin when timeKnown => "ora ștergerii, scrisă când elementul a fost mutat în Coșul de reciclare ($I)",
         RecycleBin => "ora ștergerii este necunoscută în metadate",
+        Searches when timeKnown => "ora ultimei scrieri a cheii WordWheelQuery: se aplică doar celei mai noi căutări",
+        Searches => "fără oră proprie: doar cea mai nouă căutare primește ora cheii",
         Connections when timeKnown => "ultima scriere a cheii din registru; nu este neapărat ora unei conexiuni",
         Connections => "fără oră proprie: registrul nu spune când a fost",
         _ => "",
@@ -128,6 +132,7 @@ public static class UserActivityAnalysis
         LastVisitedMru => "LastVisitedMRU (ultimul folder al unui program în Deschide/Salvează)",
         RecycleBin => "Coș de reciclare ($I)",
         Connections => "Conexiuni spre alte calculatoare (registrul contului)",
+        Searches => "Căutări în Explorer (WordWheelQuery)",
         _ => source,
     };
 
@@ -213,7 +218,7 @@ public static class UserActivityAnalysis
         IReadOnlyList<string>? sameChoiceLists = null)
     {
         if (HasNoPath(e.Source)) evaluate = false;
-        var path = e.Source == RecycleBin && F(e, "OriginalPath").Length > 0 ? F(e, "OriginalPath") : e.Source == Connections ? F(e, "RemoteAddress") is { Length: > 0 } address ? address : e.Dns + e.RemoteIp : e.Path;
+        var path = e.Source == RecycleBin && F(e, "OriginalPath").Length > 0 ? F(e, "OriginalPath") : e.Source == Connections ? F(e, "RemoteAddress") is { Length: > 0 } address ? address : e.Dns + e.RemoteIp : e.Source == Searches ? F(e, "SearchedText") : e.Path;
         var resolvedPath = e.Source == ShellBags || IsDialogList(e.Source) ? F(e, "ResolvedPath") : "";
         var normalized = ClassifiedAccess.Normalize(resolvedPath.Length > 0 ? resolvedPath : path, volumeMap);
         var root = "";
@@ -252,7 +257,7 @@ public static class UserActivityAnalysis
         var parts = new List<string>();
         switch (e.Source)
         {
-            case Connections:
+            case Connections or Searches:
                 parts.Add(e.Summary);
                 break;
             case ShellBags:
