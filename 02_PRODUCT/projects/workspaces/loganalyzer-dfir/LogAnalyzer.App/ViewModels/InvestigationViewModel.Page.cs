@@ -149,8 +149,12 @@ namespace LogAnalyzer.UI.ViewModels
             var rejected = ClosureSection.Rejected(r.Case, r.Findings);
             var standing = r.Findings.Where(f => !rejected.ContainsKey(f.FindingId)).ToList();
             int Graves(IEnumerable<Finding> of) => of.Count(f => f.Severity >= Severity.High && !rejected.ContainsKey(f.FindingId));
-            Summary = $"{r.Timeline.Count.ToString("N0", Ro)} evenimente · {standing.Count(f => f.Severity == Severity.Critical)} critice · {standing.Count(f => f.Severity == Severity.High)} ridicate · "
-                    + (rejected.Count == 0 ? "" : $"{RoText.Count(rejected.Count, "respinsă de revizor", "respinse de revizor")} · ") + $"{r.Findings.Count} constatări · {ReadingNotes.Missing(r.Gaps).Count} goluri · " + ofCase + after;
+            Summary = string.Join(" · ", new[]
+            {
+                RoText.Count(r.Timeline.Count, "eveniment", "evenimente"), RoText.Count(standing.Count(f => f.Severity == Severity.Critical), "critică", "critice"),
+                RoText.Count(standing.Count(f => f.Severity == Severity.High), "ridicată", "ridicate"), rejected.Count == 0 ? "" : RoText.Count(rejected.Count, "respinsă de revizor", "respinse de revizor"),
+                RoText.Count(r.Findings.Count, "constatare", "constatări"), RoText.Count(ReadingNotes.Missing(r.Gaps).Count, "gol", "goluri"), ofCase,
+            }.Where(t => t.Length > 0)) + after;
             SequenceSummary = SequenceFindings.Count == 0
                 ? "Secvențe combinate: nicio secvență observată în sursele colectate; asta nu dovedește că nu s-a întâmplat nimic (o sursă necolectată dă „pas neobservat”, nu absență)."
                 : $"Secvențe combinate: {SequenceFindings.Count} ({Graves(SequenceFindings)} ridicate). Fiecare arată faptele observate, în ordine, și pașii neobservați; nu stabilește scopul.";

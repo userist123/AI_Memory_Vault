@@ -186,7 +186,7 @@ public sealed class WorkflowTabWave19Tests : IDisposable
         // „Acasă”, as its page builds it from the same result (the page itself needs a window)
         LogAnalyzer.Dfir.Home.HomeSummary Home() => LogAnalyzer.Dfir.Home.HomeAggregator.Build(HomeViewModel.AsTheCaseSays(HomeBuilder.Build(loaded.Result, ws, null, null).Inputs, loaded.Result, closed: false));
         Assert.True(page.ShowLoaded(loaded));
-        Assert.Contains(" · 1 critice · 1 ridicate · 2 constatări · ", page.Summary);
+        Assert.Contains(" · 1 critică · 1 ridicată · 2 constatări · ", page.Summary);
         Assert.StartsWith("CRITICĂ · ", page.CardGravest[0]);
         Assert.DoesNotContain("respins", page.CardCounts + string.Join("\n", page.CardGravest));
         Assert.Equal("Da: 2 constatări de severitate ridicată sau critică.", Home().Problem);
@@ -198,7 +198,7 @@ public sealed class WorkflowTabWave19Tests : IDisposable
         page.WorkflowReason = "stick-ul este al unității";
         page.WorkflowReviewChosenCommand.Execute(page.WorkflowReviews.Where(r => r.FindingId == "F-002").ToArray());
         Assert.Equal("Decizia pentru F-002: fals pozitiv.", page.DecisionAnswer);
-        Assert.Contains(" · 0 critice · 1 ridicate · 1 respinsă de revizor · 2 constatări · ", page.Summary);
+        Assert.Contains(" · 0 critice · 1 ridicată · 1 respinsă de revizor · 2 constatări · ", page.Summary);
         Assert.EndsWith(end, page.Summary);   // the state of the case stays after it
         Assert.EndsWith(" Dintre ele, una este respinsă de revizor ca fals pozitiv.", page.CardCounts);
         Assert.StartsWith("RIDICATĂ · ", page.CardGravest[0]);
