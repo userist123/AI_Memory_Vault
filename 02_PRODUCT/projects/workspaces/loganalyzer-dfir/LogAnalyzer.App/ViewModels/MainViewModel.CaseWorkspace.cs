@@ -217,7 +217,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                WorkspaceSourceLine = $"Cazul {ws.Info.CaseId} nu a putut fi încărcat în paginile avansate ({ex.GetType().Name}): {ex.Message}. Paginile avansate pot fi goale sau incomplete.";
+                WorkspaceSourceLine = $"Cazul {ws.Info.CaseId} nu a putut fi încărcat în paginile avansate: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')}. Paginile avansate pot fi goale sau incomplete.";
                 // nothing of the case shown before stays on the pages under this one's name
                 _timelineHosts = null;
                 Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
@@ -227,7 +227,7 @@ namespace LogAnalyzer.UI.ViewModels
                     ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats();
                     await RunAnalysisAsync(announce: false);
                 }
-                catch (Exception dex) when (dex is not OutOfMemoryException) { StatusMessage = "Paginile avansate nu au putut fi golite: " + dex.Message; }
+                catch (Exception dex) when (dex is not OutOfMemoryException) { StatusMessage = "Paginile avansate nu au putut fi golite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(dex); }
                 try { _auditService.LogAction("CASE_WORKSPACE_FAILED", $"{ws.Info.CaseId}: {ex.GetType().Name}: {ex.Message}"); } catch (Exception aex) when (aex is IOException or UnauthorizedAccessException) { }
             }
             finally { _workspaceGate.Release(); }

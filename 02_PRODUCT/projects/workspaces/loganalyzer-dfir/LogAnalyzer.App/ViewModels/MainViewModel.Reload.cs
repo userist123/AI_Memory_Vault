@@ -104,7 +104,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 Events.Clear();
                 EvtxRowsText = "Evenimentele nu au putut fi citite din baza locală.";
-                StatusMessage = $"Evenimentele nu au putut fi citite din baza locală: {ex.Message}";
+                StatusMessage = $"Evenimentele nu au putut fi citite din baza locală: {ErrorText.Of(ex)}";
                 AskAboutDamage(ex);
             }),
             () => EvtxRowsText = SlowText);
@@ -138,7 +138,7 @@ namespace LogAnalyzer.UI.ViewModels
                 RegistryArtifacts.Clear();
                 RegistryRowsText = "Artefactele de registru nu au putut fi citite din baza locală.";
                 IsRegistryEmpty = false;
-                StatusMessage = $"Artefactele de registru nu au putut fi citite din baza locală: {ex.Message}";
+                StatusMessage = $"Artefactele de registru nu au putut fi citite din baza locală: {ErrorText.Of(ex)}";
                 AskAboutDamage(ex);
             }),
             () => RegistryRowsText = RegistryEmptyText = SearchingText);
@@ -173,7 +173,7 @@ namespace LogAnalyzer.UI.ViewModels
                 // Nothing loaded: the timeline stays empty (no sample data is ever shown as evidence), and the page says why.
                 TimelineItems.Clear();
                 TimelineRowsText = TimelineEmptyText = "Cronologia nu a putut fi citită din baza locală.";
-                StatusMessage = $"Cronologia nu a putut fi citită din baza locală: {ex.Message}";
+                StatusMessage = $"Cronologia nu a putut fi citită din baza locală: {ErrorText.Of(ex)}";
                 AskAboutDamage(ex);
             }),
             () => TimelineRowsText = TimelineEmptyText = SlowText);
@@ -239,7 +239,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void StatisticsFailed(Exception ex)
         {
             _statusOfTotals = null;
-            StatusMessage = $"Statisticile nu au putut fi calculate: {ex.Message}";
+            StatusMessage = $"Statisticile nu au putut fi calculate: {ErrorText.Of(ex)}";
         }
 
         /// <summary>Gives the empty part of the database file back to the disk, once every page has what it shows.</summary>
@@ -253,7 +253,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>A file that stays larger than it has to be is no failure of the pages: the next start tries again.</summary>
         private void CompactionFailed(Exception ex)
         {
-            if (ex is not (Microsoft.Data.Sqlite.SqliteException or System.IO.IOException)) StatusMessage = $"Baza locală nu a putut fi compactată: {ex.Message}";
+            if (ex is not (Microsoft.Data.Sqlite.SqliteException or System.IO.IOException)) StatusMessage = $"Baza locală nu a putut fi compactată: {ErrorText.Of(ex)}";
         }
 
         private RuleCatalog? _ruleCatalog;

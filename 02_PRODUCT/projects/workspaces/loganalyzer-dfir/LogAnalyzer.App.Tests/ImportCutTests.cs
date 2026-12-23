@@ -116,6 +116,46 @@ public sealed class ImportCutTests : IDisposable
         Assert.Equal("rândul 4 este tăiat", broke!.Message);
     }
 
+    [Fact]
+    public async Task A_CSV_that_gave_no_row_has_a_record_of_its_own_in_the_chain_of_custody_with_the_reason()
+    {
+        var db = Start();
+        db.ClearDatabase();
+        var chain = Path.Combine(_dir, "custodie.ndjson");
+        var custody = new LogAnalyzer.UI.Services.ChainOfCustodyService(chain);
+        var intake = new LogAnalyzer.UI.Services.EvidenceIntakeService(new LogAnalyzer.UI.Services.SecurePathService(), custody);
+        Set("_evidenceIntake", intake);
+        Set("_triageCsvParser", new LogAnalyzer.Infrastructure.Parsers.TriageCsvParser());
+        async Task<(int Rows, List<string> Errors, string? Record)> Import(string name, string content, bool received = true)
+        {
+            var file = Path.Combine(_dir, name);
+            File.WriteAllText(file, content);
+            if (received) intake.Import(file, "test");
+            var errors = new List<string>();
+            var rows = await (Task<int>)Call("IngestCsvFileAsync", file, errors, Run())!;
+            var last = File.ReadLines(chain).Last();
+            return (rows, errors, last.Contains("EVIDENCE_NOT_READ", StringComparison.Ordinal) ? System.Text.Json.JsonDocument.Parse(last).RootElement.GetProperty("Details").GetString() : null);
+        }
+
+        var refused = await Import("necunoscut.csv", "alfa,beta\n1,2\n");
+        Assert.Equal(0, refused.Rows);
+        Assert.StartsWith("necunoscut.csv (CSV): nu recunosc coloanele", Assert.Single(refused.Errors));
+        Assert.EndsWith(" Din acest fișier nu este nimic în pagini.", refused.Errors[0]);
+        Assert.Contains("Reason=necunoscut.csv (CSV): nu recunosc coloanele", refused.Record);
+        var receipt = File.ReadLines(chain).First(l => l.Contains("EVIDENCE_IMPORTED", StringComparison.Ordinal));
+        var sha = System.Text.RegularExpressions.Regex.Match(receipt, "SHA256=([0-9a-f]{64})").Groups[1].Value;
+        Assert.Contains("SHA256=" + sha, refused.Record);                  // about the same content that was received
+
+        var read = await Import("evenimente.csv", "Level,Date and Time,Source,Event ID,Task Category\nInformation,2026-04-25 10:00:00,sursa,4624,Logon\n");
+        Assert.Equal((1, null), (read.Rows, read.Record));
+        Assert.True(custody.Verify());
+
+        // the record cannot be written: the import goes on and says it
+        var lost = await Import("altul.csv", "gama,delta\n1,2\n", received: false);
+        Assert.Equal((2, null), (lost.Errors.Count, lost.Record));
+        Assert.Contains("lanțul de custodie spune numai că fișierul a fost primit", lost.Errors[1]);
+    }
+
     // ───────────── the window is closed, the power goes ─────────────
 
     [Fact]

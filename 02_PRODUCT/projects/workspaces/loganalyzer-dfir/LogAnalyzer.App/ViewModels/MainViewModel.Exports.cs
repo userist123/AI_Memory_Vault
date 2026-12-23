@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Dfir.Language;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -81,6 +82,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (WaitsForOlderRows is { } waits) { StatusMessage = waits + " Exportați după ce se termină; nu s-a creat niciun fișier."; return null; }
             _workspaceGate.Wait(0);     // free: this thread has just seen it, and only this thread takes it
             _exporting = true;
+            _exportOf = _replacementsSaid;
             var held = new HeldData(this);
             _ = SayWhatTheExportWaitsFor(held);
             return held;
@@ -91,6 +93,32 @@ namespace LogAnalyzer.UI.ViewModels
             private volatile bool _over;
             public bool Over => _over;
             public void Dispose() { _over = true; owner._exporting = false; owner._workspaceGate.Release(); }
+        }
+
+        /// <summary>Which data the pages showed when the export began (<see cref="Replacements"/>).</summary>
+        private int _exportOf;
+
+        internal const string NotExported = "Exportul nu s-a făcut și nu s-a creat niciun fișier. ";
+
+        /// <summary>
+        /// Asked after the last read of an export and before its file is written. True = an older version of the application has put its own data in the working database since the export
+        /// began, so the source line, the alerts and the hashes do not belong to the rows that were read: no file is made, the pages say it and are read again.
+        /// </summary>
+        private bool ReplacedMeanwhile()
+        {
+            SayWhatAnOlderVersionDid();
+            if (_replacementsSaid == _exportOf) return false;
+            _ = SayAfterTheAnalysis(NotExported + OlderVersionNotice);
+            return true;
+        }
+
+        /// <summary>An older version put its own data in the working database while the rows of a table were written.</summary>
+        private sealed class ReplacedWhileWrittenException : Exception;
+
+        /// <summary>Asked when the last row of a table is written and before the file gets the name that was chosen: it never holds rows of two sets of data, nor of one the pages did not show.</summary>
+        private void StopWhenReplaced()
+        {
+            if (Replacements() != _exportOf) throw new ReplacedWhileWrittenException();
         }
 
         private string? WaitsForOlderRows => SlowText is var text && text != SearchingText ? text : null;
@@ -158,7 +186,8 @@ namespace LogAnalyzer.UI.ViewModels
             };
         }
 
-        private async Task SaveTableCsvAsync(TableCsv table, string filters)
+        /// <param name="ofThePages">The rows are those of the pages, so the data is held (<see cref="HoldDataForExport"/>); false = the alerts of live monitoring, which no import replaces.</param>
+        private async Task SaveTableCsvAsync(TableCsv table, string filters, bool ofThePages)
         {
             var dialog = new SaveFileDialog
             {
@@ -170,17 +199,23 @@ namespace LogAnalyzer.UI.ViewModels
             var unfinished = file + ".incomplet";
             int written = 0;
             StatusMessage = $"Se scrie tabelul „{table.Title}” ({LogAnalyzer.Dfir.Language.RoText.Count(table.Count, "rând", "rânduri")})…";
-            var refused = await Task.Run(() => LogAnalyzer.UI.Services.ExportAudit.Run(caseId, "csv", table.Count, file, () =>
+            string? refused;
+            try
             {
-                try
+                refused = await Task.Run(() => LogAnalyzer.UI.Services.ExportAudit.Run(caseId, "csv", table.Count, file, () =>
                 {
-                    if (File.Exists(file)) using (File.Open(file, FileMode.Open, FileAccess.Write, FileShare.None)) { }   // open in another program: said now, not after the last row
-                    // the application can be closed meanwhile: a half-written file would be a silent cut, so the name that was chosen appears with the last row
-                    using (var writer = new StreamWriter(unfinished, false, Encoding.UTF8)) written = table.Write(new PasswordFreeCsv(writer), filters + " " + PasswordFreeCsv.Notice);
-                    File.Move(unfinished, file, overwrite: true);
-                }
-                catch { File.Delete(unfinished); throw; }
-            }));
+                    try
+                    {
+                        if (File.Exists(file)) using (File.Open(file, FileMode.Open, FileAccess.Write, FileShare.None)) { }   // open in another program: said now, not after the last row
+                        // the application can be closed meanwhile: a half-written file would be a silent cut, so the name that was chosen appears with the last row
+                        using (var writer = new StreamWriter(unfinished, false, Encoding.UTF8)) written = table.Write(new PasswordFreeCsv(writer), filters + " " + PasswordFreeCsv.Notice);
+                        if (ofThePages) StopWhenReplaced();
+                        File.Move(unfinished, file, overwrite: true);
+                    }
+                    catch { File.Delete(unfinished); throw; }
+                }));
+            }
+            catch (ReplacedWhileWrittenException) { ReplacedMeanwhile(); return; }
             if (refused is not null) { ShowExportRefused(refused); return; }
             StatusMessage = $"Export CSV, tabelul „{table.Title}”: {written} rânduri (toate paginile)."
                 + (written != table.Count ? " Datele s-au schimbat în timpul exportului: fișierul poate avea rânduri lipsă sau repetate." : "");
@@ -196,9 +231,9 @@ namespace LogAnalyzer.UI.ViewModels
             try
             {
                 await SaveTableCsvAsync(TableCsv.Alerts(LiveAlerts.ToList(), "Alerte_timp_real", "Alerte ale monitorizării în timp real"),
-                    $"Alertele păstrate în pagină (cel mult {LiveAlertRows}). Nu fac parte din datele cazului. {_liveAlertList.Note}".TrimEnd());
+                    $"Alertele păstrate în pagină (cel mult {LiveAlertRows}). Nu fac parte din datele cazului. {_liveAlertList.Note}".TrimEnd(), ofThePages: false);
             }
-            catch (Exception ex) { StatusMessage = $"Alertele nu au putut fi salvate: {ex.Message}"; }
+            catch (Exception ex) { StatusMessage = $"Alertele nu au putut fi salvate: {ErrorText.Of(ex)}"; }
         }
 
         /// <summary>What the session report, STIX and MISP cover: the source, the volume, the period, and what is not in them. Reads the working database: not on the window's thread.</summary>
@@ -241,7 +276,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>
         /// What the AD / station reports were made from, or null with the reason shown: the numbers and findings belong to the last analysis, so a report
-        /// is refused while an analysis runs and when the events in the store are no longer the ones that were analysed. The caller holds the data (<see cref="HoldDataForExport"/>).
+        /// is refused while an analysis runs and when the events in the store are no longer the ones that were analysed: also when they are as many, but an older version of the application put them
+        /// there. The caller holds the data (<see cref="HoldDataForExport"/>).
         /// </summary>
         private async Task<AdReportScope?> AdScope()
         {
@@ -256,12 +292,18 @@ namespace LogAnalyzer.UI.ViewModels
                     var (read, why) = AdEvents(stored, analysed);
                     return why is null ? (AdReportScope.From(read, _databaseService.GetEventsCount(null!, null!, null!) - (stored.Count - read.Count)) with { Missing = missing }, null) : ((AdReportScope?)null, why);
                 });
-                if (refusal is null) return scope;
-                StatusMessage = refusal;
+                if (ReplacedMeanwhile()) return null;
+                if (refusal is null && _analysisOf == _replacementsSaid) return scope;
+                StatusMessage = refusal ?? NotTheAnalysedData;
             }
-            catch (Exception ex) { StatusMessage = $"Raportul nu poate fi făcut: evenimentele nu au putut fi citite ({ex.Message})."; }
+            catch (Exception ex) { StatusMessage = $"Raportul nu poate fi făcut: evenimentele nu au putut fi citite ({ErrorText.Of(ex).TrimEnd('.')})."; }
             return null;
         }
+
+        /// <summary>Which data the numbers and findings of the last analysis were counted in (<see cref="Replacements"/>).</summary>
+        private int _analysisOf;
+
+        private const string NotTheAnalysedData = "Datele din baza de lucru nu mai sunt cele analizate. Rulați din nou analiza, apoi exportați; nu s-a creat niciun fișier.";
 
         internal const string NoEvtxForAdReport =
             "Cazul deschis nu are evenimente citite din fișiere de jurnal Windows (.evtx). Raportul AD / stație se face numai din astfel de evenimente, nu din rândurile cronologiei; nu s-a creat niciun fișier.";
@@ -274,13 +316,19 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var read = stored.Where(e => e.XmlData != AdvancedCaseData.CaseTimelineMarker).ToList();
             if (read.Count == 0 && stored.Count > 0) return (read, NoEvtxForAdReport);
-            return (read, read.Count == analysed ? null : "Datele din baza de lucru nu mai sunt cele analizate. Rulați din nou analiza, apoi exportați; nu s-a creat niciun fișier.");
+            return (read, read.Count == analysed ? null : NotTheAnalysedData);
         }
 
         /// <summary>The alerts that are detections (the synthetic „test alert” is never reported).</summary>
         private List<DetectedIssue> ReportableIssues() => DetectedIssues.Where(i => !i.IsTestAlert).ToList();
 
-        private string ReportHashes() => HashesForReport(WorkspaceSourceLine, _currentSessionHashes);
+        /// <summary>What the session report says of the integrity of its data: the hashes of the loaded files; for the case the pages show, its recheck in the words of the screen.</summary>
+        private string ReportHashes() =>
+            _workspaceCaseId.Length > 0 && Investigation.CurrentResult?.Case?.Info.CaseId == _workspaceCaseId ? CaseIntegrity(_workspaceCaseId, Investigation.IntegrityLine)
+            : HashesForReport(WorkspaceSourceLine, _currentSessionHashes);
+
+        internal static string CaseIntegrity(string caseId, string recheck) =>
+            $"Cazul {caseId}: {recheck.TrimEnd('.')}. Este rezultatul arătat și pe ecran; reverificarea probelor se face în pagina „Investigație completă”, nu la scrierea acestui raport.";
 
         /// <summary>
         /// The import hashes belong to the files loaded with „Încarcă jurnale”. When the pages show a case instead (or a case failed to load), they are

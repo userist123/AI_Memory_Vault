@@ -235,14 +235,31 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) { broke = ex; }
             // Never skip a file silently: the operator must know what is missing from the analysis.
-            if (broke is not null) importErrors.Add(BrokenOff(file, "CSV", broke, n, run));
-            else if (!run.StopAsked)
+            var problem = report.Problem(Path.GetFileName(file));
+            if (broke is not null)
             {
-                if (n == 0) run.GaveNothing(file);
-                if (report.Problem(Path.GetFileName(file)) is { } why) importErrors.Add(n > 0 ? why : why + " Din acest fișier nu este nimic în pagini.");
-                else if (n == 0) importErrors.Add($"{Path.GetFileName(file)} (CSV): nu s-a recunoscut niciun rând; din acest fișier nu este nimic în pagini.");
+                importErrors.Add(BrokenOff(file, "CSV", broke, n, run));
+                if (n == 0) KeepAsNotRead(file, ErrorText.Of(broke), importErrors);
             }
+            else if (n == 0 && !run.StopAsked)
+            {
+                run.GaveNothing(file);
+                importErrors.Add(problem is not null ? problem + " Din acest fișier nu este nimic în pagini."
+                    : $"{Path.GetFileName(file)} (CSV): nu s-a recunoscut niciun rând; din acest fișier nu este nimic în pagini.");
+                KeepAsNotRead(file, problem ?? "nu s-a recunoscut niciun rând.", importErrors);
+            }
+            else if (problem is not null && !run.StopAsked) importErrors.Add(problem);
             return n;
+        }
+
+        /// <summary>The chain of custody, which says that the file was received, says also that nothing of it could be read, and why.</summary>
+        private void KeepAsNotRead(string file, string why, List<string> importErrors)
+        {
+            try { _evidenceIntake.NotRead(file, LogAnalyzer.Dfir.Auth.OperatorIdentity.Who, why); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                importErrors.Add($"{Path.GetFileName(file)} (CSV): lanțul de custodie spune numai că fișierul a fost primit, nu și că nu s-a putut citi nimic din el: {ErrorText.Of(ex).TrimEnd('.')}.");
+            }
         }
 
         /// <summary>An import that broke off (the working database could not be emptied or read): the window is free again and says it, and the pages show what the database holds.</summary>

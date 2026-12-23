@@ -19,7 +19,8 @@ namespace LogAnalyzer.UI.ViewModels
         /// </summary>
         private void SayWhatAnOlderVersionDid()
         {
-            if (!_databaseService.OlderVersionReplacedTheData()) return;
+            if (Replacements() is var found && found == _replacementsSaid) return;
+            _replacementsSaid = found;
             _currentSessionHashes = "";                  // of files whose rows are gone: no report may give them as its source
             var notice = OlderVersionNotice + (DetectedIssues.Any(i => !i.IsTestAlert) ? " Alertele din listă sunt ale datelor de dinainte." : "");
             WorkspaceSourceLine = _workspaceCaseId.Length > 0 ? $"Paginile avansate nu mai arată cazul {_workspaceCaseId}. {notice}" : ImportSourceLine(notice);
@@ -27,15 +28,28 @@ namespace LogAnalyzer.UI.ViewModels
             _workspaceCaseId = "";
             _timelineHosts = null;
             ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats();   // also what was shown before the read that found it
+            _ = RunAnalysisAsync(announce: false);       // the numbers of the other pages (accounts, USB, Active Directory) are counted in the events
             _ = SayAfterTheAnalysis(notice);
         }
 
-        /// <summary>Says it at once, and again when an analysis that is running has put its own line there.</summary>
+        // how many times an older version was found to have put its own data in the database, and how many of them the pages have told
+        private int _replacements, _replacementsSaid;
+        private static readonly object ReplacementsGate = new();
+
+        /// <summary>To be asked after a read, from any thread. The database answers once; here the answer stays, so that a page that heard it does not take it from an export, or the other way round.</summary>
+        private int Replacements()
+        {
+            lock (ReplacementsGate) return _databaseService.OlderVersionReplacedTheData() ? ++_replacements : _replacements;
+        }
+
+        private string? _lineAfterTheAnalysis;
+
+        /// <summary>Says it at once, and again when an analysis that is running has put its own line there. Of several lines the last one stays.</summary>
         private async Task SayAfterTheAnalysis(string line)
         {
-            StatusMessage = line;
+            StatusMessage = _lineAfterTheAnalysis = line;
             while (_aiRunning) await Task.Delay(SlowRead);
-            StatusMessage = line;
+            if (ReferenceEquals(_lineAfterTheAnalysis, line)) StatusMessage = line;
         }
 
         /// <summary>The data the question was asked about: with "No" it does not come again until an import or a case puts other data there.</summary>
@@ -80,7 +94,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
             {
-                outcome = $"Baza de lucru nu a putut fi înlocuită cu una nouă: {ex.Message.TrimEnd('.')}. Închideți celelalte ferestre ale aplicației, apoi porniți-o din nou: întrebarea apare iar dacă baza tot nu poate fi citită.";
+                outcome = $"Baza de lucru nu a putut fi înlocuită cu una nouă: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')}. Închideți celelalte ferestre ale aplicației, apoi porniți-o din nou: întrebarea apare iar dacă baza tot nu poate fi citită.";
             }
             finally { _workspaceGate.Release(); }
             if (replaced && Investigation.CurrentResult is { Case: not null } open) await LoadCaseIntoWorkspaceAsync(open);

@@ -342,9 +342,12 @@ namespace LogAnalyzer.Infrastructure.Services
         public void Save(IEnumerable<BlockRow> rows)
         {
             var blocks = Pack(rows.Select(RowBlocks.WithShortNames));
-            using var connection = open();
-            TakeOver(connection, CancellationToken.None);   // what is there already is older
-            DatabaseService.InTransaction(connection, () => Add(connection, blocks));
+            DatabaseService.StoreUndisturbed(() =>
+            {
+                using var connection = open();
+                TakeOver(connection, CancellationToken.None);   // what is there already is older
+                DatabaseService.InTransaction(connection, () => { Add(connection, blocks); DatabaseService.KeepAsWhole(connection); });
+            });
         }
 
         private static PackedBlock[] Pack(IEnumerable<BlockRow> rows)
@@ -413,6 +416,8 @@ namespace LogAnalyzer.Infrastructure.Services
             DatabaseService.Execute(connection, "PRAGMA secure_delete = OFF");
             DatabaseService.InTransaction(connection, () =>
             {
+                // asked again where nobody else writes: rows that came after the database was opened may be those of another set, which never go beside what the blocks hold
+                if (!DatabaseService.IsCurrent(connection)) throw new DataReplacedException();
                 var (rows, last) = OlderRows(connection);
                 var blocks = Pack(rows);
                 var at = 0;
