@@ -50,13 +50,18 @@ public static partial class ControlEvaluator
         var chain = ContinuousCoverage(oldest, f.SecurityArchives.Except(foreign));
         var archEv = f.SecurityArchives.Select(a => a.Error.Length > 0 ? $"{a.File}: necitit ({a.Error})" : $"{a.File}: {ReportClock.Day(a.OldestUtc)} – {ReportClock.Day(a.NewestUtc)}").ToList();
         var unreadable = f.SecurityArchives.Count(a => a.Error.Length > 0 || a.OldestUtc is null || a.NewestUtc is null);
-        string archText = f.SecurityArchives.Count == 0 ? "Pe stație nu există arhive Archive-Security-*.evtx."
+        // review R14C-3: the empty list of a source that failed is not „there are none”
+        var archFailed = Failure(f, SecurityArchivesSource);
+        string archText = f.SecurityArchives.Count == 0
+            ? archFailed is null ? "Pe stație nu există arhive Archive-Security-*.evtx."
+                : $"Nu se știe dacă pe stație există arhive Archive-Security-*.evtx: nu au putut fi citite ({archFailed})."
             : $"Pe stație există {LogAnalyzer.Dfir.Language.RoText.CountFem(f.SecurityArchives.Count, "arhivă", "arhive")} a jurnalului Security" +
               (chain.Used > 0 ? $", dintre care {chain.Used} se leagă fără întrerupere de jurnalul curent, deci înregistrările încep la {ReportClock.Day(chain.Start)}" : ", dar niciuna nu se leagă fără întrerupere de jurnalul curent") +
               (unreadable > 0 ? (unreadable == 1 ? "; 1 nu a putut fi citit" : $"; {unreadable} nu au putut fi citite") : "") +
               (foreign.Count > 0 ? $"; {(foreign.Count == 1 ? "1 este scris" : $"{foreign.Count} sunt scrise")} sub alt nume de calculator ({string.Join(", ", foreign.Select(a => a.Computer).Distinct(StringComparer.OrdinalIgnoreCase))}: alt calculator sau stația înainte de o redenumire) și nu se iau în seamă" : "") +
               (chain.Used > 0 ? "; arhivele de pe stație sunt luate așa cum sunt, integritatea lor nu este verificată aici" : "") +
               (f.SecurityArchivesNotRead > 0 ? $"; alte {f.SecurityArchivesNotRead} arhive mai vechi nu au fost citite (limita de citire)" : "") +
+              (archFailed is null ? "" : $"; citirea arhivelor s-a oprit înainte de sfârșit ({archFailed}), deci pot exista și altele") +
               (chain.Gap.Length > 0 ? $"; lipsesc înregistrări {chain.Gap} (poate fi și o perioadă în care stația a fost oprită)" : "") + ".";
         oldest = chain.Start;
         // the rank only compares levels across schemes: for a NATO / EU station the national rule is an equivalence, not its legal basis, so it is never CONFORM

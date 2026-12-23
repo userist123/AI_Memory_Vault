@@ -44,7 +44,7 @@ public static partial class ControlEvaluator
 
     /// <summary>The names under which the collector and the control write these sources in the gaps (<see cref="StationFactCollector.Try"/>).</summary>
     internal const string FolderRulesSource = "Regulile de audit ale folderelor clasificate", ClassifiedAnalysisSource = "Analiza informațiilor clasificate",
-                          AppAuditSource = "Jurnalul de audit al aplicației (ancoră, ceas, activitatea proprie)";
+                          AppAuditSource = "Jurnalul de audit al aplicației (ancoră, ceas, activitatea proprie)", SecurityArchivesSource = "Arhivele jurnalului Security";
 
     /// <summary>
     /// Why a source of this control could not be read, as its gap says it; null = nothing says that it failed. An empty fact of a source that failed is not „nothing defined”

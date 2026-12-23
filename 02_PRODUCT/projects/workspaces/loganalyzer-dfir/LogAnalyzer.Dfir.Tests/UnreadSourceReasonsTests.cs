@@ -102,7 +102,32 @@ public sealed class UnreadSourceReasonsTests
         Assert.Equal(ControlStatus.Conform, Check(f, "S05").Status);
     }
 
+    [Fact]
+    public void A18_never_says_that_there_are_no_archives_when_they_could_not_be_read()
+    {
+        static StationFacts WithLog(StationFacts f)
+        {
+            f.StationLevel = "SECRET";
+            f.Coverage.Add(new ChannelCoverage("Security", Now.AddMonths(-2), 100, true, ""));
+            return f;
+        }
+        const string none = "Pe stație nu există arhive";
+        Assert.Contains(none, Check(WithLog(Station()), "A18").Detail);
+
+        var f = WithLog(Failed(ControlEvaluator.SecurityArchivesSource, new UnauthorizedAccessException()));
+        var reason = f.Gaps[0].Reason.Trim().TrimEnd('.');
+        var c = Check(f, "A18");
+        Assert.Equal(ControlStatus.DeVerificat, c.Status);
+        Assert.Contains($"Nu se știe dacă pe stație există arhive Archive-Security-*.evtx: nu au putut fi citite ({reason}).", c.Detail);
+        Assert.DoesNotContain(none, c.Detail);
+
+        // the reading stopped after the first archive: the one that was read is counted, the others are not denied
+        f.SecurityArchives.Add(new SecurityArchiveFact("Archive-Security-2.evtx", Now.AddMonths(-5), Now.AddMonths(-2).AddSeconds(-5), ""));
+        Assert.Contains($"citirea arhivelor s-a oprit înainte de sfârșit ({reason}), deci pot exista și altele", Check(f, "A18").Detail);
+    }
+
     [Theory]
+    [InlineData("LogAnalyzer.Dfir.Windows/Audit/StationFacts.cs", ControlEvaluator.SecurityArchivesSource)]
     [InlineData("LogAnalyzer.Dfir.Windows/Audit/StationFacts.cs", ControlEvaluator.FolderRulesSource)]
     [InlineData("LogAnalyzer.App/ViewModels/StationControlViewModel.cs", ControlEvaluator.AppAuditSource)]
     public void The_checks_look_for_the_names_under_which_the_sources_are_read(string file, string source)
