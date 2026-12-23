@@ -42,6 +42,30 @@ namespace LogAnalyzer.Core.Services
         /// <param name="policy">Approved accounts and maintenance windows for clearing logs; null = no procedure profile.</param>
         public static EventJudgement? Judge(ParsedEvent e, LogMaintenancePolicy? policy = null)
         {
+            if ((e.Message?.Length ?? 0) + (e.XmlData?.Length ?? 0) < LongEvent) return JudgeText(e, policy);
+            if (_last is { } last && last.Is(e, policy)) return last.Judged;
+            var judged = JudgeText(e, policy);
+            _last = new LastJudged(e, policy, e.EventId, e.TimeCreated, e.Message, e.XmlData, e.ProviderName, e.MachineName, judged);
+            return judged;
+        }
+
+        private const int LongEvent = 8000;
+
+        /// <summary>
+        /// The live monitoring asks three times in a row about one event: for the alert, for its sentence and for what it repeats. A long text, which costs, is read once and not three
+        /// times. An event that was changed in between, or another policy, is judged again.
+        /// </summary>
+        private sealed record LastJudged(ParsedEvent Event, LogMaintenancePolicy? Policy, int Id, DateTime Time, string? Message, string? Xml, string? Provider, string? Machine, EventJudgement? Judged)
+        {
+            public bool Is(ParsedEvent e, LogMaintenancePolicy? policy) =>
+                ReferenceEquals(Event, e) && ReferenceEquals(Policy, policy) && Id == e.EventId && Time == e.TimeCreated && ReferenceEquals(Message, e.Message) && ReferenceEquals(Xml, e.XmlData)
+                && Provider == e.ProviderName && Machine == e.MachineName;
+        }
+
+        [ThreadStatic] private static LastJudged? _last;
+
+        private static EventJudgement? JudgeText(ParsedEvent e, LogMaintenancePolicy? policy)
+        {
             if (EventFacts.Process(e) is { } process) return OfProcess(e, process, policy);
             if (EventFacts.Script(e) is { } script) return OfScript(e, script, policy);
             if (EventFacts.Service(e) is { } service) return OfService(e, service, e.EventId == 7045);
@@ -65,7 +89,7 @@ namespace LogAnalyzer.Core.Services
 
         /// <summary>A command on its own (a scheduled task, a Run key, a line of the PowerShell history): <see cref="EventJudgement.Seen"/> says only what the command asks for.</summary>
         public static EventJudgement? JudgeCommand(CommandFact command) =>
-            Strongest(Command(command, 0).Concat(Protections(unread => ProtectionCommands.InText(command.Text, unread), command.Text, Shown(command))));
+            Strongest(Command(command, 0).Concat(Protections(unread => ProtectionCommands.InText(command.Text, unread), command.Text, new(() => Shown(command)))));
 
         /// <summary>PowerShell text on its own.</summary>
         public static EventJudgement? JudgeScript(string text) => JudgeScript(new ScriptFact(text));
@@ -98,7 +122,7 @@ namespace LogAnalyzer.Core.Services
 
         private static EventJudgement? OfProcess(ParsedEvent e, EventFacts.ProcessStart p, LogMaintenancePolicy? policy)
         {
-            var found = Command(p.Command, 0).Concat(Protections(unread => ProtectionCommands.InCommandLine(p.Command.Text, p.Image, p.Command.OriginalName, unread), p.Command.Text, Shown(p.Command)));
+            var found = Command(p.Command, 0).Concat(Protections(unread => ProtectionCommands.InCommandLine(p.Command.Text, p.Image, p.Command.OriginalName, unread), p.Command.Text, new(() => Shown(p.Command))));
             if (IsConsoleFromServer(p))
             {
                 var by = EventFacts.FileName(p.ParentImage);
@@ -287,8 +311,8 @@ namespace LogAnalyzer.Core.Services
         /// The protections of the station switched off or weakened (T1562). Asked once for a whole text and not for each command found in it: which words of a text are
         /// commands is judged in one place, <see cref="ProtectionCommands"/>, for the session and the investigation alike.
         /// </summary>
-        /// <param name="shown">What is shown of the command; null = the statement that asks for the change.</param>
-        private static IEnumerable<EventJudgement> Protections(Func<Action, IReadOnlyList<ProtectionChange>> read, string text, string? shown = null)
+        /// <param name="shown">What is shown of the command, made ready only when there is something to tell: hiding the passwords of a long text costs more than all its rules. Null = the statement that asks for the change.</param>
+        private static IEnumerable<EventJudgement> Protections(Func<Action, IReadOnlyList<ProtectionChange>> read, string text, Lazy<string>? shown = null)
         {
             bool unread = false;
             foreach (var hit in Weakened(read(() => unread = true), shown)) yield return hit;
@@ -297,14 +321,14 @@ namespace LogAnalyzer.Core.Services
                 yield return new EventJudgement("Comandă prea lungă sau prea încâlcită pentru a fi citită până la capăt", "Medium", "T1027",
                     "Textul este prea lung sau atât de încâlcit încât regulile aplicației nu l-au putut urmări până la capăt: ce cere el în întregime nu se știe.",
                     "Nu este o dovadă de atac, dar nici un semn că totul este în regulă: citiți textul întreg al evenimentului și verificați cine l-a rulat.",
-                    "{who} a dat o comandă prea lungă sau prea încâlcită pentru a fi citită de aplicație până la capăt") { Item = shown ?? EventFacts.Shown(text) };
+                    "{who} a dat o comandă prea lungă sau prea încâlcită pentru a fi citită de aplicație până la capăt") { Item = shown?.Value ?? EventFacts.Shown(text) };
         }
 
-        private static IEnumerable<EventJudgement> Weakened(IReadOnlyList<ProtectionChange> changes, string? shown)
+        private static IEnumerable<EventJudgement> Weakened(IReadOnlyList<ProtectionChange> changes, Lazy<string>? shown)
         {
             foreach (var change in changes)
             {
-                var item = shown ?? EventFacts.Shown(change.Written);
+                var item = shown?.Value ?? EventFacts.Shown(change.Written);
                 // a command known only by its words, or one that may stand in a comment, is told with its doubt first
                 var (doubt, unsure) = change.Doubt.Length == 0 ? ("", "") : change.Doubt == ProtectionCommands.PerhapsComment
                     ? ("Nu este sigur că este o comandă: textul poate fi doar o explicație (comentariu) din script, pentru că partea dinaintea lui nu este cunoscută. ", " (nu este sigur: textul poate fi doar o explicație din script)")
@@ -801,7 +825,7 @@ namespace LogAnalyzer.Core.Services
             if (s.Name.Equals("PSEXESVC", StringComparison.OrdinalIgnoreCase) || s.Command.Is("psexesvc.exe"))
                 hits.Add(Hit("Medium", "T1569.002", "Serviciul PsExec instalat: comenzi primite de la alt calculator", "Cu acest serviciu se rulează aici comenzi trimise de pe alt calculator.",
                     "PsExec este o unealtă Microsoft de administrare, folosită și de atacatori pentru a trece de la un calculator la altul. Verificați cine s-a conectat și ce comenzi s-au rulat."));
-            if (!s.Command.Is("psexesvc.exe")) hits.AddRange(Command(s.Command, 0).Concat(Protections(unread => ProtectionCommands.InCommandLine(s.File, unread: unread), s.File, Shown(s.Command))));   // a service that only calls itself PSEXESVC is still judged by what it starts
+            if (!s.Command.Is("psexesvc.exe")) hits.AddRange(Command(s.Command, 0).Concat(Protections(unread => ProtectionCommands.InCommandLine(s.File, unread: unread), s.File, new(() => Shown(s.Command)))));   // a service that only calls itself PSEXESVC is still judged by what it starts
             if (s.Command.Is(Interpreters))
                 hits.Add(Hit("Medium", "T1543.003", "Serviciu nou care pornește un interpretor de comenzi", $"Serviciul pornește {s.Command.Program}, nu un program de serviciu.",
                     "Unii administratori fac astfel de servicii pentru scripturi; la fel fac și uneltele de atac de la distanță. Verificați comanda și cine a cerut serviciul."));
@@ -894,7 +918,7 @@ namespace LogAnalyzer.Core.Services
         /// </summary>
         private static IEnumerable<EventJudgement> Autostart(CommandFact command, string technique, string caution)
         {
-            foreach (var hit in Command(command, 0).Concat(Protections(unread => ProtectionCommands.InText(command.Text, unread), command.Text, Shown(command)))) yield return hit;
+            foreach (var hit in Command(command, 0).Concat(Protections(unread => ProtectionCommands.InText(command.Text, unread), command.Text, new(() => Shown(command))))) yield return hit;
             foreach (var c in command.Nested().DefaultIfEmpty(command))
             {
                 if (c.Is(DeletingCommands)) continue;   // a clean-up names the file it deletes
