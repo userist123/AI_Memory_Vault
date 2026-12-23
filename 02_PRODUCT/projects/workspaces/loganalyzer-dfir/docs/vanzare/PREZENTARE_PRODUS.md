@@ -53,14 +53,14 @@ Colectarea de probe din pagina „Investigație completă (caz)” merge în toa
 - Corecțiile și anunțurile de securitate se dau până la data scrisă în Anexa de comandă (contract, clauza 11).
 
 ## Ce s-a măsurat
-- Un jurnal Windows cu 150.000 de evenimente s-a importat în **sub 15 secunde** (înainte: 49 de secunde). La căutare, fereastra nu a mai înghețat (înainte: 3,8 secunde).
-- Motorul de citire a jurnalelor a citit un jurnal Security cu 15.579 de înregistrări în 0,04 secunde, față de 0,79 secunde cu cititorul Windows.
-- Sursa: rulările automate de pe Windows Server 2025 cu 4 procesoare (mașină virtuală). Pe alt calculator timpul poate fi altul: cereți furnizorului o măsurătoare pe stația dumneavoastră.
+- Un jurnal Windows cu 150.000 de evenimente (64 MB) s-a importat în **7,5 secunde** (într-o versiune anterioară: 49 de secunde).
+- Motorul de citire a jurnalelor, scris în Rust, a dat pe 128 de jurnale aceleași 74.250 de înregistrări ca Windows, comparate caracter cu caracter.
+- Cine a măsurat și pe ce: noi (furnizorul), pe un Windows Server 2025 cu 4 procesoare. Nu este o verificare independentă și nu este o promisiune pentru alte calculatoare sau alte jurnale: cereți furnizorului o măsurătoare pe stația dumneavoastră.
 
 ## Ce nu face
 - **Nu este certificat și nu este acreditat.** Nu înlocuiește acreditarea unui sistem.
 - Nu blochează dispozitive și nu este antivirus sau EDR.
-- Nu are SIEM, receptor syslog, funcții de cloud sau actualizare automată.
+- Nu are SIEM, funcții de cloud sau actualizare automată și nu primește jurnale prin syslog.
 - Nu produce notificări NIS2, fișiere CASE/UCO sau Plaso și nu convertește reguli în KQL sau SPL.
 - Rapoartele din sesiune (PDF, CSV, STIX, MISP) sunt de lucru: amprentele sunt cele de la import. Reverificarea o face raportul de caz.
 - Nu oprește un administrator al calculatorului să modifice datele sau programul.

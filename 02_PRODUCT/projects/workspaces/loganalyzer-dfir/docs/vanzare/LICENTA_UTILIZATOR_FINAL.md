@@ -30,7 +30,7 @@ e) să folosească Software-ul pentru a accesa sisteme sau date fără drept.
 
 4.1. Licența durează până la data înscrisă în Licența tehnică, inclusiv (ora UTC).
 
-4.2. După expirare, Software-ul pornește în mod doar citire, dacă licența este în rest validă: datele existente se pot citi; nu se colectează și nu se scriu date noi. Excepții: se poate ridica o izolare pusă de Software, se pot dezactiva conturi și carduri și se poate importa o listă de revocare.
+4.2. După expirare, Software-ul pornește în mod doar citire, dacă licența este în rest validă: datele existente se pot citi; nu se colectează și nu se scriu date noi. Excepții: se poate ridica o izolare pusă de Software, se pot dezactiva conturi și carduri și se poate importa o listă de revocare. De asemenea, monitorul de dispozitive rămâne pornit: continuă să scrie în jurnalul stației și în jurnalul de audit sigilat ce dispozitive se conectează și se deconectează, cu contul Windows de la consolă, și starea propriei funcționări, pentru că protejează stația.
 
 4.3. Reînnoirea se face prin emiterea unei licențe noi.
 
