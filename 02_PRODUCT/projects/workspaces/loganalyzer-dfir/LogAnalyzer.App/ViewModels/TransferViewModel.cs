@@ -170,8 +170,14 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The register's file; settable so tests do not touch the real one.</summary>
         private readonly string _path;
 
+        /// <summary>Set when the register file does not match the audit of the registers ("" = it does).</summary>
+        [ObservableProperty] private string _integrityWarning = "";
+        private TransferIntegrity _integrity = new(true, "", "");
+
         private void Reload()
         {
+            _integrity = TransferIntegrity.Check(_path);
+            IntegrityWarning = _integrity.Confirmed ? "" : _integrity.Text;
             var read = RegisterStore.Load<TransferRegister>(_path);
             var issues = read.Issues;
             _register = read.Register ?? new TransferRegister();
@@ -398,7 +404,7 @@ namespace LogAnalyzer.UI.ViewModels
             // F2: the declared SHA-256 are re-verified on the medium just before the report; F3: then the PDF is signed when a key is configured.
             var pre = LogAnalyzer.Dfir.Case.PreReportCheck.ForTransfer(_lastVerification, _register.Rows);
             if (LogAnalyzer.UI.Services.ExportAudit.Run(LogAnalyzer.UI.Services.ExportAudit.LiveCaseId, "pdf-transfers", _register.Rows.Count, dlg.FileName,
-                    () => TransferReportPdf.Write(dlg.FileName, _register, findings, _header, CurrentMarking(), AppModeContext.IsAirGapped, ReportFrom, ReportTo?.Date.AddDays(1).AddTicks(-1), _lastVerification, pre)) is { } refused)
+                    () => TransferReportPdf.Write(dlg.FileName, _register, findings, _header, CurrentMarking(), AppModeContext.IsAirGapped, ReportFrom, ReportTo?.Date.AddDays(1).AddTicks(-1), _lastVerification, pre, _integrity)) is { } refused)
             { Status = refused; return; }
             var signLine = LogAnalyzer.Dfir.Reporting.ReportSigningSettings.Load().SignIfConfigured(dlg.FileName);
             Status = $"Raportul a fost salvat: {dlg.FileName}. {pre.Line} {signLine}";

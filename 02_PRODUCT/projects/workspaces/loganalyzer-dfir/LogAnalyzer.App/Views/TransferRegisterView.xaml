@@ -37,6 +37,9 @@
                        local:SimpleLevel.OnlyInSimple="True"/>
         </StackPanel>
             <Border Style="{StaticResource PageRuleStyle}"/>
+            <TextBlock Text="{Binding IntegrityWarning}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" Margin="0,0,0,8">
+                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding IntegrityWarning}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+            </TextBlock>
         </StackPanel>
         <Grid Grid.Row="1" Margin="0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="4*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="5*"/></Grid.ColumnDefinitions>

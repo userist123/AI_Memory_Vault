@@ -19,11 +19,15 @@ public static class TransferReportPdf
     public static readonly AsyncLocal<Action<string>?> PrintedLines = new();
 
     public static void Write(string path, TransferRegister register, IReadOnlyList<TransferFinding> findings, ReportHeaderProfile header, string marking, bool isolated,
-                             DateTime? from = null, DateTime? to = null, TransferVerification? verification = null, LogAnalyzer.Dfir.Case.PreReportCheck? preCheck = null)
+                             DateTime? from = null, DateTime? to = null, TransferVerification? verification = null, LogAnalyzer.Dfir.Case.PreReportCheck? preCheck = null,
+                             TransferIntegrity? integrity = null)
     {
         QuestPDF.Settings.License = LicenseType.Community;
         // F2: the declared SHA-256 are re-verified on the medium just before the report (null = do it now from the last content verification).
         var pre = preCheck ?? LogAnalyzer.Dfir.Case.PreReportCheck.ForTransfer(verification, register.Rows);
+        var integrityLine = integrity is null ? "Potrivirea fișierului registrului cu jurnalul de audit NU a fost verificată în această tipăritură."
+            : (integrity.Sha256.Length > 0 ? $"SHA-256 al fișierului registrului: {integrity.Sha256}. " : "") + integrity.Text;
+        PrintedLines.Value?.Invoke(integrityLine);
         PrintedLines.Value?.Invoke(pre.Line);
         var rows = register.Rows.Where(r => !TransferRegister.TryDateTime(r.DateTime, out var d) || ((from is null || d >= from) && (to is null || d <= to)))
                                 .OrderBy(r => r.DateTime, StringComparer.Ordinal).ToList();
@@ -47,6 +51,7 @@ public static class TransferReportPdf
             page.Content().PaddingVertical(6).Column(col =>
             {
                 col.Spacing(6);
+                col.Item().Text(integrityLine).Bold().FontSize(8).FontColor(integrity is { Confirmed: true } ? "#374151" : "#b91c1c");
                 col.Item().Text(pre.Line).Bold().FontSize(8).FontColor(pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable ? "#065f46" : "#78350f");
                 col.Item().Table(t =>
                 {
