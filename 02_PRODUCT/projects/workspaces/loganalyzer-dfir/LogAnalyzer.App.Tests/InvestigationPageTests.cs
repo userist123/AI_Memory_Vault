@@ -166,6 +166,7 @@ public sealed class InvestigationPageTests : IDisposable
         Assert.Contains("disc plin.", failed);
         Assert.Contains("Nu s-a creat niciun caz nou", failed);
         Assert.DoesNotContain("cazului anterior", failed);
+        Assert.DoesNotContain("formular", failed);   // tester T7-10: a failure is not put on the form
     }
 
     private static LogAnalyzer.Dfir.Windows.Investigation.InvestigationResult Result() =>
