@@ -162,6 +162,15 @@ public sealed class SecretFormsTests
         Assert.True(best < limit, $"{best}");
     }
 
+    /// <summary>A line written to be read again and again is not read to its end: its program is shown, its arguments are not, and the text says why.</summary>
+    [Fact]
+    public void Above_the_limit_only_the_program_is_shown_and_the_reason()
+    {
+        var arguments = string.Concat(Enumerable.Repeat("-p=“password;", 5000));
+        Hides(@"C:\x\tool.exe " + arguments, @"C:\x\tool.exe " + SecretMask.NotChecked);
+        Assert.Equal(SecretMask.NotChecked, SecretMask.Arguments(@"C:\x\tool.exe", arguments));
+    }
+
     [Fact]
     public void The_notice_promises_no_more_than_what_is_done()
     {
