@@ -206,7 +206,7 @@ public sealed class SessionExportTableTests : IDisposable
     {
         var lines = string.Join("\n", MainViewModel.SessionScopeLines(MainViewModel.NoCaseSourceLine, "[SHA-256] ab  |  a.evtx (10 bytes)\n", 25000, 1, 2, At, At.AddHours(1)));
         Assert.Contains("a.evtx", lines);
-        Assert.Contains("25000 evenimente", lines);
+        Assert.Contains("Volum: 25.000 de evenimente, 1 artefact de registru, 2 intrări în cronologie.", lines);
         Assert.Contains("2026-03-01 10:00:00 UTC", lines);
         Assert.DoesNotContain("20 000", lines);   // T16-2: the rules read all the events, so nothing is left to restrict
         Assert.Contains("nu sunt incluse", lines);

@@ -299,9 +299,9 @@ namespace LogAnalyzer.UI.ViewModels
             var lines = new List<string>
             {
                 fromCase ? "Sursa datelor: " + sourceLine.Replace("Paginile avansate arată cazul", "cazul")
-                : files.Count > 0 ? $"Sursa datelor: {files.Count} fișiere primite în această sesiune: {string.Join("; ", files)}. Lista nu dovedește că fiecare fișier a fost citit integral."
+                : files.Count > 0 ? $"Sursa datelor: {RoText.Count(files.Count, "fișier primit", "fișiere primite")} în această sesiune: {string.Join("; ", files)}. Lista nu dovedește că fiecare fișier a fost citit integral."
                 : "Sursa datelor: baza de lucru locală; în această sesiune nu s-au încărcat fișiere și nu s-a deschis un caz, deci fișierele sursă nu sunt cunoscute aici.",
-                $"Volum: {events} evenimente, {registry} artefacte de registru, {timeline} intrări în cronologie.",
+                $"Volum: {RoText.Count(events, "eveniment", "evenimente")}, {RoText.Count(registry, "artefact de registru", "artefacte de registru")}, {RoText.CountFem(timeline, "intrare", "intrări")} în cronologie.",
                 oldest == default || newest == default ? "Perioada evenimentelor: necunoscută (nu există evenimente cu oră)."
                     : $"Perioada evenimentelor: {EventTimeText.Utc(oldest)} – {EventTimeText.Utc(newest)}.",
             };

@@ -115,7 +115,7 @@ public sealed class SessionExportReplacedDataTests : IDisposable
             TheOlderVersionImports(300, whileItHashes: () => Call("SessionScope"));
             var scope = (IReadOnlyList<string>)Call("SessionScope")!;
             Assert.StartsWith("Sursa datelor: cazul CAZ-7", scope[0]);      // what the file would say of the source ...
-            Assert.StartsWith("Volum: 300 evenimente", scope[1]);           // ... of these rows
+            Assert.StartsWith("Volum: 300 de evenimente", scope[1]);           // ... of these rows
             Assert.True(ReplacedMeanwhile());
             Assert.Equal(MainViewModel.NotExported + MainViewModel.OlderVersionNotice, _vm.StatusMessage);
             Assert.StartsWith("Paginile avansate nu mai arată cazul CAZ-7. " + MainViewModel.OlderVersionNotice, _vm.WorkspaceSourceLine);

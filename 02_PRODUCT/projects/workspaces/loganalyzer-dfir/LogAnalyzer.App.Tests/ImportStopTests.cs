@@ -133,7 +133,7 @@ public sealed class ImportStopTests
         const string hashes = "[SHA-256] ab  |  a.evtx (10 bytes)\n";
         var at = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
         var said = MainViewModel.SessionScopeLines(line, hashes, 5, 0, 5, at, at);
-        Assert.Contains("1 fișiere primite", said[0]);
+        Assert.Contains("1 fișier primit în această sesiune", said[0]);
         Assert.Equal(partial, said[1]);
         Assert.DoesNotContain(partial, MainViewModel.SessionScopeLines(MainViewModel.NoCaseSourceLine, hashes, 5, 0, 5, at, at));
         Assert.Equal(hashes, MainViewModel.HashesForReport(line, hashes));

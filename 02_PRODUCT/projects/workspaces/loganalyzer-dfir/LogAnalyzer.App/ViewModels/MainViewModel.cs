@@ -392,7 +392,7 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly IConnectivityWatcher _connectivityWatcher;
         private readonly LiveSecurityMonitoringEngine _liveEngine = new();
         public ObservableCollection<ParsedEvent> LiveStreamingEvents { get; } = new();
-        public string LiveFeedLimitText => $"Se afișează cel mult cele mai noi {LiveStreamRows:N0} evenimente; contorul „Primite” le numără pe toate.";
+        public string LiveFeedLimitText => $"Se afișează cel mult cele mai noi {LogAnalyzer.Dfir.Language.RoText.Count(LiveStreamRows, "eveniment", "evenimente")}; contorul „Primite” le numără pe toate.";
         public ObservableCollection<DetectedIssue> LiveAlerts { get; } = new();
         [ObservableProperty] private bool _isLiveMonitoringActive;
         [ObservableProperty] private string _liveMonitoringStatusText = "Monitorizare oprită. Apăsați „Pornește fluxul”.";
@@ -2363,7 +2363,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 string targetFile = openDialog.FileName;
                 var confirm = MessageBox.Show(
-                    $"Fișierul de mai jos va fi SUPRASCRIS ireversibil cu 0x00:\n\n{targetFile}\n({new FileInfo(targetFile).Length:N0} bytes)\n\n" +
+                    $"Fișierul de mai jos va fi SUPRASCRIS ireversibil cu 0x00:\n\n{targetFile}\n({LogAnalyzer.Dfir.Language.RoText.Count(new FileInfo(targetFile).Length, "byte", "bytes")})\n\n" +
                     "Operația nu se poate anula. Nu folosiți această funcție pe probe nepreluate sau pe fișiere din cazul deschis.\n\nContinuați?",
                     "Confirmare operație distructivă", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
                 if (confirm != MessageBoxResult.Yes)
