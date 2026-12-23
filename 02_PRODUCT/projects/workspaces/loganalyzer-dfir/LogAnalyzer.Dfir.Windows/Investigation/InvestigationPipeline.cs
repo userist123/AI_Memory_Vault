@@ -1099,7 +1099,7 @@ public sealed class InvestigationPipeline
             r.RulesNotCheckable = [.. engine.NotCheckable.Select(u => unreadFiles ? u with { Missing = u.Missing.Replace("(lipsește din caz)", "(nu este printre jurnalele citite)", StringComparison.Ordinal) } : u)];
             if (r.RulesNotCheckable.Count > 0)
                 r.Gaps.Add(new EvidenceGap("Reguli de detecție fără ce verifica", EvidenceStatus.Partial,
-                    $"{r.RulesNotCheckable.Count} din {r.RulesUsed.Count} reguli încărcate nu au avut ce verifica: {UncheckedRules.Describe(r.RulesNotCheckable)}",
+                    $"{r.RulesNotCheckable.Count} din {RoText.Count(r.RulesUsed.Count, "regulă încărcată", "reguli încărcate")} nu {(r.RulesNotCheckable.Count == 1 ? "a" : "au")} avut ce verifica: {UncheckedRules.Describe(r.RulesNotCheckable)}",
                     "Lipsa unei potriviri de la aceste reguli nu spune nimic despre stație", "Jurnalele sau fișierele care lipsesc din caz sau nu au fost citite", "Numai dacă au fost păstrate"));
         });
         File.WriteAllText(Path.Combine(analysisDir, "detections.json"), JsonSerializer.Serialize(r.Detections, new JsonSerializerOptions { WriteIndented = true }));

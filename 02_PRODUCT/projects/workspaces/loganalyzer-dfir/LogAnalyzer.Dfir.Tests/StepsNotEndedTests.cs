@@ -105,4 +105,13 @@ public sealed class StepsNotEndedTests : IDisposable
         Assert.Null(r.IdentityGraph);
         Assert.Null(r.Graph);
     }
+
+    [Fact]
+    public void The_rules_without_anything_to_check_are_counted_in_plain_Romanian()
+    {
+        var r = Run(Case());
+        Assert.True(r.RulesUsed.Count >= 20 && r.RulesNotCheckable!.Count > 1, $"{r.RulesNotCheckable!.Count} / {r.RulesUsed.Count}");
+        var gap = Assert.Single(r.Gaps, g => g.Artifact == "Reguli de detecție fără ce verifica");
+        Assert.StartsWith($"{r.RulesNotCheckable.Count} din {LogAnalyzer.Dfir.Language.RoText.Count(r.RulesUsed.Count, "regulă încărcată", "reguli încărcate")} nu au avut ce verifica: ", gap.Reason);
+    }
 }
