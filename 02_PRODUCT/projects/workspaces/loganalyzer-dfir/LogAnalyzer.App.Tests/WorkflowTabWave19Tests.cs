@@ -275,6 +275,39 @@ public sealed class WorkflowTabWave19Tests : IDisposable
         Assert.Contains("; F-001: decizia dată era pentru alte probe; hotărâți din nou", page.WorkflowChecklist.Single(i => i.Id == "findings").Detail);
     }
 
+    // ---- R22B-1 ----
+
+    /// <summary>One more finding moves the numbers: on the page of the stage, on the card of the case, on „Acasă” and among the alerts each decision stands at its finding, and only the new one is asked.</summary>
+    [Fact]
+    public void After_a_new_analysis_a_decision_stands_at_its_finding_under_the_new_number()
+    {
+        var ws = InReview();
+        var page = Page(ws.Root, F("F-001", "R-1", "Program fără licență"));
+        page.SelectedDecision = (int)FindingDecision.FalsePositive;
+        page.WorkflowReason = "licență pe hârtie";
+        page.WorkflowReviewChosenCommand.Execute(page.WorkflowReviews.ToArray());
+
+        ws.Audit("investigation.start", "profile=Quick");
+        var loaded = CaseLoader.OpenAsync(ws.Root).GetAwaiter().GetResult().Case!;
+        loaded.Result.Findings.AddRange([F("F-001", "R-2", "Stick necunoscut", Severity.Critical), F("F-002", "R-1", "Program fără licență")]);
+        page = new InvestigationViewModel { StationAccounts = () => Station };
+        Assert.True(page.ShowLoaded(loaded));
+        WorkflowReviewRow Row(string id) => page.WorkflowReviews.Single(r => r.FindingId == id);
+        Assert.Equal((true, "", "fără decizie: decizia dată era pentru altă constatare („Program fără licență”)"), (Row("F-001").Pending, Row("F-001").Reviewer, Row("F-001").DecisionText));
+        Assert.Equal((false, Me, "fals pozitiv: licență pe hârtie"), (Row("F-002").Pending, Row("F-002").Reviewer, Row("F-002").DecisionText));
+        Assert.StartsWith("1 din 2 fără decizie: F-001; F-001: ", page.WorkflowChecklist.Single(i => i.Id == "findings").Detail);
+        Assert.Equal("2 constatări: 1 critică, 0 ridicate, 0 medii, 0 scăzute, 0 informative, 1 respinsă de revizor ca fals pozitiv.", page.CardCounts);
+        Assert.StartsWith("CRITICĂ · ", page.CardGravest[0]);
+        Assert.Single(page.CardGravest, l => l.StartsWith($"Respinsă de revizor ca fals pozitiv: {Me} · ", StringComparison.Ordinal) && l.EndsWith("(F-002)", StringComparison.Ordinal));
+
+        var home = HomeViewModel.AsTheCaseSays(HomeBuilder.Build(loaded.Result, ws, null, null).Inputs, loaded.Result, closed: false);
+        Assert.Equal((1, 1), (Assert.Single(home.DecidedBySeverity!).Value, home.DecidedBySeverity![Severity.High]));
+        Assert.Equal("Da: 1 constatare de severitate ridicată sau critică.", LogAnalyzer.Dfir.Home.HomeAggregator.Build(home).Problem);
+        Assert.Equal(["Stick necunoscut (severitate critică)"], home.TopFindings);
+        Assert.Equal([("F-001 · Stick necunoscut", "Critical"), ($"F-002 · Program fără licență (respinsă de revizor ca fals pozitiv: {Me})", "Info")],
+            MainViewModel.IssuesFromFindings(loaded.Result.Findings, null, ClosureSection.Rejected(ws, loaded.Result.Findings)).Select(i => (i.Title, i.Severity)));
+    }
+
     [Fact]
     public void When_every_finding_is_rejected_the_card_counts_none_of_them_as_grave()
     {
