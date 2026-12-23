@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Policy;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -102,6 +103,7 @@ namespace LogAnalyzer.UI.ViewModels
             string? Task(string what) => EventFacts.Field(e, "TaskName", "Task Name") is { } task ? $"{what}: {Value(task)}{by}" : null;
             return e.EventId switch
             {
+                4719 => AuditChange(e, by),
                 4720 => About("Cont creat", "New Account"),
                 4722 => About("Cont activat"),
                 4723 => About("Schimbare de parolă cerută"),
@@ -117,6 +119,26 @@ namespace LogAnalyzer.UI.ViewModels
                 4702 => Task("Activitate planificată modificată"),
                 _ => null,
             };
+        }
+
+        /// <summary>Security 4719: which part of the audit policy changed and how, as far as the record says it.</summary>
+        private static string AuditChange(ParsedEvent e, string by)
+        {
+            var changes = EventFacts.Field(e, "AuditPolicyChanges", "Changes", "Audit Policy Change") ?? "";
+            var how = new[]
+            {
+                ("%%8448", "Success removed", "oprită notarea reușitelor"), ("%%8450", "Failure removed", "oprită notarea eșecurilor"),
+                ("%%8449", "Success added", "pornită notarea reușitelor"), ("%%8451", "Failure added", "pornită notarea eșecurilor"),
+            }.Where(c => changes.Contains(c.Item1, StringComparison.Ordinal) || changes.Contains(c.Item2, StringComparison.OrdinalIgnoreCase)).Select(c => c.Item3);
+            var category = EventFacts.Field(e, "CategoryId")?.Trim() switch
+            {
+                "%%8272" => "Sistem", "%%8273" => "Conectare și deconectare", "%%8274" => "Acces la obiecte", "%%8275" => "Folosirea drepturilor", "%%8276" => "Urmărire detaliată",
+                "%%8277" => "Schimbarea politicilor", "%%8278" => "Gestiunea conturilor", "%%8279" => "Acces la serviciul de directoare", "%%8280" => "Autentificarea conturilor", _ => null,
+            };
+            var subcategory = Guid.TryParse(EventFacts.Field(e, "SubcategoryGuid", "Subcategory GUID")?.Trim().Trim('{', '}'), out var id)
+                ? AuditSubcategories.ByName.FirstOrDefault(p => p.Value == id).Key : null;
+            var said = string.Join(", ", new[] { category is null ? null : $"categoria „{category}”", subcategory is null ? null : $"subcategoria „{subcategory}”" }.Concat(how).Where(t => t is not null));
+            return $"Politica de audit a fost schimbată{(said.Length > 0 ? ": " + said : "")}{by}";
         }
 
         private static readonly Regex ClearedLog = new(@"^\s*The (.{1,120}?) log file was cleared", RegexOptions.CultureInvariant);

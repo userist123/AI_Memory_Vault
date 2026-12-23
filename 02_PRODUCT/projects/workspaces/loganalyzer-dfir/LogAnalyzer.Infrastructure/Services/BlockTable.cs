@@ -52,7 +52,7 @@ namespace LogAnalyzer.Infrastructure.Services
         private readonly int _severity = Array.IndexOf(columns.Few, columns.Severity);
         private readonly int[] _searched = [.. columns.Searched.Select(c => Array.IndexOf(columns.Few, c))];
         private readonly object _gate = new();
-        private readonly List<(BlockSet Set, string Key, int[] Rows)> _found = [];
+        private readonly List<(BlockSet Set, string Key, int[] Rows, int[]? Each)> _found = [];
         private BlockSet? _known;
         private long _older;
 
@@ -237,7 +237,7 @@ namespace LogAnalyzer.Infrastructure.Services
             lock (_gate)
             {
                 if (_found.Count == 4) _found.RemoveAt(0);
-                if (ReferenceEquals(_known, set)) _found.Add((set, key, found));
+                if (ReferenceEquals(_known, set)) _found.Add((set, key, found, null));
             }
             return found;
         }

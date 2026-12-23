@@ -66,13 +66,51 @@ namespace LogAnalyzer.UI.ViewModels
             (["esua", "esuea", "esec", "nereusi", "refuz", "failed ", "failure "], ["eșua", "eșec", "nereuși", "nu a reușit", "refuz", "fail"], [WrongPassword]),
             (["gresi", "incorect", "wrong "], ["greși", "incorect", "wrong", "eșua", "eșec", "nereuși", "refuz"], [WrongPassword, "bad password"]),
             (["jurnal", "log ", "eventlog "], ["jurnal", "event log", "eventlog", "audit log", "log file"], []),
+            // „cine a intrat” asks who got in: the refused attempts are not the answer
+            (["intrat", "intrare", "intrari"], ["intrat", "intrare", "conectare reușită", "conectare cu drepturi", "successfully logged on"], []),
+            (["deconect"], ["deconectare", "deconectat", "logoff"], []),
+            // the words the sentences of the event tables are made of, so that the plural and the other forms find them
+            (["fisier"], ["fișier"], []),
+            (["program"], ["program"], []),
+            (["porni"], ["pornit", "pornire"], []),
+            (["creat", "crear"], ["creat", "creare"], []),
+            (["modific"], ["modificat", "modificare"], []),
+            (["adaug"], ["adăugat", "adăugare"], []),
+            (["scos", "scoas"], ["scos", "scoas"], []),
+            (["activat"], ["activat"], []),
+            (["dezactiv"], ["dezactivat", "dezactivare"], []),
+            (["reusi"], ["reușit"], []),
+            (["activit"], ["activitate", "activități"], []),
+            (["planific"], ["planificat", "planificare"], []),
+            (["servici"], ["serviciu", "servicii", "service"], []),
+            (["driver"], ["driver"], []),
+            (["script"], ["script"], []),
+            (["blocat", "bloca ", "blocar"], ["blocat", "blocare", "locked out"], []),
+            (["administrator"], ["administrator"], []),
+            (["grup"], ["grup", "group"], []),
+            (["audit"], ["audit"], []),
+            (["politic"], ["politic", "policy"], []),
+            (["schimb"], ["schimbat", "schimbare"], []),
+            (["reset"], ["resetare", "resetat", "reset"], []),
+            (["cerut", "cerer"], ["cerut", "cerere"], []),
+            (["acces"], ["acces"], []),
+            (["drept"], ["drept"], []),
+            (["folosi"], ["folosit", "folosire"], []),
+            (["scris", "scrier"], ["scris", "scriere"], []),
+            (["citit", "citir"], ["citit", "citire"], []),
+            (["deschid", "deschis"], ["deschidere", "deschis"], []),
+            (["obiect"], ["obiect"], []),
+            (["special"], ["special"], []),
+            (["folder", "dosar"], ["folder", "dosar"], []),
+            (["suport", "dispozitiv"], ["suport", "dispozitiv", "stick", "usb"], []),
+            (["firewall", "paravan"], ["firewall", "paravan"], []),
         ];
 
         /// <summary>The status with which Windows records that the password of an existing account was wrong.</summary>
         private const string WrongPassword = "0xc000006a";
 
         // left out when another word stands beside them: every sentence has them. The note under the results names the words that were looked for
-        private static readonly HashSet<string> Between = ["de", "la", "in", "pe", "cu", "si", "sau", "a", "al", "ai", "ale", "un", "o", "din", "prin", "pentru", "care", "ce", "cine", "cand", "unde", "au", "fost", "este", "sunt", "s-a", "s-au"];
+        private static readonly HashSet<string> Between = ["de", "la", "in", "pe", "cu", "si", "sau", "a", "al", "ai", "ale", "un", "o", "alt", "alte", "asupra", "eveniment", "evenimente", "evenimentele", "statie", "statia", "statiei", "calculator", "calculatorul", "din", "prin", "pentru", "care", "ce", "cine", "cand", "unde", "au", "fost", "este", "sunt", "s-a", "s-au"];
 
         // what stands between quotes is one word, looked for as it is written
         private static readonly Regex Typed = new("[„“”\"«]([^„“”\"«»]+)[“”\"»]|\\S+", RegexOptions.CultureInvariant);
@@ -87,9 +125,45 @@ namespace LogAnalyzer.UI.ViewModels
             return new SearchWords(own.Count == 0 ? [new SearchWord(text, [], [])] : [.. own.Select(w => w.Whole ? new SearchWord(w.Text, [], []) : Word(w.Text))], EventSummary.Of);
         }
 
+        /// <summary>
+        /// What the rows (events, registry, timeline) are searched for: an account and what happened to it („conturi șterse”) are one expression, the one the line of the event says.
+        /// Apart, „cont” and „șters” stand in every line about a deleted file („de contul …”).
+        /// </summary>
+        internal static SearchWords RowWordsOf(string text)
+        {
+            var found = WordsOf(text);
+            var words = found.Words.ToList();
+            var account = words.FindIndex(w => AccountWords.Contains(Folded(w.Typed).TrimEnd()));
+            if (account < 0) return found;
+            foreach (var (typed, phrase, forms) in AccountActions)
+            {
+                var action = words.FindIndex(w => typed.Any(t => Folded(w.Typed).StartsWith(t, StringComparison.Ordinal)));
+                if (action < 0) continue;
+                words[account] = new SearchWord(phrase, forms, []);
+                words.RemoveAt(action);
+                return found with { Words = words };
+            }
+            return found;
+        }
+
+        private static readonly HashSet<string> AccountWords = ["cont", "contul", "conturi", "conturile", "contului", "conturilor"];
+
+        private static readonly (string[] Typed, string Phrase, string[] Forms)[] AccountActions =
+        [
+            (["creat", "crear", "nou", "noi"], "cont creat", ["cont de utilizator nou", "cont nou", "account was created"]),
+            (["sters", "stears", "sterg"], "cont șters", ["cont de utilizator șters", "account was deleted"]),
+            (["modificat", "modificar"], "cont modificat", ["account was changed"]),
+            (["blocat", "blocar"], "cont blocat", ["cont de utilizator blocat", "locked out"]),
+            (["adaugat", "adaugar"], "cont adăugat", ["account was added", "member was added"]),
+            (["dezactiv"], "cont dezactivat", ["account was disabled"]),
+            (["activat"], "cont activat", ["account was enabled"]),
+        ];
+
         private static SearchWord Word(string typed)
         {
             var folded = Folded(typed);
+            // „cont” is looked for as a word: „contract” and „control” are something else
+            if (AccountWords.Contains(folded)) return new SearchWord("cont ", ["contul", "conturi", "contului", "account", "cont.", "cont,", "cont:", "cont)"], []);
             // a name, a path or a number has no other forms
             var names = folded.All(c => char.IsLetter(c) || c == '-') ? Names.Where(n => n.Typed.Any(t => (folded + " ").StartsWith(t, StringComparison.Ordinal))).ToList() : [];
             return new SearchWord(typed, [.. names.SelectMany(n => n.Forms).Where(f => Folded(f) != folded)], [.. names.SelectMany(n => n.Recorded)]);
@@ -145,7 +219,9 @@ namespace LogAnalyzer.UI.ViewModels
                     i => Line(SearchPlace.Account, words, i.DisplayName, Short(i.Hosts.Count == 0 ? "" : "pe " + string.Join(", ", i.Hosts)), i, [("numele avute de cont", i.NameHistory), ("identificatorul contului (SID)", i.Sid), ("cheia contului", i.Key)]));
             }
 
-            var (rows, filter) = SearchedRows.Of(database, text);
+            var search = RowWordsOf(text);
+            if (search.Words.Count > 1) search = search with { Each = new int[search.Words.Count] };
+            var (rows, filter) = SearchedRows.Of(database, search, text);
             var events = rows.GetEventsCount(filter, null!, [], stop);
             Add("Evenimente din jurnalele Windows" + from, events, events == 0 ? [] : rows.GetEvents(Most, 0, filter, null!, [], stop).Select(e => Line(SearchPlace.Event, words, EventSummary.Of(e),
                     string.Join(" · ", new[] { CaseClock.At(e.TimeCreated.Ticks == 0 ? null : new DateTimeOffset(StoredTime.ToUtc(e.TimeCreated), TimeSpan.Zero)), $"EID {e.EventId}", e.MachineName ?? "" }.Where(t => t.Length > 0)), e, Places(e), "Găsit în textul sau în câmpurile evenimentului.")),
@@ -188,14 +264,38 @@ namespace LogAnalyzer.UI.ViewModels
                 Add("Cronologia cazului deschis", count, first);
             }
 
-            return Answer(source, groups, words);
+            var rowWords = search.Words;
+            var phrase = rowWords.FirstOrDefault(w => AccountActions.Any(a => a.Phrase == w.Typed));
+            var said = phrase is null || events > 0 ? "" : $"Niciun eveniment din jurnalele Windows în care s-a căutat nu spune „{phrase.Typed}”. ";
+            if (groups.Count == 0 && rowWords.Count > 1) said += Alone(search, source, database, findings, stop);
+            var answer = Answer(source, groups, words);
+            if (phrase is not null && events > 0) said += $"La evenimente și la registru s-a căutat expresia „{phrase.Typed}”. ";
+            return answer with { Note = said + answer.Note };
+        }
+
+        /// <summary>No row holds all the words: how many hold each of them; "" = none does. The events were counted by the search itself.</summary>
+        private static string Alone(SearchWords search, SearchSource source, IDatabaseService database, List<Finding> findings, CancellationToken stop)
+        {
+            var alone = new List<string>();
+            for (var w = 0; w < search.Words.Count; w++)
+            {
+                stop.ThrowIfCancellationRequested();
+                var word = search.Words[w];
+                string[][] one = [word.All.Select(Folded).ToArray()];
+                var (rows, filter) = SearchedRows.Of(database, new SearchWords([word], EventSummary.Of), word.Typed);
+                var count = search.Each![w] + rows.GetRegistryArtifactsCount(filter, stop)
+                    + source.Alerts.Count(a => HoldsAll(one, a.Title, a.Plain, a.Explanation, a.MitreTechniqueId, a.MitreTacticName, a.ComplianceTag))
+                    + findings.Count(f => HoldsAll(one, [f.FindingId, f.Title, .. Places(f).Select(p => p.Text)]));
+                if (count > 0 && word.Typed.Length > 2) alone.Add($"„{Short(word.Typed.TrimEnd(), 80)}” singur: {RoText.Number(count)}");
+            }
+            return alone.Count == 0 ? "" : $"Nu există rânduri cu toate cuvintele; {string.Join(", ", alone)}. ";
         }
 
         private static SearchAnswer Answer(SearchSource source, List<SearchGroup> groups, IReadOnlyList<SearchWord> words)
         {
             var forms = words.SelectMany(w => w.Forms).Distinct(StringComparer.Ordinal).ToList();
             var code = words.Any(w => w.Recorded.Count > 0) ? " și codul cu care Windows notează o parolă greșită" : "";
-            var also = (words.Count == 1 ? "" : $"S-a căutat ce are toate cuvintele: „{string.Join("”, „", words.Select(w => Short(w.Typed, 80)))}”. ")
+            var also = (words.Count == 1 ? "" : $"S-a căutat ce are toate cuvintele: „{string.Join("”, „", words.Select(w => Short(w.Typed.TrimEnd(), 80)))}”. ")
                 + (forms.Count == 0 ? "" : $"S-au căutat și formele „{string.Join("”, „", forms)}” (la evenimente, în descrierea pe care o arată tabelul){code}. ");
             var quoted = $"„{Short(source.Text, 80)}”";
             var identities = source.Case is null || source.Case.Identity is not null;

@@ -82,7 +82,7 @@ namespace LogAnalyzer.Infrastructure.Services
         {
             string[] typed = [.. EventFilter.Parse(filter).Text is { } text && !string.IsNullOrWhiteSpace(text) ? new[] { text } : []];
             return new BlockWords([.. words.Words.Select(w => new[] { w.Typed }.Concat(w.Recorded).ToArray()), .. typed.Select(t => new[] { t })],
-                [.. words.Words.Select(w => w.All.ToArray()), .. typed.Select(t => new[] { t })], row => words.Line(Event(row)));
+                [.. words.Words.Select(w => w.All.ToArray()), .. typed.Select(t => new[] { t })], row => words.Line(Event(row))) { Each = words.Each };
         }
 
         /// <summary>A row of the timeline has one text, the one that is shown: every form is looked for in it.</summary>

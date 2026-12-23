@@ -16,7 +16,11 @@ namespace LogAnalyzer.Core.Interfaces
 
     /// <summary>A typed text split in words: a row is found when it holds ALL of them, wherever each stands. Capitals and diacritics do not matter.</summary>
     /// <param name="Line">The line the tables show for an event. It is made from the event and stored nowhere, and it is what a person reads, so the words are looked for in it too.</param>
-    public sealed record SearchWords(IReadOnlyList<SearchWord> Words, Func<ParsedEvent, string> Line);
+    public sealed record SearchWords(IReadOnlyList<SearchWord> Words, Func<ParsedEvent, string> Line)
+    {
+        /// <summary>When given (one place for each word), a search of the events writes here how many rows hold each word alone; the same pass counts them.</summary>
+        public int[]? Each { get; init; }
+    }
 
     /// <summary>
     /// A working database that finds rows by words. <c>filter</c> is the filter the pages use with <see cref="IDatabaseService"/> (severities, numbers, period, category); all the rows are
