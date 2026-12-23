@@ -134,6 +134,13 @@ The list of drivers known as vulnerable or malicious (`known_drivers.json`, insi
 (text below). Changed: only the file name, the kind, the mark "verified" and the SHA-1 and SHA-256 of each driver are taken, by
 `eng/data/New-KnownDrivers.py`; no driver is in the package. The project has no NOTICE file and its licence names no copyright holder.
 
+### LOLRMM
+
+The list of remote access programs recognised by file name (`remote_access_names.json`, inside the program) is made from the entries of the project LOLRMM
+(https://github.com/magicsword-io/LOLRMM), commit `080b33950dfcbb52fcbcc107d3db60cd392326f0` of 20 December 2026, under the Apache License 2.0
+(text below). Changed: only the name of the tool and some of its file names are taken, by `eng/data/New-RemoteAccessNames.py`, which leaves out common
+names and programs with another purpose. The project has no NOTICE file and its licence names no copyright holder.
+
 ## Build and test only, not in the package
 
 Microsoft.NET.ILLink.Tasks 10.0.16 (MIT, © Microsoft Corporation), Microsoft.NET.Test.Sdk 17.14.1 (MIT, © Microsoft Corporation), xunit 2.9.3 and
@@ -364,7 +371,7 @@ authorization of the copyright holder.
 
 ## Apache License 2.0
 
-For Serilog, `SQLitePCLRaw.core`, qpdf and `compiler_builtins`, and for the data of LOLDrivers.
+For Serilog, `SQLitePCLRaw.core`, qpdf and `compiler_builtins`, and for the data of LOLDrivers and LOLRMM.
 
 ```text
 Apache License

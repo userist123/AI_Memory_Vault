@@ -890,6 +890,7 @@ public sealed class InvestigationPipeline
             var drivers = KnownDriverFindings.Evaluate(ws.LoadEvidence(), r.Timeline, ws.Info.Host, () => $"F-{++drvNo:D4}");
             found.AddRange(drivers.Findings); r.Gaps.AddRange(drivers.Gaps);
         });
+        if (RemoteAccessNames.Gap() is { } unreadList) r.Gaps.Add(unreadList);   // the list behind REMOTE-TOOL-LISTED
         foreach (var live in ws.LoadEvidence().Where(e => e.SourceType == "live_snapshot"))
         {
             if (!ws.TryFullPath(live.StoredPath, out var liveFull)) { r.Gaps.Add(OutsideCaseGap(ws, live)); continue; }

@@ -49,6 +49,7 @@
     "DRIVER-KNOWN-MALICIOUS": "Nu ștergeți fișierul și anunțați un specialist, care să afle cine l-a pus pe calculator și ce a făcut.",
     "DEF-TAMPER": "După ce un specialist a verificat constatările grave și a salvat probele: aflați cine a modificat setările, apoi porniți din nou protecția Microsoft Defender.",
     "DEF-DETECTION": "După ce un specialist a verificat constatările grave și a salvat probele: deschideți Securitate Windows, vedeți ce a găsit antivirusul și lăsați-l să pună fișierul în carantină (nu alegeți ștergerea).",
+    "REMOTE-TOOL-LISTED": "Aflați cine a instalat programul și dacă folosirea lui este aprobată; dacă nimeni nu îl recunoaște, anunțați un specialist.",
     "LOG-TAMPER": "Nu reporniți și nu curățați calculatorul; anunțați un specialist, pentru că jurnalele au fost șterse sau modificate.",
     "LOG-GAP": "Aflați de ce lipsesc înregistrări din jurnal (ștergere, fișier stricat sau export parțial) și comparați-l cu o copie a jurnalului din altă sursă; nu goliți și nu curățați jurnalele."
   },

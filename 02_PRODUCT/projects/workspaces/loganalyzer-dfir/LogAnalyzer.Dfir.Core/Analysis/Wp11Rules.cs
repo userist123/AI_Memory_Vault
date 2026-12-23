@@ -30,6 +30,7 @@ public static partial class Wp11Rules
         Vss(c, found);
         Dns(c, found);
         Tools(c, found);
+        ListedTools(c, found);
         Discovery(c, found);
         AdAttacks(c, found);
         DefenderHistory(c, found);
@@ -77,6 +78,7 @@ public static partial class Wp11Rules
         var after = new List<Finding>();   // as in Run: what the rules above say about a stopped agent or a deleted copy does not lean on these
         Dns(c, after);
         Tools(c, after);         // one finding for a tool; it compares the computers itself and does not give a record without a name to one of them
+        ListedTools(c, after);
         AdAttacks(c, after);
         found.AddRange(c.Stations.Place(after, c.Events));
         return found;

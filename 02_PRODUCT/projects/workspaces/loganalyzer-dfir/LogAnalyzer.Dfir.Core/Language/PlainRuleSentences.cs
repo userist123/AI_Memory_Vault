@@ -114,6 +114,7 @@ internal static class PlainRuleSentences
         ["DNS-RARE-DOMAIN"] = "Un nume de internet rar a fost căutat de un program neobișnuit{o}",
         ["DNS-SERVER-CHANGED"] = "Serverele DNS ale unei conexiuni de rețea au fost diferite în setările colectate{o}",
         ["REMOTE-TOOL-PRESENT"] = "Pe calculator există o unealtă de acces de la distanță{o}; prezența nu arată că a fost folosită",
+        ["REMOTE-TOOL-LISTED"] = "Pe calculator este un program din lista publică a uneltelor de acces la distanță{o}; asta nu arată că a fost folosit",
         ["REMOTE-TOOL-EXECUTED"] = "a pornit unealta de acces de la distanță{o}",
         ["POLICY-CONTROL-GAP"] = "O setare cerută de politica așteptată nu se regăsește pe stație{o}",
         ["MEDIA-AUTHORIZED"] = "A fost conectat un suport de memorie care este în registrul de medii{o}",

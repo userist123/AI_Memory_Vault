@@ -78,3 +78,52 @@ def test_text_that_is_not_understood_stops_the_generator_and_writes_nothing(tmp_
         (folder / "a.yaml").write_text(text, encoding="utf-8")
         done = generate("New-KnownDrivers.py", folder, tmp_path / f"o{n}.json")
         assert done.returncode != 0 and not (tmp_path / f"o{n}.json").exists(), text
+
+
+# ---------------------------------------------------------------- the names of remote-access tools
+
+def tool(folder, file, name, files=(), paths=()):
+    folder.mkdir(exist_ok=True)
+    pe = "".join(f"        - Filename: '{f}'\n          OriginalFileName: ''\n" for f in files)
+    places = "".join(f"        - '{p}'\n" for p in paths)
+    (folder / file).write_text(f"Name: {name}\nCategory: RMM\nDetails:\n    Website: x\n    PEMetadata:\n{pe}    InstallationPaths:\n{places}Artifacts:\n    Disk:\n        - File: other.exe\n", encoding="utf-8")
+
+
+def names(tmp_path, folder):
+    curated = tmp_path / "curated.json"
+    curated.write_text(json.dumps({"tools": [{"name": "Known Tool", "aliases": ["knowntool"], "executables": ["knowntool.exe"], "conditionalExecutables": ["shared.exe"]}]}), encoding="utf-8")
+    done = generate("New-RemoteAccessNames.py", folder, tmp_path / "out.json", str(curated))
+    assert done.returncode == 0, done.stderr
+    assert generate("New-RemoteAccessNames.py", folder, tmp_path / "again.json", str(curated)).returncode == 0
+    assert (tmp_path / "again.json").read_bytes() == (tmp_path / "out.json").read_bytes()
+    return json.loads((tmp_path / "out.json").read_text(encoding="utf-8")), done.stdout
+
+
+def test_only_a_file_name_that_says_its_tool_is_kept(tmp_path):
+    folder = tmp_path / "yaml"
+    tool(folder, "a.yaml", "HelpTool (Example)", ["HelpTool.exe", "helptool_service.exe", "HTsvc.exe", "ht64.exe"], ["helptool-x64.exe", "C:\\Program Files\\HelpTool\\HelpToolTray.exe", "helptool*.exe", "helptool.dll"])
+    data, said = names(tmp_path, folder)
+    assert data["tools"] == {"HelpTool (Example)": ["helptool-x64.exe", "helptool.exe", "helptool_service.exe"]}
+    assert (data["commit"], data["date"], data["source"]) == (COMMIT, DATE, "https://github.com/magicsword-io/LOLRMM")
+    for why, name in (("numai cu o cale", "HelpToolTray.exe"), ("cu metacaractere", "helptool*.exe"), ("nu este un nume de fișier .exe", "helptool.dll"), ("nume prea scurt", "ht64.exe"), ("numele fișierului nu spune unealta", "HTsvc.exe")):
+        assert any(why in line and name in line for line in said.splitlines()), (why, name)
+
+
+def test_common_names_windows_and_ordinary_programs_and_the_curated_tools_are_left_out(tmp_path):
+    folder = tmp_path / "yaml"
+    tool(folder, "a.yaml", "Agent Service", ["agent.exe", "client.exe", "service.exe", "setup.exe", "update.exe", "helper.exe", "launcher.exe", "server.exe", "host.exe", "remote.exe", "ssh.exe", "mstsc.exe", "agent-setup64.exe"])
+    tool(folder, "b.yaml", "Webex", ["webex.exe"])
+    tool(folder, "c.yaml", "Known Tool", ["knowntool-new.exe"])
+    tool(folder, "d.yaml", "Other Maker", ["knowntool.exe", "shared.exe", "othermaker.exe"])
+    tool(folder, "e.yaml", "Netviewer", ["netviewer.exe"])
+    data, _ = names(tmp_path, folder)
+    assert data["tools"] == {"Other Maker": ["othermaker.exe"]}
+
+
+def test_hidden_characters_and_ten_thousand_characters_are_left_out(tmp_path):
+    folder = tmp_path / "yaml"
+    tool(folder, "a.yaml", "Good Tool", ["goodtool.exe", "goodtool\u202egpj.exe", "goodtool" + "a" * 10_000 + ".exe"])
+    tool(folder, "b.yaml", "Bad\u202eTool", ["badtool.exe"])
+    data, said = names(tmp_path, folder)
+    assert data["tools"] == {"Good Tool": ["goodtool.exe"]}
+    assert "caractere ascunse sau nume prea lung (3)" in said
