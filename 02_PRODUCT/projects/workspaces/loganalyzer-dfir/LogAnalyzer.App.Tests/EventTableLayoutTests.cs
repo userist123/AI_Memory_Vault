@@ -24,6 +24,15 @@ public sealed class EventTableLayoutTests
     [Fact]
     public void A_screen_with_room_folds_nothing() => Assert.False(EventTableLayout.IsLow(538));   // 1366x768 at 100 %, with the bar of Windows
 
+    /// <summary>T4-15: at 130 % the filters wrap into several lines and three rows were left; they fold.</summary>
+    [Theory]
+    [InlineData(538, 172, true)]
+    [InlineData(538, 115, false)]
+    [InlineData(900, 172, false)]
+    [InlineData(538, 0, false)]
+    public void Tall_filters_fold_when_they_would_leave_few_rows(double visible, double filters, bool low) =>
+        Assert.Equal(low, EventTableLayout.IsLow(visible, filters));
+
     [Theory]
     [InlineData(1100, "")]
     [InlineData(805, "Provider")]             // 1366x768 at 130 %, the details folded

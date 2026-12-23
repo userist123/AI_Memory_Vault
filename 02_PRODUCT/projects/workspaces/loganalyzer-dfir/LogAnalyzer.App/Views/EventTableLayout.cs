@@ -42,6 +42,12 @@ namespace LogAnalyzer.UI.Views
         /// <summary>So little of the page is on the screen at once that the filters and the details are folded.</summary>
         public static bool IsLow(double visibleHeight) => visibleHeight < 500;
 
+        // under this much room beside the open filters fewer than six rows are seen
+        private const double BesideFilters = 400;
+
+        /// <summary>The same, when the height of the open filters is known: at a large text size they wrap into several lines and leave only a few rows.</summary>
+        public static bool IsLow(double visibleHeight, double openFiltersHeight) => IsLow(visibleHeight) || (openFiltersHeight > 0 && visibleHeight - openFiltersHeight < BesideFilters);
+
         /// <summary>The height of the table on a low screen: the rows, and the page buttons still under them when there is room.</summary>
         public static double TableHeight(double visibleHeight) => System.Math.Max(HeaderHeight + Rows * RowHeight, visibleHeight - Above - Below);
 

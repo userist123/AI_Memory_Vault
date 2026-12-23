@@ -13,6 +13,7 @@ namespace LogAnalyzer.UI.Views
         private MainViewModel? _main;
         private ScrollViewer? _page;      // scrolls the whole view when the window is too low for it
         private bool _low;
+        private double _openFiltersHeight;   // as last seen unfolded: folded filters say nothing about the room they need
         private GridLength _detailsWidth = new(1, GridUnitType.Star);
 
         public EventExplorerView()
@@ -25,6 +26,7 @@ namespace LogAnalyzer.UI.Views
             FiltersToggle.Click += (_, _) => FitPage();
             DetailsToggle.Click += (_, _) => FitPage();
             SizeChanged += (_, _) => FitPage();
+            FilterCard.SizeChanged += (_, _) => { if (!_low) FitPage(); };
             DataContextChanged += (_, _) => Follow(DataContext as MainViewModel);
             Loaded += (_, _) =>
             {
@@ -86,6 +88,9 @@ namespace LogAnalyzer.UI.Views
             var hidden = EventTableLayout.Hidden(EventsGrid.ActualWidth, (_main?.EvtxOrder ?? EventOrder.NewestFirst).Column);
             foreach (var column in EventsGrid.Columns)
                 column.Visibility = ColumnOf(column) is { } known && hidden.Contains(known) ? Visibility.Collapsed : Visibility.Visible;
+            // the table keeps the old width of the message when columns go: asked again, it takes the room they freed
+            MessageColumn.Width = 0;
+            MessageColumn.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
             HiddenColumns.Text = EventTableLayout.HiddenText(hidden);
             HiddenColumns.Visibility = hidden.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -94,7 +99,8 @@ namespace LogAnalyzer.UI.Views
         {
             var visible = _page is { ActualHeight: > 0 } ? _page.ActualHeight : ActualHeight;
             if (visible <= 0) return;
-            var low = EventTableLayout.IsLow(visible);
+            if (!_low) _openFiltersHeight = FilterCard.ActualHeight;
+            var low = EventTableLayout.IsLow(visible, _openFiltersHeight);
             if (low && !_low) _detailsWidth = DetailsColumn.Width;     // as the user left it
             var folded = low ? Visibility.Collapsed : Visibility.Visible;
             var toggles = low ? Visibility.Visible : Visibility.Collapsed;

@@ -164,4 +164,15 @@ namespace LogAnalyzer.UI.Views
             }
         }
     }
+
+    /// <summary>Takes the width it is given and asks for none: in the header, which can scroll sideways, a control would otherwise be as wide as its longest text.</summary>
+    public sealed class NoWidthOfItsOwn : System.Windows.Controls.Decorator
+    {
+        protected override Size MeasureOverride(Size constraint)
+        {
+            if (Child is null) return default;
+            Child.Measure(new Size(double.IsInfinity(constraint.Width) ? 0 : constraint.Width, constraint.Height));
+            return new Size(0, Child.DesiredSize.Height);
+        }
+    }
 }
