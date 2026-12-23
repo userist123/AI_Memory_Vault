@@ -755,6 +755,9 @@ public sealed class InvestigationPipeline
         }
         r.Timeline.AddRange(sink.Events.OrderBy(e => e.Time.Utc ?? DateTimeOffset.MaxValue));
         r.Gaps.AddRange(AuditCoverage.Gaps(r.Timeline));
+        // testers T8-1, T8-14: what was not brought and, first of all, what was brought and not read; the report never says „nothing was found” about it in silence
+        if (!collect && IncomingEvidence.NotBrought(ws.LoadEvidence(), r.Timeline) is { } notBrought) r.Gaps.Insert(0, notBrought);
+        if (UnreadEvidence.Gap(ws, r.Parsing) is { } unread) r.Gaps.Insert(0, unread);
 
         // 3. Correlation (timeline) + live state.
         progress?.Report("Corelare");
@@ -1044,11 +1047,13 @@ public sealed class InvestigationPipeline
             r.RulesUsed.AddRange(engine.Rules);
             detected = true;
             r.Gaps.AddRange(engine.LoadErrors);
-            r.RulesNotCheckable = [.. engine.NotCheckable];
-            if (engine.NotCheckable.Count > 0)
+            // tester T8-1: a log that may be in a file of the case that was not read is not „missing from the case”
+            bool unreadFiles = UnreadEvidence.Sentence(r.Gaps).Length > 0;
+            r.RulesNotCheckable = [.. engine.NotCheckable.Select(u => unreadFiles ? u with { Missing = u.Missing.Replace("(lipsește din caz)", "(nu este printre jurnalele citite)", StringComparison.Ordinal) } : u)];
+            if (r.RulesNotCheckable.Count > 0)
                 r.Gaps.Add(new EvidenceGap("Reguli de detecție fără ce verifica", EvidenceStatus.Partial,
-                    $"{engine.NotCheckable.Count} din {r.RulesUsed.Count} reguli încărcate nu au avut ce verifica: {UncheckedRules.Describe(engine.NotCheckable)}",
-                    "Lipsa unei potriviri de la aceste reguli nu spune nimic despre stație", "Jurnalele sau fișierele care lipsesc din caz", "Numai dacă au fost păstrate"));
+                    $"{r.RulesNotCheckable.Count} din {r.RulesUsed.Count} reguli încărcate nu au avut ce verifica: {UncheckedRules.Describe(r.RulesNotCheckable)}",
+                    "Lipsa unei potriviri de la aceste reguli nu spune nimic despre stație", "Jurnalele sau fișierele care lipsesc din caz sau nu au fost citite", "Numai dacă au fost păstrate"));
         });
         // written after detection, so a refused or unevaluated rule is still listed when the case is reopened
         r.FindingsJson = Path.Combine(analysisDir, "findings.json");
@@ -1157,6 +1162,7 @@ public sealed class InvestigationPipeline
             ws.WriteManifest("Exports/export_manifest.json", ["Exports/vault_proposals.jsonl", "Exports/vault_refused.json", "Analysis/dependencies.json"], Producer, DfirInfo.ApplicationVersion);
         });
         var (state, stateReason) = OperationStates.Summarize(r.Collection.Select(c => c.Status).ToList(), r.Parsing);
+        (state, stateReason) = UnreadEvidence.Limit(state, stateReason, r.Gaps);
         MarkEnded(r, ws, state, stateReason);
         progress?.Report("Fișa rulării analizei și ancora de custodie");
         // Master plan 6.16: the immutable run record (manifest, finding snapshot, diff with the previous run), BEFORE the anchor below so the anchor's
