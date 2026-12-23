@@ -20,6 +20,7 @@
             <Button x:Name="FullGuideButton" Content="Ghidul complet" Click="FullGuide_Click" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.Name="Ghidul complet de utilizare" ToolTip="Deschide ghidul de utilizare al aplicației."/>
             <TextBlock x:Name="FullGuideStatus" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
         </StackPanel>
+        <Button DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{Binding GoText}" Command="{Binding GoCommand}" Style="{StaticResource OutlineButtonStyle}" Visibility="{Binding CanGo, Converter={StaticResource BooleanToVisibilityConverter}}"/>
         <TextBlock DockPanel.Dock="Top" Text="{Binding Progress}" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold"/>
         <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,12"/>
         <ItemsControl ItemsSource="{Binding Lines}" AutomationProperties.Name="Textul ghidului">

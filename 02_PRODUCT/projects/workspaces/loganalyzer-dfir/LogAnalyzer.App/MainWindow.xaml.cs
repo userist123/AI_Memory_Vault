@@ -35,10 +35,19 @@ namespace LogAnalyzer.UI.Views
                 });
         }
 
+        private void Operator_Click(object sender, System.Windows.RoutedEventArgs e)
+        {
+            var button = (System.Windows.Controls.Button)sender;
+            button.ContextMenu.PlacementTarget = button;
+            button.ContextMenu.DataContext = button.DataContext;
+            button.ContextMenu.IsOpen = true;
+        }
+
         public MainWindow(MainViewModel viewModel)
         {
             InitializeComponent();
             DataContext = viewModel;
+            LogAnalyzer.UI.Services.CollectAllState.Instance.WatchLoadedData(viewModel.Events, viewModel.LiveAlerts, viewModel.RegistryArtifacts);
             LogAnalyzer.UI.Views.Controls.PageShortcuts.Attach(this);   // F5 and Ctrl+F
             AttachPageFocus(viewModel);   // F6, and the focus follows a jump into the page
             // plan 2026-11-04: product, module and descriptor ("LogAnalyzer DFIR · Insula — Stație izolată")
@@ -147,7 +156,12 @@ namespace LogAnalyzer.UI.Views
                 var items = new System.Collections.Generic.List<System.Windows.Controls.RadioButton>();
                 Collect(this, items);
                 var match = items.Find(r => SidebarTab(r) == tab);
-                if (match is not null) { if (match.IsChecked != true) match.IsChecked = true; }
+                if (match is not null)
+                {
+                    if (match.IsChecked != true) match.IsChecked = true;
+                    // T9-18: later, when „Avansat” is laid out: the open page is seen in the menu also when the jump came from Ctrl+K or from a page
+                    Dispatcher.BeginInvoke(new System.Action(() => match.BringIntoView()), System.Windows.Threading.DispatcherPriority.Background);
+                }
                 else foreach (var r in items) if (r.IsChecked == true) r.IsChecked = false;
             }
             finally { _syncingSidebar = false; }
