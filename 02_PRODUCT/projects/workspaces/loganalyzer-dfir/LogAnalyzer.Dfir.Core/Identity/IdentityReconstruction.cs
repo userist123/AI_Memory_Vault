@@ -409,7 +409,7 @@ public static class IdentityReconstruction
         if (noLogoff.Count > 20)
             gaps.Add(new IdentityGap($"Încă {noLogoff.Count - 20} stații au autentificări fără nicio delogare.", "Lista completă se obține din sesiunile cu „sfârșit necunoscut”."));
         if (report.SessionsTruncated)
-            gaps.Add(new IdentityGap($"Sesiunile au fost limitate la {MaxSessions:N0}.", "Restul autentificărilor rămân în cronologie și în activitatea fiecărei identități; lista de sesiuni nu este completă."));
+            gaps.Add(new IdentityGap($"Sesiunile au fost limitate la {LogAnalyzer.Dfir.Language.RoText.Number(MaxSessions)}.", "Restul autentificărilor rămân în cronologie și în activitatea fiecărei identități; lista de sesiuni nu este completă."));
         if (report.Identities.Any(i => i.KnownByNameOnly))
             gaps.Add(new IdentityGap("Unele conturi apar doar după nume (4769, 4776 nu au SID).",
                 "Ele au fost legate de un SID numai când același domeniu și nume au apărut cu un singur SID în alt eveniment; un nume fără domeniu (4776) nu se atribuie niciodată, pentru că un nume se poate schimba sau repeta între domenii și stații."));

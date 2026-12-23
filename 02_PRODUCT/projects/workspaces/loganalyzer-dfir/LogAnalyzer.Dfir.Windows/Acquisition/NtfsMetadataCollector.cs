@@ -137,7 +137,7 @@ public sealed class NtfsMetadataCollector : ICollector
                 try { using var f = new FileStream(mftPath, FileMode.CreateNew, FileAccess.Write, FileShare.None); mft = reader.CopyMft(f, ct); }
                 catch { TryDelete(mftPath); throw; }
                 mftSha = mft.Sha256; mftSize = mft.Size; mftValid = mft.ValidDataLength; mftRuns = mft.Runs;
-                evidencePending.Add((mftPath, _volumeRoot + MftFileName, MftParser.SourceTypeName, mft.Sha256, $"$MFT:$DATA ({mft.Size:N0} octeți, {mft.Runs} run-uri) citit brut din copia de umbră {snapId}; același moment ca $I30 din acest folder."));
+                evidencePending.Add((mftPath, _volumeRoot + MftFileName, MftParser.SourceTypeName, mft.Sha256, $"$MFT:$DATA ({RoText.Count(mft.Size, "octet", "octeți")}, {mft.Runs} run-uri) citit brut din copia de umbră {snapId}; același moment ca $I30 din acest folder."));
 
                 // $LogFile: any problem here is reported and the run goes on ($MFT, $I30 and USN stay valid); cancellation propagates
                 logFileManifest = CollectLogFile(reader, outDir, written, evidencePending, gaps, o, snapId, ct);
@@ -167,10 +167,10 @@ public sealed class NtfsMetadataCollector : ICollector
                         dirs.Add(new DirRow(dir, "Copied", name, r.Copy.Size, r.Copy.Sha256, "", r.Copy.ValidDataLength));
                         if (r.Copy.ValidDataLength < r.Copy.Size)
                         {
-                            var gap = $"{dir}: $INDEX_ALLOCATION are valid data length {r.Copy.ValidDataLength:N0} din {r.Copy.Size:N0} octeți; octeții de după sunt zero-uri în copie";
+                            var gap = $"{dir}: $INDEX_ALLOCATION are valid data length {RoText.Number(r.Copy.ValidDataLength)} din {RoText.Count(r.Copy.Size, "octet", "octeți")}; octeții de după sunt zero-uri în copie";
                             gaps.Add(gap); o.Errors.Add(gap);
                         }
-                        evidencePending.Add((path, _volumeRoot.TrimEnd('\\') + dir, I30Parser.SourceTypeName, r.Copy.Sha256, $"$INDEX_ALLOCATION „$I30” brut al directorului {dir} ({r.Copy.Size:N0} octeți), din copia de umbră {snapId}; $MFT și $Boot din același folder."));
+                        evidencePending.Add((path, _volumeRoot.TrimEnd('\\') + dir, I30Parser.SourceTypeName, r.Copy.Sha256, $"$INDEX_ALLOCATION „$I30” brut al directorului {dir} ({RoText.Count(r.Copy.Size, "octet", "octeți")}), din copia de umbră {snapId}; $MFT și $Boot din același folder."));
                     }
                     catch (NtfsReadException ex)
                     {
@@ -284,7 +284,7 @@ public sealed class NtfsMetadataCollector : ICollector
             m["systemPageSize"] = r.SystemPageSize; m["logPageSize"] = r.LogPageSize; m["version"] = $"{r.VersionMajor}.{r.VersionMinor}";
             m["restartPages"] = r.RestartPages.Select(p => new { offset = p.Offset, magic = p.Magic }).ToArray();
             m["error"] = null;
-            pending.Add((path, _volumeRoot + LogFileName, LogFileSourceType, c.Sha256, $"$LogFile ({c.Size:N0} octeți, {c.Runs} run-uri) copiat brut din copia de umbră {snapId}, la același moment ca $MFT din acest folder; analiza vine ulterior."));
+            pending.Add((path, _volumeRoot + LogFileName, LogFileSourceType, c.Sha256, $"$LogFile ({RoText.Count(c.Size, "octet", "octeți")}, {c.Runs} run-uri) copiat brut din copia de umbră {snapId}, la același moment ca $MFT din acest folder; analiza vine ulterior."));
             foreach (var p in r.RestartPages.Where(p => !p.IsValid))
             {
                 var gap = $"$LogFile nu are pagina de restart validă la offset {p.Offset} (magie {p.Magic})";
@@ -297,7 +297,7 @@ public sealed class NtfsMetadataCollector : ICollector
             }
             if (c.ValidDataLength < c.Size)
             {
-                var gap = $"$LogFile are valid data length {c.ValidDataLength:N0} din {c.Size:N0} octeți; octeții de după sunt zero-uri în copie";
+                var gap = $"$LogFile are valid data length {RoText.Number(c.ValidDataLength)} din {RoText.Count(c.Size, "octet", "octeți")}; octeții de după sunt zero-uri în copie";
                 gaps.Add(gap); o.Errors.Add(gap);
             }
         }

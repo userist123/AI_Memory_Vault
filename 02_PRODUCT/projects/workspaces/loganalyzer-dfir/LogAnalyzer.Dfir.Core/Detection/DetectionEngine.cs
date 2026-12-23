@@ -105,7 +105,7 @@ public sealed class DetectionEngine
         var all = files.ToList();
         if (all.Count > MaxRuleFiles)
             LoadErrors.Add(new EvidenceGap("Reguli de detecție", EvidenceStatus.Failed,
-                $"{all.Count:N0} de fișiere de reguli într-un folder; se încarcă primele {MaxRuleFiles:N0} în ordinea numelui. Neîncărcate, de la „{Path.GetFileName(all[MaxRuleFiles])}” până la „{Path.GetFileName(all[^1])}”",
+                $"{RoText.Count(all.Count, "fișier de reguli", "fișiere de reguli")} într-un folder; se încarcă primele {RoText.Number(MaxRuleFiles)} în ordinea numelui. Neîncărcate, de la „{Path.GetFileName(all[MaxRuleFiles])}” până la „{Path.GetFileName(all[^1])}”",
                 "Regulile din fișierele neîncărcate nu au fost aplicate", "Împărțiți sau reduceți setul de reguli", "Da"));
         return all.Take(MaxRuleFiles);
     }
@@ -252,7 +252,7 @@ public sealed class DetectionEngine
             ct.ThrowIfCancellationRequested();
             if (e.Size > MaxYaraFileBytes)
             {
-                LoadErrors.Add(new EvidenceGap(e.OriginalName, EvidenceStatus.SkippedByDesign, $"fișier de {e.Size:N0} octeți, peste limita YARA de {MaxYaraFileBytes:N0}",
+                LoadErrors.Add(new EvidenceGap(e.OriginalName, EvidenceStatus.SkippedByDesign, $"fișier de {RoText.Count(e.Size, "octet", "octeți")}, peste limita YARA de {RoText.Number(MaxYaraFileBytes)}",
                     "Fișierul nu a fost scanat cu YARA", "Scanare separată", "Da"));
                 continue;
             }

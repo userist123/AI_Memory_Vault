@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Language;
 using System.Text;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
@@ -69,8 +70,8 @@ public static class SafeYaml
 
             if (!node.Anchor.IsEmpty) throw Refuse(what, line, "ancorele YAML („&nume”) nu sunt acceptate");
             if (!node.Tag.IsEmpty) throw Refuse(what, line, "etichetele de tip YAML („!…”) nu sunt acceptate");
-            if (++nodes > limits.MaxNodes) throw Refuse(what, line, $"are peste {limits.MaxNodes:N0} de elemente");
-            if (node is Scalar s && s.Value.Length > limits.MaxScalarChars) throw Refuse(what, line, $"are o valoare de peste {limits.MaxScalarChars:N0} de caractere");
+            if (++nodes > limits.MaxNodes) throw Refuse(what, line, $"are peste {RoText.Count(limits.MaxNodes, "element", "elemente")}");
+            if (node is Scalar s && s.Value.Length > limits.MaxScalarChars) throw Refuse(what, line, $"are o valoare de peste {RoText.Count(limits.MaxScalarChars, "caracter", "caractere")}");
 
             if (open.Count > 0 && open.Peek() is { Keys: { } keys } frame)
             {
@@ -124,7 +125,7 @@ public static class SafeYaml
 
     private static void CheckSize(long length, SafeYamlLimits limits, string what)
     {
-        if (length > limits.MaxChars) throw new FormatException($"{what}: fișierul depășește limita de {limits.MaxChars:N0} de caractere.");
+        if (length > limits.MaxChars) throw new FormatException($"{what}: fișierul depășește limita de {RoText.Count(limits.MaxChars, "caracter", "caractere")}.");
     }
 
     private static string Short(string s) => s.Length <= 60 ? s : s[..60] + "…";

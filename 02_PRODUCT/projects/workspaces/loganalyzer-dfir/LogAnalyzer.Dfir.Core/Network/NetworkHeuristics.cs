@@ -126,14 +126,14 @@ public static class NetworkHeuristics
             var candidates = sysmon[(n.Src, n.SrcPort, n.Dst, n.DstPort)].Where(s => (s.T - n.T).Duration() <= LinkWindow).ToList();
             if (candidates.Count == 0) continue;
             var best = candidates.OrderBy(s => (s.T - n.T).Duration()).First();
-            var reasons = new List<string> { $"aceeași pereche sursă–destinație {n.Src}:{n.SrcPort} → {n.Dst}:{n.DstPort}", $"diferență de timp {(best.T - n.T).TotalSeconds:0.###} s (fereastră ±{LinkWindow.TotalSeconds:0} s)" };
+            var reasons = new List<string> { $"aceeași pereche sursă–destinație {n.Src}:{n.SrcPort} → {n.Dst}:{n.DstPort}", $"diferență de timp {LogAnalyzer.Dfir.Language.RoText.Number((best.T - n.T).TotalSeconds, "0.###")} s (fereastră ±{LinkWindow.TotalSeconds:0} s)" };
             if (F(best.E, "ProcessGuid").Length > 0) reasons.Add("procesul are ProcessGuid (Sysmon), deci este identificat unic pe stație");
             if (candidates.Count > 1) reasons.Add($"{candidates.Count} evenimente Sysmon cu același tuplu în fereastră: s-a ales cel mai apropiat în timp");
             links.Add(new EndpointLink(n.E.EvidenceId, n.E.Locator, n.E.Source, best.E.EvidenceId, best.E.Locator, best.E.Host, F(best.E, "Image"), F(best.E, "ProcessGuid"),
                 int.TryParse(F(best.E, "ProcessId"), out var pid) ? pid : best.E.Pid, n.Src, n.SrcPort, n.Dst, n.DstPort, Math.Round((best.T - n.T).TotalSeconds, 3), reasons));
             if (links.Count >= MaxLinks)
             {
-                gaps.Add(new EvidenceGap("Corelarea proces–rețea", EvidenceStatus.Partial, $"limita de {MaxLinks:N0} legături atinsă", "Restul conexiunilor nu au fost legate de procese", "Restrângeți intervalul analizat", "Posibil"));
+                gaps.Add(new EvidenceGap("Corelarea proces–rețea", EvidenceStatus.Partial, $"limita de {LogAnalyzer.Dfir.Language.RoText.Count(MaxLinks, "legătură", "legături")} atinsă", "Restul conexiunilor nu au fost legate de procese", "Restrângeți intervalul analizat", "Posibil"));
                 break;
             }
         }
@@ -198,7 +198,7 @@ public static class NetworkHeuristics
 
     private static string Human(double seconds) => seconds switch
     {
-        < 120 => $"{seconds:0.#} s", < 7200 => $"{seconds / 60:0.#} min", _ => $"{seconds / 3600:0.#} h",
+        < 120 => $"{LogAnalyzer.Dfir.Language.RoText.Number(seconds, "0.#")} s", < 7200 => $"{LogAnalyzer.Dfir.Language.RoText.Number(seconds / 60, "0.#")} min", _ => $"{LogAnalyzer.Dfir.Language.RoText.Number(seconds / 3600, "0.#")} h",
     };
 
     // ---- scans ----

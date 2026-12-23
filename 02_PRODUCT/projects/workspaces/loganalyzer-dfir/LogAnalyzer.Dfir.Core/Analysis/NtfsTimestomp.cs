@@ -1,5 +1,6 @@
 using System.Globalization;
 using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.Dfir.Analysis;
@@ -317,13 +318,13 @@ public static class NtfsTimestomp
             return "categoria fișierelor recente nu a fost emisă (proba nu are data achiziției), deci fișierele cu orele $SI și $FILE_NAME egale după o redenumire nu au fost verificate";
         long chTotal = Sum(mftEvents, "SystemMismatchRecentTotal"), chEmitted = Sum(mftEvents, "SystemMismatchRecentEmitted");
         if (chTotal > chEmitted)
-            return $"stație instalată sau actualizată masiv în ultimele 30 de zile: {chTotal:N0} fișiere de sistem noi, doar primele {chEmitted:N0} verificate cu USN";
+            return $"stație instalată sau actualizată masiv în ultimele 30 de zile: {RoText.Count(chTotal, "fișier de sistem nou", "fișiere de sistem noi")}, doar primele {RoText.Number(chEmitted)} verificate cu USN";
         if (Capped(mftEvents)) return "plafoanele de emitere au lăsat neemise nepotriviri sau fișiere recente, deci nu se poate spune că nu există";
         // Review 2026-11-13 (S3, round 2): the mismatches only counted (system trees, directories) are examined through the USN journal alone;
         // without it "nothing found" would claim more than was checked.
         long counted = Sum(mftEvents, "MismatchSystemTrees") + Sum(mftEvents, "MismatchDirectories");
         if (usn.Count == 0 && counted > 0)
-            return $"{counted:N0} nepotriviri din arborii gestionați de sistem și din directoare au fost doar numărate, iar fără jurnalul USN nu pot fi verificate";
+            return $"{RoText.Count(counted, "nepotrivire", "nepotriviri")} din arborii gestionați de sistem și din directoare {(counted == 1 ? "a fost doar numărată, iar fără jurnalul USN nu poate fi verificată" : "au fost doar numărate, iar fără jurnalul USN nu pot fi verificate")}";
         if (usn.Count > 0)
         {
             var times = usn.Select(UsnTime).Where(t => t is not null).Select(t => t!.Value).ToList();

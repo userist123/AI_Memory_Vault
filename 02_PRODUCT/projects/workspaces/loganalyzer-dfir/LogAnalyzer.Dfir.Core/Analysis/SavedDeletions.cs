@@ -64,7 +64,7 @@ public sealed class SavedDeletions
     {
         if (!System.IO.File.Exists(path)) return null;
         var size = new FileInfo(path).Length;
-        if (size > MaxFileBytes) throw new InvalidDataException($"deletions.json are {size:N0} octeți, peste limita de {MaxFileBytes:N0}; nu a fost citit");
+        if (size > MaxFileBytes) throw new InvalidDataException($"deletions.json are {RoText.Count(size, "octet", "octeți")}, peste limita de {RoText.Number(MaxFileBytes)}; nu a fost citit");
         var s = JsonSerializer.Deserialize<SavedDeletions>(System.IO.File.ReadAllText(path), Json.Options) ?? throw new JsonException("deletions.json este gol");
         SchemaVersions.Accept(s.SchemaVersion, "deletions.json");
         static bool Whole(FileRow? f) => f is { Key: not null, Path: not null, Account: not null, Program: not null } && Enum.IsDefined(f.Source);

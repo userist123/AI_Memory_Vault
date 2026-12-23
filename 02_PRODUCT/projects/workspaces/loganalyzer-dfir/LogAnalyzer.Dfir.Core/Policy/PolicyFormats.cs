@@ -213,12 +213,12 @@ public sealed record GpoBackup(string DisplayName, string Guid, byte[]? MachineP
             if (!files.TryAdd(name, e))
                 throw new InvalidDataException($"Arhiva GPO conține de două ori intrarea „{name}” (nume identice ignorând majusculele și sensul barei); nu se poate alege una. Nu a fost importată.");
             if (e.Length > limits.MaxEntryBytes)
-                throw new InvalidDataException($"Intrarea „{name}” este prea mare ({e.Length:N0} octeți necomprimat; limita este {limits.MaxEntryBytes:N0}). Arhiva GPO nu a fost importată.");
+                throw new InvalidDataException($"Intrarea „{name}” este prea mare ({RoText.Count(e.Length, "octet", "octeți")} necomprimat; limita este {RoText.Number(limits.MaxEntryBytes)}). Arhiva GPO nu a fost importată.");
             if (e.Length > limits.RatioCheckFromBytes && e.CompressedLength > 0 && e.Length / e.CompressedLength > limits.MaxCompressionRatio)
                 throw new InvalidDataException($"Intrarea „{name}” are un raport de comprimare suspect ({e.Length / e.CompressedLength}:1; limita este {limits.MaxCompressionRatio}:1). Arhiva GPO nu a fost importată.");
             declared += e.Length;
             if (declared > limits.MaxTotalBytes)
-                throw new InvalidDataException($"Arhiva GPO depășește mărimea totală necomprimată permisă ({limits.MaxTotalBytes:N0} octeți). Nu a fost importată.");
+                throw new InvalidDataException($"Arhiva GPO depășește mărimea totală necomprimată permisă ({RoText.Count(limits.MaxTotalBytes, "octet", "octeți")}). Nu a fost importată.");
         }
         long readTotal = 0;
         byte[] ReadAll(string name, ZipArchiveEntry e)
@@ -227,7 +227,7 @@ public sealed record GpoBackup(string DisplayName, string Guid, byte[]? MachineP
             if (data.LongLength != e.Length || System.IO.Hashing.Crc32.HashToUInt32(data) != e.Crc32) throw LyingHeader(name);
             readTotal += data.Length;
             if (readTotal > limits.MaxTotalBytes)
-                throw new InvalidDataException($"Arhiva GPO depășește mărimea totală necomprimată permisă ({limits.MaxTotalBytes:N0} octeți). Nu a fost importată.");
+                throw new InvalidDataException($"Arhiva GPO depășește mărimea totală necomprimată permisă ({RoText.Count(limits.MaxTotalBytes, "octet", "octeți")}). Nu a fost importată.");
             return data;
         }
         byte[]? Read(Func<string, bool> pick) => files.Keys.FirstOrDefault(pick) is { } k ? ReadAll(k, files[k]) : null;
@@ -248,7 +248,7 @@ public sealed record GpoBackup(string DisplayName, string Guid, byte[]? MachineP
             var data = ReadBounded(() => File.OpenRead(Path.Combine(folder, n)), n, limits.MaxEntryBytes);
             readTotal += data.Length;
             if (readTotal > limits.MaxTotalBytes)
-                throw new InvalidDataException($"Folderul GPO depășește mărimea totală permisă ({limits.MaxTotalBytes:N0} octeți). Nu a fost importat.");
+                throw new InvalidDataException($"Folderul GPO depășește mărimea totală permisă ({RoText.Count(limits.MaxTotalBytes, "octet", "octeți")}). Nu a fost importat.");
             return data;
         }
         byte[]? Read(Func<string, bool> pick) => files.FirstOrDefault(pick) is { } k ? ReadFile(k) : null;
@@ -268,7 +268,7 @@ public sealed record GpoBackup(string DisplayName, string Guid, byte[]? MachineP
         while ((n = s.Read(buf, 0, buf.Length)) > 0)
         {
             if (ms.Length + n > max)
-                throw new InvalidDataException($"Intrarea „{name}” este prea mare (peste {max:N0} octeți necomprimat). Importul GPO a fost oprit.");
+                throw new InvalidDataException($"Intrarea „{name}” este prea mare (peste {RoText.Count(max, "octet", "octeți")} necomprimat). Importul GPO a fost oprit.");
             ms.Write(buf, 0, n);
         }
         return ms.ToArray();

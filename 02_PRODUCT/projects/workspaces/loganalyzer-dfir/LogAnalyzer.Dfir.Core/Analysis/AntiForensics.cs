@@ -371,7 +371,7 @@ public static class AntiForensics
                 : "";
             long sysTrees = NtfsTimestomp.Sum(mftEvents, "MismatchSystemTrees"), dirsOnly = NtfsTimestomp.Sum(mftEvents, "MismatchDirectories");
             string countedNote = sysTrees + dirsOnly > 0
-                ? $"{LogAnalyzer.Dfir.Language.RoText.CountFem(sysTrees, "nepotrivire", "nepotriviri")} din arborii gestionați de sistem și {dirsOnly:N0} din directoare au fost doar numărate (tiparul normal al instalării și actualizărilor); acolo doar calea cu jurnalul USN poate detecta; "
+                ? $"{LogAnalyzer.Dfir.Language.RoText.CountFem(sysTrees, "nepotrivire", "nepotriviri")} din arborii gestionați de sistem și {LogAnalyzer.Dfir.Language.RoText.Number(dirsOnly)} din directoare au fost doar numărate (tiparul normal al instalării și actualizărilor); acolo doar calea cu jurnalul USN poate detecta; "
                 : "";
             if (hits.Count == 0 && !NtfsTimestomp.HasMft(mftEvents))
                 Add("AF08", Af08Title, "T1070.006", AntiForensicResult.Undetermined,
@@ -393,7 +393,7 @@ public static class AntiForensics
                     Add("AF08", Af08Title, "T1070.006", AntiForensicResult.Undetermined, $"$MFT analizat ({LogAnalyzer.Dfir.Language.RoText.CountFem(records, "înregistrare", "înregistrări")}), dar {why}.{(UsnSentence(usn.Count, why) is { Length: > 0 } us ? " " + us : "")}{tunnelNote} " + (countedNote.Length > 0 ? countedNote.TrimEnd(' ', ';') + ". " : "") + Limit);
                 else
                     Add("AF08", Af08Title, "T1070.006", AntiForensicResult.NotDetected,
-                        $"Verificat: {LogAnalyzer.Dfir.Language.RoText.CountFem(records, "înregistrare", "înregistrări")} $MFT ({NtfsTimestomp.Sum(mftEvents, "MismatchTotal"):N0} cu nepotrivire $SI/$FN, {NtfsTimestomp.Sum(mftEvents, "RecentTotal"):N0} recente), {usnPart}; " + countedNote +
+                        $"Verificat: {LogAnalyzer.Dfir.Language.RoText.CountFem(records, "înregistrare", "înregistrări")} $MFT ({LogAnalyzer.Dfir.Language.RoText.Number(NtfsTimestomp.Sum(mftEvents, "MismatchTotal"))} cu nepotrivire $SI/$FN, {LogAnalyzer.Dfir.Language.RoText.Number(NtfsTimestomp.Sum(mftEvents, "RecentTotal"))} recente), {usnPart}; " + countedNote +
                         "niciun fișier cu orele de creare mai vechi decât crearea fără tiparul unei copieri." + tunnelNote + " " + Limit);
             }
         }

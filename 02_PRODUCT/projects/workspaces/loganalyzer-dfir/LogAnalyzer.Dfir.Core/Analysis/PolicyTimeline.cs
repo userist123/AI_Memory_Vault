@@ -548,14 +548,14 @@ public static class PolicyTimeline
             if (before.Count == 0)
                 return (BehaviorState.NotEvaluable, $"Înainte de modificare nu apar evenimente {idText} pe stație: nu se poate vedea o oprire.", []);
             return after.Count == 0
-                ? (BehaviorState.Observed, $"Evenimentele {idText} apăreau înainte ({before.Count}) și nu mai apar în {hours:0.#}h după modificare, deși jurnalul Security continuă.", [Ref(before[^1], "ultimul eveniment auditat înainte"), Ref(lastAfter, "jurnalul continuă după modificare")])
+                ? (BehaviorState.Observed, $"Evenimentele {idText} apăreau înainte ({before.Count}) și nu mai apar în {RoText.Number(hours, "0.#")}h după modificare, deși jurnalul Security continuă.", [Ref(before[^1], "ultimul eveniment auditat înainte"), Ref(lastAfter, "jurnalul continuă după modificare")])
                 : (BehaviorState.NotObserved, $"{LogAnalyzer.Dfir.Language.RoText.Count(after.Count, "eveniment", "evenimente")} {idText} apar și după modificare: auditarea continuă.", after.Take(3).Select(e => Ref(e, "eveniment auditat după modificare")).ToList());
         }
         if (after.Count > 0 && before.Count == 0)
             return (BehaviorState.Observed, $"Evenimentele {idText} nu apăreau înainte și apar după modificare ({after.Count}).", after.Take(3).Select(e => Ref(e, "eveniment auditat după modificare")).ToList());
         if (after.Count > 0) return (BehaviorState.NotEvaluable, $"Evenimentele {idText} apăreau și înainte de modificare: apariția lor nu poate fi atribuită modificării.", []);
         return fx.FrequentSuccess && addedS
-            ? (BehaviorState.NotObserved, $"Nu apare niciun eveniment {idText} în {hours:0.#}h după modificare, deși activitatea auditată este frecventă și jurnalul continuă.", [Ref(lastAfter, "jurnalul continuă după modificare")])
+            ? (BehaviorState.NotObserved, $"Nu apare niciun eveniment {idText} în {RoText.Number(hours, "0.#")}h după modificare, deși activitatea auditată este frecventă și jurnalul continuă.", [Ref(lastAfter, "jurnalul continuă după modificare")])
             : (BehaviorState.NotEvaluable, $"Nu apare niciun eveniment {idText} după modificare, dar lipsa lor poate însemna lipsa activității auditate.", []);
     }
 
@@ -612,9 +612,9 @@ public static class PolicyTimeline
             else if (hits.Count > 0)
                 observed = new() { State = LevelState.Observed, Reason = $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "eveniment", "evenimente")} {idText} în jurnalul Security ({LogAnalyzer.Dfir.Language.CaseClock.Span(hits[0].Time.Utc, hits[^1].Time.Utc)}).", Evidence = [Ref(hits[0], "primul eveniment auditat"), Ref(hits[^1], "ultimul eveniment auditat")] };
             else if (withTime.Count > 1 && spanH >= MinObservation.TotalHours && wantS && !wantF && fx.FrequentSuccess || withTime.Count > 1 && spanH >= MinObservation.TotalHours && wantS && wantF && fx.FrequentSuccess)
-                observed = new() { State = LevelState.NotObserved, Reason = $"Niciun eveniment {idText} în {spanH:0.#}h de jurnal Security ({LogAnalyzer.Dfir.Language.RoText.Count(withTime.Count, "eveniment", "evenimente")}), deși activitatea auditată e frecventă.", Evidence = [Ref(withTime[0], "începutul jurnalului Security"), Ref(withTime[^1], "sfârșitul jurnalului Security")] };
+                observed = new() { State = LevelState.NotObserved, Reason = $"Niciun eveniment {idText} în {RoText.Number(spanH, "0.#")}h de jurnal Security ({LogAnalyzer.Dfir.Language.RoText.Count(withTime.Count, "eveniment", "evenimente")}), deși activitatea auditată e frecventă.", Evidence = [Ref(withTime[0], "începutul jurnalului Security"), Ref(withTime[^1], "sfârșitul jurnalului Security")] };
             else
-                observed = new() { Reason = withTime.Count > 1 && spanH >= MinObservation.TotalHours ? $"Niciun eveniment {idText}, dar lipsa lor poate însemna lipsa activității auditate." : $"Jurnalul Security din probe e prea scurt sau lipsește ({LogAnalyzer.Dfir.Language.RoText.Count(withTime.Count, "eveniment", "evenimente")}, {spanH:0.#}h) pentru a judeca lipsa evenimentelor {idText}." };
+                observed = new() { Reason = withTime.Count > 1 && spanH >= MinObservation.TotalHours ? $"Niciun eveniment {idText}, dar lipsa lor poate însemna lipsa activității auditate." : $"Jurnalul Security din probe e prea scurt sau lipsește ({LogAnalyzer.Dfir.Language.RoText.Count(withTime.Count, "eveniment", "evenimente")}, {RoText.Number(spanH, "0.#")}h) pentru a judeca lipsa evenimentelor {idText}." };
         }
         else observed = new() { Reason = s.Type == "audit" ? $"Subcategoria „{s.Name}” nu are evenimente asociate în catalogul instrumentului." : $"Setarea de tip „{s.Type}” nu are evenimente asociate în catalogul instrumentului: nivelul observed nu poate fi evaluat." };
 

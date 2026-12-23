@@ -7,8 +7,8 @@ namespace LogAnalyzer.Dfir.Windows.Investigation;
 public sealed record IncomingFamily(string Id, string HumanName, int Files, long Bytes)
 {
     public bool Present => Files > 0;
-    private static string Size(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.#} MB"
-        : bytes >= 1024 ? $"{bytes / 1024.0:0.#} KB" : LogAnalyzer.Dfir.Language.RoText.Count((int)bytes, "octet", "octeți");
+    private static string Size(long bytes) => bytes >= 1024 * 1024 ? $"{RoText.Number(bytes / 1024.0 / 1024.0, "0.#")} MB"
+        : bytes >= 1024 ? $"{RoText.Number(bytes / 1024.0, "0.#")} KB" : LogAnalyzer.Dfir.Language.RoText.Count((int)bytes, "octet", "octeți");
     public string Text => Present ? $"{HumanName}: {LogAnalyzer.Dfir.Language.RoText.Count(Files, "fișier", "fișiere")} ({Size(Bytes)})" : $"{HumanName}: lipsește";
 }
 

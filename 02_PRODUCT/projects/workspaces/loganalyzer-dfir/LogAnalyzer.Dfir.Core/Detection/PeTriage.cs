@@ -231,7 +231,7 @@ public static class PeTriage
             "aceste funcții sunt folosite și de programe legitime (depanatoare, utilitare de administrare); împreună cu alte urme pot indica injecție sau furt de date");
         if (r.LinkerTimestampUtc is { } t && t > DateTimeOffset.UtcNow.AddDays(1)) Add("PE-FUTURE-TIMESTAMP", $"momentul compilării este în viitor ({t:yyyy-MM-dd})",
             "momentul compilării este scris de linker și poate fi falsificat sau înlocuit (build-uri reproductibile)");
-        if (r.OverlaySize > 4096) Add("PE-OVERLAY", $"{r.OverlaySize:N0} octeți după sfârșitul imaginii (overlay)",
+        if (r.OverlaySize > 4096) Add("PE-OVERLAY", $"{LogAnalyzer.Dfir.Language.RoText.Count(r.OverlaySize, "octet", "octeți")} după sfârșitul imaginii (overlay)",
             "instalatoarele și arhivele auto-extractibile pun date acolo; la fel și programele care ascund un al doilea fișier");
         if (r.HasTls) Add("PE-TLS", "are funcții TLS (rulează înainte de punctul de intrare)",
             "folosite legitim de unele biblioteci, dar și pentru a rula cod înainte de depanator");

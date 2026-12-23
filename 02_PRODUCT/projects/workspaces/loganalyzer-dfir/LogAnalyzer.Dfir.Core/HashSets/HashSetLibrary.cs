@@ -142,7 +142,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
             {
                 var why = auditError.Length > 0 ? auditError : AgainstAudit(info, audit);
                 if (why.Length == 0 && total + info.EntryCount > MaxTotalEntries)
-                    why = $"limita totală de {MaxTotalEntries:N0} intrări pe toate seturile ar fi depășită ({total:N0} deja încărcate + {info.EntryCount:N0}); eliminați un set sau măriți limita";
+                    why = $"limita totală de {RoText.Count(MaxTotalEntries, "intrare", "intrări")} pe toate seturile ar fi depășită ({RoText.Number(total)} deja încărcate + {RoText.Number(info.EntryCount)}); eliminați un set sau măriți limita";
                 if (why.Length > 0) { problems.Add(Reason(info.Name, file, why)); continue; }
                 var set = ReadSet(info, out why);
                 if (set is null) { problems.Add(Reason(info.Name, file, why)); continue; }
@@ -217,7 +217,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
         while ((line = reader.ReadLine()) is not null)
         {
             lines++;
-            if (lines > info.EntryCount) { why = $"fișierul are mai multe linii decât cele {info.EntryCount:N0} intrări înregistrate"; return null; }
+            if (lines > info.EntryCount) { why = $"fișierul are mai multe linii decât cele {RoText.Count(info.EntryCount, "intrare înregistrată", "intrări înregistrate")}"; return null; }
             if (!b.Add(line)) { why = $"linia {lines}: amprentă invalidă (se așteaptă exact 32, 40 sau 64 de caractere hexazecimale)"; return null; }
         }
         var actual = hs.FinishHex();

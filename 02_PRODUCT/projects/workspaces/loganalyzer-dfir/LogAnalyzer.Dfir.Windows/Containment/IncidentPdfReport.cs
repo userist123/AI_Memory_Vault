@@ -78,7 +78,7 @@ public static class IncidentPdfReport
                     ("Utilizator", s?.Process.User is { Length: > 0 } u ? u : "—"),
                     ("Pornit la", Local(s?.Process.StartedUtc)),
                     ("SHA-256", s?.File?.Sha256 ?? "—"),
-                    ("Dimensiune", s?.File is { } f0 ? $"{f0.Size:N0} B" : "—"),
+                    ("Dimensiune", s?.File is { } f0 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(f0.Size)} B" : "—"),
                     ("Creat / modificat", s?.File is { } f1 ? $"{Local(f1.CreatedUtc)} / {Local(f1.ModifiedUtc)}" : "—"),
                     ("Semnătură", s?.File is { } f2 ? $"{f2.Signature.Status} ({f2.Signature.Kind}) {f2.Signature.Signer}" : "—"),
                     ("Producător / produs", s?.File is { } f3 ? $"{f3.CompanyName} / {f3.ProductName} / {f3.FileDescription}" : "—"),

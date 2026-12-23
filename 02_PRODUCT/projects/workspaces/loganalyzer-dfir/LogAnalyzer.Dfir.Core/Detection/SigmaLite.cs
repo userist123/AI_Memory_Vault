@@ -140,7 +140,7 @@ public sealed class SigmaLite
 
     private void Add(string name, string yaml)
     {
-        if (yaml.Length > SafeYamlLimits.Rule.MaxChars) throw new FormatException($"{name}: fișierul depășește limita de {SafeYamlLimits.Rule.MaxChars:N0} de caractere.");
+        if (yaml.Length > SafeYamlLimits.Rule.MaxChars) throw new FormatException($"{name}: fișierul depășește limita de {RoText.Count(SafeYamlLimits.Rule.MaxChars, "caracter", "caractere")}.");
         var segments = SplitDocuments(yaml);
         if (segments.Count == 0) throw new FormatException($"{name}: nu este o regulă Sigma.");
         // one document: the hash stays the hash of the file, and a "---" at its start or end does not make it a second document
@@ -361,7 +361,7 @@ public sealed class SigmaLite
             catch (RegexMatchTimeoutException ex)
             {
                 var timeout = new RuleTimeout(r.Rule.Identity.RuleId, r.Rule.Title,
-                    $"expresia regulată a depășit {ex.MatchTimeout.TotalSeconds:0.##} s pe evenimentul {e.EventId}; regula nu a fost evaluată pe acesta",
+                    $"expresia regulată a depășit {RoText.Number(ex.MatchTimeout.TotalSeconds, "0.##")} s pe evenimentul {e.EventId}; regula nu a fost evaluată pe acesta",
                     e.EvidenceId, e.Locator);
                 if (timeouts is null) throw new RuleEvaluationTimeoutException(timeout, ex);
                 if (first is null) timeouts.Add(first = timeout);

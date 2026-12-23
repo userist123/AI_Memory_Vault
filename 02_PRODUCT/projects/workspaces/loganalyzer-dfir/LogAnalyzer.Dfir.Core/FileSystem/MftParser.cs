@@ -1,5 +1,6 @@
 using System.Globalization;
 using LogAnalyzer.Dfir.FileSystem.Ntfs;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
 
@@ -171,16 +172,16 @@ public sealed class MftParser : EvidenceParserBase
         {
             result.MalformedRecords++;
             result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial, "Fișierul $MFT se termină în mijlocul unei înregistrări",
-                $"Înregistrările de după offset {total * recordSize:N0} lipsesc", "Reexportul $MFT întreg", "Posibil"));
+                $"Înregistrările de după offset {RoText.Number(total * recordSize)} lipsesc", "Reexportul $MFT întreg", "Posibil"));
         }
         if (bootGap is not null)
             result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial, bootGap,
                 "Mărimea înregistrării a fost dedusă din antetele FILE", "Sectorul de boot al volumului acestui $MFT", "Posibil"));
         if (attrProblems > 0)
-            result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial, $"{attrProblems:N0} înregistrări cu atribute ilizibile (lungime, nume sau valoare în afara înregistrării)",
+            result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial, $"{RoText.Count(attrProblems, "înregistrare cu atribute ilizibile", "înregistrări cu atribute ilizibile")} (lungime, nume sau valoare în afara înregistrării)",
                 "Atributele de după problemă nu au fost citite; ce s-a citit înainte se emite cu AttributeWalk=incomplete", "Un alt export al aceluiași $MFT", "Posibil"));
         if (dirOverflow > 0)
-            result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial, $"{dirOverflow:N0} directoare peste plafonul indexului de căi ({overCount:N0} peste {_maxDirectoryIndex:N0} directoare, {overBudget:N0} peste bugetul de {_maxIndexNameChars:N0} caractere de nume)",
+            result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial, $"{RoText.Count(dirOverflow, "director", "directoare")} peste plafonul indexului de căi ({RoText.Number(overCount)} peste {RoText.Count(_maxDirectoryIndex, "director", "directoare")}, {RoText.Number(overBudget)} peste bugetul de {RoText.Count(_maxIndexNameChars, "caracter", "caractere")} de nume)",
                 "Unele căi încep cu „…\\”", "Un export filtrat", "Posibil"));
 
         // ---- pass 2 ----
@@ -293,7 +294,7 @@ public sealed class MftParser : EvidenceParserBase
         {
             Time = acquired is { } acq ? Timestamp.FromUtc(acq.UtcDateTime, acq.ToString("O", CultureInfo.InvariantCulture), "data achiziției probei") : Timestamp.Unknown(),
             Source = "MFT", EvidenceId = item.EvidenceId, Process = "", Path = "",
-            Summary = $"$MFT: {total:N0} înregistrări ({inUse:N0} în uz, {deleted:N0} șterse, {directories:N0} directoare), {result.MalformedRecords:N0} nevalide",
+            Summary = $"$MFT: {RoText.Count(total, "înregistrare", "înregistrări")} ({RoText.Number(inUse)} în uz, {RoText.Number(deleted)} șterse, {RoText.Count(directories, "director", "directoare")}), {RoText.Number(result.MalformedRecords)} nevalide",
             TimeSemantics = "rezumatul analizei $MFT", TemporalType = TemporalType.Derived, Classification = Classification.Direct, Confidence = Confidence.High,
             Locator = "summary",
             Fields =
@@ -321,11 +322,11 @@ public sealed class MftParser : EvidenceParserBase
         result.Records++;
         if (channelTotal > channelEmitted)
             result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial,
-                $"{channelTotal - channelEmitted:N0} nepotriviri $SI/$FN din arborii de sistem sau directoare, create în ultimele 30 de zile, peste plafonul canalului de {MaxSystemMismatchRecentEvents:N0}",
+                $"{RoText.Count(channelTotal - channelEmitted, "nepotrivire $SI/$FN", "nepotriviri $SI/$FN")} din arborii de sistem sau directoare, create în ultimele 30 de zile, peste plafonul canalului de {RoText.Number(MaxSystemMismatchRecentEvents)}",
                 "Doar cele mai noi după $FILE_NAME creare sunt emise pentru calea cu jurnalul USN", "Un export filtrat", "Posibil"));
         if (deletedOver > 0 || mismatchOver > 0 || recentOver > 0 || incompleteOver > 0)
             result.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Partial,
-                $"Plafoane de emitere atinse: {deletedOver:N0} șterse neemise (din care {implausibleDeleted - keptImplausible:N0} cu ore neplauzibile; {keptImplausible:N0} dintre cele emise au ore neplauzibile), {mismatchOver:N0} nepotriviri, {recentOver:N0} recente, {incompleteOver:N0} incomplete neemise", "Evenimentele neemise sunt doar numărate în rezumat", "Un export filtrat", "Posibil"));
+                $"Plafoane de emitere atinse: {RoText.Number(deletedOver)} șterse neemise (din care {RoText.Number(implausibleDeleted - keptImplausible)} cu ore neplauzibile; {RoText.Number(keptImplausible)} dintre cele emise au ore neplauzibile), {RoText.Count(mismatchOver, "nepotrivire", "nepotriviri")}, {RoText.Number(recentOver)} recente, {RoText.Number(incompleteOver)} incomplete neemise", "Evenimentele neemise sunt doar numărate în rezumat", "Un export filtrat", "Posibil"));
 
         // ---- local helpers ----
         void Emit(string category, NtfsFileRecord rec, ulong num, List<FileNameAttribute> fns, StandardInformation? si, List<string>? signals = null)

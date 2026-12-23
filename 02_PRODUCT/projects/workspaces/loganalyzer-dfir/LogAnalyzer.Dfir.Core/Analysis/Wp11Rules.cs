@@ -50,10 +50,10 @@ public static partial class Wp11Rules
         var before = c.Existing.Concat(found).ToList();
         var here = new List<Finding>();
         var from = c.Events.Select(RecordStations.Of).ToList();   // read once: a log with the forwarded events of a network names many computers
-        var written = from.Distinct(StringComparer.Ordinal).ToList();
+        var written = from.Distinct().ToList();
         foreach (var name in c.Stations.Names)
         {
-            var others = written.Where(h => c.Stations.Apart(h, name)).ToHashSet(StringComparer.Ordinal);
+            var others = written.Where(h => c.Stations.Apart(h, name)).ToHashSet();
             var own = new Ctx(c.Events.Where((_, i) => !others.Contains(from[i])).ToList(), before.Where(f => !c.Stations.Apart(f.Host, name)).ToList(), c.NextId, c.Profile, c.Data, c.Options);
             var of = new List<Finding>();
             Smb(own, of);

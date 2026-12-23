@@ -42,7 +42,7 @@ internal static class SearchSqliteCopy
         if (walThere && new FileInfo(walPath).Length > spec.MaxFileBytes)
         {
             walThere = false;
-            result.Gaps.Add(new EvidenceGap(name + "-wal", EvidenceStatus.Partial, $"jurnalul WAL depășește {spec.MaxFileBytes:N0} octeți și nu a fost aplicat",
+            result.Gaps.Add(new EvidenceGap(name + "-wal", EvidenceStatus.Partial, $"jurnalul WAL depășește {RoText.Count(spec.MaxFileBytes, "octet", "octeți")} și nu a fost aplicat",
                 "Ultimele modificări ale indexului, aflate doar în jurnal, pot lipsi", $"{name} citit fără jurnal", "Posibil"));
         }
         // a shadow copy can freeze a checkpoint half written: then the database alone fails quick_check and only database + journal is a valid

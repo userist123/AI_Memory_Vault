@@ -40,7 +40,8 @@ public static class SignedMediaMatcher
     {
         if (double.IsNaN(requested) || requested < 0 || requested > MaxCapacityTolerance)
         {
-            warning = $"Toleranța de capacitate cerută ({requested.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}) este în afara intervalului acceptat 0–{MaxCapacityTolerance:0.00}; se folosește valoarea implicită {DefaultCapacityTolerance:0.00}.";
+            // the numbers as they are typed in media_matching.json: a comma there would break the file
+            warning = $"Toleranța de capacitate cerută ({requested.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}) este în afara intervalului acceptat 0–{MaxCapacityTolerance.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}; se folosește valoarea implicită {DefaultCapacityTolerance.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}.";
             return DefaultCapacityTolerance;
         }
         warning = null;

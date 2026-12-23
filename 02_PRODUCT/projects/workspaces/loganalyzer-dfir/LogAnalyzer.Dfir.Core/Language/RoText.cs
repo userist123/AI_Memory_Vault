@@ -15,6 +15,9 @@ public static class RoText
     /// <summary>ro-RO grouping with a dot: 19988 → "19.988" (the number alone, no noun).</summary>
     public static string Number(long n) => n.ToString("N0", RoNumbers);
 
+    /// <summary>A number with decimals, written with the comma: 465.76 → "465,76".</summary>
+    public static string Number(double n, string format) => n.ToString(format, RoNumbers);
+
     /// <summary>
     /// The number with its noun in the right form: "1 eveniment", "5 evenimente", "20 de evenimente", "3.078 de intrări".
     /// The "de" is needed when the last two digits are 20-99 or 00 (and the number is not zero): 100, 120, 1.000 but not 101 or 119.

@@ -136,7 +136,7 @@ public static class ResponseVerifier
         try
         {
             if (!done.Task.Wait(timeout))
-                return ResponseObservation.Unknown($"re-citirea nu a răspuns în {timeout.TotalSeconds:0.#} s (timeout)");
+                return ResponseObservation.Unknown($"re-citirea nu a răspuns în {RoText.Number(timeout.TotalSeconds, "0.#")} s (timeout)");
             var r = done.Task.Result;
             return r ?? ResponseObservation.Unknown("re-citirea nu a întors nicio stare");
         }

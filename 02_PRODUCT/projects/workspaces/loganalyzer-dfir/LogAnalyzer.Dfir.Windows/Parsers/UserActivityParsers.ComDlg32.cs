@@ -57,7 +57,7 @@ internal static partial class UserActivity
             if (++n > MaxComDlgSubkeys)
             {
                 result.MalformedRecords++;
-                result.Gaps.Add(new EvidenceGap("OpenSaveMRU", EvidenceStatus.Partial, $"peste {MaxComDlgSubkeys:N0} subchei OpenSavePidlMRU; restul nu a fost citit",
+                result.Gaps.Add(new EvidenceGap("OpenSaveMRU", EvidenceStatus.Partial, $"peste {LogAnalyzer.Dfir.Language.RoText.Count(MaxComDlgSubkeys, "subcheie", "subchei")} OpenSavePidlMRU; restul nu a fost citit",
                     "Fișiere alese în ferestrele Deschide/Salvează pot lipsi din cronologie", "LNK din Recent, Jump Lists, ShellBags", "Posibil"));
                 break;
             }
@@ -140,7 +140,7 @@ internal static partial class UserActivity
         if (ordered.Count > MaxComDlgValues)
         {
             result.MalformedRecords++;
-            result.Gaps.Add(new EvidenceGap(source, EvidenceStatus.Partial, $"{key.Path} are {ordered.Count:N0} valori; primele {MaxComDlgValues:N0} au fost citite",
+            result.Gaps.Add(new EvidenceGap(source, EvidenceStatus.Partial, $"{key.Path} are {LogAnalyzer.Dfir.Language.RoText.Count(ordered.Count, "valoare", "valori")}; primele {LogAnalyzer.Dfir.Language.RoText.Number(MaxComDlgValues)} au fost citite",
                 "Intrări mai vechi din această listă pot lipsi din cronologie", "Alt exemplar al hive-ului", "Posibil, din alt exemplar"));
         }
         List<string> undecodable = [], cutLists = [], cappedLists = [], cappedNames = [];
@@ -173,7 +173,7 @@ internal static partial class UserActivity
             if (source != CidSizeSource && !nameCapped)   // a PIDL is never decoded from inside the bytes of an over-long name
             {
                 int len = d.Length - pidlStart;
-                if (len > MaxComDlgPidlBytes) { notes.Add($"lista de elemente are {len:N0} octeți; s-au citit primii {MaxComDlgPidlBytes:N0}"); len = MaxComDlgPidlBytes; cutLists.Add(valueName); }
+                if (len > MaxComDlgPidlBytes) { notes.Add($"lista de elemente are {LogAnalyzer.Dfir.Language.RoText.Count(len, "octet", "octeți")}; s-au citit primii {LogAnalyzer.Dfir.Language.RoText.Number(MaxComDlgPidlBytes)}"); len = MaxComDlgPidlBytes; cutLists.Add(valueName); }
                 var pidl = d.AsSpan(pidlStart, Math.Max(len, 0));
                 pidlHex = Convert.ToHexString(pidl[..Math.Min(pidl.Length, PidlHexBytes)]) + (pidl.Length > PidlHexBytes ? "…" : "");
                 if (pidl.Length == 0) { notes.Add("valoarea nu conține listă de elemente shell"); undecodable.Add(valueName); }
@@ -217,7 +217,7 @@ internal static partial class UserActivity
             pos++;
         }
         KeyGap(result, source, key.Path, undecodable, "nu conțin niciun element shell citibil", "Fișiere sau foldere alese în fereastră pot lipsi din cronologie");
-        KeyGap(result, source, key.Path, cutLists, $"depășesc {MaxComDlgPidlBytes:N0} octeți; s-au citit doar primii {MaxComDlgPidlBytes:N0}", "Calea poate fi incompletă");
+        KeyGap(result, source, key.Path, cutLists, $"depășesc {LogAnalyzer.Dfir.Language.RoText.Count(MaxComDlgPidlBytes, "octet", "octeți")}; s-au citit doar primii {LogAnalyzer.Dfir.Language.RoText.Number(MaxComDlgPidlBytes)}", "Calea poate fi incompletă");
         KeyGap(result, source, key.Path, cappedLists, $"au mai mult de {ShellItems.MaxItems} elemente shell; restul nu a fost citit", "Calea poate fi incompletă");
         KeyGap(result, source, key.Path, cappedNames, $"au numele programului mai lung de {MaxExeNameChars} caractere; lista de elemente nu a fost decodată", "Folderul ales poate lipsi din cronologie");
     }

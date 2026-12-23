@@ -38,7 +38,7 @@ public sealed class NetworkHeuristicsTests
         var f = Assert.Single(r.Findings, x => x.RuleId == "NET-BEACON");
         Assert.Equal((Severity.Medium, Classification.Candidate), (f.Severity, f.Classification));
         Assert.Contains("12 conexiuni", f.Description);
-        Assert.Matches(@"~5(\.\d)? min", f.Title);
+        Assert.Contains("~5,1 min", f.Title);
         Assert.Equal(12, f.SupportingEvidence.Count);
         Assert.Contains(r.Gaps, g => g.Artifact.Contains("proces"));          // no Sysmon: the process cannot be named
     }

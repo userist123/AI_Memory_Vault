@@ -232,8 +232,8 @@ internal static partial class UserActivity
         {
             result.MalformedRecords++;
             result.Gaps.Add(new EvidenceGap("ShellBags", EvidenceStatus.Partial, nameCapped
-                    ? $"s-au citit peste {maxNameReads:N0} nume de subchei BagMRU, limita parserului de lucru; restul nu a fost parcurs"
-                    : $"s-au citit {MaxBagNodes:N0} chei BagMRU, limita parserului; restul nu a fost parcurs",
+                    ? $"s-au citit peste {RoText.Count(maxNameReads, "nume de subcheie", "nume de subchei")} BagMRU, limita parserului de lucru; restul nu a fost parcurs"
+                    : $"s-au citit {RoText.Count(MaxBagNodes, "cheie BagMRU", "chei BagMRU")}, limita parserului; restul nu a fost parcurs",
                 "Foldere răsfoite de utilizator pot lipsi din cronologie", "Un instrument dedicat pentru ShellBags", "Posibil, cu alt instrument"));
         }
         if (tooDeep > 0)
@@ -275,7 +275,7 @@ internal static partial class UserActivity
             if (++n > MaxRecentDocsSubkeys)
             {
                 result.MalformedRecords++;
-                result.Gaps.Add(new EvidenceGap("RecentDocs", EvidenceStatus.Partial, $"peste {MaxRecentDocsSubkeys:N0} subchei RecentDocs; restul nu a fost citit",
+                result.Gaps.Add(new EvidenceGap("RecentDocs", EvidenceStatus.Partial, $"peste {RoText.Count(MaxRecentDocsSubkeys, "subcheie", "subchei")} RecentDocs; restul nu a fost citit",
                     "Documente recente pot lipsi din cronologie", "LNK din Recent, Jump Lists", "Posibil"));
                 break;
             }
@@ -391,7 +391,7 @@ internal static partial class UserActivity
         if (capped)
         {
             result.MalformedRecords++;
-            result.Gaps.Add(new EvidenceGap("MUICache", EvidenceStatus.Partial, $"peste {MaxMuiValues:N0} de valori în MuiCache; restul nu a fost citit", "Programe pornite din interfața grafică pot lipsi", "Amcache, ShimCache, Prefetch, BAM", "Posibil"));
+            result.Gaps.Add(new EvidenceGap("MUICache", EvidenceStatus.Partial, $"peste {RoText.Count(MaxMuiValues, "valoare", "valori")} în MuiCache; restul nu a fost citit", "Programe pornite din interfața grafică pot lipsi", "Amcache, ShimCache, Prefetch, BAM", "Posibil"));
         }
         if (tooLong + nonString > 0)
             result.Gaps.Add(new EvidenceGap("MUICache", EvidenceStatus.Partial, $"{tooLong} valori cu nume peste {MaxMuiNameChars} de caractere și {nonString} cu date ne-string au fost ignorate", "Aceste programe nu apar în cronologie", "Amcache, ShimCache, Prefetch, BAM", "Posibil"));

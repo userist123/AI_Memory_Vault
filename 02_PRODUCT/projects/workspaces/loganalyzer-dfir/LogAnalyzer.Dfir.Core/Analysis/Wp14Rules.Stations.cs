@@ -21,7 +21,7 @@ public static partial class Wp14Rules
         public List<Observed> All => _all ??= ObservedUsb(events);
 
         /// <summary>The media known to have been connected on this computer; with several computers in the case and no name, none.</summary>
-        public List<Observed> Of(string host) => !stations.Several ? All : stations.Key(host) is { Length: > 0 } key ? On(key) : [];
+        public List<Observed> Of(StationName host) => !stations.Several ? All : stations.Key(host) is { Length: > 0 } key ? On(key) : [];
 
         /// <summary>The media as the files show them that nothing ties to one of the computers; none in a case with one computer.</summary>
         public List<Observed> Unplaced => stations.Several ? On("") : [];

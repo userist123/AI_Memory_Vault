@@ -46,7 +46,7 @@ public static class DeletionFindings
         return stations.Place([.. acts.GroupBy(a => (stations.Key(HostOf(a.Seen)), PlainPhrases.ShortAccount(a.Account).ToLowerInvariant())).OrderBy(g => g.Min(a => a.At ?? DateTimeOffset.MaxValue)).Select(g => Make([.. g.OrderBy(a => a.At ?? DateTimeOffset.MaxValue)], nextId()))], events);
     }
 
-    private static string HostOf(List<DeletionCommand> act) => act.Select(c => RecordStations.Of(c.Event)).FirstOrDefault(h => h.Length > 0) ?? "";
+    private static StationName HostOf(List<DeletionCommand> act) => act.Select(c => RecordStations.Of(c.Event)).FirstOrDefault(h => h.Length > 0, "");
 
     /// <summary>The same words written by two people are two acts; a record without an account does not tell them apart.</summary>
     private static bool Other(DeletionCommand a, DeletionCommand b)

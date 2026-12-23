@@ -85,7 +85,7 @@ public sealed class NtfsVolumeReader
         var b = new byte[512];
         ReadExact(volume, 0, b, long.MaxValue);
         var boot = NtfsBootSector.TryParse(b, out var err) ?? throw new NtfsReadException("sector de boot NTFS nevalid: " + err);
-        if (VolumeBytesOf(boot) is null) throw new NtfsReadException($"sector de boot NTFS nevalid: {boot.TotalSectors} sectoare de {boot.BytesPerSector} octeți (0 sau peste {MaxVolumeBytes:N0} octeți)");
+        if (VolumeBytesOf(boot) is null) throw new NtfsReadException($"sector de boot NTFS nevalid: {boot.TotalSectors} sectoare de {boot.BytesPerSector} octeți (0 sau peste {RoText.Count(MaxVolumeBytes, "octet", "octeți")})");
         var r = new NtfsVolumeReader(volume, boot, b);
         // the MFT record 0 must also fit in the volume
         if ((long)boot.MftLcn * r._cluster + r._recSize > r.VolumeBytes) throw new NtfsReadException("înregistrarea 0 a $MFT depășește volumul");
@@ -276,12 +276,12 @@ public sealed class NtfsVolumeReader
         long clusters = expectedVcn;
         // no copy is bigger than the volume it comes from (sparse runs included: they are counted in the clusters)
         long cap = Math.Min(maxBytes, VolumeBytes);
-        if (clusters > cap / _cluster + 1) throw new NtfsReadException($"{what}: {clusters} clustere, peste plafonul de {maxBytes:N0} octeți");
+        if (clusters > cap / _cluster + 1) throw new NtfsReadException($"{what}: {clusters} clustere, peste plafonul de {RoText.Count(maxBytes, "octet", "octeți")}");
         long real = first.RealSize, valid = first.ValidDataLength;
-        if (real < 0 || real > cap) throw new NtfsReadException($"{what}: mărime reală {real} în afara 0..{cap:N0} (plafon, mărimea volumului)");
+        if (real < 0 || real > cap) throw new NtfsReadException($"{what}: mărime reală {real} în afara 0..{RoText.Number(cap)} (plafon, mărimea volumului)");
         if (valid < 0 || valid > real) throw new NtfsReadException($"{what}: valid data length {valid} în afara 0..{real}");
         if (mft && valid != real) throw new NtfsReadException($"{what}: valid data length {valid} diferă de mărimea reală {real}; octeții de după ar fi zero-uri nemarcate");
-        if (real > clusters * _cluster) throw new NtfsReadException($"{what}: run-urile acoperă {clusters * _cluster:N0} octeți, mai puțin decât mărimea reală {real:N0}");
+        if (real > clusters * _cluster) throw new NtfsReadException($"{what}: run-urile acoperă {RoText.Count(clusters * _cluster, "octet", "octeți")}, mai puțin decât mărimea reală {RoText.Number(real)}");
         // physical runs inside the volume and without overlap
         var phys = runs.Where(r => r.Lcn is not null).OrderBy(r => r.Lcn).ToList();
         for (int i = 0; i < phys.Count; i++)
@@ -377,8 +377,8 @@ public sealed class NtfsVolumeReader
         if (!named) throw new NtfsReadException("$LogFile: înregistrarea 2 nu are numele „$LogFile” cu părintele în înregistrarea 5 (număr și secvență); nu se copiază altceva sub acest nume");
         var segs = CollectSegments(rec, LogFileRecord, NtfsAttributeType.Data, "", n => ReadRecordVia(mft, n, "$LogFile"), MaxLogFileBytes, "$LogFile", noSparse: true)
             ?? throw new NtfsReadException("$LogFile: lipsește $DATA");
-        if (segs.RealSize > MaxLogFileBytes) throw new NtfsReadException($"$LogFile: mărime {segs.RealSize:N0} peste plafonul de {MaxLogFileBytes:N0} octeți");
-        if (segs.RealSize < 2 * LogPageMin) throw new NtfsReadException($"$LogFile: mărime {segs.RealSize:N0} sub două pagini de {LogPageMin} octeți");
+        if (segs.RealSize > MaxLogFileBytes) throw new NtfsReadException($"$LogFile: mărime {RoText.Number(segs.RealSize)} peste plafonul de {RoText.Count(MaxLogFileBytes, "octet", "octeți")}");
+        if (segs.RealSize < 2 * LogPageMin) throw new NtfsReadException($"$LogFile: mărime {RoText.Number(segs.RealSize)} sub două pagini de {LogPageMin} octeți");
         var cap = new HeadCapture(output, RestartCapture);
         var copy = CopyMap(new StreamMap(segs.Runs, segs.RealSize, segs.ValidLength), segs.RealSize, cap, ct);
         var head = cap.Head;
@@ -423,7 +423,7 @@ public sealed class NtfsVolumeReader
                 {
                     var fn = FileNameAttribute.TryParse(rec.ValueOf(a));
                     if (fn is null || fn.Namespace == 2 || fn.Parent.Number == number) continue;   // DOS aliases and the root's own "." name
-                    if (++names > MaxDirectoryEntries) throw new NtfsReadException($"mai mult de {MaxDirectoryEntries:N0} de nume de directoare în $MFT");
+                    if (++names > MaxDirectoryEntries) throw new NtfsReadException($"mai mult de {RoText.Count(MaxDirectoryEntries, "nume de director", "nume de directoare")} în $MFT");
                     if (!children.TryGetValue(fn.Parent.Number, out var l)) children[fn.Parent.Number] = l = [];
                     l.Add(new ChildName(fn.Name, number, fn.Parent.Sequence, fn.Namespace));
                 }

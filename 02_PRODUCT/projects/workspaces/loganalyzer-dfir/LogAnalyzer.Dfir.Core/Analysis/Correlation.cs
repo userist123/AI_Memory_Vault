@@ -1114,13 +1114,13 @@ public static class Correlation
                 f.Add(new Finding
                 {
                     FindingId = Id(), RuleId = Lolbins.Contains(exe) ? "NET-LOLBIN-TRAFFIC" : "NET-USERPATH-UPLOAD",
-                    Title = Lolbins.Contains(exe) ? $"{exe} (unealtă Windows abuzată frecvent) a transferat date în rețea" : $"{exe} (dintr-o locație în care conturi fără drepturi de administrator pot scrie) a trimis {sent / 1_000_000.0:0.#} MB",
+                    Title = Lolbins.Contains(exe) ? $"{exe} (unealtă Windows abuzată frecvent) a transferat date în rețea" : $"{exe} (dintr-o locație în care conturi fără drepturi de administrator pot scrie) a trimis {LogAnalyzer.Dfir.Language.RoText.Number(sent / 1_000_000.0, "0.#")} MB",
                     Severity = Severity.High, Category = "Command and Control / Exfiltration",
                     Classification = prefetch.Count > 0 ? Classification.Correlated : Classification.Candidate, Confidence = prefetch.Count > 0 ? Confidence.High : Confidence.Medium,
                     FirstSeenUtc = cited[0].Event.Time.Utc, LastSeenUtc = ends, Process = exe, File = app,
                     PlainWhat = $"Programul {PlainPhrases.Q(exe)} ({(Lolbins.Contains(exe) ? "o unealtă Windows adesea folosită abuziv" : "pornit dintr-un folder în care se poate scrie fără drepturi de administrator")}) a trimis în rețea circa {BytesText(sent)} și a primit circa {BytesText(recv)}" +
                                 (prefetch.Count > 0 ? "; faptul că a rulat este confirmat și de lista programelor pornite" : "") + "; probele nu arată cu ce adrese a comunicat",
-                    Description = $"SRUM: {sent:N0} B trimiși, {recv:N0} B primiți, în {LogAnalyzer.Dfir.Language.RoText.Count(g.Count(), "interval orar", "intervale orare")}." +
+                    Description = $"SRUM: {LogAnalyzer.Dfir.Language.RoText.Number(sent)} B trimiși, {LogAnalyzer.Dfir.Language.RoText.Number(recv)} B primiți, în {LogAnalyzer.Dfir.Language.RoText.Count(g.Count(), "interval orar", "intervale orare")}." +
                                   (prefetch.Count > 0 ? $" Prefetch confirmă execuția (ultima {LogAnalyzer.Dfir.Language.CaseClock.At(prefetch.Max(p => p.Time.Utc))})." : ""),
                     ClassificationReason = prefetch.Count > 0 ? "Două surse independente: SRUM (trafic) și Prefetch (execuție)." : "O singură sursă (SRUM).",
                     SupportingEvidence = cited.Select(x => Ref(x.Event, x.Says)).ToList(),

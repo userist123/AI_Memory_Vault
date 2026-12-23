@@ -49,7 +49,7 @@ public static partial class Wp14Rules
         var somewhere = c.Stations.Several ? RemovableLetterSet(c, c.Sticks.Unplaced) : [];
         if (c.Stations.Several) somewhere.UnionWith(shortcuts.Where(e => F(e, "DriveType").Equals("REMOVABLE", StringComparison.OrdinalIgnoreCase)).Select(e => PathLetter(e.Path)));
 
-        (LetterKnown Known, string Why) What(string letter, DateTimeOffset? at, string host)
+        (LetterKnown Known, string Why) What(string letter, DateTimeOffset? at, StationName host)
         {
             var mine = c.Sticks.Of(host).Where(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)).ToList();
             bool whose = c.Stations.Key(host).Length > 0;   // asked with several computers: a name that fits two of them says as little as none
@@ -58,7 +58,8 @@ public static partial class Wp14Rules
             if (c.Stations.Several && mine.Count == 0 && removable.Contains(letter) && (!whose || somewhere.Contains(letter)))
                 return (LetterKnown.OtherPlace, $"litera {letter}: a fost a unui suport amovibil pe un calculator din caz, dar probele nu arată {(whose ? $"că acela este {host}" : "pe care calculator s-a dat comanda" + c.Stations.FitsSeveral(host))}");
             if (!removable.Contains(letter) || c.Stations.Several && mine.Count == 0)
-                return (LetterKnown.Unknown, $"probele nu arată ce era unitatea {letter}:{(c.Stations.Several && host.Length > 0 ? $" pe calculatorul {host}" : "")} (suport amovibil, alt disc sau folder din rețea)");
+                return (LetterKnown.Unknown, $"probele nu arată ce era unitatea {letter}:{(whose ? $" pe calculatorul {host}" : "")} (suport amovibil, alt disc sau folder din rețea)" +
+                                             (c.Stations.FitsSeveral(host) is { Length: > 0 } several ? $" și nici pe care calculator s-a dat comanda{several}" : ""));
             if (at is not { } t)
                 return (LetterKnown.OtherTime, $"litera {letter}: a fost a unui suport amovibil pe această stație{(mine.Count > 0 ? $" ({string.Join(", ", mine.Take(3).Select(MediumText))})" : "")}, dar ora comenzii nu este înregistrată, deci nu se poate spune dacă suportul era conectat atunci");
             if (MediumAt(mine, letter, t) is var (medium, k))
@@ -103,7 +104,7 @@ public static partial class Wp14Rules
         foreach (var f in o) RemoteSessionLimit.Say(f, remote);
         return o;
 
-        string HostOf(List<CopyHit> act) => act.Select(h => RecordStations.Of(h.E)).Where(h => h.Length > 0).OrderBy(h => c.Stations.Key(h).Length == 0).FirstOrDefault() ?? "";
+        StationName HostOf(List<CopyHit> act) => act.Select(h => RecordStations.Of(h.E)).Where(h => h.Length > 0).OrderBy(h => c.Stations.Key(h).Length == 0).FirstOrDefault("");
     }
 
     /// <summary>The removable medium that had this letter and was connected at this time, with its connection; null when the case does not show one.</summary>

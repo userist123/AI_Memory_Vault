@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Language;
 using System.Globalization;
 using LogAnalyzer.Dfir.Model;
 
@@ -60,13 +61,13 @@ public sealed class UserActivityReport
 
     /// <summary>One line for the page header and the reports.</summary>
     public string Summary =>
-        Unevaluable.Length > 0 ? $"Activitatea utilizatorului: {Total:N0} urme în cronologie; {Unevaluable}" :
+        Unevaluable.Length > 0 ? $"Activitatea utilizatorului: {RoText.Count(Total, "urmă", "urme")} în cronologie; {Unevaluable}" :
         Total == 0
             ? "Activitatea utilizatorului: nicio urmă ShellBags, RecentDocs, Office MRU, Deschide/Salvează sau Coș de reciclare ($I) în sursele citite; asta nu dovedește că nu s-a întâmplat nimic (hive-urile utilizatorilor sau Coșul pot să nu fi fost colectate: profilul „Complet”)."
-            : $"Activitatea utilizatorului: {Total:N0} urme (ShellBags {Count(UserActivityAnalysis.ShellBags):N0}, RecentDocs {Count(UserActivityAnalysis.RecentDocs):N0}, Office MRU {Count(UserActivityAnalysis.OfficeMru):N0}, " +
-              $"fișiere alese în Deschide/Salvează {Count(UserActivityAnalysis.OpenSaveMru):N0}, foldere de program din Deschide/Salvează {Count(UserActivityAnalysis.LastVisitedMru):N0}, Coș de reciclare {Count(UserActivityAnalysis.RecycleBin):N0}) · " +
-              (HasFolders ? $"în foldere clasificate: {Classified.Count:N0} · " : "foldere clasificate: nedefinite în profil · ") +
-              $"pe volume amovibile (confirmate de istoricul dispozitivelor): {Removable.Count:N0} · posibil amovibile: {PossibleRemovable.Count:N0} · șterse din foldere clasificate sau de pe volume amovibile: {Deleted.Count:N0}.";
+            : $"Activitatea utilizatorului: {RoText.Count(Total, "urmă", "urme")} (ShellBags {RoText.Number(Count(UserActivityAnalysis.ShellBags))}, RecentDocs {RoText.Number(Count(UserActivityAnalysis.RecentDocs))}, Office MRU {RoText.Number(Count(UserActivityAnalysis.OfficeMru))}, " +
+              $"fișiere alese în Deschide/Salvează {RoText.Number(Count(UserActivityAnalysis.OpenSaveMru))}, foldere de program din Deschide/Salvează {RoText.Number(Count(UserActivityAnalysis.LastVisitedMru))}, Coș de reciclare {RoText.Number(Count(UserActivityAnalysis.RecycleBin))}) · " +
+              (HasFolders ? $"în foldere clasificate: {RoText.Number(Classified.Count)} · " : "foldere clasificate: nedefinite în profil · ") +
+              $"pe volume amovibile (confirmate de istoricul dispozitivelor): {RoText.Number(Removable.Count)} · posibil amovibile: {RoText.Number(PossibleRemovable.Count)} · șterse din foldere clasificate sau de pe volume amovibile: {RoText.Number(Deleted.Count)}.";
 }
 
 /// <summary>
@@ -264,7 +265,7 @@ public static class UserActivityAnalysis
                 break;
             case RecycleBin:
                 var size = F(e, "OriginalSize");
-                parts.Add(long.TryParse(size, out var n) && n >= 0 ? $"{n:N0} octeți" : "dimensiune necunoscută");
+                parts.Add(long.TryParse(size, out var n) && n >= 0 ? RoText.Count(n, "octet", "octeți") : "dimensiune necunoscută");
                 parts.Add(RContentText(rcontent));
                 break;
         }

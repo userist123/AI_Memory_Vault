@@ -75,7 +75,7 @@ namespace LogAnalyzer.Core.Services
 
                             AddTableRow(table, "Tip și nume:", $"{data.DeviceVendor} {data.DeviceModel}", true);
                             AddTableRow(table, "Număr de serie declarat:", SanitizationCertificateData.OrUndeclared(data.HardwareSerialNumber), false, isMonospace: true);
-                            AddTableRow(table, "Octeți suprascriși:", $"{data.DeviceCapacityBytes:N0} bytes ({data.DeviceCapacityBytes / (1024.0 * 1024.0 * 1024.0):F2} GB)", true);
+                            AddTableRow(table, "Octeți suprascriși:", $"{LogAnalyzer.Dfir.Language.RoText.Count(data.DeviceCapacityBytes, "octet", "octeți")} ({LogAnalyzer.Dfir.Language.RoText.Number(data.DeviceCapacityBytes / (1024.0 * 1024.0 * 1024.0), "F2")} GB)", true);
                         });
 
                         // 2. Sanitization Protocol

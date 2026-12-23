@@ -21,10 +21,10 @@ internal sealed class VerificationLab : IDisposable
     public List<Finding> Findings { get; } = [];
     public Dictionary<string, EvidenceItem> Ev { get; } = [];
 
-    public VerificationLab()
+    public VerificationLab(string host = "AUDITED")
     {
         Ws = CaseWorkspace.Create(Path.Combine(Dir, "case"), new CaseInfo
-        { CaseId = "CASE-V", Name = "v", CreatedAtUtc = DateTimeOffset.UtcNow, Host = "AUDITED", Scope = TestScopes.Valid() });
+        { CaseId = "CASE-V", Name = "v", CreatedAtUtc = DateTimeOffset.UtcNow, Host = host, Scope = TestScopes.Valid() });
         Directory.CreateDirectory(Path.Combine(Ws.Root, "Analysis"));
     }
 

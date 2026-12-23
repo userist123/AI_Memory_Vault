@@ -15,7 +15,7 @@ namespace LogAnalyzer.UI.ViewModels
     /// <summary>One row of the list of fingerprint sets.</summary>
     public sealed record HashSetRow(string Id, string Name, string Category, int Entries, string Source, string ImportedUtc, string Algorithms = "", bool CoversEvidenceSamples = true)
     {
-        public string Display => $"{Name} · {Category} · {Entries:N0} intrări · {Algorithms} · {Source} · {ImportedUtc}" +
+        public string Display => $"{Name} · {Category} · {LogAnalyzer.Dfir.Language.RoText.Count(Entries, "intrare", "intrări")} · {Algorithms} · {Source} · {ImportedUtc}" +
             (CoversEvidenceSamples ? "" : " · acoperire: doar câmpuri de eveniment (nu probele din caz)");
     }
 
@@ -99,7 +99,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (r.InvalidLineCount > r.InvalidLines.Count) Issues.Add($"… încă {r.InvalidLineCount - r.InvalidLines.Count} linii invalide nelistate.");
             if (!r.Ok) { Status = "Nu s-a importat nimic: " + r.Error; return r; }
             Reload();
-            Status = $"Set „{r.Set!.Info.Name}” importat: {r.Set.Info.EntryCount:N0} intrări ({string.Join(", ", r.Set.Info.Algorithms)}), {r.DuplicateCount} duplicate eliminate, {r.InvalidLineCount} linii invalide" + (r.InvalidLineCount > 0 ? " (vezi lista, pe linii)." : ".")
+            Status = $"Set „{r.Set!.Info.Name}” importat: {LogAnalyzer.Dfir.Language.RoText.Count(r.Set.Info.EntryCount, "intrare", "intrări")} ({string.Join(", ", r.Set.Info.Algorithms)}), {r.DuplicateCount} duplicate eliminate, {r.InvalidLineCount} linii invalide" + (r.InvalidLineCount > 0 ? " (vezi lista, pe linii)." : ".")
                 + (r.Set.Info.CoversEvidenceSamples ? "" : " Atenție: setul nu are SHA-256, deci nu se compară cu probele din caz, doar cu câmpurile de eveniment.");
             return r;
         }

@@ -48,7 +48,7 @@ public static partial class ControlEvaluator
         var tolerance = SignedMediaMatcher.ResolveTolerance(f.MediaCapacityTolerance, out var toleranceWarning);
         var matches = seen.Select(m => SignedMediaMatcher.Match(reg.Doc!.Entries, m, historyBefore, tolerance)).ToList();
         var toleranceNote = (f.MediaCapacityToleranceWarning.Length > 0 ? " " + f.MediaCapacityToleranceWarning : toleranceWarning is not null ? " " + toleranceWarning : "")
-            + (Math.Abs(tolerance - SignedMediaMatcher.DefaultCapacityTolerance) > 1e-12 ? $" Toleranța de capacitate este setată la {tolerance:P1} (implicit {SignedMediaMatcher.DefaultCapacityTolerance:P0}); de verificat în laborator." : "");
+            + (Math.Abs(tolerance - SignedMediaMatcher.DefaultCapacityTolerance) > 1e-12 ? $" Toleranța de capacitate este setată la {LogAnalyzer.Dfir.Language.RoText.Number(tolerance * 100, "0.0")}% (implicit {LogAnalyzer.Dfir.Language.RoText.Number(SignedMediaMatcher.DefaultCapacityTolerance * 100, "0")}%); de verificat în laborator." : "");
         var bad = matches.Where(m => m.IsViolation).ToList();
         var check = matches.Where(m => m.ToVerify).ToList();
         var ok = matches.Where(m => m.Kind == SignedMediaMatchKind.Registered).ToList();
