@@ -44,6 +44,17 @@ public sealed class OtherHandsTests(DemoFixture demo) : IClassFixture<DemoFixtur
         Assert.Equal("", Limit(Act(17 * 60 + 10), [], Tool(10, "AcceptedFrom")));
     }
 
+    /// <summary>Review R19B, 6: the end of a session on another computer closed the one that was still open here, and nothing was said about other hands.</summary>
+    [Theory]
+    [InlineData("LAB-A", false)]
+    [InlineData("LAB-B", true)]
+    public void A_session_is_closed_only_by_its_end_on_the_same_computer(string endedOn, bool stillOpen)
+    {
+        static TimelineEvent On(string host, TimelineEvent e) => new() { Time = e.Time, Source = e.Source, EventId = e.EventId, EvidenceId = "EV-" + host, Locator = e.Locator, Summary = e.Summary, Host = host, Fields = e.Fields };
+        foreach (var (start, end) in new[] { (Tool(5, "AcceptedFrom"), Tool(8, "SessionEnded", "necunoscut", "necunoscută")), (Rdp(5, "ana.pop"), Sec(4634, 8, ("TargetLogonId", "0x77"))) })
+            Assert.Equal(stillOpen, Limit(Act(20, host: "LAB-A"), [], On("LAB-A", start), On(endedOn, end), On("LAB-B", Sys(6005, -30, "EventLog"))).Contains("fusese acceptată înainte (sfârșitul ei nu este în jurnale)", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_remote_desktop_session_is_of_its_own_account_until_its_logoff()
     {

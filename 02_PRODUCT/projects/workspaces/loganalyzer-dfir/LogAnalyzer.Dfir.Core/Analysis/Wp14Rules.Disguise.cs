@@ -91,21 +91,23 @@ public static partial class Wp14Rules
         }
 
         // where it ran from: a letter other than that of Windows, and the stick that had it then (tester P3-11: page 1 did not say that the program came from a stick)
-        List<Observed>? media = null;
         string RanFrom(IEnumerable<(TimelineEvent Event, string Path)> runs)
         {
+            var from = "";
             foreach (var (run, path) in runs)
             {
                 if (PathLetter(path) is not { Length: > 0 } letter || letter.Equals("C", StringComparison.OrdinalIgnoreCase)) continue;
-                media ??= ObservedUsb(c.Events).Where(m => m.Letter.Length > 0).ToList();
-                var stick = run.Time.Utc is { } at ? ConnectedAt(media, letter, at)?.Medium : null;
-                return $" de pe unitatea {letter.ToUpperInvariant()}:" + (stick is null ? "" : $" (stick-ul {PlainPhrases.Q(PlainName(Kind(stick)))})");
+                // the letter of a stick is that of the computer on which it was connected, not of another one of the case
+                var stick = run.Time.Utc is { } at ? ConnectedAt(c.Sticks.Of(RecordStations.Of(run)), letter, at)?.Medium : null;
+                if (from.Length == 0 || stick is not null) from = $" de pe unitatea {letter.ToUpperInvariant()}:" + (stick is null ? "" : $" (stick-ul {PlainPhrases.Q(PlainName(Kind(stick)))})");
+                // with several computers, a record that does not name its own (Prefetch) may stand before the one that does
+                if (stick is not null || !c.Stations.Several) break;
             }
-            return "";
+            return from;
         }
 
         // the same name on two computers is two files; a record that does not name its computer goes with the only one that is named
-        var stations = new RecordStations(c.Events);
+        var stations = c.Stations;
         foreach (var g in hits.GroupBy(h => h.What.Name, StringComparer.OrdinalIgnoreCase)
                      .SelectMany(n => n.Select(h => stations.Key(h.Event)).Where(s => s.Length > 0).Distinct().Count() > 1 ? n.GroupBy(h => stations.Key(h.Event)).Select(s => s.ToList()) : [n.ToList()]))
         {

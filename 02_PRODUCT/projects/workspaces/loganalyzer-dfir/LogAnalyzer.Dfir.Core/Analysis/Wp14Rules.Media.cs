@@ -47,8 +47,8 @@ public static partial class Wp14Rules
     }
 
     /// <summary>
-    /// Removable storage seen by: the SYSTEM hive (USBSTOR), Partition/Diagnostic 1006 (bus type USB/SD/MMC only), Security 6416, Kernel-PnP 400/410 and
-    /// DriverFrameworks-UserMode 2003/2100/2102 (USBSTOR instance ids). Internal disks and other device classes are not media.
+    /// Removable storage seen by: the SYSTEM hive (USBSTOR), Partition/Diagnostic 1006 (bus type USB/SD/MMC only), Security 6416, Kernel-PnP 400/410,
+    /// DriverFrameworks-UserMode 2003/2100/2102 and setupapi.dev.log (USBSTOR instance ids). Internal disks and other device classes are not media.
     /// </summary>
     internal static List<Observed> ObservedUsb(IReadOnlyList<TimelineEvent> events)
     {
@@ -57,6 +57,12 @@ public static partial class Wp14Rules
         {
             if (e.Source == "USB")
                 AddObs(map, e, F(e, "Serial"), F(e, "VidPid"), F(e, "FriendlyName"), LetterOf(F(e, "DriveLetter")), "USBSTOR (SYSTEM)");
+            else if (e.Source == SetupApiLogParser.SourceName)
+            {
+                // the file writes the clock of the station: without its zone the hour is not one to compare with those of the other sources
+                if (UsbstorSerial(Instance(e)) is { Length: > 0 } installed && !e.Time.ConversionMethod.Contains("(UTC (fusul", StringComparison.Ordinal))
+                    AddObs(map, e, installed, "", "", "", "setupapi.dev.log");
+            }
             else if (Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006))
             {
                 var bus = F(e, "BusType").Trim();
@@ -445,7 +451,7 @@ public static partial class Wp14Rules
                 MitreTechniqueId = status is ObservedMediaStatus.Registered or ObservedMediaStatus.Unregistered or ObservedMediaStatus.Unauthorized ? "T1052.001" : "",
                 FirstSeenUtc = times.Count > 0 ? times[0] : null, LastSeenUtc = times.Count > 0 ? times[^1] : null, User = users,
                 Description = desc,
-                ClassificationReason = "Dispozitivul de stocare amovibil apare în sursele colectate (USBSTOR, Partition/Diagnostic, Security 6416, Kernel-PnP, DriverFrameworks), " + (inUse ? "și a fost comparat cu registrul de medii; starea vine din comparație, nu dintr-o dovadă de utilizare." : "dar aplicația nu cunoaște evidența unității, deci nu spune dacă este autorizat; prezența nu este o dovadă de utilizare."),
+                ClassificationReason = "Dispozitivul de stocare amovibil apare în sursele colectate (USBSTOR, setupapi.dev.log, Partition/Diagnostic, Security 6416, Kernel-PnP, DriverFrameworks), " + (inUse ? "și a fost comparat cu registrul de medii; starea vine din comparație, nu dintr-o dovadă de utilizare." : "dar aplicația nu cunoaște evidența unității, deci nu spune dacă este autorizat; prezența nu este o dovadă de utilizare."),
                 SemanticType = SemanticType.Presence,
                 SupportingEvidence = m.Events.Take(20).Select(e => Ref(e, $"{(e.EventId.Length > 0 ? e.EventId + " " : "")}{e.Summary}".Trim())).ToList(),
                 AlternativeExplanations = ["Dispozitivul poate fi un suport legitim al unității a cărui înregistrare lipsește sau nu a fost actualizată.", "Prezența în registrul Windows nu arată dacă s-au citit sau scris fișiere."],
@@ -475,9 +481,18 @@ public static partial class Wp14Rules
             if (activity.Count > 0)
             {
                 bool strong = write && status is ObservedMediaStatus.Unregistered or ObservedMediaStatus.Unauthorized && c.Classified;
-                // when the files were used (a shortcut's event time is the target's write time); first and last seen also cover what the rows say, for the verifier
+                // when the files were used: a shortcut's event time is the target's write time, which is no hour of this finding (review R19B, 4)
                 var actTimes = activity.Select(a => UsedAt(a.Event)).Where(t => t is not null).Select(t => t!.Value).OrderBy(t => t).ToList();
-                var rowTimes = activity.Select(a => T(a.Event)).Where(t => t is not null).Select(t => t!.Value).Concat(actTimes).OrderBy(t => t).ToList();
+                var cited = activity.Take(20).ToList();
+                var outside = actTimes.Count == 0 ? [] : cited.Where(a => !Between(a.Event, actTimes[0], actTimes[^1])).Select(a => a.Event).ToList();
+                var arrival = new List<TimelineEvent>();
+                if (outside.Count > 0 && outside.Count == cited.Count)
+                {
+                    // nothing but such shortcuts: the connection before the first use is cited, and the finding begins with it; without a connection they are cited with the hour they have
+                    arrival.AddRange(Connections(m).Where(k => k.ConnectUtc <= actTimes[0]).TakeLast(1).SelectMany(k => ArrivalRecord(m, k.ConnectUtc)));
+                    if (arrival.Count == 0) outside = [];
+                }
+                var hours = actTimes.Count == 0 ? [] : actTimes.Concat(arrival.Concat(cited.Select(a => a.Event).Except(outside)).Select(T).OfType<DateTimeOffset>()).Order().ToList();
                 string whenUsed = "", moment = "";
                 if (actTimes.Count == 0) whenUsed = moment = "; ora folosirii nu este cunoscută";
                 else
@@ -499,14 +514,14 @@ public static partial class Wp14Rules
                     Title = $"Urme de activitate pe unitatea {m.Letter}: a suportului {(m.Serial.Length > 0 ? m.Serial : Kind(m))}",
                     Severity = strong ? Severity.High : write && (c.AirGapScope || c.Classified || c.Input.Media is { IsDefined: true }) ? Severity.Medium : Severity.Low, // Planner #15 F1: on an Internet station with no media register, a write to a stick is ordinary use
                     Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Medium, MitreTechniqueId = "T1052.001",
-                    FirstSeenUtc = rowTimes.Count > 0 ? rowTimes[0] : null, LastSeenUtc = rowTimes.Count > 0 ? rowTimes[^1] : null,
+                    FirstSeenUtc = hours.Count > 0 ? hours[0] : null, LastSeenUtc = hours.Count > 0 ? hours[^1] : null,
                     Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(activity.Count, "urmă", "urme")} pe unitatea {m.Letter}: legate de suportul {m.Serial} prin seria volumului sau, fără ea, prin litera de unitate din MountedDevices și ora folosirii: " +
                                   string.Join("; ", activity.Take(8).Select(a => a.What)) + ". " +
                                   (write ? "Cel puțin o urmă arată scriere (acces de scriere 4663 sau înregistrare USN de creare/extindere): scriere pe volum, nu dovada conținutului sau a unei copieri anume."
-                                         : "Urmele (LNK/JumpList/4663 fără scriere) arată că fișiere de pe volum au fost referite sau accesate; nu arată scriere și nu stabilesc o copiere."),
+                                         : "Urmele (LNK/JumpList/4663 fără scriere) arată că fișiere de pe volum au fost referite sau accesate; nu arată scriere și nu stabilesc o copiere.") + OtherHour(outside),
                     ClassificationReason = "Corelație între seria volumului ori litera de unitate și ora conectării, pe de o parte, și artefacte de acces la fișiere, pe de altă parte; urmele care pot fi ale altui suport nu sunt trecute aici.",
                     SemanticType = SemanticType.Observation,
-                    SupportingEvidence = activity.Take(20).Select(a => Ref(a.Event, a.What)).ToList(),
+                    SupportingEvidence = [.. arrival.Select(e => Ref(e, $"conectarea suportului {m.Serial}")), .. cited.Where(a => !outside.Contains(a.Event)).Select(a => Ref(a.Event, a.What))],
                     AlternativeExplanations = ["Litera de unitate poate fi folosită de alt volum în alt moment (MountedDevices păstrează ultima asociere).", "Un LNK sau o intrare JumpList apare și la deschiderea fișierelor, nu doar la copiere."],
                     AirGap = new AirGapDetail("USB", "LNK / JumpList / Security 4663 / USN", auth, "vezi constatarea despre acest suport", $"activitate pe unitatea {m.Letter}: ({(write ? "cu scriere" : "fără scriere dovedită")})",
                         actTimes.Count > 0 ? actTimes[0] : null, users.Length > 0 ? users : "necunoscut: urmele de fișier nu conțin contul decât în 4663",

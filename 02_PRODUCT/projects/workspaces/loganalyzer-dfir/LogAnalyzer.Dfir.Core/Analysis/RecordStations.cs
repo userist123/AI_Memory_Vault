@@ -37,11 +37,21 @@ internal sealed class RecordStations
     private readonly Dictionary<string, string> _keys = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>One text for all the records of a computer, to group by; "" in a case with one computer and for a record that does not name its own.</summary>
-    public string Key(TimelineEvent e)
+    public string Key(TimelineEvent e) => Key(Of(e));
+
+    /// <summary>The same text for the name of a computer.</summary>
+    public string Key(string host)
     {
-        if (!Several || Now(Of(e)) is not { Length: > 0 } of) return "";
+        if (!Several || Now(host) is not { Length: > 0 } of) return "";
         if (!_keys.TryGetValue(of, out var key)) _keys[of] = key = (Names.FirstOrDefault(n => One(n, of)) ?? of).ToLowerInvariant();
         return key;
+    }
+
+    /// <summary>The records of one thing, apart for each computer; those that do not name theirs go with the only one that is named.</summary>
+    public IEnumerable<List<TRow>> Split<TRow>(IEnumerable<TRow> rows, Func<TRow, TimelineEvent> of)
+    {
+        var all = rows.ToList();
+        return Several && all.Select(r => Key(of(r))).Where(k => k.Length > 0).Distinct().Count() > 1 ? all.GroupBy(r => Key(of(r))).Select(g => g.ToList()) : [all];
     }
 
     /// <summary>Known to be of the same station.</summary>

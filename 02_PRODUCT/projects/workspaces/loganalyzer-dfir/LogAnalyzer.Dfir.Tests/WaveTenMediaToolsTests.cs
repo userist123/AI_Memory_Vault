@@ -85,7 +85,10 @@ public class WaveTenMediaToolsTests
         var opened = One(Go([Arrival(100), Lnk(written: 5, used: 105)]), "MEDIA-AFTER-CONNECT");   // written long before, opened after
         Assert.Contains("doc.docx", opened.PlainWhat);
         Assert.Contains("14:45 (UTC 11:45)", opened.Description);
-        Assert.True(opened.FirstSeenUtc <= At(5));
+        // from the connection to the use, never from the day when the document was written (review R19B, 4); the shortcut is named with its file
+        Assert.Equal<DateTimeOffset?>(At(100), opened.FirstSeenUtc);
+        Assert.Equal<DateTimeOffset?>(At(105), opened.LastSeenUtc);
+        Assert.Contains("Ora folosirii pentru „doc.docx”", opened.Description);
     }
 
     [Fact]

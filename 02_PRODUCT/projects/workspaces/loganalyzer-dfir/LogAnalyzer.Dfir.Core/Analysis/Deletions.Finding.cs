@@ -27,20 +27,26 @@ public static class DeletionFindings
         if (report.Commands.Count == 0) return [];
         var journal = report.Files.Where(f => f.Source == DeletionSource.Journal).ToLookup(f => f.Name, StringComparer.OrdinalIgnoreCase);
         // the journal is cited only when it has one deletion of that name: with two, which of them was the command's is not known
-        DeletedFile? Gone(CopyCommand c) => WinPath.GetFileName(c.Source.TrimEnd('\\')) is { Length: > 0 } name && !name.Contains('*') && journal[name].Take(2).ToList() is [var one] ? one : null;
+        // and only for a command of the same computer: the journal of a copied disk does not say whose it is, so with several computers in the case it proves nothing about a command
+        var stations = new RecordStations(events);
+        DeletedFile? Gone(List<DeletionCommand> act) => WinPath.GetFileName(act[0].Command.Source.TrimEnd('\\')) is { Length: > 0 } name && !name.Contains('*') && journal[name].Take(2).ToList() is [var one]
+            && stations.Same(RecordStations.Of(one.Event), HostOf(act)) ? one : null;
 
         var acts = new List<Act>();
-        foreach (var same in report.Commands.GroupBy(c => (c.Command.Kind, c.Command.Source.ToLowerInvariant())))
+        // the same words given on two computers are two acts
+        foreach (var same in report.Commands.GroupBy(c => (c.Command.Kind, c.Command.Source.ToLowerInvariant())).SelectMany(g => stations.Split(g, c => c.Event)))
         {
             var clusters = new List<List<DeletionCommand>>();
             foreach (var c in same.Where(c => c.At is not null).OrderBy(c => c.At))
                 if (clusters.Count > 0 && c.At - clusters[^1][^1].At <= TimeSpan.FromMinutes(2) && !Other(c, clusters[^1][0])) clusters[^1].Add(c); else clusters.Add([c]);
             foreach (var c in same.Where(c => c.At is null))
                 if (clusters.FirstOrDefault(x => !Other(c, x[0])) is { } act) act.Add(c); else clusters.Add([c]);
-            acts.AddRange(clusters.Select(x => new Act(x, x.FirstOrDefault(c => c.At is not null)?.At, Gone(x[0].Command))));
+            acts.AddRange(clusters.Select(x => new Act(x, x.FirstOrDefault(c => c.At is not null)?.At, Gone(x))));
         }
-        return [.. acts.GroupBy(a => PlainPhrases.ShortAccount(a.Account), StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Min(a => a.At ?? DateTimeOffset.MaxValue)).Select(g => Make([.. g.OrderBy(a => a.At ?? DateTimeOffset.MaxValue)], nextId()))];
+        return stations.Place([.. acts.GroupBy(a => (stations.Key(HostOf(a.Seen)), PlainPhrases.ShortAccount(a.Account).ToLowerInvariant())).OrderBy(g => g.Min(a => a.At ?? DateTimeOffset.MaxValue)).Select(g => Make([.. g.OrderBy(a => a.At ?? DateTimeOffset.MaxValue)], nextId()))], events);
     }
+
+    private static string HostOf(List<DeletionCommand> act) => act.Select(c => RecordStations.Of(c.Event)).FirstOrDefault(h => h.Length > 0) ?? "";
 
     /// <summary>The same words written by two people are two acts; a record without an account does not tell them apart.</summary>
     private static bool Other(DeletionCommand a, DeletionCommand b)

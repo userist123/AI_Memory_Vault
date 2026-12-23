@@ -367,8 +367,10 @@ public static class InvestigationReportText
     /// <paramref name="steps"/> gives the manual steps of one evidence reference; the caller keeps a command from being printed twice.
     /// </summary>
     /// <param name="fileOf">The name of the file behind an evidence number, for the place that is a line of a text file.</param>
+    /// <param name="hasHour">Whether the record that the evidence points to has this hour; null for an evidence without a record in the timeline (a registry value).</param>
     public static MistakeBlock MistakeBlockOf(Finding f, TimeZoneInfo zone, Func<EvidenceRef, IReadOnlyList<string>> steps,
-                                              IReadOnlyList<EvidenceRef>? evidence = null, int sameKind = 0, string? plain = null, Func<string, string?>? fileOf = null)
+                                              IReadOnlyList<EvidenceRef>? evidence = null, int sameKind = 0, string? plain = null, Func<string, string?>? fileOf = null,
+                                              Func<EvidenceRef, DateTimeOffset, bool?>? hasHour = null)
     {
         f = SecretMask.Of(f);
         var refs = evidence?.Select(SecretMask.Of).ToList() ?? f.SupportingEvidence;
@@ -376,10 +378,12 @@ public static class InvestigationReportText
         lines.Add($"Pentru specialiști: {f.FindingId} · {RoText.StripVolumes(f.Title)}");
         lines.Add($"{RoLabels.Severity(f.Severity)} · {RoLabels.Classification(f.Classification)} · {RoLabels.Confidence(f.Confidence)} · {RoLabels.Category(f.Category)}{(f.MitreTechniqueId.Length > 0 ? " · MITRE " + f.MitreTechniqueId : "")} · tip: {RoLabels.Semantic(f.SemanticType)} · stare: {StateLabels.Romanian(f.Status)}");
         var first = refs.FirstOrDefault();
-        // the first evidence that has a time says where it comes from; a finding that has a time never says its source is unknown
-        var timed = refs.FirstOrDefault(e => HasTime(e.TimeSource));
+        // the source is that of the evidence with the hour written here, not of the first one in the list (review R19B, 4); a finding that has a time never says its source is unknown
+        var timed = refs.Where(e => HasTime(e.TimeSource)).ToList();
+        string Source(DateTimeOffset at) => (hasHour is null || timed.All(e => hasHour(e, at) is null) ? timed.FirstOrDefault() : timed.Find(e => hasHour(e, at) == true)) is { } of ? TimeOrigin(of.TimeSource) : "";
+        string from = (f.FirstSeenUtc ?? f.LastSeenUtc) is { } first1 ? Source(first1) : "", to = (f.LastSeenUtc ?? f.FirstSeenUtc) is { } last1 ? Source(last1) : "";
         lines.Add(f.FirstSeenUtc is null && f.LastSeenUtc is null ? "Când: oră necunoscută"
-            : $"Când: {Span(f.FirstSeenUtc, f.LastSeenUtc, zone)}" + (timed is null ? "" : $" · sursa orei: {TimeOrigin(timed.TimeSource)}"));
+            : $"Când: {Span(f.FirstSeenUtc, f.LastSeenUtc, zone)}" + (from.Length == 0 ? "" : to.Length == 0 || to == from ? $" · sursa orei: {from}" : $" · sursa orei de la început: {from}; a celei de la sfârșit: {to}"));
         var where = new List<string>();
         if (f.Host.Length > 0) where.Add("stația " + f.Host);
         if (f.User.Length > 0) where.Add("contul " + f.User);
@@ -777,11 +781,11 @@ public static class InvestigationReportText
         if (left.Count == 0) return "";
         var chains = left.Where(f => f.RuleId == "INCIDENT-CHAIN").ToList();
         if (left.Count == 1 && chains.Count == 1 && grave.Count < Ordinals.Length)
-            return $"{Ordinals[grave.Count]} constatare gravă este lanțul care {(told.All(f => chains[0].RelatedFindingIds.Contains(f.FindingId)) ? "le leagă" : "leagă constatări între ele")} ({chains[0].FindingId}).";
+            return $"{Ordinals[grave.Count]} constatare gravă, {chains[0].FindingId}, leagă între ele {(told.All(f => chains[0].RelatedFindingIds.Contains(f.FindingId)) ? "constatările de mai sus" : "mai multe constatări")}: arată că s-au petrecut una după alta.";
         int same = left.Count(f => f.RuleId != "INCIDENT-CHAIN" && told.Any(t => t.Title == f.Title)), other = left.Count - chains.Count - same;
         var parts = new List<string>();
-        if (chains.Count == 1) parts.Add($"lanțul care leagă constatări între ele ({chains[0].FindingId})");
-        if (chains.Count > 1) parts.Add($"{RoText.Count(chains.Count, "lanț", "lanțuri")} care leagă constatări între ele ({string.Join(", ", chains.Take(3).Select(c => c.FindingId))}{(chains.Count > 3 ? $" și încă {chains.Count - 3}" : "")})");
+        if (chains.Count == 1) parts.Add($"una care leagă între ele constatări petrecute una după alta ({chains[0].FindingId})");
+        if (chains.Count > 1) parts.Add($"{chains.Count} care leagă între ele constatări petrecute una după alta ({string.Join(", ", chains.Take(3).Select(c => c.FindingId))}{(chains.Count > 3 ? $" și încă {chains.Count - 3}" : "")})");
         if (same > 0) parts.Add($"{same} la fel cu cele de aici, în alt loc");
         if (other > 0) parts.Add($"{other} de alt fel");
         return $"Din cele {grave.Count} constatări grave, aici sunt {told.Count}. {(left.Count == 1 ? "Cealaltă este" : $"Celelalte {left.Count} sunt")} în secțiunile de mai jos: {(parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " și " + parts[^1])}.";
