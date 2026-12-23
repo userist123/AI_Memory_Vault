@@ -68,7 +68,7 @@ public static class MissingEvidenceCheck
         Text(P("PowerShell 4104 / 4688 cu linia de comandă din același moment", Ask.LaunchSeen), P("istoricul browserului (pagina momeală)"), P("conexiunile la adresa din comandă")),
     ];
 
-    /// <summary>The same for the texts that <see cref="Correlation"/> writes itself.</summary>
+    /// <summary>The same for the texts that the rules write themselves (<see cref="Correlation"/>, <see cref="Wp11Rules"/>).</summary>
     internal static readonly IReadOnlyList<Fixed> OfRules =
     [
         new("", ".", " sau ", P("rulări ale activității planificate: TaskScheduler/Operational (200/201)", Ask.TaskRuns), P("Prefetch pentru executabil", Ask.Prefetch)),
@@ -76,6 +76,9 @@ public static class MissingEvidenceCheck
         Text(P("rulările activității: TaskScheduler 200/201", Ask.TaskRuns)),
         Text(P("modificarea activității: Security 4702 sau TaskScheduler 140", Ask.TaskChanged)),
         And(P("instalarea (System 7045)", Ask.ServiceInstall), P("pornirile (7036), semnătura binarului", Ask.ServiceRuns, "semnătura binarului")),
+        // of a remote access tool whose own log is in the case (Wp11Rules.Tools; review R16B, 7)
+        Text(P("conexiunile de rețea ale uneltei", Ask.Connections), NotOfThisProgram),
+        And(P("conexiunile de rețea ale uneltei", Ask.Connections), NotOfThisProgram, P("contul care a pornit-o", Ask.Account)),
     ];
 
     internal const string ChainText = "Dovada legăturii dintre pași (proces părinte, hash comun).";
