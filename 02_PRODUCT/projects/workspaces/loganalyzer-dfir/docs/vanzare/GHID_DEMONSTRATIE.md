@@ -14,7 +14,11 @@ Stația **STATIE-DEMO**, utilizator **operator.demo**, fără domeniu, trei zile
 4. apare un program în folderul utilizatorului, care pornește singur (cheie Run și activitate planificată);
 5. se folosește o unealtă de control de la distanță (AnyDesk);
 6. în fișierul `hosts` apare un nume inventat, cu o adresă rezervată pentru exemple;
-7. o parte din jurnalul de securitate lipsește.
+7. documentele din folderul „Proiect-Demo” sunt puse într-o arhivă pe stickul necunoscut (`E:\copie-demo.zip`);
+8. un fișier Prefetch (urma pe care Windows o lasă la pornirea unui program) este șters și un serviciu dispare;
+9. o parte din jurnalul de securitate lipsește.
+
+În fișa cazului, stația este declarată **izolată**. Descărcarea de pe internet și sesiunea AnyDesk contrazic declarația: exact asta trebuie să observe un control. Dacă sunteți întrebat „Ce caută internetul și AnyDesk pe o stație izolată?”, răspundeți: „Tocmai asta a găsit aplicația: stația este declarată izolată, iar probele arată altceva.”
 
 ## 1. Pregătire (cu o zi înainte)
 
@@ -24,7 +28,7 @@ Aveți nevoie de:
 
 - arhiva produsului, verificată cu suma SHA-256 primită de la furnizor;
 - o licență pentru calculatorul de demonstrație (este legată de calculator și are dată de expirare);
-- folderul de demonstrație, primit **separat** de la furnizor (nu face parte din arhiva produsului): `CITITI-MA.txt`, `probe`, `caz` și `raport-demonstratie-date-sintetice.pdf`;
+- demonstrația, primită **separat** de la furnizor (nu face parte din arhiva produsului): arhiva `LogAnalyzer-demonstratie-date-sintetice-1.0.0.zip` și amprenta ei SHA-256. În ea sunt `CITITI-MA.txt`, `probe`, `caz` și `raport-demonstratie-date-sintetice.pdf`;
 - un stick USB gol, numai pentru demonstrație.
 
 Pași:
@@ -32,9 +36,11 @@ Pași:
 1. Dezarhivați și rulați `Instaleaza.cmd` cu „Executare ca administrator”. Dacă Windows afișează un avertisment SmartScreen (de exemplu pentru o arhivă fără semnătură de cod), verificați SHA-256 înainte de a continua.
 2. În fereastra „Activarea licenței”: „Salvează cererea de licență…”, trimiteți cererea furnizorului, apoi „Importă fișierul de licență…” și „Verifică și activează”.
 3. La prima pornire: „Creează administratorul principal” (parolă de cel puțin 14 caractere) și „Am citit și accept condițiile de utilizare”.
-4. Copiați folderul de demonstrație într-un loc scurt și neutru, de exemplu `D:\Demo`.
-5. Deschideți o dată cazul (secțiunea 2, pasul 3), ca să vă obișnuiți cu ecranele, și parcurgeți PDF-ul.
-6. Antivirusul calculatorului: copiați folderul și urmăriți dacă apare o alertă. Fișierele nu conțin programe care se pot executa, dar nu am verificat comportamentul tuturor antivirusurilor. Dacă apare o alertă, nu dezactivați protecția în fața clientului; anunțați furnizorul.
+4. Faceți o dată controlul stației (secțiunea 2, minutul 1–5) și notați cât durează. La primul „Înainte” se deschide fereastra „Scopul cazului stației”: completați-o atunci și apăsați „Confirmă scopul”. După o repornire a aplicației fereastra apare din nou, cu datele puse: apăsați „Confirmă scopul”.
+5. Dacă la sfârșitul controlului scrie „Raportul nu poate fi făcut încă…”, apăsați „Completează măsurile”. În fața clientului spuneți: „Aplicația nu lasă un proces-verbal cu neconformități fără măsură, responsabil și termen.”
+6. Verificați amprenta arhivei cu demonstrația (comanda este în ghidul de instalare, secțiunea 3; schimbați numele arhivei) și dezarhivați-o într-un loc scurt și neutru, de exemplu `D:\Demo`. `CITITI-MA.txt` trebuie să fie chiar în acest folder.
+7. Deschideți o dată cazul (secțiunea 2, minutul 7–12), ca să vă obișnuiți cu ecranele, și parcurgeți PDF-ul.
+8. Antivirusul calculatorului: după dezarhivare, urmăriți dacă apare o alertă. Fișierele nu conțin programe care se pot executa, dar nu am verificat comportamentul tuturor antivirusurilor. Dacă apare o alertă, nu dezactivați protecția în fața clientului; anunțați furnizorul.
 
 O instalare nouă pornește ca „Stație de control”. Numele de pagini de mai jos sunt cele din această configurație.
 
@@ -43,7 +49,7 @@ O instalare nouă pornește ca „Stație de control”. Numele de pagini de mai
 **Minutul 0–1. Prezentare.** Arătați pagina „Acasă”.
 Spuneți: „Aplicația citește stația și spune ce a găsit și pe ce se bazează; în timpul controlului nu modifică nimic pe ea.”
 
-**Minutul 1–5. Controlul acestei stații.** În meniu: „Control stație”. Răspundeți pe rând la „Ce stație?”, „Procesul-verbal anterior (opțional)”, „Ce perioadă?”, „Ce proceduri?”, apoi „Pornește controlul”. Durata depinde de calculator; măsurați-o la pregătire.
+**Minutul 1–5. Controlul acestei stații.** În meniu: „Control stație”. Răspundeți pe rând la „Ce stație?”, „Procesul-verbal anterior (opțional)”, „Ce perioadă?”, „Ce proceduri?”, apoi „Pornește controlul”. Dacă apare „Scopul cazului stației”, datele sunt puse de la pregătire: apăsați „Confirmă scopul”. Durata depinde de calculator; o știți de la pregătire.
 Clientul vede: „Există o problemă?”, „Cât de grav?”, „Sunt probele de încredere?”, „Ce s-a găsit?”, „Ce urmează” și secțiunea „Verificări”.
 Spuneți: „Ce vedeți acum este calculatorul de demonstrație, nu povestea inventată; acolo unde lipsesc date, aplicația spune că lipsesc.”
 
@@ -51,17 +57,31 @@ Spuneți: „Ce vedeți acum este calculatorul de demonstrație, nu povestea inv
 Clientul vede: stickul apare în listă; există coloana „Nr. de înregistrare”.
 Spuneți: „Fiecare mediu conectat se vede pe loc și poate primi numărul de înregistrare al organizației.”
 
-**Minutul 7–12. Cazul pregătit.** Pe „Acasă”: „Deschide un control anterior”. În fereastra „Folderul unui caz existent (conține case.json)” alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`. Apoi, în meniu, „Investigație completă (caz)”.
-Clientul vede: mesajul „Caz deschis: DEMONSTRATIE-STATIE-DEMO-20261112”, atenție ridicată, 19 constatări, dintre care 6 de severitate ridicată.
-Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv` (doar coloanele lui), iar detecțiile și regulile sunt citite din caz. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”, deși pagina „Jurnale Windows” are 13 rânduri: cazul nu conține fișiere de jurnal Windows (.evtx), iar cele 13 rânduri sunt evenimente inventate. Spuneți asta înainte să fiți întrebat.
-Arătați filele „Lanțul incidentului” (stick necunoscut, apoi programul de pe el, apoi persistența și accesul la distanță), „Constatări” (deschideți una și arătați dovada) și, la nivelul „Expert”, „Surse lipsă sau incomplete”.
-Activitatea planificată `SincronizareDemo` apare o singură dată, deși se vede în mai multe locuri (jurnalul de securitate și definiția ei din registru și din fișierul XML): este o singură constatare, cu toate probele, „Coroborată”. Deschideți și pagina „Istoricul probelor”: la „Cine”, pașii făcuți la pregătirea cazului sunt trecuți pe numele „Operator demonstrativ” (ce faceți dumneavoastră cu cazul apare pe contul cu care ați intrat). Pagina „Analiza registrului” arată rândurile citite din registrul cazului, între care cele două stickuri.
+**Minutul 7–12. Cazul pregătit.** Pe „Acasă”: „Deschide un control anterior”. În fereastra „Folderul unui caz existent (conține case.json)” alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`. Așteptați, pe „Acasă”, mesajul „Caz deschis: DEMONSTRAȚIE – date sintetice — stick necunoscut pe STATIE-DEMO (DEMONSTRATIE-STATIE-DEMO-20261112)”. Apoi, în meniu, „Investigație completă (caz)”.
+Clientul vede: atenție ridicată, 19 constatări, dintre care 6 de severitate ridicată.
+Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv` (doar coloanele lui), iar detecțiile și regulile sunt citite din caz. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”, deși pagina „Jurnale Windows (EVTX)” are 13 rânduri: cazul nu conține fișiere de jurnal Windows (.evtx), iar cele 13 rânduri sunt evenimente inventate. Spuneți asta înainte să fiți întrebat.
+Arătați, pe rând:
+
+- fila „Lanțul incidentului”: stickul necunoscut, apoi programul de pe el, apoi persistența (pornirea automată a programului) și accesul la distanță;
+- fila „Constatări”: apăsați o dată pe un rând. Fișa constatării apare sub tabel; în ea apăsați „Arată dovezile”. Dublul clic pe rând duce la aceeași fișă;
+- la nivelul „Expert”, fila „Surse lipsă sau incomplete”.
+
+Activitatea planificată `SincronizareDemo` apare o singură dată, deși se vede în două locuri (jurnalul de securitate și fișierul XML al activității): este o singură constatare, cu toate probele, „Coroborată”.
+
+Dacă aveți timp, treceți la nivelul „Expert” și deschideți din „Avansat (toate paginile)”:
+
+- „Firul atacului”: povestea în cinci etape, în ordinea orelor. Orele de pe această pagină sunt în UTC, ora de referință internațională: 08:43 înseamnă 10:43, ora României;
+- „Istoricul probelor”: la „Cine”, pașii sunt pe numele „Operator demonstrativ”. Deschiderea cazului și rapoartele făcute de dumneavoastră se scriu în jurnalul de audit al cazului, nu pe această pagină;
+- „Analiza registrului Windows”: rândurile citite din registrul cazului, între care cele două stickuri. Și aici orele sunt în UTC.
+
 Spuneți: „Fiecare constatare trimite la proba din care provine, iar ce nu s-a putut verifica este scris separat.”
 
 **Minutul 12–15. Raportul.** Deschideți `raport-demonstratie-date-sintetice.pdf`.
 Raportul are în jur de 19 pagini. Clientul vede:
 
 - pagina 1: „Concluzie pe scurt” (ce este grav, dacă au plecat date, ce nu s-a putut verifica, pașii următori, ce poate și ce nu poate dovedi raportul); „DEMONSTRAȚIE – date sintetice” apare în titlu și în antetul paginilor următoare;
+- tot pe pagina 1, propoziția că stația este declarată izolată, dar probele arată o descărcare de pe internet și o sesiune de la distanță. Opriți-vă la ea: un ofițer de securitate o caută prima;
+- la „Au plecat date?”, arhiva scrisă pe stick și cele patru conexiuni permise către adresa inventată din fișierul `hosts` (10:50–11:23). Raportul spune și că nu se știe ce s-a trimis prin ele;
 - de la pagina 2, „Ce s-a întâmplat (lanțuri de incident)”, „Surse lipsă sau incomplete” și „Greșeli găsite” (16): fiecare greșeală descrisă o singură dată, cu proba și pașii de verificare;
 - spre final: „Ascunderea sau ștergerea urmelor” și anexa cu amprentele SHA-256.
 
@@ -86,27 +106,30 @@ Apăsați „Pornește analiza”.
 Clientul vede: lista fișierelor primite, ce surse lipsesc, apoi constatările. La acest set, ecranul spune că se vor importa 21 de fișiere și enumeră ce lipsește (jurnale Windows, SRUM, captură de rețea, Coș de reciclare, politica de audit și conturile locale).
 Spuneți: „Aplicația spune ce lipsește din ce i-ați dat.”
 
-Acest import dă **mai puține rezultate** decât cazul pregătit: folderul `probe` nu conține jurnale Windows. Nu apar, de exemplu, golul din jurnal și constatarea despre crearea activității planificate.
+Acest import dă **mai puține rezultate** decât cazul pregătit, pentru că folderul `probe` nu conține jurnale Windows: 17 constatări, față de 19. Nu apare, de exemplu, golul din jurnal. Activitatea planificată apare, dar numai din definiția ei, iar contul lipsește („probele nu arată contul”).
 
 **Minutul 5–11. Cazul complet.** Pe „Acasă”: „Deschide un control anterior”, alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`, apoi „Investigație completă (caz)”. (Notele de la redeschidere sunt explicate în secțiunea 2.)
 Spuneți înainte: „În acest caz, evenimentele de jurnal sunt scrise direct ca date sintetice (fișiere JSON), nu citite din jurnale Windows.”
 Arătați:
 
-- „Constatări”: programul de pe stick, activitatea planificată, AnyDesk, golul din jurnal;
+- „Constatări”: programul de pe stick, activitatea planificată, AnyDesk, arhiva scrisă pe stick, golul din jurnal (un clic pe rând, apoi „Arată dovezile” în fișa de sub tabel);
 - „Lanțul incidentului” și „Cine ce a făcut”;
 - „Cronologie” (fila din caz, la nivelul „Expert”);
 - tehnicile de atac: treceți la nivelul „Expert” și deschideți din „Avansat (toate paginile)” pagina „Tehnici de atac (MITRE ATT&CK)”.
 
 Spuneți: „Ordinea evenimentelor este o asociere în timp; nu dovedește singură cine a făcut și cu ce intenție.”
 
-**Minutul 11–15. Raportul.** La „Pentru cine este raportul?” alegeți „Pentru răspuns la incident” și apăsați „Raport de incident (PDF)”. Apoi arătați PDF-ul complet din folderul de demonstrație (are și partea despre ascunderea urmelor).
-Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentru consilierul juridic.”
+**Minutul 11–15. Raportul.** La „Pentru cine este raportul?” alegeți „Pentru conducere” și apăsați „Raport de incident (PDF)”. Iese un raport scurt, de cel mult 6 pagini, fără comenzi și fără chei de registru; prima pagină se poate citi singură. Apoi alegeți „Pentru răspuns la incident” și apăsați din nou: aceleași fapte, cu detaliile tehnice. Numele propus pentru fișier spune publicul, deci al doilea raport nu îl înlocuiește pe primul.
+După salvare apare „Raportul NU este semnat digital”: este normal fără cheia din „Setări” → „Rapoarte”.
+Dacă rămâne timp, arătați PDF-ul complet din folderul de demonstrație (are și partea despre ascunderea urmelor).
+Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentru consilierul juridic. Faptele sunt aceleași.”
 
 ## 4. Ce să spuneți despre rezultate
 
 - Pe prima pagină a PDF-ului scrie verdictul verificării automate: **4 coroborate, 12 susținute, 3 nedemonstrate**; niciuna contrazisă și niciuna nedeterminată. „Susținută” înseamnă că probele sunt bune, dar nu vin din două surse independente sau constatarea este o asociere.
   - „Coroborată” înseamnă cel puțin două surse independente care arată același fapt despre același obiect; registrul, definiția unei activități și starea live a aceleiași setări sunt o singură sursă.
-  - „Nedemonstrate” sunt golul din jurnal și cele două presupuneri despre cine a folosit stickurile (titlul lor spune „doar o presupunere”). Sunt deducții, nu observații: nu le prezentați ca fapte.
+  - „Nedemonstrate” sunt deducțiile, nu observațiile, de exemplu golul din jurnal. Nu le prezentați ca fapte, mai ales dacă titlul spune „doar o presupunere”.
+- **Cine a folosit stickurile?** Raportul spune ce profil Windows le-a montat („operator.demo”). Profilul arată contul, nu omul de la tastatură, iar registrul nu arată ora conectării.
 - Suporturile apar ca „NEDETERMINAT”: în demonstrație nu există un registru de medii cu care să fie comparate. Aplicația nu afirmă că un stick este autorizat sau neautorizat. Pagina „Registrul de medii” este dezactivată în versiunea curentă; nu o promiteți.
 - Evenimentele din cazul pregătit au în raport mențiuni care par de jurnal Windows (de exemplu „EVTX TimeCreated”). Sunt date sintetice; nu există fișiere EVTX și nu se pot verifica cu uneltele Windows.
 
@@ -115,17 +138,27 @@ Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentr
 Aceste pagini nu au ce arăta din cazul demonstrativ; goale, ar părea o lipsă de probe:
 
 - „Analiza riscului”: scorul se calculează numai din fișiere de jurnal Windows (.evtx), iar cazul nu are;
-- „Conturi locale și USB”: la fel, se completează numai din fișiere .evtx (stickurile se arată din „Constatări” și „Analiza registrului”);
-- „Informații despre amenințări”: depinde de pachetele de amenințări instalate, nu de acest caz;
-- panoul „Arborele proceselor” din pagina „Jurnale Windows (EVTX)”: arată procesele care rulează acum pe calculatorul de demonstrație, nu pe cele din poveste.
+- „Conturi locale și USB”: la fel, se completează numai din fișiere .evtx (stickurile se arată din „Constatări” și „Analiza registrului Windows”);
+- „Informații despre amenințări” (există numai în modulele „Arhipelag” și „Continent”): depinde de pachetele de amenințări instalate, nu de acest caz;
+- panoul „Arborele proceselor” din „Jurnale Windows (EVTX)”: nu îl desfaceți; arată procesele care rulează acum pe calculatorul de demonstrație, nu pe cele din poveste.
 
 ## 5. Întrebări ale clientului și răspunsuri cinstite
 
 **Merge pe o stație izolată?** Da. Modulul „Insula — Stație izolată” nu conține cod de rețea.
 
+**De ce nu merge pe Linux sau pe Mac?** Pentru că citește ce ține Windows despre el însuși: jurnalele, registrul, conturile și politicile. Un calculator cu Linux sau cu macOS nu are aceste lucruri, iar aplicația nu are cititoare pentru jurnalele lui. Pentru astfel de stații este nevoie de altă unealtă.
+
 **Ce date pleacă din organizație?** Produsul nu are telemetrie și nu trimite date furnizorului. Cererea de licență conține produsul, modulul, identificatorul calculatorului (Hardware ID) și data; o transmiteți dumneavoastră. Modulele de rețea comunică în rețeaua dumneavoastră pentru funcțiile de domeniu și colectare.
 
-**Ce acoperă licența?** Un calculator, un modul, o perioadă. După expirare aplicația pornește doar în citire. Condițiile exacte sunt în textul licenței.
+**Cine vede ce am controlat?** Furnizorul nu: rezultatele rămân pe calculatorul de control sau pe suportul ales de dumneavoastră. Pe calculator, cazurile stau în folderul contului Windows care a lucrat, iar registrele și jurnalul sigilat într-un folder la care ajung numai administratorii și sistemul. Aplicația nu criptează cazurile: un administrator Windows al acelui calculator le poate deschide.
+
+**Cât durează un control?** Depinde de calculator și de cât de mari sunt jurnalele lui. În proba noastră automată, pe o mașină virtuală cu Windows Server 2025, pasul „Control stație”, cu măsuri și cu raportul PDF, a durat în jur de un minut. Spuneți durata măsurată de dumneavoastră la pregătire, nu pe aceasta.
+
+**Are inteligență artificială?** Modulul „Insula” nu conține niciun model.
+
+**Ce acoperă licența?** Un calculator, un modul, o perioadă. După expirare aplicația pornește doar în citire; monitorul dispozitivelor continuă să scrie în jurnalul stației. Condițiile exacte sunt în textul licenței.
+
+**Ce se întâmplă cu datele mele dacă nu mai plătesc?** Rămân ale dumneavoastră, pe calculatorul dumneavoastră. Programul nu le șterge și nu le blochează: după expirarea licenței pornește doar în citire, deci cazurile făcute se pot deschide și citi. Nu se mai fac controale noi până la o licență nouă.
 
 **Este certificat sau acreditat?** Nu. Nu înlocuiește acreditarea unui sistem.
 
@@ -133,11 +166,11 @@ Aceste pagini nu au ce arăta din cazul demonstrativ; goale, ar părea o lipsă 
 
 **Ce NU dovedește?** Intenția și persoana. Ce nu a fost colectat. Absența unei constatări nu înseamnă că stația este curată. Raportul nu este raport de constatare și nici expertiză.
 
-**Pe ce a fost testat?** Testele automate folosesc date sintetice, iar încercările s-au făcut pe mașini virtuale. Nu există încă o validare criminalistică pe un corpus de probe reale.
+**Pe ce a fost testat?** Cititoarele marcate „validat pe date reale” au fost comparate cu fișiere Windows reale. Celelalte și regulile care trag concluzii au fost încercate pe date sintetice și pe mașini virtuale. O validare criminalistică independentă nu există încă.
 
 **Programul este semnat digital?** Răspundeți după arhiva pe care o aveți: dacă furnizorul nu a semnat-o, Windows poate afișa un avertisment și integritatea se verifică prin SHA-256.
 
-**Ce Windows cere?** Windows pe 64 de biți; .NET nu trebuie instalat. Ținta declarată este Windows 11, Windows 10 LTSC 2019/2021 și Windows Server 2022/2025 cu interfață grafică; nu toate au fost testate în laborator.
+**Ce Windows cere?** Windows pe 64 de biți; .NET nu trebuie instalat. Versiunile declarate sunt Windows 11, Windows 10 LTSC 2019/2021 și Windows Server 2022/2025 cu interfață grafică; nu au fost verificate pe rând în laborator. Propuneți o probă pe o stație a clientului.
 
 ## 6. Ce să NU promiteți
 
@@ -146,7 +179,7 @@ Aceste pagini nu au ce arăta din cazul demonstrativ; goale, ar părea o lipsă 
 - că înlocuiește expertul, antivirusul sau acreditarea;
 - că blochează stickuri;
 - că are un registru de medii în interfață;
-- că recunoaște conexiuni de rețea ca fiind externe în această demonstrație (adresa folosită este una rezervată pentru exemple);
+- că spune ce s-a trimis printr-o conexiune: arată că a existat, către ce adresă și când, nu și conținutul;
 - termene, funcții sau certificări care nu sunt în documentele furnizorului.
 
 ## 7. După demonstrație: readuceți calculatorul la starea inițială

@@ -28,7 +28,7 @@ După o schimbare în contract, reconstruiți pachetele.
 
 | Punct | De completat |
 |---|---|
-| Licențe | câte una pe rând: Hardware ID, modulul (Insula / Arhipelag / Continent), capabilitățile, data expirării |
+| Licențe | câte una pe rând: Hardware ID, modulul (Insula / Arhipelag / Continent), drepturile (capabilitățile din contract, 2.2), data expirării |
 | Prețul și plata | [suma, moneda, TVA, termenul de plată] |
 | Data de sfârșit a suportului pentru 1.0.0 | [luna și anul; nu înainte de ultima expirare de mai sus] |
 | Contactul Furnizorului pentru suport | [adresă de e-mail, telefon, program] |

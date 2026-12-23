@@ -1,104 +1,56 @@
 # LogAnalyzer 1.0.0 — fișă de produs
 
-Aplicație Windows pentru controlul stațiilor și analiza locală a probelor digitale. Lucrează fără internet.
-
-## Pentru cine
-- Cei care fac controale pe stații, inclusiv stații izolate care prelucrează informații clasificate.
-- Echipele care sprijină răspunsul la incidente.
-- Operatori fără pregătire IT: există un nivel de limbaj „Simplu” și un nivel „Expert”, cu aceleași date.
+Aplicație Windows pentru controlul stațiilor și analiza locală a probelor digitale, fără internet. Este pentru cei care fac controale pe stații, inclusiv izolate, cu informații clasificate, și pentru echipele de răspuns la incidente. Nivelul „Simplu” nu cere pregătire IT; „Expert” arată aceleași date, cu detalii. Aplicația arată fapte și posibilități; concluzia o trage un om.
 
 ## Ce probleme rezolvă
-- **„Este stația în regulă?”** Verifică setări, conturi, jurnale și suporturi conectate. Fiecare verificare are un rezultat: CONFORM, NECONFORM, DE VERIFICAT sau NEDETERMINAT (unele nu se aplică ediției), cu probe.
+- **„Este stația în regulă?”** Verifică setări, conturi, jurnale și suporturi conectate. Fiecare verificare are un rezultat, cu probe: CONFORM, NECONFORM, DE VERIFICAT sau NEDETERMINAT.
 - **„Cine a lucrat, când și cu ce suport?”** Autentificări, sesiuni cu drepturi de administrator, dispozitive conectate.
-- **„Ce s-a întâmplat?”** Adună probele într-un caz, le analizează și le leagă într-o cronologie.
+- **„Ce s-a întâmplat?”** Adună probele într-un caz, le analizează și le leagă într-o cronologie. Raportul se scrie pentru cititorul lui: scurt pentru conducere, cu detalii pentru specialiști.
 - **„Ce punem în procesul-verbal?”** Raport PDF, cu amprentă SHA-256 și, opțional, semnătură cu cardul ofițerului de securitate.
-
-Aplicația arată fapte și candidați. Concluzia o trage un om.
 
 ## Cele trei module
 
-| | **Insula** | **Arhipelag** | **Continent** |
+| | **Insula**: stație izolată | **Arhipelag**: rețea fără internet | **Continent**: stații conectate |
 |---|---|---|---|
-| Mediu | stație izolată | rețea închisă, fără internet | stații conectate |
-| Program | `LogAnalyzer.Standalone.exe` | `LogAnalyzer.Retea.exe` | `LogAnalyzer.Internet.exe` |
-| Controlul stației și raportul pentru proces-verbal | da | da | da |
-| Cazuri, probe, custodie, investigație completă | da | da | da |
-| Jurnale EVTX, registru, cronologie, detecții, MITRE ATT&CK | da | da | da |
-| Monitor de dispozitive, registre (utilizatori, transferuri) | da | da | da |
-| Profil de proceduri și politici: verificare | da | da | da |
-| Aplicarea unei politici pe stație | nu | da | da |
-| Colectarea prin scriptul de audit (pagina „Colectare date”) | nu | da | da |
-| Active Directory, investigație domeniu și e-mail | nu | da | da |
-| Monitorizare în timp real | nu | da | da |
-| Izolarea proceselor suspecte | nu | da | da |
-| Informații despre amenințări, export STIX 2.1 / MISP | nu | da | da |
+| Controlul stației și raportul pentru proces-verbal; monitor de dispozitive; registre (utilizatori, transferuri) | da | da | da |
+| Investigație completă: probe, custodie, jurnale Windows, registru, cronologie, detecții, MITRE ATT&CK | da | da | da |
+| Politici și profil de proceduri | verificare | verificare și aplicare | verificare și aplicare |
+| Scriptul de audit („Colectare date”) și colectarea la distanță | nu | da | da |
+| Active Directory, investigație domeniu și e-mail, monitorizare în timp real | nu | da | da |
+| Izolarea proceselor suspecte; informații despre amenințări, export STIX 2.1 și MISP | nu | da | da |
 | Explicații cu un model AI local (opțional; modelul nu este inclus) | nu | nu | da |
 | Cod de rețea în program | nu există | rețea internă | da |
 
-Colectarea de probe din pagina „Investigație completă (caz)” merge în toate modulele. Paginile de rețea cer modul de rețea; în Continent el vine numai dintr-o politică de stație semnată, emisă de furnizor.
+Programele se numesc `LogAnalyzer.Standalone.exe` (Insula), `LogAnalyzer.Retea.exe` (Arhipelag) și `LogAnalyzer.Internet.exe` (Continent). Colectarea probelor de pe stația pe care rulează programul merge în toate modulele. În Continent, funcțiile de rețea pornesc numai cu o politică de stație semnată, emisă de furnizor.
 
 ## De ce se pot verifica rezultatele
-| Mecanism | Ce face |
-|---|---|
-| Amprentă SHA-256 la primire | O modificare ulterioară a probei se poate constata; probele brute sunt marcate doar-citire. |
-| Lanț de custodie | Intrările se adaugă înlănțuit, fiecare legată de precedenta. |
-| Jurnal sigilat | Autentificările și acțiunile intră într-un jurnal înlănțuit și sigilat cu cheie; o rescriere se poate detecta. |
-| Lacune declarate | O sursă care nu s-a putut citi apare ca lipsă sau eșec, nu ca „nimic găsit”. |
-| „Cum se verifică” | Pași cu unelte Windows obișnuite pentru a reverifica o dovadă. |
-| Lucru fără internet | Activarea și analiza nu cer internet. Insula nu conține cod de rețea. |
+- **Amprentă SHA-256** la primirea fiecărei probe: o modificare ulterioară se poate constata.
+- **Lanț de custodie și jurnal sigilat.** Fiecare înregistrare este legată de precedenta: o rescriere se poate detecta.
+- **Lacune declarate.** O sursă care nu s-a putut citi apare ca lipsă, nu ca „nimic găsit”.
+- **„Cum se verifică”:** pași cu unelte Windows obișnuite pentru a verifica din nou o dovadă.
+- **Măsurat de noi**, furnizorul, nu de cineva independent (mașină virtuală Windows Server 2025, 4 procesoare): 150.000 de evenimente (64 MB) importate în 7,5 secunde; pe 128 de jurnale, aceleași 74.250 de înregistrări ca Windows, comparate caracter cu caracter. Pe alt calculator timpii pot fi alții: cereți o măsurătoare pe stația dumneavoastră.
 
-## Date personale și asistență
-- Raportul și cronologia unei investigații se pot exporta cu utilizatorii, stațiile, adresele și seriile înlocuite cu pseudonime. Fișierul mascat se citește înainte de predare: un nume scris într-un text liber poate rămâne la vedere.
-- Pachetul pentru asistență se citește pe ecran înainte de salvare. Nu conține nume, numere de serie sau date din cazuri, iar programul nu îl trimite nicăieri.
-- Corecțiile și anunțurile de securitate se dau până la data scrisă în Anexa de comandă (contract, clauza 11).
-
-## Ce s-a măsurat
-- Un jurnal Windows cu 150.000 de evenimente (64 MB) s-a importat în **7,5 secunde** (într-o versiune anterioară: 49 de secunde).
-- Motorul de citire a jurnalelor, scris în Rust, a dat pe 128 de jurnale aceleași 74.250 de înregistrări ca Windows, comparate caracter cu caracter.
-- Cine a măsurat și pe ce: noi (furnizorul), pe un Windows Server 2025 cu 4 procesoare. Nu este o verificare independentă și nu este o promisiune pentru alte calculatoare sau alte jurnale: cereți furnizorului o măsurătoare pe stația dumneavoastră.
+## Date personale
+- Programul nu trimite nimic furnizorului; pachetul pentru asistență îl citiți pe ecran și îl predați dumneavoastră.
+- Raportul unei investigații se poate exporta cu nume, stații, adrese și serii înlocuite cu pseudonime. Citiți-l înainte de predare: un nume dintr-un text liber poate rămâne la vedere.
 
 ## Ce nu face
-- **Nu este certificat și nu este acreditat.** Nu înlocuiește acreditarea unui sistem.
-- Nu blochează dispozitive și nu este antivirus sau EDR.
-- Nu are SIEM, funcții de cloud sau actualizare automată și nu primește jurnale prin syslog.
+- **Nu este certificat și nu este acreditat.** Nu înlocuiește acreditarea unui sistem și nu este o expertiză. O validare criminalistică independentă nu există încă.
+- Nu dovedește că o stație este curată: ce nu a fost găsit poate să fi existat.
+- Nu blochează dispozitive și nu este antivirus sau EDR (program care oprește atacuri în timp real).
+- Nu are un registru separat al mediilor de stocare: numărul de înregistrare al fiecărui mediu se scrie în „Monitor dispozitive”, iar evidența oficială rămâne a unității.
+- Nu citește jurnalele Linux sau macOS.
+- Nu are SIEM (centralizarea jurnalelor), funcții de cloud sau actualizare automată și nu primește jurnale prin syslog.
 - Nu produce notificări NIS2, fișiere CASE/UCO sau Plaso și nu convertește reguli în KQL sau SPL.
-- Rapoartele din sesiune (PDF, CSV, STIX, MISP) sunt de lucru: amprentele sunt cele de la import. Reverificarea o face raportul de caz.
-- Nu oprește un administrator al calculatorului să modifice datele sau programul.
+- Nu criptează folderele cazurilor și nu oprește un administrator al calculatorului să modifice datele sau programul. Restul limitelor: [notele de lansare](../utilizare/NOTE_DE_LANSARE.md).
 
-Restul limitelor: [notele de lansare](../utilizare/NOTE_DE_LANSARE.md).
+## Ce vă trebuie
+- Windows pe 64 de biți și drepturi de administrator. Nu trebuie instalat .NET.
+- Versiuni declarate: Windows 11 (23H2, 24H2, 25H2), Windows 10 LTSC 2019 / 2021, Windows Server 2022 / 2025 cu interfață grafică. Fără garanție: Windows Server 2016 / 2019, Windows 10 22H2 și LTSB 2016. **Nu au fost verificate pe rând în laborator:** cereți o probă pe o stație a dumneavoastră.
+- Pentru mai mulți utilizatori: câte un smart card cu certificat, un cititor și programul cardului. Fără carduri lucrează numai administratorul principal.
 
-## Cerințe de sistem
-- Windows pe 64 de biți. Nu trebuie instalat .NET.
-- Ținta declarată: Windows 11 (23H2, 24H2, 25H2), Windows 10 LTSC 2019 / 2021, Windows Server 2022 / 2025 cu interfață grafică. Ținta extinsă, fără garanție: Windows Server 2016 / 2019, Windows 10 22H2 și LTSB 2016.
-- Aceste versiuni **nu au fost testate toate în laborator**. Server Core, Server 2012 / 2012 R2 și Windows 10 sub 22H2 (în afara ediției LTSC/LTSB numite) nu sunt susținute.
-- Drepturi de administrator.
-- **Pentru mai mulți utilizatori pe stație:** fiecare are nevoie de un smart card cu certificat emis de o autoritate de certificare, de un cititor și de programul cardului. Fără carduri, aplicația se folosește numai cu contul administratorului principal (cont și parolă).
-
-## Licență de probă și cumpărare
-1. Primiți pachetul modulului dorit și instalați-l.
-2. În fereastra de activare apăsați „Salvează cererea de licență…” și trimiteți fișierul furnizorului.
-3. Furnizorul poate emite o licență de probă (de obicei 30 de zile) sau o licență pe durată mai lungă.
-
-Aplicația nu pornește fără licență.
-
-## Licențiere
-- **Pe stație**, legată de Hardware ID (procesor și placă de bază).
-- **Pe modul**: o licență pentru alt modul este refuzată.
-- **Cu dată de expirare.** După expirare, aplicația pornește doar în citire; monitorul de dispozitive continuă să înregistreze, pentru că protejează stația.
-- **Pe capabilități:** licența poate cuprinde toate capabilitățile modulului sau mai puține.
-- Activare fără internet, printr-un fișier de cerere.
-
-| Capabilitate | Acoperă | Insula | Arhipelag | Continent |
-|---|---|:---:|:---:|:---:|
-| `control.station` | controlul stației, monitorul de dispozitive | da | da | da |
-| `case.local` | cazuri, colectare, istoricul probelor | da | da | da |
-| `report.pv` | rapoarte și exporturi | da | da | da |
-| `registers` | registre | da | da | da |
-| `collect.lan` | monitorizare în timp real, investigație în domeniu | nu | da | da |
-| `auth.ad` | pagina Active Directory | nu | da | da |
-| `response.host` | izolarea proceselor | nu | da | da |
-| `intel.online`, `update.online` | rezervate, fără funcție în 1.0; nu se emit implicit | nu | nu | da |
-
-## Ce cuprinde pachetul
-O arhivă pe modul, cu amprentă `.sha256`: aplicația, împreună cu `LogAnalyzer.Motor.exe` (partea care citește jurnalele Windows la o investigație), `SHA256SUMS`, lista componentelor (SBOM), instalare și dezinstalare, `LICENTA.html`, `THIRD_PARTY_NOTICES.md` cu licențele componentelor în `third-party-licenses/` și ghidurile în `docs/`, ca pagini care se deschid cu dublu clic.
-Semnătura digitală a programului există numai dacă furnizorul a configurat-o.
+## Licența și livrarea
+- O stație (Hardware ID, din procesor și placa de bază), un modul, o perioadă. Fără licență aplicația nu pornește. O cereți cu „Salvează cererea de licență…” și o activați fără internet; cea de probă este de obicei de 30 de zile.
+- Licența poate cuprinde toate drepturile modulului sau mai puține; drepturile primite apar în „Despre și licență”.
+- După expirare aplicația pornește doar în citire: cazurile făcute rămân și se pot citi, iar monitorul de dispozitive continuă să înregistreze.
+- Primiți o arhivă pe modul, cu amprenta ei (`.sha256`): aplicația, contractul, ghidurile, lista și licențele componentelor. Programul este semnat digital numai dacă furnizorul a configurat semnarea. Corecțiile de securitate se dau până la data din Anexa de comandă (contract, clauza 11).

@@ -4,10 +4,10 @@ Aplicație desktop WPF (.NET 10) pentru Windows: control de conformitate al sta�
 
 Un singur cod, **trei module**, fiecare cu executabilul lui. Postura stației este fixată la compilare: nu o alege operatorul, un fișier sau o politică.
 
-| Modul | Ediție (rapoarte) | Executabil | Ce conține |
+| Modul (pe ecran și în rapoarte) | Ediție (numele din pachet) | Executabil | Ce conține |
 |---|---|---|---|
 | **Insula — Stație izolată** | Standalone | `LogAnalyzer.Standalone.exe` | stație fără rețea; fără cod de rețea și fără AI |
-| **Arhipelag — Rețea izolată** | Rețea air-gap | `LogAnalyzer.Retea.exe` | Insula + conectori interni (Active Directory în citire, monitorizare în timp real) și acțiuni de răspuns; fără AI |
+| **Arhipelag — Rețea izolată** | Retea | `LogAnalyzer.Retea.exe` | Insula + conectori interni (Active Directory în citire, monitorizare în timp real) și acțiuni de răspuns; fără AI |
 | **Continent — Rețea conectată** | Internet | `LogAnalyzer.Internet.exe` | tot, plus explicații cu un model AI local opțional (numai pe loopback, neinclus) |
 
 Verificările de control se aplică după postură; ce nu se aplică apare ca „Nu se aplică”. Regulile: `docs/dfir/EDITIONS_AND_POSTURE.md`.
@@ -59,7 +59,7 @@ Pe lângă mod, fiecare PC are un **rol de stație**, stabilit tot de politica s
 | **Stație de control** (implicit) | controalele pe linia protecției informațiilor clasificate, pe stații izolate | Verifică această stație · Verifică un suport · Cine a lucrat și când · Deschide un control anterior · Raport pentru proces-verbal |
 | **Stație de sprijin răspuns la incidente** (`csirt`) | centrul de răspuns la incidente de securitate cibernetică | Primește probe de la o stație · Ce s-a întâmplat? · Ce fac acum? · Raport de incident · Cazuri deschise |
 
-- Fără politică validă, rolul este „Stație de control”. Ediția clasificată este mereu stație de control. Rolul nu se schimbă din aplicație.
+- Fără politică validă, rolul este „Stație de control”. Insula este mereu stație de control. Rolul nu se schimbă din aplicație.
 - Butoanele și textele sunt scrise pentru oameni fără pregătire IT, **administratori incluși**. Nivelul „Simplu” este implicit pentru orice cont, iar „Expert” este un comutator în antet. Datele sunt aceleași în ambele niveluri.
 - „Ce înseamnă?” din antet deschide glosarul. Paginile tehnice rămân toate sub „Avansat”.
 - Detalii: `docs/dfir/STATION_ROLES.md`.
@@ -127,10 +127,11 @@ Fila **„Investigație completă (caz)”** (`LogAnalyzer.Internet.exe --tab=16
 
 1. **Colectare de pe stație.**
    - Jurnalele de evenimente sunt exportate brut (lista canalelor: `Acquisition/Collectors.cs`).
-   - Prefetch și listele de programe din Windows 11 (PCA) se copiază.
+   - Prefetch, listele de programe din Windows 11 (PCA) și istoricul browserelor se copiază (istoricul, de la profilul „Standard”).
    - SRUM se copiază prin VSS, pentru că fișierul e blocat de sistem.
    - Se fotografiază starea live: procese cu părinte, linie de comandă și semnătură; conexiuni; servicii; task-uri; autostart.
    - Pe lângă colectare sau în locul ei, se pot **importa** probe dintr-un folder (EVTX, `.pf`, `SRUDB.dat`, `.pcapng`), de exemplu de pe o stație izolată.
+   - În Arhipelag și Continent, „Colectare la distanță” scrie un script care se rulează pe altă stație, local și fără rețea; pachetul lui se verifică (cerere, stație, SHA-256) înainte de import.
 2. **Parsare** cu parserele reale (EVTX, Prefetch MAM, SRUM ESE, PCA, PCAPNG și altele) într-o singură cronologie: `Analysis/timeline.csv`.
 3. **Corelare.** Fiecare constatare are clasificarea DIRECT / CORRELATED / CANDIDATE și probele pe care se sprijină (dovadă și locator):
    - detecții Defender și dezactivarea lui;
@@ -146,7 +147,7 @@ Regresia pe un caz de laborator real (`InvestigationTests`) rulează numai unde 
 
 ## Cerințe
 
-- Rulare: Windows x64, drepturi de administrator. Pachetul este self-contained (include runtime-ul .NET 10); nu cere .NET instalat. Versiuni: `docs/dfir/SUPPORTED_WINDOWS.md` (matricea nu este testată în laborator pe toate versiunile).
+- Rulare: Windows x64, drepturi de administrator. Pachetul este self-contained (include runtime-ul .NET 10); nu cere .NET instalat. Versiuni: `docs/dfir/SUPPORTED_WINDOWS.md` (declarate; nu au fost verificate pe rând în laborator).
 - Dezvoltare: Windows, .NET SDK din `global.json`; pentru motorul de citire a jurnalelor, Rust în versiunea din `LogAnalyzer.Motor/rust-toolchain.toml`.
 
 ## Build și testare

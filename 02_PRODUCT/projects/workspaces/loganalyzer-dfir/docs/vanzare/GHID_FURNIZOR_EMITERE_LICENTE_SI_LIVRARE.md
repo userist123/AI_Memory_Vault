@@ -3,7 +3,7 @@
 Intern. Nu se livrează clienților. `<W>` este folderul `02_PRODUCT/projects/workspaces/loganalyzer-dfir`.
 Pași, în ordine: 1. chei · 2. variabile de depozit · 3. semnare · 4. etichetă de versiune · 5. pachete · 6. licențe · 7. reînnoire.
 
-Alte două pagini, tot interne: [ce hotărâți și ce completați înainte de vânzare](DE_COMPLETAT_DE_FURNIZOR.md) (contractul, Anexa de comandă, data de sfârșit a suportului) și [procedura pentru vulnerabilități](PROCEDURA_VULNERABILITATI.md) (primul termen legal este de 24 de ore).
+Alte trei pagini, tot interne: lista de lansare, de bifat în ordine (`LISTA_DE_LANSARE.md`), [ce hotărâți și ce completați înainte de vânzare](DE_COMPLETAT_DE_FURNIZOR.md) (contractul, Anexa de comandă, data de sfârșit a suportului) și [procedura pentru vulnerabilități](PROCEDURA_VULNERABILITATI.md) (primul termen legal este de 24 de ore).
 
 ## 0. De ce aveți nevoie
 
@@ -98,6 +98,8 @@ CI (`.github/workflows/loganalyzer-dfir-build.yml`) produce pentru fiecare modul
 | Arhipelag | `LogAnalyzer-Retea-1.0.0-win-x64.zip` + `.sha256` |
 | Continent | `LogAnalyzer-Internet-1.0.0-win-x64.zip` + `.sha256` |
 
+Tot CI face arhiva demonstrației, `LogAnalyzer-demonstratie-date-sintetice-1.0.0.zip` + `.sha256`, **numai pentru vânzător** ([ghidul de demonstrație](GHID_DEMONSTRATIE.md)). Nu se dă clientului.
+
 Listă de verificare înainte de trimitere:
 - [ ] CI verde pentru etichetă; raportul porții arată READY.
 - [ ] Arhiva și `.sha256` corespund (`Get-FileHash -Algorithm SHA256`).
@@ -142,22 +144,21 @@ LogAnalyzer.KeyGen license-sign E:\chei\licenta.key --hardware-id A1B2C3D4E5F678
 | `--expires` | `AAAA-LL-ZZ`; licența ține toată ziua (UTC) |
 | `--module` | obligatoriu: `insula`, `arhipelag` sau `continent` |
 | `--holder` | obligatoriu: titularul, 1–120 de caractere |
-| `--feature <nume>` | se repetă; fără el se dau capabilitățile implicite ale modulului |
+| `--feature <nume>` | se repetă; fără el se dau drepturile implicite ale modulului |
 | `--id` | identificator propriu al licenței (opțional) |
 | `--out` | scrie și un fișier |
 
-Capabilități: `control.station`, `case.local`, `report.pv`, `registers` (toate modulele); `collect.lan`, `auth.ad`, `response.host` (Arhipelag, Continent). `intel.online` și `update.online` sunt rezervate, fără funcție în 1.0; nu se emit implicit.
+Drepturi (în contract, „capabilități”): `control.station`, `case.local`, `report.pv`, `registers` (toate modulele); `collect.lan`, `auth.ad`, `response.host` (Arhipelag, Continent). `intel.online` și `update.online` sunt rezervate, fără funcție în 1.0; nu se emit implicit.
 
 Consola nu scrie în registrul de licențe emise: notați singur.
 
 **Licență de probă:** o licență obișnuită cu expirare scurtă (de exemplu 30 de zile). O licență emisă nu poate fi retrasă de la distanță.
 
-**`LogAnalyzer.Motor.exe`, dacă vă întreabă clientul.** Este partea aplicației care citește, la o investigație, jurnalele de evenimente Windows ale cazului; este scrisă în Rust. Un jurnal poate veni de pe o stație compromisă, de aceea este citit într-un proces separat, cu drepturi reduse (fără drepturile de administrator), care nu poate porni alte programe; unele înregistrări sunt citite de componenta Windows, în aplicație; dacă motorul lipsește sau nu este cel din pachet, aplicația nu îl pornește și citește jurnalele cu componenta Windows.
+**`LogAnalyzer.Motor.exe`, dacă vă întreabă clientul.** Este partea aplicației care citește, la o investigație, jurnalele de evenimente Windows ale cazului; este scrisă în Rust. Un jurnal poate veni de pe o stație compromisă. De aceea este citit într-un proces separat, care nu poate porni alte programe și pe care Windows îl ține izolat, unde stația permite: fără rețea, fără fișierele utilizatorului, fără drepturi de administrator. Unde izolarea nu este posibilă, procesul pornește numai cu drepturi reduse. Unele înregistrări sunt citite de componenta Windows, în aplicație. Dacă motorul lipsește sau nu este cel din pachet, aplicația nu îl pornește și citește jurnalele cu componenta Windows.
 
 ## 7. Reînnoire și reemitere
 
 **Suportul.** Corecțiile pentru 1.0.0 se dau până la data din Anexa de comandă, dar nu mai puțin decât ține licența (contract, clauza 11). Înainte de o reînnoire comparați noua dată de expirare cu data de sfârșit a suportului: dacă o depășește, prelungiți întâi suportul, printr-o anexă nouă.
-
 
 - **Reînnoire:** emiteți o licență nouă, cu aceeași cerere (același Hardware ID). Clientul o importă din „Despre și licență” → „Licență nouă / reînnoire”.
 - **Client al cărui ceas a fost cândva dat înainte:** licența folosită deja pe stație rămâne refuzată ca expirată (altfel ar putea fi redeschisă oricând prin mutarea ceasului). Clientul corectează ceasul, apoi îi emiteți o licență **nouă**, obișnuită: aplicația o măsoară de la data emiterii ei. Același fișier trimis din nou nu ajută, iar data de pe calculatorul dumneavoastră trebuie să fie corectă, fiindcă se scrie în licență.
