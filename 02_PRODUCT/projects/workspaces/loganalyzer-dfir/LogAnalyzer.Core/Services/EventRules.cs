@@ -706,9 +706,16 @@ namespace LogAnalyzer.Core.Services
             return LogClearAssessment.AssessUnscheduled(channel, new DateTimeOffset(e.TimeCreated.ToUniversalTime()), policy, user, domain);
         }
 
+        /// <summary>The log that a 1102 or a 104 says was cleared, for the alert and for the line of the event in the lists; "" when the event does not name it.</summary>
+        public static string ClearedLog(ParsedEvent e) =>
+            LogClearAssessment.ClearedChannel(e.EventId, e.XmlData) is { Length: > 0 } named ? named
+                : EventFacts.Field(e, "Channel") ?? (ClearedLogText.Match(e.Message ?? "") is { Success: true } said ? said.Groups[1].Value : "");
+
+        private static readonly Regex ClearedLogText = new(@"^\s*The (.{1,120}?) log file was cleared", RegexOptions.CultureInvariant);
+
         private static EventJudgement OfLogClear(ParsedEvent e, LogMaintenancePolicy? policy)
         {
-            var named = LogClearAssessment.ClearedChannel(e.EventId, e.XmlData);
+            var named = EventFacts.Shown(ClearedLog(e), 120);
             var channel = named.Length > 0 ? named : UnnamedLog;
             var clear = Assess(e, channel, policy);
             return new EventJudgement($"Jurnal de evenimente golit ({(clear.Lifecycle == LogClearLifecycle.Routine ? "planificat" : "necesită verificare")})", clear.Severity.ToString(), "T1070.001",
@@ -763,9 +770,11 @@ namespace LogAnalyzer.Core.Services
             // %%8448 / %%8450: the recording of successes / failures was removed; the English message has the words instead
             bool removes = changes.Contains("%%8448", StringComparison.Ordinal) || changes.Contains("%%8450", StringComparison.Ordinal) || !EventFields.HasXml(e) && changes.Contains("removed", StringComparison.OrdinalIgnoreCase);
             var user = EventFacts.Field(e, "SubjectUserName", "Account Name", "Subject") ?? "";
+            // an event kept only as text has the SID where the program that exported it did not put the name in its place
+            var sid = EventFacts.Field(e, "SubjectUserSid") ?? (EventFacts.Field(e, "SubjectUserSid", "Security ID", "Subject") is { } written && AccountResolver.IsSid(written) ? written : "");
             var assessed = LogClearAssessment.AssessAuditPolicyChange(new AuditPolicyChangeEvent(new DateTimeOffset(EventTimeText.ToUtc(e.TimeCreated)), user,
-                EventFacts.Field(e, "SubjectDomainName", "Account Domain", "Subject") ?? "", EventFacts.Field(e, "SubjectUserSid") ?? "", removes ? "%%8448" : ""), policy);
-            return new PolicyChange(e, EventFacts.Actor(e) ?? "", EventFacts.Field(e, "SubjectUserSid") is { Length: > 1 } sid ? EventFacts.IsSystemAccount(sid, null) : EventFacts.IsSystemAccount(null, user) || PlainStory.IsOwnMachineAccount(user, e.MachineName ?? ""), removes, SubcategoryName(EventFacts.Field(e, "SubcategoryGuid", "Subcategory GUID", "Audit Policy Change")), assessed);
+                EventFacts.Field(e, "SubjectDomainName", "Account Domain", "Subject") ?? "", sid, removes ? "%%8448" : ""), policy);
+            return new PolicyChange(e, EventFacts.Actor(e) ?? "", LogClearAssessment.MadeByWindows(user, sid), removes, SubcategoryName(EventFacts.Field(e, "SubcategoryGuid", "Subcategory GUID", "Audit Policy Change")), assessed);
         }
 
         private static string SubcategoryName(string? guid) => Guid.TryParse(guid?.Trim('{', '}'), out var id) ? AuditSubcategories.ByName.FirstOrDefault(p => p.Value == id).Key ?? "" : "";

@@ -68,7 +68,11 @@ public sealed class ControlReopenedMeasureTests
         b.Vm.AskAboutTyped = () => StationControlViewModel.TypedAnswer.Keep;
         b.Vm.FlowRestartCommand.Execute(null);
         Q(b, "M12").IsYes = true;
+        var told = new List<string>();
+        b.Vm.AuditMeasures = (ev, detail) => { told.Add(ev + " " + detail); return null; };
         Q(b, "M12").IsNo = true;
+        Assert.StartsWith(StationControlViewModel.MeasureReopenedEvent + " check=M12; by=", Assert.Single(told));
+        Assert.StartsWith("Măsura M12, închisă de Ion Popescu, este din nou deschisă", b.Vm.MeasuresStatus);
         b.Finish();
         var row = Assert.Single(b.Vm.CorrectiveActionItems);
         Assert.Equal((CorrectiveState.Deschisa, ""), (row.State, row.ClosedBy));
@@ -108,6 +112,28 @@ public sealed class ControlReopenedMeasureTests
         m.IsNotApplicable = true;
         Assert.Equal("nu avem imprimantă", m.Note);
         m.Clear();
+        m.IsNotApplicable = true;
+        Assert.Equal("", m.Note);
+    }
+
+    /// <summary>R20B-5: written before the answer, the reason went out of the box and was asked for again.</summary>
+    [Fact]
+    public void The_reason_written_before_Nu_se_aplica_stays_in_the_box()
+    {
+        using var b = new ControlBench();
+        b.Finish();
+        var m = Q(b, "M12");
+        m.Note = "nu avem imprimantă";
+        m.IsNotApplicable = true;
+        Assert.Equal(("nu avem imprimantă", ""), (m.Note, m.ReasonMissing));
+        Assert.Equal(LogAnalyzer.Dfir.Flow.ManualAnswer.NotApplicable, m.ToResult().Answer);
+        m.IsNo = true;                                                          // a reason is not the remark of a „NU”
+        Assert.Equal("", m.Note);
+        m.Note = "3 documente nemarcate";
+        m.IsNotApplicable = true;
+        Assert.Equal("nu avem imprimantă", m.Note);
+        m.Clear();
+        Assert.Equal("", m.Note);
         m.IsNotApplicable = true;
         Assert.Equal("", m.Note);
     }

@@ -41,7 +41,9 @@ namespace LogAnalyzer.UI.ViewModels
         partial void OnAnswerChanged(ManualAnswer oldValue, ManualAnswer value)
         {
             _by = value == ManualAnswer.NotApplicable ? OperatorIdentity.WhoNamed : null;
-            if (oldValue == ManualAnswer.NotApplicable != (value == ManualAnswer.NotApplicable)) (Note, _other) = (_other, Note);
+            // what was written before any answer is the remark of none: with „Nu se aplică” as the first answer it is the reason, and stays in the box (R20B-5)
+            bool reasonWrittenFirst = oldValue == ManualAnswer.NotAnswered && value == ManualAnswer.NotApplicable && !string.IsNullOrWhiteSpace(Note);
+            if (!reasonWrittenFirst && oldValue == ManualAnswer.NotApplicable != (value == ManualAnswer.NotApplicable)) (Note, _other) = (_other, Note);
             OnPropertyChanged(nameof(IsYes)); OnPropertyChanged(nameof(IsNo)); OnPropertyChanged(nameof(IsCannot)); OnPropertyChanged(nameof(IsNotApplicable));
             OnPropertyChanged(nameof(NoteLabel)); OnPropertyChanged(nameof(NoteName)); OnPropertyChanged(nameof(ReasonMissing));
         }
