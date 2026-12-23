@@ -44,8 +44,8 @@ namespace LogAnalyzer.UI.ViewModels
             : !MarkingTyped && !LiveCase.ScopeConfirmedThisSession ? $"Marcajul raportului (propus, până confirmați scopul): „{MarkingLevel.Trim()}”."
             : $"Marcajul raportului: „{MarkingLevel.Trim()}”.";
 
-        /// <summary>The level of the station may have been written since the page was made (T7-24): the page and Acasă ask again when they are shown.</summary>
-        public void RefreshMarkingProposal() => ProposeMarking();
+        /// <summary>The level of the station may have been written, or the scope confirmed on another page, since the page was made (T7-24, T10-7): the page and Acasă ask again when they are shown.</summary>
+        public void RefreshMarkingProposal() => ScopeAsked();
 
         /// <summary>„Schimbă scopul…”: the window of the scope again. The reports made from now on carry what is confirmed there; the ones already saved stay as they are.</summary>
         [RelayCommand]
@@ -80,7 +80,12 @@ namespace LogAnalyzer.UI.ViewModels
         {
             ProposeMarking();
             OnPropertyChanged(nameof(ScopeLine));
+            OnPropertyChanged(nameof(ReportMarkingLine));   // „propus, până confirmați scopul” ends with the confirmation, also when the level in the field stays the same (T10-7)
+            if (ScopeLine == _scopeTold) return;            // the period of the scope is the one already told: working it out reads the whole audit
+            _scopeTold = ScopeLine;
+            OnPropertyChanged(nameof(PlannedPeriod));
         }
+        private string _scopeTold = ScopeNotAsked;
 
         /// <summary>Puts <see cref="ReportMarking.Proposed"/> in the marking field, unless a person wrote or emptied it.</summary>
         private void ProposeMarking()

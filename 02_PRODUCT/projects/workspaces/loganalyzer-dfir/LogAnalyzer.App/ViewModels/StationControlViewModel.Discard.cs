@@ -117,7 +117,7 @@ namespace LogAnalyzer.UI.ViewModels
             ReportAnswer = OfficerAnswer = UsersEmptyText = ActionsEmptyText = ""; ComparisonOpen = false;
             Checks.Clear(); Users.Clear(); Actions.Clear(); SelectedCheck = null; SelectedAction = null;
             ClassifiedFiles.Clear(); SelectedClassifiedFile = null; ClassifiedSummary = "";
-            Summary = ""; GapsText = "";
+            Summary = ""; GapsText = ""; FinishedLine = "";
             ClearCorrectiveActions();
             OnPropertyChanged(nameof(AnchorLine)); OnPropertyChanged(nameof(HasAnchor)); OnPropertyChanged(nameof(ResultCounts));
         }

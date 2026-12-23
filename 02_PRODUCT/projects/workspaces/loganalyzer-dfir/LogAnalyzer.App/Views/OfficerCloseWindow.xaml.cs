@@ -9,7 +9,7 @@ namespace LogAnalyzer.UI.Views
         private OfficerCloseWindow(CorrectiveAction measure, string name)
         {
             InitializeComponent();
-            Question.Text = $"Închideți măsura {measure.CheckId} {measure.Title}? Programul nu a constatat remedierea: închiderea se face pe răspunderea dumneavoastră, se scrie cu numele {name} și rămâne în jurnalul de audit.";
+            Question.Text = LogAnalyzer.UI.ViewModels.StationControlViewModel.CloseQuestion(measure, name);
             Loaded += (_, _) => ReasonInput.Focus();
         }
 
