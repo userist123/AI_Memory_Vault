@@ -96,13 +96,13 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
             Assert.DoesNotContain(high, f => (f.Title + " " + f.File + " " + f.Process).Contains(ordinary, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>
-    /// Only the „who used the medium” rows may be contradicted: the product attaches every logon of the case to them (reported, not the story's fault).
-    /// Anything else contradicted means the story is inconsistent. A subset, so the test stays green when the rule is repaired.
-    /// </summary>
+    /// <summary>A contradicted finding means the story, or a rule that tells it, is inconsistent: the seller's guide promises there is none.</summary>
     [Fact]
-    public void The_story_does_not_contradict_itself() =>
-        Assert.All(demo.Result.Findings.Where(f => f.Verification.State == StandardState.Contradicted), f => Assert.Equal("MEDIA-USAGE", f.RuleId));
+    public void The_story_does_not_contradict_itself()
+    {
+        var contradicted = demo.Result.Findings.Where(f => f.Verification.State == StandardState.Contradicted).Select(f => $"{f.FindingId} {f.RuleId}: {f.Verification.Reason}").ToList();
+        Assert.True(contradicted.Count == 0, string.Join("\n", contradicted));
+    }
 
     /// <summary>A finding names the evidence (code and original name), never a folder on the investigator's computer. (The „Cum verificați” steps name the copy inside the case, relative to it.)</summary>
     [Fact]
@@ -117,6 +117,59 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
             .Concat(File.ReadLines(Path.Combine(root, "Analysis", "timeline.csv")).Select(t => (Where: "timeline.csv", Text: t)));
         var hits = texts.SelectMany(t => forbidden.Where(x => t.Text.Contains(x, StringComparison.OrdinalIgnoreCase)).Select(_ => $"{t.Where}: {t.Text}")).Distinct().Take(10).ToList();
         Assert.True(hits.Count == 0, string.Join("\n", hits));
+    }
+
+    /// <summary>The buyer sees every file of the package: none may name a folder or the computer of whoever made it.</summary>
+    [Fact]
+    public void No_file_of_the_package_names_the_machine_that_made_it()
+    {
+        var forbidden = new[] { demo.Folder, Path.GetTempPath().TrimEnd('/', '\\'), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + Path.DirectorySeparatorChar, Environment.MachineName }  // the separator: „/root" alone is also the PDF word „/Root"
+            .Where(x => x.Length > 3).ToList();
+        var hits = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(demo.Folder, "*", SearchOption.AllDirectories))
+        {
+            var bytes = File.ReadAllBytes(file);
+            var name = Path.GetRelativePath(demo.Folder, file);
+            foreach (var text in new[] { Encoding.UTF8.GetString(bytes), Encoding.Unicode.GetString(bytes) })
+                foreach (var x in forbidden)
+                    if (text.Replace(@"\\", @"\").IndexOf(x, StringComparison.OrdinalIgnoreCase) is var at and >= 0)
+                        hits.Add($"{name} [{x}]: {text.Substring(Math.Max(0, at - 80), Math.Min(160, text.Length - Math.Max(0, at - 80)))}");
+        }
+        foreach (var x in forbidden) Assert.DoesNotContain(x, demo.PdfText, StringComparison.OrdinalIgnoreCase);
+        Assert.True(hits.Count == 0, string.Join("\n", hits.Distinct().Take(15)));
+    }
+
+    /// <summary>The page „Jurnale Windows” shows the summary: who, which program and with what command line, as a real record would say.</summary>
+    [Fact]
+    public void A_log_row_says_who_did_what()
+    {
+        var rows = demo.Result.Timeline.Where(e => e.Source.StartsWith("EventLog:", StringComparison.Ordinal)).ToList();
+        Assert.Equal(DemoEvents.Files().Sum(f => System.Text.Json.JsonSerializer.Deserialize<List<DemoEvent>>(f.Value)!.Count), rows.Count);
+        foreach (var e in rows) output.WriteLine(e.Summary);
+        var program = Assert.Single(rows, e => e.EventId == "4688" && e.Path == S.Program);
+        Assert.Contains($@"{S.Station}\{S.User}", program.Summary);
+        Assert.Contains("linia de comandă: \"" + S.Program + "\"", program.Summary);
+        Assert.All(rows, e => Assert.Contains("date sintetice", e.Summary));
+    }
+
+    /// <summary>What the seller reads out must be what the buyer sees.</summary>
+    [Fact]
+    public void The_numbers_in_the_sellers_guide_are_those_of_the_package()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "docs", "vanzare", "GHID_DEMONSTRATIE.md"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var guide = File.ReadAllText(Path.Combine(dir.FullName, "docs", "vanzare", "GHID_DEMONSTRATIE.md"));
+        var found = demo.Result.Findings;
+        int In(StandardState s) => found.Count(f => f.Verification.State == s);
+        var verdict = $"{In(StandardState.Verified)} coroborate, {In(StandardState.Supported)} susținute, {In(StandardState.Unproven)} nedemonstrată, {In(StandardState.Unknown)} nedeterminate";
+        Assert.Contains(verdict, demo.PdfText);
+        Assert.Contains(verdict, guide);
+        Assert.Contains($"{found.Count} constatări, dintre care {found.Count(f => f.Severity >= Severity.High)} de severitate ridicată", guide);
+        Assert.Contains($"se vor importa {DemoEvidence.Files().Count} de fișiere", guide);
+        Assert.Contains($"are {demo.Result.Timeline.Count(e => e.Source.StartsWith("EventLog:", StringComparison.Ordinal))} rânduri", guide);
+        var mistakes = System.Text.RegularExpressions.Regex.Match(demo.PdfText, @"Greșeli găsite: (\d+)").Groups[1].Value;
+        Assert.Contains($"„Greșeli găsite” ({mistakes})", guide);
     }
 
     [Fact]
