@@ -189,6 +189,8 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 // the same columns as a list of services: only the word in the file name tells a driver list without signatures
                 if (kind is null or { Name: "servicii" } && Path.GetFileName(filePath).Contains("driver", StringComparison.OrdinalIgnoreCase) && Has(CsvKind.UnsignedDriverList))
                     kind = CsvKind.UnsignedDriverList;
+                if (kind is { Name: "membri ai unui grup local" } && Path.GetFileName(filePath).Contains("LocalAdmins", StringComparison.OrdinalIgnoreCase))
+                    kind = CsvKind.LocalAdmins;
                 if (kind is not null) return new Table(kind, separator, header, columns);
 
                 var found = string.Join(", ", header.Take(12).Select(h => new string(h.Take(40).Where(c => !char.IsControl(c)).ToArray())));

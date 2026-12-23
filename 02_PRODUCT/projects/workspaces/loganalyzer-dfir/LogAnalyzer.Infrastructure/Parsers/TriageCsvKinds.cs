@@ -185,12 +185,12 @@ namespace LogAnalyzer.Infrastructure.Parsers
             new("starea Windows Defender", "Setting, Value", [Any("setting"), Any("value")], Defender),
             new("excluderi Windows Defender", "ExclusionPath, ExclusionProcess", [Any("exclusionpath", "exclusionprocess")],
                 r => r["exclusionpath"].Length + r["exclusionprocess"].Length == 0 ? [] : One(Exclusion(r["exclusionpath"], r["exclusionprocess"]))),
-            new("administratori locali", "Name, SID, PrincipalSource", [Any("name"), Any("principalsource")],
-                r => One(Row(20104, "Triage-LocalAdmins", $"[Membru al grupului administratorilor] Cont: {r["name"]} | SID: {Or(r["sid"])} | Sursă: {Or(r["principalsource"])}",
-                    $"<Admin><Name>{r["name"]}</Name><SID>{r["sid"]}</SID></Admin>", "Rând dintr-un tabel de conturi locale, " + Collected))),
-            new("conturi locale", "Name, Enabled, LastLogon", [Any("name"), Any("enabled"), Any("lastlogon", "passwordlastset")],
+            new("conturi locale", "Name, Enabled, LastLogon", [Any("name"), Any("enabled"), Any("lastlogon", "passwordlastset", "principalsource")],
                 r => One(Row(20104, "Triage-LocalUsers", $"[Cont local] Cont: {r["name"]} | Activ: {Or(r["enabled"])} | Rol de administrator: nu este scris în fișier",
                     $"<Admin><Name>{r["name"]}</Name><SID></SID></Admin>", "Rând dintr-un tabel de conturi locale, " + Collected))),
+            new("membri ai unui grup local", "Name, PrincipalSource", [Any("name"), Any("principalsource")],
+                r => One(Row(20104, "Triage-LocalGroupMembers", $"[Membru al unui grup local; fișierul nu spune care] Cont: {r["name"]} | SID: {Or(r["sid"])} | Sursă: {Or(r["principalsource"])}",
+                    $"<Member><Name>{r["name"]}</Name><SID>{r["sid"]}</SID></Member>", "Rând dintr-un tabel cu membrii unui grup local, " + Collected))),
             new("istoricul PowerShell", "User, Command", [Any("user"), Any("command")],
                 r => r["command"].Length == 0 ? [] : One(Row(20109, "Triage-PowerShellHistory", $"[Istoric PowerShell - {r["user"]}] {r["command"]}",
                     $"<PSHistory><User>{r["user"]}</User><Command>{r["command"]}</Command></PSHistory>", "Rând din istoricul consolei PowerShell (PSReadLine)."))),
@@ -210,6 +210,11 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 r => One(Row(20111, "Triage-ActiveSessions", $"[Sesiune Activă] Sesiune: {r["sessionname"]} | Utilizator: {r["username"]} | Stare: {r["state"]}",
                     $"<Session><Name>{r["sessionname"]}</Name><User>{r["username"]}</User><State>{r["state"]}</State></Session>", "Sesiune de utilizator, " + Collected))),
         ];
+
+        /// <summary>The members of the administrators group: the same columns as the members of any group, so only the name our collector gives the file says it (AuditCollector.ps1).</summary>
+        public static readonly CsvKind LocalAdmins = new("administratori locali", "Name, SID, PrincipalSource", [Any("name"), Any("principalsource")],
+            r => One(Row(20104, "Triage-LocalAdmins", $"[Membru al grupului administratorilor] Cont: {r["name"]} | SID: {Or(r["sid"])} | Sursă: {Or(r["principalsource"])}",
+                $"<Admin><Name>{r["name"]}</Name><SID>{r["sid"]}</SID></Admin>", "Rând dintr-un tabel de conturi locale, " + Collected)));
 
         private static IEnumerable<ParsedEvent> Driver(CsvRow r)
         {
