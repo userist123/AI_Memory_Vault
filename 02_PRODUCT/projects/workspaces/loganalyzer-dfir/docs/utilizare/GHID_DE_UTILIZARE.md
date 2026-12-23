@@ -4,7 +4,7 @@ Ghidul este pentru oamenii care fac controale pe stații și pentru cei care spr
 Textele în ghilimele „…” sunt exact cele de pe ecran. Codurile tehnice (evenimente Windows, chei de registru etc.) sunt explicate în
 [Anexa: verificările și codurile](ANEXA_VERIFICARI_SI_CODURI.md), generată din aceleași texte pe care le arată aplicația.
 
-> Ghid pentru versiunea 1.0.0, fără capturi de ecran. În aplicație îl deschideți din „Despre și licență” → „Ghid de utilizare” sau din „Ce înseamnă?” (tasta F1) → „Ghidul complet”. Instalare și activare: [ghidul de instalare și activare](GHID_DE_INSTALARE_SI_ACTIVARE.md).
+> Ghid pentru versiunea 1.0.0. Pozele sunt din modulul „Insula”, de pe o stație de probă: la dumneavoastră numele, cifrele și unele pagini din meniu sunt altele. În aplicație îl deschideți din „Despre și licență” → „Ghid de utilizare” sau din „Ce înseamnă?” (tasta F1) → „Ghidul complet”. Instalare și activare: [ghidul de instalare și activare](GHID_DE_INSTALARE_SI_ACTIVARE.md).
 
 Aplicația are trei module: „Insula — Stație izolată”, „Arhipelag — Rețea izolată” și „Continent — Rețea conectată”. Modulul apare în titlul ferestrei și în rapoarte. Numai fișierele programului poartă alt nume, al ediției: `Standalone` (Insula), `Retea` (Arhipelag) și `Internet` (Continent).
 
@@ -91,6 +91,10 @@ La informații clasificate, legea cere o păstrare mai lungă a evidenței acces
 - **Dacă analiza se oprește sau dă eroare:** pagina spune ce a rămas pe disc și ce aveți de făcut.
 - **Dacă un pas al analizei nu se încheie**, celelalte merg mai departe. Analiza apare cu starea „Parțial”, cu numele pasului, iar rezultatul lui de la o rulare mai veche nu se mai arată. Faceți din nou analiza: secțiunea „Rulări și diferențe” (la nivelul „Simplu” bifați întâi „Arată toate secțiunile”), butonul „Reanalizează cazul deschis”.
 
+![Pagina „Investigație completă (caz)” după analiză: butonul „Raport de incident (PDF)”, câte constatări sunt pe fiecare severitate, cele mai grave cinci, apoi răspunsurile la „Au plecat date?” și „Ce s-a șters și de cine?”](imagini/investigatie.jpg)
+
+*Rezumatul cazului de demonstrație, făcut din date inventate.*
+
 Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul incidentului, Constatări, Cine ce a făcut, Reguli potrivite), **Probele** (Colectări, Acoperire în timp, Surse lipsă sau incomplete, Executabile, Memorie (Volatility) și, numai în Arhipelag și Continent, Colectare de pe altă stație), **Analize** (Identități, Secvențe, Activitatea utilizatorului, Cronologie, Legături între evenimente, Ascunderea sau ștergerea urmelor, Cronologie politici, Integritate air-gap (semne că izolarea stației nu a fost respectată), Analiză AI unde există) și **Lucrul la caz** (Flux de lucru, Rulări și diferențe, Laborator de reguli, Semnătură, arhivă, partajare). La nivelul „Simplu” apar „Rezultatul” și „Colectări”; pentru restul (de exemplu „Surse lipsă sau incomplete”, „Cronologie”, „Ascunderea sau ștergerea urmelor”) bifați „Arată toate secțiunile”, sub listă. Lista se parcurge și cu săgețile.
 
 **Un caz în al cărui folder se află o legătură** (joncțiune sau legătură simbolică) nu se deschide, iar mesajul spune calea ei. Folderul în care țineți cazurile poate fi el însuși o legătură.
@@ -102,6 +106,8 @@ Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul in
 Aplicația recunoaște comenzile care opresc protecția și când sunt codificate sau scurtate. O comandă doar afișată sau căutată nu este semnalată.
 
 **„Constatări”.** Un clic pe un rând arată fișa constatării sub tabel: ce s-a întâmplat, dovezile și ce aveți de făcut. Dublu clic sau Enter duce la fișă.
+
+![Secțiunea „Constatări”: un tabel cu severitatea, ce s-a întâmplat, tipul probei, verificarea și ora; sub tabel, fișa constatării alese, cu „Ce știm”, „Ce suspectăm” și „Ce nu putem demonstra”](imagini/constatari.jpg)
 
 **Raportul investigației.** Se alege după cititor, la „Pentru cine este raportul?”. „Pentru conducere” și „Pentru audit / conformitate” sunt scurte: ce s-a întâmplat, cât de sigur este și ce urmează, fără comenzi și fără chei de registru. Celelalte au și detaliile tehnice. Faptele sunt aceleași în toate, iar numele fișierului spune pentru cine este raportul. Prima pagină răspunde la „Au plecat date?” cu ce arată cazul:
 
@@ -287,7 +293,11 @@ Folderul `auth` își păstrează propria verificare la autentificare. O legătu
 
 Sus vedeți numele stației și întrebarea **„Ce doriți să faceți?”**.
 
+![Pagina „Acasă” la prima pornire: meniul în stânga, butonul „Pornește controlul” și, sub el, lista de acțiuni](imagini/acasa.jpg)
+
 **„Pornește controlul”** (sau Ctrl + Enter) face controlul dintr-un clic, de la ultimul control; la primul, pe ultimele 90 de zile. Rezultatul apare tot pe „Acasă”, deasupra butonului. Dacă o neconformitate nu are măsură, responsabil și termen, apăsați întâi „Completează măsurile”. Apoi, la „Alte acțiuni” din rezultat: „Raportul controlului (PDF)”, care îl salvează în caz și îl deschide, „Semnează ca ofițer de securitate”, „Exportă pentru ofițer” și „Vezi toate detaliile”. Pentru altă perioadă sau pentru controlul pas cu pas apăsați „Schimbă perioada” (secțiunea 4).
+
+![Pagina „Acasă” după un control: câte verificări sunt NECONFORM, DE VERIFICAT, NEDETERMINAT, CONFORM și NU SE APLICĂ, codul de ancorare, butonul „Completează măsurile” și „Alte acțiuni”](imagini/rezultat-acasa.jpg)
 
 Dedesubt e o listă scurtă de acțiuni; fiecare rând spune într-o propoziție ce face. Restul acțiunilor sunt sub **„Alte acțiuni”**. Pe stația de control, principalele acțiuni sunt:
 
@@ -348,6 +358,8 @@ Raportul pentru procesul-verbal nu se poate face cât timp o neconformitate nu a
 
 Dacă schimbați un răspuns „NU” în „Da”, măsura scrisă pentru el rămâne în tabel, închisă, cu această explicație; la un nou „NU” se deschide din nou, cu textul scris.
 
+![Pagina „Control stație”, sub verificări: răspunsurile la „Există o problemă?”, „Cât de grav?”, „Sunt probele de încredere?” și „Ce s-a găsit?”, apoi tabelul „Neconformități: măsuri, responsabili și termene”](imagini/masuri.jpg)
+
 ### 4.3 Verificările: listă în stânga, explicație în dreapta
 
 În fila **„Verificări”** fiecare rând este o verificare (codul ei, de exemplu `P04`, titlul și ce s-a găsit). Prima verificare este deja aleasă; **dați clic pe oricare rând** și în dreapta apare:
@@ -358,6 +370,8 @@ Dacă schimbați un răspuns „NU” în „Da”, măsura scrisă pentru el r�
 - **Ce faceți**: pasul concret;
 - **Codurile care apar, pe înțeles**: fiecare cod din probe (de exemplu „Security 1102”, „S-1-5-32-544”, „Services\USBSTOR\Start”) cu ce este, de ce contează și ce înseamnă valoarea;
 - **Probele**: înregistrările exacte pe care se bazează rezultatul, cu jurnalul, numărul înregistrării și ora.
+
+![Fila „Verificări”: lista verificărilor în stânga, cu rezultatul, codul și ce s-a găsit; în dreapta, explicația verificării A02, „Dimensiunea jurnalului Security”](imagini/verificari.jpg)
 
 Butonul **„Copiază explicația (pentru procesul-verbal)”** copiază totul ca text, gata de lipit în document.
 
@@ -382,6 +396,8 @@ Apăsați **„Raportul controlului (PDF)”**.
 - Pentru alt control, fără să reporniți programul, deschideți fereastra din nou cu „Schimbă scopul…”, pe pagina „Control stație”.
 - Cu „Mai târziu” controlul poate rula, dar raportul nu se face până nu confirmați scopul.
 - Probele aduse de pe altă stație au scopul lor, scris la investigație.
+
+![Fereastra „Scopul cazului stației”: scop, aprobator, sisteme în scop, perioada, motivul, categoria sistemului, clasificare, observații, actul care autorizează și marcajul raportului; jos, „Confirmă scopul” și „Mai târziu”](imagini/scopul-cazului.jpg)
 
 **Marcaj raport.** În aceeași fereastră scrieți, la „Marcaj raport”, marcajul de clasificare pe care îl cere unitatea (de exemplu SECRET DE SERVICIU). Câmpul pornește cu „Nivelul stației” din „Profil de proceduri”; îl puteți schimba sau goli înainte de „Confirmă scopul”. Îl vedeți și îl puteți schimba și înainte de tipărire: la control, la pasul 4, în „Marcaj (nivel)”; la investigație, în formular; la registre, lângă butonul de tipărire. Aplicația îl tipărește exact cum l-ați scris, în antetul și în subsolul fiecărei pagini a rapoartelor (investigație, verificări, confruntare între stații, incident, control, transfer). Marcajul **nu este verificat de aplicație** (nu se potrivește automat cu conținutul și nu se aplică pe paragrafe): dumneavoastră hotărâți dacă este cel corect. Dacă goliți câmpul, raportul scrie „Fără marcaj introdus”; cuvinte precum „neclasificat” sau „NESECRET” nu sunt acceptate ca marcaj. Raportul de investigație poartă „Document în lucru — cazul nu este închis” până la închiderea cazului.
 
@@ -582,6 +598,8 @@ Doar administratorul aplicației poate salva registrul utilizatorilor și regist
 
 Aprobarea, martorul, numărul de copii și clasificarea nu se preiau de la transferul anterior.
 
+![Pagina „Registrul de transferuri”: în stânga formularul transferului nou, în dreapta perioada raportului, conectările fără transfer înregistrat, transferurile înregistrate și verificarea după conținut](imagini/registrul-de-transferuri.jpg)
+
 „Conectări fără transfer înregistrat” arată mediile conectate în ultimele 30 de zile care nu au un rând. „Verifică transferul după conținut” compară fișierele de pe un suport cu amprentele din registru. „Raportul registrului (PDF)” tipărește perioada aleasă; verificați „Marcaj (nivel)” înainte de tipărire.
 
 **Registrul actualizărilor offline** (pagina „Control stație”, secțiunea cu același nume) are un rând pentru fiecare actualizare adusă pe stație pe un suport: data, felul (windows, antivirus sau aplicație), pachetul, amprenta SHA-256, de unde vine, cine l-a adus și pe ce mediu.
@@ -688,6 +706,8 @@ Elementele pe care aplicația nu le poate citi din politică sunt listate în fi
 ## 10. „Setări”
 
 Pagina se deschide din butonul „Setări” al barei de sus (rotița, la ambele niveluri), cu Ctrl + virgulă, din „Salt rapid la o pagină” (Ctrl + K) sau din meniul „Avansat (toate paginile)” → „Administrare”. Rândul de linkuri de sub titlu duce la fiecare secțiune.
+
+![Pagina „Setări”: linkurile către secțiuni și secțiunea „Afișare”, cu limbajul, mărimea textului, pagina de pornire și ora din tabele](imagini/setari.jpg)
 
 | Secțiunea | Ce găsiți |
 |---|---|

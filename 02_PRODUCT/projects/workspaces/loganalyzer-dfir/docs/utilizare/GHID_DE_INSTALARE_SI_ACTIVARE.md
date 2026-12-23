@@ -194,6 +194,8 @@ La prima pornire apare fereastra „Activarea licenței”, cu textul „Program
 >
 > Licența este legată de această stație și de acest modul; una emisă pentru alt modul este refuzată.
 
+![Fereastra „Activarea licenței” a modulului „Insula”: „Pasul 1 — Cererea de licență”, cu Hardware ID-ul stației, și „Pasul 2 — Licența primită”, cu locul pentru licență și butonul „Verifică și activează”](imagini/activare.jpg)
+
 **Pasul 1 — Cererea de licență.** Vedeți „Identificatorul acestei stații (Hardware ID)” (16 caractere). Apăsați „Salvează cererea de licență…”. Se scrie fișierul `cerere_licenta_<Hardware ID>.json`. El conține numai: produsul, modulul, Hardware ID-ul și data cererii. Nu conține nume de utilizator sau de stație. Butonul „Copiază” copiază doar Hardware ID-ul.
 
 **Între pași.** Duceți fișierul furnizorului, pe un suport înregistrat. Furnizorul vă dă licența (un text care începe cu `LA2.`).
