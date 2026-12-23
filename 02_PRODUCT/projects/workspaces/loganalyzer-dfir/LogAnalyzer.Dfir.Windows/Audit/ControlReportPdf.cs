@@ -187,13 +187,12 @@ public static class ControlReportPdf
                     mc.Spacing(8);
                     mc.Item().Text("1b. Verificări făcute de controlor (fizic și pe documente)").Bold().FontSize(11).FontColor(Ink);
                     mc.Item().Text(LogAnalyzer.Dfir.Flow.ManualChecks.Summary(answers.Values)).FontSize(8.5f);
+                    if (LogAnalyzer.Dfir.Flow.ManualChecks.NotApplicable(answers.Values).Count > 0) P(mc, NotApplicableNote).FontSize(7.5f).FontColor(Muted);
                 });
                 foreach (var q in LogAnalyzer.Dfir.Flow.ManualChecks.All)
                 {
                     var a = answers.GetValueOrDefault(q.Id);
-                    var text = $"{q.Id} · {q.Question} — {LogAnalyzer.Dfir.Flow.ManualChecks.AnswerText(a?.Answer ?? LogAnalyzer.Dfir.Flow.ManualAnswer.NotAnswered)}";
-                    col.Item().Text(text + (a?.Note is { Length: > 0 } n ? $". Observație: {n}" : "")).FontSize(8)
-                        .FontColor(a?.Answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? "#b91c1c" : Ink);
+                    P(col, AnswerLine(q, a)).FontSize(8).FontColor(a?.Answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? "#b91c1c" : Ink);
                     var before = comparison is null ? "" : LogAnalyzer.Dfir.Flow.ManualChecks.Recall(ReportClock.Day(comparison.PreviousUtc), comparison.PreviousManual.FirstOrDefault(m => m.Id == q.Id));
                     if (before.Length > 0) P(col, before).FontSize(7.5f).FontColor("#b45309");
                 }
@@ -357,6 +356,20 @@ public static class ControlReportPdf
         foreach (var lim in Limitations(f)) A(lim);
         foreach (var line in OfficerSectionLines(r)) A(line);
         return sb.ToString();
+    }
+
+    /// <summary>Under the heading of section 1b, when the controller answered „Nu se aplică” anywhere: whose reason it is and how it is counted.</summary>
+    public const string NotApplicableNote = "„NU SE APLICĂ”, la aceste întrebări, este răspunsul controlorului: întrebarea nu are obiect în această unitate, din motivul scris în dreptul ei. " +
+        "Nu este o neconformitate și nu cere măsură, dar nici nu se numără la „în regulă”.";
+
+    /// <summary>One question of section 1b with its answer and what the controller wrote; „Nu se aplică” with its reason and the person who said it.</summary>
+    public static string AnswerLine(LogAnalyzer.Dfir.Flow.ManualCheck q, LogAnalyzer.Dfir.Flow.ManualCheckResult? a)
+    {
+        var answer = LogAnalyzer.Dfir.Flow.ManualChecks.Counted(a);
+        var line = $"{q.Id} · {q.Question} — {LogAnalyzer.Dfir.Flow.ManualChecks.AnswerText(answer)}";
+        if (answer == LogAnalyzer.Dfir.Flow.ManualAnswer.NotApplicable)
+            return line + $". Motivul: {a!.Note.Trim().TrimEnd('.')}. " + (string.IsNullOrWhiteSpace(a.By) ? "Nu este notat cine a răspuns." : $"A răspuns: {a.By.Trim()}.");
+        return line + (a?.Note is { Length: > 0 } n ? $". Observație: {n}" : "");
     }
 
     /// <summary>Printed on every page: the report is official only with the security officer's qualified electronic signature (owner decision 2026-10-16).</summary>

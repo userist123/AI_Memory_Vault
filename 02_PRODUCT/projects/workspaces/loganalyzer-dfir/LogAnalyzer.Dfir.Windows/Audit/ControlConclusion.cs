@@ -10,7 +10,7 @@ namespace LogAnalyzer.Dfir.Windows.Audit;
 /// </summary>
 public sealed record ControlConclusion(string Verdict, IReadOnlyList<string> Serious, string Meaning, IReadOnlyList<string> NextSteps, IReadOnlyList<string> NotChecked)
 {
-    /// <summary>What the controller's own answers say: each „NU” with its note, then how many questions have no answer.</summary>
+    /// <summary>What the controller's own answers say: each „NU” with its note, then how many questions have no answer and which do not apply.</summary>
     public IReadOnlyList<string> Controller { get; init; } = [];
     /// <summary>For each next step, the codes of the non-compliant checks it comes from („” = not from a check); same order.</summary>
     public IReadOnlyList<string> StepCodes { get; init; } = [];
@@ -65,9 +65,11 @@ public sealed record ControlConclusion(string Verdict, IReadOnlyList<string> Ser
         {
             int answered(LogAnalyzer.Dfir.Flow.ManualAnswer a) => LogAnalyzer.Dfir.Flow.ManualChecks.All.Count(q => manual.Any(m => m.Id == q.Id && m.Answer == a));
             int cannot = answered(LogAnalyzer.Dfir.Flow.ManualAnswer.CannotCheck);
-            int open = LogAnalyzer.Dfir.Flow.ManualChecks.All.Count - answered(LogAnalyzer.Dfir.Flow.ManualAnswer.Yes) - said.Count - cannot;
+            var apart = LogAnalyzer.Dfir.Flow.ManualChecks.NotApplicable(manual);
+            int open = LogAnalyzer.Dfir.Flow.ManualChecks.All.Count - answered(LogAnalyzer.Dfir.Flow.ManualAnswer.Yes) - said.Count - cannot - apart.Count;
             if (open > 0) controller.Add($"Întrebări pentru controlor fără răspuns: {open} din {LogAnalyzer.Dfir.Flow.ManualChecks.All.Count} (secțiunea 1b).");
             if (cannot > 0) controller.Add($"Întrebări pe care controlorul nu le-a putut verifica: {cannot} (secțiunea 1b).");
+            if (apart.Count > 0) controller.Add($"Întrebări care nu se aplică în această unitate, după răspunsul controlorului: {apart.Count} din {LogAnalyzer.Dfir.Flow.ManualChecks.All.Count} ({string.Join(", ", apart.Select(q => q.Id))}). Motivele sunt în secțiunea 1b.");
         }
 
         // the non-compliant checks grouped by area, the most important area first, at most five lines

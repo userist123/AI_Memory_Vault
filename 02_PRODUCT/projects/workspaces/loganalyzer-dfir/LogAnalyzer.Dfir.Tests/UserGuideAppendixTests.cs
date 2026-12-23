@@ -43,7 +43,7 @@ public class UserGuideAppendixTests
         }
         s.AppendLine("## Ce înseamnă rezultatele");
         s.AppendLine();
-        foreach (var st in new[] { ControlStatus.Conform, ControlStatus.Neconform, ControlStatus.DeVerificat, ControlStatus.Nedeterminat })
+        foreach (var st in new[] { ControlStatus.Conform, ControlStatus.Neconform, ControlStatus.DeVerificat, ControlStatus.Nedeterminat, ControlStatus.NuSeAplica })
         {
             var e = CheckGuides.Explain(new ControlCheck("C01", "", "", st, "", [], ""));
             s.AppendLine($"- {e.StatusMeaning}");
