@@ -106,6 +106,7 @@ public sealed class SecretFormsTests
     [InlineData("$adminPass = \"Parola1\"", "$adminPass = " + M)]
     [InlineData("netsh wlan set hostednetwork mode=allow ssid=lab key=Parola1", "netsh wlan set hostednetwork mode=allow ssid=lab key=" + M)]
     [InlineData("netsh wlan set profileparameter name=\"lab\" keyMaterial=\"Par ola1\"", "netsh wlan set profileparameter name=\"lab\" keyMaterial=" + M)]
+    [InlineData("CommandLine=net user ana Parola1 /add", "CommandLine=net user ana " + M + " /add")]
     [InlineData("unzip -P Parola1 a.zip", "unzip -P " + M + " a.zip")]
     [InlineData("smbclient //10.0.0.5/d -U ana%Parola1", "smbclient //10.0.0.5/d -U ana%" + M)]
     [InlineData("smbclient -U 'LAB/ana%Par ola1' //10.0.0.5/d", "smbclient -U 'LAB/ana%" + M + "' //10.0.0.5/d")]

@@ -259,7 +259,7 @@ internal sealed class SecretWords(SearchedText searched, int depth)
     private static string ProgramName(string word)
     {
         var name = Plain(word).TrimStart('@');
-        name = name[(name.LastIndexOfAny(['\\', '/']) + 1)..];
+        name = name[(name.LastIndexOfAny(['\\', '/', '=']) + 1)..];   // „CommandLine=net user …”, as a rule quotes what it matched
         foreach (var extension in new[] { ".exe", ".com", ".cmd", ".bat", ".py", ".ps1" })
             if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) return name[..^extension.Length];
         return name;
