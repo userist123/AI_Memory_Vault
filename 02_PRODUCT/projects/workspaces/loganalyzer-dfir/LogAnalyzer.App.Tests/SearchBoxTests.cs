@@ -21,6 +21,7 @@ namespace LogAnalyzer.App.Tests;
 /// The search box of the window: Enter did nothing, and the text silently filtered „Jurnale Windows” („0 din 0”) also after another case was opened. Over a real working database; the
 /// thread of the test is the window.
 /// </summary>
+[Collection(GlobalStateCollection.Name)]     // one test switches the language level
 public sealed class SearchBoxTests : IDisposable
 {
     private readonly GapsTestKit _kit = new();
@@ -126,13 +127,51 @@ public sealed class SearchBoxTests : IDisposable
         var answer = SearchFor("  WhoAmI ");
         Assert.True(_vm.IsSearchOpen);
         Assert.Equal("Rezultate pentru „WhoAmI”", answer.Title);
-        Assert.Equal(["Evenimente din jurnalele Windows: 30 (mai jos primele 20)", "Constatările cazului deschis: 1", "Alerte: 1", "Artefacte de registru: 1", "Stick-uri și discuri USB din caz: 1",
-            "Conturi din caz: 1", "Reguli de detecție: 1"], answer.Groups.Select(g => g.Title));
-        Assert.Equal(21, answer.Groups[0].Hits.Count);                  // twenty events and the line that shows all of them
-        Assert.Equal("Arată toate cele 30 de evenimente în „Jurnale Windows (EVTX)”", answer.Groups[0].Hits[^1].Title);
-        Assert.Contains("EID 4688", answer.Groups[0].Hits[0].Detail);
+        // what the case holds first; the rest is of the files loaded beside it, and says so
+        Assert.Equal(["Constatările cazului deschis: 1", "Stick-uri și discuri USB din caz: 1", "Conturi din caz: 1", "Evenimente din jurnalele Windows, din fișierele încărcate, nu din caz: 30 (mai jos primele 20)",
+            "Alerte, din fișierele încărcate, nu din caz: 1", "Artefacte de registru, din fișierele încărcate, nu din caz: 1", "Reguli de detecție: 1"], answer.Groups.Select(g => g.Title));
+        Assert.Contains("artefacte de registru (toate din fișierele încărcate, nu din caz); constatările", answer.Note);
+        Assert.Equal(21, answer.Groups[3].Hits.Count);                  // twenty events and the line that shows all of them
+        Assert.Equal("Arată toate cele 30 de evenimente în „Jurnale Windows (EVTX)”", answer.Groups[3].Hits[^1].Title);
+        Assert.Contains("EID 4688", answer.Groups[3].Hits[0].Detail);
         Assert.Equal("Alertă din monitorizare", Hit(answer, SearchPlace.Alert).Title);
         Assert.Contains("Nu s-a căutat în restul cronologiei cazului", answer.Note);
+    }
+
+    [Fact]
+    public void The_list_says_of_which_case_the_events_are_when_it_is_not_the_open_one_and_nothing_when_it_is()
+    {
+        var open = OpenCase().Case!.Info.CaseId;
+        Set("_workspaceCaseId", open);
+        Assert.Contains("Evenimente din jurnalele Windows: 30 (mai jos primele 20)", SearchFor("whoami").Groups.Select(g => g.Title));
+        Set("_workspaceCaseId", "CAZ-VECHI");
+        Assert.Contains("Artefacte de registru, din cazul CAZ-VECHI, nu din cel deschis: 1", SearchFor("whoami").Groups.Select(g => g.Title));
+        // the pages kept the rows of a case from before the application was started again
+        Set("_workspaceCaseId", "");
+        _db.KeepOrigin(new DataOrigin(open, ""));
+        Assert.Contains("Artefacte de registru: 1", SearchFor("whoami").Groups.Select(g => g.Title));
+    }
+
+    [Fact]
+    public void A_line_that_does_not_show_the_text_says_where_it_was_found()
+    {
+        var result = OpenCase();
+        result.Findings[1].SupportingEvidence.Add(new EvidenceRef("EV-7", "", "") { Quote = "C:\\Program Files\\AnyDesk\\AnyDesk.exe" });
+        _db.SaveEvents([new ParsedEvent
+        {
+            EventId = 1, TimeCreated = new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Utc), Level = "Information", ProviderName = "Microsoft-Windows-Sysmon", MachineName = "LAB-PC", Message = "Process Create",
+            XmlData = "<Event><System><EventID>1</EventID></System><EventData><Data Name='Image'>C:\\Windows\\cmd.exe</Data><Data Name='ParentImage'>C:\\Office\\WINWORD.EXE</Data></EventData></Event>",
+        }]);
+        var finding = Hit(SearchFor("anydesk"), SearchPlace.Finding);
+        Assert.StartsWith("F-0002", finding.Title);
+        Assert.Equal("Găsit în dovada EV-7: C:\\Program Files\\AnyDesk\\AnyDesk.exe", finding.Found);
+        var line = Hit(SearchFor("winword"), SearchPlace.Event);
+        Assert.Equal("Găsit în câmpul „ParentImage”: C:\\Office\\WINWORD.EXE", line.Found);
+        Assert.EndsWith(line.Found, line.ToString());                   // read aloud too
+        Assert.Equal("", Hit(SearchFor("administrare"), SearchPlace.Finding).Found);    // the line shows it
+        Assert.Equal("Găsit în datele valorii: C:\\y.exe", Hit(SearchFor("y.exe"), SearchPlace.Registry).Found);
+        var panel = XDocument.Load(Path.Combine(AppSource.Dir(), "Views", "Controls", "SearchResultsPanel.xaml"));
+        Assert.Contains(panel.Descendants(), t => t.Name.LocalName == "TextBlock" && (string?)t.Attribute("Text") == "{Binding Found}");
     }
 
     [Fact]
@@ -140,7 +179,7 @@ public sealed class SearchBoxTests : IDisposable
     {
         var answer = SearchFor("nu există așa ceva");
         Assert.Empty(answer.Groups);
-        Assert.Equal("Nimic găsit pentru „nu există așa ceva” în evenimentele din jurnalele Windows, alerte, artefacte de registru, pagini și reguli.", answer.Title);
+        Assert.Equal("Nimic găsit pentru „nu există așa ceva” în evenimentele din jurnalele Windows (textul, numărul, sursa, stația și câmpurile lor), alerte, artefacte de registru; pagini și reguli.", answer.Title);
         Assert.Equal("Nu este deschis niciun caz, deci nu s-a căutat în constatări, stick-uri și conturi.", answer.Note);
         OpenCase();
         Assert.Contains("constatările, stick-urile și conturile cazului deschis", SearchFor("nu există așa ceva").Title);
@@ -189,9 +228,13 @@ public sealed class SearchBoxTests : IDisposable
         var alert = new DetectedIssue { Title = "Alertă din monitorizare", Explanation = "s-a văzut whoami" };
         _vm.DetectedIssues.Add(alert);
         var sections = new List<string>();
+        var rows = new List<object>();
         _vm.OpenCaseSection = sections.Add;
+        _vm.ShowFoundRow = rows.Add;                                    // the view scrolls to the row and puts the keyboard on it
         _vm.OpenSearchResultCommand.Execute(Hit(SearchFor("whoami"), SearchPlace.Finding));
         Assert.Same(result.Findings[0], _vm.Investigation.SelectedFinding);
+        Assert.NotNull(_vm.Investigation.SelectedCard);                 // its sheet, under the table
+        Assert.Same(result.Findings[0], Assert.Single(rows));
         _vm.OpenSearchResultCommand.Execute(Hit(SearchFor("whoami"), SearchPlace.Stick));
         Assert.Equal("AA0099", _vm.Investigation.TimelineFilter);
         _vm.OpenSearchResultCommand.Execute(Hit(SearchFor("whoami"), SearchPlace.Account));
@@ -203,6 +246,47 @@ public sealed class SearchBoxTests : IDisposable
         var line = Hit(SearchFor("whoami"), SearchPlace.Alert);
         WithoutDetails(() => _vm.OpenSearchResultCommand.Execute(line));
         Assert.Same(alert, _vm.SelectedIssue);
+        Assert.Same(alert, rows[^1]);
+        Assert.Equal(2, rows.Count);
+    }
+
+    /// <summary>At „Simplu” the page of the alerts is not in the menu: the search left the reader on a page he could not come back to, Ctrl+K switched the level.</summary>
+    [Theory]
+    [InlineData(SearchPlace.Alert, 3)]
+    [InlineData(SearchPlace.Rule, 3)]
+    [InlineData(SearchPlace.AllEvents, 1)]
+    [InlineData(SearchPlace.AllRegistry, 2)]
+    public void A_result_on_a_page_of_the_expert_level_switches_to_it_as_the_quick_jump_does(SearchPlace place, int tab)
+    {
+        Set("_languagePreferences", new LogAnalyzer.Dfir.Language.LanguagePreferences(Path.Combine(_kit.Dir, "level")));
+        Set("<RoleProfile>k__BackingField", RoleProfiles.For(StationRole.Control, new ClassifiedEditionProfile(), LogAnalyzer.Core.Services.Connectivity.AppMode.AirGapped));
+        Assert.DoesNotContain(_vm.RoleNavigation, n => n.Tab == tab);
+        _vm.DetectedIssues.Add(new DetectedIssue { Title = "Alertă din monitorizare", Explanation = "s-a văzut whoami" });
+        try
+        {
+            var line = Hit(SearchFor("whoami"), place);
+            Assert.False(_vm.IsExpertLevel);
+            WithoutDetails(() => _vm.OpenSearchResultCommand.Execute(line));
+            Assert.Equal((tab, true, true), (_vm.SelectedTabIndex, _vm.IsExpertLevel, _vm.AdvancedPagesOpen));
+        }
+        finally { LogAnalyzer.Dfir.Language.LanguageLevelContext.ResetForTests(); }
+    }
+
+    [Fact]
+    public void A_page_is_found_by_what_it_is_for_and_says_by_which_word()
+    {
+        Set("<RoleProfile>k__BackingField", RoleProfiles.For(StationRole.Control, new ClassifiedEditionProfile(), LogAnalyzer.Core.Services.Connectivity.AppMode.AirGapped));
+        var custody = SearchFor("custodie").Groups.Single(g => g.Title.StartsWith("Paginile aplicației", StringComparison.Ordinal)).Hits;
+        Assert.Contains(custody, h => h.Title == "Istoricul probelor" && h.Detail.StartsWith("Lanțul de custodie", StringComparison.Ordinal) && h.Found == "");
+        Assert.Contains(SearchFor("parola").Groups.SelectMany(g => g.Hits), h => h.Place == SearchPlace.Page && h.Found == "Găsit după cuvântul „parolă”.");
+    }
+
+    [Fact]
+    public void Another_answer_is_read_from_its_first_line()
+    {
+        var panel = XDocument.Load(Path.Combine(AppSource.Dir(), "Views", "Controls", "SearchResultsPanel.xaml"));
+        Assert.Contains(panel.Descendants(), e => e.Name.LocalName == "ItemsControl" && ((string?)e.Attribute("ItemsSource"))?.Contains("SearchAnswer.Groups, NotifyOnTargetUpdated=True", StringComparison.Ordinal) == true);
+        Assert.Contains("Groups.TargetUpdated += (_, _) => Results.ScrollToTop();", File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "Controls", "SearchResultsPanel.xaml.cs")), StringComparison.Ordinal);
     }
 
     /// <summary>The import, the opening of a case and the emptying of the database all empty the lists of the pages first.</summary>

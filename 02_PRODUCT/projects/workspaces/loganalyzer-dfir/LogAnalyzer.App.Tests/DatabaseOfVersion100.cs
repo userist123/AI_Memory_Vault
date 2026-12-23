@@ -8,8 +8,9 @@ namespace LogAnalyzer.App.Tests
     /// <summary>
     /// The working database as version 1.0.0 wrote and read it: the members below are copied unchanged from DatabaseService at commit 6c3472d8d. The tests take from here what a
     /// search found then (one row per event, "LIKE" in SQLite) and databases to convert. Not to be edited: a change here would change what the new code is compared with.
+    /// Only <paramref name="opened"/> was added: a test that asks for today's meaning of "holds the text" gives SQLite its own LIKE there.
     /// </summary>
-    internal sealed class DatabaseOfVersion100(string directory, byte[] key)
+    internal sealed class DatabaseOfVersion100(string directory, byte[] key, Action<SqliteConnection>? opened = null)
     {
         private SqliteConnection OpenConnection()
         {
@@ -28,6 +29,7 @@ namespace LogAnalyzer.App.Tests
                     SELECT count(*) FROM sqlite_master;
                 ";
             command.ExecuteScalar();
+            opened?.Invoke(connection);
             return connection;
         }
 

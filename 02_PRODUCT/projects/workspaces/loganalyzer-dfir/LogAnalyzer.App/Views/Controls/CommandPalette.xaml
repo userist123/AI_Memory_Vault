@@ -11,7 +11,7 @@
 
                 <!-- its own text (not the event search); Enter opens the first page, Esc closes -->
                 <TextBox x:Name="PaletteSearchInput" Text="{Binding PaletteQuery, UpdateSourceTrigger=PropertyChanged}" Height="38" FontSize="13" Margin="0,0,0,12"
-                         AutomationProperties.Name="Caută o pagină" ToolTip="Scrieți o parte din numele paginii; Enter deschide prima potrivire.">
+                         AutomationProperties.Name="Caută o pagină" ToolTip="Scrieți o parte din numele paginii sau un cuvânt despre ea (de exemplu „custodie”, „stick”, „licență”); Enter deschide prima potrivire.">
                     <TextBox.InputBindings>
                         <KeyBinding Key="Enter" Command="{Binding PaletteOpenFirstCommand}"/>
                         <KeyBinding Key="Escape" Command="{Binding CloseCommandPaletteCommand}"/>
@@ -28,7 +28,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Text="Nicio pagină cu acest nume în această ediție." FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0">
+                <TextBlock Text="Nicio pagină din această ediție nu se potrivește. Aici se caută numai pagini; evenimentele, constatările, alertele și regulile se caută cu „Caută”, din antet." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Collapsed"/>

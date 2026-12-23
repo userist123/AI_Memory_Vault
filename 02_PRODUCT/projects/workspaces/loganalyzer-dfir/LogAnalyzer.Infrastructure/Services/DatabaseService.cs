@@ -55,7 +55,7 @@ namespace LogAnalyzer.Infrastructure.Services
 
         // The events and the timeline lie in blocks of rows (BlockTable). Their names here are those of version 1.0.0, which kept a row per event.
         internal static readonly BlockColumns EventColumns = new("Events", "TimeCreated", "EventId", ["ProviderName", "Level", "MachineName"], "Message",
-            ["XmlData", "OfficialDescription", "TacticalExample", "ReferenceUrl", "PotentialCriticality"], Severity: "Level", Searched: ["ProviderName", "MachineName"]);
+            ["XmlData", "OfficialDescription", "TacticalExample", "ReferenceUrl", "PotentialCriticality"], Severity: "Level", Searched: ["ProviderName", "MachineName"], Xml: 0);
         internal static readonly BlockColumns TimelineColumns = new("Timeline", "Timestamp", null, ["Source", "Category", "Severity", "MitreTags", "UserOrHost"], "Description", [],
             Severity: "Severity", Searched: ["Category", "UserOrHost"]);
 
@@ -697,8 +697,10 @@ namespace LogAnalyzer.Infrastructure.Services
             var where = " WHERE 1=1";
             if (!string.IsNullOrWhiteSpace(text))
             {
-                where += " AND (KeyPath LIKE $search OR ValueName LIKE $search OR ValueData LIKE $search OR Category LIKE $search)";
-                command.Parameters.AddWithValue("$search", $"%{text}%");
+                // not LIKE: it knows only the capitals of A-Z, and _ and % would be wildcards there
+                var typed = new LikePattern(text);
+                command.Connection!.CreateFunction("holds", (string? path, string? name, string? data, string? category) => typed.Matches(path) || typed.Matches(name) || typed.Matches(data) || typed.Matches(category), isDeterministic: true);
+                where += " AND holds(KeyPath, ValueName, ValueData, Category)";
             }
             if (!string.IsNullOrWhiteSpace(category))
             {

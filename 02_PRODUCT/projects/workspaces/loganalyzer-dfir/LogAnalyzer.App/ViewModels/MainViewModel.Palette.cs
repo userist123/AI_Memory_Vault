@@ -39,11 +39,25 @@ namespace LogAnalyzer.UI.ViewModels
                 .Concat(AdvancedMenu.SelectMany(s => s.Pages).Select(p => new NavigationEntry(p.Title, p.Tab, true, "")))
                 .GroupBy(n => n.Tab).Select(g => g.First());
 
-        /// <summary>Case- and diacritic-insensitive: „active”, „investigatie”, „Investigație” all match; every word typed must appear in the title.</summary>
-        public static IReadOnlyList<NavigationEntry> PaletteFilter(IEnumerable<NavigationEntry> pages, string query)
+        /// <summary>
+        /// Case- and diacritic-insensitive: „active”, „investigatie”, „Investigație” all match; every word typed must appear in the title, or else begin a word of what the page is for or
+        /// of the words people use for it (<see cref="ModuleCatalog.FoundByWords"/>). The pages with the words in their title come first.
+        /// </summary>
+        public static IReadOnlyList<NavigationEntry> PaletteFilter(IEnumerable<NavigationEntry> pages, string query) => MatchingPages(pages, query).Take(PaletteMaxMatches).ToList();
+
+        /// <summary>Every page that matches, not only as many as the quick jump has room for.</summary>
+        internal static IReadOnlyList<NavigationEntry> MatchingPages(IEnumerable<NavigationEntry> pages, string query)
         {
             var words = Fold(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return pages.Where(p => words.All(w => Fold(p.Title).Contains(w, StringComparison.Ordinal))).Take(PaletteMaxMatches).ToList();
+            return pages.Select(p => (Page: p, Rank: InTitle(p) ? 0 : InWords(p) ? 1 : 2)).Where(p => p.Rank < 2).OrderBy(p => p.Rank).Select(p => p.Page).ToList();
+
+            bool InTitle(NavigationEntry p) => words.All(w => Fold(p.Title).Contains(w, StringComparison.Ordinal));
+            bool InWords(NavigationEntry p)
+            {
+                var (about, others) = ModuleCatalog.FoundByWords(p.Tab, p.Title);
+                var known = string.Concat(Fold($" {p.Title} {about} {others}").Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : ' '));
+                return words.All(w => known.Contains(" " + w, StringComparison.Ordinal));
+            }
         }
 
         private static string Fold(string s)
@@ -54,17 +68,23 @@ namespace LogAnalyzer.UI.ViewModels
             return sb.ToString();
         }
 
-        /// <summary>
-        /// Opens a page from the palette and closes it; an „Avansat” page switches the menu to Expert so the sidebar shows where it is. „Setări” does not: its button is
-        /// in the header at both levels.
-        /// </summary>
+        /// <summary>Opens a page from the palette and closes it.</summary>
         [RelayCommand]
         private void PaletteOpen(int tab)
         {
             IsCommandPaletteVisible = false;
+            OpenWherever(tab);
+        }
+
+        /// <summary>
+        /// Opens a page found by its name or by what is on it; an „Avansat” page switches the menu to Expert so the sidebar shows where it is. „Setări” does not: its button is
+        /// in the header at both levels.
+        /// </summary>
+        private bool OpenWherever(int tab)
+        {
             // the level changes only for a page that will open (review round 2: a refused page left Expert switched on and saved)
-            if (tab is not (HomeViewModel.HomeTabIndex or RoleProfiles.TabSettings) && CanOpenTab(tab) && !RoleNavigation.Any(n => n.Tab == tab)) { IsExpertLevel = true; AdvancedPagesOpen = true; }
-            OpenTab(tab);
+            if (tab is not (HomeViewModel.HomeTabIndex or RoleProfiles.TabSettings) && RoleProfile is not null && CanOpenTab(tab) && !RoleNavigation.Any(n => n.Tab == tab)) { IsExpertLevel = true; AdvancedPagesOpen = true; }
+            return OpenTab(tab);
         }
 
         /// <summary>Enter in the palette: the first match, when there is one.</summary>
