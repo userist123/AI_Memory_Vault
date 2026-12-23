@@ -26,8 +26,23 @@ public class SeverityColourTests
     [InlineData("Views/InvestigationView.xaml", 3)]
     [InlineData("Views/DashboardView.xaml", 1)]
     [InlineData("Views/AlertsAndRulesView.xaml", 1)]
+    [InlineData("Views/RiskAnalysisView.xaml", 1)]
     public void The_severity_columns_use_it(string file, int columns) =>
         Assert.Equal(columns, App(file).Split("ElementStyle=\"{StaticResource SeverityCellStyle}\"").Length - 1);
+
+    /// <summary>A scenario of „Analiza riscului” holds its severity as a Romanian word: it was shown in plain black, because the style colours only the word with its sign (T11-11).</summary>
+    [Fact]
+    public void A_severity_already_written_in_Romanian_gets_its_sign()
+    {
+        string Shown(string severity) => (string)SeverityWordConverter.Instance.Convert(severity, typeof(string), "", CultureInfo.InvariantCulture);
+        foreach (var severity in Enum.GetValues<Severity>())
+        {
+            var expected = $"{SeverityLabels.Icon(severity)} {SeverityLabels.Romanian(severity)}";
+            Assert.Equal((expected, expected), (Shown(SeverityLabels.Romanian(severity)), Shown(severity.ToString())));
+        }
+        Assert.Equal("Necunoscut", Shown("Necunoscut"));
+        Assert.Contains("SeverityWordConverter.Instance", App("Views/RiskAnalysisView.xaml"));
+    }
 
     [Fact]
     public void A_grave_line_gives_its_severity_to_the_badge_and_keeps_every_other_line_whole()
