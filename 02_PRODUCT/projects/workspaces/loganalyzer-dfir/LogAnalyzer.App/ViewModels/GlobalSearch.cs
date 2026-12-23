@@ -156,9 +156,9 @@ namespace LogAnalyzer.UI.ViewModels
                 foreach (var text in new[] { s.Description, s.Quote, s.Locator }) yield return ($"dovada {s.EvidenceId}", text);
         }
 
-        private static IEnumerable<(string Place, string? Text)> Places(ParsedEvent e)
+        private static IEnumerable<(string Place, string? Text)> Places(ParsedEvent logged)
         {
-            var xml = e.XmlData ?? "";
+            var xml = logged.XmlData ?? "";
             var end = xml.IndexOf("</System>", StringComparison.Ordinal);
             foreach (Match field in Field.Matches(end < 0 ? xml : xml[end..]))
             {
@@ -166,13 +166,13 @@ namespace LogAnalyzer.UI.ViewModels
                 yield return ($"câmpul „{Short(name, 80)}”", value);
                 yield return ("numele unui câmp", name);
             }
-            yield return ("textul evenimentului", e.Message);
-            yield return ("sursa evenimentului", e.ProviderName);
+            yield return ("textul evenimentului", logged.Message);
+            yield return ("sursa evenimentului", logged.ProviderName);
             if (end > 0) yield return ("contul care a scris evenimentul (SID)", Writer.Match(xml, 0, end).Groups[1].Value);
         }
 
-        // a field of the event data by its name, or an element of the user data and of the rows made from a table
-        private static readonly Regex Field = new(@"<Data Name=['""]([^'""]{1,300})['""][^>]*>([^<]*)|<([A-Za-z_][\w.:-]*)(?: [^>]*)?>([^<]+)", RegexOptions.CultureInvariant);
+        // a field of the event data by its name, or an element of the user data and of the rows made from a table; a tag ends before the next „<”, so a text full of them is read once
+        private static readonly Regex Field = new(@"<Data Name=['""]([^'""<]{1,300})['""][^<>]*>([^<]*)|<([A-Za-z_][\w.:-]*)(?: [^<>]*)?>([^<]+)", RegexOptions.CultureInvariant);
         private static readonly Regex Writer = new(@"<Security UserID=['""]([^'""]+)['""]", RegexOptions.CultureInvariant);
 
         private static SearchHit Line(SearchPlace place, string text, string title, string detail, object? target, IEnumerable<(string Place, string? Text)> places, string otherwise = "")
