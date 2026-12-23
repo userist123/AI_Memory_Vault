@@ -25,7 +25,7 @@ public sealed class DesignSweepTests
         throw new DirectoryNotFoundException("LogAnalyzer.App not found above " + AppContext.BaseDirectory);
     }
 
-    private static string AppDir() => Path.Combine(RepoDir(), "LogAnalyzer.App");
+    internal static string AppDir() => Path.Combine(RepoDir(), "LogAnalyzer.App");
 
     private static string Read(string path) => File.ReadAllText(path);
 
@@ -403,8 +403,10 @@ public sealed class DesignSweepTests
     {
         Assert.Contains("x:Key=\"OneLineCellTextStyle\"", Read(Path.Combine(AppDir(), "Themes/Components/DataGrids.xaml")));
         var alerts = StripXmlComments(Read(Path.Combine(AppDir(), "Views/AlertsAndRulesView.xaml")));
-        foreach (var header in new[] { "Severitate", "Tehnică" })
-            Assert.Matches("<DataGridTextColumn Header=\"" + header + "\"[^>]*ElementStyle=\"\\{StaticResource OneLineCellTextStyle\\}\"", alerts);
+        Assert.Matches("<DataGridTextColumn Header=\"Tehnică\"[^>]*ElementStyle=\"\\{StaticResource OneLineCellTextStyle\\}\"", alerts);
+        // the severity has its own colours, on top of the same trimmed one-line style
+        Assert.Matches("<DataGridTextColumn Header=\"Severitate\"[^>]*ElementStyle=\"\\{StaticResource SeverityCellStyle\\}\"", alerts);
+        Assert.Contains("x:Key=\"SeverityCellStyle\" TargetType=\"TextBlock\" BasedOn=\"{StaticResource OneLineCellTextStyle}\"", Read(Path.Combine(AppDir(), "Themes/Components/DataGrids.xaml")));
         // wave 7: the title is the main text and was cut on real stations: two lines, still trimmed, the whole text in the tooltip
         Assert.Matches("<DataGridTextColumn Header=\"Titlul alertei\"[^>]*ElementStyle=\"\\{StaticResource TwoLineCellTextStyle\\}\"", alerts);
     }

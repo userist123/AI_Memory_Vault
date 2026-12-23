@@ -49,6 +49,10 @@
         <Setter Property="MinRowHeight" Value="30"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <!-- a table that is only read is one stop of Tab (T9-26): the arrows move inside it -->
+        <Style.Triggers>
+            <Trigger Property="IsReadOnly" Value="True"><Setter Property="KeyboardNavigation.TabNavigation" Value="Once"/></Trigger>
+        </Style.Triggers>
     </Style>
 
     <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
@@ -98,6 +102,28 @@
         <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- The severity in a table looks like the badge of the sheet: its colour on its tint, with the sign and the word of SeverityLabels
+         (never colour alone). Still the text of a text column, so sorting, filtering, copying and row names are unchanged. -->
+    <Style x:Key="SeverityCellStyle" TargetType="TextBlock" BasedOn="{StaticResource OneLineCellTextStyle}">
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Padding" Value="2,2"/>
+        <Style.Triggers>
+            <Trigger Property="Text" Value="◆ Critică"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/><Setter Property="Background" Value="{StaticResource BadgeCriticalBgBrush}"/></Trigger>
+            <Trigger Property="Text" Value="▲ Ridicată"><Setter Property="Foreground" Value="{StaticResource HighBrush}"/><Setter Property="Background" Value="{StaticResource BadgeHighBgBrush}"/></Trigger>
+            <Trigger Property="Text" Value="■ Medie"><Setter Property="Foreground" Value="{StaticResource MediumBrush}"/><Setter Property="Background" Value="{StaticResource BadgeMediumBgBrush}"/></Trigger>
+            <Trigger Property="Text" Value="▼ Scăzută"><Setter Property="Foreground" Value="{StaticResource PrimaryAccentBrush}"/><Setter Property="Background" Value="{StaticResource BadgeLowBgBrush}"/></Trigger>
+            <Trigger Property="Text" Value="○ Informativă"><Setter Property="Foreground" Value="{StaticResource PrimaryAccentBrush}"/><Setter Property="Background" Value="{StaticResource BadgeLowBgBrush}"/></Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- a list that only shows something is not a stop of Tab (T9-26): it was an empty thick frame -->
+    <Style TargetType="ItemsControl">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
     </Style>
 
 </ResourceDictionary>

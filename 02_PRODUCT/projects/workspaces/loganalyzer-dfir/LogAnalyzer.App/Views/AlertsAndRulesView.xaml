@@ -40,7 +40,7 @@
                     <StackPanel Grid.Row="0" Margin="0,0,0,10">
                     <DockPanel LastChildFill="False">
                         <TextBlock DockPanel.Dock="Left" Text="Alerte de incident active" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding IssuesView.Count, StringFormat='{}{0} detecții'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding IssuesView.Count, StringFormat='{}{0} detecții'}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}"/>
                     </DockPanel>
                     <TextBlock Text="Un clic selectează alerta. Dublu clic sau Enter o deschide; clic dreapta arată meniul tabelului." FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                     </StackPanel>
@@ -52,7 +52,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Severitate" SortMemberPath="SeverityRank" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Severitate" SortMemberPath="SeverityRank" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
                             <DataGridTextColumn Header="Tehnică" Binding="{Binding MitreTechniqueId}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Titlul alertei" Binding="{Binding Title}" Width="3*" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Analiză și context" Binding="{Binding Explanation}" Width="2*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
@@ -83,7 +83,7 @@
                         <TextBlock Text="Editor de reguli Sigma / YARA / IOC" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <!-- the rule picker: a label and a hint that shows while no rule is chosen, so the box is never an empty unlabelled field -->
                         <DockPanel LastChildFill="True">
-                            <TextBlock DockPanel.Dock="Left" Text="Regulă de pornire:" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock DockPanel.Dock="Left" Text="Regulă de pornire:" FontSize="{StaticResource FontSizeMetadata}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <Grid>
                                 <ComboBox x:Name="RulePicker" ItemsSource="{Binding WorkbenchRules}" SelectedItem="{Binding SelectedWorkbenchRule}" DisplayMemberPath="RuleName" MinWidth="180"
                                           AutomationProperties.Name="Regulă de pornire" ToolTip="Alegeți o regulă din catalogul aplicației; sursa ei apare în caseta de mai jos și o puteți modifica."/>
@@ -103,21 +103,21 @@
                         </DockPanel>
                         <DockPanel LastChildFill="True" Margin="0,6,0,0">
                             <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding WorkbenchRuleKinds}" SelectedIndex="{Binding WorkbenchKindIndex}" MinWidth="130" Margin="0,0,8,0" AutomationProperties.Name="Tipul regulii"/>
-                            <TextBlock DockPanel.Dock="Left" Text="Numele regulii:" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock DockPanel.Dock="Left" Text="Numele regulii:" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <TextBox Text="{Binding WorkbenchRuleName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Numele regulii"/>
                         </DockPanel>
                     </StackPanel>
 
-                    <TextBlock Grid.Row="1" Text="Sursa regulii (Sigma în YAML, YARA sau IOC în CSV, cel mult 64 KB); alegeți o regulă de mai sus sau scrieți una nouă aici:" TextWrapping="Wrap" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Grid.Row="1" Text="Sursa regulii (Sigma în YAML, YARA sau IOC în CSV, cel mult 64 KB); alegeți o regulă de mai sus sau scrieți una nouă aici:" TextWrapping="Wrap" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                     
                     <TextBox AutomationProperties.Name="Sursa regulii" Grid.Row="2" MaxLength="65536" Text="{Binding WorkbenchRuleContent, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFontFamily}" FontSize="12" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource CodeTextBrush}" BorderBrush="{StaticResource BorderBrush}" Padding="10"/>
 
                     <!-- Compile Output Console -->
                     <Border Grid.Row="3" Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,10,0,0">
                         <StackPanel>
-                            <TextBlock Text="Rezultatul testului:" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                            <TextBlock Text="{Binding WorkbenchStatusMessage}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="11.5" TextWrapping="Wrap"/>
-                            <TextBox Text="{Binding WorkbenchCompileResult, Mode=OneWay}" IsReadOnly="True" MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" FontFamily="{StaticResource CodeFontFamily}" FontSize="11" AutomationProperties.Name="Potrivirile testului"/>
+                            <TextBlock Text="Rezultatul testului:" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                            <TextBlock Text="{Binding WorkbenchStatusMessage}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap"/>
+                            <TextBox Text="{Binding WorkbenchCompileResult, Mode=OneWay}" IsReadOnly="True" MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" FontFamily="{StaticResource CodeFontFamily}" FontSize="{StaticResource FontSizeMetadata}" AutomationProperties.Name="Potrivirile testului"/>
                         </StackPanel>
                     </Border>
                 </Grid>

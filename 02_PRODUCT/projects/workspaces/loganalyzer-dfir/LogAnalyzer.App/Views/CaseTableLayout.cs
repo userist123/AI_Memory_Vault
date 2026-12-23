@@ -16,8 +16,8 @@ namespace LogAnalyzer.UI.Views
         // in both lists the first is hidden first; the widths hold their longest value on two lines at most
         public static IReadOnlyList<Column> Findings { get; } =
         [
-            new("Description", "Tehnic: detalii", 320, 480), new("Title", "Tehnic: titlu", 260, 480), new("RuleId", "Tehnic: regulă", 170, 480), new("Verification.State", "Verificare", 120, 420),
-            new("Classification", "Tipul probei", 130, 280), new("FirstSeenUtc", "Prima", 135, 260), new("Status", "Stare", 130), new("Severity", "Severitate", 110),
+            new("Description", "Tehnic: detalii", 320, 480), new("Title", "Tehnic: titlu", 260, 480), new("RuleId", "Tehnic: regulă", 170, 480), 
+            new("Classification", "Tipul probei", 130, 280), new("FirstSeenUtc", "Prima", 135, 260), new("Verification.State", "Verificare", 130), new("Severity", "Severitate", 110),
         ];
 
         public static IReadOnlyList<Column> Timeline { get; } =
