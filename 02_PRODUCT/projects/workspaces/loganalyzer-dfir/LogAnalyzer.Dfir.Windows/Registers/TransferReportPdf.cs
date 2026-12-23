@@ -65,7 +65,10 @@ public static class TransferReportPdf
                 // the checks stand before the table, so that the signatures close the register itself
                 col.Item().Text("Verificări automate").Bold().FontSize(9.5f);
                 if (findings.Count == 0 || !LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled)
-                    col.Item().Text(TransferChecks.NoFindingLine(rows.Count(r => !register.IsVoid(r))));
+                {
+                    var standing = rows.Count(r => !register.IsVoid(r));
+                    col.Item().Text(standing == 0 && rows.Count > 0 ? "Toate înregistrările din perioada aleasă sunt anulate (sau sunt anulări); nu a fost nimic de verificat." : TransferChecks.NoFindingLine(standing));
+                }
                 foreach (var f in findings) col.Item().Text($"• {f.RegistrationNumber}: {f.Message}").FontColor(f.IsError ? "#b91c1c" : "#92400e");
 
                 if (verification is not null)
