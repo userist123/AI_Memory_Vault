@@ -28,7 +28,8 @@ public sealed class UiWalkthroughRound2Tests
     {
         var page = File.ReadAllText(Path.Combine(AppDir(), "Views", "MediaCenterView.xaml"));
         var grid = page[page.IndexOf("x:Name=\"DevicesGrid\"", StringComparison.Ordinal)..];
-        return grid[..grid.IndexOf("</DataGrid.Columns>", StringComparison.Ordinal)];
+        // the header of a time column as it is shown: the label and the clock of the tables
+        return Regex.Replace(grid[..grid.IndexOf("</DataGrid.Columns>", StringComparison.Ordinal)], "\\{views:ClockHeader '([^']*)'\\}", "$1 (România)");
     }
 
     [Fact]

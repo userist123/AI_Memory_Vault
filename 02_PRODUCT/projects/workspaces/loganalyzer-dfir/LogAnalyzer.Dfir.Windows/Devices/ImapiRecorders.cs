@@ -43,7 +43,7 @@ public static class ImapiRecorders
             // Any failure of the late-bound COM calls (null properties, odd driver values) must end up as a problem text: an exception escaping a
             // thread would take the whole process down.
             catch (Exception ex)
-            { problem = "IMAPI2 nu a putut fi folosit: " + ex.Message; }
+            { problem = "IMAPI2 nu a putut fi folosit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
         }) { IsBackground = true, Name = "imapi2-read" };
         t.SetApartmentState(ApartmentState.STA);
         t.Start();

@@ -168,7 +168,7 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly Func<(DeviceJournal? Journal, string Problem)>? _takeOwnership;
         private Timer? _lockTimer;
         private DateTimeOffset _lockHeldSince;
-        private bool _eventsAvailable;
+        private bool _eventsAvailable, _eventsTurnedOff;
         public static readonly TimeSpan LockRetry = TimeSpan.FromSeconds(30);
         /// <summary>The reason of the gap sealed for a time in which monitor.lock kept this copy of the application from watching.</summary>
         public const string LockHeldGap = "fișierul monitor.lock era ținut de alt program sau de altă copie a aplicației, iar această copie nu a urmărit dispozitivele";
@@ -182,6 +182,11 @@ namespace LogAnalyzer.UI.ViewModels
         private string _mediaSignature = "";
         private DateTimeOffset? _lastReadUtc;
         private (DateTimeOffset From, string Reason)? _pendingLoss;
+        /// <summary>Whether the readings of the device list fail now, since when and why: one sealed record when they stop, one when they are back.</summary>
+        private readonly DeviceReadings _readings = new(LostIntervalThreshold);
+        /// <summary>A reading that lasts longer than this did not answer; the start of the one that runs now.</summary>
+        public static readonly TimeSpan StuckReading = TimeSpan.FromMinutes(1);
+        private DateTimeOffset? _readingSince;
         private DateTimeOffset? _resumeFrom;
         private bool _started, _stopped;
         private Timer? _timer, _beat;
@@ -204,6 +209,8 @@ namespace LogAnalyzer.UI.ViewModels
         private DateTimeOffset _unreadSince;
         /// <summary>The sentence about media whose number could not be checked when they were connected ("" = none).</summary>
         private string _unprovenNote = "";
+        /// <summary>The sentence about the capacity, letter and label of the connected media while they cannot be read ("" = they were read).</summary>
+        private string _mediaNote = "";
         /// <summary>The sentence about the start of this run while the sealed audit does not have it ("" = it has it).</summary>
         private string _startNote = "";
         internal const string StartNotSealedYet = "Pornirea monitorului nu a putut fi trecută încă în jurnalul de audit (se reîncearcă); fără ea, controlul nu poate dovedi că monitorul a rulat.";
@@ -240,6 +247,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (loadProblem.Length > 0) Problem = loadProblem;
             _readAgain = readAgain;
             _unreadSince = _clock();
+            _readings.Started(_unreadSince);
             if (_journal.UnreadReason.Length > 0) Note(ref _unreadNote, _journal.UnreadReason);
             if (!owner) { Mode = notRunning.Length > 0 ? notRunning : "Monitor nepornit în această instanță."; }
             ApplyFilter();
@@ -332,9 +340,10 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 System.Diagnostics.Trace.TraceError("LogAnalyzer device monitor not started: " + ex);
-                var why = "Monitor nepornit: " + ex.Message + " Dispozitivele conectate nu sunt urmărite; reporniți aplicația.";
+                var cause = LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.');
+                var why = "Monitor nepornit: " + cause + ". Dispozitivele conectate nu sunt urmărite; reporniți aplicația.";
                 var now = DateTimeOffset.UtcNow;
-                var refused = audit(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail("", now, now, "monitorul nu a putut porni: " + ex.Message));
+                var refused = audit(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail("", now, now, "monitorul nu a putut porni: " + cause));
                 var stopped = new DeviceMonitorViewModel(() => [], _ => new Dictionary<string, MediumInfo>(), audit, new DeviceJournal(), _ => null, isolated: false, owner: false, notRunning: why);
                 stopped._failedToStart = why;
                 stopped.Problem = why + (refused is null ? "" : " Întreruperea nu a putut fi trecută în jurnalul de audit: " + refused + ".");
@@ -447,8 +456,12 @@ namespace LogAnalyzer.UI.ViewModels
         /// administrator); empty otherwise. The manifest and the elevation are not touched: the operator restarts the application as administrator.
         /// </summary>
         [ObservableProperty] private string _sealingBanner = "";
-        partial void OnSealingBannerChanged(string value) => OnPropertyChanged(nameof(SealingBlocked));
+        partial void OnSealingBannerChanged(string value) { OnPropertyChanged(nameof(SealingBlocked)); OnPropertyChanged(nameof(RecordingText)); }
         public bool SealingBlocked => SealingBanner.Length > 0;
+        /// <summary>Red banner while the device list cannot be read: since when, why, and that a device connected now is not recorded; empty while it is read.</summary>
+        [ObservableProperty] private string _readingBanner = "";
+        partial void OnReadingBannerChanged(string value) => OnPropertyChanged(nameof(ReadingsFail));
+        public bool ReadingsFail => ReadingBanner.Length > 0;
         /// <summary>The result of the last "Export CSV" (where it went is not recorded: the sealed note has the hash, not the path).</summary>
         [ObservableProperty] private string _exportNote = "";
 
@@ -497,35 +510,51 @@ namespace LogAnalyzer.UI.ViewModels
                 return;
             }
             var now = _clock();
+            _readings.Started(now);
             // „from” of what is observed on resume goes into the sealed audit: it comes from the sealed runs, not from the journal (a plain file, not sealed)
-            var runs = _journal.Runs;
-            if (_auditReader is not null) runs = SealedAudit() is { ChainValid: true } sealedRuns ? [.. sealedRuns.Runs] : [];
-            _resumeFrom = runs.Count > 0 ? runs.Max(r => r.EndUtc ?? r.LastBeatUtc) : null;
+            var audit = _auditReader is not null && SealedAudit() is { ChainValid: true } sealedRuns ? sealedRuns : null;
+            _resumeFrom = _auditReader is null ? DeviceMonitorCoverage.LastWatched(_journal.Runs, []) : audit is null ? null : DeviceMonitorCoverage.LastWatched([.. audit.Runs], audit.Gaps);
             // kept and retried like every other record: a run without its start is not in the sealed audit until its first heartbeat
-            Seal(OperationAudit.DeviceMonitorStarted, OperationAudit.DeviceMonitorRunDetail(_runId, "pornit"));
-            // sealed at once: should the application be killed before the journal is read, check D05 knows why the journal has nothing of this time. The time is that of
-            // the start, so the record also belongs to this run where its id is not read
-            if (_journal.UnreadReason.Length > 0)
+            try
             {
-                _unreadSince = now;
-                Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, _unreadSince, _unreadSince, DeviceJournalStore.UnreadSince));
+                Seal(OperationAudit.DeviceMonitorStarted, OperationAudit.DeviceMonitorRunDetail(_runId, "pornit"));
+                // sealed at once: should the application be killed before the journal is read, check D05 knows why the journal has nothing of this time. The time is that of
+                // the start, so the record also belongs to this run where its id is not read
+                if (_journal.UnreadReason.Length > 0)
+                {
+                    _unreadSince = now;
+                    Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, _unreadSince, _unreadSince, DeviceJournalStore.UnreadSince));
+                }
             }
+            // whatever goes wrong here, the readings below begin: a record that was not sealed waits in the list and is tried again with them
+            catch (Exception ex) when (ex is not OutOfMemoryException) { System.Diagnostics.Trace.TraceError("LogAnalyzer device monitor start not sealed: " + ex); }
             DeviceJournalMerge.StartRun(_journal, _runId, now);
             _lastReadUtc = now;
-            await RefreshAsync(initial: true);
-            SetEventsAvailable(eventsAvailable);
+            // before the first reading: should it fail or never end, the next ticks read again and say so
+            StartTimer();
             // the heartbeat runs on the window's thread like every reading (the journal and the rows are touched there)
             _beat = new Timer(_ => Post(Beat), null, DeviceJournalMerge.HeartbeatInterval, DeviceJournalMerge.HeartbeatInterval);
+            await RefreshAsync(initial: true);
+            ShowReadings();
         }
 
         /// <summary>The heartbeat: sealed in the audit and written in the journal (the control computes the coverage from the sealed one).</summary>
         public void Beat()
         {
             if (!_owner || !_started || _stopped) return;
-            if (_audit(OperationAudit.DeviceMonitorHeartbeat, OperationAudit.DeviceMonitorRunDetail(_runId, "puls")) is { } refused)
-                Problem = "Pulsul monitorului nu a putut fi trecut în jurnalul de audit: " + refused;
-            lock (_journal) DeviceJournalMerge.Heartbeat(_journal, _clock());
-            Save();
+            // an error nobody expected must not get out of here: on the window's thread it closes the application, and the readings with it
+            try
+            {
+                if (_audit(OperationAudit.DeviceMonitorHeartbeat, OperationAudit.DeviceMonitorRunDetail(_runId, "puls")) is { } refused)
+                    Problem = "Pulsul monitorului nu a putut fi trecut în jurnalul de audit: " + refused;
+                lock (_journal) DeviceJournalMerge.Heartbeat(_journal, _clock());
+                Save();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                System.Diagnostics.Trace.TraceError("LogAnalyzer device monitor heartbeat failed: " + ex);
+                Problem = "Pulsul monitorului nu a putut fi înregistrat (se reîncearcă): " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
+            }
         }
 
         /// <summary>The monitor stops cleanly: the stop is sealed and the journal closes its running window.</summary>
@@ -544,6 +573,7 @@ namespace LogAnalyzer.UI.ViewModels
             (DateTimeOffset From, string Reason)? loss;
             lock (_journal) { loss = _pendingLoss; _pendingLoss = null; }
             if (loss is { } l) Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, l.From, _clock(), l.Reason));
+            if (_readings.Closed(_clock()) is { } unread) SealGap(unread);
             // the last chance of what the audit refused: sealed by a later run, the start of this one would be worth nothing (PendingSealStore)
             RetryUnsealed();
             // the last chance to write what was kept in memory; without it the sealed audit says that the journal never got it
@@ -556,16 +586,72 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>Events available: a safety reading every 30 s; not available: the list is read every 2 s and compared.</summary>
-        public void SetEventsAvailable(bool available)
+        /// <param name="turnedOff">„Oprește supravegherea” was pressed: the events are not missing, and the monitor records as before.</param>
+        public void SetEventsAvailable(bool available, bool turnedOff = false)
         {
             _eventsAvailable = available;
+            _eventsTurnedOff = turnedOff && !available;
             if (!_started || !_owner) return;
-            var period = available ? PollWithEvents : PollWithoutEvents;
-            Mode = available
-                ? "Monitorul este pornit: conectările și deconectările apar singure, în câteva secunde (evenimente Windows)."
-                : "Monitorul este pornit: evenimentele Windows nu sunt disponibile, așa că lista dispozitivelor se citește la 2 secunde și se compară.";
+            StartTimer();
+            ShowReadings();
+        }
+
+        private void StartTimer()
+        {
+            var period = _eventsAvailable ? PollWithEvents : PollWithoutEvents;
             _timer?.Dispose();
             _timer = new Timer(_ => Post(() => _ = RefreshAsync(initial: false)), null, period, period);
+        }
+
+        /// <summary>What the page says about the readings: how the list is read, or, while it cannot be read, that nobody watches, since when and why (never both).</summary>
+        private void ShowReadings()
+        {
+            ReadingBanner = _readings.Banner(t => ClockText(t, _clock()), _eventsAvailable ? "la 30 de secunde" : "la 2 secunde");
+            if (_started)
+                Mode = _readings.Failing ? ""
+                    : _eventsAvailable ? "Monitorul este pornit: conectările și deconectările apar singure, în câteva secunde (evenimente Windows)."
+                    : _eventsTurnedOff ? "Monitorul este pornit și fără supravegherea pe loc: lista dispozitivelor se citește la 2 secunde și se compară."
+                    : "Monitorul este pornit: evenimentele Windows nu sunt disponibile, așa că lista dispozitivelor se citește la 2 secunde și se compară.";
+            UpdateSummary();
+            OnPropertyChanged(nameof(RecordingText));
+        }
+
+        /// <summary>One sentence for the top of the page: whether a device connected now is recorded. It depends on the monitor alone, never on „Oprește supravegherea”.</summary>
+        public string RecordingText =>
+            !_owner || _failedToStart.Length > 0 ? "O conectare făcută acum nu se înregistrează de această fereastră: monitorul nu rulează aici."
+            : _stopped ? "O conectare făcută acum nu se înregistrează: monitorul este oprit."
+            : !_started ? "Monitorul de dispozitive pornește acum."
+            : _readings.Failing ? "O conectare făcută acum nu se înregistrează: lista dispozitivelor nu poate fi citită."
+            : SealingBlocked ? "O conectare făcută acum se vede aici, dar nu intră în jurnalul sigilat: monitorul nu îl poate scrie."
+            : "O conectare făcută acum se înregistrează: monitorul merge" + (_eventsAvailable ? "." : " și citește lista dispozitivelor la 2 secunde.");
+
+        /// <summary>A moment inside a sentence of the page: in the clock of the tables, which is named, with the date only when it is not today's.</summary>
+        internal static string ClockText(DateTimeOffset t, DateTimeOffset now)
+        {
+            var clock = LogAnalyzer.UI.Services.TableClock.Instance;
+            bool today = clock.Format(t, "yyyyMMdd")[..8] == clock.Format(now, "yyyyMMdd")[..8];
+            return clock.Format(t, today ? "HH:mm:ss" : "dd.MM.yyyy HH:mm:ss") + (clock.Choice == LogAnalyzer.UI.Services.ClockChoice.Utc ? " UTC" : ", ora României");
+        }
+
+        private void SealGap(SealedGap g) => Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, g.FromUtc, g.ToUtc, g.Reason));
+
+        /// <summary>
+        /// A reading that began at <paramref name="began"/> failed, whatever the reason: the page says so at once, the sealed audit gets one record at the first failure in a row, and the
+        /// next tick reads again. Nothing that goes wrong here may get out: it would end the readings, or the program.
+        /// </summary>
+        private void ReadingFailed(Exception ex, DateTimeOffset began)
+        {
+            if (_stopped) return;
+            try
+            {
+                var why = LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.');
+                if (!_readings.Failing || _readings.Why != why) System.Diagnostics.Trace.TraceError("LogAnalyzer device monitor reading failed: " + ex);
+                var records = _readings.Failed(began, _clock(), why);
+                ShowReadings();
+                foreach (var r in records) SealGap(r);
+                if (records.Count == 0) RetryUnsealed();
+            }
+            catch (Exception second) when (second is not OutOfMemoryException) { System.Diagnostics.Trace.TraceError("LogAnalyzer device monitor failure not recorded: " + second); }
         }
 
         /// <summary>
@@ -605,27 +691,31 @@ namespace LogAnalyzer.UI.ViewModels
         public async Task RefreshAsync(bool initial)
         {
             if (!_owner) return;
-            if (!await _gate.WaitAsync(0)) return;   // a reading is running: the next event or tick reads again
+            if (!await _gate.WaitAsync(0))
+            {
+                // a reading is running: the next event or tick reads again. One that does not end (a driver or the WMI service that never answers) is a reading that failed
+                if (_readingSince is { } since && _clock() - since > StuckReading) ReadingFailed(new TimeoutException(), since);
+                return;
+            }
+            var began = _clock();
+            _readingSince = began;
             try
             {
-                List<PnpSnapshotEntry> now;
-                try { now = (await Task.Run(() => _snapshot())).ToList(); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
-                {
-                    Problem = "Lista dispozitivelor nu a putut fi citită: " + ex.Message;
-                    return;
-                }
+                // the first good reading of a run whose first readings failed: what it finds was there before anybody looked, it did not connect now
+                initial |= _readings is { Failing: true, LastGoodUtc: null };
+                var now = (await Task.Run(() => _snapshot())).ToList();
                 var when = _clock();
                 // a lost interval: reported by the change source, or a silence between two readings (the station slept, the application was frozen)
                 (DateTimeOffset From, string Reason)? loss = null;
                 lock (_journal)
                 {
                     if (_pendingLoss is { } p) { loss = p; _pendingLoss = null; }
-                    else if (!initial && _lastReadUtc is { } lr && when - lr > LostIntervalThreshold) loss = (lr, "pauza monitorului (stația în repaus sau aplicația oprită din execuție)");
+                    // the time in which the readings failed has its own record and its own reason (at the end of this reading)
+                    else if (!initial && !_readings.Failing && _lastReadUtc is { } lr && when - lr > LostIntervalThreshold) loss = (lr, DeviceReadings.PauseReason);
                 }
                 // like every device record: a refused write is kept and retried, after the older ones
                 if (loss is { } l) Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, l.From, when, l.Reason));
-                bool resume = loss is not null;
+                bool resume = loss is not null || _readings.Failing;
                 RetryUnsealed();
                 bool readLate = false;
                 if (_journal.UnreadReason.Length > 0 && _readAgain is { } again)
@@ -687,6 +777,8 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 SealStates();
                 var gapFrom = loss?.From ?? (initial ? _resumeFrom : null);
+                // after readings that failed: at some time since the last good one
+                if (_readings.Failing && (_readings.LastGoodUtc ?? _readings.StartedUtc) is var seen && (gapFrom is null || seen < gapFrom)) gapFrom = seen;
                 var unproven = new List<(string Device, string Why)>();
                 foreach (var c in changes)
                 {
@@ -725,8 +817,12 @@ namespace LogAnalyzer.UI.ViewModels
                     Note(ref _unprovenNote, $"La conectare, numărul de înregistrare din jurnalul monitorului nu a putut fi verificat pentru {string.Join(", ", unproven.Take(3).Select(u => "„" + u.Device + "”"))}" +
                         (unproven.Count > 3 ? $" și încă {unproven.Count - 3}" : "") + $": {unproven[0].Why}. Alerta s-a dat ca pentru un mediu fără număr de înregistrare dovedit.");
                 RadioNotice = string.Join(" · ", _journal.Radios.Where(r => r.BlindNow).Select(r => r.Text));
+                // only here, with everything done: a step that fails at every reading must not close and open the interval every 2 seconds
+                if (_readings.Failing) _lastReadUtc = when = _clock();   // the time a reading was stuck belongs to the interval that ends, it is not a pause of the station
+                if (_readings.Good(when) is { } ended) { SealGap(ended); ShowReadings(); }
             }
-            finally { _gate.Release(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { ReadingFailed(ex, began); }
+            finally { _readingSince = null; _gate.Release(); }
         }
 
         /// <summary>
@@ -895,11 +991,18 @@ namespace LogAnalyzer.UI.ViewModels
                 _mediaSignature = signature;
                 if (drives.Count > 0)
                 {
-                    var fresh = await Task.Run(() => _media(drives));
+                    IReadOnlyDictionary<string, MediumInfo> fresh;
+                    try { fresh = await Task.Run(() => _media(drives)); Note(ref _mediaNote, ""); }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        // the device list was read: the device is recorded without what its medium says, and the medium is asked again at the next reading
+                        fresh = new Dictionary<string, MediumInfo>();
+                        Note(ref _mediaNote, "Capacitatea, litera și eticheta mediilor conectate nu au putut fi citite (se reîncearcă); conectările se înregistrează fără ele. Cauza: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex));
+                    }
                     _mediaCache.Clear();
                     foreach (var kv in fresh) _mediaCache[kv.Key] = kv.Value;
                 }
-                else _mediaCache.Clear();
+                else { _mediaCache.Clear(); Note(ref _mediaNote, ""); }
             }
             return new Dictionary<string, MediumInfo>(_mediaCache, StringComparer.OrdinalIgnoreCase);
         }
@@ -908,8 +1011,10 @@ namespace LogAnalyzer.UI.ViewModels
         /// Sets the registration number of a device: the sealed audit gets the old and the new value FIRST; when it cannot be written the change is refused (the
         /// row keeps the old value) and the reason is shown. Then the journal is saved. Returns whether the number was changed.
         /// </summary>
+        /// <remarks>After the licence has expired the monitor watches and records as before (it protects the station), but a number is a change like any other.</remarks>
         public bool SetRegistrationNumber(DeviceMonitorRow row, string oldValue, string newValue)
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Problem = "Numărul de înregistrare nu s-a schimbat. " + licenseRefusal; return false; }
             if (!_owner)
             {
                 Problem = "Numărul de înregistrare nu s-a schimbat: monitorul nu rulează în această instanță. Dacă rulează în altă instanță a aplicației, scrieți numărul acolo.";
@@ -958,7 +1063,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (_sealedRead is { } c && now - c.At < SealedReadEvery && now >= c.At) return c.Audit;
                 DeviceAuditReading? a = null;
                 try { a = _auditReader(); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { a = null; }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { a = null; }   // whatever went wrong, it was not read: every caller then trusts nothing
                 _sealedRead = (a, now);
                 return a;
             }
@@ -971,7 +1076,7 @@ namespace LogAnalyzer.UI.ViewModels
         private IReadOnlyDictionary<string, SealedKind>? ReadSealedKinds()
         {
             try { return _auditReader?.Invoke() is { ChainValid: true } a ? DeviceMonitorAuditCheck.SealedKinds(a) : null; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return null; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
         }
 
         /// <summary>„Registru” of a row: the number in the journal against the number the sealed audit holds (and a change still waiting to be sealed).</summary>
@@ -1004,11 +1109,32 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The CSV of the rows in view: the bytes of the file (UTF-8 with a byte-order mark), the number of rows and the SHA-256 of the bytes.</summary>
         public sealed record CsvExport(byte[] Bytes, int Rows, string Sha256);
 
+        /// <summary>Why „Export CSV” writes nothing ("" = there are rows). A file with a header alone would look like a proof that nothing was connected.</summary>
+        public string NothingToExport(int rows) =>
+            rows > 0 ? ""
+            : _failedToStart.Length > 0 ? "Nu s-a scris niciun fișier: monitorul nu a pornit, deci nu există o listă de exportat."
+            : "Nu s-a scris niciun fișier: lista afișată este goală." + (Filter != FilterAll && _rows.Count > 0 ? $" Alegeți „{FilterAll}” ca să exportați tot ce a văzut monitorul." : "");
+
+        /// <summary>The period of the list: from the first thing the journal knows (a run or a device) to now; to the last good reading when nobody reads the list now.</summary>
+        public (DateTimeOffset FromUtc, DateTimeOffset ToUtc) ListPeriod()
+        {
+            var to = _owner && _started && !_stopped && !_readings.Failing ? _clock() : _readings.LastGoodUtc ?? _readings.StartedUtc;
+            lock (_journal)
+                return (_journal.Runs.Select(r => r.StartUtc).Concat(_journal.Devices.Select(d => d.FirstSeenUtc)).Where(t => t > DateTimeOffset.MinValue && t < to).DefaultIfEmpty(to).Min(), to);
+        }
+
+        /// <summary>The line under the rows of the file: the period, the list and what is known to be missing from it.</summary>
+        public string CsvNote(int rows)
+        {
+            var (from, to) = ListPeriod();
+            return DeviceCsv.Note(from, to, rows, Filter, string.Join(" ", new[] { _unreadNote, _readings.Failing ? "La ora exportului lista dispozitivelor nu putea fi citită: " + _readings.Why.TrimEnd('.') + "." : "" }.Where(t => t.Length > 0)));
+        }
+
         /// <summary>„Export CSV”, step 1: the file as it would be written, for the rows in view in the order the operator sorted them.</summary>
-        public static CsvExport PrepareCsv(IEnumerable<DeviceMonitorRow> rows)
+        public static CsvExport PrepareCsv(IEnumerable<DeviceMonitorRow> rows, string note = "")
         {
             var list = rows.ToList();
-            var bytes = DeviceCsv.ToBytes(list.Select(r => r.CsvCells()));
+            var bytes = DeviceCsv.ToBytes(list.Select(r => r.CsvCells()), note);
             return new CsvExport(bytes, list.Count, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
         }
 
@@ -1018,6 +1144,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// </summary>
         public AuditRefusal? SealCsvExport(CsvExport export) =>
             _failedToStart.Length > 0 ? new AuditRefusal("monitorul nu a pornit, deci nu există o listă de exportat") :
+            export.Rows == 0 ? new AuditRefusal("lista este goală, deci nu există nimic de exportat") :
             _audit(OperationAudit.DeviceExportCsv, OperationAudit.DeviceExportCsvDetail(OperatorIdentity.Who, export.Rows, export.Sha256));
 
         private void Save()
@@ -1083,7 +1210,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (_failedToStart.Length > 0) { Summary = NotWatchedSummary; return; }
             var all = _rows.Values.ToList();
             int connected = all.Count(r => r.Present), noNumber = all.Count(r => r.HasNoNumber);
-            Summary = $"Conectate acum (stocare și externe): {connected} · văzute de monitor (inclusiv deconectate): {all.Count}" +
+            Summary = (_readings.Failing ? "Ce este conectat acum nu se știe" : $"Conectate acum (stocare și externe): {connected}") + $" · văzute de monitor (inclusiv deconectate): {all.Count}" +
                       (noNumber > 0 ? $" · {noNumber} {(noNumber == 1 ? "mediu de stocare" : "medii de stocare")} {DeviceMonitorReport.NoRegistration}" : "") + ".";
         }
 

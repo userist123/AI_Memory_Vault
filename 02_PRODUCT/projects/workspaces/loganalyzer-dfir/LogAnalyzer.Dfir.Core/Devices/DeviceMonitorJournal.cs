@@ -84,7 +84,7 @@ public static class DeviceJournalStore
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or ArgumentException or NotSupportedException)
             {
-                return new(MonitorOwnership.Failed, ex.Message);
+                return new(MonitorOwnership.Failed, LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.'));
             }
         }
     }
@@ -106,7 +106,7 @@ public static class DeviceJournalStore
         try { return EnsureSecureWindows(path, create); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or PrivilegeNotHeldException or SystemException)
         {
-            return new(false, "Folderul jurnalului monitorului nu a putut fi pregătit (" + ex.Message + "); jurnalul nu este de încredere, contează jurnalul sigilat.");
+            return new(false, "Folderul jurnalului monitorului nu a putut fi pregătit (" + LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.') + "); jurnalul nu este de încredere, contează jurnalul sigilat.");
         }
     }
 
@@ -208,7 +208,7 @@ public static class DeviceJournalStore
                     try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
         }
     }
 
@@ -304,13 +304,13 @@ public static class DeviceJournalStore
         catch (Exception ex) when (ex is JsonException or InvalidDataException or NotSupportedException)
         {
             damaged = true;
-            problem = "Jurnalul monitorului de dispozitive este deteriorat (" + ex.Message + ")";
+            problem = "Jurnalul monitorului de dispozitive este deteriorat (" + LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.') + ")";
             return new DeviceJournal();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             held = ex is IOException io && InUse(io);
-            problem = "Jurnalul monitorului de dispozitive nu poate fi citit: " + ex.Message;
+            problem = "Jurnalul monitorului de dispozitive nu poate fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             return new DeviceJournal { UnreadReason = problem };
         }
     }
@@ -331,7 +331,7 @@ public static class DeviceJournalStore
             {
                 if (history?.Invoke() is { ChainValid: true } known) rebuilt = DeviceJournalRebuild.FromAudit(j, known) > 0;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { problem += "; jurnalul sigilat nu a putut fi citit: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { problem = problem.TrimEnd('.') + "; jurnalul sigilat nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
             problem = problem.TrimEnd('.') + ". Peste el nu se scrie nimic; ce vede monitorul se ține în memorie și se adaugă după prima citire reușită (se reîncearcă)."
                       + (rebuilt ? " Până atunci, dispozitivele deja cunoscute sunt cele din jurnalul sigilat." : "");
             j.UnreadReason = problem;
@@ -340,7 +340,7 @@ public static class DeviceJournalStore
         if (!damaged) return j;
         string sha = "";
         try { using var damagedFile = File.OpenRead(path); sha = Convert.ToHexString(SHA256.HashData(damagedFile)).ToLowerInvariant(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem += "; amprenta lui nu a putut fi calculată: " + ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem += "; amprenta lui nu a putut fi calculată: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.'); }
         var aside = path + ".deteriorat-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
         if (audit(LogAnalyzer.Dfir.Auth.OperationAudit.DeviceJournalReset,
                 LogAnalyzer.Dfir.Auth.OperationAudit.DeviceJournalResetDetail(Path.GetFileName(aside), sha, "jurnal deteriorat: nu poate fi citit ca jurnal valid")) is { } refused)
@@ -350,14 +350,14 @@ public static class DeviceJournalStore
             File.Move(path, aside);
             problem += $"; a fost păstrat ca „{Path.GetFileName(aside)}” (SHA-256 {sha}) și se începe un jurnal nou.";
         }
-        catch (Exception mv) when (mv is IOException or UnauthorizedAccessException) { problem += "; nu a putut fi păstrat deoparte: " + mv.Message + "."; }
+        catch (Exception mv) when (mv is IOException or UnauthorizedAccessException) { problem += "; nu a putut fi păstrat deoparte: " + LogAnalyzer.Dfir.Language.ErrorText.Of(mv); }
         // the new journal is not empty of what is known: the rows, numbers, first-seen times and alerts are rebuilt from the whole sealed audit (the reset stays sealed)
         try
         {
             if (history?.Invoke() is { ChainValid: true } reading && DeviceJournalRebuild.FromAudit(j, reading) is > 0 and var rebuilt)
                 problem += $" {rebuilt} rânduri au fost refăcute din jurnalul sigilat (numere de înregistrare, prima apariție, alerte).";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { problem += "; rândurile nu au putut fi refăcute din jurnalul sigilat: " + ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { problem = problem.TrimEnd('.') + "; rândurile nu au putut fi refăcute din jurnalul sigilat: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
         return j;
     }
 
@@ -454,7 +454,7 @@ public static class DeviceJournalStore
             try { File.Move(legacyPath, legacyPath + ".migrat", overwrite: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             return null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "Jurnalul vechi al monitorului nu a putut fi citit: " + ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "Jurnalul vechi al monitorului nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
     }
 }
 

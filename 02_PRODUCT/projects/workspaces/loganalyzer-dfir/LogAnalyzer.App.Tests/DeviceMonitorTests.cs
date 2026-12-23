@@ -891,7 +891,8 @@ public sealed class DeviceMonitorTests
             Assert.DoesNotContain(nav, n => n.Title == "Registru medii");
             Assert.Equal(RoleProfiles.TabMediaRegister, Assert.Single(nav, n => n.Title == "Monitor dispozitive").Tab);
         }
-        var page = File.ReadAllText(Path.Combine(AppDir(), "Views", "MediaCenterView.xaml"));
+        // a time column names the clock of the tables after its label
+        var page = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(Path.Combine(AppDir(), "Views", "MediaCenterView.xaml")), "\\{views:ClockHeader '([^']*)'\\}", "$1");
         Assert.Contains("<TabItem Header=\"Monitor în timp real\"", page);
         Assert.True(page.IndexOf("<TabItem Header=\"Monitor în timp real\"", StringComparison.Ordinal) < page.IndexOf("<TabItem Header=\"Acum\"", StringComparison.Ordinal), "the monitor is the first tab");
         Assert.Contains("DataContext=\"{Binding Monitor}\"", page);
@@ -1483,18 +1484,15 @@ public sealed class DeviceMonitorTests
     }
 
     [Fact]
-    public async Task An_export_of_no_rows_seals_zero_rows_and_the_file_is_only_the_header()
+    public async Task An_export_of_no_rows_is_refused_and_nothing_is_sealed()
     {
         var f = new Fakes { Present = [Mouse], User = @"LAB-PC\user" };
         using var vm = f.Create(isolated: true);
         await vm.RefreshAsync(initial: true);
         var export = DeviceMonitorViewModel.PrepareCsv([]);
         Assert.Equal(0, export.Rows);
-        Assert.Null(vm.SealCsvExport(export));
-        Assert.Contains("rows=0", Assert.Single(f.Events(OperationAudit.DeviceExportCsv)).Detail);
-        Assert.Contains("sha256=" + export.Sha256, f.Events(OperationAudit.DeviceExportCsv)[0].Detail);
-        var text = new System.Text.UTF8Encoding(false).GetString(export.Bytes, 3, export.Bytes.Length - 3);
-        Assert.Equal(DeviceCsv.Line(DeviceCsv.Headers) + "\r\n", text);
+        Assert.Contains("lista este goală", vm.SealCsvExport(export)!.Reason);
+        Assert.Empty(f.Events(OperationAudit.DeviceExportCsv));
     }
 
     [Fact]

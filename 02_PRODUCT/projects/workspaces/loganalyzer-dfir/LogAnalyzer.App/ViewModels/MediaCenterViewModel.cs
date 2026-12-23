@@ -73,6 +73,7 @@ namespace LogAnalyzer.UI.ViewModels
                 {
                     _monitor = DeviceMonitorViewModel.CreateOrNotStarted(DeviceMonitorViewModel.CreateForStation, LogAnalyzer.UI.Services.AuthApp.TryRecordTyped);
                     _monitor.Alert += OnMonitorAlert;
+                    _monitor.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DeviceMonitorViewModel.RecordingText)) ShowLive(); };
                 }
                 return _monitor;
             }
@@ -91,7 +92,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             bool critical = a.Severity == DeviceAlertSeverity.Critical;
             if (!critical && HasAlert && AlertIsCritical) return;
-            var when = a.TimeUtc.ToLocalTime().ToString("HH:mm:ss");
+            var when = ClockNow(a.TimeUtc);
             var cls = DeviceMonitorRules.ClassText(a.Class);
             AlertIsCritical = critical;
             AlertText = critical
@@ -101,6 +102,9 @@ namespace LogAnalyzer.UI.ViewModels
             if (critical) System.Media.SystemSounds.Exclamation.Play();
             Log(new LiveDeviceEntry(a.TimeUtc, critical ? "alertă critică (monitor)" : "conectare (monitor)", a.Device, "", a.Text, critical));
         }
+
+        /// <summary>The hour of an alert in the clock of the tables, which it names.</summary>
+        private static string ClockNow(DateTimeOffset t) => DeviceMonitorViewModel.ClockText(t, DateTimeOffset.UtcNow);
 
         private SignedMediaRegisterViewModel? _signed;
         /// <summary>"Registrul semnat": enrolment on the transfer station, officer signature, import on every station (created when its tab is first shown).</summary>
@@ -177,6 +181,7 @@ namespace LogAnalyzer.UI.ViewModels
             _ = RefreshThenInspectAsync();
             StartLive();
             _ = Monitor.StartAsync(_watcher?.PnpEventsActive == true);
+            ShowLive();   // also when the monitor does not run here, and so has nothing more to announce
         }
 
         // ---- inspection of an inserted stick (research 2026-10-12, item 4): read-only, root + one level --------------------------------
@@ -216,7 +221,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (result.IsSuspicious)
                 {
                     AlertIsCritical = true;
-                    AlertText = $"ATENȚIE {DateTime.Now:HH:mm:ss}: pe „{a.Device.DisplayName}” ({letter}) s-au găsit semne suspecte: {string.Join("; ", result.Findings.Take(5).Select(f => f.Message))}. Nu deschideți nimic de pe suport; anunțați responsabilul de securitate.";
+                    AlertText = $"ATENȚIE {ClockNow(DateTimeOffset.UtcNow)}: pe „{a.Device.DisplayName}” ({letter}) s-au găsit semne suspecte: {string.Join("; ", result.Findings.Take(5).Select(f => f.Message))}. Nu deschideți nimic de pe suport; anunțați responsabilul de securitate.";
                     System.Media.SystemSounds.Exclamation.Play();
                 }
                 var arrival = await Task.Run(() =>
@@ -267,7 +272,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                Summary = "Dispozitivele nu au putut fi citite: " + ex.Message + " Încercați să porniți aplicația ca administrator.";
+                Summary = "Dispozitivele nu au putut fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex) + " Încercați să porniți aplicația ca administrator.";
             }
             finally { IsBusy = false; }
         }
@@ -307,22 +312,35 @@ namespace LogAnalyzer.UI.ViewModels
             if (_watcher is not null) return;
             _watcher = new DeviceWatcher();
             _watcher.Changed += c => Application.Current?.Dispatcher.BeginInvoke(() => OnChange(c));
-            _watcher.Failed += m => Application.Current?.Dispatcher.BeginInvoke(() => { LiveStatus = m; _monitor?.ReportLoss(m); });   // a lost event source is a sealed gap + a rescan
+            _watcher.Failed += m => Application.Current?.Dispatcher.BeginInvoke(() => { _liveFailed = m; ShowLive(); _monitor?.ReportLoss(m); });   // a lost event source is a sealed gap + a rescan
             // the device monitor reads the device list again on every Plug and Play event, whatever the class of the device
             _watcher.PnpChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => _monitor?.OnPnpEvent());
             _watcher.Start();
-            _monitor?.SetEventsAvailable(_watcher.PnpEventsActive);
+            _liveFailed = "";
             IsLive = true;
-            LiveStatus = "Supraveghere în timp real pornită: orice dispozitiv conectat sau scos apare mai jos în câteva secunde.";
+            _monitor?.SetEventsAvailable(_watcher.PnpEventsActive);
+            ShowLive();
         }
+
+        /// <summary>What the watcher said when it failed ("" = it works or is off).</summary>
+        private string _liveFailed = "";
+
+        private void ShowLive() => LiveStatus = LiveLine(IsLive, _liveFailed, _monitor?.RecordingText ?? "");
+
+        /// <summary>The line under the title of the page: what „Oprește supravegherea” stops, and in one sentence whether a device connected now is recorded (<see cref="DeviceMonitorViewModel.RecordingText"/>).</summary>
+        internal static string LiveLine(bool live, string failed, string recording) =>
+            ((!live ? "Supravegherea pe loc este oprită: fila „Acum” nu se mai completează și un stick introdus nu se mai verifică singur."
+              : failed.Length > 0 ? failed.TrimEnd('.') + "."
+              : "Supravegherea pe loc este pornită: conectările apar în câteva secunde, iar un stick introdus se verifică singur.") + " " + recording).TrimEnd();
 
         private void StopLive()
         {
             _watcher?.Dispose();
             _watcher = null;
-            _monitor?.SetEventsAvailable(false);   // without the events the monitor reads the device list every 2 seconds
+            _liveFailed = "";
             IsLive = false;
-            LiveStatus = "Supravegherea în timp real este oprită. Apăsați „Pornește supravegherea” ca să vedeți conectările pe loc.";
+            _monitor?.SetEventsAvailable(false, turnedOff: true);   // without the events the monitor reads the device list every 2 seconds
+            ShowLive();
         }
 
         private readonly List<DeviceChange> _pending = new();
@@ -365,7 +383,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (entry.NeedsAttention)
             {
                 AlertIsCritical = true;
-                AlertText = $"ATENȚIE {entry.TimeText}: s-a conectat „{entry.Device}” (serie {(entry.Serial.Length > 0 ? entry.Serial : "necunoscută")}), care {a!.MatchText}. {a.WhatToDo}";
+                AlertText = $"ATENȚIE {ClockNow(entry.TimeUtc)}: s-a conectat „{entry.Device}” (serie {(entry.Serial.Length > 0 ? entry.Serial : "necunoscută")}), care {a!.MatchText}. {a.WhatToDo}";
                 System.Media.SystemSounds.Exclamation.Play();
             }
             Log(entry);

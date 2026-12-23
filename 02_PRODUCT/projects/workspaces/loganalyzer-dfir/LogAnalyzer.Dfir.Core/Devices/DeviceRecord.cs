@@ -44,7 +44,7 @@ public sealed record DeviceRecord
     public IReadOnlyList<string> VolumeSerials { get; init; } = [];
     /// <summary>BitLocker persistent volume id of the encrypted volume(s) on this medium (Win32_EncryptableVolume.PersistentVolumeID); "" = not encrypted or not readable.</summary>
     public string BitLockerVolumeId { get; init; } = "";
-    public string ConnectionsText => Connections.Count == 0 ? "" : $"{Connections.Count} conectări în jurnal; ultimele: {string.Join(", ", Connections.Take(5).Select(c => c.ToLocalTime().ToString("yyyy-MM-dd HH:mm")))}";
+    public string ConnectionsText => Connections.Count == 0 ? "" : $"{Connections.Count} conectări în jurnal; ultimele (ora stației): {string.Join(", ", Connections.Take(5).Select(c => c.ToLocalTime().ToString("yyyy-MM-dd HH:mm")))}";
 
     public string KindText => DeviceText.Kind(Kind);
     /// <summary>What a person recognises first: the label written on the medium, else make and model, else the Windows name.</summary>
@@ -237,7 +237,7 @@ public static class DeviceDetails
     public static IReadOnlyList<DeviceDetail> For(DeviceAssessment a)
     {
         var d = a.Device;
-        string When(DateTimeOffset? t) => t is { } v ? v.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "nu este înregistrat de Windows";
+        string When(DateTimeOffset? t) => t is { } v ? v.ToLocalTime().ToString("yyyy-MM-dd HH:mm") + " (ora stației)" : "nu este înregistrat de Windows";
         var list = new List<DeviceDetail>
         {
             new("Ce este", d.KindText, DeviceText.Explain(d.Kind)),
@@ -264,7 +264,7 @@ public static class DeviceDetails
             new("Istoric conectări", d.ConnectionsText.Length > 0 ? d.ConnectionsText : "nu există în jurnal"),
         };
         foreach (var u in d.Usage.Take(6))
-            list.Add(new($"Cine a folosit (conectare {u.Connection.ConnectUtc.ToLocalTime():yyyy-MM-dd HH:mm})",
+            list.Add(new($"Cine a folosit (conectare {u.Connection.ConnectUtc.ToLocalTime():yyyy-MM-dd HH:mm}, ora stației)",
                 UsageWord(u.Status) + (u.Accounts.Count > 0 ? ": " + string.Join(", ", u.Accounts) : ""), u.Reason));
         if (d.Usage.Count > 0)
             list.Add(new("Sesiuni de logon", "nu sunt citite în inventarul live",

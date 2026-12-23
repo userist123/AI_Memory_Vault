@@ -65,7 +65,7 @@ public static class DeviceMonitorCoverage
     {
         if (toUtc <= fromUtc) return new CoverageResult([], true);
         var list = runs.OrderBy(r => r.StartUtc).ToList();
-        var missed = (lost ?? []).ToList();
+        var missed = Lost(lost ?? [], list).ToList();
         missed.AddRange(DeviceJournalStore.Unwritten(missed, list).Select(u => new SealedGap(u.FromUtc, u.ToUtc, DeviceJournalStore.UnreadNeverWritten) { RunId = u.RunId }));
         var watched = new List<(DateTimeOffset S, DateTimeOffset E)>();
         for (int i = 0; i < list.Count; i++)
@@ -104,6 +104,38 @@ public static class DeviceMonitorCoverage
             else merged.Add(g);
         }
         return new CoverageResult(merged, any);
+    }
+
+    /// <summary>
+    /// The recorded losses as they are counted. The record sealed when the readings stopped (<see cref="DeviceReadings.StoppedReason"/>) only knows when that began: with the record of the
+    /// whole interval beside it, it says nothing more and is left out; without one (the readings still fail, or the program was ended meanwhile) nobody watched until the next run began.
+    /// </summary>
+    public static IReadOnlyList<SealedGap> Lost(IEnumerable<SealedGap> gaps, IEnumerable<MonitorRun> runs)
+    {
+        var all = gaps.ToList();
+        var starts = runs.Select(r => r.StartUtc).ToList();
+        var counted = new List<SealedGap>();
+        foreach (var g in all)
+        {
+            if (!g.Reason.StartsWith(DeviceReadings.StoppedReason, StringComparison.Ordinal)) { counted.Add(g); continue; }
+            if (all.Any(o => o.RunId == g.RunId && o.FromUtc == g.FromUtc && o.Reason.StartsWith(DeviceReadings.IntervalReason, StringComparison.Ordinal))) continue;
+            var next = starts.Where(t => t > g.ToUtc).DefaultIfEmpty(DateTimeOffset.MaxValue.AddDays(-1)).Min();
+            counted.Add(g with { ToUtc = next });
+        }
+        return counted;
+    }
+
+    /// <summary>
+    /// The last moment the runs prove a watch: the end of the latest one, or the start of the lost interval that reached its end. What is found at the next start happened after it. Null = no run.
+    /// </summary>
+    public static DateTimeOffset? LastWatched(IReadOnlyCollection<MonitorRun> runs, IEnumerable<SealedGap> gaps)
+    {
+        if (runs.Count == 0) return null;
+        var end = runs.Max(r => r.EndUtc ?? r.LastBeatUtc);
+        // the audit gives the time of a record a moment after the monitor read its own clock
+        foreach (var g in Lost(gaps, runs).Where(g => !g.Reason.StartsWith(DeviceJournalStore.UnreadGap, StringComparison.Ordinal)).OrderByDescending(g => g.FromUtc))
+            if (g.FromUtc < end && g.ToUtc >= end.AddMinutes(-1)) end = g.FromUtc;
+        return end;
     }
 
     /// <summary>What is left of the windows without the lost intervals.</summary>
