@@ -42,6 +42,7 @@ public sealed class MotorStream
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly Stream _source;
+    private readonly MotorFileCheck? _file;
     private readonly ulong _fileBytes, _fileChunks;
     private readonly HashSet<uint> _chunksLeft = [];
     private ulong _chunksRead;
@@ -51,10 +52,12 @@ public sealed class MotorStream
     private uint _offset;
 
     /// <param name="fileBytes">The length of the log as the application measured it: the engine must have read the same file.</param>
-    public MotorStream(Stream source, long fileBytes)
+    /// <param name="log">The log itself, open for the application alone: every record must be in it as the engine gives it. Null only where there is no log, in the tests of the format.</param>
+    public MotorStream(Stream source, long fileBytes, Microsoft.Win32.SafeHandles.SafeFileHandle? log = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(fileBytes);
         _source = source;
+        _file = log is null ? null : new MotorFileCheck(log);
         _fileBytes = (ulong)fileBytes;
         _fileChunks = _fileBytes <= FileHeader ? 0 : (_fileBytes - FileHeader + ChunkBytes - 1) / ChunkBytes;
     }
@@ -113,6 +116,7 @@ public sealed class MotorStream
         string xml;
         try { xml = StrictUtf8.GetString(body[RecordHead..]); }
         catch (DecoderFallbackException ex) { throw new MotorProtocolException($"textul înregistrării {id} nu este UTF-8 valid", ex); }
+        if (_file?.Wrong(id, time, chunk, offset, xml) is { } wrong) throw new MotorProtocolException(wrong);
         Records++;
         return new MotorRecord(id, time, chunk, offset, xml);
     }

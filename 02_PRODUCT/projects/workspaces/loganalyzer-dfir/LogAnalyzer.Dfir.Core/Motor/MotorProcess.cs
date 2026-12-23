@@ -47,7 +47,7 @@ public sealed class MotorProcess : IMotorReading
     /// <summary>For each engine file of this run: null = it runs isolated, otherwise why not.</summary>
     private static readonly ConcurrentDictionary<string, Lazy<string?>> NotIsolated = new(StringComparer.Ordinal);
 
-    private readonly SafeFileHandle _input;
+    private readonly SafeFileHandle _input, _compared;
     private readonly SafeFileHandle _errors;
     private readonly SafeFileHandle _job;
     private readonly SafeProcessHandle _process;
@@ -118,7 +118,8 @@ public sealed class MotorProcess : IMotorReading
             using var errorEnd = errorWrite;
             _process = Own(StartInJob(new Program(exe, arguments, WhyNotIsolated is null), token, _job, _input, outputWrite, errorWrite));
             _output = Own(new MotorPipe(output, _process, silence, ct));
-            _stream = new MotorStream(new BufferedStream(_output, ReadBuffer), length);
+            _compared = Own(OpenLog(logPath ?? exe));
+            _stream = new MotorStream(new BufferedStream(_output, ReadBuffer), length, _compared);
         }
         catch (Exception ex)
         {
@@ -166,6 +167,7 @@ public sealed class MotorProcess : IMotorReading
         _process.Dispose();
         _job.Dispose();
         _input.Dispose();
+        _compared.Dispose();
     }
 
     private uint? ExitCode(uint waitMs) =>
