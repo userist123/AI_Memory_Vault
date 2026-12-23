@@ -31,6 +31,13 @@ public sealed class ControlSignedThenFailedTests : IDisposable
         return (_signed, new OfficialVerification(verdict, verdict == OfficialVerdict.Invalid ? "fișierul a fost schimbat" : "semnătura corespunde", [], "AB", "Ofițer", "a", "b", null));
     }
 
+    /// <summary>The error as the page gets it: thrown and caught on the way, so it says which program wrote its text (ErrorText keeps ours as it is).</summary>
+    private static IOException Thrown(string text)
+    {
+        try { throw new IOException(text); }
+        catch (IOException ex) { return ex; }
+    }
+
     private void AssertSignatureStands(string failed)
     {
         Assert.StartsWith("Raportul a fost semnat cu certificatul calificat de pe card. ATENȚIE, după semnare nu s-au putut face: ", _b.Vm.Status);
@@ -65,7 +72,7 @@ public sealed class ControlSignedThenFailedTests : IDisposable
     [Fact]
     public void A_signed_report_that_could_not_be_checked_is_signed_and_not_yet_verified()
     {
-        _b.Vm.SignReportFile = _ => { Sign(OfficialVerdict.Oficial); throw new SignedButNotVerifiedException(_signed, new IOException("lista de revocare nu poate fi citită")); };
+        _b.Vm.SignReportFile = _ => { Sign(OfficialVerdict.Oficial); throw new SignedButNotVerifiedException(_signed, Thrown("lista de revocare nu poate fi citită")); };
         bool recorded = false;
         _b.Vm.RecordSigned = (_, _) => recorded = true;
         _b.Vm.SignAsOfficerCommand.Execute(null);

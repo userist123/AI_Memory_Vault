@@ -573,7 +573,9 @@ public sealed class TaskCacheReaderTests : IDisposable
         var tc = TaskEvents(sink);
         Assert.Equal("good.exe", Assert.Single(tc).Fields["Command"]);
         var gap = Assert.Single(result.Gaps, x => x.Artifact == "TaskCache" && x.Reason.StartsWith("cheie Tasks ilizibilă"));
-        Assert.Contains("InvalidDataException", gap.Notes);
+        Assert.Contains(G(1), gap.Notes, StringComparison.OrdinalIgnoreCase);                    // which task,
+        Assert.Matches(@"\}: \S.+", gap.Notes);                                         // and why, in words
+        Assert.DoesNotContain("Exception", gap.Notes);
         Assert.DoesNotContain(result.Gaps, x => x.Reason.StartsWith("citirea TaskCache s-a oprit"));
     }
 

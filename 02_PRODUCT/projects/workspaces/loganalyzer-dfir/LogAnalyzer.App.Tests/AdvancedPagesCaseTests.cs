@@ -8,8 +8,13 @@ using Xunit;
 namespace LogAnalyzer.App.Tests;
 
 /// <summary>The advanced pages with an open case.</summary>
-public class AdvancedPagesCaseTests
+[Collection(GlobalStateCollection.Name)]   // PlainStory.CurrentPersonOf: a users register loaded by another test would tell the stored sentences again
+public class AdvancedPagesCaseTests : IDisposable
 {
+    private readonly Func<string, string?>? _personOf = LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf;
+    public AdvancedPagesCaseTests() { if (_personOf is not null) LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf = null; }
+    public void Dispose() { if (_personOf is not null) LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf = _personOf; }
+
     private static string View(string file)
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);
