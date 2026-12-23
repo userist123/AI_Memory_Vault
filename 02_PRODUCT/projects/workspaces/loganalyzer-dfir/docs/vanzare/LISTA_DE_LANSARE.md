@@ -46,5 +46,6 @@ GitHub le șterge după **30 de zile** și pune fiecare artefact într-o arhivă
 - [ ] Ați predat arhiva modulului cerut și `.sha256`. **Pe altă cale** (hârtie, proces-verbal, telefon): amprenta SHA-256 a arhivei și, dacă semnați, amprenta certificatului.
 - [ ] Clientul a instalat și v-a adus cererea de licență. Anexa de comandă este completată și semnată de amândoi (Hotărâri, 2).
 - [ ] Licența este emisă din cerere (Ghid, 6), iar clientul a primit `license.lic`.
+- [ ] Numai la Continent, dacă folosește rețeaua: clientul a primit și politica de stație, `LogAnalyzer.policy` (Ghid, 8).
 - [ ] Registrul de licențe emise are o copie (Ghid, 6).
 - [ ] Nimic altceva nu a plecat: demonstrația, paginile interne, cheile și uneltele de licență rămân la dumneavoastră (Ghid, 10).
