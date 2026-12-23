@@ -6,7 +6,7 @@ namespace LogAnalyzer.Dfir.Profile;
 public sealed record SectionStatus(string Section, bool Defined, int Rows)
 {
     public const string UndefinedText = "nedefinit";
-    public string Text => Defined ? $"definit ({Rows} rânduri)" : UndefinedText;
+    public string Text => Defined ? $"definit ({LogAnalyzer.Dfir.Language.RoText.Count(Rows, "rând", "rânduri")})" : UndefinedText;
     public override string ToString() => $"{Section}: {Text}";
 }
 

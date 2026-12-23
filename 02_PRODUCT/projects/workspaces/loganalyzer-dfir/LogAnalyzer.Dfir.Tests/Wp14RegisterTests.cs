@@ -130,6 +130,90 @@ public sealed class Wp14RegisterTests : IDisposable
         Assert.Contains(r.Issues, i => i.IsError && i.Line == 2 && i.Message.Contains("5 valori, dar antetul are 4 coloane"));
     }
 
+    [Fact]
+    public void An_account_that_swallowed_the_next_person_is_refused_with_the_last_line_and_gives_no_account_away()
+    {
+        // R18A-F5: Maria was no row, and her account was found under Ion's name
+        var r = People("Nume;Cont\nIon Popescu;\"ion\nMaria Ionescu;maria\"\nAna Dan;ana");
+        Assert.Equal(["Ana Dan"], r.Register!.Rows.Select(x => x.Person));
+        Assert.Equal(1, r.RowsRejected);
+        Assert.Contains(r.Issues, i => i.IsError && i.Line == 2 && i.Message.Contains("până la linia 3") && i.Message.Contains("ghilimele"));
+        Assert.Null(r.Register!.PersonOf("maria"));
+    }
+
+    [Fact]
+    public void Added_rows_with_another_number_of_values_than_the_header_are_named_by_their_lines()
+    {
+        // R18A-F3: „Popescu; Ion” without quotation marks gave the account „Ion” to „Popescu”, without a word
+        var r = People("Nume;Cont;Note\nPopescu; Ion;ion;\nMaria Ionescu;maria;x\nAna Dan;ana\n");
+        Assert.Equal((3, 0), (r.RowsAccepted, r.RowsRejected));
+        var issue = Assert.Single(r.Issues, i => i.Message.Contains("alt număr de valori"));
+        Assert.False(issue.IsError);
+        Assert.Contains("antetul are 3 coloane, dar 2 rânduri adăugate au alt număr de valori: linia 2 (4 valori), linia 4 (2 valori).", issue.Message);
+        // the empty columns that Excel adds at the end of every line, the header too, are no difference
+        Assert.DoesNotContain(People("Nume;Cont;;\nIon Popescu;ion;;\nAna Dan;ana\n").Issues, i => i.Message.Contains("alt număr de valori"));
+        var many = People("Nume;Cont;Autorizare\n" + string.Concat(Enumerable.Range(1, 30).Select(i => $"Persoana {i};cont{i}\n")));
+        Assert.Contains(many.Issues, i => i.Message.Contains("30 de rânduri adăugate au") && i.Message.Contains("linia 21 (2 valori) și încă 10."));
+    }
+
+    private const string RomanianNames = "Nume;Cont\nŞtefan Ţuţu;a\nÎnvăţatu Mărgineanu;b\nBĂLAN CÂMPEANU;c\nIonuţ Brâncuşi;d\nPîrvu Munţeanu;e\nIon Popescu;f\n";
+
+    [Theory]
+    [InlineData(65001)]
+    [InlineData(1200)]
+    [InlineData(1250)]
+    [InlineData(28592)]   // ISO-8859-2
+    public void A_correct_romanian_register_is_read_whole_in_every_encoding(int codePage)
+    {
+        var encoding = codePage == 65001 ? new System.Text.UTF8Encoding(false) : codePage == 1200 ? System.Text.Encoding.Unicode : System.Text.CodePagesEncodingProvider.Instance.GetEncoding(codePage) ?? System.Text.Encoding.GetEncoding(codePage);
+        // ș and ț with comma below exist only in Unicode
+        var csv = codePage is 65001 or 1200 ? RomanianNames + "Ștefan Moț ăâîșțĂÂÎȘȚ;g\n" : RomanianNames;
+        var r = People(RegisterText.Decode([.. encoding.GetPreamble(), .. encoding.GetBytes(csv)], out var read));
+        Assert.Equal(0, r.RowsRejected);
+        Assert.Equal(csv.Split('\n')[1..^1].Select(l => l.Split(';')[0]), r.Register!.Rows.Select(x => x.Person));
+        Assert.DoesNotContain("MS-DOS", read);
+    }
+
+    [Theory]
+    [InlineData("Ionuţ Văcaru;a")]
+    [InlineData("Învăţatu Ştefan;a")]
+    [InlineData("BĂLAN;a")]
+    [InlineData("IONUŢ;a")]
+    [InlineData("Raţă;a")]
+    [InlineData("Ion Moţ;a")]
+    [InlineData("Constanţa Pop;a")]
+    [InlineData("Brâncoveanu;a")]
+    [InlineData("Cîmpeanu;a")]
+    [InlineData("Tóth József;a")]
+    public void A_file_saved_as_csv_ms_dos_is_refused_row_by_row_and_never_read_with_other_letters(string line)
+    {
+        // R18A-F2: Excel's „CSV (MS-DOS)” is the code page 852; read as Windows-1250 it gave „Ionuî VÇcaru”, „×nvÇîatu ¸tefan”
+        var bytes = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(852)!.GetBytes("Nume;Cont\nIon Popescu;ion\n" + line + "\nMunţeanu;m\n");
+        var r = People(RegisterText.Decode(bytes, out var encoding));
+        Assert.Equal(["Ion Popescu"], r.Register!.Rows.Select(x => x.Person));
+        Assert.Equal([3, 4], r.Issues.Where(i => i.IsError).Select(i => i.Line));
+        Assert.All(r.Issues.Where(i => i.IsError), i => Assert.Contains("CSV UTF-8", i.Message));
+        Assert.Contains("MS-DOS", encoding);
+    }
+
+    [Theory]
+    [InlineData("Mehmet Çelik")]
+    [InlineData("KOÇ AYŞE")]
+    [InlineData("KOÇ")]
+    [InlineData("FRANÇOIS Benoît")]
+    [InlineData("PETROVIĆ")]
+    [InlineData("Świątek")]
+    [InlineData("NOVÝ")]
+    [InlineData("Pîrîu Cîineanu")]
+    [InlineData("Reîncadrat Grîu")]
+    [InlineData("Cablu 2×USB – „rezerva”")]
+    public void Letters_that_a_name_can_have_are_no_sign_of_another_code_page(string name)
+    {
+        var text = RegisterText.Decode(System.Text.CodePagesEncodingProvider.Instance.GetEncoding(1250)!.GetBytes("Nume;Cont\n" + name + ";a\n"), out var encoding);
+        Assert.Equal([name], People(text).Register!.Rows.Select(x => x.Person));
+        Assert.DoesNotContain("MS-DOS", encoding);
+    }
+
     [Theory]
     [InlineData("?tefan Mo?;stefan", true)]
     [InlineData("Ion Mo?;ion", true)]

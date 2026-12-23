@@ -48,7 +48,7 @@ public static class RegisterImport
                                                   Func<IReadOnlyList<string>, bool>? goOnWithout = null) where T : class, IRegisterData
     {
         var issues = new List<RegisterIssue>();
-        var lines = ProfileImport.SplitRecords(text, out _);
+        var lines = ProfileImport.SplitRecords(text, out var delimiter);
         var cols = target.Columns;
         var map = Enumerable.Range(0, cols.Count).ToArray();
         int first = 0;
@@ -76,12 +76,13 @@ public static class RegisterImport
         var accepted = new List<string[]>();
         int rejected = 0;
         int named = first == 1 ? lines[0].Fields.Count : int.MaxValue;
+        var added = new List<ProfileImport.Record>();
         for (int i = first; i < lines.Count; i++)
         {
             var (lineNo, f, _) = lines[i];
             if (f.All(string.IsNullOrWhiteSpace)) continue;
             if (IsExample(f)) { issues.Add(new RegisterIssue(target.Title, lineNo, "rândul de exemplu din fișierul gol nu a fost importat", false)); continue; }
-            if (ProfileImport.WhyMisread(lines[i], named, map[0]) is { } misread) { issues.Add(new RegisterIssue(target.Title, lineNo, misread)); rejected++; continue; }
+            if (ProfileImport.WhyMisread(lines[i], named, map[0], delimiter) is { } misread) { issues.Add(new RegisterIssue(target.Title, lineNo, misread)); rejected++; continue; }
             var cells = RegisterRules.NormalizeDates(cols, map.Select(ix => ix >= 0 && ix < f.Count ? f[ix].Trim() : "").ToArray());
             if (f.Count > cols.Count && map.SequenceEqual(Enumerable.Range(0, cols.Count)))
                 issues.Add(new RegisterIssue(target.Title, lineNo, $"{f.Count} câmpuri în loc de {cols.Count}; câmpurile în plus ({string.Join(" | ", f.Skip(cols.Count))}) nu sunt folosite", false));
@@ -94,7 +95,9 @@ public static class RegisterImport
             foreach (var (msg, err) in problems) issues.Add(new RegisterIssue(target.Title, lineNo, msg, err));
             if (problems.Any(x => x.IsError)) { rejected++; continue; }
             accepted.Add(cells);
+            added.Add(lines[i]);
         }
+        if (first == 1 && ProfileImport.Uneven(added, lines[0].Fields) is { } uneven) issues.Add(new RegisterIssue(target.Title, 0, uneven, false));
         if (rejected > 0) issues.Add(new RegisterIssue(target.Title, 0, "coloanele așteptate, în ordine (prima linie poate fi antetul cu aceste nume): " + string.Join(" · ", cols.Select(c => label?.Invoke(c) ?? c)), false));
         target.SetCells(existing.Concat(accepted));
         return new RegisterImportResult<T> { Register = target, RowsAccepted = accepted.Count, RowsRejected = rejected, Issues = issues };

@@ -81,13 +81,19 @@ public static class ProfileImport
         if (table == ProfileTable.Zones) zones = [];
         int rejected = 0;
         int named = first == 1 ? lines[0].Fields.Count : int.MaxValue;
+        var added = new List<Record>();
         for (int i = first; i < lines.Count; i++)
         {
             var (lineNo, f, _) = lines[i];
             if (f.All(string.IsNullOrWhiteSpace)) continue;
-            if (WhyMisread(lines[i], named, map[0]) is { } misread)
+            if (WhyMisread(lines[i], named, map[0], delimiter) is { } misread)
             {
                 issues.Add(new ProfileIssue(table, lineNo, misread));
+                rejected++; continue;
+            }
+            if (f.Any(LogAnalyzer.Dfir.Registers.RegisterText.Damaged))
+            {
+                issues.Add(new ProfileIssue(table, lineNo, LogAnalyzer.Dfir.Registers.RegisterText.DamagedRow));
                 rejected++; continue;
             }
             var cells = map.Select(ix => ix >= 0 && ix < f.Count ? f[ix].Trim() : "").ToArray();
@@ -104,7 +110,9 @@ public static class ProfileImport
             }
             foreach (var (msg, err) in problems) issues.Add(new ProfileIssue(table, lineNo, msg, err));
             accepted.Add(cells);
+            added.Add(lines[i]);
         }
+        if (first == 1 && Uneven(added, lines[0].Fields) is { } uneven) issues.Add(new ProfileIssue(table, 0, uneven, false));
         ProfileTables.SetCells(target, table, existing.Concat(accepted));
         return new ProfileImportResult { Profile = target, RowsAccepted = accepted.Count, RowsRejected = rejected, Issues = issues };
     }
@@ -118,15 +126,35 @@ public static class ProfileImport
     /// Why a line cannot be trusted to be one row with its values in their places; null when it can. A value that holds the delimiter without quotation marks moves the ones after it: with the
     /// columns named in the first line (<paramref name="named"/> of them), one more value than names shows it.
     /// </summary>
-    internal static string? WhyMisread(Record r, int named, int identity)
+    internal static string? WhyMisread(Record r, int named, int identity, char delimiter)
     {
         const string LeftOut = "; rândul nu a fost adăugat";
         if (r.OpenQuote) return "o ghilimea (\") deschisă la începutul unei valori nu este închisă la sfârșitul ei" + LeftOut + ". Scoateți ghilimeaua sau închideți-o";
         if (identity >= 0 && identity < r.Fields.Count && r.Fields[identity].Trim().Contains('\n'))
-            return $"prima valoare se întinde pe mai multe linii, până la linia {r.Line + r.Fields.Sum(x => x.Count(c => c == '\n'))}: o ghilimea (\") nu este la locul ei{LeftOut}, nici cele cuprinse în el";
+            return $"prima valoare se întinde pe mai multe linii, până la linia {LastLine(r)}: o ghilimea (\") nu este la locul ei{LeftOut}, nici cele cuprinse în el";
+        // in any other column the value can be a note on more lines; with the delimiter in it, it can be the next rows of the file, whose accounts would go to this one
+        if (r.Fields.Any(x => x.Contains('\n') && x.Contains(delimiter)))
+            return $"o valoare se întinde pe mai multe linii, până la linia {LastLine(r)}, și cuprinde separatorul: poate cuprinde rândurile următoare, din cauza unei ghilimele (\") care nu este la locul ei{LeftOut}, nici cele cuprinse în el. Scoateți ghilimeaua sau scrieți valoarea pe o singură linie";
         if (r.Fields.Skip(named).Any(x => !string.IsNullOrWhiteSpace(x)))
             return $"{r.Fields.Count} valori, dar antetul are {LogAnalyzer.Dfir.Language.RoText.CountFem(named, "coloană", "coloane")}: probabil o valoare cuprinde separatorul și nu este între ghilimele{LeftOut}";
         return null;
+    }
+
+    private static int LastLine(Record r) => r.Line + r.Fields.Sum(x => x.Count(c => c == '\n'));
+
+    /// <summary>
+    /// The added rows that do not have one value for each column named in the first line; null when all do. Excel itself leaves out or adds empty values at the end of a line, so such a row is
+    /// not refused, but an unquoted delimiter that moved the values looks the same („Popescu; Ion;ion;”): the lines are named, so that somebody looks at them.
+    /// </summary>
+    internal static string? Uneven(IReadOnlyList<Record> added, List<string> header)
+    {
+        const int Shown = 20;
+        int columns = header.FindLastIndex(h => !string.IsNullOrWhiteSpace(h)) + 1;
+        var rows = added.Where(r => r.Fields.Count > header.Count || r.Fields.Count < columns).ToList();
+        if (rows.Count == 0) return null;
+        return $"antetul are {RoText.CountFem(columns, "coloană", "coloane")}, dar {RoText.Count(rows.Count, "rând adăugat are", "rânduri adăugate au")} alt număr de valori: " +
+               string.Join(", ", rows.Take(Shown).Select(r => $"linia {r.Line} ({RoText.CountFem(r.Fields.Count, "valoare", "valori")})")) + (rows.Count > Shown ? $" și încă {RoText.Number(rows.Count - Shown)}" : "") +
+               ". Verificați dacă fiecare valoare a intrat în coloana ei";
     }
 
     /// <summary>The quotation mark that ends the value opened at <paramref name="open"/> stands right before a delimiter, the end of the line or of the text; -1 when there is none.</summary>
