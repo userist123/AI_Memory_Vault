@@ -31,6 +31,7 @@ namespace LogAnalyzer.UI.Views.Controls
         {
             if (_registered) return true;
             _registered = true;
+            TableWheel.Register();   // the wheel over a table moves the page where the table ends (T2-26)
             EventManager.RegisterClassHandler(typeof(DataGrid), UIElement.PreviewMouseRightButtonDownEvent, new MouseButtonEventHandler((s, _) => Attach((DataGrid)s)));
             EventManager.RegisterClassHandler(typeof(DataGrid), UIElement.PreviewKeyDownEvent, new KeyEventHandler((s, e) =>
             {
