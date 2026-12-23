@@ -141,6 +141,13 @@ public sealed class TransferRegister : IRegisterData
         return $"{prefix}-{year}-{max + 1:0000}";
     }
 
+    /// <summary>Said for classified files that left without an approval written in the register.</summary>
+    public const string ApprovalMissing = "aprobarea șefului structurii nu este completată; fără ea transferul nu justifică la control ieșirea fișierelor clasificate";
+
+    /// <summary>Classified files that leave need the approval of the head of the structure; an unmarked file and an incoming one do not. The form asks for it by the same rule.</summary>
+    public static bool NeedsApproval(string classification, string direction) =>
+        ParseDirection(direction) == TransferDirection.Out && SecrecyLevels.TryParse(classification, out _);
+
     public List<(string Message, bool IsError)> ValidateRow(IReadOnlyList<string> c, IReadOnlyList<string[]> previousRows)
     {
         var m = new List<(string, bool)>();
@@ -168,7 +175,7 @@ public sealed class TransferRegister : IRegisterData
         else if (hashes.Any(h => !Hex64.IsMatch(h))) Err("o amprentă SHA-256 nu are 64 de caractere hexazecimale");
         if (Empty(c[15])) Err("martorul (regula celor patru ochi) lipsește");
         else if (!Empty(c[8]) && c[15].Trim().Equals(c[8].Trim(), StringComparison.OrdinalIgnoreCase)) Err("martorul nu poate fi aceeași persoană care face transferul (regula celor patru ochi)");
-        if (Empty(c[16])) Warn("aprobarea șefului structurii nu este completată; fără ea transferul nu justifică la control ieșirea fișierelor clasificate");
+        if (Empty(c[16]) && NeedsApproval(c[2], c[3]) && !(c.Count > 17 && CancelledNumber(new TransferRow { Notes = c[17] }).Length > 0)) Warn(ApprovalMissing);
         if (c.Count > 18 && !Empty(c[18]) && !(int.TryParse(c[18].Trim(), System.Globalization.NumberStyles.Integer, CultureInfo.InvariantCulture, out var copies) && copies is > 0 and <= 1000))
             Err($"numărul de copii „{c[18]}” nu este un număr între 1 și 1000");
         return m;
@@ -179,7 +186,8 @@ public sealed class TransferRegister : IRegisterData
         var issues = new List<RegisterIssue>();
         var cells = Cells();
         for (int i = 0; i < cells.Count; i++)
-            foreach (var (msg, err) in ValidateRow(cells[i], cells.Take(i).ToList())) issues.Add(new RegisterIssue(Title, i + 1, msg, err));
+            foreach (var (msg, err) in ValidateRow(cells[i], cells.Take(i).ToList()))
+                if (msg != ApprovalMissing || !IsVoid(Rows[i])) issues.Add(new RegisterIssue(Title, i + 1, msg, err));   // a cancelled transfer did not take place
         return issues;
     }
 }
@@ -246,20 +254,31 @@ public static class TransferStore
         return r.Register ?? new TransferRegister();
     }
 
+    /// <summary>What <see cref="Append"/> would refuse or warn about; nothing is written. Read before the person is asked to confirm a writing that cannot be undone.</summary>
+    public static List<RegisterIssue> Check(TransferRow row, string? path) => With(row, path ?? DefaultPath, out _, out _);
+
+    /// <summary>The register with the new row and everything that is wrong with it.</summary>
+    private static List<RegisterIssue> With(TransferRow row, string path, out TransferRegister reg, out List<string[]> before)
+    {
+        reg = new TransferRegister();
+        before = [];
+        if (LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired && LogAnalyzer.Dfir.Auth.OperatorIdentity.Current is null)
+            return [new RegisterIssue("Registru transferuri", 0, "autentificați-vă în aplicație ca să înregistrați un transfer")];
+        reg = Load(path, out var loadIssues);
+        if (loadIssues.Any(i => i.IsError)) return loadIssues;
+        before = reg.Cells();
+        reg.Rows.Add(row);
+        return reg.Validate();
+    }
+
     /// <summary>Validates the whole register with the new row; if anything is invalid nothing is written and the errors are returned.</summary>
     public static List<RegisterIssue> Append(TransferRow row, string? path, out string sha256)
     {
         sha256 = "";
         path ??= DefaultPath;
-        if (LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired && LogAnalyzer.Dfir.Auth.OperatorIdentity.Current is null)
-            return [new RegisterIssue("Registru transferuri", 0, "autentificați-vă în aplicație ca să înregistrați un transfer")];
-        var reg = Load(path, out var loadIssues);
-        if (loadIssues.Any(i => i.IsError)) return loadIssues;
-        var beforeSha = File.Exists(path) ? LogAnalyzer.Dfir.IO.Hashing.Sha256File(path) : "";
-        var before = reg.Cells();
-        reg.Rows.Add(row);
-        var issues = reg.Validate();
+        var issues = With(row, path, out var reg, out var before);
         if (issues.Any(i => i.IsError)) return issues;
+        var beforeSha = File.Exists(path) ? LogAnalyzer.Dfir.IO.Hashing.Sha256File(path) : "";
         reg.SchemaVersion = TransferRegister.CurrentSchemaVersion;
         reg.UpdatedUtc = DateTimeOffset.UtcNow;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);

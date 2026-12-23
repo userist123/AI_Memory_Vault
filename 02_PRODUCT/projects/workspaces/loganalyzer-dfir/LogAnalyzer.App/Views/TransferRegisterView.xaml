@@ -150,6 +150,12 @@
                             <ComboBox IsEditable="True" Text="{Binding Witness, UpdateSourceTrigger=PropertyChanged}" ItemsSource="{Binding KnownWitnesses}" AutomationProperties.Name="Martorul"/>
                         </StackPanel>
                     </Grid>
+                    <!-- T11-14: asked here, at both levels, exactly when the register will ask for it: classified files that leave -->
+                    <StackPanel Margin="0,8,0,0" Visibility="{Binding ApprovalNeeded, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                        <TextBlock Text="Aprobat de (șeful structurii)" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBox Text="{Binding Approver, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Aprobarea șefului structurii"/>
+                        <TextBlock Text="Ies fișiere clasificate: fără această aprobare, transferul nu justifică la control ieșirea lor." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                    </StackPanel>
                     <!-- 2026-10-23: Simplu keeps the nine fields a beginner fills in; the rest sits here (open and header-less in Expert) -->
                     <Expander x:Name="FormDetails" Header="Mai multe detalii" Style="{StaticResource MoreDetailsExpanderStyle}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" AutomationProperties.Name="Mai multe detalii despre transfer">
                         <StackPanel>
@@ -166,8 +172,11 @@
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="Stația destinație" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0"/>
                                     <TextBox Text="{Binding DestinationStation, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Stația destinație"/>
-                                    <TextBlock Text="Aprobat de (opțional)" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0"/>
-                                    <TextBox Text="{Binding Approver, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Aprobat de"/>
+                                    <StackPanel>
+                                        <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding ApprovalNeeded}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                                        <TextBlock Text="Aprobat de (opțional)" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0"/>
+                                        <TextBox Text="{Binding Approver, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Aprobat de"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Grid>
                             <TextBlock Text="Observații" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
