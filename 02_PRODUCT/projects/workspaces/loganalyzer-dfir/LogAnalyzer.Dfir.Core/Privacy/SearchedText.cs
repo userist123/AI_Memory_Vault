@@ -37,6 +37,39 @@ internal sealed class SearchedText(string text)
         return Math.Min(known.At, to);
     }
 
+    // ---------------------------------------------------------------- PowerShell
+
+    private readonly HashSet<(int, int)> _known = [];
+    /// <summary>What „$(…)” runs inside a password: read after everything else, because it can hold a password too.</summary>
+    public List<(int Start, int End)> Runs { get; } = [];
+
+    /// <summary>
+    /// Hides a text in quotation marks. PowerShell runs what „$(…)” holds inside „"”: „"x$(evil.exe)"” is a password and a second command, and the second one stays readable. When it is not
+    /// closed here (a mark inside it ended the quotation, or the text was cut), what reads as a command stays readable; anything else is hidden, and „$(” shows that there was something more.
+    /// </summary>
+    public void HideText(int from, int end)
+    {
+        const string marks = "\"'`\\“”„";
+        bool ran = false;
+        int at = from;
+        while (at < end)
+        {
+            int run = Text.IndexOf("$(", at, end - at, StringComparison.Ordinal);
+            if (run < 0) break;
+            int open = 1, close = run + 2;
+            for (; close < end && open > 0; close++) open += Text[close] == '(' ? 1 : Text[close] == ')' ? -1 : 0;
+            Count(close - run);
+            at = close;
+            if (open == 0 && close - run < 4 || run > 0 && Text[run - 1] == '`') continue;       // „$()”, „`$(”: nothing runs
+            if (Text.AsSpan(from, run - from).IndexOfAnyExcept(marks) >= 0) Hide.Add((from, run));
+            (from, ran) = (close, true);
+            if (open > 0 && !SecretWords.StartsCommand(Text, run + 2, end)) { from = run + 2; break; }
+            var inside = (run + 2, open == 0 ? close - 1 : close);
+            if (_known.Add(inside)) Runs.Add(inside);
+        }
+        if (end > from && (!ran || Text.AsSpan(from, end - from).IndexOfAnyExcept(marks) >= 0)) Hide.Add((from, end));
+    }
+
     // ---------------------------------------------------------------- cmd
 
     private static readonly Regex RunByCmd = SecretMask.Make(@"^\s{0,20}(?:""[^""\r\n]{0,260}\\cmd(?:\.exe)?""|[^\s""]{0,260}(?<![^\\/\s])cmd(?:\.exe)?|""?%comspec%""?)\s{0,20}(?:/[^ckr\s/](?::\w{1,10})?\s{0,20}){0,8}/[ckr]\s{0,20}");

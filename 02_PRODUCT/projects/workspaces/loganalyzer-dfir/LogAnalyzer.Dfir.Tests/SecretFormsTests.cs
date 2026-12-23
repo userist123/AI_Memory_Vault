@@ -37,6 +37,14 @@ public sealed class SecretFormsTests
     [InlineData("cmd /c net user admin \"x & y\" /add", "cmd /c net user admin " + M + " /add")]
     [InlineData("net user ana 'Par ola 1' /add", "net user ana " + M + " /add")]
     [InlineData("net user ana 'Par&ola 1' /add", "net user ana " + M + "&" + M + " /add")]
+    // PowerShell runs what „$(…)” holds inside „"”, not inside „'”
+    [InlineData("powershell net user admin \"x$(C:\\Users\\Public\\evil.exe)\"", "powershell net user admin " + M + "$(C:\\Users\\Public\\evil.exe)\"")]
+    [InlineData("net user admin \"x$(net user b Parola1)\" /add", "net user admin " + M + "$(net user b " + M + ")\" /add")]
+    [InlineData("$password = \"x$(evil)y\"", "$password = " + M + "$(evil)" + M)]
+    [InlineData("tool -p 'x$(da)y'", "tool -p " + M)]
+    [InlineData("tool -p \"Pa$(rola1\"", "tool -p " + M + "$(" + M)]
+    [InlineData("net user admin \"x$(C:\\Users\\Public\\evil.exe \"a\")\"", "net user admin " + M + "$(C:\\Users\\Public\\evil.exe \"a\")\"")]
+    [InlineData("net user admin \"x$(& \"C:\\Users\\Public\\evil.exe\")\"", "net user admin " + M + "$(& \"C:\\Users\\Public\\evil.exe\")\"")]
     [InlineData("cmd /c net user ana Parola1 2>&1", "cmd /c net user ana " + M + " 2>&1")]
     public void A_second_command_stays_readable_whatever_marks_stand_around_it(string input, string expected) => Hides(input, expected);
 
@@ -122,6 +130,7 @@ public sealed class SecretFormsTests
     [InlineData("Start-Process notepad -ArgumentList 'user ana cuvinte'")]
     [InlineData("net use Z: https://dav.lab/x /user:ana")]
     [InlineData("echo gata | find \"g\"")]
+    [InlineData("tool -p \"$(Get-Secret lab)\"")]
     public void An_ordinary_word_stays_readable(string text) => Hides(text, text);
 
     [Theory]
@@ -136,6 +145,7 @@ public sealed class SecretFormsTests
     [InlineData("", "smbclient -U “a%b ")]
     [InlineData("", ";reg add x /v password /d “a")]
     [InlineData("", "-p=“password;")]
+    [InlineData("net user a \"", "$(")]
     [InlineData("", "netsh key ")]
     [InlineData("", "\"\"net user a “")]
     public void Sixty_four_thousand_characters_take_under_half_a_second(string start, string piece)

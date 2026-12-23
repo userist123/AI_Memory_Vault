@@ -105,7 +105,6 @@ public static partial class SecretMask
     internal static List<(int Start, int End)> Find(string text, int depth)
     {
         var searched = new SearchedText(text);
-        var hide = searched.Hide;
         void Add(Capture v)
         {
             if (IsPathOrAddress(v.Value)) return;
@@ -113,7 +112,7 @@ public static partial class SecretMask
             bool quoted = SecretWords.IsQuote(text[end - 1]);
             // cmd knows only „"” as a quotation mark, and „""” opens nothing there: an operator between others can start a second command
             bool doubled = v.Length > 4 && text[v.Index] == '"' && text[v.Index + 1] == '"';
-            if (text[end - 1] == '"' && !doubled && searched.CommandEnd(v.Index, end) < 0) hide.Add((v.Index, end));
+            if (text[end - 1] == '"' && !doubled && searched.CommandEnd(v.Index, end) < 0) searched.HideText(v.Index, end);
             else if (SecretWords.HidePieces(searched, v.Index, end) == end && !quoted) SecretWords.Rest(searched, end, text.Length, inBlock: true);
         }
         foreach (var form in Forms)
@@ -130,7 +129,8 @@ public static partial class SecretMask
         }
         FieldsApart(searched, depth);
         new SecretWords(searched, depth).Read(0, text.Length);
-        return hide;
+        for (int i = 0; i < searched.Runs.Count; i++) new SecretWords(searched, depth + 1).Read(searched.Runs[i].Start, searched.Runs[i].End);   // reading one can add another
+        return searched.Hide;
     }
 
     // „Command=…net.exe; …; Arguments=user ana …”, as a quote writes the fields of a task or a shortcut, and the same two in the XML of a task

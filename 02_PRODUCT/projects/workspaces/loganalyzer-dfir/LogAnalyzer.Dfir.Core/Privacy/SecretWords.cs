@@ -331,7 +331,7 @@ internal sealed class SecretWords(SearchedText searched, int depth)
                     int value = at + glued.Length;
                     if (text[value] == '-' && value + 1 == end) return end;   // rar „-p-”: do not ask
                     if (limit == 0) return HideValue(value, to);
-                    hide.Add((value, limit));
+                    searched.HideText(value, limit);
                     return end;
                 }
 
@@ -428,7 +428,7 @@ internal sealed class SecretWords(SearchedText searched, int depth)
         if (colon <= from || colon + 1 >= end || IsDash(text[from]) || text[from] == '/') return at;
         if (text[colon + 1] == '/' && colon + 2 < end && text[colon + 2] == '/' || colon == from + 1 && text[colon + 1] == '\\') return at;    // an address or a drive
         if (!Is("curl") && text.AsSpan(from, end - from).IndexOfAnyExcept("0123456789:") < 0) return at;                                         // -u 1000:1000
-        hide.Add((colon + 1, end));
+        searched.HideText(colon + 1, end);
         return from > at || limit > 0 ? end : Rest(searched, end, to, _open > 0);
     }
 
@@ -455,7 +455,7 @@ internal sealed class SecretWords(SearchedText searched, int depth)
     /// </summary>
     private int HideValue(int at, int to, int limit = 0)
     {
-        if (limit > 0) { hide.Add((at, limit)); return limit; }
+        if (limit > 0) { searched.HideText(at, limit); return limit; }
         int open = at < to - 1 && text[at] is '\\' or '`' ? at + 1 : at;
         char close = Closing(text[open]);
         if (close == '\0')
@@ -463,7 +463,7 @@ internal sealed class SecretWords(SearchedText searched, int depth)
             int bare = BareEnd(text, at, to);
             if (bare == at) return Math.Max(at + 1, WordEnd(at, to));
             // hidden before (a text passes here again in the outputs): what was left readable after it stays so
-            if (text.AsSpan(at, bare - at).SequenceEqual(SecretMask.Hidden)) return bare;
+            if (text.AsSpan(at, bare - at).StartsWith(SecretMask.Hidden)) return at + SecretMask.Hidden.Length;
             hide.Add((at, bare));
             return Rest(searched, bare, to, _open > 0);
         }
@@ -476,7 +476,7 @@ internal sealed class SecretWords(SearchedText searched, int depth)
         if ((close != '"' || twice) && HidePieces(searched, at, end) is var stop && stop < end) return stop;
         int tail = end < to && !IsQuote(text[end]) ? BareEnd(text, end, to) : end;
         if (tail > end && tail < to && text[tail] == close) tail++;
-        if (close == '"' && !twice) hide.Add((at, Math.Max(end, tail)));
+        if (close == '"' && !twice) searched.HideText(at, Math.Max(end, tail));
         else if (tail > end) hide.Add((end, tail));
         return Rest(searched, Math.Max(end, tail), to, _open > 0);
     }
@@ -487,14 +487,16 @@ internal sealed class SecretWords(SearchedText searched, int depth)
     /// </summary>
     internal static int HidePieces(SearchedText searched, int at, int end)
     {
-        var (text, hide) = (searched.Text, searched.Hide);
+        var text = searched.Text;
+        char mark = text[at] is '\\' or '`' && at + 1 < end ? text[at + 1] : text[at];
+        bool literal = mark is '\'' or '‘';                          // PowerShell runs nothing between apostrophes
         for (int from = at; ;)
         {
             int k = from;
             while (k < end && !(text[k] is '&' or '|' or ';')) k++;
             int stop = k;
             while (stop > from && char.IsWhiteSpace(text[stop - 1])) stop--;
-            if (stop > from) hide.Add((from, stop));
+            if (stop > from) { if (literal) searched.Hide.Add((from, stop)); else searched.HideText(from, stop); }
             if (k >= end) return end;
             if (searched.CommandEnd(k, k + 1) == k) return k;
             for (from = k; from < end && (text[from] is '&' or '|' or ';' || char.IsWhiteSpace(text[from]));) from++;
@@ -532,6 +534,14 @@ internal sealed class SecretWords(SearchedText searched, int depth)
             at = end;
         }
         return at;
+    }
+
+    /// <summary>What starts here reads as a command, also after the call sign of PowerShell and a quotation mark: „&amp; "C:\x\evil.exe"”.</summary>
+    internal static bool StartsCommand(string text, int at, int to)
+    {
+        while (at < to && (char.IsWhiteSpace(text[at]) || text[at] == '&' || IsQuote(text[at]))) at++;
+        int end = BareEnd(text, at, to);
+        return end > at && ReadsAsCommand(text[at..end]);
     }
 
     private static bool ReadsAsCommand(string piece)
