@@ -14,14 +14,14 @@ Aplicația are trei module: „Insula — Stație izolată”, „Arhipelag — 
 
 Aveți nevoie de aplicația instalată și activată ([ghidul de instalare](GHID_DE_INSTALARE_SI_ACTIVARE.md)) și de contul de administrator creat la prima pornire. Durata colectării și a analizei depinde de stație și de volumul probelor. Dacă stația este folosită de un angajat, citiți întâi [ce trebuie făcut înainte](#inainte-de-a-controla-o-statie-folosita-de-un-angajat).
 
-1. **Porniți** LogAnalyzer, acceptați notificarea de utilizare și autentificați-vă.
-2. **Deschideți investigația.** Pe „Acasă”: „Analizează probe aduse de pe altă stație” (poate fi sub „Alte acțiuni”). Sau, cu nivelul „Expert” (în antet): „Avansat (toate paginile)” → „Investigație completă (caz)”.
-3. **Alegeți probele:** „Această stație (colectez acum de aici)” sau „Un folder adus de la stația afectată” → „Alege folderul…”. Apăsați „Înainte”.
+1. **Porniți programul** din meniul Start: „LogAnalyzer Standalone” (Insula), „LogAnalyzer Retea” (Arhipelag) sau „LogAnalyzer Internet” (Continent). Windows cere drepturi de administrator: apăsați „Da” (pe un cont standard se cere parola unui administrator Windows). Acceptați notificarea de utilizare și autentificați-vă.
+2. **Deschideți investigația.** Pe „Acasă”: „Analizează probe aduse de pe altă stație” (poate fi sub „Alte acțiuni”). Sau, din meniul din stânga: „Investigație completă (caz)”. Dacă pagina arată un caz deschis mai devreme, apăsați „Investigație nouă”.
+3. **Alegeți probele:** „Această stație (colectez acum de aici)” sau „Un folder adus de la stația afectată” → „Alege folderul…”. Apăsați „Înainte”. Fereastra „Scopul cazului stației”, dacă se deschide, este pentru stația pe care lucrați ([secțiunea 4.5](#raportul-pentru-procesul-verbal)); scopul investigației se scrie la pasul 5.
 4. **Citiți ce s-a găsit**: ce conține folderul, ce lipsește și ce nu este probă. Apăsați „Înainte”.
-5. **Completați scopul cazului** (toate câmpurile, în afară de numele cazului) și apăsați „Pornește analiza”. Cazul se creează și probele se importă cu amprentă SHA-256.
+5. **Completați scopul cazului**, pentru stația de la care vin probele. „Nume caz” se tipărește în titlul raportului. „Actul care autorizează” și „Marcaj raport” se tipăresc și ele; dacă le lăsați goale, raportul scrie „nespecificat” și „Fără marcaj introdus”. Celelalte câmpuri sunt obligatorii. Apăsați „Pornește analiza”: cazul se creează și probele se importă cu amprentă SHA-256.
 6. **Citiți rezultatul.** După analiză (sau la deschiderea unui caz) pagina arată întâi un rezumat: câte constatări sunt pe fiecare severitate, regulile de detecție potrivite, cele mai grave cinci constatări, verdictul verificării probelor și ce nu s-a putut citi. „Vezi constatările” deschide lista; la clic pe o constatare vedeți de ce a apărut, dovezile și ce aveți de făcut. Fusul orar se citește pe loc: unele coloane scriu „(UTC)” în titlu, altele arată ora cazului cu UTC în paranteză.
 7. **Exportați raportul:** alegeți „Pentru cine este raportul?” și apăsați „Raport de incident (PDF)”. Acest raport reverifică amprentele probelor din caz.
-8. **Predați cazul:** în lista din stânga, „Semnătură, arhivă, partajare” → „Exportă arhiva cazului…”. La nivelul „Simplu” bifați întâi „Arată toate secțiunile”.
+8. **Predați cazul:** în lista din stânga, „Semnătură, arhivă, partajare” → „Exportă arhiva cazului…”. La nivelul „Simplu” bifați întâi „Arată toate secțiunile”. Notați „SHA-256 manifest” din mesajul de după export: cu această amprentă se verifică arhiva la import ([cum aduceți cazul înapoi](GHID_DE_INSTALARE_SI_ACTIVARE.md#copie-de-siguranta-si-restaurare)).
 
 Lipsa unei constatări nu dovedește că un fapt nu a avut loc. Verificați ce s-a găsit înainte de orice decizie.
 
@@ -88,7 +88,9 @@ La informații clasificate, legea cere o păstrare mai lungă a evidenței acces
 - **După analiză:** rezumatul descris mai sus, cu „Raport de incident (PDF)”, „Vezi constatările”, „Folder caz”, „Închidere caz” și „Investigație nouă”. Formularul se strânge într-un rând cu colectarea; „Arată formularul” îl deschide, „Înapoi la rezultat” îl închide.
 - **Dacă analiza se oprește sau dă eroare:** pagina spune ce a rămas pe disc și ce aveți de făcut.
 
-Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul incidentului, Constatări, Cine ce a făcut, Reguli potrivite), **Probele** (Colectări, Acoperire în timp, Surse lipsă sau incomplete, Executabile, Memorie (Volatility), Colectare la distanță), **Analize** (Identități, Secvențe, Activitatea utilizatorului, Cronologie, Legături între evenimente, Ascunderea sau ștergerea urmelor, Cronologie politici, Integritate air-gap, Analiză AI unde există) și **Lucrul la caz** (Flux de lucru, Rulări și diferențe, Laborator de reguli, Semnătură, arhivă, partajare). La nivelul „Simplu” apar „Rezultatul” și „Colectări”; bifați „Arată toate secțiunile” pentru restul. Lista se parcurge și cu săgețile.
+Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul incidentului, Constatări, Cine ce a făcut, Reguli potrivite), **Probele** (Colectări, Acoperire în timp, Surse lipsă sau incomplete, Executabile, Memorie (Volatility), Colectare la distanță), **Analize** (Identități, Secvențe, Activitatea utilizatorului, Cronologie, Legături între evenimente, Ascunderea sau ștergerea urmelor, Cronologie politici, Integritate air-gap, Analiză AI unde există) și **Lucrul la caz** (Flux de lucru, Rulări și diferențe, Laborator de reguli, Semnătură, arhivă, partajare). La nivelul „Simplu” apar „Rezultatul” și „Colectări”; pentru restul (de exemplu „Surse lipsă sau incomplete”, „Cronologie”, „Ascunderea sau ștergerea urmelor”) bifați „Arată toate secțiunile”, sub listă. Lista se parcurge și cu săgețile.
+
+**Un caz redeschis** se citește din fișierele lui. Nu se reîncarcă toate verificările, deci unele numere pot diferi de cele din raportul făcut la analiză.
 
 „Reguli potrivite” spune câte reguli de detecție au fost încărcate, câte nu au avut ce verifica și care s-au potrivit. O potrivire este un indiciu de verificat, nu o constatare.
 
@@ -175,7 +177,13 @@ Pe ecran apare doar **numele stației** (de exemplu `1234DOC5143SV` sau `NETWS01
 2. **Prima pornire pe o stație.** Aplicația cere crearea administratorului principal al aplicației: nume și prenume, cont, parolă și „Confirmare parolă”. Țineți parola într-un loc sigur.
 3. **Autentificarea** se face cu cardul în slotul tastaturii: apăsați „Autentificare cu card” și introduceți PIN-ul în fereastra Windows / SafeNet (aplicația nu vede și nu păstrează PIN-ul). Administratorul principal se poate autentifica și cu cont și parolă.
    Înainte de autentificare citiți „Notificarea de utilizare” din stânga ferestrei și bifați „Am citit și accept condițiile de utilizare”; până atunci butoanele de autentificare sunt inactive. Acceptarea se înregistrează în jurnalul sigilat. Textul îl stabilește ofițerul de securitate în profilul procedural (câmpul „Notificarea de utilizare”); dacă nu este completat, se folosește textul implicit al aplicației. La deblocarea unei sesiuni deschise nu vi se cere din nou.
-4. **Licență expirată: mod doar citire.** Dacă licența stației a expirat, dar este în rest valabilă (semnătură corectă, modulul și stația potrivite), aplicația pornește tot, cu autentificare, și arată în partea de sus „Licență expirată — mod doar citire (data expirării …)”. Puteți deschide cazurile, citi rapoartele, verifica integritatea și vedea registrele. Nu puteți colecta, rula controlul stației, exporta „Raport pentru proces-verbal”, salva registre sau profilul, schimba un caz ori izola: fiecare astfel de buton răspunde „Licență expirată — mod doar citire” și nu face nimic; refuzul se scrie în jurnalul sigilat. Excepțiile: ridicarea unei izolări puse de aplicație (ca stația să nu rămână tăiată de rețea), dezactivarea unui cont sau a unui card și importul unei liste de revocare. Dacă ceasul stației a fost dat înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație, nu față de ceas: licența expirată pornește tot în modul doar citire, cu mențiunea că ceasul este în urmă. Pentru orice altă problemă cu licența (semnătură greșită, alt modul sau altă stație, fișier lipsă sau deteriorat) aplicația nu pornește în modul doar citire: se deschide fereastra de activare. Cereți o licență nouă pentru Hardware ID-ul stației, înlocuiți `license.lic` și reporniți aplicația. În modul doar citire puteți folosi butonul „Reînnoiește licența” de sus; reînnoirea se poate face oricând și din „Despre și licență” (bara de stare).
+4. **Licență expirată: mod doar citire.** La pornire apare fereastra de activare, cu motivul. Dacă licența a expirat, dar este în rest valabilă (semnătura, modulul și stația se potrivesc), apăsați „Continuă în mod doar citire”, apoi autentificați-vă. Sus scrie „Licență expirată — mod doar citire (data expirării …)”.
+   - **Puteți** deschide cazurile, citi rapoartele, verifica integritatea și vedea registrele.
+   - **Nu puteți** colecta, face controlul stației, exporta „Raport pentru proces-verbal”, salva registre sau profilul, schimba un caz ori izola un program. Fiecare astfel de buton răspunde „Licență expirată — mod doar citire” și nu face nimic; refuzul se scrie în jurnalul sigilat.
+   - **Merg totuși:** ridicarea unei izolări puse de aplicație (ca stația să nu rămână tăiată de rețea), dezactivarea unui cont sau a unui card și importul unei liste de revocare.
+   - **Licența nouă:** cereți-o pentru Hardware ID-ul stației și importați-o cu „Reînnoiește licența” (sus) sau din „Despre și licență” → „Licență nouă / reînnoire”; la întrebarea „Închideți aplicația acum?” răspundeți „Da” și porniți-o din nou. Nu copiați fișierul de mână peste `license.lic`.
+   - Dacă ceasul stației a fost dat înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație, nu față de ceas.
+   - La orice altă problemă cu licența (semnătură greșită, alt modul, altă stație, fișier lipsă sau deteriorat) nu există mod doar citire: rămâne fereastra de activare.
 
 **Folderul de date al aplicației (`%ProgramData%\LogAnalyzer`).** Aici stau profilul, persoanele autorizate, registrele și uneltele. La fiecare pornire, înainte de a citi ceva din el, aplicația îl verifică:
 
@@ -199,7 +207,7 @@ Dedesubt e o listă scurtă de acțiuni; fiecare rând spune într-o propoziție
 | „Verifică această stație” | Deschide controlul pas cu pas. La nivelul „Simplu” rândul lipsește, fiindcă există butonul mare. |
 | „Verifică un suport (USB, CD/DVD)” | Deschide „Monitor dispozitive”: ce s-a conectat la stație și numărul de înregistrare al fiecărui mediu. |
 | „Cine a lucrat și când” | Conturi, autentificări locale și de la distanță, sesiuni cu drepturi de administrator, cu dovada fiecăreia. |
-| „Deschide un control anterior” | Un control salvat mai devreme; probele se reverifică la deschidere. |
+| „Deschide un control anterior” | Deschide folderul unui caz (cel care conține `case.json`); probele se reverifică. Rezultatul unui **control** mai vechi nu se arată pe ecran: deschideți cazul stației (`LIVE-<numele stației>`), apoi „Investigație completă (caz)” → „Folder caz” și PDF-ul din `Control\CONTROL_<data>_<ora>`. |
 | „Raport pentru proces-verbal” | PDF-ul controlului, salvat în caz cu amprentă SHA-256. |
 
 Pe o stație de sprijin pentru răspunsul la incidente, acțiunile sunt „Primește probe de la o stație”, „Ce s-a întâmplat?”, „Ce fac acum?”, „Raport de incident” și „Cazuri deschise”. Rolul acesta îl dă numai o politică de stație semnată de furnizor; fără ea, stația este de control.
@@ -217,7 +225,7 @@ Deschideți **„Control stație”** din meniu sau apăsați „Schimbă perioa
 1. **„Ce stație?”**: numele stației, ce înseamnă (de exemplu cod unitate, compartiment, număr de înregistrare) și dacă rulează fără rețea. Regulile aplicate depind de ediție; nu se aleg aici.
 2. **„Procesul-verbal anterior (opțional)”**: scrieți codul de ancorare de pe procesul-verbal anterior. Puteți lăsa gol, de exemplu la primul control.
 3. **„Ce perioadă?”**: „De la ultimul control”, „Ultimele 30 de zile”, „Ultimele 90 de zile” sau „Interval ales de mine”. Fără un control anterior, aplicația verifică 90 de zile și vă spune asta.
-4. **„Ce proceduri?”**: secțiunile profilului de proceduri după care se judecă stația. O secțiune nedefinită nu poate da CONFORM. Tot aici completați cine controlează, funcția, numărul de înregistrare și marcajul raportului.
+4. **„Ce proceduri?”**: secțiunile profilului de proceduri după care se judecă stația. O secțiune nedefinită nu poate da CONFORM. Tot aici completați cine controlează, funcția, numărul de înregistrare și „Marcaj (nivel)”, marcajul raportului ([secțiunea 4.5](#raportul-pentru-procesul-verbal)).
 
 La ultimul pas butonul devine **„Pornește controlul”**. Controlul durează de la câteva secunde la câteva minute.
 
@@ -270,13 +278,19 @@ Cu lista **„Filtru după rezultat”** vedeți doar NECONFORM, doar DE VERIFIC
 
 Apăsați **„Raport pentru proces-verbal (PDF)”**.
 
-**Scopul cazului.** La primul control pe o stație se deschide fereastra **„Scopul cazului stației”**: scop, aprobator, sisteme în scop, perioada, temei, categoria sistemului, clasificare, observații, actul care autorizează. Completați-o o singură dată. Dacă o închideți, se deschide din nou la salvarea raportului: fără ea raportul nu se salvează, iar aplicația vă spune asta.
+**Scopul cazului.** După fiecare pornire a programului, la primul control sau la prima investigație se deschide fereastra **„Scopul cazului stației”**, completată cu datele de data trecută: scop, aprobator, sisteme în scop, perioada, temei, categoria sistemului, clasificare, observații, actul care autorizează, marcajul. La un control nou schimbați „Aprobator”, „Actul care autorizează” și perioada, apoi apăsați „Confirmă scopul”. Ce ați schimbat se scrie în cazul stației și în jurnalul de audit, iar rapoartele de după aceea tipăresc datele noi. Pentru alt control în aceeași sesiune, fereastra se deschide din „Schimbă scopul…”. Dacă apăsați „Mai târziu”, fereastra revine la salvarea raportului: fără scop raportul nu se salvează. Scopul probelor aduse de pe altă stație este separat, în cazul lor.
 
-**Marcaj raport.** În aceeași fereastră puteți scrie, la „Marcaj raport”, marcajul de clasificare pe care îl cere unitatea (de exemplu SECRET DE SERVICIU). Aplicația îl tipărește exact cum l-ați scris, în antetul și în subsolul fiecărei pagini a rapoartelor (investigație, verificări, confruntare între stații, incident, control, transfer). Marcajul este introdus de dumneavoastră și **nu este verificat de aplicație** (nu se potrivește automat cu conținutul și nu se aplică pe paragrafe). Dacă lăsați câmpul gol, rapoartele spun „fără marcaj introdus”; cuvinte precum „neclasificat” sau „NESECRET” nu sunt acceptate ca marcaj. Raportul de investigație poartă „Document în lucru — cazul nu este închis” până la închiderea cazului.
+**Marcaj raport.** În aceeași fereastră scrieți, la „Marcaj raport”, marcajul de clasificare pe care îl cere unitatea (de exemplu SECRET DE SERVICIU). Aplicația îl tipărește exact cum l-ați scris, în antetul și în subsolul fiecărei pagini a rapoartelor (investigație, verificări, confruntare între stații, incident, control, transfer). Raportul de control pornește de la acest marcaj sau, dacă lipsește, de la „Nivelul stației” din „Profil de proceduri”; îl vedeți înainte de control și îl puteți schimba la pasul 4, în „Marcaj (nivel)”. Marcajul este introdus de dumneavoastră și **nu este verificat de aplicație** (nu se potrivește automat cu conținutul și nu se aplică pe paragrafe). Dacă goliți câmpul, raportul scrie „Fără marcaj introdus”; cuvinte precum „neclasificat” sau „NESECRET” nu sunt acceptate ca marcaj. Raportul de investigație poartă „Document în lucru — cazul nu este închis” până la închiderea cazului.
 
 Raportul se salvează în cazul stației, cu amprenta lui; vi se oferă și salvarea unei copii unde doriți (originalul rămâne în caz). Raportul conține verificările, pe ce se bazează fiecare și golurile de probă (sursele care nu au putut fi citite și ce înseamnă asta pentru control). Prima pagină spune pe scurt dacă stația respectă regulile, ce nu este conform, cine răspunde de măsuri și până când, și ce nu s-a putut verifica.
 
 **Semnătura ofițerului.** Pe fiecare raport scrie: „Fără semnătura electronică calificată a ofițerului de securitate acesta NU este raport oficial”. Pentru semnare apăsați „Semnează ca ofițer de securitate”; ofițerul introduce cardul, iar Windows cere PIN-ul. „Exportă pentru ofițer” pune raportul și copia jurnalului pentru CD-R într-un folder nou. „Verifică raport semnat…” controlează un raport primit. Dacă după semnare nu se poate scrie jurnalul sau codul de ancorare, raportul rămâne semnat, iar pagina spune unde este fișierul și ce nu s-a putut face.
+
+**O singură dată pe fiecare stație (și pe stația ofițerului), înainte de prima semnătură:**
+
+1. După un control, sub rezultat, un administrator al aplicației apasă „Ofițeri de securitate…”, cu cardul ofițerului în cititor, și trece amprenta afișată pe procesul-verbal. Fără acest pas semnătura este refuzată.
+2. Apasă „Importă autorități de certificare și liste de revocare…” și alege certificatul autorității și lista de revocare (CRL), aduse pe un suport.
+3. La „Verifică raport semnat…” scrieți amprenta de pe procesul-verbal. Fără amprentă, autoritate sau listă de revocare verdictul rămâne „VALID, DAR NEOFICIAL”.
 
 ### 4.6 Colectarea pentru investigație: ce aduce profilul „Complet”
 
@@ -317,7 +331,7 @@ Coloanele sunt: **Relevanță** (folder clasificat din profilul de proceduri, vo
 | **CONFORM** | Ce s-a verificat corespunde regulii. | Nimic. |
 | **NECONFORM** | Ce s-a găsit încalcă regula. | Se trece în procesul-verbal și se cere remedierea (vezi „Ce faceți” în explicație). |
 | **DE VERIFICAT** | Aplicația arată faptele, dar doar organizația poate spune dacă erau aprobate. | Comparați cu documentele: registre, aprobări, liste de software. |
-| **NEDETERMINAT** | Sursa necesară nu a putut fi citită. Nu înseamnă nici bine, nici rău. | Reporniți aplicația ca administrator și rulați din nou; dacă rămâne așa, notați că sursa lipsește. |
+| **NEDETERMINAT** | Nu s-a putut stabili. Nu înseamnă nici bine, nici rău. | Citiți cauza scrisă la verificare: regulă necompletată în „Profil de proceduri”, registru lipsă sau gol, sursă necitită. Completați ce lipsește și rulați din nou; dacă sursa rămâne necitită, notați asta. |
 
 **Important:** lipsa urmelor nu dovedește că un lucru nu s-a întâmplat. De aceea, de exemplu, faptul că nu s-a găsit niciun stick USB apare DE VERIFICAT, nu CONFORM: jurnalele au o istorie limitată.
 
@@ -362,7 +376,7 @@ Numerele de înregistrare ale mediilor de stocare se scriu în „Monitor dispoz
 
 Doar administratorul aplicației poate salva registrele; ceilalți le pot citi, iar ecranul spune asta.
 
-**Registrul actualizărilor offline** (pagina „Control stație”, secțiunea cu același nume) se completează de mână, un rând pentru fiecare actualizare adusă pe stație pe un suport: data, felul (windows, antivirus sau aplicatie), pachetul, amprenta SHA-256, de unde vine, cine l-a adus și pe ce mediu. La o actualizare Windows scrieți numărul KB, ca aplicația să o poată regăsi. Verificarea S04 arată Neconform dacă pe stație s-a instalat în perioadă o actualizare Windows care nu apare în registru (cu registrul gol, De verificat); S06 face același lucru pentru semnăturile antivirus.
+**Registrul actualizărilor offline** (pagina „Control stație”, secțiunea cu același nume) se completează de mână, un rând pentru fiecare actualizare adusă pe stație pe un suport: data, felul (windows, antivirus sau aplicatie), pachetul, amprenta SHA-256, de unde vine, cine l-a adus și pe ce mediu. La o actualizare Windows scrieți numărul KB, ca aplicația să o poată regăsi. La un pachet antivirus scrieți versiunea semnăturilor (de exemplu 1.419.200.0). Verificarea S04 arată Neconform dacă pe stație s-a instalat în perioadă o actualizare Windows care nu apare în registru (cu registrul gol, De verificat); S06 face același lucru pentru semnăturile antivirus.
 
 **Registrul intervențiilor hardware și software** (pagina „Control stație”, secțiunea cu același nume) se completează de mână, un rând pentru fiecare intervenție pe echipamentele sau programele stației: data și ora, felul (hardware, software, configurare sau reparație), componentele sau programele afectate, descrierea, **executantul** și **martorul**. Orice modificare a sistemului se face de cel puțin două persoane (HG 585 art. 277), deci martorul trebuie să fie altă persoană decât executantul; aplicația refuză salvarea altfel. După o reparație sau o schimbare de hardware se verifică dispozitivele de securitate (art. 329 alin. 2); treceți data și persoana în coloanele „Verificare după intervenție”. Verificarea S08 din control arată Neconform dacă un rând nu are martor sau dacă o intervenție hardware ori o reparație nu are verificarea după intervenție în 7 zile, și De verificat dacă termenul nu a trecut sau dacă jurnalul Windows arată o instalare sau dezinstalare fără rând în registru în aceeași zi. Absența rândurilor nu dovedește absența intervențiilor; un registru gol nu este niciodată „conform”. Butonul „Tipărește” al registrului produce un PDF (titlul modelului Anexa 14, toate rândurile, SHA-256 al fișierului, marcajul pe fiecare pagină și liniile de semnătură întocmit, verificat, aprobat); are nevoie de dreptul de raportare și nu merge în modul doar-citire.
 
@@ -378,7 +392,7 @@ Ecranul **„Politici”** spune mereu, sus, **pasul următor** și de ce, cu un
 2. „Înregistrează politica”: se păstrează amprenta ei, ca nimeni să nu o schimbe pe ascuns;
 3. „Validează”: fiecare regulă este completă;
 4. „Rulare de probă”: se citește fiecare setare de pe stație, fără nicio modificare;
-5. **aprobarea**: o face **altă persoană, din alt cont Windows**, cu o justificare scrisă (aplicația spune cine și nu arată butonul celui care a înregistrat politica);
+5. **aprobarea**: o face **alt administrator al aplicației**, cu cardul lui, **în același cont Windows** în care a fost înregistrată politica. Primul apasă „Încheie sesiunea și închide aplicația” („Autentificare și conturi”); al doilea pornește aplicația, se autentifică, deschide aceeași politică, scrie „Justificare aprobare” și apasă „Aprobă”. Cine a aprobat nu poate și aplica planul;
 6. „Calculează planul”: exact ce s-ar schimba;
 7. „Aplică planul…”: cu confirmare, iar fiecare setare se recitește după scriere (numai în Arhipelag și Continent);
 8. „Verifică conformitatea”.
@@ -401,8 +415,9 @@ Elementele pe care aplicația nu le poate citi din politică sunt listate în fi
 
 | Ce vedeți | Ce înseamnă | Ce faceți |
 |---|---|---|
-| Aplicația nu pornește din cauza licenței | Vedeți mesajul din fereastra de activare. | [Tabelul mesajelor](GHID_DE_INSTALARE_SI_ACTIVARE.md). |
-| Multe verificări NEDETERMINAT | Aplicația nu are drepturi de administrator. | Închideți și porniți cu „Executare ca administrator”. |
+| Aplicația nu pornește din cauza licenței | Vedeți mesajul din fereastra de activare. | [Tabelul mesajelor](GHID_DE_INSTALARE_SI_ACTIVARE.md#cand-ceva-nu-merge). |
+| Multe verificări NEDETERMINAT | Lipsesc reguli din „Profil de proceduri”, registre sau surse ale stației. | Citiți cauza fiecărei verificări și completați ce lipsește. |
+| „Ceasul stației arată o oră dinaintea ultimei activități…” sau „S-a detectat o înregistrare făcută cu ceasul greșit…” | Ceasul este sau a fost greșit; verificarea S05 nu iese CONFORM. | Corectați data și ora Windows, apoi pe „Acasă” scrieți motivul și apăsați „Confirm că ceasul a fost corectat”. Confirmarea intră în jurnalul de audit. |
 | „Nu s-a salvat nimic: … trebuie completat o dată scopul …” | Ați închis fereastra scopului fără să o completați. | Apăsați din nou butonul și completați fereastra. |
 | Un mesaj începe cu „Ca să faceți acest pas” | Acțiunea are nevoie de un pas anterior. | Faceți pasul spus în mesaj. |
 | O acțiune de pe „Acasă” spune că nu e disponibilă | Ediția sau modul stației nu o permit. | Motivul este scris în mesaj; nu este o eroare. |

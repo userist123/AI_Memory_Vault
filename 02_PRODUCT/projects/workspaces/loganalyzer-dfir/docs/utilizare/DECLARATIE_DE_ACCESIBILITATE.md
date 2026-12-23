@@ -38,4 +38,4 @@ Rezultatul unei verificări și gravitatea unei constatări sunt scrise în cuvi
 
 ## Dacă ceva vă împiedică să lucrați
 
-Scrieți furnizorului, la „Contact de suport” din „Despre și licență”: ce pagină, ce ați vrut să faceți și ce program ajutător folosiți. Nu trimiteți date din cazuri.
+Scrieți furnizorului, la „Contact de suport” din „Despre și licență” sau, dacă rândul lipsește, la contactul din Anexa de comandă: ce pagină, ce ați vrut să faceți și ce program ajutător folosiți. Nu trimiteți date din cazuri.
