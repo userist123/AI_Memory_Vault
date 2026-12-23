@@ -618,6 +618,8 @@ Workflow-urile din [`.github/workflows/`](.github/workflows/), grupate după ce 
 | igiena depozitului: căi absolute, fișiere nepermise în rădăcină, date personale | `repository-hygiene.yml` |
 | regăsirea pe benchmark-ul reținut, înghețat prin SHA-256 | `r009b-heldout-benchmark.yml` |
 | LogAnalyzer DFIR (.NET): build, teste și pachetele win-x64 ale edițiilor | `loganalyzer-dfir-build.yml` |
+| LogAnalyzer: folosirea fiecărei ediții ca un client, pe Windows Server și pe Windows 11 (licență, toate paginile, control, investigație) | `loganalyzer-customer-run.yml` |
+| LogAnalyzer: motorul în Rust pentru jurnalele de evenimente, comparat înregistrare cu înregistrare cu cititorul Windows | `loganalyzer-motor.yml` |
 | Casa3D: typecheck, Vitest și build Next.js pentru aplicație și twin-core | `casa3d-build.yml` |
 | AI App Studio: secrete (gitleaks), auditul workflow-ului (zizmor), dependențe (OSV), manifestul VENDORED și testele pytest ale produsului | `ai-app-studio.yml` |
 | Tokenii de design (DTCG): tipuri, OKLCH↔hex, paritatea Casa3D și poarta de drift a `tokens.css` generat | `design-system-build.yml` |
