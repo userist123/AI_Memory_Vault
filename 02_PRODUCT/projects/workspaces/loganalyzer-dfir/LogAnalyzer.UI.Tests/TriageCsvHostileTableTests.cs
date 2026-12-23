@@ -77,6 +77,18 @@ public class TriageCsvHostileTableTests
         Assert.Null(report.Problem("a.csv"));
     }
 
+    [Theory]
+    [InlineData("TaskName,Actions\nupd,\"{0}\"\n", "cmd.exe /c rem </Action> & vssadmin delete shadows /all /quiet", "Action")]
+    [InlineData("User,Command\nuser,\"{0}\"\n", "<#</Command>#> vssadmin delete shadows /all /quiet", "Command")]
+    public async Task A_cell_cannot_hide_its_end_from_the_rules(string table, string command, string field)
+    {
+        var row = Assert.Single((await Read(string.Format(table, command))).Rows);
+        var plain = Assert.Single((await Read(string.Format(table, command.Replace($"</{field}>", "")))).Rows);
+        Assert.Equal(command, EventFields.Xml(row.XmlData, field));
+        Assert.Equal("Critical", plain.PotentialCriticality);
+        Assert.Equal(plain.PotentialCriticality, row.PotentialCriticality);
+    }
+
     [Fact]
     public async Task The_administrators_file_of_our_collector_says_administrator()
     {
