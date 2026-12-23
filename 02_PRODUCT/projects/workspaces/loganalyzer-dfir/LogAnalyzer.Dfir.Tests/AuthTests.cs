@@ -853,7 +853,7 @@ public sealed class AuthTests : IDisposable
         Assert.Equal("integrity", svc.SignInWithCard(_card).Reason);
         var pw = svc.SignInWithPassword(Admin, Pw);
         Assert.True(pw.Ok); Assert.NotEmpty(pw.AllWarnings);                                    // the primary admin can always get in, with a warning
-        Assert.True(svc.AcceptCurrentAccountsState(pw.Session!).Ok);
+        Assert.True(svc.AcceptCurrentAccountsState(pw.Session!, Pw, svc.CheckAccounts().CurrentSha256).Ok);
         Assert.True(svc.AccountsIntegrityOk);
         Assert.Contains("auth.integrity_accepted", AuditText);
         Assert.True(svc.SignInWithCard(_card).Ok);

@@ -151,6 +151,10 @@ public sealed class AuthSession
     public bool Ended { get; internal set; }
     /// <summary>Checks in a row that could not read the accounts file (<see cref="AuthService.CheckSession"/>).</summary>
     internal int UnreadableChecks { get; set; }
+    /// <summary>The list of accounts was found not to be the one the audit vouches for: the open pages say it.</summary>
+    public bool AccountsMismatch { get; internal set; }
+    /// <summary>Fingerprints of the lists this session has already put in the audit as not vouched for: one record for each.</summary>
+    internal HashSet<string> MismatchesRecorded { get; } = new(StringComparer.Ordinal);
     public bool IsAdministrator => Role == AuthRole.Administrator && !Locked && !Ended;
     /// <summary>"card ab12cd34ef56" / "parolă": how this session was authenticated (for the audit "who" source).</summary>
     public string Method => Mode == SignInMode.Card ? $"card {CardThumbprint?[..Math.Min(12, CardThumbprint.Length)]}" : "parolă";
