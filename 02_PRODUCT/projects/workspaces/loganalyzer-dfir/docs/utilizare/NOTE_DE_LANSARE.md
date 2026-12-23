@@ -29,7 +29,7 @@ Unele pagini cer un drept în licență; drepturile licenței dumneavoastră apa
 - Un cititor propriu de jurnale Windows (`LogAnalyzer.Motor.exe`) pentru investigație, într-un proces separat, cu drepturi reduse.
 - Citirea listelor PCA din Windows 11 și a ultimei folosiri a camerei și a microfonului.
 - Meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură.
-- Reparații: „coroborată” cere același fapt despre același obiect; parolele din comenzi nu se arată; exportul mascat ascunde mai mulți identificatori; textele tastate la controlul stației nu se mai pierd fără întrebare.
+- Reparații: „coroborată” cere același fapt despre același obiect; parolele recunoscute în comenzi se ascund; exportul mascat ascunde mai mulți identificatori; textele tastate la controlul stației nu se mai pierd fără întrebare.
 
 ### Ce s-a măsurat
 Am măsurat noi (furnizorul), pe un Windows Server 2025 cu 4 procesoare (mașină virtuală). Pe alt calculator timpii pot fi alții.
@@ -51,16 +51,10 @@ Am măsurat noi (furnizorul), pe un Windows Server 2025 cu 4 procesoare (mașin�
 
 ### Defecte cunoscute, în reparare
 Sunt defecte, nu limite alese. Lipsesc din listă numai cele mici.
-- **Critic:** un istoric de navigare pregătit anume, luat de pe o stație, poate șterge la analiză un fișier de pe calculatorul analistului. Până la reparare nu analizați istorice de navigare din surse în care nu aveți încredere.
-- După ce o versiune mai veche a fost pornită pe același cont, rândurile a două cazuri pot rămâne amestecate, iar un PDF de sesiune, STIX sau MISP poate numi cazul vechi.
-- Un istoric de navigare cu o adresă foarte lungă, vizitată des, poate opri analiza din lipsă de memorie.
-- Unele parole din comenzi rămân lizibile în citate, descrieri și ecrane; uneori masca ascunde o a doua comandă din același rând.
-- Evenimente de pe două calculatoare diferite pot fi numărate ca două surse independente. Verificați stația fiecărei probe înainte de a scrie „coroborat”.
-- Cine poate scrie în folderul de date poate modifica fișierul de conturi (și își poate da rol de administrator) sau registrul de transferuri, iar aplicația nu o arată cum trebuie. Comparați registrul tipărit cu evidența proprie.
-- „Acceptă starea curentă a conturilor” resigilează și un jurnal de audit rupt, fără să o spună.
-- Monitorul de dispozitive poate arăta că este pornit când nu mai citește lista.
-- Listele de programe din Windows 11 (PCA) apar în cronologie, dar regulile de corelare nu le folosesc; o listă ștearsă este explicată greșit ca inexistentă.
-- O bază de date ostilă din probe sau un rând de comandă pregătit anume poate bloca analiza mult timp.
+- Un CSV cu conturile locale ale unei stații poate fi citit ca listă de administratori, iar o oră fără fus orar dintr-un CSV poate fi arătată cu două-trei ore diferență.
+- Căutarea nu găsește „ș”, „ț”, „ă”, „â”, „î” scrise cu altă mărime a literei și nu caută în toate câmpurile unui eveniment.
+- Unele comenzi care opresc protecția Windows nu sunt recunoscute când sunt codificate sau scrise neobișnuit.
+- În exportul mascat, un nume lipit de alte litere sau scris cu semne procentuale rămâne lizibil.
 
 ### Certificare și validare
 - LogAnalyzer **nu este certificat și nu este acreditat** de ORNISS sau de altcineva. Sprijină controale cerute de HG 585/2002, dar nu este el însuși acreditat. Acreditarea unui sistem o decide autoritatea competentă.

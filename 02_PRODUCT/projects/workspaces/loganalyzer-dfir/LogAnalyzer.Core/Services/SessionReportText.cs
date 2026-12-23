@@ -14,7 +14,7 @@ namespace LogAnalyzer.Core.Services
         public const string Scope =
             "Raport de lucru al sesiunii curente de analiză. Nu este raportul cazului din pagina Investigație, care reverifică probele.";
 
-        public const string IntegrityHeading = "1. Amprentele SHA-256 ale fișierelor încărcate";
+        public const string IntegrityHeading = "1. Integritatea datelor";
 
         public const string NoHashes =
             "Neverificat: pentru fișierele încărcate în această sesiune nu este disponibil niciun hash, deci integritatea lor nu a fost verificată. " +
@@ -25,8 +25,11 @@ namespace LogAnalyzer.Core.Services
         public const string NoAlerts =
             "Nicio alertă în această sesiune. Aceasta nu dovedește absența unui incident.";
 
+        /// <summary>The line of an open case („Cazul …”) speaks for itself: nothing was hashed at an import then, so the sentence about the import would be false.</summary>
         public static string Integrity(string? sessionHashes) =>
-            string.IsNullOrWhiteSpace(sessionHashes) ? NoHashes : HashesPreamble + "\n" + sessionHashes.TrimEnd();
+            string.IsNullOrWhiteSpace(sessionHashes) ? NoHashes
+            : sessionHashes.StartsWith("Cazul ", StringComparison.Ordinal) ? sessionHashes.TrimEnd()
+            : HashesPreamble + "\n" + sessionHashes.TrimEnd();
 
         /// <summary>The line printed under a list that holds fewer rows than exist; null when every row is shown.</summary>
         public static string? CutNotice(int shown, int total) => total > shown

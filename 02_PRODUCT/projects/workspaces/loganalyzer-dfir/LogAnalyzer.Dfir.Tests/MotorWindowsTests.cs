@@ -123,12 +123,16 @@ public sealed class MotorWindowsTests : IDisposable
             Assert.True(MotorNative.OpenProcessToken(motor.Process.DangerousGetHandle(), MotorNative.TokenQuery, out var token));
             using (token) return (BitConverter.ToInt32(Information(token, MotorNative.TokenIsAppContainer)) != 0, BitConverter.ToInt32(Information(token, MotorNative.TokenCapabilities)));
         }
-        using (var motor = StartIsolated(Installed(), log))
+        var installed = Installed();
+        for (int run = 0; run < 2; run++)
         {
-            Assert.Equal((true, 0), Token(motor));
-            Assert.Equal("izolat, fără rețea și fără fișierele utilizatorului", motor.Protection);
-            // the identity is only computed: no profile, so no folder that stays on the station
-            Assert.False(Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", "LogAnalyzer.Motor")));
+            using (var motor = StartIsolated(installed, log))
+            {
+                Assert.Equal((true, 0), Token(motor));
+                Assert.Equal("izolat, fără rețea și fără fișierele utilizatorului", motor.Protection);
+            }
+            // what the application does when it ends: nothing of the container stays on the station. The second run finds none and registers it again.
+            Assert.Equal(0, MotorProcess.ForgetContainer());
         }
         using (var motor = Start(log))
         {

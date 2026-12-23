@@ -119,7 +119,7 @@ namespace LogAnalyzer.UI.ViewModels
             try { _databaseService.KeepOrigin(new DataOrigin(caseId, missing)); }
             catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
             {
-                _auditService.LogAction("WORKSPACE_ORIGIN_NOT_KEPT", ex.GetType().Name + ": " + ex.Message);
+                _auditService.LogAction("WORKSPACE_ORIGIN_NOT_KEPT", ex.GetType().Name + ": " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex));
             }
         }
 
@@ -271,7 +271,7 @@ namespace LogAnalyzer.UI.ViewModels
             _ = Task.Run(() => KeepOrigin("", why));    // the next start says it too
             ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats();
             StatusMessage = why;
-            _auditService.LogAction("IMPORT_ERRORS", ex.GetType().Name + ": " + ex.Message);
+            _auditService.LogAction("IMPORT_ERRORS", ex.GetType().Name + ": " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex));
             MessageBox.Show(why, "Import incomplet", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 

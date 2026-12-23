@@ -663,7 +663,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 DiscardControl();
-                var audited = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlFailed, $"error={ex.GetType().Name}; message={ex.Message}");
+                var audited = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlFailed, $"error={ex.GetType().Name}; message={LogAnalyzer.Dfir.Language.ErrorText.Of(ex).Replace("; ", ", ")}");
                 Status = FailedRunMessage(ex, audited);
             }
             catch (Exception ex)
@@ -671,7 +671,7 @@ namespace LogAnalyzer.UI.ViewModels
                 // an unexpected error must not take the application down: it is written to the trace and to the sealed audit and shown to the operator
                 System.Diagnostics.Trace.TraceError($"Controlul stației a eșuat: {ex}");
                 DiscardControl();
-                var audited = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlFailed, $"error={ex.GetType().Name}; message={ex.Message}");
+                var audited = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlFailed, $"error={ex.GetType().Name}; message={LogAnalyzer.Dfir.Language.ErrorText.Of(ex).Replace("; ", ", ")}");
                 Status = FailedRunMessage(ex, audited);
             }
             finally { IsBusy = false; LogAnalyzer.Dfir.Auth.CollectorExec.CurrentRunId = ""; }

@@ -129,9 +129,9 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>A run refused because the scope is not complete: no case is made without it. <paramref name="shownCase"/>: the case still on the page, or null.</summary>
-        public static string NoScopeNotice(IEnumerable<string> missing, string? shownCase) =>
+        public static string NoScopeNotice(IEnumerable<string> missing, string? shownCase, bool thisStation = true) =>
             "Nu s-a colectat și nu s-a analizat nimic: fără scop complet nu se creează un caz. Lipsesc: " + string.Join(", ", missing) + ". "
-            + "Completați scopul (în fereastra „Scopul cazului stației” sau în formularul de mai jos) și porniți din nou."
+            + $"Completați scopul ({(thisStation ? "în fereastra „Scopul cazului stației” sau " : "")}în formularul de mai jos) și porniți din nou."
             + (shownCase is null ? "" : $" Secțiunile de mai jos arată în continuare cazul deschis dinainte („{shownCase}”), nu rezultatul acestei încercări.");
 
         public static string StoppedNotice(string? caseRoot, bool earlierShown) =>

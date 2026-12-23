@@ -2,6 +2,7 @@ using System.Text.Json;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Profile;
 
 namespace LogAnalyzer.Dfir.Registers;
@@ -24,7 +25,7 @@ public static class RegisterImport
         var title = new T().Title;
         T? r;
         try { r = JsonSerializer.Deserialize<T>(json, Json.Options); }
-        catch (JsonException ex) { return Failed($"JSON invalid: {ex.Message}"); }
+        catch (JsonException ex) { return Failed("Fișierul nu poate fi citit: " + ErrorText.Of(ex).TrimEnd('.')); }
         if (r is null) return Failed("JSON gol");
         if (SchemaVersions.Major(r.SchemaVersion) != 1) return Failed($"schema_version „{r.SchemaVersion}” nu este suportată (registru 1.x)");
         var issues = r.Validate();
@@ -109,7 +110,7 @@ public static class RegisterStore
         try { return RegisterImport.FromJson<T>(File.ReadAllText(path)); }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return new RegisterImportResult<T>(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { return new RegisterImportResult<T> { Issues = [new RegisterIssue(new T().Title, 0, $"registrul nu poate fi citit: {ex.Message}")] }; }
+        { return new RegisterImportResult<T> { Issues = [new RegisterIssue(new T().Title, 0, $"registrul nu poate fi citit: {ErrorText.Of(ex).TrimEnd('.')}")] }; }
     }
 
     /// <summary>

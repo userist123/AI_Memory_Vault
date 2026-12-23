@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Profile;
 
@@ -40,7 +41,7 @@ public static class ProfileImport
     {
         ProcedureProfile? p;
         try { p = JsonSerializer.Deserialize<ProcedureProfile>(json, Json.Options); }
-        catch (JsonException ex) { return Failed($"JSON invalid: {ex.Message}"); }
+        catch (JsonException ex) { return Failed("Fișierul nu poate fi citit: " + ErrorText.Of(ex).TrimEnd('.')); }
         if (p is null) return Failed("JSON gol");
         if (SchemaVersions.Major(p.SchemaVersion) < 1 || SchemaVersions.Major(p.SchemaVersion) > 1)
             return Failed($"schema_version „{p.SchemaVersion}” nu este suportată (profil de procedură 1.x)");

@@ -83,7 +83,7 @@ another account is deleted or, when its content is known to be good, given to Ad
 `audit_chain.key` (32 random bytes, DPAPI LocalMachine, file DACL Administrators + SYSTEM only). Verification requires the chain to end exactly at the
 sealed head, so someone who can write the folder but cannot read the key can no longer append a recomputed entry (for example after editing
 `accounts.json`): the audit shows as broken and card sign-in is refused. On the first start with this version the existing intact chain is sealed once
-(`auth.chain_sealed`). After a break, only the primary administrator's audited "accept current state" reseals it. Without a readable key (application
+(`auth.chain_sealed`). After a break, only the primary administrator reseals it, with his password (`auth.audit_resealed`); this does not accept the list of accounts. Without a readable key (application
 not started from an administrator account) nothing is written to the audit and sign-in fails with that cause.
 
 Every sign-in writes the auth audit, so LogAnalyzer is started from **Windows accounts in the local Administrators group** (live collection
@@ -159,8 +159,9 @@ parameter change, denied actions, integrity accepted, store re-initialised. The 
 and audit chains and in the register audit (instead of the operating-system account). Note: "bootstrap-password retirement" does not apply -
 the primary administrator password is permanent by design (decision 33).
 
-`accounts.json` is protected by an audited hash: if it is edited outside the application, **card sign-in is refused**, the primary administrator can still
-sign in with the password (a warning is shown) and **accepts the current state** on the admin page (audited).
+`accounts.json` is protected by an audited hash: if it is edited outside the application, **card sign-in and every change of accounts are refused**, the edit gives nobody rights and is
+recorded (`auth.accounts_mismatch`). The primary administrator can still sign in with the password, is shown what differs from the last sealed list, and **accepts the current state** on
+the admin page with his password (`auth.integrity_accepted`). Resealing a broken audit is a second, separate decision (`auth.audit_resealed`).
 
 ## Recovery (forgotten primary administrator password) - offline, audited, no backdoor
 The application contains no reset code path. Recovery needs **operating-system administrator access to the station** and is visible in the audit:

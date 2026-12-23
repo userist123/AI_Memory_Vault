@@ -109,7 +109,7 @@
                     <TextBlock Text="{Binding StartPageNote}" Style="{StaticResource Warn}"/>
 
                     <TextBlock Text="Ora din tabele" Style="{StaticResource OptionName}"/>
-                    <TextBlock Text="Ceasul coloanelor al căror antet spune „(România)” sau „(UTC)”. Alte liste, fără această mențiune, pot arăta ora calculatorului sau ora universală (UTC). Rapoartele și fișierele exportate nu se schimbă. Se păstrează pentru acest utilizator Windows." Style="{StaticResource OptionHelp}"/>
+                    <TextBlock Text="Ceasul coloanelor al căror antet spune „(România)” sau „(UTC)”. Alte texte cu oră spun ele însele ceasul. Rapoartele și fișierele exportate nu se schimbă. Se păstrează pentru acest utilizator Windows." Style="{StaticResource OptionHelp}"/>
                     <ComboBox ItemsSource="{Binding ClockNames}" SelectedIndex="{Binding ClockIndex}" Width="280" HorizontalAlignment="Left"
                               PreviewMouseWheel="List_PreviewMouseWheel" AutomationProperties.Name="Ora din tabele"/>
 
@@ -126,7 +126,7 @@
                     <TextBlock Text="Rapoarte" Style="{StaticResource CardTitle}"/>
 
                     <TextBlock Text="Antetul rapoartelor" Style="{StaticResource OptionName}" Margin="0,4,0,2"/>
-                    <TextBlock Text="Ce scrie unitatea pe rapoarte. Se schimbă în „Profil de proceduri”, secțiunea „Antetul rapoartelor unității”. Rapoartele controlului și ale transferurilor folosesc antetul citit la pornire: după o schimbare, porniți din nou aplicația."
+                    <TextBlock Text="Ce scrie unitatea pe rapoarte. Se schimbă în „Profil de proceduri”, secțiunea „Antetul rapoartelor unității”."
                                Style="{StaticResource OptionHelp}"/>
                     <ItemsControl ItemsSource="{Binding HeaderLines}" Style="{StaticResource Lines}"/>
                     <TextBlock Text="{Binding HeaderNote}" Style="{StaticResource Warn}"/>

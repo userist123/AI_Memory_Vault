@@ -26,13 +26,14 @@ public sealed class DeviceJournalUnreadTests : IDisposable
         new(true, new Dictionary<string, string> { [id] = number }, [], 0) { Devices = [new SealedDevice(id, "UsbStorage", "", T0, T0, id)] };
 
     [Fact]
-    public async Task A_journal_held_for_a_moment_is_read()
+    public void A_journal_held_for_a_moment_is_read()
     {
         Saved(Row("A", T0));
         var held = Hold();
-        var release = Task.Run(async () => { await Task.Delay(300); held.Dispose(); });
+        var release = new Thread(() => { Thread.Sleep(300); held.Dispose(); });      // its own thread: the pool can be busy with other tests for longer than the store waits
+        release.Start();
         var j = DeviceJournalStore.LoadForMonitor(File_, NoAudit, out var problem);
-        await release;
+        release.Join();
         Assert.Equal("", problem);
         Assert.Equal("", j.UnreadReason);
         Assert.Equal("A", Assert.Single(j.Devices).Identity);

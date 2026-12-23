@@ -18,7 +18,7 @@ intrare de audit `verification.run`.
 | `PROVENANCE` | fiecare probă e în index, cu parser înregistrat și hash intact (nu MODIFIED/MISSING la ultima reverificare) | REJECTED (UNKNOWN dacă nu se poate confirma) | că sursa originală nu a fost alterată înainte de achiziție |
 | `DEPENDENCIES` | `dependencies.json` listează aceleași probe (a doua cale) | UNKNOWN | — |
 | `SUFFICIENCY` | tipul semantic are tipurile de probă cerute (ex.: execuție → Prefetch / Amcache / BAM / 4688 / Sysmon 1) | UNPROVEN | că execuția a avut efectul descris |
-| `TEMPORAL` | început ≤ sfârșit, niciun timp după achiziție (toleranță de ceas 5 min), evenimentele în fereastra declarată | CONTRADICTED (UNKNOWN fără timpi) | ora reală când ceasul sursei a fost greșit |
+| `TEMPORAL` | început ≤ sfârșit, niciun timp după achiziție (toleranță de ceas 5 min), evenimentele în fereastra declarată | CONTRADICTED (UNKNOWN fără timpi; un rând dintr-o sursă care nu scrie niciodată ora nu face ora nesigură) | ora reală când ceasul sursei a fost greșit |
 | `GRAPH` | nodurile și muchiile constatării există în `graph.json` și duc la probe existente | UNKNOWN | — |
 | `CONTRADICTIONS` | reguli de contradicție (v1: execuție înainte de crearea fișierului; execuția unui fișier absent; golire de jurnal cu înregistrări care acoperă momentul golirii) | CONTRADICTED | lipsa unei contradicții nu dovedește că nu există |
 | `MISSING_EVIDENCE` | tipurile de artefact așteptate care lipsesc din caz (completează lista regulii) | informativ | — |
@@ -27,7 +27,7 @@ intrare de audit `verification.run`.
 ## Verdict (cel mai sever câștigă)
 REJECTED → CONTRADICTED → UNPROVEN → UNKNOWN → SUPPORTED → VERIFIED; NOT_ASSESSED când nicio verificare nu se aplică.
 - **SUPPORTED:** suficient, proveniență intactă, consecvent, dar fără coroborarea de mai jos.
-- **VERIFIED:** la fel, dar cel puțin două surse independente care arată același fapt despre același obiect.
+- **VERIFIED:** la fel, dar cel puțin două surse independente de pe aceeași stație care arată același fapt despre același obiect.
   Altfel rămâne SUPPORTED. Înseamnă doar atât; nu este o dovadă în sens juridic.
 - O constatare de tip CORRELATION rămâne cel mult SUPPORTED (corelația nu este dovadă).
 

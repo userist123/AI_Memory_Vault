@@ -504,4 +504,20 @@ public sealed class AccountsEditedOutsideTests : IDisposable
         var longName = Assert.Single(AccountsDifferences.Between(new AccountsFile { Accounts = [new() { Account = "c", Person = "scurt" }] }, new AccountsFile { Accounts = [new() { Account = "c", Person = new string('x', 500) }] }));
         Assert.True(longName.Length < 130, longName);
     }
+
+    [Fact]
+    public void An_audit_that_cannot_be_read_now_is_an_answer_for_the_page_and_nothing_can_be_accepted()
+    {
+        var (svc, admin, _) = Station();
+        File.Delete(AuditPath);
+        Directory.CreateDirectory(AuditPath);                    // as with a folder or rights that Windows refuses to open
+        var check = svc.CheckAccounts();
+        Assert.Equal((AccountsState.AuditUnreadable, false, false, false), (check.State, check.Ok, check.MayAdminister, check.AuditBroken));
+        Assert.StartsWith("Jurnalul de audit al autentificării nu poate fi citit acum (", check.Problem);
+        Assert.EndsWith("), deci nu poate confirma lista conturilor.", check.Problem);
+        Assert.StartsWith("nu poate fi citit acum (", check.Audit.Message);
+        Assert.NotNull(check.Unusable);
+        Assert.ThrowsAny<Exception>(() => svc.AcceptCurrentAccountsState(admin, Pw, check.CurrentSha256));     // a decision that cannot be recorded is not taken
+        Directory.Delete(AuditPath);
+    }
 }

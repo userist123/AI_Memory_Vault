@@ -2,7 +2,7 @@
   "schema": "loganalyzer-findings-register/1",
   "prepared_by": "Claude, delegat de proprietar (2026-10-22)",
   "prepared_utc": "2026-10-22T07:24:46Z",
-  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Cele patru puncte deschise sunt decizii ale proprietarului; înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost adăugate constatările din R12 (închise, cu commit) și din R13A, R13B, R13C și T2 (deschise, în reparare în valul 14); OWN-LICENSE-KEY este închis. Cât timp R13A-B1 (critică) este deschisă, poarta de lansare eșuează.",
+  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Cele patru puncte deschise sunt decizii ale proprietarului; înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost adăugate constatările din R12, R13A, R13B, R13C și T2 (închise, cu commit; R13C-L1 rămâne deschisă) și cele din R14A, R14B și R14C (deschise, în reparare în valul 15); OWN-LICENSE-KEY este închis.",
   "findings": [
     {
       "id": "SA-1",
@@ -729,273 +729,322 @@
     {
       "id": "R13A-B1",
       "severity": "critical",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A crafted browser history journal from a station makes SQLite delete any file the analyst can delete.",
       "source": "review R13A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "b9aff6e91"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "HostileHistoryTests"
       }
     },
     {
       "id": "R13A-H1",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Working database: an older version can leave the rows of two cases mixed, without a word.",
       "source": "review R13A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "b9b4f166a"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "working database tests of wave 14 Q2"
       }
     },
     {
       "id": "R13A-H2",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A session PDF, STIX or MISP file can name the old case over the rows of another import.",
       "source": "review R13A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "ffa9c9dbf"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "SessionExportReplacedDataTests"
       }
     },
     {
       "id": "R13A-H3",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "One small browser history file ends the analysis for lack of memory.",
       "source": "review R13A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "b9aff6e91",
+          "905e71a57",
+          "8e7fbedc4"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "HostileHistoryTests"
       }
     },
     {
       "id": "R13A-M1",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The time limit does not hold inside one SQL function (hostile CHECK constraint).",
       "source": "review R13A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "b9aff6e91"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "HostileHistoryTests"
       }
     },
     {
       "id": "R13A-L1",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "An error text can name a wrong path when two things are quoted.",
       "source": "review R13A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "8ef0dca50"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "ErrorTextTests"
       }
     },
     {
       "id": "R13A-L2",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "An archive with an unsupported (password) method is called damaged.",
       "source": "review R13A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "8ef0dca50"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "ErrorTextTests"
       }
     },
     {
       "id": "R13A-L3",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Our own time limit is told as \"the operation was cancelled\".",
       "source": "review R13A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "8ef0dca50"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "ErrorTextTests"
       }
     },
     {
       "id": "R13A-L4",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A case folder with \";\" in its path makes every browser and search database fail.",
       "source": "review R13A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "b9aff6e91"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "HostileHistoryTests.A_case_folder_with_any_sign_Windows_allows_is_read"
       }
     },
     {
       "id": "R13A-L5",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Related events in the alert detail window do not open with Enter.",
       "source": "review R13A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "commits": [
+          "23437b2d4"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
         "tests": ""
       }
     },
     {
       "id": "R13B-H1",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A password split over two fields (command and arguments) stays readable in the evidence quote.",
       "source": "review R13B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "c26acc332",
+          "b033b35c4"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "SecretFormsTests, SecretsInOutputsTests"
       }
     },
     {
       "id": "R13B-H2",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Events of two different computers count as two independent sources and give \"Verified\".",
       "source": "review R13B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "73421de57",
+          "6a5d94d97"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "CaseVerifier tests of wave 14 Q4"
       }
     },
     {
       "id": "R13B-M1",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Rules cut a command before masking it: parts of a password stay readable in descriptions.",
       "source": "review R13B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "c26acc332"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "SecretsInOutputsTests"
       }
     },
     {
       "id": "R13B-M2",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Some screens show raw command text, with the password.",
       "source": "review R13B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "6415fc880"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "AdvancedPagesCaseTests, InvestigationPageTests"
       }
     },
     {
       "id": "R13B-M3",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The mask can hide a second command that follows in the same line.",
       "source": "review R13B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "c26acc332"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "SecretFormsTests"
       }
     },
     {
       "id": "R13B-M4",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Password hiding takes quadratic time on a crafted line, with no time limit.",
       "source": "review R13B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "c26acc332",
+          "361cbabc5"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "SecretFormsTests"
       }
     },
     {
       "id": "R13B-L1",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The local AI analysis receives the gaps with their notes.",
       "source": "review R13B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "6415fc880"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "EvidenceReasonerTests"
       }
     },
     {
       "id": "R13C-M1",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Programs seen only in the Windows 11 PCA lists reach the timeline but no built-in correlation rule.",
       "source": "review R13C (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "b577794d6"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "Q5PcaTests"
       }
     },
     {
       "id": "R13C-M2",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A deleted PCA list is explained as a source that does not exist on the station.",
       "source": "review R13C (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "a8753ba2e"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "Q5PcaTests"
       }
     },
     {
       "id": "R13C-M3",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "After the licence expired the device monitor still records; a registration number can still be written.",
       "source": "review R13C (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Contractul 4.2 numește acum monitorul ca excepție (e1a33697c); ghidurile și scrierea numărului de înregistrare rămân de închis.",
-        "tests": ""
+        "commits": [
+          "d51b74352",
+          "e1a33697c",
+          "44f0fc521"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "DeviceMonitor tests of wave 14 Q8"
       }
     },
     {
       "id": "R13C-M4",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The guide table of what is read about people does not name the last use of camera and microphone.",
       "source": "review R13C (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "commits": [
+          "4ab775622"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
         "tests": ""
       }
     },
@@ -1008,34 +1057,38 @@
       "source": "review R13C (2026-12-23)",
       "evidence": {
         "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "note": "În reparare în valul 15.",
         "tests": ""
       }
     },
     {
       "id": "R13C-L2",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The camera finding does not cite its evidence row, nor say whose registry it was.",
       "source": "review R13C (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "commits": [
+          "d48d8f92c"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
         "tests": ""
       }
     },
     {
       "id": "R13C-L3",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A PCA file cut at 8 MB is not marked Partial.",
       "source": "review R13C (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "b577794d6"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "Q5PcaTests"
       }
     },
     {
@@ -1056,52 +1109,297 @@
     {
       "id": "T2-1",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "An operator becomes administrator by editing accounts.json; the next ordinary action makes the audit vouch for the file.",
       "source": "tester T2 (2026-12-22); severity assigned by the documentation agent, the tester gave none",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "31cc4ee65",
+          "ce8fc6dad"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "AccountsEditedOutsideTests"
       }
     },
     {
       "id": "T2-2",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The transfer register can be written from outside the application with no sign of it.",
       "source": "tester T2 (2026-12-22); severity assigned by the documentation agent, the tester gave none",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "d5af62268"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "transfer register tests of wave 14 Q7"
       }
     },
     {
       "id": "T2-4",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The device monitor says it is running and reading when it has read nothing, and floods the sealed audit.",
       "source": "tester T2 (2026-12-22); severity assigned by the documentation agent, the tester gave none",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
-        "tests": ""
+        "commits": [
+          "3afb809d9",
+          "8e1f0961c"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "DeviceMonitorUnreadTests"
       }
     },
     {
       "id": "T2-16",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "\"Accept the current account state\" reseals in one click, a broken audit chain too, without saying so.",
       "source": "tester T2 (2026-12-22); severity assigned by the documentation agent, the tester gave none",
       "evidence": {
+        "commits": [
+          "31cc4ee65",
+          "ce8fc6dad"
+        ],
+        "note": "Reparată în valul 14 și unită. Testele numite au trecut pe Linux; cele care cer Windows le rulează CI.",
+        "tests": "AccountsEditedOutsideTests"
+      }
+    },
+    {
+      "id": "R14A-H1",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A CSV table with the columns Name and PrincipalSource is read as the list of administrators, whatever it holds.",
+      "source": "review R14A (2026-12-23)",
+      "evidence": {
         "commits": [],
-        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14A-H2",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A time without a zone in a CSV is read as UTC and shown two or three hours off; the notes of the import are not shown.",
+      "source": "review R14A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14A-H3",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The search does not find ș, ț, ă, â, î written in another case, and does not look into the fields of an event.",
+      "source": "review R14A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14A-H4",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "An unusual payload in a CSV cell stops the import; a file read in part is not said afterwards.",
+      "source": "review R14A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14A-M1",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A cell written unescaped into the XML of an event can hide its command.",
+      "source": "review R14A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14A-M2",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The level „LogAlways” is shown as another level than Information.",
+      "source": "review R14A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14A-M3",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "_ and % act as wildcards in the search.",
+      "source": "review R14A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14B-H1",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "rem and :: hide the rest of a PowerShell line from the rules about stopped protection.",
+      "source": "review R14B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14B-H2",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Commands that stop the protection are not seen when they are encoded, glued to a bracket or an equals sign, or quoted with escapes.",
+      "source": "review R14B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14B-M1",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A text piped to iex or cmd, or written to a script and then run, is not read as a command.",
+      "source": "review R14B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14B-M2",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Several ways to stop the protection are not recognised (piped Stop-Service, wmic, netsh advf, reg add, sc config, auditpol /clear, wevtutil).",
+      "source": "review R14B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14B-M3",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Percent-encoded names stay readable in a masked export.",
+      "source": "review R14B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14B-M4",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The Base64 text of an encoded command stays in the masked timeline.",
+      "source": "review R14B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14B-M5",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Names glued to other letters stay readable in a masked export.",
+      "source": "review R14B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14C-M1",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "An audited operation whose free text holds „phase=failed” can be written with the wrong result.",
+      "source": "review R14C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14C-M2",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Records hidden behind a changed free offset of an EVTX block are left out without a warning.",
+      "source": "review R14C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14C-L1",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Checks A10, A15 and S05 name the wrong reason when a source could not be read.",
+      "source": "review R14C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R14C-L2",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The number and the time told by the engine for a record are not compared again with the file.",
+      "source": "review R14C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 15.",
         "tests": ""
       }
     }

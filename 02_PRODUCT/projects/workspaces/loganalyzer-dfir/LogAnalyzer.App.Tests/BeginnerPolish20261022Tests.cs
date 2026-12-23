@@ -360,7 +360,7 @@ public sealed class BeginnerPolish20261022Tests : IDisposable
         var column = xaml[xaml.IndexOf("Header=\"Data\"", StringComparison.Ordinal)..];
         Assert.Contains("Converter", column[..column.IndexOf("/>", StringComparison.Ordinal)]);
         var vm = Src("ViewModels", "TransferViewModel.cs");
-        Assert.Contains("ToLocalTime():dd.MM.yyyy HH:mm", vm);
+        Assert.Contains("StationClock.Shown(Check.Connected, \"dd.MM.yyyy HH:mm\")", vm);
         Assert.DoesNotContain("Connected.ToLocalTime():yyyy-MM-dd", vm);
     }
 

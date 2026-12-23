@@ -183,6 +183,6 @@ public class Wp6aXamlTests
         // lab VM 2026-11-07 (1024x720): the rows table had no height left, so no person could be written into the users register
         var reg = Read("Views", "RegisterView.xaml");
         Assert.Contains("<ScrollViewer VerticalScrollBarVisibility=\"Auto\"", reg);
-        Assert.Matches(@"<DataGrid ItemsSource=""\{Binding View\}"" MinHeight=""\d{3}""", reg);
+        Assert.Matches(@"<DataGrid [^>]*ItemsSource=""\{Binding View\}""[^>]* MinHeight=""\d{3}""", reg);
     }
 }

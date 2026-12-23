@@ -209,7 +209,7 @@ public static class TaskCacheReader
             }
             IReadOnlyList<int> offsets;
             try { offsets = reg.ChildOffsets(key); }
-            catch (InvalidDataException ex) { gaps.Add("listă de subchei Tree ilizibilă", "Subarborele nu a fost citit", $"{key.Path}: {ex.Message}"); continue; }
+            catch (InvalidDataException ex) { gaps.Add("listă de subchei Tree ilizibilă", "Subarborele nu a fost citit", $"{key.Path}: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}"); continue; }
             foreach (var off in offsets)
             {
                 if (!visited.Add(off))
@@ -218,7 +218,7 @@ public static class TaskCacheReader
                     continue;
                 }
                 try { stack.Push((reg.ReadChild(key, off), depth + 1)); }
-                catch (InvalidDataException ex) { gaps.Add("subcheie Tree ilizibilă", "Intrarea nu a fost citită", $"{key.Path}: {ex.Message}"); }
+                catch (InvalidDataException ex) { gaps.Add("subcheie Tree ilizibilă", "Intrarea nu a fost citită", $"{key.Path}: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}"); }
             }
         }
         return entries;
@@ -267,7 +267,7 @@ public static class TaskCacheReader
         {
             RawKey? ck;
             try { ck = reg.OpenKey($@"{KeyPath}\{cat}"); }
-            catch (InvalidDataException ex) { gaps.Add("categorie ilizibilă", "Categoria nu a fost atașată activităților", $"{cat}: {ex.Message}"); continue; }
+            catch (InvalidDataException ex) { gaps.Add("categorie ilizibilă", "Categoria nu a fost atașată activităților", $"{cat}: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}"); continue; }
             if (ck is null) continue;
             foreach (var name in ck.SubkeyNames)
             {
@@ -285,7 +285,7 @@ public static class TaskCacheReader
         {
             IReadOnlyList<int> offsets;
             try { offsets = reg.ChildOffsets(tasksKey); }
-            catch (InvalidDataException ex) { gaps.Add("lista de chei Tasks este ilizibilă", "Activitățile nu au fost citite", ex.Message); offsets = []; }
+            catch (InvalidDataException ex) { gaps.Add("lista de chei Tasks este ilizibilă", "Activitățile nu au fost citite", LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); offsets = []; }
             var visited = new HashSet<int>();
             var parsedActions = new Dictionary<(int Cell, int Length), ActionsBlob>();   // by data cell offset AND declared length (review r2: two values on one cell with different sizes hold different blobs)
             foreach (var off in offsets)

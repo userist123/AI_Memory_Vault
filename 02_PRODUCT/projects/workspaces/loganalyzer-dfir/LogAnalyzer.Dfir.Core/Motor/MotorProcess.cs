@@ -20,7 +20,7 @@ public interface IMotorReading : IDisposable
 
 /// <summary>
 /// Starts LogAnalyzer.Motor.exe for one log and reads its output. The log may come from a compromised station, so the engine that decodes it gets nothing
-/// it could misuse: a token without privileges, with every group of rights deny-only and low integrity; an empty environment; only the three standard
+/// it could misuse: a token without privileges, with every group of rights deny-only and low integrity; an environment with only what Windows asks for; only the three standard
 /// handles (the log, opened here, is its standard input); no dynamic code, no child process, no win32k calls, only DLLs signed by Microsoft from System32;
 /// a job that ends with this object, with one process and 512 MB. A step that fails means that the engine is not started: it never runs with less.
 /// The file is started only from its full path, with the fingerprint compiled into the application, kept open against writing until the process runs.
@@ -331,16 +331,32 @@ public sealed class MotorProcess : IMotorReading
         }
     }
 
-    private const string IsolationStep = "izolarea motorului nu a putut fi pregătită";
+    private const string IsolationStep = "izolarea motorului nu a putut fi pregătită", ContainerName = "LogAnalyzer.Motor";
+    private static bool _forgetContainerAtExit;
 
-    /// <summary>The AppContainer of the engine: an identity that Windows computes from the name. No profile is made, so nothing stays on the station.</summary>
+    /// <summary>The AppContainer of the engine: an identity that Windows computes from the name.</summary>
     private static SecurityIdentifier Container()
     {
-        int result = MotorNative.DeriveAppContainerSidFromAppContainerName("LogAnalyzer.Motor", out var sid);
+        int result = MotorNative.DeriveAppContainerSidFromAppContainerName(ContainerName, out var sid);
         if (result != 0 || sid == IntPtr.Zero) throw new MotorException($"{IsolationStep} (eroare Windows 0x{result:X8})");
         try { return new SecurityIdentifier(sid); }
         finally { MotorNative.FreeSid(sid); }
     }
+
+    /// <summary>
+    /// Windows starts a program in an AppContainer only while the container is registered for the account of the application: a registry entry and an empty folder
+    /// under %LOCALAPPDATA%\Packages. It is registered only when a start finds that it is missing (registering it again can disturb the start of another copy of the
+    /// application) and it is removed when the application ends, so nothing stays on the station.
+    /// </summary>
+    private static void RegisterContainer()
+    {
+        int result = MotorNative.CreateAppContainerProfile(ContainerName, ContainerName, "Motorul de citire a jurnalelor din LogAnalyzer", IntPtr.Zero, 0, out var sid);
+        if (sid != IntPtr.Zero) MotorNative.FreeSid(sid);
+        if (result != 0 && result != MotorNative.AlreadyExists) throw new MotorException($"{IsolationStep} (eroare Windows 0x{result:X8})");
+    }
+
+    /// <summary>Removes the registration and its folder; 0 = there is none any more. Another copy of the application that still runs registers it again when it needs it.</summary>
+    internal static int ForgetContainer() => MotorNative.DeleteAppContainerProfile(ContainerName);
 
     private static SafeProcessHandle Create(Program program, SafeAccessTokenHandle token, SafeFileHandle job, SafeFileHandle[] standard, uint extraFlags, out SafeFileHandle thread)
     {
@@ -381,15 +397,32 @@ public sealed class MotorProcess : IMotorReading
                 StdInput = standard[0].DangerousGetHandle(), StdOutput = standard[1].DangerousGetHandle(), StdError = standard[2].DangerousGetHandle(),
             };
             var system = Environment.SystemDirectory;
-            // Windows itself needs SystemRoot, and LOCALAPPDATA for an AppContainer (any folder: the engine reads no variable, and the one of the user is not its
-            // business). Nothing else of the application's environment reaches the engine. The block is in the order of the names and ends with an empty string.
+            // Windows itself needs SystemRoot, and LOCALAPPDATA for an AppContainer, where it finds the folder of the container. The engine reads no variable, and nothing
+            // else of the application's environment reaches it. The block is in the order of the names and ends with an empty string.
             var root = Path.GetDirectoryName(system);
-            var environment = memory.Own(Marshal.StringToHGlobalUni((program.Isolated ? $"LOCALAPPDATA={root}\0" : "") + $"SystemRoot={root}\0"));
+            var environment = memory.Own(Marshal.StringToHGlobalUni((program.Isolated ? $"LOCALAPPDATA={Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)}\0" : "")
+                                                                    + $"SystemRoot={root}\0"));
             // Without a console at all (CREATE_NO_WINDOW alone starts a conhost.exe, a second process, which the job and the child process policy refuse).
             uint flags = MotorNative.CreateSuspended | MotorNative.CreateNoWindow | MotorNative.DetachedProcess | MotorNative.CreateUnicodeEnvironment
                        | MotorNative.ExtendedStartupInfoPresent | MotorNative.BelowNormalPriorityClass | extraFlags;
-            if (!MotorNative.CreateProcessAsUserW(token, program.Exe, $"\"{program.Exe}\" {program.Arguments}\0".ToCharArray(), IntPtr.Zero, IntPtr.Zero, true, flags, environment, system, ref startup, out var created))
-                throw new MotorException(Refusal(Marshal.GetLastPInvokeError()));
+            MotorNative.ProcessInformation created = default;
+            int Start() => MotorNative.CreateProcessAsUserW(token, program.Exe, $"\"{program.Exe}\" {program.Arguments}\0".ToCharArray(), IntPtr.Zero, IntPtr.Zero, true, flags, environment, system, ref startup, out created)
+                ? 0 : Marshal.GetLastPInvokeError();
+            int error = Start();
+            if (program.Isolated)
+            {
+                if (error == MotorNative.ErrorFileNotFound)        // the program is there, it is held open: what Windows does not find is the container
+                {
+                    RegisterContainer();
+                    error = Start();
+                }
+                if (!_forgetContainerAtExit)
+                {
+                    _forgetContainerAtExit = true;
+                    AppDomain.CurrentDomain.ProcessExit += (_, _) => ForgetContainer();
+                }
+            }
+            if (error != 0) throw new MotorException(Refusal(error));
             thread = new SafeFileHandle(created.Thread, ownsHandle: true);
             return new SafeProcessHandle(created.Process, ownsHandle: true);
         }

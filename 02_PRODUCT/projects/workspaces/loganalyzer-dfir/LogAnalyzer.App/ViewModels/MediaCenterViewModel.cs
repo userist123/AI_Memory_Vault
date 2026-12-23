@@ -235,6 +235,13 @@ namespace LogAnalyzer.UI.ViewModels
             }
         }
 
+        /// <summary>A medium that was taken out is checked again when it comes back: what is on it may have changed elsewhere.</summary>
+        internal static void ForgetRemoved(HashSet<string> inspected, IEnumerable<string> connectedNow)
+        {
+            var here = connectedNow.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            inspected.RemoveWhere(key => !here.Contains(key[..key.LastIndexOf('|')]));
+        }
+
         [RelayCommand] private Task InspectMedia() => InspectConnectedAsync(force: true);
 
         private async Task RefreshThenInspectAsync() { await RefreshAsync(); await InspectConnectedAsync(); }
@@ -357,6 +364,7 @@ namespace LogAnalyzer.UI.ViewModels
             _pending.Clear();
             if (_running is { IsCompleted: false } r) await r;                                    // an inventory already running predates these changes
             await RefreshAsync();
+            ForgetRemoved(_inspected, ConnectedNow.Select(a => a.Device.InstanceId));
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in batch)
             {

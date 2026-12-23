@@ -45,7 +45,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 foreach (var e in _bench.LibraryEntries())
                     Library.Add(new PolicyLibraryItem(e.Id, e.Version, e.Title, PolicyLibraryItem.StateName(e.Status),
-                        e.LastChangeUtc is { } at ? at.ToLocalTime().ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("ro-RO")) : "—", e.LibraryPath));
+                        e.LastChangeUtc is { } at ? StationClock.Shown(at, "dd.MM.yyyy HH:mm") : "—", e.LibraryPath));
                 LibraryNote = Library.Count == 0 ? "" : $"Biblioteca are {RoText.Count(Library.Count, "politică înregistrată", "politici înregistrate")}. Alegeți una ca să o redeschideți.";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { LibraryNote = "Biblioteca de politici nu a putut fi citită: " + ErrorText.Of(ex); }

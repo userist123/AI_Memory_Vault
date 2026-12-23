@@ -228,7 +228,7 @@ namespace LogAnalyzer.UI.ViewModels
                     await RunAnalysisAsync(announce: false);
                 }
                 catch (Exception dex) when (dex is not OutOfMemoryException) { StatusMessage = "Paginile avansate nu au putut fi golite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(dex); }
-                try { _auditService.LogAction("CASE_WORKSPACE_FAILED", $"{ws.Info.CaseId}: {ex.GetType().Name}: {ex.Message}"); } catch (Exception aex) when (aex is IOException or UnauthorizedAccessException) { }
+                try { _auditService.LogAction("CASE_WORKSPACE_FAILED", $"{ws.Info.CaseId}: {ex.GetType().Name}: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}"); } catch (Exception aex) when (aex is IOException or UnauthorizedAccessException) { }
             }
             finally { _workspaceGate.Release(); }
         }

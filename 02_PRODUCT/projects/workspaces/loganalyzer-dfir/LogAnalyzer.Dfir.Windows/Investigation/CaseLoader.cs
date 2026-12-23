@@ -345,7 +345,8 @@ public static class CaseLoader
 
     public static CoverageMatrix CoverageOf(InvestigationResult r, CaseWorkspace ws) =>
         CoverageMatrix.Build(new CoverageInputs(ws.LoadEvidence(), r.Parsing, r.Collection.Select(c => new CollectorRun(c.Collector, c.Status, c.EvidenceCount, c.Errors)).ToList(),
-                                                r.Gaps, WindowsParsers.Registry.Descriptors));
+                                                r.Gaps, WindowsParsers.Registry.Descriptors)
+            { LogRowsInTimeline = r.Timeline.Any(e => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase)) });
 
     private static CaseLoadResult Refuse(string reason) => new(null, reason);
 

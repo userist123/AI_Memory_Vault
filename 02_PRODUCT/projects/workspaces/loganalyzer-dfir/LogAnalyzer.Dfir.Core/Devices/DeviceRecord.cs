@@ -120,9 +120,8 @@ public static class DeviceText
         b >= 1L << 40 ? $"{b / (double)(1L << 40):0.#} TB" : b >= 1L << 30 ? $"{b / (double)(1L << 30):0.#} GB"
         : b >= 1L << 20 ? $"{b / (double)(1L << 20):0.#} MB" : b >= 1L << 10 ? $"{b / 1024.0:0.#} KB" : $"{b} B";
 
-    /// <summary>A time as the monitor page shows it: the station's local time, dd.MM.yyyy HH:mm:ss; empty when unknown.</summary>
-    public static string LocalTime(DateTimeOffset? t) =>
-        t is { } v ? v.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) : "";
+    /// <summary>A time in the history of a device: dd.MM.yyyy HH:mm:ss on the clock of the tables, which it names; empty when unknown.</summary>
+    public static string LocalTime(DateTimeOffset? t) => t is { } v ? Language.StationClock.Shown(v, "dd.MM.yyyy HH:mm:ss") : "";
 
     public static string Bytes(long b) => b >= 1_000_000_000_000 ? $"{b / 1e12:0.#} TB" : b >= 1_000_000_000 ? $"{b / 1e9:0.#} GB" : b >= 1_000_000 ? $"{b / 1e6:0.#} MB" : $"{b} B";
 }

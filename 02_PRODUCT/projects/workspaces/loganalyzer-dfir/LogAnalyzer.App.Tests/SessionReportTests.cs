@@ -56,4 +56,12 @@ public sealed class SessionReportTests
         Assert.NotNull(dir);
         return File.ReadAllText(Path.Combine([dir!, .. parts]));
     }
+
+    [Fact]
+    public void The_line_of_an_open_case_is_not_said_to_be_a_list_of_import_hashes()
+    {
+        var text = SessionReportText.Integrity("Cazul CASE-1: probele au fost reverificate la deschidere.");
+        Assert.Equal("Cazul CASE-1: probele au fost reverificate la deschidere.", text);
+        Assert.Equal("1. Integritatea datelor", SessionReportText.IntegrityHeading);
+    }
 }

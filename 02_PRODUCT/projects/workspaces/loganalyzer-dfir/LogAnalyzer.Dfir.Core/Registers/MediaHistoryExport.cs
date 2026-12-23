@@ -230,7 +230,7 @@ public static class MediaHistoryExport
             }
         foreach (var m in doc.Media) m.Files.Sort((a, b) => string.CompareOrdinal(a.TimeUtc, b.TimeUtc));
 
-        foreach (var row in i.Transfers?.Rows ?? [])
+        foreach (var row in i.Transfers?.Effective ?? [])
             if (row.MediumSerial.Trim().Length > 0 || row.MediumRegistration.Trim().Length > 0) doc.Transfers.Add(MediaTransferEntry.From(row));
 
         foreach (var (path, sha) in (i.FileHashes ?? new Dictionary<string, string>()).OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
@@ -366,7 +366,7 @@ public static class MediaHistoryExport
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
-            throw new FormatException("exportul nu poate fi citit: " + ex.Message, ex);
+            throw new FormatException("exportul nu poate fi citit: " + Language.ErrorText.Of(ex).TrimEnd('.'), ex);
         }
         if (!Canonical(doc).AsSpan().SequenceEqual(bytes)) throw new FormatException("fișierul nu este în forma canonică (chei sortate, fără spații, UTF-8 fără BOM): a fost modificat după export");
         return doc;

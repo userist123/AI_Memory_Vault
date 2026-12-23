@@ -83,4 +83,19 @@ public sealed class MailSourceNotReadTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    /// <summary>Event 4769 writes the user as „nume@DOMENIU”: with the account name alone no service ticket was ever found.</summary>
+    [Fact]
+    public void A_service_ticket_is_looked_for_under_the_name_it_carries_in_the_log()
+    {
+        Assert.Equal(["ion.popa", "ion.popa@UNITATE.LOCAL"], UserInvestigation.NamesInLogs("ion.popa", null, "dc01.unitate.local"));
+        Assert.Equal(["ion.popa", "ion.popa@UNITATE.LOCAL"], UserInvestigation.NamesInLogs("ion.popa", new DomainSnapshot { DomainName = "DC=unitate,DC=local" }, "dc01"));
+        Assert.Equal(["ion.popa"], UserInvestigation.NamesInLogs("ion.popa", null, "dc01"));            // not known: the page says that service tickets are not looked for
+        Assert.Equal(["ion.popa"], UserInvestigation.NamesInLogs("ion.popa", null, "192.0.2.10"));
+
+        var question = UserInvestigation.Query(["o'neil", "o'neil@UNITATE.LOCAL"], new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.Zero));
+        Assert.Contains("EventID=4769", question);
+        Assert.Contains("Data[@Name='TargetUserName']='o&apos;neil' or Data[@Name='TargetUserName']='o&apos;neil@UNITATE.LOCAL'", question);
+        Assert.Contains("@SystemTime>='2026-12-20T10:00:00.000Z'", question);
+    }
 }

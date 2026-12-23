@@ -60,7 +60,7 @@ public static class SignedMediaRegisterCase
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Not(best, Refuse("nu poate fi citit (" + ex.Message + ")"));
+            return Not(best, Refuse("nu poate fi citit (" + Language.ErrorText.Of(ex).TrimEnd('.') + ")"));
         }
 
         static CaseSignedRegister Not(string file, string note) => new(file, ActiveMediaRegister.None(note), note);

@@ -8,7 +8,7 @@ public enum UsbSessionStatus { Matched, ToVerify }
 public sealed record UsbSessionCheck(DeviceRecord Device, DateTimeOffset Connected, UsbSessionStatus Status, string TransferNumber, string Message)
 {
     public string StatusText => Status == UsbSessionStatus.Matched ? "MATCHED" : "DE_VERIFICAT";
-    public DateOnly Day => DateOnly.FromDateTime(Connected.ToLocalTime().DateTime);
+    public DateOnly Day => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Connected, Language.StationClock.Romania).DateTime);
 }
 
 public static class TransferReconciliation
@@ -36,7 +36,7 @@ public static class TransferReconciliation
             var reg = (registrationOf?.Invoke(d) ?? "").Trim();
             foreach (var c in d.Connections.Distinct().OrderBy(c => c))
             {
-                var day = DateOnly.FromDateTime(c.ToLocalTime().DateTime);
+                var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(c, Language.StationClock.Romania).DateTime);
                 if (day < from || day > to) continue;
                 var hit = rows.FirstOrDefault(x => Math.Abs(x.Day.DayNumber - day.DayNumber) <= 1 &&
                     ((serial.Length > 0 && MediaRegister.NormalizeSerial(x.Row.MediumSerial) == serial) ||

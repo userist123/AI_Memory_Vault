@@ -320,7 +320,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// window closes without its own question, so it is asked here, before the session is over.
         /// </summary>
         internal Func<bool> AgreesToLoseWork { get; set; } = () =>
-            System.Windows.Application.Current?.MainWindow is not { DataContext: MainViewModel main } window || main.LostByClosing() is not { } lost || Views.CloseQuestionWindow.Ask(window, lost);
+            System.Windows.Application.Current?.MainWindow is not Views.MainWindow window || window.ConfirmLeaving();
 
         [RelayCommand]
         private void SignOut()

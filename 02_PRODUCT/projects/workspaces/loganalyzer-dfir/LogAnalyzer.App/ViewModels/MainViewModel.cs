@@ -1435,7 +1435,7 @@ namespace LogAnalyzer.UI.ViewModels
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "pdf-forensic", issues.Count, dialog.FileName,
                             () => PdfReportService.GenerateReport(dialog.FileName, issues, timeline, hashes, total, scope)) is { } refused) { ShowExportRefused(refused); return; }
                     StatusMessage = InvestigationViewModel.SavedIn("Raportul a fost salvat", dialog.FileName);
-                    if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dialog.FileName, allowUnc: true) is { } notOpened) StatusMessage += " " + notOpened;
+                    if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dialog.FileName, /* UNC: just chosen in the dialog */ allowUnc: true) is { } notOpened) StatusMessage += " " + notOpened;
                 } 
                 catch (Exception ex) 
                 { 
@@ -2032,7 +2032,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 ProcessTreeNodes.Clear();
-                StatusMessage = "Arborele de procese nu a putut fi citit: " + ex.GetBaseException().Message;
+                StatusMessage = "Arborele de procese nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
         }
 

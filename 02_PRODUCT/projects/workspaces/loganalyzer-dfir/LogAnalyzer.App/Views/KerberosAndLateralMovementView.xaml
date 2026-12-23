@@ -210,8 +210,8 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Utilizator local" Binding="{Binding Username}" Width="150" MinWidth="150"/>
                                 <DataGridTextColumn Header="Nume stație" Binding="{Binding Workstation}" Width="130" MinWidth="130"/>
-                                <DataGridTextColumn Header="Autentificare (ora locală)" Binding="{Binding LogonText}" Width="210" MinWidth="210"/>
-                                <DataGridTextColumn Header="Deconectare (ora locală)" Binding="{Binding LogoffText}" Width="210" MinWidth="210"/>
+                                <DataGridTextColumn Header="Autentificare" Binding="{Binding LogonText}" Width="210" MinWidth="210"/>
+                                <DataGridTextColumn Header="Deconectare" Binding="{Binding LogoffText}" Width="210" MinWidth="210"/>
                                 <DataGridTextColumn Header="Durata sesiunii (ore)" Binding="{Binding HoursText}" Width="150" MinWidth="150"/>
                                 <DataGridTextColumn Header="din care blocat (ore)" Binding="{Binding LockedText}" Width="150" MinWidth="150"/>
                                 <DataGridTextColumn Header="Blocări ecran" Binding="{Binding LockCount}" Width="110" MinWidth="110"/>

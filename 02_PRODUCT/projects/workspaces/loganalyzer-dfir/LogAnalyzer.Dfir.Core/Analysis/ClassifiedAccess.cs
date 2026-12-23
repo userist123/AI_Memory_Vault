@@ -690,11 +690,11 @@ public static class ClassifiedAccess
         if (ch == ExitChannel.TemporalCoincidence)
         {
             // a coincidence is not an exit: it is never approved and never uses up a register entry; the entries naming the file are only pointed out
-            var named = reg.Rows.Where(r => r.DirectionValue == TransferDirection.Out && NamesFile(r, name, hash)).Select(r => r.RegistrationNumber).ToList();
+            var named = reg.Rows.Where(r => r.DirectionValue == TransferDirection.Out && !reg.IsVoid(r) && NamesFile(r, name, hash)).Select(r => r.RegistrationNumber).ToList();
             return new(null, named.Count > 0 ? $"În registrul transferurilor fișierul apare la {string.Join(", ", named)}; verificați dacă acoperă această conectare." : "", false);
         }
         var mismatch = new List<string>(); var incompleteRows = new List<string>(); var unknownNotes = new List<string>(); string spent = "";
-        foreach (var row in reg.Rows.Where(r => r.DirectionValue == TransferDirection.Out && NamesFile(r, name, hash)))
+        foreach (var row in reg.Rows.Where(r => r.DirectionValue == TransferDirection.Out && !reg.IsVoid(r) && NamesFile(r, name, hash)))
         {
             try
             {

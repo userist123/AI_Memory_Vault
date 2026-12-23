@@ -141,4 +141,17 @@ public sealed class TrustedFoldersAndOutputsTests : IDisposable
         Assert.Contains(";\"a;b\";\"m\";", csv);
         Assert.Contains("\"\"\"x\"\"\"", csv);
     }
+
+    [Fact]
+    public void The_case_of_a_self_test_is_removed_although_its_files_are_read_only()
+    {
+        var root = Path.Combine(_dir, "caz");
+        Directory.CreateDirectory(Path.Combine(root, "evidence"));
+        var file = Path.Combine(root, "evidence", "a.evtx");
+        File.WriteAllText(file, "x");
+        File.SetAttributes(file, FileAttributes.ReadOnly);
+        SelfTest.RemoveTestCase(root);
+        Assert.False(Directory.Exists(root));
+        SelfTest.RemoveTestCase(root);                          // nothing is there any more: no error
+    }
 }

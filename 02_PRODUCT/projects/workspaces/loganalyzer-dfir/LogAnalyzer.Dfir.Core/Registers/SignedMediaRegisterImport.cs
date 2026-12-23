@@ -47,7 +47,7 @@ public static class SignedMediaRegisterImport
 
         CmsResult c;
         try { c = verifier.Verify(cms, json); }
-        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or ArgumentException or FormatException) { c = new CmsResult(false, null, ex.Message); }
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or ArgumentException or FormatException) { c = new CmsResult(false, null, Language.ErrorText.Of(ex).TrimEnd('.')); }
         if (!c.Ok || c.Signer is null)
         {
             lines.Add(new(false, "Semnătura registrului (fișierul .p7s): " + (c.Problem.Length > 0 ? c.Problem : "nu se verifică") + "."));
@@ -220,7 +220,7 @@ public sealed class SignedMediaRegisterStore(string? dir = null)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Security.Cryptography.CryptographicException)
         {
-            return ActiveMediaRegister.None("registrul activ nu poate fi citit: " + ex.Message);
+            return ActiveMediaRegister.None("registrul activ nu poate fi citit: " + Language.ErrorText.Of(ex).TrimEnd('.'));
         }
     }
 

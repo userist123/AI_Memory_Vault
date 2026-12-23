@@ -25,7 +25,8 @@ namespace LogAnalyzer.UI.ViewModels
     public partial class TransferViewModel : ObservableObject
     {
         private readonly MediaCenterViewModel _media;
-        private readonly LogAnalyzer.Dfir.Reporting.ReportHeaderProfile _header = LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(null, out _);
+        /// <summary>The header of the unit, read every time: one saved on „Profil de proceduri” appears on the next report.</summary>
+        private static LogAnalyzer.Dfir.Reporting.ReportHeaderProfile Header() => LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(null, out _);
         private TransferRegister _register = new();
 
         public TransferViewModel(MediaCenterViewModel media, string? registerPath = null)
@@ -56,7 +57,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>One line for a non-IT controller: which stick, when, and what is missing.</summary>
         public sealed record UnregisteredConnection(UsbSessionCheck Check)
         {
-            public string Text => $"{Check.Device.DisplayName} · S/N {Check.Device.Serial} · conectat {Check.Connected.ToLocalTime():dd.MM.yyyy HH:mm} · {Check.Message}";
+            public string Text => $"{Check.Device.DisplayName} · S/N {Check.Device.Serial} · conectat {LogAnalyzer.Dfir.Language.StationClock.Shown(Check.Connected, "dd.MM.yyyy HH:mm")} · {Check.Message}";
         }
 
         [ObservableProperty] private string _unregisteredSummary = "";
@@ -249,8 +250,9 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var d in _register.Rows.Select(r => r.Destination).Concat(_register.Rows.Select(r => r.Source)).Where(s => s.Length > 0).Distinct().Take(30)) KnownDestinations.Add(d);
             KnownWitnesses.Clear();
             foreach (var w in _register.Rows.Select(r => r.Witness).Where(s => s.Length > 0).Distinct().Take(30)) KnownWitnesses.Add(w);
-            Source = Source.Length > 0 ? Source : _header.Unit;
-            PersonFunction = PersonFunction.Length > 0 ? PersonFunction : _header.InspectorFunction;
+            var header = Header();
+            Source = Source.Length > 0 ? Source : header.Unit;
+            PersonFunction = PersonFunction.Length > 0 ? PersonFunction : header.InspectorFunction;
             NextNumber = _unreadable.Length > 0 ? "necunoscut" : _register.NextNumber(Prefix, DateTime.Now.Year);
             // a register that could not be read is not an empty register
             TransfersEmptyText = _unreadable.Length > 0 ? _unreadable + " Motivul este lângă formular."
@@ -286,7 +288,7 @@ namespace LogAnalyzer.UI.ViewModels
             MediumType = d.Kind == DeviceKind.MemoryCard ? "Card de memorie" : UsbMediumLabel;
             MediumSerial = d.Serial;
             MediumRegistration = _media.AllDevices.FirstOrDefault(a => a.Device.InstanceId == d.InstanceId)?.RegistrationNumber ?? "";
-            TransferDate = item.Check.Connected.ToLocalTime().DateTime.Date;
+            TransferDate = TimeZoneInfo.ConvertTime(item.Check.Connected, LogAnalyzer.Dfir.Language.StationClock.Romania).Date;
             TransferTime = "";
             Status = $"Formularul este pregătit pentru mediul {d.DisplayName}, data {TransferDate:dd.MM.yyyy}. Alegeți fișierele, scrieți destinația și martorul (pentru o zi trecută, și ora).";
         }
@@ -316,9 +318,9 @@ namespace LogAnalyzer.UI.ViewModels
                 var list = await Task.Run(() => TransferReportPdf.HashFiles(paths));
                 Files.Clear();
                 foreach (var (n, h, b) in list) Files.Add(new HashedFile(n, h, b));
-                Status = $"{Files.Count} fișiere, {DeviceText.Bytes(Files.Sum(f => f.Bytes))}. Scrieți destinația și martorul, apoi „Înregistrează transferul”.";
+                Status = $"{LogAnalyzer.Dfir.Language.RoText.Count(Files.Count, "fișier", "fișiere")}, {DeviceText.Bytes(Files.Sum(f => f.Bytes))}. Scrieți destinația și martorul, apoi „Înregistrează transferul”.";
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = "Un fișier nu a putut fi citit: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = "Un fișier nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
             finally { IsBusy = false; }
         }
 
@@ -367,7 +369,7 @@ namespace LogAnalyzer.UI.ViewModels
             var errors = issues.Where(i => i.IsError).ToList();
             if (errors.Count > 0)
             {
-                Refuse("Transferul NU a fost înregistrat: " + string.Join("; ", errors.Select(e => e.Message).Distinct()) + ".");
+                Refuse("Transferul NU a fost înregistrat: " + string.Join("; ", errors.Select(problem => problem.Message).Distinct()) + ".");
                 return;
             }
             TransferDate = null;
@@ -416,7 +418,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (missing.Count > 0) { CancelStatus = "Nimic nu s-a anulat. Scrieți " + string.Join(" și ", missing) + "."; return; }
             var row = TransferRegister.CancellationOf(original, NextNumber, DateTime.Now, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified, CancelWitness, CancelReason);
             var errors = TransferStore.Append(row, _path, out _).Where(i => i.IsError).ToList();
-            if (errors.Count > 0) { CancelStatus = "Nimic nu s-a anulat: " + string.Join("; ", errors.Select(e => e.Message).Distinct()) + "."; return; }
+            if (errors.Count > 0) { CancelStatus = "Nimic nu s-a anulat: " + string.Join("; ", errors.Select(problem => problem.Message).Distinct()) + "."; return; }
             CancelReason = ""; CancelWitness = "";
             Reload();
             CancelStatus = $"Transferul {original.RegistrationNumber} a fost anulat prin înregistrarea {row.RegistrationNumber}. Ambele rămân în registru.";
@@ -480,7 +482,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                VerifySummary = "Suportul nu a putut fi citit: " + ex.Message;
+                VerifySummary = "Suportul nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
             finally { IsVerifying = false; VerifyProgress = ""; _verifyCts = null; }
         }
@@ -502,7 +504,7 @@ namespace LogAnalyzer.UI.ViewModels
             // F2: the declared SHA-256 are re-verified on the medium just before the report; F3: then the PDF is signed when a key is configured.
             var pre = LogAnalyzer.Dfir.Case.PreReportCheck.ForTransfer(_lastVerification, _register.Rows);
             if (LogAnalyzer.UI.Services.ExportAudit.Run(LogAnalyzer.UI.Services.ExportAudit.LiveCaseId, "pdf-transfers", _register.Rows.Count, dlg.FileName,
-                    () => TransferReportPdf.Write(dlg.FileName, _register, findings, _header, CurrentMarking(), AppModeContext.IsAirGapped, ReportFrom, ReportTo?.Date.AddDays(1).AddTicks(-1), _lastVerification, pre, _integrity)) is { } refused)
+                    () => TransferReportPdf.Write(dlg.FileName, _register, findings, Header(), CurrentMarking(), AppModeContext.IsAirGapped, ReportFrom, ReportTo?.Date.AddDays(1).AddTicks(-1), _lastVerification, pre, _integrity)) is { } refused)
             { Status = refused; return; }
             var signLine = LogAnalyzer.Dfir.Reporting.ReportSigningSettings.Load().SignIfConfigured(dlg.FileName);
             Status = $"Raportul a fost salvat: {dlg.FileName}. {(_integrity.Confirmed ? "" : _integrity.Text + " ")}{(MarkingNote.Length > 0 ? MarkingNote + " " : "")}{pre.Line} {signLine}";

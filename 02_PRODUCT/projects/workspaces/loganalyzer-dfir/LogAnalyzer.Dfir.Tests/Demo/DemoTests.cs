@@ -174,7 +174,7 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         var guide = File.ReadAllText(Path.Combine(dir.FullName, "docs", "vanzare", "GHID_DEMONSTRATIE.md"));
         var found = demo.Result.Findings;
         int In(StandardState s) => found.Count(f => f.Verification.State == s);
-        var verdict = $"{In(StandardState.Verified)} coroborate, {In(StandardState.Supported)} susținute, {In(StandardState.Unproven)} nedemonstrată";
+        var verdict = $"{In(StandardState.Verified)} coroborate, {In(StandardState.Supported)} susținute, {In(StandardState.Unproven)} nedemonstrate";
         Assert.Equal(0, In(StandardState.Unknown));   // the report leaves out a state that no finding has, and the guide says that there is none
         Assert.Contains(verdict, demo.PdfText);
         Assert.Contains(verdict, guide);

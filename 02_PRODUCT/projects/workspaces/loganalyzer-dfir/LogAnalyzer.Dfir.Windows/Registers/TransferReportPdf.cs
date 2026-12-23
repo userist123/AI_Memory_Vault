@@ -75,7 +75,7 @@ public static class TransferReportPdf
                 {
                     col.Item().PaddingTop(4).Text("Verificarea transferului după conținut").Bold().FontSize(9.5f);
                     col.Item().Text(verification.SummaryText).FontSize(8);
-                    col.Item().Text($"Efectuată la {verification.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm} de {LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified}. Suportul a fost citit doar pentru citire; nu a fost modificat.").FontSize(7).FontColor("#4b5563");
+                    col.Item().Text($"Efectuată la {LogAnalyzer.Dfir.Language.StationClock.Romanian(verification.StartedUtc, "yyyy-MM-dd HH:mm")}, ora României, de {LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified}. Suportul a fost citit doar pentru citire; nu a fost modificat.").FontSize(7).FontColor("#4b5563");
                     foreach (var d in verification.Declared)
                         col.Item().Text($"• [{d.StatusText}] {d.Text}").FontColor(d.IsProblem ? "#b91c1c" : "#111827");
                     if (verification.UnlistedChecked)

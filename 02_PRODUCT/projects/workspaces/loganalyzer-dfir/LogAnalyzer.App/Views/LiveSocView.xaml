@@ -80,7 +80,7 @@
                         <DataGridTextColumn Header="Gazdă" Binding="{Binding MachineName}" Width="140" MinWidth="140"/>
                         <!-- the plain Romanian line first; what Windows wrote (English on an English Windows) after it, whole in the tooltip -->
                         <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:LiveEventLineConverter.Instance}}" Width="3*" MinWidth="200" SortMemberPath="EventId" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
-                        <DataGridTextColumn Header="Mesajul Windows" Binding="{Binding Message}" Width="2*" MinWidth="140" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Mesajul Windows" Binding="{Binding Message, Converter={x:Static local:SecretFreeConverter.Instance}}" Width="2*" MinWidth="140" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>

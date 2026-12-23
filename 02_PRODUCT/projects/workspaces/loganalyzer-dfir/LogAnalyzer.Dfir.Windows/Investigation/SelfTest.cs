@@ -64,7 +64,7 @@ public static class SelfTest
             SQLitePCL.Batteries_V2.Init();
             var path = Path.Combine(Path.GetTempPath(), "la_selftest_" + Guid.NewGuid().ToString("N") + ".db");
             // No pooling: a pooled connection keeps the file open after Dispose, and Windows then refuses the header read and the delete.
-            var cs = $"Data Source={path};Pooling=False";
+            var cs = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
             try
             {
                 using (var c = new SqliteConnection(cs))
@@ -210,7 +210,20 @@ public static class SelfTest
             var sig = string.Join("\n", r.Findings.Select(f => $"{f.RuleId}|{f.Severity}|{f.Title}|{f.Description}").OrderBy(x => x, StringComparer.Ordinal));
             return (r.Timeline.Count, r.Findings.Count, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(sig))));
         }
-        finally { try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        finally { RemoveTestCase(root); }
+    }
+
+    /// <summary>The files of a case are read-only, and Windows does not delete such a file: without this every self-test and every support package left a case in the temporary folder.</summary>
+    internal static void RemoveTestCase(string root)
+    {
+        try
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(root, true);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     // A scheduled task that runs a hidden executable from a user-writable location at logon (UTF-16 LE with BOM, like System32\Tasks).

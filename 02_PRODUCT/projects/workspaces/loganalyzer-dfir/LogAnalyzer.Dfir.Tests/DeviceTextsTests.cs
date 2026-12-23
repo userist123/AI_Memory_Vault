@@ -58,7 +58,7 @@ public sealed class DeviceTextsTests
     public void The_exported_file_and_its_name_carry_the_period_and_the_first_line_stays_the_header()
     {
         var from = T0.AddDays(-9);
-        static string Stamp(DateTimeOffset t) => t.ToLocalTime().ToString("yyyyMMdd_HHmm", System.Globalization.CultureInfo.InvariantCulture);
+        static string Stamp(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, Language.StationClock.Romania).ToString("yyyyMMdd_HHmm", System.Globalization.CultureInfo.InvariantCulture);
         Assert.Equal($"Dispozitive_{Stamp(from)}-{Stamp(T0)}.csv", DeviceCsv.FileName(from, T0));
         var note = DeviceCsv.Note(from, T0, 21, "Toate dispozitivele", "Lipsește ceva.");
         Assert.StartsWith($"Monitor dispozitive, perioada {DeviceText.LocalTime(from)} – {DeviceText.LocalTime(T0)} ", note);

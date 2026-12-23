@@ -34,6 +34,7 @@ public static class TimeFacts
     public static SemanticType SemanticOf(string source, string timeSemantics)
     {
         if (timeSemantics.Contains("not execution", StringComparison.OrdinalIgnoreCase)) return SemanticType.Presence;
+        if (source == "PCA" && timeSemantics.StartsWith("ora notei", StringComparison.Ordinal)) return SemanticType.Observation;   // the time of a note about the program, not of a run
         return AntiOverclaim.SemanticForArtifact(source);
     }
 

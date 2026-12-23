@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Profile;
 
@@ -25,7 +26,7 @@ public static class ProfileStore
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return new ProfileImportResult(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { return new ProfileImportResult { Issues = [new ProfileIssue(null, 0, $"profilul nu poate fi citit: {ex.Message}")], Unreadable = ReadFailure.Reason(ex) }; }
+        { return new ProfileImportResult { Issues = [new ProfileIssue(null, 0, $"profilul nu poate fi citit: {ErrorText.Of(ex).TrimEnd('.')}")], Unreadable = ReadFailure.Reason(ex) }; }
     }
 
     /// <summary>

@@ -121,8 +121,8 @@ public sealed class PrefetchCollector : ICollector
         if (state == SourceState.There)
         {
             try { files = Directory.GetFiles(src, "*.pf"); }
-            catch (UnauthorizedAccessException ex) { return CollectorOutcome.NotAvailable(ex.Message, src, SourceAbsence.AccessRefused); }
-            catch (IOException ex) { return CollectorOutcome.NotAvailable(ex.Message, src); }
+            catch (UnauthorizedAccessException ex) { return CollectorOutcome.NotAvailable(ErrorText.Of(ex), src, SourceAbsence.AccessRefused); }
+            catch (IOException ex) { return CollectorOutcome.NotAvailable(ErrorText.Of(ex), src); }
         }
         if (files.Length == 0)
         {
@@ -144,7 +144,7 @@ public sealed class PrefetchCollector : ICollector
         {
             ct.ThrowIfCancellationRequested();
             try { o.Evidence.Add(ctx.Case.ImportFile(f, "Prefetch", "prefetch", TemporalType.Historical, Name, Version)); }
-            catch (IOException ex) { o.Errors.Add($"{Path.GetFileName(f)}: {ex.Message}"); }
+            catch (IOException ex) { o.Errors.Add($"{Path.GetFileName(f)}: {ErrorText.Of(ex)}"); }
         }
         o.Status = o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
@@ -200,7 +200,7 @@ public sealed class SrumCollector : ICollector
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                o.Errors.Add($"jurnalul SRUM {Path.GetFileName(aux)} nu a putut fi copiat: {ex.Message} (o bază „murdară” nu mai poate fi recuperată complet)");
+                o.Errors.Add($"jurnalul SRUM {Path.GetFileName(aux)} nu a putut fi copiat: {ErrorText.Of(ex).TrimEnd('.')} (o bază „murdară” nu mai poate fi recuperată complet)");
                 if (o.Status == EvidenceStatus.Success) o.Status = EvidenceStatus.Partial;
             }
         }
@@ -245,7 +245,7 @@ public sealed class FirewallLogCollector : ICollector
         var n = new NetworkEvidenceFacts();
         try { AirGapFactsCollector.ReadFirewallLogging(n); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
-        { return CollectorOutcome.NotAvailable($"sursă lipsă: setările de jurnalizare ale firewall-ului, de ce lipsește: {ex.Message}, cum se pornește: rulați ca administrator"); }
+        { return CollectorOutcome.NotAvailable($"sursă lipsă: setările de jurnalizare ale firewall-ului, de ce lipsește: {ErrorText.Of(ex).TrimEnd('.')}, cum se pornește: rulați ca administrator"); }
         var enabled = n.FirewallLogs.Where(f => f.LogAllowed == true || f.LogDropped == true).ToList();
         // Review of PR #288: a path refused by FirewallLogParser.RejectPath (UNC, device, network or removable drive) is never touched.
         var rejected = n.FirewallLogs.Where(f => f.Rejected.Length > 0).Select(f => $"{f.Profile}: {f.Rejected}").Distinct().ToList();
@@ -273,14 +273,14 @@ public sealed class FirewallLogCollector : ICollector
             ct.ThrowIfCancellationRequested();
             long size;
             try { size = new FileInfo(f).Length; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ex.Message}"); continue; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ErrorText.Of(ex)}"); continue; }
             if (size > LogAnalyzer.Dfir.Network.FirewallLogParser.MaxLogBytes)
             {
                 o.Errors.Add($"{Path.GetFileName(f)}: {size / 1_048_576} MB, peste limita de {LogAnalyzer.Dfir.Network.FirewallLogParser.MaxLogBytes / 1_048_576} MB a unui jurnal de firewall (Windows îl limitează la 32 MB): nu a fost copiat");
                 continue;
             }
             try { o.Evidence.Add(ctx.Case.ImportFile(f, "Firewall", LogAnalyzer.Dfir.Network.FirewallLogParser.SourceTypeName, TemporalType.Historical, Name, Version)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ex.Message}"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ErrorText.Of(ex)}"); }
         }
         if (enabled.Count < n.FirewallLogs.Count)
             o.Errors.Add($"jurnalizarea firewall-ului nu este pornită pe toate profilurile (pornită: {(enabled.Count > 0 ? string.Join(", ", enabled.Select(f => f.Profile)) : "niciunul")}); {HowToEnable}");
@@ -389,7 +389,7 @@ public sealed class LiveStateCollector : ICollector
     {
         try { a(); }
         catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or IOException or System.Security.SecurityException)
-        { errors.Add($"{what}: {ex.Message}"); }
+        { errors.Add($"{what}: {ErrorText.Of(ex)}"); }
     }
 }
 
@@ -484,7 +484,7 @@ public sealed class ExecutionArtifactsCollector : ICollector
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                o.Errors.Add($"{name}: necopiat ({(ex is UnauthorizedAccessException ? RoText.OsError(5) : RoText.OsError(ex.HResult & 0xFFFF, ex.Message))})");
+                o.Errors.Add($"{name}: necopiat ({(ex is UnauthorizedAccessException ? RoText.OsError(5) : RoText.OsError(ex.HResult & 0xFFFF, ErrorText.Of(ex).TrimEnd('.')))})");
             }
         }
     }

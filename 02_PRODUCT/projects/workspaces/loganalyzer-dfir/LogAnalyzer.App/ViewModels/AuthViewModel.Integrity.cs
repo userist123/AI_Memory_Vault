@@ -30,7 +30,7 @@ namespace LogAnalyzer.UI.ViewModels
             MayAccept = !check.MayAdminister && check.Unusable is null;
             MayReseal = check.AuditBroken;
             Integrity = check.Ok ? "accounts.json corespunde ultimei modificări auditate."
-                : check.State == AccountsState.Unreadable ? check.Problem
+                : check.State is AccountsState.Unreadable or AccountsState.AuditUnreadable ? check.Problem
                 : check.Accepted ? "Lista conturilor de acum a fost acceptată de administratorul principal. Jurnalul de audit este însă rupt: până când este resigilat, autentificarea cu card rămâne refuzată, iar la următoarea pornire lista trebuie acceptată din nou."
                 : check.Problem + " Până hotărăște administratorul principal, autentificarea cu card este refuzată, lista nu dă nimănui drepturi noi și nimic nu se schimbă în administrarea conturilor.";
             IntegrityDetails = MayAccept ? Differences(check) + "\nDacă nu știți de unde vine schimbarea, puneți la loc accounts.json din copia de siguranță." : "";

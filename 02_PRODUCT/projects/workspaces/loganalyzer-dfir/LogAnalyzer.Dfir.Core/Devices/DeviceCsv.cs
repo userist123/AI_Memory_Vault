@@ -27,18 +27,18 @@ public static class DeviceCsv
 
     public static string Line(IEnumerable<string?> cells) => string.Join(Separator, cells.Select(Quote));
 
-    /// <summary>The name proposed for the file: the period of the list, by the clock of the station.</summary>
+    /// <summary>The name proposed for the file: the period of the list, in Romania's time.</summary>
     public static string FileName(DateTimeOffset fromUtc, DateTimeOffset toUtc)
     {
-        static string Stamp(DateTimeOffset t) => t.ToLocalTime().ToString("yyyyMMdd_HHmm", System.Globalization.CultureInfo.InvariantCulture);
+        static string Stamp(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, Language.StationClock.Romania).ToString("yyyyMMdd_HHmm", System.Globalization.CultureInfo.InvariantCulture);
         return $"Dispozitive_{Stamp(fromUtc)}-{Stamp(toUtc)}.csv";
     }
 
-    /// <summary>The line under the rows: which list this is, for which period, and whose clock the hours of the file follow.</summary>
+    /// <summary>The line under the rows: which list this is and for which period.</summary>
     /// <param name="missing">What the list does not have, and why ("" = nothing is known to be missing).</param>
     public static string Note(DateTimeOffset fromUtc, DateTimeOffset toUtc, int rows, string filter, string missing = "") =>
         $"Monitor dispozitive, perioada {DeviceText.LocalTime(fromUtc)} – {DeviceText.LocalTime(toUtc)} (cât a rulat monitorul în acest timp). Lista „{filter}”: " +
-        $"{LogAnalyzer.Dfir.Language.RoText.Count(rows, "rând", "rânduri")}. Orele din fișier sunt ale ceasului stației (acum UTC{toUtc.ToLocalTime().ToString("zzz", System.Globalization.CultureInfo.InvariantCulture)})." +
+        $"{LogAnalyzer.Dfir.Language.RoText.Count(rows, "rând", "rânduri")}. Fiecare oră din fișier spune ce ceas folosește." +
         (missing.Length > 0 ? " " + missing : "");
 
     /// <summary>The whole file as text: the header row, then one row per device, then <paramref name="note"/> (<see cref="Note"/>) under them, so that the first line stays the header.</summary>

@@ -161,7 +161,7 @@ public sealed partial class AuthService
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                     {
-                        WitnessMoveNotRecorded = $"{ex.GetType().Name}: {ex.Message}";
+                        WitnessMoveNotRecorded = $"{ex.GetType().Name}: {Language.ErrorText.Of(ex)}";
                     }
                 }
             }
@@ -193,7 +193,7 @@ public sealed partial class AuthService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             // Review #5: the head is sealed but the record of the sealing is missing. Not silent: the sign-in window shows it, the startup log records it.
-            SealNotRecorded = $"{ex.GetType().Name}: {ex.Message}";
+            SealNotRecorded = $"{ex.GetType().Name}: {Language.ErrorText.Of(ex)}";
         }
     }
 

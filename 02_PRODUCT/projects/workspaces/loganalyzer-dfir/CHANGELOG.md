@@ -38,7 +38,11 @@ Prima versiune destinată vânzării.
 - Acoperirea din matricea MITRE numără și regulile investigației complete.
 - O constatare este „coroborată” numai când două surse independente arată același fapt despre același obiect.
 - Exportul mascat ascunde identificatori care rămâneau la vedere (adrese urmate de punct, stații cu nume scurt, nume din fișiere).
-- Parolele scrise în comenzi nu se mai arată în constatări și rapoarte.
+- Parolele recunoscute în comenzi se ascund în constatări și rapoarte; una scrisă altfel poate rămâne vizibilă.
+- Un istoric de navigare pregătit anume nu mai poate șterge un fișier de pe calculatorul analistului și nu mai poate opri analiza.
+- Lista conturilor modificată în afara aplicației nu dă nimănui drepturi și este spusă; la fel, un registru de transferuri scris din afară.
+- Două calculatoare diferite nu mai sunt numărate ca două surse independente.
+- Monitorul de dispozitive spune când nu mai poate citi lista și sigilează intervalul neurmărit.
 - Politica firewall-ului privat se citește din cheile corecte.
 - O versiune mai veche pornită pe același cont nu mai pierde rândurile din baza de lucru.
 - La „Control nou”, ce ați scris și nu este într-un raport salvat nu se mai pierde fără întrebare.
@@ -68,10 +72,9 @@ Prima versiune destinată vânzării.
 - Licențele `LA1` de pe Arhipelag și Continent trebuie înlocuite cu `LA2`.
 - Cheile din schema veche nu sunt acceptate.
 
-### Constatări deschise, în reparare (valul 14)
-Lista completă, cu severități: `SECURITY_AUDIT.md`.
-- Critică: un istoric de navigare pregătit anume poate șterge la analiză un fișier de pe calculatorul analistului.
-- Mari: rânduri a două cazuri amestecate sau numite greșit în exporturile sesiunii; analiză oprită de un istoric de navigare mic; parolă lizibilă într-un citat de probă; două calculatoare numărate ca două surse independente; rol de administrator obținut prin modificarea fișierului de conturi; registru de transferuri scris din afară fără semn; monitor care spune că citește când nu citește.
+### Constatări deschise, în reparare (valul 15)
+Lista completă, cu severități: `SECURITY_AUDIT.md`. Niciuna nu este critică.
+- Mari: importul CSV (tabel de conturi citit ca administratori, oră fără fus orar, celule neobișnuite), căutarea cu diacritice, comenzi de oprire a protecției scrise codificat sau lipite.
 - Medii și mici: vedeți documentul de securitate.
 
 ### Limite cunoscute

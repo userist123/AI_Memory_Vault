@@ -20,7 +20,7 @@ sau a auditului pot fi legitime; analistul decide.
 |---|---|---|---|---|---|
 | AF01 | EVTX cleared | T1070.001 | Security 1102, System 104 (furnizor Microsoft-Windows-Eventlog) | există evenimentul | Security și System au fost analizate |
 | AF02 | EVTX corrupted | T1070.001 | verificarea CRC a chunk-urilor (`EvtxRepair`) | chunk-uri cu CRC invalid | toate EVTX-urile parsate sunt întregi |
-| AF03 | EVTX truncated | T1070.001 | antetul EVTX (numărul de chunk-uri, offset 42) și lungimea fișierului | fișierul nu se termină la granița unui chunk de 64 KiB sau antetul declară mai multe chunk-uri | idem |
+| AF03 | EVTX truncated | T1070.001 | antetul EVTX (numărul de chunk-uri, offset 42) și lungimea fișierului | fișierul nu se termină la granița unui chunk de 64 KiB sau antetul declară mai multe chunk-uri ori alt număr de înregistrări; fără sume de control: nedeterminat | idem |
 | AF04 | RecordID gaps | T1070.001 | EventRecordID în fiecare fișier, în ordinea din fișier | lipsesc ID-uri în interiorul fișierului sau numerotarea revine (ID-uri folosite de două ori); se corelează cu System 6008 / Kernel-Power 41 | ID-uri continue și fără repetări |
 | AF05 | timestamp manipulation (ora sistemului) | — | Security 4616, Kernel-General 1 | ora schimbată de alt proces decât svchost (W32Time), cu motivul 1 | System analizat |
 | AF06 | Prefetch deletion | T1070.004 | `EnablePrefetcher` din hive-ul SYSTEM; jurnalul USN (export `fsutil`) | valoarea 0, sau fișiere `.pf` șterse în USN (cu numărul recreat ulterior și cel mai mare grup pe secundă) | jurnalul USN analizat nu conține ștergeri `.pf` (doar pentru fereastra lui) |

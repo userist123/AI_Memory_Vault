@@ -838,7 +838,7 @@ if ($ready) {
                 $said = Get-Texts $main 200 | Where-Object { $_ -like 'Caz* deschis*' -or $_ -like '*nu a * deschis*' } | Select-Object -First 1
                 if (-not $said) { return 'se deschide cazul' }
                 Write-Host "  $said"
-                if ($said -notlike "Caz deschis: $($case.Name)*") { throw "cazul demonstrativ: $said" }
+                if ($said -notlike "Caz deschis: *($($case.Name)).*") { throw "cazul demonstrativ: $said" }
                 return $true
             } 5 'deschiderea cazului demonstrativ'
             Save-Picture $main 'demo-acasa'

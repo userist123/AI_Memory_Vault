@@ -18,6 +18,8 @@ public enum AccountsState
     AuditBroken,
     /// <summary>The file cannot be read now (<see cref="AccountsCheck.Unusable"/>).</summary>
     Unreadable,
+    /// <summary>The audit cannot be read now, so nothing vouches for the list and no decision about it could be recorded.</summary>
+    AuditUnreadable,
 }
 
 /// <summary>The list of accounts (accounts.json) against the last state the sealed audit vouches for.</summary>
@@ -39,6 +41,7 @@ public sealed record AccountsCheck(AccountsState State, string CurrentSha256, Ch
         AccountsState.AuditBroken => $"Jurnalul de audit al autentificării este rupt ({Audit.Reason}), deci nu mai poate confirma lista conturilor.",
         AccountsState.NoneVouchedFor => "Jurnalul de audit al autentificării nu confirmă nicio listă a conturilor: a fost golit, înlocuit sau resigilat după o ruptură.",
         AccountsState.Unreadable => $"Lista conturilor (accounts.json) nu poate fi citită acum: {Unusable}",
+        AccountsState.AuditUnreadable => $"Jurnalul de audit al autentificării nu poate fi citit acum ({Unusable}), deci nu poate confirma lista conturilor.",
         _ => "Lista conturilor (accounts.json) nu mai este cea din ultima schimbare trecută în jurnalul de audit: a fost schimbată în afara aplicației sau o schimbare s-a întrerupt la jumătate.",
     };
 }
@@ -78,8 +81,16 @@ public sealed partial class AuthService
 
     private string SealedCopyPath => Path.Combine(Dir, SealedCopyFileName);
 
-    /// <summary>The list as it is now against the last sealed state (one reading of each).</summary>
-    public AccountsCheck CheckAccounts() => Compare(out _);
+    /// <summary>The list as it is now against the last sealed state (one reading of each), for the page: an audit that cannot be read now is an answer, not an error.</summary>
+    public AccountsCheck CheckAccounts()
+    {
+        try { return Compare(out _); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var why = ErrorText.Of(ex).TrimEnd('.');
+            return new(AccountsState.AuditUnreadable, "", new ChainVerification(AuditFileName, ChainStatus.Broken, 0, 0, null, why, $"nu poate fi citit acum ({why})"), Unusable: why);
+        }
+    }
 
     private AccountsCheck Compare(out AccountsRead list)
     {

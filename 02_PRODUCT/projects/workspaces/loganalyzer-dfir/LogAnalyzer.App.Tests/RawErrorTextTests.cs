@@ -14,10 +14,14 @@ public sealed class RawErrorTextTests
     private static readonly (string File, int Places, string Why)[] Allowed =
     [
         ("LogAnalyzer.App/App.xaml.cs", 1, "jurnalul tehnic de pornire"),
+        ("LogAnalyzer.App/Edition/Unclassified/DomainInvestigationViewModel.cs", 1, "NetworkBlockedException: textul nostru"),
+        ("LogAnalyzer.App/Services/AuthApp.cs", 1, "SealingKeyUnavailableException: textul nostru"),
         ("LogAnalyzer.App/ViewModels/AboutViewModel.cs", 1, "HardwareIdUnavailableException: textul nostru"),
         ("LogAnalyzer.App/ViewModels/AdvancedCaseData.cs", 2, "mesajul unui eveniment"),
         ("LogAnalyzer.App/ViewModels/CrossStationViewModel.cs", 1, "CardException: textul nostru"),
         ("LogAnalyzer.App/ViewModels/EventSummary.cs", 2, "mesajul unui eveniment"),
+        ("LogAnalyzer.App/ViewModels/InvestigationViewModel.cs", 1, "jurnalul tehnic de pornire"),
+        ("LogAnalyzer.App/ViewModels/MainViewModel.Search.cs", 1, "mesajul unui eveniment"),
         ("LogAnalyzer.App/ViewModels/RuleWorkbench.cs", 2, "mesajul unui eveniment"),
         ("LogAnalyzer.App/ViewModels/SignedMediaRegisterViewModel.cs", 2, "CardException: textul nostru"),
         ("LogAnalyzer.App/ViewModels/StationControlViewModel.Officer.cs", 1, "CardException: textul nostru"),
@@ -32,74 +36,18 @@ public sealed class RawErrorTextTests
         ("LogAnalyzer.Core/Services/SessionIndicators.cs", 1, "mesajul unui eveniment"),
         ("LogAnalyzer.Core/Services/StandaloneSamAuditEngine.cs", 1, "mesajul unui eveniment"),
         ("LogAnalyzer.Dfir.ChainWorker/Program.cs", 1, "ieșirea de erori a procesului ajutător"),
+        ("LogAnalyzer.Dfir.Core/Auth/AuthService.cs", 2, "CardException: textul nostru"),
         ("LogAnalyzer.Dfir.Core/Language/ErrorText.cs", 10, "ErrorText însuși: citește mesajul ca să îl traducă"),
         ("LogAnalyzer.Dfir.Core/Motor/MotorProcess.cs", 3, "text scris de motor (MotorException), deja românesc"),
+        ("LogAnalyzer.Dfir.Core/Registers/MediaHistoryReconciliation.cs", 1, "FormatException a exportului: textul nostru"),
+        ("LogAnalyzer.Dfir.Core/Registers/SignedMediaRegisterImport.cs", 1, "FormatException a registrului: textul nostru"),
         ("LogAnalyzer.Dfir.Core/Reporting/ReportSignature.cs", 1, "ReportKeyNotOpenedException: textul nostru"),
         ("LogAnalyzer.Dfir.Windows/Audit/StationFacts.cs", 1, "semn intern (_XmlError), nu se afișează"),
         ("LogAnalyzer.Dfir.Windows/Investigation/MotorSelfTest.cs", 2, "text scris de motor (MotorException)"),
+        ("LogAnalyzer.Dfir.Windows/Parsers/EvtxParser.cs", 2, "text scris de motor (MotorException)"),
+        ("LogAnalyzer.Dfir.Windows/Parsers/SrumNetworkParser.cs", 8, "textul cititorului nostru de baze ESE, cu codul JET"),
+        ("LogAnalyzer.Infrastructure/Services/DatabaseService.cs", 1, "oprirea cerută de om, spusă mai departe ca oprire"),
         ("LogAnalyzer.Response/Defense/SystemDefenseExecutionService.cs", 2, "jurnalul tehnic al comenzii de firewall"),
-    ];
-
-    /// <summary>Se schimbă în valul 14 (fișierele altor agenți): după unire se șterg rândurile. Aici numărul poate doar să scadă.</summary>
-    private static readonly (string File, int Places)[] ChangingInWave14 =
-    [
-        ("LogAnalyzer.App/Edition/Unclassified/AiAnalysisViewModel.cs", 1),
-        ("LogAnalyzer.App/Edition/Unclassified/DomainInvestigationViewModel.cs", 2),
-        ("LogAnalyzer.App/Services/AuthApp.cs", 3),
-        ("LogAnalyzer.App/Services/CollectAll.cs", 1),
-        ("LogAnalyzer.App/Services/LiveCase.cs", 1),
-        ("LogAnalyzer.App/ViewModels/AuthViewModel.cs", 2),
-        ("LogAnalyzer.App/ViewModels/DeviceMonitorViewModel.cs", 3),
-        ("LogAnalyzer.App/ViewModels/InvestigationViewModel.cs", 1),
-        ("LogAnalyzer.App/ViewModels/MainViewModel.CaseWorkspace.cs", 3),
-        ("LogAnalyzer.App/ViewModels/MainViewModel.DamagedDatabase.cs", 1),
-        ("LogAnalyzer.App/ViewModels/MainViewModel.Exports.cs", 2),
-        ("LogAnalyzer.App/ViewModels/MainViewModel.Import.cs", 2),
-        ("LogAnalyzer.App/ViewModels/MainViewModel.Reload.cs", 5),
-        ("LogAnalyzer.App/ViewModels/MainViewModel.Search.cs", 1),
-        ("LogAnalyzer.App/ViewModels/MainViewModel.Workbench.cs", 2),
-        ("LogAnalyzer.App/ViewModels/MainViewModel.cs", 17),
-        ("LogAnalyzer.App/ViewModels/MediaCenterViewModel.cs", 1),
-        ("LogAnalyzer.App/ViewModels/PolicyViewModel.cs", 4),
-        ("LogAnalyzer.App/ViewModels/ProcedureProfileViewModel.cs", 4),
-        ("LogAnalyzer.App/ViewModels/RegisterViewModel.cs", 2),
-        ("LogAnalyzer.App/ViewModels/SettingsViewModel.Support.cs", 1),
-        ("LogAnalyzer.App/ViewModels/StationControlViewModel.cs", 7),
-        ("LogAnalyzer.App/ViewModels/TransferViewModel.cs", 3),
-        ("LogAnalyzer.Dfir.Core/Auth/AuthService.Admin.cs", 2),
-        ("LogAnalyzer.Dfir.Core/Auth/AuthService.cs", 5),
-        ("LogAnalyzer.Dfir.Core/Auth/AuthStoreProtection.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Auth/CertificateTrust.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Devices/DeviceMonitorJournal.cs", 10),
-        ("LogAnalyzer.Dfir.Core/Devices/PendingSealStore.cs", 2),
-        ("LogAnalyzer.Dfir.Core/Devices/RemovableMediaInspector.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Policy/PolicyExecution.cs", 6),
-        ("LogAnalyzer.Dfir.Core/Policy/PolicyFormats.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Policy/PolicyImport.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Profile/ProfileImport.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Profile/ProfileStore.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Registers/MediaHistoryExport.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Registers/MediaHistoryReconciliation.cs", 2),
-        ("LogAnalyzer.Dfir.Core/Registers/MediaMatchSettings.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Registers/RegisterIo.cs", 2),
-        ("LogAnalyzer.Dfir.Core/Registers/SignedMediaRegister.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Registers/SignedMediaRegisterCase.cs", 1),
-        ("LogAnalyzer.Dfir.Core/Registers/SignedMediaRegisterImport.cs", 3),
-        ("LogAnalyzer.Dfir.Windows/Acquisition/Collectors.cs", 9),
-        ("LogAnalyzer.Dfir.Windows/Acquisition/UserHistoryCollector.cs", 9),
-        ("LogAnalyzer.Dfir.Windows/Acquisition/WindowsSearchIndexCollector.cs", 4),
-        ("LogAnalyzer.Dfir.Windows/Devices/DeviceInventory.cs", 6),
-        ("LogAnalyzer.Dfir.Windows/Devices/DeviceWatcher.cs", 2),
-        ("LogAnalyzer.Dfir.Windows/Devices/ImapiRecorders.cs", 1),
-        ("LogAnalyzer.Dfir.Windows/Investigation/InvestigationPipeline.cs", 14),
-        ("LogAnalyzer.Dfir.Windows/Parsers/EvtxParser.cs", 2),
-        ("LogAnalyzer.Dfir.Windows/Parsers/SrumNetworkParser.cs", 8),
-        ("LogAnalyzer.Dfir.Windows/Parsers/TaskCacheReader.cs", 4),
-        ("LogAnalyzer.Dfir.Windows/Parsers/WindowsSearchGatherParser.cs", 2),
-        ("LogAnalyzer.Dfir.Windows/Parsers/WindowsSearchIndexParser.cs", 2),
-        ("LogAnalyzer.Infrastructure/Engines/YaraRuleEngine.cs", 1),
-        ("LogAnalyzer.Infrastructure/Services/DatabaseService.cs", 1),
-        ("LogAnalyzer.Verification/CaseFacts.cs", 10),
     ];
 
     private static Dictionary<string, List<string>> Found()
@@ -136,10 +84,7 @@ public sealed class RawErrorTextTests
         var wrong = new List<string>();
         foreach (var (file, places, why) in Allowed)
             if (found.GetValueOrDefault(file)?.Count is var n && n != places) wrong.Add($"{file}: lista permite {places} ({why}), în sursă sunt {n ?? 0}");
-        foreach (var (file, places) in ChangingInWave14)
-            if (found.GetValueOrDefault(file)?.Count is not int n) wrong.Add($"{file}: nu mai are niciun loc; ștergeți rândul din listă");
-            else if (n > places) wrong.Add($"{file}: avea {places}, are {n}");
-        var listed = Allowed.Select(a => a.File).Concat(ChangingInWave14.Select(a => a.File)).ToHashSet(StringComparer.Ordinal);
+        var listed = Allowed.Select(a => a.File).ToHashSet(StringComparer.Ordinal);
         foreach (var (file, lines) in found)
             if (!listed.Contains(file)) wrong.Add($"{file}: folosiți ErrorText.Of(ex) în loc de mesajul erorii: {lines[0]}");
         Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));

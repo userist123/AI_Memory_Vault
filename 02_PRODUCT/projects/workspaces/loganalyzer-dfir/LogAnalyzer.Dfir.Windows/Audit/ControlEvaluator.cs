@@ -503,7 +503,7 @@ public static partial class ControlEvaluator
     {
         const string title = "Dimensiunea jurnalului Security";
         const string policyKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows\EventLog\Security";
-        var policy = f.Settings.GetValueOrDefault("SecurityLog.PolicyMaxSizeKB", Absent);
+        var policy = Policy(f, "SecurityLog.PolicyMaxSizeKB");
         if (policy.Length == 0)
         {
             Add(r, "A02", "Audit", title, ControlStatus.Nedeterminat, "Valoarea din politică a mărimii jurnalului Security, care are prioritate, nu a putut fi citită." + NoRead);
@@ -511,9 +511,9 @@ public static partial class ControlEvaluator
         }
         bool fromPolicy = long.TryParse(policy, out var kb);
         if (!int.TryParse(fromPolicy ? (kb / 1024).ToString(CultureInfo.InvariantCulture) : f.Settings.GetValueOrDefault("SecurityLog.MaxSizeMB"), out var mb)) return;
-        var retention = f.Settings.GetValueOrDefault("SecurityLog.PolicyRetention", Absent);
+        var retention = Policy(f, "SecurityLog.PolicyRetention");
         var mode = retention == Absent ? f.Settings.GetValueOrDefault("SecurityLog.Mode")
-            : retention == "0" ? "Circular" : retention == "1" ? (f.Settings.GetValueOrDefault("SecurityLog.PolicyAutoBackup") == "1" ? "AutoBackup" : "Retain") : "";
+            : retention == "0" ? "Circular" : retention == "1" ? (Policy(f, "SecurityLog.PolicyAutoBackup") switch { "1" => "AutoBackup", "" => "", _ => "Retain" }) : "";
         Add(r, "A02", "Audit", title, mb >= SecurityLogMinMB ? ControlStatus.Conform : ControlStatus.Neconform,
             $"Jurnalul Security are cel mult {mb} MB{(fromPolicy ? " (stabilit prin politică)" : "")}{(mb >= SecurityLogMinMB ? "" : $"; cerut: cel puțin {SecurityLogMinMB} MB")}. La umplere: {(mode switch { "Circular" => "suprascrie cele mai vechi evenimente", "AutoBackup" => "se arhivează automat", "Retain" => "nu se mai scriu evenimente noi", _ => "comportament necitit" })}.",
             [fromPolicy ? $"{policyKey} → MaxSize = {kb} KB (politică; are prioritate)" : $"Configurația jurnalului Security → {mb} MB (nu există politică pentru mărime)"],
@@ -825,7 +825,7 @@ public static partial class ControlEvaluator
             .ToList();
         if (ps.Count > 0)
             Add(r, "U06", "Utilizatori", "Scripturi PowerShell cu tehnici frecvent abuzate", ControlStatus.DeVerificat, $"{Ro.Capitalize(Ro.CountMasc(ps.Count, "bloc de script", "blocuri de script"))}.",
-                ps.Select(l => $"{Ev(l)} (utilizator {l.UserSid}): {Shorten(V(l, "ScriptBlockText"), 160)}"));
+                ps.Select(l => $"{Ev(l)} (utilizator {l.UserSid}): {Shorten(LogAnalyzer.Dfir.Privacy.SecretMask.Apply(V(l, "ScriptBlockText")), 160)}"));
     }
 
     // ---- devices / network / software ----------------------------------------------------------------------

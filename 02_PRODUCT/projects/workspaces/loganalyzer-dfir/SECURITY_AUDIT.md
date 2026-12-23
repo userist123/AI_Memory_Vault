@@ -50,35 +50,61 @@ Verificate în cod și în istoricul git la `1e9ce4c7d`. Testele nu au fost rula
 | R12B M4: „Raportul NU a fost salvat” deși fișierele rămâneau în caz | închisă | `815885ef8` |
 | R12A H1, M4: un bloc EVTX pregătit sau un jurnal fără sume de control era spus corupt sau refuzat | închisă | `0dd51d6c4` |
 | R12A M3: motorul de citire nu era izolat de fișierele contului și de rețea | închisă unde stația permite AppContainer; altfel pornește cu drepturi reduse, ca înainte. O parte din înregistrări sunt citite în continuare de componenta Windows, în aplicație | `05bbcce3e` |
-| R12C F1, F2: un text de comandă foarte lung încetinea mult sau oprea analiza cazului | închisă pentru cititorul de comenzi; altă cale lentă, la ascunderea parolelor, este deschisă (R13B M4, mai jos) | `a8b1db60b` |
+| R12C F1, F2: un text de comandă foarte lung încetinea mult sau oprea analiza cazului | închisă pentru cititorul de comenzi; altă cale lentă, la ascunderea parolelor, este închisă în valul 14 (R13B M4, mai jos) | `a8b1db60b` |
 | R12C F6: titlul despre unitatea optică afirma „fără blocare” când politica nu fusese citită | închisă | `a8b1db60b`, `6a7f26ed6` |
 
-### Constatări deschise, în reparare în valul 14
+### Constatările din recenziile R13 și din proba T2, reparate în valul 14
 
-Din recenziile R13A, R13B, R13C și din proba testerului T2 (23.12.2026). **Niciuna nu este închisă în această versiune a documentului.** Severitatea constatărilor T2 este dată de autorul acestui document: testerul nu a dat una. Registrul: `release-gate/findings-register.json`.
+Din recenziile R13A, R13B, R13C și din proba testerului T2 (23.12.2026). Reparate, revăzute de R14A, R14B și R14C (cele care ating importul, comenzile, masca, monitorul, motorul și conturile) și unite. Severitatea constatărilor T2 este dată de autorul acestui document. Registrul: `release-gate/findings-register.json`.
 
-| Constatare | Severitate | Ce se întâmplă | Stare |
+| Constatare | Severitate | Ce se întâmpla | Închisă în |
 |---|---|---|---|
-| R13A B1 | critică (BLOCKER) | un jurnal de istoric de navigare pregătit anume face SQLite să șteargă, la analiză, un fișier de pe calculatorul analistului | în reparare în valul 14 |
-| R13A H1 | mare | după o pornire a unei versiuni mai vechi, rândurile a două cazuri pot rămâne amestecate, fără niciun cuvânt | în reparare în valul 14 |
-| R13A H2 | mare | un PDF de sesiune, STIX sau MISP poate numi cazul vechi deasupra rândurilor altui import | în reparare în valul 14 |
-| R13A H3 | mare | un singur istoric de navigare mic oprește analiza din lipsă de memorie | în reparare în valul 14 |
-| R13B H1 | mare | o parolă împărțită între comandă și argumente rămâne lizibilă în citatul probei | în reparare în valul 14 |
-| R13B H2 | mare | evenimente de pe două calculatoare diferite trec drept două surse independente: constatare „verificată” | în reparare în valul 14 |
-| T2 1 | mare | un operator devine administrator modificând `accounts.json`; la prima acțiune obișnuită jurnalul de audit ajunge să garanteze fișierul falsificat | în reparare în valul 14 |
-| T2 2 | mare | registrul de transferuri se poate scrie din afara aplicației, fără niciun semn în pagină sau în PDF | în reparare în valul 14 |
-| T2 4 | mare | monitorul spune că citește dispozitivele când nu a citit nimic și umple jurnalul sigilat | în reparare în valul 14 |
-| R13A M1 | medie | limita de timp nu ține într-o singură funcție SQL dintr-o bază ostilă | în reparare în valul 14 |
-| R13B M1 | medie | regulile taie comanda înainte de mascare: bucăți de parolă rămân lizibile în descrieri | în reparare în valul 14 |
-| R13B M2 | medie | unele ecrane arată textul brut al comenzii, cu parola | în reparare în valul 14 |
-| R13B M3 | medie | masca poate ascunde o a doua comandă din același rând | în reparare în valul 14 |
-| R13B M4 | medie | ascunderea parolelor durează pătratic pe un rând pregătit anume, fără limită de timp | în reparare în valul 14 |
-| R13C M1 | medie | programele văzute numai în listele PCA nu ajung la regulile de corelare | în reparare în valul 14 |
-| R13C M2 | medie | o listă PCA ștearsă este explicată ca sursă care nu există pe stație | în reparare în valul 14 |
-| R13C M3 | medie | după expirarea licenței monitorul continuă să înregistreze (contractul 4.2 îl numește acum excepție, `e1a33697c`), iar numărul de înregistrare se poate scrie | în reparare în valul 14 |
-| R13C M4 | medie | tabelul din ghid cu ce se citește despre oameni nu numește ultima folosire a camerei și a microfonului | în reparare în valul 14 |
-| T2 16 | medie | „Acceptă starea curentă a conturilor” resigilează dintr-un clic și un jurnal de audit rupt, fără să spună | în reparare în valul 14 |
-| R13A L1–L5, R13B L1, R13C L1–L3 | mică | mesaje de eroare inexacte, dosar de caz cu „;”, tasta Enter într-o fereastră de detalii, note ale lacunelor trimise modelului local, nume de profil cu „#”, dovada lipsă la constatarea despre cameră, listă PCA tăiată nespusă în stare | în reparare în valul 14 |
+| R13A B1 | critică (BLOCKER) | un jurnal de istoric de navigare pregătit anume face SQLite să șteargă, la analiză, un fișier de pe calculatorul analistului | `b9aff6e91` |
+| R13A H1 | mare | după o pornire a unei versiuni mai vechi, rândurile a două cazuri pot rămâne amestecate, fără niciun cuvânt | `b9b4f166a` |
+| R13A H2 | mare | un PDF de sesiune, STIX sau MISP poate numi cazul vechi deasupra rândurilor altui import | `ffa9c9dbf` |
+| R13A H3 | mare | un singur istoric de navigare mic oprește analiza din lipsă de memorie | `b9aff6e91`, `905e71a57`, `8e7fbedc4` |
+| R13B H1 | mare | o parolă împărțită între comandă și argumente rămâne lizibilă în citatul probei | `c26acc332`, `b033b35c4` |
+| R13B H2 | mare | evenimente de pe două calculatoare diferite trec drept două surse independente: constatare „verificată” | `73421de57`, `6a5d94d97` |
+| T2 1 | mare | un operator devine administrator modificând `accounts.json`; la prima acțiune obișnuită jurnalul de audit ajunge să garanteze fișierul falsificat | `31cc4ee65`, `ce8fc6dad` |
+| T2 2 | mare | registrul de transferuri se poate scrie din afara aplicației, fără niciun semn în pagină sau în PDF | `d5af62268` |
+| T2 4 | mare | monitorul spune că citește dispozitivele când nu a citit nimic și umple jurnalul sigilat | `3afb809d9`, `8e1f0961c` |
+| R13A M1 | medie | limita de timp nu ține într-o singură funcție SQL dintr-o bază ostilă | `b9aff6e91` |
+| R13B M1 | medie | regulile taie comanda înainte de mascare: bucăți de parolă rămân lizibile în descrieri | `c26acc332` |
+| R13B M2 | medie | unele ecrane arată textul brut al comenzii, cu parola | `6415fc880` |
+| R13B M3 | medie | masca poate ascunde o a doua comandă din același rând | `c26acc332` |
+| R13B M4 | medie | ascunderea parolelor durează pătratic pe un rând pregătit anume, fără limită de timp | `c26acc332`, `361cbabc5` |
+| R13C M1 | medie | programele văzute numai în listele PCA nu ajung la regulile de corelare | `b577794d6` |
+| R13C M2 | medie | o listă PCA ștearsă este explicată ca sursă care nu există pe stație | `a8753ba2e` |
+| R13C M3 | medie | după expirarea licenței monitorul continuă să înregistreze (contractul 4.2 îl numește acum excepție, `e1a33697c`), iar numărul de înregistrare se poate scrie | `d51b74352`, `e1a33697c`, `44f0fc521` |
+| R13C M4 | medie | tabelul din ghid cu ce se citește despre oameni nu numește ultima folosire a camerei și a microfonului | `4ab775622` |
+| T2 16 | medie | „Acceptă starea curentă a conturilor” resigilează dintr-un clic și un jurnal de audit rupt, fără să spună | `31cc4ee65`, `ce8fc6dad` |
+| R13A L1–L5, R13B L1, R13C L2–L3 | mică | mesaje de eroare inexacte, dosar de caz cu „;”, tasta Enter într-o fereastră de detalii, note ale lacunelor trimise modelului local, dovada lipsă la constatarea despre cameră, listă PCA tăiată nespusă în stare | `8ef0dca50`, `b9aff6e91`, `23437b2d4`, `6415fc880`, `d48d8f92c`, `b577794d6` |
+
+### Constatări deschise, în reparare în valul 15
+
+Din recenziile R14A, R14B și R14C (23.12.2026). **Niciuna nu este închisă în această versiune a documentului.**
+
+| Constatare | Severitate | Ce se întâmplă |
+|---|---|---|
+| R14A H1 | mare | un CSV cu coloanele Name și PrincipalSource este citit ca listă de administratori, orice ar conține |
+| R14A H2 | mare | o oră fără fus orar dintr-un CSV este arătată cu două-trei ore diferență, iar notele importului nu se văd |
+| R14A H3 | mare | căutarea nu găsește ș, ț, ă, â, î scrise cu altă mărime și nu caută în câmpurile unui eveniment |
+| R14A H4 | mare | o celulă neobișnuită oprește importul; un fișier citit în parte nu mai este spus după import |
+| R14A M1 | medie | o celulă scrisă nemodificată în XML-ul evenimentului poate ascunde comanda |
+| R14A M2 | medie | nivelul „LogAlways” apare ca alt nivel decât „Information” |
+| R14A M3 | medie | semnele _ și % țin loc de orice literă în căutare |
+| R14B H1 | mare | „rem” și „::” ascund restul unui rând PowerShell de regulile despre oprirea protecției |
+| R14B H2 | mare | comenzile care opresc protecția nu sunt văzute când sunt codificate, lipite de o acoladă sau de „=” ori scrise cu ghilimele ascunse |
+| R14B M1 | medie | un text trimis către iex sau cmd, ori scris într-un script și apoi rulat, nu este citit drept comandă |
+| R14B M2 | medie | câteva feluri de a opri protecția nu sunt recunoscute (Stop-Service prin conductă, wmic, netsh advf, reg add, sc config, auditpol /clear, wevtutil) |
+| R14B M3 | medie | numele scrise cu semne procentuale rămân lizibile în exportul mascat |
+| R14B M4 | medie | textul Base64 al unei comenzi codificate rămâne în cronologia mascată |
+| R14B M5 | medie | numele lipite de alte litere rămân lizibile în exportul mascat |
+| R14C M1 | medie | o operație auditată al cărei text liber conține „phase=failed” poate fi scrisă cu alt rezultat |
+| R14C M2 | medie | înregistrările ascunse în spatele unui capăt schimbat al unui bloc EVTX sunt lăsate afară fără avertisment |
+| R14C L1 | mică | verificările A10, A15 și S05 numesc alt motiv când o sursă nu a putut fi citită |
+| R14C L2 | mică | numărul și ora date de motor pentru o înregistrare nu se compară din nou cu fișierul |
+| R13C L1 | mică | un nume de profil scris cu „#” rămâne lizibil după mascare |
 
 R13C L4 (fișa de produs și receptorul syslog) este închisă în `e1a33697c`, iar R13C L5 în documentul de cercetare.
 

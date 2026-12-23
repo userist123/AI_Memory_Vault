@@ -109,7 +109,7 @@ namespace LogAnalyzer.UI.Services
                 AuthAuditEntry? entry;
                 try { entry = JsonSerializer.Deserialize<AuthAuditEntry>(line, Json.Line); }
                 catch (JsonException) { continue; }   // the verdict above already covers the lines; an entry of another shape is not a signature
-                if (entry is not null && Describe(entry) is { } what) lines.Add(new(CaseClock.At(entry.WhenUtc, TimeZoneInfo.Local), what));   // the clock of this station, not the one of an open case
+                if (entry is not null && Describe(entry) is { } what) lines.Add(new(CaseClock.At(entry.WhenUtc, StationClock.Romania), what));   // Romania's clock, not the one of an open case
             }
             return new(RoText.Capitalize(verdict.Message) + ".", true, lines);
         }

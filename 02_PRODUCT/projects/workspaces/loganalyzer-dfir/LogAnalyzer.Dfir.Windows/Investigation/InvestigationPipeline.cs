@@ -164,7 +164,9 @@ public sealed class InvestigationPipeline
     /// <summary>Creates a case. <paramref name="scope"/> is mandatory (owner decision 23): an incomplete scope is refused with <see cref="CaseScopeIncompleteException"/>.</summary>
     public static CaseWorkspace NewCase(string casesRoot, string name, CaseScope scope)
     {
-        var id = $"CASE-{Environment.MachineName}-{DateTime.UtcNow:yyyyMMdd-HHmmss}";
+        var started = $"CASE-{Environment.MachineName}-{DateTime.UtcNow:yyyyMMdd-HHmmss}";
+        var id = started;
+        for (int n = 2; Directory.Exists(Path.Combine(casesRoot, id)); n++) id = $"{started}-{n}";      // two investigations within one second
         return CaseWorkspace.Create(Path.Combine(casesRoot, id), new CaseInfo
         {
             CaseId = id, Name = name, Host = Environment.MachineName, User = Environment.UserName, CreatedAtUtc = DateTimeOffset.UtcNow,
@@ -540,7 +542,7 @@ public sealed class InvestigationPipeline
         try { recorder.Complete(state, reason); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            try { ws.Audit("acquisition.run_record_failed", $"run={recorder.RunId} {ex.GetType().Name}: {ex.Message}"); }
+            try { ws.Audit("acquisition.run_record_failed", $"run={recorder.RunId} {ex.GetType().Name}: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}"); }
             catch (Exception ex2) when (ex2 is not OutOfMemoryException) { /* audit unavailable: the gap below still tells the operator; nothing may escape the finally */ }
             r.Gaps.Add(new EvidenceGap("Fișa colectării", EvidenceStatus.Failed, ErrorText.Of(ex), "Fișa colectării nu a putut fi scrisă; colectarea nu are înregistrare per rulare",
                 "Repetarea colectării sau a scrierii fișei", "Posibil"));
@@ -1051,7 +1053,7 @@ public sealed class InvestigationPipeline
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
         {
-            try { ws.Audit("analysis.run_record_failed", $"{ex.GetType().Name}: {ex.Message}"); }
+            try { ws.Audit("analysis.run_record_failed", $"{ex.GetType().Name}: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}"); }
             catch (Exception ex2) when (ex2 is not OutOfMemoryException) { /* the gap below still tells the operator */ }
             r.Gaps.Add(new EvidenceGap("Fișa rulării analizei", EvidenceStatus.Failed, ErrorText.Of(ex), "Rularea nu are manifest imuabil; nu poate fi comparată cu altele",
                 "Reluarea analizei", "Da"));

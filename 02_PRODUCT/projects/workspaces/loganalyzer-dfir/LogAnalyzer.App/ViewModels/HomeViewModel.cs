@@ -189,8 +189,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (!intent.Enabled) { OpenStatus = $"„{intent.Title}” nu este disponibil pe această stație: {intent.Reason}."; return; }
             switch (intent.Source)
             {
-                case IntentSource.CollectFromThisStation: _investigation.CollectFromThisStation = true; _navigate(intent.TargetTab); break;
-                case IntentSource.ImportEvidence: _investigation.CollectFromThisStation = false; _navigate(intent.TargetTab); break;
+                case IntentSource.CollectFromThisStation: _investigation.StartFrom(thisStation: true); _navigate(intent.TargetTab); break;
+                case IntentSource.ImportEvidence: _investigation.StartFrom(thisStation: false); _navigate(intent.TargetTab); break;
                 case IntentSource.OpenExistingCase:
                     intent.Note = "";
                     var before = _investigation.CurrentResult;

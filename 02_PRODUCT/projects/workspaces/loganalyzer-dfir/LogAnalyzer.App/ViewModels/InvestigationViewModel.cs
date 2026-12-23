@@ -525,19 +525,22 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand] private void IntakeStop() { _intake.Stop(); RaiseIntake(); Log += "Primirea probelor a fost oprită; ce ați ales rămâne." + Environment.NewLine; }
         [RelayCommand] private void IntakeRestart() { _intake.Restart(); IntakeScan = null; IntakeFamilies.Clear(); RaiseIntake(); }
 
+        /// <summary>A start that was refused is said where the person looks, not only in the log box.</summary>
+        private void NotStarted(string why) { RunNotice = why; Log += why + Environment.NewLine; }
+
         [RelayCommand]
         private async Task Run()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { Log += licenseRefusal + Environment.NewLine; return; }   // collection / import / analysis write the case
-            if (IsBusy) { Log += "O analiză rulează deja; așteptați să se încheie sau opriți-o." + Environment.NewLine; return; }   // review 2026-11-08, P7
-            if (!CollectFromThisStation && ImportFiles.Count == 0) { Log += "Alegeți colectarea de pe această stație sau adăugați probe de importat." + Environment.NewLine; return; }
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { NotStarted(licenseRefusal); return; }   // collection / import / analysis write the case
+            if (IsBusy) { NotStarted("O analiză rulează deja; așteptați să se încheie sau opriți-o."); return; }   // review 2026-11-08, P7
+            if (!CollectFromThisStation && ImportFiles.Count == 0) { NotStarted("Alegeți colectarea de pe această stație sau adăugați probe de importat."); return; }
             if (CollectFromThisStation && BuildScope().MissingFields().Count > 0) AskScopeAtStart();
             var scope = BuildScope();
             var missingScope = ScopeProblems();
             if (missingScope.Count > 0)
             {
                 // tester T1-4: the refusal was one line with English field names in a small log box, and the case shown before stayed as if it were the result
-                RunNotice = InvestigationCasePage.NoScopeNotice(missingScope.Select(ScopeFieldRo), HasResult ? _result?.Case.Info.Name : null);
+                RunNotice = InvestigationCasePage.NoScopeNotice(missingScope.Select(ScopeFieldRo), HasResult ? _result?.Case.Info.Name : null, CollectFromThisStation);
                 Log += RunNotice + Environment.NewLine;
                 FormOpen = true;   // the form in place of the card „Rezultatul cazului …”
                 if (_result is null) OperationStatus = "nepornit: scopul cazului nu este completat";

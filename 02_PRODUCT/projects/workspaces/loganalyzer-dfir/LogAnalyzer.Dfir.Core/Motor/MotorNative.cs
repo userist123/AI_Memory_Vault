@@ -38,7 +38,8 @@ internal static class MotorNative
 
     public const uint HandleFlagInherit = 0x1;
     public const uint WaitObject0 = 0, WaitFailed = 0xFFFF_FFFF;
-    public const int ErrorBrokenPipe = 109, ErrorVirusInfected = 225, ErrorAccessDisabledByPolicy = 1260, ErrorSystemIntegrityPolicyViolation = 4551;
+    public const int ErrorFileNotFound = 2, ErrorBrokenPipe = 109, ErrorVirusInfected = 225, ErrorAccessDisabledByPolicy = 1260, ErrorSystemIntegrityPolicyViolation = 4551;
+    public const int AlreadyExists = unchecked((int)0x8007_00B7);      // ERROR_ALREADY_EXISTS as an HRESULT
 
     /// <summary>STARTUPINFOEXW: STARTUPINFOW (104 bytes) and the attribute list.</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -92,6 +93,16 @@ internal static class MotorNative
     [DllImport("userenv.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     public static extern int DeriveAppContainerSidFromAppContainerName(string name, out IntPtr sid);
+
+    /// <summary>Registers the container for the account of the application. The answer is an HRESULT, the identity is freed with FreeSid.</summary>
+    [DllImport("userenv.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern int CreateAppContainerProfile(string name, string displayName, string description, IntPtr capabilities, int capabilityCount, out IntPtr sid);
+
+    /// <summary>Removes the registration and its folder. The answer is an HRESULT.</summary>
+    [DllImport("userenv.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern int DeleteAppContainerProfile(string name);
 
     [DllImport("advapi32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

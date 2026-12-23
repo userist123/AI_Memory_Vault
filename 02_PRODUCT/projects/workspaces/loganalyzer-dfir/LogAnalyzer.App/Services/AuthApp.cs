@@ -72,7 +72,7 @@ namespace LogAnalyzer.UI.Services
             if (_service is null) return new("autentificarea aplicației nu este pornită");
             try { _service.AuditOperation(Session, ev, detail); return null; }
             catch (LogAnalyzer.Dfir.Case.SealingKeyUnavailableException ex) { return new(ex.Message, KeyUnavailable: true); }
-            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException) { return new(LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException) { return new(LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')); }
         }
 
         /// <summary>

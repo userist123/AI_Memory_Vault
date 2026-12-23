@@ -79,7 +79,7 @@ public class DeviceMonitorExportTests
         Assert.Equal(1 + export.Rows + 1, lines.Length);
         Assert.Contains($"perioada {DeviceText.LocalTime(first)} – {DeviceText.LocalTime(_now)}", lines[^1]);
         Assert.Contains("„Toate dispozitivele”: 1 rând.", lines[^1]);
-        Assert.Contains("Orele din fișier sunt ale ceasului stației", lines[^1]);
+        Assert.Contains("Fiecare oră din fișier spune ce ceas folosește.", lines[^1]);
         Assert.Null(vm.SealCsvExport(export));
 
         // while the list cannot be read the period ends with the last good reading

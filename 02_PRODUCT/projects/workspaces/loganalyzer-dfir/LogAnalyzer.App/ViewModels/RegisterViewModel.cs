@@ -155,7 +155,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!CanPrint) return;
             if (FileProblem(RegisterPath) is { } unread) { Status = $"Nu s-a tipărit nimic: registrul există, dar nu poate fi citit ({unread}). Un registru necitit nu se tipărește ca registru gol."; return; }
             if (_contentUnknown) { Status = "Nu s-a tipărit nimic: apăsați întâi „Reîncarcă”; ce este în tabel nu provine din registru."; return; }
-            var dlg = new SaveFileDialog { FileName = $"Registru_{_register.Kind}_{DateTime.Now:yyyyMMdd}.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = $"Tipărește: {Title}" };
+            var dlg = new SaveFileDialog { FileName = $"Registru_{KindInFileName(_register.Kind)}_{DateTime.Now:yyyyMMdd}.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = $"Tipărește: {Title}" };
             if (dlg.ShowDialog() != true) return;
             Pull();
             var snapshot = _register;
@@ -180,7 +180,7 @@ namespace LogAnalyzer.UI.ViewModels
             Status = "Se citește stația…";
             System.Collections.Generic.IReadOnlyList<object> observed;
             try { observed = await System.Threading.Tasks.Task.Run(Discover); }
-            catch (Exception ex) { Status = "Stația nu a putut fi citită: " + ex.Message; return; }
+            catch (Exception ex) { Status = "Stația nu a putut fi citită: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
             Pull();
             var line = MergeObserved(_register, observed);
             Push();
@@ -211,8 +211,14 @@ namespace LogAnalyzer.UI.ViewModels
             OnPropertyChanged(nameof(IsEmpty));
         }
 
+        /// <summary>The kind of a register as its file name says it, without marks (the stored code is an English word).</summary>
+        internal static string KindInFileName(string kind) => kind switch
+        {
+            "media" => "suporturi", "users" => "utilizatori", "updates" => "actualizari", "interventions" => "interventii", "backups" => "copii_de_siguranta", "transfers" => "transferuri", _ => kind,
+        };
+
         /// <summary>"registru nedefinit" is said once on the page (in its subtitle); here only the state.</summary>
-        private string DefinitionText() => _register.IsDefined ? $"definit ({_register.Cells().Count} rânduri)" : "nedefinit: nu există rânduri";
+        private string DefinitionText() => _register.IsDefined ? $"definit ({LogAnalyzer.Dfir.Language.RoText.Count(_register.Cells().Count, "rând", "rânduri")})" : "nedefinit: nu există rânduri";
 
         /// <summary>The grid now holds what the file holds.</summary>
         private void Stored()
@@ -305,7 +311,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Status = "Registrul nu a putut fi scris: " + ex.Message;
+                Status = "Registrul nu a putut fi scris: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
         }
 

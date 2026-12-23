@@ -487,6 +487,7 @@ namespace LogAnalyzer.UI.ViewModels
             // although the probes had just been collected from this station; the assistant now shows the source that was used
             IntakeFromThisStation = true;
             ProfileIndex = plan.ProfileIndex;
+            ImportFiles.Clear();      // files chosen earlier for another folder are not evidence of this station
             CollectAllState.Instance.IsRunning = true;
             CollectAllState.Instance.Status = "Colectează tot: " + plan.Description;
             try { await Run(); }

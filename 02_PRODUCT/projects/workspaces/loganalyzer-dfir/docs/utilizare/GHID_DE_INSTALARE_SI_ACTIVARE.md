@@ -336,7 +336,7 @@ Nu există o parolă de rezervă, nici la furnizor. Este nevoie de un administra
 Aplicația se închide și nu scrie nimic peste listă.
 
 - Dacă alt program ținea fișierul deschis, porniți din nou aplicația.
-- Dacă fișierul este deteriorat, puneți la loc `accounts.json` din copia de siguranță, cu comanda din [secțiunea 10](#copie-de-siguranta-si-restaurare). Dacă lista se schimbase între timp, cardurile sunt refuzate până când administratorul principal apasă „Acceptă starea curentă a conturilor (administrator principal)”.
+- Dacă fișierul este deteriorat, puneți la loc `accounts.json` din copia de siguranță, cu comanda din [secțiunea 10](#copie-de-siguranta-si-restaurare). Dacă lista se schimbase între timp, cardurile și schimbările de conturi sunt refuzate până când administratorul principal apasă „Acceptă starea curentă a conturilor (administrator principal)”, citește ce diferă și își scrie parola. Un jurnal de audit rupt se resigilează separat, cu butonul lui.
 - Fără copie de siguranță: mutați `accounts.json` și `primary_password.json` în afara folderului și lăsați restul fișierelor. La pornire se creează din nou administratorul principal; celelalte conturi și cardurile se înregistrează din nou. Operația rămâne în jurnalul de audit.
 
 ### Drepturile folderului de date

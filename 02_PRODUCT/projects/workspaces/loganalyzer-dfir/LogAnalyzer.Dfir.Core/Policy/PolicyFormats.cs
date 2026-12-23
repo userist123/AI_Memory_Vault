@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Policy;
 
@@ -282,7 +283,7 @@ public sealed record GpoBackup(string DisplayName, string Guid, byte[]? MachineP
         {
             XDocument x;
             try { x = LogAnalyzer.Dfir.IO.SafeXml.Parse(Policy.SecurityTemplate.Decode(backup)); }
-            catch (System.Xml.XmlException ex) { throw new InvalidDataException($"Backup.xml nu este un XML acceptat (DTD/entități interzise sau XML invalid): {ex.Message}", ex); }
+            catch (System.Xml.XmlException ex) { throw new InvalidDataException($"Backup.xml nu este un XML acceptat (DTD/entități interzise sau XML invalid): {ErrorText.Of(ex).TrimEnd('.')}", ex); }
             display = x.Descendants().FirstOrDefault(e => e.Name.LocalName == "DisplayName")?.Value ?? "";
             guid = x.Descendants().FirstOrDefault(e => e.Name.LocalName == "ID")?.Value ?? "";
         }

@@ -185,7 +185,8 @@ public static partial class Wp14Rules
                 Description = desc,
                 ClassificationReason = "Corelație între registrul fiecărui profil (MountPoints2), MountedDevices, sesiunile de logon și scurtăturile LNK. " +
                                        "Nicio sursă nu spune singură cine a conectat stick-ul; regula arată ce se poate afirma și ce nu.",
-                SemanticType = SemanticType.Observation,
+                // „doar o presupunere” and „mai mulți candidați” are deductions, not something a source recorded
+                SemanticType = verdicts.Any(v => v.Status is UsageStatus.Inferred or UsageStatus.Ambiguous) && verdicts.All(v => v.Status != UsageStatus.Direct) ? SemanticType.Inference : SemanticType.Observation,
                 SupportingEvidence = refs,
                 AlternativeExplanations =
                 [

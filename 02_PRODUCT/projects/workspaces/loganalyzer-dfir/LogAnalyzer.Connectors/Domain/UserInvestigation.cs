@@ -31,13 +31,14 @@ public static class UserInvestigation
                 if (m.Contains(sam, StringComparer.OrdinalIgnoreCase)) r.PrivilegedGroups.Add(g);
         if (r.Account is { } a) Observe(a, r);
 
-        var escaped = System.Security.SecurityElement.Escape(sam);
-        var ids = string.Join(" or ", Meaning.Keys.Select(i => $"EventID={i}"));
-        var xpath = $"*[System[({ids}) and TimeCreated[@SystemTime>='{sinceUtc.UtcDateTime:yyyy-MM-ddTHH:mm:ss.fffZ}']]] and " +
-                    $"*[EventData[Data[@Name='TargetUserName']='{escaped}']]";
         foreach (var dc in domainControllers.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             ct.ThrowIfCancellationRequested();
+            var names = NamesInLogs(sam, snapshot, dc);
+            if (names.Count == 1)
+                r.Gaps.Add(new EvidenceGap($"Tichete de serviciu Kerberos pe {dc}", EvidenceStatus.Partial, "evenimentul 4769 scrie utilizatorul ca „nume@DOMENIU”, iar numele DNS al domeniului nu este cunoscut",
+                    "Tichetele de serviciu ale utilizatorului (și cele cerute cu RC4) nu sunt căutate pe acest controler", "Scrieți numele întreg al controlerului (de exemplu dc01.unitate.local) sau rulați întâi inventarul domeniului", "Da"));
+            var xpath = Query(names, sinceUtc);
             try
             {
                 NetworkPolicy.EnsureAllowed("Citire jurnale de pe controlerele de domeniu");
@@ -60,6 +61,24 @@ public static class UserInvestigation
         Summarize(r);
         return r;
     }
+
+    /// <summary>
+    /// The names under which the log of a domain controller holds the user: the account name, and „nume@DOMENIU”, the form in which a service ticket (4769) writes it. The account name
+    /// alone never finds such a ticket.
+    /// </summary>
+    internal static IReadOnlyList<string> NamesInLogs(string sam, DomainSnapshot? snapshot, string dc)
+    {
+        static string Dns(string name) => name.Contains("DC=", StringComparison.OrdinalIgnoreCase)
+            ? string.Join('.', name.Split(',').Select(p => p.Trim()).Where(p => p.StartsWith("DC=", StringComparison.OrdinalIgnoreCase)).Select(p => p[3..])) : name;
+        static string AfterHost(string host) => host.Contains('.') && !System.Net.IPAddress.TryParse(host, out _) ? host[(host.IndexOf('.') + 1)..] : "";
+        var domains = new[] { Dns(snapshot?.DomainName ?? ""), AfterHost(snapshot?.Server ?? ""), AfterHost(dc) };
+        return [sam, .. domains.Select(d => d.Trim('.')).Where(d => d.Contains('.')).Select(d => $"{sam}@{d.ToUpperInvariant()}").Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>The question put to the Security log: the kinds of events of <see cref="Meaning"/>, from <paramref name="sinceUtc"/> on, about one of the names.</summary>
+    internal static string Query(IReadOnlyList<string> names, DateTimeOffset sinceUtc) =>
+        $"*[System[({string.Join(" or ", Meaning.Keys.Select(i => $"EventID={i}"))}) and TimeCreated[@SystemTime>='{sinceUtc.UtcDateTime:yyyy-MM-ddTHH:mm:ss.fffZ}']]] and "
+        + $"*[EventData[{string.Join(" or ", names.Select(n => $"Data[@Name='TargetUserName']='{System.Security.SecurityElement.Escape(n)}'"))}]]";
 
     private static void Add(UserInvestigationResult r, string dc, EventRecord rec)
     {

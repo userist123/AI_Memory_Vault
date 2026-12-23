@@ -66,7 +66,7 @@ namespace LogAnalyzer.UI.ViewModels
                 return ExportAudit.Run("(fără caz)", "pachet pentru asistență (.zip)", package.Files.Count, path, () => File.WriteAllBytes(path, package.ToZip()))
                        ?? $"Pachetul a fost salvat: {path}. Îl puteți trimite la asistență.";
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "Pachetul nu a putut fi salvat: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "Pachetul nu a putut fi salvat: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
         }
 
         [RelayCommand]

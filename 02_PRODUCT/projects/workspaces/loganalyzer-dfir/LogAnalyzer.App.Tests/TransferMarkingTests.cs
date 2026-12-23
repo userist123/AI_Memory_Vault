@@ -58,8 +58,8 @@ public sealed class TransferMarkingTests
             return File.ReadAllText(Path.Combine(new[] { dir!.FullName }.Concat(parts).ToArray()));
         }
         var transfer = Src("LogAnalyzer.App", "ViewModels", "TransferViewModel.cs");
-        Assert.DoesNotContain("_header, \"\", AppModeContext", transfer);
-        Assert.Contains("_header, CurrentMarking(), AppModeContext", transfer);
+        Assert.DoesNotContain("Header(), \"\", AppModeContext", transfer);
+        Assert.Contains("Header(), CurrentMarking(), AppModeContext", transfer);
         Assert.Contains("DateTimeOffset.UtcNow, MarkingLevel);", Src("LogAnalyzer.App", "ViewModels", "StationControlViewModel.Officer.cs"));
     }
 }

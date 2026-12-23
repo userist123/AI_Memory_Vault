@@ -66,4 +66,10 @@ public sealed class RegisterViewModelTests : IDisposable
         Assert.Contains("a eșuat", vm.Status);
         Assert.Empty(vm.Rows());
     }
+
+    [Theory]
+    [InlineData("media", "suporturi"), InlineData("users", "utilizatori"), InlineData("updates", "actualizari"), InlineData("interventions", "interventii")]
+    [InlineData("backups", "copii_de_siguranta"), InlineData("transfers", "transferuri")]
+    public void The_file_name_proposed_for_a_printed_register_is_in_romanian(string kind, string name) =>
+        Assert.Equal(name, RegisterViewModel<LogAnalyzer.Dfir.Registers.UsersRegister>.KindInFileName(kind));
 }

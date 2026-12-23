@@ -52,7 +52,7 @@ public sealed class WindowsSearchIndexCollector : ICollector
         // and it is deleted. Without it, only the database is copied (esentutl /vss) and the -wal / -shm are left out on purpose.
         string? snapId = null, snapDevice = null;
         try { (snapId, snapDevice) = _snapshot.Create(Path.GetPathRoot(dir)!); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { o.Errors.Add($"copia de umbră comună nu a putut fi creată ({ex.Message}); se copiază doar baza, fără jurnalul WAL"); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { o.Errors.Add($"copia de umbră comună nu a putut fi creată ({LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')}); se copiază doar baza, fără jurnalul WAL"); }
         if (snapId is not null) o.Commands.Add($"Win32_ShadowCopy.Create(Volume={Path.GetPathRoot(dir)}, Context=ClientAccessible) -> {snapId} {snapDevice}");
         try
         {
@@ -113,7 +113,7 @@ public sealed class WindowsSearchIndexCollector : ICollector
             if (snapId is not null)
             {
                 try { _snapshot.Delete(snapId); o.Commands.Add($"Win32_ShadowCopy {snapId}: șters"); }
-                catch (Exception ex) { o.Errors.Add($"copia de umbră {snapId} nu a putut fi ștearsă ({ex.Message}); ștergeți-o manual (vssadmin delete shadows /shadow={snapId})"); }
+                catch (Exception ex) { o.Errors.Add($"copia de umbră {snapId} nu a putut fi ștearsă ({LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')}); ștergeți-o manual (vssadmin delete shadows /shadow={snapId})"); }
             }
         }
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 || !dbCopied && plan.Any(x => x.SourceType == WindowsSearchIndexParser.SourceTypeName) ? EvidenceStatus.Partial : EvidenceStatus.Success;
@@ -139,7 +139,7 @@ public sealed class WindowsSearchIndexCollector : ICollector
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             try { if (File.Exists(dest)) File.Delete(dest); } catch (IOException) { }
-            return $"nu a putut fi copiat din copia de umbră ({ex.Message})";
+            return $"nu a putut fi copiat din copia de umbră ({LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')})";
         }
     }
 
@@ -200,7 +200,7 @@ public sealed class WindowsSearchIndexCollector : ICollector
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            o.Errors.Add($"{name}: nu poate fi citit ({ex.Message})");
+            o.Errors.Add($"{name}: nu poate fi citit ({LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')})");
             return false;
         }
     }

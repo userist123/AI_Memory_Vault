@@ -157,7 +157,7 @@ public static class SignedMediaRegister
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
-            throw new FormatException("registrul nu poate fi citit: " + ex.Message, ex);
+            throw new FormatException("registrul nu poate fi citit: " + Language.ErrorText.Of(ex).TrimEnd('.'), ex);
         }
         if (!Canonical(doc).AsSpan().SequenceEqual(bytes)) throw new FormatException("fișierul nu este în forma canonică (chei sortate, fără spații, UTF-8 fără BOM): a fost modificat după emitere");
         return doc;

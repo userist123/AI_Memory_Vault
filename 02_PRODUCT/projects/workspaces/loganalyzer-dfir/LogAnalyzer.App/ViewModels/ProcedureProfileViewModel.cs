@@ -256,9 +256,9 @@ namespace LogAnalyzer.UI.ViewModels
                     SignatureLeft = HeaderSignatureLeft.Trim(), SignatureRight = HeaderSignatureRight.Trim(),
                 }, HeaderPath);
                 HeaderStored();
-                HeaderStatus = "Antetul unității a fost salvat; apare pe următoarele rapoarte de control și pe registrele tipărite (registrul de transferuri îl preia după repornirea aplicației)." + kept;
+                HeaderStatus = "Antetul unității a fost salvat; apare pe următoarele rapoarte de control și pe registrele tipărite." + kept;
             }
-            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { HeaderStatus = "Antetul nu a putut fi salvat: " + ex.Message; }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { HeaderStatus = "Antetul nu a putut fi salvat: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
         }
 
         [RelayCommand] private void ReloadHeader() { if (MayDiscard(_headerDirty, "Antetul unității")) LoadHeader(); }
@@ -423,8 +423,8 @@ namespace LogAnalyzer.UI.ViewModels
                     try { LogAnalyzer.Dfir.Auth.OperationAudit.AuditProfileSave(LogAnalyzer.UI.Services.AuthApp.Service, LogAnalyzer.UI.Services.AuthApp.Session, before, _profile, Path.GetFileName(path)); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                     {
-                        auditError = ex.Message;
-                        LogAnalyzer.UI.Services.AuditHealth.Instance.Report(LogAnalyzer.Dfir.Auth.OperationAudit.ProfileEdited, ex.Message);
+                        auditError = LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.');
+                        LogAnalyzer.UI.Services.AuditHealth.Instance.Report(LogAnalyzer.Dfir.Auth.OperationAudit.ProfileEdited, auditError);
                     }
                 }
                 if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(_provider.Path), StringComparison.OrdinalIgnoreCase)) _provider.Replace(_profile);
@@ -433,7 +433,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Status = "Profilul nu a putut fi scris: " + ex.Message;
+                Status = "Profilul nu a putut fi scris: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
         }
 

@@ -141,7 +141,7 @@ namespace LogAnalyzer.UI.ViewModels
             var rows = CaseTimelineRows();
             try
             {
-                if (LogAnalyzer.UI.Services.ExportAudit.Run(r.Case.Info.CaseId, "csv", rows.Count, dlg.FileName, () => LogAnalyzer.Dfir.IO.TimelineCsv.Write(dlg.FileName, rows)) is { } refused)
+                if (LogAnalyzer.UI.Services.ExportAudit.Run(r.Case.Info.CaseId, "csv", rows.Count, dlg.FileName, () => LogAnalyzer.Dfir.IO.TimelineCsv.Write(dlg.FileName, rows.Select(LogAnalyzer.Dfir.Privacy.SecretMask.Of))) is { } refused)
                 { TimelineNotesLine = refused; return; }
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { TimelineNotesLine = "Cronologia nu a putut fi salvată: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }

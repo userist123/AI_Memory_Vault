@@ -84,4 +84,12 @@ public class DeviceMonitorLiveTextTests
             Assert.DoesNotContain("timp real", badge);
         }
     }
+
+    [Fact]
+    public void A_stick_taken_out_and_put_back_is_checked_again()
+    {
+        var inspected = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { @"USB\VID_1&PID_2\A|E:", @"USB\VID_1&PID_2\B|F:" };
+        MediaCenterViewModel.ForgetRemoved(inspected, [@"usb\vid_1&pid_2\a"]);
+        Assert.Equal([@"USB\VID_1&PID_2\A|E:"], inspected);
+    }
 }

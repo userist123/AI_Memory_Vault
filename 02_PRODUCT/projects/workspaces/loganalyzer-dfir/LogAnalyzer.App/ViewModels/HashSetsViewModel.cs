@@ -49,6 +49,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             _library = library ?? new HashSetLibrary();
             LoadTask = ReloadAsync();
+            Services.AuthApp.SessionChanged += () => OnPropertyChanged(nameof(CanEdit));
         }
 
         public bool CanEdit => LogAnalyzer.Dfir.Auth.OperatorIdentity.MayEditAdministration;

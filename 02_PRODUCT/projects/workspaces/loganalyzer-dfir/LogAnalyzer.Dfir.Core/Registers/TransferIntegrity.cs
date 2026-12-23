@@ -38,7 +38,7 @@ public sealed record TransferIntegrity(bool Confirmed, string Sha256, string Tex
             foreach (var w in writes)
             {
                 if (!string.Equals(w.BeforeSha256, previous, StringComparison.OrdinalIgnoreCase))
-                    return Bad(sha, $"fișierul a fost modificat în afara aplicației înainte de înregistrarea din {w.WhenUtc.ToLocalTime():dd.MM.yyyy HH:mm}.");
+                    return Bad(sha, $"fișierul a fost modificat în afara aplicației înainte de înregistrarea din {Language.StationClock.Romanian(w.WhenUtc, "dd.MM.yyyy HH:mm")}, ora României.");
                 previous = w.AfterSha256;
             }
             return new(true, sha, "SHA-256 al fișierului coincide cu ultima intrare din jurnalul de audit al registrelor; lanțul jurnalului este valid.");

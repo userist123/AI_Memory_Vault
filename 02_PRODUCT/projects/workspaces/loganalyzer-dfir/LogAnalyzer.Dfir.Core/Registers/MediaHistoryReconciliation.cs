@@ -41,7 +41,7 @@ public static class MediaHistoryVerify
         }
         CmsResult c;
         try { c = verifier.Verify(cms, json); }
-        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or ArgumentException or FormatException) { c = new CmsResult(false, null, ex.Message); }
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or ArgumentException or FormatException) { c = new CmsResult(false, null, Language.ErrorText.Of(ex).TrimEnd('.')); }
         if (!c.Ok || c.Signer is null)
         {
             lines.Add(new(false, "Semnătura exportului: " + (c.Problem.Length > 0 ? c.Problem : "nu se verifică") + "."));

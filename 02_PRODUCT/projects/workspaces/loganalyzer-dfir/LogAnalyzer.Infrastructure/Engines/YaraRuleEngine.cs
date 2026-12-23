@@ -98,7 +98,7 @@ namespace LogAnalyzer.Infrastructure.Engines
                     try { list.Add(new Regex(rp, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout)); }
                     catch (ArgumentException ex)
                     {
-                        issues.Add(NotEvaluated(rule, $"expresie regulată invalidă ({ex.Message})"));
+                        issues.Add(NotEvaluated(rule, $"expresie regulată invalidă ({LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')})"));
                         disabled.Add(rule);
                         break;
                     }

@@ -449,7 +449,7 @@ namespace LogAnalyzer.Core.Services
             return Shown(window[at..], max);
         }
 
-        private static readonly System.Buffers.SearchValues<char> MayHoldSecret = System.Buffers.SearchValues.Create(":=|");
+        private static readonly System.Buffers.SearchValues<char> MayHoldSecret = System.Buffers.SearchValues.Create(":=|(");
     }
 
     /// <summary>One command: the program by its file name and its arguments as whole words, without quotation marks.</summary>
