@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Detection;
@@ -328,7 +329,7 @@ public static class InvestigationReportText
         var where = new List<string>();
         if (row is { Host.Length: > 0 }) where.Add("stația " + row.Host);
         if (item is { OriginalName.Length: > 0 }) where.Add("fișierul " + item.OriginalName);
-        where.Add($"locul în probă {d.EvidenceId} · {d.Locator}");
+        where.Add(LineLocator.IsMatch(d.Locator) ? Place(d.EvidenceId, d.Locator) : $"locul în probă {d.EvidenceId} · {d.Locator}");
         lines.Add("Unde: " + string.Join(" · ", where));
         lines.Add("Dovada:");
         string quote = row is null ? "" : LogAnalyzer.Dfir.Integrity.EvidenceQuote.From(row).Quote;
@@ -365,8 +366,9 @@ public static class InvestigationReportText
     /// Everything the report says about one finding, printed once: the story, where, the evidence, how to check it by hand, what it does not prove, what to do.
     /// <paramref name="steps"/> gives the manual steps of one evidence reference; the caller keeps a command from being printed twice.
     /// </summary>
+    /// <param name="fileOf">The name of the file behind an evidence number, for the place that is a line of a text file.</param>
     public static MistakeBlock MistakeBlockOf(Finding f, TimeZoneInfo zone, Func<EvidenceRef, IReadOnlyList<string>> steps,
-                                              IReadOnlyList<EvidenceRef>? evidence = null, int sameKind = 0, string? plain = null)
+                                              IReadOnlyList<EvidenceRef>? evidence = null, int sameKind = 0, string? plain = null, Func<string, string?>? fileOf = null)
     {
         f = SecretMask.Of(f);
         var refs = evidence?.Select(SecretMask.Of).ToList() ?? f.SupportingEvidence;
@@ -384,7 +386,7 @@ public static class InvestigationReportText
         if (f.File.Length > 0) where.Add("fișierul " + f.File);
         if (f.Process.Length > 0) where.Add("procesul " + f.Process);
         if (f.Ip.Length > 0) where.Add("adresa " + f.Ip);
-        if (first is not null) where.Add($"locul în probă {ShownLocator(first.Locator)}" + (ChannelText(first.Channel) is { Length: > 0 } channel ? $" (canal: {channel})" : ""));
+        if (first is not null) where.Add(Place(first.EvidenceId, first.Locator, fileOf?.Invoke(first.EvidenceId)) + (ChannelText(first.Channel) is { Length: > 0 } channel ? $" (canal: {channel})" : ""));
         lines.Add("Unde: " + (where.Count > 0 ? string.Join(" · ", where) : "nespecificat în date"));
         if (f.Description.Length > 0) lines.Add("Detalii: " + RoText.StripVolumes(f.Description));
         if (f.ClassificationReason.Length > 0) lines.Add("De ce: " + RoText.StripVolumes(f.ClassificationReason));
@@ -467,6 +469,16 @@ public static class InvestigationReportText
             lines.Add($"  {(how.Count > 0 ? "Ceilalți pași" : "Pașii")} pentru {string.Join(", ", elsewhere.Select(x => x[0]).Distinct())}: la {(elsewhere.Select(x => x[1]).Distinct().Count() == 1 ? "constatarea" : "constatările")} {string.Join(", ", elsewhere.Select(x => x[1]).Distinct())}.");
     }
 
+    private static readonly Regex LineLocator = new(@"^(?:(?<file>.+):)?line=(?<n>\d+)$", RegexOptions.Compiled);
+
+    /// <summary>„rândul 5 din ConsoleHost_history.txt (EV-000005)” for a line of a text file, never „line=5” (P3-21); any other place as <see cref="ShownLocator"/> prints it.</summary>
+    internal static string Place(string evidenceId, string locator, string? file = null)
+    {
+        if (LineLocator.Match(locator) is not { Success: true } m) return $"locul în probă {ShownLocator(locator)}";
+        var name = RoText.CleanPathsInText(m.Groups["file"].Success ? m.Groups["file"].Value : file ?? "");
+        return $"rândul {m.Groups["n"].Value} din " + (name.Length > 0 ? $"{name} ({evidenceId})" : $"proba {evidenceId}");
+    }
+
     /// <summary>
     /// A registry locator is the key and the value as they are written; only a file path is shortened for reading. UserAssist keeps the names of the programs coded by Windows (ROT13): the readable
     /// name stands beside the code, else the reader takes it for a damaged one.
@@ -541,12 +553,21 @@ public static class InvestigationReportText
         public string HeadingWithCount => $"{Heading} ({Total})";
     }
 
-    /// <summary>The owner's summary split in two (G5): "Setări de corectat" (configuration findings, <see cref="SemanticType.Configuration"/>) and "Urme de investigat"
+    /// <summary>
+    /// A configuration finding that belongs to what happened: a step of a chain or told together with a grave finding, or about the program of one. „Setări de corectat” would ask the reader to erase
+    /// it before anybody looked at it (T10-25).
+    /// </summary>
+    private static bool TiedToGrave(Finding f, IReadOnlyCollection<Finding> all) => all.Any(g => g.FindingId != f.FindingId && g.Severity >= Severity.High
+        && (g.RelatedFindingIds.Contains(f.FindingId) || f.RelatedFindingIds.Contains(g.FindingId)
+            || f.Process.Length > 0 && g.SemanticType != SemanticType.Configuration && WinPath.GetFileName(g.Process).Equals(WinPath.GetFileName(f.Process), StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>The owner's summary split in two (G5): "Setări de corectat" (configuration findings, <see cref="SemanticType.Configuration"/>, that no grave finding is tied to) and "Urme de investigat"
     /// (everything else), each in the order of <see cref="GroupFindings"/> (severity, then first time seen). The first <see cref="OwnerSummaryCap"/> groups overall are
     /// shown; <c>More</c> is the "… și încă N" line when there are more. An empty block is left out.</summary>
-    public static (List<OwnerSummaryBlock> Blocks, string? More) OwnerSummary(IReadOnlyList<FindingGroup> groups, IReadOnlySet<string>? namedAbove = null)
+    public static (List<OwnerSummaryBlock> Blocks, string? More) OwnerSummary(IReadOnlyList<FindingGroup> groups, IReadOnlySet<string>? namedAbove = null, IReadOnlyCollection<Finding>? findings = null)
     {
-        static bool IsSetting(FindingGroup g) => g.Lead.SemanticType == SemanticType.Configuration;
+        var all = findings ?? [.. groups.SelectMany(g => g.Members)];
+        bool IsSetting(FindingGroup g) => g.Lead.SemanticType == SemanticType.Configuration && !g.Members.Any(m => TiedToGrave(m, all));
         var shown = groups.Take(OwnerSummaryCap).ToList();
         var blocks = new List<OwnerSummaryBlock>();
         foreach (var (heading, setting) in new[] { (SettingsBlockHeading, true), (TracesBlockHeading, false) })
@@ -572,6 +593,13 @@ public static class InvestigationReportText
         if (more is not null) l.Add(more);
         return l;
     }
+
+    /// <summary>The grave findings that the list leaves out, and why: a chain has no steps of its own (P3-20). Empty when there is no chain.</summary>
+    public static string ChecklistWithout(IReadOnlyList<Finding> chains) => chains.Count == 0 ? ""
+        : $"{Numbers(chains.Select(c => c.FindingId))} ({(chains.Count == 1 ? "lanțul" : "lanțurile")}) nu {(chains.Count == 1 ? "are" : "au")} pași proprii: se verifică prin constatările pe care le leagă.";
+
+    /// <summary>The line filled in by hand by whoever registers the report.</summary>
+    public const string RegisterLine = "Nr. de înregistrare ________________ · Exemplarul ______ · Întocmit de ______________________________ (semnătura)";
 
     /// <summary>One row of the printed checklist per group: what to tick and where its steps are (the steps are printed once, at the finding).</summary>
     public sealed record ChecklistRow(string Title, string FindingId);

@@ -516,7 +516,7 @@ public sealed class ReportUsefulnessTests : IDisposable
         string page1 = all[..all.IndexOf("Integritatea elementelor de probă verificată", StringComparison.Ordinal)];
         Assert.Equal(1, Regex.Count(page1, "a fost creată o activitate programată care rulează", RegexOptions.IgnoreCase));
         Assert.Equal(1, Regex.Count(all, Regex.Escape(InvestigationReportText.CannotProveText)));
-        Assert.Contains("vezi caseta „Concluzie pe scurt” de pe prima pagină", all);
+        Assert.Contains("vezi caseta „Concluzie pe scurt” de la începutul raportului", all);
         var (legal, _) = Render(Fixture("p1l"), ReportAudience.Legal);
         Assert.Equal(2, Regex.Count(legal, Regex.Escape(InvestigationReportText.CannotProveText)));
     }

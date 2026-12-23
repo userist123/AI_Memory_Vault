@@ -111,7 +111,7 @@ public static class InvestigationReportPdf
         var mistakeGroups = InvestigationReportText.GroupFindings(mistakes);
         var ownerGroups = InvestigationReportText.OwnerGroups(mistakes);
         var named = summary.NamedFindings.ToHashSet(StringComparer.Ordinal);
-        var ownerSummary = InvestigationReportText.OwnerSummary(ownerGroups, named);
+        var ownerSummary = InvestigationReportText.OwnerSummary(ownerGroups, named, r.Findings);
         var timelineIndex = new Lazy<Dictionary<(string EvidenceId, string Locator), TimelineEvent>>(() => LogAnalyzer.Dfir.Integrity.EvidenceQuote.Index(r.Timeline));
         bool showMistakes = S(LogAnalyzer.Dfir.Reporting.ReportSection.Findings);   // the line on page 1 exists only where the section is printed
         var numberOfTitle = InvestigationReportPdfShort.NumbersOfTitles(r.Findings);
@@ -156,8 +156,12 @@ public static class InvestigationReportPdf
                 {
                     if (open) { printed.Add(WorkingDocument); t.Item().Text(WorkingDocument).Bold().FontSize(8).FontColor("#b45309"); }
                     t.Item().Text(title).Bold().FontSize(14).FontColor(Ink);
+                    // not given to the observer: the one line that changes from one print to the next
+                    t.Item().Text($"Raport întocmit la {CaseClock.At(DateTimeOffset.UtcNow, zone)}").FontSize(8).FontColor(Ink);
                     t.Item().Text(sub).FontSize(7.5f).FontColor(Muted);
                     t.Item().Text(W(zoneLine) + (masked.Length > 0 ? " · " + masked : "")).FontSize(7.5f).FontColor(Muted);
+                    printed.Add(InvestigationReportText.RegisterLine);
+                    t.Item().PaddingTop(4).Text(InvestigationReportText.RegisterLine).FontSize(8).FontColor(Ink);
                 });
                 h.Item().SkipOnce().Text(W($"Caz {info.CaseId} · {info.Name}") + (open ? " · document în lucru" : "") + (masked.Length > 0 ? " · date personale mascate" : "")).FontSize(7.5f).FontColor(Muted);
                 if (masked.Length > 0) printed.Add(masked);
@@ -205,16 +209,20 @@ public static class InvestigationReportPdf
                     box.Border(0.6f).BorderColor("#94a3b8").Padding(6).Column(c =>
                     {
                         c.Spacing(1);
-                        bool head = true;
-                        int n = 0;
+                        bool head = true, afterLabel = false;
+                        int n = 0, tail = Math.Max(2, lines.Count - 2);
                         ColumnDescriptor part = c;
                         foreach (var l in lines)
                         {
-                            if (++n == Math.Max(2, lines.Count - 2)) c.Item().PreventPageBreak().Column(t => { t.Spacing(1); part = t; });
                             var text = W(l); printed.Add(text);
+                            // a label („Dovada:”, „Cum verificați:”) goes with the first line under it, and a command is not cut from its path or its fingerprint (P3-20)
+                            bool label = ++n < tail && text.EndsWith(':');
+                            if (label || n == tail && !afterLabel) c.Item().PreventPageBreak().Column(t => { t.Spacing(1); part = t; });
+                            else if (n < tail && !afterLabel) part = c;
+                            afterLabel = label;
                             bool indented = text.StartsWith(' ');
                             int colon = text.IndexOf(':');
-                            var item = part.Item();
+                            var item = part.Item().PreventPageBreak();
                             if (head) item.Text(text).Bold().FontSize(9).FontColor(Ink);
                             else if (!indented && colon > 0 && colon < 20 && !text.StartsWith("Pentru specialiști", StringComparison.Ordinal))
                                 item.Text(t => { t.Span(text[..(colon + 1)]).Bold().FontSize(8); t.Span(text[(colon + 1)..]).FontSize(8); });
@@ -241,7 +249,7 @@ public static class InvestigationReportPdf
                 {
                     var f = g.Lead;
                     var refs = InvestigationReportText.GroupEvidence(g).Where(e => f.SupportingEvidence.Contains(e)).ToList();
-                    var block = InvestigationReportText.MistakeBlockOf(f, zone, StepsFor(f.FindingId), refs, g.Members.Count - 1, Plain(f));
+                    var block = InvestigationReportText.MistakeBlockOf(f, zone, StepsFor(f.FindingId), refs, g.Members.Count - 1, Plain(f), id => evidence.GetValueOrDefault(id)?.OriginalName);
                     Card(block.Lines, f.FindingId);
                     MembersTable(g.Members);
                 }
@@ -284,43 +292,42 @@ public static class InvestigationReportPdf
                 col.Item().Background("#f8fafc").Border(1.2f).BorderColor(Ink).Padding(8).Column(sc =>
                 {
                     sc.Spacing(2.5f);
-                    void Sub(string t) => P(sc, t).Bold().FontSize(9).FontColor(Ink);
+                    // a heading goes to the next page with the first line under it, never alone at the foot of a page (P3-20)
+                    void Sub(string title, IEnumerable<string> lines, float size = 8.5f, float titleSize = 9, string over = "")
+                    {
+                        var all = lines.ToList();
+                        sc.Item().PreventPageBreak().Column(first =>
+                        {
+                            first.Spacing(2.5f);
+                            if (over.Length > 0) P(first, over).Bold().FontSize(9).FontColor(Ink);
+                            P(first, title).Bold().FontSize(titleSize).FontColor(Ink);
+                            if (all.Count > 0) P(first, all[0]).FontSize(size);
+                        });
+                        foreach (var l in all.Skip(1)) P(sc, l).FontSize(size);
+                    }
                     P(sc, "Concluzie pe scurt").Bold().FontSize(12).FontColor(Ink);
                     P(sc, summary.Verdict).Bold().FontSize(9);
                     if (summary.Serious.Count > 0)
                     {
-                        Sub("Ce este grav");
-                        foreach (var s in summary.Serious) P(sc, "• " + Page1(s));
+                        Sub("Ce este grav", summary.Serious.Select(s => "• " + Page1(s)));
                         if (summary.SeriousMore.Length > 0) P(sc, summary.SeriousMore).FontSize(7.5f);
                     }
-                    if (summary.DataLeft.Count > 0)
-                    {
-                        Sub(InvestigationReportText.DataLeftHeading);
-                        foreach (var s in summary.DataLeft) P(sc, "• " + Page1(s));
-                    }
-                    Sub(DeletionsText.Heading);
-                    foreach (var s in brief ? summary.DeletedShort : summary.Deleted) P(sc, "• " + Page1(s));
-                    Sub("Ce nu s-a putut verifica (surse lipsă sau incomplete)");
-                    foreach (var s in summary.NotChecked) P(sc, "• " + (annexes ? s : InvestigationReportPdfShort.NotCheckedLine(s, r.Gaps))).FontSize(7.5f);
-                    Sub("Ce înseamnă pentru dumneavoastră");
-                    P(sc, summary.Meaning);
+                    if (summary.DataLeft.Count > 0) Sub(InvestigationReportText.DataLeftHeading, summary.DataLeft.Select(s => "• " + Page1(s)));
+                    Sub(DeletionsText.Heading, (brief ? summary.DeletedShort : summary.Deleted).Select(s => "• " + Page1(s)));
+                    Sub("Ce nu s-a putut verifica (surse lipsă sau incomplete)", summary.NotChecked.Select(s => "• " + (annexes ? s : InvestigationReportPdfShort.NotCheckedLine(s, r.Gaps))), 7.5f);
+                    Sub("Ce înseamnă pentru dumneavoastră", [summary.Meaning]);
                     if (!brief)
                     {
-                    Sub("Pași următori");
                     // a step already given in the owner's list, for the same findings, is not said twice
                     var inList = showMistakes ? ownerGroups.Take(InvestigationReportText.OwnerSummaryCap).Select(g => $"{OwnerActions.For(g.Lead)} ({g.Lead.FindingId})").ToHashSet(StringComparer.Ordinal) : [];
                     var steps = summary.NextSteps.Where(s => !inList.Contains(s)).ToList();
-                    foreach (var s in steps) P(sc, "• " + s);
+                    Sub("Pași următori", steps.Select(s => "• " + s));
                     if (showMistakes && ownerGroups.Count > 0)
                     {
                         // planner #14 E1: every mistake of medium severity or higher, not only the grave ones listed above
-                        Sub(InvestigationReportText.OwnerSummaryHeading);
                         // G5: settings to correct first, then traces to investigate; each block with its count
                         foreach (var b in ownerSummary.Blocks)
-                        {
-                            P(sc, b.HeadingWithCount).Bold().FontSize(8);
-                            foreach (var l in b.Lines) P(sc, "• " + l).FontSize(7.5f);
-                        }
+                            Sub(b.HeadingWithCount, b.Lines.Select(l => "• " + l), 7.5f, 8, over: b == ownerSummary.Blocks[0] ? InvestigationReportText.OwnerSummaryHeading : "");
                         if (ownerSummary.More is { } more) P(sc, more).FontSize(7.5f);
                     }
                     }
@@ -330,9 +337,7 @@ public static class InvestigationReportPdf
                             : $"De explicat sau de îndreptat: {mistakeTotal} (din care {RoText.Count(ruleMistakes.Count, "potrivire de reguli", "potriviri de reguli")}) — vezi secțiunea „{InvestigationReportText.MistakesHeading}”").Bold().FontSize(9);
                         if (ruleMistakes.Count > 0) P(sc, InvestigationReportText.CountedAsEvents).FontSize(7.5f);
                     }
-                    Sub("Ce poate și ce nu poate dovedi acest raport");
-                    P(sc, summary.CanProve).FontSize(7.5f);
-                    P(sc, summary.CannotProve).FontSize(7.5f);
+                    Sub("Ce poate și ce nu poate dovedi acest raport", [summary.CanProve, summary.CannotProve], 7.5f);
                 });
 
                 if (brief)
@@ -670,7 +675,7 @@ public static class InvestigationReportPdf
                     if (audience == LogAnalyzer.Dfir.Reporting.ReportAudience.Legal)
                         P(col, "Ce poate și ce nu poate dovedi acest raport: " + summary.CanProve + " " + summary.CannotProve).FontSize(7.5f);
                     else
-                        P(col, "Ce poate și ce nu poate dovedi acest raport: vezi caseta „Concluzie pe scurt” de pe prima pagină.").FontSize(7.5f);
+                        P(col, "Ce poate și ce nu poate dovedi acest raport: vezi caseta „Concluzie pe scurt” de la începutul raportului.").FontSize(7.5f);
                     P(col, "Stările constatărilor folosesc cuvinte cu sens precis: „coroborată” înseamnă că cel puțin două surse independente de pe aceeași stație arată același fapt (o asociere sau o constatare despre mai multe fapte ori obiecte nu devine coroborată); „susținută” înseamnă că probele există și sunt intacte, dar nu două surse independente arată același fapt; „asociată” înseamnă doar legătură în timp sau în cale; „indiciu – de confirmat” cere confirmarea unui analist. Nicio stare nu stabilește intenția sau vinovăția.").FontSize(7.5f);
                     P(col, "Lanțul de custodie și jurnalul de audit au amprente în subsolul fiecărei pagini; amprenta fiecărui element de probă este în anexă. Orice modificare ulterioară a unui element de probă schimbă amprenta și este semnalată la reverificare.").FontSize(7.5f);
                 }
@@ -735,6 +740,7 @@ public static class InvestigationReportPdf
                     // whole on one page when it fits on one, right after the annex when there is room left (T5-11): never a page break of its own
                     Head(InvestigationReportText.ChecklistHeading, whole: true);
                     P(col, "Printați lista; pașii fiecărei linii sunt la constatarea indicată. Bifați căsuța după ce ați verificat.").FontSize(7.5f).Italic().FontColor(Muted);
+                    if (InvestigationReportText.ChecklistWithout(chains) is { Length: > 0 } without) P(col, without).FontSize(7.5f).Italic().FontColor(Muted);
                     var rows = InvestigationReportText.ChecklistRows(ownerGroups);
                     printed.Add("Constatarea · Rezultat · Verificat de: · Data");
                     col.Item().Table(table =>
