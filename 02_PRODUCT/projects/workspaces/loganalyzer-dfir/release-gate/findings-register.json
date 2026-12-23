@@ -2,7 +2,7 @@
   "schema": "loganalyzer-findings-register/1",
   "prepared_by": "Claude, delegat de proprietar (2026-10-22)",
   "prepared_utc": "2026-10-22T07:24:46Z",
-  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Cele patru puncte deschise sunt decizii ale proprietarului; înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost adăugate constatările din R12, R13A, R13B, R13C și T2 (închise, cu commit; R13C-L1 rămâne deschisă) și cele din R14A, R14B și R14C (deschise, în reparare în valul 15); OWN-LICENSE-KEY este închis.",
+  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân cinci puncte deschise. SA-10, SA-21 și OWN-QUESTPDF-LICENCE sunt decizii ale proprietarului; R16A-M2-R și R17A-6 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R17B, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare nu sunt aici.",
   "findings": [
     {
       "id": "SA-1",
@@ -691,7 +691,7 @@
         "commits": [
           "a8b1db60b"
         ],
-        "note": "Repaired for the command reader named by R12C. Another slow path, in password hiding, is open as R13B-M4.",
+        "note": "Repaired for the command reader named by R12C. The other slow path, in password hiding, was R13B-M4 (fixed).",
         "tests": ""
       }
     },
@@ -1051,14 +1051,16 @@
     {
       "id": "R13C-L1",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A profile name written with \"#\" stays readable after masking.",
       "source": "review R13C (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "af4d2fd13"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "MaskedKnownNamesTests.The_key_that_keeps_the_path_of_a_program_does_not_say_the_account"
       }
     },
     {
@@ -1172,235 +1174,1751 @@
     {
       "id": "R14A-H1",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A CSV table with the columns Name and PrincipalSource is read as the list of administrators, whatever it holds.",
       "source": "review R14A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "631892427"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "TriageCsvHostileTableTests.An_account_is_not_called_administrator_by_a_table_that_does_not_say_it"
       }
     },
     {
       "id": "R14A-H2",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A time without a zone in a CSV is read as UTC and shown two or three hours off; the notes of the import are not shown.",
       "source": "review R14A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "7f64c34ad",
+          "249be8b2a"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "TriageCsvHostileTableTests.A_time_without_a_zone_is_the_clock_of_Romania; ImportKeptTests"
       }
     },
     {
       "id": "R14A-H3",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The search does not find ș, ț, ă, â, î written in another case, and does not look into the fields of an event.",
       "source": "review R14A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "81c552d5b",
+          "f87f537bd"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "SearchMeaningTests; DatabaseSearchResultsTests"
       }
     },
     {
       "id": "R14A-H4",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "An unusual payload in a CSV cell stops the import; a file read in part is not said afterwards.",
       "source": "review R14A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "7f64c34ad",
+          "249be8b2a"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "TriageCsvHostileTableTests.A_payload_without_fields_stops_nothing; ImportKeptTests.A_table_read_in_part_is_named_with_both_numbers_until_other_data_is_loaded"
       }
     },
     {
       "id": "R14A-M1",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A cell written unescaped into the XML of an event can hide its command.",
       "source": "review R14A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "46b022b5b"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "TriageCsvHostileTableTests.A_cell_cannot_hide_its_end_from_the_rules"
       }
     },
     {
       "id": "R14A-M2",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The level „LogAlways” is shown as another level than Information.",
       "source": "review R14A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "949501633"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "TriageCsvHostileTableTests.Level_zero_is_information_as_for_an_evtx"
       }
     },
     {
       "id": "R14A-M3",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "_ and % act as wildcards in the search.",
       "source": "review R14A (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "81c552d5b"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "SearchMeaningTests.What_a_person_types_are_characters_not_wildcards"
       }
     },
     {
       "id": "R14B-H1",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "rem and :: hide the rest of a PowerShell line from the rules about stopped protection.",
       "source": "review R14B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "cb92acea7"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ProtectionCommandsTableTests"
       }
     },
     {
       "id": "R14B-H2",
       "severity": "high",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Commands that stop the protection are not seen when they are encoded, glued to a bracket or an equals sign, or quoted with escapes.",
       "source": "review R14B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "cb92acea7"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ProtectionCommandsTableTests.An_encoded_command_is_read_to_its_end; ProtectionCommandsTableTests"
       }
     },
     {
       "id": "R14B-M1",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "A text piped to iex or cmd, or written to a script and then run, is not read as a command.",
       "source": "review R14B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "cb92acea7"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ProtectionCommandsTableTests"
       }
     },
     {
       "id": "R14B-M2",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Several ways to stop the protection are not recognised (piped Stop-Service, wmic, netsh advf, reg add, sc config, auditpol /clear, wevtutil).",
       "source": "review R14B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "cb92acea7",
+          "b8f0e9f5a"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ProtectionCommandsTableTests"
       }
     },
     {
       "id": "R14B-M3",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Percent-encoded names stay readable in a masked export.",
       "source": "review R14B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "af4d2fd13"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "MaskedKnownNamesTests.A_known_name_written_with_percent_signs_is_masked"
       }
     },
     {
       "id": "R14B-M4",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The Base64 text of an encoded command stays in the masked timeline.",
       "source": "review R14B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "af4d2fd13"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "MaskedKnownNamesTests.The_code_of_a_command_that_says_a_name_is_left_out"
       }
     },
     {
       "id": "R14B-M5",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Names glued to other letters stay readable in a masked export.",
       "source": "review R14B (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "af4d2fd13",
+          "8c95e7014"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "MaskedKnownNamesTests.A_known_name_joined_to_other_letters_is_masked"
       }
     },
     {
       "id": "R14C-M1",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "An audited operation whose free text holds „phase=failed” can be written with the wrong result.",
       "source": "review R14C (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "c787388ba"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "OperationAuditTests; OperationResultInAuditTests"
       }
     },
     {
       "id": "R14C-M2",
       "severity": "medium",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Records hidden behind a changed free offset of an EVTX block are left out without a warning.",
       "source": "review R14C (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "3de5aae50",
+          "09aaab077"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux. O regresie a reparației (R16A-H2) a fost închisă în 09aaab077.",
+        "tests": "EvtxHiddenRecordsTests"
       }
     },
     {
       "id": "R14C-L1",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Checks A10, A15 and S05 name the wrong reason when a source could not be read.",
       "source": "review R14C (2026-12-23)",
       "evidence": {
-        "commits": [],
-        "note": "În reparare în valul 15.",
-        "tests": ""
+        "commits": [
+          "b0d4008fa",
+          "53f244ff3"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "UnreadSourceReasonsTests"
       }
     },
     {
       "id": "R14C-L2",
       "severity": "low",
-      "status": "open",
-      "disposition": "in-repair",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "The number and the time told by the engine for a record are not compared again with the file.",
       "source": "review R14C (2026-12-23)",
       "evidence": {
+        "commits": [
+          "2def644ab"
+        ],
+        "note": "Reparată în valul 15 și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "MotorFileCheckTests"
+      }
+    },
+    {
+      "id": "R15A-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "PowerShell also closes a text at typographic quotation marks, so a service, value or key name from the evidence could run a command when a manual-verification step was pasted.",
+      "source": "review R15A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "6a65b11de",
+          "0c13f5bf9",
+          "120edae5a",
+          "4984d9ec1",
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "HostileNamesInCommandsTests"
+      }
+    },
+    {
+      "id": "R15A-2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A log gathered from two computers made them one for the whole case, so a source confirmed itself („Verified”).",
+      "source": "review R15A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "e62c66e78"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "SameStationTests.A_log_gathered_from_two_stations_does_not_make_them_one; SameStationTests"
+      }
+    },
+    {
+      "id": "R15A-3",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A sealed audit held by another program during the periodic session check ended the application, with the unsaved work.",
+      "source": "review R15A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "f9de4414e"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "AuditHeldDuringSessionCheckTests"
+      }
+    },
+    {
+      "id": "R15A-4",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Kerberos service tickets that were not looked for did not make the reading of a controller incomplete, and the empty table said „Nimic găsit”.",
+      "source": "review R15A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "9a70e9cdb"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "UserInvestigationCoverageTests.Service_tickets_that_were_not_looked_for_make_the_reading_incomplete"
+      }
+    },
+    {
+      "id": "R15A-5",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Passwords given by their place to autologon, sqlplus, vncpasswd, rclone, bitsadmin and openssl stayed readable.",
+      "source": "review R15A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "be21bc129",
+          "e2415858b"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux. Formele rămase sunt la R17A-6.",
+        "tests": "SecretByPlaceTests"
+      }
+    },
+    {
+      "id": "R15A-6",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "At its end the application removes the folder of the engine's container with administrator rights; a link planted there could lead the removal elsewhere (read in the code, not tried).",
+      "source": "review R15A (2026-12-23); a remark without number and severity, both given by the documentation agent",
+      "evidence": {
+        "commits": [
+          "d943c0a85"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux. Pe Windows nu a fost încercată. Limită: o legătură pusă între verificare și ștergere nu este văzută.",
+        "tests": "MotorContainerFolderTests"
+      }
+    },
+    {
+      "id": "R15B-F1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "After „Schimbă scopul…” the next investigation of this station carried the act and the approver of before, with the new marking.",
+      "source": "review R15B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "28b236094"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "StationScopeFormTests.A_scope_changed_on_the_control_page_reaches_an_untouched_form_and_its_case"
+      }
+    },
+    {
+      "id": "R15B-F2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Going back in the assistant to a folder of another station left this station's act, approver, system and marking in the new case.",
+      "source": "review R15B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "28b236094"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "StationScopeFormTests.The_assistant_going_back_to_another_folder_takes_nothing_of_this_station_into_the_case"
+      }
+    },
+    {
+      "id": "R15B-F3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The transfers page mixed the clock of the computer with Romania's: in another time zone a stick connected minutes before was not shown as unregistered, and the proposed date was refused as future.",
+      "source": "review R15B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "cf13c4793"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "TransferClockTests.Now_and_the_day_are_those_of_romania_also_near_midnight"
+      }
+    },
+    {
+      "id": "R15B-F4",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "When one field of the scope was missing, the act, the approver and the purpose typed by the person were replaced by those of the station, without a word.",
+      "source": "review R15B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "28b236094"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "StationScopeFormTests.One_missing_field_is_filled_what_was_typed_stays_and_the_run_waits_for_a_second_press"
+      }
+    },
+    {
+      "id": "R15B-F5",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Any file named LogAnalyzer.Internet.exe, wherever it was, was left out of the program starts of the PCA lists.",
+      "source": "review R15B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "c3fe3c927"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "Q5PcaTests.Only_the_program_in_the_folder_of_this_application_is_not_a_start"
+      }
+    },
+    {
+      "id": "R15B-F6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The „Generat” time of the printed registers was the clock of the computer, without a zone.",
+      "source": "review R15B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "cf13c4793",
+          "de02e6e2e"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "RegisterPrintTests; OneClockInTextsTests.No_product_file_formats_a_time_with_the_clock_of_the_computer"
+      }
+    },
+    {
+      "id": "R16A-H1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A command of about 250 characters with nested brackets froze the import, the investigation and the live monitor: the work doubled with every bracket.",
+      "source": "review R16A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "b8f0e9f5a",
+          "3703e2baa"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ProtectionCommandsHostileTests.No_text_holds_the_judge; ProtectionCommandsHostileTests.Brackets_inside_each_other_are_followed_to_the_command"
+      }
+    },
+    {
+      "id": "R16A-H2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A log emptied by marking its chunks „prepared” was read as a log without events, with no warning (regression of wave 15).",
+      "source": "review R16A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "09aaab077"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux. Motorul (Rust) are testul lui, rulat de CI; aici nu a rulat.",
+        "tests": "EvtxHiddenRecordsTests.An_emptied_log_is_said_whatever_number_its_header_gives; EvtxHiddenRecordsTests.The_first_chunk_prepared_with_numbers_that_do_not_fit_the_file_is_said"
+      }
+    },
+    {
+      "id": "R16A-M1",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "One event written to break the reading of its fields ended every search with an error (regression of wave 15).",
+      "source": "review R16A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "f87f537bd"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "SearchMeaningTests.One_event_written_to_break_the_search_does_not_end_it; SearchMeaningTests.No_text_of_an_event_breaks_the_reading_of_its_fields"
+      }
+    },
+    {
+      "id": "R16A-M2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "„#>” in a later part of a script hid the commands before it from the rules (regression of wave 15).",
+      "source": "review R16A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "b8f0e9f5a",
+          "3703e2baa",
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux. Ce rămâne este la R16A-M2-R.",
+        "tests": "ProtectionCommandsHostileTests.The_end_of_a_comment_hides_nothing_when_the_part_before_is_not_known; ProtectionCommandsHostileTests.The_parts_before_say_whether_a_part_begins_inside_a_comment"
+      }
+    },
+    {
+      "id": "R16A-M3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Logs cleared and services stopped in a loop of cmd, and services named by a -DisplayName pattern, were not recognised.",
+      "source": "review R16A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "b8f0e9f5a"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ProtectionCommandsHostileTests.What_is_really_asked_is_seen"
+      }
+    },
+    {
+      "id": "R16A-L1",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The check of the customer package accepted the vendor's private key written in its own format.",
+      "source": "review R16A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "950103dce"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "eng/tests/Test-PackageLinks.ps1"
+      }
+    },
+    {
+      "id": "R16A-L2",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Long texts with many variables or loops held the judge of commands for tens of seconds.",
+      "source": "review R16A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "b8f0e9f5a"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ProtectionCommandsHostileTests.No_text_holds_the_judge"
+      }
+    },
+    {
+      "id": "R16A-L3",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The search did not reach the fields of an event placed in unusual elements, although the answer said that it had searched the fields.",
+      "source": "review R16A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "f87f537bd"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "SearchMeaningTests.A_text_is_found_wherever_somebody_puts_it"
+      }
+    },
+    {
+      "id": "R16A-L4",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A known name written by the numbers of its letters, in an old code page or in the genitive stayed readable in a masked export.",
+      "source": "review R16A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "83d259c10"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "MaskedKnownNamesTests.A_known_name_written_with_the_numbers_of_its_letters_is_masked; MaskedKnownNamesTests.The_genitive_of_a_known_name_is_masked"
+      }
+    },
+    {
+      "id": "R16A-M2-R",
+      "severity": "low",
+      "status": "open",
+      "disposition": "owner-decision",
+      "title": "A „#>” inside a quoted text ends a comment in the sheet of one script event.",
+      "source": "review R16A (2026-12-23), residual of R16A-M2",
+      "evidence": {
         "commits": [],
-        "note": "În reparare în valul 15.",
+        "note": "Nereparată: limită cunoscută, pusă de sesiunea principală pe lista celor acceptate (2026-12-23), de arătat proprietarului. Registrul nu are încă un rând „accepted”, deci rămâne deschisă până la decizia lui.",
         "tests": ""
+      }
+    },
+    {
+      "id": "R16B-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "EXEC-USERPATH-CORRELATED cited starts of the same program from other days and other computers: a true finding was called contradicted, and a person of another computer was named.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "c452086c0",
+          "dd83f2e5e"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "CorrelationCitesItsOwnRecordsTests.A_program_started_on_other_days_too_cites_only_the_start_beside_the_serious_finding; CorrelationCitesItsOwnRecordsTests.A_person_of_another_computer_is_never_the_user_of_the_program"
+      }
+    },
+    {
+      "id": "R16B-2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "DOWNLOAD-THEN-EXEC with a second program was called contradicted, because its window ended at the first one.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "c452086c0"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "CorrelationCitesItsOwnRecordsTests.A_download_with_two_programs_ends_with_the_last_cited_one"
+      }
+    },
+    {
+      "id": "R16B-3",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A reopened case denied the connections to outside addresses that the analysis had found.",
+      "source": "review R16B (2026-12-23); the review gave MEDIUM/HIGH",
+      "evidence": {
+        "commits": [
+          "e3c19cce4",
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux. Conexiunile fără adresă se află numai la o analiză nouă, iar raportul o spune.",
+        "tests": "OutsideConnectionsTests.A_case_that_keeps_the_addresses_says_the_same_when_it_is_reopened; OutsideConnectionsTests.A_case_that_lost_the_addresses_says_that_it_cannot_know"
+      }
+    },
+    {
+      "id": "R16B-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An ordinary shortcut named as a document was told as a disguised program that ran.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "12cf7c828"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "Wp14DisguisedNameTests.A_shortcut_is_judged_by_what_it_opens"
+      }
+    },
+    {
+      "id": "R16B-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A disguised program with a long name was missed, because Prefetch cuts the name at 29 characters.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "12cf7c828",
+          "c452086c0"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "Wp14DisguisedNameTests.Disguised_names_are_seen; CorrelationCitesItsOwnRecordsTests.A_long_program_name_that_Prefetch_cuts_is_read_from_the_files_it_loaded"
+      }
+    },
+    {
+      "id": "R16B-6",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A cancelled download of 0 bytes was told as a download.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "12cf7c828",
+          "e3c19cce4"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "Wp14DisguisedNameTests.A_download_that_was_not_finished_is_said_so; OutsideConnectionsTests.A_cancelled_or_empty_download_is_not_told_as_a_download"
+      }
+    },
+    {
+      "id": "R16B-7",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A finding asked for the network connections of a tool although they were in the case.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "193ecd9bc"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "MissingEvidenceTextsTests"
+      }
+    },
+    {
+      "id": "R16B-8",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An import whose first time was empty refused its rows with the false reason „nicio zi peste 12”.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "9ee620a63",
+          "905343075"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "LeftOutImportTests.A_first_time_that_is_empty_unreadable_or_of_another_form_does_not_hide_the_order_of_day_and_month"
+      }
+    },
+    {
+      "id": "R16B-9",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Two copies of one unknown profile were told as several profiles.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d4968c915"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "MediaMountOwnerTests.Two_copies_of_one_unknown_profile_are_not_several_profiles"
+      }
+    },
+    {
+      "id": "R16B-10",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An import replaced what was loaded without asking when the working database could not be read.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "9ee620a63"
+        ],
+        "note": "Reparată și unită; verificată prin citirea codului la 5c4a86095. Nu are un test al ei.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R16B-11",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The files that an import did not read were not named in the reports.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "9ee620a63"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "LeftOutImportTests.Every_file_not_read_is_named_also_one_without_extension"
+      }
+    },
+    {
+      "id": "R16B-12",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "In event 4688 the identifier of the process that started the new one was labelled as that of the new process.",
+      "source": "review R16B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "5180901ba"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "SheetTruthV7Tests.In_4688_the_process_id_is_the_one_that_started_the_new_process"
+      }
+    },
+    {
+      "id": "R17A-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Deleting the key of the sealed audit and its seal, with or without the witness, made an edited list of accounts and forged entries good at the next start.",
+      "source": "review R17A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux. Trei teste din AuthStoreProtectionTests nu trec pe Linux (cauze cunoscute, ale platformei); pe Windows le rulează CI. Limită: pe o stație cu tot șters, și martorul, nu rămâne nicio urmă.",
+        "tests": "EarlierAuditTests.A_forged_list_with_its_forged_entry_is_not_made_good_by_deleting_the_key; EarlierAuditTests.A_whole_audit_that_lost_its_key_and_its_seal_waits_for_the_primary_administrator; AuthStoreProtectionTests"
+      }
+    },
+    {
+      "id": "R17A-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A command of the printed report that breaks on two lines ran the text hidden in a name.",
+      "source": "review R17A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "HostileNamesInCommandsTests.A_command_broken_in_two_by_the_printed_page_still_runs_nothing_of_the_name"
+      }
+    },
+    {
+      "id": "R17A-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A register file whose letters had been lost as „?” was accepted, with the damaged names.",
+      "source": "review R17A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "Wp14RegisterTests.A_letter_lost_in_a_file_without_diacritics_refuses_the_row"
+      }
+    },
+    {
+      "id": "R17A-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A step of the investigation that failed left the result of an earlier run, and the reopened case showed it as current (regression).",
+      "source": "review R17A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "StepsNotEndedTests"
+      }
+    },
+    {
+      "id": "R17A-5",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The table of a policy's result and the question before undoing it showed only the title written by the author, not the real setting.",
+      "source": "review R17A (2026-12-23); read, not proven",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlAnswersAndDaysTests.A_title_written_by_the_author_of_a_policy_is_followed_by_the_setting_it_changes"
+      }
+    },
+    {
+      "id": "R17A-6",
+      "severity": "low",
+      "status": "open",
+      "disposition": "owner-decision",
+      "title": "Passwords in „autologon.exe on LAB P”, „vncpasswd /P” and „rclone obscure ~P” stay readable in a masked report.",
+      "source": "review R17A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "Nereparată: limită cunoscută, pusă de sesiunea principală pe lista celor acceptate (2026-12-23), de arătat proprietarului. Registrul nu are încă un rând „accepted”, deci rămâne deschisă până la decizia lui.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R17B-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The investigation read the transfer register in the zone of the station: an approved exit became an unjustified one on a computer set to another zone.",
+      "source": "review R17B (2026-12-23); the review gave no numbers, they follow its order",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ClassifiedAccessTests"
+      }
+    },
+    {
+      "id": "R17B-2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Checks S08 and S04 judged the day before the first day of the order, and just after midnight left out the work of the day.",
+      "source": "review R17B (2026-12-23); the review gave no numbers, they follow its order",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlAnswersAndDaysTests.An_intervention_of_the_day_before_the_order_is_not_judged_and_one_of_its_first_day_is; ControlAnswersAndDaysTests.An_update_installed_the_day_before_the_order_is_not_asked_about; ControlAnswersAndDaysTests.Half_an_hour_after_midnight_the_work_of_today_is_in_the_period"
+      }
+    },
+    {
+      "id": "R17B-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The period of an earlier order stayed on the page after a scope whose order had ended.",
+      "source": "review R17B (2026-12-23); the review gave no numbers, they follow its order",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlAnswersAndDaysTests.The_days_of_the_order_before_leave_with_it_also_when_the_new_one_has_ended"
+      }
+    },
+    {
+      "id": "R17B-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A row of a register with more values than its header was added with its values moved and the last one lost.",
+      "source": "review R17B (2026-12-23); the review gave no numbers, they follow its order",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "Wp14RegisterTests.A_line_with_more_values_than_the_header_names_is_refused_because_its_values_moved"
+      }
+    },
+    {
+      "id": "R17B-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An answer changed from NU to Da and back lost the measure, the person and the term already written.",
+      "source": "review R17B (2026-12-23); the review gave no numbers, they follow its order",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlAnswersAndDaysTests.An_answer_changed_to_Da_and_back_keeps_the_measure_somebody_wrote"
+      }
+    },
+    {
+      "id": "R17B-6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A check that could be read for the first time was told as „înrăutățită”.",
+      "source": "review R17B (2026-12-23); the review gave no numbers, they follow its order",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlAnswersAndDaysTests.What_was_read_for_the_first_time_and_waits_for_the_organisation_is_not_said_to_be_worse"
+      }
+    },
+    {
+      "id": "R17B-7",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A quotation mark that was not closed swallowed the people after it into one cell of the register, without a warning.",
+      "source": "review R17B (2026-12-23); the review gave no numbers, they follow its order",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "Wp14RegisterTests.A_quotation_mark_out_of_its_place_refuses_its_line_and_keeps_the_next_people; Wp14RegisterTests.A_name_that_swallowed_the_next_lines_is_refused_with_the_last_of_them; ProcedureProfileTests.A_line_that_cannot_be_read_as_one_row_is_refused_by_its_number_and_the_others_stay"
+      }
+    },
+    {
+      "id": "R17B-8",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Page 1 of the control report said that nothing nonconforming was found although the controller had answered NU.",
+      "source": "review R17B (2026-12-23); the review gave no numbers, they follow its order",
+      "evidence": {
+        "commits": [
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlAnswersAndDaysTests.A_NU_of_the_controller_is_in_the_headline_in_the_count_and_in_the_next_steps"
+      }
+    },
+    {
+      "id": "R17B-9",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A complete form with another act than the confirmed one of the station ran without a word.",
+      "source": "review R17B (2026-12-23); the review gave no numbers, they follow its order; read, not proven; severity assigned by the documentation agent",
+      "evidence": {
+        "commits": [
+          "8f4af7171",
+          "5c4a86095"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "StationScopeFormTests.A_complete_form_written_before_another_scope_of_the_station_was_confirmed_waits_once"
+      }
+    },
+    {
+      "id": "T6-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The approver and the number of copies of a transfer passed to the next one, in the register and in its PDF.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "77522ff60"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "TransferOneActTests.The_approver_the_witness_the_copies_and_the_classification_are_emptied_after_a_transfer"
+      }
+    },
+    {
+      "id": "T6-2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Deleting all the data of the application gave an ordinary first start, and the application wrote over the witness of the deleted audit.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "b53009647",
+          "3126a96bd",
+          "b1ff509ed",
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux. Este o consemnare, nu o împiedicare. Limită: cine șterge și martorul nu lasă nicio urmă.",
+        "tests": "EarlierAuditTests.Everything_deleted_is_said_on_the_first_window_written_first_under_the_new_seal_and_the_old_witness_is_kept"
+      }
+    },
+    {
+      "id": "T6-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The second person was asked to approve a policy without seeing its settings.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "865f4ab06"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "PolicyReviewTests.The_second_person_sees_the_settings_before_the_approval_button"
+      }
+    },
+    {
+      "id": "T6-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A policy whose application was undone stayed „Verificată”, with no row about it in the history.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "865f4ab06"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "PolicyReviewTests.A_rollback_is_written_in_the_state_and_the_history_and_an_old_store_still_opens"
+      }
+    },
+    {
+      "id": "T6-5",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A register printed with unsaved rows was said to match the saved file.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "32098ac22"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Primul test a trecut pe Linux; al doilea cere Windows și îl rulează CI.",
+        "tests": "RegisterHonestyTests.Rows_that_are_not_in_the_file_are_never_said_to_match_it; RegisterHonestyTests.Printing_with_unsaved_rows_asks_first"
+      }
+    },
+    {
+      "id": "T6-6",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A CSV saved in the Romanian code page lost letters of people's names without a word.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "7e85ee281",
+          "de02e6e2e",
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Primul test cere Windows și îl rulează CI; celelalte două au trecut pe Linux.",
+        "tests": "RegisterHonestyTests.A_csv_keeps_the_romanian_names_in_every_encoding_excel_writes; RegisterHonestyTests.A_letter_that_excel_itself_lost_refuses_the_row; Wp14RegisterTests.A_letter_lost_in_a_file_without_diacritics_refuses_the_row"
+      }
+    },
+    {
+      "id": "T6-7",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A column with an unrecognised name was left out without a word, and with it the date at which a clearance ends.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "9e25cf6ab"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite cer Windows: le rulează CI, pe Linux nu au rulat.",
+        "tests": "RegisterHonestyTests.A_column_named_otherwise_is_recognised_or_named_and_asked_about"
+      }
+    },
+    {
+      "id": "T6-9",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The Active Directory and local accounts reports had no marking, station, unit or author, and cited references that they called unconfirmed.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "f85d0a280"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "U11AdReportTests.The_header_names_station_unit_author_and_the_clock; U11AdReportTests.The_matrix_cites_no_reference_it_calls_unconfirmed"
+      }
+    },
+    {
+      "id": "T6-10",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A second press on „Verifică și activează” ended the application at activation.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "8a050cf66"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "FirstWindowsAnswerOnceTests"
+      }
+    },
+    {
+      "id": "T6-13",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An account written for two persons entered the register without a warning, and findings named the first of them.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "a81561a65",
+          "3126a96bd"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "RegisterHonestyTests.An_account_of_two_persons_is_named_on_both_rows_and_attributed_to_neither; SharedRegisterAccountTests.An_account_given_to_two_people_is_to_verify"
+      }
+    },
+    {
+      "id": "T6-14",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The transfer register of an isolated network said „stație conectată”.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "cf13c4793"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "TransferClockTests.The_head_of_the_report_names_the_station_by_its_edition"
+      }
+    },
+    {
+      "id": "T6-15",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Accounts were called missing from the users register after their row had been saved, until a restart.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "eef4dd3d3"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "AccountsPageDecisionsTests.The_accounts_without_a_row_in_the_users_register_are_read_again_each_time_the_page_is_opened"
+      }
+    },
+    {
+      "id": "T6-16",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "After a policy was applied, the plan still said that its settings were to be changed.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "865f4ab06"
+        ],
+        "note": "Reparată și unită; verificată prin citirea codului la 5c4a86095. Nu are un test al ei.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "T6-18",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The first screen said that the system handles classified information although no level had been set.",
+      "source": "tester T6 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "869062916"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ModuleCatalogTests.The_sign_in_notice_states_only_what_the_application_does"
+      }
+    },
+    {
+      "id": "T7-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A finding from the evidence of another station was placed on the computer that ran the analysis.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "e8881a9bf",
+          "2b0af7de0",
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "EvidenceStationAndStepTests.Evidence_brought_from_another_station_puts_no_finding_on_this_computer; StationIdentityTests"
+      }
+    },
+    {
+      "id": "T7-2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The controller's NU was missing from the conclusion of the control report, which said that every nonconformity had a measure.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "68ece198c",
+          "3872ee220"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlReportPage1Wave16Tests.A_NU_of_the_controller_reaches_the_conclusion_with_its_note_and_the_unanswered_are_counted; ControlManualMeasureTests.A_NU_answer_adds_a_measure_row_and_taking_it_back_removes_it"
+      }
+    },
+    {
+      "id": "T7-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The measure for a check that cannot be CONFORM could never be closed.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "aa78f5373",
+          "68ece198c",
+          "3872ee220"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux. N01 tot nu poate fi CONFORM; ofițerul închide măsura cu motiv și nume.",
+        "tests": "ControlReportPage1Wave16Tests.The_officer_closes_a_DE_VERIFICAT_measure_with_reason_and_name_and_it_is_not_said_as_constated; ControlNothingReadTests.Start_message_present_is_conform_and_recommendations_are_not_broken_rules"
+      }
+    },
+    {
+      "id": "T7-4",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The comparison with the earlier control called „remediate” checks at which nothing had been remedied.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "68ece198c"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlReportPage1Wave16Tests.Only_a_non_conformity_that_became_CONFORM_is_called_remedied"
+      }
+    },
+    {
+      "id": "T7-5",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Checks were CONFORM although nothing had been read (A17, N05), and P42 named holders of a right that nobody had.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "ee08f9c0a",
+          "b1ff509ed"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlNothingReadTests.Nothing_read_gives_no_conform_check; ControlNothingReadTests.Right_held_by_nobody_is_said_so"
+      }
+    },
+    {
+      "id": "T7-6",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Checks N05 and P31 cited a Windows source that the application does not read.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "ee08f9c0a"
+        ],
+        "note": "Reparată și unită; verificată prin citirea codului la 5c4a86095. Nu are un test al ei.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "T7-7",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The re-verification of the evidence counted the earlier reports of the application as evidence.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "68ece198c"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlReportPage1Wave16Tests.An_earlier_report_in_the_case_is_not_evidence_and_a_changed_one_is_still_said"
+      }
+    },
+    {
+      "id": "T7-8",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The period of the control began on the day before the first day of the order.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "f7d6df2c8"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "StationControlPeriodTests.The_control_starts_at_midnight_of_the_first_day_of_the_order_not_the_evening_before"
+      }
+    },
+    {
+      "id": "T7-10",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "One source that could not be read ended the whole investigation of the station.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "e8881a9bf",
+          "a7d1a18fc"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "EvidenceStationAndStepTests.A_collector_that_throws_is_a_gap_of_its_source_and_the_investigation_ends; StationControlPeriodTests.An_unreadable_application_audit_is_a_failed_gap_under_the_name_the_checks_look_for"
+      }
+    },
+    {
+      "id": "T7-11",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "At the second control the page said that there was no earlier control, and that a typed anchor code had not been typed.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "a7d1a18fc"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "StationControlPeriodTests.The_stations_missing_code_is_not_explained_by_a_missing_control_when_there_is_one"
+      }
+    },
+    {
+      "id": "T7-12",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An administrator was told to run the application as administrator.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "ee08f9c0a"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlNothingReadTests.An_administrator_is_never_told_to_run_as_administrator"
+      }
+    },
+    {
+      "id": "T7-15",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Checks P41 and P46 were NECONFORM with only an American standard behind them.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "aa78f5373"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux. Verificările P40, P42-P45 și P47 au mai departe numai un standard american în spate.",
+        "tests": "StationChecksStigTests.P41_level_below_5_is_a_recommendation; StationChecksStigTests.P46_enabled_or_absent_is_DeVerificat_on_every_station"
+      }
+    },
+    {
+      "id": "T7-16",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The first control of a station asked for a code that only an earlier control can give.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "68ece198c",
+          "aa78f5373"
+        ],
+        "note": "Reparată și unită; verificată prin citirea codului la 5c4a86095. Nu are un test al ei.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "T7-17",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Checks that had read nothing advised to find who had done it.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "aa78f5373"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "ControlNothingReadTests.Advice_fits_what_was_found"
+      }
+    },
+    {
+      "id": "T7-24",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The page said that the report had no marking after the level SECRET had been saved in the profile.",
+      "source": "tester T7 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "a7d1a18fc"
+        ],
+        "note": "Reparată și unită; verificată prin citirea codului la 5c4a86095. Nu are un test al ei.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "T8-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The report said that nothing was found although four of the five files brought by the client had not been read.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "f7b01c223",
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "UnreadEvidenceTests"
+      }
+    },
+    {
+      "id": "T8-2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The report did not answer who deleted the files, although the deletions were in the evidence.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "0d7c692d7",
+          "5c95a9fcd",
+          "8f4af7171",
+          "5c4a86095"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "DeletionsTests; SavedDeletionsTests"
+      }
+    },
+    {
+      "id": "T8-3",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The full form put this computer beside the evidence of the client and left out 15 of its 21 files without a word.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "2c7378fbe"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "BroughtEvidenceTests.Adding_brought_files_turns_the_collection_from_this_station_off_and_says_so; BroughtEvidenceTests.The_folder_of_the_form_takes_every_file_the_assistant_takes_and_says_what_will_not_be_read"
+      }
+    },
+    {
+      "id": "T8-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An event 4663 with the right to delete was shown as „Fișier folosit”.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "b033f95c5"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "EventSummaryTests.A_deletion_right_is_read_from_the_codes_and_from_the_text_of_an_export_and_never_called_a_deletion"
+      }
+    },
+    {
+      "id": "T8-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The button „Închidere caz” did not close the case, while the audit of the case recorded case.closed.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "c1eca488c",
+          "b42b2fc7e"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "CaseSealTests.Register_prints_show_the_heads_and_do_not_close_the_case"
+      }
+    },
+    {
+      "id": "T8-6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An import of a folder of evidence gave 0 events and did not name five of the files that it had not read.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "9ee620a63"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "LeftOutImportTests.Every_file_not_read_is_named_also_one_without_extension; LeftOutImportTests.A_folder_made_of_what_only_the_case_reads_is_asked_about_first"
+      }
+    },
+    {
+      "id": "T8-7",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "After a restart Home said that there were no data although cases had been saved.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "3bd0b44b2"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "HomeSaleV11Tests.No_page_says_there_are_no_data_while_cases_are_saved_or_data_are_loaded"
+      }
+    },
+    {
+      "id": "T8-8",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The import refused the timeline written by the application while naming it among the tables that it reads.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "9ee620a63"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "LeftOutImportTests.The_timeline_of_a_case_and_the_journal_are_sent_to_their_page"
+      }
+    },
+    {
+      "id": "T8-9",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The status line gave a case the problem of another import.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "9ee620a63",
+          "905343075"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "LeftOutImportTests.The_sentence_about_a_case_never_gets_the_problems_of_an_import"
+      }
+    },
+    {
+      "id": "T8-10",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The sheet of an event from a CSV export said that it had no account, session or process, although its text has them.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "5180901ba"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "SheetTruthV7Tests.An_event_of_a_csv_export_is_related_by_what_its_text_says_and_never_told_it_has_no_account"
+      }
+    },
+    {
+      "id": "T8-11",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The search promised the open case but did not look into its timeline.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "9ee620a63"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "SearchBoxTests.A_clients_word_finds_the_other_names_of_the_same_thing_also_in_the_timeline_of_the_case"
+      }
+    },
+    {
+      "id": "T8-14",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Sources that the assistant called missing were absent from the missing sources of the result.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "f7b01c223"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "UnreadEvidenceTests.What_the_assistant_says_is_missing_is_said_by_the_result_too"
+      }
+    },
+    {
+      "id": "T8-16",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Quiet days of a source that writes only when something happens were told as a possible emptied log.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "371e8f247"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "CoverageTimelineTests.A_source_that_writes_only_when_something_happens_has_no_gaps"
+      }
+    },
+    {
+      "id": "T8-17",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The accounts page and its report called a connected station isolated.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "1fc20274a",
+          "8f4af7171"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "V9PagesTests.The_accounts_page_speaks_of_an_isolated_station_only_in_Insula"
+      }
+    },
+    {
+      "id": "T8-20",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A new investigation kept the purpose written for the client before.",
+      "source": "tester T8 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "2c7378fbe"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "BroughtEvidenceTests.A_new_investigation_does_not_start_with_the_purpose_of_the_one_before"
+      }
+    },
+    {
+      "id": "T9-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Under the open case of another station, Home showed the figures and the code of the control of this one.",
+      "source": "tester T9 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "3bd0b44b2"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "HomeSaleV11Tests.The_case_result_stands_under_its_sentence_and_the_control_card_has_its_own_title"
+      }
+    },
+    {
+      "id": "T9-12",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "After an error the device monitor went on saying that it was reading the devices.",
+      "source": "tester T9 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "f3732392c"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "V9PagesTests.Any_error_ends_the_reading_with_a_sentence_and_the_line_keeps_its_place"
+      }
+    },
+    {
+      "id": "T9-16",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "After an import of registry data the page still said that there were no data.",
+      "source": "tester T9 (2026-12-23); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [
+          "3bd0b44b2",
+          "9ee620a63"
+        ],
+        "note": "Reparată și unită; verificată în cod la 5c4a86095. Testele numite au trecut pe Linux.",
+        "tests": "HomeSaleV11Tests.No_page_says_there_are_no_data_while_cases_are_saved_or_data_are_loaded"
       }
     }
   ]
