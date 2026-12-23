@@ -270,6 +270,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 var readOnlyReasons = _investigation.Loaded?.ReadOnlyReasons;
                 h = HomeBuilder.Build(r, r.Case, null, readOnlyReasons);
+                ForgetStatusOfAnotherCase(r.Case.Root);
                 HasCase = true;
                 CaseTitle = $"{r.Case.Info.Name} ({r.Case.Info.CaseId})";
                 IsReadOnly = _investigation.IsReadOnlyCase;
@@ -278,6 +279,7 @@ namespace LogAnalyzer.UI.ViewModels
             else
             {
                 h = HomeBuilder.NoCase();
+                ForgetStatusOfAnotherCase("");
                 HasCase = false; CaseTitle = ""; IsReadOnly = false; ReadOnlyNotice = "";
             }
             Attention = h.Attention; AttentionLabel = h.AttentionLabel; Problem = h.Problem; Seriousness = h.Seriousness; Trust = h.Trust; Found = h.Found;
@@ -285,6 +287,15 @@ namespace LogAnalyzer.UI.ViewModels
             NextSteps.Clear(); foreach (var s in h.NextSteps) NextSteps.Add(s);
             CoverageRows.Clear(); foreach (var row in h.Coverage.Rows) CoverageRows.Add(row);
             CoverageSentences.Clear(); foreach (var line in CoverageStory.Lines(h.Coverage)) CoverageSentences.Add(line);
+        }
+
+        private string? _casePlace;
+
+        /// <summary>„Caz deschis: X.” is about X: once another case (or none) is shown it goes, so two cases never stand as open.</summary>
+        private void ForgetStatusOfAnotherCase(string root)
+        {
+            if (!string.IsNullOrEmpty(_casePlace) && !string.Equals(_casePlace, root, StringComparison.OrdinalIgnoreCase)) OpenStatus = "";
+            _casePlace = root;
         }
 
         /// <summary>
