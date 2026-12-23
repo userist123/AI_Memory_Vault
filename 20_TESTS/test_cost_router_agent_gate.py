@@ -227,6 +227,7 @@ OTHER_WORK = ["Translate the release notes into Romanian", "Write a short README
 @pytest.mark.parametrize("brief", OTHER_WORK)
 def test_a_stronger_model_the_caller_names_is_kept_up_to_the_tier_of_the_session(env, stype, brief):
     shipped_agents(env)
+    brief += "\nOpus because: the smaller model could not do it last time"  # what implementation work takes for it
     for given in ("opus", "opus[1m]"):
         assert spawn(env, brief, stype, model=given) == {}, given
     out = spawn(env, brief, stype, SONNET, model="opus")

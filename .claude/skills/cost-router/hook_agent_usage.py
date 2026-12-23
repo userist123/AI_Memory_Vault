@@ -69,7 +69,7 @@ def report(session: Path, policy: dict) -> str:
     files = agent_files(session)
     if not files:
         return f"session {_name(session.stem, 60)}: no agents"
-    agents, silent, models, types, total = [], 0, {}, {}, Counter()
+    agents, silent, models, types, total, unpriced = [], 0, {}, {}, Counter(), set()
     for path in files:
         try:
             rows = requests(path)
@@ -79,25 +79,26 @@ def report(session: Path, policy: dict) -> str:
         kind, own, whole = _agent_type(path), {}, Counter()
         for row in rows:
             model, tally = str(row["model"]), _tally(row, policy)
-            for group, key in ((own, model), (models, model), (types, kind)):
+            ran = f"{_name(model, 40)} {_name(row['effort'], 12)}".rstrip()
+            unpriced |= {model} if tally["unpriced"] else set()
+            for group, key in ((own, ran), (models, ran), (types, kind)):
                 group.setdefault(key, Counter()).update(tally)
             whole.update(tally)
         total.update(whole)
         main = max(own, key=lambda m: (own[m]["usd"], own[m]["requests"]), default="-")
         more = f" +{len(own) - 1}" if len(own) > 1 else ""
-        agents.append((f"{_name(kind, 25):<26}{_name(main, 25)}{more}", whole))
+        agents.append((f"{_name(kind, 24):<25}{_name(main, 27)}{more}", whole))
 
     lines = [f"session {_name(session.stem, 60)}: {len(files)} agents, {total['requests']:,} requests"]
     lines += _table("Agents with the highest cost", agents)
-    lines += _table("By model", [(_name(m, 54), t) for m, t in models.items()])
+    lines += _table("By model and effort", [(_name(m, 54), t) for m, t in models.items()])
     lines += _table("By agent type", [(_name(k, 54), t) for k, t in types.items()])
     lines += _table("Sum", [("all agents", total)])
     lines += ["", "Dollars are list prices from the policy; a subscription counts its limits in its own way. Written includes new input."]
     if silent:
         lines.append(f"Agents without a readable request: {silent}")
-    unpriced = sorted(m for m, t in models.items() if t["unpriced"])
     if unpriced:
-        names = ", ".join(_name(m, 40) for m in unpriced[:5]) + (f" and {len(unpriced) - 5} more" if len(unpriced) > 5 else "")
+        names = ", ".join(_name(m, 40) for m in sorted(unpriced)[:5]) + (f" and {len(unpriced) - 5} more" if len(unpriced) > 5 else "")
         lines.append(f"Without a price in the policy, not in the dollars: {names}")
     return "\n".join(lines)
 

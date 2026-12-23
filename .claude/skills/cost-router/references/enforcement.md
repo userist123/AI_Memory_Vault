@@ -142,7 +142,7 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   registration of `hook_agent_usage.py` under `PostToolUse` does nothing; `install.py` removes it from the user settings.
 - **Report**: `python .claude/skills/cost-router/hook_agent_usage.py --report [session]` (a session id, the path of a
   transcript, or nothing: the newest session of the current folder) prints the 20 agents with the highest cost, one line
-  for the rest, the totals by model and by agent type and the sum: requests, tokens, dollars at the policy's list prices.
+  for the rest, the totals by model and effort and by agent type and the sum: requests, tokens, dollars at the policy's list prices.
   A model without a price is named as unpriced. Read-only; no description, brief or answer is printed.
 - **State line**: after a compaction `hook_repo_map.py` adds one `cost-router:` line with the route, the main-session
   calls and the number of agents; the dollars are only in the report, because they need every transcript read
@@ -189,6 +189,20 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   range, so `model: opus` becomes sonnet there. To run tests or a linter is such a check; to write a test, or to work until they
   pass, is not. For other work an explicit stronger model is kept up to the session tier, and implementation work never runs below
   the model of its class, whatever the caller names.
+- **Opus for ordinary implementation work takes more than its name in the call.** The model of the class (Sonnet) does it,
+  with a note, unless one of these holds: a check failed on that model in this prompt and still fails (`lib/check.py run
+  --tier sonnet`), the brief has a line of its own `Opus because: <what sonnet cannot do here>` (at least 20 characters),
+  the brief carries a detected risk, or the owner wrote `#escalate`. A review, a design and work without a class keep the
+  model that is named.
+- **The effort is decided with the model.** An agent whose call and definition name none runs at the level of the session, up
+  to `max`, when it runs on the session's model; so the gate writes the level into the call:
+  - the effort in the agent's definition stays; without one the level of the task class counts (look-up `low`, implementation
+    `medium`, review `high`); risky work gets at least `high`;
+  - work without a class, design and frontier work gets at most `high`, and never more than the session itself runs at;
+  - a level the caller names may lie one step above the work. More is lowered, less than a review or risky work needs is
+    raised, each with a note. `max` takes the owner's `#escalate`; the Fable agents never go above their definition;
+  - nothing is written for a Claude Code before 2.1.292, which does not know the field, or when the transcript names no version.
+  A Workflow starts its agents without this gate: name `model`, `effort` and `agentType` for each of them.
 - R2-1: the agent default is read from the project `.claude/agents/<type>.md`, then the user `~/.claude/agents/<type>.md`
   (matched by directory listing; the type name is never a path). A plugin type (`a:b`), a path-like name, a non-built-in
   type with no agent file, an unreadable file or an unrecognised `model:` is UNKNOWN -> session tier + note, even with

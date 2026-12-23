@@ -117,7 +117,7 @@ def test_every_kind_of_agent_counts_and_the_sums_are_right(session, usage):
             "workflow-step small-1 1 2,000,000 0 0 10.0000",
             "Explore other-2 1 1,000,000 0 1,000,000 unpriced",
             "Explore - 0 0 0 0 0.0000"],
-        "By model": [
+        "By model and effort": [
             "big-1 8 7,000,000 5,000,000 5,000,000 139.0000",
             "small-1 2 7,000,000 0 1,000,000 50.0000",
             "other-2 1 1,000,000 0 1,000,000 unpriced"],
@@ -132,6 +132,20 @@ def test_every_kind_of_agent_counts_and_the_sums_are_right(session, usage):
     assert "Without a price in the policy, not in the dollars: other-2" in text.splitlines()
 
 
+def test_the_effort_of_every_request_is_reported(session, usage):
+    """An agent at the level of the session is the costly case, so it has to be seen: one line per model and level."""
+    def at(ident, **levels):
+        return {**answer(ident, out=1), **levels}
+    agent(session, "deep", "web-fetch", at("a", effort="max", perTurnEffort="max"), at("b", effort="max", perTurnEffort="max"))
+    agent(session, "turn", "Explore", at("c", effort="high", perTurnEffort="low"))      # the level of that turn counts
+    agent(session, "field", "Explore", at("d", effort="medium"), at("e", effort={"level": "max"}), at("f", effort="x" * 500))
+    found = tables(usage.report(session, POLICY))
+    assert found["By model and effort"][0] == "big-1 max 2 0 0 2,000,000 40.0000"
+    assert sorted(row.split(" 1 ")[0] for row in found["By model and effort"][1:]) == ["big-1", "big-1 low", "big-1 medium",
+                                                                                      "big-1 " + "x" * 11 + "~"]
+    assert found["Agents with the highest cost"][1].startswith("web-fetch big-1 max 2 ")
+
+
 def test_only_the_printed_rows_are_limited(session, usage):
     for i in range(1, 26):  # $20 to $500; the five cheapest are 1+2+3+4+5 = 15 million tokens, $300
         agent(session, str(i), f"kind-{i}", answer(f"m{i}", f"model-{i}", out=i))
@@ -140,7 +154,7 @@ def test_only_the_printed_rows_are_limited(session, usage):
     agents = found["Agents with the highest cost"]
     assert agents[0] == "kind-25 model-25 1 0 0 25,000,000 500.0000" and len(agents) == 21
     assert agents[19].startswith("kind-6 ")
-    for title in ("Agents with the highest cost", "By model", "By agent type"):
+    for title in ("Agents with the highest cost", "By model and effort", "By agent type"):
         assert len(found[title]) == 21 and found[title][20] == "5 more 5 0 0 15,000,000 300.0000", title
     assert found["Sum"] == ["all agents 25 0 0 325,000,000 6,500.0000"]
 

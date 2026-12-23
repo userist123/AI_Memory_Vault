@@ -29,6 +29,9 @@ Default: one implementation agent at a time. Several writers may run at once onl
 
 - **Name an `agentType` for every agent.** Without one it carries every tool and skill of the session through each
   request, up to 60,000 tokens. `workflow-step` is the neutral role for a step that fits no other.
+- **Name a `model` and an `effort` too, or a role that has both.** No hook sees these agents one by one, and without them
+  each runs on the model of the session at its level, up to `max`. Look-up: haiku, low. Implementation: sonnet, medium
+  (`workflow-step` as it is). Design, comparison, judging: opus, high.
 - **What agents share.** The first request of an agent writes tools, system prompt, project context and brief to the
   cache. A Workflow holds agents with the same role, model, effort, schema and working directory for up to five seconds,
   until the first one is answered. The others then read tools and system prompt from the cache, on Opus and Sonnet at

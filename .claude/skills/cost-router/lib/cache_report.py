@@ -46,7 +46,7 @@ def _split(usage: dict) -> dict:
 
 
 def requests(path) -> list:
-    """One entry per request, in order: model, tokens, context, when it was sent, and what the agent waited for before it.
+    """One entry per request, in order: model, effort, tokens, context, when it was sent, and what the agent waited for.
     It was sent when the agent had been given the last thing; an answer is recorded in several pieces with one id."""
     rows, by_id, began, waits, given = [], {}, {}, Counter(), 0.0
 
@@ -70,7 +70,9 @@ def requests(path) -> list:
             return
         tokens, row = _split(message["usage"]), by_id.get(message.get("id"))
         if row is None:
+            level = record.get("perTurnEffort") or record.get("effort")
             row = by_id[message.get("id")] = {"model": message.get("model"), "start": given or at,
+                                              "effort": level if isinstance(level, str) else "",
                                               "waited_for": max(waits, key=waits.get) if waits else NO_TOOL}
             rows.append(row)
             waits, given = Counter(), 0.0

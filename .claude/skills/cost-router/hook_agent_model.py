@@ -1344,6 +1344,21 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
     return target, d
 
 
+WHY_OPUS = re.compile(r"(?im)^[\s>*#-]*(?:why opus|opus because|de ce opus|opus pentru c[aă])\b[\s:,*-]*\S.{19}")
+
+
+def _opus_without_reason(policy, d, stype: str, target, tool_input: dict, sid, state: dict) -> bool:
+    """Implementation work on Opus only because the call names it. What the class runs on was enough for most of it, so
+    more takes a detected risk, the owner's #escalate, a check that failed on that model in this prompt, or a line in the
+    brief that says why. A review, a design and whatever has no class keep the model that is named."""
+    ordinary = d.task_class == "implement" or d.task_class == "unclassified" and any(m in stype for m in WORKER_MARKS)
+    if not ordinary or target != "opus" or _alias(policy, tool_input.get("model")) not in ("opus", "fable"):
+        return False
+    if _risk_label(d) or _review_brief(d) or state.get("escalation_authorized") is True or WHY_OPUS.search(_brief(tool_input)):
+        return False
+    return _failed_ladder(sid, state.get("epoch"), {policy.task_classes["implement"].model}) is None
+
+
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 EFFORT_SINCE = (2, 1, 292)  # the first Claude Code whose Agent tool takes an `effort`
 MAIN_SESSION_CLASSES = ("unclassified", "design", "frontier")  # their effort in the policy is meant for the main session:
@@ -1458,9 +1473,9 @@ def _executor_budget(raw: dict):
     return n, None
 
 
-def _failed_ladder(sid: str, epoch: str):
-    """The label of a check that, in this session and prompt epoch, has a FAILED receipt from a sonnet-tier attempt
-    and one from an opus-tier attempt, and whose newest receipt is still failing; else None."""
+def _failed_ladder(sid: str, epoch: str, needed=frozenset({"sonnet", "opus"})):
+    """The label of a check that, in this session and prompt epoch, has a FAILED receipt from an attempt of each tier in
+    `needed`, and whose newest receipt is still failing; else None."""
     import check  # noqa: E402  (the hook's own lib: receipts live under ~/.claude/cache, never in the project)
     groups: dict = {}
     for r in check.all_receipts(session=sid):  # sorted oldest first
@@ -1470,7 +1485,7 @@ def _failed_ladder(sid: str, epoch: str):
         if rs[-1]["exit"] == 0:
             continue  # the check passes now: nothing is left to execute
         tiers = {r.get("tier") for r in rs if r["exit"] != 0}
-        if {"sonnet", "opus"} <= tiers:
+        if needed <= tiers:
             return label
     return None
 
@@ -1964,6 +1979,11 @@ def _main() -> int:
         if not deny:
             target = _never_fable(policy, stype, target, given, agent_default, told, bool(broken))
         effort = effort_note = None
+        if not deny and not off and _opus_without_reason(policy, d, stype, target, tool_input, sid, state):
+            target = policy.task_classes["implement"].model
+            pnote = "; ".join(x for x in (pnote, f"opus for this work takes a check that failed on {target} (lib/check.py run "
+                                          f"--tier {target}) or a line in the brief, \"Opus because: <what {target} cannot do here>\"")
+                              if x)
         if not deny and not off:
             runs_on = target or given or (None if agent_default is UNKNOWN_DEFAULT else agent_default) or told
             effort, effort_note = choose_effort(policy, d, stype, _tier(policy, runs_on), tool_input, _own_effort(stype),

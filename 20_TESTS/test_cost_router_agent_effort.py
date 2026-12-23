@@ -59,7 +59,7 @@ def spawn(env, prompt, stype, session=OPUS, level="max", version="2.1.356", swit
     rows = [{"type": "user", "version": "2.1.100"}, {"type": "user", **({"version": version} if version else {})}]
     transcript.write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in (rows if version else rows[1:])),
                           encoding="utf-8")
-    if route:
+    if route is not None:
         state = home / ".claude" / "cache" / "cost-router" / "route-effort-1.json"
         state.parent.mkdir(parents=True, exist_ok=True)
         state.write_text(json.dumps({"format": 1, "epoch": "e1", **route}), encoding="utf-8")
@@ -142,6 +142,55 @@ def test_max_takes_the_owner_and_fable_never_gets_it(env):
     allowed = {"escalation_authorized": True}
     assert ran_on(spawn(env, WORK, "vault-worker", route=allowed, effort="max"))[1] == "max"
     assert ran_on(spawn(env, "second opinion on the cache", "fable-consultant", route=allowed, effort="max"))[1] == "high"
+
+
+# the dearer model -------------------------------------------------------------------------------------------------
+
+def failed_check(env, tier="sonnet", code=1, at=1, epoch="e1"):
+    folder = env[0] / ".claude" / "cache" / "cost-router" / "checks"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{at}.json").write_text(json.dumps({"label": "tests", "exit": code, "session": "effort-1", "tier": tier,
+                                                   "prompt_epoch": epoch, "t": at}), encoding="utf-8")
+
+
+@pytest.mark.parametrize("stype, prompt", [("vault-worker", WORK), ("general-purpose", WORK), ("vault-worker", PLAIN)])
+@pytest.mark.parametrize("named", ["opus", "opus[1m]", "fable"])
+def test_code_work_on_opus_takes_more_than_the_name_in_the_call(env, stype, prompt, named):
+    out = spawn(env, prompt, stype, model=named, effort="high")
+    assert ran_on(out)[0] == "sonnet" and out["updatedInput"].get("effort", "high") == "high"
+    told = out["additionalContext"]
+    assert "-> sonnet" in told and "--tier sonnet" in told and "Opus because:" in told, "both ways to it are named"
+
+
+def test_a_check_that_failed_on_the_cheaper_model_opens_opus(env):
+    def model(**kw):
+        return ran_on(spawn(env, WORK, "vault-worker", model="opus", **kw))[0] or "opus"
+    failed_check(env, tier="haiku")
+    failed_check(env, epoch="an earlier prompt", at=2)
+    assert model(route={}) == "sonnet"
+    failed_check(env, at=3)
+    assert model(route={}) == "opus"
+    failed_check(env, code=0, at=4)  # it passes now: nothing is left that sonnet could not do
+    assert model(route={}) == "sonnet"
+
+
+@pytest.mark.parametrize("line, kept", [
+    ("Opus because: the sonnet attempt lost the order of the two locks twice", True),
+    ("- **Why Opus**: three modules share the state, and the change has to keep every caller working", True),
+    ("Opus pentru că: încercarea pe sonnet a stricat de două ori ordinea blocărilor", True),
+    ("Opus because: hard", False), ("This runs better on opus because the model is larger than sonnet is", False),
+])
+def test_a_reason_in_a_line_of_its_own_opens_opus(env, line, kept):
+    out = spawn(env, f"{WORK}.\n\n{line}\nReport in 200 words.", "vault-worker", model="opus")
+    assert (ran_on(out)[0] is None) is kept
+
+
+@pytest.mark.parametrize("stype, prompt, route", [
+    ("vault-worker", WORK, {"escalation_authorized": True}), ("vault-worker", RISKY, None), ("vault-reviewer", REVIEW, None),
+    ("general-purpose", DESIGN, None), ("general-purpose", PLAIN, None),
+])
+def test_other_work_and_the_owners_word_keep_the_model_that_is_named(env, stype, prompt, route):
+    assert ran_on(spawn(env, prompt, stype, model="opus", route=route))[0] in (None, "opus")
 
 
 # where nothing may be written --------------------------------------------------------------------------------------
