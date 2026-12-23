@@ -103,8 +103,9 @@ USED, SEEN, LOST and PROVEN stand word for word in one constant, and a test keep
   and searches for weaknesses, orders a step on a live system (deploy, delete, rotate) or, with no known class, names a critical one.
   Limits: the reading goes by words, so it errs in both directions and is no lock: `Explore` has Bash. On 100 briefs written by an
   agent that had not seen the code (2026-12-23) the gate refused 2 of 50 look-ups and let 14 of 50 orders through. Eight of those only
-  complain or wish ("the homepage still shows the old hours"), which reads as context; the other six are repaired since, so the rate
-  for new briefs is unknown again. A look-up at critical risk ("show the git history of x") stays refused for `Explore`.
+  complain or wish ("the homepage still shows the old hours"), which reads as context; the other six are repaired since. Those briefs
+  had neither a title nor a sentence about the agent's leftovers; for briefs that have both see "What a brief asks for decides" below.
+  A look-up at critical risk ("show the git history of x") stays refused for `Explore`.
   A Bash call counts as a router receipt only when it is ONE plain command (no `;` `&` `|` redirect,
   backtick, `$(`, newline or comment) whose interpreter is a recognised launcher (python/python3/py [-3], `uv run python`,
   behind `env`/`VAR=x`) and that runs `-m routing.route_cli route|dispatch` or its launcher `-m cognitive_core.route_cli
@@ -240,6 +241,30 @@ USED, SEEN, LOST and PROVEN stand word for word in one constant, and a test keep
   --tier sonnet`), the brief has a line of its own `Opus because: <what sonnet cannot do here>` (at least 20 characters),
   the brief carries a detected risk, or the owner wrote `#escalate`. A review, a design and work without a class keep the
   model that is named.
+- **What a brief asks for decides, not a word in it.** "Check which test covers the login" is no review, and "where are users
+  deleted" deletes nothing. `lib/brief_kind.py` reads the brief before the model and the level are chosen:
+  - the label (`description`) counts only where the prompt asks for nothing by itself, because the agent never sees it. A risk
+    it names still counts for a prompt that orders something ("Delete the old users" over "run it with --apply");
+  - the sentence about the agent's own leftovers ("delete your temporary files and stop every process you started") is left
+    out. One that reaches further ("and the old exports") stays an order;
+  - a brief that only asks for facts runs on Haiku at `low`, or on Sonnet at `medium` when its words name a check, a comparison
+    or something risky. Opus for it takes a reason, as for implementation work. At critical risk it stays on Opus;
+  - a judgement (is it safe, why does it happen, what would break) gets the best model of the session, on a look-up role too,
+    at the level of a review but never above that of the session. A review or a design given to a look-up role runs at `high`,
+    not at the level that role has for look-ups;
+  - a brief that orders a change never runs below the model of implementation work, whatever else it asks. Words of a review in a
+    brief that only wants files changed ("check the numbering, then fix the imports") make no review of it. An order to send, publish,
+    run, apply or stop something, or one that names a live system, stays where the words put it, and an opinion that is asked for as
+    well keeps the model of a review;
+  - a command that only looks orders nothing: a test, `git log`, `--dry-run`, a script whose name says so (`scripts/count_rows.py`).
+    With `--fix` or `--delete` it does, and so does a script with any other name.
+  Where the reading is not sure, the word lists of the policy decide, as they do everywhere with `COST_ROUTER_READONLY_FLOOR=1`.
+  The Antigravity hook reads the briefs of its helpers the same way in this repository (`flash_lite` for facts, `flash` for the rest).
+  Measured once on 80 briefs with titles, 53 of them with a sentence about leftovers, written by an agent that had not seen the code
+  (2026-12-23, Opus session; "before" is the default branch): of 40 look-ups 4 went to Opus and 2 to the session's model (before: 16
+  and 7), of 20 judgements 5 went below the session's best model (before: 9), of 20 changes 5 went to Opus (before: 4, and 5 to the
+  session's model). Of 70 sentences about leftovers, half of which also hit things of others, 63 were read right (before: 37). What
+  went wrong there is repaired since, so expect a similar rate, not a better one, on new briefs.
 - **The effort is decided with the model.** An agent whose call and definition name none runs at the level of the session, up
   to `max`, when it runs on the session's model; so the gate writes the level into the call:
   - the effort in the agent's definition stays; without one the level of the task class counts (look-up `low`, implementation

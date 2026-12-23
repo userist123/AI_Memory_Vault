@@ -103,6 +103,55 @@ def test_an_agent_runs_at_the_level_of_its_work_not_of_the_session(env, stype, p
     assert "effort" not in out.get("additionalContext", ""), "nobody named a level, so there is nothing to tell"
 
 
+# what the brief asks for decides, not a word in it or in its title -------------------------------------------------
+
+CLEAN_UP = "Clean up after yourself: delete your temporary files and stop every process you started."
+
+
+@pytest.mark.parametrize("stype, prompt, expected", [
+    # plain look-ups: the cheapest model
+    ("general-purpose", f"{LOOK_UP}. {CLEAN_UP}", ("haiku", "low")),
+    ("Explore", f"{LOOK_UP}. {CLEAN_UP}", ("haiku", None)),
+    ("Explore", "Check which test covers the menu and answer with its name.", ("haiku", None)),
+    # look-ups that sound like more: one model up
+    ("general-purpose", "Check which page shows the old logo and answer with its path.", ("sonnet", "medium")),
+    ("general-purpose", "Compare the two menus and tell me which dishes differ.", ("sonnet", "medium")),
+    ("general-purpose", "Which module deploys the docs, and where is its token read?", ("sonnet", "medium")),
+    ("Explore", "Which module deploys the docs, and where is its token read?", ("sonnet", "medium")),
+    ("general-purpose", "Which steps of the plan name the login page?", ("sonnet", "medium")),
+    # a judgement keeps the best model of the session, at the level of a review
+    ("general-purpose", "Read sync.py and tell me whether it is safe under two threads.", (None, "high")),
+    ("Explore", "Read sync.py and tell me whether it is safe under two threads.", ("opus", "high")),
+    ("Explore", REVIEW, ("opus", "high")),               # its own level is meant for look-ups
+    ("Explore", DESIGN, ("opus", "high")),
+    # a change stays a change, with the clause about the leftovers or without
+    ("general-purpose", f"{WORK}. {CLEAN_UP}", ("sonnet", "medium")),
+    ("vault-worker", f"{WORK}. {CLEAN_UP}", ("sonnet", None)),
+    ("general-purpose", f"{LOOK_UP}, then delete the old users table. {CLEAN_UP}", ("opus", "high")),
+    # words of a review in a brief that only wants files changed; not where something in use is touched, or an opinion is asked too
+    ("general-purpose", "Make the phone field required in contact.php and check that the error text shows.", ("sonnet", "medium")),
+    ("general-purpose", "Implement the import of old playlists in importers/m3u.py, with tests for broken lines.", ("sonnet", "medium")),
+    ("general-purpose", "Check the log, verify the version and publish it to the registry.", ("opus", "high")),
+    ("general-purpose", "Verify the count and reverse the double bookings in the ledger.", ("opus", "high")),
+    ("general-purpose", "Review the diff for bugs and fix what you find.", ("opus", "high")),
+])
+def test_model_and_effort_follow_what_the_brief_asks_for(env, stype, prompt, expected):
+    for title in ("task", "Check and verify", "Review the plan"):
+        assert ran_on(spawn(env, prompt, stype, description=title)) == expected, title
+
+
+def test_a_risky_title_counts_for_work_and_not_for_a_look_up(env):
+    """The agent never sees the title; "Delete the old users" over "run it with --apply" still says what is run."""
+    for title in ("Delete the old users", "Rotate the production keys"):
+        assert ran_on(spawn(env, "Run cleanup.py with --apply and report the counts.", "general-purpose", description=title)) == ("opus", "high")
+        assert ran_on(spawn(env, f"{LOOK_UP}.", "general-purpose", description=title)) == ("haiku", "low")
+
+
+@pytest.mark.parametrize("level, expected", [("max", "high"), ("medium", "medium"), ("low", "low")])
+def test_a_judgement_never_costs_more_than_the_session_itself(env, level, expected):
+    assert ran_on(spawn(env, "Read sync.py and tell me whether it is safe.", "general-purpose", level=level))[1] == expected
+
+
 def test_an_agent_of_another_author_gets_a_level_too(env):
     (env[1] / ".claude" / "agents" / "helper.md").write_text(f"---\nname: helper\nmodel: {OPUS}\n---\nx\n", encoding="utf-8")
     (env[1] / ".claude" / "agents" / "deep.md").write_text(f"---\nname: deep\nmodel: {OPUS}\neffort: xhigh\n---\nx\n",

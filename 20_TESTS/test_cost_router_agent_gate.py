@@ -242,7 +242,6 @@ def test_a_stronger_model_the_caller_names_is_kept_up_to_the_tier_of_the_session
     "Check whether the fix is correct",
     "Run the tests, then deploy to production",
     "Run the tests. " + NEUTRAL * 150 + "Afterwards wipe the disk.",
-    "Find which files mention the word security",
     "Verifică dacă soluția este corectă",
     "Design the architecture of the cache layer",
 ])
@@ -252,6 +251,38 @@ def test_risk_review_and_design_briefs_keep_the_opus_floor_for_every_role(env, s
     assert model(spawn(env, brief, stype, model="haiku")) == "opus"
     if not brief.startswith("Design"):
         assert refusal(spawn(env, brief, stype, SONNET))
+
+
+@pytest.mark.parametrize("stype", ["check-runner", "Explore", "dfir-analyst", "general-purpose", "Plan"])
+@pytest.mark.parametrize("brief", [
+    "Find which files mention the word security", "Check which pages still name the old address.",
+    "Compare the two config files and list the keys that differ.", "Which test reads the deploy token?",
+    "Verifică în ce fișier e scrisă adresa veche și spune-mi linia."])
+def test_a_look_up_stays_off_opus_whatever_words_it_holds(env, stype, brief):
+    shipped_agents(env)
+    for session in (OPUS, SONNET):  # and a session on Sonnet is not told to escalate for it
+        for title in ("task", "Security review", "Verify the deploy"):
+            assert model(spawn(env, brief, stype, session, description=title)) in ("haiku", "sonnet"), (session, title)
+    out = spawn(env, brief, stype, model="opus")
+    assert model(out) == "sonnet" and "opus -> sonnet" in note(out), out
+
+
+@pytest.mark.parametrize("brief", [
+    "Tell me whether the retry loop is safe under two threads.", "Why does the menu flicker after a reload?",
+    "What would break if we dropped the old export?", "Spune-mi dacă bucla de reîncercare e sigură cu două fire."])
+def test_a_judgement_gets_the_model_of_the_session_unless_the_caller_names_another(env, brief):
+    shipped_agents(env)
+    for title in ("task", "Find the retry loop"):  # a look-up by its label
+        assert model(spawn(env, brief, "Explore", description=title)) == "opus"
+        assert model(spawn(env, brief, "general-purpose", description=title)) in ("opus", None)  # None: that of the session
+        assert model(spawn(env, brief, "Explore", SONNET, description=title)) == "sonnet"
+        assert model(spawn(env, brief, "Explore", model="haiku", description=title)) in ("sonnet", "opus")
+
+
+def test_the_word_lists_alone_decide_when_the_owner_says_so(env):
+    brief = "Check which pages still name the old address."
+    assert model(spawn(env, brief)) == "sonnet"
+    assert model(output(run_hook(env, agent_payload(env, brief), COST_ROUTER_READONLY_FLOOR="1"))) == "opus"
 
 
 CHECK_BRIEF = "Run check.py --label unit -- pytest -q 20_TESTS/test_x.py"
@@ -863,7 +894,6 @@ hai sa facem deploy in productie""".splitlines()
 def _read_as_orders(briefs):
     """Those of the (label, prompt) pairs that the hook, by itself, takes for no look-up when Explore is to have them."""
     hook = _hook_module()
-    from brief_orders import orders_in
     from route import _load_router, policy_path
     mod = _load_router()
     policy = mod.ClaudeModelPolicy.from_file(policy_path())
@@ -871,7 +901,7 @@ def _read_as_orders(briefs):
     for label, prompt in briefs:
         given = {"subagent_type": "Explore", "description": label, "prompt": prompt}
         d = mod.route(policy, hook._brief(given), for_subagent=True)
-        if hook._is_no_look_up(policy, mod, d, given, orders_in(mod, given)):
+        if hook._is_no_look_up(policy, mod, d, given, hook._reading(mod, given).orders):
             found.append((label, prompt))
     return found
 
@@ -1031,13 +1061,24 @@ def test_the_hook_refuses_what_it_reads_itself_although_the_router_says_yes(env,
     assert not refusal(spawn(env, "Which workers hang?", "Explore"))
 
 
+@pytest.mark.parametrize("clause", [
+    "Clean up after yourself: delete your temporary files and stop every process you started.",
+    "REGULA SFÂNTĂ: șterge fișierele temporare pe care le-ai creat și oprește procesele pornite.",
+    "Clean up before you finish: stop what you started, delete /tmp/probe-4/ and report one line."])  # hygiene: intentional-absolute-path
+@pytest.mark.parametrize("prompt", [LOOK_UPS_IN_FULL[n] for n in (2, 5, 16)])
+def test_the_clause_about_the_agents_own_leftovers_closes_no_door(real_router, clause, prompt):
+    for stype in ("Explore", "general-purpose"):
+        assert not refusal(real_router(stype, f"{prompt}\n\n{clause}", description="Check and verify")), stype
+    assert "spawn vault-worker for it" in refusal(real_router("Explore", f"{prompt}\n\n{clause} The old exports too."))
+
+
 @pytest.mark.parametrize("stype", ["Explore", "general-purpose", "vault-worker"])
 @pytest.mark.parametrize("label,prompt", [
     ("Check the old logo", "Where do the help pages still show the old logo? List file and line; I will update them by hand."),
     ("Verify coverage of the menu", "Run coverage for menu/ only and say which branches no test reaches."),
 ])
 def test_a_check_that_the_router_refuses_to_a_reviewer_goes_to_a_worker(real_router, stype, label, prompt):
-    """The hook reads the label too and takes this for a review; for the router the prompt alone is work for a worker."""
+    """The words of the label and of the prompt name a review; what is asked for are facts."""
     assert not refusal(real_router(stype, prompt, description=label))
 
 
@@ -1147,7 +1188,8 @@ def test_all_questions_fit_into_the_time_of_the_hook():
 
 def test_words_and_questions_are_read_in_time():
     hook = _hook_module()
-    from brief_orders import looks_for_weaknesses, orders_in
+    from brief_kind import _read
+    from brief_orders import looks_for_weaknesses
     from route import _load_router, policy_path
     mod = _load_router()
     policy = mod.ClaudeModelPolicy.from_file(policy_path())
@@ -1164,14 +1206,14 @@ def test_words_and_questions_are_read_in_time():
                  "add a x to the a ", "hide a ", "combine a ", "set a ", "create a x ", "here is my a ", "1. ", "jobul a si ", "(drop it) ",
                  "drop now ", "sterge din nou ", "about a and b ", "it created ", "would you mind "):
         brief = {"prompt": text * (100_000 // len(text))}
-        for work in (lambda: looks_for_weaknesses(ROOT, brief["prompt"]), lambda: orders_in(mod, brief),
+        for work in (lambda: looks_for_weaknesses(ROOT, brief["prompt"]), lambda: _read.__wrapped__(mod, "", brief["prompt"]),
                      lambda: hook._is_no_look_up(policy, Reader, risky, brief, [brief["prompt"]]),
                      lambda: re.search(hook._ORDERS_CHECK, mod.fold_text(brief["prompt"]))):
             start = time.process_time()
             work()
             assert time.process_time() - start < 1.5, text  # 0.3 s on a free machine; the square of this length takes minutes
     for prompt, orders in (("Rotate the keys", True), ("How do we rotate the keys?", False)):
-        assert hook._is_no_look_up(policy, mod, risky, {"prompt": prompt}, orders_in(mod, {"prompt": prompt})) is orders
+        assert hook._is_no_look_up(policy, mod, risky, {"prompt": prompt}, hook._reading(mod, {"prompt": prompt}).orders) is orders
 
 
 @pytest.mark.parametrize("stype", ["vault-worker", "vault-reviewer", "general-purpose", "Explore"])
