@@ -278,18 +278,30 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private int _networkIndex = -1;
         [ObservableProperty] private int _classificationIndex = -1;
 
-        // Notes and the authorizing act come from the scope dialog (this form has no fields for them); they are carried so a later Configure does not drop them.
-        private string _scopeNotes = "", _scopeAct = "", _scopeMarking = "";
+        /// <summary>The act that authorises this investigation and the marking of its report, as its form shows them (lab T3, 22.12.2026: they were printed from the investigation before, unseen).</summary>
+        [ObservableProperty] private string _scopeAct = "";
+        [ObservableProperty] private string _scopeMarking = "";
+        // The notes come from the scope dialog (this form has no field for them).
+        private string _scopeNotes = "";
+
+        /// <summary>The marking last put in the field by the application: a new proposal replaces only that one, never what a person wrote or emptied.</summary>
+        private string _scopeMarkingProposed = "";
+
+        private void ProposeScopeMarking()
+        {
+            if (string.Equals(ScopeMarking, _scopeMarkingProposed, StringComparison.Ordinal)) ScopeMarking = _scopeMarkingProposed = LogAnalyzer.UI.Services.ReportMarking.Proposed;
+        }
 
         /// <summary>
-        /// The scope is asked at the start (dialog pre-filled from the last case); this copies a confirmed scope into the form fields when the form is still incomplete,
-        /// so the investigation does not ask for the same answers twice. A form the operator already filled in is never overwritten.
+        /// An investigation of THIS station: its scope is asked at the start (dialog pre-filled from the last case); this copies a confirmed scope into the form fields when the form is
+        /// still incomplete, so the investigation does not ask for the same answers twice. A form the operator already filled in is never overwritten. Never called for evidence brought
+        /// from another station: that one has its own scope, in this form.
         /// </summary>
         public bool AskScopeAtStart()
         {
-            if (!LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart()) return BuildScope().MissingFields().Count == 0;
-            // the marking is entered only in the scope dialog (this form has no field for it): always take it from the confirmed scope
-            if (LogAnalyzer.UI.Services.LiveCase.CurrentScope is { IsConfirmed: true } confirmed) _scopeMarking = confirmed.Marking;
+            bool confirmedHere = LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart();
+            ProposeScopeMarking();
+            if (!confirmedHere) return BuildScope().MissingFields().Count == 0;
             if (BuildScope().MissingFields().Count == 0) return true;
             if (LogAnalyzer.UI.Services.LiveCase.CurrentScope is not { IsConfirmed: true } s) return false;
             ScopePurpose = s.Purpose; ScopeApprover = s.Approver; ScopeSystems = string.Join("; ", s.SystemsInScope);
@@ -297,13 +309,13 @@ namespace LogAnalyzer.UI.ViewModels
             LegalBasisIndex = s.LegalBasis switch { LegalBasis.Incident => 0, LegalBasis.Audit => 1, LegalBasis.Control => 2, _ => -1 };
             NetworkIndex = s.Network switch { NetworkCategory.AirGappedNetwork => 0, NetworkCategory.StandalonePc => 1, NetworkCategory.Connected => 2, _ => -1 };
             ClassificationIndex = s.Classification switch { ClassificationLevel.Classified => 0, ClassificationLevel.Unclassified => 1, _ => -1 };
-            _scopeNotes = s.Notes; _scopeAct = s.AuthorizingAct; _scopeMarking = s.Marking;
+            _scopeNotes = s.Notes; ScopeAct = s.AuthorizingAct;
             return BuildScope().MissingFields().Count == 0;
         }
 
         private CaseScope BuildScope() => new()
         {
-            Notes = _scopeNotes, AuthorizingAct = _scopeAct, Marking = _scopeMarking,
+            Notes = _scopeNotes, AuthorizingAct = ScopeAct.Trim(), Marking = ScopeMarking.Trim(),
             Purpose = ScopePurpose.Trim(),
             Approver = ScopeApprover.Trim(),
             SystemsInScope = ScopeSystems.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
@@ -314,7 +326,39 @@ namespace LogAnalyzer.UI.ViewModels
             Classification = ClassificationIndex switch { 0 => ClassificationLevel.Classified, 1 => ClassificationLevel.Unclassified, _ => ClassificationLevel.Unspecified },
         };
 
-        [ObservableProperty] private string _caseName = $"Investigație {Environment.MachineName} {DateTime.Now:yyyy-MM-dd}";
+        /// <summary>What is still missing or refused in the scope of the form: the mandatory fields and a marking that is not one („neclasificat”), as in the scope dialog.</summary>
+        private System.Collections.Generic.List<string> ScopeProblems()
+        {
+            var missing = BuildScope().MissingFields().ToList();
+            if (new LogAnalyzer.Dfir.Case.ScopeForm { Marking = ScopeMarking }.MarkingError() is { } bad) missing.Add(bad);
+            return missing;
+        }
+
+        [ObservableProperty] private string _caseName = ProposedCaseName(thisStation: true);
+        /// <summary>The name last proposed by the application: it follows the source of the evidence until a person writes another one.</summary>
+        private string _caseNameProposed = ProposedCaseName(thisStation: true);
+
+        /// <summary>The name of this computer only for evidence of this computer: a case from a folder of another station does not carry it.</summary>
+        internal static string ProposedCaseName(bool thisStation) => $"Investigație {(thisStation ? Environment.MachineName : "probe importate")} {DateTime.Now:yyyy-MM-dd}";
+
+        private void ProposeCaseName()
+        {
+            if (CaseName.Trim().Length > 0 && !string.Equals(CaseName, _caseNameProposed, StringComparison.Ordinal)) return;
+            CaseName = _caseNameProposed = ProposedCaseName(CollectFromThisStation);
+        }
+
+        /// <summary>The scope the last run used, and whether it was about this station.</summary>
+        private (CaseScope Scope, bool ThisStation)? _scopeUsed;
+
+        /// <summary>Another source of the evidence: the proposed name follows it, and the answers the last run used for the other station are not taken over in silence (also from „Colectează tot”).</summary>
+        partial void OnCollectFromThisStationChanged(bool value)
+        {
+            ProposeCaseName();
+            if (_scopeUsed is { } used && used.ThisStation != value && LogAnalyzer.Dfir.Case.ScopeForm.Changes(used.Scope, BuildScope()).Count == 0) ForgetScope();
+        }
+
+        /// <summary>What belongs to one investigation only: its act, its marking, its notes and its systems. Without the systems the scope is incomplete, so it is asked again.</summary>
+        private void ForgetScope() => ScopeAct = ScopeMarking = _scopeMarkingProposed = _scopeNotes = ScopeSystems = "";
         // WP18 S5: "Pentru cine este raportul?" (UX contract §15) — the audience chooses the sections, never the facts.
         public string[] ReportAudienceLabels { get; } = LogAnalyzer.Dfir.Reporting.ReportAudiences.All.Select(LogAnalyzer.Dfir.Reporting.ReportAudiences.Label).ToArray();
         [ObservableProperty] private int _reportAudienceIndex = (int)LogAnalyzer.Dfir.Reporting.ReportAudience.Everything;
@@ -410,7 +454,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             0 => IntakeFromThisStation ? null : string.IsNullOrWhiteSpace(IntakeFolder) || !Directory.Exists(IntakeFolder) ? "Alegeți folderul cu probele aduse de la stație." : null,
             1 => IntakeScan is { HasAnything: true } ? null : "Folderul nu conține probe pe care aplicația să le poată importa; alegeți alt folder.",
-            _ => BuildScope().MissingFields() is { Count: > 0 } m ? "Scopul cazului este incomplet; câmpuri lipsă: " + string.Join(", ", m.Select(ScopeFieldRo)) : null,
+            _ => ScopeProblems() is { Count: > 0 } m ? "Scopul cazului este incomplet; câmpuri lipsă: " + string.Join(", ", m.Select(ScopeFieldRo)) : null,
         };
 
         /// <summary>The field names of <see cref="CaseScope.MissingFields"/> in Romanian: in „Simplu” the wizard is the only form, and its message must not be in English.</summary>
@@ -448,7 +492,9 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task IntakeNext()
         {
             if (_intake.Completed) { _intake.Restart(); RaiseIntake(); return; }
-            if (_intake.StepIndex == 0) AskScopeAtStart();   // scope first, at the start; the later scope step is then already filled
+            // This station: its scope first, at the start; the later scope step is then already filled. Evidence from another station never opens the window of this one (lab T3, B11):
+            // its scope is asked at the scope step.
+            if (_intake.StepIndex == 0 && IntakeFromThisStation) { CollectFromThisStation = true; AskScopeAtStart(); }
             var error = ValidateIntakeStep();
             if (error is not null) { IntakeError = error; return; }
             bool wasLast = _intake.IsLastStep;
@@ -456,7 +502,6 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 // this station: nothing to scan or import; the „what was found” step only exists for a folder, so it is skipped
                 IntakeScan = null; IntakeFamilies.Clear(); ImportFiles.Clear();
-                CollectFromThisStation = true;
                 Log += "Probele se colectează acum de pe această stație (doar citire)." + Environment.NewLine;
                 _intake.Next(); _intake.Next();
                 RaiseIntake();
@@ -468,6 +513,7 @@ namespace LogAnalyzer.UI.ViewModels
                 IntakeFamilies.Clear(); foreach (var fam in IntakeScan.Families) IntakeFamilies.Add(fam);
                 ImportFiles.Clear(); foreach (var f in IntakeScan.Importable) ImportFiles.Add(f);
                 CollectFromThisStation = false;
+                ProposeScopeMarking();
                 Log += $"Folder scanat: {IntakeScan.Summary}{Environment.NewLine}";
             }
             _intake.Next();
@@ -485,9 +531,9 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { Log += licenseRefusal + Environment.NewLine; return; }   // collection / import / analysis write the case
             if (IsBusy) { Log += "O analiză rulează deja; așteptați să se încheie sau opriți-o." + Environment.NewLine; return; }   // review 2026-11-08, P7
             if (!CollectFromThisStation && ImportFiles.Count == 0) { Log += "Alegeți colectarea de pe această stație sau adăugați probe de importat." + Environment.NewLine; return; }
-            if (BuildScope().MissingFields().Count > 0) AskScopeAtStart();
+            if (CollectFromThisStation && BuildScope().MissingFields().Count > 0) AskScopeAtStart();
             var scope = BuildScope();
-            var missingScope = scope.MissingFields();
+            var missingScope = ScopeProblems();
             if (missingScope.Count > 0)
             {
                 // tester T1-4: the refusal was one line with English field names in a small log box, and the case shown before stayed as if it were the result
@@ -499,7 +545,8 @@ namespace LogAnalyzer.UI.ViewModels
                 if (LogAnalyzer.UI.Services.CollectAllState.Instance.IsRunning) LogAnalyzer.UI.Services.CollectAllState.Instance.Status = "Colectarea nu a produs date: " + RunNotice;
                 return;
             }
-            LogAnalyzer.UI.Services.LiveCase.Configure(scope);
+            // the scope of the investigation stays with its case: the case of this station gets its own only from its window (LiveCase.Configure)
+            _scopeUsed = (scope, CollectFromThisStation);
             IsBusy = true;
             OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Running];
             _cts = new CancellationTokenSource();

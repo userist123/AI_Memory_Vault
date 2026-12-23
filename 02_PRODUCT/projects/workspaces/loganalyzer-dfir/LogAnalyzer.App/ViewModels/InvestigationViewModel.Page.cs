@@ -73,17 +73,36 @@ namespace LogAnalyzer.UI.ViewModels
             OnPropertyChanged(nameof(ShowSummary));
         }
 
+        /// <summary>
+        /// The form for this source, from the buttons of „Acasă”: with the result of another case on the page a new investigation starts (that case stays open until a new run produces its
+        /// result), instead of the old result being shown as if it were the answer.
+        /// </summary>
+        public void StartFrom(bool thisStation)
+        {
+            if (IsBusy) return;
+            if (HasResult && !FormOpen) NewInvestigation();
+            else if (IntakeFromThisStation != thisStation) IntakeRestart();
+            CollectFromThisStation = thisStation;
+            IntakeFromThisStation = thisStation;
+            FormOpen = true;
+        }
+
         [RelayCommand] private void ShowForm() => FormOpen = true;
         [RelayCommand] private void BackToResult() => FormOpen = false;
 
-        /// <summary>A new investigation: the assistant starts again with no files chosen; the case shown stays open until a new run produces its result.</summary>
+        /// <summary>
+        /// A new investigation: the assistant starts again with no files chosen; the case shown stays open until a new run produces its result. The act, the marking, the notes and the
+        /// systems belong to the investigation before: they are emptied, so the next report never carries them unseen (lab T3, 22.12.2026).
+        /// </summary>
         [RelayCommand]
         private void NewInvestigation()
         {
             if (IsBusy) return;
             IntakeRestart();
             ImportFiles.Clear();
-            CaseName = $"Investigație {Environment.MachineName} {DateTime.Now:yyyy-MM-dd}";
+            ForgetScope();
+            CaseName = "";
+            ProposeCaseName();
             Log = "";
             RunNotice = "";
             FormOpen = true;
