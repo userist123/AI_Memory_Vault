@@ -23,9 +23,9 @@ public sealed class LogonSummary
     public const string SystemAccounts = "conturi ale sistemului", Others = "altele";
 
     /// <summary>What the numbers are and are not; for the page and for the report.</summary>
-    public const string Legend = "Se numără înregistrările din jurnale, nu persoanele. Când intră un administrator, Windows scrie de obicei două înregistrări; o parolă greșită poate fi scrisă și pe stație, " +
-        "și la controlerul de domeniu (rândurile Kerberos și NTLM). Numele stației de unde vine conectarea este cel trimis de acel calculator și poate fi inventat. " +
-        "O înregistrare fără oră, sau cu una imposibilă, este numărată, dar nu schimbă „Prima” și „Ultima”.";
+    public const string Legend = "Se numără înregistrările din jurnale, nu persoanele. O singură intrare poate lăsa două înregistrări: la un administrator, Windows poate face două sesiuni pereche. " +
+        "O parolă greșită poate fi scrisă și pe stație, și la controlerul de domeniu (rândurile Kerberos și NTLM). Numele stației de unde vine conectarea este cel trimis de acel calculator și poate fi inventat. " +
+        "O înregistrare fără oră, sau cu una imposibilă, este numărată, dar nu schimbă prima și ultima oră.";
 
     private const string Again = "analizați din nou cazul, din „Rulări și diferențe”";
 

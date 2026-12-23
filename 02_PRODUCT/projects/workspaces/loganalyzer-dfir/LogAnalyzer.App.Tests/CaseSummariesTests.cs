@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using LogAnalyzer.Core.Services.Details;
@@ -31,7 +33,7 @@ public sealed class CaseSummariesTests : IDisposable
         var e = new TimelineEvent
         {
             Time = new Timestamp(t, t.ToString("o"), "EVTX SystemTime"), Source = "EventLog:Security", EvidenceId = "E-1", EventId = id, Provider = Auditing, Host = "LAB-PC", Summary = id,
-            Locator = $"EventRecordID={System.Threading.Interlocked.Increment(ref _record)}",
+            Locator = $"EventRecordID={Interlocked.Increment(ref _record)}",
         };
         foreach (var (k, v) in fields) e.Fields[k] = v;
         return e;
@@ -57,6 +59,25 @@ public sealed class CaseSummariesTests : IDisposable
         return vm;
     }
 
+    /// <summary>The thread of the page: what the background work sends to it waits here until the test lets it run.</summary>
+    private sealed class PageThread : SynchronizationContext, IDisposable
+    {
+        private readonly BlockingCollection<(SendOrPostCallback Do, object? State)> _sent = new();
+        private readonly SynchronizationContext? _before = Current;
+
+        public PageThread() => SetSynchronizationContext(this);
+        public override void Post(SendOrPostCallback d, object? state) => _sent.Add((d, state));
+        public void RunUntil(Task done)
+        {
+            while (!done.IsCompleted)
+            {
+                Assert.True(_sent.TryTake(out var next, TimeSpan.FromMinutes(2)), "nothing came back to the page");
+                next.Do(next.State);
+            }
+        }
+        public void Dispose() => SetSynchronizationContext(_before);
+    }
+
     [Fact]
     public async Task The_page_tells_who_signed_in_and_which_events_the_logs_have()
     {
@@ -66,7 +87,7 @@ public sealed class CaseSummariesTests : IDisposable
         Assert.StartsWith("2 autentificări reușite și o autentificare eșuată." + Environment.NewLine + "Se numără înregistrările din jurnale, nu persoanele.", vm.LogonLine);
         Assert.Equal(("4624", "2", "Autentificare reușită pe această stație."), (vm.EventCountRows[0].Kind.EventId, vm.EventCountRows[0].Kind.CountText, vm.EventCountRows[0].Meaning));
         Assert.Equal(["4624", "4625", "4688"], vm.EventCountRows.Select(r => r.Kind.EventId));
-        Assert.Equal("4 evenimente din 1 jurnal Windows, de 3 feluri.", vm.EventCountLine);
+        Assert.Equal("4 evenimente dintr-un singur jurnal Windows, de 3 feluri.", vm.EventCountLine);
     }
 
     [Fact]
@@ -88,30 +109,33 @@ public sealed class CaseSummariesTests : IDisposable
     }
 
     [Fact]
-    public async Task The_numbers_of_a_case_that_is_no_longer_on_the_page_are_not_shown()
+    public void The_numbers_of_a_case_that_is_no_longer_on_the_page_are_not_shown()
     {
         var vm = new InvestigationViewModel();
+        using var page = new PageThread();
         Put(vm, Result(Logon(1)));
         vm.FillSummaries();
         var first = vm.SummariesMade;
         Put(vm, null);                       // the case was changed while its numbers were made
-        await first;
+        page.RunUntil(first);
         Assert.Empty(vm.LogonRows); Assert.Empty(vm.EventCountRows);
     }
 
     [Fact]
-    public async Task The_page_is_not_held_while_a_large_case_is_counted_and_gets_at_most_five_hundred_rows_and_the_rest()
+    public void The_page_is_not_held_while_a_large_case_is_counted_and_gets_at_most_five_hundred_rows_and_the_rest()
     {
         var many = new List<TimelineEvent>();
         for (int i = 0; i < 200_000; i++)
             many.Add(new TimelineEvent { Time = new Timestamp(DateTimeOffset.UnixEpoch.AddYears(50).AddSeconds(i), "", "none"), Source = "EventLog:J" + i % 12_000, EvidenceId = "E-1", EventId = "1", Provider = "P", Summary = "" });
         var r = Result([.. many]);
         var vm = new InvestigationViewModel();
+        using var page = new PageThread();
         Put(vm, r);
         vm.FillSummaries();
-        // what was started is still being done, or is done; the call itself only copied the list
-        Assert.True(vm.SummariesMade.IsCompleted || vm.EventCountLine == "Se numără…");
-        await vm.SummariesMade;
+        // work done on the thread of the page would be finished here; the numbers come back later, as one short piece of work
+        Assert.False(vm.SummariesMade.IsCompleted);
+        Assert.Equal(("Se numără…", "Se numără…", 0), (vm.LogonLine, vm.EventCountLine, vm.EventCountRows.Count));
+        page.RunUntil(vm.SummariesMade);
         Assert.Equal(EventCounts.MaxRows + 1, vm.EventCountRows.Count);
         Assert.Equal("altele", vm.EventCountRows[^1].Kind.Log);
     }
