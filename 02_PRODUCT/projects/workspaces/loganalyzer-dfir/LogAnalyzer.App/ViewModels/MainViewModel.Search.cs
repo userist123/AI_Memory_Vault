@@ -34,6 +34,9 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Selects a section of „Investigație completă” by its title, once the page is built. Set by the view.</summary>
         internal Action<string>? OpenCaseSection { get; set; }
 
+        /// <summary>Brings the row of this finding or alert into view in the table of its page and puts the keyboard on it, once the page is built. Set by the view.</summary>
+        internal Action<object>? ShowFoundRow { get; set; }
+
         private bool _boxIsInTheList;
 
         /// <summary>An emptied box closes its list, unless it is the box of the list itself.</summary>
@@ -60,7 +63,7 @@ namespace LogAnalyzer.UI.ViewModels
             _searched = text;
             var rules = _workbenchRules;
             var source = new SearchSource(text, Investigation.CurrentResult, DetectedIssues.ToList(), RoleProfile is null ? [] : PalettePages().ToList(),
-                () => rules ??= RuleWorkbench.Catalog([Path.Combine(AppContext.BaseDirectory, "Rules")]));
+                () => rules ??= RuleWorkbench.Catalog([Path.Combine(AppContext.BaseDirectory, "Rules")]), RowsFrom());
             SearchAnswer = new SearchAnswer(SearchingText, [], "");
             IsSearchOpen = true;
             Pages.Read(SearchPage, stop => GlobalSearch.Find(source, _databaseService, stop),
@@ -75,6 +78,14 @@ namespace LogAnalyzer.UI.ViewModels
                     AskAboutDamage(ex);
                 },
                 () => SearchAnswer = new SearchAnswer(SlowText, [], ""));
+        }
+
+        /// <summary>What the events, the alerts and the registry of the advanced pages come from when a case is open and they are not its own; "" = nothing to mix up.</summary>
+        private string RowsFrom()
+        {
+            if (OpenCaseId.Length == 0) return "";
+            var stored = _workspaceCaseId.Length > 0 ? _workspaceCaseId : _databaseService.Origin?.CaseId ?? "";
+            return stored == OpenCaseId ? "" : stored.Length > 0 ? $"din cazul {stored}, nu din cel deschis" : "din fișierele încărcate, nu din caz";
         }
 
         [RelayCommand]
@@ -95,13 +106,13 @@ namespace LogAnalyzer.UI.ViewModels
             switch (hit.Place)
             {
                 case SearchPlace.Event or SearchPlace.AllEvents:
-                    if (OpenTab(1)) ShowSearchedEvents(text, hit.Target as ParsedEvent);
+                    if (OpenWherever(1)) ShowSearchedEvents(text, hit.Target as ParsedEvent);
                     break;
                 case SearchPlace.Registry or SearchPlace.AllRegistry:
-                    if (OpenTab(2)) ShowSearchedRegistry(text, hit.Target as RegistryArtifact);
+                    if (OpenWherever(2)) ShowSearchedRegistry(text, hit.Target as RegistryArtifact);
                     break;
                 case SearchPlace.Finding when hit.Target is Finding finding:
-                    OpenInCase("Constatări", () => Investigation.SelectedFinding = finding);
+                    if (OpenInCase("Constatări", () => Investigation.SelectedFinding = finding)) ShowFoundRow?.Invoke(finding);
                     break;
                 case SearchPlace.Stick when hit.Target is string serial:
                     // every record of the device: another filter left there would hide some
@@ -115,12 +126,13 @@ namespace LogAnalyzer.UI.ViewModels
                     OpenInCase("Identități", () => Investigation.SelectedIdentity = account);
                     break;
                 case SearchPlace.Alert when hit.Target is DetectedIssue alert:
-                    if (!OpenTab(3)) break;
+                    if (!OpenWherever(3)) break;
                     if (alert.IsVerified) HideVerifiedAlerts = false;
+                    ShowFoundRow?.Invoke(alert);            // once the page is drawn
                     SelectedIssue = alert;
                     break;
                 case SearchPlace.Rule when hit.Target is WorkbenchRule rule:
-                    if (!OpenTab(3)) break;
+                    if (!OpenWherever(3)) break;
                     OnPropertyChanged(nameof(WorkbenchRules));
                     SelectedWorkbenchRule = rule;
                     StatusMessage = $"Regula „{rule.RuleName}” este deschisă în „Amenințări și detecții”, în „Editor de reguli Sigma / YARA / IOC”.";
@@ -131,15 +143,16 @@ namespace LogAnalyzer.UI.ViewModels
             }
         }
 
-        private void OpenInCase(string section, Action select)
+        private bool OpenInCase(string section, Action select)
         {
-            if (!OpenTab(RoleProfiles.TabInvestigation)) return;
+            if (!OpenWherever(RoleProfiles.TabInvestigation)) return false;
             Investigation.BackToResultCommand.Execute(null);
             Investigation.ShowAllSections |= section != "Constatări";   // in „Simplu” the other sections are closed until asked for
             if (section == "Constatări") Investigation.ShowFindingsCommand.Execute(null);
             select();
             StatusMessage = $"Rezultatul este în „Investigație completă (caz)”, secțiunea „{section}”.";
             OpenCaseSection?.Invoke(section);
+            return true;
         }
 
         /// <summary>The events that hold the text, all of them and only them: the other filters of the page would hide some of what the search counted.</summary>

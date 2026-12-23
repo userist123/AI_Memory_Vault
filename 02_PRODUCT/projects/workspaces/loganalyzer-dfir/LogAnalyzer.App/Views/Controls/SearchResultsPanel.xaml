@@ -33,8 +33,8 @@
                 </TextBox>
                 <TextBlock DockPanel.Dock="Bottom" Text="Săgeata jos duce din câmpul de căutare în listă; Enter deschide rândul; Esc închide lista." Style="{StaticResource OnlyWithTextStyle}" Margin="0,4,0,0"/>
                 <TextBlock DockPanel.Dock="Bottom" Text="{Binding SearchAnswer.Note, TargetNullValue=''}" Style="{StaticResource OnlyWithTextStyle}" Margin="0,8,0,0"/>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <ItemsControl x:Name="Groups" ItemsSource="{Binding SearchAnswer.Groups}" Focusable="False" KeyboardNavigation.DirectionalNavigation="Contained">
+                <ScrollViewer x:Name="Results" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <ItemsControl x:Name="Groups" ItemsSource="{Binding SearchAnswer.Groups, NotifyOnTargetUpdated=True}" Focusable="False" KeyboardNavigation.DirectionalNavigation="Contained">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Margin="0,0,8,10">
@@ -47,6 +47,8 @@
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding Title}" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis"/>
                                                         <TextBlock Text="{Binding Detail}" Style="{StaticResource OnlyWithTextStyle}" MaxHeight="32" TextTrimming="CharacterEllipsis"/>
+                                                        <!-- where the text stands, when the two lines above do not show it -->
+                                                        <TextBlock Text="{Binding Found}" Style="{StaticResource OnlyWithTextStyle}" FontStyle="Italic" MaxHeight="32" TextTrimming="CharacterEllipsis"/>
                                                     </StackPanel>
                                                 </Button>
                                             </DataTemplate>
