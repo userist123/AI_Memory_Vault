@@ -30,30 +30,32 @@ internal static class DemoEvents
 
     private static Dictionary<string, string> F(params (string K, string V)[] f) => f.ToDictionary(x => x.K, x => x.V);
 
-    private static (string, string)[] Subject => [("SubjectUserName", S.User), ("SubjectDomainName", S.Station), ("SubjectUserSid", S.Sid), ("SubjectLogonId", "0x5a1c0")];
+    /// <summary>The number Windows gives to a logon: another one each day, because the station is started again.</summary>
+    private static string LogonId(DateTime t) => t < S.Logon2 ? "0x5a1c0" : t < S.Logon3 ? "0x6c4e8" : "0x7b2d0";
+    private static (string, string)[] Subject(DateTime t) => [("SubjectUserName", S.User), ("SubjectDomainName", S.Station), ("SubjectUserSid", S.Sid), ("SubjectLogonId", LogonId(t))];
 
     private static IEnumerable<DemoEvent> Security()
     {
         long record = 1000;
         DemoEvent E(int id, DateTime t, Dictionary<string, string> f) => new("Security", id, Auditing, ++record, t, 0, f);   // 0, as Windows writes its audit records
-        DemoEvent Logon(DateTime t) => E(4624, t, F(("TargetUserName", S.User), ("TargetDomainName", S.Station), ("TargetUserSid", S.Sid), ("TargetLogonId", "0x5a1c0"), ("LogonType", "2"), ("IpAddress", "-"), ("WorkstationName", S.Station)));
+        DemoEvent Logon(DateTime t) => E(4624, t, F(("TargetUserName", S.User), ("TargetDomainName", S.Station), ("TargetUserSid", S.Sid), ("TargetLogonId", LogonId(t)), ("LogonType", "2"), ("IpAddress", "-"), ("WorkstationName", S.Station)));
         // the number a program got is the number its child names as parent; Explorer gets a new one at the logon of each day
-        DemoEvent Start(DateTime t, string path, string id, string parent, string parentId) => E(4688, t, F([.. Subject, ("NewProcessName", path), ("ParentProcessName", parent), ("CommandLine", "\"" + path + "\""), ("NewProcessId", id), ("ProcessId", parentId)]));
+        DemoEvent Start(DateTime t, string path, string id, string parent, string parentId) => E(4688, t, F([.. Subject(t), ("NewProcessName", path), ("ParentProcessName", parent), ("CommandLine", "\"" + path + "\""), ("NewProcessId", id), ("ProcessId", parentId)]));
         const string explorer = @"C:\Windows\explorer.exe", word = @"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", explorerDay1 = "0x1164", explorerDay2 = "0x13d8";
         yield return Logon(S.Logon1);
         yield return Start(S.OfficeWork, word, "0x1e2c", explorer, explorerDay1);
         yield return Start(S.Printing, @"C:\Windows\splwow64.exe", "0x2a04", word, "0x1e2c");
         yield return E(4625, S.Logon2.AddMinutes(-1), F(("TargetUserName", S.User), ("TargetDomainName", S.Station), ("LogonType", "2"), ("Status", "0xc000006d"), ("SubStatus", "0xc000006a"), ("IpAddress", "-"), ("WorkstationName", S.Station)));
         yield return Logon(S.Logon2);
-        yield return E(6416, S.UnknownArrival, F([.. Subject, ("DeviceId", $@"USBSTOR\Disk&Ven_Demo&Prod_Stick_Necunoscut&Rev_1.00\{S.UnknownStick}&0"), ("DeviceDescription", "Disk drive"), ("ClassName", "DiskDrive")]));
+        yield return E(6416, S.UnknownArrival, F([.. Subject(S.UnknownArrival), ("DeviceId", $@"USBSTOR\Disk&Ven_Demo&Prod_Stick_Necunoscut&Rev_1.00\{S.UnknownStick}&0"), ("DeviceDescription", "Disk drive"), ("ClassName", "DiskDrive")]));
         yield return Start(S.DocumentOpened, S.Document, "0x1c58", explorer, explorerDay2);
         yield return Start(S.ProgramStarted, S.Program, "0x2110", S.Document, "0x1c58");
-        yield return E(4698, S.TaskCreated, F([.. Subject, ("TaskName", "\\" + S.TaskName), ("TaskContent", $"<Task><Actions><Exec><Command>{S.Program}</Command></Exec></Actions></Task>")]));
+        yield return E(4698, S.TaskCreated, F([.. Subject(S.TaskCreated), ("TaskName", "\\" + S.TaskName), ("TaskContent", $"<Task><Actions><Exec><Command>{S.Program}</Command></Exec></Actions></Task>")]));
         yield return Start(S.RemoteSession, S.Profile + @"\Desktop\AnyDesk.exe", "0x26e4", explorer, explorerDay2);
         // day 3: the numbering jumps — records are missing (selective deletion or a damaged log). A "log cleared" event is deliberately not
         // here: a cleared log cannot still hold the older records above, and the verification module rightly calls such a story contradictory.
         record = 1990;
-        yield return E(4624, S.Logon3, F(("TargetUserName", S.User), ("TargetDomainName", S.Station), ("TargetUserSid", S.Sid), ("TargetLogonId", "0x7b2d0"), ("LogonType", "2"), ("IpAddress", "-"), ("WorkstationName", S.Station)));
+        yield return Logon(S.Logon3);
     }
 
     private static IEnumerable<DemoEvent> SystemLog()

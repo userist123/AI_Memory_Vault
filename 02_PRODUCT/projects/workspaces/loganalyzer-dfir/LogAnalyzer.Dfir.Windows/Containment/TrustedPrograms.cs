@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.IO;
 
 namespace LogAnalyzer.Dfir.Windows.Containment;
 
@@ -61,6 +62,7 @@ public sealed class TrustedProgramStore
 
     private string? Sha256Of(string path)
     {
+        if (StationPath.OffStation(path).Length > 0) return null;   // a program on another computer is not opened from here
         try
         {
             var fi = new FileInfo(path);

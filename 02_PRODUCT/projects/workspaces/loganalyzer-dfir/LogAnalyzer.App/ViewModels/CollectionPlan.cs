@@ -29,7 +29,7 @@ namespace LogAnalyzer.UI.ViewModels
             : $"Acest calculator: {machine}";
 
         private const string Common =
-            "• conexiunile TCP (active și în ascultare) și cache-ul DNS\n• sarcinile programate active\n• utilizatorii locali și membrii grupului Administrators\n" +
+            "• conexiunile TCP (active și în ascultare) și cache-ul DNS\n• activitățile planificate active\n• utilizatorii locali și membrii grupului Administrators\n" +
             "• regulile de firewall active pentru trafic de intrare\n• driverele de kernel și starea semnăturii lor\n• starea Windows Defender și excluderile\n" +
             "• istoricul comenzilor PowerShell (PSReadLine) al profilurilor care pot fi citite";
 

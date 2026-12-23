@@ -138,6 +138,12 @@ function Get-FirewallRows {
     }
 }
 
+# A program or a driver started from a share is not opened: Windows would sign in at that computer with the account of the one who runs the collection.
+function Test-LocalPath([string]$Path) {
+    if ($Path -notmatch '^[A-Za-z]:\\') { return $false }
+    return [System.IO.DriveInfo]::new($Path.Substring(0, 3)).DriveType -in 'Fixed', 'Removable', 'CDRom', 'Ram'
+}
+
 function Get-DriverRows {
     Get-CimInstance Win32_SystemDriver | ForEach-Object {
         $path = [string]$_.PathName
@@ -146,7 +152,7 @@ function Get-DriverRows {
         elseif ($sysPath.StartsWith('\??\')) { $sysPath = $sysPath.Substring(4) }
         elseif ($sysPath -match '(?i)^system32\\') { $sysPath = Join-Path $sysRoot $sysPath }
         $sig = $null
-        if ($sysPath -and (Test-Path -LiteralPath $sysPath)) { $sig = Get-AuthenticodeSignature -FilePath $sysPath -ErrorAction SilentlyContinue }
+        if ((Test-LocalPath $sysPath) -and (Test-Path -LiteralPath $sysPath)) { $sig = Get-AuthenticodeSignature -FilePath $sysPath -ErrorAction SilentlyContinue }
         [pscustomobject]@{ Name = $_.Name; DisplayName = $_.DisplayName; State = $_.State; Path = $sysPath
             IsSigned = $(if ($sig) { $sig.Status -eq 'Valid' } else { $false }); Signer = $(if ($sig -and $sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { $null }) }
     }
@@ -192,7 +198,7 @@ function Get-DefenderRows {
 function Get-ProcessRows {
     Get-Process | Where-Object { $_.Path } | ForEach-Object {
         $h = 'N/A'
-        try { $h = Get-Sha256Hex $_.Path } catch { }
+        if (Test-LocalPath $_.Path) { try { $h = Get-Sha256Hex $_.Path } catch { } }
         [pscustomobject]@{ PID = $_.Id; Name = $_.Name; Path = $_.Path; Company = $_.Company; SHA256 = $h }
     }
 }

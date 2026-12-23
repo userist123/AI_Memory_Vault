@@ -167,7 +167,7 @@ namespace LogAnalyzer.UI.ViewModels
                     history.Count == 0 ? "Nicio urmă datată în cronologia analizată." : $"Cea mai veche dovadă: {history[0].Text}" + Environment.NewLine + string.Join(Environment.NewLine, history.Take(30).Select(h => "• " + h.Text)),
                     "Cea mai veche urmă nu este neapărat prima conectare: sursele mai vechi (jurnale suprascrise) pot lipsi."),
                 new DeviceDetail("Ce a urmat după conectare (−10 min … +2 h)", string.Join(Environment.NewLine, after),
-                    "Execuții (Prefetch, 4688, Sysmon), fișiere deschise (LNK, Jump Lists) și descărcări, cu scor; activitatea altor utilizatori este exclusă când utilizatorul sesiunii este cunoscut. Apropierea în timp nu dovedește legătura."),
+                    "Execuții (Prefetch, 4688, Sysmon), urme despre fișiere (LNK, Jump Lists) și descărcări, cu scor; activitatea altor utilizatori este exclusă când utilizatorul sesiunii este cunoscut. Apropierea în timp nu dovedește legătura."),
             ];
         }
 

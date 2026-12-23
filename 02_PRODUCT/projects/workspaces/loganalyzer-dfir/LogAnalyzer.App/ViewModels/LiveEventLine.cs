@@ -29,7 +29,7 @@ namespace LogAnalyzer.UI.ViewModels
             var said = new List<string>();
             EventMeaning.Explain(ev.EventId, ev.ProviderName ?? "", Fields(ev.XmlData), said);
             // a script block carries no account name, only the identifier of the account PowerShell ran under
-            if (ev.EventId == 4104 && said.Count > 0 && Account(ev) is { } ran) said.Insert(0, $"Scriptul a rulat sub: {ran}");
+            if (ev.EventId == 4104 && said.Count > 0 && Account(ev) is { } ran) said.Insert(0, $"Scriptul a rulat sub: {PlainStory.Alone(ran)}");
             return said.Count > 0
                 ? EventFacts.Shown(string.Join(" ", said.Take(3).Select(s => s.TrimEnd('.') + ".")), 400)
                 : $"Evenimentul {ev.EventId} al sursei „{ev.ProviderName}” nu are o explicație în aplicație; mesajul Windows este dedesubt.";

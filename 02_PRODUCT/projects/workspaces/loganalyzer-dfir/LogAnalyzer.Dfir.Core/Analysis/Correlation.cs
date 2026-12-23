@@ -795,7 +795,7 @@ public static class Correlation
                     FindingId = Id(), RuleId = "PERSIST-TASK-NO-XML", Title = $"Activitate planificată din registru fără fișier XML în System32\\Tasks: {TaskNameWithoutSid(taskName)}",
                     Severity = Severity.Medium, Category = "Persistence", Classification = Classification.Correlated, Confidence = Confidence.Medium,
                     MitreTechniqueId = "T1053.005", FirstSeenUtc = first.Time.Utc,
-                    PlainWhat = $"Activitatea programată {plainName} este configurată în registru, dar printre fișierele de activități copiate de pe același calculator nu există fișierul ei",
+                    PlainWhat = $"Activitatea planificată {plainName} este configurată în registru, dar printre fișierele de activități copiate de pe același calculator nu există fișierul ei",
                     Description = $"{taskName} apare în cache-ul activităților planificate din registru (acțiuni: {cmds}), dar colectarea conține fișiere XML din System32\\Tasks de pe același calculator ({cov.Matched} din {cov.Total} activități din cache au fișier) și niciunul nu corespunde acestei activități." +
                                   (registered.Length > 0 ? $" Momentul înregistrării în cache: {registered}." : ""),
                     ClassificationReason = "Activitate prezentă în TaskCache (Tree) și absentă din setul de fișiere XML colectate de pe același calculator, deși celelalte activități din cache au fișier. Arată o diferență între două surse, nu cine a creat activitatea.",
@@ -993,7 +993,7 @@ public static class Correlation
                 FindingId = Id(), RuleId = "PERSIST-RUNKEY-USERPATH", Title = $"Pornire automată dintr-o locație în care conturi fără drepturi de administrator pot scrie: {F(e, "ValueName")}",
                 Severity = oneDrive ? Severity.Low : Severity.Medium, Category = "Persistence", Classification = oneDrive ? Classification.Candidate : Classification.Direct,
                 Confidence = oneDrive ? Confidence.Low : Confidence.High,
-                MitreTechniqueId = "T1547.001", FirstSeenUtc = e.Time.Utc, File = e.Path, Process = e.Process,
+                MitreTechniqueId = "T1547.001", FirstSeenUtc = e.Time.Utc, File = e.Path, Process = e.Process, User = e.User,
                 // the time is that of the key: it follows „Pe …, la ora …” as the moment the key was last written, never as the moment of the start (tester P3-19)
                 PlainWhat = (e.Time.Utc is null ? "Programul " : "A fost scrisă ultima dată cheia din registru în care programul ") +
                             $"{PlainPhrases.Q(PlainPhrases.Leaf(e.Path))} este pus să pornească singur la fiecare autentificare, dintr-un folder în care se poate scrie fără drepturi de administrator" +
@@ -1172,7 +1172,7 @@ public static class Correlation
                     ? [$"Contul „{PsDirectPlaceholderAccount}” nu este un cont real: apare în mașinile virtuale Hyper-V la conexiunile PowerShell Direct făcute de pe gazdă (observat în laborator). Verificați cine administrează gazda și dacă aceste conexiuni erau așteptate."]
                     : atDc
                     ? ["O parolă veche rămasă salvată (un serviciu, o unitate de rețea mapată, un telefon) încearcă singură, repetat, după schimbarea parolei.", "Utilizatorul și-a uitat parola."]
-                    : ["Utilizatorul și-a uitat parola.", "Un serviciu sau o sarcină programată cu o parolă veche."],
+                    : ["Utilizatorul și-a uitat parola.", "Un serviciu sau o activitate planificată cu o parolă veche."],
             });
         }
         // Password spraying: one address tries many different accounts (few passwords each), which per-account counting never sees.
@@ -1771,7 +1771,7 @@ public static class Correlation
             // what stands beside a run is itself a step of the chain
             var what = x.PlainWhat.Length > 0 ? RunBesideFindings.RunOnly(x) : LogAnalyzer.Dfir.Language.PlainStory.Fallback(x);
             // the same Who() rendering as the finding's own sentence (the users register is not available here: accounts are named)
-            return what.Length > 0 && char.IsUpper(what[0]) ? LogAnalyzer.Dfir.Language.PlainStory.LowerFirst(what) : $"{LogAnalyzer.Dfir.Language.PlainStory.Who(x.User, null, x.Host)} {what}";
+            return what.Length > 0 && char.IsUpper(what[0]) ? LogAnalyzer.Dfir.Language.PlainStory.LowerFirst(what) : LogAnalyzer.Dfir.Language.PlainStory.Subject(what, x.User, null, x.Host) is { Length: > 0 } who ? $"{who} {what}" : what;
         }
         var hosts = steps.Select(x => x.Host).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var shown = steps.Take(8).Select(x => One(x) + (hosts.Count > 1 && x.Host.Length > 0 ? $" (pe {x.Host})" : "")).ToList();

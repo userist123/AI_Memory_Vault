@@ -45,7 +45,7 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="DatePicker">
                             <Grid x:Name="PART_Root">
-                                <Border x:Name="bd" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4"/>
+                                <Border x:Name="bd" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource ControlBorderBrush}" BorderThickness="1" CornerRadius="4"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>

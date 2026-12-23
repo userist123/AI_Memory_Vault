@@ -158,9 +158,8 @@ public static class TransferReportPdf
                 var body = rows.Take(rows.Count - 1).Select(r => (r, FileLines(r), true, true)).ToList();
                 if (splitLast) body.Add((last, lastFiles[..^TailFiles], true, false));
                 if (body.Count > 0) col.Item().Element(c => Table(c, true, body));
-                // the signatures stay with the last row (or the last files of it); a huge text is let to break rather than not fit any page
-                var tail = col.Item();
-                if (last.Notes.Length + last.Source.Length + last.Destination.Length + last.Content.Length / 8 <= 2000) tail = tail.ShowEntire();
+                // the signatures stay with the last row (or the last files of it); a text taller than a page breaks: kept whole it would fit no page and nothing would be printed
+                var tail = col.Item().PreventPageBreak();
                 tail.Column(k =>
                 {
                     k.Item().Element(c => Table(c, body.Count == 0, [(last, splitLast ? lastFiles[^TailFiles..] : lastFiles, !splitLast, true)]));

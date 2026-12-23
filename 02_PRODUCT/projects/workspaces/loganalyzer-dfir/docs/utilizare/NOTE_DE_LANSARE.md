@@ -4,7 +4,7 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Es
 
 ## 1. Ce este nou în 1.0.0
 
-- **Controlul unei stații, cu raport pentru procesul-verbal.** Fiecare neconformitate cere măsură, responsabil și termen. Raportul poate fi semnat cu cardul ofițerului de securitate.
+- **Controlul unei stații, cu raport pentru procesul-verbal.** Fiecare neconformitate cere măsură, responsabil și termen. La întrebările puse controlorului se poate răspunde și „Nu se aplică”, cu motiv. Raportul poate fi semnat cu cardul ofițerului de securitate.
 - **Investigația unui caz.** Probele se iau de pe stația pe care lucrați sau se aduc de pe alta, cu amprentă SHA-256. Programul face cronologia, constatările și raportul. Raportul se alege după cititor: scurt pentru conducere, cu detalii pentru specialiști.
 - **Un cititor propriu de jurnale Windows** (`LogAnalyzer.Motor.exe`), la investigație. Lucrează într-un proces separat, izolat de Windows unde stația permite, pentru că un jurnal poate veni de pe o stație compromisă.
 - **Urme noi:** programele pornite pe Windows 11 (listele PCA), și la colectarea de pe altă stație, și ultima folosire a camerei și a microfonului.
@@ -12,7 +12,7 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Es
 - **Monitorul dispozitivelor,** cu numărul de înregistrare al fiecărui mediu de stocare și alertă la cele fără număr.
 - **O singură căutare,** sus în fereastră, în evenimentele încărcate, în reguli și în urmele găsite pe stație.
 - **Tabele făcute cu alte unelte (CSV).** Dacă un tabel nu este recunoscut sau are rânduri care nu pot fi citite, programul spune care și de ce.
-- **Un caz închis se poate redeschide** din „Flux de lucru”, de aprobatorul lui, cu un motiv, și după ce programul a fost pornit din nou. Rămâne numai pentru citire un caz închis pe altă cale sau unul ale cărui probe s-au schimbat.
+- **Un caz închis se poate redeschide** din „Flux de lucru”, de aprobatorul lui, cu un motiv, și după ce programul a fost pornit din nou. Rămâne numai pentru citire un caz închis pe altă cale sau unul ale cărui probe s-au schimbat. Raportul unui caz închis spune cine l-a închis, cine a aprobat și ce s-a hotărât.
 - **Dacă se pierde cheia cu care este sigilat jurnalul de audit,** programul o spune la pornire. Un jurnal deja folosit nu este sigilat din nou de program: hotărăște administratorul principal, cu parola lui.
 - **Lucrul de zi cu zi:** meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură. La închidere, programul spune unde aveți modificări nesalvate și întreabă.
 
@@ -100,8 +100,8 @@ Fără ele, aplicația nu poate arăta faptele și raportează NEDETERMINAT sau 
 - Izolarea unui program și blocarea unei adrese (Arhipelag, Continent) sunt testate automat cu înlocuitori, nu pe un firewall real.
 - Jurnalul de audit al unui caz este înlănțuit, dar nu sigilat cu cheie.
 - Același server de domeniu, scris o dată cu numele scurt și altă dată cu numele complet, apare ca două stații. Rândurile CSV identice din probe diferite se numără de două ori.
-- Deciziile de revizuire se leagă de numărul constatării (`F-0001`, `F-0002`…). La o nouă analiză numărul se poate schimba: verificați deciziile după reanaliză.
-- Dacă jurnalul fluxului de lucru și jurnalul de audit al cazului sunt scurtate împreună, cu aceeași lungime, aplicația nu observă. Rămâne comparația cu codurile afișate de „Amprente pentru registrul de custodie” și trecute de dumneavoastră în registru.
+- O decizie de revizuire este ținută pe numărul constatării, împreună cu regula și titlul ei. Dacă la o nouă analiză constatarea primește alt număr, decizia trebuie luată din nou; lista de închidere o cere.
+- Dacă jurnalul fluxului de lucru și jurnalul de audit al cazului sunt scurtate sau rescrise împreună, potrivit unul cu altul, aplicația nu observă. Rămâne comparația cu codurile afișate de „Amprente pentru registrul de custodie” și trecute de dumneavoastră în registru.
 - Un administrator al calculatorului poate pune la loc o stare mai veche, completă și sigilată, a pachetelor cu informații despre amenințări.
 - La regulile de detecție (Sigma) scrise de dumneavoastră, două reguli fără `id` în același fișier primesc același identificator.
 - La mascare, un câmp și rezumatul aceluiași rând pot ajunge mascate diferit. Verificați exportul mascat înainte de predare.

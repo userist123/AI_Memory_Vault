@@ -118,7 +118,7 @@ namespace LogAnalyzer.UI.Tests
             const string Ns2 = "http://schemas.microsoft.com/win/2004/08/events/eventlog";
             var s1102 = Tell(UserDataEv(1102, $"<LogFileCleared xmlns=\"{Ns2}\"><SubjectUserSid>S-1-5-21-1-2-3-1000</SubjectUserSid><SubjectUserName>labadmin</SubjectUserName><SubjectDomainName>LAB</SubjectDomainName><SubjectLogonId>0x1</SubjectLogonId></LogFileCleared>"));
             Assert.Contains("cineva, folosind contul „labadmin”, a șters jurnalul „Security”", s1102);
-            Assert.DoesNotContain("cineva", s1102);
+            Assert.DoesNotContain("cineva a șters", s1102);   // the account of the event is named
             var s104 = Tell(UserDataEv(104, $"<LogFileCleared xmlns=\"{Ns2}\"><SubjectUserName>labadmin</SubjectUserName><SubjectDomainName>LAB</SubjectDomainName><Channel>Windows PowerShell</Channel><BackupPath></BackupPath></LogFileCleared>"));
             Assert.Contains("cineva, folosind contul „labadmin”, a șters jurnalul „Windows PowerShell”", s104);
         }

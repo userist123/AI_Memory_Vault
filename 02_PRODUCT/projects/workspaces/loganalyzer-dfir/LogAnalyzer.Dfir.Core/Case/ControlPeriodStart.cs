@@ -47,7 +47,7 @@ public static class ControlPeriodStart
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Default(nowUtc, prefix + "jurnalul aplicației nu a putut fi citit"); }
         if (sealedCheck.Status == ChainStatus.Broken)
             return new ControlPeriodPlan(nowUtc.AddDays(-DefaultDays), DefaultDays, prefix + SealUnverifiable);
-        var last = events.Where(e => e.Event == "control.finished").Select(Time).Where(t => t is { } x && x <= nowUtc).Max();
+        var last = AuditAnchor.SinceTheLastReseal(events).Where(e => e.Event == "control.finished").Select(Time).Where(t => t is { } x && x <= nowUtc).Max();
         if (last is { } l) return Plan(nowUtc, l, prefix + $"de la ultimul control din jurnalul sigilat ({Local(l)})");
         return Default(nowUtc, prefix + "niciun control anterior în jurnalul sigilat");
     }
@@ -63,7 +63,7 @@ public static class ControlPeriodStart
         {
             var chain = new HashChain(auditPath);
             if (chain.VerifyPlainChain().Status == ChainStatus.Broken || chain.Verify().Status == ChainStatus.Broken) return null;
-            return AuditAnchor.Events(auditPath).Where(e => e.Event == "control.finished").Select(Time).Where(t => t is { } x && x <= nowUtc).Max();
+            return AuditAnchor.SinceTheLastReseal(AuditAnchor.Events(auditPath)).Where(e => e.Event == "control.finished").Select(Time).Where(t => t is { } x && x <= nowUtc).Max();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }

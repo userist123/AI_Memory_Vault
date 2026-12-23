@@ -479,17 +479,9 @@ public static class InvestigationReportText
         return $"rândul {m.Groups["n"].Value} din " + (name.Length > 0 ? $"{name} ({evidenceId})" : $"proba {evidenceId}");
     }
 
-    /// <summary>
-    /// A registry locator is the key and the value as they are written; only a file path is shortened for reading. UserAssist keeps the names of the programs coded by Windows (ROT13): the readable
-    /// name stands beside the code, else the reader takes it for a damaged one.
-    /// </summary>
-    public static string ShownLocator(string locator)
-    {
-        if (!LogAnalyzer.Dfir.Presentation.ManualVerification.IsRegistryLocator(locator)) return RoText.CleanPathsInText(locator);
-        const string count = @"\Count\";
-        return locator.Contains(@"\UserAssist\", StringComparison.OrdinalIgnoreCase) && locator.IndexOf(count, StringComparison.OrdinalIgnoreCase) is var at and > 0 && locator.Length > at + count.Length
-            ? $"{locator} (nume codat de Windows; decodat: {LogAnalyzer.Dfir.Windows.Parsers.UserHiveParser.Rot13(locator[(at + count.Length)..])})" : locator;
-    }
+    /// <summary>A registry locator is the key and the value as they are written, with the readable name of a program that Windows keeps coded; only a file path is shortened for reading.</summary>
+    public static string ShownLocator(string locator) => LogAnalyzer.Dfir.Presentation.ManualVerification.IsRegistryLocator(locator)
+        ? LogAnalyzer.Dfir.Presentation.ManualVerification.WithDecodedName(locator) : RoText.CleanPathsInText(locator);
 
     public const int MaxEvidencePerFinding = 8;
 
@@ -925,7 +917,7 @@ public static class InvestigationReportText
     {
         if (rulesLoaded == 0) return "Nicio regulă de detecție nu a fost aplicată în această analiză: lipsa potrivirilor nu spune nimic.";
         if (notCheckable >= rulesLoaded)
-            return $"Niciuna dintre cele {rulesLoaded} reguli încărcate nu a avut ce verifica (jurnalele sau fișierele lor lipsesc din caz sau nu au fost citite): lipsa potrivirilor nu spune nimic.";
+            return $"{(rulesLoaded == 1 ? "Singura regulă încărcată" : "Niciuna dintre cele " + RoText.Count(rulesLoaded, "regulă încărcată", "reguli încărcate"))} nu a avut ce verifica (jurnalele sau fișierele lor lipsesc din caz sau nu au fost citite): lipsa potrivirilor nu spune nimic.";
         return $"Nicio potrivire din {RoText.Count(rulesLoaded - notCheckable, "regulă aplicată", "reguli aplicate")}"
              + (notCheckable > 0 ? $"; alte {notCheckable} nu au avut ce verifica" : "")
              + ". Aceasta nu înseamnă „curat”: regulile caută doar tipare cunoscute.";

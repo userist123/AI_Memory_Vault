@@ -339,7 +339,7 @@ namespace LogAnalyzer.Core.Services
             public string How => Type switch
             {
                 2 => "la tastatură", 7 => "deblocarea ecranului", 10 => "prin Remote Desktop", 11 => "la tastatură, cu parola păstrată pe stație", 12 => "prin Remote Desktop, cu parola păstrată pe stație",
-                13 => "deblocarea ecranului, cu parola păstrată pe stație", 3 => "prin rețea", 4 => "o activitate programată", 5 => "un serviciu", 9 => "cu alte date de conectare pentru rețea", { } n => $"tip {n}",
+                13 => "deblocarea ecranului, cu parola păstrată pe stație", 3 => "prin rețea", 4 => "o activitate planificată", 5 => "un serviciu", 9 => "cu alte date de conectare pentru rețea", { } n => $"tip {n}",
                 _ => "felul conectării nu apare în eveniment",
             };
         }

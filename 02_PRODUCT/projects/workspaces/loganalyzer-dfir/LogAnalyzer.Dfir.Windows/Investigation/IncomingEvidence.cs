@@ -51,7 +51,7 @@ public static class IncomingEvidence
         ("srum", "Consumul de rețea al programelor (SRUM)", ["srum"]),
         ("pcapng", "Captură de rețea", ["pcapng"]),
         ("hives", "Registrul Windows (SYSTEM, SOFTWARE, NTUSER, UsrClass, Amcache)", ["system_hive", "software_hive", "ntuser_hive", "usrclass_hive", "amcache"]),
-        ("tasks", "Sarcini programate", ["task_xml"]),
+        ("tasks", "Activități planificate", ["task_xml"]),
         ("usn", "Jurnalul modificărilor de fișiere (USN)", ["usn_journal"]),
         ("lnk", "Scurtături și liste de documente recente", ["lnk", "jumplist_auto"]),
         ("recycle", "Metadate Coș de reciclare ($I)", ["recycle_info"]),

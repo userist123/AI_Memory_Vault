@@ -64,7 +64,7 @@
                     </StackPanel>
                     
                     <!-- Environment Mode Badge -->
-                    <Border Margin="18,0,0,0" Style="{StaticResource FrameChipStyle}" ToolTip="{Binding ModeReasonText}">
+                    <Border Margin="18,0,0,0" Style="{StaticResource FrameChipStyle}" ToolTip="{Binding ModeExplanation}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding SystemModeBadgeText}" FontSize="12" Foreground="{StaticResource FrameTextBrush}"/>
                         </StackPanel>
@@ -399,8 +399,8 @@
                     <!-- 8: Kerberos AD & LOLBAS -->
                     <TabItem><ctrl:LazyPage><DataTemplate>
                     <Grid>
-                        <views:KerberosAndLateralMovementView Visibility="{Binding IsAirGappedMode, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                        <views:ActiveDirectoryAuditView Visibility="{Binding IsNetworkMode, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                        <views:KerberosAndLateralMovementView Visibility="{x:Static views:LocalAccountsScope.InsulaOnly}"/>
+                        <views:ActiveDirectoryAuditView Visibility="{x:Static views:LocalAccountsScope.NetworkOnly}"/>
                     </Grid>
                 </DataTemplate></ctrl:LazyPage></TabItem>
                     <!-- 9: Chain of Custody & Provenance -->

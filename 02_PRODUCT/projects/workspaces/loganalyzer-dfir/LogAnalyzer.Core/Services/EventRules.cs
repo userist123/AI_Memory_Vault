@@ -240,7 +240,7 @@ namespace LogAnalyzer.Core.Services
                     "Fișierul poate avea alt nume. Evenimentul nu arată dacă parolele au fost citite: verificați fișierul și cine l-a pornit.", "{who} a dat o comandă pentru citirea parolelor din memorie");
             if (c.Is("procdump.exe", "procdump64.exe", "procdump64a.exe") && c.Has("lsass", "lsass.exe"))
                 yield return Hit("High", "T1003.001", "Comandă de copiere a memoriei procesului LSASS", "Comanda cere copierea într-un fișier a memoriei procesului care ține parolele (LSASS).",
-                    "Se cere rar, la o cercetare făcută împreună cu Microsoft. Evenimentul nu arată dacă fișierul a fost creat: căutați-l și aflați cine l-a cerut.", "{who} a cerut copierea memoriei în care Windows ține parolele");
+                    "Se cere rar, la o cercetare făcută împreună cu Microsoft. Evenimentul nu arată dacă fișierul a fost creat: căutați fișierul și aflați cine l-a cerut.", "{who} a cerut copierea memoriei în care Windows ține parolele");
             if (c.Is("rundll32.exe") && MemoryDumpLibrary.IsMatch(c.Rest))
                 yield return Hit("High", "T1003.001", "Comandă de copiere a memoriei unui proces, cu comsvcs.dll", "Comanda cere copierea într-un fișier a memoriei procesului al cărui număr este scris în ea.",
                     "Evenimentul nu spune ce proces are acel număr; metoda este folosită mai ales pentru procesul care ține parolele (LSASS). Verificați procesul și fișierul rezultat.", "{who} a cerut copierea memoriei unui program (cale folosită și pentru furtul parolelor)");
@@ -686,7 +686,7 @@ namespace LogAnalyzer.Core.Services
             var channel = named.Length > 0 ? named : UnnamedLog;
             var clear = Assess(e, channel, policy);
             return new EventJudgement($"Jurnal de evenimente golit ({(clear.Lifecycle == LogClearLifecycle.Routine ? "planificat" : "necesită verificare")})", clear.Severity.ToString(), "T1070.001",
-                $"Golire de jurnal ({channel}) (EID {e.EventId}) pe [{e.MachineName}]{By(e)}.", $"Golirea poate fi mentenanță planificată sau ascundere de urme după compromitere; {clear.Reason}",
+                $"{On(e)}: golire de jurnal ({channel}) (EID {e.EventId}){By(e)}.", $"Golirea poate fi mentenanță planificată sau ascundere de urme după compromitere; {clear.Reason}",
                 named.Length > 0 ? $"{{who}} a șters jurnalul „{named}” (lista cu ce s-a făcut pe calculator)" : "{who} a șters jurnalul de evenimente (evenimentul nu arată care anume)") { Item = channel };
         }
 
@@ -889,9 +889,9 @@ namespace LogAnalyzer.Core.Services
             if (Strongest(hits) is not { } hit) return null;
             return hit with
             {
-                Title = $"Activitate programată: {Continued(hit.Title)}",
-                Seen = $"{On(e)} activitatea programată „{EventFacts.Shown(task, 120)}” pornește „{EventFacts.Shown(action)}”{(account is null ? "" : $", cu contul „{EventFacts.Shown(account, 120)}”")} (lista adusă de colectare). {hit.Seen}",
-                Plain = "o activitate programată a stației pornește o comandă care trebuie verificată", Item = $"{EventFacts.Shown(task, 120)}: {EventFacts.Shown(action, 200)}",
+                Title = $"Activitate planificată: {Continued(hit.Title)}",
+                Seen = $"{On(e)} activitatea planificată „{EventFacts.Shown(task, 120)}” pornește „{EventFacts.Shown(action)}”{(account is null ? "" : $", cu contul „{EventFacts.Shown(account, 120)}”")} (lista adusă de colectare). {hit.Seen}",
+                Plain = "o activitate planificată a stației pornește o comandă care trebuie verificată", Item = $"{EventFacts.Shown(task, 120)}: {EventFacts.Shown(action, 200)}",
             };
         }
 

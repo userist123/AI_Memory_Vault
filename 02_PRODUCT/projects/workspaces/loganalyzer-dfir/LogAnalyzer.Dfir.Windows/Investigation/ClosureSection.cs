@@ -1,5 +1,3 @@
-using System.Text.Json;
-using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
@@ -20,8 +18,7 @@ public static class ClosureSection
     /// <param name="State">What the log of the stages says; null when it could not be read.</param>
     /// <param name="Problem">Why the log cannot be relied on; empty when it can.</param>
     /// <param name="Closed">The case is closed for the rest of the report too (the audit log has the closing).</param>
-    /// <param name="AnalysedUtc">When the last analysis ended: a decision given before it was about the findings of an earlier one.</param>
-    public sealed record Closure(CaseWorkflowState? State, string Problem, bool Closed, DateTimeOffset? AnalysedUtc);
+    public sealed record Closure(CaseWorkflowState? State, string Problem, bool Closed);
 
     /// <summary>Null when no stage of the case was ever started.</summary>
     public static Closure? Of(CaseWorkspace ws, bool closed)
@@ -30,17 +27,11 @@ public static class ClosureSection
         try { s = new CaseWorkflow(ws).Load(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new(null, $"Jurnalul etapelor cazului nu a putut fi citit ({ErrorText.Of(ex).TrimEnd('.')}): nu se știe cine l-a închis și ce s-a hotărât despre constatări.", closed, null);
+            return new(null, $"Jurnalul etapelor cazului nu a putut fi citit ({ErrorText.Of(ex).TrimEnd('.')}): nu se știe cine l-a închis și ce s-a hotărât despre constatări.", closed);
         }
         bool broken = s.Chain is { Status: ChainStatus.Broken };
         return s.History.Count == 0 && !broken ? null
-            : new(s, broken ? $"Jurnalul etapelor cazului este compromis ({s.Chain!.Reason}): ce scrie aici despre închidere și decizii nu este sigur." : "", closed, LastAnalysis(ws));
-    }
-
-    private static DateTimeOffset? LastAnalysis(CaseWorkspace ws)
-    {
-        try { return JsonSerializer.Deserialize<RunState>(File.ReadAllText(Path.Combine(ws.Root, "Analysis", "run_state.json")))?.UpdatedUtc; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+            : new(s, broken ? $"Jurnalul etapelor cazului este compromis ({s.Chain!.Reason}): ce scrie aici despre închidere și decizii nu este sigur." : "", closed);
     }
 
     /// <summary>The accounts and persons that the section names: a masked report learns them first.</summary>
@@ -62,11 +53,11 @@ public static class ClosureSection
         else
         {
             l.Add($"{Total(reviews)}:");
-            var here = findings.Select(f => f.FindingId).ToHashSet(StringComparer.Ordinal);
+            var here = findings.GroupBy(f => f.FindingId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             foreach (var d in reviews)
                 l.Add($"• {d.FindingId}: {CaseWorkflow.Label(d.Decision)}, {d.Reviewer}, {CaseClock.At(d.AtUtc, zone)}. Motivul: {Said(d.Reason)}"
-                    + (!here.Contains(d.FindingId) ? " Constatarea cu acest număr nu mai este în raport."
-                        : c.AnalysedUtc > d.AtUtc ? " Decizia este dinaintea ultimei analize: sub acest număr poate fi acum altă constatare." : ""));
+                    + (!here.TryGetValue(d.FindingId, out var f) ? " Constatarea cu acest număr nu mai este în raport."
+                        : s.OtherDecision(f) is { } other ? $" Nu se numără la constatarea din acest raport: {other}." : ""));
         }
         return l;
     }

@@ -2,6 +2,7 @@ using LogAnalyzer.Dfir.Analysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Verification;
 using QuestPDF.Fluent;
@@ -111,6 +112,9 @@ public static class ControlReportPdf
                     Badge(row, "NEDETERMINAT", r.Count(ControlStatus.Nedeterminat), "#475569");
                     if (r.Count(ControlStatus.NuSeAplica) > 0) Badge(row, "NU SE APLICĂ", r.Count(ControlStatus.NuSeAplica), "#94a3b8");
                 });
+                // the badges are the application's own checks: what the inspector answered is counted apart
+                int said = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? []).Count;
+                P(col, $"{RoText.CountFem(r.Checks.Count, "verificare automată", "verificări automate")}{(said == 0 ? "" : $"; {RoText.Count(said, "răspuns „NU” al controlorului", "răspunsuri „NU” ale controlorului")}")}.").FontSize(8).FontColor(Muted);
                 if (header is not null)
                     col.Item().EnsureSpace(140).Border(0.8f).BorderColor(Ink).Padding(6).Table(t =>
                     {

@@ -117,7 +117,7 @@ public sealed class HomeViewModelTests : IDisposable
         await vm.RunIntentCommand.ExecuteAsync(domain);
         Assert.Equal(2, nav.Count);                                    // nothing navigated
         Assert.Contains("nu este disponibil pe această stație", vm.OpenStatus);
-        Assert.Contains("izolată", vm.OpenStatus);
+        Assert.Contains("semnată de furnizor", vm.OpenStatus);
 
         // "open cases" asks for a folder; cancelled here, so nothing opens and the status says so
         await vm.RunIntentCommand.ExecuteAsync(vm.PrimaryIntents.Single(i => i.Key == "open_cases"));

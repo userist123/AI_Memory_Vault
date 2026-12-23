@@ -102,7 +102,7 @@
                 <Expander x:Name="ColumnsHelp" DockPanel.Dock="Top" Header="Avansat: cum se completează și numele coloanelor la import" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8">
                     <TextBlock Text="{Binding Hint}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 </Expander>
-                <DataGrid x:Name="RowsGrid" ItemsSource="{Binding View}" PreviewKeyDown="Grid_PreviewKeyDown" MinHeight="220" AutoGenerateColumns="True" AutoGeneratingColumn="Grid_AutoGeneratingColumn" CanUserAddRows="True" CanUserDeleteRows="True"
+                <DataGrid AutomationProperties.Name="Rândurile registrului" x:Name="RowsGrid" ItemsSource="{Binding View}" PreviewKeyDown="Grid_PreviewKeyDown" MinHeight="220" AutoGenerateColumns="True" AutoGeneratingColumn="Grid_AutoGeneratingColumn" CanUserAddRows="True" CanUserDeleteRows="True"
                           HeadersVisibility="Column" SelectionUnit="CellOrRowHeader" ClipboardCopyMode="IncludeHeader"/>
             </DockPanel>
         </Border>

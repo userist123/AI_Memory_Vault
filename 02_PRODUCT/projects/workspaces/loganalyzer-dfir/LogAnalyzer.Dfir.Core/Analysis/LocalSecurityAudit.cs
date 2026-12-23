@@ -172,7 +172,7 @@ public static class LocalSecurityAudit
         var adminRows = rows.Where(r => r.Locator.StartsWith("LocalAdministrators[", StringComparison.Ordinal)).ToList();
         bool IsLocalAdmin(TimelineEvent a) => adminRows.Any(m => F(m, "Kind") == "user" && F(m, "Scope") == "local" &&
             (F(a, "Sid").Length > 0 && F(m, "Sid").Equals(F(a, "Sid"), StringComparison.OrdinalIgnoreCase) || F(m, "Sid").Length == 0 && F(m, "Name").Equals(F(a, "Name"), StringComparison.OrdinalIgnoreCase)));
-        string Verify(string n) => $"{MV.NetUser(n)} (liniile „Password required”, „Password expires”, „Account active”; etichetele sunt localizate: în Windows în limba română apar în română)";
+        string Verify(string n) => $"{MV.NetUser(n)} ({(MV.OnlyInPowerShell(MV.NetUser(n)) ? "numai în PowerShell; " : "")}liniile „Password required”, „Password expires”, „Account active”; etichetele sunt localizate: în Windows în limba română apar în română)";
 
         foreach (var a in accounts.Where(a => F(a, "PasswordRequired") == "nu"))
             res.Findings.Add(Make(a, host, nextId, RuleNoPasswordRequired, Severity.Medium, Confidence.High,
@@ -230,7 +230,7 @@ public static class LocalSecurityAudit
         Category = Category, Host = host, FirstSeenUtc = row.Time.Utc, LastSeenUtc = row.Time.Utc, PlainWhat = plainWhat, SemanticType = SemanticType.Configuration,
         RecommendedNextSteps = ConfigurationSteps.For(rule, row.Source == AuditSource
             ? "rulați „auditpol /get /category:*” într-o consolă de administrator, apoi faceți o nouă colectare."
-            : $"rulați „{MV.NetUser(F(row, "Name"))}”, apoi faceți o nouă colectare."),
+            : $"rulați {(MV.OnlyInPowerShell(MV.NetUser(F(row, "Name"))) ? "numai în PowerShell " : "")}„{MV.NetUser(F(row, "Name"))}”, apoi faceți o nouă colectare."),
         SupportingEvidence = [Ref(row, row.Source == AuditSource ? $"linia subcategoriei {F(row, "Subcategory")} din politica de audit păstrată în caz" : $"contul {F(row, "Name")} din instantaneul conturilor locale păstrat în caz")],
         ClassificationReason = $"Valoare citită direct din copia păstrată în caz (SHA-256 în indexul probelor); {sevReason}.",
         AlternativeExplanations = [.. alternatives],

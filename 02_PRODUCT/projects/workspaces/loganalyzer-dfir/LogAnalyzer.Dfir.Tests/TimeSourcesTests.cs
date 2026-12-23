@@ -53,13 +53,13 @@ public sealed class TimeSourcesTests
     }
 
     [Theory]
-    [InlineData("jurnal.json", "Select-String")]
+    [InlineData("jurnal.json", "(Get-Content -Raw -LiteralPath ")]
     [InlineData("Security.evtx", "Get-WinEvent -Path")]
     public void The_manual_step_follows_the_format_of_the_copy(string name, string command)
     {
         var item = new EvidenceItem { EvidenceId = "EV", CaseId = "C", Source = "s", SourceType = "x", OriginalPath = name, StoredPath = "Raw/" + name, Sha256 = "AA" };
         var steps = ManualVerification.For(new EvidenceRef("EV", "EventRecordID=7", "d"), item);
         Assert.StartsWith(command, steps[0].Action);
-        if (command == "Select-String") Assert.DoesNotContain(steps, s => s.Action.Contains("Get-WinEvent"));
+        if (name.EndsWith(".json")) Assert.DoesNotContain(steps, s => s.Action.Contains("Get-WinEvent"));
     }
 }

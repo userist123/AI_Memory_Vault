@@ -13,7 +13,7 @@ public sealed record TimelineViewSpec(string Text = "", IReadOnlyList<string>? S
     {
         var parts = new List<string>();
         if (Text.Trim().Length > 0) parts.Add($"text „{Text.Trim()}”");
-        if (Sources is { Count: > 0 }) parts.Add("surse " + string.Join(", ", Sources));
+        if (Sources is { Count: > 0 }) parts.Add("surse " + string.Join(", ", Sources.Select(LogAnalyzer.Dfir.Language.TimelineSourceNames.Of)));
         if (FromUtc is { } f) parts.Add($"de la {f:yyyy-MM-dd HH:mm} UTC");
         if (ToUtc is { } t) parts.Add($"până la {t:yyyy-MM-dd HH:mm} UTC");
         if (OnlyBookmarked) parts.Add("doar marcate");

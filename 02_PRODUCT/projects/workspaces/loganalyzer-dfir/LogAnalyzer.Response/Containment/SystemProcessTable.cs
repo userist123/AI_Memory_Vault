@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using LogAnalyzer.Dfir.Response;
+using LogAnalyzer.Dfir.IO;
 
 namespace LogAnalyzer.Dfir.Windows.Containment;
 
@@ -41,6 +42,7 @@ public sealed class SystemProcessTable : IProcessTable
 
     public string? HashImage(string path)
     {
+        if (StationPath.OffStation(path).Length > 0) return null;   // a program on another computer is not opened from here
         try
         {
             using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

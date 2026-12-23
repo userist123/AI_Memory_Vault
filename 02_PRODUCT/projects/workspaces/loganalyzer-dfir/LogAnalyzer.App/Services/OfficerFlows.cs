@@ -24,10 +24,19 @@ namespace LogAnalyzer.UI.Services
     {
         public static IReadOnlyList<SecurityOfficerRow> Trusted(OfficerStoreData data) => OfficerRegistry.Trusted(data.Officers, SignedCmsVerifier.Instance, out _);
 
-        /// <summary>The SHA-256 of every report the application generated, as recorded in the sealed audit ("report.generated").</summary>
-        public static List<string> GeneratedReportHashes(string? auditPath) =>
-            auditPath is null ? [] : LogAnalyzer.Dfir.Case.AuditAnchor.EventDetails(auditPath, OperationAudit.ReportGenerated)
+        /// <summary>
+        /// The SHA-256 of every report the application generated, as recorded in the sealed audit ("report.generated"). An audit that does not verify vouches for none: an
+        /// <see cref="InvalidOperationException"/> with the reason, so a forged line never makes a forged report „the one the application generated”.
+        /// </summary>
+        public static List<string> GeneratedReportHashes(string? auditPath)
+        {
+            if (auditPath is null || !File.Exists(auditPath)) return [];
+            var chain = new LogAnalyzer.Dfir.Case.HashChain(auditPath).Verify();
+            if (chain.Status == LogAnalyzer.Dfir.Case.ChainStatus.Broken)
+                throw new InvalidOperationException($"jurnalul de audit al aplicației nu se verifică ({chain.Reason}), iar numai din el se știe ce rapoarte a făcut aplicația. Administratorul principal hotărăște întâi despre el, pe pagina „Autentificare și conturi”.");
+            return LogAnalyzer.Dfir.Case.AuditAnchor.EventDetails(auditPath, OperationAudit.ReportGenerated)
                 .Select(d => Regex.Match(d, @"sha256=([0-9A-Fa-f]{64})")).Where(m => m.Success).Select(m => m.Groups[1].Value.ToUpperInvariant()).Distinct().ToList();
+        }
 
         /// <summary>The certificates on the inserted card(s) usable for the officer's signature: key on the card, non-repudiation, valid now.</summary>
         public static List<X509Certificate2> CardSigningCertificates(ICardProvider cards, DateTimeOffset nowUtc) =>

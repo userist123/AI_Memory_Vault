@@ -157,7 +157,7 @@ public static class Glossary
         new("status_nedeterminat", "NEDETERMINAT", "Nu se poate spune", "Undetermined",
             "Sursa care ar arăta răspunsul lipsește, nu a fost citită (de exemplu aplicația nu a rulat ca administrator) sau nu acoperă perioada. Nu înseamnă nici bine, nici rău și nu înseamnă că activitatea nu a avut loc.", ["Nedeterminat"]),
         new("status_nu_se_aplica", "NU SE APLICĂ", "Regula nu privește această ediție", "Not applicable",
-            "Regula nu privește postura acestei ediții (de exemplu o regulă de rețea pe o stație izolată). Nu se numără nici ca bine, nici ca abatere.", ["NuSeAplica", "NU SE APLICA", "Nu se aplică"]),
+            "Regula nu privește postura acestei ediții (de exemplu o regulă de rețea pe o stație izolată). Nu se numără nici ca bine, nici ca abatere. La o întrebare a controlorului: întrebarea nu are obiect în unitate, din motivul scris.", ["NuSeAplica", "NU SE APLICA", "Nu se aplică"]),
         new("status_neconfirmat", "NECONFIRMAT", "Nu s-a putut confirma aici", "Unconfirmed",
             "Verificarea nu s-a putut face complet pe această stație (de exemplu lipsește lista de revocare a autorității). Nu este o problemă găsită, dar nici o confirmare."),
         new("severity_critical", "CRITICĂ", "Gravitate foarte mare", "Critical",

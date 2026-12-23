@@ -72,7 +72,7 @@ namespace LogAnalyzer.UI.Tests
             var p = RoleProfiles.For(StationRole.Csirt, P23, AppMode.AirGapped);
             var domain = Assert.Single(p.MoreIntents, i => i.Key == "domain_mail");
             Assert.False(domain.Enabled);
-            Assert.Contains("izolată", domain.Reason);
+            Assert.Contains("semnată de furnizor", domain.Reason);
             var nav = Assert.Single(p.Navigation, n => n.Tab == RoleProfiles.TabDomainMail);
             Assert.False(nav.Enabled);
             Assert.Contains(nav.Reason, nav.Tooltip);

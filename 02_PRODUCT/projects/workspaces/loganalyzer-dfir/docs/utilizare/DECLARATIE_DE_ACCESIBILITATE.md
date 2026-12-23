@@ -33,8 +33,7 @@ Rezultatul unei verificări și gravitatea unei constatări sunt scrise în cuvi
 ## Ce nu merge
 
 - Programul are o singură temă de culori. Nu urmează tema de contrast ridicat și nici culorile alese în Windows.
-- Marginile câmpurilor și ale tabelelor au un contrast mic față de fundal (sub 3 la 1). La fel textul butoanelor inactive și eticheta gravității din fereastra unei alerte; acolo gravitatea este scrisă și în cuvinte, dar se citește greu.
-- Unele tabele nu au un nume: cititorul de ecran poate spune numai că este un tabel, nu și care. Printre ele: cele din „Jurnale Windows (EVTX)”, „Registru utilizatori”, „Analiza registrului Windows” și „Politici”.
+- Marginile tabelelor au un contrast mic față de fundal (sub 3 la 1); ale butoanelor, câmpurilor, listelor și casetelor de bifat au cel puțin 3 la 1. Tot sub 3 la 1 este textul butoanelor inactive.
 - Rapoartele PDF nu au marcaje de accesibilitate: un cititor de ecran poate citi greșit ordinea tabelelor.
 
 ## Dacă ceva vă împiedică să lucrați

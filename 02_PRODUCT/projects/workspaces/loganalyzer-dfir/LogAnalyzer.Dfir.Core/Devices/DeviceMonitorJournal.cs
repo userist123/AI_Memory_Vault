@@ -92,6 +92,17 @@ public static class DeviceJournalStore
     /// <summary>ERROR_SHARING_VIOLATION or ERROR_LOCK_VIOLATION; elsewhere (tests) the error of a refused lock.</summary>
     private static bool InUse(IOException ex) => OperatingSystem.IsWindows() ? (ex.HResult & 0xFFFF) is 32 or 33 : ex.HResult == 11;
 
+    private const string UntrustedOwner = "; jurnalul nu este de încredere, contează jurnalul sigilat. Un administrator îl trece pe grupul Administrators (Proprietăți, Securitate, Avansat, Proprietar).";
+
+    /// <summary>The owner as Windows names it; the raw identifier only for an account that no longer exists.</summary>
+    [SupportedOSPlatform("windows")]
+    private static string OwnerName(SecurityIdentifier? sid)
+    {
+        if (sid is null) return "proprietar necunoscut";
+        try { return "contul " + sid.Translate(typeof(NTAccount)).Value; }
+        catch (Exception ex) when (ex is IdentityNotMappedException or System.ComponentModel.Win32Exception) { return "un cont care nu mai există, " + sid.Value; }
+    }
+
     /// <summary>The SIDs whose ownership of the journal folder and file is trusted: SYSTEM, Administrators, TrustedInstaller.</summary>
     public static bool IsTrustedOwnerSid(string sid) =>
         sid is "S-1-5-18" or "S-1-5-32-544" || sid.StartsWith("S-1-5-80-956008885-", StringComparison.Ordinal);
@@ -140,7 +151,7 @@ public static class DeviceJournalStore
         }
         var ownerSid = new DirectoryInfo(folder).GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
         if (ownerSid is null || !IsTrustedOwnerSid(ownerSid.Value))
-            warning = "Folderul jurnalului monitorului aparține altui cont decât SYSTEM sau Administrators (" + (ownerSid?.Value ?? "necunoscut") + "); jurnalul nu este de încredere, contează jurnalul sigilat.";
+            warning = "Folderul jurnalului monitorului aparține altui cont decât SYSTEM sau Administrators (" + OwnerName(ownerSid) + ")" + UntrustedOwner;
         if (!File.Exists(full))
         {
             if (!create) return new(warning.Length == 0, warning);
@@ -154,7 +165,7 @@ public static class DeviceJournalStore
         {
             var fileOwner = new FileInfo(full).GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
             if (fileOwner is null || !IsTrustedOwnerSid(fileOwner.Value))
-                warning = (warning.Length > 0 ? warning + " " : "") + "Fișierul jurnalului monitorului aparține altui cont decât SYSTEM sau Administrators (" + (fileOwner?.Value ?? "necunoscut") + "); jurnalul nu este de încredere, contează jurnalul sigilat.";
+                warning = (warning.Length > 0 ? warning + " " : "") + "Fișierul jurnalului monitorului aparține altui cont decât SYSTEM sau Administrators (" + OwnerName(fileOwner) + ")" + UntrustedOwner;
         }
         return new(warning.Length == 0, warning);
     }

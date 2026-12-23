@@ -47,7 +47,7 @@ internal static partial class RegisterRules
     public static bool IsSid(string s) => SidRegex().IsMatch(s.Trim());
 
     public static List<string> SplitList(string s) =>
-        s.Split([';', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        s.Split([';', '|', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     public static bool BadAccount(string a) => a.Count(ch => ch == '\\') > 1 || a.StartsWith('\\') || a.EndsWith('\\');
 

@@ -315,7 +315,7 @@ public sealed class ReloadOffTheWindowTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", "Paginile avansate arată fișierele încărcate cu „Încarcă jurnale” (niciun caz deschis). O versiune mai veche a aplicației")]
+    [InlineData("", "Paginile avansate arată fișierele încărcate cu „Încarcă jurnale Windows” (niciun caz deschis). O versiune mai veche a aplicației")]
     [InlineData("CAZ-7", "Paginile avansate nu mai arată cazul CAZ-7. O versiune mai veche a aplicației")]
     public void Data_that_an_older_version_replaced_is_never_shown_as_the_data_of_before(string openCase, string sourceLine)
     {

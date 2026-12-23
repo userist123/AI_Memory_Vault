@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Acquisition;
 using LogAnalyzer.Dfir.Windows.Investigation;
@@ -138,6 +139,7 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private LogAnalyzer.Dfir.Graph.Entity? _selectedEntity;
         [ObservableProperty] private string _pathFrom = "";
         [ObservableProperty] private string _pathTo = "";
+        private const string NoGraph = "Legăturile dintre evenimente nu sunt în acest caz. Rulați din nou analiza.";
         [ObservableProperty] private string _graphStatus = "Rulați investigația; apoi căutați o entitate (fișier, domeniu, IP, serviciu, constatare…).";
 
         partial void OnGraphSearchChanged(string value) => FillGraphEntities();
@@ -147,7 +149,7 @@ namespace LogAnalyzer.UI.ViewModels
             GraphEdges.Clear();
             if (_result?.Graph is not { } g || value is null) return;
             foreach (var r in LogAnalyzer.Dfir.Graph.GraphExplorer.EdgesOf(g, value.Id)) GraphEdges.Add(r);
-            GraphStatus = $"{value.Type} {value.Label}: {GraphEdges.Count} relații.";
+            GraphStatus = $"{value.Type} {value.Label}: {RoText.CountFem(GraphEdges.Count, "legătură", "legături")}.";
         }
 
         private void FillGraphEntities()
@@ -161,13 +163,13 @@ namespace LogAnalyzer.UI.ViewModels
         private void FindPath()
         {
             GraphEdges.Clear();
-            if (_result?.Graph is not { } g) { GraphStatus = "Rulați întâi investigația."; return; }
+            if (_result?.Graph is not { } g) { GraphStatus = _result is null ? "Rulați întâi investigația." : NoGraph; return; }
             var a = LogAnalyzer.Dfir.Graph.GraphExplorer.Search(g, PathFrom, 1).FirstOrDefault();
             var b = LogAnalyzer.Dfir.Graph.GraphExplorer.Search(g, PathTo, 1).FirstOrDefault();
             if (a is null || b is null) { GraphStatus = "Nu găsesc una dintre entități."; return; }
             var path = LogAnalyzer.Dfir.Graph.GraphExplorer.PathBetween(g, a.Id, b.Id);
             foreach (var r in path) GraphEdges.Add(r);
-            GraphStatus = path.Count == 0 ? $"{a.Label} și {b.Label} nu sunt legate în graf." : $"Drum {a.Label} → {b.Label}: {path.Count} relații (fiecare cu proba sau derivarea ei).";
+            GraphStatus = path.Count == 0 ? $"{a.Label} și {b.Label} nu sunt legate în graf." : $"Drum {a.Label} → {b.Label}: {RoText.CountFem(path.Count, "legătură", "legături")}, fiecare cu proba sau derivarea ei.";
         }
 
         // Remote collection packages. The optional AI layer is a separate screen of the unclassified edition (AiAnalysisViewModel).
@@ -736,14 +738,14 @@ namespace LogAnalyzer.UI.ViewModels
             SequenceSteps = string.Join(Environment.NewLine + Environment.NewLine, SequenceFindings.Select(f =>
                 $"{f.Title} [{LogAnalyzer.Dfir.Language.RoLabels.Severity(f.Severity).ToLower(Ro)}] — {f.FindingId}{Environment.NewLine}" +
                 string.Join(Environment.NewLine, (f.Sequence?.Steps ?? []).Select(st => st.Observed
-                    ? $"  {st.Order}. {LogAnalyzer.Dfir.Language.CaseClock.At(st.WhenUtc)} — {st.Name}: {st.Note} [cont: {(st.Account.Length > 0 ? st.Account : "necunoscut în sursă")}; sursa: {st.Source}]"
+                    ? $"  {st.Order}. {LogAnalyzer.Dfir.Language.CaseClock.At(st.WhenUtc)} — {st.Name}: {st.Note} [cont: {(st.Account.Length > 0 ? st.Account : "necunoscut în sursă")}; sursa: {TimelineSourceNames.Of(st.Source)}]"
                     : $"  {st.Order}. {st.Name}: {st.Note}")) +
                 $"{Environment.NewLine}  Legătură: {f.Sequence?.Link}{Environment.NewLine}  Constatări componente: {string.Join(", ", f.RelatedFindingIds)}"));
             FillUserActivity(_result.UserActivityView());
             RegisterLine = _result.RegisterLine;
             AirGapSummary = AirGapFindings.Count == 0
                 ? "Integritate air-gap: nu s-a observat nimic în sursele colectate; asta nu dovedește că nu s-a întâmplat nimic (jurnalele au o istorie limitată; unele canale pot lipsi, vezi „Surse lipsă sau incomplete”)."
-                : $"Integritate air-gap: {AirGapFindings.Count} constatări ({AirGapFindings.Count(a => a.Severity >= Severity.High)} ridicate).";
+                : $"Integritate air-gap: {RoText.CountFem(AirGapFindings.Count, "constatare", "constatări")}, din care grave: {AirGapFindings.Count(a => a.Severity >= Severity.High)}.";
             ResultChanged?.Invoke(this, EventArgs.Empty);
             LogAnalyzer.UI.Services.CollectAllState.Instance.Publish(result, opened);   // G3: one result, reused by every page
             RefreshTimelineNotes();
@@ -762,7 +764,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (_result.PolicyTimeline is { } policyTimeline) foreach (var pl in LogAnalyzer.Dfir.Analysis.PolicyTimelineReport.Lines(policyTimeline)) PolicyTimelineLines.Add(pl);
             PolicyTimelineSummary = _result.PolicyTimelineLine;
             FillGraphEntities();
-            GraphStatus = _result.Graph is { } gr ? $"Graf: {gr.Entities.Count} entități, {gr.Relationships.Count} relații." : "Graful nu a fost construit.";
+            GraphStatus = _result.Graph is { } gr ? $"Graf: {RoText.CountFem(gr.Entities.Count, "entitate", "entități")}, {RoText.CountFem(gr.Relationships.Count, "legătură", "legături")}." : NoGraph;
             Summary = $"{_result.Timeline.Count.ToString("N0", Ro)} evenimente · {_result.Findings.Count(f => f.Severity == Severity.Critical)} critice · " +
                       $"{_result.Findings.Count(f => f.Severity == Severity.High)} ridicate · {_result.Findings.Count} constatări · {ReadingNotes.Missing(_result.Gaps).Count} goluri · caz {_result.Case.Info.CaseId}";
         }
@@ -798,7 +800,7 @@ namespace LogAnalyzer.UI.ViewModels
                 ReportStatus = Summary;
                 return;
             }
-            var dlg = new SaveFileDialog { FileName = $"Raport_{_result.Case.Info.CaseId}{LogAnalyzer.Dfir.Reporting.ReportAudiences.FileSuffix((LogAnalyzer.Dfir.Reporting.ReportAudience)Math.Clamp(ReportAudienceIndex, 0, ReportAudienceLabels.Length - 1))}.pdf", Filter = "PDF (*.pdf)|*.pdf", InitialDirectory = _result.Case.Root };
+            var dlg = new SaveFileDialog { FileName = $"Raport_{_result.Case.Info.CaseId}{LogAnalyzer.Dfir.Reporting.ReportAudiences.FileSuffix((LogAnalyzer.Dfir.Reporting.ReportAudience)Math.Clamp(ReportAudienceIndex, 0, ReportAudienceLabels.Length - 1))}_{DateTime.Now:yyyyMMdd_HHmm}.pdf", Filter = "PDF (*.pdf)|*.pdf", InitialDirectory = _result.Case.Root };
             if (dlg.ShowDialog() != true) return;
             var audience = (LogAnalyzer.Dfir.Reporting.ReportAudience)Math.Clamp(ReportAudienceIndex, 0, ReportAudienceLabels.Length - 1);
             // F2: Write re-verifies every evidence hash first and prints the result on page 1; F3: the PDF is then signed when a key is configured.

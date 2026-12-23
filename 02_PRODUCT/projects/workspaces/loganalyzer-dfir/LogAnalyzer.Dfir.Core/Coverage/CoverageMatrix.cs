@@ -112,7 +112,7 @@ public sealed class CoverageMatrix
         new("browser", "Istoric browser (Chromium, Firefox)", ["BrowserHistoryParser", "FirefoxHistoryParser"], ["UserHistoryCollector"], [], [], "colectat live pentru Chrome, Edge, Brave și Firefox din fiecare profil; descărcările alimentează regulile existente (descărcare urmată de rulare), vizitele apar doar în cronologie"),
         new("ps_history", "Istoric PowerShell (PSReadLine)", ["PsReadLineHistoryParser"], ["UserHistoryCollector"], [], [], "fișierul nu are ore; există doar pentru consolele cu PSReadLine"),
         new("hosts_file", "Fișierul hosts", ["HostsFileParser"], ["UserHistoryCollector"], [], []),
-        new("tasks", "Sarcini programate", ["ScheduledTaskParser"], [], [], []),
+        new("tasks", "Activități planificate", ["ScheduledTaskParser"], [], [], []),
         new("ps_transcripts", "Transcrieri PowerShell", ["PowerShellTranscriptParser"], ["UserArtifactsCollector"], [], [], "există doar dacă transcrierea este pornită (politică sau Start-Transcript); colectată cu profilul complet"),
         new("live_state", "Starea live (procese, conexiuni, rulare automată, abonamente WMI permanente, foldere Startup)", [], ["LiveStateCollector"], ["live_snapshot"], [], "analizor propriu, fără parser; abonamentele WMI și folderele Startup se citesc doar în starea curentă (nu istoricul: pentru istoric există evenimentele WMI-Activity 5861 și Sysmon 19-21)"),
     ];

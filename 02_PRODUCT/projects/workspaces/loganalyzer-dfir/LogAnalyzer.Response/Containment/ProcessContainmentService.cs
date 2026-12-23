@@ -5,6 +5,7 @@ using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Response;
 using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.IO;
 
 namespace LogAnalyzer.Dfir.Windows.Containment;
 
@@ -135,7 +136,9 @@ public sealed class ProcessContainmentService
             Record(incident, "scan", programPath, false, ErrorText.Of(ex));
         }
 
-        if (options.CopySampleIntoCase && File.Exists(programPath))
+        if (options.CopySampleIntoCase && StationPath.OffStation(programPath) is { Length: > 0 } away)
+            Record(incident, "evidence.sample", programPath, false, $"copia programului nu s-a făcut: {away}; aplicația nu deschide fișiere de pe alt calculator");
+        else if (options.CopySampleIntoCase && File.Exists(programPath))
         {
             try
             {

@@ -184,7 +184,7 @@
                         </ScrollViewer>
                     </Border>
                     <Grid Margin="8">
-                        <DataGrid ItemsSource="{Binding PlanRows}" SelectedItem="{Binding SelectedPlanRow}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
+                        <DataGrid AutomationProperties.Name="Planul: setările politicii" ItemsSource="{Binding PlanRows}" SelectedItem="{Binding SelectedPlanRow}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                 <Setter Property="ToolTip" Value="{Binding Setting, Converter={StaticResource SettingOneLine}}"/>
@@ -218,7 +218,7 @@
             </TabItem>
             <TabItem Header="Rezultatul execuției" Style="{StaticResource InspectorTabItemStyle}">
                 <Grid Margin="8">
-                    <DataGrid ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
+                    <DataGrid AutomationProperties.Name="Rezultatul execuției" ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Setare" Binding="{Binding Setting}" Width="3*" MinWidth="140">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
@@ -239,7 +239,7 @@
             </TabItem>
             <TabItem Header="Conformitate" local:SimpleLevel.HideInSimple="True" Style="{StaticResource InspectorTabItemStyle}">
                 <Grid Margin="8">
-                    <DataGrid ItemsSource="{Binding Compliance}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
+                    <DataGrid AutomationProperties.Name="Conformitatea stației cu politica" ItemsSource="{Binding Compliance}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Control benchmark" Binding="{Binding BenchmarkControl}" Width="160" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                         <DataGridTextColumn Header="Titlu" Binding="{Binding Title}" Width="2*" MinWidth="70" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
@@ -261,7 +261,7 @@
             </TabItem>
             <TabItem Header="Istoric ciclu de viață" local:SimpleLevel.HideInSimple="True" Style="{StaticResource InspectorTabItemStyle}">
                 <Grid Margin="8">
-                    <DataGrid ItemsSource="{Binding History}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
+                    <DataGrid AutomationProperties.Name="Istoricul politicii" ItemsSource="{Binding History}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime AtUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="AtUtc" Width="140" MinWidth="140" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                         <DataGridTextColumn Header="Din" Binding="{Binding FromText}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>

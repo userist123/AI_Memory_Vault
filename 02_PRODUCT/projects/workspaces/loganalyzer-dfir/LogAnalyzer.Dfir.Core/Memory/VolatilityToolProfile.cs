@@ -122,7 +122,7 @@ public static class FolderManifest
         var root = System.IO.Path.GetFullPath(dir);
         if (!Directory.Exists(root)) return [$"Folderul pentru {what} nu există: {dir}."];
         if (new DirectoryInfo(root).LinkTarget is not null) return [$"Folderul pentru {what} este o legătură (link sau joncțiune); este refuzat."];
-        if (!File.Exists(manifestPath)) return [$"Manifestul pentru {what} lipsește ({manifestPath}); administratorul reface aprobarea cu LogAnalyzer.KeyGen volatility-profile."];
+        if (!File.Exists(manifestPath)) return [$"Manifestul pentru {what} lipsește ({manifestPath}); cereți furnizorului aplicației un profil aprobat nou."];
         if (pinnedManifestSha256.Trim().Length != 64) return [$"Profilul nu are amprenta manifestului pentru {what}."];
         var bytes = File.ReadAllBytes(manifestPath);   // read once: the bytes hashed are the bytes parsed
         var actual = Convert.ToHexString(SHA256.HashData(bytes));

@@ -10,7 +10,7 @@ public sealed class FirstHourT1Tests
     [Fact]
     public void Only_the_isolated_module_promises_that_it_changes_nothing()
     {
-        Assert.Contains("nu modifică nimic pe stație, nu instalează", FirstRunGuideViewModel.ScreensFor(StationPosture.Standalone)[0].Lines[1]);
+        Assert.Contains("nu modifică setările și jurnalele stației, nu instalează", FirstRunGuideViewModel.ScreensFor(StationPosture.Standalone)[0].Lines[1]);
         foreach (var p in new[] { StationPosture.IsolatedNetwork, StationPosture.Internet })
         {
             var text = string.Join(" ", FirstRunGuideViewModel.ScreensFor(p)[0].Lines);

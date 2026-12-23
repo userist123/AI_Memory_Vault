@@ -482,6 +482,7 @@ public static class OperationAudit
         var anchorBefore = scan.Anchors.Where(a => a.Index < s0.Index).Select(a => (DateTimeOffset?)a.When).LastOrDefault();
         return !chainValid ? "jurnalul de audit nu se verifică (lanț rupt sau sigiliu nevalid)"
             : at > scan.FirstRegression || s0.Index > scan.FirstRegression ? "este după o înregistrare cu oră în urmă în jurnal"
+            : at < scan.ResealedAt || s0.Index > 0 && s0.Index < scan.ResealedAt ? "este dinaintea resigilării jurnalului de audit: ce s-a scris până atunci nu se poate deosebi de o intrare falsă"
             : runId.Length == 0 ? "nu numește controlul căruia îi aparține"
             : s0.Index == 0 || !scan.Finished.ContainsKey(runId) ? "controlul ei nu are început și sfârșit înregistrate"
             : appSha256.Length != 64 || !appSha256.Equals(scan.StartedSha.GetValueOrDefault(runId, ""), StringComparison.OrdinalIgnoreCase) ? otherVersion
@@ -507,6 +508,8 @@ public static class OperationAudit
         public int UnreadableHashing { get; set; }
         public int UnreadableExec { get; set; }
         public int FirstRegression { get; set; } = int.MaxValue;
+        /// <summary>The last reseal of the audit: the key does not vouch for the lines before it one by one, they were taken over as they were found. 0 = never.</summary>
+        public int ResealedAt { get; set; }
     }
 
     private static AuditScan Scan(string auditPath)
@@ -529,13 +532,14 @@ public static class OperationAudit
             {
                 using var doc = JsonDocument.Parse(line);
                 if (doc.RootElement.ValueKind != JsonValueKind.Object) continue;
-                string ev = "", detail = "", who = ""; DateTimeOffset? when = null;
+                string ev = "", detail = "", who = "", outcome = ""; DateTimeOffset? when = null;
                 foreach (var pr in doc.RootElement.EnumerateObject())
                 {
                     if (pr.Value.ValueKind != JsonValueKind.String) continue;
                     if (pr.Name.Equals("event", StringComparison.OrdinalIgnoreCase)) ev = pr.Value.GetString() ?? "";
                     else if (pr.Name.Equals("detail", StringComparison.OrdinalIgnoreCase)) detail = pr.Value.GetString() ?? "";
                     else if (pr.Name.Equals("who", StringComparison.OrdinalIgnoreCase)) who = pr.Value.GetString() ?? "";
+                    else if (pr.Name.Equals("result", StringComparison.OrdinalIgnoreCase)) outcome = pr.Value.GetString() ?? "";
                     else if (pr.Name.Equals("whenUtc", StringComparison.OrdinalIgnoreCase) && pr.Value.TryGetDateTimeOffset(out var t)) when = t;
                 }
                 // the chain's times never go back: a record earlier than its predecessor (beyond the tolerance) is backdated or forged
@@ -548,6 +552,7 @@ public static class OperationAudit
                     }
                     previous = previous is { } pm && pm > w0 ? pm : w0;
                 }
+                if (ev == AuthService.AuditResealedEvent && outcome == "ok") scan.ResealedAt = index;
                 if (ev.StartsWith("device.", StringComparison.Ordinal)) scan.DeviceRaw.Add((ev, detail, when, who, index));
                 var run = RunOf(detail);
                 if (ev == AnchorEvent && when is { } wa) scan.Anchors.Add((index, wa));

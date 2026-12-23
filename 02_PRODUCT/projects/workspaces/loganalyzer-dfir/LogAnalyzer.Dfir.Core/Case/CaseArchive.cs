@@ -246,7 +246,7 @@ public static class CaseArchive
         "  certutil -hashfile manifest.json SHA256",
         "  certutil -hashfile \"case\\<cale din manifest>\" SHA256        (pentru fiecare fișier din manifest.json)",
         "",
-        "VERIFICARE CU LOGANALYZER: LogAnalyzer.KeyGen verify-archive <arhiva>.zip, sau în aplicație „Importă arhivă de caz”, care verifică tot înainte de import.",
+        "VERIFICARE CU LOGANALYZER: în aplicație, „Importă arhivă de caz” verifică tot înainte de import.",
         "Fișierul <arhiva>.zip.sha256, ținut alături, conține SHA-256 al arhivei întregi (Get-FileHash <arhiva>.zip).",
         "",
     ]);

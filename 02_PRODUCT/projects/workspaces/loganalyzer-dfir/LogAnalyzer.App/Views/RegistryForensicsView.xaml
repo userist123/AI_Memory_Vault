@@ -33,7 +33,7 @@
         </Border>
 
         <!-- Main Registry DataGrid -->
-        <DataGrid Grid.Row="1" ItemsSource="{Binding RegistryArtifacts}" controls:TableMenu.SearchText="{Binding SearchArtifactsText}" controls:TableMenu.SearchColumns="Category,KeyPath,ValueName" SelectedItem="{Binding SelectedArtifact}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
+        <DataGrid AutomationProperties.Name="Cheile de registru încărcate" Grid.Row="1" ItemsSource="{Binding RegistryArtifacts}" controls:TableMenu.SearchText="{Binding SearchArtifactsText}" controls:TableMenu.SearchColumns="Category,KeyPath,ValueName" SelectedItem="{Binding SelectedArtifact}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
                   VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
             <DataGrid.ContextMenu>
                 <ContextMenu Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">

@@ -20,7 +20,7 @@
         <DockPanel LastChildFill="False">
             <StackPanel DockPanel.Dock="Left">
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Control stație"/>
-                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Conturi, politici, autentificări, suporturi USB, rețele și programe instalate. Aplicația doar citește; nu modifică nimic pe stație."
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Conturi, politici, autentificări, suporturi USB, rețele și programe instalate. Aplicația doar citește: nu modifică setările și jurnalele stației."
 />
             </StackPanel>
         </DockPanel>
@@ -267,7 +267,7 @@
             <TabItem Header="Verificări făcute de dumneavoastră" Style="{StaticResource InspectorTabItemStyle}">
                 <DockPanel Margin="8">
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <TextBlock Text="Aceste lucruri nu se pot verifica din calculator. Uitați-vă și răspundeți; răspunsurile intră în raportul pentru procesul-verbal. „Nu am putut verifica” este un răspuns valid și apare ca atare în raport."
+                        <TextBlock Text="Aceste lucruri nu se pot verifica din calculator. Uitați-vă și răspundeți; răspunsurile intră în raportul pentru procesul-verbal. „Nu am putut verifica” este un răspuns valid și apare ca atare în raport. „Nu se aplică” cere motivul, care apare în raport."
                                    TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                         <TextBlock Text="{Binding ManualSummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0"/>
                     </StackPanel>

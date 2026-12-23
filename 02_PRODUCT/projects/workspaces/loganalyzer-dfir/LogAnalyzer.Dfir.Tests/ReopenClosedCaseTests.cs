@@ -111,7 +111,9 @@ public sealed class ReopenClosedCaseTests : IDisposable
             File.WriteAllLines(FlowLog(ws), how == "whole log without hashes" ? [.. stripped, plain] : stripped);
             if (how != "whole log without hashes") new HashChain(FlowLog(ws)).Append(forged);
         }
-        Assert.Equal(CaseStage.Investigation, new CaseWorkflow(ws).Load().Stage);   // the log alone says that the case is open again
+        var flow = new CaseWorkflow(ws).Load();
+        Assert.Equal(CaseStage.Investigation, flow.Stage);   // the log alone says that the case is open again
+        if (how != "own hash") Assert.Equal(ChainStatus.Broken, flow.Chain!.Status);   // the application writes a hash on every line of this log
 
         var opened = CaseLoader.Open(ws.Root).Case!;
         Assert.Equal((CaseLifecycle.Sealed, true), (opened.Lifecycle, opened.ReadOnly));

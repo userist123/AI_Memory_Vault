@@ -76,6 +76,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!MayReseal) { Say(Place.Audit, "Jurnalul de audit nu este rupt: nu este nimic de resigilat."); return; }
             var password = AskAuthority(new("Resigilați jurnalul de audit așa cum este acum?",
                 $"Jurnalul de audit al autentificării: {check.Audit.Message}.\n\nCe s-a scris în el fără cheia aplicației nu se mai poate deosebi de restul. După resigilare jurnalul se verifică din nou ca întreg, iar locul rupturii rămâne scris în el."
+                    + "\n\nÎnregistrările și aprobările de politici, controalele și comenzile aplicației scrise până acum nu mai contează după resigilare."
                     + (check.Accepted ? "" : "\n\nLista conturilor nu este acceptată prin aceasta: pentru ea este butonul „Acceptă starea curentă a conturilor”."),
                 $"Răspunderea este a administratorului principal, {Person(s)}. Faceți întâi o copie a folderului {AuthDirectory}: este dovada a ceea ce s-a întâmplat.",
                 "Resigilez pe răspunderea mea"));

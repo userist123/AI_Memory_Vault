@@ -207,7 +207,7 @@ public static partial class Wp11Rules
             SupportingEvidence = evs.Take(15).Select(e => Ref(e, $"4768 de la {(CleanIp(F(e, "IpAddress")) is { Length: > 0 } ip ? ip : "adresă necunoscută")}")).ToList(),
             AlternativeExplanations = ["Setarea „Nu cere pre-autentificare” este uneori păstrată intenționat pentru aplicații vechi.", "O unealtă de audit Active Directory a verificat conturile."],
             MissingEvidence = ["Dacă răspunsul a fost spart (nu se vede în jurnale).", "Auditul „Kerberos Authentication Service” trebuie activat pe controlerul de domeniu."],
-            RecommendedNextSteps = ["Dezactivați setarea contului dacă nu este necesară și schimbați parola.", "Identificați stația care a cerut tichetul."],
+            RecommendedNextSteps = ["Identificați stația care a cerut tichetul.", ConfigurationSteps.Gate + "dezactivați setarea contului, dacă nu este necesară, și schimbați parola."],
         };
     }
 

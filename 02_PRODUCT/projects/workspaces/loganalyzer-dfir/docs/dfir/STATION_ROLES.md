@@ -31,7 +31,7 @@ pwsh release-gate/Sign-EditionPolicy.ps1 -Mode connected -Role csirt -Version 2 
 
 ## 3. Profilul rolului (date, nu `if`-uri)
 
-`LogAnalyzer.Core/Services/Edition/RoleProfile.cs` construiește, din rol, ediție și mod, cel mult cinci intenții principale pentru Acasă, restul sub „Mai multe”, și paginile rolului din bara laterală. O intenție indisponibilă rămâne vizibilă, dezactivată, cu motivul („necesită modul conectat…”, „nu este disponibil în ediția clasificată”). Toate paginile vechi rămân sub „Avansat (toate paginile)” (decizia 5). Aplicația pornește pe Acasă în orice mod.
+`LogAnalyzer.Core/Services/Edition/RoleProfile.cs` construiește, din rol, ediție și mod, cel mult cinci intenții principale pentru Acasă, restul sub „Mai multe”, și paginile rolului din bara laterală. O intenție indisponibilă rămâne vizibilă, dezactivată, cu motivul („Funcțiile de rețea sunt oprite…”, cu ce trebuie făcut ca să pornească; „nu este disponibil în ediția clasificată”). Toate paginile vechi rămân sub „Avansat (toate paginile)” (decizia 5). Aplicația pornește pe Acasă în orice mod.
 
 | Stație de control | Stație de sprijin răspuns la incidente |
 |---|---|

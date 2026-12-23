@@ -31,7 +31,7 @@ namespace LogAnalyzer.Core.Services
             if (events == null) return rows;
 
             // an event without a time cannot bound an interval
-            var all = events.Where(e => e.EventId is 4624 or 4634 or 4647 or 4800 or 4801 && e.TimeCreated != default)
+            var all = OneLogon.Once(events).Where(e => e.EventId is 4624 or 4634 or 4647 or 4800 or 4801 && e.TimeCreated != default)
                 .Select(Read).Where(e => IsPerson(e.User)).OrderBy(e => e.Time).ThenBy(e => e.Id == Logon ? 0 : 1).ToList();
 
             foreach (var group in all.GroupBy(e => (User: e.User.ToUpperInvariant(), Machine: e.Machine.ToUpperInvariant())))
@@ -94,7 +94,7 @@ namespace LogAnalyzer.Core.Services
                 result.Add(Row(start, list, start.Time, end.Time, "Închisă",
                     $"din autentificare (4624{TypeText(start.Type)}) până la deconectare ({end.Id})"));
             foreach (var s in stillOpen)
-                result.Add(Row(s.Start, list, s.Start.Time, null, "Deschisă",
+                result.Add(Row(s.Start, list, s.Start.Time, null, "Fără delogare",
                     $"lipsește deconectarea (4634/4647) pentru autentificarea (4624{TypeText(s.Start.Type)}); durata nu se poate calcula"));
             foreach (var o in orphans)
                 result.Add(Row(o, list, null, o.Time, "Necunoscută",

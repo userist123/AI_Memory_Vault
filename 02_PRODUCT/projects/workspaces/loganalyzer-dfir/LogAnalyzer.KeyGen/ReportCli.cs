@@ -155,7 +155,7 @@ public static class ReportCli
             using var key = ReportSignature.LoadPrivateKey(text, pass);
             var s = ReportSignature.Sign(args[2], key, args[3]);
             o.WriteLine($"[+] Semnat: {ReportSignature.SigPath(args[2])} (SHA-256 {s.Sha256}, cheia {s.KeyId})");
-            if (ReportKeyProtection.IsLegacyBareKey(text)) o.WriteLine("[!] " + ReportKeyProtection.LegacyBareKeyWarning);
+            if (ReportKeyProtection.IsLegacyBareKey(text)) o.WriteLine("[!] " + ReportKeyProtection.LegacyBareKeyWarning + " Sau protejați-o pe loc: LogAnalyzer.KeyGen report-key-protect <fișier-cheie> [--passphrase].");
             return 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or CryptographicException)

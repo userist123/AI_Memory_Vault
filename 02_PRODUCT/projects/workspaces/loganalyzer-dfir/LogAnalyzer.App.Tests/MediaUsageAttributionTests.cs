@@ -119,7 +119,7 @@ public class MediaUsageAttributionTests
         var l = Assert.Single(links);
         Assert.Equal(FileLinkKind.OpenedFromMedium, l.Kind);
         Assert.Equal("a", l.Item);
-        Assert.Contains("deschis de pe acest suport", l.Reason);
+        Assert.Contains("este de pe acest suport", l.Reason);
     }
 
     [Fact]

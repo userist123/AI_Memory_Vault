@@ -39,7 +39,7 @@ namespace LogAnalyzer.Core.Services.Network
                 "T1110.001" => $"Cineva a greșit de mai multe ori parola {(F("TargetUserName") is { } t ? $"contului „{EventFacts.Shown(t, 120)}”" : "unui cont")}, de la {Source(F)} (poate titularul și-a uitat parola, poate un program o folosește pe cea veche, poate cineva o ghicește)",
                 "T1110.003" => $"Cineva a încercat fără reușită să intre cu multe conturi diferite, de la {Source(F)}",
                 // the same rule that raised the alert says it in plain words
-                { } technique when EventRules.Judge(ev) is { Plain.Length: > 0 } judged && judged.Technique == technique => judged.Plain.Replace("{who}", who),
+                { } technique when EventRules.Judge(ev) is { Plain.Length: > 0 } judged && judged.Technique == technique => judged.Plain.Replace(": {who}", ": " + PlainStory.Alone(who)).Replace("{who}", who),
                 _ => $"calculatorul a semnalat: {Plainer(issue.Title)}",
             };
             var lead = string.Join(", ", new[] { when, where }.Where(s => s.Length > 0));

@@ -43,7 +43,7 @@ public sealed record KnowThinkDontKnow(IReadOnlyList<KtdStatement> Know, IReadOn
         else
         {
             foreach (var r in f.SupportingEvidence.Where(r => r.Description.Length > 0))
-                know.Add(new(r.Description, $"{r.EvidenceId}{(r.Locator.Length > 0 ? " · " + r.Locator : "")}"));
+                know.Add(new(r.Description, $"{r.EvidenceId}{(r.Locator.Length > 0 ? " · " + ManualVerification.WithDecodedName(r.Locator) : "")}"));
             if (!hasEvidence)
                 dont.Add(new($"Constatarea „{claim}” nu are probe atașate", "fără probă nu se poate afirma"));
             else if (f.Classification is Classification.Direct or Classification.BenignKnown || verdict == StandardState.Verified)

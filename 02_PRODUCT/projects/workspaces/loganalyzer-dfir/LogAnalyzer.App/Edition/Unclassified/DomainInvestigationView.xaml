@@ -50,7 +50,7 @@
                         <TextBlock Text="{Binding DomainStatus}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                     </WrapPanel>
                     <Grid>
-                        <DataGrid ItemsSource="{Binding DomainChecks}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                        <DataGrid AutomationProperties.Name="Verificările domeniului" ItemsSource="{Binding DomainChecks}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                                   ToolTip="Dublu clic pe o verificare: ce verificăm, de ce contează și ce faceți, pe înțeles.">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Rezultat" Binding="{Binding Status}" Width="130" MinWidth="130" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
@@ -82,7 +82,7 @@
                     <TextBox AutomationProperties.Name="Rezumatul utilizatorului" DockPanel.Dock="Top" Text="{Binding UserSummary, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="140" VerticalScrollBarVisibility="Auto"
                              Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="8" Margin="0,0,0,8" VerticalContentAlignment="Top"/>
                     <Grid>
-                        <DataGrid ItemsSource="{Binding UserTimeline}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                        <DataGrid AutomationProperties.Name="Cronologia utilizatorului" ItemsSource="{Binding UserTimeline}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime TimeUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimeUtc" Width="150" MinWidth="150" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="Ce" Binding="{Binding Action}" Width="1.5*" MinWidth="130" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
@@ -119,7 +119,7 @@
                                Text="{Binding OnlineScriptNote}"/>
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" MinHeight="120"/><RowDefinition Height="8"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                        <DataGrid Grid.Row="0" ItemsSource="{Binding MailChecks}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="260"
+                        <DataGrid AutomationProperties.Name="Verificările de e-mail" Grid.Row="0" ItemsSource="{Binding MailChecks}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="260"
                                   ToolTip="Dublu clic pe o verificare: ce verificăm, de ce contează și ce faceți, pe înțeles.">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Rezultat" Binding="{Binding Status}" Width="130" MinWidth="130" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
@@ -131,7 +131,7 @@
                         </DataGrid>
                         <TextBlock Grid.Row="0" Tag="{Binding MailChecks.Count}" Style="{StaticResource EmptyTableHintStyle}"
                                    Text="Nicio verificare încă. Rulați întâi scriptul de export, apoi apăsați „2. Importă exportul și analizează” și alegeți folderul cu fișierele exportate."/>
-                        <DataGrid Grid.Row="2" ItemsSource="{Binding MailMessages}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                        <DataGrid AutomationProperties.Name="Mesajele e-mail din export" Grid.Row="2" ItemsSource="{Binding MailMessages}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime TimeUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimeUtc" Width="150" MinWidth="150" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="Expeditor" Binding="{Binding Sender}" Width="1.5*" MinWidth="130" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>

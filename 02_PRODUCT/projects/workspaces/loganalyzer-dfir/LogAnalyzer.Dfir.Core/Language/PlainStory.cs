@@ -248,7 +248,8 @@ public static class PlainStory
     // the fixed openings of the clauses this product writes; only these lose their capital inside a sentence (never „Microsoft”, „PowerShell”, „Windows”, a computer or a person)
     private static readonly string[] LowerablePrefixes =
     [
-        "S-a ", "Cineva", "Contul", "Conturile", "Calculatorul", "Programul", "Programele", "Stick-ul", "Serviciul", "Unealta", "A fost", "A rulat", "A sosit", "După ce", "Mai multe", "Au fost", "Există ", "Nu ",
+        "S-a ", "S-au ", "Cineva", "Contul", "Conturile", "Calculatorul", "Programul", "Programele", "Stick-ul", "Serviciul", "Unealta", "A fost", "A rulat", "A sosit", "După ce", "Mai ", "Au ", "Există ", "Nu ",
+        "Setarea", "Setările", "Fișierul", "Fișierele", "Jurnalul", "Jurnalele", "Activitatea", "Conexiunile", "Gazda", "Acest ", "Pentru ", "În ",
     ];
 
     /// <summary>A whole clause put after „Pe 6 noiembrie, la ora 15:15,”: lowers the capital of the fixed openings only.</summary>

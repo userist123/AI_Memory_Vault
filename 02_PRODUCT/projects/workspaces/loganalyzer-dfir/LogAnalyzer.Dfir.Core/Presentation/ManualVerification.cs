@@ -243,6 +243,14 @@ public static class ManualVerification
     private static readonly Regex MountedValue = new(@"^(?<hive>SYSTEM|SOFTWARE|NTUSER|UsrClass)\\(?<key>[^,]+), valoarea (?<value>.+)$", RegexOptions.Compiled | RegexOptions.Singleline);
 
     /// <summary>True for a locator that names a registry key or value (also „cheia, valoarea …”): it is shown as written, never shortened as a file path.</summary>
+    /// <summary>UserAssist keeps the names of the programs coded by Windows (ROT13): the readable name stands beside the code, else the reader takes it for a damaged one.</summary>
+    public static string WithDecodedName(string locator)
+    {
+        const string count = @"\Count\";
+        return locator.Contains(@"\UserAssist\", StringComparison.OrdinalIgnoreCase) && locator.IndexOf(count, StringComparison.OrdinalIgnoreCase) is var at and > 0 && locator.Length > at + count.Length
+            ? $"{locator} (nume codat de Windows; decodat: {Privacy.PiiMasker.Rot13(locator[(at + count.Length)..])})" : locator;
+    }
+
     public static bool IsRegistryLocator(string? locator) => Registry.IsMatch(locator ?? "") || MountedValue.IsMatch(locator ?? "");
 
 

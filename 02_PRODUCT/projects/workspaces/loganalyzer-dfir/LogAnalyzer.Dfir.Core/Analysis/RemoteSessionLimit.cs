@@ -44,6 +44,8 @@ internal static class RemoteSessionLimit
         f.Limitations = [.. f.Limitations, $"{from} {Said}{open.Tool}: " + (f.RuleId == "PERSIST-TASK" ? "activitatea putea să o creeze și cel conectat." : "comanda putea să o dea și cel conectat.")];
     }
 
+    internal static bool IsSaid(Finding f) => f.Limitations.Any(l => l.Contains(Said, StringComparison.Ordinal));
+
     /// <summary>The findings about a command given by somebody (never those about what is configured).</summary>
     internal static bool IsCommandOrTask(Finding f) => f.RuleId is "PERSIST-TASK" or "PS-SUSPICIOUS" or "DISCOVERY-BURST" or "USN-JOURNAL-DELETED" or "VSS-SNAPSHOT-DELETED" || f.RuleId.EndsWith("-COMMAND", StringComparison.Ordinal);
 

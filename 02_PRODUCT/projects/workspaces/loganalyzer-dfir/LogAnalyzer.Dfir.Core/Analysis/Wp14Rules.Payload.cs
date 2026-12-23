@@ -348,7 +348,7 @@ public static partial class Wp14Rules
             var shownArgs = LnkText.Depad(args, l.PaddingMinRun, l.PaddingRatio).Text;
             var desc = $"În folderul Startup {(scope == "comun" ? "comun (pentru toți utilizatorii)" : $"al profilului „{(profile.Length > 0 ? profile : "necunoscut")}”")} se află „{name}” ({path}), care pornește la fiecare autentificare: {target}{(shownArgs.Length > 0 ? " " + Clip(shownArgs) : "")}" +
                        (signed is null ? "; semnătura țintei nu a fost verificată" : signed == true ? "; ținta are semnătură digitală" : "") + ". " +
-                       (reasons.Count > 0 ? "De reținut: " + string.Join("; ", reasons) + ". " : "Nimic din intrare nu iese din comun (veche, semnată, într-un folder de programe). ") +
+                       (reasons.Count > 0 ? "De reținut: " + string.Join("; ", reasons) + ". " : $"Nimic din intrare nu iese din comun (veche, {(signed == true ? "semnată, " : "")}într-un folder de programe). ") +
                        "Folderul Startup este un loc simplu de persistență, folosit și de programele dăunătoare aduse pe stick-uri; intrarea arată ce ar porni, nu că a pornit sau ce a făcut.";
             o.Add(Plain(c, "PERSIST-STARTUP-FOLDER", $"Intrare în folderul Startup: {name}", Sev(c, sev), "Persistence", created, null, who, desc,
                 "Fișier din folderul Startup al unui profil sau din cel comun (altul decât fișierele scrise de Windows), cu ținta decodată, cântărit după vechime, semnătură, locul țintei și programul pornit.",

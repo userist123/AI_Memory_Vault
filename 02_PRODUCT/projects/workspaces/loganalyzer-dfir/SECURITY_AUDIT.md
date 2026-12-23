@@ -3,7 +3,7 @@
 - **Scope:** `02_PRODUCT/projects/workspaces/loganalyzer-dfir` – the 16 projects in `LogAnalyzer.slnx` (App, App.Classified, Core, Infrastructure, Connectors, Response, Dfir.Core, Dfir.Windows, Verification, KeyGen, LicenseManager, Ai, plus tests). Legacy trees (`_recovered/`, root `App.xaml`/`Services`/`ViewModels`, `LogAnalyzer.UI/AirGapped/Network.csproj`) are not in the solution and were only grepped.
 - **Stack:** .NET 10 (SDK 10.0.405, runtime 10.0.16 since 2026-12-22; 10.0.402 / 10.0.13 before), WPF, SQLCipher (SQLitePCLRaw.bundle_e_sqlcipher 2.1.10), QuestPDF, System.Management, DiscUtils.Registry, Registry 2026.5.0, Serilog 4.3.1, YamlDotNet 18.1.2 (18.1.0 until 2026-12-22, GHSA-r5w3-c3gf-w53h).
 - **Commit audited:** ff5be1e77 (branch claude/loganalyzer-dfir-roles-ui-0a71fb), clean tree. Audit performed by an independent reviewer agent; fixes tracked in the "Findings fixed" section as they land.
-- **Re-verified at:** `5c4a86095` (2026-12-23), for the findings of the reviews R13C L1 and R14–R17 only. The other tables describe the commits that they name.
+- **Re-verified at:** `5c4a86095` (2026-12-23) for the findings of the reviews R13C L1 and R14–R17; the 19 checks at the same commit by review R18C, and its findings after their repair (see "Reviews R18" and "The 19 checks"). The other tables describe the commits that they name.
 - **Stage:** local testing; licences and accreditation before institutional use. Public repository.
 - **Commands run (read-only unless noted):**
   - `dotnet list LogAnalyzer.slnx package --vulnerable --include-transitive`: exit 0, "has no vulnerable packages given the current sources" for all 16 projects (performed a restore: obj/ writes only). NU1510 warnings for EventLog/ProtectedData in App and App.Classified.
@@ -112,12 +112,14 @@ R13C L4 (fișa de produs și receptorul syslog) este închisă în `e1a33697c`, 
 
 ### Constatări deschise
 
-Cinci, niciuna critică sau mare. Toate așteaptă o hotărâre a proprietarului.
+Șapte, niciuna critică sau mare. Toate așteaptă o hotărâre a proprietarului.
 
 | Constatare | Severitate | Ce rămâne |
 |---|---|---|
 | #10 | medie | executabilul nu este semnat Authenticode; lipsește un `SHA256SUMS` semnat |
-| #21 | mică | arborii vechi de surse sunt încă în depozit |
+| #21 | mică | arborii vechi de surse sunt încă în depozit, în `_recovered/`; nu se compilează și nu intră în pachete |
+| R18C-9 | mică acum, necesară la vânzare | secretele de semnare nu au încă un mediu protejat în GitHub: orice rulare pornită de un colaborator le-ar putea folosi. Fără ele pachetul iese nesemnat, cu avertisment |
+| R18C-11 | mică | codul care verifică licența este public, deci poate fi compilat fără ea; o licență emisă nu poate fi retrasă înainte să expire |
 | Licența QuestPDF | medie | folosirea sub licența Community cere ca proprietarul să fie sub pragul ei de venituri |
 | R16A M2, restul | mică | un „#>” scris într-un text cu ghilimele încheie comentariul în fișa unui singur eveniment de script |
 | R17A-6 | mică | parolele din `autologon.exe on LAB P`, `autologon ana lab P` (fără `.exe`), `vncpasswd /P` și `rclone obscure ~P` rămân lizibile într-un raport mascat |
@@ -246,7 +248,43 @@ Each round of repairs was reviewed twice (A and B). Commits and tests are those 
 | R17B-8 | medium | Page 1 of the control report said that nothing nonconforming was found although the controller had answered NU. | `8f4af7171` | `ControlAnswersAndDaysTests.A_NU_of_the_controller_is_in_the_headline_in_the_count_and_in_the_next_steps`. |
 | R17B-9 | low | A complete form with another act than the confirmed one of the station ran without a word. | `8f4af7171`, `5c4a86095` | `StationScopeFormTests.A_complete_form_written_before_another_scope_of_the_station_was_confirmed_waits_once`. |
 
-## Findings
+### Reviews R18 (2026-12-23) – findings fixed
+
+Three reviews of `5c4a86095`: A (repairs of the round before), B (cases, reopening, reports), C (the 19 checks, "may it be sold"). Verdicts: A and B approve with fixes, C not ready. Each repair below was read in the code and its tests passed on Linux; „W” marks what only the Windows run in CI can show. Rights, links and the elevated program behave differently there.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| R18A-1 | medium | An approval of a policy forged in the audit was refused while the audit was broken, but counted after the primary administrator resealed it. | `f2411dc11` | `ApprovalsAfterResealTests`. Policies, controls and commands written before a reseal no longer count; the window says so before the reseal. |
+| R18A-2 | medium | A register saved by Excel as „CSV (MS-DOS)” was read with other letters, without a word. | `01f99d54b` | `Wp14RegisterTests.A_file_saved_as_csv_ms_dos_is_refused_row_by_row_and_never_read_with_other_letters`. |
+| R18A-3 | low | A row with one value too many, the last one empty, was added with its values moved. | `01f99d54b` | `Wp14RegisterTests.Added_rows_with_another_number_of_values_than_the_header_are_named_by_their_lines`. |
+| R18A-4 | medium | An answer about deletions planted in a case whose custody had none was printed as the answer of the analysis. | `ea51e4208` | `SavedDeletionsTests`, `SavedGraphTests`: only the files that the analysis registered are read back. |
+| R18A-5 | medium | A quotation mark left open in the column of accounts gave the account of one person to another. | `01f99d54b` | `Wp14RegisterTests.An_account_that_swallowed_the_next_person_is_refused_with_the_last_line_and_gives_no_account_away`. |
+| R18A-6 | low | A command to be checked by hand, pasted in the command prompt instead of PowerShell, could run text from a name. | `dd7cdc639` | `ManualVerificationTests`: what is safe only in PowerShell says „Numai în PowerShell”. |
+| R18A-7 | low | A kept answer with a negative count was printed. | `014765af9` | `SavedDeletionsTests.A_damaged_answer_is_refused_never_read_as_nothing_deleted`. |
+| R18B-1 | high | The program killed during a second analysis: the reopened case said that the analysis had ended, with only the older findings. | `912c8a332`, `16992d8bf` | `CutOffAnalysisTests`. |
+| R18B-2 | medium | The report did not say that the analysis had been stopped. | `e988ba298` | `ReportStateAndClosureTests.The_verdict_of_an_analysis_that_did_not_end_begins_with_it_and_concludes_nothing`. |
+| R18B-3 | medium | One line added by hand to the workflow log opened a closed case for writing. | `986f8935c` | `ReopenClosedCaseTests.A_reopening_written_by_hand_in_the_workflow_log_leaves_the_case_closed`. |
+| R18B-4 | medium | The page promised that the approver can reopen the case when the step is always refused. | `986f8935c`, `9dbcd8824` | `CaseWorkflowWave19Tests.The_reopening_is_promised_exactly_when_the_step_is_accepted`. |
+| R18B-5 | medium | After a new analysis, a decision passed to another finding that had received the same number. | `49ebdc076` | `CaseWorkflowWave19Tests.After_a_new_analysis_a_decision_does_not_pass_to_another_finding_with_the_same_number`. |
+| R18B-6 | low | A second program that had the case open before the closing kept writing in it. | `49ebdc076` | `CaseWorkflowWave19Tests.A_program_that_had_the_case_open_before_the_closing_writes_nothing_after_it`. |
+| R18B-7 | low | A control was written in a closed case of the station. | `fffec3ec0` | `ClosedLiveCaseTests`. |
+| R18B-8 | low | The result of a step stood in the report beside the sentence that the step was not made. | `a4ac77e0c` | `StepsNotEndedTests.A_step_whose_file_is_not_written_leaves_no_result_that_its_gap_says_was_not_made`. |
+| R18B-10 | low | Home counted only the automatic checks and showed 0 when the controller had answered NU. | `26ccc4a07` | `ControlAnswersAndDaysTests`. |
+| R18C-1 | high | The test that keeps „Insula” free of code that changes the station was red: a text for the operator held `-ExecutionPolicy Bypass`. | `bb0b0bb4f` | `RemoteStepsTests`: the text uses `RemoteSigned`; `StandaloneEditionBuildTests` unchanged. |
+| R18C-2 | high | A path written by an ordinary user of the station (a shortcut in the Startup folder, a program started from a share) was opened by the program run as administrator, also when it led to another computer. | `b7c48ee62` and the commit of this table | `StationPathTests`, among them `Every_place_that_opens_a_path_from_the_station_asks_first_where_it_is`. W: the type of a mapped drive, real links. |
+| R18C-3 | high | Links inside a prepared case folder were followed: opening the case wrote in a file outside it, the sealed audit included. | `8ceedf9fe` and the commit of this table | `CaseLinkTests`: a case with a link in it is refused before the first write. W: junctions. |
+| R18C-4 | medium | A small registry file with thousands of nested keys held the analysis for minutes, and „Oprește” did not end it. | `ec21a6b32`, `fc2910b27` | `DeletedRegistryLimitsTests`: above the 512 levels of Windows the search for deleted keys is left out and the report says so. |
+| R18C-5 | medium | The work log and the ledger, with names of evidence and cases, stood beside the program, where every account can read. | `7272853c8` | `ProtectedRecordsTests`. W: the rights of the folder. |
+| R18C-6 | low | Variables of the account could load foreign code in the program run as administrator (`DOTNET_STARTUP_HOOKS`, `PSModulePath`). | `4413f47c9` | `StartupHookTests`, `PowerShellChildEnvironmentTests`. The `CORECLR_PROFILER` variable of the program itself remains; it needs an account that is already administrator. |
+| R18C-7 | low | An address with a zone (`fe80::1%…`) could carry other arguments to `netsh`. | `191bf6217` | `ResponseVerificationTests`. |
+
+R18B-9 (names of buttons in the guide) is repaired in the documents. R18C-8 is a limit of the test of „Insula”, written at check 16; R18C-9 and R18C-11 are open, above; R18C-10 was this document.
+
+**Remaining risks of these repairs:** a link put in a case between its check and its use, and hard links, are not seen; two logs of a case forged together, with correct hashes, pass; a case closed in one window can still receive the end of a collection started in another; after „Oprește” the library that reads deleted keys goes on at low priority until it ends (worst measured: 29 seconds, 600 MB); an older version uninstalled before the new one is ever started leaves its logs readable in `_Pastrate`.
+
+## Findings of 2026-10-12
+
+Kept as they were written. All are closed (see "Findings fixed"), except #10 (signing) and #21 (old source trees), which wait for the owner. Several files named here no longer exist.
 
 | # | Severity | Finding | file:line | Failure scenario | Recommended fix | Test to add |
 |---|---|---|---|---|---|---|
@@ -272,7 +310,58 @@ Each round of repairs was reviewed twice (A and B). Commits and tests are those 
 | 20 | low | The legacy "bare PKCS#8" report key format is still accepted without warning. | LogAnalyzer.Dfir.Core/Reporting/ReportKeyProtection.cs (Unprotect, `!IsProtected` branch) | An unencrypted signing key stays in use without notice. | Warn and offer re-protection when the key is loaded. | Loading a bare key shows a warning. |
 | 21 | low | Duplicate legacy source trees are tracked in a public repo (`_recovered/`, root `Services/`, `ViewModels/`, `LogAnalyzer.UI/AirGapped/Network.csproj`). | repository root of the project | Reviewers or tools audit or patch the wrong copy; old insecure code gets reused. | Move to an archive branch or delete (owner decision). | – |
 
-## The 19 checks (desktop adaptation)
+## The 19 checks (desktop adaptation), 2026-12-23
+
+By review R18C at `5c4a86095`; rows 8, 11, 13 and 16 had failed and are written after their repair. „read” means that the code was read, not run.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | No secrets in source, program or configuration | PASS | 2,276 tracked files without pfx, pem, key, env or lic; the one hit of the key pattern is synthetic (`eng/tests/Test-PackageLinks.ps1`) |
+| 2 | Secrets at rest | PASS (read) | database key: 32 random bytes under DPAPI, a short key is refused (`DatabaseService.cs`); report key under DPAPI or PBKDF2 with AES-GCM (`ReportKeyProtection.cs`) |
+| 3 | History free of keys | PASS | search for headers of private keys: no commit; only an old `license.lic` of a scheme that is refused |
+| 4 | Password storage | PASS | PBKDF2-SHA256, 600,000 rounds, a weaker record refused, comparison in constant time (`PasswordRules.cs`); tests ran |
+| 5 | Brute force | PASS (read) | waiting from 30 seconds to 15 minutes, audited, the same work for an unknown name (`AuthService.cs`) |
+| 6 | Sessions, idle lock | PASS (read in part) | `AuthService.Admin.cs`; a clock that does not go back |
+| 7 | Authorisation of every action that changes something | PASS | policy, containment, audit policy and defence ask for the role; sign-in cannot be left out (`AuthApp.cs`); tests ran |
+| 8 | Sealed audit | PASS | after R18C-3: `CaseLinkTests.The_audit_log_as_a_link_to_a_sealed_log_leaves_that_log_as_it_was`; what was written before a reseal does not count (R18A-1) |
+| 9 | SQL | PASS | values are bound; only constants, table names and whole numbers in the text |
+| 10 | Process starts | PASS | arguments as a list, except `netsh` in the fallback, with an address that was checked (R18C-7); no `UseShellExecute = true` |
+| 11 | Paths | PASS on Linux, W | R18C-2 and R18C-3 repaired; import of archives and hostile names pass; the remaining risks are listed above |
+| 12 | Deserialisation | PASS | no BinaryFormatter, TypeNameHandling, XmlSerializer or XamlReader; XML without DTD; typed JSON |
+| 13 | Limits per parser | PASS | R18C-4 repaired; the tests of the engine and of the other limits pass |
+| 14 | Output encoding | PASS | formulas in CSV made harmless, HTML and proposed commands quoted; tests ran |
+| 15 | Cryptography | PASS | ECDSA P-256; tests of policy, licence and archive ran |
+| 16 | Network | PASS with a limit | R18C-1 and R18C-2 repaired; no certificate check is switched off. The test of „Insula” reads the LogAnalyzer libraries of the build, not those of other makers, and cannot see network access through the path of a file; for the latter `StationPathTests` asks every place that opens a path of the station. In CI the package runs its self-test with outbound traffic blocked |
+| 17 | Dependencies | PASS | locked versions; CI stops at any package with a known vulnerability, direct or transitive, and makes the SBOM. The Rust library of the engine is not in that check (see `docs/vanzare/PROCEDURA_VULNERABILITATI.md`) |
+| 18 | Release hardening | PARTIAL | no symbols, hashes and installer checks pass; the package is not signed (#10, R18C-9) |
+| 19 | Logs and leftovers | PASS on Linux, W | start log without personal data, crash file without evidence; R18C-5 repaired |
+
+CORS, CSRF, HTTP headers and cookies do not apply: the application has no HTTP server.
+
+## Verdict (2026-12-23)
+
+**No critical or high finding is open in the code. Ready to be sold: not yet, and what is missing is not code:**
+
+1. **the signature** (#10, R18C-9): a code-signing certificate, kept in a protected environment;
+2. **the Windows run of the commit that is delivered** (workflow "LogAnalyzer DFIR Build & Package", with the packages installed, self-tested and uninstalled): the rows marked W cannot be shown elsewhere;
+3. **the release gate of 1.0.0**: a waiver signed by the owner or a run on a real corpus.
+
+For the owner to decide as well: the QuestPDF licence, the public source with the licence check (R18C-11), `_recovered/` (#21), and the remaining risks above, which the owner has not confirmed yet.
+
+### Verdict and checks of 2026-10-14 (kept as written)
+
+**Production ready: NO, pending two owner decisions.** Acceptable for the current **local-testing stage** on controlled stations. Every code finding of this audit is fixed with tests (#1–#9, #11–#20; research backlog #3 and #4), and so are the six findings of the independent review of those fixes (V1–V6) and the five of the review of the remediations (W1–W5), see "Findings fixed". The remaining blockers for a production / accreditation release are owner decisions, not code:
+
+1. **#10 Authenticode:** an OV/EV code-signing certificate, signing in CI and a signed `SHA256SUMS`; the startup check of native libraries (#5, manifest embedded in the executable since V3) does not replace a signature on the executable itself.
+2. **#21 Legacy source trees** (`_recovered/`, root `Services/`, `ViewModels/`, `LogAnalyzer.UI/AirGapped/Network.csproj`): archive branch or deletion.
+
+Owner action already recorded under #3: generate the offline licence key (`license-keygen`) and compile its public key in, otherwise every licence is refused (fail closed).
+
+Verification on 2026-10-14 (branch claude/loganalyzer-dfir-roles-ui-0a71fb, after f2dc5aec0): `dotnet test` Dfir 1421 passed / 30 skipped, UI 331, App 372, Edition 15, all green; `dotnet restore --locked-mode` exit 0. After the independent-review fixes V1–V6 (through e8844333e): `dotnet restore LogAnalyzer.slnx --locked-mode` exit 0; `dotnet test` Dfir 1438 passed / 30 skipped, UI 334, App 379, Edition 15, all green (exit 0 each). After W1–W5 (through c43751bf1): `dotnet restore LogAnalyzer.slnx --locked-mode` exit 0; `dotnet test` Dfir 1466 passed / 30 skipped, UI 349, App 379, Edition 15, all green (exit 0 each); Release single-file and framework-dependent publish both embed the manifest (see W4).
+
+Residual notes (not blockers): no per-parser time/record budget (research H4); USN export refused above 256 MiB instead of streamed; whitespace padding and mixed-script checks in reports (research H8/H9 rest); `CaseArchive` manifest staging in %TEMP% (metadata only, deleted in `finally`).
+
+#### The 19 checks at that date
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
@@ -297,16 +386,3 @@ Each round of repairs was reviewed twice (A and B). Commits and tests are those 
 | 19 | Logs/temp free of secrets and PII; cleanup | PASS (with note) | Auth audit logs only a hash of unknown account names; no passwords logged; startup logs per user under LocalAppData, redacted (#15 fixed); no evidence copies in %TEMP%, working copies in the case and cleaned in `finally` (#14 fixed). Note: `CaseArchive` stages the archive manifest (names and hashes) in %TEMP% and deletes it; the self-test uses %TEMP% for synthetic data |
 
 N/A web checks: CORS, CSRF, HTTP security headers and cookie flags do not apply to a desktop app with no HTTP server. Their desktop counterparts are covered by checks 6, 14 and 16.
-
-## Verdict
-
-**Production ready: NO, pending two owner decisions.** Acceptable for the current **local-testing stage** on controlled stations. Every code finding of this audit is fixed with tests (#1–#9, #11–#20; research backlog #3 and #4), and so are the six findings of the independent review of those fixes (V1–V6) and the five of the review of the remediations (W1–W5), see "Findings fixed". The remaining blockers for a production / accreditation release are owner decisions, not code:
-
-1. **#10 Authenticode:** an OV/EV code-signing certificate, signing in CI and a signed `SHA256SUMS`; the startup check of native libraries (#5, manifest embedded in the executable since V3) does not replace a signature on the executable itself.
-2. **#21 Legacy source trees** (`_recovered/`, root `Services/`, `ViewModels/`, `LogAnalyzer.UI/AirGapped/Network.csproj`): archive branch or deletion.
-
-Owner action already recorded under #3: generate the offline licence key (`license-keygen`) and compile its public key in, otherwise every licence is refused (fail closed).
-
-Verification on 2026-10-14 (branch claude/loganalyzer-dfir-roles-ui-0a71fb, after f2dc5aec0): `dotnet test` Dfir 1421 passed / 30 skipped, UI 331, App 372, Edition 15, all green; `dotnet restore --locked-mode` exit 0. After the independent-review fixes V1–V6 (through e8844333e): `dotnet restore LogAnalyzer.slnx --locked-mode` exit 0; `dotnet test` Dfir 1438 passed / 30 skipped, UI 334, App 379, Edition 15, all green (exit 0 each). After W1–W5 (through c43751bf1): `dotnet restore LogAnalyzer.slnx --locked-mode` exit 0; `dotnet test` Dfir 1466 passed / 30 skipped, UI 349, App 379, Edition 15, all green (exit 0 each); Release single-file and framework-dependent publish both embed the manifest (see W4).
-
-Residual notes (not blockers): no per-parser time/record budget (research H4); USN export refused above 256 MiB instead of streamed; whitespace padding and mixed-script checks in reports (research H8/H9 rest); `CaseArchive` manifest staging in %TEMP% (metadata only, deleted in `finally`).

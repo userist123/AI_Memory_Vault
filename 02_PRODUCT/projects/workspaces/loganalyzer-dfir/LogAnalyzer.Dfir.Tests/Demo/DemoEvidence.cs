@@ -211,7 +211,8 @@ internal static class DemoEvidence
         w.Write(new Guid("00021401-0000-0000-C000-000000000046").ToByteArray());
         w.Write(0x2 | 0x10 | 0x80);                       // HasLinkInfo, HasWorkingDir, IsUnicode
         w.Write(0x20);
-        w.Write(used.AddDays(-1).ToFileTimeUtc()); w.Write(used.ToFileTimeUtc()); w.Write(used.AddMinutes(-1).ToFileTimeUtc());
+        // of the file on the stick: made there the day before, opened now, written two days before (the stick reached the station with the file on it)
+        w.Write(used.AddDays(-1).ToFileTimeUtc()); w.Write(used.ToFileTimeUtc()); w.Write(used.AddDays(-2).ToFileTimeUtc());
         w.Write(245_760);
         w.Write(0); w.Write(1); w.Write((short)0); w.Write(new byte[10]);
         var label = Encoding.ASCII.GetBytes(volumeLabel + "\0");
@@ -320,6 +321,7 @@ internal static class DemoEvidence
         return Text("#Version: 1.5", "#Software: Microsoft Windows Firewall", "#Time Format: Local",
             "#Fields: date time action protocol src-ip dst-ip src-port dst-port size tcpflags tcpsyn tcpack tcpwin icmptype icmpcode info path", "",
             Row(S.Printing, "ALLOW", "192.0.2.20", 9100, 50100),
+            Row(S.ProgramStarted.AddSeconds(5), "ALLOW", S.Address, 443, 50207),   // the download of the browser history
             Row(S.Connection, "ALLOW", S.Address, 443, 50211),
             Row(S.Connection.AddMinutes(5), "ALLOW", S.Address, 443, 50212),
             Row(S.Connection.AddMinutes(10), "ALLOW", S.Address, 443, 50213),

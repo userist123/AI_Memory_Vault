@@ -161,14 +161,14 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 r => One(Row(20106, "Triage-FirewallRule", $"[Regulă de firewall] {r["displayname"]} | Direcție: {r["direction"]} | Port local: {r["localport"]} | Program: {r["program"]}",
                     $"<FirewallRule><Name>{X(r["name"])}</Name><Port>{X(r["localport"])}</Port><Program>{X(r["program"])}</Program></FirewallRule>", "Rând din lista regulilor de firewall, " + Collected))),
             new("drivere", "Name, Path, IsSigned", [Any("name"), Any("path", "pathname"), Any("issigned", "signer")], Driver),
-            new("activități programate", "TaskName, Actions (sau Task To Run)", [Any("taskname"), Any("actions", "action", "tasktorun", "taskpath")],
+            new("activități planificate", "TaskName, Actions (sau Task To Run)", [Any("taskname"), Any("actions", "action", "tasktorun", "taskpath")],
                 r =>
                 {
                     var action = r["actions", "action", "tasktorun"];
                     if (action.Contains("CimInstance", StringComparison.Ordinal)) action = "";   // what Export-Csv writes for the list itself
                     string name = r["taskname"], runAs = r["runas", "runasuser"];
-                    return name.Length == 0 ? [] : One(Row(20103, "Triage-ScheduledTask", $"[Activitate programată] Nume: {name} | Cale: {r["taskpath"]} | Acțiune: {Or(action)} | Rulează cu contul: {Or(runAs)}",
-                        $"<Task><Name>{X(name)}</Name><Action>{X(action)}</Action><RunAs>{X(runAs)}</RunAs></Task>", "Rând din lista activităților programate, " + Collected));
+                    return name.Length == 0 ? [] : One(Row(20103, "Triage-ScheduledTask", $"[Activitate planificată] Nume: {name} | Cale: {r["taskpath"]} | Acțiune: {Or(action)} | Rulează cu contul: {Or(runAs)}",
+                        $"<Task><Name>{X(name)}</Name><Action>{X(action)}</Action><RunAs>{X(runAs)}</RunAs></Task>", "Rând din lista activităților planificate, " + Collected));
                 }),
             new("procese", "Name (sau ProcessName), PID (sau Id), Path",
                 [Any("name", "processname", "imagename"), Any("pid", "id", "processid"), Any("path", "executablepath", "handles", "sessionname", "sessionid", "cpu", "ws", "memusage", "company", "sha256", "commandline")],

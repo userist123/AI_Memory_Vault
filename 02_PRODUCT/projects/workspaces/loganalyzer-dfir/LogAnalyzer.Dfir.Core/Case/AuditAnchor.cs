@@ -142,10 +142,14 @@ public static class AuditAnchor
     }
 
     /// <summary>One entry of the audit log: seq, event, detail, who, when (as written).</summary>
-    public sealed record AuditEvent(long Seq, string Event, string Detail, string Who, string WhenUtc, string Hash = "");
+    public sealed record AuditEvent(long Seq, string Event, string Detail, string Who, string WhenUtc, string Hash = "", string Result = "");
 
     public static List<AuditEvent> Events(string logPath) =>
-        Objects(logPath).Select(o => new AuditEvent(o["seq"] is { } s ? s.GetValue<long>() : 0, Str(o, "event"), Str(o, "detail"), Str(o, "who"), Str(o, "whenUtc"), Str(o, "hash"))).ToList();
+        Objects(logPath).Select(o => new AuditEvent(o["seq"] is { } s ? s.GetValue<long>() : 0, Str(o, "event"), Str(o, "detail"), Str(o, "who"), Str(o, "whenUtc"), Str(o, "hash"), Str(o, "result"))).ToList();
+
+    /// <summary>What was written after the last reseal of the audit: the earlier lines were taken over as they were found, so none of them alone proves anything. All of them when it was never resealed.</summary>
+    public static IEnumerable<AuditEvent> SinceTheLastReseal(List<AuditEvent> events) =>
+        events.Skip(events.FindLastIndex(e => e is { Event: LogAnalyzer.Dfir.Auth.AuthService.AuditResealedEvent, Result: "ok" }) + 1);
 
     /// <summary>The identity of the chain: its first record (seq 1) — hash, time, kind; null when the log has no chained record.</summary>
     public static ChainIdentity? ChainIdentityOf(string logPath) =>

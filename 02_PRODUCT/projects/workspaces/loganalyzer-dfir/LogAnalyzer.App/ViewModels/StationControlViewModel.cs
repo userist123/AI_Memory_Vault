@@ -148,7 +148,7 @@ namespace LogAnalyzer.UI.ViewModels
             ComparisonChanges.CollectionChanged += (_, _) => RaiseComparison();
             _flow = new GuidedFlow("Verifică această stație",
             [
-                new FlowStep("station", "Ce stație?", "Controlul se face pe acest calculator. Aplicația doar citește; nu modifică nimic."),
+                new FlowStep("station", "Ce stație?", "Controlul se face pe acest calculator. Aplicația doar citește: nu modifică setările și jurnalele lui."),
                 new FlowStep("anchor", "Procesul-verbal anterior (opțional)", "Aveți procesul-verbal al controlului anterior?"),
                 new FlowStep("period", "Ce perioadă?", "Alegeți perioada pe care o verificați.", ValidatePeriod),
                 new FlowStep("procedures", "Ce proceduri?", "Acestea sunt procedurile după care se judecă stația. O secțiune nedefinită nu poate da CONFORM."),
@@ -998,16 +998,8 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void OpenCaseFolder()
         {
-            string dir;
-            try
-            {
-                var live = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
-                ScopeAsked();   // the window of the scope may have come only now
-                if (live is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
-                dir = Path.Combine(live.Root, "Control");
-                Directory.CreateDirectory(dir);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException) { Status = "Folderul rapoartelor nu s-a deschis: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
+            var dir = Path.Combine(LogAnalyzer.UI.Services.LiveCase.Root, "Control");   // only looking: no case is made for it and no scope is asked
+            if (!Directory.Exists(dir)) { Status = "Nu există încă niciun raport salvat pe această stație: folderul se face la primul raport."; return; }
             if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(dir) is { } notOpened) Status = notOpened;
         }
     }

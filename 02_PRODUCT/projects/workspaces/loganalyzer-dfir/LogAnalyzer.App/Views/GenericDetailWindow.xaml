@@ -34,7 +34,7 @@
             </TabItem>
 
             <TabItem Header="Toate câmpurile" Style="{StaticResource InspectorTabItemStyle}">
-                <DataGrid x:Name="FieldsGrid" Margin="8" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                <DataGrid AutomationProperties.Name="Toate câmpurile" x:Name="FieldsGrid" Margin="8" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                           CanUserSortColumns="True" SelectionUnit="FullRow" ClipboardCopyMode="IncludeHeader">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Secțiune" Binding="{Binding Group}" Width="150" MinWidth="130"/>

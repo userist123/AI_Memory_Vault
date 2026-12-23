@@ -48,7 +48,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var applied = new List<string>();
             if (!string.IsNullOrWhiteSpace(search)) applied.Add($"căutare „{search}”");
-            if (severities is not null) applied.Add("severități " + (severities.Count > 0 ? string.Join(", ", severities) : "niciuna"));
+            if (severities is not null) applied.Add("niveluri " + (severities.Count > 0 ? string.Join(", ", severities) : "niciunul"));
             if (period is not null) applied.Add("perioada: " + period);
             var note = applied.Count == 0 ? "" : "Filtre de pe pagina „Jurnale Windows” aplicate cronologiei: " + string.Join("; ", applied) + ".";
             if (!eventIdFilters) return note;
@@ -58,7 +58,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         private string TimelineNoteNow()
         {
-            var chosen = new[] { (FilterCritical, "Critic"), (FilterHigh, "Ridicat"), (FilterMedium, "Mediu"), (FilterInfo, "Informativ") };
+            var chosen = new[] { (FilterCritical, "Critic"), (FilterHigh, "Eroare"), (FilterMedium, "Avertisment"), (FilterInfo, "Informativ") };
             return TimelineNote(SearchEventsText,
                 chosen.All(l => l.Item1) ? null : chosen.Where(l => l.Item1).Select(l => l.Item2).ToList(),
                 FilterTimeframePreset is "Ultima zi" or "Ultimele 7 zile" ? FilterTimeframePreset.ToLowerInvariant() : null,

@@ -195,6 +195,8 @@ public sealed class CaseWorkflow
         }
         var bytes = ReadShared(LogPath);   // one read: the verdict and the state come from the same bytes
         s.Chain = _chain.Verify(bytes);
+        if (s.Chain is { Status: not ChainStatus.Broken, LegacyLines: > 0 and var bare })   // this log was born with a hash on every line: a line without one was written by another hand
+            s.Chain = s.Chain with { Status = ChainStatus.Broken, Reason = "linii fără amprentă", Message = $"jurnalul fluxului are {RoText.Count(bare, "linie", "linii")} fără amprentă, deși aplicația o scrie pe fiecare linie" };
         foreach (var line in System.Text.Encoding.UTF8.GetString(bytes).Split('\n'))
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
@@ -308,7 +310,7 @@ public sealed class CaseWorkflow
     // ---- writing: every method validates against the current state, under the log's own lock file ----
 
     /// <summary>What a case closed by its workflow says about being read-only.</summary>
-    public const string ClosedReason = "cazul a fost închis (sigilat) de un operator";
+    public const string ClosedReason = "cazul a fost închis; în el nu se mai scrie nimic";
 
     /// <param name="reopens">The one step allowed on a case that is read-only because it was closed.</param>
     private StateResult Write(string actor, string action, Func<CaseWorkflowState, StateResult> check, Func<CaseWorkflowState, WorkflowEvent> make, bool reopens = false)

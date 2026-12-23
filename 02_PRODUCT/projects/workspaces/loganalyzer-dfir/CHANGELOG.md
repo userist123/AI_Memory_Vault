@@ -67,6 +67,11 @@ Pe domenii, după ce se vede în program.
 - Un jurnal Windows golit prin marcarea blocurilor lui nu mai trece drept jurnal fără evenimente.
 - Exportul mascat ascunde și numele lipite de alte litere, scrise cu semne procentuale sau la genitiv, și mai multe feluri de parole scrise în comenzi.
 - A doua persoană vede setările unei politici înainte de a o aproba, iar o politică anulată nu mai rămâne „Verificată”.
+- Un folder de caz în care este pusă o legătură către alt loc este refuzat înainte de prima scriere.
+- O cale scrisă de un utilizator al stației care duce la alt calculator nu mai este deschisă de program; constatarea spune că semnătura nu a fost verificată.
+- După resigilarea jurnalului de audit nu mai contează aprobările, politicile și controalele scrise înainte; fereastra o spune înainte de confirmare.
+- Jurnalul de lucru al aplicației și registrul de proveniență stau în folderul protejat al programului, nu lângă program, unde le putea citi orice cont.
+- Un fișier de registru Windows cu mii de chei una în alta nu mai ține analiza pe loc.
 
 #### Investigație
 - „Ce s-a șters și de cine?”: răspunsul este pe pagina cazului și în raport și se păstrează în caz.
@@ -77,6 +82,13 @@ Pe domenii, după ce se vede în program.
 - Actul, aprobatorul și scopul nu mai trec de la o investigație la următoarea și nu mai înlocuiesc ce ați scris.
 - Un caz închis se redeschide de aprobator, cu motiv, și după repornirea programului.
 - „Amprente pentru registrul de custodie” afișează codurile fără să închidă cazul; închiderea se face din „Flux de lucru”.
+- O analiză întreruptă, de operator sau de oprirea calculatorului, este spusă prima, pe pagină și în raport, iar constatările rămase sunt arătate ca ale analizei dinainte.
+- Constatările spun numai ce arată probele lor: au ora faptei proprii, numesc constatările vecine cu număr și oră, iar o scurtătură nu mai este prezentată ca dovadă că fișierul a fost deschis.
+- „Nedetectat” despre ascunderea urmelor se spune numai când jurnalele acoperă perioada; altfel raportul spune „nedeterminat”.
+- Raportul unui caz închis spune cine l-a închis, cine a aprobat și ce s-a hotărât despre constatări.
+- O decizie nu mai trece, după o analiză nouă, la altă constatare cu același număr.
+- În „Flux de lucru”, răspunsul apare lângă butonul apăsat, iar un nume care nu este cont nu mai blochează închiderea.
+- Secțiunea „Legături între evenimente” se vede și într-un caz redeschis.
 
 #### Controlul stației
 - Răspunsul „NU” al controlorului intră în concluzie și cere o măsură, care nu se mai pierde când răspunsul este schimbat și pus la loc.
@@ -84,11 +96,15 @@ Pe domenii, după ce se vede în program.
 - Perioada începe în prima zi a ordinului, iar zilele sunt cele din calendarul României.
 - Două recomandări americane, fără temei românesc, nu mai apar ca neconformități.
 - Măsura unui punct pe care programul nu îl poate declara conform este închisă de ofițer, cu motiv și nume.
+- Întrebările controlorului au și răspunsul „Nu se aplică”, cu motiv obligatoriu, tipărit în raport.
+- Într-un caz închis al stației nu se mai scrie un control nou; programul spune ce aveți de făcut.
 
 #### Registre
 - Aprobatorul, martorul, numărul de copii și clasificarea nu mai trec de la un transfer la următorul.
 - Un CSV salvat din Excel păstrează literele românești din nume. Rândurile stricate, coloanele necunoscute și ghilimelele neînchise sunt spuse, cu numărul rândului, nu trecute cu goluri.
 - Un registru tipărit cu rânduri nesalvate o spune.
+- Un tabel salvat din Excel ca „CSV (MS-DOS)” este refuzat, în loc să fie citit cu alte litere în nume.
+- Un transfer este verificat înainte de întrebarea care nu se mai poate anula.
 - Un cont scris pentru două persoane este semnalat și nu este pus pe seama niciuneia.
 - Orele din registre sunt ora României, oricare ar fi fusul stației.
 
@@ -96,13 +112,20 @@ Pe domenii, după ce se vede în program.
 - Un tabel cu conturile unei stații nu mai este citit ca listă de administratori.
 - O oră fără fus orar este citită ca ora României, iar programul o spune.
 - Căutarea nu ține cont de literele mari sau de diacritice și caută și în câmpurile evenimentului.
-- Fișierele pe care importul nu le-a citit sunt numite.
+- Fișierele pe care importul nu le-a citit sunt numite, și cele fără extensie; ce poate citi numai investigația este trimis acolo.
+- Căutarea de sus găsește după cuvinte și după formele lor; alertele vin primele.
+- „Panou general” arată datele încărcate în toate modulele.
+- Rândurile unui tabel fără oră rămân fără oră și nu mai intră în cronologie.
+- Parolele greșite urmate de o intrare reușită sunt o singură alertă, gravă, cu ce aveți de făcut.
 
 #### Ecrane
 - Severitatea are aceeași culoare, același semn și același cuvânt în toate tabelele. La monitorul de dispozitive și la conturi, roșul este păstrat pentru alarme.
 - Textul mărunt a fost mărit, iar un buton inactiv se poate citi.
 - La controlul stației și la conturi, răspunsul apare lângă butonul apăsat. Numele acțiunilor vin dintr-o singură listă.
 - Sesiunea se blochează din antet sau cu Ctrl+Shift+L.
+- Autentificarea, scopul controlului, registrul de transferuri și profilul de proceduri se pot folosi și pe un ecran mic sau cu textul mărit.
+- Toate tabelele au un nume pentru cititorul de ecran, iar marginile butoanelor și ale câmpurilor se văd mai bine.
+- Pagina „Active Directory” rămâne în meniu și cu funcțiile de rețea oprite, iar o pagină oprită spune de ce și cine o pornește.
 
 #### Documente
 - Rapoartele despre Active Directory și despre conturile locale poartă marcajul, stația, unitatea și autorul.
@@ -127,7 +150,7 @@ Pe domenii, după ce se vede în program.
 - Cheile din schema veche nu sunt acceptate.
 
 ### Constatări deschise
-Cinci, niciuna critică: trei așteaptă o hotărâre a proprietarului produsului, iar două sunt limite mici, cunoscute, ale mascării și ale citirii unui script. Lista: `SECURITY_AUDIT.md`.
+Șapte, niciuna critică sau mare: cinci așteaptă o hotărâre a proprietarului produsului, iar două sunt limite mici, cunoscute, ale mascării și ale citirii unui script. Lista: `SECURITY_AUDIT.md`.
 
 ### Limite cunoscute
 - Produsul nu este certificat și nu este acreditat.

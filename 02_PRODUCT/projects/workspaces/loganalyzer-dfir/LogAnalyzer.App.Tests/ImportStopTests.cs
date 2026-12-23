@@ -231,7 +231,7 @@ public sealed class ImportStopTests
         Set("_selectedTabIndex", 3);                                       // the operator goes to another page: the table stays the one that was asked for
         var (table, filters) = await Task.Run((Func<(TableCsv? Table, string Filters)>)read!);
         Assert.Equal((title, tab == 1 ? 12 : 0), (table!.Title, table.Count));
-        Assert.StartsWith("Filtre: severități niciuna.", tab == 2 ? "Filtre: severități niciuna." : filters);
+        Assert.StartsWith("Filtre: niveluri niciunul.", tab == 2 ? "Filtre: niveluri niciunul." : filters);
         Assert.NotEmpty(_db.Readers);
     }
 

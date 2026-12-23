@@ -312,7 +312,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 var flow = new CaseWorkflow(r.Case);
                 if (r.Findings.Count == 0 || !System.IO.File.Exists(flow.LogPath) || flow.Load() is not { Chain.Status: not ChainStatus.Broken } state) return null;
-                return r.Findings.Where(f => state.Reviews.TryGetValue(f.FindingId, out var review) && review.Decision != FindingDecision.NeedsMoreEvidence)
+                return r.Findings.Where(f => state.ReviewOf(f) is { } review && review.Decision != FindingDecision.NeedsMoreEvidence)
                     .GroupBy(f => f.Severity).ToDictionary(g => g.Key, g => g.Count());
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }

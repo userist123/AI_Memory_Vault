@@ -228,7 +228,7 @@ public sealed partial class PiiMasker
     /// <summary>Another way to write a value already known.</summary>
     private void Alias(Dictionary<string, string> map, string value, string pseudonym) { if (!map.ContainsKey(value)) Put(map, value, pseudonym); }
 
-    private static string Rot13(string s) => new(s.Select(c => c is >= 'a' and <= 'z' ? (char)('a' + (c - 'a' + 13) % 26) : c is >= 'A' and <= 'Z' ? (char)('A' + (c - 'A' + 13) % 26) : c).ToArray());
+    internal static string Rot13(string s) => new(s.Select(c => c is >= 'a' and <= 'z' ? (char)('a' + (c - 'a' + 13) % 26) : c is >= 'A' and <= 'Z' ? (char)('A' + (c - 'A' + 13) % 26) : c).ToArray());
 
     /// <summary>
     /// Also the number by which AnyDesk and TeamViewer know the other end of a session („Remote Id”): with it the person at the other end is found, as with an address (tester P3-24).
@@ -782,13 +782,16 @@ public sealed partial class PiiMasker
         return made is null ? s : made.Append(s, copied, s.Length - copied).ToString();
     }
 
-    /// <summary>True when the match is a part of a run of 32 or more hex digits: a hash is printed whole, a chance match inside it is not a serial.</summary>
+    /// <summary>
+    /// True when the match is a part of a run of 32 or more hex digits: a hash is printed whole, a chance match inside it is not a serial. A number of a few digits (the partner of a remote
+    /// session) is a chance match already in a run of 16: in the identity of a volume it would leave the rest of it readable, and nothing could put it back whole.
+    /// </summary>
     private static bool InHash(string s, int at, int length)
     {
         int a = at, b = at + length;
         while (a > 0 && Uri.IsHexDigit(s[a - 1])) a--;
         while (b < s.Length && Uri.IsHexDigit(s[b])) b++;
-        return b - a >= 32 && b - a > length;
+        return b - a > length && b - a >= (length < 12 && !s.AsSpan(at, length).ContainsAnyExceptInRange('0', '9') ? 16 : 32);
     }
 
     private static string MacKey(string mac) => new string(mac.Where(Uri.IsHexDigit).ToArray()).ToUpperInvariant();

@@ -992,7 +992,7 @@ public sealed class InvestigationPipeline
                                                      && !string.Equals(e.AcquisitionMethod, "imported", StringComparison.OrdinalIgnoreCase)   // review round 2 LOW-1: Host is the case host for every item
                                                      && string.Equals(e.Host, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
                                  .Select(e => e.EvidenceId).ToHashSet(StringComparer.Ordinal);
-                var calibrated = SignatureCalibration.Apply(found, File.Exists, Native.Authenticode.Verify, ArtifactPathResolver.ForThisStation().Resolve,
+                var calibrated = SignatureCalibration.Apply(found, p => StationPath.OffStation(p).Length == 0 && File.Exists(p), Native.Authenticode.Verify, ArtifactPathResolver.ForThisStation().Resolve,
                     f => f.SupportingEvidence.Count > 0 && f.SupportingEvidence.All(e => liveHere.Contains(e.EvidenceId))).ToList();
                 int lowered = calibrated.Where((x, i) => x.Severity != found[i].Severity).Count();
                 if (lowered > 0) ws.Audit("finding.severity_calibrated", $"{lowered} constatări din locații în care utilizatorii pot scrie coborâte cu un nivel: fișier semnat valid, verificat pe stație, probe colectate pe stație");
@@ -1023,6 +1023,7 @@ public sealed class InvestigationPipeline
             AccountOfSid = LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(r.Timeline) }).ToList());
         // the catalogue says what is usually missing; what this case has (parent process, command line, account, runs) is not said to be missing
         Optional(r, ws, "Probele care lipsesc", "Lista probelor lipsă de la constatări poate numi și probe care există în caz", () => MissingEvidenceCheck.Correct(kept, r.Timeline));
+        Optional(r, ws, "Cine mai putea face faptele", "Constatările nu spun când o faptă putea fi și a celui conectat de la distanță sau a unui program", () => OtherHands.Say(kept, r.Timeline));
         r.Findings.AddRange(kept);
         foreach (var dup in kept.GroupBy(x => x.FindingId, StringComparer.Ordinal).Where(x => x.Count() > 1))
         {
@@ -1309,7 +1310,9 @@ public static class LiveStateAnalyzer
                 SupportingEvidence = [.. shown.Select(x => LiveRef(item, $"Processes[pid={x.Pid}]", "Stare live: procese", ("Name", x.Name), ("Pid", x.Pid.ToString(CultureInfo.InvariantCulture)), ("Path", x.Path), ("CommandLine", x.CommandLine), ("Signature", x.Signature)))],
                 Limitations = limitations,
                 AlternativeExplanations = ["Aplicație legitimă instalată per utilizator, fără semnătură."],
-                RecommendedNextSteps = ["Opriți programul din Windows (Manager de activități) sau izolați-l cu antivirusul stației, apoi scanați-l complet."],
+                // a program that is talking to the internet now is stopped at once; the other one waits for what must be kept (P3-10)
+                RecommendedNextSteps = [conns.Count > 0 ? "Opriți programul din Windows (Manager de activități) sau izolați-l cu antivirusul stației, apoi scanați-l complet."
+                    : LogAnalyzer.Dfir.Analysis.ConfigurationSteps.Gate + "opriți programul din Windows (Manager de activități) sau izolați-l cu antivirusul stației, apoi scanați-l complet."],
             };
         }
         foreach (var s in snap.Services.Where(s => s.UserWritable))

@@ -70,8 +70,6 @@ namespace LogAnalyzer.Core.Services.Edition
         public const int TabTimeline = 4, TabChainOfCustody = 9, TabContainment = 13, TabStationControl = 14, TabDomainMail = 15,
             TabInvestigation = 16, TabPolicies = 17, TabProcedureProfile = 18, TabMediaRegister = 19, TabUsersRegister = 20, TabAccounts = 21, TabHome = 22, TabTransferRegister = 23, TabSettings = 24, TabLocalAccounts = 25;
 
-        public const string NeedsNetworkReason = "necesită modul conectat; această stație este izolată (air-gap)";
-
         /// <summary>The profile with the base rights of the compiled module (<see cref="LicenseFeatures.DefaultFor(StationPosture)"/>).</summary>
         public static RoleProfile For(StationRole role, IEditionProfile edition, AppMode mode)
         {
@@ -92,13 +90,13 @@ namespace LogAnalyzer.Core.Services.Edition
             IntentAvailability? A(HomeIntent i)
             {
                 if (Never(i.RequiresFeature, i.RequiresNetwork) || !ModuleCatalog.IsTabLicensed(i.TargetTab, has)) return null;
-                if (i.RequiresNetwork && mode == AppMode.AirGapped) return new(i, false, NeedsNetworkReason);
+                if (i.RequiresNetwork && mode == AppMode.AirGapped) return new(i, false, ModuleCatalog.NetworkOffReason(edition.Posture));
                 return new(i, true, "");
             }
             NavigationEntry? N(string title, int tab, EditionFeature? feature = null, bool network = false)
             {
                 if (Never(feature, network) || !ModuleCatalog.IsTabLicensed(tab, has)) return null;
-                if (network && mode == AppMode.AirGapped) return new(title, tab, false, NeedsNetworkReason);
+                if (network && mode == AppMode.AirGapped) return new(title, tab, false, ModuleCatalog.NetworkOffReason(edition.Posture));
                 return new(title, tab, true, "");
             }
             static T[] Present<T>(params T?[] items) where T : class => items.Where(x => x is not null).Select(x => x!).ToArray();

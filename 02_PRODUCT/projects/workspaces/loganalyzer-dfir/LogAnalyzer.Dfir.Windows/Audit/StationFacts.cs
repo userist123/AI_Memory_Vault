@@ -7,6 +7,7 @@ using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Native;
 using Microsoft.Win32;
 using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.IO;
 
 namespace LogAnalyzer.Dfir.Windows.Audit;
 
@@ -679,7 +680,7 @@ public static class StationFactCollector
         Guard(() =>
         {
             var cdp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ConnectedDevicesPlatform");
-            s["Activity.CachePresent"] = Directory.Exists(cdp) && Directory.EnumerateFiles(cdp, "ActivitiesCache.db", SearchOption.AllDirectories).Any() ? "da" : "nu";
+            s["Activity.CachePresent"] = Directory.Exists(cdp) && Directory.EnumerateFiles(cdp, "ActivitiesCache.db", StationPath.WithoutLinks).Any() ? "da" : "nu";
         });
 
         Guard(() =>

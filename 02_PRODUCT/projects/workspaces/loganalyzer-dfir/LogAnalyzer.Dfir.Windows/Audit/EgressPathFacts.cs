@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using Microsoft.Win32;
 using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.IO;
 
 namespace LogAnalyzer.Dfir.Windows.Audit;
 
@@ -251,7 +252,7 @@ internal static class EgressPathCollector
     internal static int? CountWifiProfiles(string dir, out string reason)
     {
         reason = "";
-        try { return Directory.EnumerateFiles(dir, "*.xml", SearchOption.AllDirectories).Count(); }
+        try { return Directory.EnumerateFiles(dir, "*.xml", StationPath.WithoutLinks).Count(); }
         catch (DirectoryNotFoundException)
         {
             if (ConfirmAbsent(dir, out reason)) return 0;

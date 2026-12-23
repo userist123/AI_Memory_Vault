@@ -258,7 +258,7 @@ public sealed class X5EvidenceSentencesTests
     /// <summary>P3-1, second half: „același cont” is not said of commands whose record shows no account.</summary>
     [Fact]
     public void Commands_without_an_account_are_not_gathered_as_those_of_one_account() =>
-        Assert.Equal("comenzile de ștergere ale aceluiași cont sau, când înregistrarea nu arată contul, cele fără cont", RuleContracts.SeveralActs["FILE-DELETE-COMMAND"]);
+        Assert.Equal("comenzile de ștergere date din același cont sau, când înregistrarea nu arată contul, cele fără cont", RuleContracts.SeveralActs["FILE-DELETE-COMMAND"]);
 
     // ---- P3-3: after an accepted remote session, a command may be the act of the person at the other end ----
 

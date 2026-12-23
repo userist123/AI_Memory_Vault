@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Management;
 using System.Runtime.InteropServices;
 using LogAnalyzer.Dfir.Devices;
+using LogAnalyzer.Dfir.IO;
 using Microsoft.Win32;
 
 namespace LogAnalyzer.Dfir.Windows.Devices;
@@ -398,7 +399,7 @@ public static class DeviceInventory
                         using var k = net!.OpenSubKey(letter);
                         var remote = k?.GetValue("RemotePath")?.ToString() ?? "";
                         list.Add(new DeviceRecord { Kind = DeviceKind.NetworkDrive, InstanceId = $"NET\\{sid}\\{letter}", Name = remote, DriveLetters = letter.ToUpperInvariant() + ":",
-                                                    Serial = "", Bus = "rețea", ConnectedNow = Directory.Exists(letter + ":\\"), Sources = $"HKU\\{sid}\\Network (unitate mapată)" });
+                                                    Serial = "", Bus = "rețea", ConnectedNow = letter.Length == 1 && StationPath.PlaceOf(letter + ":\\") == PathPlace.Network, Sources = $"HKU\\{sid}\\Network (unitate mapată)" });
                     }
                 using (var mp = Registry.Users.OpenSubKey(sid + @"\Software\Microsoft\Windows\CurrentVersion\Explorer\MountPoints2"))
                     foreach (var share in (mp?.GetSubKeyNames() ?? []).Where(n => n.StartsWith("##")))

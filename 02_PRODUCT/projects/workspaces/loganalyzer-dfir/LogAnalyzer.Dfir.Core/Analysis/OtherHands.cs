@@ -13,7 +13,7 @@ namespace LogAnalyzer.Dfir.Analysis;
 public static class OtherHands
 {
     /// <summary>How long a session whose end is not in the logs, or a program that was started, can still explain an act.</summary>
-    private static readonly TimeSpan Reach = TimeSpan.FromHours(16);
+    private static readonly TimeSpan Reach = RemoteSessionLimit.Reach;
     private static readonly HashSet<string> UnusualPlace = new(StringComparer.Ordinal) { "EXEC-FROM-REMOVABLE", "EXEC-USERPATH", "EXEC-USERPATH-CORRELATED", Wp14Rules.DisguisedRuleId };
 
     /// <param name="Account">The account of a Remote Desktop session; "" for a tool that shows the desktop of whoever is logged on.</param>
@@ -34,7 +34,8 @@ public static class OtherHands
     private static string Limit(Finding f, List<Remote> sessions, List<Finding> programs)
     {
         bool Around(DateTimeOffset from, DateTimeOffset? to) => f.FirstSeenUtc is not { } first || first > from && first <= (to ?? from + Reach);
-        var remote = sessions.Where(s => Here(s.Host, f.Host) && (s.Account.Length == 0 || SameAccount(s.Account, f.User)) && Around(s.From, s.To)).OrderBy(s => s.From).LastOrDefault();
+        // a command or a task has been told of the session already, with the number of its finding
+        var remote = RemoteSessionLimit.IsSaid(f) ? null : sessions.Where(s => Here(s.Host, f.Host) && (s.Account.Length == 0 || SameAccount(s.Account, f.User)) && Around(s.From, s.To)).OrderBy(s => s.From).LastOrDefault();
         var program = programs.FirstOrDefault(p => p != f && Here(p.Host, f.Host) && !Name(p).Equals(Name(f), StringComparison.OrdinalIgnoreCase) && SameAccount(p.User, f.User) && Around(p.FirstSeenUtc!.Value, null));
         if (remote is null && program is null) return "";
         bool timed = f.FirstSeenUtc is not null;

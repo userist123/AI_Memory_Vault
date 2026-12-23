@@ -6,7 +6,7 @@ namespace LogAnalyzer.Dfir.Analysis;
 /// What to do about a configuration finding: the action and who does it, then how it is checked again after the change. What must be checked, noted or saved before the change is
 /// in the action itself, ahead of the change (tester P3-10): the action is the first step, so it is what „Ce faceți” and the remediation list print, and a check written after it is read too late.
 /// </summary>
-internal static class ConfigurationSteps
+public static class ConfigurationSteps
 {
     private const string Who = " Face: administratorul calculatorului.";
 

@@ -255,7 +255,7 @@ public static class CaseForkCompare
                 if (!name.StartsWith(CaseArchive.Prefix, StringComparison.OrdinalIgnoreCase)) continue;
                 // two entries for one name (case or slash variants): which one is "the" log is undecidable; refuse instead of picking one
                 if (!_index.TryAdd(name[CaseArchive.Prefix.Length..], e))
-                    throw new InvalidDataException($"arhiva {Path.GetFileName(zipPath)} conține de două ori intrarea {name}; verificați-o cu verify-archive");
+                    throw new InvalidDataException($"arhiva {Path.GetFileName(zipPath)} conține de două ori intrarea {name}; verificați-o cu „Importă arhivă de caz”");
             }
             return _index;
         }

@@ -90,7 +90,7 @@
                         <TextBlock Text="Indicatori de compromitere (IOC) extrași" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource PrimaryAccentBrush}"/>
                         <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding CurrentIocs.Count, StringFormat='{}{0} IOC-uri'}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
                     </Grid>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding CurrentIocs}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                    <DataGrid AutomationProperties.Name="Indicatori de compromitere extrași" Grid.Row="1" ItemsSource="{Binding CurrentIocs}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                         <DataGrid.ContextMenu>
                             <ContextMenu Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
                                 <MenuItem Header="Copiază valoarea IOC" Command="{Binding CopyIocValueCommand}" CommandParameter="{Binding SelectedItem.Value, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>

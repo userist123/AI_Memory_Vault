@@ -14,7 +14,7 @@ Stația **STATIE-DEMO**, utilizator **operator.demo**, fără domeniu, trei zile
 4. apare un program în folderul utilizatorului, care pornește singur (cheie Run și activitate planificată);
 5. se folosește o unealtă de control de la distanță (AnyDesk);
 6. în fișierul `hosts` apare un nume inventat, cu o adresă rezervată pentru exemple;
-7. documentele din folderul „Proiect-Demo” sunt puse într-o arhivă pe stickul necunoscut (`E:\copie-demo.zip`);
+7. o comandă pune documentele din folderul „Proiect-Demo” într-o arhivă pe stickul necunoscut (`E:\copie-demo.zip`);
 8. un fișier Prefetch (urma pe care Windows o lasă la pornirea unui program) este șters și un serviciu dispare;
 9. o parte din jurnalul de securitate lipsește.
 
@@ -62,7 +62,7 @@ Clientul vede: atenție ridicată, 21 de constatări, dintre care 5 de severitat
 Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv` (doar coloanele lui), iar detecțiile și regulile sunt citite din caz. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”, deși pagina „Jurnale Windows (EVTX)” are 13 rânduri: cazul nu conține fișiere de jurnal Windows (.evtx), iar cele 13 rânduri sunt evenimente inventate. Spuneți asta înainte să fiți întrebat.
 Arătați, pe rând:
 
-- fila „Lanțul incidentului”: stickul necunoscut, apoi programul de pe el, apoi persistența (pornirea automată a programului) și accesul la distanță;
+- fila „Lanțul incidentului”: programul pornit de pe stick, programul lăsat de el în folderul utilizatorului, activitatea planificată care îl pornește singur, unealta de acces de la distanță și, la sfârșit, comanda de arhivare pe stick;
 - fila „Constatări”: apăsați o dată pe un rând. Fișa constatării apare sub tabel; în ea apăsați „Arată dovezile”. Dublul clic pe rând duce la aceeași fișă;
 - la nivelul „Expert”, fila „Surse lipsă sau incomplete”.
 
@@ -81,9 +81,9 @@ Raportul are în jur de 20 de pagini. Clientul vede:
 
 - pagina 1: „Concluzie pe scurt” (ce este grav, dacă au plecat date, ce s-a șters, ce nu s-a putut verifica, pașii următori); se termină pe pagina 2, cu ce poate și ce nu poate dovedi raportul. „DEMONSTRAȚIE – date sintetice” apare în titlu și în antetul paginilor următoare;
 - tot pe pagina 1, întâi de toate, propoziția că stația este declarată izolată, dar probele arată o descărcare, o sesiune AnyDesk și conexiuni în afară. Opriți-vă la ea: un ofițer de securitate o caută prima;
-- la „Au plecat date?”, arhiva scrisă pe stick și cele patru conexiuni permise către adresa inventată din fișierul `hosts` (10:50–11:23). Raportul spune și că nu se știe ce s-a trimis prin ele;
-- la „Ce s-a șters și de cine?”, comanda de ștergere pentru `sincronizare-demo.zip` și cele două fișiere șterse a doua zi, la 09:15. Jurnalul discului nu arată contul; raportul spune asta și nu numește pe nimeni drept autor. Este un bun exemplu de limită spusă deschis;
-- de la pagina 2, „Ce s-a întâmplat (lanțuri de incident)”, „Surse lipsă sau incomplete” și „Ce trebuie explicat sau îndreptat” (16): fiecare lucru descris o singură dată, cu proba și pașii de verificare;
+- la „Au plecat date?”, comanda care pune documentele într-o arhivă pe stick și cele cinci conexiuni permise către adresa inventată din fișierul `hosts` (10:44–11:23). Raportul spune și că nu se știe ce s-a trimis prin ele;
+- la „Ce s-a șters și de cine?”, comanda de ștergere pentru `sincronizare-demo.zip`, cele două fișiere șterse în a treia zi, 12 noiembrie, la 09:15, și urma de rulare (Prefetch) a programului de pe stick, ștearsă tot atunci. Jurnalul discului nu arată contul; raportul spune asta și nu numește pe nimeni drept autor. Este un bun exemplu de limită spusă deschis;
+- de la pagina 2, „Ce s-a întâmplat (lanțuri de incident)”, „Surse lipsă sau incomplete” și „Ce trebuie explicat sau îndreptat” (16): fiecare constatare descrisă o singură dată, cu proba și pașii de verificare;
 - spre final: „Ascunderea sau ștergerea urmelor” și anexa cu amprentele SHA-256.
 
 Numerele de pagină pot diferi cu una sau două; verificați-le în PDF-ul primit, la pregătire.
@@ -109,13 +109,13 @@ Apăsați „Înainte” și completați:
 Apăsați „Pornește analiza”.
 Clientul vede: rezumatul cazului, apoi constatările („Vezi constatările”).
 
-Acest import dă **mai puține rezultate** decât cazul pregătit, pentru că folderul `probe` nu conține jurnale Windows: 20 de constatări, față de 21. Nu apare golul din jurnal. Activitatea planificată apare, dar numai din definiția ei, iar contul lipsește („probele nu arată contul”).
+Acest import dă **mai puține rezultate** decât cazul pregătit, pentru că folderul `probe` nu conține jurnale Windows: 20 de constatări, față de 21. Nu apare golul din jurnal. Activitatea planificată apare numai din definiția ei: se vede autorul scris în ea, dar nu se poate dovedi cine a creat-o.
 
 **Minutul 5–11. Cazul complet.** Pe „Acasă”: „Deschide un control anterior”, alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`, apoi „Investigație completă (caz)”. (Notele de la redeschidere sunt explicate în secțiunea 2.)
 Spuneți înainte: „În acest caz, evenimentele de jurnal sunt scrise direct ca date sintetice (fișiere JSON), nu citite din jurnale Windows.”
 Arătați:
 
-- „Constatări”: programul de pe stick, activitatea planificată, AnyDesk, arhiva scrisă pe stick, golul din jurnal (un clic pe rând, apoi „Arată dovezile” în fișa de sub tabel);
+- „Constatări”: programul de pe stick, activitatea planificată, AnyDesk, comanda de arhivare pe stick, golul din jurnal (un clic pe rând, apoi „Arată dovezile” în fișa de sub tabel);
 - „Lanțul incidentului” și „Cine ce a făcut”;
 - „Cronologie” (fila din caz, la nivelul „Expert”);
 - tehnicile de atac: treceți la nivelul „Expert” și deschideți din „Avansat (toate paginile)” pagina „Tehnici de atac (MITRE ATT&CK)”.
@@ -132,9 +132,9 @@ Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentr
 - Pe pagina 2 a PDF-ului, sub concluzie, scrie verdictul verificării automate: **5 coroborate, 15 susținute, 1 nedemonstrată**; niciuna contrazisă și niciuna nedeterminată. „Susținută” înseamnă că probele sunt bune, dar nu vin din două surse independente sau constatarea este o asociere.
   - „Coroborată” înseamnă cel puțin două surse independente care arată același fapt despre același obiect; registrul, definiția unei activități și starea live a aceleiași setări sunt o singură sursă.
   - „Nedemonstrată” este numai golul din jurnal: o deducție, nu o observație. Nu o prezentați ca fapt.
-- **Cine a folosit stickurile?** Registrul arată că ambele stickuri au fost montate din contul „operator.demo”. Arată contul, nu omul de la tastatură, și nu arată ora conectării.
+- **Cine a folosit stickurile?** Registrul arată că ambele stickuri au fost montate din contul „operator.demo”. Registrul contului arată contul, nu omul de la tastatură și nici ora conectării; ora vine din registrul SYSTEM.
 - Suporturile apar ca „NEDETERMINAT”: în demonstrație nu există un registru de medii cu care să fie comparate. Aplicația nu afirmă că un stick este autorizat sau neautorizat. Pagina „Registrul de medii” este dezactivată în versiunea curentă; nu o promiteți.
-- Evenimentele din cazul pregătit au în raport mențiuni care par de jurnal Windows (de exemplu „EVTX TimeCreated”). Sunt date sintetice; nu există fișiere EVTX și nu se pot verifica cu uneltele Windows.
+- Evenimentele din cazul pregătit au în raport mențiuni care par de jurnal Windows (de exemplu „canal: Security” și „EventRecordID”). Sunt date sintetice; nu există fișiere EVTX și nu se pot verifica cu uneltele Windows.
 
 ### Ce pagini să nu deschideți cu acest caz
 

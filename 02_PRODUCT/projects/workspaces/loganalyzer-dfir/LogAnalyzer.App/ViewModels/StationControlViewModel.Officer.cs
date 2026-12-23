@@ -306,6 +306,7 @@ namespace LogAnalyzer.UI.ViewModels
                     + (notDone.Count == 0 ? "" : Environment.NewLine + "Verificarea de mai sus rămâne valabilă, dar nu s-au putut face: " + string.Join("; ", notDone) + ".");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { VerifyResult = "Fișierul nu poate fi citit: " + ErrorText.Of(ex); }
+            catch (InvalidOperationException ex) { VerifyResult = "Verificarea nu s-a făcut: " + ErrorText.Of(ex); }
         }
 
         [RelayCommand]

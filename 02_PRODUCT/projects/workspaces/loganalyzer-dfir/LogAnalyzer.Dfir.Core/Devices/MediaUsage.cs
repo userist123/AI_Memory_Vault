@@ -179,7 +179,7 @@ public static class MediaUsageRules
             if (f.VolumeSerial.Length > 0 && serials.Contains(f.VolumeSerial.Trim()))
             {
                 result.Add(new(f.Item, f.Path, FileLinkKind.OpenedFromMedium, when, conn,
-                    $"Scurtătura indică volumul cu seria {f.VolumeSerial}, aceeași cu a suportului, și a fost scrisă cât timp suportul era conectat: fișierul a fost deschis de pe acest suport.{timeNote}"));
+                    $"Scurtătura indică volumul cu seria {f.VolumeSerial}, aceeași cu a suportului, și a fost scrisă cât timp suportul era conectat: fișierul este de pe acest suport.{timeNote}"));
             }
             else if (letter.Length > 0 && fileLetter == letter)
             {

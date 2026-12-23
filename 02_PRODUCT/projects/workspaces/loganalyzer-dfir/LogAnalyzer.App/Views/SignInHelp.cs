@@ -5,7 +5,7 @@ namespace LogAnalyzer.UI.Views
     {
         /// <summary>Why the buttons are grey; empty when they are not.</summary>
         public static string NoticeReason(bool buttonsActive) => buttonsActive ? ""
-            : "Butonul devine activ după ce bifați „Am citit și accept condițiile de utilizare”, în colțul din stânga jos.";
+            : "Butonul devine activ după ce bifați „Am citit și accept condițiile de utilizare”, în partea de sus a ferestrei.";
 
         /// <summary>What to do about a forgotten password. It gives nothing to a stranger: the procedure asks for a Windows administrator and stays in the audit.</summary>
         public const string ForgottenPassword =

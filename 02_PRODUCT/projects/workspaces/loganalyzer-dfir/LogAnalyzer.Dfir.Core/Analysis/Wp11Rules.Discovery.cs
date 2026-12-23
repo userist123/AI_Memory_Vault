@@ -135,7 +135,7 @@ public static partial class Wp11Rules
                 SupportingEvidence = rest.Take(20).Select(b => Ref(b.Items[0].Start.Event, b.Items[0].Key)).ToList(),
                 AlternativeExplanations = ["Un script de inventar sau de monitorizare rulat periodic."],
                 MissingEvidence = ["Ce s-a afișat (rezultatul comenzilor nu este înregistrat)."],
-                RecommendedNextSteps = ["Grupați seriile după cont și oră: un tipar regulat este o sarcină programată."],
+                RecommendedNextSteps = ["Grupați seriile după cont și oră: un tipar regulat este o activitate planificată."],
             });
         }
     }

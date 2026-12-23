@@ -5,7 +5,7 @@ privită critic.
 
 | Pas | Ce | Gata când | Stare |
 |---|---|---|---|
-| 1 | Antetul încape la 1000 px: etichetele auxiliare se strâng în pictograme sub 1280 px, fără bară de derulare | test pe XAML (praguri, nume accesibile) și captură în cele 3 ediții: tot antetul vizibil, nicio linie de derulare | făcut, verificat pe VM |
+| 1 | Antetul încape la 1000 px: etichetele auxiliare se strâng în pictograme sub 1440 px, fără bară de derulare | test pe XAML (praguri, nume accesibile) și captură în cele 3 ediții: tot antetul vizibil, nicio linie de derulare | făcut, verificat pe VM |
 | 2 | Stil unic pentru titlul și explicația paginii, cu linia de registru, pe toate paginile | test: nicio pagină cu titlu la altă mărime; capturi | făcut (teste) |
 | 3 | Fără emoji: pictograme vectoriale în butoane, alerte, bara de stare, arborele de procese | test: niciun caracter pictografic în XAML și în textele view-modelelor | făcut (teste) |
 | 4 | Fără culori din tema veche: view-modelele și paginile folosesc tokenii | test: nicio culoare literală în afara tokenilor (excepție: generatoarele de PDF) | făcut (teste) |
@@ -15,5 +15,5 @@ privită critic.
 | 8 | Tabele: antet, înălțime de rând, trunchiere cu indiciu, cifre tabulare | capturi | făcut: stil comun al tabelelor, selecție pală cu șină, tabelul de dispozitive lărgit (verificat pe VM) |
 | 9 | Notificarea live și bara de stare: stil sobru, fără să acopere conținutul | capturi | făcut: card alb cu șina severității, text plafonat; „Alertă / Notificare în timp real” (verificat pe VM) |
 
-Decizii luate fără întrebare (reversibile): tema „Registru” a devenit „Dosar” (cadru închis, hârtie rece, cobalt; vezi DESIGN.md); pragul de strângere a antetului este 1280 px; pictogramele vin din
+Decizii luate fără întrebare (reversibile): tema „Registru” a devenit „Dosar” (cadru închis, hârtie rece, cobalt; vezi DESIGN.md); pragul de strângere a antetului este 1440 px; pictogramele vin din
 fontul de sistem (nimic de instalat).

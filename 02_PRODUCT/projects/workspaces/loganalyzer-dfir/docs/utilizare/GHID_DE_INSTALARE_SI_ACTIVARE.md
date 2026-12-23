@@ -208,14 +208,14 @@ Dacă o licență salvată nu este acceptată la pornire, fereastra de activare 
 ## 6. Prima pornire
 
 1. După activare, aplicația cere **crearea administratorului principal**. Citiți „Notificare de utilizare” din aceeași fereastră și bifați „Am citit și accept condițiile de utilizare”: butonul de creare este activ numai după bifare.
-2. Completați „Nume și prenume”, „Cont”, „Parolă”, „Confirmare parolă”. Parola are cel puțin 14 caractere, diferă de nume și nu este o parolă obișnuită. Apăsați „Creează administratorul principal”.
+2. Completați „Cont”, „Nume și prenume”, „Parolă”, „Confirmare parolă”. Parola are cel puțin 14 caractere, diferă de nume și nu este o parolă obișnuită. Apăsați „Creează administratorul principal”.
 3. Păstrați parola conform regulilor unității.
 4. Ceilalți utilizatori se creează de administrator și folosesc numai card și PIN.
 5. Continuați cu [ghidul de utilizare](GHID_DE_UTILIZARE.md).
 
 ### Numai pentru „Continent”: politica stației
 
-În modulul Continent, funcțiile de rețea (Active Directory, monitorizare) rămân blocate până când stația primește o **politică semnată** de la furnizor. Administratorul copiază fișierul `LogAnalyzer.policy` în `%ProgramData%\LogAnalyzer\`, cu comanda din [secțiunea 10](#copie-de-siguranta-si-restaurare) (nu din Explorer), și repornește aplicația. Fără politică validă, ecranul arată „Mod: funcțiile de rețea sunt oprite”.
+În modulul Continent, funcțiile de rețea (monitorizarea în timp real, investigația de domeniu și e-mail) rămân blocate până când stația primește o **politică semnată** de la furnizor. Administratorul copiază fișierul `LogAnalyzer.policy` în `%ProgramData%\LogAnalyzer\`, cu comanda din [secțiunea 10](#copie-de-siguranta-si-restaurare) (nu din Explorer), și repornește aplicația. Fără politică validă, ecranul arată „Mod: funcțiile de rețea sunt oprite”.
 
 În Arhipelag funcțiile de rețea internă merg fără politică. Insula nu are funcții de rețea.
 
@@ -259,6 +259,7 @@ Mesajele de mai jos sunt textul exact al aplicației.
 | Licența este pentru alt modul decât cel al acestui program. Cereți o licență pentru modulul acestui program. | Cereți licența pentru modulul instalat. |
 | Licența este pentru modulul X; acest program este modulul Y. (cu numele modulelor) | La fel. |
 | Licența conține o capabilitate pe care modulul ei nu o permite, deci nu este acceptată. Cereți o licență nouă celui care o emite. | Cereți o licență nouă. |
+| Caseta „Licența” este goală: lipiți în ea licența primită sau folosiți „Importă fișierul de licență…”. | Lipiți licența întreagă sau importați fișierul primit. |
 | Textul introdus nu este o licență: o licență începe cu „LA2.” (sau „LA1.”, pentru licențele vechi ale modulului Insula) și se copiază întreagă, exact cum a fost primită. | Lipiți textul întreg sau importați fișierul. |
 | Licența este validă, dar fișierul nu a putut fi salvat în … (cu calea și motivul) | Licența este bună. Porniți aplicația ca administrator și verificați drepturile de scriere în folderul ei. Licența veche nu se pierde. |
 | Această funcție nu este inclusă în licența acestei stații. | Cereți furnizorului o licență care o include. |
@@ -354,6 +355,12 @@ Aplicația își trece acțiunile într-un jurnal de audit, sigilat cu o cheie d
 2. Administratorul principal intră cu parola și deschide „Autentificare și conturi”. Sus scrie ce nu se verifică.
 3. În „Setări avansate”, la „Audit și integritate”, apasă „Resigilează jurnalul de audit (administrator principal)”, citește întrebarea și își scrie parola. Un jurnal din care s-au schimbat sau șters intrări nu se poate resigila.
 4. Verifică lista conturilor, apoi apasă „Acceptă starea curentă a conturilor (administrator principal)” și își scrie din nou parola. Resigilarea nu acceptă lista.
+
+După resigilare nu mai contează ce s-a scris în jurnal până atunci, pentru că nu se poate deosebi de o intrare falsă. În practică:
+
+- politicile înregistrate sau aprobate înainte se înregistrează și se aprobă din nou, tot de două persoane;
+- o politică aplicată înainte nu mai poate fi anulată din aplicație;
+- următorul control al stației nu mai pornește singur de la data controlului dinainte: verificați perioada.
 
 **„Pe această stație a existat un jurnal de audit cu cel puțin … Acum lipsește, în întregime sau în parte.”** Aplicația a mai fost folosită aici, iar jurnalul ei a fost șters sau înlocuit. După o reinstalare făcută de dumneavoastră, continuați. Dacă nu știți de ce, nu creați alt administrator: închideți aplicația și anunțați persoana care răspunde de securitatea stației. Lipsa mesajului nu dovedește că stația este nouă: cine poate șterge tot folderul șterge și urmele lui.
 

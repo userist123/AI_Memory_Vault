@@ -98,7 +98,7 @@ public static class InvestigationReportPdf
         var footprint = LogAnalyzer.Dfir.Case.AnalysisFootprint.ForCase(r.Case);
         var seal = LogAnalyzer.Dfir.Case.ReportSeal.For(r.Case);   // chain heads at the moment the report is printed (decision 30)
         var evidence = r.Case.LoadEvidence().ToDictionary(e => e.EvidenceId, StringComparer.Ordinal);
-        var verification = r.Verification ?? ReadVerification(r.Case.Root);
+        var verification = r.Verification;   // the loader gives the one of the last run; a file left by an earlier run is not this one's verdict
         // the event id and time of an EVTX record come from its timeline row (one pass, only when a finding prints evidence lines)
         var EvtxRows = new Lazy<Dictionary<(string, string), TimelineEvent>>(() => r.Timeline.Where(t => t.Locator.StartsWith("EventRecordID=", StringComparison.Ordinal))
             .GroupBy(t => (t.EvidenceId, t.Locator)).ToDictionary(g => g.Key, g => g.First()));
@@ -637,7 +637,7 @@ public static class InvestigationReportPdf
                                 P(ac, RoText.FixSentences($"{a.Id} {a.Technique}{(a.Attack.Length > 0 ? $" ({a.Attack})" : "")} — {a.ResultRomanian}: {RoText.CleanPathsInText(SecretMask.Apply(a.Reason))}")).FontSize(7.5f).FontColor(color);
                         });
                     }
-                    if (!brief) P(col, "DETECTAT = urmă observată în elementele de probă (nu dovedește singură intenția); NEDETECTAT = sursa relevantă a fost analizată și nu arată urma; NEDETERMINAT = sursa lipsește sau nu a fost citită. Nicio verificare nu înseamnă „curat”.").FontSize(7).Italic().FontColor(Muted);
+                    if (!brief) P(col, "DETECTAT = urmă observată în elementele de probă (nu dovedește singură intenția); NEDETECTAT = sursa relevantă a fost analizată și nu arată urma; NEDETERMINAT = sursa lipsește, nu a fost citită sau nu acoperă perioada. Nicio verificare nu înseamnă „curat”.").FontSize(7).Italic().FontColor(Muted);
                 }
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.PolicyTimeline))
                 {

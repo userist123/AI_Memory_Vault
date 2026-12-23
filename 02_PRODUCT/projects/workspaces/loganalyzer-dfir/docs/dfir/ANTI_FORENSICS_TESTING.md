@@ -8,8 +8,8 @@ secțiunea 6 a raportului PDF. Teste: `LogAnalyzer.Dfir.Tests/AntiForensicsTests
 | rezultat | înseamnă |
 |---|---|
 | DETECTED | urma tehnicii a fost observată în probe (cu trimitere la fiecare înregistrare) |
-| NOT_DETECTED | sursa care ar fi arătat urma a fost analizată și nu o arată |
-| UNDETERMINED | sursa lipsește, nu este parsată, sau absența urmei nu dovedește nimic |
+| NOT_DETECTED | sursa a fost citită întreagă, acoperă perioada cazului și nu arată urma |
+| UNDETERMINED | sursa lipsește, nu a fost citită sau nu acoperă perioada, ori absența urmei nu dovedește nimic |
 
 Nu există rezultatul „curat”. DETECTED descrie ce s-a întâmplat, nu intenția: ștergerea unui serviciu, schimbarea orei
 sau a auditului pot fi legitime; analistul decide.

@@ -49,7 +49,7 @@ Raze: 4 (câmpuri, butoane, insigne) și 8 (carduri). O singură umbră, doar pe
 
 - Fereastra încape întreagă la 1000 × 600: nimic nu se derulează pe orizontală, nimic nu iese din fereastră.
 - Antet: identitatea (produs, ediție), contextul (mod, stație), căutarea, o acțiune principală, utilizatorul, nivelul de limbaj, ajutorul.
-  Sub 1280 px etichetele auxiliare se strâng în pictograme cu nume accesibil și indiciu.
+  Sub 1440 px etichetele auxiliare se strâng în pictograme cu nume accesibil și indiciu.
 - Fiecare pagină începe la fel: titlu (24, SemiBold), un rând de explicație (14, text secundar), apoi conținutul. **Linia de registru** —
   o linie fină de cerneală sub titlul paginii — este singurul element decorativ al aplicației.
 - Tabelele sunt dense (rând 32), cu antet SemiBold 12 și text care se trunchiază cu „…” și se citește întreg în indiciu sau la dublu clic.

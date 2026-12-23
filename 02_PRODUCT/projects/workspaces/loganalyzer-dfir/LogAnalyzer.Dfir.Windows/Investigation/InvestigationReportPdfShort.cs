@@ -261,7 +261,7 @@ public static class InvestigationReportPdfShort
         var lines = checks.Where(a => a.Result == AntiForensicResult.Detected).OrderBy(a => a.Id, StringComparer.Ordinal)
             .Select(a => "Urmă observată: " + (a.Plain.Length > 0 && !IsTechnical(a.Plain) ? a.Plain : CheckName(a) + ".")).ToList();
         if (N(AntiForensicResult.NotDetected) > 0) lines.Add($"Căutate și negăsite ({N(AntiForensicResult.NotDetected)}): {Names(AntiForensicResult.NotDetected)}.");
-        if (N(AntiForensicResult.Undetermined) > 0) lines.Add($"Nu s-au putut verifica ({N(AntiForensicResult.Undetermined)}), pentru că sursa lipsește sau nu a fost citită: {Names(AntiForensicResult.Undetermined)}.");
+        if (N(AntiForensicResult.Undetermined) > 0) lines.Add($"Nu s-au putut verifica ({N(AntiForensicResult.Undetermined)}), pentru că sursa lipsește, nu a fost citită sau nu acoperă perioada: {Names(AntiForensicResult.Undetermined)}.");
         lines.Add("O urmă observată nu dovedește intenția, iar o urmă negăsită nu înseamnă „curat”.");
         return lines;
     }

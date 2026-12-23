@@ -146,10 +146,10 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var (searched, searchedText) = RowsFor(_searchedEvents, SearchEventsText);
             var search = GetFilteredSearchText(searchedText);
-            var levels = new[] { (FilterCritical, "Critic"), (FilterHigh, "Ridicat"), (FilterMedium, "Mediu"), (FilterInfo, "Informativ") };
+            var levels = new[] { (FilterCritical, "Critic"), (FilterHigh, "Eroare"), (FilterMedium, "Avertisment"), (FilterInfo, "Informativ") };
             var filters = new List<string>();
             if (!string.IsNullOrWhiteSpace(SearchEventsText)) filters.Add($"căutare „{SearchEventsText}”{(IsOfSearch(_searchedEvents, SearchEventsText) ? GlobalSearch.Manner(SearchEventsText) : "")}");
-            if (levels.Any(l => !l.Item1)) filters.Add("severități " + (levels.Any(l => l.Item1) ? string.Join(", ", levels.Where(l => l.Item1).Select(l => l.Item2)) : "niciuna"));
+            if (levels.Any(l => !l.Item1)) filters.Add("niveluri " + (levels.Any(l => l.Item1) ? string.Join(", ", levels.Where(l => l.Item1).Select(l => l.Item2)) : "niciunul"));
             if (FilterTimeframePreset is "Ultima zi" or "Ultimele 7 zile") filters.Add("perioada: " + FilterTimeframePreset.ToLowerInvariant());
             var missing = MissingRows() is { Length: > 0 } left ? " " + left : "";   // a table made of a part of the files says so in the file too
             string Said(List<string> parts, string order) => (parts.Count == 0 ? "Fără filtre." : "Filtre: " + string.Join("; ", parts) + ".") + " " + order + missing;

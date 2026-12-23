@@ -1,4 +1,6 @@
 using System.IO;
+using System.Linq;
+using System.Xml.Linq;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Language;
@@ -33,10 +35,25 @@ public sealed class NamesAndNeutralRowsTests
         Assert.Contains("{Binding StandaloneTableHint}", view);
     }
 
-    private static string View(string name)
+    /// <summary>A screen reader says the name of a table; without one, only that it is a table (docs/utilizare/DECLARATIE_DE_ACCESIBILITATE.md).</summary>
+    [Fact]
+    public void Every_table_and_list_has_a_name_for_a_screen_reader()
+    {
+        var unnamed = Directory.EnumerateFiles(AppFolder(), "*.xaml", SearchOption.AllDirectories)
+            .Where(f => !Path.GetRelativePath(AppFolder(), f).Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
+            .SelectMany(f => XDocument.Load(f).Descendants()
+                .Where(e => e.Name.LocalName is "DataGrid" or "ListView" or "ListBox" or "TreeView")
+                .Where(e => !e.Attributes().Any(a => a.Name.LocalName is "AutomationProperties.Name" or "AutomationProperties.LabeledBy"))
+                .Select(e => $"{Path.GetFileName(f)}: {e.Name.LocalName} {e.Attribute("ItemsSource")?.Value}"));
+        Assert.Empty(unnamed);
+    }
+
+    private static string View(string name) => File.ReadAllText(Path.Combine(AppFolder(), "Views", name));
+
+    private static string AppFolder()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LogAnalyzer.App", "MainWindow.xaml"))) dir = dir.Parent;
-        return File.ReadAllText(Path.Combine(dir!.FullName, "LogAnalyzer.App", "Views", name));
+        return Path.Combine(dir!.FullName, "LogAnalyzer.App");
     }
 }

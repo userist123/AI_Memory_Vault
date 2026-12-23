@@ -43,9 +43,9 @@ public sealed class PagesTruthW7Tests
         Assert.Contains("nu se aplică cronologiei", ids);
         Assert.DoesNotContain("aplicate cronologiei", ids);
         var both = MainViewModel.TimelineNote("cmd", ["Critic"], "ultima zi", true);
-        Assert.Contains("aplicate cronologiei: căutare „cmd”; severități Critic; perioada: ultima zi.", both);
+        Assert.Contains("aplicate cronologiei: căutare „cmd”; niveluri Critic; perioada: ultima zi.", both);
         Assert.Contains("nu se aplică cronologiei", both);
-        Assert.Contains("severități niciuna", MainViewModel.TimelineNote("", [], null, false));
+        Assert.Contains("niveluri niciunul", MainViewModel.TimelineNote("", [], null, false));
     }
 
     [Fact]

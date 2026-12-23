@@ -118,7 +118,7 @@ namespace LogAnalyzer.Core.Services
                     var program = EventFacts.Field(ev, "ProcessName", "Process Name", "Process Information");
                     return Told(ev, "Date de conectare folosite de un program", $"{on} {(program is null ? "un program" : $"programul „{EventFacts.Shown(program, 200)}”")}{by}{(by.Length > 0 ? "," : "")} a folosit datele de conectare ale contului „{EventFacts.Shown(account, 120)}”" +
                             $"{(server is null || server.Equals("localhost", StringComparison.OrdinalIgnoreCase) ? "" : $", pentru „{EventFacts.Shown(server, 120)}”")}. " +
-                            "Așa lucrează conectarea la tastatură, comanda runas, activitățile programate, Remote Desktop și accesul la un alt server. Evenimentul nu arată dacă titularul contului a cerut-o.",
+                            "Așa lucrează conectarea la tastatură, comanda runas, activitățile planificate, Remote Desktop și accesul la un alt server. Evenimentul nu arată dacă titularul contului a cerut-o.",
                         AskAboutLogon, $"Cont folosit: {EventFacts.Shown(account, 120)}");
                 }
 
@@ -182,7 +182,7 @@ namespace LogAnalyzer.Core.Services
                 20102 when (Cell("Path") ?? Cell("Name")) is { } driver => Row("Driver din lista adusă de colectare", "True".Equals(Cell("IsSigned"), StringComparison.OrdinalIgnoreCase)
                     ? $"driverul „{driver}” are o semnătură validă{(Cell("Signer") is { } signer && signer != "-" ? $" (semnatar: {signer})" : "")}, după lista adusă de colectare."
                     : $"driverul „{driver}” este în lista adusă de colectare. Rândul nu arată dacă are o semnătură validă."),
-                20103 when Cell("Action") is { } action => Row("Activitate programată", $"activitatea programată „{Cell("Name") ?? "fără nume"}” pornește „{action}”{(Cell("RunAs") is { } runAs ? $", cu contul „{runAs}”" : "")}. {NoRule} activitatea este bună."),
+                20103 when Cell("Action") is { } action => Row("Activitate planificată", $"activitatea planificată „{Cell("Name") ?? "fără nume"}” pornește „{action}”{(Cell("RunAs") is { } runAs ? $", cu contul „{runAs}”" : "")}. {NoRule} activitatea este bună."),
                 20104 when Cell("Name") is { } member && ev.XmlData!.StartsWith("<Member>", StringComparison.Ordinal)
                     => Row("Membru al unui grup local", $"contul sau grupul „{member}” era la colectare membru al unui grup local; fișierul nu spune care."),
                 20104 when Cell("Name") is { } account => AccountResolver.IsSid(Cell("SID") ?? "")

@@ -52,6 +52,9 @@ public static class CaseLoader
         if (!Directory.Exists(full)) return Refuse($"folderul cazului nu există: {full}");
         var caseJson = Path.Combine(full, "case.json");
         if (!File.Exists(caseJson)) return Refuse("folderul nu conține case.json: nu este un caz LogAnalyzer");
+        // before the first file of the case is read, case.json too: a prepared folder may lead through a link to a file, or to a computer, that is not of the case
+        try { CaseWorkspace.RefuseLinks(full, ct); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Refuse("cazul nu poate fi deschis: " + Why(ex)); }
 
         // Everything that can refuse is read BEFORE the workspace is opened, so a refused folder is not written to (no audit entry in a folder that is not ours).
         var notes = new List<string>();
@@ -107,7 +110,7 @@ public static class CaseLoader
                     activityProblem = LogAnalyzer.Dfir.Analysis.UserActivityContext.UnevaluableBecause($"user_activity.json nu a putut fi citit ({Why(ex)})");
                 }
                 activityRestored = activity is not null && activity.TryRestoreFields(timeline);
-                notes.Add("Cronologia a fost citită din timeline.csv: conține doar coloanele acelui fișier (câmpurile specifice parserelor nu sunt păstrate în el).");
+                notes.Add("Cronologia este citită din fișierul cazului (Analysis/timeline.csv), care păstrează numai coloanele ei; celelalte amănunte ale fiecărei înregistrări rămân în probe.");
             }
             else if (ff is not null) notes.Add("Analysis/timeline.csv lipsește: cronologia nu poate fi arătată.");
 

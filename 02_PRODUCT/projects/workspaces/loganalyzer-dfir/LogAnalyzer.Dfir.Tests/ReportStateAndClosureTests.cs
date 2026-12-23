@@ -208,11 +208,10 @@ public sealed class ReportStateAndClosureTests : IDisposable
     {
         var ws = NewCase();
         var wf = Team(ws, (Investigator, CaseRole.Investigator), (Reviewer, CaseRole.Reviewer), (Approver, CaseRole.Approver));
-        Ok(wf.ReviewFinding(Reviewer, "F-0001", FindingDecision.Confirmed, "verificată"));
-        Assert.DoesNotContain("dinaintea ultimei analize", Print(Result(ws)));
-        Directory.CreateDirectory(Path.Combine(ws.Root, "Analysis"));
-        File.WriteAllText(Path.Combine(ws.Root, "Analysis", "run_state.json"), JsonSerializer.Serialize(new RunState(ws.Info.CaseId, OperationState.Completed, "", DateTimeOffset.UtcNow.AddMinutes(1))));
-        Assert.Contains("Decizia este dinaintea ultimei analize: sub acest număr poate fi acum altă constatare.", Print(Result(ws)));
+        Ok(wf.ReviewFinding(Reviewer, "F-0001", FindingDecision.Confirmed, "verificată"));   // as the versions before 23.12.2026 wrote it: the finding is not named
+        Assert.DoesNotContain("Nu se numără", Print(Result(ws)));
+        ws.Audit("investigation.start", "a doua analiză");
+        Assert.Contains("Nu se numără la constatarea din acest raport: decizia dată înaintea ultimei analize nu spune pentru care constatare a fost.", Print(Result(ws)));
 
         var lines = File.ReadAllLines(wf.LogPath);
         File.SetAttributes(wf.LogPath, FileAttributes.Normal);

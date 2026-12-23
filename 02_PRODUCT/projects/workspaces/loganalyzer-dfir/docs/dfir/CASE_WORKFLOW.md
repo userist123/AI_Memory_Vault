@@ -14,6 +14,7 @@ Cod: `LogAnalyzer.Dfir.Core/Case/CaseWorkflow.cs`. Interfață: tab-ul „Flux d
   - Primul participant îl poate adăuga oricine. Acesta este fondatorul cazului.
   - Până la numirea unui aprobator, participanții îi gestionează doar fondatorul. După numire, îi gestionează doar aprobatorul.
   - Ultimul aprobator nu poate fi retras.
+  - Un cont pe care stația nu îl cunoaște se adaugă numai cu „Adaugă totuși”, iar auditul cazului o consemnează; dacă persoana nu a făcut nimic în caz, se scoate cu „Scoate din caz…”, cu motiv.
   - Cât cazul este în Revizuire sau Închis, nu se retrage niciun participant.
 - **Sarcini:** cod T001…, titlu, persoana căreia îi este atribuită și, opțional, constatarea la care se referă.
   - O sarcină o încheie persoana căreia îi este atribuită.
@@ -34,7 +35,7 @@ Cod: `LogAnalyzer.Dfir.Core/Case/CaseWorkflow.cs`. Interfață: tab-ul „Flux d
   - excepțiile acordate apar ca avertisment;
   - există un aprobator;
   - închide altă persoană decât cele din partea de investigație.
-- **Închiderea:** textul pentru registrul de custodie cuprinde capetele lanțurilor de custodie și de audit, plus capătul fluxului (Seq și hash).
+- **Închiderea:** textul pentru registrul de custodie cuprinde capetele lanțurilor de custodie și de audit, plus capătul fluxului (numărul înregistrării și amprenta).
 - **Caz cu un singur analist:** pe o stație izolată cu o singură persoană, închiderea fără a doua persoană este permisă (`WorkflowPolicy.SoloCaseAllowed`). Lista de închidere o marchează ca avertisment: „închis fără a doua persoană”.
   - Persoanele se numără din tot istoricul cazului. Cine a fost adăugat o dată și apoi retras face cazul „de echipă” pentru totdeauna.
   - Excepția se închide de tot cu `SoloCaseAllowed: false`.

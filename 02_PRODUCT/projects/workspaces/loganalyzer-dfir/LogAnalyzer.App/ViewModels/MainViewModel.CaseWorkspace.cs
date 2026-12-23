@@ -22,7 +22,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Says which data the advanced pages show; printed on them so the operator never mistakes one data set for another.</summary>
         [ObservableProperty] private string _workspaceSourceLine = NoCaseSourceLine;
 
-        internal const string LoadedFiles = "Paginile avansate arată fișierele încărcate cu „Încarcă jurnale”";
+        internal const string LoadedFiles = "Paginile avansate arată fișierele încărcate cu „Încarcă jurnale Windows”";
         public const string NoCaseSourceLine = LoadedFiles + " (niciun caz deschis).";
 
         /// <summary>Above the registry table: that its rows come from the open case ("" = they do not).</summary>

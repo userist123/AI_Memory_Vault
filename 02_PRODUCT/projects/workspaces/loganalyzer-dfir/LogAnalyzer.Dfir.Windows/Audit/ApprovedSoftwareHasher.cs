@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using LogAnalyzer.Dfir.Profile;
 using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.IO;
 
 namespace LogAnalyzer.Dfir.Windows.Audit;
 
@@ -55,6 +56,7 @@ public static class ApprovedSoftwareHasher
         var expanded = Environment.ExpandEnvironmentVariables(pattern).Replace('/', '\\');
         if (expanded.Contains('%')) return Row([], "variabilă de mediu nedefinită în cale");
         if (!Path.IsPathFullyQualified(expanded)) return Row([], "calea nu este completă (fără unitate de disc)");
+        if (StationPath.PlaceOf(expanded) == PathPlace.Network) return Row([], "calea este pe rețea: aplicația nu deschide fișiere de pe alt calculator; scrieți calea programului instalat pe stație");
         bool wild = expanded.IndexOfAny(['*', '?']) >= 0;
         if (!wild) return Row([HashFile(expanded, ct)], "");
         var dir = Path.GetDirectoryName(expanded);

@@ -19,7 +19,7 @@ public sealed class RawErrorTextTests
         ("LogAnalyzer.App/ViewModels/AboutViewModel.cs", 1, "HardwareIdUnavailableException: textul nostru"),
         ("LogAnalyzer.App/ViewModels/AdvancedCaseData.cs", 2, "mesajul unui eveniment"),
         ("LogAnalyzer.App/ViewModels/CrossStationViewModel.cs", 1, "CardException: textul nostru"),
-        ("LogAnalyzer.App/ViewModels/EventSummary.cs", 2, "mesajul unui eveniment"),
+        ("LogAnalyzer.App/ViewModels/EventSummary.cs", 3, "mesajul unui eveniment"),
         ("LogAnalyzer.App/ViewModels/InvestigationViewModel.cs", 1, "jurnalul tehnic de pornire"),
         ("LogAnalyzer.App/ViewModels/MainViewModel.Search.cs", 1, "mesajul unui eveniment"),
         ("LogAnalyzer.App/ViewModels/RuleWorkbench.cs", 2, "mesajul unui eveniment"),

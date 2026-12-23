@@ -132,6 +132,7 @@ public static class CustodyOverview
     {
         "acquired" => "colectată",
         "imported" => "importată",
+        "derived" => "refăcută din altă probă",
         "remote-collected" => "colectată de la distanță",
         "authorized" => "autorizare înregistrată",
         "parsed" => "prelucrată",

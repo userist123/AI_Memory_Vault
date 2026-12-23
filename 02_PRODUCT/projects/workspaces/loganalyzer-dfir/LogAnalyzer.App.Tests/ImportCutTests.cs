@@ -300,7 +300,7 @@ public sealed class ImportCutTests : IDisposable
     public void The_sentences_about_an_import_over_an_open_case_agree()
     {
         var line = MainViewModel.ImportSourceLine("lipsește ceva.", "CASE-1");
-        Assert.Equal("Paginile avansate arată fișierele încărcate cu „Încarcă jurnale”, nu cazul CASE-1, care rămâne deschis în „Investigație completă”. lipsește ceva.", line);
+        Assert.Equal("Paginile avansate arată fișierele încărcate cu „Încarcă jurnale Windows”, nu cazul CASE-1, care rămâne deschis în „Investigație completă”. lipsește ceva.", line);
         Assert.Equal("lipsește ceva.", MainViewModel.MissingFromImport(line));
         Assert.Equal("", MainViewModel.MissingFromImport(MainViewModel.ImportSourceLine("", "CASE-1")));
         Assert.Equal("h", MainViewModel.HashesForReport(line, "h"));       // the report is that of the files, not of the case

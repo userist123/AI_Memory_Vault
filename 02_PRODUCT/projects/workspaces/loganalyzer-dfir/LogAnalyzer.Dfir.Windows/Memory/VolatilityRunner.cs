@@ -126,7 +126,7 @@ public static class VolatilityRunner
         if (image is null) result.Refused.Add($"Proba {imageEvidenceId} nu este în caz.");
         else
             try { imagePath = ws.FullPath(image.StoredPath); }
-            catch (ArgumentException) { result.Refused.Add($"Proba {image.EvidenceId} nu are calea în interiorul cazului; este refuzată."); }
+            catch (Exception ex) when (ex is ArgumentException or IOException) { result.Refused.Add($"Proba {image.EvidenceId} nu are calea în interiorul cazului; este refuzată."); }
         result.Refused.AddRange(CheckTool(profile, profileProblem, profileDir, aclCheck));
         if (result.Refused.Count > 0) { ws.Audit("volatility.refused", $"{imageEvidenceId}: {string.Join(" | ", result.Refused)}"); return result; }
 

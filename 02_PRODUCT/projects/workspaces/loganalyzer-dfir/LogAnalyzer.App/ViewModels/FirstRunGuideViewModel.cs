@@ -21,7 +21,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>Only Insula has no code that changes the station; the other modules say what can change it.</summary>
         public static string ChangesLine(StationPosture posture) => posture == StationPosture.Standalone
-            ? "Aplicația doar citește: nu modifică nimic pe stație, nu instalează și nu șterge nimic."
+            ? "Aplicația doar citește: nu modifică setările și jurnalele stației, nu instalează și nu șterge nimic."
             : "Controlul și investigația doar citesc. Stația se schimbă numai dacă cereți asta: aplicarea unei politici și izolarea unui program vă cer întâi confirmarea; izolarea automată, dacă o porniți, lucrează apoi singură.";
 
         public static IReadOnlyList<Screen> ScreensFor(StationPosture posture) =>

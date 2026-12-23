@@ -147,7 +147,7 @@ public sealed class PlainStoryTests
     [Fact]
     public void A_task_definition_is_not_credited_to_Windows_and_its_name_loses_the_users_sid()
     {
-        // lab WS02: „Windows are o activitate programată „OneDrive Standalone Update Task-S-1-5-21-…-1000”…”
+        // lab WS02: „Windows are o activitate planificată „OneDrive Standalone Update Task-S-1-5-21-…-1000”…”
         var task = new TimelineEvent
         {
             Time = new Timestamp(T0, "", "test"), Source = "ScheduledTask", EvidenceId = "EV", Summary = "x", User = "labadmin",

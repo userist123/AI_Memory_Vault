@@ -61,7 +61,7 @@
 
                     <!-- Evidence -->
                     <TextBlock Text="Ce s-a observat:" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
-                    <TextBox AutomationProperties.Name="Ce s-a observat" x:Name="DetailsTextBox" IsReadOnly="True" TextWrapping="Wrap" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource CodeTextBrush}" BorderBrush="{StaticResource BorderBrush}" FontFamily="{StaticResource CodeFontFamily}" FontSize="12" Padding="12" MinHeight="90" Margin="0,0,0,14" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+                    <TextBox AutomationProperties.Name="Ce s-a observat" x:Name="DetailsTextBox" IsReadOnly="True" TextWrapping="Wrap" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource CodeTextBrush}" BorderBrush="{StaticResource ControlBorderBrush}" FontFamily="{StaticResource CodeFontFamily}" FontSize="12" Padding="12" MinHeight="90" Margin="0,0,0,14" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
 
                     <!-- MITRE & Compliance References: shown only when known -->
                     <Border x:Name="ReferencesBorder" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,14">
