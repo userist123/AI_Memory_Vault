@@ -116,6 +116,21 @@ public sealed class CaseSealTests : IDisposable
     // ---- case close ----
 
     [Fact]
+    public void Register_prints_show_the_heads_and_do_not_close_the_case()
+    {
+        var ws = NewCase("prints");
+        var prints = CaseClosure.RegisterPrints(ws, "inspector");
+        Assert.Equal(ws.Anchor(), prints.Anchor);   // nothing was written after the heads were read
+        Assert.Contains(prints.Anchor.AuditHead, prints.RegisterText);
+        Assert.Contains("NU închide cazul", prints.RegisterText);
+        Assert.DoesNotContain("ÎNCHIDERE CAZ", prints.RegisterText);
+        var audit = File.ReadAllText(ws.AuditChainPath);
+        Assert.Contains("case.register_prints", audit);
+        Assert.DoesNotContain("case.closed", audit);
+        Assert.Equal(ChainStatus.Valid, ws.VerifyChains().Audit.Status);
+    }
+
+    [Fact]
     public void Closing_a_case_shows_the_final_heads_for_the_custody_register()
     {
         var ws = NewCase("close");

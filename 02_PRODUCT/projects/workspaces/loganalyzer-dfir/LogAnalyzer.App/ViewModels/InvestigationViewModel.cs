@@ -803,14 +803,14 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Text shown at case close (owner decision 30): the final chain heads to record in the custody register.</summary>
         [ObservableProperty] private string _closureText = "";
 
-        /// <summary>"Închidere caz": audits the closure and shows the head hashes of the custody and audit chains; the operator copies them out of the case.</summary>
+        /// <summary>"Amprente pentru registrul de custodie": audits the reading (never a closure) and shows the head hashes of the custody and audit chains; the operator copies them out of the case.</summary>
         [RelayCommand]
         private void CloseCase()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { ClosureText = licenseRefusal; return; }
-            if (_result is null) { ClosureText = "Rulați întâi o investigație; închiderea se face pe cazul curent."; return; }
-            if (IsReadOnlyCase) { ClosureText = "Cazul este deschis doar pentru citire: nu se mai poate închide din nou."; return; }
-            var closure = LogAnalyzer.Dfir.Case.CaseClosure.Close(_result.Case, $"{Environment.UserDomainName}\\{Environment.UserName}");
+            if (_result is null) { ClosureText = "Rulați întâi o investigație sau deschideți un caz: amprentele sunt ale cazului deschis."; return; }
+            if (IsReadOnlyCase) { ClosureText = "Cazul este deschis doar pentru citire: în el nu se mai scrie nimic, nici în jurnalul de audit."; return; }
+            var closure = LogAnalyzer.Dfir.Case.CaseClosure.RegisterPrints(_result.Case, $"{Environment.UserDomainName}\\{Environment.UserName}");
             ClosureText = closure.RegisterText;
             try
             {
