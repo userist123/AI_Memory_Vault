@@ -158,7 +158,7 @@ După o instalare întreruptă, folderul programului poate lipsi. Rulați atunci
 
 | Date | Unde sunt |
 |---|---|
-| Cazuri | `%LOCALAPPDATA%\LogAnalyzer\Cases` (pentru fiecare cont Windows) |
+| Cazuri | `%LOCALAPPDATA%\LogAnalyzer\Cases`, pentru fiecare cont Windows. Pe un cont standard, este folderul administratorului a cărui parolă s-a scris la pornirea programului |
 | Baza de lucru criptată, politicile importate, preferințele | `%LOCALAPPDATA%\LogAnalyzer` |
 | Politica stației (dacă există) | `%ProgramData%\LogAnalyzer\LogAnalyzer.policy` |
 | Conturile aplicației și jurnalul sigilat de autentificare | `%ProgramData%\LogAnalyzer\auth` (citibil numai de Administratori și SYSTEM) |
@@ -272,7 +272,7 @@ Aplicația nu are o funcție de copie de siguranță a întregului folder de dat
 
 ### Copia
 
-1. În contul Windows din care se lucrează cu aplicația, deschideți „Command Prompt” cu „Executare ca administrator” și dați comenzile de mai jos (`F:\copie` este un exemplu). A doua copiază cazurile acelui cont: repetați-o din fiecare cont Windows care a lucrat.
+1. În contul Windows din care se lucrează cu aplicația, deschideți „Command Prompt” cu „Executare ca administrator” și dați comenzile de mai jos (`F:\copie` este un exemplu). A doua copiază cazurile acelui cont: repetați-o din fiecare cont Windows care a lucrat. Pe un cont standard, folosiți parola aceluiași administrator ca la pornirea aplicației.
 
 ```bat
 robocopy "%ProgramData%\LogAnalyzer" "F:\copie\ProgramData" /E /COPY:DAT /R:1 /W:1 /XJ
