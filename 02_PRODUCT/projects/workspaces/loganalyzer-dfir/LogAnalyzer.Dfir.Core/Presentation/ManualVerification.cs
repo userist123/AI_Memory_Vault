@@ -172,9 +172,9 @@ public static class ManualVerification
         {
             string name = la.Groups["x"].Value;
             if (!InProgram(name))
-                steps.Add(new("PowerShell", "Get-LocalUser | Format-List Name,Enabled,PasswordRequired,PasswordExpires,SID", NotWritten("numele contului", name, "toate conturile locale")
+                steps.Add(new("PowerShell", NetUser(name), NotWritten("numele contului", name, "toate conturile locale")
                     + "câmpul Enabled cu starea din citat, iar PasswordRequired și PasswordExpires (dată goală = parola nu expiră) cu indicatorii parolei" + QuoteHint(reference), true));
-            else steps.Add(new("PowerShell", $"net user {Dq(name)}", $"linia „Account active” (în Windows în limba română „Cont activ”) cu starea „Enabled” din citat: Yes = activ, No = dezactivat; indicatorii parolei: liniile „Password required” și „Password expires” cu valorile passwordRequired / passwordExpires din citat (Yes = true, No = false). Etichetele sunt localizate: în Windows în limba română apar în română{QuoteHint(reference)}", true));
+            else steps.Add(new("PowerShell", NetUser(name), $"linia „Account active” (în Windows în limba română „Cont activ”) cu starea „Enabled” din citat: Yes = activ, No = dezactivat; indicatorii parolei: liniile „Password required” și „Password expires” cu valorile passwordRequired / passwordExpires din citat (Yes = true, No = false). Etichetele sunt localizate: în Windows în limba română apar în română{QuoteHint(reference)}", true));
             steps.Add(new("PowerShell", "Get-LocalUser | Where-Object { $_.SID.Value -like '*-501' } | Format-List Name,Enabled,SID",
                 "contul Guest se găsește după SID-ul care se termină în -501, deci și când numele este tradus sau schimbat; câmpul Enabled cu starea din citat", true));
             steps.Add(Snapshot("conturile locale"));
@@ -280,7 +280,7 @@ public static class ManualVerification
         {
             if (above is not null) return $"reg query {Dq(path[..(path.Length - loaded.Length + above.Length)])}";
             var (key, value) = Split(path);
-            return $"reg query {Dq(key)}" + (tail is not null ? " /s" : value is null ? "" : value.Length == 0 ? " /ve" : $" /v {DqIfNeeded(value)}");
+            return tail is null && value is not null ? RegQuery(key, value) : $"reg query {Dq(key)}" + (tail is null ? "" : " /s");
         }
         string what = tail is not null ? $"valoarea de sub SID-ul din {tail} trebuie să existe și să aibă conținutul din constatare" : "datele valorii (sau ale cheii) trebuie să fie cele din constatare" + quoteHint;
         // planner #14 E2: the Winlogon DefaultPassword is a secret and the command prints it on screen: the step says to check only that the value exists
@@ -417,9 +417,23 @@ public static class ManualVerification
 
     private static string DqParam(string s) => Dq(s);
 
-    /// <summary>Without quotation marks only a name of plain letters, digits and _ . \ : after the first letter or digit.</summary>
+    /// <summary>
+    /// Without quotation marks only a short word of plain letters and digits. A command copied from the printed report comes as two lines when the paper was too narrow for it: a path or a
+    /// program that starts the second line would be run, a text in quotation marks is only a text.
+    /// </summary>
     private static string DqIfNeeded(string s) => PlainWord.IsMatch(s) ? s : Dq(s);
-    private static readonly Regex PlainWord = new(@"\A[A-Za-z0-9_][A-Za-z0-9_.\\:-]*\z", RegexOptions.Compiled);
+    private static readonly Regex PlainWord = new(@"\A[A-Za-z0-9_]{1,40}\z", RegexOptions.Compiled);
+
+    /// <summary>The command that shows one local account, or all of them when its name cannot be written in a command; also for the sentences of a finding.</summary>
+    public static string NetUser(string name) => InProgram(name) ? $"net user {Dq(name)}" : "Get-LocalUser | Format-List Name,Enabled,PasswordRequired,PasswordExpires,SID";
+
+    /// <summary>The command that shows one registry value, or the closest key above when a name cannot be written in a command; also for the sentences of a finding.</summary>
+    public static string RegQuery(string key, string value)
+    {
+        if (InProgram(key) && InProgram(value)) return $"reg query {Dq(key)}" + (value.Length == 0 ? " /ve" : $" /v {DqIfNeeded(value)}");
+        while (!InProgram(key) && key.Contains('\\')) key = key[..key.LastIndexOf('\\')];
+        return $"reg query {Dq(key)}";
+    }
 
     /// <summary>WQL string literal body: backslash and quote are escaped with a backslash.</summary>
     private static string Wql(string s) => Clean(s).Replace("\\", "\\\\").Replace("'", "\\'");

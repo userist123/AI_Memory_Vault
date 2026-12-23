@@ -127,6 +127,32 @@ public sealed class HostileNamesInCommandsTests
         Assert.True(seen > 500, seen.ToString());
     }
 
+    /// <summary>A command copied from the printed report comes as two lines when the paper was too narrow: the second one can begin with the name, and then only a text in quotation marks runs nothing.</summary>
+    [Theory]
+    [InlineData(@"C:\Users\Public\evil.exe")]
+    [InlineData(@"\\10.0.0.5\x\evil.exe")]
+    [InlineData("evil.exe")]
+    [InlineData("Stop-Computer")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    public void A_value_name_that_could_be_run_from_a_line_of_its_own_is_in_quotation_marks(string name)
+    {
+        var steps = ManualVerification.For(new EvidenceRef("E-0001", @"SYSTEM\MountedDevices, valoarea " + name, "d"), null);
+        Assert.Contains(steps, s => s.IsCommand && s.Action == "reg query \"HKLM\\SYSTEM\\MountedDevices\" /v \"" + name + "\"");
+    }
+
+    /// <summary>The findings say the same two commands in a sentence, outside a step.</summary>
+    [Fact]
+    public void The_command_for_an_account_and_the_one_for_a_value_are_those_of_the_steps()
+    {
+        foreach (var name in Names)
+        {
+            string First(string place) => Steps(place, name).First(s => s.IsCommand).Action;
+            Assert.Equal(First("LocalAccounts[{0}]"), ManualVerification.NetUser(name));
+            Assert.Equal(First(@"SYSTEM\ControlSet001\Services\{0}\ImagePath"), ManualVerification.RegQuery(@"HKLM\SYSTEM\ControlSet001\Services\" + name, "ImagePath"));
+            if (!name.Contains('\\')) Assert.Equal(First(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\{0}"), ManualVerification.RegQuery(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run", name));
+        }
+    }
+
     [Theory]
     [InlineData("Services[x”; Write-Host INJECTED; “y]", "Get-CimInstance Win32_Service -Filter \"Name='x`”; Write-Host INJECTED; `“y'\" | Format-List *")]
     [InlineData(@"SYSTEM\ControlSet001\Services\x”; Write-Host INJECTED; “y", "reg query \"HKLM\\SYSTEM\\ControlSet001\\Services\\x`”; Write-Host INJECTED; `“y\"")]

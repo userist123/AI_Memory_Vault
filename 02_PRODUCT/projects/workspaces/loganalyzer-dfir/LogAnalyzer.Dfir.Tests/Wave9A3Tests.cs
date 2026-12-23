@@ -117,7 +117,7 @@ public sealed class Wave9A3Tests(ITestOutputHelper output) : IDisposable
 
     [Theory]
     [InlineData(@"SYSTEM\MountedDevices, valoarea \??\Volume{D3000000-0000-4000-8000-000000000001}", @"reg query ""HKLM\SYSTEM\MountedDevices"" /v ""\??\Volume{D3000000-0000-4000-8000-000000000001}""")]
-    [InlineData(@"NTUSER\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count\R:\a.rkr", @"reg query ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count"" /v R:\a.rkr")]
+    [InlineData(@"NTUSER\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count\R:\a.rkr", @"reg query ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count"" /v ""R:\a.rkr""")]
     [InlineData(@"SYSTEM\ControlSet001\Enum\USBSTOR\Disk\X&0\Properties\{83da6326-97a6-4088-9453-a1923f573b29}\0064", @"reg query ""HKLM\SYSTEM\ControlSet001\Enum\USBSTOR\Disk\X&0\Properties\{83da6326-97a6-4088-9453-a1923f573b29}\0064""")]
     public void The_key_and_the_value_name_are_told_apart(string locator, string command) => Assert.Equal(command, StepsOf(locator, "system_hive")[0].Action);
 
