@@ -747,13 +747,14 @@ namespace LogAnalyzer.Core.Services
                     "Unele programe cinstite își pun acolo serviciul sau driverul. Verificați semnătura fișierului și cine a instalat programul."));
             if (ordinaryToo && hits.Count == 0)
                 hits.Add(Hit("Low", "T1543.003", s.IsDriver ? "Driver nou instalat în Windows" : "Serviciu nou instalat în Windows", "",
-                    "Programele instalate, actualizările și driverele adaugă servicii în mod obișnuit; verificați numai ce nu recunoașteți."));
+                    s.Unread ? "Fișierul nu a putut fi judecat: citiți calea lui în textul evenimentului și verificați unde stă și cine a cerut instalarea."
+                        : "Programele instalate, actualizările și driverele adaugă servicii în mod obișnuit; verificați numai ce nu recunoașteți."));
             if (Strongest(hits) is not { } hit) return null;
 
             var name = s.Name.Length > 0 ? $"{(s.IsDriver ? "driverul" : "serviciul")} „{EventFacts.Shown(s.Name, 120)}”" : s.IsDriver ? "un driver" : "un serviciu";
             return hit with
             {
-                Seen = $"{On(e)} a fost instalat {name}{(installer ? By(e) : "")}{(file.Length > 0 ? $", cu fișierul „{file}”" : "; evenimentul nu arată fișierul lui")} ({s.Where}). {hit.Seen}".TrimEnd(),
+                Seen = $"{On(e)} a fost instalat {name}{(installer ? By(e) : "")}{(file.Length > 0 ? $", cu fișierul „{file}”" : s.Unread ? "; mesajul evenimentului nu a putut fi citit în această limbă, deci fișierul lui nu apare aici" : "; calea fișierului lui lipsește din datele evenimentului")} ({s.Where}). {hit.Seen}".TrimEnd(),
                 Plain = ServicePlain(e, s, installer) + (hit.Technique == "T1068" ? "; driverul are versiuni cu slăbiciuni cunoscute, folosite și de atacatori" : ""),
                 Item = $"{(s.Name.Length > 0 ? EventFacts.Shown(s.Name, 120) : "fără nume")}{(file.Length > 0 ? $" ({file})" : "")}",
             };
@@ -767,7 +768,8 @@ namespace LogAnalyzer.Core.Services
             var text = installer ? $"{{who}} a instalat {what}" : $"A fost instalat {what}";
             if (s.File.Length == 0) return text;
             var start = EventFacts.Field(e, installer ? "ServiceStartType" : "StartType", "Service Start Type") ?? "";
-            bool onDemand = start.StartsWith("demand", StringComparison.OrdinalIgnoreCase) || start.Equals("disabled", StringComparison.OrdinalIgnoreCase) || start is "3" or "4" or "0x3" or "0x4";
+            bool onDemand = start.StartsWith("demand", StringComparison.OrdinalIgnoreCase) || start.Equals("disabled", StringComparison.OrdinalIgnoreCase) || start is "3" or "4" or "0x3" or "0x4"
+                            || start.Contains("la cerere", StringComparison.OrdinalIgnoreCase) || start.StartsWith("dezactivat", StringComparison.OrdinalIgnoreCase);
             return $"{text}, {(s.IsDriver ? "din fișierul" : onDemand ? "care folosește programul" : "care pornește singur programul")} {EventFacts.Shown(s.File, 240)}";
         }
 
