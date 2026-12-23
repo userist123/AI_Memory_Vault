@@ -31,7 +31,7 @@
                     </StackPanel>
                 </Border>
                 <WrapPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                    <TextBlock Text="Gazdă monitorizată:" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="Gazdă monitorizată:" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBox AutomationProperties.Name="Gazdă monitorizată" Text="{Binding LiveRemoteTargetHost, UpdateSourceTrigger=PropertyChanged}" Width="160" Margin="0,0,14,0" VerticalAlignment="Center"/>
                     
                     <Button Content="Pornește fluxul" Command="{Binding StartLiveMonitoringCommand}" Padding="12,5" Margin="0,0,8,0"/>
@@ -64,7 +64,7 @@
                 <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                     <TextBlock DockPanel.Dock="Left" Text="Flux de telemetrie în timp real" Margin="0,0,12,0" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                     <TextBlock DockPanel.Dock="Bottom" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Text="Dublu clic sau Enter pe un rând, în oricare dintre cele două tabele, îl deschide cu toate detaliile."/>
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding LiveFeedLimitText}" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}"/>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding LiveFeedLimitText}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}"/>
                 </DockPanel>
                 <DataGrid Grid.Row="1" MinHeight="120" ItemsSource="{Binding LiveStreamingEvents}" SelectedItem="{Binding SelectedLiveStreamingEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
                           AutomationProperties.Name="Fluxul de evenimente" AutomationProperties.HelpText="Enter deschide evenimentul selectat.">
@@ -92,7 +92,7 @@
                     <TextBlock DockPanel.Dock="Left" Text="Alerte în timp real" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                     <Button DockPanel.Dock="Right" Content="Salvează alertele (CSV)" Command="{Binding ExportLiveAlertsCsvCommand}" Padding="10,4"/>
                 </DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"
+                <TextBlock DockPanel.Dock="Bottom" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"
                            Text="Aceste alerte privesc calculatorul monitorizat, nu cazul: nu intră în raportul sesiunii, în STIX sau în MISP. Ca să le păstrați, salvați-le cu butonul de mai sus; la închiderea aplicației se pierd."/>
                 <DataGrid AutomationProperties.Name="Alerte în timp real" ItemsSource="{Binding LiveAlerts}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="180" MinHeight="80">
                     <DataGrid.Columns>

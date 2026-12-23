@@ -39,10 +39,10 @@
                 <StackPanel>
                     <TextBlock Text="Evenimente analizate" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding SamEventsTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="nu s-a citit încă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                    <TextBlock Text="nu s-a citit încă" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding StandaloneDataRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="Toate jurnalele încărcate" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Toate jurnalele încărcate" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 
@@ -51,10 +51,10 @@
                 <StackPanel>
                     <TextBlock Text="Modificări grupuri de administratori" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding AdGroupTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SecurityLogRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="EID 4728 / 4732 / 4756: Domain, Enterprise, Schema Admins" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="EID 4728 / 4732 / 4756: Domain, Enterprise, Schema Admins" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 
@@ -63,10 +63,10 @@
                 <StackPanel>
                     <TextBlock Text="Indicii Kerberos / AD" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding AdKerberosTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SecurityLogRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="Kerberoast, DCSync, DCShadow" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Kerberoast, DCSync, DCShadow" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 
@@ -75,10 +75,10 @@
                 <StackPanel>
                     <TextBlock Text="Modificări GPO și politici" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding AdPolicyTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SecurityLogRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="EID 4739; 5136 / 5137 / 5141 pe obiecte GPO" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="EID 4739; 5136 / 5137 / 5141 pe obiecte GPO" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 
@@ -87,10 +87,10 @@
                 <StackPanel>
                     <TextBlock Text="Conectări de verificat" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding AdLogonsTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
-                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
+                    <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SecurityLogRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="EID 4624 / 4625, inclusiv context în afara programului" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="EID 4624 / 4625, inclusiv context în afara programului" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </UniformGrid>
@@ -110,7 +110,7 @@
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
                                 <!-- T6-30: no „0” beside the „—” of a figure that was not evaluated -->
                                 <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding KerberosFindings.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                                <TextBlock Text="{Binding KerberosFindings.Count, StringFormat='Indicii AD: {0}'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding KerberosFindings.Count, StringFormat='Indicii AD: {0}'}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Active Directory și Kerberos" ItemsSource="{Binding KerberosFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -139,7 +139,7 @@
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Security al controlerului de domeniu: 5136 (subcategoria &#x201E;Directory Service Changes&#x201D;, plus SACL pe obiecte) și 4738 (&#x201E;User Account Management&#x201D;). Un eveniment 5136 conține o singură valoare: cea veche la ștergere, cea nouă la adăugare. Contul și celelalte câmpuri sunt citite din XML-ul sau textul evenimentului; ce lipsește apare ca necunoscut." FontSize="12" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding AdAttributeDeltas.Count, StringFormat='{}{0} modificări de atribute'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding AdAttributeDeltas.Count, StringFormat='{}{0} modificări de atribute'}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Valori atribute înainte și după" ItemsSource="{Binding AdAttributeDeltas}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -170,7 +170,7 @@
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Security al serverului Windows de fișiere: 4656 și 4663 (subcategoria &#x201E;File System&#x201D;, plus SACL pe dosare) și 5145 (subcategoria &#x201E;Detailed File Share&#x201D;). Sunt semnalate numai căile cu .locked, .crypto, Confidential sau salarii. Un dispozitiv NAS care nu scrie în jurnale Windows nu este citit." FontSize="12" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding FileServerFindings.Count, StringFormat='{}{0} constatări'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding FileServerFindings.Count, StringFormat='{}{0} constatări'}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Server de fișiere" ItemsSource="{Binding FileServerFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -201,7 +201,7 @@
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Microsoft-Windows-DNSServer/Audit al serverului DNS: 513, 515, 516, 519, 520 (activ implicit pe serverele DNS; trebuie inclus în colectare sau încărcat ca fișier)." FontSize="12" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding DnsFindings.Count, StringFormat='{}{0} modificări DNS'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding DnsFindings.Count, StringFormat='{}{0} modificări DNS'}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Server DNS" ItemsSource="{Binding DnsFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -231,7 +231,7 @@
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Security: 4624 și 4625 (subcategoria de audit &#x201E;Logon&#x201D;). Semnalează conectări pe două stații la interval scurt, reușite după eșecuri și, ca simplu context, conectări în afara programului." FontSize="12" Foreground="{StaticResource EvidenceAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding UbaAnomalies.Count, StringFormat='{}{0} conectări de verificat'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding UbaAnomalies.Count, StringFormat='{}{0} conectări de verificat'}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid Grid.Row="1" AutomationProperties.Name="Conectări de verificat" ItemsSource="{Binding UbaAnomalies}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -257,7 +257,7 @@
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Matrice orientativă, neatestată: arată doar ce constatări au legătură cu un text de referință (HG 585/2002, Directiva NIS2, GDPR, ISO/IEC 27042, PCI-DSS). Nu stabilește conformitatea sau neconformitatea." FontSize="12" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding ComplianceResults.Count, StringFormat='{}{0} rânduri (NEEVALUAT = fără verdict)'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding ComplianceResults.Count, StringFormat='{}{0} rânduri (NEEVALUAT = fără verdict)'}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Legături orientative cu cerințe" ItemsSource="{Binding ComplianceResults}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">

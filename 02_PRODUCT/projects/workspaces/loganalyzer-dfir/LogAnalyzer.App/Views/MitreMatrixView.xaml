@@ -11,8 +11,8 @@
         <StackPanel Grid.Row="0">
             <TextBlock Style="{StaticResource PageTitleStyle}" Text="Tehnici de atac (MITRE ATT&amp;CK)"/>
             <TextBlock Style="{StaticResource PageLeadStyle}" Text="Numărul de alerte din datele analizate pentru fiecare tehnică. O tehnică fără alerte nu dovedește că nu a fost folosită. Apăsați pe o tehnică pentru evenimentele atașate alertelor ei."/>
-            <TextBlock Text="{Binding MitreCoverageText}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
-            <TextBlock Text="{Binding PivotNote}" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding MitreCoverageText}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+            <TextBlock Text="{Binding PivotNote}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
             <Border Style="{StaticResource PageRuleStyle}"/>
         </StackPanel>
 
@@ -28,16 +28,16 @@
                     <DataTemplate>
                         <Border Width="170" Background="{StaticResource Surface1Brush}" CornerRadius="4" Margin="0,0,4,8" Padding="4,6,4,4">
                             <StackPanel>
-                                <TextBlock Text="{Binding TacticName}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" MinHeight="32" Margin="4,0,4,6"/>
+                                <TextBlock Text="{Binding TacticName}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" MinHeight="32" Margin="4,0,4,6"/>
                                 <ItemsControl ItemsSource="{Binding Techniques}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Button Command="{Binding DataContext.PivotMitreTechniqueCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
                                                     ToolTip="{Binding TooltipText}" AutomationProperties.Name="{Binding}" HorizontalContentAlignment="Stretch" Padding="6,5" Margin="0,0,0,4">
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding TechniqueId}" FontSize="10.5" FontWeight="SemiBold" FontFamily="{StaticResource CodeFontFamily}"/>
-                                                    <TextBlock Text="{Binding TechniqueName}" FontSize="11" TextWrapping="Wrap" Margin="0,1,0,0"/>
-                                                    <TextBlock Text="{Binding CountText}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource CriticalBrush}">
+                                                    <TextBlock Text="{Binding TechniqueId}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="SemiBold" FontFamily="{StaticResource CodeFontFamily}"/>
+                                                    <TextBlock Text="{Binding TechniqueName}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap" Margin="0,1,0,0"/>
+                                                    <TextBlock Text="{Binding CountText}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource CriticalBrush}">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Style.Triggers>
@@ -48,7 +48,7 @@
                                                             </Style>
                                                         </TextBlock.Style>
                                                     </TextBlock>
-                                                    <TextBlock Text="{Binding CoverageText}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding CoverageText}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                                                 </StackPanel>
                                             </Button>
                                         </DataTemplate>
