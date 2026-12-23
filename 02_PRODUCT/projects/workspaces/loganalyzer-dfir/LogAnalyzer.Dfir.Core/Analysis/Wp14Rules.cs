@@ -25,6 +25,8 @@ public sealed class Wp14Input
     public AirGapFacts? Facts { get; init; }
     /// <summary>E1: evidence id → origin label for sources that are not the current system (archived log, Windows.old, shadow copy); see <see cref="EvidenceOrigin"/>.</summary>
     public IReadOnlyDictionary<string, string>? EvidenceOrigins { get; init; }
+    /// <summary>The last installation or big update of Windows, which rebuilds the keys of the devices and the logs; null = not known.</summary>
+    public WindowsRefresh? Windows { get; init; }
     /// <summary>Installation date of the application on the analysed station (first chained record of its audit chain); null = take it from <see cref="Facts"/>, else unknown.</summary>
     public DateTimeOffset? AppInstalledUtc { get; init; }
     public string AppInstallBasis { get; init; } = "";

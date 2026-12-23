@@ -3,7 +3,8 @@ namespace LogAnalyzer.Dfir.Coverage;
 /// <summary>The coverage matrix for a reader who is not a specialist: what was read, what is missing and what that means. The names are those of the matrix.</summary>
 public static class CoverageStory
 {
-    public static List<string> Lines(CoverageMatrix m)
+    /// <param name="windows">The last installation or update of Windows: what it rebuilt is missing from before it, and that is said here too.</param>
+    public static List<string> Lines(CoverageMatrix m, LogAnalyzer.Dfir.Analysis.WindowsRefresh? windows = null)
     {
         var lines = new List<string>();
         if (m.Overall == OverallCoverage.Unknown)
@@ -25,6 +26,7 @@ public static class CoverageStory
         lines.Add(m.Gaps.Count > 0
             ? "Ce înseamnă: despre ce era în sursele citite în parte, neobținute sau neaduse nu se poate spune tot; lipsa unei constatări nu arată că nu s-a întâmplat."
             : "Ce înseamnă: tot ce aplicația poate citi din acest caz a fost citit; aceasta nu înseamnă că stația este „curată”.");
+        if (windows is { IsSupported: true }) lines.Add(windows.Because("jurnalele, fișierele Prefetch, setupapi.dev.log, cheile dispozitivelor USB și evidența activităților planificate"));
         return lines;
     }
 }

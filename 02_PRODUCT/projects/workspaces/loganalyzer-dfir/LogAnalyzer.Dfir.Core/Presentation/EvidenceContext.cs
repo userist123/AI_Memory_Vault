@@ -22,6 +22,10 @@ public sealed class EvidenceContext
     /// <summary>End of the controlled period; null = open (the EVTX check then uses the time the channel's log was acquired).</summary>
     public DateTimeOffset? PeriodToUtc { get; init; }
 
+    private LogAnalyzer.Dfir.Analysis.WindowsHistory? _windows;
+    /// <summary>When Windows was installed and updated, from the timeline of the case; read once.</summary>
+    public LogAnalyzer.Dfir.Analysis.WindowsHistory Windows => _windows ??= LogAnalyzer.Dfir.Analysis.WindowsHistory.From(Timeline, Items);
+
     public EvidenceItem? ItemOf(string evidenceId) => Items.FirstOrDefault(i => i.EvidenceId == evidenceId);
 
     /// <summary>The timeline row an evidence reference points at (same evidence item, same locator), or null.</summary>

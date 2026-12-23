@@ -63,6 +63,21 @@ public sealed class WindowsHistory
         return new(at, station.Before.Count > 0, WindowsRefresh.Support(events, now.EvidenceId, at, label));
     }
 
+    /// <summary>
+    /// Findings from before the last update say that the traces missing beside them were rebuilt by it, so that nobody takes their absence for a cleaning.
+    /// Not those about erased traces: what they show was seen, and the update changes nothing of it.
+    /// </summary>
+    public void Say(IReadOnlyList<Finding> findings)
+    {
+        if (Last is not { IsSupported: true } w) return;
+        var limit = w.BesideAnAct;
+        foreach (var f in findings.Where(f => w.Explains(f.LastSeenUtc ?? f.FirstSeenUtc) && !AboutErasedTraces(f) && !f.Limitations.Contains(limit))) f.Limitations = [.. f.Limitations, limit];
+    }
+
+    /// <summary>A Defender detection that is only older than the log (low) is not one of them: there the log is the one that begins later.</summary>
+    private static bool AboutErasedTraces(Finding f) => !(f.RuleId == "DEF-HISTORY-ONLY" && f.Severity == Severity.Low) && (f.MitreTechniqueId.StartsWith("T1070", StringComparison.Ordinal) || f.Category == "Defense Evasion"
+        || f.RuleId == Wp14Rules.DeletedTracesRuleId || f.RuleId.StartsWith("LOG-", StringComparison.Ordinal) || f.RuleId.StartsWith("USN-JOURNAL", StringComparison.Ordinal));
+
     /// <summary>„Windows 11 Pro 25H2 (26200) este pe stație din …; înainte a fost …”, one line per computer, for the place where the report describes the station.</summary>
     public IReadOnlyList<string> Lines(TimeZoneInfo? zone = null)
     {
@@ -89,14 +104,29 @@ public sealed record WindowsRefresh(DateTimeOffset At, bool Updated, string? Sup
     /// <summary>A trace from before the installation, whose absence it explains. Nothing is explained by a date that no other trace confirms, and nothing that happened after it.</summary>
     public bool Explains(DateTimeOffset? trace) => IsSupported && trace < At;
 
+    /// <summary>„actualizat” only when the registry keeps the installation before this one, else „instalat” (a new computer, an image).</summary>
+    public string Done => Updated ? "actualizat" : "instalat";
+
+    /// <summary>A log whose oldest record is <paramref name="start"/> begins with the installation: from the day before (the records of the setup itself) to two days after.</summary>
+    public bool Begins(DateTimeOffset? start) => start >= At - SameDay && start <= At + 2 * SameDay;
+
+    /// <summary>Why a log begins after the start of the period, as far as the installation explains it; "" when it does not. A log made anew begins with record 1; what is missing after the installation is never explained by it.</summary>
+    internal string StartOf(DateTimeOffset oldest, DateTimeOffset periodFrom, long firstRecord) =>
+        !IsSupported || At <= periodFrom || At > oldest + SameDay ? ""
+        : Begins(oldest) && firstRecord <= 1 ? Because("jurnalele Windows").TrimEnd('.')
+        : $"Windows a fost {Done} pe {CaseClock.At(At)}, iar atunci jurnalele încep din nou, ceea ce explică doar lipsa de dinaintea acelei zile; cea de după ea arată că jurnalul a fost suprascris (circular) sau golit";
+
     /// <summary>„Windows a fost actualizat pe …; o astfel de actualizare reface …, deci lipsa de dinainte nu arată o curățare.”, with where the date comes from.</summary>
     /// <param name="what">What the update rebuilds, with the article: „jurnalele Windows”.</param>
     public string Because(string what) => Updated
         ? $"Windows a fost actualizat pe {CaseClock.At(At)}; o astfel de actualizare reface {what}, deci lipsa de dinainte nu arată o curățare. {Origin}"
         : $"Windows a fost instalat pe {CaseClock.At(At)}; o instalare începe din nou {what}, deci lipsa de dinainte nu arată o curățare. {Origin}";
 
+    /// <summary>Said beside an act from before the installation.</summary>
+    internal string BesideAnAct => $"Lipsa altor urme din acea zi nu arată o curățare: după faptă, pe {CaseClock.At(At)}, Windows a fost {Done}, iar atunci jurnalele, fișierele Prefetch, setupapi.dev.log, cheile dispozitivelor USB și evidența activităților planificate se fac din nou. {Origin}";
+
     /// <summary>For a date that nothing else confirms: it is told, and nothing is built on it.</summary>
-    public string Unconfirmed => $"În registru, Windows apare {(Updated ? "actualizat" : "instalat")} pe {CaseClock.At(At)}, dar nicio altă urmă din caz nu confirmă data; o dată din registru poate fi schimbată, de aceea aprecierea a rămas aceeași.";
+    public string Unconfirmed => $"În registru, Windows apare {(Updated ? "actualizat" : "instalat")} pe {CaseClock.At(At)}, dar nicio altă urmă din caz nu confirmă data; o dată din registru poate fi schimbată, de aceea lipsa urmelor de dinainte nu este pusă pe seama ei.";
 
     private string Origin => $"Data este din registru (InstallDate) și o confirmă altă urmă: {SupportedBy}.";
 

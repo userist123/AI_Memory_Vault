@@ -30,7 +30,13 @@ public static partial class Wp14Rules
                 .Select(m => (Medium: m, Logged: m.Events.Where(e => Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006) && F(e, "BusType").Trim() == "7" && T(e) is not null).OrderBy(e => T(e)!.Value).ToList()))
                 .Where(x => x.Logged.Count > 0).OrderBy(x => T(x.Logged[0])!.Value).ToList()
             : [];
-        if (deleted.Count == 0 && missing.Count == 0) return;
+        var rebuilt = missing.Where(x => RebuiltByWindows(c, x.Medium, deleted)).ToList();   // Windows made their keys anew after the last connection: not a sign of cleaning
+        missing.RemoveAll(rebuilt.Contains);
+        if (deleted.Count == 0 && missing.Count == 0)
+        {
+            if (rebuilt.Count > 0) o.Add(RebuiltFinding(c, rebuilt));
+            return;
+        }
 
         var knownSerials = ObservedUsb(c.Events).Select(m => m.Serial).Where(s => s.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var correlated = missing.Count > 0 || deleted.Any(e => MediaRegister.NormalizeSerial(F(e, "Serial")) is { Length: > 0 } s && knownSerials.Contains(s));
@@ -52,6 +58,7 @@ public static partial class Wp14Rules
             lines.Add($"Dispozitive din jurnalul Partition/Diagnostic 1006 care nu mai au nicio cheie în registru (Enum\\USBSTOR): {string.Join("; ", list)}{(missing.Count > 10 ? $" și încă {missing.Count - 10}" : "")}. " +
                       "Semnal: este posibil ca urmele acestor dispozitive să fi fost curățate.");
         }
+        if (WindowsNote(c, missing, rebuilt) is { Length: > 0 } note) lines.Add(note);
         lines.Add("O ștergere poate fi o curățare a urmelor, dar și o dezinstalare obișnuită a dispozitivului (Manager dispozitive, curățarea Plug and Play, o unealtă de întreținere, reinstalarea Windows). " +
                   "Registrul Windows nu arată cine a șters și de ce; constatarea arată ce a rămas în urmă, nu o intenție.");
 

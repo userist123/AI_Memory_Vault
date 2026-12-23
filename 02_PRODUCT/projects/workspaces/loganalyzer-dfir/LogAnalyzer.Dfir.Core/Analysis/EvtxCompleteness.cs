@@ -53,7 +53,8 @@ public static class EvtxCompleteness
     public static string ChannelOf(TimelineEvent e) => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) ? e.Source[9..] : "";
 
     /// <param name="periodToUtc">End of the controlled period, or the collection time when the period is open; null = unknown (the tail is then not judged).</param>
-    public static EvtxCompletenessResult Assess(string channel, IReadOnlyList<TimelineEvent> timeline, DateTimeOffset? periodFromUtc, DateTimeOffset? periodToUtc = null)
+    /// <param name="windows">The last installation of Windows: it begins the logs again, so what is missing before it is not told as cleared. The log stays incomplete.</param>
+    public static EvtxCompletenessResult Assess(string channel, IReadOnlyList<TimelineEvent> timeline, DateTimeOffset? periodFromUtc, DateTimeOffset? periodToUtc = null, WindowsRefresh? windows = null)
     {
         var evs = timeline.Where(e => ChannelOf(e).Equals(channel, StringComparison.OrdinalIgnoreCase)).ToList();
         if (evs.Count == 0)
@@ -115,11 +116,13 @@ public static class EvtxCompleteness
         {
             incomplete = true;
             missing.Add($"{LogAnalyzer.Dfir.Language.CaseClock.Span(p, o)} (începutul perioadei controlate până la cea mai veche înregistrare păstrată)");
-            reasons.Add(firstId > 1
+            if (windows?.StartOf(o, p, firstId) is { Length: > 0 } start) reasons.Add($"cea mai veche înregistrare păstrată ({Time(o)}) este după începutul perioadei: {start}");
+            else reasons.Add(firstId > 1
                 ? $"cea mai veche înregistrare păstrată (RecordID {firstId}, {Time(o)}) este după începutul perioadei: jurnalul a fost suprascris (circular) sau golit"
                 : $"cea mai veche înregistrare ({Time(o)}) este după începutul perioadei: jurnalul nu acoperă începutul perioadei");
         }
         else reasons.Add($"cea mai veche înregistrare ({Time(oldest)}) acoperă începutul perioadei");
+        if (windows is { IsSupported: false } unsure && unsure.At > periodFromUtc && unsure.Begins(oldest)) reasons.Add(unsure.Unconfirmed.TrimEnd('.'));
 
         // 5. End of the period.
         bool active = AlwaysActiveChannels.Contains(channel, StringComparer.OrdinalIgnoreCase);

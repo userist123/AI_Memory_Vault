@@ -1,8 +1,10 @@
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
 using LogAnalyzer.Dfir.Tests.Synthetic;
+using LogAnalyzer.Dfir.Windows.Investigation;
 using LogAnalyzer.Dfir.Windows.Parsers;
 using Xunit;
 
@@ -16,7 +18,12 @@ public sealed class WindowsHistoryTests : IDisposable
     private static readonly DateTime Update = new(2026, 10, 14, 9, 15, 0, DateTimeKind.Utc), First = new(2023, 3, 2, 10, 1, 0, DateTimeKind.Utc);
     private readonly string _dir = Directory.CreateTempSubdirectory("winhist_").FullName;
     private readonly IDisposable _clock = CaseClock.Use(TimeZoneInfo.Utc);
-    public void Dispose() { _clock.Dispose(); Directory.Delete(_dir, true); }
+    public void Dispose()
+    {
+        _clock.Dispose();
+        foreach (var f in Directory.GetFiles(_dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);   // the files of a case are read-only
+        Directory.Delete(_dir, true);
+    }
 
     private static byte[] Seconds(DateTime t) => BitConverter.GetBytes((uint)new DateTimeOffset(t).ToUnixTimeSeconds());
 
@@ -75,6 +82,25 @@ public sealed class WindowsHistoryTests : IDisposable
         const string line = "Windows 11 Pro 25H2 (26200) este pe stație din 2026-10-14 09:15 UTC; înainte a fost Windows 10 Pro 22H2 (19045), din 2023-03-02 10:01 UTC. Datele sunt cele notate în registru.";
         Assert.Equal(line, Assert.Single(WindowsHistory.From([now, old], [item, sys]).Lines()));
         Assert.Equal(line, Assert.Single(WindowsHistory.From([Reopened(now), Reopened(old)], [item, sys]).Lines()));
+    }
+
+    [Fact]
+    public void The_report_says_it_where_it_names_the_station_and_an_older_case_says_nothing()
+    {
+        string Report(params TimelineEvent[] rows)
+        {
+            var ws = CaseWorkspace.Create(Path.Combine(_dir, Guid.NewGuid().ToString("N")), new CaseInfo { CaseId = "CASE-W", Name = "n", CreatedAtUtc = DateTimeOffset.UtcNow, Host = "LAB-PC", Timezone = "UTC", Scope = TestScopes.Valid() });
+            var r = new InvestigationResult { Case = ws };
+            r.Timeline.AddRange(rows);
+            string text = "";
+            InvestigationReportPdf.TextObserver.Value = t => text = t;
+            try { InvestigationReportPdf.Write(r, Path.Combine(_dir, "r.pdf"), "test"); }
+            finally { InvestigationReportPdf.TextObserver.Value = null; }
+            return text;
+        }
+        var now = Parse(true, k => Install(k.Sub(Now), "Windows 10 Pro", "25H2", "26200", Update)).Rows;
+        Assert.Contains("Windows 11 Pro 25H2 (26200) este pe stație din 2026-10-14 09:15 UTC. Datele sunt cele notate în registru.", Report([.. now]));
+        Assert.DoesNotContain("este pe stație din", Report());
     }
 
     [Fact]
