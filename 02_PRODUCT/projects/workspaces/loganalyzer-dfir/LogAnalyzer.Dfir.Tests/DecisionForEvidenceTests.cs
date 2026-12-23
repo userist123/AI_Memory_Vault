@@ -630,5 +630,39 @@ public sealed class DecisionForEvidenceTests : IDisposable
         Assert.NotEqual(before, Of(Cites("F-0013", "Rulat. Legături: F-0002, 2026-12-21 10:46: Activitate planificată.")));
         Assert.NotEqual(Of(Cites("F-0002", @"Rulat C:\F-0002.exe")), Of(Cites("F-0003", @"Rulat C:\F-0003.exe")));
         Assert.Equal(Of(Cites("F-0002", "d", "excludere (prima detecție: F-0002, 2026-12-21)")), Of(Cites("F-0003", "d", "excludere (prima detecție: F-0003, 2026-12-21)")));
+        Assert.Equal(Of(Cites("F-0002", "Aceeași adresă apare și în CRED-BRUTEFORCE F-0002, în aceeași perioadă.")), Of(Cites("F-0003", "Aceeași adresă apare și în CRED-BRUTEFORCE F-0003, în aceeași perioadă.")));
+    }
+
+    /// <summary>The findings that tell a sequence cite the numbers of its steps too („constatări F-0002, F-0003)”): the text is the one written by the rule.</summary>
+    [Fact]
+    public void The_numbers_of_the_steps_of_a_sequence_do_not_enter_the_value()
+    {
+        static Finding Told(int from, List<TimelineEvent> events)
+        {
+            string Next() => $"F-{++from:D4}";
+            List<Finding> found = [.. Wp14Rules.Run(events, Next, new Wp14Input { Scope = Wp14b.Scope() }), Wp14b.Gap("Audit dispozitive amovibile", 10, 120, Next())];
+            return Assert.Single(SequenceRules.Run(events, found, Next, new SequenceInput { Scope = Wp14b.Scope() }));
+        }
+        static (string, string) Of(Finding f) => (FindingPrint.Evidence(f), FindingPrint.Rest(f));
+        List<TimelineEvent> stick = [W14.Usb("AA001", 30, letter: "E:")];
+        var (before, after) = (Told(0, stick), Told(10, stick));
+        Assert.All(before.RelatedFindingIds, id => Assert.Contains($" {id}", before.Description));
+        Assert.All(before.RelatedFindingIds, id => Assert.DoesNotContain(id, after.Description));
+        Assert.Equal(Of(before), Of(after));
+        Assert.NotEqual(Of(before), Of(Told(10, [W14.Usb("AA001", 31, letter: "E:")])));
+    }
+
+    /// <summary>Neither its number nor what it says is that of the decision: it is asked, and the decision is listed under the number that it was given with.</summary>
+    [Fact]
+    public void A_finding_that_moved_and_has_one_more_event_is_decided_again()
+    {
+        var ws = NewCase();
+        var wf = Team(ws);
+        Ok(wf.ReviewFinding(Radu, Analysed(ws, Grave("F-0001")).Findings[0], FindingDecision.FalsePositive, "oprire planificată"));
+        var r = Analysed(ws, Stick("F-0001"), Grave("F-0002", events: 2));
+        Assert.Empty(ClosureSection.Rejected(ws, r.Findings));
+        Assert.All(r.Findings, f => Assert.Null(Counts(wf, f)));
+        Assert.StartsWith("2 din 2 fără decizie: F-0001, F-0002; F-0001: decizia dată era pentru altă constatare („Antivirus oprit”)", Reviewed(wf, r).Detail);
+        Assert.Matches(@"^• F-0001: fals pozitiv, radu, .+ Nu se numără la constatarea din acest raport: decizia dată era pentru altă constatare", Assert.Single(Listed(r)));
     }
 }

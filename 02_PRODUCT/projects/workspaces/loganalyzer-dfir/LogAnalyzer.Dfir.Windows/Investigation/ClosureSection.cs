@@ -122,7 +122,7 @@ public static class ClosureSection
     private static string Numbers(FindingReview d, List<Finding> of)
     {
         var others = of.Select(f => f.FindingId).Where(id => id != d.FindingId).Distinct(StringComparer.Ordinal).ToList();
-        return others.Count == 0 ? d.FindingId : $"{d.FindingId} ({(others.Count == of.Count ? "acum" : "și")} {string.Join(", ", others)})";
+        return others.Count == 0 ? d.FindingId : $"{d.FindingId} ({(of.Any(f => f.FindingId == d.FindingId) ? "și" : "acum")} {string.Join(", ", others)})";
     }
 
     private static Dictionary<string, Finding> ByNumber(IEnumerable<Finding> findings) => findings.GroupBy(f => f.FindingId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);

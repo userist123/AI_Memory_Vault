@@ -51,8 +51,9 @@ public static class FindingPrint
 
     public static string Rest(Finding f) => Of([f.RuleId, f.Title, f.Severity.ToString(), WithoutNumbers(f, f.Description), At(f.FirstSeenUtc), At(f.LastSeenUtc), f.Host, f.User]);
 
-    /// <summary>„Legături: F-0002, 2026-12-21 10:46: …” without the number of the linked finding: every analysis gives the numbers again (R22B-1). Its hour and its title stay.</summary>
-    private static string WithoutNumbers(Finding f, string? text) => f.RelatedFindingIds.Aggregate(text ?? "", (t, id) => t.Replace($" {id},", " ,", StringComparison.Ordinal));
+    /// <summary>„Legături: F-0002, 2026-12-21 10:46: …” and „constatări F-0002, F-0003)” without the numbers of the cited findings: every analysis gives them again (R22B-1). The hour and the title stay.</summary>
+    private static string WithoutNumbers(Finding f, string? text) =>
+        f.RelatedFindingIds.Aggregate(text ?? "", (t, id) => t.Replace($" {id},", " ,", StringComparison.Ordinal).Replace($" {id})", " )", StringComparison.Ordinal));
     private static string At(DateTimeOffset? t) => t?.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
     /// <summary>Each text with its length before it: moving a character from one text to the next gives another value.</summary>
     private static string Joined(params IEnumerable<string?> texts) => string.Concat(texts.Select(t => $"{(t ?? "").Length}:{t}"));
