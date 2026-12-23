@@ -160,7 +160,7 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
     }
 
     [Fact]
-    public void Policy_in_Expert_keeps_the_toolbar_open_buttons()
+    public void Policy_in_Expert_keeps_the_file_and_folder_buttons_under_Avansat()
     {
         Wp18AccessibilityTests.OnSta(() =>
         {
@@ -168,8 +168,12 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
             var view = new PolicyView { DataContext = new PolicyViewModel() };
             Layout(view);
             var shown = Buttons(view);
-            Assert.Equal(1, shown.Count(b => b == "Deschide fișier…"));
-            Assert.Equal(1, shown.Count(b => b == "Deschide folder GPO…"));
+            Assert.DoesNotContain("Deschide fișier…", shown);
+            Assert.DoesNotContain("Deschide folder GPO…", shown);
+            OpenAvansat(view);
+            var all = Buttons(view);
+            Assert.Equal(1, all.Count(b => b == "Deschide fișier…"));
+            Assert.Equal(1, all.Count(b => b == "Deschide folder GPO…"));
             Assert.True(HasText(view, "Operator:"));
             return 0;
         });
