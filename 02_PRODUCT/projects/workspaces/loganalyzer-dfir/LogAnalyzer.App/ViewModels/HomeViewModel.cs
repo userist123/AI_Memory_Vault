@@ -281,7 +281,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var readOnlyReasons = !_investigation.IsReadOnlyCase ? null : _investigation.Loaded?.ReadOnlyReasons is { Count: > 0 } why ? why : [r.Case.ReadOnlyReason ?? ""];
                 var closing = _investigation.IsReadOnlyCase ? CaseClosing.Of(r.Case.Root) : null;
                 h = HomeBuilder.Build(r, r.Case, null, readOnlyReasons);
-                h = HomeAggregator.Build(h.Inputs with { Closed = closing is not null, DecidedBySeverity = Decided(r) });
+                h = HomeAggregator.Build(AsTheCaseSays(h.Inputs, r, closing is not null));
                 ForgetStatusOfAnotherCase(r.Case.Root);
                 HasCase = true;
                 CaseTitle = $"{r.Case.Info.Name} ({r.Case.Info.CaseId})";
@@ -300,6 +300,23 @@ namespace LogAnalyzer.UI.ViewModels
             NextSteps.Clear(); foreach (var s in h.NextSteps) NextSteps.Add(s);
             CoverageRows.Clear(); foreach (var row in h.Coverage.Rows) CoverageRows.Add(row);
             CoverageSentences.Clear(); foreach (var line in CoverageStory.Lines(h.Coverage)) CoverageSentences.Add(line);
+        }
+
+        /// <summary>
+        /// What „Acasă” tells about the case is what the case says of itself: closed or not, the decisions of the reviewer (what he rejected as „fals pozitiv” is not told as a problem here either, T17-2)
+        /// and the sources that „Surse lipsă sau incomplete” lists, by the same names, each once (T16-6).
+        /// </summary>
+        internal static HomeInputs AsTheCaseSays(HomeInputs inputs, InvestigationResult r, bool closed)
+        {
+            var rejected = ClosureSection.Rejected(r.Case, r.Findings);
+            return inputs with
+            {
+                Closed = closed, DecidedBySeverity = Decided(r),
+                RejectedBySeverity = r.Findings.Where(f => rejected.ContainsKey(f.FindingId)).GroupBy(f => f.Severity).ToDictionary(g => g.Key, g => g.Count()),
+                TopFindings = rejected.Count == 0 ? inputs.TopFindings : r.Findings.Where(f => !rejected.ContainsKey(f.FindingId))   // in the order and the words of HomeBuilder
+                    .OrderByDescending(f => f.Severity).ThenBy(f => f.FindingId, StringComparer.Ordinal).Take(3).Select(f => $"{f.Title} (severitate {LogAnalyzer.Dfir.Language.RoLabels.Severity(f.Severity).ToLowerInvariant()})").ToList(),
+                MissingSources = ReadingNotes.Missing(r.Gaps).Select(g => LogAnalyzer.Dfir.Language.SourceNames.Of(g.Artifact)).Distinct(StringComparer.Ordinal).ToList(),
+            };
         }
 
         /// <summary>

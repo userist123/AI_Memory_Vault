@@ -50,7 +50,8 @@ public sealed class HomeSaysWhatIsPageTests
         var code = Src("ViewModels", "HomeViewModel.cs");
         var refresh = Body(code, "public void Refresh()");
         Assert.Contains("CaseClosing.Of(r.Case.Root)", refresh);
-        Assert.Contains("Closed = closing is not null, DecidedBySeverity = Decided(r)", refresh);
+        Assert.Contains("HomeAggregator.Build(AsTheCaseSays(h.Inputs, r, closing is not null))", refresh);
+        Assert.Contains("Closed = closed, DecidedBySeverity = Decided(r)", Body(code, "internal static HomeInputs AsTheCaseSays("));
         Assert.Contains("ClosedText = closing?.Words ?? \"\";", refresh);
         Assert.Contains("ClosedText = \"\"", refresh[refresh.IndexOf("HomeBuilder.NoCase()", StringComparison.Ordinal)..]);
         Assert.Matches(@"_investigation\.PropertyChanged \+= .*nameof\(InvestigationViewModel\.WorkflowStatus\).*Refresh\(\);", code);

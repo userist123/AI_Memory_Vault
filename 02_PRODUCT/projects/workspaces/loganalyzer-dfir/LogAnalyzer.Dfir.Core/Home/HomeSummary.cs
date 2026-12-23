@@ -37,6 +37,10 @@ public sealed record HomeInputs
     public bool Closed { get; init; }
     /// <summary>How many of <see cref="FindingsBySeverity"/> already have the decision of a reviewer. Null = no decision could be read: everything is still to be reviewed.</summary>
     public IReadOnlyDictionary<Severity, int>? DecidedBySeverity { get; init; }
+    /// <summary>How many of <see cref="FindingsBySeverity"/> the reviewer rejected as „fals pozitiv”: they are still in the case, but are not told as a problem (tester T17-2). Null = none.</summary>
+    public IReadOnlyDictionary<Severity, int>? RejectedBySeverity { get; init; }
+    /// <summary>The sources of „Surse lipsă sau incomplete” in the case, by the names written there, each once (tester T16-6). Null = not known here: then the families without data are named, and nobody is sent there.</summary>
+    public IReadOnlyList<string>? MissingSources { get; init; }
 }
 
 /// <summary>The five answers of the Home page (U3) and the data behind them.</summary>
@@ -72,7 +76,8 @@ public static class HomeAggregator
     {
         var cov = i.Coverage;
         int total = i.FindingsBySeverity.Values.Sum();
-        int N(Severity s) => i.FindingsBySeverity.TryGetValue(s, out var n) ? n : 0;
+        int rejected = i.RejectedBySeverity?.Values.Sum() ?? 0;
+        int N(Severity s) => Math.Max(0, i.FindingsBySeverity.GetValueOrDefault(s) - (i.RejectedBySeverity?.GetValueOrDefault(s) ?? 0));
         string inCase = i.Closed ? "în cazul arătat" : "în cazul deschis";   // a closed case is not said to be open
         var top = Enum.GetValues<Severity>().Where(s => N(s) > 0).DefaultIfEmpty(Severity.Info).Max();
         string coverageLine = $"Acoperire: {cov.OverallLabel} — {cov.OverallReason}";
@@ -89,6 +94,7 @@ public static class HomeAggregator
                 ? "Nedeterminat: analiza nu a fost rulată pentru acest caz"
                 : $"Nedeterminat: analiza nu a fost finalizată ({StateWord(i.AnalysisState)}){(i.AnalysisStateReason.Length > 0 ? " — " + i.AnalysisStateReason : "")}";
         }
+        else if (total > 0 && rejected == total) { level = AttentionLevel.Low; label = "Constatările au fost respinse de revizor " + inCase; }
         else if (total > 0)
         {
             (level, label) = top switch
@@ -111,6 +117,7 @@ public static class HomeAggregator
         if (!i.CaseOpen) problem = "Nedeterminat: nu este deschis niciun caz.";
         else if (level == AttentionLevel.Undetermined && total == 0) problem = label + ".";
         else if (total == 0) problem = $"{NothingDetected}. Aceasta nu înseamnă că sistemul este curat: acoperire {cov.OverallLabel.ToLowerInvariant()}, {LogAnalyzer.Dfir.Language.RoText.Count(i.GapCount, "sursă lipsă sau incompletă", "surse lipsă sau incomplete")}.";
+        else if (rejected == total) problem = $"Nicio constatare rămasă după revizuire: {LogAnalyzer.Dfir.Language.RoText.Pronoun(total, "a fost respinsă de revizor ca fals pozitiv", "au fost respinse de revizor ca fals pozitive")}.";
         else problem = level >= AttentionLevel.High ? $"Da: {LogAnalyzer.Dfir.Language.RoText.Count(N(Severity.Critical) + N(Severity.High), "constatare", "constatări")} de severitate ridicată sau critică."
                      : level == AttentionLevel.Medium ? $"Posibil: {LogAnalyzer.Dfir.Language.RoText.Count(N(Severity.Medium), "constatare", "constatări")} de severitate medie{(i.Closed || Undecided(i, Severity.Medium) == 0 ? "" : " de revizuit")}."
                      : "Doar observații de severitate scăzută; verificați acoperirea înainte de a le considera neînsemnate.";
@@ -118,13 +125,14 @@ public static class HomeAggregator
 
         string seriousness = total == 0
             ? (i.CaseOpen ? "Nu se poate stabili: nu există constatări, iar lipsa lor nu dovedește lipsa activității." : "Nedeterminat.")
-            : $"Severitate maximă: {SeverityWord(top)}.";
+            : rejected == total ? "Nicio constatare rămasă după revizuire." : $"Severitate maximă: {SeverityWord(top)}.";
 
         string found;
         if (!i.CaseOpen) found = "Nimic de arătat: nu este deschis niciun caz.";
         else
         {
             var bySev = Enum.GetValues<Severity>().Reverse().Where(s => N(s) > 0).Select(s => SeverityCount(s, N(s))).ToList();
+            if (rejected > 0) bySev.Add(LogAnalyzer.Dfir.Language.RoText.Count(rejected, "respinsă de revizor ca fals pozitiv", "respinse de revizor ca fals pozitive"));
             found = total == 0 ? $"{NothingDetected}." : $"{LogAnalyzer.Dfir.Language.RoText.Count(total, "constatare", "constatări")} ({string.Join(", ", bySev)}).";
             found += i.VerificationCounts is { } vc ? " " + LogAnalyzer.Dfir.Home.HomeAggregator.VerificationLine(vc) : " Verificare automată: nerulată sau indisponibilă (nedeterminat).";
             if (i.TopFindings.Count > 0) found += " Primele: " + string.Join("; ", i.TopFindings.Take(3)) + ".";
@@ -206,8 +214,9 @@ public static class HomeAggregator
             else if (weak > 0) steps.Add(weak == 1 ? "O constatare este nedemonstrată: căutați probe suplimentare."
                 : $"{LogAnalyzer.Dfir.Language.RoText.Count(weak, "constatare", "constatări")} sunt nedemonstrate: căutați probe suplimentare.");
         }
-        var holes = i.Coverage.Gaps;
-        if (holes.Count > 0) steps.Add("Completați sursele lipsă sau parțiale: " + string.Join(", ", holes.Take(4).Select(h => h.Family)) + (holes.Count > 4 ? " și altele (vezi „Surse lipsă sau incomplete” în caz)" : "") + ".");
+        // the sources that the case lists, by the names under which the section shows them: the reader is sent there for them (tester T16-6)
+        var holes = i.MissingSources ?? [.. i.Coverage.Gaps.Select(g => g.Family)];
+        if (holes.Count > 0) steps.Add("Completați sursele lipsă sau incomplete: " + string.Join("; ", holes.Take(4)) + (holes.Count > 4 ? "; și altele" : "") + (i.MissingSources is null ? "." : " (vezi „Surse lipsă sau incomplete” în caz)."));
         if (i.ScopeNote is { Length: > 0 }) steps.Add("Confirmați scopul cazului (acum: " + i.ScopeNote + ").");
         if (i.ReadOnly) steps.Add("Cazul este deschis doar pentru citire; nu se pot adăuga probe sau rula analize.");
         if (steps.Count == 0) steps.Add("Nicio acțiune urgentă; păstrați cazul și lanțul de custodie.");
