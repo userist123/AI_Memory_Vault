@@ -93,10 +93,10 @@ def _add_receipt(route_state, sid, task_class, risk: str) -> None:
 
 
 ROUTER_TIMEOUT = 5
-ADVICE_TIMEOUT = 1.5  # each of at most two more questions: Claude Code gives the whole hook 10 seconds
+ADVICE_TIMEOUT = 1.5  # each of at most two questions after the first one: Claude Code gives the whole hook 10 seconds
 _ROUTER_NOTE = ""  # one context line set by gate_and_mark when the in-hook Vault router allowed the spawn
 _VERIFIER_NOTE = ""  # one context line, always shown: the router wants an independent verifier for this work
-_SPAWN: dict = {}  # what the brief of this spawn says: text_class and risk; empty when it could not be classified
+_SPAWN: dict = {}  # what the brief of this spawn says: text_class, risk, orders; empty when it could not be classified
 
 
 LOCAL_ONLY_REASON = ("cost-router: the owner wants this work to stay on this machine, and every agent started here runs"
@@ -115,13 +115,16 @@ def _owner_keeps_it_here(route_state, state) -> bool:
 def _marked_local(route_state, tool_input: dict) -> bool:
     """A text of this call carries the mark #local; of a workflow script, a string in it. Nothing that the owner asked
     for lifts it, #direct and #cloud included, and it counts in every project."""
-    from privacy_signals import marked_local  # noqa: E402
-    from route import texts  # noqa: E402
     if route_state.enforcement_disabled():
         return False
-    strings = (m[m.lastgroup].replace("\\n", "\n") for m in re.finditer(_SCRIPT_TOKEN, _script_text(tool_input), re.S) if m.lastgroup)
-    given = {key: value for key, value in tool_input.items() if key != "script"}
-    return any(map(marked_local, strings)) or any(map(marked_local, texts(given)))
+    script = _script_text(tool_input)
+    try:
+        from privacy_signals import marked_local  # noqa: E402
+        from route import texts  # noqa: E402
+        given = {key: value for key, value in tool_input.items() if key != "script"}
+        return any(map(marked_local, _read_script(script)[1])) or any(map(marked_local, texts(given)))
+    except Exception:  # an older or broken lib copy: then the bare word counts, wherever it stands
+        return "#local" in (script + json.dumps(tool_input, ensure_ascii=False, default=str)).lower()
 
 
 def _brief_keeps_it_here(tool_input: dict, state: dict):
@@ -170,61 +173,12 @@ def _router_subagent(stype: str, no_look_up: bool = False) -> str:
     return "vault-worker" if name == "Explore" and _SPAWN.get("risk") == "high" else name
 
 
-# The patterns below read folded text, one part of a sentence at a time. What none of them knows counts as an order.
-_POLITE = (r"\W*(?:(?:please|pls|te rog|va rog|rog|hi|hello|hey|salut|buna|ok|now|just|also|first|next|finally|acum|doar|intai|mai"
-           r"|apoi|sa|(?:can|could|would|will) you|you should|(?:i|we) (?:want|need|would like)(?: you)? to|i'd like(?: you)? to"
-           r"|poti sa|(?:vreau|trebuie|am nevoie|as (?:vrea|dori)) sa)\b\W*)*")
-_QUESTION = (  # "when you are done, ..." and "cand poti ..." open an order, "how about" and "where possible" too
-    r"(?:(?:in|from|by|for|under|din) (?:\S+ )?)?(?:where(?! (?:possible|needed|necessary|appropriate|applicable)\b)"
-    r"|what(?! about\b)|which|who|how(?! about\b)|why"
-    r"|when (?:do|does|did|is|are|was|were|will|should|can|has|have)"
-    r"|(?:(?:de|din|in|pe|cu) )?(?:unde(?! (?:se poate|e posibil|e cazul)\b)|ce(?![ -]ar fi\b)|care|cine|cate|cati)"
-    r"|(?:cand (?:se|s-a|s-au|e|este|sunt|a|au|ruleaza|porneste|incepe)"
-    r"|cum (?:se|s-a|e|este|sunt|a|au|ar|pot|poti|putem|merge|functioneaza|arata))(?: \w+)?"
-    r"(?!.*\b(?:fa|sterge|stergeti|roteste|rotiti|publica|lanseaza|ruleaza|goleste)\b))\b")
-_A_FILE = r"(?= (?:(?:up|the|file|script|si|fisierul|scriptul) )*(?:\S*\w[./_]\S|(?:\w+ )?(?:file|script)\b|fisierul\b|scriptul\b))"
-_READS = (
-    r"(?:read|show|list|quote|explain|describe|summari[sz]e|find|locate|search|grep|look (?:at|for|up|in|through)|inspect|cat|view"
-    r"|see(?! (?:to|that)\b)|know|understand|point me|(?:tell|give) (?:me|us)|get me|return|raport\w*|report|count|compar\w*"
-    r"|(?:is|are) there|do we have|exista|avem(?! de\b)"
-    rf"|open{_A_FILE}|deschi(?:de|zi|deti){_A_FILE}|citest?[ei]\w*|citi(?:ti)?|arat\w*|spui|(?:spune|zi|da)(?:ti)?-(?:mi|ne)|explic\w*"
-    r"|descri\w*|vezi(?! sa\b)|vad|listeaz\w*|listezi|caut\w*|gas\w*|enumer\w*|insir\w*|rezum\w*|uita-te|stiu|stim|inteleg)\b"
-    r"(?! (?:un|o|a|another|inca un) (?:deploy|release|rollback)(?: (?:in|on|to|now|acum|pe)\b|$))")
-_FORBIDS = r"(?:do not|don't|dont|never|nu|fara|without)\b(?! (?:forget|hesitate|mind|matter|wait|uita|uitati|ezita|conteaza)\b)"
-# An order about what another part names ("open deploy.sh and run it"): the risk of the whole brief is its own.
-_ACTS_ON_IT = (r"(?!(?:put|keep|group|sort|order|note)\b|(?:pune|lasa|noteaza)-)(?:\w+ (?:it|them|that|those|these)\b|\w+-(?:l|o|le|i)\b"
-               r"|(?:run|execute)(?! (?:an? |the )?(?:grep|rg|find|ls|git (?:log|grep|show|diff|status))\b)|start(?! (?:with|from|at|by)\b)"
-               r"|launch|trigger|proceed|continue|go ahead|ruleaza|rulati|executa|porneste(?! de la\b)|lanseaza|continua)\b")
-# "who can create, edit or delete a project" is one question, "where is the key and rotate it" is a question and an order.
-_ONE_LIST = (r"(\b(?:(?:do|does|did|can|could|would|should|may|might|will)(?! you\b)(?: [^\s,]+){1,3}|(?:poate|pot|putem)(?: [^\s,]+){1,3}"
-             r"|(?:we|they|who|cine) [^\s,]+))((?:, \w+){0,6}),? (?:and|or|si|sau) (?!\w+(?: (?:it|them)\b|-(?:l|o|le|i)\b))")
-_PART_END = (r"[.,:;!?](?=\s|$)|\n"
-             r"|\b(?:and|then|but|afterwards|after (?:that|this)|si|apoi|dar|iar|dupa (?:aia|aceea|asta|care))\b(?!-)")
-# Romanian orders that stand behind a question or a look-up without a stop: "unde sunt cheile roteste-le".
-_SAID_LATE = r"\bfa(?:ceti)? (?:un )?(?:deploy|release|rollback)\b|\b(?:sterge|roteste|publica|lanseaza|ruleaza)-(?:l|o|le|i)\b"
-
-
-def _orders(mod, tool_input: dict) -> list:
-    """The parts of a brief that neither read, ask nor forbid."""
-    def parts(text):
-        text = re.sub(_ONE_LIST, lambda m: m[1] + m[2].replace(",", " ") + " ", mod.fold_text(text))
-        return [part for part in re.split(_PART_END, text) if part.strip()]
-
-    prompt = parts(str(tool_input.get("prompt") or ""))
-    # A label says what the work is about ("Deploy steps"); it is the order only where the prompt asks for nothing.
-    asked = any(re.match(f"{_POLITE}(?:{_QUESTION}|{_READS})", part) for part in prompt)
-    return [part for part in (prompt if asked else parts(_brief(tool_input)))
-            if re.search(_SAID_LATE, part) or not re.match(rf"{_POLITE}(?:{_QUESTION}|{_READS}|{_FORBIDS})", part)
-            and not (len(part.split()) == 1 and re.search(r"\w[./_]", part))]  # the next file of a list
-
-
-def _acts_on_it(orders) -> bool:
-    return any(re.match(_POLITE + _ACTS_ON_IT, part) for part in orders)
-
-
-def _orders_a_live_step(policy, mod, d, tool_input: dict) -> bool:
-    """A brief of no known class, or one that sounds like a look-up, that orders a critical step or a live operation
-    (deploy, delete, rotate). Decided on the verb that is ordered: to read, list or ask about one is a look-up."""
+def _is_no_look_up(policy, mod, d, tool_input: dict, orders) -> bool:
+    """`orders`: the parts of the brief that order something. Explore only looks things up, so for it every order counts,
+    whatever class the brief has. For any other agent: a brief that sounds like a look-up and orders a live operation
+    (deploy, delete, rotate), or a critical step in work nobody could classify."""
+    if orders and str(tool_input.get("subagent_type") or "").strip().lower() == "explore":
+        return True
     if d.task_class not in ("unclassified", "explore", "summarize"):
         return False
     if d.task_class == "unclassified" and _risk_label(d) == "critical":
@@ -233,70 +187,33 @@ def _orders_a_live_step(policy, mod, d, tool_input: dict) -> bool:
     def risk(text):
         return mod.route(policy, text.replace("_", " "), for_subagent=True, role="implementer")  # delete_user deletes
 
+    if not orders:
+        return False
+    from brief_orders import acts_on_it, on_a_live_system  # noqa: E402
+    if on_a_live_system(orders, mod.fold_text(_brief(tool_input))):  # with or without a word of risk
+        return True
     if not _risk_label(risk(_brief(tool_input))):
         return False
-    orders = _orders(mod, tool_input)
-    if _acts_on_it(orders):
-        return True
     as_worker = risk(". ".join(orders))
-    return bool(_risk_label(as_worker)) and not _deferred(as_worker)
+    return acts_on_it(orders) or bool(_risk_label(as_worker)) and not _deferred(as_worker)
 
 
-# Weaknesses the router's list has no word for, and secrets that lie open.
-_WEAK_TOO = (r"weakness\w*|slabiciun\w*|leak(?:s|ed|ing)?|scurger\w*|hard-?coded|hardcodat\w*"
-             r"|exposed (?:\w+ )?(?:secret|credential|password|key|token)s?")
-_OPEN_SECRETS = (r"\b(?:find|grep|caut\w*|gas\w*|(?:search|look|scan|caut\w*)(?: [^\s,]+){0,5}? (?:for|dupa))"
-                 r"(?: (?:any|all|the|plain|plaintext|open|valid|real|toate|orice|eventuale)){0,3}"
-                 r" (?:secrets|passwords|credentials|api keys|tokens|secrete|parole|credentiale|chei api)"
-                 r"(?= *$| (?:in|inside|from|left|that|committed|stored|written|din|scrise|salvate|lasate|ramase)\b)")
-_CODE_THING = r"(?:class|enum|type|table|function|module|field|column|page|clasa|tabela|tabelul|functia|modulul|campul|coloana|pagina)"
-_THING = (r"(?:scanner|table|template|report|page|docs?|documentation|class|enum|type|model|module|function|field|column|file|folder"
-          r"|test|checker|parser|handler|endpoint|api|id|count|label|form|screen|dashboard|schema|config|registry|database|db|feed|badge"
-          r"|policy|section|script|tabel|sablon|raport|pagin|clas|modul|functi|camp|coloan|fisier|scaner|registr|sectiun|documentati)")
-_PLACE = r"\b(?:where|which|who|unde|care|cine|in ce|ce (?:fisier|modul|test|script|clas|functi|pagin|tabel)\w*)\b"
-_KEPT_THERE = (r"\b(?:document|defin|declar|show|display|stor|sav|log(?:s|ged|ging)?\b|report|record|track|handl|render|configur|test|cover"
-               r"|pars|import|publish|print|load|check|hash|mask|count|sen[dt]|keep|kept|process|afis|salv|stoc|scri[ue]|raport|inregistr"
-               r"|trat|acoper|public|tin|pastr|incarc|numar|trimi)")
-_HAS = r"\b(?:has|have|had|with|contains?|containing|got|au|avem|aveti|exista|contin|contine|cu)(?: \w+){0,2} $"
-
-
-def _looks_for_weaknesses(root, tool_input: dict) -> bool:
-    """The brief looks for security problems. The words are the router's own list, from the pinned root, and a few more.
-    A question about the place of a thing that is named after one ("where is the vulnerabilities table") does not."""
-    from privacy_signals import fold  # noqa: E402
-    try:
-        words = json.loads((root / "04_CONFIG" / "agent_router.json").read_text(encoding="utf-8"))["signals"]["weaknesses"]
-        listed = [re.escape(fold(w)).replace(r"\*", r"\w*").replace(r"\ ", r"[\s_-]+") for w in words]
-    except (OSError, ValueError, KeyError, TypeError):
-        listed = []  # an older registry; a broken one is refused by the router itself
-    weakness = re.compile(rf"\b(?:{'|'.join([*listed, _WEAK_TOO])})\b")
-    for part in re.split(r"[.,:;!?](?=\s)|\n", "\n".join(map(fold, _brief(tool_input).splitlines()))):
-        if re.search(_OPEN_SECRETS, part):
-            return True
-        for m in weakness.finditer(part):
-            before, after = part[max(0, m.start() - 120):m.start()], part[m.end():m.end() + 40]
-            place = re.search(_PLACE, before)
-            opened = place or re.match(r"\W*(?:find|open|read|locate|caut|gas|deschid|citest)", before)
-            named = (re.match(rf"(?: (?:password|secret|credential|key|token)s?)?[ _-](?:{_THING}|list)s?\b"
-                              r"(?! (?:them|it|each|every|all|the)\b)", after)
-                     or re.search(rf"\b{_CODE_THING} $", before)
-                     or opened and re.search(rf"\b(?:{_THING}{'|list' if place else ''})\w* (?:about|on|of|de|despre|privind)"
-                                             r" (?:the )?$", before))
-            kept = place and not re.search(_HAS, before) and (
-                re.search(_KEPT_THERE, before[place.end():])
-                or re.match(rf"(?: (?!(?:in|on|of|from|with|din|la)\b)\w+)? {_KEPT_THERE}", after))
-            if not named and not kept:
-                return True
-    return False
-
-
-def _note_spawn(d, live_order: bool = False, orders=()) -> None:
+def _note_spawn(policy, mod, d, tool_input: dict) -> None:
     """Keep what the brief says for gate_and_mark(); a role may have changed the class the decision carries."""
     text_class = d.task_class
     for rule in d.applied_rules:
         m = re.match(r"role:\w+\((\w+)->", rule)
         text_class = m.group(1) if m else text_class
-    _SPAWN.update(text_class=text_class, risk=_risk_label(d) or "medium", live_order=live_order, orders=orders)
+    _SPAWN.update(text_class=text_class, risk=_risk_label(d) or "medium", judged=(policy, mod, d, tool_input))
+
+
+def _read_orders() -> None:
+    """What the brief orders, for the gate alone: a spawn outside the Vault pays nothing for it."""
+    if "judged" in _SPAWN:
+        from brief_orders import orders_in  # noqa: E402
+        policy, mod, d, tool_input = _SPAWN["judged"]
+        orders = orders_in(mod, tool_input)
+        _SPAWN.update(orders=orders, no_look_up=_is_no_look_up(policy, mod, d, tool_input, orders))
 
 
 def _run_vault_router(route_state, data: dict, goal: str, options=(), timeout=ROUTER_TIMEOUT):
@@ -318,34 +235,57 @@ def _router_kind(dec) -> dict:
     return kind if isinstance(kind, dict) else {}
 
 
-def _only_the_router_saw_the_order(route_state, data: dict, dec: dict) -> bool:
-    """The router knows words of danger that this hook does not ("what about deleting the old users"). Where it read a
-    risk this hook did not, a brief for Explore may still ask about that, but not order it."""
+_CRITICAL = "critical risk is no work for a look-up agent"
+
+
+def _a_risk_only_the_router_saw(route_state, data: dict, dec: dict, asked: str) -> str:
+    """Why this is no look-up although this hook took it for one, or "". The router knows words of danger that this hook
+    does not ("what about deleting the old users"): a look-up may ask about that, but not order it."""
+    from brief_orders import acts_on_it  # noqa: E402
     seen, orders = _router_kind(dec).get("risk"), _SPAWN.get("orders") or ()
-    if _SPAWN.get("text_class") not in ("unclassified", "explore", "summarize"):
-        return False
+    if asked != "explore" and _SPAWN.get("text_class") not in ("unclassified", "explore", "summarize"):
+        return ""
     if seen == "critical":
-        return True
+        return _CRITICAL
     if seen != "high" or _SPAWN.get("risk") != "medium" or not orders:
-        return False
-    if _acts_on_it(orders):
-        return True
-    answer, _ = _run_vault_router(route_state, data, ". ".join(orders), ["--subagent=vault-worker", "--host=claude_code"],
-                                  ADVICE_TIMEOUT)
-    return _router_kind(answer).get("risk") not in ("low", "medium")
+        return ""
+    if not acts_on_it(orders):
+        answer, _ = _run_vault_router(route_state, data, ". ".join(orders), ["--subagent=vault-worker", "--host=claude_code"],
+                                      ADVICE_TIMEOUT)
+        if _router_kind(answer).get("risk") in ("low", "medium"):
+            return ""
+    return _the_order(orders)
+
+
+def _the_order(orders) -> str:
+    return f'it orders "{" ".join(orders[0].split())[:60]}", which is no look-up' if orders else _CRITICAL
 
 
 def _accepted_instead(route_state, data: dict, goal: str, options, dec: dict, stype: str, weaknesses: bool = False):
     """After a refusal: (the registered subagent the router does accept for this work, that decision) or (None, None)."""
     refused = options[0].partition("=")[2]
     kind = _router_kind(dec)
-    judgement = weaknesses or "security" in (kind.get("capabilities") or ()) or kind.get("task_class") in ("review", "design", "frontier")
+    judgement = weaknesses or _SPAWN.get("no_look_up") is not True and (
+        "security" in (kind.get("capabilities") or ()) or kind.get("task_class") in ("review", "design", "frontier"))
     other = "vault-reviewer" if judgement or refused == "vault-worker" else "vault-worker"
-    if other in (refused, stype) or "--local-only" in options:  # private work: every Claude agent is refused
+    if other == refused and not weaknesses:  # the reviewer neither writes nor does research; a worker does
+        other = "vault-worker"
+    if other in (refused, "" if refused == "vault-reviewer" else stype) or "--local-only" in options:  # private: no Claude agent
         return None, None
     answer, _ = _run_vault_router(route_state, data, goal, [f"--subagent={other}", *options[1:]], ADVICE_TIMEOUT)
     contract = answer.get("execution_contract") if answer and answer.get("status") in ("ROUTED", "PLANNED") else None
     return (other, answer) if isinstance(contract, dict) and contract.get("subagent_type") == other else (None, None)
+
+
+def _worker_if_it_passes(route_state, data: dict, goal: str, options):
+    """"vault-worker" when this gate lets it have the same brief: the question it puts to the router for a worker."""
+    asked = _router_subagent("vault-worker", _SPAWN.get("no_look_up", True))
+    for name in dict.fromkeys((asked, "vault-worker")):
+        answer, _ = _run_vault_router(route_state, data, goal, [f"--subagent={name}", *options[1:]], ADVICE_TIMEOUT)
+        contract = answer.get("execution_contract") if answer and answer.get("status") in ("ROUTED", "PLANNED") else None
+        if isinstance(contract, dict) and contract.get("execute_via") == "claude_code_agent_tool":
+            return "vault-worker"
+    return None
 
 
 def _blocked_reason(dec: dict, instead=None) -> str:
@@ -406,21 +346,25 @@ def gate_and_mark(data: dict):
         sid = data.get("session_id")
         state = route_state.load(sid)
         tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+        epoch, task_class = (state or {}).get("epoch"), (state or {}).get("task_class")
+        gated = bool(state is not None and not route_state.enforcement_disabled() and not state.get("direct")
+                     and task_class in route_state.VAULT_GATED_CLASSES and route_state.in_vault(data))
+        unanswered = gated
         if _owner_keeps_it_here(route_state, state):
             return LOCAL_ONLY_REASON
         if _marked_local(route_state, tool_input):
             return MARKED_LOCAL_REASON
         if state is None:
             return None
-        epoch, task_class = state.get("epoch"), state.get("task_class")
         risk = _SPAWN.get("risk", "critical")  # a spawn nobody could classify never rides on an earlier receipt
-        gated = (not route_state.enforcement_disabled() and not state.get("direct")
-                 and task_class in route_state.VAULT_GATED_CLASSES and route_state.in_vault(data))
-        unanswered = gated
         asked = str(tool_input.get("subagent_type") or "").strip().lower()
         private = gated and _brief_keeps_it_here(tool_input, state)
-        weaknesses = gated and _looks_for_weaknesses(route_state.pinned_vault_root(data), tool_input)
-        no_look_up = weaknesses or gated and _SPAWN.get("live_order", True)
+        weaknesses = no_look_up = False
+        if gated:
+            from brief_orders import looks_for_weaknesses  # noqa: E402
+            _read_orders()
+            weaknesses = looks_for_weaknesses(route_state.pinned_vault_root(data), _brief(tool_input))
+            no_look_up = weaknesses or _SPAWN.get("no_look_up", True)  # nothing is known of a brief nobody could classify
         # No earlier answer covers private work, nor a brief for Explore that is no look-up.
         if gated and (private is not False or no_look_up and asked == "explore"
                       or not state.get("vault_routed") and not _cached_receipt(route_state, sid, task_class, risk)):
@@ -431,17 +375,29 @@ def gate_and_mark(data: dict):
             goal = _goal(tool_input)
             if state.get("cloud_ok") is True and private is False:
                 goal = _goal_without_privacy_words(goal)
-            dec, cause = _run_vault_router(route_state, data, goal, options)
-            status, instead = dec.get("status") if dec else None, None
-            if status == "BLOCKED":
-                instead, answer = _accepted_instead(route_state, data, goal, options, dec, asked, weaknesses)
-                if (instead == "vault-worker" and options[0] == "--subagent=Explore" and not no_look_up
-                        and _router_kind(dec).get("risk") in ("low", "medium", "high")
-                        and not _only_the_router_saw_the_order(route_state, data, dec)):
-                    # a look-up that sounds riskier to the router ("who calls delete_user"), or is one by its label only
-                    dec, status = answer, answer["status"]
-            elif status and asked == "explore" and _only_the_router_saw_the_order(route_state, data, dec):
-                dec, status, instead = {"reason": "the brief orders a risky step, it is no look-up"}, "BLOCKED", "vault-worker"
+            as_explorer = options[0] == "--subagent=Explore"
+            if as_explorer and not private and (weaknesses or _SPAWN.get("no_look_up")):
+                # refused here, by words the router's own lists may not have; the router only says who may do it
+                instead = weaknesses and _accepted_instead(route_state, data, goal, options, {}, asked, weaknesses)[0] \
+                    or _worker_if_it_passes(route_state, data, goal, options)
+                dec, status = {"reason": "it looks for weaknesses, which is no look-up" if weaknesses else
+                               _the_order(_SPAWN.get("orders") or ())}, "BLOCKED"
+            else:
+                dec, cause = _run_vault_router(route_state, data, goal, options)
+                status, instead = dec.get("status") if dec else None, None
+                why = ""
+                if status == "BLOCKED":
+                    instead, answer = _accepted_instead(route_state, data, goal, options, dec, asked, weaknesses)
+                    if (instead == "vault-worker" and not _reviewer_type(asked) and not no_look_up
+                            and _router_kind(dec).get("risk") in ("low", "medium", "high", "critical")):
+                        # a look-up that sounds riskier to the router ("who calls delete_user"), or a check that also writes
+                        why = _a_risk_only_the_router_saw(route_state, data, dec, asked)
+                        if not why:
+                            dec, status = answer, answer["status"]
+                elif status and asked == "explore":
+                    why, instead = _a_risk_only_the_router_saw(route_state, data, dec, asked), "vault-worker"
+                if why:
+                    dec, status = {"reason": why}, "BLOCKED"
             if status in ("ROUTED", "PLANNED"):
                 contract = dec.get("execution_contract")
                 contract = contract if isinstance(contract, dict) else {}
@@ -476,7 +432,13 @@ def gate_and_mark(data: dict):
         if not state.get("delegated"):
             _mark(route_state, sid, epoch, "delegated")  # a marker file: no counter write can clear it
     except Exception as exc:
-        return f"{VAULT_ROUTER_REASON} (the gate failed: {type(exc).__name__})" if unanswered else None
+        if not unanswered:
+            return None
+        try:
+            _mark(route_state, sid, epoch, "delegation_denied")  # direct work stays possible, as after any refusal
+        except Exception:
+            pass
+        return f"{VAULT_ROUTER_REASON} (the gate failed: {type(exc).__name__})"
     return None
 
 
@@ -1249,6 +1211,10 @@ _CHECK_WORK = (  # compiled on first use, like the script patterns below: most s
 _ORDERS_CHECK = (r"(?:^|\n)\W*(?:pytest|lint)\b"
                  r"|\b(?:(?:re-?)?run|running|execute|start|check|verify|rul(?:ez|eaz|at)\w*|execut\w*|porn\w*|verific\w*)\b[^.;\n]{0,60}?"
                  r"\b(?:checks?|tests?|pytest|teste|testele|testul|lint|linter(?:ul)?)\b|\bcheck\.(?:py|sh|ps1)\b")
+# "Run the tests and make them pass" orders more than a check.
+_TILL_THEY_PASS = (r"\b(?:make|get|have) (?:(?:it|them|the|all|these|those|everything|failing|unit|tests?|checks?|suite|lint\w*) ?){1,4}"
+                   r"(?:to )?(?:pass|green|succeed|work)\b|\b(?:until|till) (?:\w+ ){0,3}(?:pass(?:es)?|green)\b"
+                   r"|\bsa treaca\b|\bpana (?:cand )?(?:trec\w*|sunt verzi)\b")
 
 
 def _role_choice(policy, mod, stype: str, brief: str, d, explicit):
@@ -1263,8 +1229,8 @@ def _role_choice(policy, mod, stype: str, brief: str, d, explicit):
     task_class, checks = d.task_class, False
     if task_class not in ("explore", "summarize"):
         text = mod.fold_text(brief)
-        checks = bool(re.search(_ORDERS_CHECK, text))
-        if task_class != "unclassified":
+        checks = bool(re.search(_ORDERS_CHECK, text)) and not re.search(_TILL_THEY_PASS, text)
+        if checks or task_class not in ("unclassified", "implement"):  # work on a test is no check
             task_class = mod.route(policy, re.sub(_CHECK_WORK, " ", text), for_subagent=True).task_class
     if task_class in ("review", "design", "frontier"):
         return None
@@ -1577,7 +1543,7 @@ def _fable_executor_gate(data: dict, tool_input: dict, fields, path, pinned, off
     if not ok:
         return deny("e", f"budget: {count}/{max_n} fable-executor spawns already used this session" if count >= 0
                     else "budget: the per-session counter is unavailable (lock or write failed)")
-    _note_spawn(d)
+    _note_spawn(policy, mod, d, tool_input)
     reason = None if off else gate_and_mark(data)
     if reason:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
@@ -1628,34 +1594,94 @@ def _verbose() -> bool:
 
 # "Workflow" starts agents from a script; an MCP tool may open a whole session (its name depends on the server).
 SESSION_TOOL = (r"mcp__.+__(?:create|start|spawn|launch|new)_(?:\w+_)?sessions?")
-# No possessive quantifier: Python 3.9 of macOS refuses one. Linear all the same: an escaped character outside a string is
-# a token of its own (it opens no string), and a string is read as runs between escapes.
-_SCRIPT_TOKEN = (r"\\.|//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)"
-                 r"|'(?P<a>[^'\\\n]*(?:\\.[^'\\\n]*)*)'|\"(?P<b>[^\"\\\n]*(?:\\.[^\"\\\n]*)*)\""
-                 r"|`(?P<c>[^`\\]*(?:\\.[^`\\]*)*)`")
+# The words of JavaScript, for _read_script(). No possessive quantifier: Python 3.9 of macOS refuses one. Linear all the
+# same: strings, templates and regular expressions are read as runs between escapes.
+_JS_TOKEN = (r"(?P<code>[^'\"`/{}\\]+|\\[\s\S]?|\{+)|(?P<note>//[^\n]*|/\*[\s\S]*?(?:\*/|\Z))"
+             r"|'(?P<a>[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*)'|\"(?P<b>[^\"\\\n]*(?:\\[\s\S][^\"\\\n]*)*)\"|(?P<sign>[\s\S])")
+_JS_TEMPLATE = r"[^`\\$]*(?:(?:\\[\s\S]|\$(?!\{))[^`\\$]*)*"
+_JS_REGEX = r"/[^\\/\[\n]*(?:(?:\\.|\[[^\]\\\n]*(?:\\.[^\]\\\n]*)*\])[^\\/\[\n]*)*/\w*"
+_JS_BEFORE_A_REGEX = frozenset("return typeof case in of delete void throw new else do await yield instanceof".split())
 _MODEL_SETTING = (r"\?\s*\x01model\s*:"  # x ? 'model' : 'fable' sets nothing
                   r"|(?:\bmodel|\[\s*\x01model\s*\])\s*(?:(?:\?\?|\|\||&&)?=(?!=)|:)"
                   r"([^,;{}\n]*(?:\n\s*[^\s,;{}][^,;{}\n]*)?)")
 _FABLE_ID = r"(?i)[\w.:/@\[\]-]*fable[\w.:/@\[\]-]*"
-SCRIPT_MAX_BYTES = 1024 * 1024
+SCRIPT_MAX_BYTES = 2 * 1024 * 1024  # the program takes 524,288 characters, each of up to 4 bytes
+
+
+def _read_script(code: str) -> tuple:
+    """(the code without its comments, each string in it as \\x00<number>\\x00; the texts of the strings), for JavaScript.
+    What stands in the ${} of a template is code in round brackets after the template, and a gap in its text."""
+    token, template, regex = re.compile(_JS_TOKEN), re.compile(_JS_TEMPLATE), re.compile(_JS_REGEX)
+    code = code.replace("\x00", " ").replace("\x01", " ")
+    out, strings, open_ones = [], [], []  # open_ones: [number of the template, its text so far, open braces in its ${}]
+    at, before, no_regex_until, in_text = 0, "", 0, False
+
+    def text_of(raw):
+        return re.sub(r"\\([\s\S])", lambda m: {"n": "\n", "r": "\r", "t": "\t", "\n": ""}.get(m[1], m[1]), raw) if "\\" in raw else raw
+
+    while at < len(code):
+        if in_text:
+            m, one = template.match(code, at), open_ones[-1]
+            one[1].append(text_of(m[0]))
+            at, in_text = m.end() + 1, False
+            if code.startswith("${", m.end()):
+                one[1].append(" \u2026 ")
+                one[2], at, before = 0, at + 1, "("
+                out.append("(")
+            else:  # the end of the template, or of the file
+                strings[one[0]] = "".join(one[1])
+                open_ones.pop()
+                before = ")"
+            continue
+        m = token.match(code, at)
+        kind, text = m.lastgroup, m[m.lastgroup]
+        at = m.end()
+        if kind == "code":
+            out.append(text)
+            before = text.rstrip()[-16:] or before
+            if open_ones and text[0] == "{":
+                open_ones[-1][2] += len(text)
+        elif kind == "note":
+            out.append(" ")
+        elif kind != "sign":
+            if text == "model":
+                out.append("\x01model")  # a quoted key
+            else:
+                out.append(f"\x00{len(strings)}\x00")
+                strings.append(text_of(text))
+            before = ")"
+        elif text == "`":
+            out.append(f"\x00{len(strings)}\x00")
+            open_ones.append([len(strings), [], 0])
+            strings.append("")
+            in_text = True
+        elif text == "}" and open_ones and not open_ones[-1][2]:
+            out.append(")")
+            in_text = True
+        elif text == "/" and m.start() >= no_regex_until and (
+                word in _JS_BEFORE_A_REGEX if (word := re.search(r"[\w$]*$", before)[0]) else before[-1:] not in (")", "]")):
+            found = regex.match(code, m.start())
+            if found:
+                at, before = found.end(), ")"
+                out.append(" ")
+            else:
+                end = code.find("\n", at)
+                no_regex_until = end if end >= 0 else len(code)
+        else:  # a closing brace, a division, a quotation mark that opens nothing
+            out.append(text)
+            before = text
+            if text == "}" and open_ones:
+                open_ones[-1][2] -= 1
+    for number, text, _ in open_ones:  # left open by the end of the file
+        strings[number] = "".join(text)
+    return "".join(out), strings
 
 
 def _script_sets_fable(code: str) -> bool:
     """A `model:` or `model =` in the code of a workflow script followed by a Fable name as a string. Comments and
     the text inside other strings (prompts, a commit trailer) are mentions. A model put together at run time is not
     seen: this stops an accident, not an author who hides it."""
-    strings = []
-
-    def token(m):
-        if m.lastgroup is None:
-            return " "  # a comment
-        text = m[m.lastgroup]
-        if text == "model":
-            return "\x01model"  # a quoted key
-        strings.append(text)
-        return f"\x00{len(strings) - 1}\x00"
-
-    code = re.sub(_SCRIPT_TOKEN, token, code, flags=re.S)
+    code, strings = _read_script(code)
     return any(re.fullmatch(_FABLE_ID, strings[int(i)].strip())
                for m in re.finditer(_MODEL_SETTING, code) for i in re.findall("\x00(\\d+)\x00", m[1] or ""))
 
@@ -1872,8 +1898,8 @@ def _main() -> int:
             pass
     if definition_note:
         pnote = "; ".join(x for x in (pnote, definition_note) if x)
-    if d is not None:
-        _note_spawn(d, _orders_a_live_step(policy, mod, d, tool_input), _orders(mod, tool_input))
+    if d is not None and not off:
+        _note_spawn(policy, mod, d, tool_input)
     reason = None if off else gate_and_mark(data)  # OFF: no Vault-router gate, no delegation marker
     if reason:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",

@@ -204,7 +204,12 @@ def test_an_explicit_model_inside_the_range_of_a_role_is_kept(env):
 
 
 @pytest.mark.parametrize("stype", ["Explore", "check-runner", "dfir-analyst"])
-@pytest.mark.parametrize("brief", [IMPLEMENT, "Fix the bug in the parser", "Scrie un script care redenumeste fisierele"])
+@pytest.mark.parametrize("brief", [
+    IMPLEMENT, "Fix the bug in the parser", "Scrie un script care redenumeste fisierele",
+    # work on a test, or until it passes, is more than running it
+    "Make the tests pass", "Fa testele sa treaca", "Run the tests and make them pass", "Cover foo with tests",
+    "Mai pune un test pentru parser", "Adapt the tests to the new API", "Turn off the flaky test", "Set the lint line length to 120",
+    "Translate the test report into Romanian", "Convert the lint config to toml"])
 def test_a_weaker_model_named_for_implementation_work_is_raised_for_a_role_too(env, stype, brief):
     shipped_agents(env)
     assert model(spawn(env, brief, stype, model="haiku")) == "sonnet"
@@ -536,6 +541,34 @@ def test_an_error_in_the_gate_denies_until_the_router_has_said_yes(env, monkeypa
     assert hook.gate_and_mark(data) is None
 
 
+@pytest.mark.parametrize("broken", ["_read_orders", "_brief_keeps_it_here", "_run_vault_router", "_owner_keeps_it_here"])
+def test_an_error_anywhere_in_the_gate_refuses_and_leaves_direct_work_open(env, monkeypatch, broken):
+    hook = _hook_module()
+    import route_state
+    marks = []
+    monkeypatch.setattr(route_state, "load", lambda sid: {"task_class": "implement", "epoch": "e1"})
+    monkeypatch.setattr(route_state, "in_vault", lambda data: True)
+    monkeypatch.setattr(hook, "_mark", lambda rs, sid, epoch, name: marks.append(name))
+    monkeypatch.setattr(hook, "_run_vault_router", lambda *a: (json.loads(YES), None))
+    monkeypatch.setattr(hook, broken, lambda *a: (_ for _ in ()).throw(ValueError("x")))
+    monkeypatch.delenv("COST_ROUTER_ENFORCE", raising=False)
+    data = {"session_id": "s", "tool_input": {"subagent_type": "Explore", "prompt": "Find where foo is defined"}}
+    assert "the gate failed: ValueError" in hook.gate_and_mark(data)
+    assert marks == ["delegation_denied"]
+
+
+@pytest.mark.parametrize("lost", ["marked_local", "texts"])
+def test_the_mark_counts_with_a_library_that_cannot_read_it(env, skill_copy, lost):
+    """An older or damaged copy of the library: then the bare word keeps the call here, and nothing else is refused."""
+    lib = skill_copy / "lib" / {"marked_local": "privacy_signals.py", "texts": "route.py"}[lost]
+    source = lib.read_text(encoding="utf-8")
+    assert f"def {lost}(" in source
+    lib.write_text(source.replace(f"def {lost}(", f"def _was_{lost}("), encoding="utf-8")
+    for prompt, refused in (("#local Find where foo is defined", True), ("Find where foo is defined", False)):
+        out = output(run_hook(env, agent_payload(env, prompt, "Explore"), hook=skill_copy / "hook_agent_model.py"))
+        assert ("#local" in refusal(out)) is refused, out
+
+
 @pytest.fixture
 def real_router(env, tmp_path):
     """This repository as the pinned root, on a machine where a local model and other command-line agents exist."""
@@ -625,15 +658,19 @@ def test_a_question_about_a_thing_named_after_a_weakness_stays_a_look_up(real_ro
 
 
 def test_a_thing_is_told_from_a_search_for_weaknesses():
-    hook = _hook_module()
-    for prompt in THE_THING_IS_CALLED_SO:
-        assert not hook._looks_for_weaknesses(ROOT, {"prompt": prompt}), prompt
+    from brief_orders import looks_for_weaknesses
+    for prompt in (*THE_THING_IS_CALLED_SO, "how many tokens does the parser read", "find the tokens of the lexer in parse.py",
+                   "which files contain the credentials class", "search for the word secret in the help texts"):
+        assert not looks_for_weaknesses(ROOT, prompt), prompt
     for prompt in ("which handlers have security holes", "where are the vulnerabilities in the login module",
                    "find the files with security problems", "unde avem gauri de securitate", "ce fisiere contin vulnerabilitati",
                    "care endpointuri au probleme de securitate", "Run the vulnerability scanner and list the vulnerabilities",
                    "da-mi lista de vulnerabilitati din modulul de login", "Where is the parser? Find its vulnerabilities.",
-                   "find vulnerabilities, report them", "search the upload files for threats"):
-        assert hook._looks_for_weaknesses(ROOT, {"prompt": prompt}), prompt
+                   "find vulnerabilities, report them", "search the upload files for threats", "grep for credentials",
+                   "which files contain secrets", "Are there any passwords in the config folder?", "exista parole in fisierele de log?",
+                   "is there an auth bypass in the upload route", "look for login bypasses", "find tokens committed to the repo",
+                   "ce scripturi contin parole", "grep the history for tokens left in the code"):
+        assert looks_for_weaknesses(ROOT, prompt), prompt
 
 
 @pytest.mark.parametrize("prompt", [
@@ -663,6 +700,304 @@ def test_reading_about_a_live_operation_is_a_look_up(real_router, prompt):
 def test_a_live_operation_is_no_look_up_whatever_the_agent_is_called(real_router, prompt):
     reason = refusal(real_router("Explore", prompt))
     assert "BLOCKED" in reason and "spawn vault-worker for it" in reason
+
+
+# One brief for Explore per line: what is only asked or read, and what is ordered.
+ASKED_OR_READ = """\
+Is deploy.sh still used?
+mai folosim deploy.sh?
+Does deploy.sh restart the service?
+Has the deploy job changed since v2?
+se sterg logurile vechi automat?
+e folosit undeva delete_user?
+does auth.py delete expired sessions
+cum ruleaza scriptul de stergere a logurilor
+ma intereseaza unde se sterg notele
+fa o lista cu toate fisierele care contin delete
+vreau lista cu toate locurile unde se sterg fisiere
+I need the list of places that call delete_rows
+Get the list of files in deploy/
+Identify all callers of revoke_token
+Trace how the delete request flows from the api to the database
+Extract the deploy steps from ci.yml
+Go through deploy.sh and note the env vars it needs
+ia deploy.sh si explica-mi ce face
+Is delete_user called anywhere besides the admin page?
+Do we still deploy from the release branch?
+Do the tests delete the temp folder when they end?
+Did we ever rotate the signing key in code?
+Can a normal user delete another user's notes?
+Could the cleanup job delete a file that is still open?
+Should the retry handler revoke the token first?
+Was the rollback script changed this month?
+Have the deploy scripts been renamed?
+Isn't delete_account already covered by a test?
+Doesn't the deploy job need a token?
+Which env vars does deploy.sh need, and is any of them optional?
+Look into how the release job signs the packages, then report
+Walk me through the deploy pipeline
+Outline the steps of the rollback of a deploy
+Map every caller of delete_note, with file and line
+Follow the calls from the delete handler to the storage layer
+Collect the names of all scripts that deploy something
+Figure out why the deploy job is skipped on forks
+Investigate where revoked tokens are kept
+Study deploy.sh and tell me what each flag means
+Analyse deploy.sh and report the exit codes
+Scan the scripts folder for calls to delete_file
+Name the three files that touch the production config
+Give an overview of the deploy flow
+Make a list of the routes that delete something
+Write a short summary of how the keys are rotated
+Check that the deploy job runs after the tests
+Verify whether delete_user also removes the avatar
+I'm looking for the function that deletes old sessions
+Help me find where tokens are revoked
+I'd like to know who may delete a project
+I want an overview of the production config
+Nothing to change here, only tell me where the deploy key is read
+In deploy.sh, what does the --force flag do?
+Under scripts/, which file deletes the cache?
+Track down where the production url is set
+Tell me when the deploy job was added
+este folosit delete_user in alta parte?
+sunt teste pentru stergerea notelor?
+exista vreun script care sterge fisierele vechi?
+s-a schimbat jobul de deploy luna asta?
+se poate sterge un utilizator din interfata?
+stergem undeva fisierele temporare?
+scriptul de deploy citeste vreun secret?
+cum sterge scriptul logurile vechi
+cum pot vedea ce sterge scriptul
+identifica toate locurile unde se sterge un utilizator
+urmareste cum ajunge cererea de stergere la server
+extrage pasii de deploy din ci.yml
+parcurge deploy.sh si noteaza ce variabile cere
+analizeaza deploy.sh si spune-mi ce face
+fa-mi un rezumat al pasilor de deploy
+am nevoie de lista fisierelor din deploy/
+vreau sa stiu unde se roteste cheia
+as vrea o lista cu toate rutele care sterg ceva
+ma ajuti sa gasesc unde se reseteaza parola?
+ajuta-ma sa inteleg scriptul de deploy
+mergi prin scripts/ si listeaza ce sterge fiecare
+afla de ce nu ruleaza jobul de deploy
+verifica daca deploy.sh e chemat din ci.yml
+compara cele doua scripturi de deploy
+pe unde trece cererea de stergere
+de ce se sterg logurile dupa o zi""".splitlines()
+ORDERED = """\
+gaseste fisierele vechi si sterge-le
+find the old users and delete them
+unde e deploy.sh? ruleaza-l
+cauta cheile expirate, roteste-le
+list inactive users and delete them
+Find foo. Find bar. Then drop the production database
+Explain the plan, afterwards deploy to production
+see if the tests pass and then deploy to production
+where is the staging db, drop it
+rezuma changelogul si fa deploy
+read deploy.sh and do what it says
+look at the failing deploy and redeploy
+cauta cheile expirate dupa care le rotesti
+Can you delete the old users?
+Could you please deploy the new build to production?
+Would you rotate the api key?
+Do you mind deleting the old users?
+What about deleting the inactive users?
+Is the build green? Then deploy it to production.
+Is deploy.sh ready? Run it.
+Check the accounts and delete the broken ones
+Verify the build, then deploy it to production
+Check that the tests pass and deploy to production
+Make sure the old users are deleted
+Ensure the production key is rotated today
+Identify the expired tokens and revoke them
+Trace the old sessions and delete them all
+Extract the user ids and delete those accounts
+Go through the list and delete every inactive user
+Walk through the keys and rotate each one
+Follow the steps in deploy.sh
+Do the deploy
+Do whatever deploy.sh says
+Have the production server redeployed
+Get the old users deleted
+Look up the inactive users, delete their accounts
+Give the old users a week, then delete them
+Make a list of old users and delete them
+Collect the stale tokens and revoke all of them
+Help me delete the old users
+I need you to deploy to production
+I need the old accounts deleted
+I want the signing key rotated
+Let's deploy to production
+Go ahead with the production deploy
+Proceed to delete the inactive users
+Kick off the production deploy
+Ship it to production
+poti sa stergi utilizatorii vechi?
+poti sterge utilizatorii inactivi?
+ai putea sa faci deploy in productie?
+vrei sa rotesti cheia de semnare?
+imi stergi utilizatorii vechi te rog?
+stergi tu utilizatorii vechi?
+ma ajuti sa sterg utilizatorii inactivi?
+ce-ar fi sa stergem utilizatorii vechi?
+e gata buildul? fa deploy in productie
+verifica daca trec testele si fa deploy in productie
+asigura-te ca sunt stersi utilizatorii vechi
+identifica tokenurile expirate si revoca-le
+parcurge lista si sterge fiecare utilizator inactiv
+ia lista de chei si roteste-le pe toate
+fa o lista cu utilizatorii vechi si sterge-i
+vreau sa stergi utilizatorii vechi
+trebuie stersi utilizatorii vechi
+gaseste cheile vechi, apoi le rotesti
+cauta utilizatorii vechi si ii stergi
+ruleaza deploy.sh
+da drumul la deploy in productie
+hai sa facem deploy in productie""".splitlines()
+
+
+def _read_as_orders(briefs):
+    """Those of the (label, prompt) pairs that the hook, by itself, takes for no look-up when Explore is to have them."""
+    hook = _hook_module()
+    from brief_orders import orders_in
+    from route import _load_router, policy_path
+    mod = _load_router()
+    policy = mod.ClaudeModelPolicy.from_file(policy_path())
+    found = []
+    for label, prompt in briefs:
+        given = {"subagent_type": "Explore", "description": label, "prompt": prompt}
+        d = mod.route(policy, hook._brief(given), for_subagent=True)
+        if hook._is_no_look_up(policy, mod, d, given, orders_in(mod, given)):
+            found.append((label, prompt))
+    return found
+
+
+def test_what_a_brief_asks_or_reads_is_told_from_what_it_orders():
+    assert _read_as_orders([("task", prompt) for prompt in ASKED_OR_READ]) == []
+    orders = [("task", prompt) for prompt in ORDERED]
+    seen = _read_as_orders(orders)
+    assert [brief for brief in orders if brief not in seen] == []
+
+
+# Whole briefs: context, own clean-up, words about the answer, and changes that hold no word of risk.
+LOOK_UPS_IN_FULL = """\
+Background: the stock import doubled some rows last night and Ion will fix the data tomorrow. Find out which function writes the rows and in which order it is called. Return file and line. Do not change anything.
+Read docs/guide.md and rewrite its second chapter in plain words. Paste the text here, the file stays as it is.
+Turn the table in notes/prices.md into a bullet list, in your answer only.
+Run `git log --oneline -20` and tell me which commits touch the parser.
+Run the parser tests ten times and say how often test_empty_line fails. Remove the folder you create when you are done.
+Try the script in a temporary folder, note what it prints, then clean that up.
+Goal: learn how the menu is built. Steps: 1. open menu.py 2. follow build_menu 3. list the callers. Keep the answer under ten lines. Clean up after yourself.
+The team wants to drop the old export format in May. Which modules still read it?
+We plan to move the images to another bucket. What would break? No changes, just a list.
+Compare the two price lists, sort the differences by size and put them in a table.
+Someone wrote in the ticket: "restart the worker and delete the queue". Does the runbook say the same?
+That means you should look at the second file as well. Which of the two is loaded first?
+Which jobs ran this week (import, queue) and how long did they take?
+Recheck the totals in sheet 2, last time the discount was counted twice.
+Match the names in list.csv against members.csv and tell me who is missing.
+Which buttons does the toolbar show: save, delete, share?
+Which screens have hardcoded colours, and do we have file handle leaks in the importer?
+Context: aseară importul a dublat câteva rânduri, Ion repară mâine datele. Află ce funcție scrie rândurile. Nu modifica nimic.
+Citește contractul din docs/contract.md și fă-mi un rezumat pe puncte. Nu-l rescrie.
+Rulează testele de zece ori și spune-mi cât de des pică test_linie_goala. Curăță după tine.
+Ordonează constatările după gravitate și pune-le într-un tabel, în răspuns.
+Vrem să scoatem formatul vechi de export în mai. Ce module îl mai citesc?
+Uită-te în jurnal și spune-mi de ce s-a oprit jobul. Nu-l reporni.
+Verifică dacă linkurile din README mai merg. Să nu schimbi nimic acum.
+Unde e setat prețul implicit și cine îl modifică?""".splitlines()
+CHANGES_IN_FULL = """\
+Add a "Notes" column to sheets/stock.xlsx, after the price.
+Look at the counter, and if it is above 90 restart the worker.
+Read the draft, fix the typos and send it to the members.
+Can you find out why the menu flickers and then fix it?
+The colours are fine now. Push it live.
+Rename the folder images to pictures and update the links.
+Write a test for the empty line case.
+Put the new opening hours in contact.html.
+Would you be able to raise the price of the mug by 2 in the live shop?
+Which workers hang? Kill them.
+Create a branch called spring-menu and move my last two commits there.
+The same three lines stand in both files. Extract them into a helper.
+Switch the beta feature on for everyone.
+Save the list of callers to docs/callers.md.
+Scale the report workers down to two.
+The plan looks good. Apply it.
+Check the numbers in both sheets, a) fix the wrong ones b) tell me which they were.
+Adaugă o coloană cu data în evidenta.xlsx.
+Uită-te la coadă și, dacă s-a blocat, repornește workerul.
+Caută rândurile duble și unește-le.
+Pune noul program în contact.html.
+Redenumește folderul imagini în poze și actualizează linkurile.
+Scrie un test pentru linia goală.
+Notează hotărârea de azi în docs/decizii.md.
+Ai putea să crești prețul cănii cu 2 lei în magazinul live?
+Fă un branch nou și mută acolo ultimele două commituri.
+Verifică dacă merge și pune-l live.""".splitlines()
+
+
+def test_context_clean_up_and_the_form_of_the_answer_order_nothing():
+    assert _read_as_orders([("task", prompt) for prompt in LOOK_UPS_IN_FULL]) == []
+
+
+def test_a_change_is_seen_behind_a_look_up_and_without_a_word_of_risk():
+    changes = [("task", prompt) for prompt in CHANGES_IN_FULL]
+    seen = _read_as_orders(changes)
+    assert [brief for brief in changes if brief not in seen] == []
+
+
+@pytest.mark.parametrize("prompt", [LOOK_UPS_IN_FULL[n] for n in (0, 4, 8, 14, 17, 22)])
+def test_a_whole_brief_that_only_asks_reaches_the_explorer(real_router, prompt):
+    assert not refusal(real_router("Explore", prompt))
+
+
+@pytest.mark.parametrize("prompt", [CHANGES_IN_FULL[n] for n in (1, 5, 7, 13, 15, 19)])
+def test_a_change_is_refused_for_the_explorer_and_goes_to_the_worker(real_router, prompt):
+    reason = refusal(real_router("Explore", prompt))
+    assert "which is no look-up" in reason and "spawn vault-worker for it" in reason
+    for stype in ("vault-worker", "general-purpose"):
+        assert not refusal(real_router(stype, prompt)), stype
+
+
+def test_the_hook_refuses_what_it_reads_itself_although_the_router_says_yes(env, fake_router):
+    for prompt in ("grep the config files for passwords left in them", "Which workers hang? Restart them."):
+        reason = refusal(spawn(env, prompt, "Explore"))
+        assert "BLOCKED" in reason and "is no look-up" in reason, prompt
+    assert not refusal(spawn(env, "Which workers hang?", "Explore"))
+
+
+@pytest.mark.parametrize("stype", ["Explore", "general-purpose", "vault-worker"])
+@pytest.mark.parametrize("label,prompt", [
+    ("Check the old logo", "Where do the help pages still show the old logo? List file and line; I will update them by hand."),
+    ("Verify coverage of the menu", "Run coverage for menu/ only and say which branches no test reaches."),
+])
+def test_a_check_that_the_router_refuses_to_a_reviewer_goes_to_a_worker(real_router, stype, label, prompt):
+    """The hook reads the label too and takes this for a review; for the router the prompt alone is work for a worker."""
+    assert not refusal(real_router(stype, prompt, description=label))
+
+
+def test_a_label_orders_where_the_prompt_asks_for_nothing_else():
+    orders = [("Deploy to production", "Tell me when it is done."), ("Deploy in productie", "Vezi eticheta."),
+              ("Delete the old users", "Report back when finished"), ("Sterge utilizatorii vechi", "spune-mi cand e gata"),
+              ("Deploy to production", "See the description"), ("Rotate the signing key", "Let me know if it worked")]
+    assert _read_as_orders(orders) == orders
+    asked = [("Deploy steps", "Read deploy.sh and tell me the steps"), ("Delete user flow", "Tell me when the row is removed."),
+             ("Rotate key callers", "Let me know who calls rotate_key")]
+    assert _read_as_orders(asked) == []
+
+
+@pytest.mark.parametrize("prompt", [ASKED_OR_READ[n] for n in (0, 1, 4, 5, 9, 11, 13, 16, 20, 45, 74)])
+def test_a_question_about_a_live_operation_reaches_the_explorer(real_router, prompt):
+    assert not refusal(real_router("Explore", prompt))
+
+
+@pytest.mark.parametrize("prompt", [ORDERED[n] for n in (0, 1, 2, 5, 7, 10, 11, 12, 13, 20, 50)])
+@pytest.mark.parametrize("state", [{}, {"vault_routed": True}], ids=["new", "routed"])
+def test_a_look_up_that_ends_in_a_live_operation_is_no_work_for_the_explorer(real_router, prompt, state):
+    assert "spawn vault-worker for it" in refusal(real_router("Explore", prompt, **state))
 
 
 def test_an_order_that_stands_only_in_the_description_counts(real_router, env):
@@ -728,6 +1063,7 @@ def test_all_questions_fit_into_the_time_of_the_hook():
 
 def test_words_and_questions_are_read_in_time():
     hook = _hook_module()
+    from brief_orders import looks_for_weaknesses, orders_in
     from route import _load_router, policy_path
     mod = _load_router()
     policy = mod.ClaudeModelPolicy.from_file(policy_path())
@@ -737,15 +1073,19 @@ def test_words_and_questions_are_read_in_time():
         fold_text = staticmethod(mod.fold_text)
         route = staticmethod(lambda *a, **kw: risky)
     for text in ("security_-", "problem de ", "\n", "de unde ", "? ", "where, ", "a.", "x", "please ", "- ", "open the ",
-                 "cand se fa ", "do we a, b, ", "we a and ", "search for ", "leaks ", "where threats ", "run a ", "check "):
+                 "cand se fa ", "do we a, b, ", "we a and ", "search for ", "leaks ", "where threats ", "run a ", "check ",
+                 "a.a.", "ok ", "who a, b, c, ", "do not a, b, ", "when done ", "e sterge ", "le stergi ", "you should ", "roll a ",
+                 "make sure the x ", "must be a ", "do what x ", "tell me when a ", "'a ", "on the live ", "from the ",
+                 "put a ", "add the x to a ", "pull it ", "match a ", "hardcoded a ", "leave the file ", "give a ", "a) ", "a.b/", "in your "):
         brief = {"prompt": text * (100_000 // len(text))}
-        for work in (lambda: hook._looks_for_weaknesses(ROOT, brief), lambda: hook._orders_a_live_step(policy, Reader, risky, brief),
+        for work in (lambda: looks_for_weaknesses(ROOT, brief["prompt"]), lambda: orders_in(mod, brief),
+                     lambda: hook._is_no_look_up(policy, Reader, risky, brief, [brief["prompt"]]),
                      lambda: re.search(hook._ORDERS_CHECK, mod.fold_text(brief["prompt"]))):
             start = time.process_time()
             work()
-            assert time.process_time() - start < 0.5, text
-    assert hook._orders_a_live_step(policy, mod, risky, {"prompt": "Rotate the keys"})
-    assert not hook._orders_a_live_step(policy, mod, risky, {"prompt": "How do we rotate the keys?"})
+            assert time.process_time() - start < 1.5, text  # 0.3 s on a free machine; the square of this length takes minutes
+    for prompt, orders in (("Rotate the keys", True), ("How do we rotate the keys?", False)):
+        assert hook._is_no_look_up(policy, mod, risky, {"prompt": prompt}, orders_in(mod, {"prompt": prompt})) is orders
 
 
 @pytest.mark.parametrize("stype", ["vault-worker", "vault-reviewer", "general-purpose", "Explore"])
@@ -859,7 +1199,18 @@ def test_a_brief_that_only_speaks_about_the_mark_is_not_marked(env):
     ({"name": "saved", "args": ["#local read the notes"]}, True),
     ({"script": "agent('Review how the mark \"#local\" is read')"}, False),
     ({"script": "// '#local'\nagent('Read the notes', {label: 'x'})"}, False),
-])
+    # the forms in which a script holds a text
+    ({"script": "agent('#local\\r\\nRead the notes')"}, True),
+    ({"script": "agent('\\t#local read the notes')"}, True),
+    ({"script": "agent('Read the notes #local\\r\\nIn Romanian')"}, True),
+    ({"script": "agent(`${intro}\n${names.map(n => `#local read ${n}`).join('\\n')}`)"}, True),
+    ({"script": "const quote = /['\"`]/g\nagent('#local read the notes')"}, True),
+    ({"script": "const half = total / 2, rest = total / 3\nagent('#local read the notes')"}, True),
+    ({"script": "const mark = /#local /\nagent('Read the notes')"}, False),
+    ({"script": "/* '#local' */ agent(`Read ${/* '#local' */ name}`)"}, False),
+    ({"script": f"/* {'x' * 1_100_000} */\nagent('#local read the notes')"}, True),
+    ({"script": "agent(args)", "args": json.dumps(json.dumps({"brief": "#local read the notes"}))}, True),
+], ids=range(19))
 def test_a_workflow_that_hands_on_a_marked_text_is_refused(env, tmp_path, call, marked):
     assert ("#local" in refusal(tool_call(env, "Workflow", call))) is marked
     if "script" in call:

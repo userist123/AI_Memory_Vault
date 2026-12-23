@@ -121,9 +121,10 @@ def texts(value) -> Iterator[str]:
     rest = [value]
     while rest:
         value = rest.pop()
-        if isinstance(value, str) and value.lstrip()[:1] in ("{", "["):
+        if isinstance(value, str) and value.lstrip()[:1] in ("{", "[", '"'):
             try:
-                value = json.loads(value)
+                rest.append(json.loads(value))  # may be a JSON text again
+                continue
             except (ValueError, RecursionError):
                 pass
         if isinstance(value, str):

@@ -46,14 +46,20 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   A brief for `Explore` is put to the router by what it says: a look-up or a summary at medium risk as `Explore`; at high risk
   ("where is the password checked") as `vault-worker`; at critical risk as `Explore`, which the router refuses; a review, design or
   frontier brief as `vault-reviewer`; an implementation, or a brief of no known class, as `vault-worker`. The risk floor still picks
-  the model. When the router refuses a look-up at medium risk, as this hook read it, because it reads a high risk itself
-  ("who calls delete_user") or knows no class for it, the answer for `vault-worker` counts.
-  Two kinds of briefs only bear the name of a look-up. `Explore` is refused for them whatever receipt exists, and so is another
-  agent whose brief would have been put as a look-up: one that searches for security problems or for secrets lying open
-  (`signals.weaknesses` of `04_CONFIG/agent_router.json` and a few words of the hook), and one that orders a live operation or, with
-  no known class, names a critical step. A question about the place of a thing that is named after a weakness ("which test covers the
-  vulnerability scanner") is no such search, and to read, list or ask about a deploy or a deletion orders none. An operation only the
-  router recognises is refused for `Explore` when no receipt exists. A Bash call counts as a router receipt only when it is ONE plain command (no `;` `&` `|` redirect,
+  the model. When the router refuses the reviewer or the look-up although a worker may do the work ("who calls delete_user", a
+  check whose answer is a table), the answer for `vault-worker` counts.
+  `Explore` only looks things up, so `lib/brief_orders.py` reads the brief clause by clause, in English and Romanian, and names what
+  it orders. For `Explore` any order counts, whatever the class or risk of the brief, and no earlier receipt covers it: the refusal
+  quotes the order (`it orders "restart the worker", which is no look-up`) and names the subagent the router accepts. A question, a
+  ban, a plan the brief only tells about, a quotation, words about the answer ("put them in a table", "rewrite the chapter here"),
+  the clean-up of the agent's own temporary files and a command that only reads (`git log`) order nothing. A search for security
+  problems or for secrets lying open (`signals.weaknesses` of `04_CONFIG/agent_router.json` and a few words of the hook) is refused
+  as well and goes to `vault-reviewer`; a question about the place of a thing that is named after a weakness ("which test covers the
+  vulnerability scanner") is no such search. The same holds for another agent only where its brief would have been put as a look-up
+  and searches for weaknesses, orders a step on a live system (deploy, delete, rotate) or, with no known class, names a critical one.
+  Limits: the reading goes by words, so it errs in both directions. A change that no verb names ("hold the 17:00 file") passes, and
+  a look-up at critical risk ("show the git history of x") stays refused for `Explore`.
+  A Bash call counts as a router receipt only when it is ONE plain command (no `;` `&` `|` redirect,
   backtick, `$(`, newline or comment) whose interpreter is a recognised launcher (python/python3/py [-3], `uv run python`,
   behind `env`/`VAR=x`) and that runs `-m routing.route_cli route|dispatch` or its launcher `-m cognitive_core.route_cli
   route|dispatch` (module form only, never inside `-c`; `advise` is no receipt) or the
@@ -180,8 +186,9 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   session tier + note; unclassified without `model` and an agent default (frontmatter `model:` or `CLAUDE_CODE_SUBAGENT_MODEL`)
   above the session tier -> `updatedInput.model` = session tier + note. `#escalate` allows with a note.
 - A read-only role of this skill (`Explore`, `check-runner`, `dfir-analyst`) keeps look-up and check work inside its own tier
-  range, so `model: opus` becomes sonnet there. For other work an explicit stronger model is kept up to the session tier, and
-  implementation work never runs below the model of its class, whatever the caller names.
+  range, so `model: opus` becomes sonnet there. To run tests or a linter is such a check; to write a test, or to work until they
+  pass, is not. For other work an explicit stronger model is kept up to the session tier, and implementation work never runs below
+  the model of its class, whatever the caller names.
 - R2-1: the agent default is read from the project `.claude/agents/<type>.md`, then the user `~/.claude/agents/<type>.md`
   (matched by directory listing; the type name is never a path). A plugin type (`a:b`), a path-like name, a non-built-in
   type with no agent file, an unreadable file or an unrecognised `model:` is UNKNOWN -> session tier + note, even with

@@ -1,0 +1,516 @@
+"""What the brief of a subagent orders, read from its words. Stdlib only; hook_agent_model.py asks it inside the Vault.
+
+`Explore` looks things up on the cheapest model. So the gate has to tell "which script deletes the old users" from "delete
+the old users", and "which test covers the vulnerability scanner" from "find the vulnerabilities". The text is cut into
+clauses, and each one is judged by how it opens: with a question, a verb of looking, a ban, a word about the answer ("keep
+it short"), or a verb that does something. Statements, nouns ("the deploy steps") and quotations order nothing: most briefs
+have context, and a look-up refused for its context costs a whole round.
+
+The words are folded (lower case, no diacritics) and looked up in sets; the few patterns run in time linear to the text.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+
+def _set(words: str) -> frozenset:
+    return frozenset(words.split())
+
+
+# ---- how a text is cut
+_SENTENCE = re.compile(r"([.;!?](?=\s|$)|\n)")
+_CLAUSE = re.compile(r"[,:](?=\s|$)|(?<=\s)(?:[-–—]{1,3}|&|[=-]>|→)(?=\s)|\(?\b(?:\d{1,2}|[a-z])\)(?=\s)"
+                     r"|\b(?:and|then|but|afterwards|after (?:that|this)|si|apoi|dar|iar|atunci(?! cand)|dupa (?:aia|aceea|asta|care))\b(?!-)")
+_NEW_ORDER = r"(?!\w+ (?:it|them)\b|\w+-(?:l|o|le|i)\b)"  # "where is the key and rotate it" is a question and an order
+_WORD = r"(?<![\w-])[\w-]{1,40}"
+_ONE_THING = re.compile(  # runs of words that belong together although commas and "and" stand in them
+    # "who can create, edit or delete a project", "scripts that build and deploy it", "how to stop and delete a job"
+    r"\b(?:(?:do|does|did|can|could|would|should|may|might|will)(?! you\b)(?: [^\s,]+){1,3}|(?:poate|pot|putem)(?: [^\s,]+){1,3}"
+    r"|(?:we|they|who|cine) [^\s,]+|(?:that|which) (?!\w*s\b|(?:the|an?|it|all|every\w*|each|our|your|this|these|no\w*|any\w*|you|we|they)\b)\w+"
+    r"(?: [^\s,]+){0,2}|(?:how|when|where|whether|scripts?|jobs?|functions?|commands?|code|steps|used|ways?|able|allowed|permission) to \w+"
+    rf"(?: [^\s,]+){{0,2}})(?:, \w+){{0,6}},? (?:and|or|si|sau) {_NEW_ORDER}"
+    # "do not edit files, run migrations or deploy anything"
+    r"|\b(?:do not|don't|dont|never|nu|without|fara|no|cannot|can't)\b[^.;:!?\n]{1,200}?,? (?:or|nor|sau|nici) "
+    rf"|\b(?:do not|don't|dont|never|nu|without|fara(?: sa)?) \w+(?:, \w+){{0,6}},? (?:and|si) {_NEW_ORDER}"
+    # "build, test and deploy", "(production, deploy, delete, rotate)", "the steps of build and deploy"
+    rf"|{_WORD}(?:, [\w-]{{1,40}})+,? (?:and|or|si|sau) [\w-]{{1,40}}(?![\w-]| \w)|{_WORD}(?:, [\w-]{{1,40}}){{2,}}(?![\w-]| \w)"
+    r"|\b(?:of|for|about|between|during|like|words?|de|pentru|despre|intre|cuvintele) [\w-]{1,40} (?:and|or|si|sau) [\w-]{1,40}(?![\w-])")
+_MY_PLAN = re.compile(r"\W*(?:here(?:'s| is| are)|this is|asta e|acesta e|iata) (?:(?:my|our) \w+|(?:planul|ideea) (?:meu|mea|nostru|noastra))\b[^:]{0,60}:")
+_QUOTED = re.compile(r""""[^"\n]{1,300}"|`[^`\n]{1,300}`|[„“«][^„“”«»"\n]{1,300}[”“»"]|(?<!\w)'[^'\n]{2,300}'(?!\w)""")
+
+# ---- what stands before the verb
+_COURTESY = (r"(?:any chance )?(?:you|we) could|any chance|would you be able to|(?:can|could|would|will) you(?: mind)?|do you mind"
+             r"|(?:is it|(?:would|might|could) it be) possible(?: for you)? to|is there (?:a|any) (?:way|chance) (?:you|we) (?:can|could)"
+             r"|(?:what|how) about(?: (?:we|you))?|why (?:don't (?:you|we)|not)"
+             r"|(?:poti|puteti|(?:ai|ati) putea|vrei|vreti|(?:ma|ne) ajuti|ajuta(?:ti)?-(?:ma|ne)|(?:ce|cum)[ -]ar fi|s-ar putea|se poate|(?:e|ar fi) posibil) sa(?:-(?:mi|ne))?"
+             r"|poti|puteti|(?:ai|ati) putea")
+_ASKED_NICELY = re.compile(rf"\b(?:{_COURTESY})\b")
+_OURS = re.compile(r"\b(?:(?:i|we) (?:want|need|have|must|should|would like|plan|intend|am going|are going)(?: to)?|i'd like to)\W*$")
+_PREFIX = re.compile(
+    rf"\W*(?:(?:{_COURTESY}|please|pls|kindly|te rog|va rog|rog|hi|hello|hey|salut|buna|ok|okay|yes|da(?=,)|now|just|also|first|next|finally|only|so|therefore|deci|asadar|asa ca"
+    r"|acum|doar|numai|intai|mai(?! mult)|sa|imi|ne|tu|you (?:should|must|can|may|have to|need to)|(?:i|we) (?:want|need|would like) you to"
+    r"|i'd like you to|let's|let us|help (?:me|us)(?: to)?|(?:remember|be sure|don't forget|do not forget|never forget) to"
+    r"|(?:make sure|ensure)(?: that)? (?:you|we|to)|where (?:possible|needed|necessary|appropriate|applicable)|unde (?:se poate|e posibil|e cazul)"
+    r"|(?:i|we) (?:want|need|have|must|should|would like|plan|intend|am going|are going)(?: to)?|i'd like to|(?:it's |it is )?time to"
+    r"|(?:(?:nu|sa) uit(?:a|ati|i)|vreau|vrem|(?:ar )?trebui[ae]?|am nevoie|as (?:vrea|dori)|hai|haideti|vezi|ai grija|e timpul|asigura-te ca)"
+    r" sa(?:-(?:mi|ne))?|asigura-te ca)\b\W*)*")
+_EDGE = "\"'`()[]{}<>*,.;:!?„“”«»‘’"
+
+# ---- how a clause opens
+_ASKS = _set("where what which who whom whose how why is are was were does did has had isn't aren't wasn't weren't doesn't didn't hasn't"
+             " unde ce care cine cat cata cati cate exista avem")
+_AUXILIARY = _set("do don't have haven't can can't could should will would may might must shall")
+_SUBJECT = _set("we they i he she it the a an any anyone anybody there this that these those our my all someone people")
+_BEFORE_A_QUESTION = _set("in on at from by for with of to under inside de din pe la cu pentru")
+_CONDITION = _set("if when whenever once after before unless until while as daca cand dupa inainte cum imediat odata pana")
+_ONCE = _set("termini terminati poti puteti apuci ajungi intri esti e sunt ai ati am au trec se vrei doresti zici spui ar")
+_BANS = _set("don't dont not never no without avoid nu fara nici niciun nicio")
+_NOTHING = _set("nothing none nobody no nimic")
+_READS = _set(
+    "read show list quote explain describe summarize summarise find locate search grep look inspect cat view see know understand learn return"
+    " report count compare check verify review audit confirm trace identify determine enumerate outline investigate study analyze analyse examine"
+    " scan browse collect gather mention extract map name cite print diff skim flag document draw sketch clarify diagnose answer follow tell let"
+    " note walk proofread spellcheck explore survey inventory crawl assess evaluate judge hunt probe interpret overview summary citi citit vad stiu stim stii sti stiti"
+    " derive infer deduce calculate compute itemize itemise tabulate catalogue catalog classify categorize categorise characterize characterise measure"
+    " observe monitor contrast distinguish detect discover spot track tally sum chart plot visualize visualise transcribe recap restate reason argue justify"
+    " critique grade rate score research consult correlate reconstruct retrieve pinpoint quantify peek glance eyeball scour scrutinize scrutinise detail"
+    " elaborate discuss illustrate indicate unpack dissect corroborate cross-reference ascertain gauge appraise advise validate profile time benchmark query"
+    " vezi zi exista")
+_READS_RO = tuple(
+    "citest citeasc arat spui spune explic descri listeaz listez caut gaseas gases enumer insir rezum uita-t uitat inteleg inteleag identific extrag"
+    " extrage parcurg analiz studi examin investig cercet adun determin afla afli afis mention preciz numar verific urmar compar raport notea descoper"
+    " diagnost confirm clarific lamur raspun evalu inventar calcul deduc estim clasific consult observ masoar masur evidenti puncteaz sintetiz schit desen"
+    " ilustr specific indic detali justific argument interpret tradu reformul sumariz confrunt transcri recapitul recomand suger propun cercet test".split())
+_TO_ME = _set("me us mi ne")
+_LIST = _set("list lists overview summary outline inventory description explanation count breakdown name names number numbers line lines path paths place"
+             " places table map diagram report search grep review check pass comparison scan sweep read diff survey analysis trace lookup look idea"
+             " picture sense walkthrough lista listei rezumat inventar descriere tabel harta numele numarul raport cautare verificare comparatie analiza"
+             " trecere sinteza explicatie schema")
+_LOOKS_AGAIN = re.compile(r"re-?(?:check|verif|read|count|calculat|comput|confirm|examin|trac|evaluat|assess|visit|valid)\w*|match (?:\S+ ){1,12}?(?:against|with)\b")
+# Words about the answer or about how to look; whatever follows them orders nothing.
+_HOW = _set(
+    "include skip ignore keep use limit group sort order state assume focus stay exclude omit attach highlight separate treat consider be pay think"
+    " wait try stick prefer restrict cover say provide produce output respond reply present rank split label mark remember watch mind expect spend"
+    " draft propose suggest recommend estimate guess decide choose pick format begin end stop limit hold accept trust foloseste folosi ignora sari"
+    " pastreaza lasa grupeaza sorteaza ordoneaza limiteaza incepe ramai evita marcheaza trateaza presupune alege propune sugereaza recomanda estimeaza"
+    " omite tine scrie asteapta incearca mask redact hide shorten translate paraphrase"
+    " double-check cross-check tick weigh bear base want need wish hope like aim err lean default timebox combine collapse condense trim dedupe deduplicate")
+# "Add an option", "create the branch" change the project; "add a column for the owner", "create a table of the callers" do not.
+_CHANGES = _set("add bump create build generate rename move install adauga creeaza genereaza redenumeste instaleaza pune")
+_ANSWER_PART = _LIST | _set(
+    "column columns row rows note notes section sections heading headings bullet bullets link links reference references citation citations example"
+    " examples score scores confidence percentage verdict reason reasons quote quotes snippet snippets excerpt excerpts chart timeline matrix ranking"
+    " answer total totals word words sentence sentences paragraph sum hypothesis conclusion recommendation recommendations proposal draft estimate"
+    " understanding title label on through aside coloana coloane rand randuri nota linii linia cale calea caile exemplu exemple sectiune concluzia"
+    " concluzie scurt scurta raspuns raspunsul tabel tabelul fiecare accent ordine sursa sursele propozitie paragraf titlu procent intai")
+_WRITES_CODE = re.compile(r"(?:write|scrie) (?:(?:an?|the|some|new|missing|unit|regression|more|small|short|simple|un|o|niste) )*"
+                          r"(?:tests?|script|code|function|module|class|patch|migration|config|hook|handler|teste|test|cod|functie|clasa|modul)\b"
+                          r"(?! (?:names?|paths?|plans?|reports?|results?|lists?|summary|reviews?|coverage|ideas?|matrix)\b)")
+_NAMES_A_FILE = r"(?!https?_?:)[\w./~-]*\w[./]\w[\w./-]*|readme|changelog|todo|makefile|dockerfile"
+# "add a column to costs.xlsx", "trece asta in docs/instalare.md", "make en.json", "pull it into a constant"
+_INTO_A_FILE = re.compile(
+    r"(?:(?:write|save|put|add|store|dump|append|insert|export|copy|paste|scrie|salveaza|copiaza|adauga) (?:(?!wh\w+ |how |that |ce |care |unde )\S+ ){1,8}?(?:to|into)"
+    r"|(?:put|insert|append|save|pune|trece|baga|adauga|scrie|salveaza|muta) (?:(?!wh\w+ |how |that |ce |care |unde )\S+ ){1,8}?(?:in|la))"
+    rf" (?:(?:the|a|file|fisierul) )*(?:{_NAMES_A_FILE})(?![\w-])"
+    # "note every TODO in src/a.py" is a look-up, "noteaza hotararea in docs/decizii.md" is not
+    r"|(?:note|log|record|noteaza) (?:\S+ ){1,8}?(?:in|into|la) [\w./~-]*\w\.(?:md|txt|docx?|odt|xlsx?|ods|csv)\b"
+    r"|(?:in|la) (?:readme|changelog|todo) (?:pune|scrie|adauga|trece|noteaza)\b"
+    rf"|(?:make|create|generate|build|write|save|fa|creeaza|genereaza|scrie|salveaza) (?:(?:the|a|new|file|fisierul|un) )*(?:{_NAMES_A_FILE})(?![\w-])"
+    r"|(?:pull|extract|factor|split|break|lift|hoist|scoate|extrage) (?:\S+ ){1,8}?(?:into|in) (?:an? |its |their |the |new |own |separate |shared |common |un |o )*"
+    r"(?:constants?|functions?|helpers?|modules?|class(?:es)?|files?|variables?|components?|methods?|hooks?|packages?|constanta|functie|modul|clasa|fisier)\b")
+# Texts that are turned into others. They stay as they are when the brief wants the result in the answer.
+_RESHAPES = _set("convert turn rewrite reword rephrase translate shorten sort order reorder rearrange format transform simplify polish proofread adapt restructure"
+                 " ordoneaza sorteaza rescrie transforma converteste traduce scurteaza reformuleaza simplifica aranjeaza formateaza")
+_FOR_THE_ANSWER = re.compile(
+    r"\b(?:in|into) (?:your|the) (?:answer|reply|response|chat)\b|\b(?:give|paste|return|send|show|bring|hand)\w* (?:\S+ ){0,5}?(?:(?:back )?to me|back here|here)\b"
+    r"|\bshown (?:only )?here\b|\bin (?:chat|raspuns)\b|\b(?:da|arata|scrie|trimite|lipeste)-?mi\b|\bfile (?:itself )?stays\b"
+    r"|\b(?:leave|keep) (?:the |every |all |both )*(?:original |source )?(?:files?|workbooks?|documents?|sheets?|originals?)\b.{0,20}\b(?:is|are|untouched|unchanged|alone)\b"
+    r"|\b(?:do not|don't|dont|nu|without|fara sa) (?:edit|chang|modif|touch|rewrit|overwrit|rescri|schimb|ating)\w* (?:the |any |that |this )*(?:files?|fisier\w*|document\w*|original\w*)\b")
+# These change something as a rule only when the clause names something live.
+_MILD = _set(
+    "put add write create build make get give take save store paste copy rename move install open fetch load parse test reproduce simulate compile"
+    " start leave set send post pull run execute launch trigger switch bring generate prepare do have go work turn point change update pune ia"
+    " deschide creeaza adauga genereaza pregateste copiaza")
+# The names of live operations. Alone, or before a thing of theirs, they are nouns: "deploy script", "release notes".
+_ACTS = _set(
+    "deploy redeploy release publish unpublish push launch reset restart reboot delete remove drop purge wipe destroy truncate erase rotate revoke"
+    " disable enable migrate replace fix repair patch kill regenerate renew expire invalidate overwrite rewrite revert merge apply force nuke promote"
+    " ship restore recreate backfill flush scale replay trigger dispatch cancel clear clean empty evict terminate suspend unlock block grant rollback"
+    " rerun resend retag tag import sync swap evacuate anonymize anonymise reindex re-deploy re-run proceed")
+_THINGS = _set(
+    "step script job flow pipeline config configuration setting code route button target history path logic handler endpoint workflow process stage"
+    " procedure command phase method page form permission operation request call event hook test check gate section block link icon menu dialog"
+    " statement confirmation environment role version tag window schedule guide doc documentation checklist runbook playbook template notification"
+    " policy loop counter timestamp date time status error failure issue problem warning message output report part note log key branch file attempt"
+    " marker action rule flag option mode mechanism function helper service manager controller module class table column field queue worker strategy plan"
+    " candidate day night week frequency count rate limit token email mail of")
+_DETERMINERS = _set("the a an it them all every each any our my your his her their its this that these those both one everything everyone anything"
+                    " another whatever")
+_NO_VERB = _set(
+    "a an the this that these those it they we you he she i there here all both each every any some no none one two three in on at for with of to from by"
+    " about into onto over under after before during through via per between across against around behind below beside besides beyond despite inside"
+    " outside near since toward towards until till upon within without like as than except plus minus unlike and or but nor so yet because if when"
+    " while although though whereas unless once whether only even also then now maybe perhaps probably again still already soon later earlier today"
+    " yesterday tomorrow tonight sent wrote made took got ran broke gave saw found left lost built kept told brought went came said had half most"
+    " much many more less few several such same other own last next second third given instead regardless apart both either neither thanks sorry goal"
+    " task context scope limits result reason example step")
+_STATES = _set("is are was were has have had does doesn't did didn't isn't aren't wasn't broke breaks failed fails fail went goes took takes happened"
+               " happens keeps kept stopped started seems looks worked needs e este sunt era erau au are")
+_RELATIVE = _set("that which who where whose when if because since until while care ce unde cand daca cine cum")
+_NO_RUN = _set("test tests testele teste check checks lint lintul linter linterul pytest grep rg ls cat find help --help -h --version --dry-run dry status"
+               " --list --check search query-plan testul suite unit build typecheck tsc mypy ruff eslint benchmark benchmarks profiler")
+_ONLY_LOOKS = re.compile(  # "run git ls-files", "run `make -n` at most", "ruleaza openssl doar de citire"
+    r"(?:re-?)?(?:run|execute|use|try|rule?az\w*|rulezi|execut\w*) (?:(?:(?:the|a|also|just|only|doar|numai|command|comanda|plain|simple|quick) )*"
+    r"(?:git[ _](?:log|show|diff|status|ls-files|ls-tree|grep|blame|reflog|shortlog|rev-parse|rev-list|describe|cat-file)|ripgrep|head|tail|wc|stat|du|df|ps"
+    r"|which|tree|jq|sed_-n|make_-n|dig|nslookup|sha\d+sum|md5sum|cksum|cloc|coverage|strings|exiftool|ffprobe|mediainfo|pdfinfo|pdftotext|ping)(?:_[^\s&|;<>$]*)?(?![\w&|;<>$-])|.*\b(?:read-only|read only|(?:doar|numai) (?:de |in )?citire)\b)")
+_A_TEST = re.compile(r"\b(?:tests?|specs?|suite|teste|testele|testul|lint\w*|benchmarks?)\b|\btest_\w|\w_test\b")
+_ONLY_SHOWS = re.compile(r"--dry-run\b|\bdry run\b|--help\b|--check\b|--list\b")
+_SQL = re.compile(r"\b(?:run|execute|ruleaza|executa) (?:an? |the |un )?(?:sql )?(?:update|delete|drop|truncate|alter|insert)\b")
+_LIVE = re.compile(r" (?:to|on|onto|into|in|against|across|over|from|pe|peste|din) (?:(?:the|our|a|real|live|public|shared|cea|cel|baza|de) )*"
+                   r"(?:prod\w*|staging|live|npm|pypi|package index|app store|play store|servers?|serverul|(?:package |container |docker |npm )?registry|cluster|cdn|dns|baza reala)\b")
+_LIVE_WORD = re.compile(r"\b(?:prod|production|productie|staging|live (?:sites?|servers?|systems?|db|databases?|data|clusters?|shop|service|environment|bot))\b")
+_A_RELEASE = re.compile(r"\b(?:create|make|do|cut|start|run|trigger|launch|issue|push|give|get|da|dai|dati|dam|fa|faci|faceti|facem|fac|porneste|lanseaza)"
+                        r"(?:-(?:i|le|l|o))? (?:(?:it|them|an?|the|new|another|quick|full|production|un|o|inca) )*"
+                        r"(?:re)?(?:deploy\w*|release\w*|rollback|hotfix|push|flush|restart|failover|drumul)\b")
+_PARTICLE = re.compile(r"(?:roll|bring|take|turn|shut|switch|kick|spin|scale|lock|log|cut|blow|get|knock|tear|power|set|put|wipe|ship|push|phase)"
+                       r" (?:\S+ ){0,10}?(?:back|down|off|offline|live|away|rid|out)\b(?! (?:how|what|which|where|why|who|whether|of (?:the )?(?:list|answer))\b)")
+_ON = re.compile(r"(?:turn|switch) (?:\S+ ){0,6}?on\b(?=\W*$| (?:now|again|for|in|at)\b)")
+_GERUND = re.compile(r"(?:delet|remov|drop|purg|wip|destroy|truncat|eras|rotat|revok|deploy|releas|publish|push|reset|restart|runn|execut|trigger|apply"
+                     r"|merg|shipp|flush|scal|switch|disabl|enabl|mov|restor)\w*ing")
+_RO_ACT = re.compile(
+    r"(?:sterg(?:e|i|eti|em)?|rot(?:este|esti|iti|im|esc|i)|(?:public|urc|mut|schimb|elimin|revoc|modific|repar|aplic|execut|anul|arunc|curat)(?:a|i|ati|am)?"
+    r"|inlocui(?:este|esti|ti|m|esc)?|(?:rul|lans|reset|actualiz|restaur|restart|dezactiv|activ|fort|migr|anul|bloch|debloch|corect|set|configur|dezinstal"
+    r"|sincroniz|redeploy|scal|recre|promov|public)-?(?:eaza|ezi|ati|am|ez)|(?:lans|reset|actualiz|restaur|restart|dezactiv|migr|promov)a"
+    r"|gol(?:este|esti|iti|im|esc|i)|(?:re)?porn(?:este|esti|iti|im|esc|i)|opr(?:este|esti|iti|im|esc|i)|distrug(?:e|i|eti|em)|mar(?:este|esti|iti)"
+    r"|micsor(?:eaza|ezi|ati)|suprascri(?:e|i|eti)|repu(?:ne|i|neti)|trimit(?:e|i|eti)|intoarc(?:e|i|eti)|readu(?:ci|ceti)?|scoa(?:te|teti)|scoti"
+    r"|inchi(?:de|zi|deti)|initi(?:aza|ezi|ati)|ridic(?:a|i|ati)|cobo(?:ara|ri|rati)|cre(?:ste|sti|steti)|redu(?:ci|ceti)?)")
+_FIRST_PERSON = re.compile(r"\w+(?:em|im|am|ez|esc)|sterg|public|schimb|mut|urc|repar|aplic|elimin|execut|modific|revoc|arunc|trimit|distrug|curat|fac")
+_TOGETHER = re.compile(r"\b(?:hai|haideti|(?:ma|ne) ajuti|ajuta(?:ti)?-(?:ma|ne)|(?:ce|cum)[ -]ar fi) sa")
+_HABIT = _set("automat noaptea zilnic saptamanal lunar cand daca prea foarte singur singura mereu periodic bine prost greu incet")
+_WHERE_IT_RUNS = _set("la de din cu in doar intr-un intr-o")  # "ruleaza la 3", "porneste cu Windows", but "sterge din baza conturile"
+_HARMLESS_CLITIC = _set("pune scrie trimite arata spune da zi fa ia noteaza lasa pastreaza tine citeste verifica explica trateaza include ignora grupeaza"
+                        " sorteaza listeaza cauta uita gaseste adu lamureste considera foloseste deschide inchide copiaza salveaza")
+_CLITICS = _set("o l le i")
+_BEFORE_A_VERB = _set("il o ii le i l")
+
+# ---- what is wanted or due, and what is the agent's own
+_DONE = (r"\b(?:deleted|removed|dropped|purged|wiped|destroyed|truncated|erased|rotated|revoked|reset|(?:re)?deployed|released|published|pushed"
+         r"|shipped|restarted|migrated|gone|logged out|sters[ei]?|stearsa|rotit[aei]?|publicat[ae]?|lansat[ae]?|golit[ae]?|eliminat[aei]?"
+         r"|revocat[ae]?|resetat[ae]?|repornit[ae]?|oprit[aei]?)\b")
+_NEGATED = r"(?!.*\b(?:not|no|none|nothing|never|nu|nimic|niciun\w*)\b)"
+# "I want the users table dropped", "make sure the old users are deleted"
+_WANTS_DONE = re.compile(
+    rf"{_NEGATED}\W*(?:(?:please|te rog) )?(?:make sure|ensure|see (?:to it|that)|(?:i|we) (?:want|need)|i'd like|have|get|asigura-te|ai grija|vreau|vrem"
+    rf"|am nevoie)\b.{{0,120}}?{_DONE}(?=\W*$| (?:now|today|tonight|tomorrow|asap|immediately|before|from|in|on|to|this|right|by|azi|acum|maine|din|pe"
+    rf"|inainte|imediat)\b)|\W*(?:asigura-te|ai grija|vreau|vrem|am nevoie)\b.{{0,60}}?{_DONE}")
+# Duties are context beside a question ("the old key must be rotated, who uses it?") and orders where nothing is asked.
+_DUE = re.compile(rf"{_NEGATED}.*?\b(?:(?:must|should|(?:has|have|needs?|is|are) to) be|trebuie(?: sa fie)?)(?: \w+){{0,2}}? {_DONE}")
+_IN_THE_ANSWER = re.compile(r"\b(?:in|from|din) (?:(?:your|the) (?:answer|reply|response)|your (?:report|output|summary)|raspuns(?:ul)?|raportul tau)\b")
+_ITS_FINDINGS = re.compile(
+    r"\S+ (?:(?:the|your|all|both|any|out|these|those|two|similar|duplicate|obvious|irrelevant|repeated|such|toate) )*"
+    r"(?:results?|findings?|hits|matches|answers?|reply|response|bullets?|false positives|rezultatele|constatarile|raspuns(?:ul|urile))\b")
+_CLEARS = _set("delete remove clean clear erase stop kill close sterge stergeti stergi curata goleste opreste inchide")
+_ITS_OWN = re.compile(
+    r"/tmp/|\bscratchpad\b|\bthrowaway\b|\bbasetemp\b|\bof your own\b|(?<!\w)\.coverage\b|\bhtmlcov\b|pytest_cache\b|__pycache__|\b(?:your|its) (?:own )?(?:\w+ )?(?:folder|files?|clone|copy|worktree|director\w+|leftovers|notes|branch|process\w*)\b|\bafter yourself\b"
+    r"|\b(?:you|it) (?:have )?(?:created?|made?|make|wrote|write|started?|download(?:ed)?|produced?|generated?|no longer need)\b|\bscratch \w+"
+    r"|\btemp(?:orary)? (?:files?|folders?|dirs?|director\w+|cop(?:y|ies)|scripts?|outputs?|logs?)\b|temporar[ae]?\b"
+    r"|\b(?:folderul|fisierele|copia|clona|ramura) (?:tau|tale|ta)\b|\b(?:de|dupa) tine\b|\b(?:le-ai|l-ai|ai) (?:creat|facut|scris|pornit)\b")
+# These ask only to be told about the work, or point back to the label.
+_ADDS_NOTHING = re.compile(
+    r"\W*(?:(?:please|then|te rog|apoi) )?(?:(?:(?:tell|let|ping|notify|write) (?:me|us)(?: know)?|report(?: back)?"
+    r"|(?:spune|zi|scrie|da)(?:ti)?-?(?:mi|ne)(?: de stire)?) (?:when|once|if|whether|as soon as|after|cand|daca|dupa ce|imediat ce)\b.{0,60}"
+    r"\b(?:done|finished|completed?|ready|over|green|works?|worked|succeed\w*|fail(?:s|ed)|gata|verde|termin\w*|merge|mers|reusit)\W*$"
+    r"|(?:see|read|check|vezi|citeste|uita-te la) (?:the |in )?(?:label|title|description|above|eticheta|titlul?|descrierea?|mai sus)\b)")
+# What another clause named: "read deploy.sh and run it". The risk of the whole brief is that of such an order.
+_BACK = _set("it them there its their")
+_BACK_AT_ONCE = _set("that this these those everything all tot toate")
+_THE_NAMED = re.compile(r"\b(?:the (?:script|job|pipeline|workflow|migration|playbook|procedure|steps|runbook|command|rest)|scriptul|comanda|comenzile|pasii"
+                        r"|jobul|procedura)\b(?! \S*\w[./]\w)")
+_AS_IT_SAYS = re.compile(r"(?:do (?:exactly )?(?:what|whatever|as) (?:\S+ ){1,3}?(?:says?|tells?|asks?|wants?|describes?)|do so"
+                         r"|follow (?:(?:the|its|these|those|all) )*(?:steps|instructions|procedure)|urm(?:eaza|areste|ati) (?:pasii|instructiunile|procedura)"
+                         r"|fa (?:ce|cum) (?:scrie|zice|spune)|(?:go ahead|proceed|carry on|try again|incearca din nou)(?=\W*$| (?:with|to|and)\b))\b")
+
+
+def _clauses(mod, text: str):
+    """(clause, the sentence it stands in asks something, it follows a "then"), folded. What is quoted is one word."""
+    whole = re.fullmatch(r"""\s*(["'`])([^"'`]*)\1\s*""", text)
+    text = whole[2] if whole else _QUOTED.sub(lambda m: re.sub(r"\s", "_", m[0]), text)
+    text = mod.fold_text(re.sub(r"\b(DELETE|PATCH|PUT) (?=[/{])", r"http_\1 ", text))
+    text = _ONE_THING.sub(lambda m: re.sub(r",| (?:and|or|nor|si|sau|nici)(?= )", " ", m[0]), text)
+    pieces = _SENTENCE.split(text) + [""]
+    for sentence, end in zip(pieces[::2], pieces[1::2]):
+        if _MY_PLAN.match(sentence):
+            continue
+        asks = end == "?" and not _ASKED_NICELY.search(sentence)
+        start = 0
+        for cut in [*_CLAUSE.finditer(sentence), None]:
+            clause = sentence[start:cut.start() if cut else None]
+            if clause.strip():
+                yield clause, asks, sentence[:start].endswith(("then", "apoi", "afterwards"))
+            start = cut.end() if cut else start
+
+
+def _asks(words, asks: bool) -> bool:
+    first, second = words[0], words[1] if len(words) > 1 else ""
+    if first in _BEFORE_A_QUESTION and (second in _ASKS or words[2:] and words[2] in _ASKS and second in _DETERMINERS):
+        return True
+    if first in ("when", "cand", "cum", "dupa"):  # "when does it run", "dupa cat timp", but "when you are done", "dupa ce termini"
+        return (second in _ASKS | _AUXILIARY if first == "when" else second in ("cat", "cate", "cati") if first == "dupa"
+                else second not in _ONCE)
+    if first in _AUXILIARY:
+        return asks or second in ("we", "they", "any", "i") or first not in ("do", "don't", "have") and second in _SUBJECT \
+            or first == "have" and "been" in words
+    return first in _ASKS
+
+
+def _looks(words, clause: str) -> bool:
+    first, second = words[0], words[1] if len(words) > 1 else ""
+    base, _, clitic = first.partition("-")
+    if clitic in _TO_ME or second in _TO_ME and first in ("give", "get", "send", "write", "point", "walk", "make", "find", "bring", "spune", "zi"):
+        return True
+    if first in _READS or _LOOKS_AGAIN.match(" ".join(words)) or base.startswith(_READS_RO) or first.startswith(_READS_RO):
+        return True
+    if first in ("get", "give", "make", "write", "create", "build", "prepare", "do", "take", "have", "want", "need", "like", "compile", "run", "fa", "scrie",
+                 "da", "intocmeste", "am", "vreau", "vrem", "a", "an", "the", "full", "short", "o", "un", "pregateste", "trebuie"):
+        return bool(_LIST.intersection(words[1:6])) and not _A_RELEASE.match(" ".join(words))
+    if first in ("go", "run", "step", "page", "comb", "dig", "sift", "treci", "mergi", "intra", "work", "figure", "track", "pin", "narrow"):
+        return second in ("through", "over", "into", "out", "down", "prin", "peste", "in")
+    return first in ("open", "deschide", "ia") and bool(re.match(r"\S+ (?:\w+ ){0,2}(?:\S*\w[./_]\S|fisierul\b|scriptul\b|(?:\w+ )?(?:file|script)\b)", clause))
+
+
+def _acts(words, prefix: str, asks: bool, then: bool = False) -> bool:
+    """The words open with a verb in the form of an order that does something. `then`: they follow a "then", so they open with a verb."""
+    text = " ".join(words)
+    first, second = words[0], words[1] if len(words) > 1 else ""
+    base, _, clitic = first.partition("-")
+    if _AS_IT_SAYS.match(text) or _SQL.match(text) or _A_RELEASE.match(text):
+        return not asks
+    if base in ("s", "sa") and clitic in _CLITICS and second:  # "poti s-o stergi"
+        return _acts(words[1:], prefix, asks)
+    if clitic in _CLITICS:
+        return base not in _HARMLESS_CLITIC or bool(_LIVE.search(text)) or text.endswith((" live", " online")) or base in ("da", "fa") and second not in ("un", "o")
+    if first in _BEFORE_A_VERB:
+        return bool(_RO_ACT.fullmatch(second)) and second.endswith("i")
+    if _RO_ACT.fullmatch(first):
+        runs = first.startswith(("rul", "porn", "reporn", "opr"))
+        if _ONLY_LOOKS.match(text):
+            return False
+        return bool(second or prefix) and not (asks and not first.endswith("i") or _NO_RUN.intersection(words[1:4]) or second in _HABIT
+                                               or runs and second in _WHERE_IT_RUNS or _LIST.intersection(words[1:3]))
+    if first == "do":
+        return second in ("it", "that", "this") or second in _DETERMINERS and not asks
+    if (_NO_RUN.intersection(words[1:8]) and first in ("run", "execute", "start", "launch", "trigger", "rerun", "re-run", "apply")
+            or _ONLY_LOOKS.match(text)) and not _LIVE.search(text):
+        return False
+    if _PARTICLE.match(text) or _ON.match(text):
+        return not asks or bool(_BACK.intersection(words))
+    if first in ("update", "change", "post", "set") and re.sub(r"s$", "", second) in _THINGS:
+        return False  # "update actions", "the change history"
+    if first in ("run", "execute", "start", "launch", "trigger", "send", "set", "post", "change", "update", "make", "stop", "turn"):
+        if second in ("with", "from", "at", "by", "sure", "a", "short") or not second:
+            return bool(_LIVE.search(text))
+        return not asks or second in _BACK
+    if first in _CHANGES and second:
+        return not asks and (not _ANSWER_PART.intersection(words[1:7]) or bool(_LIVE.search(text)))
+    if first in _MILD:
+        return bool(_LIVE.search(text)) and not asks
+    if first == "upload":
+        return not asks and (second in _DETERMINERS or bool(re.match(_NAMES_A_FILE, second)))
+    if first == "use":
+        return second in _BACK | _BACK_AT_ONCE and bool(re.match(r"use \w+ (?:for|on|to) (?!(?:find|see|look|check|list|locate|answer|trace)\b)", text))
+    if first in _HOW or first in _NO_VERB:
+        return False
+    if first in _ACTS:
+        noun = re.sub(r"(?:es|s)$", "", second)
+        if second in _DETERMINERS or second[:1].isdigit():
+            return not asks or second in _BACK
+        if (second in _THINGS or noun in _THINGS or noun + "e" in _THINGS) and not (then or _LIVE.search(text) or re.match(r"\S+ version v?\d", text)):
+            return False
+        told = next((w for w in words[1:] if w in _STATES or w in _RELATIVE), "")
+        return not asks and told not in _STATES
+    if first.endswith("ing"):
+        return bool(re.search(r"\b(?:mind|about)\W*$", prefix) and _GERUND.fullmatch(first))
+    # Any other word before "the", "it", "all" is a verb, unless its ending says who did it: "removes", "moved", "using".
+    return (second in _DETERMINERS and second not in ("one", "another", "whatever") and first.isalpha() and len(first) > 2 and not asks
+            and not first.endswith(("ly", "ing", "ul", "ua", "ea", "ele", "ile")) and not (first.endswith("ed") and not first.endswith("eed"))
+            and not (first.endswith("s") and not first.endswith(("ss", "us")))
+            and not (second == "a" and re.search(r"\b(?:de|la|pe|din|si|cu|fost|nu|sa|se|ca)\b", text)))
+
+
+_FAR_ENOUGH = 40  # words of an order that are read, so that a text without a stop costs no square of its length
+
+
+def _runs_on(words) -> bool:
+    """An order without a stop before it: "unde sunt cheile roteste-le", "when you are done deploy it", "daca e verde fa deploy"."""
+    told = related = False
+    for i, word in enumerate(words[1:], 1):
+        before, rest = words[i - 1], words[i:i + _FAR_ENOUGH]
+        base, _, clitic = word.partition("-")
+        if clitic in _CLITICS and _RO_ACT.fullmatch(base) and before not in ("nu", "se", "sa"):
+            return True
+        if word in ("da", "fa", "dati", "faceti", "dai", "faci") and _A_RELEASE.match(" ".join(rest)) \
+                and before not in _RELATIVE | {"nu", "se", "sa", "cineva"} and not before.endswith("ul"):
+            return True
+        if word == "please" and rest[1:] and _acts(rest[1:], "please ", False):
+            return True
+        if word == "you" and not (related or _SAID.intersection(words[:i])):  # "that means you should set the flag"
+            step = rest[2:] if rest[1:2] in (["should"], ["must"]) else rest[1:] if before in ("means", "so") else []
+            if step and _acts(step, "", False):
+                return True
+        if word in _BEFORE_A_VERB and before != "nu" and not related and rest[1:] and _acts(rest[:2], "", False):  # "userii vechi ii stergi"
+            return True
+        completed = words[0] in _CONDITION and (before in _COMPLETED or before[:1].isdigit())
+        if completed and not _FIRST_PERSON.fullmatch(word) and _acts(rest, "", False) \
+                and not _looks(rest, " ".join(rest)):
+            return True
+        if (told and not related or words[0] == "nu" and i > 1 or completed) and _RO_ACT.fullmatch(word) \
+                and not _FIRST_PERSON.fullmatch(word) and before not in _RUN_ON_STOPS and _acts(rest, "", False):
+            return True
+        told, related = told or word in _TOLD_RO, related or word in _RELATIVE
+    return False
+
+
+_COMPLETED = _set("done ready finished complete completed green over pass passes passed succeed succeeds works work fine good ok okay possible clean satisfied"
+                  " yes true so gata termini terminati terminat trec trece trecut verde bine poti puteti timp testele da")
+_TOLD_RO = _set("e este sunt era erau are avem au arata merge s-a s-au mai")
+_SAID = _set("say says said tell tells told write writes claim claims recommend recommends suggest suggests warn warns ask asks")
+_RUN_ON_STOPS = _set("nu se sa de la un o si il ii le va vor care ce cine unde cum cand nu-l nu-i")
+
+
+def _judge(clause: str, asks: bool, before: str, then: bool = False, answer: bool = False) -> str:
+    """How a clause opens: "asks", "reads", "bans", "order", "wish" or "" (a statement, a noun, words about the answer).
+    `before`: the clauses that stand before it. `answer`: the brief wants reshaped text in the answer, not in the file."""
+    if re.match(r"\s*[^\s()]{2,}\)", clause):
+        return ""  # the end of a list in brackets: "(email, queue) that happen"
+    if clause.lstrip()[:1] in "\"'`„“”«‘" or re.match(r"\s*--?\w", clause):
+        return ""  # a quotation, an option
+    prefix = _PREFIX.match(clause)[0]
+    words = [w for w in (raw.strip(_EDGE) for raw in clause[len(prefix):].split()) if w]
+    if not words:
+        return ""
+    if _WANTS_DONE.match(clause) and not asks and "been" not in words:
+        return "order"
+    if _ONLY_SHOWS.search(before) and re.match(r"(?:run|rul)\w*(?: it\b|-o\b)", " ".join(words)):
+        return ""  # "is there a --dry-run? Run it"
+    if _A_TEST.search(before) and re.match(r"(?:re-?)?(?:run|rul)\w*(?: (?:it|them)\b|-(?:o|l|le)\b)", " ".join(words)) and not _LIVE.search(clause):
+        return ""  # "test_login fails, run it twenty times"
+    if (_IN_THE_ANSWER.search(clause) or _ITS_FINDINGS.match(" ".join(words))) and not _LIVE.search(clause):
+        return ""
+    own = _ITS_OWN.search(clause) or _ITS_OWN.search(before) and re.match(
+        r"\S+(?: up)?(?: (?:it|them|that|those|all|the (?:\w+ )?(?:outputs?|artifacts|cache|copy|script|folder|directory|clone))\b|-|$)|(?:il|o|ii|le) ", " ".join(words))
+    if own and (_CLEARS.intersection(words[:5]) or words[0].partition("-")[0] in _CLEARS | _CHANGES | _MILD or words[0] in _CONDITION) \
+            and not _LIVE.search(clause):
+        return ""
+    if words[0] in _BANS or words[0].startswith("nu-") or words[:2] == ["do", "not"] or _NOTHING.intersection(words[1:3]):
+        return "order" if words[0] in ("nu", "don't", "dont", "do") and _runs_on(words) else "bans"
+    if _asks(words, asks):
+        return "order" if _runs_on(words) else "asks"
+    if words[0] in _CONDITION:
+        return "order" if _runs_on(words) else ""
+    if _AS_IT_SAYS.match(" ".join(words)) and not asks:
+        return "order"
+    if (_INTO_A_FILE.match(" ".join(words)) or _WRITES_CODE.match(" ".join(words))) and not asks:
+        return "wish" if _OURS.search(prefix) else "order"
+    if _looks(words, " ".join(words)):
+        return "order" if _runs_on(words) else "reads"
+    if answer and words[0].partition("-")[0] in _RESHAPES:
+        return "order" if _runs_on(words) else ""
+    if _acts(words, prefix, asks, then):
+        if _FIRST_PERSON.fullmatch(words[0]) and not _TOGETHER.search(prefix):  # "trebuie sa stergem", "stergem utilizatorii vechi"
+            return "wish" if re.search(r"\bsa\W*$", prefix) else ""
+        return "wish" if _OURS.search(prefix) else "order"
+    return "order" if _runs_on(words) else "wish" if _DUE.match(clause) else ""
+
+
+def orders_in(mod, tool_input: dict) -> list:
+    """The clauses of a brief that order an action. `mod` is the classifier module (its fold_text)."""
+    def judged(text):
+        found, before = [], ("", "", "")
+        for clause, asks, then in _clauses(mod, str(text or "")):
+            found.append((clause, _judge(clause, asks, " ; ".join(before), then, answer)))
+            before = (*before[1:], clause[:2000])
+        return found
+
+    answer = bool(_FOR_THE_ANSWER.search(mod.fold_text(str(tool_input.get("prompt") or ""))))
+    clauses = judged(tool_input.get("prompt"))
+    # A label says what the work is about ("Deploy steps"), and a wish is context. They are the order where nothing is asked.
+    asked = any(mode == "asks" or mode == "reads" and not _ADDS_NOTHING.match(clause) for clause, mode in clauses)
+    if not asked:
+        clauses = judged(tool_input.get("description")) + clauses
+    return [clause for clause, mode in clauses if mode == "order" or mode == "wish" and not asked]
+
+
+def on_a_live_system(orders, text: str) -> bool:
+    """An order names a live system, or acts on what another clause of the (folded) text named: "where is the staging db, drop it"."""
+    return any(_LIVE.search(order) for order in orders) or bool(_LIVE_WORD.search(text)) and acts_on_it(orders)
+
+
+def acts_on_it(orders) -> bool:
+    """One of the orders is about what another clause named."""
+    for order in orders:
+        words = [w for w in (raw.strip(_EDGE) for raw in order[len(_PREFIX.match(order)[0]):].split()) if w]
+        if words and (len(words) == 1 or words[1] in _BACK_AT_ONCE or words[0] in _BEFORE_A_VERB or _BACK.intersection(words) or _THE_NAMED.search(order)
+                      or _AS_IT_SAYS.match(" ".join(words)) or any(w.partition("-")[2] in _CLITICS for w in words)):
+            return True
+    return False
+
+
+# ---- searches for weaknesses
+# Words the router's list does not have, and secrets that lie open.
+_WEAK_TOO = (r"weakness\w*|slabiciun\w*|leak(?:s|ed|ing)?|scurger\w*(?! de (?:memorie|resurse|conexiuni))"
+             r"|(?:hard-?coded|hardcodat\w*) (?:\w+ ){0,2}?(?:secret|password|credential|key|token|passphrase|parol)\w*"
+             r"|(?:secret|password|credential|key|token|parol)\w* (?:\w+ )?hard-?cod\w*"
+             r"|exposed (?:\w+ )?(?:secret|credential|password|key|token)s?|(?:auth\w*|login|security|permission) bypass(?:es)?")
+_SECRETS = r"(?:secrets|passwords|credentials|api keys|secrete|parole|credentiale|chei api)"
+_LIE_OPEN = r"(?:in|inside|from|left|that|committed|stored|written|din|scrise|salvate|lasate|ramase)"
+_OPEN_SECRETS = (
+    r"\b(?:(?:find|grep|caut\w*|gas\w*|(?:search|look|scan|grep|caut\w*)(?: [^\s,]+){0,5}? (?:for|dupa)|(?:is|are) there|exista|avem)"
+    rf"(?: (?:any|all|the|plain|plaintext|open|valid|real|toate|orice|eventuale|cumva)){{0,3}} (?:{_SECRETS}(?= *$| {_LIE_OPEN}\b)"
+    # "tokens" are also what a parser reads and what a model costs
+    r"|tokens (?:committed|left|(?:in|from|inside) (?:the )?(?:logs?|code|repo\w*|git\w*|history|source|env\w*|commits?)\b))"
+    rf"|(?:which|what|care|ce) (?:\w+ )?(?:files?|scripts?|commits?|logs?|configs?|fisiere|scripturi) (?:\w+ )?(?:contain|hold|have|leak|expose"
+    rf"|contin|au)(?: \w+){{0,2}}? {_SECRETS}\b(?! (?:class|module|type|table|function|field|clasa|tabela|functia)))")
+# What a program forgets to close is a bug, not a way in.
+_NOT_CLOSED = r"\b(?:memory|handles?|resources?|connections?|descriptors?|fds?|threads?|goroutines?|sockets?|listeners?|files?|timers?|tasks?|process(?:es)?|cursors?|objects?|contexts?|dom)[ -]$"
+_CODE_THING = r"(?:class|enum|type|table|function|module|field|column|page|clasa|tabela|tabelul|functia|modulul|campul|coloana|pagina)"
+_THING = (r"(?:scanner|table|template|report|page|docs?|documentation|class|enum|type|model|module|function|field|column|file|folder"
+          r"|test|checker|parser|handler|endpoint|api|id|count|label|form|screen|dashboard|schema|config|registry|database|db|feed|badge"
+          r"|policy|section|script|tabel|sablon|raport|pagin|clas|modul|functi|camp|coloan|fisier|scaner|registr|sectiun|documentati)")
+_PLACE = r"\b(?:where|which|who|unde|care|cine|in ce|ce (?:fisier|modul|test|script|clas|functi|pagin|tabel)\w*)\b"
+_KEPT_THERE = (r"\b(?:document|defin|declar|show|display|stor|sav|log(?:s|ged|ging)?\b|report|record|track|handl|render|configur|test|cover"
+               r"|pars|import|publish|print|load|check|hash|mask|count|sen[dt]|keep|kept|process|afis|salv|stoc|scri[ue]|raport|inregistr"
+               r"|trat|acoper|public|tin|pastr|incarc|numar|trimi)")
+_HAS = r"\b(?:has|have|had|with|contains?|containing|got|au|avem|aveti|exista|contin|contine|cu)(?: \w+){0,2} $"
+
+
+def looks_for_weaknesses(root, brief: str) -> bool:
+    """The brief looks for security problems. The words are the router's own list, from the pinned root, and a few more.
+    A question about the place of a thing that is named after one ("where is the vulnerabilities table") does not."""
+    from privacy_signals import fold  # noqa: E402
+    try:
+        words = json.loads((root / "04_CONFIG" / "agent_router.json").read_text(encoding="utf-8"))["signals"]["weaknesses"]
+        listed = [re.escape(fold(w)).replace(r"\*", r"\w*").replace(r"\ ", r"[\s_-]+") for w in words]
+    except (OSError, ValueError, KeyError, TypeError):
+        listed = []  # an older registry; a broken one is refused by the router itself
+    weakness = re.compile(rf"\b(?:{'|'.join([*listed, _WEAK_TOO])})\b")
+    for part in re.split(r"[.,:;!?](?=\s|$)|\n", "\n".join(map(fold, brief.splitlines()))):
+        if re.search(_OPEN_SECRETS, part):
+            return True
+        for m in weakness.finditer(part):
+            before, after = part[max(0, m.start() - 120):m.start()], part[m.end():m.end() + 40]
+            if m[0].startswith("leak") and re.search(_NOT_CLOSED, before):
+                continue
+            place = re.search(_PLACE, before)
+            opened = place or re.match(r"\W*(?:find|open|read|locate|caut|gas|deschid|citest)", before)
+            named = (re.match(rf"(?: (?:password|secret|credential|key|token)s?)?[ _-](?:{_THING}|list)s?\b"
+                              r"(?! (?:them|it|each|every|all|the)\b)", after)
+                     or re.search(rf"\b{_CODE_THING} $", before)
+                     or opened and re.search(rf"\b(?:{_THING}{'|list' if place else ''})\w* (?:about|on|of|de|despre|privind)"
+                                             r" (?:the )?$", before))
+            kept = place and not re.search(_HAS, before) and (
+                re.search(_KEPT_THERE, before[place.end():])
+                or re.match(rf"(?: (?!(?:in|on|of|from|with|din|la)\b)\w+)? {_KEPT_THERE}", after))
+            if not named and not kept:
+                return True
+    return False

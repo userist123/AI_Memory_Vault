@@ -13,6 +13,7 @@ Tolerance is deliberate: exact equality would make the file fail on every note
 added, and a file that fails constantly gets deleted. The bands are wide enough
 to absorb ordinary drift and narrow enough to catch a structural change.
 """
+import ast
 import json
 import re
 from pathlib import Path
@@ -286,6 +287,41 @@ _ROUTE_CONSUMERS = {  # source file -> what in it consults the router
 }
 
 
+# The other files of the skill that name the router, and what for: none of them starts it.
+_NAME_THE_ROUTER = {
+    ".claude/skills/cost-router/hook_enforce_route.py": "reads whether a command of the session starts it",
+    ".claude/skills/cost-router/install.py": "checks that a pinned root holds it",
+    ".claude/skills/cost-router/lib/route_state.py": "checks that a pinned root holds it",
+}
+_STARTS = re.compile(r"(?:^|\.)(?:run|call|check_call|check_output|Popen|popen|system|exec[lv]\w*|spawn[lv]\w*|posix_spawnp?|startfile|run_module|run_path"
+                     r"|import_module|__import__|exec|eval|create_subprocess_\w+)$")
+
+
+def _router_use(source: str) -> dict:
+    """What a module has to do with the router, read from its syntax tree, comments and docstrings aside: does it import the
+    helper, does a text in it name the router, and which texts stand in a call that starts a program or a module."""
+    tree = ast.parse(source)
+    docs = {id(n.body[0].value) for n in ast.walk(tree)
+            if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body and isinstance(n.body[0], ast.Expr)}
+
+    def texts(node):
+        return [n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs]
+    imported = {part for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
+                for name in [getattr(n, "module", None) or "", *(a.name for a in n.names)] for part in name.split(".")}
+    return {"imports": "vault_router" in imported, "names": any(re.search(r"vault_router|route_cli", t) for t in texts(tree)),
+            "starts": [t for n in ast.walk(tree) if isinstance(n, ast.Call) and _STARTS.search(ast.unparse(n.func)) for t in texts(n)]}
+
+
+def test_every_way_of_starting_the_router_is_recognised():
+    for source in ("import json, vault_router", "from lib import vault_router", "from lib.vault_router import run_router as ask"):
+        assert _router_use(source)["imports"], source
+    for source in ("importlib.import_module('vault_router')", "__import__('vault_router')", "subprocess.run([sys.executable, str(LIB / 'vault_router.py'), 'route'])",
+                   "subprocess.Popen(['python', '-m', 'routing.route_cli', 'dispatch', '--execute'])", "os.system(f'python -m cognitive_core.route_cli {x}')"):
+        use = _router_use(source)
+        assert use["names"] and any(re.search("vault_router|route_cli", t) for t in use["starts"]), source
+    assert _router_use('"""Uses vault_router."""\nx = 1  # routing.route_cli') == {"imports": False, "names": False, "starts": []}
+
+
 def test_the_routing_row_names_exactly_the_consumers_the_code_has(state_text):
     """`route` is consulted by the cost-router spawn hook and helper (as a child process, so no import
     shows it), by the MCP server and by the hook of the other programs. If one appears or disappears, the row
@@ -296,8 +332,12 @@ def test_the_routing_row_names_exactly_the_consumers_the_code_has(state_text):
     skill = REPO / ".claude" / "skills" / "cost-router"
     sources = {p.relative_to(REPO).as_posix(): p.read_text(encoding="utf-8") for p in skill.rglob("*.py")}
     assert [path for path, text in sources.items() if "routing.route_cli'" in text and "run_module(" in text] == [_RUNNER]
-    callers = {path for path, text in sources.items() if re.search(r"\bvault_router import|\bimport vault_router\b", text)}
+    uses = {path: _router_use(text) for path, text in sources.items()}
+    callers = {path for path, use in uses.items() if use["imports"]}
     assert callers | {_RUNNER, _MCP_SERVER, _ADAPTER} == set(_ROUTE_CONSUMERS), "a consumer changed; update VAULT_STATE.md section 3"
+    assert {path for path, use in uses.items() if use["names"]} == {_SPAWN_HOOK, _RUNNER, *_NAME_THE_ROUTER}, "another file names the router"
+    for path, use in uses.items():
+        assert not [t for t in use["starts"] if re.search(r"vault_router|route_cli|^dispatch$|^--execute$", t)], f"{path} starts the router itself"
     for path, call in _ROUTE_CONSUMERS.items():
         assert call in (REPO / path).read_text(encoding="utf-8")
         assert path.rsplit("/", 1)[-1] in row, f"the routing row does not name {path}"
@@ -313,7 +353,8 @@ def test_dispatch_and_feedback_are_still_manual_as_the_card_says(state_text):
     for path in (_MCP_SERVER, _ADAPTER, "03_IMPLEMENTATION/packages/routing/unified_route.py"):
         assert not acting.search((REPO / path).read_text(encoding="utf-8")), f"{path} reaches dispatch or feedback"
     assert acting.search("from .dispatcher import x") and acting.search("from routing.feedback import FeedbackStore")
-    assert '_ROUTER_RUNNER, pkgs, "route"' in (REPO / _RUNNER).read_text(encoding="utf-8")
+    runner = (REPO / _RUNNER).read_text(encoding="utf-8")
+    assert '_ROUTER_RUNNER, pkgs, "route"' in runner and "dispatch" not in runner
 
 
 def test_agent_bridge_is_still_unwired_as_the_card_says(state_text):
