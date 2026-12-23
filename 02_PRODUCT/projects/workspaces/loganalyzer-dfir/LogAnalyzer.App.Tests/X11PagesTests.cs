@@ -187,6 +187,23 @@ public sealed class X11PagesTests
         Assert.True(Number(Set(taller, "ctrl:PageFill.MinHeight")) - Number(Set(narrow, "MaxHeight")) >= 340);
     }
 
+    /// <summary>T12-15: at 1366x768 and 125 % (566 units of height) a page grows and scrolls, instead of leaving a table or the source of a rule without height.</summary>
+    [Fact]
+    public void A_low_window_scrolls_the_page_instead_of_squeezing_its_parts()
+    {
+        const string least = "PageFill.MinHeight";
+        var source = Named(Alerts, "TextBox").Single(t => Attr(t, "AutomationProperties.Name") == "Sursa regulii");
+        Assert.Equal("560", Attr(source.Ancestors().Single(a => Attr(a, least).Length > 0), least));
+        Assert.Equal("300", Attr(Named(Live, "DataGrid").First().Ancestors().Single(a => Attr(a, least).Length > 0), least));
+        var tabs = Named(DomainPage, "TabControl").Single();
+        Assert.Equal("E-mail", Attr(tabs.Elements().Where(e => e.Name.LocalName == "TabItem").ElementAt(2), "Header"));
+        var style = tabs.Descendants().First(e => e.Name.LocalName == "Style");
+        Assert.Equal("{StaticResource {x:Type TabControl}}", Attr(style, "BasedOn"));
+        Assert.Equal(["ctrl:PageFill.MinHeight=460", "ctrl:PageFill.MinHeight=620"], style.Descendants().Where(e => e.Name.LocalName == "Setter").Select(e => Attr(e, "Property") + "=" + Attr(e, "Value")));
+        var mail = style.Descendants().Single(e => e.Name.LocalName == "Trigger");
+        Assert.Equal("SelectedIndex=2", Attr(mail, "Property") + "=" + Attr(mail, "Value"));
+    }
+
     [Fact]
     public void The_name_of_a_rule_has_its_own_row_and_the_way_of_signing_in_fits_in_two_lines()
     {

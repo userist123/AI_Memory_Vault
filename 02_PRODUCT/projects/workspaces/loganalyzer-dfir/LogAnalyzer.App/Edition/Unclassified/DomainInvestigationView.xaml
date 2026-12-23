@@ -1,6 +1,7 @@
 <UserControl x:Class="LogAnalyzer.UI.Views.DomainInvestigationView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:LogAnalyzer.UI.Views.Controls"
              xmlns:local="clr-namespace:LogAnalyzer.UI.Views">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
@@ -30,6 +31,15 @@
         </DockPanel>
 
         <TabControl Grid.Row="2" SelectedIndex="{Binding SelectedSection}" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
+            <!-- on a low window the page scrolls: the e-mail tab has two tables, and the second one had no height left (T12-15) -->
+            <TabControl.Style>
+                <Style TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}">
+                    <Setter Property="ctrl:PageFill.MinHeight" Value="460"/>
+                    <Style.Triggers>
+                        <Trigger Property="SelectedIndex" Value="2"><Setter Property="ctrl:PageFill.MinHeight" Value="620"/></Trigger>
+                    </Style.Triggers>
+                </Style>
+            </TabControl.Style>
             <!-- Design rule: one accent button per screen. The three tabs below each keep one accent button because only one tab is visible at a time. -->
             <TabItem Header="Domeniu" Style="{StaticResource InspectorTabItemStyle}">
                 <DockPanel Margin="8">
