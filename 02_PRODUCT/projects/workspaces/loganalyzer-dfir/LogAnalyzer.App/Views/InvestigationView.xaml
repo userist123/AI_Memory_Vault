@@ -642,6 +642,7 @@
             <TabItem Header="Colectări" Style="{StaticResource NavItemStyle}" Tag="Probele" AutomationProperties.Name="Colectări: fișele colectării din caz">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding AcquisitionRunsLine}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <Grid>
                     <DataGrid HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Fișele colectării" ItemsSource="{Binding AcquisitionRuns}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single"
                               RowDetailsVisibilityMode="VisibleWhenSelected">
                         <DataGrid.RowStyle>
@@ -680,6 +681,9 @@
                             </DataTemplate>
                         </DataGrid.RowDetailsTemplate>
                     </DataGrid>
+                    <TextBlock Tag="{Binding AcquisitionRuns.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                               Text="Nicio fișă de colectare de arătat. O fișă apare după ce aplicația colectează ea însăși de pe o stație: cine a colectat, când și cu ce rezultat. Probele adăugate din fișiere nu au fișă."/>
+                    </Grid>
                 </DockPanel>
             </TabItem>
             <!-- Master plan 6.4: coverage in time: one row per source, one cell per day; silent stretches inside activity are candidate gaps -->
@@ -722,8 +726,9 @@
             <TabItem Header="Executabile" Style="{StaticResource NavExpertItemStyle}" AutomationProperties.Name="Executabile: programele dintre probe, citite fără să fie rulate">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding PeLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6"/>
-                    <DataGrid DockPanel.Dock="Top" ItemsSource="{Binding PeRows}" SelectedItem="{Binding SelectedPe}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single"
-                              MaxHeight="160" Margin="0,0,0,6" AutomationProperties.Name="Executabilele dintre probe">
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <DataGrid ItemsSource="{Binding PeRows}" SelectedItem="{Binding SelectedPe}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single"
+                              MaxHeight="160" AutomationProperties.Name="Executabilele dintre probe">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding OriginalName}"/></Style>
                         </DataGrid.RowStyle>
@@ -735,7 +740,12 @@
                             <DataGridTextColumn Header="Probă" Binding="{Binding EvidenceId}" Width="90" MinWidth="90"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <DockPanel><TextBlock DockPanel.Dock="Top" Text="Fișa fișierului ales:" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,2"/><ListBox ItemsSource="{Binding PeDetail}" AutomationProperties.Name="Fișa executabilului ales" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <TextBlock Tag="{Binding PeRows.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                               Text="Niciun program de arătat. După ce adăugați în caz, ca probă, un fișier .exe sau .dll, aici apar semnătura și indicatorii lui."/>
+                    </Grid>
+                    <DockPanel>
+                        <DockPanel.Style><Style TargetType="DockPanel"><Style.Triggers><DataTrigger Binding="{Binding PeRows.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></DockPanel.Style>
+                        <TextBlock DockPanel.Dock="Top" Text="Fișa fișierului ales:" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,2"/><ListBox ItemsSource="{Binding PeDetail}" AutomationProperties.Name="Fișa executabilului ales" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ListBox.ItemTemplate>
                     </ListBox></DockPanel>
                 </DockPanel>
@@ -852,8 +862,12 @@
                             <DataGridTextColumn Header="Tehnic: titlu" Binding="{Binding Title}" Width="3*" MinWidth="130"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <TextBlock Grid.Row="1" Tag="{Binding SequenceFindings.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                               Text="Nicio secvență de arătat. O secvență leagă, în ordinea timpului, mai multe fapte găsite în probe; pașii ei apar sub tabel."/>
                     <TextBox AutomationProperties.Name="Pașii secvențelor" Grid.Row="2" Text="{Binding SequenceSteps, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
-                             Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="12" FontSize="12.5"/>
+                             Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="12" FontSize="12.5">
+                        <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers><DataTrigger Binding="{Binding SequenceFindings.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBox.Style>
+                    </TextBox>
                 </Grid>
             </TabItem>
             <TabItem Header="Activitatea utilizatorului" Style="{StaticResource NavExpertItemStyle}" AutomationProperties.Name="Activitatea utilizatorului: foldere și fișiere folosite, șterse">

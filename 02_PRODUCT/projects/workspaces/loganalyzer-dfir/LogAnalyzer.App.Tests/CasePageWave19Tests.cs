@@ -100,4 +100,32 @@ public sealed class CasePageWave19Tests
         Assert.True(double.Parse(Of(with, "MinWidth")!, CultureInfo.InvariantCulture) >= 200);
         Assert.Equal("{StaticResource OneLineCellTextStyle}", Of(with, "ElementStyle"));     // a longer name ends in „…” and is whole in the tooltip
     }
+
+    // ---- T11-26
+
+    /// <summary>Three tables of the case stood empty without a word, two of them above an empty grey box.</summary>
+    [Theory]
+    [InlineData("Colectări", "Fișele colectării", "{Binding AcquisitionRuns}", "{Binding AcquisitionRuns.Count}")]
+    [InlineData("Secvențe", "Constatări de tip secvență", "{Binding SequenceFindings}", "{Binding SequenceFindings.Count}")]
+    [InlineData("Executabile", "Executabilele dintre probe", "{Binding PeRows}", "{Binding PeRows.Count}")]
+    public void An_empty_table_of_the_case_says_what_is_missing(string section, string table, string items, string count)
+    {
+        var grid = Section(section).Descendants().Single(e => e.Name.LocalName == "DataGrid" && Of(e, "AutomationProperties.Name") == table);
+        Assert.Equal(items, Of(grid, "ItemsSource"));
+        var hint = grid.Parent!.Elements().Single(e => Of(e, "Style") == "{StaticResource EmptyTableHintStyle}");
+        Assert.Equal("Grid", grid.Parent!.Name.LocalName);                    // laid over the table, not beside it
+        Assert.Equal(Of(grid, "Grid.Row"), Of(hint, "Grid.Row"));
+        Assert.Equal(count, Of(hint, "Tag"));
+        Assert.True(Of(hint, "Text")!.Length > 40, "the sentence says what the table shows and when");
+    }
+
+    [Theory]
+    [InlineData("Secvențe", "Pașii secvențelor", "{Binding SequenceFindings.Count}")]
+    [InlineData("Executabile", "Fișa executabilului ales", "{Binding PeRows.Count}")]
+    public void The_box_under_an_empty_table_is_not_shown(string section, string box, string count)
+    {
+        var element = Section(section).Descendants().Single(e => Of(e, "AutomationProperties.Name") == box);
+        Assert.Contains(element.AncestorsAndSelf().Take(2).SelectMany(e => e.Elements().Where(c => c.Name.LocalName.EndsWith(".Style", StringComparison.Ordinal))).SelectMany(e => e.Descendants()),
+            e => e.Name.LocalName == "DataTrigger" && Of(e, "Binding") == count && Of(e, "Value") == "0" && Of(e.Elements().Single(), "Value") == "Collapsed");
+    }
 }
