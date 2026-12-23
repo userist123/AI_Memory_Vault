@@ -627,7 +627,7 @@ namespace LogAnalyzer.UI.ViewModels
             Home = new HomeViewModel(Investigation, tab => OpenTab(tab), profile: RoleProfile, quickControl: StationControl);
             // 2026-10-22 PC walkthrough: the status bar follows the last control or investigation instead of staying on „Nicio analiză încă.”
             LogAnalyzer.UI.Services.CollectAllState.Instance.ActivityRecorded += line => StatusMessage = ActivityStatusLine(line, AuditHealth.HasWarning ? AuditHealth.Warning : null);
-            LogAnalyzer.UI.Services.CollectAllState.Instance.ActivityRecorded += _ => _activityLine = StatusMessage;
+            LogAnalyzer.UI.Services.CollectAllState.Instance.ActivityRecorded += _ => _activityLine = _lastAnalysisLine = StatusMessage;
             // G3: „Colectează tot” anywhere in the window runs the complete collection and analysis for the role; the control station also runs its control.
             LogAnalyzer.UI.Services.CollectAllState.Handler = async () =>
             {
@@ -1318,7 +1318,13 @@ namespace LogAnalyzer.UI.ViewModels
             _isPopupActive = true;
             Application.Current.Dispatcher.InvokeAsync(() =>
             {
-                try { new LogAnalyzer.UI.Views.AlertDetailWindow(alert, _auditService) { Owner = Application.Current.MainWindow }.ShowDialog(); }
+                try
+                {
+                    var window = new LogAnalyzer.UI.Views.AlertDetailWindow(alert, _auditService) { Owner = Application.Current.MainWindow };
+                    // the finding of a case has its own steps; the window knows only those inside the explanation of an alert
+                    if (StepsOf(alert) is { Length: > 0 } steps) (window.StepsBlock.Text, window.StepsPanel.Visibility) = (steps, Visibility.Visible);
+                    window.ShowDialog();
+                }
                 finally { _isPopupActive = false; }
             });
         }
@@ -1403,17 +1409,22 @@ namespace LogAnalyzer.UI.ViewModels
             if (dialog.ShowDialog() == true)
             {
                 string[] files;
+                List<string> forCase;
                 try
                 {
                     StatusMessage = "Se caută fișierele din folderul ales…";
-                    (files, _folderProblem) = await Task.Run(() => (FilesOf(dialog.FolderName, out var problem), problem));   // a whole disk takes long to go through
+                    (files, _folderProblem, forCase) = await Task.Run(() =>   // a whole disk takes long to go through
+                    {
+                        var found = FilesOf(dialog.FolderName, out var problem);
+                        return (found, problem, OnlyForTheCase(found));
+                    });
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     StatusMessage = $"Eroare la citirea directorului: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}";
                     return;
                 }
-                if (TakesTheFolderToTheCase(dialog.FolderName, files)) return;
+                if (TakesTheFolderToTheCase(dialog.FolderName, files, forCase)) return;
                 await ProcessFilesAsync(files);
             }
         }
@@ -1753,6 +1764,7 @@ namespace LogAnalyzer.UI.ViewModels
             ImportCanBeStopped(run);
             var missing = "";       // of what was chosen, in the pages and in the reports
             var skipped = allFiles.Where(f => ImportRun.KindOf(f) == ImportRun.Kind.None).ToList();
+            var leftOut = "";       // the names of those, with the page that reads them
 
             await Task.Run(async () =>
             {
@@ -1805,6 +1817,7 @@ namespace LogAnalyzer.UI.ViewModels
                     }
                 }
                 _currentSessionHashes = hashesSb.ToString();
+                _filesRead = run.LoadedFiles;      // fills as they are read
 
                 // ==========================================
                 // ETAPA 2/4: Citirea fișierelor (15% - 60%)
@@ -1850,8 +1863,10 @@ namespace LogAnalyzer.UI.ViewModels
                 // everything is stored: what is missing now is missing for good, and a later start says the same
                 var stored = _databaseService.KnownTotals;
                 missing = $"{run.Partial(stored?.Events ?? _databaseService.GetEventsCount(null!, null!, null!), stored?.RegistryValues ?? _databaseService.GetRegistryArtifactsCount(null!))} {run.Copies}".Trim();
-                missing = $"{missing} {LeftOutFiles(skipped)}".Trim();
-                if (skipped.Count > 0) _auditService.LogAction("IMPORT_SKIPPED", LeftOutFiles(skipped, int.MaxValue));
+                var ofTheCase = OnlyForTheCase(skipped);      // here: some files are opened to know which page reads them
+                leftOut = LeftOutFiles(skipped, ofTheCase: ofTheCase);
+                missing = $"{missing} {leftOut}".Trim();
+                if (skipped.Count > 0) _auditService.LogAction("IMPORT_SKIPPED", LeftOutFiles(skipped, int.MaxValue, ofTheCase));
                 KeepOrigin("", missing);
 
                 // ==========================================
@@ -1869,7 +1884,7 @@ namespace LogAnalyzer.UI.ViewModels
                 
                 // WP15a: the procedure profile (approved accounts, maintenance windows) decides whether a log clear was planned; none = unchanged.
                 if (_analysisEngine is AnalysisEngine profiled)
-                    profiled.MaintenancePolicy = LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.MaintenancePolicyFor(eventsForAnalysis.Select(e => new DateTimeOffset(e.TimeCreated.ToUniversalTime())));
+                    profiled.MaintenancePolicy = LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.MaintenancePolicyFor(eventsForAnalysis.Where(e => e.TimeCreated != default).Select(e => new DateTimeOffset(e.TimeCreated.ToUniversalTime())));
                 var issues = _analysisEngine.AnalyzeEvents(eventsForAnalysis);
                 var regIssues = _analysisEngine.AnalyzeRegistry(registryForAnalysis);
                 
@@ -1948,7 +1963,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (notes.Count > 0) _auditService.LogAction("IMPORT_NOTES", string.Join(" | ", notes));
             _ = AnalyseThenSayAsync(aboutImport);
             if (importErrors.Count > 0 || notes.Count > 0 || skipped.Count > 0)
-                TellTheImport(string.Join("\n\n", new[] { ImportReportText(importErrors, notes), LeftOutFiles(skipped) }.Where(t => t.Length > 0)), importErrors.Count > 0 ? "Import incomplet" : "Import terminat",
+                TellTheImport(string.Join("\n\n", new[] { ImportReportText(importErrors, notes), leftOut }.Where(t => t.Length > 0)), importErrors.Count > 0 ? "Import incomplet" : "Import terminat",
                     importErrors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
         }
 
@@ -2124,8 +2139,9 @@ namespace LogAnalyzer.UI.ViewModels
             try
             {
                 var wh = LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.WorkingHours;
-                // with a case open the alerts are its findings: what the score adds from the session must not count their events again
-                var caseFindings = Investigation.CurrentResult?.Case is null ? null : DetectedIssues.ToList();
+                // with a case on the pages the alerts are its findings: what the score adds from the session must not count their events again. A case that is open only on its own page
+                // has nothing to do with the loaded files
+                var caseFindings = _workspaceCaseId.Length == 0 ? null : DetectedIssues.ToList();
                 var dataSet = _dataSet;
                 var analysisOf = Replacements();
                 var bg = await Task.Run(() =>
@@ -2181,7 +2197,7 @@ namespace LogAnalyzer.UI.ViewModels
                 AiRiskColor = evidence ? explainableRisk.LevelColor : NeutralRiskColor;
                 var noScore = !evidence && _workspaceCaseId.Length > 0 ? AdvancedCaseData.NoCaseScore(eventsForAnalysis.Count) : default;
                 if (noScore.Level is not null) AiRiskLevel = noScore.Level;
-                AiExecutiveSummary = evidence ? explainableRisk.ExecutiveSummaryRo + (caseFindings is null ? "" : CaseOverlap.Sources(caseFindings.Count, bg.InFindings))
+                AiExecutiveSummary = evidence ? explainableRisk.ExecutiveSummaryRo + (caseFindings is not null ? CaseOverlap.Sources(caseFindings.Count, bg.InFindings) : OpenCaseId.Length > 0 ? CaseOverlap.LoadedFiles : "")
                         + (yaraMatches.NotEvaluated.Count > 0 ? $" Reguli YARA neevaluate: {yaraMatches.NotEvaluated.Count}; lipsa unei potriviri pentru ele nu înseamnă că evenimentele sunt curate." : "")
                     : eventsForAnalysis.Count > 0 ? "Nicio analiză în această sesiune: importați sau colectați jurnale ori apăsați butonul de analiză." : NoDataSummary;
                 if (noScore.Summary is not null) AiExecutiveSummary = noScore.Summary;   // an open case without a score says why, not „importați jurnale”
@@ -2309,6 +2325,7 @@ namespace LogAnalyzer.UI.ViewModels
                 StatusMessage = eventsForAnalysis.Count == 0 || !announce
                     ? NoAnalysisLine(LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity, LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls, Home?.RecentList.Count ?? 0, SelectedTabIndex == HomeViewModel.HomeTabIndex)
                     : AnalysisLine(AiRiskScore, ReportableIssues().Count, kerbFindings.Count, lolbas.Count, multiCorrelations.Count, MissingRows().Length > 0);
+                if (evidence) _lastAnalysisLine = StatusMessage;
                 UpdateStorylineAndAptAttribution();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)

@@ -34,7 +34,9 @@ public sealed class ImportKeptTests : IDisposable
         Set("_workspaceCaseId", "");
         Set("_statusMessage", "");
         Set("_folderProblem", "");
-        Set("_currentSessionHashes", "[SHA-256] ab  |  Security.evtx (10 bytes)\n");
+        // three files were received and something was read from one: the question names that one only
+        Set("_currentSessionHashes", "[SHA-256] ab  |  Security.evtx (10 bytes)\n[SHA-256] cd  |  gol.csv (0 bytes)\n[SHA-256] ef  |  SAM (9 bytes)\n");
+        Set("_filesRead", new[] { "Security.evtx" });
         _vm.ImportTold = (text, _) => _told.Add(text);
         _vm.Ask = (question, _) => { _asked.Add(question); return _answer; };
     }
@@ -71,7 +73,7 @@ public sealed class ImportKeptTests : IDisposable
 
         var good = new[] { wrong, Csv("bun.csv", Head + Good) };
         Assert.False(await Call<Task<bool>>("MayReplaceWhatIsLoadedAsync", new object[] { good }));
-        Assert.StartsWith("Paginile arată acum 120 de evenimente din Security.evtx (10 bytes). După încărcare vor arăta numai fișierele alese.", Assert.Single(_asked));
+        Assert.StartsWith("Paginile arată acum 120 de evenimente din Security.evtx. După încărcare vor arăta numai fișierele alese.", Assert.Single(_asked));
         _answer = true;
         Assert.True(await Call<Task<bool>>("MayReplaceWhatIsLoadedAsync", new object[] { good }));
         Assert.Equal(120, _db.GetEventsCount(null!, null!, null!));
@@ -100,6 +102,25 @@ public sealed class ImportKeptTests : IDisposable
         Assert.Equal("", MainViewModel.MissingFromImport(MainViewModel.ImportSourceLine("", "CASE-1", run.Named([]))));
         // the file has no time zone: said with its name
         Assert.StartsWith("x.csv: Fișierul nu spune fusul orar; ora ", Assert.Single(run.Notes));
+    }
+
+    /// <summary>T11-6: rows of a table without times got the time at which the file was written and stood in the timeline and as „Ultimul eveniment”.</summary>
+    [Fact]
+    public async Task A_row_of_a_table_without_times_has_no_time_and_is_not_in_the_timeline()
+    {
+        var run = new ImportRun((_, _) => { });
+        var errors = new List<string>();
+        Assert.Equal(1, await Call<Task<int>>("IngestCsvFileAsync", Csv("istoric_usb.csv", "Device,SerialNumber,FriendlyName\nDisk&Ven_Demo,AA0099,Demo Disk\n"), errors, run));
+        Assert.Equal(1, await Call<Task<int>>("IngestCsvFileAsync", Csv("x.csv", Head + Good), errors, run));
+        Assert.Empty(errors);
+        Assert.Equal(["istoric_usb.csv", "x.csv"], run.LoadedFiles);
+        var rows = _db.GetEvents(10, 0, null!, null!, null!).ToList();
+        Assert.Equal(2, rows.Count);                                   // counted and shown, after the ones with a time
+        Assert.NotEqual(default, rows[0].TimeCreated);
+        Assert.Equal((20110, default(DateTime)), (rows[1].EventId, rows[1].TimeCreated));
+        Assert.EndsWith("Fără oră în fișier: rândul nu apare în cronologie.", rows[1].OfficialDescription);
+        Assert.Equal(1, _db.GetTimelineCount(null!));
+        Assert.Contains(run.Notes, n => n.StartsWith("istoric_usb.csv: Tabelul nu are o coloană cu ora", StringComparison.Ordinal));
     }
 
     [Fact]

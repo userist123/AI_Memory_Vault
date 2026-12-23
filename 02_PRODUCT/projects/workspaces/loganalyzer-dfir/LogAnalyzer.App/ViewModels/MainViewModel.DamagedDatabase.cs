@@ -21,7 +21,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (Replacements() is var found && found == _replacementsSaid) return;
             _replacementsSaid = found;
-            _currentSessionHashes = "";                  // of files whose rows are gone: no report may give them as its source
+            _currentSessionHashes = _lastAnalysisLine = "";      // of files whose rows are gone: no report may give them as its source
             var notice = OlderVersionNotice + (DetectedIssues.Any(i => !i.IsTestAlert) ? " Alertele din listă sunt ale datelor de dinainte." : "");
             WorkspaceSourceLine = _workspaceCaseId.Length > 0 ? $"Paginile avansate nu mai arată cazul {_workspaceCaseId}. {notice}" : ImportSourceLine(notice);
             ShowSourceCaptions(caseOpen: _workspaceCaseId.Length > 0, 0);   // the alerts are still those of the case; no number is
@@ -78,7 +78,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (asked != _dataSet) return;           // an import or a case has put other data there since
                 await Task.Run(() => StartupDatabase.SetAside(_databaseService, reason, detail => _auditService.LogAction("database.set_aside", detail)));
                 replaced = true;
-                _currentSessionHashes = "";
+                _currentSessionHashes = _lastAnalysisLine = "";
                 _timelineHosts = null;
                 Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
                 var noCase = Investigation.CurrentResult?.Case is null;
