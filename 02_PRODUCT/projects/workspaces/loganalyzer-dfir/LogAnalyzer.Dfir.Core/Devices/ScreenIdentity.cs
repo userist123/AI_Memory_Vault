@@ -18,7 +18,12 @@ public sealed record ScreenIdentity(string Maker, string ProductCode, uint Seria
     private static ReadOnlySpan<byte> Header => [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00];
 
     /// <summary>The serial that tells this screen from another of its kind: the text, else the number; "" when the screen gives none.</summary>
-    public string Serial => !IsPlaceholder(SerialText) ? SerialText : SerialNumber is 0 or 0x01010101 or uint.MaxValue ? "" : SerialNumber.ToString(CultureInfo.InvariantCulture);
+    public string Serial => !IsPlaceholder(SerialText) ? SerialText : SerialNumber is 0 or 0x01010101 or uint.MaxValue || IsSequence(Written(SerialNumber)) ? "" : Written(SerialNumber);
+
+    /// <summary>What the maker left in the place of the serial, when the screen gives none: „N/A”, „0000000000000”.</summary>
+    public string NoRealSerial => Serial.Length == 0 ? SerialText : "";
+
+    private static string Written(uint n) => n.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The identity in <paramref name="edid"/>; null when it is shorter than a block or has another header (nothing is guessed from it). <paramref name="thisYear"/>: a later year is not real.</summary>
     public static ScreenIdentity? Read(ReadOnlySpan<byte> edid, int thisYear)
@@ -60,6 +65,22 @@ public sealed record ScreenIdentity(string Maker, string ProductCode, uint Seria
 
     private static string Join(string a, string b) => a.Length == 0 ? b : b.Length == 0 ? a : a + " " + b;
 
-    /// <summary>A text that names no single screen: none, one character repeated („0000000000000”), or 0x01010101 written as text.</summary>
-    private static bool IsPlaceholder(string s) => s.Length == 0 || s.All(c => c == s[0]) || s is "16843009" or "01010101" or "0x01010101";
+    /// <summary>What makers leave in the place of a serial, without spaces and marks: „N/A”, „S/N”, „Serial Number”.</summary>
+    private static readonly HashSet<string> NotWritten = new(StringComparer.OrdinalIgnoreCase)
+        { "NA", "NONE", "NULL", "SERIAL", "SERIALNO", "SERIALNUMBER", "SN", "UNKNOWN", "DEFAULT", "16843009", "01010101", "0x01010101" };
+
+    /// <summary>A text that names no single screen: none, one character repeated („0000000000000”), the digits in their order („1234567890123”), a word for „not given”, or 0x01010101 written as text.</summary>
+    private static bool IsPlaceholder(string s)
+    {
+        var bare = string.Concat(s.Where(char.IsLetterOrDigit));
+        return bare.Length == 0 || bare.All(c => c == bare[0]) || NotWritten.Contains(bare) || IsSequence(bare);
+    }
+
+    /// <summary>„123456…”, „0123456789…”: at least six digits, each one more than the digit before it.</summary>
+    private static bool IsSequence(string s)
+    {
+        if (s.Length < 6 || s[0] is not ('0' or '1')) return false;
+        for (int i = 0; i < s.Length; i++) if (!char.IsAsciiDigit(s[i]) || i > 0 && s[i] - '0' != (s[i - 1] - '0' + 1) % 10) return false;
+        return true;
+    }
 }

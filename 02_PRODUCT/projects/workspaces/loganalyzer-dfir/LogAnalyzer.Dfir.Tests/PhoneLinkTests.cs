@@ -88,7 +88,7 @@ public sealed class PhoneLinkTests : IDisposable
     public void The_control_of_the_station_tells_a_linked_phone_beside_its_result()
     {
         PhoneLinkProfile P(string account, int phones, string unread = "") => new(account, Sid + 1, phones, unread, null, null);
-        Assert.Equal("telefon legat prin aplicația Windows „Legătura cu telefonul”, în profilul „ionescu”, profilul „popescu”; 1 profil nu a putut fi citit, deci nu se știe dacă acolo a fost legat un telefon",
+        Assert.Equal("un telefon este sau a fost legat prin aplicația Windows „Legătura cu telefonul”, în profilul „ionescu”, profilul „popescu”; 1 profil nu a putut fi citit, deci nu se știe dacă acolo a fost legat un telefon",
             PhoneLinkCollector.InWords([P("ionescu", 1), P("popescu", 2), P("fara", 0), P("altul", 0, "acces refuzat")]));
         Assert.Equal("în profilurile citite nu sunt fișierele unui telefon legat prin aplicația Windows „Legătura cu telefonul”", PhoneLinkCollector.InWords([P("fara", 0)]));
         Assert.Equal("1 profil nu a putut fi citit, deci nu se știe dacă acolo a fost legat un telefon", PhoneLinkCollector.InWords([P("altul", 0, "acces refuzat")]));
@@ -100,7 +100,7 @@ public sealed class PhoneLinkTests : IDisposable
         f.Settings["Phone.Linked"] = PhoneLinkCollector.InWords([P("ionescu", 1)]);
         var after = N05();
         Assert.Equal(before.Status, after.Status);
-        Assert.Equal("separat, nu este un adaptor și nu schimbă rezultatul: telefon legat prin aplicația Windows „Legătura cu telefonul”, în profilul „ionescu”", after.Evidence[^1]);
+        Assert.Equal("separat, nu este un adaptor și nu schimbă rezultatul: un telefon este sau a fost legat prin aplicația Windows „Legătura cu telefonul”, în profilul „ionescu”", after.Evidence[^1]);
     }
 
     [Fact]

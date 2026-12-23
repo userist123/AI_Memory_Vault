@@ -154,6 +154,7 @@ public sealed class ScreensParser : EvidenceParserBase
         if (id is not null)
         {
             fields["Maker"] = id.Maker; fields["ProductCode"] = id.ProductCode; fields["Name"] = id.Name; fields["Serial"] = id.Serial; fields["OtherText"] = id.OtherText;
+            if (id.NoRealSerial.Length > 0) fields["SerialText"] = id.NoRealSerial;
             fields["YearMade"] = id.Year?.ToString(CultureInfo.InvariantCulture) ?? ""; fields["ChecksumValid"] = id.ChecksumValid ? "true" : "false";
         }
 
@@ -162,6 +163,7 @@ public sealed class ScreensParser : EvidenceParserBase
         if (id is { Maker.Length: > 0 }) who.Add($"producător {id.Maker}");
         if (id is not null) who.Add($"cod de produs {id.ProductCode}");
         if (id is { Serial.Length: > 0 }) who.Add($"seria „{id.Serial}”");
+        else if (id is { NoRealSerial.Length: > 0 }) who.Add($"fără o serie reală (producătorul a scris „{id.NoRealSerial}”)");
         if (id is { Year: { } year }) who.Add(id.YearOfModel ? $"model din {year}" : $"fabricat în {year}");
         var said = noName ? $"Un ecran care nu își spune numele ({NoName}; poate fi și o ieșire video fără niciun ecran)"
                  : $"Ecranul „{(id is { Name.Length: > 0 } ? id.Name : monitorId)}”";

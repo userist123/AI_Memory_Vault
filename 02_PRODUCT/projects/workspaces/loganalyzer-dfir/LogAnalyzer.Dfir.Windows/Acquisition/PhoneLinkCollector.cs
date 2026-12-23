@@ -109,7 +109,7 @@ public sealed class PhoneLinkCollector : ICollector
         var linked = profiles.Where(p => p.Phones > 0).ToList();
         int unread = profiles.Count(p => p.Unread.Length > 0);
         var said = linked.Count > 0
-            ? $"telefon legat prin aplicația Windows „Legătura cu telefonul”, în {string.Join(", ", linked.Take(5).Select(p => $"profilul „{p.Account}”"))}{(linked.Count > 5 ? $" și încă {RoText.Number(linked.Count - 5)}" : "")}"
+            ? $"un telefon este sau a fost legat prin aplicația Windows „Legătura cu telefonul”, în {string.Join(", ", linked.Take(5).Select(p => $"profilul „{p.Account}”"))}{(linked.Count > 5 ? $" și încă {RoText.Number(linked.Count - 5)}" : "")}"
             : profiles.Count > unread ? "în profilurile citite nu sunt fișierele unui telefon legat prin aplicația Windows „Legătura cu telefonul”" : "";
         var gap = unread == 0 ? "" : $"{RoText.Count(unread, "profil nu a putut fi citit", "profiluri nu au putut fi citite")}, deci nu se știe dacă acolo a fost legat un telefon";
         return said.Length > 0 && gap.Length > 0 ? said + "; " + gap : said + gap;
