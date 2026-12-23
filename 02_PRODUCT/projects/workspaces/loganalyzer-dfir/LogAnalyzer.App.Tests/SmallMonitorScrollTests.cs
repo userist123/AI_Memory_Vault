@@ -50,7 +50,10 @@ public sealed class SmallMonitorScrollTests
                     var host = page.Host;
                     if (host is null) { problems.Add($"{type.Name}: not inside a ScrollViewer"); window.Close(); continue; }
                     var view = page.View!;
-                    if (view.Height < LazyPage.MinPageHeight - 0.5 || view.Width < LazyPage.MinPageWidth - 0.5) problems.Add($"{type.Name}: laid out smaller than the minimum page size ({view.Width:0}x{view.Height:0})");
+                    // a page that is one scroll area gets the viewport itself: inside a second one the wheel would stop before its end (T12-8)
+                    bool own = LazyPage.ScrollsItself(view);
+                    if (view.Height < (own ? 0 : LazyPage.MinPageHeight) - 0.5 || view.Width < LazyPage.MinPageWidth - 0.5) problems.Add($"{type.Name}: laid out smaller than the minimum page size ({view.Width:0}x{view.Height:0})");
+                    if (own && host.ScrollableHeight > 0.5) problems.Add($"{type.Name}: a page that scrolls itself is scrolled by the window too ({host.ScrollableHeight:0} px)");
                     // everything of the view is reachable: its extent is what the host scrolls over
                     if (host.ExtentHeight + 0.5 < view.Height || host.ExtentWidth + 0.5 < view.Width) problems.Add($"{type.Name}: extent smaller than the view");
                     window.Close();

@@ -23,7 +23,7 @@ namespace LogAnalyzer.UI.Views
 
         private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
-        /// <summary>Reopens the three-screen guide: this window closes first (it is modal), then the guide opens beside the main window.</summary>
+        /// <summary>Reopens the first guide: this window closes first (it is modal), then the guide opens beside the main window.</summary>
         private void Guide_Click(object sender, RoutedEventArgs e)
         {
             Close();

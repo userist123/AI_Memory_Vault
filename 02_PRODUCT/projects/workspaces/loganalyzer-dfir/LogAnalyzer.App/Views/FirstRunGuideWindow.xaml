@@ -4,7 +4,7 @@
         xmlns:fit="clr-namespace:LogAnalyzer.UI.Views.Controls"
         Title="Ghid de început" fit:WindowFit.ToWorkArea="True" Width="620" Height="440" MinWidth="460" MinHeight="340"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource WorkspaceBrush}" FontSize="14">
-    <!-- 2026-10-22: three screens, once after the first sign-in; modeless (never blocks the window behind) and Esc closes it -->
+    <!-- 2026-10-22: a few short screens, once after the first sign-in; modeless (never blocks the window behind) and Esc closes it -->
     <Window.InputBindings>
         <KeyBinding Key="Escape" Command="{Binding CloseCommand}"/>
     </Window.InputBindings>

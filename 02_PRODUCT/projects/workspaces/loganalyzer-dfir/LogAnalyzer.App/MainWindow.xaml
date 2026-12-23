@@ -12,7 +12,8 @@
 
     <Window.Resources>
         <views:GlossaryTooltipConverter x:Key="GlossaryTooltip"/>
-        <!-- design step 1 (docs/design/PLAN.md): below 1280 px the header folds its auxiliary labels into icons, so it fits whole at 1000 px -->
+        <!-- design step 1 (docs/design/PLAN.md): below 1440 px the header folds its auxiliary labels into icons, so it fits whole at 1000 px (at 1280, a 1920 screen at 150 %, the
+             full labels of „Expert” left „Notițe” outside: T12-7) -->
         <ctrl:WidthThresholdConverter x:Key="WidthAt"/>
     </Window.Resources>
 
@@ -72,7 +73,7 @@
                     <!-- Station name (owner 2026-10-11: show the station's name, not its role) -->
                     <Border Margin="8,0,0,0" Style="{StaticResource FrameChipStyle}" AutomationProperties.Name="Numele acestei stații">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Stația: " FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1280}"/>
+                            <TextBlock Text="Stația: " FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1440}"/>
                             <TextBlock Text="{Binding StationName}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FrameTextBrush}"/>
                         </StackPanel>
                     </Border>
@@ -131,9 +132,9 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Utilizator: " FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1280}"/>
+                            <TextBlock Text="Utilizator: " FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1440}"/>
                             <TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFontFamily}" FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" Margin="0,2,6,0" VerticalAlignment="Center"
-                                       Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1280}"/>
+                                       Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1440}"/>
                             <TextBlock Text="{Binding OperatorName}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FrameTextBrush}"/>
                         </StackPanel>
                     </Button>
@@ -142,7 +143,7 @@
                     <Border Style="{StaticResource FrameChipStyle}" Padding="4,3" Margin="0,0,10,0"
                             ToolTip="Simplu: cuvinte pe înțelesul tuturor, detaliile tehnice la un click distanță. Expert: numele tehnice rămân lângă cele simple. Datele sunt aceleași.">
                         <StackPanel Orientation="Horizontal" AutomationProperties.Name="Nivel de limbaj: Simplu sau Expert">
-                            <TextBlock Text="Limbaj: " FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" Margin="6,0,2,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1280}"/>
+                            <TextBlock Text="Limbaj: " FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" Margin="6,0,2,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1440}"/>
                             <RadioButton Content="Simplu" IsChecked="{Binding IsSimpleLevel}" Style="{StaticResource FrameChipTabStyle}" Padding="8,2" Margin="0,0,2,0" VerticalAlignment="Center"
                                          AutomationProperties.Name="Limbaj simplu" AutomationProperties.HelpText="Cuvinte pe înțelesul tuturor; detaliile tehnice la un click distanță."/>
                             <RadioButton Content="Expert" IsChecked="{Binding IsExpertLevel}" Style="{StaticResource FrameChipTabStyle}" Padding="8,2" Margin="0" VerticalAlignment="Center"
@@ -154,7 +155,7 @@
                             AutomationProperties.HelpText="Deschide glosarul: fiecare termen tehnic, cu numele pe înțelesul tuturor și o explicație scurtă.">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE897;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" VerticalAlignment="Center"/>
-                            <TextBlock Text="Ce înseamnă?" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1280}"/>
+                            <TextBlock Text="Ce înseamnă?" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1440}"/>
                         </StackPanel>
                     </Button>
 
@@ -164,7 +165,7 @@
                             AutomationProperties.HelpText="Deschide pagina cu opțiunile aplicației și scurtăturile de la tastatură.">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" VerticalAlignment="Center"/>
-                            <TextBlock Text="Setări" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1280}"/>
+                            <TextBlock Text="Setări" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1440}"/>
                         </StackPanel>
                     </Button>
 
@@ -251,6 +252,10 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <!-- as high as the three buttons below while they are hidden: the list then ends at the same place with them and without them -->
+                            <Border x:Name="QuickButtonsRoom" Height="{Binding ActualHeight, ElementName=QuickButtons}">
+                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding ShowEventTableButtons}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                            </Border>
                             </StackPanel>
                             </Expander>
                         </StackPanel>
@@ -283,14 +288,16 @@
                                 <TextBlock Text="Urmărește jurnalele Windows ale stației (fără driver de kernel)." FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
-                        <!-- while the long page list is open the buttons keep their room (Hidden), so the list never jumps under the pointer -->
-                        <StackPanel Visibility="{Binding ShowEventTableButtonsVisibility}">
-                            <!-- T9-18: off the event pages the hidden buttons keep no room; it goes to the page list -->
-                            <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding ShowEventTableButtons}" Value="False"><Setter Property="Height" Value="0"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
-                            <Button Content="Încarcă un folder de probe" Command="{Binding LoadFolderCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
-                            <Button Content="Încarcă jurnale Windows" Command="{Binding LoadFilesCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
-                            <Button Content="Exportă tabelul (CSV)" Command="{Binding ExportCsvCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
-                        </StackPanel>
+                        <!-- off the event pages the hidden buttons give their room to the page list (T9-18). They stay laid out at their own height (Hidden, in a grid 0 px high): the end
+                             of the list keeps as much for them (QuickButtonsRoom), so the list never moves under the pointer when the page changes (T11-20) -->
+                        <Grid>
+                            <Grid.Style><Style TargetType="Grid"><Style.Triggers><DataTrigger Binding="{Binding ShowEventTableButtons}" Value="False"><Setter Property="Height" Value="0"/></DataTrigger></Style.Triggers></Style></Grid.Style>
+                            <StackPanel x:Name="QuickButtons" VerticalAlignment="Top" Visibility="{Binding ShowEventTableButtonsVisibility}">
+                                <Button Content="Încarcă un folder de probe" Command="{Binding LoadFolderCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
+                                <Button Content="Încarcă jurnale Windows" Command="{Binding LoadFilesCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
+                                <Button Content="Exportă tabelul (CSV)" Command="{Binding ExportCsvCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </Grid>
             </Border>

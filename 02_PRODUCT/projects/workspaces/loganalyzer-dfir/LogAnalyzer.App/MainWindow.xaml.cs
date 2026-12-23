@@ -50,12 +50,18 @@ namespace LogAnalyzer.UI.Views
             LogAnalyzer.UI.Services.CollectAllState.Instance.WatchLoadedData(viewModel.Events, viewModel.LiveAlerts, viewModel.RegistryArtifacts);
             LogAnalyzer.UI.Views.Controls.PageShortcuts.Attach(this);   // F5 and Ctrl+F
             AttachPageFocus(viewModel);   // F6, and the focus follows a jump into the page
+            PreviewKeyDown += (_, e) =>
+            {
+                if (!StartsControl(e.Key, System.Windows.Input.Keyboard.Modifiers, System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase)) return;
+                e.Handled = true;   // also while a control runs: the shortcut is never the press of the button that has the focus
+                if (viewModel.Home.RunStationControlCommand.CanExecute(null)) viewModel.Home.RunStationControlCommand.Execute(null);
+            };
             // plan 2026-11-04: product, module and descriptor ("LogAnalyzer DFIR · Insula — Stație izolată")
             Title = LogAnalyzer.Core.Services.Edition.ModuleCatalog.ProductName + " · " + LogAnalyzer.Core.Services.Edition.ModuleCatalog.DisplayName(LogAnalyzer.Core.Services.Edition.StationPostureContext.Current);
             // the media page is „alive” for the whole session: first inventory and live supervision start with the main window
             // start the device inventory and live supervision a few seconds after the window is up, so they do not compete with the first frame
             Loaded += async (_, _) => { await System.Threading.Tasks.Task.Delay(3000); viewModel.MediaCenter.Activate(); };
-            // owner decision 2026-10-22: the three-screen guide opens once after the first sign-in (this window exists only after it); modeless, so nothing waits for it
+            // owner decision 2026-10-22: the guide opens once after the first sign-in (this window exists only after it); modeless, so nothing waits for it
             Loaded += (_, _) => Dispatcher.BeginInvoke(new System.Action(() => FirstRunGuideLauncher.ShowIfFirstTime()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Closed += (_, _) => viewModel.MediaCenter.Dispose();
             Closing += (_, e) => AskBeforeLosingWork(viewModel, e);
@@ -79,6 +85,13 @@ namespace LogAnalyzer.UI.Views
                 if (e.OriginalSource is System.Windows.Controls.RadioButton { GroupName: SidebarGroup } rb && RepeatsUntrimmedName(rb)) e.Handled = true;
             }));
         }
+
+        /// <summary>
+        /// Ctrl+Enter with the focus on a button: the button takes Enter for its own press, also with Ctrl, so the shortcut of the window (its KeyBinding) is never reached. After
+        /// „Schimbă scopul…” it opened the same window again and the control did not start (T12-20). Everywhere else the KeyBinding does it.
+        /// </summary>
+        internal static bool StartsControl(System.Windows.Input.Key key, System.Windows.Input.ModifierKeys modifiers, bool focusOnButton) =>
+            key == System.Windows.Input.Key.Enter && modifiers == System.Windows.Input.ModifierKeys.Control && focusOnButton;
 
         private bool _closeAsked, _closeAgreed;
 
@@ -179,14 +192,30 @@ namespace LogAnalyzer.UI.Views
         }
     }
 
-    /// <summary>Takes the width it is given and asks for none: in the header, which can scroll sideways, a control would otherwise be as wide as its longest text.</summary>
+    /// <summary>
+    /// Takes the width it is given and asks for none: in the header, which can scroll sideways, a control would otherwise be as wide as its longest text. The width comes only when it
+    /// is arranged (the header is measured without one), so the child is measured again then; kept at the width of its first measure, the box was cut at the right and its hint
+    /// ran under „Enter” (T12-13). The last width is remembered: the next measure asks for the same and the layout settles.
+    /// </summary>
     public sealed class NoWidthOfItsOwn : System.Windows.Controls.Decorator
     {
+        private double _width;
+
         protected override Size MeasureOverride(Size constraint)
         {
             if (Child is null) return default;
-            Child.Measure(new Size(double.IsInfinity(constraint.Width) ? 0 : constraint.Width, constraint.Height));
+            Child.Measure(new Size(_width, constraint.Height));
             return new Size(0, Child.DesiredSize.Height);
+        }
+
+        protected override Size ArrangeOverride(Size arrangeSize)
+        {
+            if (Child is not null && _width != arrangeSize.Width)
+            {
+                _width = arrangeSize.Width;
+                Child.Measure(arrangeSize);
+            }
+            return base.ArrangeOverride(arrangeSize);
         }
     }
 }

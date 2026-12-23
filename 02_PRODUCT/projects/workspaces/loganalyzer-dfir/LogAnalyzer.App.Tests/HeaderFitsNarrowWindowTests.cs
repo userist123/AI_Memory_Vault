@@ -6,7 +6,8 @@ namespace LogAnalyzer.App.Tests;
 
 /// <summary>
 /// Design step 1 (docs/design/PLAN.md): at 1024 px the header needed about 1,150 px, so „Ce înseamnă?” and „Notițe” were outside the window and a
-/// scrollbar line showed under the header. Below 1280 px the auxiliary labels fold into icons; every folded control keeps its accessible name.
+/// scrollbar line showed under the header. Below 1440 units the auxiliary labels fold into icons (1280 until T12-7: at 1366 the full header still did not
+/// fit); every folded control keeps its accessible name.
 /// </summary>
 public class HeaderFitsNarrowWindowTests
 {
@@ -57,8 +58,9 @@ public class HeaderFitsNarrowWindowTests
         {
             int i = x.IndexOf(label, StringComparison.Ordinal);
             Assert.True(i > 0, label);
-            Assert.Contains("ConverterParameter=1280}", x.Substring(i, x.IndexOf("/>", i, StringComparison.Ordinal) - i));
+            Assert.Contains("ConverterParameter=1440}", x.Substring(i, x.IndexOf("/>", i, StringComparison.Ordinal) - i));
         }
+        Assert.DoesNotContain("1280}", x);
         // icons are glyphs of the system icon font, never emoji
         Assert.Contains("FontFamily=\"{StaticResource IconFontFamily}\"", x);
     }
