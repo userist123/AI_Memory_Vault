@@ -43,11 +43,22 @@ public sealed class PcaLaunchParser : EvidenceParserBase
         _nowUtc = nowUtc ?? (static () => DateTime.UtcNow);
     }
 
-    // this application's own programs: their start is in the list of every station where they were run
+    // this application's own programs: the start of the one that makes the analysis is in the list of the station
     private static readonly HashSet<string> OwnPrograms = new(new[] { "Standalone", "Retea", "Internet", "AirGapped", "Network", "LicenseManager", "KeyGen" }.Select(n => $"LogAnalyzer.{n}.exe"), StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>A row the rules may count as a program started: a line of the list of starts (never a note), and never this application.</summary>
-    public static bool IsStart(TimelineEvent e) => e.Source == EventSource && e.EventId == "Launch" && !OwnPrograms.Contains(WinPath.GetFileName(e.Path));
+    /// <summary>
+    /// A row the rules may count as a program started: a line of the list of starts (never a note), and never this application. That is the program in the folder it runs from now: a file with its
+    /// name in any other place can be anything, and its start is a start.
+    /// </summary>
+    public static bool IsStart(TimelineEvent e) => IsStart(e, AppContext.BaseDirectory);
+
+    internal static bool IsStart(TimelineEvent e, string ownFolder) => e.Source == EventSource && e.EventId == "Launch" && !IsOwn(e.Path, ownFolder);
+
+    private static bool IsOwn(string path, string ownFolder)
+    {
+        var name = WinPath.GetFileName(path);
+        return OwnPrograms.Contains(name) && path[..^name.Length].TrimEnd('\\', '/').Equals(ownFolder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>The evidence type of a file with exactly this name; null for any other name.</summary>
     public static string? SourceTypeOf(string fileName) =>
