@@ -23,7 +23,7 @@ public class SeverityColourTests
     }
 
     [Theory]
-    [InlineData("Views/InvestigationView.xaml", 3)]
+    [InlineData("Views/InvestigationView.xaml", 4)]   // the table of the reviewer too (T10-29)
     [InlineData("Views/DashboardView.xaml", 1)]
     [InlineData("Views/AlertsAndRulesView.xaml", 1)]
     public void The_severity_columns_use_it(string file, int columns) =>

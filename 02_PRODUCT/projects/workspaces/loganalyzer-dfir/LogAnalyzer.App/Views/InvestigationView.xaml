@@ -148,6 +148,8 @@
                 <TextBlock Text="{Binding ReadOnlyNotice}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" FontWeight="SemiBold">
                     <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding ReadOnlyNotice}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                 </TextBlock>
+                <Button Content="Deschide „Flux de lucru”" Command="{Binding OpenWorkflowCommand}" Click="OnShowResults" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                        Visibility="{Binding OffersWorkflow, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="InvestigationOpenWorkflow" ToolTip="Arată secțiunea în care se vede cine a închis cazul și de unde îl redeschide aprobatorul."/>
                 <WrapPanel Orientation="Horizontal" Margin="0,4,0,4">
                     <!-- round 4 2026-10-23: in Simplu the case buttons wait for a case (a result) -->
                     <WrapPanel.Style>
@@ -1063,9 +1065,19 @@
             </TabItem>
             <!-- Master plan 6.1: the case workflow (stage, people and roles, tasks, decisions on important findings, closure checklist).
                  Every button goes to CaseWorkflow, which checks the role and writes Logs/workflow.jsonl; the status line shows its answer. -->
-            <TabItem Header="Flux de lucru" Style="{StaticResource NavExpertItemStyle}" Tag="Lucrul la caz" AutomationProperties.Name="Flux de lucru: etapa cazului, roluri, sarcini, revizuire și închidere">
+            <TabItem Header="Flux de lucru" Style="{StaticResource NavExpertItemStyle}" Tag="Lucrul la caz" IsSelected="{Binding IsWorkflowSelected, Mode=TwoWay}" AutomationProperties.Name="Flux de lucru: etapa cazului, roluri, sarcini, revizuire și închidere">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="8">
+                        <StackPanel.Resources>
+                            <!-- what the workflow answered, beside the button that asked it; "" = nothing to say -->
+                            <Style x:Key="WorkflowAnswerStyle" TargetType="TextBlock">
+                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                <Setter Property="Foreground" Value="{StaticResource EvidenceAccentBrush}"/>
+                                <Setter Property="Margin" Value="0,2,0,4"/>
+                                <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+                            </Style>
+                        </StackPanel.Resources>
                         <TextBlock Text="{Binding WorkflowStageText}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HelpText="Etapa cazului">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -1077,20 +1089,32 @@
                             </TextBlock.Style>
                         </TextBlock>
                         <TextBlock Text="{Binding WorkflowMe}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,8"/>
-                        <TextBlock Text="Motiv, justificare sau notă (cerut la returnare, redeschidere, anulare și la orice decizie)" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock Text="Motiv, justificare sau notă (cerut la returnare, la anularea unei sarcini și la orice decizie)" Foreground="{StaticResource TextSecondaryBrush}" Visibility="{Binding IsWorkflowOpen, Converter={StaticResource BoolToVis}}"/>
                         <TextBox Text="{Binding WorkflowReason, UpdateSourceTrigger=PropertyChanged}" MinHeight="44" TextWrapping="Wrap" AcceptsReturn="True" Margin="0,2,0,8"
-                                 AutomationProperties.Name="Motiv sau notă"/>
+                                 Visibility="{Binding IsWorkflowOpen, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Motiv sau notă"/>
 
+                        <!-- a closed case has one step, asked with its reason (tester T10-8); the buttons that would only be refused are not shown -->
                         <WrapPanel Margin="0,0,0,12">
-                            <StackPanel Style="{StaticResource FieldPairStyle}">
+                            <StackPanel Style="{StaticResource FieldPairStyle}" Visibility="{Binding IsWorkflowOpen, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="Etapa următoare:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{StaticResource TextPrimaryBrush}"/>
                                 <ComboBox ItemsSource="{Binding WorkflowNextStages}" SelectedItem="{Binding SelectedNextStage}" MinWidth="140" AutomationProperties.Name="Etapa următoare"/>
                             </StackPanel>
-                            <Button Content="Mută cazul" Command="{Binding WorkflowMoveCommand}" Padding="14,6" Margin="0,0,8,0" AutomationProperties.Name="Mută cazul în etapa aleasă"/>
-                            <Button Content="Închide cazul" Command="{Binding WorkflowCloseCommand}" Padding="14,6" Margin="0,0,8,0" AutomationProperties.Name="Închide cazul după lista de închidere"/>
-                            <Button Content="Adaugă nota" Command="{Binding WorkflowAddNoteCommand}" Padding="14,6" Margin="0,0,8,0"/>
+                            <Button Content="Mută cazul" Command="{Binding WorkflowMoveCommand}" Padding="14,6" Margin="0,0,8,0" Visibility="{Binding IsWorkflowOpen, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Mută cazul în etapa aleasă"/>
+                            <Button Content="Închide cazul" Command="{Binding WorkflowCloseCommand}" Padding="14,6" Margin="0,0,8,0" Visibility="{Binding IsWorkflowOpen, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Închide cazul după lista de închidere"/>
+                            <Button Content="Adaugă nota" Command="{Binding WorkflowAddNoteCommand}" Padding="14,6" Margin="0,0,8,0" Visibility="{Binding IsWorkflowOpen, Converter={StaticResource BoolToVis}}"/>
+                            <Button Content="Redeschide cazul…" Command="{Binding WorkflowReopenCommand}" Padding="14,6" Margin="0,0,8,0" Visibility="{Binding IsWorkflowClosed, Converter={StaticResource BoolToVis}}"
+                                    AutomationProperties.AutomationId="WorkflowReopenCase" ToolTip="Cere motivul și duce cazul înapoi în etapa „Investigație”; îl poate folosi numai aprobatorul cazului." ToolTipService.ShowOnDisabled="True"/>
                             <Button Content="Reîncarcă" Command="{Binding WorkflowRefreshCommand}" Padding="14,6" AutomationProperties.Name="Reîncarcă fluxul de lucru"/>
                         </WrapPanel>
+                        <TextBlock Text="{Binding ReopenNote}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,-4,0,12" Style="{StaticResource WorkflowAnswerStyle}" AutomationProperties.HelpText="De ce nu se poate redeschide cazul"/>
+                        <StackPanel Visibility="{Binding IsReopenAsked, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+                            <TextBlock Text="Motivul redeschiderii (rămâne în jurnalul fluxului și în auditul cazului; cazul revine în etapa „Investigație”)" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            <TextBox Text="{Binding ReopenReason, UpdateSourceTrigger=PropertyChanged}" MinHeight="44" TextWrapping="Wrap" AcceptsReturn="True" Margin="0,2,0,6" AutomationProperties.Name="Motivul redeschiderii"/>
+                            <WrapPanel>
+                                <Button Content="Redeschide cazul" Command="{Binding WorkflowReopenConfirmCommand}" Padding="14,6" Margin="0,0,8,0" AutomationProperties.Name="Redeschide cazul cu motivul scris"/>
+                                <Button Content="Renunță" Command="{Binding WorkflowReopenCancelCommand}" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.Name="Renunță la redeschidere"/>
+                            </WrapPanel>
+                        </StackPanel>
                         <!-- the answer sits right under the buttons (lab 2026-11-07: above the reason box it scrolled out of view at 1024 px) -->
                         <TextBlock Text="{Binding WorkflowStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource EvidenceAccentBrush}" Margin="0,-4,0,12"
                                    AutomationProperties.HelpText="Răspunsul fluxului de lucru" AutomationProperties.LiveSetting="Polite"/>
@@ -1115,15 +1139,17 @@
                         </DataGrid>
 
                         <TextBlock Text="Constatări importante: decizia revizorului" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock Text="Alegeți în tabel una sau mai multe constatări (cu Ctrl sau Shift) și scrieți motivul sus, în „Motiv, justificare sau notă”: toate primesc aceeași decizie, cu același motiv." TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                         <WrapPanel Margin="0,4,0,4">
                             <StackPanel Style="{StaticResource FieldPairStyle}">
                                 <TextBlock Text="Decizia:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <ComboBox ItemsSource="{Binding WorkflowDecisionNames}" SelectedIndex="{Binding SelectedDecision}" MinWidth="200" AutomationProperties.Name="Decizia pentru constatare"/>
                             </StackPanel>
-                            <Button Content="Înregistrează decizia" Command="{Binding WorkflowReviewCommand}" Padding="14,6" AutomationProperties.Name="Înregistrează decizia pentru constatarea aleasă"/>
+                            <Button Content="Înregistrează decizia" Command="{Binding WorkflowReviewChosenCommand}" CommandParameter="{Binding SelectedItems, ElementName=WorkflowReviewGrid}" Padding="14,6" AutomationProperties.Name="Înregistrează decizia pentru constatarea aleasă"/>
                         </WrapPanel>
-                        <DataGrid AutomationProperties.Name="Constatări de revizuit" ItemsSource="{Binding WorkflowReviews}" SelectedItem="{Binding SelectedWorkflowReview}" AutoGenerateColumns="False" IsReadOnly="True"
-                                  HeadersVisibility="Column" SelectionMode="Single" MaxHeight="260" Margin="0,0,0,12">
+                        <TextBlock Text="{Binding DecisionAnswer}" Style="{StaticResource WorkflowAnswerStyle}" AutomationProperties.HelpText="Răspunsul la decizie"/>
+                        <DataGrid x:Name="WorkflowReviewGrid" AutomationProperties.Name="Constatări de revizuit" ItemsSource="{Binding WorkflowReviews}" SelectedItem="{Binding SelectedWorkflowReview}" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" SelectionMode="Extended" CellStyle="{StaticResource TipCellStyle}" MaxHeight="260" Margin="0,0,0,12">
                             <DataGrid.RowStyle>
                                 <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                     <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
@@ -1133,9 +1159,9 @@
                                 </Style>
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding SeverityText}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Constatare" Binding="{Binding Title}" Width="2*" MinWidth="100"/>
-                                <DataGridTextColumn Header="Decizie" Binding="{Binding DecisionText}" Width="2*" MinWidth="80"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding SeverityText}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
+                                <DataGridTextColumn Header="Constatare" Binding="{Binding Title}" Width="2*" MinWidth="100" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                                <DataGridTextColumn Header="Decizie" Binding="{Binding DecisionText}" Width="2*" MinWidth="80" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                                 <DataGridTextColumn Header="Revizor" Binding="{Binding Reviewer}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Cod" Binding="{Binding FindingId}" Width="110" MinWidth="110"/>
                             </DataGrid.Columns>
@@ -1146,10 +1172,26 @@
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="Participanți și roluri" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                                 <ItemsControl ItemsSource="{Binding WorkflowParticipants}" Margin="0,4,0,6" AutomationProperties.Name="Participanții cazului">
-                                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,0,0,2">
+                                                <Button DockPanel.Dock="Right" Content="Scoate din caz…" Command="{Binding DataContext.WorkflowTakeOutCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{StaticResource OutlineButtonStyle}" Padding="8,2"
+                                                        Visibility="{Binding MayBeTakenOut, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding Text, StringFormat='Scoate din caz: {0}'}" ToolTip="Pentru cine a fost adăugat din greșeală: cere motivul, care rămâne în jurnalul cazului."/>
+                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <TextBlock Text="Cont (gol = contul dumneavoastră)" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                <TextBox Text="{Binding NewParticipantAccount, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,4" AutomationProperties.Name="Contul participantului"/>
+                                <StackPanel Margin="0,0,0,8" Visibility="{Binding IsTakingOut, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding TakeOutText}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <TextBox Text="{Binding TakeOutReason, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,4" AutomationProperties.Name="Motivul scoaterii din caz"/>
+                                    <WrapPanel>
+                                        <Button Content="Scoate din caz" Command="{Binding WorkflowTakeOutConfirmCommand}" Padding="12,6" Margin="0,0,8,0"/>
+                                        <Button Content="Renunță" Command="{Binding WorkflowTakeOutCancelCommand}" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.Name="Renunță la scoaterea din caz"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                                <TextBlock Text="Cont, ales din lista stației (gol = contul dumneavoastră)" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <ComboBox IsEditable="True" ItemsSource="{Binding WorkflowAccounts}" Text="{Binding NewParticipantAccount, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,4" AutomationProperties.Name="Contul participantului"/>
                                 <WrapPanel>
                                     <StackPanel Style="{StaticResource FieldPairStyle}">
                                         <TextBlock Text="Rolul:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -1157,6 +1199,15 @@
                                     </StackPanel>
                                     <Button Content="Adaugă participant" Command="{Binding WorkflowAddParticipantCommand}" Padding="12,6"/>
                                 </WrapPanel>
+                                <StackPanel Margin="0,4,0,0">
+                                    <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding ParticipantQuestion}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                                    <TextBlock Text="{Binding ParticipantQuestion}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,4" AutomationProperties.HelpText="Întrebare despre participant" AutomationProperties.LiveSetting="Polite"/>
+                                    <WrapPanel>
+                                        <Button Content="Adaugă totuși" Command="{Binding WorkflowAddAnywayCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="12,6" Margin="0,0,8,0" AutomationProperties.Name="Adaugă totuși participantul"/>
+                                        <Button Content="Renunță" Command="{Binding WorkflowAddCancelCommand}" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.Name="Renunță la adăugarea participantului"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                                <TextBlock Text="{Binding ParticipantAnswer}" Style="{StaticResource WorkflowAnswerStyle}" AutomationProperties.HelpText="Răspunsul despre participanți"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="Sarcini" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
@@ -1169,7 +1220,7 @@
                                     </DataGrid.RowStyle>
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Cod" Binding="{Binding TaskId}" Width="55" MinWidth="55"/>
-                                        <DataGridTextColumn Header="Sarcina" Binding="{Binding Title}" Width="3*" MinWidth="80"/>
+                                        <DataGridTextColumn Header="Sarcina" Binding="{Binding Title}" Width="3*" MinWidth="80" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                                         <DataGridTextColumn Header="Atribuită" Binding="{Binding Assignee}" Width="*" MinWidth="100"/>
                                         <DataGridTextColumn Header="Stare" Binding="{Binding Status, Converter={x:Static local:TaskStatusTextConverter.Instance}}" Width="80" MinWidth="80"/>
                                     </DataGrid.Columns>
@@ -1184,6 +1235,7 @@
                                     <Button Content="Sarcină făcută" Command="{Binding WorkflowTaskDoneCommand}" Padding="12,6" Margin="0,0,8,0"/>
                                     <Button Content="Anulează sarcina" Command="{Binding WorkflowTaskCancelCommand}" Padding="12,6"/>
                                 </WrapPanel>
+                                <TextBlock Text="{Binding TaskAnswer}" Style="{StaticResource WorkflowAnswerStyle}" AutomationProperties.HelpText="Răspunsul despre sarcini"/>
                             </StackPanel>
                         </Grid>
 
@@ -1195,7 +1247,7 @@
                                 </Style>
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Când" Binding="{Binding WhenLocal}" Width="170" MinWidth="170"/>
+                                <DataGridTextColumn Header="Când" Binding="{Binding WhenLocal}" Width="Auto" MinWidth="170"/>
                                 <DataGridTextColumn Header="Cine" Binding="{Binding Actor}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Ce" Binding="{Binding What}" Width="*" MinWidth="40"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             </DataGrid.Columns>
