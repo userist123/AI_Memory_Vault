@@ -41,17 +41,48 @@ public sealed class SessionExportTableTests : IDisposable
         return db;
     }
 
-    /// <summary>Data lines: everything after the line that names the table and the column header.</summary>
+    /// <summary>Data lines: between the column header, which is the first line, and the line that names the table, which is the last.</summary>
     private static string[] Rows(TableCsv table)
     {
         var w = new StringWriter();
         var written = table.Write(w, "Filtre: x.");
         var lines = w.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Contains("Tabel: " + table.Title, lines[0]);
-        Assert.Contains($"Rânduri în tabel: {table.Count}.", lines[0]);
+        Assert.Contains("Tabel: " + table.Title, lines[^1]);
+        Assert.Contains($"Rânduri în tabel: {table.Count}.", lines[^1]);
         Assert.Equal(written, lines.Length - 2);
         Assert.Equal(table.Count, written);
-        return lines[2..];
+        return lines[1..^1];
+    }
+
+    [Theory]
+    [InlineData("ro-RO", ';')]
+    [InlineData("en-US", ',')]
+    public async Task The_exported_table_opens_in_columns_and_is_read_back_by_the_import(string culture, char separator)
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        var file = Path.GetTempFileName();
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
+            var table = TableCsv.Alerts([new DetectedIssue { Title = "unu, doi; =1+1", CreatedAt = new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc) }]);
+            var w = new StringWriter();
+            table.Write(w, "Filtre: x.");
+            var lines = w.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.StartsWith($"Severitate{separator}Tehnică{separator}Titlu{separator}", lines[0]);
+            Assert.Contains("\"unu, doi;'=1+1\"".Replace(";'", "; '"), lines[1]);
+
+            File.WriteAllText(file, w.ToString(), System.Text.Encoding.UTF8);
+            var report = new LogAnalyzer.Infrastructure.Parsers.CsvImportReport();
+            var read = new System.Collections.Generic.List<ParsedEvent>();
+            await foreach (var e in new LogAnalyzer.Infrastructure.Parsers.TriageCsvParser().ParseArtifactAsync(file, report, default)) read.Add(e);
+            Assert.Null(report.Problem("a.csv"));
+            Assert.Contains("unu, doi; '=1+1", Assert.Single(read).Message);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = before;
+            File.Delete(file);
+        }
     }
 
     [Theory]
