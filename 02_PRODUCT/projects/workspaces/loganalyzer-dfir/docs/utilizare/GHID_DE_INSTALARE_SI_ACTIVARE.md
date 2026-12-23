@@ -222,6 +222,7 @@ Dacă o licență salvată nu este acceptată la pornire, fereastra de activare 
 
 - **Puteți:** deschide cazurile, citi rapoartele și registrele, ridica o izolare pusă de aplicație, dezactiva un cont sau un card, importa o listă de revocare.
 - **Nu puteți:** colecta, rula controlul, salva registre, exporta rapoarte noi, izola.
+- **Monitorul dispozitivelor merge mai departe:** notează ce se conectează la stație, pentru că o protejează. Numerele de înregistrare ale mediilor nu se mai pot schimba.
 - Sus apare „Licență expirată — mod doar citire” cu data și butonul „Reînnoiește licența”.
 - Dacă dați ceasul înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație.
 - **Dacă ceasul a fost cândva dat înainte din greșeală**, licența folosită până atunci poate fi refuzată ca expirată, deși data ei nu a trecut. Mesajul arată data stației și data înregistrată. Corectați ceasul și cereți vânzătorului o licență nouă: o licență care nu a mai fost folosită pe stație se măsoară de la data emiterii ei.
