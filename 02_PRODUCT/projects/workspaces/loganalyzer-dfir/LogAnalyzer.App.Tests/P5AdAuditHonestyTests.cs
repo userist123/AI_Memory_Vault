@@ -30,6 +30,19 @@ public sealed class P5AdAuditHonestyTests
             Assert.Contains(needed, x, StringComparison.Ordinal);
     }
 
+    /// <summary>T14-7: „Modificări grupuri de administratori: 0”, while an account had just been added to the administrators of the station (4732). The card says which groups it counts and where the others are.</summary>
+    [Fact]
+    public void The_card_of_the_groups_says_exactly_what_it_counts()
+    {
+        var x = RepoFile("LogAnalyzer.App", "Views", "ActiveDirectoryAuditView.xaml");
+        int number = x.IndexOf("{Binding AdGroupTile}", StringComparison.Ordinal);
+        var card = x[x.LastIndexOf("<Border ", number, StringComparison.Ordinal)..x.IndexOf("</Border>", number, StringComparison.Ordinal)];
+        Assert.Contains("Text=\"Adăugări în grupurile de administratori ai domeniului\"", card);
+        Assert.Contains("„Administrators” de pe controlerele de domeniu (EID 4732)", card);
+        Assert.Contains("Pentru o stație: „Conturi locale și USB”.", card);
+        Assert.DoesNotContain("Modificări grupuri", x, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Dns_record_rows_come_only_from_the_dns_audit_log_and_invent_no_name_or_zone()
     {
