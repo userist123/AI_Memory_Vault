@@ -224,6 +224,21 @@ public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestO
         Assert.Contains("\nExplicație nevinovată posibilă: " + chain.AlternativeExplanations[0], text);
         Assert.DoesNotContain("Atenție: ", text);
     }
+
+    [Fact]
+    public void The_proposed_file_name_says_the_audience_so_a_second_report_does_not_take_the_place_of_the_first()
+    {
+        var suffixes = ReportAudiences.All.Select(ReportAudiences.FileSuffix).ToList();
+        Assert.Equal(suffixes.Count, suffixes.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal("_conducere", ReportAudiences.FileSuffix(ReportAudience.Management));
+        Assert.Equal("", ReportAudiences.FileSuffix(ReportAudience.Everything));
+        Assert.All(suffixes, x => Assert.Matches("^(?:_[a-z-]+)?$", x));
+        // the page that saves the report builds the name with it
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "LogAnalyzer.App"))) d = d.Parent;
+        var line = File.ReadLines(Path.Combine(d!.FullName, "LogAnalyzer.App", "ViewModels", "InvestigationViewModel.cs")).Single(l => l.Contains("FileName = $\"Raport_{_result.Case.Info.CaseId}", StringComparison.Ordinal));
+        Assert.Contains("ReportAudiences.FileSuffix((LogAnalyzer.Dfir.Reporting.ReportAudience)Math.Clamp(ReportAudienceIndex", line);
+    }
 }
 
 /// <summary>One page: its lines in the order they were drawn, each with its height on the page, in points from the top.</summary>

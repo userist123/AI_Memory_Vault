@@ -83,6 +83,18 @@ public static class ReportAudiences
         _ => "Toate secțiunile raportului.",
     };
 
+    /// <summary>What the proposed file name adds for the audience, so a second report of the same case does not take the place of the first; empty for the complete report.</summary>
+    public static string FileSuffix(ReportAudience a) => a switch
+    {
+        ReportAudience.Management => "_conducere",
+        ReportAudience.ItSecurity => "_it-securitate",
+        ReportAudience.Forensic => "_criminalistica",
+        ReportAudience.IncidentResponse => "_raspuns-la-incident",
+        ReportAudience.Audit => "_audit",
+        ReportAudience.Legal => "_juridic",
+        _ => "",
+    };
+
     /// <summary>
     /// Sections printed for every audience: what happened, the evidence gaps, every finding (in short for non-technical readers, with what is
     /// missing, contradicted and limited) and the anti-forensics results. An audience adds sections; it never removes these (WP18 invariant 2).
