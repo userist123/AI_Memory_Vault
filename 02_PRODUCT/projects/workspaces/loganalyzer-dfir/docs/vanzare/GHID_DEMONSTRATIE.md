@@ -106,7 +106,7 @@ Apăsați „Pornește analiza”.
 Clientul vede: lista fișierelor primite, ce surse lipsesc, apoi constatările. La acest set, ecranul spune că se vor importa 21 de fișiere și enumeră ce lipsește (jurnale Windows, SRUM, captură de rețea, Coș de reciclare, politica de audit și conturile locale).
 Spuneți: „Aplicația spune ce lipsește din ce i-ați dat.”
 
-Acest import dă **mai puține rezultate** decât cazul pregătit, pentru că folderul `probe` nu conține jurnale Windows: 17 constatări, dintre care 5 ridicate, față de 19 și 6. Nu apar golul din jurnal și presupunerea despre primul stick. Activitatea planificată apare, dar numai din definiția ei, iar contul lipsește („probele nu arată contul”).
+Acest import dă **mai puține rezultate** decât cazul pregătit, pentru că folderul `probe` nu conține jurnale Windows: 17 constatări, față de 19. Nu apar golul din jurnal și presupunerea despre primul stick. Activitatea planificată apare, dar numai din definiția ei, iar contul lipsește („probele nu arată contul”).
 
 **Minutul 5–11. Cazul complet.** Pe „Acasă”: „Deschide un control anterior”, alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`, apoi „Investigație completă (caz)”. (Notele de la redeschidere sunt explicate în secțiunea 2.)
 Spuneți înainte: „În acest caz, evenimentele de jurnal sunt scrise direct ca date sintetice (fișiere JSON), nu citite din jurnale Windows.”

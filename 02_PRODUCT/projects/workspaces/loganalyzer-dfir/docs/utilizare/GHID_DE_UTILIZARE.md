@@ -90,7 +90,7 @@ La informații clasificate, legea cere o păstrare mai lungă a evidenței acces
 - **După analiză:** rezumatul descris mai sus, cu „Raport de incident (PDF)”, „Vezi constatările”, „Folder caz”, „Închidere caz” și „Investigație nouă”. Formularul se strânge într-un rând cu colectarea; „Arată formularul” îl deschide, „Înapoi la rezultat” îl închide.
 - **Dacă analiza se oprește sau dă eroare:** pagina spune ce a rămas pe disc și ce aveți de făcut.
 
-Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul incidentului, Constatări, Cine ce a făcut, Reguli potrivite), **Probele** (Colectări, Acoperire în timp, Surse lipsă sau incomplete, Executabile, Memorie (Volatility) și, numai în Arhipelag și Continent, Colectare la distanță), **Analize** (Identități, Secvențe, Activitatea utilizatorului, Cronologie, Legături între evenimente, Ascunderea sau ștergerea urmelor, Cronologie politici, Integritate air-gap, Analiză AI unde există) și **Lucrul la caz** (Flux de lucru, Rulări și diferențe, Laborator de reguli, Semnătură, arhivă, partajare). La nivelul „Simplu” apar „Rezultatul” și „Colectări”; pentru restul (de exemplu „Surse lipsă sau incomplete”, „Cronologie”, „Ascunderea sau ștergerea urmelor”) bifați „Arată toate secțiunile”, sub listă. Lista se parcurge și cu săgețile.
+Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul incidentului, Constatări, Cine ce a făcut, Reguli potrivite), **Probele** (Colectări, Acoperire în timp, Surse lipsă sau incomplete, Executabile, Memorie (Volatility) și, numai în Arhipelag și Continent, Colectare la distanță), **Analize** (Identități, Secvențe, Activitatea utilizatorului, Cronologie, Legături între evenimente, Ascunderea sau ștergerea urmelor, Cronologie politici, Integritate air-gap (semne că izolarea stației nu a fost respectată), Analiză AI unde există) și **Lucrul la caz** (Flux de lucru, Rulări și diferențe, Laborator de reguli, Semnătură, arhivă, partajare). La nivelul „Simplu” apar „Rezultatul” și „Colectări”; pentru restul (de exemplu „Surse lipsă sau incomplete”, „Cronologie”, „Ascunderea sau ștergerea urmelor”) bifați „Arată toate secțiunile”, sub listă. Lista se parcurge și cu săgețile.
 
 **Un caz redeschis** se citește din fișierele lui. Nu se reîncarcă toate verificările, deci unele numere pot diferi de cele din raportul făcut la analiză.
 
@@ -335,7 +335,7 @@ Raportul se salvează în cazul stației, cu amprenta lui; vi se oferă și salv
 
 ### 4.6 Colectarea pentru investigație: ce aduce profilul „Complet”
 
-În ecranul de investigație, la nivelul „Expert”, câmpul „Profil:” alege ce se colectează; la „Simplu” se face colectarea „Standard (+ SRUM)”. Profilul „Complet (+ hive-uri utilizatori, Coș $I)” aduce, pe lângă ce aduce „Standard”, urmele de activitate ale **fiecărui profil de utilizator** de pe stație. Fișierele utilizatorilor doar se citesc; singura urmă lăsată pe stație este copia de umbră temporară, pe care o creează și o elimină `esentutl` (aplicația verifică după colectare că nu a rămas niciuna și raportează dacă a rămas). Este nevoie de drepturi de administrator: fără ele aplicația scrie că nu a colectat nimic și de ce.
+În ecranul de investigație, la nivelul „Expert”, câmpul „Profil:” alege ce se colectează; la „Simplu” se face colectarea „Standard (+ SRUM)”. Profilul „Complet (+ hive-uri utilizatori, Coș $I)” aduce, pe lângă ce aduce „Standard”, urmele de activitate ale **fiecărui profil de utilizator** de pe stație. Un „hive” este un fișier în care Windows ține o parte din registrul lui; fiecare utilizator le are pe ale lui. Fișierele utilizatorilor doar se citesc; singura urmă lăsată pe stație este copia de umbră temporară, pe care o creează și o elimină `esentutl` (aplicația verifică după colectare că nu a rămas niciuna și raportează dacă a rămas). Este nevoie de drepturi de administrator: fără ele aplicația scrie că nu a colectat nimic și de ce.
 
 - **Istoricul de navigare** (și la „Standard”) din Chrome, Edge, Brave și Firefox. Dintr-un fișier de istoric se citesc cel mult ultimele 300 000 de vizite și ultimele 300 000 de descărcări; dacă au fost mai multe, un gol spune câte au rămas necitite. Din fiecare adresă, titlu sau cale se păstrează cel mult 2 048 de caractere; ce a fost scurtat se termină cu „… (tăiat)”. O vizită arată că pagina a fost încărcată în browser, nu că omul a citit-o.
 - **Programe pornite și cameră/microfon.** Pe Windows 11 22H2 și mai nou (nu pe Server) se copiază, cu drepturi de administrator, și listele PCA din `C:\Windows\appcompat\pca`: ce programe au fost pornite din interfața Windows și când ultima dată, nu cine le-a pornit. Din registrul fiecărui cont colectat și din registrul stației se citește ultima folosire a camerei și a microfonului: programul și ora, nu ce s-a filmat sau înregistrat.
@@ -358,7 +358,7 @@ Coloanele sunt: **Relevanță** (folder clasificat din profilul de proceduri, vo
 - **Office MRU**: ultima deschidere a fișierului de către aplicația Office (UTC).
 - **Coș de reciclare**: ora ștergerii (UTC), calea inițială și dimensiunea. Dacă fișierul `$R` lipsește, textul spune „conținut golit sau eliminat”: asta nu înseamnă că elementul nu a existat. Ștergerea definitivă (Shift+Del) nu lasă urme în Coș.
 
-**La redeschiderea unui caz:** folderele clasificate ale profilului folosit, literele suporturilor amovibile confirmate de stație și câmpurile specifice parserelor se salvează în caz (`Analysis/user_activity.json`). Un caz mai vechi, fără acest fișier, arată „neevaluabil la redeschidere: profilul și literele confirmate nu au fost salvate cu acest caz”; rulați din nou investigația pentru a-l evalua.
+**La redeschiderea unui caz:** folderele clasificate ale profilului folosit, literele suporturilor amovibile confirmate de stație și câmpurile proprii fiecărui fel de urmă se salvează în caz (`Analysis/user_activity.json`). Un caz mai vechi, fără acest fișier, arată „neevaluabil la redeschidere: profilul și literele confirmate nu au fost salvate cu acest caz”; rulați din nou investigația pentru a-l evalua.
 
 **Când un folder clasificat poate lipsi din rezultat:**
 
@@ -573,7 +573,7 @@ La nivelul „Simplu”, celelalte file (sărbători legale, schimburi, rotirea 
 
 Ecranul **„Politici”** spune mereu, sus, **pasul următor** și de ce, cu un singur buton care îl face:
 
-1. „Deschide politica…”: fișierul primit (de exemplu un backup GPO arhivat) sau folderul lui;
+1. „Deschide politica…”: fișierul primit (de exemplu copia de siguranță a unei politici de grup Windows, GPO, arhivată) sau folderul lui;
 2. „Înregistrează politica”: se păstrează amprenta ei, ca nimeni să nu o schimbe pe ascuns;
 3. „Validează”: fiecare regulă este completă;
 4. „Rulare de probă”: se citește fiecare setare de pe stație, fără nicio modificare;
@@ -592,7 +592,7 @@ Ecranul **„Politici”** spune mereu, sus, **pasul următor** și de ce, cu un
 - **Ce înseamnă valoarea de acum** a stației (de exemplu, pentru valoarea 0 a pragului de blocare: „contul nu se blochează niciodată, oricâte parole greșite se încearcă”);
 - **Unde se setează**: calea din editorul de politici de grup (în engleză, între ghilimele, cum apare în Windows) și, pentru IT, locul tehnic (cheia de registru, comanda auditpol sau „net accounts”).
 
-Butonul „Copiază explicația (pentru procesul-verbal)” pune tot textul în clipboard. Catalogul cuprinde politica de parole și de blocare a conturilor, toate categoriile auditului avansat, serviciile cunoscute și valorile de registru folosite de obicei pe o stație izolată (UAC, ecran, suporturi amovibile, instalarea dispozitivelor, AutoPlay, BitLocker, firewall, Defender, PowerShell, Recall, Copilot, cameră, microfon, ceas). O setare din afara catalogului este spusă cinstit: aplicația arată ce fel de setare este și unde se află, dar nu îi ghicește semnificația; titlul controlului din politică o descrie.
+Butonul „Copiază explicația (pentru procesul-verbal)” copiază tot textul, gata de lipit într-un document. Catalogul cuprinde politica de parole și de blocare a conturilor, toate categoriile auditului avansat, serviciile cunoscute și valorile de registru folosite de obicei pe o stație izolată (UAC, ecran, suporturi amovibile, instalarea dispozitivelor, AutoPlay, BitLocker, firewall, Defender, PowerShell, Recall, Copilot, cameră, microfon, ceas). O setare din afara catalogului este spusă cinstit: aplicația arată ce fel de setare este și unde se află, dar nu îi ghicește semnificația; titlul controlului din politică o descrie.
 
 Elementele pe care aplicația nu le poate citi din politică sunt listate în fila „Neacceptate la import”.
 
