@@ -47,7 +47,7 @@ namespace LogAnalyzer.Core.Services
             findings.AddRange(OfAccounts(list));
             findings.AddRange(OfAuditPolicy(list));
             findings.AddRange(OfClearedLog(list));
-            findings.AddRange(StorageDevices(list).Select(OfDevice));
+            findings.AddRange(OfDevices(StorageDevices(list)));
             findings.AddRange(OfRights(list));
             return findings;
         }
@@ -166,9 +166,11 @@ namespace LogAnalyzer.Core.Services
 
         // ---------------------------------------------------------------- storage media
 
-        private sealed class StorageDevice(string key)
+        private sealed class StorageDevice(string key, string serial)
         {
             public string Key { get; } = key;
+            /// <summary>The serial of the first event's id; "" = none of its own.</summary>
+            public string Serial { get; } = serial;
             public List<(ParsedEvent Event, EventFacts.ConnectedDevice Node)> Nodes { get; } = [];
             public bool OnUsb => Nodes.Any(n => n.Node.IsUsbStorage);
             /// <summary>The id with the maker and the model, when one of the events has it.</summary>
@@ -186,8 +188,9 @@ namespace LogAnalyzer.Core.Services
             foreach (var e in events)
             {
                 if (EventFacts.Device(e) is not { } node || !node.IsUsbStorage && !node.IsOtherStorage) continue;
-                var key = $"{e.MachineName}|{KeyOf(node.Id)}";
-                if (!byKey.TryGetValue(key, out var device)) devices.Add(byKey[key] = device = new StorageDevice(key));
+                var serial = SerialOf(node.Id);
+                var key = $"{e.MachineName}|{KeyOf(node.Id, serial)}";
+                if (!byKey.TryGetValue(key, out var device)) devices.Add(byKey[key] = device = new StorageDevice(key, serial));
                 device.Nodes.Add((e, node));
             }
             JoinUnnamedStation(devices);
@@ -237,12 +240,13 @@ namespace LogAnalyzer.Core.Services
         /// </summary>
         private static void JoinUnnamedStation(List<StorageDevice> devices)
         {
+            if (!devices.Exists(d => NoStation(d.Nodes[0].Event))) return;
             var named = new Dictionary<string, StorageDevice>(StringComparer.OrdinalIgnoreCase);
             foreach (var d in devices)
-                if (!NoStation(d.Nodes[0].Event) && SerialOf(d.Nodes[0].Node.Id) is { Length: > 0 } serial) named.TryAdd(serial, d);
+                if (d.Serial.Length > 0 && !NoStation(d.Nodes[0].Event)) named.TryAdd(d.Serial, d);
             devices.RemoveAll(d =>
             {
-                if (!NoStation(d.Nodes[0].Event) || !named.TryGetValue(SerialOf(d.Nodes[0].Node.Id), out var same)) return false;
+                if (!NoStation(d.Nodes[0].Event) || !named.TryGetValue(d.Serial, out var same)) return false;
                 same.Nodes.AddRange(d.Nodes);
                 return true;
             });
@@ -252,9 +256,8 @@ namespace LogAnalyzer.Core.Services
         private static bool NoStation(ParsedEvent e) => string.IsNullOrWhiteSpace(e.MachineName) || e.MachineName == "necunoscută";
 
         /// <summary>The serial when the device has one of its own, otherwise its id without the parts that differ between the disk and its volume.</summary>
-        private static string KeyOf(string id)
+        private static string KeyOf(string id, string serial)
         {
-            var serial = SerialOf(id);
             if (serial.Length > 0) return "SN|" + serial;
             int at = id.IndexOf("USBSTOR", StringComparison.OrdinalIgnoreCase);
             if (at < 0) return "ID|" + id;
@@ -262,16 +265,36 @@ namespace LogAnalyzer.Core.Services
             return "ID|" + (node.IndexOf(@"\{", StringComparison.Ordinal) is > 0 and var guid ? node[..guid] : node);
         }
 
-        private static string SerialOf(string id) => MediaRegister.NormalizeSerial(SetupApiLogParser.SerialOf(id)) is var serial && !DeviceMonitorRules.IsGenericSerial(serial) ? serial : "";
+        private static string SerialOf(string id) => MediaRegister.NormalizeSerial(WrittenSerial(id)) is var serial && !DeviceMonitorRules.IsGenericSerial(serial) ? serial : "";
 
-        private static StandaloneSamFinding OfDevice(StorageDevice d)
+        /// <summary>The parser stops a search after 200 ms of the clock, not of work: on a busy station that happens to an id of 50 characters too. It is asked again; the page is not lost for one stick.</summary>
+        private static string WrittenSerial(string id)
+        {
+            for (int asked = 1; ; asked++)
+                try { return SetupApiLogParser.SerialOf(id); }
+                catch (RegexMatchTimeoutException) when (asked < 10) { }
+        }
+
+        private static readonly System.Buffers.SearchValues<char> PlainSigns = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_&\\.#{}-");
+
+        /// <summary>An id made only of letters, digits and the signs of an id holds nothing to hide or to make visible: it is shown as it is, exactly as <see cref="EventFacts.Shown"/> gives it.</summary>
+        private static string ShownId(string id, int max) => id.Length <= max && !id.AsSpan().ContainsAnyExcept(PlainSigns) ? id : EventFacts.Shown(id, max);
+
+        /// <summary>One row for each device. The name of a model is made safe to show once, not once for each stick of that model.</summary>
+        private static IEnumerable<StandaloneSamFinding> OfDevices(List<StorageDevice> devices)
+        {
+            var names = new Dictionary<string, string>(StringComparer.Ordinal);
+            return devices.Select(d => OfDevice(d, name => names.TryGetValue(name, out var shown) ? shown : names[name] = EventFacts.Shown(name, 120)));
+        }
+
+        private static StandaloneSamFinding OfDevice(StorageDevice d, Func<string, string> shownName)
         {
             var seen = d.Nodes.Select(n => n.Event).ToList();
             var live = d.Nodes.Where(n => n.Node.Where != EventFacts.UsbHistory).Select(n => n.Event).ToList();
             bool joined = !NoStation(seen[0]) && seen.Any(NoStation);
             var (maker, product) = DeviceRules.VendorProduct(d.Id);
             var name = $"{maker} {product}".Trim() is { Length: > 0 } model ? model : d.Nodes.Select(n => n.Node.Name).FirstOrDefault(n => n.Length > 0) ?? d.Id;
-            var serial = SerialOf(d.Id);
+            var serial = d.Id == d.Nodes[0].Node.Id ? d.Serial : SerialOf(d.Id);
             bool phone = d.OnUsb && d.Nodes.All(n => n.Node.IsPortable);
             bool driver = d.Nodes.Any(n => n.Event.EventId is 20001 or 20003);
             return new StandaloneSamFinding
@@ -280,11 +303,11 @@ namespace LogAnalyzer.Core.Services
                 FindingType = !d.OnUsb ? "Disc recunoscut de Windows (evenimentul nu arată că este pe USB)" : phone ? "Dispozitiv portabil USB (telefon, cameră) recunoscut de Windows" : "Mediu de stocare USB recunoscut de Windows",
                 Severity = d.OnUsb ? "Medium" : "Info",
                 MitreTechniqueId = "",
-                TargetAccountOrResource = EventFacts.Shown(name, 120) + (serial.Length > 0 ? $", seria {EventFacts.Shown(serial, 80)}" : d.OnUsb ? ", fără serie proprie" : ""),
+                TargetAccountOrResource = shownName(name) + (serial.Length > 0 ? $", seria {ShownId(serial, 80)}" : d.OnUsb ? ", fără serie proprie" : ""),
                 SourceProcessOrDevice = string.Join(", ", d.Nodes.Select(n => n.Node.Where).Distinct()),
                 Description = (live.Count > 0 ? $"{EventRules.On(live[0])} Windows a înregistrat dispozitivul{(live.Count > 1 ? $" în {RoText.Count(live.Count, "eveniment", "evenimente")}," : "")} {Between(live)}. "
                                   : $"{EventRules.On(seen[0])} dispozitivul apare în istoricul USB din registrul Windows; ora conectării nu este cunoscută (ora din tabel este cea a colectării). ")
-                              + $"Identificatorul: „{EventFacts.Shown(d.Id, 200)}”. "
+                              + $"Identificatorul: „{ShownId(d.Id, 200)}”. "
                               + (joined ? "Aceeași serie apare și într-un tabel care nu numește stația; este numărat o singură dată. " : "")
                               + (driver ? "Windows a instalat driverul pentru el, ceea ce face de obicei la prima conectare a unui dispozitiv. " : "")
                               + (d.OnUsb ? $"{(live.Count > 0 ? "Evenimentele arată conectarea" : "Istoricul arată că a fost conectat")}, nu ce fișiere s-au citit sau s-au copiat." : "Poate fi și discul intern al stației."),
