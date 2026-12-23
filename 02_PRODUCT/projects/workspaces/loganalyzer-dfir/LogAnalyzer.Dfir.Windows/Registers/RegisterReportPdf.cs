@@ -5,6 +5,7 @@ using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Registers;
 using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.Dfir.Windows.Audit;
+using LogAnalyzer.Core.Services;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -167,7 +168,7 @@ public static class RegisterReportPdf
                 });
             });
             ReportFooter.Compose(page.Footer(), FooterKind(register), $"LogAnalyzer {DfirInfo.ApplicationVersion}", null, markingLine, StationClock.Romania);
-        })).GeneratePdf(path);
+        })).Named(printTitle).GeneratePdf(path);
     }
 
     /// <summary>The longest marking printed on every page (one line of the header).</summary>

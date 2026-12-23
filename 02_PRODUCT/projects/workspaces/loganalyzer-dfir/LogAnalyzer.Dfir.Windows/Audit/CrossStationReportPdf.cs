@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Registers;
+using LogAnalyzer.Core.Services;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -15,6 +16,7 @@ namespace LogAnalyzer.Dfir.Windows.Audit;
 /// </summary>
 public static class CrossStationReportPdf
 {
+    private const string Title = "Confruntarea istoricului mediilor de stocare între stații";
     public const string SignHere = "Se semnează doar în acest câmp, cu certificatul calificat de pe card: în LogAnalyzer („Exportă raportul semnat”) sau în Adobe, alegând câmpul existent „Semnatura ofiterului de securitate”.";
 
     /// <summary>Tests: every text printed, in order.</summary>
@@ -43,7 +45,7 @@ public static class CrossStationReportPdf
                 {
                     h.Item().AlignCenter().Text(markingLine).Bold().FontSize(8).FontColor("#b91c1c");
                     h.Item().AlignCenter().Text(ControlReportPdf.OfficialLabel).Bold().FontSize(9).FontColor("#b91c1c");
-                    h.Item().Text("Confruntarea istoricului mediilor de stocare între stații").Bold().FontSize(14);
+                    h.Item().Text(Title).Bold().FontSize(14);
                     h.Item().Text($"Perioada: {ReportClock.Stamp(s.FromUtc)} – {ReportClock.Stamp(s.ToUtc)} · generat {ReportClock.Stamp(generatedUtc)} pe stația ofițerului {officerStation}. " +
                                   $"Orele sunt cele ale stației ofițerului ({ReportClock.Offset(generatedUtc)} la data generării).").FontSize(7.5f).FontColor("#64748b");
                     h.Item().PaddingTop(4).LineHorizontal(1);
@@ -86,7 +88,7 @@ public static class CrossStationReportPdf
                 ReportFooter.Compose(page.Footer(), "confruntare", $"LogAnalyzer {DfirInfo.ApplicationVersion} · confruntare între stații", null, markingLine);
             });
             SignatureBoxPage.Add(doc, null, SignHere);
-        }).GeneratePdf();
+        }).Named(Title).GeneratePdf();
         return LogAnalyzer.Dfir.Reporting.SignatureField.Reserve(generated);
     }
 

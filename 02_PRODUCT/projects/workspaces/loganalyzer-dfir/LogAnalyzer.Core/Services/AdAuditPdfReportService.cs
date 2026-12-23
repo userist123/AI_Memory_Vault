@@ -52,6 +52,7 @@ namespace LogAnalyzer.Core.Services
             string Left(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read.Evaluated(n, from) ? n.ToString() : "neevaluate";
             string Nothing(string found) => read.SecurityLoaded ? found + " Aceasta nu dovedește că nu a existat un atac." : AdReportScope.NotLoaded;
 
+            string title = isAirGapped ? (networkStation ? "CONTURI LOCALE ȘI USB" : "AUDITUL STAȚIEI IZOLATE: CONTURI LOCALE ȘI USB") : "AUDIT ACTIVE DIRECTORY";
             var doc = Document.Create(container =>
             {
                 container.Page(page =>
@@ -70,7 +71,7 @@ namespace LogAnalyzer.Core.Services
                         {
                             row.RelativeItem().Column(c =>
                             {
-                                c.Item().Text(isAirGapped ? (networkStation ? "CONTURI LOCALE ȘI USB" : "AUDITUL STAȚIEI IZOLATE: CONTURI LOCALE ȘI USB") : "AUDIT ACTIVE DIRECTORY")
+                                c.Item().Text(title)
                                     .Bold().FontSize(15).FontColor("#0f172a");
                                 c.Item().Text("LogAnalyzer | Raport din evenimentele analizate")
                                     .FontSize(8.5f).FontColor("#64748b");
@@ -298,7 +299,7 @@ namespace LogAnalyzer.Core.Services
                 });
             });
 
-            doc.GeneratePdf(exportPath);
+            doc.Named(title).GeneratePdf(exportPath);
         }
 
         private static void AddKpiCard(RowDescriptor row, string title, int? value, string colorHex, string subtitle)

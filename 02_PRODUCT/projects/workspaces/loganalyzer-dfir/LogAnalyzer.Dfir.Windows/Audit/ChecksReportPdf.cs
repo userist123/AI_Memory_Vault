@@ -1,6 +1,7 @@
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Reporting;
+using LogAnalyzer.Core.Services;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -112,6 +113,6 @@ public static class ChecksReportPdf
                     });
             });
             ReportFooter.Compose(page.Footer(), "checks", $"LogAnalyzer {DfirInfo.ApplicationVersion}", seal, markingLine);
-        })).GeneratePdf(path);
+        })).Named(title).GeneratePdf(path);
     }
 }

@@ -166,7 +166,7 @@ namespace LogAnalyzer.Core.Services
                 });
             });
 
-            doc.GeneratePdf(exportPath);
+            doc.Named("Raport de suprascriere a datelor").GeneratePdf(exportPath);
         }
 
         private static void AddMetaBox(RowDescriptor row, string label, string value, string valueColor)

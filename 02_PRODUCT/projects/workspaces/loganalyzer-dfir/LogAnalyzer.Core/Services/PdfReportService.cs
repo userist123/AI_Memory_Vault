@@ -190,7 +190,7 @@ namespace LogAnalyzer.Core.Services
                 });
             });
 
-            doc.GeneratePdf(exportPath);
+            doc.Named(SessionReportText.Title).GeneratePdf(exportPath);
         }
 
         /// <summary>The time column of the alert table: the first event, and the last one when the alert covers more than one moment.</summary>

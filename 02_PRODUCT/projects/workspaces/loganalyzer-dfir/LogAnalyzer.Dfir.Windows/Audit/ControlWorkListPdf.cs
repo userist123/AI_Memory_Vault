@@ -1,6 +1,7 @@
 using System.Globalization;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Core.Services;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -99,6 +100,6 @@ public static class ControlWorkListPdf
                 c.Item().AlignCenter().Text(Say(Banner)).Bold().FontSize(9).FontColor("#b91c1c");
                 ReportFooter.Compose(c.Item(), "control-worklist", $"LogAnalyzer {DfirInfo.ApplicationVersion} · {f.Host}", seal, markingLine);
             });
-        })).GeneratePdf(path);
+        })).Named(Title).GeneratePdf(path);
     }
 }

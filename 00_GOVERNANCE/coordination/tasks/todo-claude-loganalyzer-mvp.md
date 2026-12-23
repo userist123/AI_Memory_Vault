@@ -1,5 +1,5 @@
 # todo-claude-loganalyzer-mvp
-STATUS: IN_PROGRESS        UPDATED: 2026-12-23T12:00:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-23T15:50:00Z
 TASK: owner order 2026-12-21: bring LogAnalyzer to a sellable MVP (protected, working, installable, documented); on 2026-12-22 he asked for heavy commands in Rust,
 a research of what each component lacks, a check of menu and options, and many parallel agents, with a pause whenever the 5-hour usage limit is hit.
 BRANCH / PR: claude/project-thread-bp7mme / draft PR #446, stacked on claude/loganalyzer-f1f3-hg585 (PR #370, not yet in main)    BASE: e0f756996
@@ -13,12 +13,16 @@ BRANCH / PR: claude/project-thread-bp7mme / draft PR #446, stacked on claude/log
 - Round ten (12 agents, merged at e1987930b, then b5515a031 and 33c525d26): reviews R19 and testers T13-T15, 43 findings, all repaired. Two computers in one
   case are kept apart; the rules run again after a restart; nothing opens a path of the station that leads to another computer; no build path in the packages;
   the signing secrets only at a release tag, from the environment `loganalyzer-release`.
-- Register: 367 rows, 8 open, none critical or high, all for the owner. The 19 checks and the verdict: `SECURITY_AUDIT.md`.
+- Rounds eleven and twelve and the last look (reviews R20-R22, testers T16-T19), merged up to 7e19bd8bf: the rules and the two engines for rare events read all
+  the events loaded, not the newest 50,000; a decision holds the prints of what the reviewer saw; figures of the newest events say so; grave rows come first;
+  numbers do not follow the Windows region; the wheel over a text field no longer closes the program. After it only small repairs, without another reviewer:
+  the title and the language of every PDF report, and pictures in the user guide.
+- Register: 396 rows, 8 open, none critical or high, all for the owner. The 19 checks and the verdict: `SECURITY_AUDIT.md`.
 
 ## Verification
-- Windows CI on 4154eacab: 16 of about 11,900 tests red, all repaired since; customer run green in „Arhipelag” and „Continent”, „Insula” stopped in the script that
-  writes the large log (script repaired). The run on the new head decides.
-- Measured on Windows Server 2025, 4 processors, 150,000 events (64 MB): import 49 s to 7.1-7.7 s; the window frozen at a search 3.8 s to 0.0 s; engine against the
+- Windows CI on 1940a0306: all green (build and all tests, three packages with install, self-test and uninstall, demonstration, customer run in the three editions,
+  engine). The run on the last commit of the branch decides for the delivered packages.
+- Measured on Windows Server 2025, 4 processors, 150,000 events (64 MB): import 49 s to 7.1-8.0 s; the window frozen at a search 3.8 s to 0.0 s; engine against the
   Windows reader: 128 logs, 74,250 of 74,250 records identical; Security log of 15,579 records 0.04 s against 0.79 s.
 - Linux: the touched classes run at every merge; no failure outside the lists that need Windows. The truth is the Windows CI.
 - `Dependency audit` is red because of npm lock files of other projects; red on main too since 2026-12-14. Not part of this work.
@@ -29,9 +33,10 @@ licence; jurist review of the EULA; trademark check; replacing the abandoned SQL
 known limits; merge of PR #370 and then #446; visibility of the repository.
 
 ## Next
-1. Two last reviewers on the delta of round ten (`R20A` security and packages, `R20B` what the user does), then only what is worth a repair before the sale.
-2. Windows CI, customer run with pictures (manual dispatch with `print_pictures`), pictures of the user guide.
-3. PR body, packages from the CI run of the final commit, the owner's list, cleanup. Cosmetic leftovers go to 1.1.
+1. Read the Windows CI and the customer run of the last commit; packages for the owner come from that build run (artifacts `LogAnalyzer-<edition>-1.0.0-win-x64`).
+2. The owner's answers (list above). Nothing else blocks 1.0.0.
+3. For 1.1 (kept out on purpose): decisions looked up by their prints instead of their numbers (R22B-1), stopping an import while the rules run, PDF/A, a qualified time
+   stamp, the SRUM table of applications, MPLog, LOLDrivers prints, STIG V2R9, a high-contrast theme, sorting of 200,000 rows off the window thread.
 
 ## Key files
 `W/SECURITY_AUDIT.md`, `W/release-gate/findings-register.json`, `W/CHANGELOG.md`, `W/docs/dfir/RELEASE_GATE.md`, `W/eng/e2e/Invoke-CustomerRun.ps1`,

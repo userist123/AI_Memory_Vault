@@ -3,6 +3,7 @@ using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Registers;
 using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.Dfir.Windows.Audit;
+using LogAnalyzer.Core.Services;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -15,6 +16,8 @@ namespace LogAnalyzer.Dfir.Windows.Registers;
 /// </summary>
 public static class TransferReportPdf
 {
+    private const string Title = "REGISTRUL DE EVIDENȚĂ A TRANSFERURILOR DE DATE PE MEDII DE STOCARE";
+
     /// <summary>Tests: receives the F2 pre-report line printed on page 1 (async-local).</summary>
     public static readonly AsyncLocal<Action<string>?> PrintedLines = new();
 
@@ -54,7 +57,7 @@ public static class TransferReportPdf
                 h.Item().AlignCenter().Text(LogAnalyzer.Dfir.Reporting.MarkingText.Line(marking)).Bold().FontSize(10).FontColor("#b91c1c");   // planner #10 item 1: always printed
                 if (header.Unit.Length > 0) h.Item().AlignCenter().Text(header.Unit).Bold().FontSize(11);
                 if (header.Structure.Length > 0) h.Item().AlignCenter().Text(header.Structure).FontSize(9);
-                h.Item().AlignCenter().Text("REGISTRUL DE EVIDENȚĂ A TRANSFERURILOR DE DATE PE MEDII DE STOCARE").Bold().FontSize(12);
+                h.Item().AlignCenter().Text(Title).Bold().FontSize(12);
                 h.Item().AlignCenter().Text(generated).FontSize(7.5f).FontColor("#4b5563");
                 foreach (var f in header.ExtraFields.Where(f => f.Label.Length > 0)) h.Item().AlignCenter().Text($"{f.Label}: {f.Value}").FontSize(7.5f);
                 h.Item().PaddingTop(4).LineHorizontal(1).LineColor("#111827");
@@ -167,7 +170,7 @@ public static class TransferReportPdf
                 });
             });
             ReportFooter.Compose(page.Footer(), "transfers", $"LogAnalyzer {DfirInfo.ApplicationVersion}", null, LogAnalyzer.Dfir.Reporting.MarkingText.Line(marking));
-        })).GeneratePdf(path);
+        })).Named(Title).GeneratePdf(path);
     }
 
     /// <summary>What the head says the station is, by its edition (the posture it was built for).</summary>

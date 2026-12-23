@@ -1,5 +1,6 @@
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Privacy;
+using LogAnalyzer.Core.Services;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -31,6 +32,7 @@ public static class IncidentPdfReport
         var zone = LogAnalyzer.Dfir.Language.StationClock.Romania;
         string Local(DateTimeOffset? t) => t is { } v ? LogAnalyzer.Dfir.Language.StationClock.Romanian(v, "yyyy-MM-dd HH:mm:ss") : "—";
 
+        var title = $"Raport incident {i.IncidentId} — {Path.GetFileName(i.ProgramPath)}";
         Document.Create(doc => doc.Page(page =>
         {
             page.Size(PageSizes.A4);
@@ -44,7 +46,7 @@ public static class IncidentPdfReport
                 {
                     r.RelativeItem().Column(c =>
                     {
-                        c.Item().Text($"Raport incident {i.IncidentId} — {Path.GetFileName(i.ProgramPath)}").Bold().FontSize(14).FontColor(Ink);
+                        c.Item().Text(title).Bold().FontSize(14).FontColor(Ink);
                         c.Item().Text($"Caz {i.CaseId} ({caseName}) · stația {host} · generat {Local(DateTimeOffset.UtcNow)} (orele din acest raport sunt ale României)").FontSize(8).FontColor(Muted);
                     });
                     r.ConstantItem(130).AlignRight().Container().Background(i.State == ContainmentState.Contained && i.Verification?.Status == LogAnalyzer.Dfir.Response.ResponseStatus.Verified ? Danger : Ink)
@@ -166,7 +168,7 @@ public static class IncidentPdfReport
                 t.TotalPages().FontSize(7.5f).FontColor(Muted);
             });
             });
-        })).GeneratePdf(outputPath);
+        })).Named(title).GeneratePdf(outputPath);
     }
 
     private static string DefenderText(DefenderVerdict d) => d.ThreatFound switch

@@ -5,6 +5,7 @@ using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Verification;
+using LogAnalyzer.Core.Services;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -50,6 +51,7 @@ public static class ControlReportPdf
                 }
             });
 
+        var reportTitle = header is null ? $"Raport de control — stația {f.Host}" : $"Raport de control pentru proces-verbal — stația {f.Host}";
         var generated = Document.Create(doc => { doc.Page(page =>
         {
             page.Size(PageSizes.A4);
@@ -59,7 +61,7 @@ public static class ControlReportPdf
             {
                 if (header is not null) h.Item().AlignCenter().Text(header.MarkingLine).Bold().FontSize(8).FontColor("#b91c1c");
                 h.Item().AlignCenter().Text(OfficialLabel).Bold().FontSize(9).FontColor("#b91c1c");
-                h.Item().Text(header is null ? $"Raport de control — stația {f.Host}" : $"Raport de control pentru proces-verbal — stația {f.Host}").Bold().FontSize(14).FontColor(Ink);
+                h.Item().Text(reportTitle).Bold().FontSize(14).FontColor(Ink);
                 h.Item().Text($"Perioada controlată: {L(f.PeriodStartUtc)} – {L(f.PeriodEndUtc)}  · colectat {L(f.CollectedUtc)} · " +
                               $"Modulul: {LogAnalyzer.Core.Services.Edition.ModuleCatalog.DisplayName(f.Posture)} · nivelul stației: {LogAnalyzer.Dfir.Profile.StationLevelRules.Describe(f.StationLevel)} · drepturi de administrator: {(f.IsAdministrator ? "da" : "NU (rezultate incomplete)")}")
                     .FontSize(7.5f).FontColor(Muted);
@@ -321,7 +323,7 @@ public static class ControlReportPdf
             ReportFooter.Compose(page.Footer(), "control", $"LogAnalyzer {DfirInfo.ApplicationVersion} · control {f.Host}", seal, header?.MarkingLine);
         });
         // the officer's signature place: an empty box on a last page of its own, and the empty signature field over it (owner decision, review round 3)
-        SignatureBoxPage.Add(doc, header?.MarkingLine, SignHere); }).GeneratePdf();
+        SignatureBoxPage.Add(doc, header?.MarkingLine, SignHere); }).Named(reportTitle).GeneratePdf();
         File.WriteAllBytes(path, LogAnalyzer.Dfir.Reporting.SignatureField.Reserve(generated));
     }
 

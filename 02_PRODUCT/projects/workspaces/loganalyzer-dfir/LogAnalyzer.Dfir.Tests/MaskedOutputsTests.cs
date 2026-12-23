@@ -114,11 +114,11 @@ public sealed class MaskedOutputsTests : IDisposable
         catch (System.ComponentModel.Win32Exception) { return null; }
     }
 
-    private sealed record Outputs(string Printed, string Footer, string? PdfText, string? PdfInfo, string PdfBytes, string Csv, string PdfName, string CsvName, PiiMasker OfPdf, PiiMasker OfCsv)
+    private sealed record Outputs(string Printed, string Footer, string? PdfText, string Title, string? PdfInfo, string PdfBytes, string Csv, string PdfName, string CsvName, PiiMasker OfPdf, PiiMasker OfCsv)
     {
         public IEnumerable<(string Where, string Text)> All =>
         [
-            ("rândurile tipărite", Printed), ("subsolul", Footer), ("textul PDF-ului", PdfText ?? ""), ("proprietățile PDF-ului", PdfInfo ?? ""), ("octeții PDF-ului", PdfBytes), ("CSV", Csv),
+            ("rândurile tipărite", Printed), ("subsolul", Footer), ("textul PDF-ului", PdfText ?? ""), ("titlul din proprietățile PDF-ului", Title), ("proprietățile PDF-ului", PdfInfo ?? ""), ("octeții PDF-ului", PdfBytes), ("CSV", Csv),
             ("numele PDF-ului", PdfName), ("numele CSV-ului", CsvName),
         ];
     }
@@ -134,7 +134,7 @@ public sealed class MaskedOutputsTests : IDisposable
         finally { InvestigationReportPdf.TextObserver.Value = null; ReportFooter.Observer.Value = null; }
         var ofCsv = InvestigationMasking.MaskerFor(r, account);
         TimelineCsv.Write(csv, r.Timeline.Select(ofCsv.Mask).ToList());
-        return new(printed, footer, Run("pdftotext", "-enc", "UTF-8", "-layout", pdf, "-"), Run("pdfinfo", "-enc", "UTF-8", pdf), Encoding.Latin1.GetString(File.ReadAllBytes(pdf)), File.ReadAllText(csv),
+        return new(printed, footer, Run("pdftotext", "-enc", "UTF-8", "-layout", pdf, "-"), PdfInfoTests.Of(File.ReadAllBytes(pdf)).Title, Run("pdfinfo", "-enc", "UTF-8", pdf), Encoding.Latin1.GetString(File.ReadAllBytes(pdf)), File.ReadAllText(csv),
             InvestigationMasking.FileName(ofPdf, r.Case.Info, "Raport_", "_mascat.pdf"), InvestigationMasking.FileName(ofCsv, r.Case.Info, "Cronologie_", "_mascata.csv"), ofPdf, ofCsv);
     }
 
@@ -146,6 +146,8 @@ public sealed class MaskedOutputsTests : IDisposable
     {
         var o = Write(Case(), audience);
         Assert.True(o.Printed.Length > 500 && o.Footer.Contains("Marcaj:"), "raportul nu a fost citit");
+        Assert.StartsWith("Raport de investigație — ", o.Title);
+        Assert.Contains(o.Title, o.Printed);
         if (o.PdfText is { } read) Assert.Contains("CASE-Statie-1-20261222-101500", Regex.Replace(read, @"\s+", " "));
         var left = new List<string>();
         foreach (var (where, text) in o.All)

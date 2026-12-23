@@ -19,7 +19,7 @@ namespace LogAnalyzer.Core.Services.Details
                 page.DefaultTextStyle(x => x.FontSize(9).FontFamily("Segoe UI").FontColor("#1e293b"));
                 page.Header().Column(h =>
                 {
-                    h.Item().Text(s.Title).Bold().FontSize(13).FontColor("#0f172a");
+                    h.Item().Text(PdfInfo.Short(s.Title)).Bold().FontSize(13).FontColor("#0f172a");
                     h.Item().Text($"{s.Kind} · {s.TimeText}").FontSize(8).FontColor("#64748b");
                     h.Item().Text($"Generat de LogAnalyzer pe {Environment.MachineName}, {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC").FontSize(7.5f).FontColor("#64748b");
                     h.Item().PaddingTop(4).LineHorizontal(1).LineColor("#0f172a");
@@ -27,6 +27,7 @@ namespace LogAnalyzer.Core.Services.Details
                 page.Content().PaddingVertical(8).Column(col =>
                 {
                     col.Spacing(8);
+                    if (PdfInfo.Short(s.Title) != s.Title) col.Item().Text(s.Title);   // whole, once: a header taller than the page cannot be printed
                     foreach (var g in s.Shown.GroupBy(f => f.Group))
                     {
                         col.Item().Text(g.Key).Bold().FontSize(10.5f);
@@ -78,7 +79,7 @@ namespace LogAnalyzer.Core.Services.Details
                     t.Span(" / ").FontSize(7.5f).FontColor("#64748b");
                     t.TotalPages().FontSize(7.5f).FontColor("#64748b");
                 });
-            })).GeneratePdf(path);
+            })).Named(s.Title).GeneratePdf(path);
         }
     }
 }

@@ -3,6 +3,7 @@ using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Privacy;
 using LogAnalyzer.Verification;
+using LogAnalyzer.Core.Services;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -147,6 +148,7 @@ public static class InvestigationReportPdf
             return list;
         };
 
+        var reportTitle = $"Raport de investigație — {info.Name}" + (audience == LogAnalyzer.Dfir.Reporting.ReportAudience.Everything ? "" : $" · {LogAnalyzer.Dfir.Reporting.ReportAudiences.Label(audience)}");
         var document = Document.Create(doc => doc.Page(page =>
         {
             page.Size(PageSizes.A4);
@@ -154,16 +156,16 @@ public static class InvestigationReportPdf
             page.DefaultTextStyle(x => x.FontSize(8.5f).FontFamily("Segoe UI").FontColor("#1e293b"));
             page.Header().Column(h =>
             {
-                string title = W($"Raport de investigație — {info.Name}" + (audience == LogAnalyzer.Dfir.Reporting.ReportAudience.Everything ? "" : $" · {LogAnalyzer.Dfir.Reporting.ReportAudiences.Label(audience)}"));
+                string heading = W(reportTitle);
                 string sub = W(InvestigationReportText.CaseLine(info, station.Line, investigator));
                 string masked = masker is null ? "" : "EXPORT CU DATE PERSONALE MASCATE (pseudonime consecvente)";
                 if (marked) { printed.Add(W(markingLine)); h.Item().AlignCenter().Text(W(markingLine)).Bold().FontSize(8).FontColor("#b91c1c"); }
-                printed.Add(title); printed.Add(sub); printed.Add(zoneLine);
+                printed.Add(heading); printed.Add(sub); printed.Add(zoneLine);
                 // page 1: the title block; from page 2 on one line
                 h.Item().ShowOnce().Column(t =>
                 {
                     if (open) { printed.Add(WorkingDocument); t.Item().Text(WorkingDocument).Bold().FontSize(8).FontColor("#b45309"); }
-                    t.Item().Text(title).Bold().FontSize(14).FontColor(Ink);
+                    t.Item().Text(heading).Bold().FontSize(14).FontColor(Ink);
                     // not given to the observer: the one line that changes from one print to the next
                     t.Item().Text($"Raport întocmit la {CaseClock.At(DateTimeOffset.UtcNow, zone)}").FontSize(8).FontColor(Ink);
                     t.Item().Text(sub).FontSize(7.5f).FontColor(Muted);
@@ -796,7 +798,7 @@ public static class InvestigationReportPdf
             document.GeneratePdf();
             printed.Clear(); stepAt.Clear(); numbers = new InvestigationReportText.SectionCounter();
         }
-        document.GeneratePdf(path);
+        document.Named(W(reportTitle)).GeneratePdf(path);   // masked like the page, after the first composition
         TextObserver.Value?.Invoke(string.Join("\n", printed));
     }
 

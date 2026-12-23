@@ -2,7 +2,7 @@
   "schema": "loganalyzer-findings-register/1",
   "prepared_by": "Claude, delegat de proprietar (2026-10-22)",
   "prepared_utc": "2026-10-22T07:24:46Z",
-  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T18 și P3 și din recenziile R19-R21 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30 și T17-1, care sunt aceleași cu T10-20 și T16-1, de R21C, care privește numai documentele și este corectată în ele, și de R20A-3, R21A-2 și R21B-5, lăsate pentru 1.1; R18B-9 a fost numai o schimbare de nume în ghid.",
+  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T19 și P3 și din recenziile R19-R22 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30 și T17-1, care sunt aceleași cu T10-20 și T16-1, de R21C, care privește numai documentele și este corectată în ele, și de R20A-3, R21A-2, R21B-5, R22A-3 și R22B-1, R22B-2, R22B-3, lăsate pentru 1.1; R18B-9 a fost numai o schimbare de nume în ghid.",
   "findings": [
     {
       "id": "SA-1",
@@ -5970,6 +5970,96 @@
         ],
         "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
         "tests": "WorkflowTabWave19Tests; RomanianNumbersTests"
+      }
+    },
+    {
+      "id": "T19-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The report of the domain said „0” logons to verify, in green, though they had been looked for only among the newest 50,000 events and the wrong passwords followed by a logon were older.",
+      "source": "tester T19 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "7e19bd8bf"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "WholeSessionSignsTests"
+      }
+    },
+    {
+      "id": "T19-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The only grave sign of a session stood after 200,000 observations: on page 152 of the PDF, and last in the HTML and on the page.",
+      "source": "tester T19 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "7e19bd8bf"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "AdAuditAndUbaEngineTests"
+      }
+    },
+    {
+      "id": "R22A-1",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "When the memory was not enough for the analysis, the error was not told and the PDF, STIX and MISP of the session were made with the findings of the data loaded before.",
+      "source": "review R22A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "7e19bd8bf"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "WholeSessionSignsTests"
+      }
+    },
+    {
+      "id": "R22A-2",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The first event of a domain controller was held only as the name of the computer, also when it was the replication by a person: 200,001 other names of computers pushed it out.",
+      "source": "review R22A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "7e19bd8bf"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "WholeSessionSignsTests"
+      }
+    },
+    {
+      "id": "R22A-4",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A session with more than 50,000 events, all of files or connections, was told as one without the security log.",
+      "source": "review R22A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "7e19bd8bf"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "WholeSessionSignsTests"
+      }
+    },
+    {
+      "id": "R22A-5",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The table of the alerts in the PDF of the session had no limit: a log cleared 20,000 times gave 20,000 rows.",
+      "source": "review R22A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "7e19bd8bf"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "AdAuditAndUbaEngineTests"
       }
     }
   ]

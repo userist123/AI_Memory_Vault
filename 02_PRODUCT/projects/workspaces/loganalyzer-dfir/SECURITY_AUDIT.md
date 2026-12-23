@@ -329,7 +329,7 @@ The other findings of low severity (R20B-5, T16-4, T16-5, T16-6, T17-4) are in t
 
 ### Reviews R21 and the last tester (2026-12-23) – findings fixed
 
-Three reviews of the round that repaired R20, at `b01fcddbe`: A (rules over all events), B (decisions, computers, search), C (documents); all „fix first”. One tester, T18, used „Continent” on the screen, with 300.083 events. The repairs were read once more by a fourth reviewer.
+Three reviews of the round that repaired R20, at `b01fcddbe`: A (rules over all events), B (decisions, computers, search), C (documents); all „fix first”. One tester, T18, used „Continent” on the screen, with 300.083 events.
 
 | # | Severity | Finding | Fix (commit) | Evidence |
 |---|---|---|---|---|
@@ -340,6 +340,18 @@ Three reviews of the round that repaired R20, at `b01fcddbe`: A (rules over all 
 | R21B-4 | medium | A PDF, STIX or MISP file made while the analysis was running gave a false reason. | `8cbf5d2d3` | `WholeSessionSignsTests`: the export waits for the end of the analysis. |
 
 The findings of low severity (R21A-3, T18-2) are in the register; R21C is corrected in the documents. A log made with hundreds of thousands of names no longer gives a PDF that fills the memory: the report holds the 1.000 gravest rows of a table and says how many there are (`ReportRows`).
+
+### Last look at these repairs (R22, T19; 2026-12-23)
+
+Two other reviewers and a tester looked at `1940a0306`: B (decisions, computers, verifier) „ready”; A (rules over all events) and T19 („Continent” on the screen) „fix first”, three repairs, all in `7e19bd8bf`. After them only the changed classes were tested on Linux and the whole suite on Windows; no fifth reviewer read them.
+
+| # | Severity | Finding | Evidence |
+|---|---|---|---|
+| T19-1 | high | The report of the domain said „0” logons to verify, in green, though they are looked for only among the newest 50.000 events. | `WholeSessionSignsTests.A_figure_of_the_newest_events_says_so_in_the_reports`: the PDF, the HTML and the CSV say where they were looked for. |
+| T19-2 | medium | The only grave sign of a session stood after 200.000 observations, on page 152 of the PDF. | `AdAuditAndUbaEngineTests.The_gravest_rows_of_both_engines_come_first`. |
+| R22A-1 | medium | An analysis for which the memory was not enough left the findings of the data before for the PDF, STIX and MISP of the session. | `WholeSessionSignsTests.An_analysis_for_which_the_memory_was_not_enough…`: it is told, and the files say that nothing was looked for. |
+
+R22A-2, R22A-4 and R22A-5 (low) are in the register. Left for 1.1: more than 200.000 weak tickets of one account push out an older burst of another, which the page and the files say (R22A-3); a decision is asked again when a new finding moves the numbers of the others (R22B-1); a case closed by an older version that masked less can ask for the decision again, though it is read-only (R22B-2); a computer whose logs write both its short and its whole name counts as two (R22B-3).
 
 **Remaining risks of these repairs (R18, R19):** a link put in a case between its check and its use, and hard links, are not seen; two logs of a case forged together, with correct hashes, pass; a case closed in one window can still receive the end of a collection started in another; after „Oprește” the library that reads deleted keys goes on at low priority until it ends (worst measured: 29 seconds, 600 MB); an older version uninstalled before the new one is ever started leaves its logs readable in `_Pastrate`.
 

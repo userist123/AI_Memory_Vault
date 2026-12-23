@@ -1,5 +1,6 @@
 using System.Text;
 using LogAnalyzer.Dfir.Reporting;
+using LogAnalyzer.Core.Services;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -14,6 +15,8 @@ namespace LogAnalyzer.Dfir.Windows.Audit;
 /// </summary>
 public static class OfficerRequestPdf
 {
+    private const string Title = "Cerere de înregistrare a unui ofițer de securitate";
+
     /// <param name="marking">Planner #10 item 1: the marking typed on the control page; printed on every page, "fără marcaj introdus" when empty.</param>
     public static void Write(string path, SecurityOfficerRow candidate, string station, DateTimeOffset nowUtc, string? marking = null)
     {
@@ -28,7 +31,7 @@ public static class OfficerRequestPdf
             {
                 c.Spacing(8);
                 c.Item().AlignCenter().Text(MarkingText.Line(marking)).Bold().FontSize(9).FontColor("#b91c1c");
-                c.Item().Text("Cerere de înregistrare a unui ofițer de securitate").Bold().FontSize(15);
+                c.Item().Text(Title).Bold().FontSize(15);
                 c.Item().Text($"Stația: {station}. Data: {ReportClock.Stamp(nowUtc)} (ora stației).");
                 c.Item().Text($"Ofițerul care se înregistrează: {candidate.Name}");
                 c.Item().Text($"Certificatul calificat: {cert.Subject}; emis de {cert.Issuer}; valabil {cert.NotBefore:dd.MM.yyyy} – {cert.NotAfter:dd.MM.yyyy}; seria {cert.SerialNumber}.");
@@ -37,7 +40,7 @@ public static class OfficerRequestPdf
             });
             page.Footer().AlignCenter().Text(MarkingText.Line(marking)).Bold().FontSize(7.5f).FontColor("#b91c1c");
         });
-        SignatureBoxPage.Add(doc, MarkingText.Line(marking), "Semnează un ofițer de securitate deja înregistrat, doar în acest câmp (în LogAnalyzer sau în Adobe, câmpul „Semnatura ofiterului de securitate”)."); }).GeneratePdf();
+        SignatureBoxPage.Add(doc, MarkingText.Line(marking), "Semnează un ofițer de securitate deja înregistrat, doar în acest câmp (în LogAnalyzer sau în Adobe, câmpul „Semnatura ofiterului de securitate”)."); }).Named(Title).GeneratePdf();
         File.WriteAllBytes(path, SignatureField.Reserve(InsertMarker(pdf, OfficerRegistry.RequestMarker(candidate.Fingerprint))));
         cert.Dispose();
     }
