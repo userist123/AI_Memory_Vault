@@ -154,17 +154,18 @@ namespace LogAnalyzer.UI.ViewModels
             + (shownCase is null ? "" : $" Secțiunile de mai jos arată în continuare cazul deschis dinainte („{shownCase}”), nu rezultatul acestei încercări.");
 
         public static string StoppedNotice(string? caseRoot, bool earlierShown) =>
-            "Analiza a fost oprită înainte de final. " + Kept(caseRoot, earlierShown);
+            "Analiza a fost oprită înainte de final. " + Kept(caseRoot, earlierShown) + "Verificați datele din formular și apăsați din nou „Pornește analiza”.";
 
         public static string FailedNotice(string reason, string? caseRoot, bool earlierShown) =>
-            $"Analiza nu s-a încheiat: {reason} " + Kept(caseRoot, earlierShown);
+            // tester T7-10: a failure is not put on the form, which said „Gata”
+            $"Analiza nu s-a încheiat: {reason} " + Kept(caseRoot, earlierShown)
+            + "Apăsați din nou „Pornește analiza”; dacă se oprește la fel, trimiteți furnizorului motivul de mai sus și jurnalul de pornire.";
 
         private static string Kept(string? caseRoot, bool earlierShown) =>
             (caseRoot is null
                 ? "Nu s-a creat niciun caz nou. "
                 : $"Dosarul cazului început rămâne pe disc ({caseRoot}), cu ce s-a copiat în el până la oprire; analiza lui nu este completă. ")
-            + (earlierShown ? "Rezultatele de pe pagină sunt ale cazului anterior. " : "")
-            + "Verificați datele din formular și apăsați din nou „Pornește analiza”.";
+            + (earlierShown ? "Rezultatele de pe pagină sunt ale cazului anterior. " : "");
 
         public static string Elapsed(TimeSpan t) => t.TotalHours >= 1 ? $"Timp scurs: {(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"Timp scurs: {t.Minutes:00}:{t.Seconds:00}";
     }

@@ -152,6 +152,9 @@ public sealed class InvestigationPipeline
     /// <summary>The procedure profile file to read when none is given; null = the one installed on this machine.</summary>
     public string? ProfilePath { get; init; }
 
+    /// <summary>The collectors to run; null = <see cref="AllCollectors"/>. Tests give their own.</summary>
+    internal IReadOnlyList<ICollector>? Collectors { get; init; }
+
     public InvestigationPipeline(ParserRegistry? registry = null) => _registry = registry ?? WindowsParsers.Registry;
 
     public static IReadOnlyList<ICollector> AllCollectors { get; } =
@@ -170,12 +173,17 @@ public sealed class InvestigationPipeline
         return CaseWorkspace.Create(Path.Combine(casesRoot, id), new CaseInfo
         {
             CaseId = id, Name = name, Host = Environment.MachineName, User = Environment.UserName, CreatedAtUtc = DateTimeOffset.UtcNow,
-            Investigator = $"{Environment.UserDomainName}\\{Environment.UserName}", Os = Environment.OSVersion.VersionString,
+            // tester T7-14: the person signed in to the application is the investigator; the Windows account only when nobody is
+            Investigator = InvestigatorName(), Os = Environment.OSVersion.VersionString,
             Architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(), Timezone = TimeZoneInfo.Local.Id,
             CollectionMode = "investigation", Scope = scope,
             StationRole = LogAnalyzer.Core.Services.Edition.StationRoles.Name(LogAnalyzer.Core.Services.Edition.StationRoleContext.Role),
         });
     }
+
+    private static string InvestigatorName() =>
+        LogAnalyzer.Dfir.Auth.OperatorIdentity.SignedInAccount is not { } account ? $"{Environment.UserDomainName}\\{Environment.UserName}"
+        : LogAnalyzer.Dfir.Auth.OperatorIdentity.Current?.Person is { Length: > 0 } person ? person : account;
 
     /// <summary>
     /// Imports existing evidence files — copies, never moves. Known artifacts get their type; anything else is type "file".
@@ -385,6 +393,15 @@ public sealed class InvestigationPipeline
         ParseResult? read = null;
         try { read = parser.Parse(ev, full, sink, ct); }
         catch (OutOfMemoryException) { }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            sink.Events.RemoveRange(mark, sink.Events.Count - mark);
+            return new ParseResult
+            {
+                EvidenceId = ev.EvidenceId, Parser = parser.Descriptor.ParserId, ParserVersion = parser.Descriptor.Version, ParserStatus = parser.Descriptor.StatusName, Status = EvidenceStatus.Failed,
+                Error = $"citirea fișierului s-a oprit cu o eroare și nimic din el nu a fost păstrat: {ErrorText.Of(ex)}",
+            };
+        }
         if (read is not null && !read.Error.StartsWith(nameof(OutOfMemoryException), StringComparison.Ordinal) && !read.Error.Contains(noMemory, StringComparison.Ordinal)) return read;
         sink.Events.RemoveRange(mark, sink.Events.Count - mark);
         GC.Collect();
@@ -518,6 +535,30 @@ public sealed class InvestigationPipeline
         _ => null,
     };
 
+    /// <summary>
+    /// A step the investigation can do without (tester T7-10: one broken service ended the whole run): what it throws becomes a gap under the name of the
+    /// step, and the run goes on. Only the operator's stop and the lack of memory end it.
+    /// </summary>
+    internal static void Optional(InvestigationResult r, CaseWorkspace ws, string step, string lost, Action run)
+    {
+        try { run(); }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+        {
+            ws.Audit("investigation.step_failed", $"{step}: {ex.GetType().Name}: {ErrorText.Of(ex)}");
+            r.Gaps.Add(new EvidenceGap(step, EvidenceStatus.Failed, $"pasul nu s-a încheiat: {ErrorText.Of(ex)}", lost, "Rulați din nou analiza", "Posibil"));
+        }
+    }
+
+    /// <summary>A step without which there is no result: the failure names the step. A file that cannot be read or written keeps its own exception.</summary>
+    internal static T Necessary<T>(string step, Func<T> run)
+    {
+        try { return run(); }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException or IOException or UnauthorizedAccessException))
+        {
+            throw new InvalidOperationException($"pasul „{step}” nu a putut fi încheiat: {ErrorText.Of(ex)}", ex);
+        }
+    }
+
     private static void MarkEnded(InvestigationResult r, CaseWorkspace ws, OperationState state, string reason)
     {
         r.State = state;
@@ -567,7 +608,7 @@ public sealed class InvestigationPipeline
             var runReason = "";
             try
             {
-                foreach (var c in AllCollectors.Where(c => (c.Profiles & profile) != 0))
+                foreach (var c in (Collectors ?? AllCollectors).Where(c => (c.Profiles & profile) != 0))
                 {
                     ct.ThrowIfCancellationRequested();
                     progress?.Report($"Colectare: {LogAnalyzer.Dfir.Language.SourceNames.Of(c.Name)}");
@@ -581,14 +622,15 @@ public sealed class InvestigationPipeline
                         recorder.AddInterrupted(c.Name, c.Version, EvidenceStatus.Partial, "colectare întreruptă (anulată)", start, DateTimeOffset.UtcNow, mark);
                         throw;
                     }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                    // tester T7-10: whatever one collector throws is a gap of its source (below), and the next one runs
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
                     {
                         o = new CollectorOutcome { Status = EvidenceStatus.Failed, Errors = { ErrorText.Of(ex) } };
                         o.Evidence.AddRange(AcquisitionRunRecorder.EvidenceSince(ws, c.Name, start, mark));
                     }
                     catch (Exception ex)
                     {
-                        // Review round 2: an unexpected failure (or the lack of memory) still ends the run, but the evidence already stored is not left out of the record.
+                        // Review round 2: the lack of memory still ends the run, but the evidence already stored is not left out of the record.
                         recorder.AddInterrupted(c.Name, c.Version, EvidenceStatus.Failed, ErrorText.Of(ex), start, DateTimeOffset.UtcNow, mark);
                         throw;
                     }
@@ -613,7 +655,7 @@ public sealed class InvestigationPipeline
         var sink = new ListSink();
         progress?.Report("Pregătire: jurnalele de tranzacții ale registrului");
         // Planner #13 C1: dirty hives with their transaction logs in the case are replayed onto a derived copy; the parsers read the copy, never the original
-        var replayed = HiveLogReplay.Apply(ws, r, out var rejectedCopies);
+        var (replayed, rejectedCopies) = Necessary("Pregătirea registrului", () => (HiveLogReplay.Apply(ws, r, out var rejected0), rejected0));
         File.WriteAllText(Path.Combine(analysisDir, "parsers.json"), JsonSerializer.Serialize(_registry.Descriptors, new JsonSerializerOptions { WriteIndented = true }));
         ws.RecordOutput("Analysis/parsers.json", Producer, DfirInfo.ApplicationVersion);
         foreach (var ev in ws.LoadEvidence())
@@ -736,37 +778,56 @@ public sealed class InvestigationPipeline
             maintenance = ProfileSnapshot.MaintenancePolicyFor(procedureProfile, r.Timeline.Where(e => e.Time.Utc is not null).Select(e => e.Time.Utc!.Value), ws.Info.Timezone);
         }
         var unreadTexts = new List<TimelineEvent>();
-        var found = new List<Finding>(Correlation.Run(r.Timeline, maintenance, procedureProfile, unreadTexts));
+        var found = Necessary("Corelarea evenimentelor", () => new List<Finding>(Correlation.Run(r.Timeline, maintenance, procedureProfile, unreadTexts)));
         if (UnreadTexts.Gap(unreadTexts) is { } unreadGap) r.Gaps.Add(unreadGap);
         // WP14a: removable media against the media register, CD/DVD, and NIC / Wi-Fi / Bluetooth / DHCP on an air-gapped or standalone scope.
         progress?.Report("Suporturi de stocare amovibile și integritate air-gap");
         int wp14No = LiveStateAnalyzer.MaxFindingNo(found);
-        var airGapFacts = LoadAirGapFacts(ws, r);
+        AirGapFacts? airGapFacts = null;
+        Optional(r, ws, "Faptele stației", "Constatările despre adaptoare, imprimante, mașini virtuale și echipamente lipsesc", () => airGapFacts = LoadAirGapFacts(ws, r));
         r.FactsRemovableLetters.AddRange(airGapFacts?.RemovableLetters ?? []);
-        var wp14 = Wp14Analysis.Run(ws, r.Timeline, () => $"F-{++wp14No:D4}", mediaRegister, usersRegister, procedureProfile, systemZone, facts: airGapFacts);
-        found.AddRange(wp14.Findings);
+        Optional(r, ws, "Suporturi de stocare amovibile", "Constatările despre suporturile amovibile și izolarea stației lipsesc", () =>
+        {
+            var wp14 = Wp14Analysis.Run(ws, r.Timeline, () => $"F-{++wp14No:D4}", mediaRegister, usersRegister, procedureProfile, systemZone, facts: airGapFacts);
+            found.AddRange(wp14.Findings);
+            r.MediaRegisterSha256 = wp14.MediaSha256; r.UsersRegisterSha256 = wp14.UsersSha256; r.RegisterLine = wp14.Line;
+        });
         // a command that copies or packs files onto a removable medium („au plecat date?”), from the command lines, the transcripts and the typed history
-        found.AddRange(Wp14Rules.CopyOut(r.Timeline, () => $"F-{++wp14No:D4}", new Wp14Input { Scope = ws.Info.Scope, Profile = procedureProfile, Facts = airGapFacts }));
+        Optional(r, ws, "Copierea pe suporturi amovibile", "Comenzile de copiere pe suporturi nu au fost căutate", () =>
+        {
+            found.AddRange(Wp14Rules.CopyOut(r.Timeline, () => $"F-{++wp14No:D4}", new Wp14Input { Scope = ws.Info.Scope, Profile = procedureProfile, Facts = airGapFacts }));
+        });
         progress?.Report("Constatări din configurație, conturi, BitLocker, actualizări și starea live");
         // Planner #11 A5: configuration findings (UAC, SMB1, WDigest, LSA, Defender, RDP/NLA) read from the STORED SOFTWARE / SYSTEM hives, so the evidence is a hashed copy in the case
-        int cfgNo = LiveStateAnalyzer.MaxFindingNo(found);
-        var cfg = ConfigurationFindings(ws, () => $"F-{++cfgNo:D4}");
-        found.AddRange(cfg.Findings); r.Gaps.AddRange(cfg.Gaps);
+        Optional(r, ws, "Configurația din registru", "Constatările despre configurație (UAC, SMB1, WDigest, LSA, Defender, RDP) lipsesc", () =>
+        {
+            int cfgNo = LiveStateAnalyzer.MaxFindingNo(found);
+            var cfg = ConfigurationFindings(ws, () => $"F-{++cfgNo:D4}");
+            found.AddRange(cfg.Findings); r.Gaps.AddRange(cfg.Gaps);
+        });
         // Planner #12 B3: audit-policy, Guest and local-Administrators findings from the stored auditpol CSV / local accounts JSON (quote = the raw line)
-        int lsNo = LiveStateAnalyzer.MaxFindingNo(found);
-        var localSec = LocalSecurityAudit.Evaluate(r.Timeline, ws.Info.Host, () => $"F-{++lsNo:D4}");
-        found.AddRange(localSec.Findings); r.Gaps.AddRange(localSec.Gaps);
+        Optional(r, ws, "Audit, conturi și administratori", "Constatările despre politica de audit și conturile locale lipsesc", () =>
+        {
+            int lsNo = LiveStateAnalyzer.MaxFindingNo(found);
+            var localSec = LocalSecurityAudit.Evaluate(r.Timeline, ws.Info.Host, () => $"F-{++lsNo:D4}");
+            found.AddRange(localSec.Findings); r.Gaps.AddRange(localSec.Gaps);
+        });
         // Planner #14 E8: BitLocker / device encryption of every volume from the stored WMI snapshot
-        int blNo = LiveStateAnalyzer.MaxFindingNo(found);
-        var bitLocker = BitLockerAudit.Evaluate(r.Timeline, ws.Info.Host, () => $"F-{++blNo:D4}");
-        found.AddRange(bitLocker.Findings); r.Gaps.AddRange(bitLocker.Gaps);
+        Optional(r, ws, "Criptarea discurilor", "Starea BitLocker nu a fost verificată", () =>
+        {
+            int blNo = LiveStateAnalyzer.MaxFindingNo(found);
+            var bitLocker = BitLockerAudit.Evaluate(r.Timeline, ws.Info.Host, () => $"F-{++blNo:D4}");
+            found.AddRange(bitLocker.Findings); r.Gaps.AddRange(bitLocker.Gaps);
+        });
         // Planner #14 E4: no successful quality update for more than 60 days before the collection (System log, WindowsUpdateClient 19); a log shorter than 60 days is a gap
-        int updNo = LiveStateAnalyzer.MaxFindingNo(found);
-        var systemEvidence = r.Timeline.Where(e => e.Source.Equals("EventLog:System", StringComparison.OrdinalIgnoreCase)).Select(e => e.EvidenceId).ToHashSet(StringComparer.Ordinal);
-        var collectedAt = ws.LoadEvidence().Where(e => systemEvidence.Contains(e.EvidenceId)).Select(e => e.AcquiredAtUtc).DefaultIfEmpty(ws.Info.CreatedAtUtc).Max();
-        var updates = WindowsUpdateAudit.Evaluate(r.Timeline, collectedAt, ws.Info.Host, () => $"F-{++updNo:D4}");
-        found.AddRange(updates.Findings); r.Gaps.AddRange(updates.Gaps);
-        r.MediaRegisterSha256 = wp14.MediaSha256; r.UsersRegisterSha256 = wp14.UsersSha256; r.RegisterLine = wp14.Line;
+        Optional(r, ws, "Actualizările Windows", "Vechimea actualizărilor nu a fost verificată", () =>
+        {
+            int updNo = LiveStateAnalyzer.MaxFindingNo(found);
+            var systemEvidence = r.Timeline.Where(e => e.Source.Equals("EventLog:System", StringComparison.OrdinalIgnoreCase)).Select(e => e.EvidenceId).ToHashSet(StringComparer.Ordinal);
+            var collectedAt = ws.LoadEvidence().Where(e => systemEvidence.Contains(e.EvidenceId)).Select(e => e.AcquiredAtUtc).DefaultIfEmpty(ws.Info.CreatedAtUtc).Max();
+            var updates = WindowsUpdateAudit.Evaluate(r.Timeline, collectedAt, ws.Info.Host, () => $"F-{++updNo:D4}");
+            found.AddRange(updates.Findings); r.Gaps.AddRange(updates.Gaps);
+        });
         foreach (var live in ws.LoadEvidence().Where(e => e.SourceType == "live_snapshot"))
         {
             if (!ws.TryFullPath(live.StoredPath, out var liveFull)) { r.Gaps.Add(OutsideCaseGap(ws, live)); continue; }
@@ -778,39 +839,60 @@ public sealed class InvestigationPipeline
                 ws.Audit(pre.Code == "EVIDENCE_MUTATED" ? "evidence.mutated" : "evidence.preflight_failed", $"{live.EvidenceId} {pre.Code} {pre.Detail}");
                 continue;
             }
-            found.AddRange(LiveStateAnalyzer.Analyze(live, liveFull, LiveStateAnalyzer.MaxFindingNo(found)).ToList());   // evaluation 2026-11-05: found.Count collided with a reserved id (F-0305 twice -> EvidenceGraph crash)
+            Optional(r, ws, "Starea live", "Constatările din starea live lipsesc", () => found.AddRange(LiveStateAnalyzer.Analyze(live, liveFull, LiveStateAnalyzer.MaxFindingNo(found)).ToList()));   // evaluation 2026-11-05: found.Count collided with a reserved id (F-0305 twice -> EvidenceGraph crash)
         }
+        // tester T7-1: the audits above are given the case host; for what was brought from another computer the station is the one of the evidence
+        var stations = Necessary("Stabilirea stației probelor", () => new EvidenceStations(ws, r.Timeline));
+        found = found.Select(stations.Place).ToList();
         // the same service / task from the registry, the events and the live snapshot is one finding with the highest severity (before LiveFindingMerger, which keeps the stored copy)
-        var sameObject = LogAnalyzer.Dfir.Analysis.SameObjectMerge.Merge(found, r.Timeline);
-        if (sameObject.Merged > 0) ws.Audit("finding.same_object_merged", $"{sameObject.Merged} constatări despre același serviciu sau aceeași activitate planificată unite (același program)");
-        found = sameObject.Findings;
+        Optional(r, ws, "Unirea constatărilor despre același obiect", "Constatările despre același obiect pot apărea de mai multe ori sau nelegate", () =>
+        {
+            var sameObject = LogAnalyzer.Dfir.Analysis.SameObjectMerge.Merge(found, r.Timeline);
+            if (sameObject.Merged > 0) ws.Audit("finding.same_object_merged", $"{sameObject.Merged} constatări despre același serviciu sau aceeași activitate planificată unite (același program)");
+            found = sameObject.Findings;
+        });
         // Planner #12 B2: one finding per task / Run value / Startup entry seen both live and in a stored copy (before sequences and the rest point at finding ids)
-        var merged = LiveFindingMerger.Merge(found);
-        if (merged.Merged > 0) { found = merged.Findings; ws.Audit("finding.live_merged", $"{merged.Merged} constatări din starea live unite cu copia stocată a aceluiași obiect"); }
+        Optional(r, ws, "Unirea stării live cu copiile stocate", "Constatările despre același obiect pot apărea de mai multe ori sau nelegate", () =>
+        {
+            var merged = LiveFindingMerger.Merge(found);
+            if (merged.Merged > 0) { found = merged.Findings; ws.Audit("finding.live_merged", $"{merged.Merged} constatări din starea live unite cu copia stocată a aceluiași obiect"); }
+        });
         // Planner #14 E3: an Add-MpPreference -ExclusionPath line of the PowerShell history that matches a listed Defender exclusion becomes evidence of CFG-DEFENDER-EXCL
-        var exclMerged = DefenderExclusionHistoryMerger.Merge(found);
-        if (exclMerged.Merged > 0) { found = exclMerged.Findings; ws.Audit("finding.exclusion_history_merged", $"{exclMerged.Merged} comenzi din istoricul PowerShell unite cu constatarea excluderilor Defender"); }
+        Optional(r, ws, "Legarea comenzilor de excluderile Defender", "Constatările despre același obiect pot apărea de mai multe ori sau nelegate", () =>
+        {
+            var exclMerged = DefenderExclusionHistoryMerger.Merge(found);
+            if (exclMerged.Merged > 0) { found = exclMerged.Findings; ws.Audit("finding.exclusion_history_merged", $"{exclMerged.Merged} comenzi din istoricul PowerShell unite cu constatarea excluderilor Defender"); }
+        });
         // G2: the Defender 5007 that added each listed exclusion path becomes evidence of CFG-DEFENDER-EXCL; DEF-DETECTION findings under that folder become related findings
-        var exclDetections = DefenderExclusionDetectionMerger.Merge(found, r.Timeline);
-        if (exclDetections.Linked > 0) { found = exclDetections.Findings; ws.Audit("finding.exclusion_detection_linked", $"{exclDetections.Linked} căi excluse de la scanarea Defender legate de evenimentul 5007 și de detecțiile din acel folder"); }
+        Optional(r, ws, "Legarea excluderilor Defender de detecții", "Constatările despre același obiect pot apărea de mai multe ori sau nelegate", () =>
+        {
+            var exclDetections = DefenderExclusionDetectionMerger.Merge(found, r.Timeline);
+            if (exclDetections.Linked > 0) { found = exclDetections.Findings; ws.Audit("finding.exclusion_detection_linked", $"{exclDetections.Linked} căi excluse de la scanarea Defender legate de evenimentul 5007 și de detecțiile din acel folder"); }
+        });
         // WP15b: policy change timeline, configured/applied/enforced/observed and control gaps, from the case timeline alone (EVTX is enough; the expected policy comes from the profile link).
         progress?.Report("Cronologie politici");
-        var expectedIssues = new List<string>();
-        var expectedSettings = PolicyTimeline.ExpectedFromProfile(procedureProfile, expectedIssues);
-        foreach (var issue in expectedIssues) ws.Audit("policy_timeline.expected_issue", issue);
-        var policyTimeline = PolicyTimeline.Build(r.Timeline, new PolicyTimelineOptions
+        Optional(r, ws, "Cronologia politicilor", "Schimbările de politică nu au fost urmărite", () =>
         {
-            Expected = expectedSettings, ExpectedIssues = expectedIssues, Maintenance = maintenance,
-            HighFindingTimesUtc = found.Where(x => x.Severity >= Severity.High && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList(),
+            var expectedIssues = new List<string>();
+            var expectedSettings = PolicyTimeline.ExpectedFromProfile(procedureProfile, expectedIssues);
+            foreach (var issue in expectedIssues) ws.Audit("policy_timeline.expected_issue", issue);
+            var policyTimeline = PolicyTimeline.Build(r.Timeline, new PolicyTimelineOptions
+            {
+                Expected = expectedSettings, ExpectedIssues = expectedIssues, Maintenance = maintenance,
+                HighFindingTimesUtc = found.Where(x => x.Severity >= Severity.High && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList(),
+            });
+            int lastFindingNo = LiveStateAnalyzer.MaxFindingNo(found);
+            found.AddRange(policyTimeline.ToFindings(() => $"F-{++lastFindingNo:D4}"));
+            r.PolicyTimeline = policyTimeline;
         });
-        int lastFindingNo = LiveStateAnalyzer.MaxFindingNo(found);
-        found.AddRange(policyTimeline.ToFindings(() => $"F-{++lastFindingNo:D4}"));
-        r.PolicyTimeline = policyTimeline;
         // WP14b: combined sequences (control gap + media, SMB + staging + USB, portable software + archive + USB) over the findings and rows above; they add no second detection.
         progress?.Report("Secvențe combinate");
-        int sequenceNo = LiveStateAnalyzer.MaxFindingNo(found);
-        var sequences = SequenceRules.Run(r.Timeline, found, () => $"F-{++sequenceNo:D4}", new SequenceInput { Scope = ws.Info.Scope });
-        found.AddRange(sequences);
+        Optional(r, ws, "Secvențele combinate", "Secvențele de acțiuni nu au fost căutate", () =>
+        {
+            int sequenceNo = LiveStateAnalyzer.MaxFindingNo(found);
+            var sequences = SequenceRules.Run(r.Timeline, found, () => $"F-{++sequenceNo:D4}", new SequenceInput { Scope = ws.Info.Scope });
+            found.AddRange(sequences);
+        });
         progress?.Report("Potrivire cu seturile de amprente, memoria și rețeaua");
         // R7a: fingerprint sets imported by the operator. Known-bad -> high finding; known-good -> label only (Analysis/known_hashes.json), the item stays in the case.
         var hashSetList = (hashSets ?? new LogAnalyzer.Dfir.HashSets.HashSetLibrary()).Load(out var hashSetProblems);
@@ -819,55 +901,73 @@ public sealed class InvestigationPipeline
         foreach (var hs in hashSetList.Where(h => !h.Info.CoversEvidenceSamples))
             r.Gaps.Add(new EvidenceGap("Set de amprente", EvidenceStatus.Partial, $"Setul „{hs.Info.Name}” conține doar {string.Join(", ", hs.Info.Algorithms)}. {LogAnalyzer.Dfir.HashSets.HashSetMatcher.CoverageNote}",
                 "Probele din caz (fișierele importate) nu sunt comparate cu acest set", "Folosiți un set cu SHA-256 pentru probele din caz", "Da"));
-        var hashMatches = LogAnalyzer.Dfir.HashSets.HashSetMatcher.Match(hashSetList, ws.LoadEvidence(), r.Timeline);
-        int hashFindingNo = LiveStateAnalyzer.MaxFindingNo(found);
-        found.AddRange(LogAnalyzer.Dfir.HashSets.HashSetMatcher.ToFindings(hashMatches, () => $"F-{++hashFindingNo:D4}"));
-        r.KnownHashMatches.AddRange(hashMatches);
+        Optional(r, ws, "Potrivirea cu seturile de amprente", "Probele nu au fost comparate cu seturile de amprente", () =>
+        {
+            var hashMatches = LogAnalyzer.Dfir.HashSets.HashSetMatcher.Match(hashSetList, ws.LoadEvidence(), r.Timeline);
+            int hashFindingNo = LiveStateAnalyzer.MaxFindingNo(found);
+            found.AddRange(LogAnalyzer.Dfir.HashSets.HashSetMatcher.ToFindings(hashMatches, () => $"F-{++hashFindingNo:D4}"));
+            r.KnownHashMatches.AddRange(hashMatches);
+        });
         // Master plan 6.6: rules over Volatility rows and the memory/disk correlation, from the case timeline alone.
-        int memFindingNo = LiveStateAnalyzer.MaxFindingNo(found);
-        var memFindings = LogAnalyzer.Dfir.Memory.MemoryFindings.Run(r.Timeline, () => $"F-{++memFindingNo:D4}");
-        found.AddRange(memFindings.Findings);
-        r.Gaps.AddRange(memFindings.Gaps);
+        Optional(r, ws, "Analiza memoriei", "Constatările din memorie lipsesc", () =>
+        {
+            int memFindingNo = LiveStateAnalyzer.MaxFindingNo(found);
+            var memFindings = LogAnalyzer.Dfir.Memory.MemoryFindings.Run(r.Timeline, () => $"F-{++memFindingNo:D4}");
+            found.AddRange(memFindings.Findings);
+            r.Gaps.AddRange(memFindings.Gaps);
+        });
         // Master plan 6.5: beaconing and scan heuristics over the connections, and the endpoint process behind a sensor-observed connection.
-        int netFindingNo = LiveStateAnalyzer.MaxFindingNo(found);
-        var net = LogAnalyzer.Dfir.Network.NetworkHeuristics.Run(r.Timeline, () => $"F-{++netFindingNo:D4}");
-        found.AddRange(net.Findings);
-        r.Gaps.AddRange(net.Gaps);
-        LogAnalyzer.Dfir.IO.Json.Write(Path.Combine(analysisDir, "network_links.json"), net.Links);
-        ws.RecordOutput(LogAnalyzer.Dfir.Network.NetworkHeuristicsResult.LinksRelPath, "NetworkHeuristics", "1", net.Links.Select(l => l.NetworkEvidenceId).Concat(net.Links.Select(l => l.EndpointEvidenceId)).Distinct());
+        Optional(r, ws, "Analiza conexiunilor de rețea", "Conexiunile repetate și scanările nu au fost căutate", () =>
+        {
+            int netFindingNo = LiveStateAnalyzer.MaxFindingNo(found);
+            var net = LogAnalyzer.Dfir.Network.NetworkHeuristics.Run(r.Timeline, () => $"F-{++netFindingNo:D4}");
+            found.AddRange(net.Findings);
+            r.Gaps.AddRange(net.Gaps);
+            LogAnalyzer.Dfir.IO.Json.Write(Path.Combine(analysisDir, "network_links.json"), net.Links);
+            ws.RecordOutput(LogAnalyzer.Dfir.Network.NetworkHeuristicsResult.LinksRelPath, "NetworkHeuristics", "1", net.Links.Select(l => l.NetworkEvidenceId).Concat(net.Links.Select(l => l.EndpointEvidenceId)).Distinct());
+        });
         if (collect)
         {
             progress?.Report("Verificarea semnăturilor fișierelor din constatări");
             // evaluation 2026-11-05: a signed per-user program is checked on this station before it is reported as high (see SignatureCalibration)
             // review 2026-11-05: only findings whose every piece of evidence was collected live on this host (not imported, not remote)
-            var liveHere = ws.LoadEvidence().Where(e => e.Collector is { Length: > 0 } c && c != "Import" && !c.Contains("remote package", StringComparison.OrdinalIgnoreCase)
-                                                 && !string.Equals(e.AcquisitionMethod, "imported", StringComparison.OrdinalIgnoreCase)   // review round 2 LOW-1: Host is the case host for every item
-                                                 && string.Equals(e.Host, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
-                             .Select(e => e.EvidenceId).ToHashSet(StringComparer.Ordinal);
-            var calibrated = SignatureCalibration.Apply(found, File.Exists, Native.Authenticode.Verify, ArtifactPathResolver.ForThisStation().Resolve,
-                f => f.SupportingEvidence.Count > 0 && f.SupportingEvidence.All(e => liveHere.Contains(e.EvidenceId))).ToList();
-            int lowered = calibrated.Where((x, i) => x.Severity != found[i].Severity).Count();
-            if (lowered > 0) ws.Audit("finding.severity_calibrated", $"{lowered} constatări din locații în care utilizatorii pot scrie coborâte cu un nivel: fișier semnat valid, verificat pe stație, probe colectate pe stație");
-            found = calibrated;
+            Optional(r, ws, "Verificarea semnăturilor", "Nivelul constatărilor nu a fost ajustat după semnăturile fișierelor", () =>
+            {
+                var liveHere = ws.LoadEvidence().Where(e => e.Collector is { Length: > 0 } c && c != "Import" && !c.Contains("remote package", StringComparison.OrdinalIgnoreCase)
+                                                     && !string.Equals(e.AcquisitionMethod, "imported", StringComparison.OrdinalIgnoreCase)   // review round 2 LOW-1: Host is the case host for every item
+                                                     && string.Equals(e.Host, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+                                 .Select(e => e.EvidenceId).ToHashSet(StringComparer.Ordinal);
+                var calibrated = SignatureCalibration.Apply(found, File.Exists, Native.Authenticode.Verify, ArtifactPathResolver.ForThisStation().Resolve,
+                    f => f.SupportingEvidence.Count > 0 && f.SupportingEvidence.All(e => liveHere.Contains(e.EvidenceId))).ToList();
+                int lowered = calibrated.Where((x, i) => x.Severity != found[i].Severity).Count();
+                if (lowered > 0) ws.Audit("finding.severity_calibrated", $"{lowered} constatări din locații în care utilizatorii pot scrie coborâte cu un nivel: fișier semnat valid, verificat pe stație, probe colectate pe stație");
+                found = calibrated;
+            });
         }
         // the chains, now that the rules for removable media have spoken: an incident begins with the program started from the stick, not with its child
-        int chainNo = LiveStateAnalyzer.MaxFindingNo(found);
-        found = Correlation.Relink(found, () => $"F-{++chainNo:D4}");
+        Optional(r, ws, "Înlănțuirea constatărilor", "Constatările nu au fost legate în incidente", () =>
+        {
+            int chainNo = LiveStateAnalyzer.MaxFindingNo(found);
+            found = Correlation.Relink(found, () => $"F-{++chainNo:D4}");
+        });
         progress?.Report("Legarea constatărilor de probe");
-        var (kept, rejected) = ProvenanceBinder.BindFindings(found, ws.LoadEvidence().ToDictionary(e => e.EvidenceId, StringComparer.Ordinal), r.Timeline);
-        LogAnalyzer.Dfir.Case.ClockMemory.Refresh();
-        TimeReliability.Apply(kept, r.Timeline, LogAnalyzer.Dfir.Case.ClockMemory.StartupWarning.Length > 0);
+        var (kept, rejected) = Necessary("Legarea constatărilor de probe", () => ProvenanceBinder.BindFindings(found, ws.LoadEvidence().ToDictionary(e => e.EvidenceId, StringComparer.Ordinal), r.Timeline));
+        Optional(r, ws, "Verificarea orelor", "Siguranța orelor din constatări nu a fost apreciată", () =>
+        {
+            LogAnalyzer.Dfir.Case.ClockMemory.Refresh();
+            TimeReliability.Apply(kept, r.Timeline, LogAnalyzer.Dfir.Case.ClockMemory.StartupWarning.Length > 0);
+        });
         // Finding contract: semantic type, standard state, limitations, provenance, audit trail (added beside Classification).
         var parsersByEvidence = r.Parsing.Where(p => p.Parser != "-" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)
                                          .GroupBy(p => p.EvidenceId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(p => p.Parser).Distinct().ToList(), StringComparer.Ordinal);
         // the plain sentence names the person an account belongs to (users register) and tells the time in the station's zone
         if (ProfileUnread.In(r.Gaps)) ProfileUnread.Correct(kept);
-        kept = FindingContract.Enrich(kept, new FindingContractContext { ParsersOf = e => parsersByEvidence.GetValueOrDefault(e) ?? [], NowUtc = DateTimeOffset.UtcNow,
+        kept = Necessary("Formularea constatărilor", () => FindingContract.Enrich(kept, new FindingContractContext { ParsersOf = e => parsersByEvidence.GetValueOrDefault(e) ?? [], NowUtc = DateTimeOffset.UtcNow,
             // the saved register when the caller passes none, as the media rules do (Wp14Analysis): the app passed none, so no person was ever named
             PersonOf = (usersRegister ?? LogAnalyzer.Dfir.Registers.RegisterStore.Load<LogAnalyzer.Dfir.Registers.UsersRegister>().Register) is { } ur ? ur.PersonOf : null, Zone = CaseClock.Zone,
-            AccountOfSid = LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(r.Timeline) }).ToList();
+            AccountOfSid = LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(r.Timeline) }).ToList());
         // the catalogue says what is usually missing; what this case has (parent process, command line, account, runs) is not said to be missing
-        MissingEvidenceCheck.Correct(kept, r.Timeline);
+        Optional(r, ws, "Probele care lipsesc", "Lista probelor lipsă de la constatări poate numi și probe care există în caz", () => MissingEvidenceCheck.Correct(kept, r.Timeline));
         r.Findings.AddRange(kept);
         foreach (var dup in kept.GroupBy(x => x.FindingId, StringComparer.Ordinal).Where(x => x.Count() > 1))
         {
@@ -893,55 +993,63 @@ public sealed class InvestigationPipeline
         File.WriteAllText(Path.Combine(analysisDir, "parsing.json"), JsonSerializer.Serialize(r.Parsing, new JsonSerializerOptions { WriteIndented = true }));
         ws.RecordOutput("Analysis/parsing.json", Producer, DfirInfo.ApplicationVersion, evidenceIds);
         progress?.Report("Graf de probe");
-        r.Graph = EvidenceGraph.Build(r.Timeline, r.Findings, ws.Info.Host);
-        var (graphJson, graphSha) = r.Graph.Snapshot(ws.Info.CaseId);
-        File.WriteAllText(Path.Combine(analysisDir, "graph.json"), graphJson);
-        ws.RecordOutput("Analysis/graph.json", "EvidenceGraph", "1.0", evidenceIds);
-        ws.RecordTransformation("CASE", "EvidenceGraph", "1.0", "Analysis/graph.json", $"{r.Graph.Entities.Count} entități, {r.Graph.Relationships.Count} relații, SHA-256 {graphSha}");
+        Optional(r, ws, "Graful de probe", "Legăturile dintre probe nu au fost construite", () =>
+        {
+            r.Graph = EvidenceGraph.Build(r.Timeline, r.Findings, stations.CaseStation);
+            var (graphJson, graphSha) = r.Graph.Snapshot(ws.Info.CaseId);
+            File.WriteAllText(Path.Combine(analysisDir, "graph.json"), graphJson);
+            ws.RecordOutput("Analysis/graph.json", "EvidenceGraph", "1.0", evidenceIds);
+            ws.RecordTransformation("CASE", "EvidenceGraph", "1.0", "Analysis/graph.json", $"{r.Graph.Entities.Count} entități, {r.Graph.Relationships.Count} relații, SHA-256 {graphSha}");
 
+        });
         // Detection: rules shipped with the application plus the case's own Rules folder (ioc / yara / sigma).
         progress?.Report("Detecție (IOC, Sigma, YARA)");
         // a package approved while the analysis runs removes the folder of the one this run was given: looked at before and after the reading
-        var intelRoot = ThreatIntel?.RulesRoot;
-        bool intelThere = intelRoot is null || HasRuleFiles(intelRoot);
-        var engine = DetectionEngine.Load(Path.Combine(AppContext.BaseDirectory, "Rules"), Path.Combine(ws.Root, "Rules"), ThreatIntel?.RulesRoot ?? "");
-        if (ThreatIntel is { RulesRoot: null, Problem: { Length: > 0 } tiProblem } && !tiProblem.StartsWith("niciun pachet", StringComparison.Ordinal))
-            r.Gaps.Add(new EvidenceGap("Pachetul de informații despre amenințări", EvidenceStatus.Failed, tiProblem,
-                "Regulile pachetului nu au fost folosite la această analiză", "Verificați pachetul în pagina Politici și reluați analiza", "Da"));
-        bool intelLost = intelRoot is not null && !(intelThere && HasRuleFiles(intelRoot));
-        if (intelLost)
-        {
-            ws.Audit("threat_intel.rules_missing", $"{ThreatIntel!.PackageId} v{ThreatIntel.Version}");
-            r.Gaps.Add(new EvidenceGap("Pachetul de informații despre amenințări", EvidenceStatus.Failed,
-                $"regulile pachetului {ThreatIntel.PackageId} v{ThreatIntel.Version} lipseau de pe disc când trebuiau citite (de exemplu, un alt pachet a fost aprobat în timpul analizei)",
-                "Regulile de detecție ale pachetului nu au fost aplicate la această analiză (sau nu toate)", "Reluați analiza", "Da"));
-        }
-        else if (ThreatIntel?.RulesRoot is not null)
-        {
-            ws.Audit("threat_intel.used", $"{ThreatIntel.PackageId} v{ThreatIntel.Version}");
-            if (ThreatIntel.Problem.Length > 0)   // used, but said: an expired package
-                r.Gaps.Add(new EvidenceGap("Pachetul de informații despre amenințări", EvidenceStatus.Partial, ThreatIntel.Problem,
-                    "Regulile pachetului au fost folosite, dar pot fi depășite", "Un pachet nou de la publicator", "Da"));
-        }
-        engine.KnownHashSets = hashSetList;
         var evidenceItems = ws.LoadEvidence();
-        var scannable = new List<EvidenceItem>();
-        foreach (var e in evidenceItems)
+        bool intelLost = false, detected = false;
+        Optional(r, ws, "Detecția cu reguli (IOC, Sigma, YARA)", "Probele nu au fost verificate cu reguli de detecție: lipsa unei potriviri nu spune nimic", () =>
         {
-            if (!ws.TryFullPath(e.StoredPath, out _)) continue; // already reported as a gap by the parsing loop (audit #17)
-            if (e.SourceType != "file") { scannable.Add(e); continue; }
-            var pre = EvidencePreflight.Check(e, ws.FullPath(e.StoredPath));
-            if (pre.CanParse) scannable.Add(e);
-            else r.Gaps.Add(new EvidenceGap(e.OriginalName, EvidenceStatus.Failed, $"{pre.Code}: {pre.Detail}", "Fișierul nu a fost scanat cu YARA", "Reachiziție", "Doar prin reachiziție"));
-        }
-        r.Detections.AddRange(engine.Run(r.Timeline, scannable, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)), ct: ct));
-        r.RulesUsed.AddRange(engine.Rules);
-        r.Gaps.AddRange(engine.LoadErrors);
-        r.RulesNotCheckable = [.. engine.NotCheckable];
-        if (engine.NotCheckable.Count > 0)
-            r.Gaps.Add(new EvidenceGap("Reguli de detecție fără ce verifica", EvidenceStatus.Partial,
-                $"{engine.NotCheckable.Count} din {r.RulesUsed.Count} reguli încărcate nu au avut ce verifica: {UncheckedRules.Describe(engine.NotCheckable)}",
-                "Lipsa unei potriviri de la aceste reguli nu spune nimic despre stație", "Jurnalele sau fișierele care lipsesc din caz", "Numai dacă au fost păstrate"));
+            var intelRoot = ThreatIntel?.RulesRoot;
+            bool intelThere = intelRoot is null || HasRuleFiles(intelRoot);
+            var engine = DetectionEngine.Load(Path.Combine(AppContext.BaseDirectory, "Rules"), Path.Combine(ws.Root, "Rules"), ThreatIntel?.RulesRoot ?? "");
+            if (ThreatIntel is { RulesRoot: null, Problem: { Length: > 0 } tiProblem } && !tiProblem.StartsWith("niciun pachet", StringComparison.Ordinal))
+                r.Gaps.Add(new EvidenceGap("Pachetul de informații despre amenințări", EvidenceStatus.Failed, tiProblem,
+                    "Regulile pachetului nu au fost folosite la această analiză", "Verificați pachetul în pagina Politici și reluați analiza", "Da"));
+            intelLost = intelRoot is not null && !(intelThere && HasRuleFiles(intelRoot));
+            if (intelLost)
+            {
+                ws.Audit("threat_intel.rules_missing", $"{ThreatIntel!.PackageId} v{ThreatIntel.Version}");
+                r.Gaps.Add(new EvidenceGap("Pachetul de informații despre amenințări", EvidenceStatus.Failed,
+                    $"regulile pachetului {ThreatIntel.PackageId} v{ThreatIntel.Version} lipseau de pe disc când trebuiau citite (de exemplu, un alt pachet a fost aprobat în timpul analizei)",
+                    "Regulile de detecție ale pachetului nu au fost aplicate la această analiză (sau nu toate)", "Reluați analiza", "Da"));
+            }
+            else if (ThreatIntel?.RulesRoot is not null)
+            {
+                ws.Audit("threat_intel.used", $"{ThreatIntel.PackageId} v{ThreatIntel.Version}");
+                if (ThreatIntel.Problem.Length > 0)   // used, but said: an expired package
+                    r.Gaps.Add(new EvidenceGap("Pachetul de informații despre amenințări", EvidenceStatus.Partial, ThreatIntel.Problem,
+                        "Regulile pachetului au fost folosite, dar pot fi depășite", "Un pachet nou de la publicator", "Da"));
+            }
+            engine.KnownHashSets = hashSetList;
+            var scannable = new List<EvidenceItem>();
+            foreach (var e in evidenceItems)
+            {
+                if (!ws.TryFullPath(e.StoredPath, out _)) continue; // already reported as a gap by the parsing loop (audit #17)
+                if (e.SourceType != "file") { scannable.Add(e); continue; }
+                var pre = EvidencePreflight.Check(e, ws.FullPath(e.StoredPath));
+                if (pre.CanParse) scannable.Add(e);
+                else r.Gaps.Add(new EvidenceGap(e.OriginalName, EvidenceStatus.Failed, $"{pre.Code}: {pre.Detail}", "Fișierul nu a fost scanat cu YARA", "Reachiziție", "Doar prin reachiziție"));
+            }
+            r.Detections.AddRange(engine.Run(r.Timeline, scannable, e => File.ReadAllBytes(ws.FullPath(e.StoredPath)), ct: ct));
+            r.RulesUsed.AddRange(engine.Rules);
+            detected = true;
+            r.Gaps.AddRange(engine.LoadErrors);
+            r.RulesNotCheckable = [.. engine.NotCheckable];
+            if (engine.NotCheckable.Count > 0)
+                r.Gaps.Add(new EvidenceGap("Reguli de detecție fără ce verifica", EvidenceStatus.Partial,
+                    $"{engine.NotCheckable.Count} din {r.RulesUsed.Count} reguli încărcate nu au avut ce verifica: {UncheckedRules.Describe(engine.NotCheckable)}",
+                    "Lipsa unei potriviri de la aceste reguli nu spune nimic despre stație", "Jurnalele sau fișierele care lipsesc din caz", "Numai dacă au fost păstrate"));
+        });
         // written after detection, so a refused or unevaluated rule is still listed when the case is reopened
         r.FindingsJson = Path.Combine(analysisDir, "findings.json");
         File.WriteAllText(r.FindingsJson, SchemaVersions.WithVersion(new { r.Findings, r.Gaps, r.Collection, RejectedFindings = r.RejectedFindings.Select(x => new { x.Finding.FindingId, x.Finding.RuleId, x.Finding.Title, x.Reason }) }, SchemaVersions.Findings));
@@ -976,7 +1084,7 @@ public sealed class InvestigationPipeline
                 var sig = OperatingSystem.IsWindows() ? LogAnalyzer.Dfir.Windows.Native.Authenticode.Verify(full) : new LogAnalyzer.Dfir.Windows.Native.SignatureInfo(false, false, "none", "neverificat (nu este Windows)", "");
                 r.PeTriage.Add(new LogAnalyzer.Dfir.Detection.PeTriageRow(e.EvidenceId, e.OriginalName, pe, sig.Kind, sig.Status, sig.Signer, sig.IsValid));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
             {
                 r.Gaps.Add(new EvidenceGap(e.OriginalName, EvidenceStatus.Failed, ErrorText.Of(ex), "Executabilul nu a putut fi citit pentru triaj", "Reachiziție", "Posibil"));
             }
@@ -989,50 +1097,65 @@ public sealed class InvestigationPipeline
         // Master plan 6.10: identities by SID across DCs, servers and workstations, written always so a reopened case (whose timeline.csv has no
         // event fields) still has them.
         progress?.Report("Identități și sesiuni");
-        r.Identity = LogAnalyzer.Dfir.Identity.IdentityReconstruction.Build(r.Timeline);
-        LogAnalyzer.Dfir.Identity.IdentityReport.Write(Path.Combine(analysisDir, "identity.json"), r.Identity);
-        ws.RecordOutput(LogAnalyzer.Dfir.Identity.IdentityReport.RelPath, "IdentityReconstruction", LogAnalyzer.Dfir.Identity.IdentityReconstruction.Version, evidenceIds);
-        ws.RecordTransformation("CASE", "IdentityReconstruction", LogAnalyzer.Dfir.Identity.IdentityReconstruction.Version, LogAnalyzer.Dfir.Identity.IdentityReport.RelPath,
-            $"{r.Identity.Identities.Count} identități, {r.Identity.Sessions.Count} sesiuni, {r.Identity.DirectoryChanges.Count} modificări de director, {r.Identity.DuplicatesDropped} duplicate eliminate");
-        // the account's path (account → session → host → process → resource), by exact host + logon id and ProcessGuid only
-        r.IdentityGraph = LogAnalyzer.Dfir.Identity.IdentityGraph.Build(r.Identity, r.Timeline);
-        LogAnalyzer.Dfir.Identity.IdentityGraphReport.Write(Path.Combine(analysisDir, "identity_graph.json"), r.IdentityGraph);
-        ws.RecordOutput(LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath, "IdentityGraph", LogAnalyzer.Dfir.Identity.IdentityGraph.Version, evidenceIds);
-        ws.RecordTransformation("CASE", "IdentityGraph", LogAnalyzer.Dfir.Identity.IdentityGraph.Version, LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath,
-            $"{r.IdentityGraph.ProcessesLinked} procese și {r.IdentityGraph.ResourcesLinked} resurse legate de sesiuni");
-        r.AntiForensics.AddRange(LogAnalyzer.Dfir.Analysis.AntiForensics.Evaluate(r.Timeline, r.Gaps, maintenance,
-            found.Where(x => x.Severity >= Severity.High && x.RuleId != "LOG-TAMPER" && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList(),
-            r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)));
-        File.WriteAllText(Path.Combine(analysisDir, "anti_forensics.json"), JsonSerializer.Serialize(r.AntiForensics, new JsonSerializerOptions { WriteIndented = true }));
-        ws.RecordOutput("Analysis/anti_forensics.json", "AntiForensics", "1.0", evidenceIds);
-        ws.RecordTransformation("CASE", "AntiForensics", "1.0", "Analysis/anti_forensics.json",
-            $"{r.AntiForensics.Count(c => c.Result == AntiForensicResult.Detected)} detectate, {r.AntiForensics.Count(c => c.Result == AntiForensicResult.Undetermined)} nedeterminate (verificări de ascundere a urmelor)");
+        Optional(r, ws, "Identități și sesiuni", "Identitățile și sesiunile nu au fost reconstruite", () =>
+        {
+            r.Identity = LogAnalyzer.Dfir.Identity.IdentityReconstruction.Build(r.Timeline);
+            LogAnalyzer.Dfir.Identity.IdentityReport.Write(Path.Combine(analysisDir, "identity.json"), r.Identity);
+            ws.RecordOutput(LogAnalyzer.Dfir.Identity.IdentityReport.RelPath, "IdentityReconstruction", LogAnalyzer.Dfir.Identity.IdentityReconstruction.Version, evidenceIds);
+            ws.RecordTransformation("CASE", "IdentityReconstruction", LogAnalyzer.Dfir.Identity.IdentityReconstruction.Version, LogAnalyzer.Dfir.Identity.IdentityReport.RelPath,
+                $"{r.Identity.Identities.Count} identități, {r.Identity.Sessions.Count} sesiuni, {r.Identity.DirectoryChanges.Count} modificări de director, {r.Identity.DuplicatesDropped} duplicate eliminate");
+            // the account's path (account → session → host → process → resource), by exact host + logon id and ProcessGuid only
+            r.IdentityGraph = LogAnalyzer.Dfir.Identity.IdentityGraph.Build(r.Identity, r.Timeline);
+            LogAnalyzer.Dfir.Identity.IdentityGraphReport.Write(Path.Combine(analysisDir, "identity_graph.json"), r.IdentityGraph);
+            ws.RecordOutput(LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath, "IdentityGraph", LogAnalyzer.Dfir.Identity.IdentityGraph.Version, evidenceIds);
+            ws.RecordTransformation("CASE", "IdentityGraph", LogAnalyzer.Dfir.Identity.IdentityGraph.Version, LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath,
+                $"{r.IdentityGraph.ProcessesLinked} procese și {r.IdentityGraph.ResourcesLinked} resurse legate de sesiuni");
+        });
+        Optional(r, ws, "Urme de ascundere", "Verificările de ascundere a urmelor nu au fost făcute", () =>
+        {
+            r.AntiForensics.AddRange(LogAnalyzer.Dfir.Analysis.AntiForensics.Evaluate(r.Timeline, r.Gaps, maintenance,
+                found.Where(x => x.Severity >= Severity.High && x.RuleId != "LOG-TAMPER" && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList(),
+                r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)));
+            File.WriteAllText(Path.Combine(analysisDir, "anti_forensics.json"), JsonSerializer.Serialize(r.AntiForensics, new JsonSerializerOptions { WriteIndented = true }));
+            ws.RecordOutput("Analysis/anti_forensics.json", "AntiForensics", "1.0", evidenceIds);
+            ws.RecordTransformation("CASE", "AntiForensics", "1.0", "Analysis/anti_forensics.json",
+                $"{r.AntiForensics.Count(c => c.Result == AntiForensicResult.Detected)} detectate, {r.AntiForensics.Count(c => c.Result == AntiForensicResult.Undetermined)} nedeterminate (verificări de ascundere a urmelor)");
+        });
+        if (r.PolicyTimeline is { } policyTimeline)
+        {
         File.WriteAllText(Path.Combine(analysisDir, "policy_timeline.json"), policyTimeline.ToJson());
         ws.RecordOutput("Analysis/policy_timeline.json", "PolicyTimeline", "1.0", evidenceIds);
         ws.RecordTransformation("CASE", "PolicyTimeline", "1.0", "Analysis/policy_timeline.json",
             $"{LogAnalyzer.Dfir.Language.RoText.Count(policyTimeline.Changes.Count, "modificare", "modificări")}, {policyTimeline.Applications.Count} aplicări, {policyTimeline.Gaps.Count} decalaje, {policyTimeline.TimeWindows.Count} ferestre de oră nesigură");
+        }
         // WP4 verification layer (R9.7): after graph, detections and anti-forensics, before the Vault export. The verifier reads the case back from disk
         // (it is a separate module); dependencies.json is written first so it can confirm the finding -> evidence dependencies (rewritten with the proposals below).
         progress?.Report("Verificare");
-        ws.WriteDependencies(r.Findings, []);
-        r.Verification = CaseVerifier.Verify(ws, ct: ct);
-        var verdicts = r.Verification.ToContract();
-        foreach (var f in r.Findings)
-            if (verdicts.TryGetValue(f.FindingId, out var verdict)) f.Verification = verdict;   // in memory only: findings.json stays as it was written
+        Optional(r, ws, "Verificarea constatărilor", "Constatările nu au fost reverificate față de probe", () =>
+        {
+            ws.WriteDependencies(r.Findings, []);
+            r.Verification = CaseVerifier.Verify(ws, ct: ct);
+            var verdicts = r.Verification.ToContract();
+            foreach (var f in r.Findings)
+                if (verdicts.TryGetValue(f.FindingId, out var verdict)) f.Verification = verdict;   // in memory only: findings.json stays as it was written
+        });
         // Memory Vault proposals (spec §24): written into the case only; submitting them is the operator's step, through the vault's gate.
-        var (proposals, refusedForVault) = LogAnalyzer.Dfir.Memory.VaultExport.FromCase(ws.Info.CaseId, ws.LoadEvidence(), r.Findings, r.AntiForensics, r.Gaps,
-            $"LogAnalyzer {DfirInfo.ApplicationVersion} ({Environment.UserDomainName}\\{Environment.UserName})", verdicts);
-        var vaultFile = Path.Combine(ws.Root, "Exports", "vault_proposals.jsonl");
-        // WP3b gate: a proposal that rests on evidence found MODIFIED or MISSING by the last re-check is refused, with the reason, not written for submission.
-        var (releasedProposals, invalidatedProposals) = LogAnalyzer.Dfir.Memory.VaultExport.Release(ws, proposals);
-        refusedForVault.AddRange(invalidatedProposals);
-        LogAnalyzer.Dfir.Memory.VaultExport.Write(vaultFile, releasedProposals);
-        File.WriteAllText(Path.Combine(ws.Root, "Exports", "vault_refused.json"), JsonSerializer.Serialize(refusedForVault, new JsonSerializerOptions { WriteIndented = true }));
-        ws.RecordTransformation("CASE", "VaultExport", "1.0", "Exports/vault_proposals.jsonl", $"{releasedProposals.Count} propuneri, {refusedForVault.Count} refuzate");
-        ws.WriteDependencies(r.Findings, proposals);   // Analysis/dependencies.json: finding and proposal id -> evidence ids
-        ws.RecordOutput("Exports/vault_proposals.jsonl", "VaultExport", "1.0", evidenceIds);
-        ws.RecordOutput("Exports/vault_refused.json", "VaultExport", "1.0", evidenceIds);
-        ws.WriteManifest("Exports/export_manifest.json", ["Exports/vault_proposals.jsonl", "Exports/vault_refused.json", "Analysis/dependencies.json"], Producer, DfirInfo.ApplicationVersion);
+        Optional(r, ws, "Propunerile pentru Vault", "Propunerile pentru memorie nu au fost scrise", () =>
+        {
+            var (proposals, refusedForVault) = LogAnalyzer.Dfir.Memory.VaultExport.FromCase(ws.Info.CaseId, ws.LoadEvidence(), r.Findings, r.AntiForensics, r.Gaps,
+                $"LogAnalyzer {DfirInfo.ApplicationVersion} ({Environment.UserDomainName}\\{Environment.UserName})", r.Verification?.ToContract());
+            var vaultFile = Path.Combine(ws.Root, "Exports", "vault_proposals.jsonl");
+            // WP3b gate: a proposal that rests on evidence found MODIFIED or MISSING by the last re-check is refused, with the reason, not written for submission.
+            var (releasedProposals, invalidatedProposals) = LogAnalyzer.Dfir.Memory.VaultExport.Release(ws, proposals);
+            refusedForVault.AddRange(invalidatedProposals);
+            LogAnalyzer.Dfir.Memory.VaultExport.Write(vaultFile, releasedProposals);
+            File.WriteAllText(Path.Combine(ws.Root, "Exports", "vault_refused.json"), JsonSerializer.Serialize(refusedForVault, new JsonSerializerOptions { WriteIndented = true }));
+            ws.RecordTransformation("CASE", "VaultExport", "1.0", "Exports/vault_proposals.jsonl", $"{releasedProposals.Count} propuneri, {refusedForVault.Count} refuzate");
+            ws.WriteDependencies(r.Findings, proposals);   // Analysis/dependencies.json: finding and proposal id -> evidence ids
+            ws.RecordOutput("Exports/vault_proposals.jsonl", "VaultExport", "1.0", evidenceIds);
+            ws.RecordOutput("Exports/vault_refused.json", "VaultExport", "1.0", evidenceIds);
+            ws.WriteManifest("Exports/export_manifest.json", ["Exports/vault_proposals.jsonl", "Exports/vault_refused.json", "Analysis/dependencies.json"], Producer, DfirInfo.ApplicationVersion);
+        });
         var (state, stateReason) = OperationStates.Summarize(r.Collection.Select(c => c.Status).ToList(), r.Parsing);
         MarkEnded(r, ws, state, stateReason);
         progress?.Report("Fișa rulării analizei și ancora de custodie");
@@ -1046,7 +1169,7 @@ public sealed class InvestigationPipeline
                 ["profil_colectare"] = profile.ToString(), ["colectare"] = collect ? "da" : "nu", ["fus_sistem"] = systemZone,
                 ["profil_proceduri"] = Fingerprint(r.Procedure), ["registru_medii"] = Fingerprint(mediaRegister), ["registru_utilizatori"] = usersRegister is null ? "nu" : "da",
                 ["seturi_amprente"] = hashSets is null ? "nu" : "da",
-                ["pachet_ti"] = ThreatIntel?.RulesRoot is not null && !intelLost ? $"{ThreatIntel.PackageId} v{ThreatIntel.Version}" : "nu",
+                ["pachet_ti"] = ThreatIntel?.RulesRoot is not null && detected && !intelLost ? $"{ThreatIntel.PackageId} v{ThreatIntel.Version}" : "nu",
             };
             var manifest = AnalysisRuns.Build(ws, startedUtc, r.Findings, r.Parsing, r.RulesUsed, r.Timeline.Count, state.ToSpec(), LogAnalyzer.Dfir.Analysis.FindingContract.Version, settings);
             (r.Run, r.RunDiff) = AnalysisRuns.Record(ws, manifest);

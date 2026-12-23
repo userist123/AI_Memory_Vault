@@ -388,7 +388,7 @@ public sealed class LiveStateCollector : ICollector
     private static void Try(List<string> errors, string what, Action a)
     {
         try { a(); }
-        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or TypeInitializationException or UnauthorizedAccessException or IOException or System.Security.SecurityException)
         { errors.Add($"{what}: {ErrorText.Of(ex)}"); }
     }
 }

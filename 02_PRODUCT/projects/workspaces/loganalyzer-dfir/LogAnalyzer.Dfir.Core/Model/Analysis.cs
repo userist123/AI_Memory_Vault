@@ -79,7 +79,17 @@ public sealed class Finding
     public Confidence Confidence { get; set; }
     public DateTimeOffset? FirstSeenUtc { get; init; }
     public DateTimeOffset? LastSeenUtc { get; init; }
-    public string Host { get; init; } = "";
+    private string _host = "";
+    public string Host { get => _host; init => _host = value; }
+
+    /// <summary>A copy on the station its evidence is from (tester T7-1: a hive copied from another computer was reported on the one the analysis ran on).</summary>
+    public Finding WithHost(string host, string limitation = "")
+    {
+        var copy = (Finding)MemberwiseClone();
+        copy._host = host;
+        if (limitation.Length > 0) copy.Limitations = [.. Limitations, limitation];
+        return copy;
+    }
     public string User { get; init; } = "";
     public string Process { get; init; } = "";
     public int? Pid { get; init; }
