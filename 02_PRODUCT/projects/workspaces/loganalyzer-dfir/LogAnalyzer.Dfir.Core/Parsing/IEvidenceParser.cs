@@ -94,7 +94,7 @@ public abstract class EvidenceParserBase : IEvidenceParser
         if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
         {
             r.Status = EvidenceStatus.NotAvailable;
-            r.Error = $"Evidence file not found: {fullPath}";
+            r.Error = $"Fișierul probei nu a fost găsit: {fullPath}";
             return r;
         }
         if (Descriptor.MaxInputBytes > 0 && File.Exists(fullPath))
@@ -120,7 +120,7 @@ public abstract class EvidenceParserBase : IEvidenceParser
         catch (OperationCanceledException)
         {
             r.Status = EvidenceStatus.Partial;
-            r.Error = "Cancelled by user; records up to the cancellation point were kept.";
+            r.Error = "Oprit de utilizator; înregistrările citite până atunci au fost păstrate.";
             return r;
         }
         catch (Exception ex)

@@ -47,8 +47,12 @@ public sealed class PcapngParser : EvidenceParserBase
             // Flows accumulated so far are evidence even if reading stopped early (result becomes PARTIAL).
             EmitFlows(item, sink, result, flows);
             if (duplicates > 0 || undecoded > 0)
-                result.Gaps.Add(new EvidenceGap("PCAP frames", EvidenceStatus.Partial, $"{duplicates} duplicate frames dropped (multi-component capture), {undecoded} frames not decodable (non-IP or unsupported link type)",
-                                                "Byte counts exclude dropped duplicates", "", "n/a"));
+                result.Gaps.Add(new EvidenceGap("Cadrele capturii de rețea", EvidenceStatus.Partial, string.Join("; ", new[]
+                                                {
+                                                    duplicates > 0 ? $"cadre care apar de mai multe ori în captură, numărate o singură dată: {duplicates}" : "",
+                                                    undecoded > 0 ? $"cadre care nu s-au putut citi (nu sunt IP sau au un tip de legătură necunoscut aplicației): {undecoded}" : "",
+                                                }.Where(t => t.Length > 0)),
+                                                duplicates > 0 ? "Numărul de octeți nu cuprinde cadrele repetate" : "Traficul din aceste cadre nu este în cronologie", "", "n/a"));
         }
     }
 
