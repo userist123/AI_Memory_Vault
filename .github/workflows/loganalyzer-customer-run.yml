@@ -37,8 +37,8 @@ defaults:
 
 jobs:
   customer-run:
-    name: Run ${{ matrix.edition }}
-    runs-on: windows-latest
+    name: Run ${{ matrix.edition }}${{ matrix.system }}
+    runs-on: ${{ matrix.machine || 'windows-latest' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -54,6 +54,13 @@ jobs:
           - edition: LogAnalyzer.Internet
             project: LogAnalyzer.App/LogAnalyzer.App.csproj
             module: continent
+          # The stations of the customers have a desktop Windows, not a server. GitHub gives Windows 11 only on ARM processors: the same x64 package runs there
+          # through the translation of Windows, so it shows what the application says about a Windows 11, not how fast it is.
+          - edition: LogAnalyzer.Standalone
+            project: LogAnalyzer.App.Classified/LogAnalyzer.App.Classified.csproj
+            module: insula
+            machine: windows-11-arm
+            system: ' on Windows 11'
     env:
       EDITION: ${{ matrix.edition }}
       PROJECT: ${{ matrix.project }}
@@ -69,6 +76,7 @@ jobs:
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/global.json
+          architecture: x64
 
       - name: Licence key of this run
         shell: pwsh
@@ -84,6 +92,12 @@ jobs:
       - name: Engine (Rust)
         shell: pwsh
         run: |
+          if ($env:RUNNER_ARCH -eq 'ARM64') {
+            $pinned = [regex]::Match((Get-Content -Raw LogAnalyzer.Motor/rust-toolchain.toml), 'channel = "([\d.]+)"').Groups[1].Value
+            $env:RUSTUP_TOOLCHAIN = "$pinned-x86_64-pc-windows-msvc"
+            rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --force-non-host
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
           $motor = ./eng/Build-Motor.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'motor')
           "MOTOR_FILE=$motor" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
@@ -124,7 +138,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: customer-run-${{ matrix.edition }}
+          name: customer-run-${{ matrix.edition }}${{ matrix.machine && '-windows-11' }}
           path: ${{ runner.temp }}/customer-run
           if-no-files-found: warn
           retention-days: 14
