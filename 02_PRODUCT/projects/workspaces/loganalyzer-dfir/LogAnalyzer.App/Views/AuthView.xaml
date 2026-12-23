@@ -83,6 +83,11 @@
                             <Button Content="Dezactivează / reactivează contul" Command="{Binding ToggleAccountDisabledCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                             <Button Content="Înregistrează cardul ales (secțiunea de sus) pentru persoana selectată" Command="{Binding EnrollForSelectedCommand}"/>
                         </WrapPanel>
+                        <WrapPanel Margin="0,0,0,6">
+                            <TextBlock Text="Numele corect al persoanei din contul ales:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding CorrectedPerson, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,6,0" AutomationProperties.Name="Numele corect al persoanei"/>
+                            <Button Content="Corectează numele" Command="{Binding CorrectPersonCommand}" Style="{StaticResource OutlineButtonStyle}"/>
+                        </WrapPanel>
                         <DataGrid AutomationProperties.Name="Cardurile contului selectat" ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="130">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Amprenta cardului (SHA-256)" Binding="{Binding ShortThumbprint}" Width="Auto" MinWidth="230"/>
