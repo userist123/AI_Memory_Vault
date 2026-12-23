@@ -16,10 +16,10 @@ namespace LogAnalyzer.Dfir.Tests;
 public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestOutputHelper output) : IClassFixture<DemoFixture>
 {
     private static readonly object Gate = new();
-    private static readonly Dictionary<ReportAudience, (string Text, IReadOnlyList<string> Pages)> Written = [];
+    private static readonly Dictionary<ReportAudience, (string Text, IReadOnlyList<PdfPage> Pages)> Written = [];
 
     /// <summary>What the report printed and the text of each page of the PDF, written once per audience.</summary>
-    private (string Text, IReadOnlyList<string> Pages) Report(ReportAudience audience)
+    private (string Text, IReadOnlyList<PdfPage> Pages) Report(ReportAudience audience)
     {
         lock (Gate)
         {
@@ -57,7 +57,7 @@ public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestO
             at = next;
         }
         // page 1 can be read alone: the conclusion and what to do
-        foreach (var whole in new[] { "Concluzie pe scurt", "Ce înseamnă pentru dumneavoastră", "doar ca material de lucru." }) Assert.Contains(Tight(whole), Tight(pages[0]));
+        foreach (var whole in new[] { "Concluzie pe scurt", "Ce înseamnă pentru dumneavoastră", "doar ca material de lucru." }) Assert.Contains(Tight(whole), Tight(pages[0].Text));
     }
 
     [Theory]
@@ -155,12 +155,76 @@ public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestO
         Assert.DoesNotContain("Cum verificați:", audit);
         foreach (var promised in new[] { ". Elemente de probă colectate", ". Cronologie politici\n", ". Conturi, sesiuni și căi", ". Integritatea elementelor de probă", ". Anexă: elemente de probă și amprente SHA-256", ". Surse lipsă sau incomplete" }) Assert.Contains(promised, audit);
     }
+
+    [Fact]
+    public void The_pages_printed_in_the_list_and_in_the_references_are_the_pages_where_the_findings_begin()
+    {
+        var pages = Report(ReportAudience.Everything).Pages.Select(p => Tight(p.Text)).ToList();
+        var rows = pages.SelectMany(p => Regex.Matches(p, @"pașii:laconstatarea(F-\d{4}),pagina(\d{1,2}?)(?=\D|$)").Select(m => (Id: m.Groups[1].Value, Page: int.Parse(m.Groups[2].Value)))).ToList();
+        Assert.True(rows.Count >= 5, $"{rows.Count} rânduri citite");
+        var wrong = rows.Where(r => !pages[r.Page - 1].Contains($"Pentruspecialiști:{r.Id}·", StringComparison.Ordinal))
+            .Select(r => $"{r.Id}: scrie pagina {r.Page}, este la {pages.FindIndex(p => p.Contains($"Pentruspecialiști:{r.Id}·", StringComparison.Ordinal)) + 1}").ToList();
+        Assert.True(wrong.Count == 0, string.Join("; ", wrong));
+    }
+
+    /// <summary>The lines of a page between the running header (one line from page 2 on) and the footer, whose first line is the marking, right above the line of the custody chain.</summary>
+    private static List<(double Y, string Text)> Content(PdfPage page)
+    {
+        var lines = page.Lines.Where(l => l.Text.Trim().Length > 0).ToList();
+        int footer = lines.FindIndex(l => Tight(l.Text).StartsWith("Custodie,ultima", StringComparison.Ordinal));
+        Assert.True(footer > 2, "subsolul paginii nu a fost găsit");
+        return lines.Skip(1).Take(footer - 2).ToList();
+    }
+
+    [Theory]
+    [InlineData(ReportAudience.Everything)]
+    [InlineData(ReportAudience.Legal)]
+    [InlineData(ReportAudience.Management)]
+    [InlineData(ReportAudience.Audit)]
+    public void No_heading_is_alone_at_the_foot_of_a_page_and_no_card_leaves_one_line_on_the_next(ReportAudience audience)
+    {
+        var (text, pages) = Report(audience);
+        var headings = Regex.Matches(text, @"(?m)^\d+\. .+$").Select(m => Tight(m.Value)).ToHashSet(StringComparer.Ordinal);
+        Assert.True(headings.Count >= 5, $"{headings.Count} titluri");
+        for (int i = 0; i < pages.Count; i++)
+        {
+            var lines = Content(pages[i]);
+            Assert.True(lines.Count > 1, $"pagina {i + 1} nu a fost citită");
+            Assert.False(headings.Contains(Tight(lines[^1].Text)), $"pagina {i + 1} se termină cu titlul „{lines[^1].Text}”");
+            // the last label of a card is „Ce faceți:”; a page that begins with it, or with the end of its sentence, holds one line of that card
+            if (i > 0) Assert.False(Tight(lines[0].Text).StartsWith("Cefaceți:", StringComparison.Ordinal), $"pagina {i + 1} începe cu ultimul rând al unui cartonaș: „{lines[0].Text}”");
+            if (i > 0) Assert.False(Tight(Content(pages[i - 1])[^1].Text).StartsWith("Cefaceți:", StringComparison.Ordinal) && char.IsLower(lines[0].Text.TrimStart()[0]), $"pagina {i + 1} începe cu restul unui rând: „{lines[0].Text}”");
+        }
+    }
+
+    [Fact]
+    public void The_list_to_print_does_not_leave_the_page_before_it_half_empty_when_it_fits_there()
+    {
+        var pages = Report(ReportAudience.Everything).Pages.ToList();
+        int list = pages.FindIndex(p => Tight(p.Text).Contains("Listădeverificare(Cumverificați)", StringComparison.Ordinal));
+        Assert.True(list > 0);
+        Assert.Equal(pages.Count - 1, list);   // whole on the last page
+        var rows = Content(pages[list]);
+        var first = rows.First(l => Tight(l.Text).Contains("Listădeverificare", StringComparison.Ordinal));
+        if (first != rows[0]) return;   // it begins under the end of the annex
+        // it has a page of its own: only when the room left under the annex was too small for it
+        double height = rows[^1].Y - first.Y, used = Content(pages[list - 1])[^1].Y, bottom = pages.Max(p => Content(p)[^1].Y);
+        Assert.True(used + height > bottom, $"lista are {height:0} de puncte, iar pagina {list} se termină la {used:0} din {bottom:0}");
+    }
+}
+
+/// <summary>One page: its lines in the order they were drawn, each with its height on the page, in points from the top.</summary>
+internal sealed record PdfPage(IReadOnlyList<(double Y, string Text)> Lines)
+{
+    public string Text { get; } = string.Join("\n", Lines.Select(l => l.Text));
 }
 
 /// <summary>The text of each page of a PDF written by the application (streams compressed with Flate, text as glyph numbers with a ToUnicode map), read without another program.</summary>
 internal static class PdfPages
 {
-    public static IReadOnlyList<string> Read(byte[] pdf)
+    private static double Last(string numbers) => double.Parse(numbers.Split(' ')[^1], System.Globalization.CultureInfo.InvariantCulture);
+
+    public static IReadOnlyList<PdfPage> Read(byte[] pdf)
     {
         var raw = Encoding.Latin1.GetString(pdf);
         var objects = new Dictionary<int, (string Dict, byte[]? Stream)>();
@@ -203,7 +267,7 @@ internal static class PdfPages
             }
             return maps[font] = map;
         }
-        var pages = new List<string>();
+        var pages = new List<PdfPage>();
         void Walk(int id)
         {
             var dict = objects[id].Dict;
@@ -211,17 +275,24 @@ internal static class PdfPages
             var resources = Regex.Match(dict, @"/Resources (\d+) 0 R") is { Success: true } r ? objects[int.Parse(r.Groups[1].Value)].Dict : dict;
             var fonts = Regex.Matches(resources, @"/(F\d+) (\d+) 0 R").ToDictionary(f => f.Groups[1].Value, f => int.Parse(f.Groups[2].Value));
             var content = Encoding.Latin1.GetString(objects[int.Parse(Regex.Match(dict, @"/Contents (\d+) 0 R").Groups[1].Value)].Stream!);
-            var text = new StringBuilder();
+            var lines = new List<(double Y, StringBuilder Text)>();
             string font = "";
-            foreach (Match t in Regex.Matches(content, @"/(?<font>F\d+) [\d.]+ Tf|\[(?<many>(?:[^\]])*)\] ?TJ|<(?<one>[0-9A-Fa-f]+)> ?Tj|(?<line>\bBT\b)"))
+            double origin = 0;
+            foreach (Match t in Regex.Matches(content, @"/(?<font>F\d+) [\d.]+ Tf|4 0 0 4 (?<cm>[-\d.]+ [-\d.]+) cm|1 0 0 -1 (?<tm>[-\d.]+ [-\d.]+) Tm|\[(?<many>(?:[^\]])*)\] ?TJ|<(?<one>[0-9A-Fa-f]+)> ?Tj"))
             {
                 if (t.Groups["font"].Success) font = t.Groups["font"].Value;
-                else if (t.Groups["line"].Success) text.Append('\n');
+                else if (t.Groups["cm"].Success) origin = Last(t.Groups["cm"].Value) / 4;   // the page is drawn at a quarter of its scale
+                else if (t.Groups["tm"].Success)
+                {
+                    // the parts of one line (a bold label and its text) stand at one height
+                    double y = origin + Last(t.Groups["tm"].Value);
+                    if (lines.Count == 0 || Math.Abs(lines[^1].Y - y) > 0.5) lines.Add((y, new StringBuilder()));
+                }
                 else
                     foreach (Match hex in Regex.Matches(t.Groups["one"].Success ? "<" + t.Groups["one"].Value + ">" : t.Groups["many"].Value, "<([0-9A-Fa-f]+)>"))
-                        foreach (var g in hex.Groups[1].Value.Chunk(4)) text.Append(MapOf(fonts[font]).GetValueOrDefault(Convert.ToInt32(new string(g), 16), "?"));
+                        foreach (var g in hex.Groups[1].Value.Chunk(4)) lines[^1].Text.Append(MapOf(fonts[font]).GetValueOrDefault(Convert.ToInt32(new string(g), 16), "?"));
             }
-            pages.Add(text.ToString());
+            pages.Add(new PdfPage(lines.Select(l => (l.Y, l.Text.ToString())).ToList()));
         }
         int root = int.Parse(Regex.Match(raw, @"/Root (\d+) 0 R").Groups[1].Value);
         Walk(int.Parse(Regex.Match(objects[root].Dict, @"/Pages (\d+) 0 R").Groups[1].Value));
