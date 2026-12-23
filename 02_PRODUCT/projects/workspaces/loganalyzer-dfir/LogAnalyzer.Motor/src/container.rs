@@ -1,6 +1,8 @@
 //! The container: file header, 64 KiB chunks, their checksums, the logical order of the chunks and the record headers.
 //! The rules for a chunk are those of the application's own check (`LogAnalyzer.Dfir.Core/IO/EvtxRepair.cs`), plus two things a real
 //! Windows does: a chunk without records has nothing to check, and a chunk that says it carries no checksums (flag 4) is read.
+//! Whole records behind the free space pointer are not counted by the log and are not given. Whether they are left from the time before a full
+//! log went round, or were hidden, is said by that check alone: it needs the whole file, and it runs before the engine is started.
 
 use crate::crc32::crc32;
 use std::io;
@@ -97,7 +99,7 @@ pub fn file_header(d: &[u8]) -> Result<FileHeader, &'static str> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Chunk {
-    /// Never used, or without records: nothing to read, nothing wrong.
+    /// Never used, or its header counts no records: nothing to read. What may stand behind such a header is named by the application's check.
     Empty,
     /// The checks passed: records between the header and `end`, up to the record `last_id`.
     Good { last_id: u64, end: usize },

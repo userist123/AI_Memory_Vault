@@ -21,6 +21,12 @@ namespace LogAnalyzer.Infrastructure
         /// </summary>
         public string LastRepairNote { get; private set; } = "";
 
+        /// <summary>
+        /// How many old records are left in the last parsed file from the time before the full log was written again from its beginning. Nothing is missing because of them, so they are no
+        /// problem of the reading, but they are always said. Empty = none.
+        /// </summary>
+        public string LastOlderNote { get; private set; } = "";
+
         /// <summary>The records the valid chunks of the last parsed file announce: what the reading is measured against. 0 = the file does not say.</summary>
         public long LastAnnouncedRecords { get; private set; }
 
@@ -31,12 +37,13 @@ namespace LogAnalyzer.Infrastructure
             // Suprimăm avertismentul CA1416 care indică faptul că librăria e doar pentru Windows
             #pragma warning disable CA1416 
             LastMalformedRecords = 0;
-            LastRepairNote = "";
+            LastRepairNote = LastOlderNote = "";
             LastAnnouncedRecords = 0;
             string? work = null;     // security audit #14: a repaired copy lives in a work folder (case or per-user), never %TEMP%, and is deleted after reading
             try
             {
             var chunks = EvtxRepair.Inspect(filePath);
+            LastOlderNote = EvtxRepair.Older(chunks) ?? "";
             var damaged = chunks.Where(c => c.Damaged).ToList();
             var notes = new List<string>();
             var name = Path.GetFileName(filePath);
@@ -71,7 +78,7 @@ namespace LogAnalyzer.Infrastructure
             long all = 0;
             foreach (var chunk in chunks.Where(c => c.Valid))
             {
-                long records = chunk.LastRecordId - chunk.FirstRecordId + 1;
+                long records = chunk.LastRecordId == -1 ? 0 : chunk.LastRecordId - chunk.FirstRecordId + 1;      // -1: the chunk says that it has none
                 if (records is < 0 or > 65536 / 28) return 0;
                 all += records;
             }

@@ -58,7 +58,7 @@ public sealed class EvtxParser : EvidenceParserBase
         [
             "Mesajele sunt randate doar pentru furnizorii a căror descriere conține proba (Defender, MsiInstaller, SCM, PowerShell); restul păstrează câmpurile EventData/UserData.",
             "Chunk-urile corupte sunt eliminate de EvtxRepair; înregistrările lor lipsesc și sunt raportate ca gol de RecordID.",
-            "Nu recuperează înregistrări din spațiul nealocat (carving).",
+            "Nu recuperează înregistrări din spațiul nealocat (carving); câte înregistrări vechi au rămas în fișierul unui jurnal plin, scris din nou de la început, spune o notă din rezultat.",
             .. withMotor
                 ? new[]
                 {
@@ -116,6 +116,9 @@ public sealed class EvtxParser : EvidenceParserBase
         // The Windows API refuses the whole file when one chunk is corrupt: check first, and parse a repaired copy if needed.
         var chunks = LogAnalyzer.Dfir.IO.EvtxRepair.Inspect(fullPath);
         var damaged = chunks.Where(c => c.Damaged).ToList();
+        if (LogAnalyzer.Dfir.IO.EvtxRepair.Older(chunks) is { } older)      // of the whole file: the repaired copy leaves such a chunk out
+            result.Gaps.Add(new EvidenceGap($"Citirea jurnalului {Path.GetFileNameWithoutExtension(fullPath)}", EvidenceStatus.Success, older, "Nu fac parte din cronologie: jurnalul însuși nu le mai numără",
+                "Un program de recuperare a înregistrărilor EVTX, rulat pe o copie a jurnalului; copii VSS", "Posibil"));
         if (damaged.Count > 0)
         {
             var corrupt = $"{damaged.Count} {LogAnalyzer.Dfir.Analysis.AntiForensics.CorruptChunksMarker}: " + string.Join("; ", damaged.Take(20).Select(Corrupt)) + (damaged.Count > 20 ? $" și încă {damaged.Count - 20}" : "");
