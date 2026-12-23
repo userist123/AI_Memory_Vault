@@ -39,21 +39,48 @@ Secțiunile de mai jos descriu starea din 12–14.10.2026; referințele lor la f
 | Raport salvat trunchiat sau diferit de cel semnat | o salvare eșuată la scrierea PDF nu lasă fișier nou; se semnează ce s-a salvat | `ControlReportFailedSaveTests`, `ControlSavedIsSignedTests` |
 | Cod nefolosit care dubla parsere și trimiteri SIEM | eliminat | `SessionExportsRemovedTests`, `NetworkEditionServicesTests` |
 
-### Constatări din recenziile R12 pe care codul verificat nu le repară
+### Constatările din recenziile R12, reparate după această verificare
 
-Din citirea codului (fișierele respective nu s-au schimbat după recenzie, în afară de cele spuse). De actualizat după valul următor.
+Verificate în cod și în istoricul git la `1e9ce4c7d`. Testele nu au fost rulate la această verificare; ce cere Windows (AppContainer) nu a fost rulat aici.
 
-| Constatare | Stare în cod |
-|---|---|
-| R12B H1: un nume real scris ca un pseudonim (de exemplu o stație `STATIE-01`) rămâne la vedere în ieșirile mascate | `PiiMasker.PseudonymEnd` sare în continuare orice cuvânt de forma pseudonim-număr |
-| R12B H2: excepția D05 pentru jurnal necitit poate ascunde o abatere dovedită în audit | `DeviceMonitorAudit`, `DeviceMonitorJournal` neschimbate |
-| R12B M4: „Raportul NU a fost salvat” deși fișierele au rămas în caz | `ControlReportPdf.cs` neschimbat |
-| R12A H1, M4: un bloc EVTX pregătit sau fără sume de control este spus corupt | `EvtxRepair.cs` neschimbat |
-| R12A M3: motorul rulează cu drepturi reduse, dar poate citi fișierele contului; o parte din înregistrări sunt citite de componenta Windows în aplicație | nu există izolare AppContainer |
-| R12C F1, F2: un text de comandă foarte lung poate încetini mult sau opri analiza cazului | `ProtectionCommands.cs`, `Correlation.cs` neschimbate |
-| R12C F6: titlul constatării despre unitatea optică afirmă „fără blocare” și când politica nu a putut fi citită | `Wp14Rules.OpticalAndZones.cs` neschimbat |
+| Constatare | Stare | Commit |
+|---|---|---|
+| R12B H1: un nume real scris ca un pseudonim rămânea la vedere | închisă | `c5b10952e` |
+| R12B H2: un jurnal de monitor necitit putea ascunde o abatere dovedită în audit | închisă | `ad7fb643c`, `f63e4cf6f` |
+| R12B M4: „Raportul NU a fost salvat” deși fișierele rămâneau în caz | închisă | `815885ef8` |
+| R12A H1, M4: un bloc EVTX pregătit sau un jurnal fără sume de control era spus corupt sau refuzat | închisă | `0dd51d6c4` |
+| R12A M3: motorul de citire nu era izolat de fișierele contului și de rețea | închisă unde stația permite AppContainer; altfel pornește cu drepturi reduse, ca înainte. O parte din înregistrări sunt citite în continuare de componenta Windows, în aplicație | `05bbcce3e` |
+| R12C F1, F2: un text de comandă foarte lung încetinea mult sau oprea analiza cazului | închisă pentru cititorul de comenzi; altă cale lentă, la ascunderea parolelor, este deschisă (R13B M4, mai jos) | `a8b1db60b` |
+| R12C F6: titlul despre unitatea optică afirma „fără blocare” când politica nu fusese citită | închisă | `a8b1db60b`, `6a7f26ed6` |
 
-Celelalte constatări din R12 nu au fost reverificate aici. Semnătura Authenticode (#10) rămâne decizia proprietarului.
+### Constatări deschise, în reparare în valul 14
+
+Din recenziile R13A, R13B, R13C și din proba testerului T2 (23.12.2026). **Niciuna nu este închisă în această versiune a documentului.** Severitatea constatărilor T2 este dată de autorul acestui document: testerul nu a dat una. Registrul: `release-gate/findings-register.json`.
+
+| Constatare | Severitate | Ce se întâmplă | Stare |
+|---|---|---|---|
+| R13A B1 | critică (BLOCKER) | un jurnal de istoric de navigare pregătit anume face SQLite să șteargă, la analiză, un fișier de pe calculatorul analistului | în reparare în valul 14 |
+| R13A H1 | mare | după o pornire a unei versiuni mai vechi, rândurile a două cazuri pot rămâne amestecate, fără niciun cuvânt | în reparare în valul 14 |
+| R13A H2 | mare | un PDF de sesiune, STIX sau MISP poate numi cazul vechi deasupra rândurilor altui import | în reparare în valul 14 |
+| R13A H3 | mare | un singur istoric de navigare mic oprește analiza din lipsă de memorie | în reparare în valul 14 |
+| R13B H1 | mare | o parolă împărțită între comandă și argumente rămâne lizibilă în citatul probei | în reparare în valul 14 |
+| R13B H2 | mare | evenimente de pe două calculatoare diferite trec drept două surse independente: constatare „verificată” | în reparare în valul 14 |
+| T2 1 | mare | un operator devine administrator modificând `accounts.json`; la prima acțiune obișnuită jurnalul de audit ajunge să garanteze fișierul falsificat | în reparare în valul 14 |
+| T2 2 | mare | registrul de transferuri se poate scrie din afara aplicației, fără niciun semn în pagină sau în PDF | în reparare în valul 14 |
+| T2 4 | mare | monitorul spune că citește dispozitivele când nu a citit nimic și umple jurnalul sigilat | în reparare în valul 14 |
+| R13A M1 | medie | limita de timp nu ține într-o singură funcție SQL dintr-o bază ostilă | în reparare în valul 14 |
+| R13B M1 | medie | regulile taie comanda înainte de mascare: bucăți de parolă rămân lizibile în descrieri | în reparare în valul 14 |
+| R13B M2 | medie | unele ecrane arată textul brut al comenzii, cu parola | în reparare în valul 14 |
+| R13B M3 | medie | masca poate ascunde o a doua comandă din același rând | în reparare în valul 14 |
+| R13B M4 | medie | ascunderea parolelor durează pătratic pe un rând pregătit anume, fără limită de timp | în reparare în valul 14 |
+| R13C M1 | medie | programele văzute numai în listele PCA nu ajung la regulile de corelare | în reparare în valul 14 |
+| R13C M2 | medie | o listă PCA ștearsă este explicată ca sursă care nu există pe stație | în reparare în valul 14 |
+| R13C M3 | medie | după expirarea licenței monitorul continuă să înregistreze (contractul 4.2 îl numește acum excepție, `e1a33697c`), iar numărul de înregistrare se poate scrie | în reparare în valul 14 |
+| R13C M4 | medie | tabelul din ghid cu ce se citește despre oameni nu numește ultima folosire a camerei și a microfonului | în reparare în valul 14 |
+| T2 16 | medie | „Acceptă starea curentă a conturilor” resigilează dintr-un clic și un jurnal de audit rupt, fără să spună | în reparare în valul 14 |
+| R13A L1–L5, R13B L1, R13C L1–L3 | mică | mesaje de eroare inexacte, dosar de caz cu „;”, tasta Enter într-o fereastră de detalii, note ale lacunelor trimise modelului local, nume de profil cu „#”, dovada lipsă la constatarea despre cameră, listă PCA tăiată nespusă în stare | în reparare în valul 14 |
+
+R13C L4 (fișa de produs și receptorul syslog) este închisă în `e1a33697c`, iar R13C L5 în documentul de cercetare.
 
 ## Findings fixed
 | # | Severity | Finding | File | Fix (commit) | Evidence |

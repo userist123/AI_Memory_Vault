@@ -48,6 +48,7 @@ Anexa completată conține date ale clientului: nu o puneți în depozitul de co
 ## 3. De confirmat de jurist
 
 - [ ] Contractul întreg, în forma care intră în pachet. Până atunci **nu îl livrați**: în pachet nu scrie nicăieri că este un proiect.
+- [ ] Clauza 4.2: după expirarea licenței, monitorul de dispozitive continuă să scrie în jurnalul stației și în jurnalul de audit sigilat (dispozitive conectate și deconectate, contul Windows de la consolă), ca excepție de la „nu se colectează și nu se scriu date noi”. Motivul: protejează stația. De confirmat și temeiul prelucrării acestor date după expirare.
 - [ ] Trimiterea la Anexa de comandă în locul datelor părților și regula pentru licența de probă, fără anexă.
 - [ ] Clauza 9: limitarea răspunderii, inclusiv față de noua răspundere pentru produse (Directiva (UE) 2024/2853, pentru ce se pune pe piață după 09.12.2026).
 - [ ] Clauza 11: perioada de suport, ce se întâmplă după ea și legătura cu Regulamentul (UE) 2024/2847; excepția pentru produse făcute pentru informații clasificate.

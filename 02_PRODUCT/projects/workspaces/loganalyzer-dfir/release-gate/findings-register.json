@@ -2,7 +2,7 @@
   "schema": "loganalyzer-findings-register/1",
   "prepared_by": "Claude, delegat de proprietar (2026-10-22)",
   "prepared_utc": "2026-10-22T07:24:46Z",
-  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Cele patru puncte deschise sunt decizii ale proprietarului; înainte de folosirea într-o instituție publică registrul se revede de proprietar.",
+  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Cele patru puncte deschise sunt decizii ale proprietarului; înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost adăugate constatările din R12 (închise, cu commit) și din R13A, R13B, R13C și T2 (deschise, în reparare în valul 14); OWN-LICENSE-KEY este închis. Cât timp R13A-B1 (critică) este deschisă, poarta de lansare eșuează.",
   "findings": [
     {
       "id": "SA-1",
@@ -512,13 +512,15 @@
     {
       "id": "OWN-LICENSE-KEY",
       "severity": "medium",
-      "status": "open",
-      "disposition": "owner-decision",
+      "status": "resolved",
+      "disposition": "fixed",
       "title": "Offline licence signing key not generated; its public key is not compiled in, so every licence is refused (fail closed).",
       "source": "owner item",
       "evidence": {
-        "commits": [],
-        "note": "SECURITY_AUDIT.md #3 owner action and Verdict: owner runs license-keygen offline and compiles the public key into Core/Licensing/license-public-keys.txt.",
+        "commits": [
+          "b436beeb9"
+        ],
+        "note": "Cheia publică a furnizorului este în Core/Licensing/license-public-keys.txt și intră în orice pachet. Păstrarea cheii private nu se poate verifica din depozit.",
         "tests": ""
       }
     },
@@ -584,6 +586,522 @@
       "evidence": {
         "commits": [],
         "note": "Fixed: SignatureCalibration lowers one level a live-collected signed per-user program (not -CORRELATED). Tests SignatureCalibrationTests.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R12A-H1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A clean event log is reported as corrupted (chunk prepared by Windows).",
+      "source": "review R12A (2026-12-22)",
+      "evidence": {
+        "commits": [
+          "0dd51d6c4"
+        ],
+        "note": "Verificat în cod și în istoricul git la 1e9ce4c7d; testele nu au fost rulate la această verificare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R12A-M3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The log engine was not isolated from the files of the account or from the network.",
+      "source": "review R12A (2026-12-22)",
+      "evidence": {
+        "commits": [
+          "05bbcce3e"
+        ],
+        "note": "AppContainer without capabilities where the station allows it; elsewhere the engine starts with reduced rights as before. Part of the records are still read by the Windows component inside the application. The Windows tests were not run here.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R12A-M4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A log without checksums that Windows reads was refused.",
+      "source": "review R12A (2026-12-22)",
+      "evidence": {
+        "commits": [
+          "0dd51d6c4"
+        ],
+        "note": "Verificat în cod și în istoricul git la 1e9ce4c7d; testele nu au fost rulate la această verificare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R12B-H1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A real name written like a pseudonym stayed readable in masked outputs.",
+      "source": "review R12B (2026-12-22)",
+      "evidence": {
+        "commits": [
+          "c5b10952e"
+        ],
+        "note": "Verificat în cod și în istoricul git la 1e9ce4c7d; testele nu au fost rulate la această verificare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R12B-H2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The unread-journal exemption could hide a violation proven by the sealed audit.",
+      "source": "review R12B (2026-12-22)",
+      "evidence": {
+        "commits": [
+          "ad7fb643c",
+          "f63e4cf6f"
+        ],
+        "note": "Verificat în cod și în istoricul git la 1e9ce4c7d; testele nu au fost rulate la această verificare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R12B-M4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "\"Report NOT saved\" although its files stayed in the case.",
+      "source": "review R12B (2026-12-22)",
+      "evidence": {
+        "commits": [
+          "815885ef8"
+        ],
+        "note": "Verificat în cod și în istoricul git la 1e9ce4c7d; testele nu au fost rulate la această verificare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R12C-F1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A very long command text slowed the analysis of a case badly.",
+      "source": "review R12C (2026-12-22)",
+      "evidence": {
+        "commits": [
+          "a8b1db60b"
+        ],
+        "note": "Repaired for the command reader named by R12C. Another slow path, in password hiding, is open as R13B-M4.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R12C-F2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "One hostile command line ended the analysis of a case with an error.",
+      "source": "review R12C (2026-12-22)",
+      "evidence": {
+        "commits": [
+          "a8b1db60b"
+        ],
+        "note": "Verificat în cod și în istoricul git la 1e9ce4c7d; testele nu au fost rulate la această verificare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R12C-F6",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The optical drive finding claimed \"not blocked\" when the policy could not be read.",
+      "source": "review R12C (2026-12-22)",
+      "evidence": {
+        "commits": [
+          "a8b1db60b",
+          "6a7f26ed6"
+        ],
+        "note": "Verificat în cod și în istoricul git la 1e9ce4c7d; testele nu au fost rulate la această verificare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13A-B1",
+      "severity": "critical",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A crafted browser history journal from a station makes SQLite delete any file the analyst can delete.",
+      "source": "review R13A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13A-H1",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Working database: an older version can leave the rows of two cases mixed, without a word.",
+      "source": "review R13A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13A-H2",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A session PDF, STIX or MISP file can name the old case over the rows of another import.",
+      "source": "review R13A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13A-H3",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "One small browser history file ends the analysis for lack of memory.",
+      "source": "review R13A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13A-M1",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The time limit does not hold inside one SQL function (hostile CHECK constraint).",
+      "source": "review R13A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13A-L1",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "An error text can name a wrong path when two things are quoted.",
+      "source": "review R13A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13A-L2",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "An archive with an unsupported (password) method is called damaged.",
+      "source": "review R13A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13A-L3",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Our own time limit is told as \"the operation was cancelled\".",
+      "source": "review R13A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13A-L4",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A case folder with \";\" in its path makes every browser and search database fail.",
+      "source": "review R13A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13A-L5",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Related events in the alert detail window do not open with Enter.",
+      "source": "review R13A (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13B-H1",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A password split over two fields (command and arguments) stays readable in the evidence quote.",
+      "source": "review R13B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13B-H2",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Events of two different computers count as two independent sources and give \"Verified\".",
+      "source": "review R13B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13B-M1",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Rules cut a command before masking it: parts of a password stay readable in descriptions.",
+      "source": "review R13B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13B-M2",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Some screens show raw command text, with the password.",
+      "source": "review R13B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13B-M3",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The mask can hide a second command that follows in the same line.",
+      "source": "review R13B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13B-M4",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Password hiding takes quadratic time on a crafted line, with no time limit.",
+      "source": "review R13B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13B-L1",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The local AI analysis receives the gaps with their notes.",
+      "source": "review R13B (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13C-M1",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "Programs seen only in the Windows 11 PCA lists reach the timeline but no built-in correlation rule.",
+      "source": "review R13C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13C-M2",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A deleted PCA list is explained as a source that does not exist on the station.",
+      "source": "review R13C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13C-M3",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "After the licence expired the device monitor still records; a registration number can still be written.",
+      "source": "review R13C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Contractul 4.2 numește acum monitorul ca excepție (e1a33697c); ghidurile și scrierea numărului de înregistrare rămân de închis.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13C-M4",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The guide table of what is read about people does not name the last use of camera and microphone.",
+      "source": "review R13C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13C-L1",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A profile name written with \"#\" stays readable after masking.",
+      "source": "review R13C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13C-L2",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The camera finding does not cite its evidence row, nor say whose registry it was.",
+      "source": "review R13C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13C-L3",
+      "severity": "low",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "A PCA file cut at 8 MB is not marked Partial.",
+      "source": "review R13C (2026-12-23)",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "R13C-L4",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The presentation said there is no syslog receiver; the class is registered and never started.",
+      "source": "review R13C (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "e1a33697c"
+        ],
+        "note": "Fișa de produs și UNWIRED_COMPONENTS.md corectate.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "T2-1",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "An operator becomes administrator by editing accounts.json; the next ordinary action makes the audit vouch for the file.",
+      "source": "tester T2 (2026-12-22); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "T2-2",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The transfer register can be written from outside the application with no sign of it.",
+      "source": "tester T2 (2026-12-22); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "T2-4",
+      "severity": "high",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "The device monitor says it is running and reading when it has read nothing, and floods the sealed audit.",
+      "source": "tester T2 (2026-12-22); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
+        "tests": ""
+      }
+    },
+    {
+      "id": "T2-16",
+      "severity": "medium",
+      "status": "open",
+      "disposition": "in-repair",
+      "title": "\"Accept the current account state\" reseals in one click, a broken audit chain too, without saying so.",
+      "source": "tester T2 (2026-12-22); severity assigned by the documentation agent, the tester gave none",
+      "evidence": {
+        "commits": [],
+        "note": "În reparare în valul 14. Sesiunea principală închide după integrare.",
         "tests": ""
       }
     }

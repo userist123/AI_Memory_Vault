@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Secțiunile 1–7 sunt auditul din 2026-10-08. Clasele de parsere și servicii numite aici care nu mai sunt în surse (lista în `UNWIRED_COMPONENTS.md`; au fost eliminate) sunt istorie; la fel rândurile din tabele care le descriu.
+
 # LogAnalyzer - Contract Audit, Stage 1 (audit only)
 
 > Status: AUDIT ONLY (stage 1). No code was changed by the audit itself. This copy was added to main in WP0 so the stage-2 specification lives in the repository. The two contracts it audits sit next to it: `LOGANALYZER_PROGRAM_REQUIREMENTS.md` (primary) and `LOGANALYZER_PRODUCT_UX_CONTRACT.md` (secondary). Section 8 records the owner decisions that are the stage-2 basis. File and line references are on the audited SHA in section 1, not on current main.

@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Rândurile despre clase care nu mai sunt în surse (de exemplu `SigmaTranspilerService` și motoarele de răspuns vechi) sunt istorie.
+
 # LogAnalyzer — compatibilitatea uneltelor Windows folosite la COLECTARE și ACȚIUNE
 
 Data: 2026-10-08. Autor: cercetare read-only (nicio modificare de cod). Codul auditat: `origin/main` la `1ad7882ae` (după PR #227 WP0 și #228 WP1), director `02_PRODUCT/projects/workspaces/loganalyzer-dfir/` (prescurtat `LD/`). Diferența 126a2bd01..1ad7882ae a fost verificată: nu atinge niciun mecanism de colectare/acțiune; numerele de linie de mai jos sunt de pe 1ad7882ae.

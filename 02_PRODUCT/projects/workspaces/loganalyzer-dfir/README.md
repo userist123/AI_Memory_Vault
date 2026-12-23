@@ -29,7 +29,7 @@ Verificările de control se aplică după postură; ce nu se aplică apare ca �
 
 **Licență de probă:** salvați cererea de licență din fereastra de activare și trimiteți-o furnizorului; el poate emite o licență de 30 de zile. Aplicația nu are o perioadă de probă fără licență.
 
-Licența este semnată ECDSA P-256, legată de Hardware ID, de modul și de capabilități, cu dată de expirare. Licențele noi sunt în formatul `LA2`; formatul vechi `LA1` este acceptat numai de Insula. După expirare aplicația pornește numai în citire. Aplicația conține doar cheia publică; fără ea refuză orice licență. Fereastra „Despre și licență” (bara de stare) arată versiunea, modulul, titularul, expirarea, drepturile, Hardware ID-ul și starea semnăturii; de acolo se reînnoiește licența. Cu cel mult 30 de zile înainte de expirare apare un avertisment.
+Licența este semnată ECDSA P-256, legată de Hardware ID, de modul și de capabilități, cu dată de expirare. Licențele noi sunt în formatul `LA2`; formatul vechi `LA1` este acceptat numai de Insula. După expirare aplicația pornește numai în citire (monitorul de dispozitive continuă să înregistreze, pentru că protejează stația; contract, 4.2). Aplicația conține doar cheia publică; fără ea refuză orice licență. Fereastra „Despre și licență” (bara de stare) arată versiunea, modulul, titularul, expirarea, drepturile, Hardware ID-ul și starea semnăturii; de acolo se reînnoiește licența. Cu cel mult 30 de zile înainte de expirare apare un avertisment.
 
 ## Modul de rețea (Network / AirGapped)
 
@@ -126,12 +126,12 @@ Toate interogările de rețea trec prin `NetworkPolicy`. În modul AirGapped sun
 Fila **„Investigație completă (caz)”** (`LogAnalyzer.Internet.exe --tab=16`) reface cap-coadă o investigație ca cea de pe o stație de laborator:
 
 1. **Colectare de pe stație.**
-   - Jurnalele de evenimente sunt exportate brut cu `wevtutil` (17 canale).
-   - Prefetch se copiază.
+   - Jurnalele de evenimente sunt exportate brut (lista canalelor: `Acquisition/Collectors.cs`).
+   - Prefetch și listele de programe din Windows 11 (PCA) se copiază.
    - SRUM se copiază prin VSS, pentru că fișierul e blocat de sistem.
    - Se fotografiază starea live: procese cu părinte, linie de comandă și semnătură; conexiuni; servicii; task-uri; autostart.
    - Pe lângă colectare sau în locul ei, se pot **importa** probe dintr-un folder (EVTX, `.pf`, `SRUDB.dat`, `.pcapng`), de exemplu de pe o stație izolată.
-2. **Parsare** cu parserele reale (EVTX, Prefetch MAM, SRUM ESE, PCAPNG) într-o singură cronologie: `Analysis/timeline.csv`.
+2. **Parsare** cu parserele reale (EVTX, Prefetch MAM, SRUM ESE, PCA, PCAPNG și altele) într-o singură cronologie: `Analysis/timeline.csv`.
 3. **Corelare.** Fiecare constatare are clasificarea DIRECT / CORRELATED / CANDIDATE și probele pe care se sprijină (dovadă și locator):
    - detecții Defender și dezactivarea lui;
    - jurnale șterse și goluri de RecordID;
@@ -147,7 +147,7 @@ Regresia pe un caz de laborator real (`InvestigationTests`) rulează numai unde 
 ## Cerințe
 
 - Rulare: Windows x64, drepturi de administrator. Pachetul este self-contained (include runtime-ul .NET 10); nu cere .NET instalat. Versiuni: `docs/dfir/SUPPORTED_WINDOWS.md` (matricea nu este testată în laborator pe toate versiunile).
-- Dezvoltare: .NET SDK din `global.json`.
+- Dezvoltare: Windows, .NET SDK din `global.json`; pentru motorul de citire a jurnalelor, Rust în versiunea din `LogAnalyzer.Motor/rust-toolchain.toml`.
 
 ## Build și testare
 
@@ -166,6 +166,8 @@ dotnet publish LogAnalyzer.App.Network/LogAnalyzer.App.Network.csproj -c Release
 dotnet publish LogAnalyzer.App/LogAnalyzer.App.csproj -c Release -p:PublishProfile=win-x64-singlefile                        # Continent (Internet)
 ```
 
+Comenzile de mai sus fac o aplicație **fără motorul de citire**: ea spune aceasta și citește jurnalele cu cititorul Windows. Pentru un pachet cu motor, construiți-l întâi (`LogAnalyzer.Motor/README.md`) și adăugați `-p:LaMotorPath=<calea executabilului>`.
+
 Rezultatul: `publish\LogAnalyzer.<Standalone|Retea|Internet>\win-x64\`. CI-ul (`.github/workflows/loganalyzer-dfir-build.yml`, la rădăcina vault-ului) face pachetele.
 
 Un pachet publicat fără cheia publică de licență nu acceptă nicio licență (ghidul furnizorului, secțiunea 1).
@@ -177,6 +179,9 @@ Un pachet publicat fără cheia publică de licență nu acceptă nicio licenț�
 | `LogAnalyzer.App/`, `LogAnalyzer.App.Classified/`, `LogAnalyzer.App.Network/` | cele trei aplicații WPF |
 | `LogAnalyzer.Core/`, `LogAnalyzer.Infrastructure/` | modele, licențiere, parsere, motoare |
 | `LogAnalyzer.Dfir.Core/`, `LogAnalyzer.Dfir.Windows/` | platforma DFIR: caz, probe, custodie, audit, colectoare |
+| `LogAnalyzer.Motor/` | motorul de citire a jurnalelor Windows, scris în Rust, proces separat |
+| `LogAnalyzer.Verification/` | verificarea constatărilor (coroborare, contradicții) |
+| `LogAnalyzer.Dfir.ChainWorker/` | program ajutător pentru teste |
 | `LogAnalyzer.Connectors/`, `LogAnalyzer.Response/`, `LogAnalyzer.Ai/` | rețea internă, răspuns, AI local |
 | `*.Tests/` | teste (xUnit) |
 | `LogAnalyzer.LicenseManager/`, `LogAnalyzer.KeyGen/` | emiterea licențelor (nu se livrează clienților) |
@@ -184,7 +189,7 @@ Un pachet publicat fără cheia publică de licență nu acceptă nicio licenț�
 
 ## Ce nu face 1.0
 
-- Nu trimite nimic către un SIEM și nu are receptor syslog în interfață.
+- Nu trimite nimic către un SIEM și nu primește jurnale prin syslog.
 - Nu are funcții de cloud, nu se actualizează singură și nu are retragere de la distanță a licenței.
 - Nu produce notificări NIS2, fișiere CASE/UCO sau Plaso și nu convertește reguli în KQL sau SPL.
 - Nu blochează dispozitive.
@@ -193,6 +198,7 @@ Un pachet publicat fără cheia publică de licență nu acceptă nicio licenț�
 ## Stare
 
 - Versiunea 1.0.0.
+- Defectele cunoscute și încă deschise: `SECURITY_AUDIT.md` și `release-gate/findings-register.json`.
 - Validarea pe corpus real și comparația de laborator nu rulează în CI (cer rulare sau derogare semnată de proprietar).
 - Semnarea Authenticode, licența QuestPDF și cheia de licență de producție sunt decizii ale proprietarului.
 - Nu este certificată și nu este acreditată (ORNISS, ISO/IEC 27037, Common Criteria).
