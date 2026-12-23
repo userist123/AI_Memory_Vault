@@ -161,7 +161,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <TextBlock Text="Scenarii din mai multe evenimente" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
+                <TextBlock Text="Scenarii posibile de atac" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
                 <TextBlock Grid.Row="1" Text="{Binding ScenarioNote}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                 <DataGrid Grid.Row="2" AutomationProperties.Name="Scenarii din mai multe evenimente" ItemsSource="{Binding CorrelationScenarios}" AutoGenerateColumns="False" IsReadOnly="True" HorizontalScrollBarVisibility="Auto" VirtualizingPanel.ScrollUnit="Pixel">
                     <DataGrid.Columns>

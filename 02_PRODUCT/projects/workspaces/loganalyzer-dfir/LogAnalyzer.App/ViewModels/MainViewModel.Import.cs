@@ -89,9 +89,9 @@ namespace LogAnalyzer.UI.ViewModels
             if (alerts > 0) found.Add(RoText.Count(alerts, "alertă", "alerte"));
             if (kerberos > 0) found.Add(RoText.Count(kerberos, "semn de atac asupra parolelor de domeniu (Kerberos)", "semne de atac asupra parolelor de domeniu (Kerberos)"));
             if (lolbas > 0) found.Add(RoText.Count(lolbas, "folosire suspectă a unui program din Windows", "folosiri suspecte ale unor programe din Windows"));
-            if (scenarios > 0) found.Add(RoText.Count(scenarios, "șir suspect de evenimente", "șiruri suspecte de evenimente"));
+            if (scenarios > 0) found.Add(RoText.Count(scenarios, "scenariu posibil de atac", "scenarii posibile de atac"));
             return (stored ? "Regulile au fost verificate asupra datelor rămase în baza de lucru: " : "Analiza fișierelor încărcate s-a terminat: ") + $"scorul lor de risc este {risk} din 100. " + (found.Count > 0 ? "S-au găsit: " + string.Join("; ", found) + "."
-                : (partly ? "În ce s-a putut citi din datele încărcate" : "În datele încărcate") + " nu s-au găsit alerte, atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau șiruri suspecte de evenimente."
+                : (partly ? "În ce s-a putut citi din datele încărcate" : "În datele încărcate") + " nu s-au găsit alerte, atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau scenarii posibile de atac."
                 + (partly ? " Ce nu s-a putut citi este scris pe pagini, în rândul despre sursa datelor." : ""));
         }
 
