@@ -100,7 +100,7 @@ public sealed class P5ReportSaysTests(DemoFixture demo) : IClassFixture<DemoFixt
         // the texts a rule writes itself: read from its source, so a changed text cannot fall out of the check silently
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "LogAnalyzer.slnx"))) root = root.Parent;
-        var rules = File.ReadAllText(Path.Combine(root!.FullName, "LogAnalyzer.Dfir.Core", "Analysis", "Correlation.cs"));
+        var rules = string.Concat(new[] { "Correlation.cs", "Wp11Rules.Tools.cs" }.Select(f => File.ReadAllText(Path.Combine(root!.FullName, "LogAnalyzer.Dfir.Core", "Analysis", f))));
         Assert.All(MissingEvidenceCheck.OfRules, k => Assert.Contains($"\"{k.Whole}\"", rules));
     }
 

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Integrity;
 using LogAnalyzer.Dfir.Model;
+using MV = LogAnalyzer.Dfir.Presentation.ManualVerification;
 
 namespace LogAnalyzer.Dfir.Analysis;
 
@@ -100,7 +101,7 @@ public static class LocalSecurityAudit
         if (F(row, "AuditSuccess") == "necunoscut" || F(row, "AuditFailure") == "necunoscut")
         {
             res.Gaps.Add(new EvidenceGap($"Politica de audit: {name}", EvidenceStatus.Failed, $"textul setării „{F(row, "Setting")}” nu a putut fi interpretat",
-                "Setarea nu poate fi evaluată: lipsa unei constatări nu înseamnă că auditarea este pornită", $"auditpol /get /subcategory:\"{F(row, "Subcategory")}\"", "Da, pe stație, cu drepturi de administrator"));
+                "Setarea nu poate fi evaluată: lipsa unei constatări nu înseamnă că auditarea este pornită", $"auditpol /get /subcategory:{MV.Dq(F(row, "Subcategory"))}", "Da, pe stație, cu drepturi de administrator"));
             return null;
         }
         return row;
@@ -171,7 +172,7 @@ public static class LocalSecurityAudit
         var adminRows = rows.Where(r => r.Locator.StartsWith("LocalAdministrators[", StringComparison.Ordinal)).ToList();
         bool IsLocalAdmin(TimelineEvent a) => adminRows.Any(m => F(m, "Kind") == "user" && F(m, "Scope") == "local" &&
             (F(a, "Sid").Length > 0 && F(m, "Sid").Equals(F(a, "Sid"), StringComparison.OrdinalIgnoreCase) || F(m, "Sid").Length == 0 && F(m, "Name").Equals(F(a, "Name"), StringComparison.OrdinalIgnoreCase)));
-        string Verify(string n) => $"net user \"{n}\" (liniile „Password required”, „Password expires”, „Account active”; etichetele sunt localizate: în Windows în limba română apar în română)";
+        string Verify(string n) => $"{MV.NetUser(n)} (liniile „Password required”, „Password expires”, „Account active”; etichetele sunt localizate: în Windows în limba română apar în română)";
 
         foreach (var a in accounts.Where(a => F(a, "PasswordRequired") == "nu"))
             res.Findings.Add(Make(a, host, nextId, RuleNoPasswordRequired, Severity.Medium, Confidence.High,
@@ -229,7 +230,7 @@ public static class LocalSecurityAudit
         Category = Category, Host = host, FirstSeenUtc = row.Time.Utc, LastSeenUtc = row.Time.Utc, PlainWhat = plainWhat, SemanticType = SemanticType.Configuration,
         RecommendedNextSteps = ConfigurationSteps.For(rule, row.Source == AuditSource
             ? "rulați „auditpol /get /category:*” într-o consolă de administrator, apoi faceți o nouă colectare."
-            : $"rulați „net user \"{F(row, "Name")}\"”, apoi faceți o nouă colectare."),
+            : $"rulați „{MV.NetUser(F(row, "Name"))}”, apoi faceți o nouă colectare."),
         SupportingEvidence = [Ref(row, row.Source == AuditSource ? $"linia subcategoriei {F(row, "Subcategory")} din politica de audit păstrată în caz" : $"contul {F(row, "Name")} din instantaneul conturilor locale păstrat în caz")],
         ClassificationReason = $"Valoare citită direct din copia păstrată în caz (SHA-256 în indexul probelor); {sevReason}.",
         AlternativeExplanations = [.. alternatives],

@@ -57,14 +57,14 @@ public static partial class Wp11Rules
         foreach (var e in client)
         {
             if (e.Pid is not int pid || T(e) is not { } t) continue;
-            var p = starts.LastOrDefault(s => s.Pid == pid && T(s.Event) <= t);
+            var p = starts.LastOrDefault(s => s.Pid == pid && T(s.Event) <= t && !c.Stations.Apart(s.Event.Host, e.Host));   // the same number on another computer is another process
             if (p.Event is not null) queries.Add(new(e, NormalizeDomain(F(e, "QueryName")), p.Image, true, pid));
         }
 
         bool Skip(string d) => d.Length == 0 || !d.Contains('.') || IPAddress.TryParse(d, out _) ||
                                lists.IgnoredSuffixes.Any(s => SuffixMatch(d, s)) || lists.BenignSuffixes.Any(s => SuffixMatch(d, s)) || ApprovedDestination(c, d);
         foreach (var g in queries.Where(q => q.Image.Length > 0 && !Skip(q.Domain) && counts[q.Domain] <= c.Options.DnsRareMaxCount)
-                                 .GroupBy(q => q.Image.ToLowerInvariant()))
+                                 .GroupBy(q => (c.Stations.Key(q.Event), q.Image.ToLowerInvariant())))
         {
             var file = WinPath.GetFileName(g.First().Image);
             bool lolbin = Correlation.Lolbins.Contains(file), userPath = Correlation.IsUserWritable(g.First().Image);
@@ -122,7 +122,7 @@ public static partial class Wp11Rules
                               " Cheia de registru arată valoarea, nu cine a schimbat-o; ora este a colectării/cheii.",
                 ClassificationReason = "Valori NameServer diferite pentru aceeași interfață în rândurile de configurație colectate.",
                 SemanticType = SemanticType.Configuration,
-                SupportingEvidence = items.Take(10).Select(e => Ref(e, $"NameServer {F(e, "NameServer")}")).Concat(context.Select(e => Ref(e, $"NetworkProfile {e.EventId}"))).ToList(),
+                SupportingEvidence = items.Take(10).Select(e => Ref(e, $"NameServer {F(e, "NameServer")}")).Concat(context.Where(e => T(e) >= t0 && T(e) <= t1).Select(e => Ref(e, $"NetworkProfile {e.EventId}"))).ToList(),
                 AlternativeExplanations = ["Schimbarea rețelei (DHCP diferit, VPN, mutarea între rețele) schimbă serverele DNS.", "Configurare manuală legitimă."],
             });
         }

@@ -153,7 +153,7 @@ public static partial class Wp11Rules
             Title = $"Tichete Kerberos RC4 pentru {RoT(services.Count, "serviciu", "servicii")} diferite cerute de {user}",
             Severity = services.Count >= KerberoastHighServices ? Severity.High : Severity.Medium, Category = "Credential Access", Classification = Classification.Correlated, Confidence = Confidence.Medium,
             MitreTechniqueId = "T1558.003", SemanticType = SemanticType.Observation,
-            FirstSeenUtc = T(first), LastSeenUtc = T(last), User = user, Host = first.Host,
+            FirstSeenUtc = T(first), LastSeenUtc = T(last), User = user, Host = OneHost(win.Select(w => w.E)),
             PlainWhat = $"a cerut, în câteva minute, tichete Kerberos slab criptate (RC4) pentru {RoT(services.Count, "serviciu", "servicii")} diferite ({Join(services, 4)}), un tipar folosit pentru ghicirea parolelor de servicii",
             Description = $"Contul {user} a primit tichete de serviciu cu criptare RC4 pentru {RoT(services.Count, "serviciu", "servicii")} diferite ({Join(services, 8)}) {LogAnalyzer.Dfir.Language.CaseClock.Between(T(first), T(last))}, de la adresa {(ips.Length > 0 ? ips : "necunoscută")}. " +
                           "Ce s-a întâmplat: un cont a cerut tichete pentru mai multe servicii, toate cu criptarea veche RC4. " +
@@ -196,7 +196,7 @@ public static partial class Wp11Rules
             Title = $"Contul {user} nu cere pre-autentificare Kerberos și i s-a dat un tichet",
             Severity = rc4 ? Severity.High : Severity.Medium, Category = "Credential Access", Classification = Classification.Correlated, Confidence = rc4 ? Confidence.Medium : Confidence.Low,
             MitreTechniqueId = "T1558.004", SemanticType = SemanticType.Observation,
-            FirstSeenUtc = T(evs[0]), LastSeenUtc = T(evs[^1]), User = user, Host = evs[0].Host,
+            FirstSeenUtc = T(evs[0]), LastSeenUtc = T(evs[^1]), User = user, Host = OneHost(evs),
             PlainWhat = $"Contul {PlainPhrases.Q(user)} nu cere pre-autentificare Kerberos și i s-a dat un tichet ({RoTextCount(evs.Count)}){(rc4 ? ", cu criptare slabă RC4" : "")}",
             Description = $"Contul {user} a primit un tichet Kerberos (TGT) fără pre-autentificare, {RoTextCount(evs.Count)}, {LogAnalyzer.Dfir.Language.CaseClock.Between(T(evs[0]), T(evs[^1]))}" +
                           (ips.Length > 0 ? $", de la {ips}" : "") + (rc4 ? "; tichetul a folosit criptarea RC4, cea mai ușor de spart fără legătură cu serverul" : "") + ". " +

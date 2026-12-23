@@ -92,7 +92,9 @@ public static partial class Wp11Rules
         var pairs = new List<(ProcStart Start, TimelineEvent Logon)>();
         foreach (var s in starts)
         {
-            var match = logons.FirstOrDefault(l => s.LogonId.Length > 0 && s.LogonId != "0x0" && F(l, "TargetLogonId").Equals(s.LogonId, StringComparison.OrdinalIgnoreCase)) ??
+            // Windows gives a logon number again after a restart: the one that carries a start is the last before it
+            var match = logons.Where(l => s.LogonId.Length > 0 && s.LogonId != "0x0" && F(l, "TargetLogonId").Equals(s.LogonId, StringComparison.OrdinalIgnoreCase) && !(T(l) > T(s.Event) + TimeSpan.FromSeconds(2)))
+                              .OrderByDescending(T).FirstOrDefault() ??
                         logons.Where(l => T(l) is { } tl && T(s.Event) is { } ts && tl <= ts && ts - tl <= c.Options.PairWindow &&
                                           s.User.Length > 0 && F(l, "TargetUserName").Equals(s.User.Split('\\')[^1], StringComparison.OrdinalIgnoreCase))
                               .OrderByDescending(T).FirstOrDefault();
@@ -101,7 +103,8 @@ public static partial class Wp11Rules
         int n6 = ops.Count(e => e.EventId == "6"), n91 = ops.Count(e => e.EventId == "91"), n142 = ops.Count(e => e.EventId == "142");
         bool sessionHost = starts.Count + prefetch.Count > 0;
         var sev = sessionHost ? Severity.Medium : n6 + n91 > 0 ? Severity.Low : Severity.Info;
-        var times = ops.Concat(starts.Select(s => s.Event)).Concat(prefetch).Select(T).Where(t => t is not null).OrderBy(t => t).ToList();
+        // the logon comes a moment before the start it carries: it is cited, so the window begins with it
+        var times = ops.Concat(starts.Select(s => s.Event)).Concat(prefetch).Concat(pairs.Take(6).Select(p => p.Logon)).Select(T).Where(t => t is not null).OrderBy(t => t).ToList();
         var pairText = pairs.Count > 0
             ? $" Autentificări tip 3 asociate: {Join(pairs.Select(p => $"{Account(F(p.Logon, "TargetUserName"), F(p.Logon, "TargetDomainName"))} de la {F(p.Logon, "IpAddress")}"))}."
             : starts.Count > 0 ? " Sesiune: nicio autentificare de tip 3 asociată (după LogonId sau utilizator+timp) în dovezile colectate; sursa ei nu este cunoscută." : "";
@@ -167,24 +170,26 @@ public static partial class Wp11Rules
             if (pair is not null) usedWrites.Add(pair);
             var approved = psexesvc ? ApprovedSoftwareMatcher.Match(c.Profile, ["psexec", "psexesvc"], [exe], []) : null;
             var sev = approved is not null ? Severity.Info : pair is not null ? Severity.High : Severity.Medium;
+            // only the starts that this installation explains are cited; one of another day has its own installation, or none
+            var ranBy = psexesvc ? starts.Where(s => T(s) >= T(e) - TimeSpan.FromSeconds(2) && T(s) <= T(e) + c.Options.PairWindow).OrderBy(T).Take(2).ToList() : [];
             var what = psexesvc ? "serviciul PSEXESVC" : fromAdminShare ? "serviciu cu binarul pe ADMIN$" : "serviciu cu nume aleatoriu cu binarul direct în folderul Windows";
             o.Add(new Finding
             {
                 FindingId = c.NextId(), RuleId = "REMOTE-PSEXEC", Title = $"Serviciu instalat tipic pentru execuție la distanță (stil PsExec): {name}" + (approved is not null ? " (aprobat în profil)" : ""),
                 Severity = sev, Category = "Lateral Movement", Classification = pair is not null ? Classification.Correlated : Classification.Direct,
                 Confidence = pair is not null ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1569.002",
-                FirstSeenUtc = pair is not null ? T(pair) : T(e), LastSeenUtc = T(e), File = exe, User = F(e, "AccountName"),
+                FirstSeenUtc = pair is not null && !(T(pair) > T(e)) ? T(pair) : T(e), LastSeenUtc = ranBy.Append(e).Concat(pair is null ? [] : [pair]).Max(T), File = exe, User = F(e, "AccountName"),
                 PlainWhat = $"S-a instalat pe calculator serviciul {PlainPhrases.Q(name)} ({(psexesvc ? "partea de pe calculator a uneltei PsExec, care rulează comenzi de la distanță" : fromAdminShare ? "un serviciu cu fișierul adus prin partajarea administrativă a calculatorului" : "un serviciu cu nume întâmplător și fișierul direct în folderul Windows")})" +
                             (pair is not null ? $"; cu puțin timp înainte, fișierul {PlainPhrases.Q(PlainPhrases.Leaf(F(pair, "RelativeTargetName")))} fusese copiat pe calculator prin partajarea administrativă" + (F(pair, "IpAddress") is { Length: > 0 } pip && pip != "-" ? $", de la adresa {pip}" : "") : "") +
                             (approved is not null ? "; PsExec este software aprobat în profil" : "") + "; instalarea serviciului nu arată ce s-a rulat prin el",
                 Description = $"System 7045: {what}{(name.Length > 0 ? $" ({name})" : "")}, ImagePath {image}, cont {F(e, "AccountName")}, {Time(T(e))}. " +
                               (pair is not null ? $"Security 5145: {F(pair, "RelativeTargetName")} accesat pe ADMIN$ de {Account(F(pair, "SubjectUserName"), F(pair, "SubjectDomainName"))} din {F(pair, "IpAddress")}, {Time(T(pair))}. " : "Nu există în caz un 5145 pe ADMIN$ pentru același fișier. ") +
-                              (starts.Count > 0 ? $"Proces PSEXESVC.exe pornit: {LogAnalyzer.Dfir.Language.RoText.Count(starts.Count, "eveniment", "evenimente")}. " : "") +
+                              (psexesvc && starts.Count > 0 ? $"Proces PSEXESVC.exe pornit: {LogAnalyzer.Dfir.Language.RoText.Count(starts.Count, "eveniment", "evenimente")}. " : "") +
                               (approved is not null ? $"PsExec este software aprobat în profil ({approved.Name}). " : "") +
                               "Instalarea serviciului nu dovedește ce a rulat prin el; indică (nu dovedește) execuție la distanță.",
                 ClassificationReason = pair is not null ? "7045 (serviciu) și 5145 (fișier scris pe ADMIN$) cu același nume de fișier, apropiate în timp." : "7045 cu numele PSEXESVC sau cu imaginea în folderul Windows / pe ADMIN$.",
                 SemanticType = pair is not null ? SemanticType.Correlation : SemanticType.Configuration,
-                SupportingEvidence = [Ref(e, "7045 instalare serviciu"), .. (pair is null ? [] : new[] { Ref(pair, "5145 ADMIN$") }), .. starts.Take(2).Select(s => Ref(s, "PSEXESVC pornit"))],
+                SupportingEvidence = [Ref(e, "7045 instalare serviciu"), .. (pair is null ? [] : new[] { Ref(pair, "5145 ADMIN$") }), .. ranBy.Select(s => Ref(s, "PSEXESVC pornit"))],
                 AlternativeExplanations = ["Administratorii folosesc PsExec și instrumente similare pentru întreținere.", "Unele produse de gestiune instalează temporar servicii cu nume aleatorii."],
             });
         }

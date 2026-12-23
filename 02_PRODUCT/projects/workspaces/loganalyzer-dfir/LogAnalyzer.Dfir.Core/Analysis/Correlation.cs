@@ -18,6 +18,8 @@ public static class Correlation
     /// any program there would be "linked" to any script there.
     /// </summary>
     public static readonly TimeSpan SharedFolderCorrelationWindow = TimeSpan.FromHours(24);
+    /// <summary>Prefetch and the event log write the time of one start a moment apart; the verification of the window has the same slack.</summary>
+    private static readonly TimeSpan SameRunTolerance = TimeSpan.FromSeconds(2);
 
     private static readonly string[] UserWritableMarkers =
         [@"\programdata\", @"\appdata\", @"\temp\", @"\downloads\", @"\users\public\", @"\windows\temp\", @"\$recycle.bin\"];
@@ -361,6 +363,7 @@ public static class Correlation
         string Id() => $"F-{++n:D4}";
         EvidenceRef Ref(TimelineEvent e, string d) => new(e.EvidenceId, e.Locator, d);
         string F(TimelineEvent e, params string[] keys) => Wp11Rules.F(e, keys);
+        var stations = new RecordStations(events);   // a finding is about one computer: its records are never gathered from two (review R16B, 1)
         bool Ev(TimelineEvent e, string channel, params int[] ids) =>
             e.Source.Equals("EventLog:" + channel, StringComparison.OrdinalIgnoreCase) && int.TryParse(e.EventId, out var id) && ids.Contains(id);
 
@@ -395,14 +398,14 @@ public static class Correlation
         // DEF-DETECTION is grouped by FILE NAME (or by AMSI process, or by threat set for command lines) across threat sets: one finding lists each threat with its first/last detection and count.
         var defPaths = new List<(string Path, string Kind, string GroupKey, List<TimelineEvent> Events, List<string> Threats, int DetCount, (bool Resolved, string Text) Outcome, bool Build, Func<string, Finding> Make)>();
         foreach (var g in events.Where(e => Ev(e, "Microsoft-Windows-Windows Defender/Operational", 1116, 1117, 1006, 1007, 1015, 1118, 1119))
-                                .GroupBy(e => DefenderResource(F(e, "Path")).Kind + "|" + DefenderResource(F(e, "Path")).Value, StringComparer.OrdinalIgnoreCase))
+                                .GroupBy(e => stations.Key(e) + "|" + DefenderResource(F(e, "Path")).Kind + "|" + DefenderResource(F(e, "Path")).Value, StringComparer.OrdinalIgnoreCase))
         {
             var ordered = g.OrderBy(e => e.Time.Utc).ThenBy(e => e.EventId, StringComparer.Ordinal).ToList();
             var first = ordered[0];
             var (kind, value) = DefenderResource(F(first, "Path"));
             var procName = WinPath.GetFileName(F(first, "Process Name").Trim().TrimEnd('\\'));
             var threats = ordered.Select(e => F(e, "Threat Name")).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var groupKey = kind switch
+            var groupKey = stations.Key(first) + "|" + kind switch
             {
                 "file" => "file|" + WinPath.GetFileName(value.TrimEnd('\\')).ToLowerInvariant(),
                 "amsi" => "amsi|" + procName.ToLowerInvariant(),
@@ -520,12 +523,14 @@ public static class Correlation
         // 5001/5010/5012 = protection turned off; 5013 = Tamper Protection blocked a change; 5007 = a setting changed (only weakening values count);
         // PowerShell / command lines that add exclusions or switch protection off are the same act seen from the actor's side.
         const string DefenderChannel = "Microsoft-Windows-Windows Defender/Operational";
-        var tamper = events.Where(e => Ev(e, DefenderChannel, 5001, 5010, 5012, 5013) ||
-                                       Ev(e, DefenderChannel, 5007) && WeakensDefender(F(e, "New Value", "NewValue"))).ToList();
-        var defenderAsked = Asking(ProtectionAct.SwitchOff, ProtectionAct.ExclusionAdded, ProtectionAct.ServiceStopped);
-        var tamperCommands = defenderAsked.ConvertAll(a => a.Event);
-        if (tamper.Count + tamperCommands.Count > 0)
+        var allTamper = events.Where(e => Ev(e, DefenderChannel, 5001, 5010, 5012, 5013) ||
+                                          Ev(e, DefenderChannel, 5007) && WeakensDefender(F(e, "New Value", "NewValue"))).ToList();
+        var allAsked = Asking(ProtectionAct.SwitchOff, ProtectionAct.ExclusionAdded, ProtectionAct.ServiceStopped);
+        foreach (var station in allTamper.Concat(allAsked.Select(a => a.Event)).Select(stations.Key).Distinct().ToList())
         {
+            var tamper = allTamper.Where(e => stations.Key(e) == station).ToList();
+            var defenderAsked = allAsked.Where(a => stations.Key(a.Event) == station).ToList();
+            var tamperCommands = defenderAsked.ConvertAll(a => a.Event);
             var all = tamper.Concat(tamperCommands).Where(e => e.Time.Utc is not null).ToList();
             string Describe(TimelineEvent e) => e.EventId switch
             {
@@ -556,8 +561,7 @@ public static class Correlation
             });
         }
 
-        var firewall = Asking(ProtectionAct.FirewallOff).ConvertAll(a => a.Event);
-        if (firewall.Count > 0)
+        foreach (var firewall in Asking(ProtectionAct.FirewallOff).ConvertAll(a => a.Event).GroupBy(stations.Key).Select(s => s.ToList()))
         {
             var dated = firewall.Where(e => e.Time.Utc is not null).ToList();
             bool scriptOnly = firewall.All(e => e.EventId == "4104");
@@ -577,8 +581,7 @@ public static class Correlation
         }
 
         // the commands that switch the recording off or empty a log: a request, told as one; the log that was emptied is told in section 2, from the record Windows leaves
-        var recording = Asking(ProtectionAct.LogOff, ProtectionAct.AuditOff, ProtectionAct.LogCleared);
-        if (recording.Count > 0)
+        foreach (var recording in Asking(ProtectionAct.LogOff, ProtectionAct.AuditOff, ProtectionAct.LogCleared).GroupBy(a => stations.Key(a.Event)).Select(s => s.ToList()))
         {
             var changes = recording.SelectMany(a => a.Changes).Where(c => c.Act is ProtectionAct.LogOff or ProtectionAct.AuditOff or ProtectionAct.LogCleared).ToList();
             bool off = changes.Any(c => c.Act != ProtectionAct.LogCleared);
@@ -676,24 +679,29 @@ public static class Correlation
         {
             var creations = g.Where(e => Ev(e, "Security", 4698) || Ev(e, TaskChannel, 106)).OrderBy(e => e.Time.Utc).ToList();
             if (creations.Count == 0) continue;
-            var withAction = g.Where(e => !Ev(e, TaskChannel, 106)).ToList();
-            var actionText = string.Join(" ", withAction.Select(e => F(e, "TaskContent") + " " + F(e, "ActionName") + " " + F(e, "Path")));
-            if (!(IsUserWritable(actionText) || HasScriptPath(actionText))) continue;
             var created = creations[0];
+            bool Suspect(IEnumerable<TimelineEvent> of) => string.Join(" ", of.Where(e => !Ev(e, TaskChannel, 106)).Select(e => F(e, "TaskContent") + " " + F(e, "ActionName") + " " + F(e, "Path"))) is var action
+                                                           && (IsUserWritable(action) || HasScriptPath(action));
+            // A run older than the registration is of an earlier task with this name: it is cited, and the window begins with it, only when no later record says what the task runs.
+            var all = g.OrderBy(e => e.Time.Utc ?? DateTimeOffset.MaxValue).ToList();
+            var own = all.Where(e => !(e.Time.Utc < created.Time.Utc)).ToList();
+            bool fromEarlier = !Suspect(own);
+            if (fromEarlier && !Suspect(all)) continue;
             var taskName = F(created, "TaskName");
             var user = (F(created, "SubjectUserName") + F(created, "UserContext")).Trim();
-            var ran = g.Where(e => Ev(e, TaskChannel, 200, 129)).OrderBy(e => e.Time.Utc).FirstOrDefault();
+            var ran = own.FirstOrDefault(e => Ev(e, TaskChannel, 200, 129));
+            var cited = fromEarlier ? [all.FirstOrDefault(e => Suspect([e])) ?? all[0], created] : own.Take(6).ToList();
             f.Add(new Finding
             {
                 FindingId = Id(), RuleId = "PERSIST-TASK", Title = $"Activitate planificată care rulează un script sau pornește dintr-o locație în care conturi fără drepturi de administrator pot scrie: {taskName}",
                 Severity = Severity.High, Category = "Persistence", Classification = Classification.Direct, Confidence = Confidence.Medium, MitreTechniqueId = "T1053.005",
-                FirstSeenUtc = created.Time.Utc, User = user,
+                FirstSeenUtc = cited[0].Time.Utc, LastSeenUtc = fromEarlier ? created.Time.Utc : null, User = user,
                 PlainWhat = $"a programat în Windows activitatea {PlainPhrases.Q(PlainPhrases.Leaf(taskName))}, care rulează singură un script sau un program dintr-un folder în care se poate scrie fără drepturi de administrator",
                 Description = $"Activitatea planificată {taskName} a fost creată {(user.Length > 0 ? "de " + user : "(creatorul nu apare în jurnal)")}" +
                               (ran?.Time.Utc is { } at ? $"; a rulat la {LogAnalyzer.Dfir.Language.CaseClock.At(at)}" : "") +
                               ". Acțiunea indică un script sau o cale în care conturi fără drepturi de administrator pot scrie. Ce verificați: ce rulează activitatea planificată, cine a creat-o și dacă a pornit (TaskScheduler 200).",
                 ClassificationReason = "Eveniment de creare a activității planificate (106 / 4698) și acțiunea lui (4698 TaskContent, 200, 129): indică un script sau o cale în care conturi fără drepturi de administrator pot scrie.",
-                SupportingEvidence = g.Take(6).Select(e => Ref(e, $"eveniment {e.EventId} al activității planificate")).ToList(),
+                SupportingEvidence = cited.Select(e => Ref(e, $"eveniment {e.EventId} al activității planificate")).ToList(),
             });
         }
 
@@ -838,11 +846,12 @@ public static class Correlation
             var first = g.First();
             var cacheText = string.Join("; ", g.Select(ActionText));
             var xmlText = string.Join("; ", xs.Select(ActionText));
+            var times = g.Take(3).Concat(xs.Take(3)).Select(e => e.Time.Utc).OfType<DateTimeOffset>().ToList();   // the key and the file have each its own time
             f.Add(new Finding
             {
                 FindingId = Id(), RuleId = "PERSIST-TASK-CACHE-MISMATCH", Title = $"Activitate planificată cu acțiuni diferite în cache-ul din registru și în fișierul ei: {TaskNameWithoutSid(first.Task)}",
                 Severity = Severity.Medium, Category = "Persistence", Classification = Classification.Correlated, Confidence = Confidence.Medium,
-                MitreTechniqueId = "T1053.005", FirstSeenUtc = first.Time.Utc,
+                MitreTechniqueId = "T1053.005", FirstSeenUtc = times.Count > 0 ? times.Min() : null, LastSeenUtc = times.Count > 0 ? times.Max() : null,
                 PlainWhat = $"Pentru activitatea programată {PlainPhrases.Q(TaskNameWithoutSid(PlainPhrases.Leaf(first.Task)))}, cache-ul din registru și fișierul ei arată acțiuni diferite",
                 Description = $"{first.Task}: cache-ul din registru (TaskCache) arată {cacheText}; fișierul din System32\\Tasks arată {xmlText}. Diferența arată două surse care nu coincid, nu spune care este cea corectă.",
                 ClassificationReason = "Aceeași activitate (stație și cale) apare în TaskCache și în fișierul XML cu acțiuni diferite (comandă și argumente sau handler COM).",
@@ -899,7 +908,7 @@ public static class Correlation
         // signature, so severity stays by direction only: inbound Allow = High, outbound Allow = Medium; the group takes the highest of its rules.
         foreach (var g in events.Where(e => Ev(e, "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall", 2004, 2005, 2097, 2099)
                                             && F(e, "Action") == "3" && IsUserWritable(F(e, "ApplicationPath")))
-                                .GroupBy(e => F(e, "ApplicationPath").Replace('/', '\\').Trim(), StringComparer.OrdinalIgnoreCase))
+                                .GroupBy(stations.Key).SelectMany(s => s.GroupBy(e => F(e, "ApplicationPath").Replace('/', '\\').Trim(), StringComparer.OrdinalIgnoreCase)))
         {
             var rules = g.OrderBy(e => e.Time.Utc).ToList();
             var e = rules[0];
@@ -1019,21 +1028,32 @@ public static class Correlation
 
         // 4. Execution from user-writable locations (Prefetch references), scripts launched by installers.
         var userPathExec = new List<Finding>();
-        foreach (var e in events.Where(e => e.Source == "Prefetch").GroupBy(e => e.Fields.GetValueOrDefault("PrefetchHash") + e.Process).Select(g => g.OrderByDescending(x => x.Time.Utc).First()))
+        // the runs before the last one, newest first: a program started again a day later must not hide the run that stands beside a serious finding (review R16B)
+        var earlierRuns = new Dictionary<Finding, List<Finding>>(ReferenceEqualityComparer.Instance);
+        foreach (var g in events.Where(e => e.Source == "Prefetch").GroupBy(e => (stations.Key(e), e.Fields.GetValueOrDefault("PrefetchHash") + e.Process)))
         {
+            var ofProgram = g.OrderByDescending(x => x.Time.Utc).ToList();
+            var e = ofProgram[0];
             var refsFiles = F(e, "ReferencedFiles").Split('|');
-            var exePath = refsFiles.FirstOrDefault(r => r.EndsWith("\\" + e.Process, StringComparison.OrdinalIgnoreCase)) ?? e.Path;
+            var exePath = Wp14Rules.PrefetchProgram(e) ?? e.Path;
+            var name = exePath.Length > 0 && WinPath.GetFileName(exePath) is var whole && whole.Length > e.Process.Length && whole.StartsWith(e.Process, StringComparison.OrdinalIgnoreCase) ? whole : e.Process;   // the header cuts a long name
             if (IsUserWritable(exePath))
-                userPathExec.Add(new Finding
+            {
+                Finding OfRun(TimelineEvent run) => new()
                 {
-                    FindingId = "", RuleId = "EXEC-USERPATH", Title = $"Program rulat dintr-o locație în care conturi fără drepturi de administrator pot scrie: {e.Process}",
+                    FindingId = "", RuleId = "EXEC-USERPATH", Title = $"Program rulat dintr-o locație în care conturi fără drepturi de administrator pot scrie: {name}",
                     Severity = Severity.Medium, Category = "Execution", Classification = Classification.Direct, Confidence = Confidence.High,
-                    LastSeenUtc = e.Time.Utc, File = exePath, Process = e.Process,
-                    Description = $"{exePath} a rulat {(long.TryParse(F(e, "RunCount"), out var times) ? PlainPhrases.Times((int)Math.Min(times, int.MaxValue)) : "de un număr necunoscut de ori")}; ultima rulare {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)}.",
+                    LastSeenUtc = run.Time.Utc, Host = e.Host, File = exePath, Process = name,
+                    Description = $"{exePath} a rulat {(long.TryParse(F(e, "RunCount"), out var times) ? PlainPhrases.Times((int)Math.Min(times, int.MaxValue)) : "de un număr necunoscut de ori")}; " +
+                                  (ReferenceEquals(run, e) ? "" : $"aici este vorba despre rularea de la {LogAnalyzer.Dfir.Language.CaseClock.At(run.Time.Utc)}; ") + $"ultima rulare {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)}.",
                     ClassificationReason = "Fișierul Prefetch al programului (execuție dovedită).", SemanticType = SemanticType.Execution,
-                    SupportingEvidence = [Ref(e, "Prefetch")],
+                    SupportingEvidence = [Ref(run, "Prefetch")],
                     AlternativeExplanations = ["Instalator sau aplicație legitimă instalată per utilizator."],
-                });
+                };
+                var last = OfRun(e);
+                userPathExec.Add(last);
+                if (ofProgram.Count > 1) earlierRuns[last] = ofProgram.Skip(1).Where(r => r.Time.Utc is not null).DistinctBy(r => r.Time.Utc).Select(OfRun).ToList();
+            }
             // No exclusion by folder name: a script run from a user-writable folder is always reported, even when it looks like one of our own
             // (the LADFIR_REMOTE_ folders seen on a developer PC come from the test suite, and any name can be imitated by an attacker).
             var scripts = refsFiles.Where(r => ScriptExtensions.Any(x => r.EndsWith(x, StringComparison.OrdinalIgnoreCase)) && IsUserWritable(r)).ToList();
@@ -1052,12 +1072,12 @@ public static class Correlation
 
         // 4b. BAM (execution) and Amcache (presence) from user-writable locations, one entry per path.
         foreach (var e in events.Where(e => e.Source is "BAM" or "Amcache" && IsUserWritable(e.Path))
-                                .GroupBy(e => (e.Source, e.Path.ToLowerInvariant())).Select(g => g.OrderByDescending(x => x.Time.Utc).First()))
+                                .GroupBy(e => (e.Source, stations.Key(e), e.Path.ToLowerInvariant())).Select(g => g.OrderByDescending(x => x.Time.Utc).First()))
             userPathExec.Add(new Finding
             {
                 FindingId = "", RuleId = "EXEC-USERPATH", Title = $"{(e.Source == "BAM" ? "Program rulat" : "Program prezent")} dintr-o locație în care conturi fără drepturi de administrator pot scrie: {e.Process}",
                 Severity = Severity.Medium, Category = "Execution", Classification = Classification.Direct,
-                Confidence = e.Source == "BAM" ? Confidence.High : Confidence.Medium, LastSeenUtc = e.Time.Utc, File = e.Path, Process = e.Process, User = e.User,
+                Confidence = e.Source == "BAM" ? Confidence.High : Confidence.Medium, LastSeenUtc = e.Time.Utc, Host = e.Host, File = e.Path, Process = e.Process, User = e.User,
                 Description = e.Source == "BAM"
                     ? $"{e.Path}: ultima rulare {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} (BAM, utilizator {e.User})."
                     : $"{e.Path}: prezent în Amcache (SHA-1 {e.Hash}, {F(e, "Publisher")} {F(e, "Version")}), intrare scrisă {LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)}.",
@@ -1069,27 +1089,34 @@ public static class Correlation
 
         // 5. Network: LOLBins with real traffic (SRUM), upload-heavy applications.
         var srum = events.Where(e => e.Source == "SRUM").ToList();
-        foreach (var g in srum.GroupBy(e => e.Path, StringComparer.OrdinalIgnoreCase))
+        static long Sent(TimelineEvent e) => long.TryParse(e.Fields.GetValueOrDefault("BytesSent"), out var b) ? b : 0;
+        foreach (var g in srum.GroupBy(e => (Host: stations.Key(e), Path: e.Path.ToLowerInvariant())))
         {
+            var app = g.First().Path;
             long sent = g.Sum(e => long.TryParse(F(e, "BytesSent"), out var s) ? s : 0), recv = g.Sum(e => long.TryParse(F(e, "BytesRecvd"), out var r) ? r : 0);
-            var exe = WinPath.GetFileName(g.Key.TrimEnd('\\'));
-            if (Lolbins.Contains(exe) && sent + recv > 1_000_000 && !exe.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase) || IsUserWritable(g.Key) && sent > 5_000_000)
+            var exe = WinPath.GetFileName(app.TrimEnd('\\'));
+            if (Lolbins.Contains(exe) && sent + recv > 1_000_000 && !exe.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase) || IsUserWritable(app) && sent > 5_000_000)
             {
-                var prefetch = events.Where(e => e.Source == "Prefetch" && e.Process.Equals(exe, StringComparison.OrdinalIgnoreCase)).ToList();
+                DateTimeOffset? begins = g.Min(e => e.Time.Utc), ends = g.Max(e => e.Time.Utc);
+                // SRUM writes the end of an interval of one hour: only a run from the first interval to the last record is one that sent this traffic (another day's run confirms nothing about it)
+                var prefetch = events.Where(e => e.Source == "Prefetch" && e.Process.Equals(exe, StringComparison.OrdinalIgnoreCase) && e.Time.Utc >= begins - TimeSpan.FromHours(1) && e.Time.Utc <= ends
+                                                 && !stations.Apart(e.Host, g.Key.Host)).OrderBy(e => e.Time.Utc).ToList();
+                // the first interval, where the window begins, then the largest ones; told in the order of time
+                var cited = g.OrderBy(e => e.Time.Utc ?? DateTimeOffset.MaxValue).Take(1).Concat(g.OrderByDescending(Sent)).Distinct().Take(10).Select(e => (Event: e, Says: $"SRUM {F(e, "BytesSent")} B trimiși"))
+                             .Concat(prefetch.Take(3).Select(p => (Event: p, Says: "Prefetch"))).OrderBy(x => x.Event.Time.Utc ?? DateTimeOffset.MaxValue).ToList();
                 f.Add(new Finding
                 {
                     FindingId = Id(), RuleId = Lolbins.Contains(exe) ? "NET-LOLBIN-TRAFFIC" : "NET-USERPATH-UPLOAD",
                     Title = Lolbins.Contains(exe) ? $"{exe} (unealtă Windows abuzată frecvent) a transferat date în rețea" : $"{exe} (dintr-o locație în care conturi fără drepturi de administrator pot scrie) a trimis {sent / 1_000_000.0:0.#} MB",
                     Severity = Severity.High, Category = "Command and Control / Exfiltration",
                     Classification = prefetch.Count > 0 ? Classification.Correlated : Classification.Candidate, Confidence = prefetch.Count > 0 ? Confidence.High : Confidence.Medium,
-                    FirstSeenUtc = g.Min(e => e.Time.Utc), LastSeenUtc = g.Max(e => e.Time.Utc), Process = exe, File = g.Key,
+                    FirstSeenUtc = cited[0].Event.Time.Utc, LastSeenUtc = ends, Process = exe, File = app,
                     PlainWhat = $"Programul {PlainPhrases.Q(exe)} ({(Lolbins.Contains(exe) ? "o unealtă Windows adesea folosită abuziv" : "pornit dintr-un folder în care se poate scrie fără drepturi de administrator")}) a trimis în rețea circa {BytesText(sent)} și a primit circa {BytesText(recv)}" +
                                 (prefetch.Count > 0 ? "; faptul că a rulat este confirmat și de lista programelor pornite" : "") + "; probele nu arată cu ce adrese a comunicat",
                     Description = $"SRUM: {sent:N0} B trimiși, {recv:N0} B primiți, în {LogAnalyzer.Dfir.Language.RoText.Count(g.Count(), "interval orar", "intervale orare")}." +
                                   (prefetch.Count > 0 ? $" Prefetch confirmă execuția (ultima {LogAnalyzer.Dfir.Language.CaseClock.At(prefetch.Max(p => p.Time.Utc))})." : ""),
                     ClassificationReason = prefetch.Count > 0 ? "Două surse independente: SRUM (trafic) și Prefetch (execuție)." : "O singură sursă (SRUM).",
-                    SupportingEvidence = g.OrderByDescending(e => long.TryParse(F(e, "BytesSent"), out var s) ? s : 0).Take(10).Select(e => Ref(e, $"SRUM {F(e, "BytesSent")} B trimiși"))
-                                          .Concat(prefetch.Take(3).Select(p => Ref(p, "Prefetch"))).ToList(),
+                    SupportingEvidence = cited.Select(x => Ref(x.Event, x.Says)).ToList(),
                     AlternativeExplanations = Lolbins.Contains(exe) ? ["Build sau instalare legitimă care descarcă pachete."] : ["Aplicație legitimă cu sincronizare în cloud."],
                     MissingEvidence = ["SRUM nu arată destinațiile; folosiți captura de rețea sau jurnalele firewall-ului pentru adrese."],
                     MitreTechniqueId = Lolbins.Contains(exe) ? "T1127.001" : "T1041",
@@ -1163,8 +1190,7 @@ public static class Correlation
                 RecommendedNextSteps = ["Căutați 4624 de la aceeași adresă după serie.", "Blocați sau monitorizați adresa dacă este externă; resetați parolele conturilor reușite."],
             });
         }
-        var rdp = events.Where(e => Ev(e, "Security", 4624) && F(e, "LogonType") == "10" && IpClassifier.IsExternal(F(e, "IpAddress"))).ToList();
-        if (rdp.Count > 0)
+        foreach (var rdp in events.Where(e => Ev(e, "Security", 4624) && F(e, "LogonType") == "10" && IpClassifier.IsExternal(F(e, "IpAddress"))).GroupBy(stations.Key).Select(s => s.ToList()))
             f.Add(new Finding
             {
                 FindingId = Id(), RuleId = "REMOTE-RDP-PUBLIC", Title = "Autentificări RDP de pe adrese din Internet",
@@ -1443,6 +1469,8 @@ public static class Correlation
         // 7b. WP11 Tier 1: SMB shares, account lifecycle, remote administration, security agents, snapshot deletion, DNS, remote-access tools.
         f.AddRange(Wp11Rules.Run(events, f.ToList(), Id, profile));
 
+        f = stations.Place(f, events);
+        // one finding for the case: a computer that was renamed cleared its log under two names, and the sentence with the names tells which (LogClearAssessment.NamesSentence)
         if (clears.Count > 0)
         {
             // System 1074 / 6006 / 6005 pair a Security 1100 with an ordinary shutdown or restart (owner decision 27).
@@ -1453,34 +1481,48 @@ public static class Correlation
         }
 
         // 8. Executions from user-writable locations: individual findings only when another signal touches them.
+        f = stations.Place(f, events);
         static DateTimeOffset? T(Finding x) => x.FirstSeenUtc ?? x.LastSeenUtc;
         var strong = f.Where(x => x.Severity >= Severity.High && T(x) is not null).ToList();
         var correlated = new HashSet<Finding>();
         // The artifact behind each entry: Prefetch and BAM record a run, Amcache only that the program was present.
         static string ExecSource(Finding x) => x.SupportingEvidence.FirstOrDefault()?.Description is { Length: > 0 } d ? d : "?";
         static bool Ran(Finding x) => x.SemanticType == SemanticType.Execution;
-        foreach (var x in userPathExec)
+        List<Finding> Touching(Finding x)
         {
             var dir = WinPath.GetDirectoryName(Normalize(x.File)) ?? "";
-            var touching = strong.Where(s =>
+            return strong.Where(s => !stations.Apart(s.Host, x.Host) && (
                 // A shared folder links two findings only when they are also close in time: %TEMP% holds unrelated files for months.
                 (s.File.Length > 0 && dir.Length > 3 && Normalize(s.File).StartsWith(dir, StringComparison.OrdinalIgnoreCase)
                  && T(s) is { } sf && T(x) is { } xf && (sf - xf).Duration() <= SharedFolderCorrelationWindow) ||
                 (s.Process.Length > 0 && s.Process.Equals(x.Process, StringComparison.OrdinalIgnoreCase)) ||
                 (s.RuleId is "DEF-DETECTION" or "EXEC-SCRIPT-VIA-LOLBIN" or "NET-LOLBIN-TRAFFIC" or "PERSIST-SERVICE-USERPATH" or "PERSIST-TASK" &&
-                 T(s) is { } st && T(x) is { } xt && (st - xt).Duration() <= TimeSpan.FromMinutes(10))).ToList();
-            if (touching.Count == 0) continue;
+                 T(s) is { } st && T(x) is { } xt && (st - xt).Duration() <= TimeSpan.FromMinutes(10)))).ToList();
+        }
+        var startsOf = events.Where(e => e.Time.Utc is not null && (Ev(e, "Security", 4688) || e.EventId == "1" && e.Provider.Contains("Sysmon", StringComparison.OrdinalIgnoreCase)))
+                             .ToLookup(e => Normalize(e.Path), StringComparer.OrdinalIgnoreCase);
+        foreach (var program in userPathExec)
+        {
+            var (x, touching) = (earlierRuns.GetValueOrDefault(program) ?? []).Prepend(program).Select(run => (run, Touching(run))).FirstOrDefault(p => p.Item2.Count > 0);
+            if (touching is null) continue;
+            // the program may not name its computer while its partners are of several: only those of one can be its own, the nearest in time
+            if (stations.Several && touching.Where(s => s.Host.Length > 0).OrderBy(s => T(s) is { } st && T(x) is { } xt ? (st - xt).Duration() : TimeSpan.MaxValue).FirstOrDefault() is { } nearest)
+                touching = touching.Where(s => !stations.Apart(s.Host, nearest.Host)).ToList();
             // The window covers the partners too: their evidence is part of this finding and must lie inside the window it claims.
             var span = touching.Select(s => (s.FirstSeenUtc ?? s.LastSeenUtc, s.LastSeenUtc ?? s.FirstSeenUtc)).Append((T(x), x.LastSeenUtc ?? T(x)))
                                .SelectMany(p => new[] { p.Item1, p.Item2 }).Where(t => t is not null).Select(t => t!.Value).ToList();
             var src = ExecSource(x);
-            // the record of the start names the account and the parent: without it the report asked for what the case already holds (tester T5, point 7)
-            var started = events.Where(e => (Ev(e, "Security", 4688) || e.EventId == "1" && e.Provider.Contains("Sysmon", StringComparison.OrdinalIgnoreCase))
-                                            && Normalize(e.Path).Equals(Normalize(x.File), StringComparison.OrdinalIgnoreCase)).ToList();
+            // The record of the start names the account and the parent: without it the report asked for what the case already holds (tester T5, point 7). Only one of the same station and from
+            // inside the window: a start of another day takes the finding out of its own window („contrazisă”), one of another station gives the program a user it never had (review R16B, 1).
+            var started = span.Count == 0 ? [] : startsOf[Normalize(x.File)].Where(e => stations.Same(e.Host, x.Host) && e.Time.Utc >= span.Min() - SameRunTolerance && e.Time.Utc <= span.Max() + SameRunTolerance)
+                .OrderBy(e => (e.Time.Utc!.Value - (T(x) ?? span.Min())).Duration()).ToList();
+            var accounts = started.Select(e => e.User).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            started = [.. started.OrderBy(e => e.User.Length == 0).Take(2)];
+            span.AddRange(started.Select(e => e.Time.Utc!.Value));
             f.Add(new Finding
             {
                 FindingId = Id(), RuleId = "EXEC-USERPATH-CORRELATED",
-                User = x.User.Length > 0 ? x.User : started.Select(e => e.User).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is [var one] ? one : "",
+                User = x.User.Length > 0 ? x.User : accounts is [var one] ? one : "",
                 Title = Ran(x) ? $"Program rulat dintr-o locație în care conturi fără drepturi de administrator pot scrie, legat de alte constatări: {x.Process}"
                                : $"Program prezent ({src}) în locație în care conturi fără drepturi de administrator pot scrie, legat de alte constatări: {x.Process}",
                 Severity = Severity.High, Category = "Execution", Classification = Classification.Correlated, Confidence = Confidence.Medium,
@@ -1490,10 +1532,12 @@ public static class Correlation
                 ClassificationReason = Ran(x)
                     ? $"Execuție dovedită ({src}) apropiată în timp sau în cale de alte constatări grave."
                     : $"Prezența programului ({src}, fără dovadă de execuție) apropiată în timp sau în cale de alte constatări grave.",
-                SupportingEvidence = x.SupportingEvidence.Concat(started.Take(2).Select(e => Ref(e, "pornire de proces"))).Concat(touching.SelectMany(s => s.SupportingEvidence.Take(2))).ToList(),
+                // in the order of time: the first record is that of the beginning, which is the one a chain of incidents cites
+                SupportingEvidence = started.Select(e => (At: e.Time.Utc, Refs: (IEnumerable<EvidenceRef>)[Ref(e, "pornire de proces")])).Append((At: T(x), Refs: x.SupportingEvidence))
+                    .Concat(touching.Select(s => (At: T(s), Refs: s.SupportingEvidence.Take(2)))).OrderBy(p => p.At ?? DateTimeOffset.MaxValue).SelectMany(p => p.Refs).ToList(),
                 AlternativeExplanations = x.AlternativeExplanations,
             });
-            correlated.Add(x);
+            correlated.Add(program);
         }
         var rest = userPathExec.Where(x => !correlated.Contains(x)).ToList();
         if (rest.Count > 0)
@@ -1526,18 +1570,22 @@ public static class Correlation
         var execs = events.Where(e => (e.Source is "Prefetch" or "BAM" or "UserAssist" || LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.IsStart(e)) && e.Time.Utc is not null).Select(e =>
         {
             var path = e.Source == "Prefetch"
-                ? F(e, "ReferencedFiles").Split('|').FirstOrDefault(r => r.EndsWith("\\" + e.Process, StringComparison.OrdinalIgnoreCase)) ?? e.Path
+                ? Wp14Rules.PrefetchProgram(e) ?? e.Path
                 : e.Path;
             return (Event: e, Path: Normalize(path));
         }).Where(x => x.Path.Length > 0).ToList();
-        foreach (var d in events.Where(e => e.Source == "BrowserDownload" && e.Path.Length > 0 && e.Time.Utc is not null))
+        // a download that was not finished left no file to run
+        foreach (var d in events.Where(e => e.Source == "BrowserDownload" && e.Path.Length > 0 && e.Time.Utc is not null && Wp14Rules.Unfinished(e).Length == 0))
         {
             var dir = Normalize(WinPath.GetDirectoryName(d.Path) ?? "");
             if (dir.Length < 4) continue;
             var start = d.Time.Utc!.Value;
-            var hits = execs.Where(x => x.Path.StartsWith(dir + "\\", StringComparison.Ordinal) && x.Event.Time.Utc >= start && x.Event.Time.Utc <= start.AddHours(6))
+            var hits = execs.Where(x => x.Path.StartsWith(dir + "\\", StringComparison.Ordinal) && x.Event.Time.Utc >= start && x.Event.Time.Utc <= start.AddHours(6) && !stations.Apart(x.Event.Host, d.Host))
                             .OrderBy(x => x.Event.Time.Utc).ToList();
             if (hits.Count == 0) continue;
+            // the window ends at the last cited program: with the first one it left the others outside, and the finding was „contrazisă” (review R16B, 2)
+            var cited = hits.Take(3).ToList();
+            int others = hits.Select(h => h.Path).Distinct().Count() - 1;   // one program seen by two sources, or started twice, is one
             // A distinctive number from the downloaded file's name (5+ digits) found in the program's path ties them closely.
             var tokens = System.Text.RegularExpressions.Regex.Matches(WinPath.GetFileNameWithoutExtension(d.Path), @"\d{5,}").Select(m => m.Value).ToList();
             bool tied = hits.Any(h => tokens.Any(t => h.Path.Contains(t, StringComparison.Ordinal)));
@@ -1548,24 +1596,24 @@ public static class Correlation
                 Title = $"Descărcare urmată de rularea unui program din același folder: {WinPath.GetFileName(d.Path)} → {first.Process}",
                 Severity = tied ? Severity.High : Severity.Medium, Category = "InitialAccess", Classification = Classification.Correlated,
                 Confidence = tied ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1204.002",
-                FirstSeenUtc = start, LastSeenUtc = first.Time.Utc, File = d.Path, Process = first.Process, Domain = d.Dns,
+                FirstSeenUtc = start, LastSeenUtc = cited[^1].Event.Time.Utc, File = d.Path, Process = first.Process, Domain = d.Dns,
                 PlainWhat = $"S-a descărcat din browser fișierul {PlainPhrases.Q(WinPath.GetFileName(d.Path))}" + (d.Dns.Length > 0 ? $" (de pe {d.Dns})" : "") +
                             $", iar după {PlainPhrases.Duration(first.Time.Utc!.Value - start)} a pornit, din același folder, programul {PlainPhrases.Q(first.Process)}" +
-                            (hits.Count > 1 ? $" (și încă {LogAnalyzer.Dfir.Language.RoText.CountMasc(hits.Count - 1, "program", "programe")})" : "") +
+                            (others > 0 ? $" (și încă {LogAnalyzer.Dfir.Language.RoText.CountMasc(others, "program", "programe")})" : "") +
                             (tied ? "; numele lor conțin același număr" : ""),
                 Description = $"{d.Path} descărcat la {LogAnalyzer.Dfir.Language.CaseClock.At(start)} din {F(d, "TabUrl")} (lanț: {Trunc(F(d, "UrlChain"), 200)}); " +
                               $"apoi {string.Join(", ", hits.Take(5).Select(h => $"{h.Event.Process} ({h.Event.Source}, {LogAnalyzer.Dfir.Language.CaseClock.At(h.Event.Time.Utc)})"))}.",
                 ClassificationReason = tied
                     ? "Programul rulează din folderul descărcării, în următoarele 6 ore, iar calea lui conține numărul din numele fișierului descărcat."
                     : "Programul rulează din folderul descărcării, în următoarele 6 ore.",
-                SupportingEvidence = [Ref(d, "descărcare"), .. hits.Take(3).Select(h => Ref(h.Event, h.Event.Source))],
+                SupportingEvidence = [Ref(d, "descărcare"), .. cited.Select(h => Ref(h.Event, h.Event.Source))],
                 AlternativeExplanations = ["Utilizatorul a rulat alt program din folderul Downloads, fără legătură cu descărcarea."],
                 MissingEvidence = ["Zone.Identifier (Mark-of-the-Web) al fișierului extras; jurnalul de extragere al arhivei."],
             });
         }
 
         // one service / task seen by an event and by a stored definition is one fact, so the chain tells it once (the pipeline runs this again after the live snapshot)
-        f = SameObjectMerge.Merge(f, events).Findings;
+        f = SameObjectMerge.Merge(stations.Place(f, events), events).Findings;
 
         // 9. Incident chain: serious findings close in time are presented as one ordered story (built again by the pipeline once the media rules have spoken, see Relink).
         f.AddRange(Chains(f.Where(x => x.Severity >= Severity.High), [], Id));
@@ -1602,7 +1650,8 @@ public static class Correlation
                 PlainWhat = ChainStory(cluster),
                 Description = ChainSteps(cluster),
                 ClassificationReason = "Constatări din surse diferite (Prefetch, SRUM, Defender, jurnale) concentrate în aceeași fereastră de timp.",
-                SupportingEvidence = cluster.SelectMany(c => c.SupportingEvidence.Take(3)).ToList(),
+                // a step that goes on after the chain (the same detection for weeks) gives only the record of its beginning: the others are outside the window of the chain, which made it „contrazisă”
+                SupportingEvidence = cluster.SelectMany(c => c.SupportingEvidence.Take(c.LastSeenUtc <= At(cluster[^1]) ? 3 : 1)).ToList(),
                 RelatedFindingIds = cluster.Select(c => c.FindingId).ToList(),
                 AlternativeExplanations = ["Coincidență temporală a unor activități fără legătură; verificați fiecare pas."],
                 RecommendedNextSteps = ["Reconstituiți fiecare pas din probele indicate.", "Stabiliți ce date au părăsit stația în intervalul acestor evenimente."],
@@ -1706,10 +1755,12 @@ public static class Correlation
             // the same Who() rendering as the finding's own sentence (the users register is not available here: accounts are named)
             return what.Length > 0 && char.IsUpper(what[0]) ? LogAnalyzer.Dfir.Language.PlainStory.LowerFirst(what) : $"{LogAnalyzer.Dfir.Language.PlainStory.Who(x.User, null, x.Host)} {what}";
         }
-        var shown = steps.Take(8).Select(One).ToList();
+        var hosts = steps.Select(x => x.Host).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var shown = steps.Take(8).Select(x => One(x) + (hosts.Count > 1 && x.Host.Length > 0 ? $" (pe {x.Host})" : "")).ToList();
+        var where = hosts.Count > 1 ? $"pe calculatoarele {PlainPhrases.List(hosts, 5)}" : hosts.Count == 1 && steps.All(x => x.Host.Length > 0) ? $"pe calculatorul {hosts[0]}" : "pe calculator";
         var words = new[] { "întâi", "apoi", "apoi", "apoi", "apoi", "apoi", "apoi", "la sfârșit" };
         var told = shown.Select((t, i) => (i == shown.Count - 1 && shown.Count > 1 && steps.Count <= 8 ? "la sfârșit" : words[Math.Min(i, 6)]) + " " + t);
-        return "Mai multe lucruri grave s-au petrecut unul după altul pe calculator: " + string.Join("; ", told) + (steps.Count > 8 ? $"; și încă {steps.Count - 8} pași" : "");
+        return $"Mai multe lucruri grave s-au petrecut unul după altul {where}: " + string.Join("; ", told) + (steps.Count > 8 ? $"; și încă {steps.Count - 8} pași" : "");
     }
 
     /// <summary>The chain's steps, "[time on the case's clock] title", separated by " → " (the PDF splits on it); the same title in consecutive steps is one step with the count.</summary>
