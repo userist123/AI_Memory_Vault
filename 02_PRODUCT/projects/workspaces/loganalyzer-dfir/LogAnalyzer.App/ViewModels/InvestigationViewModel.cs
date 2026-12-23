@@ -289,8 +289,15 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void ProposeScopeMarking()
         {
-            if (string.Equals(ScopeMarking, _scopeMarkingProposed, StringComparison.Ordinal)) ScopeMarking = _scopeMarkingProposed = LogAnalyzer.UI.Services.ReportMarking.Proposed;
+            // the marking of this station is not the one of evidence brought from another: none is proposed then, and OtherStationMarkingNote says so
+            var proposed = CollectFromThisStation ? LogAnalyzer.UI.Services.ReportMarking.Proposed : "";
+            if (string.Equals(ScopeMarking, _scopeMarkingProposed, StringComparison.Ordinal)) ScopeMarking = _scopeMarkingProposed = proposed;
         }
+
+        /// <summary>Said beside the empty marking field of an investigation over brought evidence; "" when this station has no marking or a person wrote one.</summary>
+        private string OtherStationMarkingNote() =>
+            CollectFromThisStation || ScopeMarking.Trim().Length > 0 || LogAnalyzer.UI.Services.ReportMarking.Proposed is not { Length: > 0 } own ? ""
+                : $"Marcajul acestei stații („{own}”) nu este propus, pentru că probele sunt de pe altă stație. Scrieți marcajul stației lor, dacă are unul.";
 
         /// <summary>
         /// An investigation of THIS station: its scope is asked at the start (dialog pre-filled from the last case); a confirmed scope then fills the fields still EMPTY, so the
@@ -352,7 +359,7 @@ namespace LogAnalyzer.UI.ViewModels
                 // back to this station after another one: none of the answers given for the other one stays, the station's own scope fills the form
                 if (value) { ScopePurpose = ScopeApprover = ""; ScopeFrom = ScopeTo = null; LegalBasisIndex = NetworkIndex = ClassificationIndex = -1; }
             }
-            if (!value) TakeBackStationScope();
+            if (!value) { ProposeScopeMarking(); TakeBackStationScope(); }
         }
 
         /// <summary>What belongs to one investigation only: its act, its marking, its notes and its systems. Without the systems the scope is incomplete, so it is asked again.</summary>
@@ -386,21 +393,48 @@ namespace LogAnalyzer.UI.ViewModels
             if (LogAnalyzer.Dfir.Language.FolderMemory.Shared.Get(LogAnalyzer.Dfir.Language.FolderMemory.Evidence) is { } last) dlg.InitialDirectory = last;   // usability 2026-10-16
             if (dlg.ShowDialog() != true) return;
             LogAnalyzer.Dfir.Language.FolderMemory.Shared.Remember(LogAnalyzer.Dfir.Language.FolderMemory.Evidence, dlg.FileName);
-            foreach (var f in dlg.FileNames) if (!ImportFiles.Contains(f)) ImportFiles.Add(f);
+            AddBrought(dlg.FileNames);
         }
+
+        /// <summary>
+        /// Files brought from elsewhere: „Colectează de pe această stație” is never left on by itself beside them (tester T8-3: the case named after one station also held 121
+        /// minutes of the other one). The person can put it back; the start then asks.
+        /// </summary>
+        internal int AddBrought(IEnumerable<string> files)
+        {
+            int before = ImportFiles.Count;
+            foreach (var f in files) if (!ImportFiles.Contains(f)) ImportFiles.Add(f);
+            if (ImportFiles.Count == before) return 0;
+            if (CollectFromThisStation)
+            {
+                CollectFromThisStation = false;
+                RunNotice = ("„Colectează de pe această stație” a fost debifată, pentru că ați adăugat probe aduse: altfel rezultatul ar amesteca două calculatoare. Bifați-o din nou numai dacă le vreți pe amândouă în același caz. " + OtherStationMarkingNote()).TrimEnd();
+            }
+            return ImportFiles.Count - before;
+        }
+
+        /// <summary>A folder is taken whole, as the assistant takes it (one list, <see cref="IncomingEvidence"/>); what is left out, and what will not be read, is said by name.</summary>
+        internal void AddBroughtFolder(string folder)
+        {
+            var scan = IncomingEvidence.Scan(folder);
+            int added = AddBrought(scan.Importable);
+            Log += $"Folder adăugat: {LogAnalyzer.Dfir.Language.RoText.Count(added, "fișier nou", "fișiere noi")} în lista de probe. {scan.Summary} "
+                 + (scan.Problems.Count == 0 ? "Niciun fișier al folderului nu a fost lăsat deoparte."
+                    : $"Lăsate deoparte, pentru că nu s-au putut citi ({scan.Problems.Count}): {string.Join("; ", scan.Problems.Take(10))}{(scan.Problems.Count > 10 ? "; …" : "")}")
+                 + Environment.NewLine;
+        }
+
+        /// <summary>The question before a start that mixes two computers; replaced in tests.</summary>
+        internal Func<string, bool> AskTwoComputers { get; set; } = UnsavedEdits.Ask;
 
         [RelayCommand]
         private void AddFolder()
         {
-            var dlg = new OpenFolderDialog { Title = "Folder cu probe (EVTX, Prefetch, SRUDB.dat, PCAPNG), căutat recursiv" };
+            var dlg = new OpenFolderDialog { Title = "Folder cu probe aduse: se iau toate fișierele, și din subfoldere" };
             if (LogAnalyzer.Dfir.Language.FolderMemory.Shared.Get(LogAnalyzer.Dfir.Language.FolderMemory.Evidence) is { } last) dlg.InitialDirectory = last;   // usability 2026-10-16
             if (dlg.ShowDialog() != true) return;
             LogAnalyzer.Dfir.Language.FolderMemory.Shared.Remember(LogAnalyzer.Dfir.Language.FolderMemory.Evidence, dlg.FolderName);
-            foreach (var f in Directory.EnumerateFiles(dlg.FolderName, "*", SearchOption.AllDirectories)
-                         .Where(f => f.EndsWith(".evtx", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".pf", StringComparison.OrdinalIgnoreCase) ||
-                                     f.EndsWith(".pcapng", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(f).Equals("SRUDB.dat", StringComparison.OrdinalIgnoreCase)))
-                if (!ImportFiles.Contains(f)) ImportFiles.Add(f);
-            Log += $"{ImportFiles.Count} fișiere de probă selectate.{Environment.NewLine}";
+            AddBroughtFolder(dlg.FolderName);
         }
 
         [RelayCommand]
@@ -520,6 +554,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             _intake.Next();
             RaiseIntake();
+            if (!wasLast && _intake.IsLastStep && OtherStationMarkingNote() is { Length: > 0 } marking) IntakeError = marking;
             if (wasLast && _intake.Completed) await Run();
         }
 
@@ -555,6 +590,12 @@ namespace LogAnalyzer.UI.ViewModels
                 if (_result is null) OperationStatus = "nepornit: scopul cazului nu este completat";
                 // „Colectează tot” with a case open: said here, its own message only covers the screen without a case
                 if (LogAnalyzer.UI.Services.CollectAllState.Instance.IsRunning) LogAnalyzer.UI.Services.CollectAllState.Instance.Status = "Colectarea nu a produs date: " + RunNotice;
+                return;
+            }
+            if (CollectFromThisStation && ImportFiles.Count > 0 && !AskTwoComputers(InvestigationCasePage.TwoComputersQuestion(ImportFiles.Count)))
+            {
+                FormOpen = true;
+                NotStarted(InvestigationCasePage.TwoComputersRefused);
                 return;
             }
             // the scope of the investigation stays with its case: the case of this station gets its own only from its window (LiveCase.Configure)
@@ -622,7 +663,7 @@ namespace LogAnalyzer.UI.ViewModels
                 // Only the pipeline call (review: an error after a finished run still takes the fail-closed path of the global handler).
                 OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Failed] + " — eroare internă în analiză";
                 Log += $"Eroare internă în analiză ({ex.GetType().Name}): {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)} Cazul, dacă a apucat să fie creat, rămâne pe disc incomplet; rezultatele afișate acum, dacă există, sunt ale cazului anterior; detaliile sunt în jurnalul de pornire." + Environment.NewLine;
-                RunNotice = InvestigationCasePage.FailedNotice("eroare internă în analiză.", startedRoot, HasResult);
+                RunNotice = InvestigationCasePage.FailedNotice("eroare neprevăzută în analiză.", startedRoot, HasResult);
                 LogAnalyzer.UI.Services.StartupLog.Append(LogAnalyzer.UI.Services.StartupLog.PathIn(null, "startup_debug.log"), $"{DateTime.Now:o}  Investigation run failed: {LogAnalyzer.UI.Services.StartupLog.Redact(ex.ToString())}{Environment.NewLine}");
             }
             finally
@@ -738,7 +779,7 @@ namespace LogAnalyzer.UI.ViewModels
             // F2: Write re-verifies every evidence hash first and prints the result on page 1; F3: the PDF is then signed when a key is configured.
             var result = _result;
             if (LogAnalyzer.UI.Services.ExportAudit.Run(result.Case.Info.CaseId, "pdf", result.Findings.Count, dlg.FileName,
-                    () => InvestigationReportPdf.Write(result, dlg.FileName, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified, audience: audience)) is { } refused)
+                    () => InvestigationReportPdf.Write(result, dlg.FileName, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed, audience: audience)) is { } refused)
             {
                 ReportStatus = refused;
                 System.Windows.MessageBox.Show(refused, "Export refuzat", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
@@ -788,7 +829,8 @@ namespace LogAnalyzer.UI.ViewModels
             var items = RemoteCollection.Import(ws, check);
             if (check.Manifest!.Host.Equals(_remotePackageHost, StringComparison.OrdinalIgnoreCase)) { RemoteSteps = ""; _remotePackageHost = ""; }
             // the station zone each file got at import (the target's, from the manifest) travels with it into the case of the run
-            foreach (var i in items.Skip(1)) { var f = ws.FullPath(i.StoredPath); _importZones[f] = i.Timezone; _importCarried[f] = (i.SourceType, i.Notes); if (!ImportFiles.Contains(f)) ImportFiles.Add(f); }
+            foreach (var i in items.Skip(1)) { var f = ws.FullPath(i.StoredPath); _importZones[f] = i.Timezone; _importCarried[f] = (i.SourceType, i.Notes); }
+            AddBrought(items.Skip(1).Select(i => ws.FullPath(i.StoredPath)).ToList());
             var failed = check.Manifest!.Steps.Where(s => s.Status is not ("ok" or "absent")).Select(s => $"{s.Artifact} ({s.Error})").ToList();
             // a log that does not exist on the target (Sysmon not installed) is said as such, not as a failed step (lab SRV01 2026-11-07)
             var absent = check.Manifest.Steps.Where(s => s.Status == "absent").Select(s => s.Artifact.StartsWith("evtx:", StringComparison.Ordinal) ? s.Artifact[5..] : s.Artifact).ToList();

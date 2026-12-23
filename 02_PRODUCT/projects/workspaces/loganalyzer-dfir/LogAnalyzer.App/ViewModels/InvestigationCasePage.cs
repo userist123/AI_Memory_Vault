@@ -26,6 +26,10 @@ namespace LogAnalyzer.UI.ViewModels
                  + $"{RoText.Count(N(Severity.Medium), "medie", "medii")}, {RoText.Count(N(Severity.Low), "scăzută", "scăzute")}, {RoText.Count(N(Severity.Info), "informativă", "informative")}.";
         }
 
+        /// <summary>The same for a result: „nicio constatare” never stands alone over brought files that were not read (tester T8-1).</summary>
+        public static string SeverityLine(IReadOnlyList<Finding> findings, IReadOnlyList<EvidenceGap> gaps) =>
+            findings.Count == 0 && UnreadEvidence.Verdict(gaps) is { } unread ? unread : SeverityLine(findings);
+
         /// <summary>The order of the findings tables: the gravest first, then by time; a finding without a time after the dated ones.</summary>
         public static IEnumerable<Finding> BySeverity(IEnumerable<Finding> findings) =>
             findings.OrderByDescending(f => f.Severity).ThenBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue);
@@ -118,7 +122,8 @@ namespace LogAnalyzer.UI.ViewModels
             var gaps = ReadingNotes.Missing(all);
             if (gaps.Count == 0) return "Nu s-au înregistrat surse lipsă sau incomplete.";
             var names = gaps.Select(g => SourceNames.Of(g.Artifact)).Distinct(StringComparer.Ordinal).ToList();
-            return $"Ce nu s-a putut citi sau verifica: {RoText.Count(gaps.Count, "intrare", "intrări")} ({string.Join("; ", names.Take(MaxNamedGaps))}"
+            // tester T8-1: how many of the brought files were not read, before any other source
+            return (UnreadEvidence.Sentence(gaps) is { Length: > 0 } unread ? unread + ". " : "") + $"Ce nu s-a putut citi sau verifica: {RoText.Count(gaps.Count, "intrare", "intrări")} ({string.Join("; ", names.Take(MaxNamedGaps))}"
                  + (names.Count > MaxNamedGaps ? "; …" : "") + "). Toate, cu motivul, sunt în „Surse lipsă sau incomplete”.";
         }
 
@@ -152,6 +157,13 @@ namespace LogAnalyzer.UI.ViewModels
             "Nu s-a colectat și nu s-a analizat nimic: fără scop complet nu se creează un caz. Lipsesc: " + string.Join(", ", missing) + ". "
             + $"Completați scopul ({(thisStation ? "în fereastra „Scopul cazului stației” sau " : "")}în formularul de mai jos) și porniți din nou."
             + (shownCase is null ? "" : $" Secțiunile de mai jos arată în continuare cazul deschis dinainte („{shownCase}”), nu rezultatul acestei încercări.");
+
+        /// <summary>Asked before a start that would put two computers in one case (tester T8-3).</summary>
+        public static string TwoComputersQuestion(int brought) =>
+            $"Ați cerut și colectarea de pe această stație, și analiza a {RoText.Count(brought, "fișier adus", "fișiere aduse")}. Dacă fișierele sunt de pe altă stație, rezultatul va amesteca două calculatoare într-un singur caz. Porniți cu amândouă?";
+
+        public const string TwoComputersRefused =
+            "Nu s-a pornit nimic. Pentru probele aduse, debifați „Colectează de pe această stație”; pentru stația aceasta, goliți lista de probe aduse. Apoi porniți din nou.";
 
         public static string StoppedNotice(string? caseRoot, bool earlierShown) =>
             "Analiza a fost oprită înainte de final. " + Kept(caseRoot, earlierShown) + "Verificați datele din formular și apăsați din nou „Pornește analiza”.";

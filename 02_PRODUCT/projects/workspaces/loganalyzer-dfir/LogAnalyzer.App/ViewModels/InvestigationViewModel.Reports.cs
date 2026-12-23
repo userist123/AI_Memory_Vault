@@ -482,7 +482,7 @@ namespace LogAnalyzer.UI.ViewModels
             var dlg = new OpenFolderDialog { Title = "Folder cu o copie a discului sau cu Windows.old (se caută jurnale arhivate, jurnale și hive-uri vechi)" };
             if (dlg.ShowDialog() != true) return;
             var found = HistoricalSources.Discover(dlg.FolderName);
-            foreach (var s in found) if (!ImportFiles.Contains(s.Path)) ImportFiles.Add(s.Path);
+            AddBrought(found.Select(s => s.Path));
             Log += $"Surse istorice găsite: {found.Count} ({found.Count(s => s.Origin.Contains("arhivat"))} jurnale arhivate, {found.Count(s => s.Origin.Contains("Windows.old"))} din Windows.old).{Environment.NewLine}";
         }
 
