@@ -226,7 +226,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.NewAccount, licenseRefusal); return; }
             if (Session is not { } s) return;
-            if (Report(Place.NewAccount, AuthApp.Service.CreateAccount(s, NewAccount, NewPerson, NewIsAdministrator ? AuthRole.Administrator : AuthRole.Operator), $"Cont creat: {NewAccount} (numai card + PIN)."))
+            if (Report(Place.NewAccount, AuthApp.Service.CreateAccount(s, NewAccount, NewPerson, NewIsAdministrator ? AuthRole.Administrator : AuthRole.Operator), $"Cont creat: {NewAccount} (numai card + PIN). Pasul următor: puneți cardul persoanei în cititor, apăsați „Detectează cardul”, alegeți cardul și contul în tabele, apoi „Înregistrează cardul ales (secțiunea de sus) pentru persoana selectată”; PIN-ul îl introduce persoana. Până atunci nu se poate autentifica."))
             { NewAccount = ""; NewPerson = ""; NewIsAdministrator = false; }
         }
 

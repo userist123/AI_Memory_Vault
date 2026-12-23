@@ -288,7 +288,7 @@ public sealed class BeginnerPolish20261022Tests : IDisposable
     {
         var doc = Xaml("Views", "AuthView.xaml");
         var texts = doc.Descendants().Where(e => e.Name.LocalName == "TextBlock").Select(e => Attr(e, "Text")).ToList();
-        Assert.Contains("Contul (ex. DOMENIU\\utilizator)", texts);
+        Assert.Contains("Contul (ex. ion.popescu)", texts);
         Assert.Contains("Numele persoanei", texts);
         // 2026-12-22: the option is on „Setări”; its text says only what the code does (the old one said that the Standalone edition always refuses, while an administrator could turn that off)
         var crl = Xaml("Views", "SettingsView.xaml").Descendants().First(e => e.Name.LocalName == "CheckBox" && Attr(e, "IsChecked").Contains("MissingCrlRefuse"));

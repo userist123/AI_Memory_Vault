@@ -139,6 +139,14 @@ namespace LogAnalyzer.UI.Services
             Published?.Invoke(r);
         }
 
+        /// <summary>T13-1: the case shown was closed or reopened: the status bar no longer says what it was before.</summary>
+        public void RecordLifecycle(InvestigationResult r, bool closed)
+        {
+            var name = string.IsNullOrWhiteSpace(r.Case.Info.Name) ? r.Case.Info.CaseId : r.Case.Info.Name;
+            LastActivity = closed ? $"Caz închis, arătat pentru citire: {name} ({Counts(r)})." : $"Caz redeschis: {name} ({Counts(r)}).";
+            ActivityRecorded?.Invoke(LastActivity);
+        }
+
         private bool _inCollectAll;
         private string? _runInvestigationLine;
 
