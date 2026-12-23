@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Infrastructure;
 using LogAnalyzer.UI.Services;
 using LogAnalyzer.UI.Views;
@@ -26,23 +27,26 @@ namespace LogAnalyzer.UI.ViewModels
         // a rule of the engine keeps its number of matches and the engine its maintenance windows: two runs at once would mix them
         private static readonly object OneAtATime = new();
 
-        /// <summary>The events the rules read, by the list of the engine itself, and the registry values.</summary>
+        /// <summary>All the events the rules read, by the list of the engine itself, and all the registry values: a part at a time, however many there are.</summary>
         internal static Result Run(IDatabaseService database, IAnalysisEngine engine, CancellationToken stop = default)
         {
             var ids = AnalysisEngine.EventIds.ToList();
-            var events = database.GetEvents(AnalysisEngine.MaxEvents, 0, null!, null!, ids, stop).ToList();
-            var registry = database.GetRegistryArtifacts(AnalysisEngine.MaxRegistryValues, 0, null!, stop).ToList();
-            var scope = AnalysisEngine.ScopeText(events.Count, database.GetEventsCount(null!, null!, ids, stop), registry.Count, database.GetRegistryArtifactsCount(null!, stop));
+            int events = 0, values = 0;
+            IEnumerable<ParsedEvent> Events() { events = 0; foreach (var e in database.GetAllEvents(ids, stop)) { events++; yield return e; } }
+            IEnumerable<RegistryArtifact> Values() { foreach (var value in database.GetAllRegistryArtifacts(stop)) { values++; yield return value; } }
             lock (OneAtATime)
             {
                 stop.ThrowIfCancellationRequested();
-                // WP15a: the procedure profile (approved accounts, maintenance windows) decides whether a log clear was planned; none = unchanged.
+                // WP15a: the procedure profile (approved accounts, maintenance windows) decides whether a log clear was planned; none = unchanged. It asks for the first and the last day.
                 if (engine is AnalysisEngine profiled)
-                    profiled.MaintenancePolicy = LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.MaintenancePolicyFor(events.Where(e => e.TimeCreated != default).Select(e => new DateTimeOffset(e.TimeCreated.ToUniversalTime())));
-                var alerts = engine.AnalyzeEvents(events).ToList();
+                    profiled.MaintenancePolicy = LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.MaintenancePolicyFor(
+                        database.GetAllEvents(ids, stop).Where(e => e.TimeCreated != default).Take(1).Concat(database.GetEvents(1, 0, null!, null!, ids, stop).Where(e => e.TimeCreated != default))
+                            .Select(e => new DateTimeOffset(e.TimeCreated.ToUniversalTime())));
+                var alerts = engine.AnalyzeStored(Events()).ToList();
                 stop.ThrowIfCancellationRequested();
-                alerts.AddRange(engine.AnalyzeRegistry(registry));
+                alerts.AddRange(engine.AnalyzeRegistry(Values()));
                 stop.ThrowIfCancellationRequested();
+                var scope = AnalysisEngine.ScopeText(events, database.GetEventsCount(null!, null!, ids, stop), values, database.GetRegistryArtifactsCount(null!, stop));
                 return new(alerts, scope, engine is AnalysisEngine ran ? ran.SigmaEngine.Rules.Select(r => (r.Title, r.MatchCount)).ToList() : []);
             }
         }
@@ -89,6 +93,18 @@ namespace LogAnalyzer.UI.ViewModels
         internal static string RulesNotRun(string why) =>
             $"Regulile nu au fost verificate: {why.TrimEnd('.')}. Alertele nu sunt încărcate. Ca să le verificați acum, apăsați „Rulează evaluarea de risc” în pagina „Analiza riscului”.";
         internal static string AlertsOfCase(string caseId) => $"Alertele cazului {caseId} nu sunt încărcate. Deschideți cazul ca să le vedeți.";
+
+        /// <summary>
+        /// What a score was made from when more events are loaded than the newest that the engines beside the rules look at (<see cref="RunAnalysisAsync"/>); "" when they looked at all.
+        /// </summary>
+        /// <param name="ofCase">The alerts are the findings of a case.</param>
+        internal static string PartlyRead(int read, int total, bool ofCase, bool rulesReadAll = true) => total <= read ? ""
+            : (ofCase ? "constatările sunt ale cazului, " : rulesReadAll ? "alertele sunt din toate evenimentele încărcate, " : "")
+              + $"celelalte semne numai din cele mai noi {RoText.Number(read)} din {RoText.Count(total, "eveniment", "evenimente")}";
+
+        /// <summary>Such a score says so next to its level, and a low one is not green: what was not read can hold the signs that are missing.</summary>
+        internal static (string Level, string Colour) LevelOfAPart(ExplainableRiskAssessment risk, string partly) =>
+            ($"{risk.Level.Replace(" (", ", din citire parțială (", StringComparison.Ordinal).TrimEnd(')')}; {partly})", risk.Level.StartsWith("SCĂZUT", StringComparison.Ordinal) ? NeutralRiskColor : risk.LevelColor);
 
         /// <summary>
         /// Every page that counts the alerts or judges by them hears it here. While they are not loaded: no 0, no score and no green. A run of the rules that is not over stops and gives nothing:

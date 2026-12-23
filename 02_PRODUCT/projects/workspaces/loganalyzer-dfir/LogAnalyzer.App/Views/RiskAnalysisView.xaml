@@ -32,7 +32,7 @@
             <Button DockPanel.Dock="Right" Content="Rulează evaluarea de risc" Command="{Binding RunAiAnalysisCommand}" Style="{StaticResource AccentButtonStyle}" Padding="12,6" VerticalAlignment="Top"/>
             <StackPanel DockPanel.Dock="Left">
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Analiza riscului"/>
-                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Scor euristic din puncte fixe alese de aplicație (entropie, deghizarea proceselor, reguli YARA, cele mai grave 5 alerte). Nu este o probabilitate și nu dovedește un incident. Se analizează cel mult cele mai noi 50.000 de evenimente."/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Scor euristic din puncte fixe alese de aplicație (entropie, deghizarea proceselor, reguli YARA, cele mai grave 5 alerte). Nu este o probabilitate și nu dovedește un incident. Alertele sunt din toate evenimentele încărcate; celelalte semne, din cel mult cele mai noi 50.000."/>
             </StackPanel>
         </DockPanel>
             <Border Style="{StaticResource PageRuleStyle}"/>

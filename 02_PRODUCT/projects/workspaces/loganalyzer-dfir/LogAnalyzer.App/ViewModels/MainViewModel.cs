@@ -2141,7 +2141,7 @@ namespace LogAnalyzer.UI.ViewModels
                     var samSummary = _samAuditEngine.GetSummary(ev);
                     return new
                     {
-                        Total = ev.Count == 0 && stored.Count > 0 ? 0 : _databaseService.GetEventsCount(null, null, null), Events = ev, Anomalies = anomalies, Yara = yara, FreshAnomalies = freshAnomalies, FreshYara = freshYara, InFindings = ev.Count - fresh.Count, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
+                        Total = ev.Count == 0 && stored.Count > 0 ? 0 : _databaseService.GetEventsCount(null, null, null), Read = stored.Count, Events = ev, Anomalies = anomalies, Yara = yara, FreshAnomalies = freshAnomalies, FreshYara = freshYara, InFindings = ev.Count - fresh.Count, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
                         SamSummary = samSummary, Sam = _samAuditEngine.Analyze(ev), Dns = _dnsAuditEngine.Analyze(ev),
                         Compliance = _complianceAuditEngine.Evaluate(ev, ad, samSummary, yara.Events, anomalies.Count),
                         Deltas = _adDeltaEngine.ExtractDeltas(ev), Files = _fileServerEngine.Analyze(ev),
@@ -2177,11 +2177,14 @@ namespace LogAnalyzer.UI.ViewModels
                 AiRiskScore = evidence ? explainableRisk.TotalScore : 0;
                 AiRiskLevel = evidence ? explainableRisk.Level : eventsForAnalysis.Count > 0 ? "NEDETERMINAT (analiza nu a fost rulată în această sesiune)" : "NEDETERMINAT (nu există date analizate)";
                 AiRiskColor = evidence ? explainableRisk.LevelColor : NeutralRiskColor;
+                var partly = evidence ? PartlyRead(bg.Read, bg.Total, ofCase: caseFindings is not null, rulesReadAll: _sessionAnalysisScope.Length == 0) : "";
+                if (partly.Length > 0) (AiRiskLevel, AiRiskColor) = LevelOfAPart(explainableRisk, partly);
                 var noScore = !evidence && _workspaceCaseId.Length > 0 ? AdvancedCaseData.NoCaseScore(eventsForAnalysis.Count) : default;
                 if (noScore.Level is not null) AiRiskLevel = noScore.Level;
                 AiExecutiveSummary = evidence ? explainableRisk.ExecutiveSummaryRo + (caseFindings is not null ? CaseOverlap.Sources(caseFindings.Count, bg.InFindings) : OpenCaseId.Length > 0 ? CaseOverlap.LoadedFiles : "")
                         + (yaraMatches.NotEvaluated.Count > 0 ? $" Reguli YARA neevaluate: {yaraMatches.NotEvaluated.Count}; lipsa unei potriviri pentru ele nu înseamnă că evenimentele sunt curate." : "")
                     : eventsForAnalysis.Count > 0 ? "Nicio analiză în această sesiune: importați sau colectați jurnale ori apăsați butonul de analiză." : NoDataSummary;
+                if (partly.Length > 0) AiExecutiveSummary += $" Citire parțială: {partly}, ca și tabelele.";
                 if (noScore.Summary is not null) AiExecutiveSummary = noScore.Summary;   // an open case without a score says why, not „importați jurnale”
                 if (!AlertsLoaded) (AiRiskLevel, AiExecutiveSummary) = (NoScoreWithoutAlerts, AlertsNotLoaded);
 
@@ -2296,7 +2299,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var heatmap = MitreHeatmap;
 
                 // Înregistrare în Provenance Ledger (Hash-Chained)
-                _provenanceLedger.AppendEntry("RISK_EVALUATION_COMPLETED", "SQLite Event Store", "-", $"Evaluare risc explicabil finalizată: {(evidence ? $"Scor {AiRiskScore}/100" : "fără scor")}, {kerbFindings.Count} Kerberos, {lolbas.Count} LOLBAS, {multiCorrelations.Count} Scenarii Corelate, {heatmap.TotalObservedTechniques} Tehnici MITRE.");
+                _provenanceLedger.AppendEntry("RISK_EVALUATION_COMPLETED", "SQLite Event Store", "-", $"Evaluare risc explicabil finalizată: {(evidence ? $"Scor {AiRiskScore}/100" + (partly.Length > 0 ? $" (citire parțială: {partly})" : "") : "fără scor")}, {kerbFindings.Count} Kerberos, {lolbas.Count} LOLBAS, {multiCorrelations.Count} Scenarii Corelate, {heatmap.TotalObservedTechniques} Tehnici MITRE.");
                 ProvenanceEntries.Clear();
                 foreach (var entry in _provenanceLedger.GetEntries())
                 {
@@ -2308,7 +2311,7 @@ namespace LogAnalyzer.UI.ViewModels
                 StatusMessage = eventsForAnalysis.Count == 0 || !announce
                     ? NoAnalysisLine(LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity, LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls, Home?.RecentList.Count ?? 0, SelectedTabIndex == HomeViewModel.HomeTabIndex)
                     : ofStoredRows ? (LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity is { Length: > 0 } activity ? activity : StoredRowsJudged)
-                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, kerbFindings.Count, lolbas.Count, multiCorrelations.Count, MissingRows().Length > 0, _rulesOverStoredRows) + (_rulesOverStoredRows ? _sessionAnalysisScope : "");
+                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, kerbFindings.Count, lolbas.Count, multiCorrelations.Count, MissingRows().Length > 0, _rulesOverStoredRows, partly) + (_rulesOverStoredRows ? _sessionAnalysisScope : "");
                 if (!AlertsLoaded && (asked || _rulesOwed)) StatusMessage = AlertsNotLoaded;
                 if (evidence) _lastAnalysisLine = StatusMessage;
                 UpdateStorylineAndAptAttribution();

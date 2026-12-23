@@ -49,6 +49,57 @@ namespace LogAnalyzer.Core.Services
         }
 
         /// <summary>
+        /// The observations as alerts of a whole session: one for each event, up to <see cref="EachToldUpTo"/> of a kind on a station; the others of that kind are one more alert, which counts them.
+        /// </summary>
+        public sealed class Alerts
+        {
+            public const int EachToldUpTo = 200;
+
+            private sealed class Kind
+            {
+                public readonly List<(long Place, int Order, DetectedIssue Alert)> Told = [];
+                public readonly EventMatches Others = new();
+            }
+
+            private readonly Dictionary<(string Title, string Severity, string Station), Kind> _kinds = [];
+
+            /// <param name="place">Where the event stands among all of the session; those with the lowest places are told one by one.</param>
+            /// <param name="order">Which of the observations on the same event comes first.</param>
+            public void Add(DetectedIssue observation, long place, int order)
+            {
+                var key = (observation.Title, observation.Severity, (observation.RelatedEvents[0].MachineName ?? "").ToUpperInvariant());
+                if (!_kinds.TryGetValue(key, out var kind)) _kinds[key] = kind = new Kind();
+                int at = kind.Told.Count;
+                while (at > 0 && kind.Told[at - 1].Place > place) at--;
+                kind.Told.Insert(at, (place, order, observation));
+                if (kind.Told.Count <= EachToldUpTo) return;
+                kind.Others.Add(kind.Told[EachToldUpTo].Alert.RelatedEvents[0], kind.Told[EachToldUpTo].Place);
+                kind.Told.RemoveAt(EachToldUpTo);
+            }
+
+            public IEnumerable<DetectedIssue> Issues() => _kinds.Values.SelectMany(k => k.Told).OrderBy(t => t.Place).ThenBy(t => t.Order).Select(t => t.Alert)
+                .Concat(_kinds.Values.Where(k => k.Others.Count > 0).OrderBy(k => k.Told[0].Place).ThenBy(k => k.Told[0].Order).Select(OthersOf));
+
+            private static DetectedIssue OthersOf(Kind kind)
+            {
+                var like = kind.Told[0].Alert;
+                var count = RoText.Count(kind.Others.Count, "eveniment", "evenimente");
+                var issue = new DetectedIssue
+                {
+                    Title = $"Încă {count}: {like.Title}",
+                    Severity = like.Severity,
+                    Explanation = $"{EventRules.On(kind.Others.Earliest!)}, încă {count} de același fel, {EventSeries.Period(kind.Others.ToList().Select(e => e.TimeCreated))}. " +
+                                  $"Alte {RoText.Number(EachToldUpTo)} au fiecare alerta ei, cu titlul „{like.Title}”, unde scrie ce înseamnă; alerta aceasta le numără pe celelalte.",
+                    MitreTechniqueId = like.MitreTechniqueId,
+                    MitreTacticName = like.MitreTacticName,
+                    Status = AlertStatus.Nouă,
+                };
+                kind.Others.AttachTo(issue);
+                return issue;
+            }
+        }
+
+        /// <summary>
         /// Observațiile din evenimentele analizate, câte una pentru fiecare eveniment în care se văd.
         /// </summary>
         public List<DetectedIssue> DetectAnomalies(IEnumerable<ParsedEvent> events)

@@ -35,7 +35,7 @@ public sealed class SessionAnalysisInputTests : IDisposable
         db.SaveEvents(noise.Append(added));
 
         var ids = AnalysisEngine.EventIds.ToList();
-        var given = db.GetEvents(AnalysisEngine.MaxEvents, 0, null!, null!, ids).ToList();
+        var given = db.GetAllEvents(ids, default).ToList();
         Assert.Equal(4728, Assert.Single(given).EventId);
         var issue = Assert.Single(new AnalysisEngine().AnalyzeEvents(given));
         Assert.Equal(("Medium", "T1098"), (issue.Severity, issue.MitreTechniqueId));

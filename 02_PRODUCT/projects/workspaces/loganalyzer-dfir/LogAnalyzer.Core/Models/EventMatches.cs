@@ -13,28 +13,37 @@ namespace LogAnalyzer.Core.Models
     {
         public const int Cap = 200;
 
-        private readonly List<ParsedEvent> _first = new();
-        private ParsedEvent? _earliest, _latest;
+        private readonly List<(long Place, ParsedEvent Event)> _first = new();
+        private (long Place, ParsedEvent Event)? _earliest, _latest;
 
         public int Count { get; private set; }
 
-        public ParsedEvent? Earliest => _earliest ?? _first.FirstOrDefault();
+        public ParsedEvent? Earliest => _earliest?.Event ?? _first.FirstOrDefault().Event;
 
-        public void Add(ParsedEvent ev)
+        public void Add(ParsedEvent ev) => Add(ev, Count);
+
+        /// <param name="place">Where the event stands in the list it comes from, when the events are not added in that order: the first ones of the list are held, as when they are.</param>
+        public void Add(ParsedEvent ev, long place)
         {
             Count++;
-            if (_first.Count < Cap) _first.Add(ev);
+            int at = _first.Count;
+            while (at > 0 && _first[at - 1].Place > place) at--;
+            if (at < Cap)
+            {
+                _first.Insert(at, (place, ev));
+                if (_first.Count > Cap) _first.RemoveAt(Cap);
+            }
             if (ev.TimeCreated == default) return;
             var t = EventTimeText.ToUtc(ev.TimeCreated);
-            if (_earliest is null || t < EventTimeText.ToUtc(_earliest.TimeCreated)) _earliest = ev;
-            if (_latest is null || t > EventTimeText.ToUtc(_latest.TimeCreated)) _latest = ev;
+            if (_earliest is not { } e || EventTimeText.ToUtc(e.Event.TimeCreated) is var first && (t < first || t == first && place < e.Place)) _earliest = (place, ev);
+            if (_latest is not { } l || EventTimeText.ToUtc(l.Event.TimeCreated) is var last && (t > last || t == last && place < l.Place)) _latest = (place, ev);
         }
 
         /// <summary>The held events by time, those without a time last.</summary>
         public List<ParsedEvent> ToList()
         {
-            var ends = new[] { _earliest, _latest }.OfType<ParsedEvent>().Distinct().ToList();
-            var held = ends.Concat(_first.Where(e => !ends.Contains(e)).Take(Cap - ends.Count));
+            var ends = new[] { _earliest?.Event, _latest?.Event }.OfType<ParsedEvent>().Distinct().ToList();
+            var held = ends.Concat(_first.Select(h => h.Event).Where(e => !ends.Contains(e)).Take(Cap - ends.Count));
             return held.OrderBy(e => e.TimeCreated == default).ThenBy(e => EventTimeText.ToUtc(e.TimeCreated)).ToList();
         }
 

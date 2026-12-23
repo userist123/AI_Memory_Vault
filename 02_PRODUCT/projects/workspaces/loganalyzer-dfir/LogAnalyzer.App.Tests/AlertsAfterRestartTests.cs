@@ -391,6 +391,42 @@ public sealed class AlertsAfterRestartTests : IDisposable
         Assert.True(longest < 5000, $"{longest} ms");
     }
 
+    /// <summary>T16-2: the rules read every event, the engines beside them the newest 50.000. A low score of a part of the log is not shown as that of all of it.</summary>
+    [Fact]
+    public void A_score_of_a_part_of_the_log_says_so_next_to_the_level_and_is_not_green()
+    {
+        ParsedEvent Row(int i) => new() { EventId = 5156, ProviderName = "Microsoft-Windows-Security-Auditing", MachineName = "LAB-PC", TimeCreated = T0.AddSeconds(i), Message = "x" };
+        Database().SaveEvents(Enumerable.Range(0, 50_000).Select(Row));
+        var vm = Start(Database());
+        Call(vm, "RunRulesOverStoredRows");
+        Until(() => vm.AiHasEvidence, "the score of everything");
+        Assert.Equal((5, "SCĂZUT (scor euristic)", ThemeColors.Success), (vm.AiRiskScore, vm.AiRiskLevel, vm.AiRiskColor));
+        Assert.DoesNotContain("parțială", vm.AiExecutiveSummary);
+
+        Database().SaveEvents(Enumerable.Range(50_000, 20).Select(Row));
+        vm = Start(Database());
+        Call(vm, "RunRulesOverStoredRows");
+        Until(() => vm.AiHasEvidence, "the score of a part");
+        const string read = "alertele sunt din toate evenimentele încărcate, celelalte semne numai din cele mai noi 50.000 din 50.020 de evenimente";
+        Assert.Equal((5, "SCĂZUT, din citire parțială", "scor euristic; " + read, MainViewModel.NeutralRiskColor), (vm.AiRiskScore, vm.AiRiskVerdict, vm.AiRiskVerdictNote, vm.AiRiskColor));
+        Assert.EndsWith($" Citire parțială: {read}, ca și tabelele.", vm.AiExecutiveSummary);
+        Assert.Contains(vm.ProvenanceEntries, e => e.Details.Contains($"Scor 5/100 (citire parțială: {read})"));
+        var pressed = vm.RunAiAnalysis();
+        Until(() => pressed.IsCompleted, "the button");
+        Assert.Equal($"Regulile au fost verificate asupra datelor rămase în baza de lucru: scorul lor de risc este 5 din 100, din citire parțială: {read}. În datele încărcate nu s-au găsit alerte, iar în cele mai noi evenimente nu s-au găsit " +
+                     "atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau scenarii posibile de atac.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void The_words_of_a_partial_reading_are_true_for_a_case_and_for_a_high_score()
+    {
+        Assert.Equal("", MainViewModel.PartlyRead(120, 120, ofCase: false));
+        Assert.Equal("constatările sunt ale cazului, celelalte semne numai din cele mai noi 50.000 din 312.004 evenimente", MainViewModel.PartlyRead(50_000, 312_004, ofCase: true));
+        Assert.Equal("celelalte semne numai din cele mai noi 50.000 din 60.000 de evenimente", MainViewModel.PartlyRead(50_000, 60_000, ofCase: false, rulesReadAll: false));
+        var high = new ExplainableAiRiskEngine().Evaluate(Enumerable.Range(0, 5).Select(i => new DetectedIssue { Title = "a" + i, Severity = "Critical" }), 0, 0, 0, 0);
+        Assert.Equal(("CRITIC, din citire parțială (scor euristic; numai o parte)", high.LevelColor), MainViewModel.LevelOfAPart(high, "numai o parte"));
+    }
+
     // ───────────── the places that cannot be run without a window ─────────────
 
     private static string Source(params string[] path) => File.ReadAllText(Path.Combine([AppSource.Dir(), .. path]));
