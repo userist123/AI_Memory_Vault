@@ -1,7 +1,7 @@
 # Politica de redactare la export (master plan 6.15)
 
-Cod: `LogAnalyzer.Dfir.Core/Privacy/Redaction.cs` și `PiiMasker` (categoriile și restaurarea celor păstrate). Interfață: pagina „Raport și arhivă” din
-„Investigație completă”, secțiunea „Export cu date personale mascate”. Teste: `RedactionPolicyTests` (6).
+Cod: `LogAnalyzer.Dfir.Core/Privacy/Redaction.cs` și `PiiMasker` (categoriile și restaurarea celor păstrate). Interfață: pagina „Investigație completă (caz)”,
+secțiunea „Semnătură, arhivă, partajare”, „Export cu date personale mascate”. Teste: `RedactionPolicyTests` (6).
 
 ## Ce face
 
@@ -39,6 +39,7 @@ Cod: `LogAnalyzer.Dfir.Core/Privacy/Redaction.cs` și `PiiMasker` (categoriile �
 - `Redactions.List` citește înregistrările așa cum sunt pe disc. Amprenta fiecăreia este în auditul cazului (`record_sha256`), dar lista nu o reverifică. Fișierele sunt doar pentru citire, iar o modificare se vede comparând cu auditul.
 
 - Detectarea datelor personale este cea a `PiiMasker`: numele învățate din câmpurile cunoscute ale cronologiei, plus tiparele (IP, e-mail, SID, căi de profil, seriale). Un nume scris doar în text liber, care nu apare nicăieri într-un câmp cunoscut, poate rămâne nemascat. Previzualizarea există ca să fie văzut.
+- Un cont numit printr-un cuvânt obișnuit („arhiva”) este înlocuit numai unde textul îl arată ca pe un cont („contul arhiva”, „DOMENIU\arhiva”). Un nume lipit de un număr apare ca „Utilizator-1_2024”.
 - O mascare ireversibilă păstrează egalitatea: două apariții ale aceleiași valori au același pseudonim. Aceasta este o alegere, pentru ca exportul să rămână corelabil.
 - **Reziduuri acceptate (revizuire independentă, 2 runde, 2026-11-08):**
   - Cu utilizatorii păstrați, o persoană din registrul de utilizatori se pune la loc cu numele complet.

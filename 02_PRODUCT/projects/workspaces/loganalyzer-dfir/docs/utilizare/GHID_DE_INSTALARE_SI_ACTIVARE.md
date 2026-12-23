@@ -314,6 +314,8 @@ Conturile se administrează în pagina „Autentificare și conturi”, de un ad
 3. **Contul.** La „Cont nou” scrieți contul și numele persoanei, bifați „administrator global” dacă este cazul, apoi „Adaugă persoana (creează contul)”.
 4. **Cardul.** Introduceți cardul, apăsați „Detectează cardul”, alegeți certificatul, selectați persoana, apoi „Înregistrează cardul ales (secțiunea de sus) pentru persoana selectată”. Persoana introduce PIN-ul în fereastra Windows / SafeNet.
 
+Un nume scris greșit se corectează în aceeași pagină: alegeți contul, scrieți numele corect și apăsați „Corectează numele”; jurnalul păstrează ambele nume.
+
 Dezactivarea unui cont sau a unui card încheie în câteva secunde sesiunea deschisă cu el.
 
 ### Blocarea sesiunii
