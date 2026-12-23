@@ -200,7 +200,7 @@ public sealed class WorkflowTabWave19Tests : IDisposable
         Assert.Equal("Decizia pentru F-002: fals pozitiv.", page.DecisionAnswer);
         Assert.Contains(" · 0 critice · 1 ridicată · 1 respinsă de revizor · 2 constatări · ", page.Summary);
         Assert.EndsWith(end, page.Summary);   // the state of the case stays after it
-        Assert.EndsWith(" Dintre ele, una este respinsă de revizor ca fals pozitiv.", page.CardCounts);
+        Assert.Equal("2 constatări: 0 critice, 1 ridicată, 0 medii, 0 scăzute, 0 informative, 1 respinsă de revizor ca fals pozitiv.", page.CardCounts);   // as the line above and „Acasă” below count (T18)
         Assert.StartsWith("RIDICATĂ · ", page.CardGravest[0]);
         Assert.DoesNotContain(page.CardGravest, l => l.StartsWith("CRITICĂ", StringComparison.Ordinal));
         Assert.Single(page.CardGravest, l => l.StartsWith($"Respinsă de revizor ca fals pozitiv: {Me} · ", StringComparison.Ordinal) && l.EndsWith("(F-002)", StringComparison.Ordinal));
@@ -219,7 +219,71 @@ public sealed class WorkflowTabWave19Tests : IDisposable
         Assert.True(page.ShowLoaded(CaseLoader.OpenAsync(first).GetAwaiter().GetResult().Case!));   // the same case, read again: what was begun stays
         Assert.Equal(((int)FindingDecision.FalsePositive, "început aici"), (page.SelectedDecision, page.WorkflowReason));
         Assert.True(page.ShowLoaded(CaseLoader.OpenAsync(second).GetAwaiter().GetResult().Case!));
-        Assert.Equal((0, ""), (page.SelectedDecision, page.WorkflowReason));
+        Assert.Equal((-1, ""), (page.SelectedDecision, page.WorkflowReason));
+    }
+
+    // ---- T18, R21B-1 ----
+
+    [Fact]
+    public void No_decision_waits_already_taken_and_without_a_choice_nothing_is_recorded()
+    {
+        var ws = InReview();
+        var page = Page(ws.Root, F("F-001", "R-1", "Program fără licență"));
+        Assert.Equal(-1, page.SelectedDecision);
+        page.WorkflowReason = "văzută";
+        foreach (var none in new[] { -1, 4 })
+        {
+            page.SelectedDecision = none;
+            page.WorkflowReviewChosenCommand.Execute(page.WorkflowReviews.ToArray());
+            Assert.Equal("Alegeți întâi decizia din lista „Decizia”: nu s-a înregistrat nimic.", page.DecisionAnswer);
+            Assert.Equal((true, "fără decizie", "văzută"), (page.WorkflowReviews.Single().Pending, page.WorkflowReviews.Single().DecisionText, page.WorkflowReason));
+        }
+        Assert.Empty(new CaseWorkflow(ws).Load().Reviews);
+
+        page.SelectedDecision = (int)FindingDecision.Confirmed;
+        page.WorkflowReviewChosenCommand.Execute(page.WorkflowReviews.ToArray());
+        Assert.Equal("Decizia pentru F-001: confirmată.", page.DecisionAnswer);
+
+        var view = System.Xml.Linq.XDocument.Load(Path.Combine(DesignSweepTests.AppDir(), "Views", "InvestigationView.xaml"));
+        var hint = Assert.Single(view.Descendants(), e => (string?)e.Attribute("Text") == "alegeți decizia");
+        var shown = Assert.Single(hint.Descendants(), e => e.Name.LocalName == "DataTrigger");
+        Assert.Equal(("{Binding SelectedDecision}", "-1"), ((string?)shown.Attribute("Binding"), (string?)shown.Attribute("Value")));
+    }
+
+    [Fact]
+    public void A_rejection_given_for_other_evidence_is_asked_again_and_the_finding_is_grave_until_then()
+    {
+        static Finding Stopped(int events) => new()
+        {
+            FindingId = "F-001", RuleId = "R-1", Title = "Antivirus oprit", Severity = Severity.High, Description = "d",
+            SupportingEvidence = [.. Enumerable.Range(1, events).Select(n => new EvidenceRef("EV-0001", $"înregistrarea {n}", "oprire"))],
+        };
+        var ws = InReview();
+        var page = Page(ws.Root, Stopped(1), F("F-002", "R-2", "Notă", Severity.Low));
+        page.SelectedDecision = (int)FindingDecision.FalsePositive;
+        page.WorkflowReason = "oprire planificată";
+        page.WorkflowReviewChosenCommand.Execute(page.WorkflowReviews.ToArray());
+        Assert.Contains(", 0 ridicate, ", page.CardCounts);
+
+        ws.Audit("investigation.start", "profile=Quick");
+        Assert.False(Page(ws.Root, Stopped(1)).WorkflowReviews.Single().Pending);   // the same evidence: the decision holds
+        page = Page(ws.Root, Stopped(2), F("F-002", "R-2", "Notă", Severity.Low));
+        var row = page.WorkflowReviews.Single();
+        Assert.Equal((true, "", "fără decizie: decizia dată era pentru alte probe; hotărâți din nou"), (row.Pending, row.Reviewer, row.DecisionText));
+        Assert.Equal("2 constatări: 0 critice, 1 ridicată, 0 medii, 1 scăzută, 0 informative.", page.CardCounts);
+        Assert.StartsWith("RIDICATĂ · ", page.CardGravest[0]);
+        Assert.Contains("; F-001: decizia dată era pentru alte probe; hotărâți din nou", page.WorkflowChecklist.Single(i => i.Id == "findings").Detail);
+    }
+
+    [Fact]
+    public void When_every_finding_is_rejected_the_card_counts_none_of_them_as_grave()
+    {
+        var page = Page(InReview().Root, F("F-001", "R-1", "Program fără licență"), F("F-002", "R-2", "Stick necunoscut", Severity.Critical));
+        page.SelectedDecision = (int)FindingDecision.FalsePositive;
+        page.WorkflowReason = "văzute împreună";
+        page.WorkflowReviewChosenCommand.Execute(page.WorkflowReviews.ToArray());
+        Assert.Equal("2 constatări: 0 critice, 0 ridicate, 0 medii, 0 scăzute, 0 informative, 2 respinse de revizor ca fals pozitive.", page.CardCounts);
+        Assert.Contains(" · 0 critice · 0 ridicate · 2 respinse de revizor · 2 constatări · ", page.Summary);
     }
 
     [Fact]

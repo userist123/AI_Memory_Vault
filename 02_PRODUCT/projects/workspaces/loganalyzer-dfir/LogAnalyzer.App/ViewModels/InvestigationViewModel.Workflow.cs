@@ -60,7 +60,8 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string? _selectedNextStage;
         [ObservableProperty] private CaseTaskItem? _selectedWorkflowTask;
         [ObservableProperty] private WorkflowReviewRow? _selectedWorkflowReview;
-        [ObservableProperty] private int _selectedDecision;
+        /// <summary>-1 until the reviewer chooses: a list that started on „confirmată” recorded a decision nobody had taken.</summary>
+        [ObservableProperty] private int _selectedDecision = -1;
 
         // a closed case (tester T10-8): the way back is a step of its own, asked with its reason
         [ObservableProperty] private bool _isWorkflowSelected;
@@ -144,7 +145,7 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var f in _result.Findings.Where(f => f.Severity >= wf.Policy.ReviewFrom || f.Verification?.State is StandardState.Contradicted or StandardState.Rejected)
                                               .OrderByDescending(f => f.Verification?.State is StandardState.Contradicted or StandardState.Rejected).ThenByDescending(f => f.Severity))
             {
-                var r = s.ReviewOf(f);   // not the one given for another finding that had this number before a new analysis (R18B-5)
+                var r = s.ReviewOf(f);   // only one that counts: not one given for another finding (R18B-5) or for other evidence (R21B-1)
                 WorkflowReviews.Add(new WorkflowReviewRow(f.FindingId, LogAnalyzer.Dfir.Presentation.SeverityLabels.Icon(f.Severity) + " " + LogAnalyzer.Dfir.Presentation.SeverityLabels.Romanian(f.Severity),
                     (f.Verification?.State is StandardState.Contradicted ? "[CONTRAZISĂ de verificare] " : f.Verification?.State is StandardState.Rejected ? "[RESPINSĂ de verificare] " : "") + f.Title,
                     r is null ? "fără decizie" + (s.OtherDecision(f) is { } other ? ": " + other : "") : CaseWorkflow.Label(r.Decision) + (r.Reason.Length > 0 ? ": " + r.Reason : ""), r?.Reviewer ?? "",
@@ -386,7 +387,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { Answer(WorkflowPart.Decisions, licenseRefusal); return; }   // planner #9 item 6 review r2: read-only mode
             if (NoCase(WorkflowPart.Decisions)) return;
             if (_reviewRows.Count == 0) { Answer(WorkflowPart.Decisions, "Alegeți în tabelul de mai jos una sau mai multe constatări."); return; }
-            var d = Enum.GetValues<FindingDecision>()[Math.Clamp(SelectedDecision, 0, 3)];
+            if (!Enum.IsDefined((FindingDecision)SelectedDecision)) { Answer(WorkflowPart.Decisions, "Alegeți întâi decizia din lista „Decizia”: nu s-a înregistrat nimic."); return; }
+            var d = (FindingDecision)SelectedDecision;
             var done = new List<string>();
             Report(WorkflowPart.Decisions, () =>
             {

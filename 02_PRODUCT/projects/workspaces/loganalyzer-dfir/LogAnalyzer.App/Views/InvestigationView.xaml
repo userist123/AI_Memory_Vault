@@ -1174,10 +1174,24 @@
                         <TextBlock Text="Constatări importante: decizia revizorului" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock Text="Alegeți în tabel una sau mai multe constatări (cu Ctrl sau Shift) și scrieți motivul sus, în „Motiv, justificare sau notă”: toate primesc aceeași decizie, cu același motiv." TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" Visibility="{Binding IsWorkflowOpen, Converter={StaticResource BoolToVis}}"/>
                         <WrapPanel Margin="0,4,0,4" Visibility="{Binding IsWorkflowOpen, Converter={StaticResource BoolToVis}}">
-                            <StackPanel Style="{StaticResource FieldPairStyle}">
-                                <TextBlock Text="Decizia:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <ComboBox ItemsSource="{Binding WorkflowDecisionNames}" SelectedIndex="{Binding SelectedDecision}" MinWidth="200" AutomationProperties.Name="Decizia pentru constatare"/>
-                            </StackPanel>
+                            <Grid>
+                                <StackPanel Style="{StaticResource FieldPairStyle}">
+                                    <TextBlock Text="Decizia:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox ItemsSource="{Binding WorkflowDecisionNames}" SelectedIndex="{Binding SelectedDecision}" MinWidth="200" AutomationProperties.Name="Decizia pentru constatare" x:Name="WorkflowDecisionBox"/>
+                                </StackPanel>
+                                <!-- over the list, while nothing is chosen: no decision waits there already taken (T18) -->
+                                <TextBlock Text="alegeți decizia" Width="{Binding ActualWidth, ElementName=WorkflowDecisionBox}" Padding="10,0,28,0" HorizontalAlignment="Right" VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{StaticResource TextMutedBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Setter Property="Margin" Value="0,0,10,4"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedDecision}" Value="-1"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
                             <Button Content="Înregistrează decizia" Command="{Binding WorkflowReviewChosenCommand}" CommandParameter="{Binding SelectedItems, ElementName=WorkflowReviewGrid}" Padding="14,6" AutomationProperties.Name="Înregistrează decizia pentru constatarea aleasă"/>
                         </WrapPanel>
                         <TextBlock Text="{Binding DecisionAnswer}" Style="{StaticResource WorkflowAnswerStyle}" AutomationProperties.HelpText="Răspunsul la decizie"/>

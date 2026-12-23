@@ -64,7 +64,7 @@ namespace LogAnalyzer.UI.ViewModels
             finally { _suppressFill = false; }
             SelectedSavedView = null; CompareViewName = null; NewViewName = ""; AnnotationText = ""; TimelineNotesLine = "";
             SelectedEntity = null; GraphSearch = ""; PathFrom = ""; PathTo = "";
-            SelectedWorkflowTask = null; SelectedWorkflowReview = null; SelectedDecision = 0; WorkflowReason = ""; NewTaskTitle = ""; NewTaskAssignee = ""; NewParticipantAccount = "";
+            SelectedWorkflowTask = null; SelectedWorkflowReview = null; SelectedDecision = -1; WorkflowReason = ""; NewTaskTitle = ""; NewTaskAssignee = ""; NewParticipantAccount = "";
             RevealRecordId = ""; RevealPseudonym = ""; RevealReason = ""; RedactionPreviewRows.Clear(); RedactionPreviewLine = "";
             _ruleRun = null; _ruleBaseline = null; _ruleRunText = ""; RuleLabLines.Clear(); RuleLabProblem = false; RuleLabSummary = RuleLabStart;
             MemoryRunLines.Clear();

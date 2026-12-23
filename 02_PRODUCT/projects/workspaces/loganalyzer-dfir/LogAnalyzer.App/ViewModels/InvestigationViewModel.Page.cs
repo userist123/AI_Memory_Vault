@@ -167,10 +167,19 @@ namespace LogAnalyzer.UI.ViewModels
             AirGapSummary = AirGapFindings.Count == 0
                 ? "Integritate air-gap: nu s-a observat nimic în sursele colectate; asta nu dovedește că nu s-a întâmplat nimic (jurnalele au o istorie limitată; unele canale pot lipsi, vezi „Surse lipsă sau incomplete”)."
                 : $"Integritate air-gap: {RoText.CountFem(AirGapFindings.Count, "constatare", "constatări")}, din care grave: {Graves(AirGapFindings)}.";
-            CardCounts = InvestigationCasePage.SeverityLine(r.Findings, r.Gaps) + (rejected.Count == 0 ? "" : $" Dintre ele, {ClosureSection.RejectedAre(rejected.Count)}.");
+            CardCounts = rejected.Count == 0 ? InvestigationCasePage.SeverityLine(r.Findings, r.Gaps) : CountsWithRejected(r.Findings.Count, standing);
             CardGravest.Clear();
             foreach (var s in rejected.Count == 0 ? InvestigationCasePage.Gravest(r) : Gravest(r, standing, rejected)) CardGravest.Add(s);
             CardMore = standing.Count > InvestigationCasePage.MaxGravest ? InvestigationCasePage.MoreLine(r.Findings.Count) : "";
+        }
+
+        /// <summary>The counts once the reviewer rejected some: the rejected ones apart, as on „Acasă”, in the status line and in the report, so every page tells the same number of grave findings (T18).</summary>
+        private static string CountsWithRejected(int all, IReadOnlyList<Finding> standing)
+        {
+            int N(Severity s) => standing.Count(f => f.Severity == s);
+            return $"{RoText.Count(all, "constatare", "constatări")}: {RoText.Count(N(Severity.Critical), "critică", "critice")}, {RoText.Count(N(Severity.High), "ridicată", "ridicate")}, "
+                 + $"{RoText.Count(N(Severity.Medium), "medie", "medii")}, {RoText.Count(N(Severity.Low), "scăzută", "scăzute")}, {RoText.Count(N(Severity.Info), "informativă", "informative")}, "
+                 + $"{RoText.Count(all - standing.Count, "respinsă de revizor ca fals pozitiv", "respinse de revizor ca fals pozitive")}.";
         }
 
         /// <summary>As <see cref="InvestigationCasePage.Gravest(InvestigationResult)"/>, over the findings that stand; the grave ones that the reviewer rejected follow, with the decision.</summary>
