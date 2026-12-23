@@ -68,6 +68,8 @@ public static class InvestigationReportPdf
         var integrity = ReportIntegrity.Check(r);
         if (pre.BlocksConfirmed && integrity.AllIntact) integrity = integrity with { AllIntact = false, Banner = integrity.Banner + " " + pre.Line };
         var accountOfSid = LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(r.Timeline);
+        bool open = !CaseLoader.IsClosed(r.Case);   // until a case.closed entry exists in the audit chain the report is a working document
+        var closure = ClosureSection.Of(r.Case, !open);
         if (masker is not null)
         {
             // the sentences name the users register's people beside the accounts; the register is not in the timeline, so a masked export learns them first
@@ -75,6 +77,8 @@ public static class InvestigationReportPdf
             // what the report prints and the timeline does not carry: the findings, the evidence index, the case and the collection runs
             masker.Learn(info, r.Findings, r.Case.LoadEvidence());
             InvestigationMasking.LearnRuns(masker, r.AcquisitionRuns);
+            // the people of the case's stages, last: the pseudonyms given above stay the ones of the other masked exports
+            foreach (var who in closure is null ? [] : ClosureSection.Accounts(closure)) _ = who.Contains(' ') && !who.Contains('\\') ? masker.KnownPerson(who) : masker.KnownUser(who);
         }
         string Worded(string s) => brief ? InvestigationReportPdfShort.FoldersInWords(s) : s;
         // the numbers of the files say nothing to a reader whose report has no list of the evidence
@@ -100,6 +104,7 @@ public static class InvestigationReportPdf
             .GroupBy(t => (t.EvidenceId, t.Locator)).ToDictionary(g => g.Key, g => g.First()));
         var station = LogAnalyzer.Dfir.Analysis.StationIdentity.FromEvidence(r.Timeline, info.Host, new EvidenceStations(r.Case, r.Timeline).CaseStation);   // the evidence's station, not the examiner's machine (review I1)
         var summary = InvestigationReportText.Summarize(r, integrity, zone, accountOfSid);
+        bool unfinished = InvestigationReportText.NotFinished(r).Length > 0;
         var mistakes = InvestigationReportText.Mistakes(others);
         var ruleMistakes = InvestigationReportText.RuleMistakes(r.Detections, r.RulesUsed);   // planner #11 A7: high-level rule matches count as mistakes too
         int mistakeTotal = mistakes.Count + ruleMistakes.Count;
@@ -144,7 +149,6 @@ public static class InvestigationReportPdf
                 string title = W($"Raport de investigație — {info.Name}" + (audience == LogAnalyzer.Dfir.Reporting.ReportAudience.Everything ? "" : $" · {LogAnalyzer.Dfir.Reporting.ReportAudiences.Label(audience)}"));
                 string sub = W(InvestigationReportText.CaseLine(info, station.Line, investigator));
                 string masked = masker is null ? "" : "EXPORT CU DATE PERSONALE MASCATE (pseudonime consecvente)";
-                bool open = !CaseLoader.IsClosed(r.Case);   // until a case.closed entry exists in the audit chain the report is a working document
                 if (marked) { printed.Add(W(markingLine)); h.Item().AlignCenter().Text(W(markingLine)).Bold().FontSize(8).FontColor("#b91c1c"); }
                 printed.Add(title); printed.Add(sub); printed.Add(zoneLine);
                 // page 1: the title block; from page 2 on one line
@@ -353,7 +357,8 @@ public static class InvestigationReportPdf
                     P(sc, scopeLines[0]).Bold().FontColor(scopeOk ? Ink : "#b45309");
                     foreach (var l in scopeLines.Skip(1)) P(sc, l).FontSize(7.5f);
                 });
-                // Red: a source changed or vanished. Amber: every hash matches, but a source was empty or of an unexpected format (not interpreted).
+                if (closure is not null) P(col, ClosureSection.Line(closure, zone)).FontSize(8).Bold().FontColor(open || closure.Problem.Length > 0 ? "#92400e" : Ink);
+                // Red: a source changed or vanished. Amber: every hash matches, but a source was empty or of an unexpected format (not interpreted), or has the name of a file that was already deleted.
                 var (ibg, iborder, ifg) = !integrity.AllIntact ? ("#fef2f2", "#b91c1c", "#7f1d1d")
                                         : integrity.HasNotices ? ("#fffbeb", "#d97706", "#78350f")
                                         : ("#ecfdf5", "#10b981", "#065f46");
@@ -421,14 +426,14 @@ public static class InvestigationReportPdf
                 {
                     Head(InvestigationReportPdfShort.GapsHeading);
                     var missing = ReadingNotes.Missing(r.Gaps);
-                    P(col, missing.Count == 0 ? "Nicio sursă lipsă raportată." : InvestigationReportPdfShort.GapsIntro).FontSize(7.5f).FontColor(Muted);
+                    P(col, missing.Count > 0 ? InvestigationReportPdfShort.GapsIntro : unfinished ? InvestigationReportText.GapsNotWhole : "Nicio sursă lipsă raportată.").FontSize(7.5f).FontColor(Muted);
                     foreach (var l in InvestigationReportPdfShort.GapLines(missing)) P(col, "• " + l).FontSize(8);
                 }
                 else if (S(LogAnalyzer.Dfir.Reporting.ReportSection.Gaps))
                 {
                     Head("Surse lipsă sau incomplete (înaintea constatărilor: limitează ce se poate afirma)");
                     var missing = ReadingNotes.Missing(r.Gaps);
-                    if (missing.Count == 0) P(col, "Nicio sursă lipsă raportată.").FontColor(Muted);
+                    if (unfinished || missing.Count == 0) P(col, unfinished ? InvestigationReportText.GapsNotWhole : "Nicio sursă lipsă raportată.").FontColor(Muted);
                     foreach (var g in missing)
                         P(col, RoText.FixSentences($"{LogAnalyzer.Dfir.Language.SourceNames.WithId(RoText.CleanPathsInText(g.Artifact))} — {RoLabels.Source(g.Status)}: {Sentence(RoText.CleanPathsInText(g.Reason))} Impact: {Sentence(g.Impact)} {(g.AlternativeSource.Length > 0 ? "Sursă alternativă: " + Sentence(g.AlternativeSource) : "")}".TrimEnd())).FontSize(7.5f);
                     if (ReadingNotes.Lines(r.Gaps) is { Count: > 0 } readingNotes)
@@ -652,6 +657,12 @@ public static class InvestigationReportPdf
                         P(col, $"{i.EvidenceId} {InvestigationReportText.SpecStatusRomanian(i.SpecStatus)}" + (i.Detail.Length > 0 ? $" · {RoText.CleanPathsInText(i.Detail)}" : "")).FontSize(7.5f).FontColor(i.CanParse ? "#1e293b" : "#b91c1c");
                     if (r.RejectedFindings.Count > 0)
                         P(col, $"{RoText.Count(r.RejectedFindings.Count, "constatare", "constatări")} {(r.RejectedFindings.Count == 1 ? "a fost respinsă" : "au fost respinse")} pentru că nu trimit la elemente de probă din caz (detalii în findings.json).").FontSize(7.5f).Italic();
+                }
+                // T10-2: who answers for the case: who closed it, who approved, what was decided about the findings; the report of the management has the line above
+                if (closure is not null && audience != LogAnalyzer.Dfir.Reporting.ReportAudience.Management)
+                {
+                    Head(ClosureSection.Heading);
+                    foreach (var l in ClosureSection.Lines(closure, r.Findings, zone)) P(col, l).FontSize(8);
                 }
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.LegalNotes))
                 {

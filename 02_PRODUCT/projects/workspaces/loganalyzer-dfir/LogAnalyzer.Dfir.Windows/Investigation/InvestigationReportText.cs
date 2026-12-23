@@ -578,6 +578,36 @@ public static class InvestigationReportText
         return reason.Length > 0 ? $"{name} — {reason}" : name;
     }
 
+    /// <summary>
+    /// How the analysis behind these results ended, when it did not come to its end (stopped, failed, refused, never made, not known): the first words of page 1. Empty after an analysis that
+    /// ended, also in part, and for a result that says nothing about itself.
+    /// </summary>
+    public static string NotFinished(InvestigationResult r)
+    {
+        var reason = RoText.CleanPathsInText(r.StateReason).Replace(OlderFindings, "", StringComparison.Ordinal).Trim().TrimEnd('.', ' ');
+        return r.State switch
+        {
+            OperationState.Completed or OperationState.Partial => "",
+            OperationState.NotStarted when reason.Length == 0 => "",
+            OperationState.NotStarted when reason.Contains("necunoscută", StringComparison.Ordinal) => "Nu se știe dacă analiza s-a încheiat: "
+                + (reason.Contains("lipsește", StringComparison.Ordinal) ? "din caz lipsește fișierul run_state.json." : "fișierul run_state.json nu este cel scris de analiza acestui caz."),
+            OperationState.NotStarted => "Analiza nu a fost făcută pentru acest caz.",
+            // the reason of a run cut short says it whole, with the hour; an analysis whose findings are gone from the case did end
+            _ when reason.Contains("nu s-a încheiat", StringComparison.Ordinal) || reason.StartsWith("Constatările ultimei analize", StringComparison.Ordinal) => reason + ".",
+            OperationState.Cancelled => "Analiza nu s-a încheiat: a fost oprită de operator.",
+            OperationState.Blocked => $"Analiza nu s-a putut face: {LowerFirst(reason)}.",
+            _ => reason.Length == 0 ? "Analiza nu s-a încheiat." : $"Analiza nu s-a încheiat: {LowerFirst(reason)}.",
+        };
+    }
+
+    /// <summary>The words with which the loader of the case says that the run cut short left the findings of the one before it.</summary>
+    private const string OlderFindings = "Constatările arătate sunt ale analizei dinainte";
+
+    /// <summary>Said in the place of „nicio sursă lipsă” when the analysis did not end: what it had not read yet is in no list.</summary>
+    public const string GapsNotWhole = "Lista surselor lipsă poate să nu fie completă: ce nu a apucat analiza să citească nu apare nicăieri în raport.";
+
+    private static string LowerFirst(string s) => s.Length < 2 || char.IsUpper(s[1]) ? s : char.ToLowerInvariant(s[0]) + s[1..];
+
     public static ReportSummary Summarize(InvestigationResult r, ReportIntegrity.Result integrity, TimeZoneInfo? zone = null, Func<string, string?>? accountOfSid = null)
     {
         zone ??= CaseZone(r.Case.Info).Zone;
@@ -590,16 +620,22 @@ public static class InvestigationReportText
         // a case whose only result is a rule match is not "nothing found" (the rule's level decides, never the engine's confidence in the match)
         int rules = RuleMistakes(r.Detections, r.RulesUsed).Select(m => m.Hit.RuleId).Distinct(StringComparer.Ordinal).Count();
 
+        var unfinished = NotFinished(r);
         string verdict;
         if (!integrity.AllIntact) verdict = "Rezultatele nu pot fi folosite ca probă: " + integrity.Banner;
-        else if (all.Count == 0 && rules == 0) verdict = UnreadEvidence.Verdict(r.Gaps) ?? "Nu s-a constatat nimic în sursele analizate. Aceasta nu dovedește că sistemul este curat: vezi ce nu s-a putut verifica.";
-        else if (h == 0) verdict = $"Nu s-a stabilit o compromitere: {RoText.Count(all.Count, "constatare", "constatări")}, niciuna de severitate ridicată sau critică.";
+        else if (all.Count == 0 && rules == 0) verdict = unfinished.Length > 0 ? "Că nu există constatări nu spune nimic despre stație: nu se poate trage nicio concluzie."
+            : UnreadEvidence.Verdict(r.Gaps) ?? "Nu s-a constatat nimic în sursele analizate. Aceasta nu dovedește că sistemul este curat: vezi ce nu s-a putut verifica.";
+        else if (h == 0) verdict = unfinished.Length > 0 ? $"{RoText.Capitalize(RoText.CountFem(all.Count, "constatare", "constatări"))}, niciuna de severitate ridicată sau critică, dar până nu se încheie o analiză nu se poate trage o concluzie."
+            : $"Nu s-a stabilit o compromitere: {RoText.Count(all.Count, "constatare", "constatări")}, niciuna de severitate ridicată sau critică.";
         else
         {
             int conf = all.Count(f => f.Severity >= Severity.High && Solid(f)), ind = h - conf;
             verdict = $"Există {RoText.CountFem(h, "constatare", "constatări")} de severitate ridicată sau critică: {RoText.Pronoun(conf, SupportedWords, "susținute de probele verificate")} și {RoText.Pronoun(ind, "doar indicativă", "doar indicative")} (de confirmat). " +
                       "Un indiciu nu stabilește singur o compromitere.";
         }
+        // the results of a run cut short, or the ones of the run before it, are never told as the conclusion of a whole analysis
+        if (unfinished.Length > 0) verdict = unfinished + (all.Count == 0 && rules == 0 ? " " : r.StateReason.Contains(OlderFindings, StringComparison.Ordinal) ? $" {OlderFindings}. "
+            : " Ce urmează este ce s-a găsit până atunci sau la analiza dinainte. ") + verdict;
         if (rules > 0) verdict += $" {RoText.Capitalize(RuleSentence(rules))}.";
         if (contradicted > 0) verdict += $" {RoText.Capitalize(RoText.CountFem(contradicted, "constatare", "constatări"))} {(contradicted == 1 ? "este contrazisă" : "sunt contrazise")} de alte probe.";
 
@@ -628,6 +664,7 @@ public static class InvestigationReportText
         if (r.AntiForensicsNotKept.Length > 0) notChecked.Add(r.AntiForensicsNotKept);
         if (DeclaredIsolation.NotKnown(r.Case.Info, r.Timeline) is { Length: > 0 } notKnown) notChecked.Add(notKnown);
         if (integrity.HasNotices) notChecked.Add("Unele elemente de probă sunt goale sau de format neașteptat și nu au fost interpretate.");
+        if (unfinished.Length > 0) notChecked.Insert(0, GapsNotWhole);
         if (notChecked.Count == 0) notChecked.Add("Nicio sursă lipsă raportată pentru această analiză.");
 
         string meaning = !integrity.AllIntact
@@ -636,10 +673,12 @@ public static class InvestigationReportText
                 ? "Constatările grave trebuie verificate de personalul de IT sau de securitate înainte de orice concluzie sau măsură. Până atunci nu reporniți, nu curățați și nu reinstalați stația, ca să nu se piardă urme."
                 : rules > 0
                     ? "Potrivirile de reguli trebuie verificate de personalul de IT sau de securitate înainte de orice concluzie sau măsură. Până atunci nu curățați și nu reinstalați stația, ca să nu se piardă urme."
+                    : unfinished.Length > 0 ? "Nu trageți încă nicio concluzie despre stație: analiza trebuie dusă până la capăt. Până atunci nu curățați și nu reinstalați stația, ca să nu se piardă urme."
                     : UnreadEvidence.Meaning(r.Gaps) ?? "Pe baza surselor analizate nu este nevoie de o acțiune urgentă. Lipsa constatărilor nu dovedește lipsa activității, iar sursele lipsă limitează concluzia.";
 
         var steps = new List<string>();
         if (!integrity.AllIntact) steps.Add("Reachiziționați din sursa originală elementele de probă modificate sau lipsă și reluați analiza.");
+        if (unfinished.Length > 0) steps.Add("Porniți din nou analiza, lăsați-o să se încheie, apoi faceți raportul din nou.");
         // each step says which findings it is about
         foreach (var s in all.Where(f => f.Severity >= Severity.High).OrderByDescending(f => f.Severity).ThenByDescending(Solid)
                      .SelectMany(f => f.RecommendedNextSteps.Select(step => (Step: step, f.FindingId))).GroupBy(x => x.Step, x => x.FindingId, StringComparer.Ordinal).Take(5))
