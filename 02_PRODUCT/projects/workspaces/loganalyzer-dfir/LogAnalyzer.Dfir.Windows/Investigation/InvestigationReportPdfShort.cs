@@ -34,14 +34,13 @@ public static class InvestigationReportPdfShort
         // hashes, identifiers, evidence numbers, places inside the evidence
         @"|\b[0-9A-Fa-f]{16,}\b|\bSHA-?\d+|\b[Hh]ash\w*|\bS-1-\d|\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-|\bEV-\d+|\bEventRecordID\b|\bT\d{4}(?:\.\d{3})?\b|\bAF\d{2}\b|\b[45]\d{3}\b(?=\s*(?:/|,|\)|–))" +
         // paths, and the places where a specialist looks
-        @"|\b[A-Za-z]:\\|\\[A-Za-z]|\bXML\b|\bcache-ul\b|\bEvent Viewer\b|\bWininit\b|\beveniment(?:ul|ele)? \d+|\bscor\b|\bRunAsPPL\b|\bLastWrite\b|\bgpresult\b|\bTaskScheduler\b|\bVSS\b|\bPartition/Diagnostic\b|\bScreenConnect\b|\bdefiniți\w+ stocat\w+" +
+        @"|\b[A-Za-z]:\\|\\[A-Za-z]|\bXML\b|\bcache-ul\b|\bEvent Viewer\b|\bWininit\b|\beveniment(?:ul|ele)? \d+|\bscor\b|\bRunAsPPL\b|\bLastWrite\b|\bgpresult\b|\bTaskScheduler\b|\bVSS\b|\bPartition/Diagnostic\b|\ba cheii\b|\bdefiniți\w+ stocat\w+" +
         // code names of sources and of settings
         @"|\b(?:BAM|ShimCache|AppCompatCache|TaskCache|Amcache|Prefetch|SRUM|USN|EVTX|MFT|LNK|ShellBags|UserAssist|MountPoints2|MountedDevices|RecentDocs|Sysmon|WFP|ETW|WMI|RecordID|hive\w*|parser\w*|connection_trace)\b" +
         @"|\b[Jj]ump ?[Ll]ists?\b|\bproces(?:ului|ul)?[- ]părinte|\bsubcategori\w+|\b(?:[A-Z][a-z]+){3,}\b",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex Parenthesis = new(@"\s*\([^()]*\)", RegexOptions.Compiled);
-    private static readonly Regex UtcTime = new(@"\(UTC (?<t>[\d: –-]+)\)", RegexOptions.Compiled);
 
     /// <summary>True when the text carries a command, a registry key, a hash or the code name of a source.</summary>
     public static bool IsTechnical(string text) => TechnicalText.IsMatch(text);
@@ -50,8 +49,8 @@ public static class InvestigationReportPdfShort
     public static string PlainOrEmpty(string text)
     {
         var t = Parenthesis.Replace(RoText.StripVolumes(SecretMask.Apply(text)), m => IsTechnical(m.Value) ? "" : m.Value);
-        // the time in brackets keeps its zone: „(UTC 08:46)”
-        t = PlainStory.WithoutTechnicalTerms(UtcTime.Replace(t, "\u0001${t}\u0002")).Replace("\u0001", "(UTC ", StringComparison.Ordinal).Replace("\u0002", ")", StringComparison.Ordinal);
+        // the name of the zone stays: „(UTC 08:46)”, „decalajul față de UTC”
+        t = PlainStory.WithoutTechnicalTerms(t.Replace("UTC", "\u0001", StringComparison.Ordinal)).Replace("\u0001", "UTC", StringComparison.Ordinal);
         return t.Length == 0 || IsTechnical(t) ? "" : Closed(t);
     }
 
