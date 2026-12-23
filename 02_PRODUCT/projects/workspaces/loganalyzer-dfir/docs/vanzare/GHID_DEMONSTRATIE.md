@@ -28,7 +28,7 @@ Aveți nevoie de:
 
 - arhiva produsului, verificată cu suma SHA-256 primită de la furnizor;
 - o licență pentru calculatorul de demonstrație (este legată de calculator și are dată de expirare);
-- folderul de demonstrație, primit **separat** de la furnizor (nu face parte din arhiva produsului): `CITITI-MA.txt`, `probe`, `caz` și `raport-demonstratie-date-sintetice.pdf`;
+- demonstrația, primită **separat** de la furnizor (nu face parte din arhiva produsului): arhiva `LogAnalyzer-demonstratie-date-sintetice-1.0.0.zip` și amprenta ei SHA-256. În ea sunt `CITITI-MA.txt`, `probe`, `caz` și `raport-demonstratie-date-sintetice.pdf`;
 - un stick USB gol, numai pentru demonstrație.
 
 Pași:
@@ -38,9 +38,9 @@ Pași:
 3. La prima pornire: „Creează administratorul principal” (parolă de cel puțin 14 caractere) și „Am citit și accept condițiile de utilizare”.
 4. Faceți o dată controlul stației (secțiunea 2, minutul 1–5) și notați cât durează. La primul „Înainte” se deschide fereastra „Scopul cazului stației”: completați-o atunci și apăsați „Confirmă scopul”. După o repornire a aplicației fereastra apare din nou, cu datele puse: apăsați „Confirmă scopul”.
 5. Dacă la sfârșitul controlului scrie „Raportul nu poate fi făcut încă…”, apăsați „Completează măsurile”. În fața clientului spuneți: „Aplicația nu lasă un proces-verbal cu neconformități fără măsură, responsabil și termen.”
-6. Copiați folderul de demonstrație într-un loc scurt și neutru, de exemplu `D:\Demo`.
+6. Verificați amprenta arhivei cu demonstrația (comanda este în ghidul de instalare, secțiunea 3; schimbați numele arhivei) și dezarhivați-o într-un loc scurt și neutru, de exemplu `D:\Demo`. `CITITI-MA.txt` trebuie să fie chiar în acest folder.
 7. Deschideți o dată cazul (secțiunea 2, minutul 7–12), ca să vă obișnuiți cu ecranele, și parcurgeți PDF-ul.
-8. Antivirusul calculatorului: copiați folderul și urmăriți dacă apare o alertă. Fișierele nu conțin programe care se pot executa, dar nu am verificat comportamentul tuturor antivirusurilor. Dacă apare o alertă, nu dezactivați protecția în fața clientului; anunțați furnizorul.
+8. Antivirusul calculatorului: după dezarhivare, urmăriți dacă apare o alertă. Fișierele nu conțin programe care se pot executa, dar nu am verificat comportamentul tuturor antivirusurilor. Dacă apare o alertă, nu dezactivați protecția în fața clientului; anunțați furnizorul.
 
 O instalare nouă pornește ca „Stație de control”. Numele de pagini de mai jos sunt cele din această configurație.
 
