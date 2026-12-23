@@ -33,17 +33,23 @@ namespace LogAnalyzer.Core.Services.Details
             : Unnamed.Match(name) is { Success: true } m ? "Valoare fără nume, a " + (int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 1) + "-a"
             : null;
 
+        /// <summary>The same name, read for the event it stands in: in 4688 „ProcessId” is the process that started the new one.</summary>
+        internal static string? Of(string name, bool processCreation) =>
+            processCreation && name == "ProcessId" ? "ID-ul procesului care l-a pornit"
+            : processCreation && name == "NewProcessId" ? "ID-ul procesului nou"
+            : Of(name);
+
         /// <summary>The fields in the order they are shown: the properties of the row, the other groups as they come, what has no Romanian name last.</summary>
-        internal static IReadOnlyList<ShownField> Show(IEnumerable<DetailField> fields)
+        internal static IReadOnlyList<ShownField> Show(IEnumerable<DetailField> fields, bool processCreation = false)
         {
-            var shown = fields.SelectMany(One).ToList();
+            var shown = fields.SelectMany(f => One(f, processCreation)).ToList();
             var groups = shown.Select(f => f.Group).Distinct().OrderBy(g => g == TechnicalGroup ? 2 : g == Properties ? 0 : 1).ToList();
             return groups.SelectMany(g => shown.Where(f => f.Group == g)).ToList();
         }
 
-        private static IEnumerable<ShownField> One(DetailField f)
+        private static IEnumerable<ShownField> One(DetailField f, bool processCreation)
         {
-            var label = Of(f.Name);
+            var label = Of(f.Name, processCreation && f.Section == "EventData");
             // the names the sheet itself writes are in Romanian
             if (OwnGroups.Contains(f.Section)) return [new ShownField(f.Section, label ?? f.Name, Worded(f.Name, f.Value))];
             bool plain = f.Section == Properties || EventParts.ContainsKey(f.Section);

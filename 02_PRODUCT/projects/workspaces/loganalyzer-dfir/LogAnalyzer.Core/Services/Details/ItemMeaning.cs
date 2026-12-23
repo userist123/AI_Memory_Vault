@@ -84,6 +84,7 @@ namespace LogAnalyzer.Core.Services.Details
             var t = item.GetType();
             string P(string n) => t.GetProperty(n)?.GetValue(item) is { } v ? Convert.ToString(v, CultureInfo.InvariantCulture)?.Trim() ?? "" : "";
 
+            if (item is LogAnalyzer.Dfir.Model.TimelineEvent row) ExplainTimeline(row, into);
             if (Kinds.TryGetValue(t.Name, out var k)) into.Add($"Ce este: {k.Name}. {k.What}");
             // A registered explainer (for example the control-check guide) already says what was found and what to do: it replaces the generic lines.
             if (Explainers.TryGetValue(t.Name, out var external))
@@ -126,6 +127,43 @@ namespace LogAnalyzer.Core.Services.Details
             if (into.Count == 0)
                 into.Add($"Acest element ({t.Name}) nu are încă o explicație scrisă în aplicație. Valorile lui sunt în fila „Toate câmpurile”.");
         }
+
+        /// <summary>The change journal of the disk recorded that this file was deleted (reason 0x200).</summary>
+        internal static bool IsUsnDeletion(LogAnalyzer.Dfir.Model.TimelineEvent row) =>
+            row.Source == "USN" && (row.Fields.GetValueOrDefault("ReasonCode") is { Length: > 2 } code && code.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                    && uint.TryParse(code.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var n) && (n & 0x200) != 0
+                || Regex.IsMatch(row.Fields.GetValueOrDefault("Reason") ?? "", @"file[ _]delete", RegexOptions.IgnoreCase));
+
+        private static void ExplainTimeline(LogAnalyzer.Dfir.Model.TimelineEvent row, List<string> into)
+        {
+            if (IsUsnDeletion(row)) into.Add("Fișierul a fost șters: jurnalul de modificări al discului (USN) a înregistrat ștergerea lui.");
+            into.Add($"Ce este: un rând din cronologia cazului: {TimelineSource(row.Source)}.");
+            if (row.TimeSemantics is { Length: > 0 } time && time != "recorded") into.Add($"Ce înseamnă ora: {LogAnalyzer.Dfir.Language.TimeSources.Ro(time)}.");
+        }
+
+        // by the beginning of the source: „EventLog:Security”, „Artifact:AnyDeskTrace”, „Zeek:conn”
+        private static readonly (string Source, string Sentence)[] TimelineSources =
+        [
+            ("EventLog", "un eveniment scris de Windows într-un jurnal"), ("USN", "o modificare de fișier sau de folder din jurnalul de modificări al discului (USN)"),
+            ("MFT", "o intrare din evidența fișierelor discului ($MFT)"), ("I30", "o urmă din indexul unui folder ($I30)"), ("LNK", "o scurtătură: arată că un fișier a fost deschis"),
+            ("JumpList", "o listă de fișiere folosite recent cu un program (Jump List)"), ("RecentDocs", "lista documentelor deschise recent"), ("OfficeMRU", "lista fișierelor recente din Office"),
+            ("OpenSaveMRU", "un fișier ales într-o fereastră de deschidere sau de salvare"), ("LastVisitedMRU", "un folder ales într-o fereastră de deschidere sau de salvare"),
+            ("CIDSizeMRU", "un program care a deschis o fereastră de alegere a fișierelor"), ("ShellBags", "un folder deschis în Explorer"), ("RecycleBin", "un element din Coșul de reciclare"),
+            ("Prefetch", "o urmă de pornire a unui program (Prefetch)"), ("BAM", "o urmă de rulare a unui program (BAM)"), ("ShimCache", "o intrare ShimCache: fișierul a fost văzut de Windows, nu neapărat rulat"),
+            ("Amcache", "o intrare Amcache despre un program văzut de Windows"), ("PCA", "un program pornit din interfața Windows"), ("UserAssist", "un program pornit de utilizator din interfață"),
+            ("MUICache", "un program care a fost afișat de Windows cu numele lui"), ("PsReadLineHistory", "o comandă din istoricul PowerShell"), ("PowerShellTranscript", "o comandă din transcrierea PowerShell"),
+            ("BrowserVisit", "o pagină vizitată în browser"), ("BrowserDownload", "o descărcare din browser"), ("HostsFile", "o intrare din fișierul hosts"),
+            ("USB", "o urmă a unui dispozitiv USB"), ("MountPoints2", "un volum folosit în profilul unui utilizator"), ("MountedVolume", "un volum cunoscut de stație"),
+            ("Service", "un serviciu sau un driver instalat"), ("ScheduledTask", "o activitate planificată"), ("TaskCache", "o activitate planificată, așa cum o ține registrul"),
+            ("RunKey", "o cheie de pornire automată"), ("Winlogon", "o setare a conectării la Windows"), ("IFEO", "o setare care schimbă felul în care pornește un program"),
+            ("WMI", "o urmă WMI (administrarea Windows)"), ("DeletedRegistryKey", "o cheie de registru ștearsă, recuperată din fișierul registrului"), ("SRUM", "consumul de rețea al unui program (SRUM)"),
+            ("WindowsSearch", "o intrare din indexul căutării Windows"), ("Artifact", "o urmă din jurnalul sau fișierul unui program"), ("PCAP", "trafic dintr-o captură de rețea"),
+            ("Zeek", "trafic din jurnalele Zeek"), ("Memory", "o urmă din analiza memoriei"), ("BitLocker", "starea criptării unui disc"), ("auditpol", "o setare a politicii de audit"),
+        ];
+
+        private static string TimelineSource(string source) =>
+            TimelineSources.FirstOrDefault(s => source.StartsWith(s.Source, StringComparison.OrdinalIgnoreCase)).Sentence
+            ?? $"o urmă din sursa „{source}”";
 
         private static string Label(string prop) => prop switch
         {

@@ -28,6 +28,11 @@
         </Border>
 
         <TabControl Grid.Row="1" Margin="14,12" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
+            <TabItem Header="Ce înseamnă" Style="{StaticResource InspectorTabItemStyle}">
+                <TextBox AutomationProperties.Name="Ce înseamnă" x:Name="MeaningBox" Margin="8" VerticalContentAlignment="Top" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                         Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="12" FontSize="12.5"/>
+            </TabItem>
+
             <TabItem Header="Toate câmpurile" Style="{StaticResource InspectorTabItemStyle}">
                 <DataGrid x:Name="FieldsGrid" Margin="8" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                           CanUserSortColumns="True" SelectionUnit="FullRow" ClipboardCopyMode="IncludeHeader">
@@ -43,11 +48,6 @@
                         </DataGridTextColumn>
                     </DataGrid.Columns>
                 </DataGrid>
-            </TabItem>
-
-            <TabItem Header="Ce înseamnă" Style="{StaticResource InspectorTabItemStyle}">
-                <TextBox AutomationProperties.Name="Ce înseamnă" x:Name="MeaningBox" Margin="8" VerticalContentAlignment="Top" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
-                         Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="12" FontSize="12.5"/>
             </TabItem>
 
             <TabItem x:Name="RelatedTab" Header="Corelate" Style="{StaticResource InspectorTabItemStyle}">
