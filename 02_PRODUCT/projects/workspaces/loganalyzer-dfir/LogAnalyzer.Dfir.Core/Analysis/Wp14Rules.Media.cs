@@ -236,7 +236,7 @@ public static partial class Wp14Rules
             // neutral: the accounts come from a profile that mounted it or from the sessions open then; neither proves who connected it (round-2 review)
             ? $"Stick-ul {PlainPhrases.Q(name)} a fost conectat{times}; probele îl leagă de {(openAccounts.Count == 1 ? "contul " : "conturile ")}{PlainPhrases.List(openAccounts.Select(PlainPhrases.Q).ToList(), 5, ("cont", "conturi"))}, fără să arate sigur cine l-a conectat"
             : $"a conectat stick-ul {PlainPhrases.Q(name)}";
-        var s = head + (m.Letter.Length > 0 ? $" (apărut în calculator ca unitatea {m.Letter}:)" : "") + (n > 1 ? $"; {detail}" : $"; {count}: {detail}");
+        var s = head + (m.Letter.Length > 0 ? $" (apărut în calculator ca unitatea {m.Letter}:)" : "") + (n > 1 ? $"; {detail}" : OneClosedConnection(m, count) ?? $"; {count}: {detail}");
         s += status switch
         {
             ObservedMediaStatus.Unregistered => "; acest stick NU este trecut în registrul de medii",
@@ -316,6 +316,15 @@ public static partial class Wp14Rules
     private static string Files(List<string> names) =>
         names.Count == 1 ? $"fișierul {names[0]}" : $"fișierele {string.Join(", ", names.Take(8))}{(names.Count > 8 ? $" și încă {LogAnalyzer.Dfir.Language.RoText.Count(names.Count - 8, "fișier", "fișiere")}" : "")}";
 
+    /// <summary>A single proven connection with its removal: how long and when, never the days between the installation of the driver and the removal.</summary>
+    private static string? OneClosedConnection(Observed m, string count)
+    {
+        var apart = InstallsApart(m);
+        if (count != "o conectare dovedită" || Connections(m).Where(x => !apart.Contains(x.ConnectUtc)).ToList() is not [{ DisconnectUtc: { } end } one]) return null;
+        return $"; {count}, de {PlainPhrases.Duration(end - one.ConnectUtc)}, {PlainMoment(one.ConnectUtc)}" +
+               (apart.Count > 0 ? $" (instalarea driverului fusese consemnată {PlainMoment(apart[0])})" : "");
+    }
+
     // ---- findings ----
 
     private static string Kind(Observed o) => o.Label.Length > 0 ? o.Label : "dispozitiv de stocare amovibil";
@@ -366,7 +375,10 @@ public static partial class Wp14Rules
             var realOwn = m.Users.Where(u => !PlainPhrases.IsStationAccount(u, hostName)).ToList();
             var (usageAccounts, usageDirect) = realOwn.Count == 0 ? UsageAccounts(c, m) : ([], false);
             var realUsage = usageAccounts.Where(u => !PlainPhrases.IsStationAccount(u, hostName)).ToList();
-            var openAccounts = realOwn.Count == 0 && realUsage.Count > 0 && !(usageDirect && realUsage.Count == 1) ? realUsage.Select(PlainPhrases.ShortAccount).Distinct(StringComparer.OrdinalIgnoreCase).ToList() : null;
+            // no account is said to have connected it: a 6416 names the account under which Windows recorded the device, a profile or a session only one that
+            // could have; MEDIA-USAGE says the same of them, and the two must agree (tester T5-7)
+            var linked = realOwn.Count > 0 ? realOwn : realUsage;
+            var openAccounts = linked.Count > 0 ? linked.Select(PlainPhrases.ShortAccount).Distinct(StringComparer.OrdinalIgnoreCase).ToList() : null;
             var users = realOwn.Count == 0 && usageDirect && realUsage.Count == 1 ? realUsage[0]
                 : string.Join(", ", m.Users.Concat(openAccounts is null ? [] : usageAccounts).Distinct(StringComparer.OrdinalIgnoreCase));
             var auth = status == ObservedMediaStatus.Authorized ? AirGapAuthorization.Authorized : status == ObservedMediaStatus.Unknown ? AirGapAuthorization.Undefined : AirGapAuthorization.NotAuthorized;
