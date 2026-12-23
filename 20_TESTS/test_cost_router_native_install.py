@@ -478,6 +478,7 @@ def test_with_the_real_compiler_the_registered_command_answers_like_python(src, 
     call = json.dumps({"session_id": sid, "tool_name": "Edit", "tool_input": {"file_path": "/w/a.py"}})
     state = {"task_class": "implement", "model": "sonnet", "subagent": "vault-worker", "prompt_hash": "ab", "epoch": "e1",
              "delegated": False, "main_calls": 50, "vault_routed": False, "direct": False, "format": 1}
+    (cache / f"route-{sid}.seen").write_text(json.dumps({"ask:ab": 1}), encoding="utf-8")  # this job has had its questions
 
     def answer(delegated: bool, path: str | None = None):
         (cache / f"route-{sid}.json").write_text(json.dumps({**state, "delegated": delegated}), encoding="utf-8")
