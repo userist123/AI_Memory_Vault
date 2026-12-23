@@ -220,23 +220,29 @@ public static class MissingEvidenceCheck
     /// <summary>One step of the chain that the case ties to another by the parent process: who started what, and the record that says so.</summary>
     internal sealed record StepLink(string Parent, string Child, TimelineEvent Event);
 
-    private static List<StepLink> Links(Finding chain, IReadOnlyDictionary<string, Finding> byId, Case c)
+    /// <summary>The links that are in the case, and whether they tie every step of the chain to the others (then nothing is missing).</summary>
+    private static (List<StepLink> Links, bool Every) Links(Finding chain, IReadOnlyDictionary<string, Finding> byId, Case c)
     {
         var steps = chain.RelatedFindingIds.Select(id => byId.GetValueOrDefault(id)).OfType<Finding>().Select(s => (Step: s, Programs: Programs(s, c))).ToList();
+        var group = Enumerable.Range(0, steps.Count).ToArray(); // the steps tied together carry the same number
         var o = new List<StepLink>();
-        foreach (var (step, programs) in steps)
-            foreach (var p in programs)
-                foreach (var s in c.Starts.GetValueOrDefault(Leaf(p))?.Where(s => s.Parent.Length > 0 && Same(p, s.Image, step, s.Event.Time.Utc)) ?? [])
-                    if (steps.Any(x => !ReferenceEquals(x.Step, step) && x.Programs.Any(q => Leaf(q).Equals(Leaf(s.Parent), StringComparison.OrdinalIgnoreCase) && (!q.Contains('\\') || Key(q) == Key(s.Parent))))
-                        && !o.Any(l => l.Child.Equals(Leaf(s.Image), StringComparison.OrdinalIgnoreCase) && l.Parent.Equals(Leaf(s.Parent), StringComparison.OrdinalIgnoreCase)))
+        for (int i = 0; i < steps.Count; i++)
+            foreach (var p in steps[i].Programs)
+                foreach (var s in c.Starts.GetValueOrDefault(Leaf(p))?.Where(s => s.Parent.Length > 0 && Same(p, s.Image, steps[i].Step, s.Event.Time.Utc)) ?? [])
+                {
+                    var from = Enumerable.Range(0, steps.Count).Where(j => j != i && steps[j].Programs.Any(q => Leaf(q).Equals(Leaf(s.Parent), StringComparison.OrdinalIgnoreCase) && (!q.Contains('\\') || Key(q) == Key(s.Parent)))).ToList();
+                    foreach (var j in from) { int was = group[j]; for (int k = 0; k < group.Length; k++) if (group[k] == was) group[k] = group[i]; }
+                    if (from.Count > 0 && !o.Any(l => l.Child.Equals(Leaf(s.Image), StringComparison.OrdinalIgnoreCase) && l.Parent.Equals(Leaf(s.Parent), StringComparison.OrdinalIgnoreCase)))
                         o.Add(new(Leaf(s.Parent), Leaf(s.Image), s.Event));
-        return o;
+                }
+        return (o, steps.Count == chain.RelatedFindingIds.Count && group.Distinct().Count() == 1);
     }
 
     private static string Chain(Finding chain, IReadOnlyDictionary<string, Finding> byId, Case c)
     {
-        var links = Links(chain, byId, c);
+        var (links, every) = Links(chain, byId, c);
         if (links.Count == 0) return ChainText;
+        if (every) return ""; // no step is left without its link
         var told = links.Take(3).Select(l => $"„{l.Child}” a fost pornit de „{l.Parent}” ({(l.Event.EventId == "1" ? "Sysmon 1" : "Security 4688")}, {l.Event.Locator})");
         return $"Dovada legăturii pentru ceilalți pași (proces părinte, hash comun). Legătura care este în probe: {string.Join("; ", told)}{(links.Count > 3 ? $"; și încă {links.Count - 3}" : "")}.";
     }

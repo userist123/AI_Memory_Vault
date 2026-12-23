@@ -152,6 +152,25 @@ public sealed class P5ReportSaysTests(DemoFixture demo) : IClassFixture<DemoFixt
         Assert.Equal(["Dovada că programul a fost pornit de această intrare (că programul a rulat se vede în probe)."], Corrected(F("PERSIST-RUNKEY-USERPATH", ran, file: app), E("BAM", "", 1, "bam", path: @"\Device\HarddiskVolume3\Users\user\AppData\Roaming\Demo\app.exe")));
     }
 
+    [Fact]
+    public void A_chain_whose_steps_are_all_tied_lacks_no_link_and_one_tied_in_part_says_which_link_it_has()
+    {
+        const string a = @"E:\a.exe", b = @"C:\Demo\b.exe", c = @"C:\Demo\c.exe";
+        Finding Step(string id, string file) => new() { FindingId = id, RuleId = "R-" + id, Title = "t", Description = "d", File = file, FirstSeenUtc = T0 };
+        List<string> Missing(params TimelineEvent[] timeline)
+        {
+            var chain = new Finding { FindingId = "F-9", RuleId = "INCIDENT-CHAIN", Title = "t", Description = "d", FirstSeenUtc = T0, RelatedFindingIds = ["F-1", "F-2", "F-3"], MissingEvidence = [MissingEvidenceCheck.ChainText] };
+            MissingEvidenceCheck.Correct([Step("F-1", a), Step("F-2", b), Step("F-3", c), chain], timeline);
+            return chain.MissingEvidence;
+        }
+        TimelineEvent Start(string image, string parent) => E("EventLog:Security", "4688", 0, "r=" + image, fields: [("NewProcessName", image), ("ParentProcessName", parent)]);
+        Assert.Equal([MissingEvidenceCheck.ChainText], Missing());
+        var part = Assert.Single(Missing(Start(b, a)));
+        Assert.Contains("ceilalți pași", part);
+        Assert.Contains("„b.exe” a fost pornit de „a.exe”", part);
+        Assert.Empty(Missing(Start(b, a), Start(c, b)));
+    }
+
     // ---- the other texts of the report ----
 
     [Fact]
