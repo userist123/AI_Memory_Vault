@@ -10,18 +10,16 @@ namespace LogAnalyzer.Dfir.Tests;
 
 /// <summary>
 /// <c>{n:N0}</c> writes the separator of the Windows region: „50,000” on an English one, which a Romanian reads as fifty. A number in a text for a reader goes
-/// through <see cref="RoText"/>. The first test reads the sources of the libraries; the others look at the texts themselves on a region with a comma.
+/// through <see cref="RoText"/>. The first test reads the sources of the libraries and of the application; the others look at the texts themselves on a region with a comma.
 /// </summary>
 public sealed class RomanianNumbersTests
 {
-    private static readonly string[] Projects = ["LogAnalyzer.Dfir.Core", "LogAnalyzer.Dfir.Windows", "LogAnalyzer.Core", "LogAnalyzer.Infrastructure"];
+    private static readonly string[] Projects = ["LogAnalyzer.Dfir.Core", "LogAnalyzer.Dfir.Windows", "LogAnalyzer.Core", "LogAnalyzer.Infrastructure", "LogAnalyzer.App"];
 
     /// <summary>Places that stay: file, how many at most, why.</summary>
     private static readonly (string File, int AtMost, string Why)[] Allowed =
     [
         ("LogAnalyzer.Core/Models/EventMatches.cs", 1, "textul întreg este scris prin string.Create cu ro-RO"),
-        ("LogAnalyzer.Core/Services/AdAuditPdfReportService.cs", 1, "se schimbă pe altă ramură; rândul iese din listă după unire"),
-        ("LogAnalyzer.Core/Services/PdfReportService.cs", 1, "se schimbă pe altă ramură; rândul iese din listă după unire"),
         ("LogAnalyzer.Dfir.Core/Reporting/PdfIncrementalSigner.cs", 9, "operatori PDF, scriși cu cultura invariantă pe același rând"),
     ];
 

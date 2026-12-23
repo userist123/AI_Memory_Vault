@@ -48,7 +48,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         public static string Describe(RuleCatalog? catalog, MitreMatrixHeatmap map) => catalog is null
             ? "Catalogul de reguli nu este disponibil: acoperirea nu se calculează."
-            : $"Acoperire: {map.CoveredTechniques} din {map.MatrixTechniques} de tehnici din matrice ({map.OverallVisibilityCoverage:0.#}%) au cel puțin o regulă: "
+            : $"Acoperire: {map.CoveredTechniques} din {map.MatrixTechniques} de tehnici din matrice ({LogAnalyzer.Dfir.Language.RoText.Number(map.OverallVisibilityCoverage.GetValueOrDefault(), "0.#")}%) au cel puțin o regulă: "
               + $"{catalog.Rules} reguli de catalog (Sigma, YARA), {catalog.BuiltIn} reguli pe evenimente și regulile investigației complete, care pot marca {Markable.Count} de tehnici."
               + (catalog.FailedFiles > 0 ? $" Fișiere de reguli neîncărcate sau încărcate parțial: {catalog.FailedFiles}." : "")
               + " O tehnică acoperită nu înseamnă că orice folosire a ei este detectată.";

@@ -342,7 +342,7 @@ namespace LogAnalyzer.UI.ViewModels
                     sb.AppendLine($"SHA-256: {f.Sha256}");
                     sb.AppendLine($"Semnătură: {f.Signature.Status} ({f.Signature.Kind}) {f.Signature.Signer}");
                     sb.AppendLine($"Producător: {f.CompanyName}   Produs: {f.ProductName}   Nume original: {f.OriginalFileName}");
-                    sb.AppendLine($"Creat: {L(f.CreatedUtc)}   Modificat: {L(f.ModifiedUtc)}   Dimensiune: {f.Size:N0} B");
+                    sb.AppendLine($"Creat: {L(f.CreatedUtc)}   Modificat: {L(f.ModifiedUtc)}   Dimensiune: {LogAnalyzer.Dfir.Language.RoText.Number(f.Size)} B");
                 }
                 if (s.Defender is { } d) sb.AppendLine($"Defender: {(d.ThreatFound == true ? "AMENINȚARE" : d.ThreatFound == false ? "curat" : "nedeterminat")}");
                 sb.AppendLine();
