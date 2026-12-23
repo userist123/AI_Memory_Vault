@@ -5,7 +5,7 @@ using LogAnalyzer.Dfir.Model;
 namespace LogAnalyzer.Dfir.Analysis;
 
 /// <summary>
-/// What the Security log could not show. A category with no event at all was not audited (NOT_AVAILABLE); a category whose
+/// What the Security log could not show. A category with no event at all was not audited (NOT_AVAILABLE), unless records are missing from the log; a category whose
 /// events cover only a small part of the hours in which the log recorded anything was audited intermittently (PARTIAL) —
 /// on the reference station 4688 appeared only during boot, before the "No Auditing" policy was applied. Neither ever
 /// means the activity did not happen.
@@ -43,6 +43,10 @@ public static class AuditCoverage
         var span = $"{first:yyyy-MM-dd} – {last:yyyy-MM-dd}, {LogAnalyzer.Dfir.Language.RoText.Count(security.Count, "eveniment", "evenimente")} în {activeHours.Count} ore cu activitate";
         var gaps = new List<EvidenceGap>();
         var auditpol = NewestAuditpol(events);
+        // records missing from the log: what was not found can be among them, so nothing is said about the audit policy (tester P3-6)
+        var files = LogCover.Files(security);
+        long missing = LogCover.MissingIn(files), numbers = missing + files.Sum(f => f.FirstId > 0 ? f.LastId - f.FirstId + 1 - f.Missing : 0);
+        string lost = missing == 0 ? "" : $"din {LogAnalyzer.Dfir.Language.RoText.Count(numbers, "înregistrare consecutivă", "înregistrări consecutive")} {(missing == 1 ? "lipsește una" : $"lipsesc {LogAnalyzer.Dfir.Language.RoText.Number(missing)}")}";
         foreach (var c in Categories)
         {
             var ids = c.Ids.Select(i => i.ToString(CultureInfo.InvariantCulture)).ToHashSet();
@@ -56,17 +60,22 @@ public static class AuditCoverage
                         ? $"jurnalul Security ({span}) nu conține niciun eveniment {string.Join("/", c.Ids)}; politica de audit colectată arată subcategoria „{F(row!, "Subcategory")}” cu setarea „{F(row!, "Setting")}” " +
                           $"(auditpol:{c.AuditpolGuid}: „{LogAnalyzer.Dfir.Integrity.EvidenceQuote.Truncate(F(row!, "RawLine"), LogAnalyzer.Dfir.Integrity.EvidenceQuote.MaxQuoteLength)}”)" +
                           (c.AlsoRequired.Length > 0 ? "; " + c.AlsoRequired : "")
-                        : $"jurnalul Security ({span}) nu conține niciun eveniment {string.Join("/", c.Ids)}: subcategoria de audit era, cel mai probabil, dezactivată",
+                        : missing > 0
+                        ? $"jurnalul Security ({span}) nu conține niciun eveniment {string.Join("/", c.Ids)}, dar {lost}: nu se poate spune dacă auditul era oprit sau dacă evenimentele sunt printre cele lipsă"
+                        : $"jurnalul Security ({span}) nu conține niciun eveniment {string.Join("/", c.Ids)}: subcategoria de audit era, cel mai probabil, dezactivată" + (c.AlsoRequired.Length > 0 ? "; " + c.AlsoRequired : ""),
                     c.Impact, c.Alternative, "Nu (activați auditul pentru viitor)"));
                 continue;
             }
             var hours = hits.Select(Hour).ToHashSet();
             double share = (double)hours.Count / activeHours.Count;
             if (share < IntermittentShare)
+            {
+                var top = hits.Select(e => e.Fields.GetValueOrDefault("NewProcessName") ?? "").Where(n => n.Length > 0).Select(WinPath.GetFileName).GroupBy(n => n, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).Take(5).Select(g => $"{g.Key} ×{g.Count()}").ToList();
                 gaps.Add(new EvidenceGap(c.Artifact, EvidenceStatus.Partial,
-                    $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "eveniment", "evenimente")} {string.Join("/", c.Ids)} în doar {hours.Count} din {activeHours.Count} ore cu activitate ({share:P1}; {span}): auditul nu a fost continuu" +
-                    $" (cele mai frecvente: {string.Join(", ", hits.Select(e => e.Fields.GetValueOrDefault("NewProcessName") ?? "").Where(n => n.Length > 0).Select(WinPath.GetFileName).GroupBy(n => n, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).Take(5).Select(g => $"{g.Key} ×{g.Count()}"))})",
+                    $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "eveniment", "evenimente")} {string.Join("/", c.Ids)}{(top.Count > 0 ? $" (cele mai frecvente: {string.Join(", ", top)})" : "")} în doar {hours.Count} din {activeHours.Count} ore cu activitate ({share:P1}; {span}): " +
+                    (missing > 0 ? $"auditul nu a fost continuu sau restul evenimentelor sunt printre înregistrările lipsă ({lost})" : "auditul nu a fost continuu"),
                     c.Impact + " în afara acestor ore", c.Alternative, "Nu (activați auditul pentru viitor)"));
+            }
         }
         return gaps;
     }

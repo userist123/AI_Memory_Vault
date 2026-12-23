@@ -116,10 +116,10 @@ public sealed class TimeManipulationTests
         Assert.Equal(AntiForensicResult.Detected, afInv.Result);
         Assert.Contains("ordine", afInv.Reason, StringComparison.OrdinalIgnoreCase);
 
-        var sync = AntiForensics.Evaluate([Clock4616(T0, T0, T0.AddMinutes(-3), @"C:\Windows\System32\svchost.exe"), E("EventLog:System", "7036")], []);
+        var sync = AntiForensics.Evaluate([Clock4616(T0, T0, T0.AddMinutes(-3), @"C:\Windows\System32\svchost.exe"), E("EventLog:System", "7036", T0, record: 1)], []);
         Assert.Equal(AntiForensicResult.NotDetected, Assert.Single(sync, c => c.Id == "AF05").Result);
 
-        var tz = AntiForensics.Evaluate([E("EventLog:System", "22", T0, "Microsoft-Windows-Kernel-General")], []);
+        var tz = AntiForensics.Evaluate([E("EventLog:System", "22", T0, "Microsoft-Windows-Kernel-General", record: 1)], []);
         var afTz = Assert.Single(tz, c => c.Id == "AF05");
         Assert.Equal(AntiForensicResult.NotDetected, afTz.Result);
         Assert.Contains("fus orar", afTz.Reason);
