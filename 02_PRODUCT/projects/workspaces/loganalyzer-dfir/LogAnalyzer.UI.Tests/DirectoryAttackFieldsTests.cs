@@ -178,6 +178,33 @@ namespace LogAnalyzer.UI.Tests
             Assert.Equal(1, Summary(MessageOnly(GroupChanged(4728, "CN=Dan", Group(1106), "Domain Admins", Group(512), groupDomain: "LAB"))).PrivilegedGroupChanges);
         }
 
+        /// <summary>T14-7: „Administrators” has the same SID on a station and on a controller; only the second rules the domain, and only a controller writes 4768, 4769, 5136…</summary>
+        [Fact]
+        public void An_account_added_to_Administrators_counts_only_where_the_record_shows_a_domain_controller()
+        {
+            ParsedEvent Added(string machine, int id = 4732, string sid = "S-1-5-32-544")
+            {
+                var e = GroupChanged(id, "-", "S-1-5-21-1-2-3-1106", "Administrators", sid);
+                e.MachineName = machine;
+                return e;
+            }
+            var ticket = ServiceTicket("ana", "svc_sql", "0x12");        // written by SRV-AD01.lab.local
+            Assert.Equal(1, Summary(ticket, Added("SRV-AD01.lab.local")).PrivilegedGroupChanges);
+            Assert.Equal(1, Summary(Added("srv-ad01"), ticket).PrivilegedGroupChanges);
+            Assert.Equal(0, Summary(Added("SRV-AD01.lab.local")).PrivilegedGroupChanges);                                  // nothing says that it is a controller
+            Assert.Equal(0, Summary(ticket, Added(Host)).PrivilegedGroupChanges);                                          // a station of the same domain
+            Assert.Equal(0, Summary(ticket, Added("SRV-AD01.lab.local", sid: "S-1-5-32-555")).PrivilegedGroupChanges);      // another group of the controller
+            Assert.Equal(0, Summary(ticket, Added("SRV-AD01.lab.local", id: 4733)).PrivilegedGroupChanges);                // taken out: the card counts what was added
+
+            // two tables that name no station: the two events need not be of the same one
+            foreach (var unnamed in new[] { "", "necunoscută" })
+            {
+                var nowhere = ServiceTicket("ana", "svc_sql", "0x12");
+                nowhere.MachineName = unnamed;
+                Assert.Equal(0, Summary(nowhere, Added(unnamed)).PrivilegedGroupChanges);
+            }
+        }
+
         [Fact]
         public void The_policy_counter_counts_policy_objects_not_words()
         {

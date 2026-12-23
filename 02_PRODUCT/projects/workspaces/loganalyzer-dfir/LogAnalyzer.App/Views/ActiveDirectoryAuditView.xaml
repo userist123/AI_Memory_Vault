@@ -52,12 +52,12 @@
             <!-- Metric 2: Domain Admins Changes -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Modificări grupuri de administratori" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Adăugări în grupurile de administratori ai domeniului" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding AdGroupTile}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="jurnalul Security nu s-a citit încă" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding SecurityLogRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="EID 4728 / 4732 / 4756: Domain, Enterprise, Schema Admins" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Domain, Enterprise, Schema Admins (EID 4728, 4756) și „Administrators” de pe controlerele de domeniu (EID 4732). Pentru o stație: „Conturi locale și USB”." FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 

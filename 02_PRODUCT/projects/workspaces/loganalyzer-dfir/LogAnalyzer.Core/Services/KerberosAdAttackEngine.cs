@@ -29,6 +29,9 @@ namespace LogAnalyzer.Core.Services
 
         private const string Observation = "Observație";
 
+        // what the CSV reader writes when the table does not name the station (TriageCsvParser.UnknownStation): two events of an unnamed station need not be of the same one
+        private const string UnnamedStation = "necunoscută";
+
         public AdAuditSummary GetSummary(IEnumerable<ParsedEvent> events)
         {
             var summary = new AdAuditSummary();
@@ -37,7 +40,10 @@ namespace LogAnalyzer.Core.Services
             var list = events.ToList();
             int Count(int id) => list.Count(e => e.EventId == id && EventFacts.From(e, "Security"));
             summary.TotalAdEventsAnalyzed = list.Count;
-            summary.PrivilegedGroupChanges = list.Count(e => e.EventId is 4728 or 4732 or 4756 && EventFacts.Membership(e) is { } change && RulesTheDomain(change));
+            var controllers = Controllers(list);
+            // „Administrators” of a domain controller rules the domain; the group with the same SID on a station rules only that station (page „Conturi locale și USB”)
+            bool OnController(ParsedEvent e) => ShortName(e.MachineName) is { Length: > 0 } name && name != UnnamedStation && controllers.Contains(name);
+            summary.PrivilegedGroupChanges = list.Count(e => e.EventId is 4728 or 4732 or 4756 && EventFacts.Membership(e) is { } change && (RulesTheDomain(change) || change.IsAdministrators && OnController(e)));
             summary.GpoPolicyChanges = Count(4739) + list.Count(e => e.EventId is 5136 or 5137 or 5141 && "groupPolicyContainer".Equals(EventFacts.ObjectClass(e), StringComparison.OrdinalIgnoreCase));
             summary.UserAccountsCreated = Count(4720);
             summary.UserAccountsModified = Count(4738);
@@ -57,9 +63,7 @@ namespace LogAnalyzer.Core.Services
             if (events == null) return findings;
 
             var list = events.ToList();
-            // these events are written only by domain controllers: whoever wrote one is a controller (4662 also exists for objects that are not in the directory)
-            var controllers = list.Where(e => EventFacts.From(e, "Security") && (e.EventId is 4768 or 4769 or 5136 or 5137 or 5141 || e.EventId == 4662 && EventFacts.Field(e, "ObjectServer", "Object Server") == "DS"))
-                .Select(e => ShortName(e.MachineName)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var controllers = Controllers(list);
 
             ServiceTickets(list, findings);
             TicketsWithoutPreAuthentication(list, findings);
@@ -231,6 +235,11 @@ namespace LogAnalyzer.Core.Services
         /// <summary>Domain Admins, Enterprise Admins or Schema Admins, by the group's SID; an event without its XML shows only the name.</summary>
         private static bool RulesTheDomain(EventFacts.GroupChange change) =>
             change.IsDomainAdministrators || change.GroupSid.Length == 0 && change.Group is { } name && new[] { "Domain Admins", "Enterprise Admins", "Schema Admins" }.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>These events are written only by domain controllers: whoever wrote one is a controller (4662 also exists for objects that are not in the directory).</summary>
+        private static HashSet<string> Controllers(List<ParsedEvent> list) =>
+            list.Where(e => EventFacts.From(e, "Security") && (e.EventId is 4768 or 4769 or 5136 or 5137 or 5141 || e.EventId == 4662 && EventFacts.Field(e, "ObjectServer", "Object Server") == "DS"))
+                .Select(e => ShortName(e.MachineName)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         private static string ShortName(string? machine) => (machine ?? "").Trim().Split('.')[0];
 
