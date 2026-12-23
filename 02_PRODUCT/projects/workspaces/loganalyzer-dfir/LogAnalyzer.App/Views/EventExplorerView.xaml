@@ -215,7 +215,7 @@
                         </Grid.RowDefinitions>
                         <TextBlock Text="Câmpurile evenimentului" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
                         <TextBlock Grid.Row="1" Tag="{Binding SelectedEventProperties.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Dați clic pe un eveniment din listă: aici apar câmpurile lui."/>
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding SelectedEventProperties}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Background="Transparent" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Disabled">
+                        <DataGrid Grid.Row="1" AutomationProperties.Name="Câmpurile evenimentului" ItemsSource="{Binding SelectedEventProperties}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Background="Transparent" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Disabled">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Proprietate" Binding="{Binding Key}" Width="120" MinWidth="120" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
                                 <DataGridTextColumn Header="Valoare" Binding="{Binding Value}" Width="*" MinWidth="80" Foreground="{StaticResource TextPrimaryBrush}"/>

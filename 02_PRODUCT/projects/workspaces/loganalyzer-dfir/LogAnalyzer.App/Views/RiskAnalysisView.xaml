@@ -124,7 +124,7 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <TextBlock Text="Factorii de risc și ponderea lor" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,10"/>
-                <DataGrid Grid.Row="1" ItemsSource="{Binding ExplainableRiskFactors}" AutoGenerateColumns="False" IsReadOnly="True">
+                <DataGrid Grid.Row="1" AutomationProperties.Name="Factorii de risc și ponderea lor" ItemsSource="{Binding ExplainableRiskFactors}" AutoGenerateColumns="False" IsReadOnly="True">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Puncte" Binding="{Binding WeightPoints, StringFormat='+{0} pts'}" Width="85" MinWidth="85" FontWeight="Bold" Foreground="{StaticResource CriticalBrush}"/>
                         <DataGridTextColumn Header="Categoria de risc" Binding="{Binding Category}" Width="180" MinWidth="180" FontWeight="SemiBold"/>
@@ -146,7 +146,7 @@
                 </Grid.RowDefinitions>
                 <TextBlock Text="Scenarii din mai multe evenimente" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
                 <TextBlock Grid.Row="1" Text="{Binding ScenarioNote}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                <DataGrid Grid.Row="2" ItemsSource="{Binding CorrelationScenarios}" AutoGenerateColumns="False" IsReadOnly="True" HorizontalScrollBarVisibility="Auto">
+                <DataGrid Grid.Row="2" AutomationProperties.Name="Scenarii din mai multe evenimente" ItemsSource="{Binding CorrelationScenarios}" AutoGenerateColumns="False" IsReadOnly="True" HorizontalScrollBarVisibility="Auto">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Când" Binding="{Binding When}" Width="150" MinWidth="150" ElementStyle="{StaticResource WrapCell}"/>
                         <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="90" MinWidth="90"/>

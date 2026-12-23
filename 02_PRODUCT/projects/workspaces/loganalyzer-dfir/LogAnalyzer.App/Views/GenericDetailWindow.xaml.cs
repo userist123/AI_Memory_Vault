@@ -53,6 +53,14 @@ namespace LogAnalyzer.UI.Views
             if (RelatedGrid.SelectedItem is RelatedItem r) ShowFor(r.Source, _escalateAction);
         }
 
+        /// <summary>Enter opens the selected item like the double click (before the table takes the key to move one row down).</summary>
+        private void Related_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != System.Windows.Input.Key.Enter || RelatedGrid.SelectedItem is not RelatedItem r) return;
+            e.Handled = true;
+            ShowFor(r.Source, _escalateAction);
+        }
+
         private void Copy_Click(object sender, RoutedEventArgs e)
         {
             if (LogAnalyzer.UI.Services.ExportAudit.Clipboard(LogAnalyzer.UI.Services.ExportAudit.LiveCaseId, "detail_sheet", _sheet.ToPlainText()) is { } refused) { StatusText.Text = refused; return; }

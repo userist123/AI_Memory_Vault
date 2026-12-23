@@ -94,7 +94,7 @@
                 </DockPanel>
                 <TextBlock DockPanel.Dock="Bottom" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"
                            Text="Aceste alerte privesc calculatorul monitorizat, nu cazul: nu intră în raportul sesiunii, în STIX sau în MISP. Ca să le păstrați, salvați-le cu butonul de mai sus; la închiderea aplicației se pierd."/>
-                <DataGrid ItemsSource="{Binding LiveAlerts}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="180" MinHeight="80">
+                <DataGrid AutomationProperties.Name="Alerte în timp real" ItemsSource="{Binding LiveAlerts}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="180" MinHeight="80">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
                         <DataGridTextColumn Header="Titlul alertei" Binding="{Binding Title}" Width="200" MinWidth="160"/>

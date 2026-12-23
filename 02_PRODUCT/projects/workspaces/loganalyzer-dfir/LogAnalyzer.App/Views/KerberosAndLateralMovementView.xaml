@@ -128,7 +128,7 @@
                                 <TextBlock Text="{Binding LocalAccountFindingsText}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding LocalAccountFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Conturi SAM și administratori locali" ItemsSource="{Binding LocalAccountFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Categorie" Binding="{Binding Category, Converter={x:Static sevc:CategoryTextConverter.Instance}}" Width="160" MinWidth="160"/>
                                 <DataGridTextColumn Header="Ce s-a văzut" Binding="{Binding FindingType}" Width="250" MinWidth="250"/>
@@ -160,7 +160,7 @@
                                 <TextBlock Text="{Binding StorageMediaFindingsText}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding StorageMediaFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Medii USB și echipamente removabile" ItemsSource="{Binding StorageMediaFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Ce s-a văzut" Binding="{Binding FindingType}" Width="220" MinWidth="220"/>
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
@@ -206,7 +206,7 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </StackPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="2" ItemsSource="{Binding EmployeeActivities}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="2" AutomationProperties.Name="Sesiuni și ore de lucru stație" ItemsSource="{Binding EmployeeActivities}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Utilizator local" Binding="{Binding Username}" Width="150" MinWidth="150"/>
                                 <DataGridTextColumn Header="Nume stație" Binding="{Binding Workstation}" Width="130" MinWidth="130"/>
@@ -238,7 +238,7 @@
                                 <TextBlock Text="{Binding LolbasFindings.Count, StringFormat='Porniri de verificat: {0}'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding LolbasFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid Grid.Row="1" AutomationProperties.Name="Execuții locale LOLBAS" ItemsSource="{Binding LolbasFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Binar sistem" Binding="{Binding BinaryName}" Width="120" MinWidth="120"/>
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
@@ -266,7 +266,7 @@
                                 <TextBlock Text="{Binding ComplianceResults.Count, StringFormat='Rânduri: {0}'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding ComplianceResults}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Conformitate stație izolată" ItemsSource="{Binding ComplianceResults}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Standard / cadru" Binding="{Binding Framework}" Width="170" MinWidth="170"/>
                                 <DataGridTextColumn Header="Articol / control" Binding="{Binding ArticleOrControl}" Width="160" MinWidth="160"/>
