@@ -144,10 +144,11 @@ namespace LogAnalyzer.UI.ViewModels
         /// </summary>
         private Func<(TableCsv? Table, string Filters)> ScreenTable()
         {
-            var search = GetFilteredSearchText(SearchEventsText);
+            var (searched, searchedText) = RowsFor(_searchedEvents, SearchEventsText);
+            var search = GetFilteredSearchText(searchedText);
             var levels = new[] { (FilterCritical, "Critic"), (FilterHigh, "Ridicat"), (FilterMedium, "Mediu"), (FilterInfo, "Informativ") };
             var filters = new List<string>();
-            if (!string.IsNullOrWhiteSpace(SearchEventsText)) filters.Add($"căutare „{SearchEventsText}”");
+            if (!string.IsNullOrWhiteSpace(SearchEventsText)) filters.Add($"căutare „{SearchEventsText}”{(IsOfSearch(_searchedEvents, SearchEventsText) ? GlobalSearch.Manner(SearchEventsText) : "")}");
             if (levels.Any(l => !l.Item1)) filters.Add("severități " + (levels.Any(l => l.Item1) ? string.Join(", ", levels.Where(l => l.Item1).Select(l => l.Item2)) : "niciuna"));
             if (FilterTimeframePreset is "Ultima zi" or "Ultimele 7 zile") filters.Add("perioada: " + FilterTimeframePreset.ToLowerInvariant());
             var missing = MissingRows() is { Length: > 0 } left ? " " + left : "";   // a table made of a part of the files says so in the file too
@@ -161,9 +162,10 @@ namespace LogAnalyzer.UI.ViewModels
             var ids = SelectedProfile?.TargetEventIds ?? new List<int>();
             if (ids.Count > 0) eventParts.Add($"profil „{SelectedProfile!.Name}”");
             var registry = new List<string>();
-            if (!string.IsNullOrWhiteSpace(SearchArtifactsText)) registry.Add($"căutare „{SearchArtifactsText}”");
+            if (!string.IsNullOrWhiteSpace(SearchArtifactsText)) registry.Add($"căutare „{SearchArtifactsText}”{(IsOfSearch(_searchedRegistry, SearchArtifactsText) ? GlobalSearch.Manner(SearchArtifactsText) : "")}");
             if (RegistrySearch(SelectedRegistryCategory, "").Length > 0) registry.Add($"categoria „{SelectedRegistryCategory}”");
-            var registrySearch = RegistrySearch(SelectedRegistryCategory, SearchArtifactsText);
+            var (values, valuesText) = RowsFor(_searchedRegistry, SearchArtifactsText);
+            var registrySearch = RegistrySearch(SelectedRegistryCategory, valuesText);
             var tab = SelectedTabIndex;
             var alerts = tab == 3 ? IssuesView.Cast<DetectedIssue>().ToList() : [];
             var alertFilter = (HideVerifiedAlerts ? "Alertele verificate sunt ascunse. Ordinea: cea din tabel." : "Toate alertele sesiunii. Ordinea: cea din tabel.") + missing;
@@ -173,13 +175,13 @@ namespace LogAnalyzer.UI.ViewModels
                 switch (tab)
                 {
                     case 1:
-                        return (TableCsv.Events(_databaseService, search, ids), Said(eventParts, newest));
+                        return (TableCsv.Events(searched, search, ids), Said(eventParts, newest));
                     case 2:
-                        return (TableCsv.Registry(_databaseService, registrySearch), Said(registry, "Ordinea: cea a importului."));
+                        return (TableCsv.Registry(values, registrySearch), Said(registry, "Ordinea: cea a importului."));
                     case 3:
                         return (TableCsv.Alerts(alerts), alertFilter);
                     case 4:
-                        return (TableCsv.Timeline(_databaseService, search), Said(filters, newest));
+                        return (TableCsv.Timeline(searched, search), Said(filters, newest));
                     default:
                         return (null, "");
                 }
@@ -241,9 +243,13 @@ namespace LogAnalyzer.UI.ViewModels
         {
             int events = _databaseService.GetEventsCount(null!, null!, null!);
             var newest = _databaseService.GetEvents(1, 0, null!, null!, null!).FirstOrDefault()?.TimeCreated ?? default;
-            // events without a time sort last: the oldest dated one is looked for in the last page
-            var oldest = _databaseService.GetEvents(500, Math.Max(0, events - 500), null!, null!, null!)
-                .Where(e => e.TimeCreated != default).Select(e => e.TimeCreated).DefaultIfEmpty().Min();
+            // events without a time sort last, and the tables of a triage may bring thousands of them: the oldest dated one is looked for from the last page on
+            DateTime oldest = default;
+            for (int to = newest == default ? 0 : events, from; to > 0 && oldest == default; to = from)
+            {
+                from = Math.Max(0, to - 500);
+                oldest = _databaseService.GetEvents(to - from, from, null!, null!, null!).Where(e => e.TimeCreated != default).Select(e => e.TimeCreated).DefaultIfEmpty().Min();
+            }
             return SessionScopeLines(WorkspaceSourceLine, _currentSessionHashes, events, _databaseService.GetRegistryArtifactsCount(null!),
                 _databaseService.GetTimelineCount(null!), oldest, newest);
         }

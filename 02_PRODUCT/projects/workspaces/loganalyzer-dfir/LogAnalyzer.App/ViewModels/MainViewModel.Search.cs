@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services.Edition;
 using LogAnalyzer.Dfir.Identity;
@@ -178,7 +179,7 @@ namespace LogAnalyzer.UI.ViewModels
             TimelineCurrentPage = 1;
             ReloadEvtxFromDb();
             ReloadTimelineFromDb();
-            StatusMessage = $"Pagina arată toate evenimentele care conțin „{text}”; celelalte filtre ale ei au fost scoase.";
+            StatusMessage = $"Pagina arată toate evenimentele care conțin „{text}”{GlobalSearch.Manner(text)}; celelalte filtre ale ei au fost scoase.";
             OnPropertyChanged(nameof(SearchFilterLine));
         }
 
@@ -220,7 +221,12 @@ namespace LogAnalyzer.UI.ViewModels
             : SelectedTabIndex == 2 && IsOfSearch(_searchedRegistry, SearchArtifactsText) ? FilterLine(SearchArtifactsText) : "";
 
         private static bool IsOfSearch(string? asked, string? now) => !string.IsNullOrEmpty(asked) && asked == now;
-        private static string FilterLine(string text) => $"Pagina arată numai rândurile care conțin „{text}”, din căutarea de sus.";
+        private static string FilterLine(string text) => $"Pagina arată numai rândurile care conțin „{text}”{GlobalSearch.Manner(text)}, din căutarea de sus.";
+
+        /// <summary>
+        /// What a page reads, and with which text: after a search from the top the rows it counted, by words; a text the person wrote on the page itself is looked for exactly as written.
+        /// </summary>
+        private (IDatabaseService Rows, string Text) RowsFor(string? searched, string typed) => IsOfSearch(searched, typed) ? SearchedRows.Of(_databaseService, typed) : (_databaseService, typed);
 
         /// <summary>The page shows all its rows again.</summary>
         [RelayCommand]
