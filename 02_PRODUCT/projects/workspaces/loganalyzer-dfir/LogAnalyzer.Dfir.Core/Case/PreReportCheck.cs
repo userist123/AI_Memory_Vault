@@ -14,6 +14,9 @@ public sealed record PreReportCheck(int Ok, int Changed, int Missing, int Unveri
 {
     public int Total => Ok + Changed + Missing + Unverified;
 
+    /// <summary>Transfer register: not every transfer of the register was compared, so an „OK” does not speak for the whole register.</summary>
+    public bool Partial { get; init; }
+
     /// <summary>True when the report must not use "confirmat" wording.</summary>
     public bool BlocksConfirmed => Changed > 0 || Missing > 0 || ChainBroken;
 
@@ -58,10 +61,13 @@ public sealed record PreReportCheck(int Ok, int Changed, int Missing, int Unveri
         if (last is null) return new(0, 0, 0, 0, false, false, now, "nu a fost rulată „Verifică transferul după conținut”, deci nu există sume SHA-256 de reverificat pe suport");
         if (last.Root.Length == 0 || !Directory.Exists(last.Root))
             return new(0, 0, 0, 0, false, false, now, $"suportul verificat la {CaseClock.At(last.StartedUtc)} nu mai este disponibil; conectați-l și refaceți raportul");
-        var scope = allTransfers.Where(t => last.TransferNumbers.Contains(t.RegistrationNumber, StringComparer.OrdinalIgnoreCase)).ToList();
-        var v = TransferVerifier.Verify(scope, allTransfers, last.Root, new TransferVerifyOptions { ReportUnlisted = false }, null, ct);
+        var all = new TransferRegister { Rows = [.. allTransfers] }.Effective.ToList();
+        var scope = all.Where(t => last.TransferNumbers.Contains(t.RegistrationNumber, StringComparer.OrdinalIgnoreCase)).ToList();
+        var v = TransferVerifier.Verify(scope, all, last.Root, new TransferVerifyOptions { ReportUnlisted = false }, null, ct);
         return new(v.Count(DeclaredFileStatus.Identical), v.Count(DeclaredFileStatus.DifferentContent), v.Count(DeclaredFileStatus.NotFound),
-                   v.Count(DeclaredFileStatus.SameName) + v.Count(DeclaredFileStatus.Unreadable), true, false, now, $"{v.Declared.Count} fișiere declarate, pe suport");
+                   v.Count(DeclaredFileStatus.SameName) + v.Count(DeclaredFileStatus.Unreadable), true, false, now,
+                   $"{scope.Count} din {RoText.Count(all.Count, "transfer verificat", "transferuri verificate")}; {RoText.Count(v.Declared.Count, "fișier declarat", "fișiere declarate")}, pe suport")
+        { Partial = scope.Count < all.Count };
     }
 
     private static readonly Regex Confirmed = new(@"(?<![\p{L}])(?<!de\s)(?<c>[Cc])onfirmat(?<s>ă|e|i|ul)?(?![\p{L}])", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));

@@ -18,6 +18,9 @@ public static class TransferReportPdf
     /// <summary>Tests: receives the F2 pre-report line printed on page 1 (async-local).</summary>
     public static readonly AsyncLocal<Action<string>?> PrintedLines = new();
 
+    /// <summary>Tests: receives the integrity line and, per printed transfer, its number with its state and one line per file (async-local).</summary>
+    public static readonly AsyncLocal<Action<string>?> TextObserver = new();
+
     public static void Write(string path, TransferRegister register, IReadOnlyList<TransferFinding> findings, ReportHeaderProfile header, string marking, bool isolated,
                              DateTime? from = null, DateTime? to = null, TransferVerification? verification = null, LogAnalyzer.Dfir.Case.PreReportCheck? preCheck = null,
                              TransferIntegrity? integrity = null)
@@ -27,10 +30,15 @@ public static class TransferReportPdf
         var pre = preCheck ?? LogAnalyzer.Dfir.Case.PreReportCheck.ForTransfer(verification, register.Rows);
         var integrityLine = integrity is null ? "Potrivirea fișierului registrului cu jurnalul de audit NU a fost verificată în această tipăritură."
             : (integrity.Sha256.Length > 0 ? $"SHA-256 al fișierului registrului: {integrity.Sha256}. " : "") + integrity.Text;
-        PrintedLines.Value?.Invoke(integrityLine);
+        TextObserver.Value?.Invoke(integrityLine);
         PrintedLines.Value?.Invoke(pre.Line);
         var rows = register.Rows.Where(r => !TransferRegister.TryDateTime(r.DateTime, out var d) || ((from is null || d >= from) && (to is null || d <= to)))
                                 .OrderBy(r => r.DateTime, StringComparer.Ordinal).ToList();
+        foreach (var r in rows)
+        {
+            TextObserver.Value?.Invoke($"{r.RegistrationNumber} {register.StateOf(r)} | {(r.Copies.Trim().Length > 0 ? r.Copies.Trim() : "1")} | {r.Notes}");
+            foreach (var line in FileLines(r)) TextObserver.Value?.Invoke(line);
+        }
         Document.Create(doc => doc.Page(page =>
         {
             page.Size(PageSizes.A4.Landscape());
@@ -52,43 +60,17 @@ public static class TransferReportPdf
             {
                 col.Spacing(6);
                 col.Item().Text(integrityLine).Bold().FontSize(8).FontColor(integrity is { Confirmed: true } ? "#374151" : "#b91c1c");
-                col.Item().Text(pre.Line).Bold().FontSize(8).FontColor(pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable ? "#065f46" : "#78350f");
-                col.Item().Table(t =>
-                {
-                    float[] widths = [1.3f, 1f, 1.1f, 0.7f, 1.6f, 1.6f, 1.4f, 1.4f, 2f, 1.2f, 1.1f];
-                    t.ColumnsDefinition(cd => { foreach (var w in widths) cd.RelativeColumn(w); });
-                    foreach (var h in new[] { "Nr. registru", "Data și ora", "Clasificare", "Direcție", "Sursă", "Destinație", "Persoană", "Mediu de stocare", "Conținut și SHA-256", "Martor (4 ochi)", "Aprobare" })
-                        t.Cell().Background("#e5e7eb").Border(0.5f).BorderColor("#6b7280").Padding(3).Text(h).Bold().FontSize(7.5f);
-                    foreach (var r in rows)
-                    {
-                        void C(string main, string sub = "", bool bold = false, string? color = null)
-                            => t.Cell().Border(0.5f).BorderColor("#9ca3af").Padding(3).Column(c =>
-                            {
-                                var tx = c.Item().Text(main); if (bold) tx.Bold(); if (color is not null) tx.FontColor(color);
-                                if (sub.Length > 0) c.Item().Text(sub).FontSize(6.5f).FontColor("#4b5563");
-                            });
-                        C(r.RegistrationNumber, "", true);
-                        C(r.DateTime);
-                        C(r.Level?.Name ?? (r.Classification.Length > 0 ? r.Classification : "nemarcat"), "", r.Level is not null, r.Level is not null ? "#b91c1c" : null);
-                        C(r.DirectionValue is { } d ? TransferRegister.DirectionText(d).ToUpperInvariant() : r.Direction, "", true);
-                        C(r.Source, r.SourceStation.Length > 0 ? "Stație: " + r.SourceStation : "");
-                        C(r.Destination, r.DestinationStation.Length > 0 ? "Stație: " + r.DestinationStation : "");
-                        C(r.Person, r.PersonFunction);
-                        C(r.MediumType, string.Join(" · ", new[] { r.MediumSerial.Length > 0 ? "S/N " + r.MediumSerial : "", r.MediumRegistration.Length > 0 ? "Nr. " + r.MediumRegistration : "" }.Where(s => s.Length > 0)));
-                        C(r.Content, string.Join(" ", r.Sha256.Split([';', ',', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries)));
-                        C(r.Witness);
-                        C(r.Approver.Length > 0 ? r.Approver : "—");
-                    }
-                });
-                if (rows.Count == 0) col.Item().Text("Nu există transferuri în perioada aleasă.").FontColor("#4b5563");
+                col.Item().Text(pre.Line).Bold().FontSize(8).FontColor(pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable && !pre.Partial && pre.Unverified == 0 ? "#065f46" : "#78350f");
 
-                col.Item().PaddingTop(4).Text("Verificări automate").Bold().FontSize(9.5f);
-                if (findings.Count == 0) col.Item().Text(TransferChecks.NoFindingLine(rows.Count));
+                // the checks stand before the table, so that the signatures close the register itself
+                col.Item().Text("Verificări automate").Bold().FontSize(9.5f);
+                if (findings.Count == 0 || !LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled)
+                    col.Item().Text(TransferChecks.NoFindingLine(rows.Count(r => !register.IsVoid(r))));
                 foreach (var f in findings) col.Item().Text($"• {f.RegistrationNumber}: {f.Message}").FontColor(f.IsError ? "#b91c1c" : "#92400e");
 
                 if (verification is not null)
                 {
-                    col.Item().PaddingTop(8).Text("Anexă — verificarea transferului după conținut").Bold().FontSize(9.5f);
+                    col.Item().PaddingTop(4).Text("Verificarea transferului după conținut").Bold().FontSize(9.5f);
                     col.Item().Text(verification.SummaryText).FontSize(8);
                     col.Item().Text($"Efectuată la {verification.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm} de {LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified}. Suportul a fost citit doar pentru citire; nu a fost modificat.").FontSize(7).FontColor("#4b5563");
                     foreach (var d in verification.Declared)
@@ -102,7 +84,7 @@ public static class TransferReportPdf
                     }
                 }
 
-                col.Item().PaddingTop(28).Row(rw =>
+                void Signatures(IContainer box) => box.PaddingTop(28).Row(rw =>
                 {
                     foreach (var s in new[] { "Operator registru / executant", "Martor / ofițer de securitate (regula celor patru ochi)", "Șef structură — aprobare" })
                         rw.RelativeItem().PaddingHorizontal(10).Column(c =>
@@ -112,9 +94,84 @@ public static class TransferReportPdf
                             c.Item().AlignCenter().Text("Grad, nume, semnătură").FontSize(7).FontColor("#4b5563");
                         });
                 });
+
+                if (rows.Count == 0)
+                {
+                    col.Item().Text("Nu există transferuri în perioada aleasă.").FontColor("#4b5563");
+                    col.Item().Element(Signatures);
+                    return;
+                }
+
+                // Widths in proportion to the longest word of each column (A4 landscape), so that no word is broken in the middle.
+                float[] widths = [62, 52, 68, 48, 82, 82, 90, 98, 34, 82, 74];
+                string[] heads = ["Nr. registru", "Data și ora", "Clasificare", "Direcție", "Sursă", "Destinație", "Persoană", "Mediu de stocare", "Copii", "Martor (4 ochi)", "Aprobare"];
+                const int TailFiles = 5, KeptWhole = 8;
+                var last = rows[^1];
+                var lastFiles = FileLines(last);
+                var splitLast = lastFiles.Count > KeptWhole;
+
+                void Table(IContainer box, bool withHeader, IEnumerable<(TransferRow Row, List<string> Files, bool Main, bool Notes)> parts)
+                    => box.Table(t =>
+                    {
+                        t.ColumnsDefinition(cd => { foreach (var w in widths) cd.RelativeColumn(w); });
+                        if (withHeader)
+                            t.Header(hd => { foreach (var h in heads) hd.Cell().Background("#e5e7eb").Border(0.5f).BorderColor("#6b7280").Padding(3).Text(h).Bold().FontSize(7.5f); });
+                        foreach (var (r, files, main, notes) in parts)
+                        {
+                            var state = register.StateOf(r);
+                            void C(string value, string sub = "", bool bold = false, string? color = null)
+                                => t.Cell().Border(0.5f).BorderColor("#9ca3af").Padding(3).Column(c =>
+                                {
+                                    var tx = c.Item().Text(value); if (bold) tx.Bold(); if (color is not null) tx.FontColor(color);
+                                    if (sub.Length > 0) c.Item().Text(sub).FontSize(6.5f).FontColor("#4b5563");
+                                });
+                            if (main)
+                            {
+                                C(r.RegistrationNumber, "", true);
+                                C(r.DateTime, r.DateTime.Trim().Length == 10 ? "ora neînregistrată" : "");
+                                C(r.Level?.Name ?? (r.Classification.Length > 0 ? r.Classification : "nemarcat"), "", r.Level is not null, r.Level is not null ? "#b91c1c" : null);
+                                C(r.DirectionValue is { } d ? TransferRegister.DirectionText(d).ToUpperInvariant() : r.Direction, "", true);
+                                C(r.Source, r.SourceStation.Length > 0 ? "Stație: " + r.SourceStation : "");
+                                C(r.Destination, r.DestinationStation.Length > 0 ? "Stație: " + r.DestinationStation : "");
+                                C(r.Person, r.PersonFunction);
+                                C(r.MediumType, string.Join(" · ", new[] { r.MediumSerial.Length > 0 ? "S/N " + r.MediumSerial : "", r.MediumRegistration.Length > 0 ? "Nr. " + r.MediumRegistration : "" }.Where(s => s.Length > 0)));
+                                C(r.Copies.Trim().Length > 0 ? r.Copies.Trim() : "1");
+                                C(r.Witness);
+                                C(r.Approver.Length > 0 ? r.Approver : "—");
+                            }
+                            t.Cell().ColumnSpan((uint)widths.Length).Border(0.5f).BorderColor("#9ca3af").Padding(3).Column(c =>
+                            {
+                                if (!main) c.Item().Text($"{r.RegistrationNumber} (continuare)").Bold();
+                                if (state.Length > 0 && main) c.Item().Text(state).Bold().FontSize(9).FontColor("#b91c1c");
+                                foreach (var line in files) c.Item().Text(line).FontSize(7);
+                                if (notes && r.Notes.Length > 0) c.Item().Text("Observații: " + r.Notes).FontSize(7.5f);
+                            });
+                        }
+                    });
+
+                var body = rows.Take(rows.Count - 1).Select(r => (r, FileLines(r), true, true)).ToList();
+                if (splitLast) body.Add((last, lastFiles[..^TailFiles], true, false));
+                if (body.Count > 0) col.Item().Element(c => Table(c, true, body));
+                // the signatures stay with the last row (or the last files of it); a huge text is let to break rather than not fit any page
+                var tail = col.Item();
+                if (last.Notes.Length + last.Source.Length + last.Destination.Length + last.Content.Length / 8 <= 2000) tail = tail.ShowEntire();
+                tail.Column(k =>
+                {
+                    k.Item().Element(c => Table(c, body.Count == 0, [(last, splitLast ? lastFiles[^TailFiles..] : lastFiles, !splitLast, true)]));
+                    k.Item().Element(Signatures);
+                });
             });
             ReportFooter.Compose(page.Footer(), "transfers", $"LogAnalyzer {DfirInfo.ApplicationVersion}", null, LogAnalyzer.Dfir.Reporting.MarkingText.Line(marking));
         })).GeneratePdf(path);
+    }
+
+    /// <summary>One line per file with its own SHA-256; when the two lists of a row do not pair up, both are printed as they are and that is said.</summary>
+    public static List<string> FileLines(TransferRow r)
+    {
+        var names = r.Content.Split("; ", StringSplitOptions.RemoveEmptyEntries);
+        var hashes = r.Sha256.Split([';', ',', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        if (names.Length == hashes.Length) return names.Zip(hashes, (n, h) => $"{n} · SHA-256: {h}").ToList();
+        return ["Conținut: " + r.Content, "SHA-256 (lista nu corespunde nume cu nume): " + string.Join(" ", hashes)];
     }
 
     /// <summary>SHA-256 of each file (hex, upper case) for the „Conținut și SHA-256” cell; a folder contributes all its files.</summary>

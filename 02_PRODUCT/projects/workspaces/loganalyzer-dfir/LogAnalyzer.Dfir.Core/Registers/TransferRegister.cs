@@ -37,6 +37,8 @@ public sealed class TransferRow
 
     [JsonIgnore] public TransferDirection? DirectionValue => TransferRegister.ParseDirection(Direction);
     [JsonIgnore] public SecrecyLevel? Level => SecrecyLevels.TryParse(Classification, out var l) ? l : null;
+    /// <summary>For the table of the page: what must be seen at first sight (<see cref="TransferRegister.StateOf"/>); never saved.</summary>
+    [JsonIgnore] public string State { get; set; } = "";
 }
 
 /// <summary>
@@ -75,6 +77,46 @@ public sealed class TransferRegister : IRegisterData
                        DestinationStation = c[7], Person = c[8], PersonFunction = c[9], MediumType = c[10], MediumSerial = c[11], MediumRegistration = c[12],
                        Content = c[13], Sha256 = c[14], Witness = c[15], Approver = c[16], Notes = c[17], Copies = c[18],
                    }).ToList();
+
+    /// <summary>A transfer entered by mistake is not removed (the register only grows): a new entry whose notes start with this refers to it.</summary>
+    public const string CancelPrefix = "ANULARE a transferului ";
+    private const string ReasonMark = ". Motiv: ";
+
+    /// <summary>The number of the transfer this entry cancels, or "".</summary>
+    public static string CancelledNumber(TransferRow row)
+    {
+        var n = row.Notes.TrimStart();
+        if (!n.StartsWith(CancelPrefix, StringComparison.Ordinal)) return "";
+        var end = n.IndexOf(ReasonMark, StringComparison.Ordinal);
+        return end < 0 ? "" : n[CancelPrefix.Length..end].Trim();
+    }
+
+    private TransferRow? CancellationFor(TransferRow row) =>
+        Rows.FirstOrDefault(x => !ReferenceEquals(x, row) && CancelledNumber(x).Equals(row.RegistrationNumber.Trim(), StringComparison.OrdinalIgnoreCase) && CancelledNumber(x).Length > 0);
+
+    /// <summary>A cancelled entry, or the entry that cancels it: neither is a transfer that took place.</summary>
+    public bool IsVoid(TransferRow row) => CancelledNumber(row).Length > 0 || CancellationFor(row) is not null;
+
+    /// <summary>The transfers that stand (without the cancelled ones and their cancellations).</summary>
+    [JsonIgnore] public IEnumerable<TransferRow> Effective => Rows.Where(r => !IsVoid(r));
+
+    public string StateOf(TransferRow row)
+    {
+        if (CancelledNumber(row) is { Length: > 0 } cancels) return "ANULARE a " + cancels;
+        if (CancellationFor(row) is { } by) return "ANULAT prin " + by.RegistrationNumber;
+        if (row.Notes.Contains("[Canal neaprobat", StringComparison.Ordinal)) return "ABATERE: canal neaprobat";
+        return row.Notes.Contains("[Canalul nu a fost verificat", StringComparison.Ordinal) ? "Canal neverificat" : "";
+    }
+
+    /// <summary>The entry that cancels <paramref name="original"/>: the same content and medium, a new number, who cancels, the witness and the reason.</summary>
+    public static TransferRow CancellationOf(TransferRow original, string number, DateTime now, string person, string witness, string reason) => new()
+    {
+        RegistrationNumber = number, DateTime = now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Classification = original.Classification, Direction = original.Direction,
+        Source = original.Source, SourceStation = original.SourceStation, Destination = original.Destination, DestinationStation = original.DestinationStation,
+        Person = person, MediumType = original.MediumType, MediumSerial = original.MediumSerial, MediumRegistration = original.MediumRegistration,
+        Content = original.Content, Sha256 = original.Sha256, Witness = witness.Trim(), Copies = original.Copies,
+        Notes = CancelPrefix + original.RegistrationNumber.Trim() + ReasonMark + reason.Trim(),
+    };
 
     public static TransferDirection? ParseDirection(string s) => s.Trim().ToLowerInvariant() switch
     {
@@ -163,9 +205,12 @@ public static class TransferChecks
     public static List<TransferFinding> Check(TransferRegister transfers, MediaRegister? media)
     {
         var r = new List<TransferFinding>();
+        // T2-23: a classified output without an approval is said here too, not only when it is recorded
+        foreach (var t in transfers.Effective.Where(t => t.DirectionValue == TransferDirection.Out && t.Level is not null && string.IsNullOrWhiteSpace(t.Approver)))
+            r.Add(new(t.RegistrationNumber, $"ieșire de nivel {t.Level!.Name} fără aprobarea șefului structurii", true));
         // the signed register switched off and none supplied: there is nothing to check the medium against, so nothing is said about it
         if (!LogAnalyzer.Dfir.Analysis.MediaWording.RegisterInUse(media)) return r;
-        foreach (var t in transfers.Rows)
+        foreach (var t in transfers.Effective)
         {
             var serial = MediaRegister.NormalizeSerial(t.MediumSerial);
             var medium = media?.Rows.FirstOrDefault(m => (serial.Length > 0 && MediaRegister.NormalizeSerial(m.Serial) == serial) ||
