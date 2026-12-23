@@ -432,7 +432,8 @@ public static class ControlReportPdf
         var block = new List<(string Text, bool Head, string Color)>();
         foreach (var line in lines)
         {
-            if ((line.Head || line.Text.Contains("— ÎNCHISĂ", StringComparison.Ordinal)) && block.Count > 0)   // a closed measure is not glued to the open one above it { yield return block; block = []; }
+            // a closed measure is not glued to the open one above it
+            if ((line.Head || line.Text.Contains("— ÎNCHISĂ", StringComparison.Ordinal)) && block.Count > 0) { yield return block; block = []; }
             block.Add(line);
         }
         if (block.Count > 0) yield return block;
