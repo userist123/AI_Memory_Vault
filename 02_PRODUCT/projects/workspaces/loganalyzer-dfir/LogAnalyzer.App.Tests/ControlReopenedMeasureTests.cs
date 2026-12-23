@@ -111,4 +111,14 @@ public sealed class ControlReopenedMeasureTests
         m.IsNotApplicable = true;
         Assert.Equal("", m.Note);
     }
+
+    [Fact]
+    public void Control_nou_reads_the_earlier_controls_again()
+    {
+        using var b = new ControlBench();
+        b.Finish();
+        b.Vm.PreviousNote = "vechi";
+        b.Vm.FlowRestartCommand.Execute(null);
+        Assert.NotEqual("vechi", b.Vm.PreviousNote);
+    }
 }

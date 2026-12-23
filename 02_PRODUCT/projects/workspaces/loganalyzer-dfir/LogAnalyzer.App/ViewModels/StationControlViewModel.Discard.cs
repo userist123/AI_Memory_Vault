@@ -81,6 +81,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
             _flow.Restart();
             DiscardControl();
+            LoadPreviousControls();   // the control just left is now „ultimul control terminat” (T13-8)
             _answersDropped = _answersKept = false;   // the person has just decided, nothing is news after the next run
             return true;
         }
