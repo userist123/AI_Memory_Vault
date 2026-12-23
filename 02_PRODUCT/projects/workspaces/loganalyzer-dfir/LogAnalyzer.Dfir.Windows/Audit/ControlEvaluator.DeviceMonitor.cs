@@ -85,9 +85,9 @@ public static partial class ControlEvaluator
         var runDisagreements = auditUsable ? DeviceMonitorCoverage.CrossCheck(journal.Runs, audit!.Runs, from, to, audit.Gaps) : [];
         // the times the monitor ran without its journal, and the losses of events it recorded itself: not the same sentence
         var noJournal = auditUsable ? DeviceJournalStore.WithoutJournal(audit!.Gaps, audit.Runs).Where(g => g.ToUtc >= from && g.FromUtc <= to).ToList() : [];
-        var history = coverage is { Gaps.Count: > 0 } ? WindowsStorageHistoryInGaps(f, gaps, noJournal).ToList() : [];
+        var lostInPeriod = auditUsable ? DeviceMonitorCoverage.Lost(audit!.Gaps, audit.Runs).Where(g => g.ToUtc >= from && g.FromUtc <= to && !g.Reason.StartsWith(DeviceJournalStore.UnreadGap, StringComparison.Ordinal)).ToList() : [];
+        var history = coverage is { Gaps.Count: > 0 } ? WindowsStorageHistoryInGaps(f, gaps, noJournal, lostInPeriod).ToList() : [];
         var resumed = auditUsable ? audit!.ObservedOnResume.Where(o => o.TimeUtc >= from && o.TimeUtc <= to).ToList() : [];
-        var lostInPeriod = auditUsable ? audit!.Gaps.Where(g => g.ToUtc >= from && g.FromUtc <= to && !g.Reason.StartsWith(DeviceJournalStore.UnreadGap, StringComparison.Ordinal)).ToList() : [];
         var resets = auditUsable ? audit!.Resets.Where(x => x.TimeUtc >= from && x.TimeUtc <= to).ToList() : [];
         var volumeAlerts = (auditUsable ? audit!.InfoAlerts.Concat(audit.CriticalAlerts).Where(a => a.TimeUtc >= from && a.TimeUtc <= to && DeviceMonitorRules.IsVolumeChangedAlert(a.Text))
                                .Select(a => $"VOLUM DIFERIT {DeviceMonitorReport.UtcText(a.TimeUtc)}: {a.Device} — {a.Text} (jurnal sigilat)")
@@ -136,8 +136,8 @@ public static partial class ControlEvaluator
         if (coverage is { AnyCoverage: false })
             evidence.Add($"NICIO ACOPERIRE: nicio rulare sigilată a monitorului nu acoperă vreo parte din perioadă ({UtcMinutes(from)} – {UtcMinutes(to)})");
         else
-            foreach (var g in gaps) evidence.Add($"INTERVAL NEACOPERIT: {NotWatched(g, noJournal)} între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}");
-        foreach (var g in lostInPeriod) evidence.Add($"INTERVAL PIERDUT (înregistrat de monitor): {UtcMinutes(g.FromUtc)} – {UtcMinutes(g.ToUtc)} — {g.Reason}");
+            foreach (var g in gaps) evidence.Add($"INTERVAL NEACOPERIT: {NotWatched(g, noJournal, lostInPeriod)} între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}");
+        foreach (var g in lostInPeriod) evidence.Add($"INTERVAL PIERDUT (înregistrat de monitor): {UtcMinutes(g.FromUtc)} – {UtcMinutes(g.ToUtc < to ? g.ToUtc : to)} — {g.Reason}");
         foreach (var g in noJournal)
             evidence.Add($"MONITOR FĂRĂ JURNAL: {UtcMinutes(g.FromUtc)} – {UtcMinutes(g.ToUtc < to ? g.ToUtc : to)} — monitorul nu și-a putut citi jurnalul (sau nu rula); dispozitivele și alertele acestui interval sunt luate din jurnalul sigilat");
         evidence.AddRange(resumed.Select(o => $"observat la reluare {DeviceMonitorReport.UtcText(o.TimeUtc)}: {o.Device} ({o.Change})"));
@@ -200,7 +200,7 @@ public static partial class ControlEvaluator
             detail += " Nicio rulare a monitorului, înregistrată în jurnalul sigilat, nu acoperă vreo parte din perioadă, deci nu se poate spune nimic despre ea (jurnalul simplu al monitorului nu este luat ca dovadă de acoperire).";
         else if (gaps.Count > 0)
         {
-            detail += $" Acoperire incompletă (din rulările sigilate): {string.Join("; ", gaps.Take(5).Select(g => $"{NotWatched(g, noJournal)} între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}"))}" +
+            detail += $" Acoperire incompletă (din rulările sigilate): {string.Join("; ", gaps.Take(5).Select(g => $"{NotWatched(g, noJournal, lostInPeriod)} între {UtcMinutes(g.FromUtc)} și {UtcMinutes(g.ToUtc)}"))}" +
                       (gaps.Count > 5 ? $" și încă {gaps.Count - 5}" : "") + ".";
             detail += history.Count > 0
                 ? $" În aceste intervale istoricul Windows arată {Ro.CountFem(history.Count, "conectare de dispozitiv de stocare", "conectări de dispozitive de stocare")} (listate în dovezi)" + (noJournal.Count > 0 ? "." : ", pe care monitorul nu le-a văzut.")
@@ -249,9 +249,10 @@ public static partial class ControlEvaluator
         return true;
     }
 
-    /// <summary>A monitor that could not read its journal did run: the sentence says only what is known for such an interval.</summary>
-    private static string NotWatched(CoverageGap g, IReadOnlyList<CoverageGap> noJournal) =>
-        noJournal.Any(x => x.FromUtc < g.ToUtc && x.ToUtc > g.FromUtc) ? "monitorul nu a avut jurnalul lui (nu l-a putut citi sau nu rula)" : "monitorul nu a rulat";
+    /// <summary>A monitor that could not read its journal, or the device list, did run: the sentence says only what is known for such an interval.</summary>
+    private static string NotWatched(CoverageGap g, IReadOnlyList<CoverageGap> noJournal, IReadOnlyList<SealedGap> lost) =>
+        noJournal.Any(x => x.FromUtc < g.ToUtc && x.ToUtc > g.FromUtc) ? "monitorul nu a avut jurnalul lui (nu l-a putut citi sau nu rula)"
+        : lost.Any(x => x.FromUtc < g.ToUtc && x.ToUtc > g.FromUtc) ? "dispozitivele nu au fost urmărite (cauza este la „INTERVAL PIERDUT”)" : "monitorul nu a rulat";
 
     private static string UtcMinutes(DateTimeOffset t) => ReportClock.Stamp(t);
 
@@ -259,10 +260,12 @@ public static partial class ControlEvaluator
     /// The storage devices Windows' own history shows in the intervals the monitor did not run or had no journal: the same sources as D01 and D04 (the Partition/Diagnostic log and
     /// the removable media the station knows), not read again.
     /// </summary>
-    private static IEnumerable<string> WindowsStorageHistoryInGaps(StationFacts f, IReadOnlyList<CoverageGap> gaps, IReadOnlyList<CoverageGap> noJournal)
+    private static IEnumerable<string> WindowsStorageHistoryInGaps(StationFacts f, IReadOnlyList<CoverageGap> gaps, IReadOnlyList<CoverageGap> noJournal,
+        IReadOnlyList<SealedGap> lost)
     {
         bool In(DateTimeOffset t) => gaps.Any(g => t >= g.FromUtc && t <= g.ToUtc);
-        string While(DateTimeOffset t) => noJournal.Any(g => t >= g.FromUtc && t <= g.ToUtc) ? "cât monitorul nu avea jurnalul lui" : "cât monitorul nu rula";
+        string While(DateTimeOffset t) => noJournal.Any(g => t >= g.FromUtc && t <= g.ToUtc) ? "cât monitorul nu avea jurnalul lui"
+            : lost.Any(g => t >= g.FromUtc && t <= g.ToUtc) ? "cât dispozitivele nu erau urmărite" : "cât monitorul nu rula";
         foreach (var l in PartitionConnections(f).Where(l => In(l.TimeUtc)))
             yield return $"Windows (Partition/Diagnostic), {While(l.TimeUtc)} — {DeviceMonitorReport.UtcText(l.TimeUtc)}: {Clean(V(l, "Manufacturer"))} {Clean(V(l, "Model"))} SN {Clean(V(l, "SerialNumber"))} ({FormatBytes(V(l, "Capacity"))}) · {Ev(l)}";
         foreach (var m in f.ObservedMedia ?? [])

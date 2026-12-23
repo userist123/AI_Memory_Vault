@@ -119,6 +119,10 @@
                     <Border DockPanel.Dock="Top" Background="{StaticResource CriticalBrush}" Padding="10,6" Margin="0,0,0,6" Visibility="{Binding SealingBlocked, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="{Binding SealingBanner}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" AutomationProperties.HelpText="Monitorul nu poate sigila evenimentele"/>
                     </Border>
+                    <!-- while the device list cannot be read: nobody watches, and the page never says that the list is read every 2 seconds -->
+                    <Border DockPanel.Dock="Top" Background="{StaticResource CriticalBrush}" Padding="10,6" Margin="0,0,0,6" Visibility="{Binding ReadingsFail, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding ReadingBanner}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" AutomationProperties.HelpText="Dispozitivele nu sunt urmărite"/>
+                    </Border>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <Button DockPanel.Dock="Right" Content="Export CSV" views:SimpleLevel.HideInSimple="True" Click="ExportCsv_Click" Margin="8,0,0,0" Padding="12,4" VerticalAlignment="Top" AutomationProperties.Name="Exportă lista afișată în CSV"/>
                         <ComboBox DockPanel.Dock="Right" AutomationProperties.Name="Ce dispozitive arată monitorul" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" Width="280" VerticalAlignment="Top"/>
