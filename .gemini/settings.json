@@ -8,6 +8,30 @@
   "skills": {
     "enabled": false
   },
+  "modelConfigs": {
+    "customOverrides": [
+      {
+        "match": { "overrideScope": "check-runner" },
+        "modelConfig": { "generateContentConfig": { "thinkingConfig": { "thinkingLevel": "LOW" } } }
+      },
+      {
+        "match": { "overrideScope": "explore" },
+        "modelConfig": { "generateContentConfig": { "thinkingConfig": { "thinkingLevel": "LOW" } } }
+      },
+      {
+        "match": { "overrideScope": "test-author" },
+        "modelConfig": { "generateContentConfig": { "thinkingConfig": { "thinkingLevel": "MEDIUM" } } }
+      },
+      {
+        "match": { "overrideScope": "vault-reviewer" },
+        "modelConfig": { "generateContentConfig": { "thinkingConfig": { "thinkingLevel": "HIGH" } } }
+      },
+      {
+        "match": { "overrideScope": "vault-worker" },
+        "modelConfig": { "generateContentConfig": { "thinkingConfig": { "thinkingLevel": "MEDIUM" } } }
+      }
+    ]
+  },
   "mcpServers": {
     "vault-memory": {
       "command": "python",

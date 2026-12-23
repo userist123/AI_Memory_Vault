@@ -12,3 +12,9 @@ tool_timeout_sec = 60
 # The owner's skills are in the table of AGENTS.md; an installed one still opens with `$name`.
 [skills]
 include_instructions = false
+
+# A helper started without a role would otherwise take the session's model, and a level as high as `xhigh`.
+# This is the everyday tier of 04_CONFIG/provider_native_catalogues.json; our roles set their own.
+[agents]
+default_subagent_model = "gpt-6.2-sol"
+default_subagent_reasoning_effort = "medium"

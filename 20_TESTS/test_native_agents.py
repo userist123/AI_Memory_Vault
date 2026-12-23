@@ -60,6 +60,23 @@ def test_model_effort_and_authority_follow_the_role(name):
     assert set(gemini) == {"name", "description", "model", "tools", "body"}, "an unknown key makes the file invalid"
 
 
+def test_a_codex_helper_without_a_role_has_the_everyday_model_and_level():
+    config = tomllib.loads((REPO / ".codex" / "config.toml").read_text(encoding="utf-8"))
+    assert config["agents"] == {"default_subagent_model": RUNTIMES["codex"]["tier_map"]["sonnet"],
+                                "default_subagent_reasoning_effort": "medium"}
+
+
+def test_gemini_thinks_at_the_level_of_each_role():
+    """By scope, not `agents.overrides`: Gemini CLI 0.74.1 drops that one for a role whose model is an alias."""
+    settings = json.loads((REPO / ".gemini" / "settings.json").read_text(encoding="utf-8"))
+    wanted = [{"match": {"overrideScope": name},
+               "modelConfig": {"generateContentConfig": {"thinkingConfig": {
+                   "thinkingLevel": ROLES[name]["effort"].upper()}}}}
+              for name in sorted(PROJECTED)]
+    assert settings["modelConfigs"] == {"customOverrides": wanted}
+    assert {ROLES[name]["effort"] for name in PROJECTED} <= {"low", "medium", "high"}
+
+
 def test_the_text_fits_the_runtimes():
     for agents, key in ((codex_agents(), "developer_instructions"), (gemini_agents(), "body")):
         for name, agent in agents.items():
