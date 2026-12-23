@@ -176,10 +176,15 @@ jobs:
         shell: pwsh
         run: ./eng/tests/Convert-PackageDocuments.ps1
 
-      - name: Package document links self-test
+      - name: Package check self-test (links, files of the vendor, private keys)
         if: always()
         shell: pwsh
         run: ./eng/tests/Test-PackageLinks.ps1
+
+      - name: Demonstration package self-test
+        if: always()
+        shell: pwsh
+        run: ./eng/tests/Test-DemonstrationPackage.ps1
 
       - name: Release gate self-test
         if: always()
@@ -220,6 +225,50 @@ jobs:
           name: loganalyzer-test-results
           path: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/**/TestResults/**/*.trx
           if-no-files-found: ignore
+          retention-days: 30
+
+  # The seller's demonstration (docs/vanzare/GHID_DEMONSTRATIE.md), synthetic data only, in an artifact of its own. It is for the seller, never for a
+  # customer: the step that makes the archive of a package refuses any file of it (eng/Test-PackageLinks.ps1).
+  demonstration:
+    name: Demonstration (synthetic data)
+    needs: build-test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/global.json
+
+      # Windows has no TZ variable: the zone is set for the machine, before the processes that write the case and the archive start. All the tests of the
+      # demonstration run once more here, in the time of Romania; one of them writes the folder.
+      - name: Write the demonstration (time of Romania)
+        shell: pwsh
+        env:
+          LA_DEMO_OUT: ${{ runner.temp }}\demonstratie-date-sintetice
+        run: |
+          Set-TimeZone -Id 'GTB Standard Time'
+          dotnet test LogAnalyzer.Dfir.Tests/LogAnalyzer.Dfir.Tests.csproj --configuration Release --filter "FullyQualifiedName~Demo.DemoTests"
+          exit $LASTEXITCODE
+
+      - name: Zip the demonstration and its SHA-256
+        id: demo
+        shell: pwsh
+        run: |
+          $name = ./eng/New-DemonstrationPackage.ps1 -DemoFolder (Join-Path $env:RUNNER_TEMP 'demonstratie-date-sintetice') -OutputDirectory dist
+          "name=$name" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
+      - name: Upload the demonstration
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.demo.outputs.name }}
+          path: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/dist/LogAnalyzer-demonstratie-date-sintetice-*
+          if-no-files-found: error
           retention-days: 30
 
   package:
