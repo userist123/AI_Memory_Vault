@@ -30,7 +30,7 @@ internal static class PlainRuleSentences
     /// <summary>The first words of the table's sentences: they lose their capital after „Pe …, la ora …,”.</summary>
     public static readonly string[] Openings =
         ["A ", "Un ", "O ", "Unei ", "Unui ", "Pe ", "În ", "Au ", "Antivirusul ", "Jurnalele ", "Numerele ", "Orele ", "Fișierul ", "Fișiere ", "Aceeași ", "Același ",
-         "Contul ", "Conturile ", "Serverul ", "Sesiunile ", "Politica ", "Protecția ", "Scurtătura ", "Urme ", "Istoricul ", "Data ", "Calea ", "Există ", "Clientul ",
+         "Contul ", "Conturile ", "Driverul ", "Serverul ", "Sesiunile ", "Politica ", "Protecția ", "Scurtătura ", "Urme ", "Istoricul ", "Data ", "Calea ", "Există ", "Clientul ",
          "Stația ", "Permisiunile ", "Scanarea ", "Programul ", "Versiunea ", "Mai ", "La ", "Din ", "După ", "Înainte ", "Este ", "Pornirea ", "Registrul ", "Serverele ",
          "Controlul ", "Administratorii ", "Desktopul "];
 
@@ -46,6 +46,8 @@ internal static class PlainRuleSentences
         ["LOG-TAMPER"] = "Au fost șterse jurnale, ori a fost oprit serviciul lor sau s-a schimbat ce notează Windows",
         ["LOG-GAP"] = "Numerele de ordine dintr-un jurnal au goluri mari, ceea ce poate arăta o ștergere selectivă sau un fișier stricat",
         ["PERSIST-SERVICE-USERPATH"] = "A fost instalat un serviciu al cărui program stă într-un folder în care se poate scrie fără drepturi de administrator{o}",
+        ["DRIVER-KNOWN-VULNERABLE"] = "Driverul are amprenta unuia cunoscut ca vulnerabil{o}; asta nu arată că a fost folosit la un atac",
+        ["DRIVER-KNOWN-MALICIOUS"] = "Driverul are amprenta unuia cunoscut ca rău intenționat{o}",
         ["PERSIST-TASK"] = "A fost creată o activitate planificată care rulează un script sau un program dintr-un folder în care se poate scrie fără drepturi de administrator{o}",
         ["PERSIST-TASK-CONFIG"] = "Există o activitate planificată care rulează dintr-un folder în care se poate scrie fără drepturi de administrator{o}",
         ["PERSIST-TASK-NO-SD"] = "Există o activitate planificată configurată astfel încât nu apare în listele obișnuite{o}",

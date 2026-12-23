@@ -127,6 +127,13 @@ The event list in the folder `Categories` comes from the project Windows-Securit
 (https://github.com/qbrusa/Windows-Security-Event-ID-Helper), under the MIT License (text below):
 Copyright (c) 2023 Quentin BRUSA. The event titles and audit setting names in it are Microsoft's.
 
+### LOLDrivers
+
+The list of drivers known as vulnerable or malicious (`known_drivers.json`, inside the program) is made from the entries of the project LOLDrivers
+(https://github.com/magicsword-io/LOLDrivers), commit `59c904e1c3f7b6cc4bc600e96950f980a91bd8c5` of 18 December 2026, under the Apache License 2.0
+(text below). Changed: only the file name, the kind, the mark "verified" and the SHA-1 and SHA-256 of each driver are taken, by
+`eng/data/New-KnownDrivers.py`; no driver is in the package. The project has no NOTICE file and its licence names no copyright holder.
+
 ## Build and test only, not in the package
 
 Microsoft.NET.ILLink.Tasks 10.0.16 (MIT, © Microsoft Corporation), Microsoft.NET.Test.Sdk 17.14.1 (MIT, © Microsoft Corporation), xunit 2.9.3 and
@@ -357,7 +364,7 @@ authorization of the copyright holder.
 
 ## Apache License 2.0
 
-For Serilog, `SQLitePCLRaw.core`, qpdf and `compiler_builtins`.
+For Serilog, `SQLitePCLRaw.core`, qpdf and `compiler_builtins`, and for the data of LOLDrivers.
 
 ```text
 Apache License

@@ -40,6 +40,10 @@ public static class RuleContracts
     private static RuleContract L(string id, string meaning, string[] limits, string[] missing, string[] steps) =>
         R(id, "LogAnalyzer.Dfir.Analysis.LocalSecurityAudit", SemanticType.Configuration, meaning, limits, missing, steps);
 
+    private const string DriverListLimit = "Se compară numai driverele care au o amprentă în caz (inventarul Amcache, Sysmon 6, fișierele cazului); despre un driver fără amprentă nu se spune nimic. Lista este cea din data scrisă în constatare: un driver adăugat mai târziu nu este recunoscut.",
+        DriverPrintLimit = "Amprenta din Amcache acoperă numai primii 31 MB (31.457.280 de octeți) ai fișierului: un driver mai mare nu este recunoscut după ea.",
+        DriverMissing = "Programul care a pus driverul pe stație, contul și data.";
+
     private static readonly string[] SnapshotLimit = ["Arată starea la colectare (instantaneu), nu de când este așa și nici cine a setat-o."];
 
     public static IReadOnlyList<RuleContract> All => LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled ? Signed : UnitRecord.Value;
@@ -68,6 +72,14 @@ public static class RuleContracts
             ["Instalarea nu înseamnă că serviciul a pornit sau a făcut ceva.", "Locațiile în care utilizatorii pot scrie sunt folosite și de software legitim."],
             ["Pornirile serviciului (System 7036), Prefetch pentru binar, semnătura binarului."],
             ["Verificați semnătura și hash-ul binarului.", "Verificați cine a instalat serviciul (cont din eveniment)."]),
+        R("DRIVER-KNOWN-VULNERABLE", "LogAnalyzer.Dfir.Analysis.KnownDriverFindings", SemanticType.Presence, "Amprenta unui driver din caz este în lista publică LOLDrivers, la driverele vulnerabile: produse de obicei legitime, cu o greșeală de care se poate folosi cine are deja drepturi de administrator.",
+            [DriverListLimit, DriverPrintLimit, "Prezența sau încărcarea driverului nu arată că greșeala lui a fost folosită și nici cine l-a pus pe stație; multe programe ale producătorilor de calculatoare lasă astfel de drivere."],
+            [DriverMissing],
+            ["Aflați ce program a pus driverul (folderul, semnătura, evenimentul System 7045) și dacă acel program mai este folosit.", "Cereți producătorului versiunea corectată a programului sau dezinstalați-l dacă nu mai este necesar.", "Verificați ce s-a oprit pe stație după încărcarea driverului, mai ales antivirusul."]),
+        R("DRIVER-KNOWN-MALICIOUS", "LogAnalyzer.Dfir.Analysis.KnownDriverFindings", SemanticType.Presence, "Amprenta unui driver din caz este în lista publică LOLDrivers, la driverele rău intenționate: fișiere folosite de atacatori, nu produse cu o greșeală.",
+            [DriverListLimit, DriverPrintLimit, "Prezența fișierului nu arată că a fost încărcat, iar încărcarea nu arată ce a făcut driverul și nici cine l-a pus pe stație."],
+            [DriverMissing],
+            ["Nu ștergeți fișierul: păstrați-l ca probă și anunțați un specialist.", "Aflați cine a instalat driverul (System 7045, Security 4697) și ce programe au mai pornit atunci.", "Căutați aceeași amprentă pe alte stații."]),
         R("PERSIST-TASK", Corr, SemanticType.Configuration, "A fost creată o activitate planificată care indică un script sau o locație în care utilizatorii pot scrie.",
             ["Crearea nu înseamnă că activitatea planificată a rulat."],
             ["Rulările activității planificate (TaskScheduler 200/201) și Prefetch pentru executabil."],
