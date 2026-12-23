@@ -89,6 +89,49 @@ public sealed class WindowsRebuiltTracesTests : IDisposable
         Assert.Contains("AAA111. " + Why, other.Description);
     }
 
+    private static double Minute(DateTimeOffset at) => (at.UtcDateTime - W11.T0).TotalMinutes;
+
+    /// <summary>
+    /// Any trace of the stick at or after the update shows that Windows made its key again then: a key missing now is not explained by the update (R27-2). Also the traces that are not among its
+    /// connections: a mount whose arrival is already known, a dismount, a failed read, a disk seen by the storage driver, a file opened from it.
+    /// </summary>
+    [Fact]
+    public void A_stick_with_any_trace_after_the_update_is_never_explained_by_it()
+    {
+        var before = Update.AddDays(-9);
+        var known = Row("EventLog:Microsoft-Windows-Partition/Diagnostic", before, "1006", ("SerialNumber", "AAA111"), ("BusType", "7"), ("Capacity", "32000000000"), ("Manufacturer", "Acme"), ("Model", "Stick"),
+            ("Vbr0", Convert.ToHexString(VolumeSerialLinkTests.Ntfs(0x11223344A1B2C3D4))));
+        var traces = new Dictionary<string, Func<DateTimeOffset, TimelineEvent[]>>
+        {
+            ["mount"] = at => [known, NtfsLab.Mount("AAA111", Minute(at))],
+            ["dismount"] = at => [NtfsLab.Mount("AAA111", Minute(before)), NtfsLab.Dismount("AAA111", Minute(at))],
+            ["507"] = at => [known, W11.Ev(Wp14Rules.ClassPnpChannel, 507, Minute(at), "Microsoft-Windows-StorDiag", ("Vendor", "Acme"), ("Model", "Stick"), ("SerialNumber", "AAA111"))],
+            ["207"] = at => [known, W11.Ev(Wp14Rules.StorageSpacesChannel, 207, Minute(at), "Microsoft-Windows-StorageSpaces-Driver", ("DriveManufacturer", "Acme"), ("DriveModel", "Stick"), ("DriveSerial", "AAA111"))],
+            ["shortcut"] = at => [known, Row("LNK", before, "", ("VolumeSerial", "A1B2C3D4"), ("DriveType", "Removable"), ("LnkTarget", @"E:\plan.docx"), ("LnkFileModifiedUtc", at.UtcDateTime.ToString("o")))],
+        };
+        foreach (var (name, of) in traces)
+        {
+            Assert.True(Sticks(Confirmed, [Key("LIVE01"), .. of(before.AddHours(1))]) is [{ Severity: < Severity.Low, Signals: null }], name + " before the update");
+            foreach (var after in new[] { Update, Update.AddDays(2) })
+                Assert.True(Sticks(Confirmed, [Key("LIVE01"), .. of(after)]) is [{ Severity: >= Severity.Medium, Signals: { } signals } f] && signals.Contains(Wp14Rules.TracesMayBeCleanedSignal)
+                    && f.Description.Contains("nu mai au nicio cheie în registru (Enum\\USBSTOR): AAA111") && !f.Description.Contains("nu arată o curățare"), name + " after the update");
+        }
+    }
+
+    [Fact]
+    public void The_log_that_knew_the_stick_is_the_one_that_is_named()
+    {
+        var volume = NtfsLab.Mount("AAA111", Minute(Update.AddDays(-9)));
+        var f = Assert.Single(Sticks(Confirmed, volume, Key("LIVE01")));
+        Assert.StartsWith("Dispozitive din jurnalul Ntfs/Operational 4 fără cheie în registru", f.Description);
+        Assert.StartsWith("Corelație între jurnalul Ntfs/Operational 4, registrul", f.ClassificationReason);
+        Assert.Equal("Ntfs/Operational 4 (dispozitiv fără cheie în Registrul Windows)", Assert.Single(f.SupportingEvidence).Description);
+        Assert.DoesNotContain("1006", f.Description + f.ClassificationReason);
+        var both = Assert.Single(Sticks(Confirmed, volume, Logged("BBB222", Update.AddDays(-8)), Key("LIVE01")));
+        Assert.StartsWith("Dispozitive din jurnalele Partition/Diagnostic 1006 și Ntfs/Operational 4 fără cheie", both.Description);
+        Assert.Equal(["Ntfs/Operational 4 (dispozitiv fără cheie în Registrul Windows)", "Partition/Diagnostic 1006 (dispozitiv fără cheie în Registrul Windows)"], both.SupportingEvidence.Select(e => e.Description).Order(StringComparer.Ordinal));
+    }
+
     // ---- logs ----
 
     private static TimelineEvent Log(string channel, long id, DateTimeOffset at, string eventId = "7036", params (string K, string V)[] f)

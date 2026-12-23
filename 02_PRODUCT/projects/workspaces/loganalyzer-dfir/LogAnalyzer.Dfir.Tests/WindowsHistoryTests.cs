@@ -276,24 +276,110 @@ public sealed class WindowsHistoryTests : IDisposable
     {
         var logs = Enumerable.Range(0, 100).Select(i => new TimelineEvent { Summary = "x", Source = "EventLog:System", EvidenceId = "EV-5", EventId = "7036", Time = Timestamp.FromUtc(Update.AddMinutes(i), "", "t"), Locator = $"EventRecordID={i + 1}" });
         var folder = new TimelineEvent { Summary = "x", Source = "USN", EvidenceId = "EV-6", Path = @"C:\Windows.old\gol.txt", Time = Timestamp.FromUtc(Update, "", "t") };
-        var last = Updated(logs.Append(folder).Concat(Tasks(200, First))).Last!;
-        Assert.False(last.IsSupported);
-        Assert.False(last.Explains(new DateTimeOffset(First)));
-        Assert.Contains("nicio altă urmă din caz nu confirmă data; o dată din registru poate fi schimbată", last.Unconfirmed);
+        foreach (var (tasks, why) in new[] { (200, "cele mai multe activități planificate ale Windows au fost înregistrate în alte zile, iar o actualizare sau o instalare le înregistrează din nou"), (0, "nicio altă urmă din caz nu confirmă data") })
+        {
+            var last = Updated(logs.Append(folder).Concat(Tasks(tasks, First))).Last!;
+            Assert.False(last.IsSupported);
+            Assert.False(last.Explains(new DateTimeOffset(First)));
+            Assert.Contains(why + "; o dată din registru poate fi schimbată", last.Unconfirmed);
+        }
     }
 
     [Fact]
-    public void Logs_of_Windows_old_that_stop_at_the_date_and_many_setup_files_also_confirm_it()
+    public void Logs_of_Windows_old_that_stop_at_the_date_also_confirm_it()
     {
         var old = new EvidenceItem { EvidenceId = "EV-8", CaseId = "C", Source = "EventLog:System", SourceType = "evtx", OriginalPath = @"C:\Windows.old\Windows\System32\winevt\Logs\System.evtx" };
         TimelineEvent Log(DateTime t) => new() { Summary = "x", Source = "EventLog:System", EvidenceId = "EV-8", EventId = "7036", Time = Timestamp.FromUtc(t, "", "t"), Locator = "EventRecordID=9" };
         Assert.Equal("jurnalele păstrate în Windows.old se opresc la 2026-10-14 08:00 UTC", Updated([Log(Update.AddMinutes(-75))], [old]).Last!.SupportedBy);
         Assert.False(Updated([Log(Update.AddDays(-9))], [old]).Last!.IsSupported);
         Assert.False(Updated([Log(Update.AddHours(-1)), Log(Update.AddDays(2))], [old]).Last!.IsSupported);   // still written after the date
+    }
 
-        IEnumerable<TimelineEvent> Files(int n) => Enumerable.Range(0, n).Select(i => new TimelineEvent { Summary = "x", Source = "USN", EvidenceId = "EV-6", Path = $@"C:\$WINDOWS.~BT\Sources\f{i}.dll", Time = Timestamp.FromUtc(Update.AddHours(-i), "", "t") });
-        Assert.StartsWith("fișierele din folderele de instalare ale Windows", Updated(Files(20)).Last!.SupportedBy);
-        Assert.False(Updated(Files(19)).Last!.IsSupported);
+    // ---- the files of the setup (R27-3) ----
+
+    /// <summary>The change journal and the file table of the volume of Windows, those of another volume and one brought from elsewhere, as the collector and the import name them.</summary>
+    private static readonly EvidenceItem[] Volumes =
+    [
+        new() { EvidenceId = "EV-J", CaseId = "C", Source = "USN:C", SourceType = "usn_journal", OriginalPath = "C: jurnalul USN al volumului de sistem" },
+        new() { EvidenceId = "EV-M", CaseId = "C", Source = "NtfsMetadata", SourceType = "ntfs_mft", OriginalPath = @"C:\$MFT" },
+        new() { EvidenceId = "EV-E", CaseId = "C", Source = "USN:E", SourceType = "usn_journal", OriginalPath = "E: jurnalul USN al volumului de sistem" },
+        new() { EvidenceId = "EV-I", CaseId = "C", Source = "Import:usn_journal", SourceType = "usn_journal", OriginalPath = @"D:\probe\jurnal.csv" },
+    ];
+
+    /// <summary>Rows as the two parsers write them: the journal has the path without a drive („…\” when the parent is not in it), the file table one that begins at the root.</summary>
+    private static IEnumerable<TimelineEvent> Usn(string folder, DateTime at, string reason = "Data extend | File create | Close", string evidence = "EV-J", int count = 40) => Enumerable.Range(0, count).Select(i => new TimelineEvent
+    {
+        Source = "USN", EvidenceId = evidence, Path = $"{folder}f{i}.dll", Time = Timestamp.FromUtc(at.AddMinutes(-i), "", "t"), TimeSemantics = "change journal record (operation closed)", Locator = $"USN={i}",
+        Summary = $"USN: f{i}.dll — operațiune (în jurnal: {reason})", Fields = new Dictionary<string, string> { ["FileName"] = $"f{i}.dll", ["Reason"] = reason },
+    });
+    private static IEnumerable<TimelineEvent> Mft(string folder, DateTime at, string meaning = "$STANDARD_INFORMATION creare/modificare", string evidence = "EV-M", int count = 40) => Enumerable.Range(0, count).Select(i => new TimelineEvent
+    { Source = "MFT", EvidenceId = evidence, Path = $"{folder}f{i}.dll", Time = Timestamp.FromUtc(at.AddMinutes(-i), "", "t"), TimeSemantics = meaning, Locator = $"MFT={i}", Summary = "$MFT: fișier" });
+
+    [Fact]
+    public void Many_files_made_by_the_setup_on_the_volume_of_Windows_confirm_the_date_also_in_a_reopened_case()
+    {
+        foreach (var files in new[] { Usn(@"…\$WINDOWS.~BT\Sources\", Update), Usn(@"…\Windows\Panther\", Update), Mft(@"\$WINDOWS.~BT\Sources\", Update), Mft(@"\Windows\Panther\UnattendGC\", Update) })
+            foreach (var rows in new[] { files.ToList(), files.Select(Reopened).ToList() })
+            {
+                Assert.Equal("cel puțin 20 de fișiere din folderele de instalare ale Windows ($WINDOWS.~BT, Windows\\Panther) au fost create sau scrise în acele zile", Updated(rows, Volumes).Last!.SupportedBy);
+                Assert.False(Updated(rows.Take(19), Volumes).Last!.IsSupported);
+                Assert.False(Updated(rows.Concat(rows).Take(40).Select(e => rows[0]), Volumes).Last!.IsSupported);   // one file written forty times
+            }
+    }
+
+    /// <summary>What anybody can bring about on a day of his choice, or what Windows itself writes days after a real update, confirms no date.</summary>
+    [Fact]
+    public void Deletions_old_times_other_folders_and_other_volumes_confirm_no_date()
+    {
+        var at = Update;
+        foreach (var (why, files) in new Dictionary<string, IEnumerable<TimelineEvent>>
+        {
+            // ten days after the real update Windows deletes the folders; the date of the registry is then written over with that day
+            ["deleted"] = Usn(@"…\Windows.old\Windows\", at, "File delete | Close").Concat(Usn(@"…\$WINDOWS.~BT\Sources\", at, "File delete | Close")).Concat(Usn(@"…\Windows\Panther\", at, "File create | File delete | Close")),
+            ["only renamed, or with other rights"] = Usn(@"…\$WINDOWS.~BT\Sources\", at, "Rename: new name | Close").Concat(Usn(@"…\$WINDOWS.~BT\a\", at, "Security change | Close")),
+            // the folder that was C:\Windows until then: its files keep the times they had, and the journal shows under the new name what was written before
+            ["renamed folder"] = Mft(@"\Windows.old\Windows\", at).Concat(Usn(@"…\Windows.old\Windows\Prefetch\", at)),
+            ["deleted records of the file table"] = Mft(@"\$WINDOWS.~BT\Sources\", at, "ultima modificare a înregistrării MFT (înregistrare nefolosită)"),
+            ["a creation time that the file table contradicts"] = Mft(@"\$WINDOWS.~BT\Sources\", at, "$STANDARD_INFORMATION creare"),
+            ["not in the root"] = Usn(@"…\x\$WINDOWS.~BT\", at).Concat(Mft(@"\x\Windows\Panther\", at)).Concat(Usn(@"D:\x\Windows.old\", at)).Concat(Mft(@"…\$WINDOWS.~BT\", at)),
+            ["another volume"] = Usn(@"…\$WINDOWS.~BT\Sources\", at, evidence: "EV-E").Concat(Mft(@"\Windows\Panther\", at, evidence: "EV-E")),
+            ["from an unknown computer"] = Usn(@"…\$WINDOWS.~BT\Sources\", at, evidence: "EV-I").Concat(Usn(@"…\$WINDOWS.~BT\Sources\", at, evidence: "EV-lipsă")),
+            ["another day"] = Usn(@"…\$WINDOWS.~BT\Sources\", at.AddDays(-9)).Concat(Usn(@"…\$WINDOWS.~BT\Sources\", at.AddDays(9))),
+        })
+        {
+            Assert.False(Updated(files, Volumes).Last!.IsSupported, why);
+            Assert.False(Updated(files.Select(Reopened), Volumes).Last!.IsSupported, why + ", reopened");
+        }
+    }
+
+    /// <summary>The real update was ten days before, and its tasks keep that day: whatever else is seen on the day written in the registry, they contradict it.</summary>
+    [Fact]
+    public void Tasks_registered_on_another_day_contradict_the_date_whatever_else_supports_it()
+    {
+        var old = new EvidenceItem { EvidenceId = "EV-8", CaseId = "C", Source = "EventLog:System", SourceType = "evtx", OriginalPath = @"C:\Windows.old\Windows\System32\winevt\Logs\System.evtx" };
+        var log = new TimelineEvent { Summary = "x", Source = "EventLog:System", EvidenceId = "EV-8", EventId = "7036", Time = Timestamp.FromUtc(Update.AddHours(-1), "", "t"), Locator = "EventRecordID=9" };
+        TimelineEvent[] others = [log, .. Usn(@"…\$WINDOWS.~BT\Sources\", Update)];
+        Assert.True(Updated(others, [old, .. Volumes]).Last!.IsSupported);
+        var last = Updated([.. Tasks(200, Update.AddDays(-10)), .. others], [old, .. Volumes]).Last!;
+        Assert.False(last.IsSupported);
+        Assert.False(last.Explains(new DateTimeOffset(First)));
+        Assert.Equal("În registru, Windows apare actualizat pe 2026-10-14 09:15 UTC, dar cele mai multe activități planificate ale Windows au fost înregistrate în alte zile, iar o actualizare sau o instalare le înregistrează din nou; o dată din registru poate fi schimbată, " +
+                     "de aceea lipsa urmelor de dinainte nu este pusă pe seama ei.", last.Unconfirmed);
+        Assert.True(Updated([.. Tasks(29, Update.AddDays(-10)), .. others], [old, .. Volumes]).Last!.IsSupported);   // too few to say anything
+    }
+
+    /// <summary>A date written some hours after the real update, on the same day, would explain also what was deleted in those hours.</summary>
+    [Fact]
+    public void What_is_missing_after_the_trace_that_confirms_the_date_is_not_explained()
+    {
+        var real = Update.AddHours(-10);
+        foreach (var confirming in new[] { Tasks(200, real), Usn(@"…\$WINDOWS.~BT\Sources\", real) })
+        {
+            var last = Updated(confirming, Volumes).Last!;
+            Assert.True(last.IsSupported);
+            Assert.True(last.Explains(new DateTimeOffset(real).AddDays(-1)));
+            Assert.False(last.Explains(new DateTimeOffset(Update).AddHours(-2)));
+        }
     }
 
     [Fact]

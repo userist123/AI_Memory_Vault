@@ -50,7 +50,9 @@ public sealed class WindowsHistory
         // an older copy of the registry (Windows.old, a shadow copy) is of the same computer when there is only one: it may remember an installation that the present hives do not
         if (stations.Count == 1 && stations[0] is { Now: { At: { } since } } only)
             stations[0] = only with { Before = Ordered(only.Before.Concat(rows.Where(e => Label(e.EvidenceId).Length > 0).Select(Of).Where(i => i.At is { } t && t < since))) };
-        return new(stations, LastOf(stations, events, Label));
+        // the journal and the file table of the volume of Windows, as the collector names them; one brought from elsewhere, or of another volume, tells nothing of this Windows
+        bool OfWindowsVolume(string id) => items.GetValueOrDefault(id) is { Source: "USN:C" or "NtfsMetadata" };
+        return new(stations, LastOf(stations, events, Label, OfWindowsVolume));
     }
 
     /// <summary><see cref="Last"/> of a case that is shown; null, so that nothing is lowered, when its list of evidence cannot be read: then nothing tells which hive is of the present Windows.</summary>
@@ -63,12 +65,13 @@ public sealed class WindowsHistory
     /// <summary>The newest first, each once; those without a date at the end.</summary>
     private static List<WindowsInstall> Ordered(IEnumerable<WindowsInstall> of) => of.DistinctBy(i => (i.Name, i.At)).OrderByDescending(i => i.At ?? DateTimeOffset.MinValue).ToList();
 
-    private static WindowsRefresh? LastOf(List<WindowsStation> stations, IReadOnlyList<TimelineEvent> events, Func<string, string> label)
+    private static WindowsRefresh? LastOf(List<WindowsStation> stations, IReadOnlyList<TimelineEvent> events, Func<string, string> label, Func<string, bool> ofWindowsVolume)
     {
         if (stations is not [{ Now: { At: { } at, Disputed: false } now } station]) return null;
         // an installation „before” that is not older than the present one: the values do not agree with each other, so nothing is built on them
         if (station.Before.Any(b => b.At >= at) || new RecordStations(events).Several) return null;
-        return new(at, station.Before.Count > 0, WindowsRefresh.Support(events, now.EvidenceId, at, label));
+        var (by, until, contradicted) = WindowsRefresh.Support(events, now.EvidenceId, at, label, ofWindowsVolume);
+        return new(at, station.Before.Count > 0, by) { Until = until, Contradicted = contradicted };
     }
 
     /// <summary>
@@ -109,8 +112,14 @@ public sealed record WindowsRefresh(DateTimeOffset At, bool Updated, string? Sup
 {
     public bool IsSupported => SupportedBy is not null;
 
+    /// <summary>The moment that the confirming trace itself shows, never after <see cref="At"/>: a date written in the registry some hours after a real update would explain also what was deleted in those hours.</summary>
+    internal DateTimeOffset Until { get; init; } = At;
+
+    /// <summary>Most of the tasks of Windows were registered on other days: the date is contradicted, not only without a second trace.</summary>
+    internal bool Contradicted { get; init; }
+
     /// <summary>A trace from before the installation, whose absence it explains. Nothing is explained by a date that no other trace confirms, and nothing that happened after it.</summary>
-    public bool Explains(DateTimeOffset? trace) => IsSupported && trace < At;
+    public bool Explains(DateTimeOffset? trace) => IsSupported && trace < Until;
 
     /// <summary>„actualizat” only when the registry keeps the installation before this one, else „instalat” (a new computer, an image).</summary>
     public string Done => Updated ? "actualizat" : "instalat";
@@ -134,7 +143,9 @@ public sealed record WindowsRefresh(DateTimeOffset At, bool Updated, string? Sup
     internal string BesideAnAct => $"Lipsa altor urme din acea zi nu arată o curățare: după faptă, pe {CaseClock.At(At)}, Windows a fost {Done}, iar atunci jurnalele, fișierele Prefetch, setupapi.dev.log, cheile dispozitivelor USB și evidența activităților planificate se fac din nou. {Origin}";
 
     /// <summary>For a date that nothing else confirms: it is told, and nothing is built on it.</summary>
-    public string Unconfirmed => $"În registru, Windows apare {(Updated ? "actualizat" : "instalat")} pe {CaseClock.At(At)}, dar nicio altă urmă din caz nu confirmă data; o dată din registru poate fi schimbată, de aceea lipsa urmelor de dinainte nu este pusă pe seama ei.";
+    public string Unconfirmed => $"În registru, Windows apare {Done} pe {CaseClock.At(At)}, dar " +
+        (Contradicted ? "cele mai multe activități planificate ale Windows au fost înregistrate în alte zile, iar o actualizare sau o instalare le înregistrează din nou" : "nicio altă urmă din caz nu confirmă data") +
+        "; o dată din registru poate fi schimbată, de aceea lipsa urmelor de dinainte nu este pusă pe seama ei.";
 
     private string Origin => $"Data este din registru (InstallDate) și o confirmă altă urmă: {SupportedBy}.";
 
@@ -142,26 +153,49 @@ public sealed record WindowsRefresh(DateTimeOffset At, bool Updated, string? Sup
     private const int MinTasks = 30, MinSetupFiles = 20;
 
     /// <summary>
-    /// Another trace of the same days, left by Windows itself. (1) The cache of the scheduled tasks is built again by the update: most of the tasks that come with Windows were registered again
-    /// within a day of the date. (2) The logs kept in Windows.old stop there. (3) The change journal or the file table has the files of the setup folders in those days.
+    /// Another trace of the same days, left by Windows itself, and the moment that it shows. (1) The cache of the scheduled tasks is built again by the update: most of the tasks that come with Windows were
+    /// registered again within a day of the date. When most of them were registered on other days they contradict the date, and nothing else confirms it. (2) The logs kept in Windows.old stop there.
+    /// (3) The change journal or the file table of the volume of Windows has many files that were made in the setup folders in those days.
     /// The beginning of the present logs is not taken: whoever clears them makes exactly that. A folder with the right name is not taken either: many files are needed.
     /// </summary>
-    internal static string? Support(IReadOnlyList<TimelineEvent> events, string softwareHive, DateTimeOffset at, Func<string, string> label)
+    internal static (string? By, DateTimeOffset Until, bool Contradicted) Support(IReadOnlyList<TimelineEvent> events, string softwareHive, DateTimeOffset at, Func<string, string> label, Func<string, bool> ofWindowsVolume)
     {
+        DateTimeOffset NotAfter(DateTimeOffset seen) => seen < at ? seen : at;
         var tasks = events.Where(e => e.Source == "TaskCache" && e.EvidenceId == softwareHive && e.Time.Utc is not null && e.TimeSemantics.StartsWith("TaskCache DynamicInfo", StringComparison.Ordinal)
                 && e.Summary.Contains(@" \Microsoft\Windows\", StringComparison.OrdinalIgnoreCase))
             .GroupBy(e => e.Locator.Split(@"\Actions[")[0], StringComparer.OrdinalIgnoreCase).Select(g => g.First().Time.Utc!.Value).ToList();
-        int again = tasks.Count(t => (t - at).Duration() <= SameDay);
-        if (again >= MinTasks && again * 2 >= tasks.Count) return $"{RoText.Count(again, "activitate planificată", "activități planificate")} ale Windows au fost înregistrate din nou în aceeași zi";
+        var again = tasks.Where(t => (t - at).Duration() <= SameDay).Order().ToList();
+        if (tasks.Count >= MinTasks && again.Count * 2 < tasks.Count) return (null, at, true);
+        if (again.Count >= MinTasks) return ($"{RoText.Count(again.Count, "activitate planificată", "activități planificate")} ale Windows au fost înregistrate din nou în aceeași zi", NotAfter(again[again.Count / 2]), false);
 
         var oldLogs = events.Where(e => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) && e.Time.Utc is not null && label(e.EvidenceId).Contains("Windows.old", StringComparison.OrdinalIgnoreCase))
             .Select(e => e.Time.Utc!.Value).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
-        if (oldLogs <= at && at - oldLogs <= SetupDays) return $"jurnalele păstrate în Windows.old se opresc la {CaseClock.At(oldLogs)}";
+        if (oldLogs <= at && at - oldLogs <= SetupDays) return ($"jurnalele păstrate în Windows.old se opresc la {CaseClock.At(oldLogs)}", NotAfter(oldLogs.AddTicks(1)), false);
 
-        int setup = events.Where(e => e.Source is "USN" or "MFT" && e.Time.Utc is { } t && t >= at - SetupDays && t <= at + SameDay && SetupFolders.Any(f => e.Path.Contains(f, StringComparison.OrdinalIgnoreCase)))
-            .Select(e => e.Path).Distinct(StringComparer.OrdinalIgnoreCase).Take(MinSetupFiles).Count();
-        return setup >= MinSetupFiles ? "fișierele din folderele de instalare ale Windows ($WINDOWS.~BT, Windows.old, Panther) au fost scrise în acele zile" : null;
+        var setup = events.Where(e => IsMade(e) && e.Time.Utc is { } t && t >= at - SetupDays && t <= at + SameDay && InRoot(e, "$WINDOWS.~BT", @"Windows\Panther") && ofWindowsVolume(e.EvidenceId))
+            .GroupBy(e => e.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.Min(e => e.Time.Utc!.Value)).ToList();
+        return setup.Count >= MinSetupFiles
+            ? ($"cel puțin {MinSetupFiles} de fișiere din folderele de instalare ale Windows ($WINDOWS.~BT, Windows\\Panther) au fost create sau scrise în acele zile", NotAfter(setup.Max()), false)
+            : (null, at, false);
     }
 
-    private static readonly string[] SetupFolders = [@"\$WINDOWS.~BT\", @"\Windows.old\", @"\Windows\Panther\"];
+    /// <summary>
+    /// A row that shows a file being made: a creation in the change journal, a record in use of the file table. A deletion is what Windows does to these folders days after the update. A creation time that the
+    /// file table itself contradicts („$STANDARD_INFORMATION creare”) is not taken.
+    /// </summary>
+    private static bool IsMade(TimelineEvent e) =>
+        e.Source == "USN" ? Deletions.Reason(e) is var why && Deletions.Says(why, "File create", "FILE_CREATE") && !Deletions.Says(why, "File delete", "FILE_DELETE")
+        : e.Source == "MFT" && e.TimeSemantics == "$STANDARD_INFORMATION creare/modificare";
+
+    /// <summary>
+    /// A file inside one of these folders of the root of its volume, not in „D:\x\Windows.old”. The change journal writes „…\” before a folder whose parent it does not know, which for a folder of the root is the
+    /// normal case; in the file table „…\” is a file whose folder is lost. Windows.old is not among the folders of the setup: it is the old folder with another name, so its files keep the times they had, and
+    /// the journal shows under the new name what was written before.
+    /// </summary>
+    internal static bool InRoot(TimelineEvent e, params string[] folders)
+    {
+        int root = e.Path.IndexOf('\\');
+        return root >= 0 && (e.Path[..root] is "" or "C:" || e.Source == "USN" && e.Path[..root] == "…")
+            && folders.Any(f => e.Path.AsSpan(root + 1).StartsWith(f + @"\", StringComparison.OrdinalIgnoreCase));
+    }
 }

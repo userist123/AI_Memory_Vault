@@ -30,7 +30,7 @@ public static partial class Wp14Rules
                 .Select(m => (Medium: m, Logged: m.Events.Where(e => Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006) && F(e, "BusType").Trim() == "7" && T(e) is not null).Concat(LoggedMounts(c, m)).OrderBy(e => T(e)!.Value).ToList()))
                 .Where(x => x.Logged.Count > 0).OrderBy(x => T(x.Logged[0])!.Value).ToList()
             : [];
-        var rebuilt = missing.Where(x => RebuiltByWindows(c, x.Medium, deleted)).ToList();   // Windows made their keys anew after the last connection: not a sign of cleaning
+        var rebuilt = RebuiltByWindows(c, missing, deleted);   // Windows made their keys anew after the last connection: not a sign of cleaning
         missing.RemoveAll(rebuilt.Contains);
         if (deleted.Count == 0 && missing.Count == 0)
         {
