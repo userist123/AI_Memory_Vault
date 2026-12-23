@@ -52,6 +52,7 @@ public sealed partial class InterventionRegister : IRegisterData
 
     public void SetCells(IEnumerable<IReadOnlyList<string>> rows) =>
         Rows = rows.Select(r => Enumerable.Range(0, ColumnNames.Length).Select(i => i < r.Count ? (r[i] ?? "").Trim() : "").ToArray())
+                   .Select(c => RegisterRules.NormalizeDates(ColumnNames, c))
                    .Select(c => new InterventionRow { Date = c[0], Time = c[1], Station = c[2], Kind = c[3], Components = c[4], Description = c[5], Performer = c[6], Witness = c[7],
                                                       AuthorizationRef = c[8], PostCheckDate = c[9], PostCheckBy = c[10], Notes = c[11] })
                    .ToList();

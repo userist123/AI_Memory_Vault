@@ -46,6 +46,7 @@ public sealed class BackupRegister : IRegisterData
 
     public void SetCells(IEnumerable<IReadOnlyList<string>> rows) =>
         Rows = rows.Select(r => Enumerable.Range(0, ColumnNames.Length).Select(i => i < r.Count ? (r[i] ?? "").Trim() : "").ToArray())
+                   .Select(c => RegisterRules.NormalizeDates(ColumnNames, c))
                    .Select(c => new BackupRow { Date = c[0], Station = c[1], What = c[2], Medium = c[3], MediumNumber = c[4], MadeBy = c[5], StoredAt = c[6],
                                                 RestoreTestDate = c[7], RestoreTestBy = c[8], Notes = c[9] })
                    .ToList();

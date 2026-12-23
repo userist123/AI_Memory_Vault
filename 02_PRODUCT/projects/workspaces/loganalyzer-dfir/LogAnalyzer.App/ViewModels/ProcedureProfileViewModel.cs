@@ -93,7 +93,7 @@ namespace LogAnalyzer.UI.ViewModels
     /// "Profil de proceduri" (owner decisions 18 and 19): working hours, log maintenance, approved software, expected GPO policy, zones and transfers,
     /// entered by hand, pasted or imported. It is data only: nothing here is applied to Windows. A section left empty is "nedefinit", never "conform".
     /// </summary>
-    public partial class ProcedureProfileViewModel : ObservableObject
+    public partial class ProcedureProfileViewModel : ObservableObject, IUnsavedEdits, IRowDeletion
     {
         private ProcedureProfile _profile = new();
         private readonly SaveGuard _guard = new();
@@ -101,6 +101,70 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>True when the profile file is there but could not be read and nothing on the page came from it.</summary>
         private bool _contentUnknown;
         private readonly ProfileProvider _provider;
+        private string _savedProfile = "", _savedHeader = "";
+        private bool _filling, _profileDirty, _headerDirty;
+
+        /// <summary>The question before something typed is thrown away or a row is deleted; tests answer it themselves.</summary>
+        internal Func<string, bool> Confirm { get; set; } = UnsavedEdits.Ask;
+
+        public string UnsavedNotice => _profileDirty ? "Modificări nesalvate în profil: apăsați „Salvează” ca să le păstrați." : "";
+        public string HeaderUnsavedNotice => _headerDirty ? "Antetul unității are modificări nesalvate." : "";
+        public string? UnsavedName => (_profileDirty, _headerDirty) switch
+        {
+            (true, true) => "Profil de proceduri și antetul unității",
+            (true, false) => "Profil de proceduri",
+            (false, true) => "antetul unității (pagina „Profil de proceduri”)",
+            _ => null,
+        };
+
+        private string ProfileKey() => string.Join("\u001d", new[] { StationLevel, SignInNotice, BackupMaxAgeDaysText, BackupRestoreTestMaxAgeDaysText, TrainingMaxAgeDaysText }
+            .Concat(Tables.Select(t => string.Join("\u001e", t.Rows().Select(r => string.Join("\u001f", r))))));
+        private string HeaderKey() => string.Join("\u001f", HeaderUnit, HeaderStructure, HeaderInspectorFunction, HeaderSignatureLeft, HeaderSignatureRight);
+
+        private void ProfileEdited()
+        {
+            if (_filling) return;
+            bool was = _profileDirty;
+            _profileDirty = ProfileKey() != _savedProfile;
+            if (_profileDirty && !was) Status = "";   // „Profil salvat…” is no longer true of what is on the page
+            OnPropertyChanged(nameof(UnsavedNotice));
+        }
+
+        private void HeaderEdited()
+        {
+            if (_filling) return;
+            bool was = _headerDirty;
+            _headerDirty = HeaderKey() != _savedHeader;
+            if (_headerDirty && !was) HeaderStatus = "";
+            OnPropertyChanged(nameof(HeaderUnsavedNotice));
+        }
+
+        private void ProfileStored() { _savedProfile = ProfileKey(); ProfileEdited(); }
+        private void HeaderStored() { _savedHeader = HeaderKey(); HeaderEdited(); }
+
+        protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            base.OnPropertyChanged(e);
+            if (e.PropertyName is nameof(StationLevel) or nameof(SignInNotice) or nameof(BackupMaxAgeDaysText) or nameof(BackupRestoreTestMaxAgeDaysText) or nameof(TrainingMaxAgeDaysText)) ProfileEdited();
+            else if (e.PropertyName is nameof(HeaderUnit) or nameof(HeaderStructure) or nameof(HeaderInspectorFunction) or nameof(HeaderSignatureLeft) or nameof(HeaderSignatureRight)) HeaderEdited();
+        }
+
+        private bool MayDiscard(bool dirty, string what) => !dirty || Confirm($"{what} are modificări nesalvate. Dacă încărcați din nou, ele se pierd.\n\nContinuați?");
+
+        /// <summary>„Șterge rândul” and the Delete key on the selected table: asks first, and names the row.</summary>
+        [RelayCommand]
+        private void DeleteRow(object? item)
+        {
+            if (!CanEdit) { Status = LogAnalyzer.Dfir.Auth.OperatorIdentity.AdministratorOnlyMessage; return; }
+            if (item is not DataRowView view || view.Row.RowState == DataRowState.Detached) { Status = "Alegeți întâi rândul (dați clic într-o celulă a lui)."; return; }
+            var data = view.Row.Table;
+            int line = data.Rows.IndexOf(view.Row) + 1;
+            var name = view.Row.ItemArray.Select(v => v?.ToString() ?? "").FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+            if (!Confirm($"Ștergeți rândul {line}{(name is null ? "" : $" („{name}”)")}?\n\nRândul dispare din fișier abia după „Salvează”.")) return;
+            data.Rows.Remove(view.Row);
+            ProfileEdited();
+            OnPropertyChanged(nameof(IsEmpty));
+        }
 
         /// <summary>R7a: the library of known-good / known-bad fingerprint sets, shown under the tables.</summary>
         public HashSetsViewModel HashSets { get; } = new();
@@ -151,7 +215,7 @@ namespace LogAnalyzer.UI.ViewModels
         public const int SignInNoticeMaxLength = LogAnalyzer.Dfir.Profile.SignInNoticeResolver.MaxLength;
 
         // WP18 S5 (decision D3): the unit's report header, next to the procedure profile; only the administrator saves it.
-        public string HeaderPath { get; } = LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.DefaultPath;
+        public string HeaderPath { get; }
         [ObservableProperty] private string _headerUnit = "";
         [ObservableProperty] private string _headerStructure = "";
         [ObservableProperty] private string _headerInspectorFunction = "";
@@ -165,8 +229,11 @@ namespace LogAnalyzer.UI.ViewModels
             var unread = HeaderFileProblem() ?? problem;
             _headerGuard.Loaded(HeaderPath, unread is null);
             if (unread is not null) { HeaderStatus = $"Antetul unității există, dar nu poate fi citit ({unread}). Câmpurile de pe ecran nu provin din fișier; nu s-a înlocuit nimic."; return; }
+            _filling = true;
             HeaderUnit = h.Unit; HeaderStructure = h.Structure; HeaderInspectorFunction = h.InspectorFunction; HeaderSignatureLeft = h.SignatureLeft; HeaderSignatureRight = h.SignatureRight;
-            HeaderStatus = System.IO.File.Exists(HeaderPath) ? "Antetul unității este încărcat." : "Antetul unității nu este încă definit; câmpurile goale apar cu „—” pe raport.";
+            _filling = false;
+            HeaderStored();
+            HeaderStatus = System.IO.File.Exists(HeaderPath) ? "Antetul unității este încărcat." : "Antetul unității nu este încă definit; câmpurile goale apar pe raportul controlului ca linii de completat de mână.";
         }
 
         private string? HeaderFileProblem() => SaveGuard.Problem(HeaderPath, json =>
@@ -188,22 +255,24 @@ namespace LogAnalyzer.UI.ViewModels
                     Unit = HeaderUnit.Trim(), Structure = HeaderStructure.Trim(), InspectorFunction = HeaderInspectorFunction.Trim(),
                     SignatureLeft = HeaderSignatureLeft.Trim(), SignatureRight = HeaderSignatureRight.Trim(),
                 }, HeaderPath);
-                HeaderStatus = "Antetul unității a fost salvat; apare pe următoarele rapoarte de control." + kept;
+                HeaderStored();
+                HeaderStatus = "Antetul unității a fost salvat; apare pe următoarele rapoarte de control și pe registrele tipărite (registrul de transferuri îl preia după repornirea aplicației)." + kept;
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { HeaderStatus = "Antetul nu a putut fi salvat: " + ex.Message; }
         }
 
-        [RelayCommand] private void ReloadHeader() => LoadHeader();
+        [RelayCommand] private void ReloadHeader() { if (MayDiscard(_headerDirty, "Antetul unității")) LoadHeader(); }
 
-        public ProcedureProfileViewModel(ProfileProvider? provider = null)
+        public ProcedureProfileViewModel(ProfileProvider? provider = null, string? headerPath = null)
         {
-            _provider = provider ?? ProfileProvider.Shared;
+            _provider = provider ?? ProfileProvider.Shared; HeaderPath = headerPath ?? LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.DefaultPath;
             _profilePath = _provider.Path;
             foreach (var t in ProfileTables.All)
             {
                 var tvm = new ProfileTableViewModel(t);
-                tvm.Data.RowChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
-                tvm.Data.RowDeleted += (_, _) => OnPropertyChanged(nameof(IsEmpty));
+                tvm.Data.RowChanged += (_, _) => { OnPropertyChanged(nameof(IsEmpty)); ProfileEdited(); };
+                tvm.Data.RowDeleted += (_, _) => { OnPropertyChanged(nameof(IsEmpty)); ProfileEdited(); };
+                tvm.Data.ColumnChanged += (_, _) => ProfileEdited();
                 Tables.Add(tvm);
             }
             SelectedTable = Tables[0];
@@ -230,6 +299,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void Push()
         {
+            _filling = true;
             foreach (var t in Tables) t.Load(_profile);
             // an imported or hand-written marking ("SSID", "secret") is shown as the level's name, so the picker finds it and never clears it
             StationLevel = LogAnalyzer.Dfir.Profile.StationLevelRules.Resolve(_profile.StationLevel)?.Name ?? _profile.StationLevel ?? "";
@@ -237,6 +307,8 @@ namespace LogAnalyzer.UI.ViewModels
             BackupMaxAgeDaysText = _profile.BackupMaxAgeDays == 0 ? "" : _profile.BackupMaxAgeDays.ToString(System.Globalization.CultureInfo.InvariantCulture);
             BackupRestoreTestMaxAgeDaysText = _profile.BackupRestoreTestMaxAgeDays == 0 ? "" : _profile.BackupRestoreTestMaxAgeDays.ToString(System.Globalization.CultureInfo.InvariantCulture);
             TrainingMaxAgeDaysText = _profile.TrainingMaxAgeDays == 0 ? "" : _profile.TrainingMaxAgeDays.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _filling = false;
+            ProfileEdited();
             Refresh();
             OnPropertyChanged(nameof(IsEmpty));
         }
@@ -276,22 +348,25 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 _profile = new ProcedureProfile();
                 Push();
+                if (path == ProfilePath) ProfileStored();
                 ShowIssues(r.Issues);
                 Status = startup ? "Nu există un profil salvat: toate secțiunile sunt nedefinite." : "Fișierul nu există.";
                 return;
             }
             _profile = r.Profile;
             Push();
+            if (path == ProfilePath) ProfileStored();
             ShowIssues(r.Issues);
             Status = $"Profil încărcat din {path}." + (r.HasErrors ? " Unele rânduri sunt invalide (vezi lista); ele nu sunt folosite la analiză." : "");
         }
 
         [RelayCommand]
-        private void Reload() => LoadFrom(ProfilePath);
+        private void Reload() { if (MayDiscard(_profileDirty, "Profilul")) LoadFrom(ProfilePath); }
 
         [RelayCommand]
         private void OpenFile()
         {
+            if (!MayDiscard(_profileDirty, "Profilul")) return;
             var dlg = new OpenFileDialog { Filter = "Profil de proceduri (*.json)|*.json|Toate fișierele|*.*", Title = "Deschideți un profil de proceduri" };
             if (dlg.ShowDialog() == true) LoadFrom(dlg.FileName);
         }
@@ -307,7 +382,14 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         [RelayCommand]
-        private void Save() => SaveTo(ProfilePath);
+        private void Save()
+        {
+            // the header of the unit is on the same page: „Salvează” keeps it too
+            bool header = _headerDirty;
+            if (header) SaveHeader();
+            SaveTo(ProfilePath);
+            if (header) Status += " Antetul unității: " + HeaderStatus;
+        }
 
         [RelayCommand]
         private void SaveAs()
@@ -330,6 +412,8 @@ namespace LogAnalyzer.UI.ViewModels
                 Refresh();
                 if (issues.Any(i => i.IsError)) { Status = $"Nu s-a salvat nimic: {issues.Count(i => i.IsError)} erori (vezi lista, pe linii)."; return; }
                 Sha256 = sha;
+                Push();   // the stored form of what was typed (dates, spaces)
+                if (path == ProfilePath) ProfileStored();
                 _contentUnknown = false;
                 OnPropertyChanged(nameof(IsEmpty));
                 // the profile is written at this point: a failure of the audit below is reported as such, never as a failed save (review 2026-10-15)
@@ -398,10 +482,10 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (SelectedTable is null) return;
             Pull();
-            var r = ProfileImport.Text(_profile, SelectedTable.Table, text, ReplaceOnImport);
+            var r = ProfileImport.Text(_profile, SelectedTable.Table, text, ReplaceOnImport, LogAnalyzer.UI.Views.ColumnLabels.For);
             Push();
             ShowIssues(r.Issues);
-            Status = $"{SelectedTable.Title} din {source}: {r.RowsAccepted} rânduri adăugate, {r.RowsRejected} respinse" + (r.RowsRejected > 0 ? " (vezi lista, pe linii)." : ".");
+            Status = $"{SelectedTable.Title} din {source}: {r.RowsAccepted} rânduri adăugate, {r.RowsRejected} respinse" + (r.RowsRejected > 0 ? " (vezi lista, pe linii). Coloanele așteptate: " + SelectedTable.Columns + "." : ".");
         }
     }
 }

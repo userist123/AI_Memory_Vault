@@ -93,6 +93,9 @@ public static partial class ProfileTables
     public static void SetCells(ProcedureProfile p, ProfileTable t, IEnumerable<IReadOnlyList<string>> rows)
     {
         var data = rows.Select(r => Enumerable.Range(0, Columns(t).Count).Select(i => i < r.Count ? (r[i] ?? "").Trim() : "").ToArray()).ToList();
+        // the date columns of the profile
+        if (t is ProfileTable.Holidays or ProfileTable.MaintenanceWindows)
+            foreach (var c in data) { int at = t == ProfileTable.Holidays ? 0 : 1; c[at] = NormalizeDate(c[at]); }
         switch (t)
         {
             case ProfileTable.WorkingHours: p.WorkingHours = data.Select(c => new WorkingHoursRow { Day = c[0], Start = c[1], End = c[2] }).ToList(); break;
@@ -138,6 +141,10 @@ public static partial class ProfileTables
 
     public static bool TryParseDate(string s, out DateOnly d) =>
         DateOnly.TryParseExact(s.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
+
+    /// <summary>A date typed the Romanian way (15.03.2026) in the stored form (2026-03-15); anything else is returned unchanged.</summary>
+    public static string NormalizeDate(string s) =>
+        DateOnly.TryParseExact(s.Trim(), "d.M.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : s;
 
     /// <summary>Kind of a maintenance window row: once | weekly | monthly (Romanian words accepted).</summary>
     public static string? NormalizeKind(string s) => s.Trim().ToLowerInvariant() switch

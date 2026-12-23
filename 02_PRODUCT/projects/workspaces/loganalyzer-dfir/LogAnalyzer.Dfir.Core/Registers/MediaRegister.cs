@@ -53,6 +53,7 @@ public sealed class MediaRegister : IRegisterData
 
     public void SetCells(IEnumerable<IReadOnlyList<string>> rows) =>
         Rows = rows.Select(r => Enumerable.Range(0, ColumnNames.Length).Select(i => i < r.Count ? (r[i] ?? "").Trim() : "").ToArray())
+                   .Select(c => RegisterRules.NormalizeDates(ColumnNames, c))
                    .Select(c => new MediaRow { RegistrationNumber = c[0], Serial = c[1], VidPid = c[2], Type = c[3], Classification = c[4], AssignedUser = c[5], Zone = c[6], ValidFrom = c[7], ValidTo = c[8], Status = c[9], Notes = c[10] })
                    .ToList();
 
