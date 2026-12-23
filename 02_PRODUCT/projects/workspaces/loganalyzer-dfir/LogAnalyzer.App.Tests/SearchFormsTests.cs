@@ -90,6 +90,61 @@ public sealed class SearchFormsTests : IDisposable
         Assert.Equal([4624], Found(db, "cine a intrat pe stație"));
     }
 
+    /// <summary>R20B-1: an account and what happened to it are one expression only side by side; „de contul ana” is the one that did it.</summary>
+    [Fact]
+    public void A_file_deleted_by_an_account_is_found_and_no_false_absence_is_said()
+    {
+        var db = Database(File_(4663, "0x10000"));
+        foreach (var text in new[] { "fișier șters de contul ana", "fisiere sterse de contul ana", "ce fișiere a șters contul ana", "fișier șters contul ana", "șterse din contul ana", "contul ana șters fișier" })
+        {
+            Assert.Equal([4663], Found(db, text));
+            Assert.DoesNotContain("Niciun eveniment", Search(db, text).Note);
+        }
+        Assert.Equal(["cont "], GlobalSearch.RowWordsOf("cont noiembrie").Words.Select(w => w.Typed).Take(1));
+        Assert.Equal(2, GlobalSearch.RowWordsOf("cont noiembrie").Words.Count);
+    }
+
+    [Theory]
+    [InlineData("cont șters", "cont șters")]
+    [InlineData("conturi sterse", "cont șters")]
+    [InlineData("contul a fost șters", "cont șters")]
+    [InlineData("conturile au fost șterse", "cont șters")]
+    [InlineData("ștergerea contului", "cont șters")]
+    [InlineData("stergere cont", "cont șters")]
+    [InlineData("cine a șters contul", "cont șters")]
+    [InlineData("cont nou", "cont creat")]
+    [InlineData("conturi noi", "cont creat")]
+    [InlineData("noul cont", "cont creat")]
+    [InlineData("cont creat", "cont creat")]
+    [InlineData("cont blocat", "cont blocat")]
+    [InlineData("cont dezactivat", "cont dezactivat")]
+    public void An_account_and_what_happened_to_it_side_by_side_are_one_expression(string text, string expression)
+    {
+        Assert.Equal([expression], GlobalSearch.RowWordsOf(text).Words.Select(w => w.Typed));
+        Assert.Equal($" (expresia „{expression}” sau o altă formă a ei)", GlobalSearch.Manner(text));
+    }
+
+    [Fact]
+    public void Between_quotes_the_words_are_looked_for_as_they_are_written()
+    {
+        Assert.Equal(["cont șters"], GlobalSearch.RowWordsOf("„cont șters”").Words.Select(w => w.Typed));
+        Assert.Equal("", GlobalSearch.Manner("„cont șters”"));
+        Assert.Equal(" (toate cuvintele, în orice ordine)", GlobalSearch.Manner("fișier șters de contul ana"));
+        Assert.Equal(" (expresia „cont șters” și celelalte cuvinte, în orice ordine)", GlobalSearch.Manner("cont șters ana"));
+    }
+
+    [Fact]
+    public void The_absence_of_an_expression_is_said_only_when_the_expression_alone_finds_nothing()
+    {
+        var db = Database(E(4720, Who()), File_(4663, "0x10000"));
+        var other = Search(db, "cont creat imprimante");
+        Assert.Empty(other.Groups);
+        Assert.DoesNotContain("Niciun eveniment", other.Note);
+        Assert.Contains("„cont creat” singur: 1", other.Note);
+        Assert.StartsWith("Niciun eveniment din jurnalele Windows în care s-a căutat nu spune „cont șters”.", Search(db, "cont șters").Note);
+        Assert.Contains("La evenimente și la registru s-a căutat expresia „cont creat”.", Search(db, "cont nou").Note);
+    }
+
     [Fact]
     public void Contract_is_not_an_account_and_a_word_that_has_results_alone_is_named()
     {

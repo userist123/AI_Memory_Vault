@@ -115,42 +115,65 @@ namespace LogAnalyzer.UI.ViewModels
         // what stands between quotes is one word, looked for as it is written
         private static readonly Regex Typed = new("[„“”\"«]([^„“”\"«»]+)[“”\"»]|\\S+", RegexOptions.CultureInvariant);
 
+        /// <summary>The typed words in their order; <c>Whole</c> = it stood between quotes.</summary>
+        private static List<(string Text, bool Whole)> Split(string text) =>
+            Typed.Matches(text).Select(m => m.Groups[1].Success ? (Text: m.Groups[1].Value.Trim(), Whole: true) : (Text: m.Value.TrimStart('(', '„', '"').TrimEnd(')', ',', ';', '!', '?', '.', '”', '"') is { Length: > 0 } w ? w : m.Value, Whole: false))
+                .Where(w => w.Text.Length > 0).ToList();
+
         /// <summary>The words of a typed text, each with the other names of the same thing. All of them have to be in what is found.</summary>
         internal static SearchWords WordsOf(string text)
         {
-            var typed = Typed.Matches(text).Select(m => m.Groups[1].Success ? (Text: m.Groups[1].Value.Trim(), Whole: true) : (Text: m.Value.TrimStart('(', '„', '"').TrimEnd(')', ',', ';', '!', '?', '.', '”', '"') is { Length: > 0 } w ? w : m.Value, Whole: false))
-                .Where(w => w.Text.Length > 0).DistinctBy(w => Folded(w.Text)).ToList();
+            var typed = Split(text).DistinctBy(w => Folded(w.Text)).ToList();
             var own = typed.Where(w => w.Whole || !Between.Contains(Folded(w.Text))).ToList();
             if (own.Count == 0) own = typed;
             return new SearchWords(own.Count == 0 ? [new SearchWord(text, [], [])] : [.. own.Select(w => w.Whole ? new SearchWord(w.Text, [], []) : Word(w.Text))], EventSummary.Of);
         }
 
         /// <summary>
-        /// What the rows (events, registry, timeline) are searched for: an account and what happened to it („conturi șterse”) are one expression, the one the line of the event says.
-        /// Apart, „cont” and „șters” stand in every line about a deleted file („de contul …”).
+        /// What the rows (events, registry, timeline) are searched for: an account and what happened to it, said side by side („conturi șterse”), are one expression, the one the line of the
+        /// event says. Apart, „cont” and „șters” stand in every line about a deleted file („de contul …”).
         /// </summary>
         internal static SearchWords RowWordsOf(string text)
         {
             var found = WordsOf(text);
+            if (Expression(text) is not { } said) return found;
             var words = found.Words.ToList();
-            var account = words.FindIndex(w => AccountWords.Contains(Folded(w.Typed).TrimEnd()));
-            if (account < 0) return found;
-            foreach (var (typed, phrase, forms) in AccountActions)
+            var account = words.FindIndex(w => w.Typed == Account);
+            if (account < 0) return found;      // it was typed between quotes too: looked for as it is written
+            words[account] = new SearchWord(said.Phrase, said.Forms, []);
+            words.RemoveAt(words.FindIndex(w => Folded(w.Typed) == said.Action));
+            return found with { Words = words };
+        }
+
+        /// <summary>
+        /// The account and what happened to it, when they stand side by side and the account is what was changed; null in „fișier șters de contul ana” or „ce a șters contul ana”, where it is the
+        /// one that did it: together the two would then be looked for in vain, and the answer would say that no event is about it.
+        /// </summary>
+        private static (string Phrase, string[] Forms, string Action)? Expression(string text)
+        {
+            var typed = Split(text);
+            string At(int i) => i < 0 || i >= typed.Count || typed[i].Whole ? "" : Folded(typed[i].Text);
+            for (var i = 0; i < typed.Count; i++)
             {
-                var action = words.FindIndex(w => typed.Any(t => Folded(w.Typed).StartsWith(t, StringComparison.Ordinal)));
-                if (action < 0) continue;
-                words[account] = new SearchWord(phrase, forms, []);
-                words.RemoveAt(action);
-                return found with { Words = words };
+                if (!AccountWords.Contains(At(i)) || BeforeWhoDidIt.Contains(At(i - 1))) continue;
+                // „cont șters”, „contul a fost șters”
+                var after = At(i + 1) is "a" or "au" && At(i + 2) == "fost" ? i + 3 : At(i + 1) is "este" or "sunt" or "s-a" or "s-au" ? i + 2 : i + 1;
+                // „ștergerea contului”, „cine a șters contul”, „când a fost șters contul”; after any other word it is said of that one („fișier șters contul ana”)
+                var before = i == 1 || (At(i - 2) == "fost" || At(i - 2) is "a" or "au" && At(i - 3) == "cine") && Enumerable.Range(0, i - 1).All(k => Between.Contains(At(k))) ? i - 1 : -1;
+                foreach (var action in new[] { At(after), At(before) })
+                    if (AccountActions.FirstOrDefault(a => a.Typed.Any(t => (action + " ").StartsWith(t, StringComparison.Ordinal))) is { Phrase: { } phrase } known) return (phrase, known.Forms, action);
             }
-            return found;
+            return null;
         }
 
         private static readonly HashSet<string> AccountWords = ["cont", "contul", "conturi", "conturile", "contului", "conturilor"];
+        private static readonly HashSet<string> BeforeWhoDidIt = ["de", "din", "pe", "la", "in", "cu", "prin", "pentru", "asupra", "sub"];
+        private const string Account = "cont ";
 
+        // how the word begins; a space at the end = the whole word („noi” is not „noiembrie”)
         private static readonly (string[] Typed, string Phrase, string[] Forms)[] AccountActions =
         [
-            (["creat", "crear", "nou", "noi"], "cont creat", ["cont de utilizator nou", "cont nou", "account was created"]),
+            (["creat", "crear", "nou ", "noi ", "noua ", "noul ", "noile "], "cont creat", ["cont de utilizator nou", "cont nou", "account was created"]),
             (["sters", "stears", "sterg"], "cont șters", ["cont de utilizator șters", "account was deleted"]),
             (["modificat", "modificar"], "cont modificat", ["account was changed"]),
             (["blocat", "blocar"], "cont blocat", ["cont de utilizator blocat", "locked out"]),
@@ -159,20 +182,23 @@ namespace LogAnalyzer.UI.ViewModels
             (["activat"], "cont activat", ["account was enabled"]),
         ];
 
+        private static bool IsExpression(SearchWord word) => AccountActions.Any(a => a.Phrase == word.Typed);
+
         private static SearchWord Word(string typed)
         {
             var folded = Folded(typed);
             // „cont” is looked for as a word: „contract” and „control” are something else
-            if (AccountWords.Contains(folded)) return new SearchWord("cont ", ["contul", "conturi", "contului", "account", "cont.", "cont,", "cont:", "cont)"], []);
+            if (AccountWords.Contains(folded)) return new SearchWord(Account, ["contul", "conturi", "contului", "account", "cont.", "cont,", "cont:", "cont)"], []);
             // a name, a path or a number has no other forms
             var names = folded.All(c => char.IsLetter(c) || c == '-') ? Names.Where(n => n.Typed.Any(t => (folded + " ").StartsWith(t, StringComparison.Ordinal))).ToList() : [];
             return new SearchWord(typed, [.. names.SelectMany(n => n.Forms).Where(f => Folded(f) != folded)], [.. names.SelectMany(n => n.Recorded)]);
         }
 
-        /// <summary>How a searched text is looked for when it is not simply „holds this text”; said after the text in quotes.</summary>
+        /// <summary>How a searched text is looked for in the rows of a page when it is not simply „holds this text”; said after the text in quotes.</summary>
         internal static string Manner(string text)
         {
-            var words = WordsOf(text).Words;
+            var words = RowWordsOf(text).Words;
+            if (words.FirstOrDefault(w => w.Forms.Count > 0 && IsExpression(w)) is { } said) return $" (expresia „{said.Typed}” {(words.Count > 1 ? "și celelalte cuvinte, în orice ordine" : "sau o altă formă a ei")})";
             return words.Count > 1 ? " (toate cuvintele, în orice ordine)" : words[0].All.Count > 1 ? " sau o altă formă a cuvântului" : "";
         }
 
@@ -264,12 +290,14 @@ namespace LogAnalyzer.UI.ViewModels
                 Add("Cronologia cazului deschis", count, first);
             }
 
-            var rowWords = search.Words;
-            var phrase = rowWords.FirstOrDefault(w => AccountActions.Any(a => a.Phrase == w.Typed));
-            var said = phrase is null || events > 0 ? "" : $"Niciun eveniment din jurnalele Windows în care s-a căutat nu spune „{phrase.Typed}”. ";
+            var rowWords = search.Words.ToList();
+            var expression = rows is SearchedRows ? rowWords.FindIndex(IsExpression) : -1;
+            // „cont creat ieri”: the events that say „cont creat” are counted, not those that hold the other words too
+            var none = expression >= 0 && (search.Each is { } each ? each[expression] : events) == 0;
+            var said = none ? $"Niciun eveniment din jurnalele Windows în care s-a căutat nu spune „{rowWords[expression].Typed}”. " : "";
             if (groups.Count == 0 && rowWords.Count > 1) said += Alone(search, source, database, findings, stop);
             var answer = Answer(source, groups, words);
-            if (phrase is not null && events > 0) said += $"La evenimente și la registru s-a căutat expresia „{phrase.Typed}”. ";
+            if (expression >= 0 && !none) said += $"La evenimente și la registru s-a căutat expresia „{rowWords[expression].Typed}”. ";
             return answer with { Note = said + answer.Note };
         }
 
