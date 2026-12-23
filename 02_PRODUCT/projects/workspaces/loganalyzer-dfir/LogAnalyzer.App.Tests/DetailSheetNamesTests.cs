@@ -30,7 +30,7 @@ public sealed class DetailSheetNamesTests
     private static void SpeaksRomanian(DetailSheet sheet)
     {
         Assert.NotEmpty(sheet.Shown);
-        Assert.Equal(sheet.Fields.Count, sheet.Shown.Count);   // nothing is lost
+        Assert.True(sheet.Shown.Count >= sheet.Fields.Count, "a field is lost");
         var groups = sheet.Shown.Select(f => f.Group).Distinct().ToList();
         if (groups.Contains(FieldNames.TechnicalGroup)) Assert.Equal(FieldNames.TechnicalGroup, groups[^1]);
         foreach (var f in sheet.Shown.Where(f => f.Group != FieldNames.TechnicalGroup))
@@ -49,7 +49,10 @@ public sealed class DetailSheetNamesTests
         Assert.Contains("ID eveniment: 7045", related.Value);
         Assert.Contains("Ora: 2026-12-20", related.Value);
         Assert.Contains("Gravitate posibilă: Scăzută", related.Value);
-        foreach (var english in new[] { "EventId", "TimeCreated", "PotentialCriticality", "ProviderName", "MachineName" }) Assert.DoesNotContain(english, related.Value);
+        Assert.Contains("Nivel: Informativ", related.Value);
+        foreach (var english in new[] { "EventId", "TimeCreated", "PotentialCriticality", "ProviderName", "MachineName", "XmlData" }) Assert.DoesNotContain(english, related.Value);
+        Assert.Equal("Proprietăți", sheet.Shown[0].Group);   // what the alert is stands before its events
+        Assert.Contains(sheet.Shown, f => f is { Group: FieldNames.TechnicalGroup, Label: "Evenimente legate, nr. 1" } && f.Value.StartsWith("XmlData: <Event", StringComparison.Ordinal));
 
         var copied = sheet.ToPlainText();
         copied = copied[..copied.IndexOf("BRUT", StringComparison.Ordinal)];   // the raw form is the record itself

@@ -33,36 +33,42 @@ namespace LogAnalyzer.Core.Services.Details
             : Unnamed.Match(name) is { Success: true } m ? "Valoare fără nume, a " + (int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 1) + "-a"
             : null;
 
-        /// <summary>The fields in the order they are shown: the groups as they come, those without a Romanian name last.</summary>
+        /// <summary>The fields in the order they are shown: the properties of the row, the other groups as they come, what has no Romanian name last.</summary>
         internal static IReadOnlyList<ShownField> Show(IEnumerable<DetailField> fields)
         {
-            var shown = fields.Select(One).ToList();
-            var groups = shown.Select(f => f.Group).Distinct().OrderBy(g => g == TechnicalGroup).ToList();
+            var shown = fields.SelectMany(One).ToList();
+            var groups = shown.Select(f => f.Group).Distinct().OrderBy(g => g == TechnicalGroup ? 2 : g == Properties ? 0 : 1).ToList();
             return groups.SelectMany(g => shown.Where(f => f.Group == g)).ToList();
         }
 
-        private static ShownField One(DetailField f)
+        private static IEnumerable<ShownField> One(DetailField f)
         {
             var label = Of(f.Name);
-            if (OwnGroups.Contains(f.Section)) return new ShownField(f.Section, label ?? f.Name, Value(f));
+            // the names the sheet itself writes are in Romanian
+            if (OwnGroups.Contains(f.Section)) return [new ShownField(f.Section, label ?? f.Name, Worded(f.Name, f.Value))];
             bool plain = f.Section == Properties || EventParts.ContainsKey(f.Section);
             var group = f.Section == Properties ? Properties : EventParts.GetValueOrDefault(f.Section) ?? Of(f.Section);
-            return group is not null && label is not null ? new ShownField(group, label, Value(f))
-                : new ShownField(TechnicalGroup, plain ? f.Name : $"{group ?? f.Section}: {label ?? f.Name}", Value(f));   // which part of the row it belongs to
+            var technical = plain ? f.Name : $"{group ?? f.Section}, {label ?? f.Name}";   // which part of the row it belongs to
+            if (group is null || label is null) group = TechnicalGroup;
+            if (f.Parts.Count == 0) return [new ShownField(group, group == TechnicalGroup ? technical : label!, Worded(f.Name, f.Value))];
+            var (named, rest) = Parts(f.Value, f.Parts);
+            return new[] { new ShownField(group, group == TechnicalGroup ? technical : label!, named), new ShownField(TechnicalGroup, technical, rest) }.Where(x => x.Value.Length > 0);
         }
-
-        private static string Value(DetailField f) => f.Parts.Count > 0 ? Parts(f.Value, f.Parts) : Worded(f.Name, f.Value);
 
         // words the engines write in English
         private static string Worded(string name, string value) => name switch
         {
             "Severity" or "PotentialCriticality" or "Severitate" => Severity(value),
             "SuspicionLevel" or "Nivel de suspiciune" or "Impact" => Severity(value, masculine: true),
+            "Level" when !value.All(char.IsDigit) => EventLevelText.Romanian(value),
             _ => value,
         };
 
-        /// <summary>„EventId=7045; TimeCreated=…” with the names in Romanian, those without one at the end. The passwords were hidden before this: only names are written anew. From a name that is not found on, the text stays.</summary>
-        private static string Parts(string text, IReadOnlyList<string> names)
+        /// <summary>
+        /// „EventId=7045; TimeCreated=…” with the names in Romanian, apart from those that have none. The passwords were hidden before this: only names are written anew. From a name that is
+        /// not found on, the text stays.
+        /// </summary>
+        private static (string Named, string Technical) Parts(string text, IReadOnlyList<string> names)
         {
             List<string> named = [], technical = [];
             for (int i = 0; i < names.Count; i++)
@@ -73,7 +79,8 @@ namespace LogAnalyzer.Core.Services.Details
                 if (end > value) (Of(names[i]) is null ? technical : named).Add($"{Of(names[i]) ?? names[i]}: {Worded(names[i], text[value..end])}");   // an empty one says nothing
                 text = end < text.Length ? text[(end + 2)..] : "";
             }
-            return string.Join("; ", named.Concat(technical).Append(text).Where(t => t.Length > 0));
+            if (text.Length > 0) technical.Add(text);
+            return (string.Join("; ", named), string.Join("; ", technical));
         }
 
         /// <summary>The severity words of the engines in Romanian; anything else as it is.</summary>
