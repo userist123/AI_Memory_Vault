@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.Policy;
 
 namespace LogAnalyzer.Core.Services
 {
@@ -51,6 +52,7 @@ namespace LogAnalyzer.Core.Services
             {
                 4720 when EventFacts.From(e, "Security") => OfNewAccount(e),
                 4740 when EventFacts.From(e, "Security") => OfLockout(e),
+                4719 when EventFacts.From(e, "Security") => OfPolicyChange(e, policy),
                 1102 or 104 when IsLogClear(e) => OfLogClear(e, policy),
                 8 when EventFacts.From(e, "Sysmon") => OfRemoteThread(e),
                 20101 or 20102 or 20103 or 20105 or 20107 or 20109 when EventFacts.From(e, "Triage") => OfCollectedRow(e),
@@ -710,6 +712,51 @@ namespace LogAnalyzer.Core.Services
                 Title = clear.Lifecycle == LogClearLifecycle.Routine ? "Comandă de golire a unui jurnal de evenimente (planificată)" : hit.Title, Severity = clear.Severity.ToString(),
                 Caution = $"După profilul de procedură, golirea este {LogClearAssessment.LifecycleText(clear.Lifecycle)}. Rezultatul ei nu se vede în acest eveniment.",
             };
+        }
+
+        // ================================================================ the audit policy
+
+        internal const string PolicyChangeTitle = "Auditarea Windows schimbată (politica de audit)";
+        internal const string PolicyChangeSteps = "Aflați cine a cerut schimbarea și comparați politica de audit cu cea aprobată pentru stație; dacă nu este justificată, readuceți politica aprobată.";
+
+        /// <summary>One change of the audit policy (Security 4719), read in one place for the alerts and for „Conturi locale și USB”: the same event has the same severity in both.</summary>
+        internal sealed record PolicyChange(ParsedEvent Event, string Actor, bool ByWindows, bool Removes, string Subcategory, LogClearAssessmentItem Assessed)
+        {
+            public string Technique => Removes && Assessed.Severity >= LogAnalyzer.Dfir.Model.Severity.Medium ? "T1562.002" : "";
+
+            /// <summary>What the procedure profile says about it.</summary>
+            public string Profile => Assessed.Lifecycle switch
+            {
+                LogClearLifecycle.Routine => "După profilul de procedură, schimbarea este planificată: cont aprobat, în fereastra de mentenanță.",
+                LogClearLifecycle.Unexpected => "Schimbarea nu se potrivește cu profilul de mentenanță.",
+                _ => "Nu există profil de procedură care să arate dacă schimbarea a fost planificată.",
+            };
+        }
+
+        internal static PolicyChange PolicyChangeOf(ParsedEvent e, LogMaintenancePolicy? policy)
+        {
+            var changes = EventFacts.Field(e, "AuditPolicyChanges", "Changes", "Audit Policy Change") ?? "";
+            // %%8448 / %%8450: the recording of successes / failures was removed; the English message has the words instead
+            bool removes = changes.Contains("%%8448", StringComparison.Ordinal) || changes.Contains("%%8450", StringComparison.Ordinal) || !EventFields.HasXml(e) && changes.Contains("removed", StringComparison.OrdinalIgnoreCase);
+            var user = EventFacts.Field(e, "SubjectUserName", "Account Name", "Subject") ?? "";
+            var assessed = LogClearAssessment.AssessAuditPolicyChange(new AuditPolicyChangeEvent(new DateTimeOffset(EventTimeText.ToUtc(e.TimeCreated)), user,
+                EventFacts.Field(e, "SubjectDomainName", "Account Domain", "Subject") ?? "", EventFacts.Field(e, "SubjectUserSid") ?? "", removes ? "%%8448" : ""), policy);
+            return new PolicyChange(e, EventFacts.Actor(e) ?? "", EventFacts.IsSystemAccount(EventFacts.Field(e, "SubjectUserSid"), user) || user.EndsWith('$'), removes, SubcategoryName(EventFacts.Field(e, "SubcategoryGuid", "Subcategory GUID", "Audit Policy Change")), assessed);
+        }
+
+        private static string SubcategoryName(string? guid) => Guid.TryParse(guid?.Trim('{', '}'), out var id) ? AuditSubcategories.ByName.FirstOrDefault(p => p.Value == id).Key ?? "" : "";
+
+        /// <summary>Switching the auditing off comes before what must not be seen. What Windows sets by itself (the group policy, at every refresh) is a row of the page, not an alert.</summary>
+        private static EventJudgement? OfPolicyChange(ParsedEvent e, LogMaintenancePolicy? policy)
+        {
+            var change = PolicyChangeOf(e, policy);
+            if (change.ByWindows && change.Assessed.Severity == LogAnalyzer.Dfir.Model.Severity.Info) return null;
+            var category = change.Subcategory.Length > 0 ? $" (categoria, cu numele din Windows: {change.Subcategory})" : "";
+            return new EventJudgement(PolicyChangeTitle, change.Assessed.Severity.ToString(), change.Technique,
+                $"{On(e)} politica de audit a fost schimbată{By(e)} (Security 4719): {(change.Removes ? "a fost oprită înregistrarea unor evenimente" : "schimbarea nu oprește înregistrarea vreunei categorii de evenimente")}{category}.",
+                change.Assessed.Lifecycle == LogClearLifecycle.Routine ? change.Profile : $"{change.Profile} {PolicyChangeSteps}",
+                change.Removes ? $"{{who}} a oprit înregistrarea unor evenimente ale Windows{category}: ce s-a făcut după aceea poate lipsi din jurnal"
+                    : $"{{who}} a schimbat ce fel de evenimente înregistrează Windows{category}, fără să oprească vreo categorie") { Item = change.Subcategory.Length > 0 ? change.Subcategory : "categorie nenumită în eveniment" };
         }
 
         // ================================================================ services and drivers

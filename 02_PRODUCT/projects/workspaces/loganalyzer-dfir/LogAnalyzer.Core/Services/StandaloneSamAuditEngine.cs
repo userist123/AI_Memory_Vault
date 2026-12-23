@@ -7,7 +7,6 @@ using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
-using LogAnalyzer.Dfir.Policy;
 using LogAnalyzer.Dfir.Registers;
 
 namespace LogAnalyzer.Core.Services
@@ -115,23 +114,8 @@ namespace LogAnalyzer.Core.Services
 
         // ---------------------------------------------------------------- the audit policy and the security log
 
-        private sealed record PolicyChange(ParsedEvent Event, string Actor, bool ByWindows, bool Removes, string Subcategory, LogClearAssessmentItem Assessed);
-
-        private IEnumerable<PolicyChange> PolicyChanges(IEnumerable<ParsedEvent> events)
-        {
-            foreach (var e in events.Where(e => e.EventId == 4719 && EventFacts.From(e, "Security")))
-            {
-                var changes = EventFacts.Field(e, "AuditPolicyChanges", "Changes", "Audit Policy Change") ?? "";
-                // %%8448 / %%8450: the recording of successes / failures was removed; the English message has the words instead
-                bool removes = changes.Contains("%%8448", StringComparison.Ordinal) || changes.Contains("%%8450", StringComparison.Ordinal) || !EventFields.HasXml(e) && changes.Contains("removed", StringComparison.OrdinalIgnoreCase);
-                var user = EventFacts.Field(e, "SubjectUserName", "Account Name", "Subject") ?? "";
-                var assessed = LogClearAssessment.AssessAuditPolicyChange(new AuditPolicyChangeEvent(new DateTimeOffset(EventTimeText.ToUtc(e.TimeCreated)), user,
-                    EventFacts.Field(e, "SubjectDomainName", "Account Domain", "Subject") ?? "", EventFacts.Field(e, "SubjectUserSid") ?? "", removes ? "%%8448" : ""), MaintenancePolicy);
-                yield return new PolicyChange(e, EventFacts.Actor(e) ?? "", EventFacts.IsSystemAccount(EventFacts.Field(e, "SubjectUserSid"), user) || user.EndsWith('$'), removes, SubcategoryName(EventFacts.Field(e, "SubcategoryGuid", "Subcategory GUID", "Audit Policy Change")), assessed);
-            }
-        }
-
-        private static string SubcategoryName(string? guid) => Guid.TryParse(guid?.Trim('{', '}'), out var id) ? AuditSubcategories.ByName.FirstOrDefault(p => p.Value == id).Key ?? "" : "";
+        private IEnumerable<EventRules.PolicyChange> PolicyChanges(IEnumerable<ParsedEvent> events) =>
+            events.Where(e => e.EventId == 4719 && EventFacts.From(e, "Security")).Select(e => EventRules.PolicyChangeOf(e, MaintenancePolicy));
 
         private IEnumerable<StandaloneSamFinding> OfAuditPolicy(List<ParsedEvent> events)
         {
@@ -149,18 +133,15 @@ namespace LogAnalyzer.Core.Services
                 yield return new StandaloneSamFinding
                 {
                     Category = LogCategory,
-                    FindingType = "Auditarea Windows schimbată (politica de audit)",
+                    FindingType = EventRules.PolicyChangeTitle,
                     Severity = c.Assessed.Severity.ToString(),
-                    MitreTechniqueId = c.Assessed.Severity >= Severity.Medium && stopped.Count > 0 ? "T1562.002" : "",
+                    MitreTechniqueId = c.Technique,
                     TargetAccountOrResource = "Politica de audit a stației",
                     SourceProcessOrDevice = c.Actor.Length > 0 ? $"schimbare făcută de {EventFacts.Shown(c.Actor, 120)}" : "contul care a făcut schimbarea nu apare",
                     Description = $"{EventRules.On(c.Event)} politica de audit a fost schimbată{EventRules.By(c.Event)}: Security 4719, {When(seen)}. {what} "
-                                  + (c.ByWindows ? "Schimbarea este făcută de Windows însuși, cum se întâmplă la aplicarea politicii de grup; un program pornit cu drepturile sistemului lasă aceeași urmă."
-                                     : planned ? "După profilul de procedură, schimbarea este planificată: cont aprobat, în fereastra de mentenanță."
-                                     : c.Assessed.Lifecycle == LogClearLifecycle.Unexpected ? "Schimbarea nu se potrivește cu profilul de mentenanță."
-                                     : "Nu există profil de procedură care să arate dacă schimbarea a fost planificată."),
+                                  + (c.ByWindows ? "Schimbarea este făcută de Windows însuși, cum se întâmplă la aplicarea politicii de grup; un program pornit cu drepturile sistemului lasă aceeași urmă." : c.Profile),
                     RemediationActionRo = planned ? "Nu cere o măsură; în caz de îndoială, comparați politica de audit cu cea aprobată pentru stație."
-                        : "Aflați cine a cerut schimbarea și comparați politica de audit cu cea aprobată pentru stație; dacă nu este justificată, readuceți politica aprobată.",
+                        : EventRules.PolicyChangeSteps,
                     Timestamp = Last(seen),
                 };
             }

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Core.Services.Details;
 using LogAnalyzer.Core.Services.Network;
 using LogAnalyzer.Dfir.Analysis;
 using Xunit;
@@ -437,6 +438,45 @@ namespace LogAnalyzer.UI.Tests
             Assert.Contains("planificat", planned.Title);
             Assert.Equal("Info", EventRules.Judge(Started(Sys32 + "wevtutil.exe", "wevtutil cl System"), policy)!.Severity);
             Assert.Equal("High", EventRules.Judge(Started(Sys32 + "wevtutil.exe", "wevtutil cl System", user: "altul"), policy)!.Severity);
+        }
+
+        /// <summary>T14-4: „Ridicată” in „Conturi locale și USB” and missing from the alerts. The step before hiding the traces has the same severity in both places.</summary>
+        [Fact]
+        public void Auditing_switched_off_by_a_person_is_an_alert_with_the_severity_of_the_page()
+        {
+            ParsedEvent off = AuditPolicyChanged("ana", "%%8448"), more = AuditPolicyChanged("ana", "%%8449, %%8451");
+            foreach (var e in new[] { off, AuditPolicyChanged("ana", "%%8450"), MessageOnly(off) })
+            {
+                var j = EventRules.Judge(e)!;
+                var row = Assert.Single(new StandaloneSamAuditEngine().Analyze([e]));
+                Assert.Equal(("High", "T1562.002"), (j.Severity, j.Technique));
+                Assert.Equal((row.FindingType, row.Severity, row.MitreTechniqueId), (j.Title, j.Severity, j.Technique));
+                Assert.Contains(@"din contul „LAB\ana”", j.Seen);
+                Assert.Contains("a fost oprită înregistrarea unor evenimente (categoria, cu numele din Windows: Process Creation)", j.Seen);
+                Assert.Contains("Aflați cine a cerut schimbarea", AlertSteps.Of(j.Explanation));
+                Assert.StartsWith("{who} a oprit înregistrarea", j.Plain);
+            }
+
+            var added = EventRules.Judge(more)!;
+            Assert.Equal(("Medium", ""), (added.Severity, added.Technique));
+            Assert.Contains("nu oprește înregistrarea", added.Seen);
+        }
+
+        [Fact]
+        public void The_audit_policy_set_by_Windows_raises_no_alert_and_planned_work_is_information()
+        {
+            // the group policy, applied again and again by the computer itself
+            Assert.Null(EventRules.Judge(AuditPolicyChanged("LAB-PC$", "%%8449")));
+            Assert.Null(EventRules.Judge(AuditPolicyChanged("SYSTEM", "%%8448, %%8451")));
+            Assert.Null(EventRules.Judge(Event(4719, "AltProgram", "Application", "4719 of another program", Data(("Data", "x")))));
+
+            var policy = new LogMaintenancePolicy([@"LAB\ana"], [new MaintenanceWindow(T0.AddHours(-1), T0.AddHours(1))]);
+            var planned = EventRules.Judge(AuditPolicyChanged("ana", "%%8448"), policy)!;
+            Assert.Equal(("Info", ""), (planned.Severity, planned.Technique));
+            Assert.Contains("planificată", planned.Caution);
+            var unplanned = EventRules.Judge(AuditPolicyChanged("altul", "%%8448"), policy)!;
+            Assert.Equal("High", unplanned.Severity);
+            Assert.Contains("nu se potrivește cu profilul de mentenanță", unplanned.Caution);
         }
 
         [Fact]
