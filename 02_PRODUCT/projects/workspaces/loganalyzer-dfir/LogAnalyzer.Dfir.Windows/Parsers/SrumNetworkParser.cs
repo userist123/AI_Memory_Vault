@@ -6,7 +6,8 @@ using LogAnalyzer.Dfir.Windows.Native;
 namespace LogAnalyzer.Dfir.Windows.Parsers;
 
 /// <summary>
-/// SRUM Network Data Usage ({973F5D5C-…}) per application, per hour, with bytes sent/received.
+/// SRUM Network Data Usage ({973F5D5C-…}) per application, per hour, with bytes sent/received, and Application Resource Usage ({D10CA2FE-…}) summed per application, account and day
+/// (<see cref="SrumResourceUse"/>).
 /// Works on a temporary working copy because attaching an ESE database writes beside it.
 /// A SRUM row's timestamp is the end of an aggregation interval (≈1 h), not the moment of transfer.
 /// </summary>
@@ -15,19 +16,21 @@ public sealed class SrumNetworkParser : EvidenceParserBase
     public const string NetworkTable = "{973F5D5C-1D90-4944-BE8E-24B94231A174}";
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "SrumNetworkParser", Version = "1.0", Artifact = "SRUM — utilizarea rețelei per aplicație (SRUDB.dat)",
+        ParserId = "SrumNetworkParser", Version = "1.1", Artifact = "SRUM — utilizarea rețelei, a procesorului și a discului per aplicație (SRUDB.dat)",
         SourceTypes = ["srum"], FileNames = ["SRUDB.dat"], Fingerprints = ["ese"],
         SupportedOs = "Windows (deschide baza ESE prin esent.dll, pe o copie de lucru)",
-        FormatVersions = ["ESE, tabela Network Data Usage {973F5D5C-1D90-4944-BE8E-24B94231A174}"],
+        FormatVersions = ["ESE, tabela Network Data Usage {973F5D5C-1D90-4944-BE8E-24B94231A174}", $"ESE, tabela Application Resource Usage {SrumResourceUse.Table}"],
         Limitations =
         [
-            "Se citesc tabelele Network Data Usage (octeți per aplicație și interfață) și Network Connectivity (durata conectării per interfață); celelalte tabele SRUM nu sunt citite.",
+            "Se citesc tabelele Network Data Usage (octeți per aplicație și interfață), Network Connectivity (durata conectării per interfață) și Application Resource Usage (octeți citiți și scriși pe disc per aplicație); celelalte tabele SRUM nu sunt citite.",
+            "Application Resource Usage intră în cronologie adunată: un rând pentru fiecare program, cont și zi (UTC), cu numărul de ore; nu spune ce fișiere au fost citite sau scrise și nici când a pornit programul.",
+            "Prim-planul și fundalul sunt împărțirea făcută de Windows și nu arată singure că o persoană a folosit programul; pe unele servere (2019, 2022) contoarele de octeți sunt toate 0.",
             "Ora unui rând este sfârșitul intervalului de agregare (aproximativ 1 h), nu momentul transferului.",
             "O bază „murdară” fără jurnalele ESE poate pierde ultimele înregistrări.",
             "O bază fără tabela Network Data Usage (de exemplu cea de pe Windows Server 2025) este raportată ca lacună cu motiv, nu ca eșec.",
         ],
         Status = ParserMaturity.Validated,
-        Validation = "CorpusRegressionTests (srum), InvestigationTests pe corpusul VendorAgent",
+        Validation = "CorpusRegressionTests (srum), InvestigationTests pe corpusul VendorAgent; tabela Application Resource Usage: numai însumarea, pe date sintetice (SrumResourceUseTests)",
     };
 
     public sealed record SrumNetRow(DateTime TimestampUtc, int AppId, string App, int UserId, string User, long InterfaceLuid, long BytesSent, long BytesRecvd);
@@ -54,13 +57,14 @@ public sealed class SrumNetworkParser : EvidenceParserBase
     /// (JET -1305, the table does not exist in this database: lab 2026-11-16, a Windows Server 2025 SRUDB.dat has no such table).
     /// Any other error opening it still fails the read.
     /// </summary>
-    internal static (List<SrumNetRow> Network, List<SrumConnRow> Connectivity, string ConnectivityError, string NetworkError) ReadAllWithTables(string srudbPath, CancellationToken ct = default)
+    internal static (List<SrumNetRow> Network, List<SrumConnRow> Connectivity, string ConnectivityError, string NetworkError) ReadAllWithTables(string srudbPath, CancellationToken ct = default, SrumResourceUse? resources = null)
     {
         var conn = new List<SrumConnRow>();
         string connError = "";
         _lastRecovery = "";
-        var (rows, netError) = ReadCore(srudbPath, ct, db =>
+        var (rows, netError) = ReadCore(srudbPath, ct, (db, names) =>
         {
+            if (resources is not null) SrumResourceTable.Read(db, names, resources, ct);
             try
             {
                 using var t = db.OpenTable(ConnectivityTable);
@@ -82,7 +86,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
     internal static bool IsTableMissing(InvalidOperationException ex) =>
         ex.Message.StartsWith("JetOpenTable ", StringComparison.Ordinal) && ex.Message.Contains("(JET error -1305)", StringComparison.Ordinal);
 
-    private static (List<SrumNetRow> Rows, string NetworkError) ReadCore(string srudbPath, CancellationToken ct, Action<EseReadOnlyDatabase> extra)
+    private static (List<SrumNetRow> Rows, string NetworkError) ReadCore(string srudbPath, CancellationToken ct, Action<EseReadOnlyDatabase, IReadOnlyDictionary<int, string>> extra)
     {
         var work = LogAnalyzer.Dfir.IO.WorkFolders.NewWorkDirectory(srudbPath, "srum");   // security audit #14: never %TEMP%
         try
@@ -122,7 +126,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
                                                 user, idmap.GetValueOrDefault(user, ""), r.Int64(cIf) ?? 0, r.Int64(cSent) ?? 0, r.Int64(cRecv) ?? 0));
                     }
                 }
-                extra(db);
+                extra(db, idmap);
             }
             return (rows, netError);
         }
@@ -233,7 +237,8 @@ public sealed class SrumNetworkParser : EvidenceParserBase
 
     protected override void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct)
     {
-        var (network, connectivity, connError, netError) = ReadAllWithTables(fullPath, ct);
+        var resources = new SrumResourceUse();
+        var (network, connectivity, connError, netError) = ReadAllWithTables(fullPath, ct, resources);
         if (netError.Length > 0) result.Gaps.Add(NetworkTableMissingGap(netError));
         if (_lastRecovery is { Length: > 0 } recovered)
             result.Gaps.Add(RecoveryGap(recovered, item.Notes ?? "", LogAnalyzer.Dfir.Windows.Acquisition.SrumCollector.FromOneMoment(item)));
@@ -263,6 +268,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
         foreach (var row in network)
         {
             var app = string.IsNullOrEmpty(row.App) ? $"(unresolved AppId {row.AppId})" : row.App;
+            var program = SrumResourceUse.ProgramOf(app).Name;   // „!!svchost.exe!2054/02/06:15:19:25!…” is not a path: its end is not a name
             sink.Add(new TimelineEvent
             {
                 Time = Timestamp.FromUtc(row.TimestampUtc, row.TimestampUtc.ToString("o"), "SRUM OLE date (interval end)"),
@@ -270,9 +276,9 @@ public sealed class SrumNetworkParser : EvidenceParserBase
                 EvidenceId = item.EvidenceId,
                 Provider = "SRUM Network Data Usage",
                 User = row.User,
-                Process = WinPath.GetFileName(app),
+                Process = program,
                 Path = app,
-                Summary = $"SRUM: {WinPath.GetFileName(app)} a trimis {LogAnalyzer.Dfir.Language.RoText.Number(row.BytesSent)} B și a primit {LogAnalyzer.Dfir.Language.RoText.Number(row.BytesRecvd)} B în intervalul încheiat la această oră",
+                Summary = $"SRUM: {program} a trimis {LogAnalyzer.Dfir.Language.RoText.Number(row.BytesSent)} B și a primit {LogAnalyzer.Dfir.Language.RoText.Number(row.BytesRecvd)} B în intervalul încheiat la această oră",
                 TimeSemantics = "SRUM interval end (~1h aggregate)",
                 TemporalType = TemporalType.Historical,
                 Classification = Classification.Direct,
@@ -289,6 +295,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
             });
             result.Records++;
         }
+        resources.Emit(item, sink, result, ct);
     }
 
     private static string SidToString(byte[] b)

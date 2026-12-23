@@ -49,6 +49,20 @@ public class CorpusRegressionTests
         Assert.Equal(Corpus.L("srum", "bytesRecvd"), hit.BytesRecvd);
     }
 
+    [CorpusFact("srum")]
+    public void Srum_resource_usage_is_read_beside_the_network_tables_and_summed_by_day()
+    {
+        var resources = new LogAnalyzer.Dfir.FileSystem.SrumResourceUse();
+        var (network, _, _, _) = SrumNetworkParser.ReadAllWithTables(Corpus.File("srum"), default, resources);
+        Assert.True(network.Count > 1000);
+        Assert.Equal("", resources.Error);
+        var sink = new ListSink();
+        resources.Emit(Item("srum"), sink, new ParseResult { EvidenceId = "EV-1", Parser = "SrumNetworkParser", ParserVersion = "1.1" });
+        Assert.InRange(sink.Events.Count, 1, (int)resources.Records);
+        Assert.All(sink.Events, e => { Assert.True(e.Time.IsKnown); Assert.InRange(int.Parse(e.Fields["Hours"]), 1, 24); Assert.DoesNotContain(e.Fields.Values, v => v.StartsWith('-')); });
+        Assert.Contains(sink.Events, LogAnalyzer.Dfir.FileSystem.SrumResourceUse.Ran);
+    }
+
     [CorpusFact("defenderEvtx")]
     public void Defender_evtx_detection_is_parsed_with_path_and_threat()
     {

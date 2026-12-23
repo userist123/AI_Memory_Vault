@@ -123,6 +123,59 @@ public sealed class Wp14DisguisedNameTests
         Assert.Contains("a fost descărcat din browser", again.PlainWhat);
     }
 
+    // ---- SRUM: in which days the program worked, never when it was started ----
+
+    private const string Invoice = @"C:\a\factura.pdf.exe", InvoiceInSrum = @"\Device\HarddiskVolume3\a\factura.pdf.exe";
+
+    private static TimelineEvent InCounters(int day, string path = InvoiceInSrum, long cycles = 5)
+    {
+        var use = new FileSystem.SrumResourceUse(10, new DateTime(2026, 12, 22, 0, 0, 0, DateTimeKind.Utc)) { Names = new Dictionary<int, string> { [1] = path, [2] = "S-1-5-21-1-2-3-1001" } };
+        use.Add(new(new DateTime(2026, 12, day, 8, 19, 0, DateTimeKind.Utc).ToOADate(), 1, 2, cycles, 0, 1, 1, 1, 1));
+        var sink = new ListSink();
+        use.Emit(new EvidenceItem { EvidenceId = "EV-9", CaseId = "C", Source = "SRUM", SourceType = "srum", StoredPath = "SRUDB.dat" }, sink, new ParseResult { EvidenceId = "EV-9", Parser = "p", ParserVersion = "1" });
+        return Assert.Single(sink.Events);
+    }
+
+    [Fact]
+    public void The_SRUM_counters_show_in_which_days_it_ran_when_no_other_source_does()
+    {
+        Assert.Contains("nu apare că a rulat", Assert.Single(Run(Row("Amcache", Invoice))).PlainWhat);
+        var f = Assert.Single(Run([Row("Amcache", Invoice), .. Enumerable.Range(1, 15).Select(d => InCounters(16 - d))]));
+        Assert.StartsWith("Fișierul „factura.pdf.exe” a rulat în 15 zile, între 2026-12-01 și 2026-12-15 (UTC), conform contoarelor SRUM ale Windows, care nu spun ora pornirii. Numele se termină în", f.PlainWhat);
+        Assert.Equal((Severity.High, Confidence.Medium, SemanticType.Execution, "S-1-5-21-1-2-3-1001"), (f.Severity, f.Confidence, f.SemanticType, f.User));
+        // an end of an hour is not the time of the run: no other rule may take it as one
+        Assert.Equal((null, null), (f.FirstSeenUtc, f.LastSeenUtc));
+        Assert.Equal(["SRUM resurse", "SRUM resurse", "Amcache"], f.SupportingEvidence.Select(r => r.Description));
+        Assert.Contains("nicio altă sursă de execuție", f.ClassificationReason);
+        Assert.Contains("a rulat în ziua de 2026-12-07 (UTC), conform contoarelor SRUM", Assert.Single(Run(InCounters(7))).PlainWhat);
+    }
+
+    [Fact]
+    public void A_hidden_mark_in_the_name_is_seen_in_the_counters_too()
+    {
+        var f = Assert.Single(Run(Row("Amcache", "C:\\a\\poza\u202Egpj.exe"), InCounters(7, "\\Device\\HarddiskVolume3\\a\\poza\u202Egpj.exe")));
+        Assert.Contains("a rulat în ziua de 2026-12-07 (UTC), conform contoarelor SRUM", f.PlainWhat);
+        Assert.Contains("U+202E", f.PlainWhat);
+        Assert.DoesNotContain('\u202E', f.Title + f.PlainWhat + f.Description + f.File + f.Process);
+    }
+
+    [Theory]
+    [InlineData("BAM")]
+    [InlineData("Prefetch")]
+    public void Another_source_of_the_run_speaks_instead_of_the_counters(string source)
+    {
+        Finding alone = Assert.Single(Run(Row(source, Invoice))), both = Assert.Single(Run(InCounters(1), Row(source, Invoice), InCounters(2)));
+        Assert.Equal((alone.PlainWhat, alone.Description, alone.FirstSeenUtc, alone.Confidence), (both.PlainWhat, both.Description, both.FirstSeenUtc, both.Confidence));
+        Assert.Equal(source, Assert.Single(both.SupportingEvidence).Description);
+    }
+
+    [Fact]
+    public void A_name_in_the_counters_without_processor_time_or_of_a_shortcut_is_no_run()
+    {
+        Assert.Empty(Run(InCounters(1, cycles: 0)));
+        Assert.Empty(Run(InCounters(1, @"\Device\HarddiskVolume3\a\factura.pdf.lnk")));
+    }
+
     [Fact]
     public void The_hidden_mark_is_shown_never_copied_into_the_texts()
     {

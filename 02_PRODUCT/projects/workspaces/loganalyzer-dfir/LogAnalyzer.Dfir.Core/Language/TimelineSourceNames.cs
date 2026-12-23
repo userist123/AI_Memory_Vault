@@ -16,6 +16,7 @@ public static class TimelineSourceNames
         // the parser reads this source and nothing else
         ["USN"] = SourceNames.Of("UsnJournalParser"), ["MFT"] = SourceNames.Of("MftParser"), ["I30"] = SourceNames.Of("I30Parser"), ["Prefetch"] = SourceNames.Of("PrefetchCollector"),
         ["Amcache"] = SourceNames.Of("AmcacheParser"), ["PCA"] = SourceNames.Of("PcaLaunchParser"), ["SRUM"] = SourceNames.Of("SrumNetworkParser"), ["USB"] = SourceNames.Of("UsbDevicesParser"),
+        ["SRUM resurse"] = "procesorul și discul folosite de programe (SRUM)",
         ["SetupAPI"] = SourceNames.Of("SetupApiLogParser"), ["LNK"] = SourceNames.Of("LnkParser"), ["JumpList"] = SourceNames.Of("JumpListParser"), ["ShellBags"] = SourceNames.Of("ShellBagsParser"),
         ["RecycleBin"] = SourceNames.Of("RecycleBinInfoParser"), ["HostsFile"] = SourceNames.Of("HostsFileParser"), ["PsReadLineHistory"] = SourceNames.Of("PsReadLineHistoryParser"),
         ["PowerShellTranscript"] = SourceNames.Of("PowerShellTranscriptParser"), ["WindowsSearch"] = SourceNames.Of("WindowsSearchIndexParser"), ["WindowsSearchGather"] = SourceNames.Of("WindowsSearchGatherParser"),

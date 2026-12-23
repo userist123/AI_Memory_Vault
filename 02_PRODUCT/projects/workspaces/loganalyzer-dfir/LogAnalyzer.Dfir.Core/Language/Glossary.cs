@@ -66,6 +66,8 @@ public static class Glossary
             "Evidența Windows a traficului de rețea făcut de fiecare program, pe ore; arată că un program a comunicat, nu cu cine."),
         new("srum_connectivity", "SRUM Network Connectivity", "Durata conectărilor la rețea", "Network connection time",
             "Tabela SRUM în care Windows notează, pe ore, cât timp a fost conectată fiecare interfață de rețea și la ce profil; arată durata, nu ce s-a transferat."),
+        new("srum_resources", "SRUM Application Resource Usage", "Procesorul și discul folosite de programe", "Processor and disk usage per program",
+            "Tabela SRUM în care Windows numără, pe ore, cât a lucrat fiecare program și câți octeți a citit și a scris pe disc; nu arată ce fișiere și nici că o persoană a folosit programul."),
         new("firewall_log", "pfirewall.log", "Jurnalul firewall-ului", "Firewall log",
             "Fișierul text în care firewall-ul Windows notează conexiunile permise și blocate (adrese, porturi, direcție); există doar dacă jurnalizarea este pornită."),
         new("wfp", "WFP 5156/5157", "Conexiunile văzute de firewall", "Connections seen by the firewall",
