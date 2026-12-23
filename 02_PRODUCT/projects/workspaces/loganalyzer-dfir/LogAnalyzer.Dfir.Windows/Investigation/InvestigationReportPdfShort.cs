@@ -3,6 +3,7 @@ using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Privacy;
+using LogAnalyzer.Dfir.Reporting;
 
 namespace LogAnalyzer.Dfir.Windows.Investigation;
 
@@ -271,15 +272,33 @@ public static class InvestigationReportPdfShort
     // ---- What was left out and where it is ----
 
     /// <summary>One sentence with everything the short report leaves out, and one with where it is, under which numbers.</summary>
-    public static IReadOnlyList<string> WhereLines(IReadOnlyCollection<Finding> findings, bool annexes)
+    public static IReadOnlyList<string> WhereLines(IReadOnlyCollection<Finding> findings, ReportAudience audience)
     {
+        var left = new List<string>
+        {
+            "citatele din probe", "descrierile tehnice și locul fiecărei urme", "pașii și comenzile de verificare",
+            "celelalte explicații nevinovate, lipsuri și limite ale fiecărei constatări", "motivele verificărilor de ascundere a urmelor", "evidența folosirii folderelor și a fișierelor",
+        };
+        left.AddRange(Enum.GetValues<ReportSection>().Except(ReportAudiences.Sections(audience)).Select(SectionWords).Where(w => w.Length > 0));
+        if (!ReportAudiences.TechnicalAnnexes(audience)) left.AddRange(["motivul fiecărei surse lipsă", "notele despre citire", "amprenta analizei pe țintă", "lista probelor cu amprentele lor", "legenda codurilor"]);
         var ids = findings.Select(f => f.FindingId).OrderBy(x => x, StringComparer.Ordinal).ToList();
         var where = ids.Count == 0 ? "" : ids.Count == 1 ? $", la constatarea {ids[0]}" : $", la constatările cu aceleași numere, de la {ids[0]} la {ids[^1]}";
         return
         [
-            "Acest raport lasă la o parte citatele din probe și locul fiecărei urme, pașii și comenzile de verificare, celelalte explicații nevinovate și limite ale fiecărei constatări, " +
-            "motivele verificărilor de ascundere a urmelor, evidența folosirii folderelor și a fișierelor" + (annexes ? "" : ", motivul fiecărei surse lipsă, lista probelor cu amprentele lor, legenda codurilor") + " și lista de verificare de tipărit.",
-            $"Toate sunt în raportul complet („{LogAnalyzer.Dfir.Reporting.ReportAudiences.Label(LogAnalyzer.Dfir.Reporting.ReportAudience.Everything)}”, la „Pentru cine este raportul?”){where}.",
+            $"Acest raport lasă la o parte {string.Join(", ", left)} și lista de verificare de tipărit.",
+            $"Toate sunt în raportul complet („{ReportAudiences.Label(ReportAudience.Everything)}”, la „Pentru cine este raportul?”){where}.",
         ];
     }
+
+    /// <summary>A section that not every audience gets, as the sentence about what was left out names it; "" for the sections of every report.</summary>
+    public static string SectionWords(ReportSection s) => s switch
+    {
+        ReportSection.EvidenceCollected => "colectarea și citirea probelor",
+        ReportSection.Detections => "regulile de detecție",
+        ReportSection.PolicyTimeline => "cronologia politicilor",
+        ReportSection.Integrity => "reverificarea fiecărei probe",
+        ReportSection.LegalNotes => "notele juridice",
+        ReportSection.Identities => "conturile și sesiunile",
+        _ => "",
+    };
 }

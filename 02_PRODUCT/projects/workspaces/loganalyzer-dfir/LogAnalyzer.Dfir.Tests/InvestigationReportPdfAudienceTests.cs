@@ -137,6 +137,13 @@ public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestO
         Assert.Contains($"Toate sunt în raportul complet („{ReportAudiences.Label(ReportAudience.Everything)}”", text);
         Assert.DoesNotContain("Listă de verificare", text);
         Assert.DoesNotContain("Legendă coduri", text);
+        // every section that the complete report has and the short one has not is named
+        foreach (var audience in new[] { ReportAudience.Management, ReportAudience.Audit })
+        {
+            var left = Report(audience).Text.Split('\n').Single(l => l.StartsWith("Acest raport lasă la o parte ", StringComparison.Ordinal));
+            foreach (var section in Enum.GetValues<ReportSection>().Except(ReportAudiences.Always))
+                Assert.Equal(!ReportAudiences.Sections(audience).Contains(section), left.Contains(InvestigationReportPdfShort.SectionWords(section), StringComparison.Ordinal));
+        }
     }
 
     [Fact]

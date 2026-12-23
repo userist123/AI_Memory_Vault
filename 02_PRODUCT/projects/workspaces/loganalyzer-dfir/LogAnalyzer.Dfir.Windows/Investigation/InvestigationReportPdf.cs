@@ -663,7 +663,7 @@ public static class InvestigationReportPdf
                 {
                     // what the short report leaves out is said, with where it is and under which numbers
                     Head(InvestigationReportPdfShort.WhereHeading);
-                    foreach (var l in InvestigationReportPdfShort.WhereLines(r.Findings, annexes)) P(col, l).FontSize(8);
+                    foreach (var l in InvestigationReportPdfShort.WhereLines(r.Findings, audience)) P(col, l).FontSize(8);
                     // which case it is and whether the application was on the station: the two lines of the annex below that are not for specialists only
                     if (!annexes) foreach (var l in footprint.Lines().Take(2)) P(col, l).FontSize(7.5f);
                 }
