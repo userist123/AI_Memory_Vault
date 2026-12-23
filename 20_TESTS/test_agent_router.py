@@ -44,7 +44,8 @@ def test_the_web_part_of_the_project_is_not_the_web():
     router = AgentRouter(REG)
     for goal in ("Search the web app for the old logo", "search the web client for uses of the date helper", "Search the web/ folder"):
         assert "external_research" not in router.profile(TaskRequest(goal=goal)).recognised, goal
-    for goal in ("Search the web for the new price list", "search the web and compare the web apps you find", "cauta pe net ce spune producatorul"):
+    for goal in ("Search the web for the new price list", "search the web site of the ministry for the new tax rules",
+                 "search the web pages of competitors for prices", "search the web service providers in Cluj", "search the web and compare the web apps you find", "cauta pe net ce spune producatorul"):
         assert "external_research" in router.profile(TaskRequest(goal=goal)).recognised, goal
 
 

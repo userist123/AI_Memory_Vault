@@ -101,13 +101,14 @@ def test_the_command_of_the_block_gives_an_answer(tmp_path):
     command = re.search(r'python "<VAULT>/cognitive_core/route_cli\.py" (.+)', _block()).group(1)
     words = command.replace('"<task>"', "GOAL").split()
     assert words[0] == "advise" and "GOAL" in words
-    for host in ("codex", "gemini", "antigravity"):  # "your own program instead of codex"
+    names = {"codex": "codex", "gemini": "gemini_cli", "antigravity": "antigravity"}  # as 04_CONFIG/agent_router.json has them
+    for host in names:  # "your own program instead of codex"
         argv = [host if w == "codex" else "fă un site pentru o cafenea" if w == "GOAL" else w for w in words]
         for private in ([], ["--local-only"]):  # the flag the block names for private work
             r = subprocess.run([sys.executable, str(ROOT / "cognitive_core" / "route_cli.py"), *argv, *private], cwd=tmp_path,
                                capture_output=True, timeout=60)
             answer = json.loads(r.stdout.decode("utf-8"))
-            assert (r.returncode, answer["runtime"], answer["skill"]["id"]) == (0, host, "designer-ui")
+            assert (r.returncode, answer["runtime"], answer["skill"]["id"]) == (0, names[host], "designer-ui")
             assert bool(answer["native_model"]) is not bool(private)
 
 

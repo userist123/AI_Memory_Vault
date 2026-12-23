@@ -40,6 +40,20 @@
    "read this link"
   ]
  },
+ "except": [
+  "search the web app",
+  "search the web application",
+  "search the web client",
+  "search the web folder",
+  "search the web code",
+  "search the web project",
+  "search the web server",
+  "search the web frontend",
+  "search the web ui",
+  "search the web module",
+  "search the web package",
+  "search the web repo"
+ ],
  "summary": "Web research and documents from sources (fetch, playwright).",
  "run_in": "main",
  "tier": {

@@ -30,10 +30,10 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .agent_router import LOOK_UP_CLASSES, AgentRouter
-from .claude_model_router import RISK_LEVELS, ClaudeModelPolicy, detect_risk, route
+from .claude_model_router import RISK_LEVELS, ClaudeModelPolicy, detect_risk, fold_text, route
 from .models import PrivacyMode, QualityTier, RiskLevel, TaskRequest
 from .privacy_signals import asks_for_local_only, without_private_orders
-from .registry import RouteRegistry, runtime_available
+from .registry import RouteRegistry, client_name, runtime_available
 
 SCHEMA = 1
 ROOT = Path(__file__).resolve().parents[3]
@@ -41,10 +41,10 @@ MAX_GOAL_CHARS = 20_000  # longer text is refused, not cut: a cut could drop the
 MAX_LINE = 200
 
 _SPECIALISTS_REL = Path(".claude", "skills", "cost-router")
-_CATALOGUE_BY_RUNTIME = {"codex": "codex", "gemini": "gemini_cli", "gemini_cli": "gemini_cli", "antigravity": "antigravity"}
+_WITH_CATALOGUE = ("codex", "gemini_cli", "antigravity")
 # Where each runtime keeps the definitions of its helper agents; one without such a file cannot start that agent.
 _AGENT_FILES = {"claude_code": ".claude/agents/{}.md", "codex": ".codex/agents/{}.toml",
-                "gemini": ".gemini/agents/{}.md", "gemini_cli": ".gemini/agents/{}.md"}
+                "gemini_cli": ".gemini/agents/{}.md"}
 _ROLE_BY_CLASS = {"explore": "explorer", "summarize": "explorer", "implement": "worker", "review": "reviewer"}
 # The helper file of each role; `Explore` is the spelling of Claude Code.
 _HELPER_BY_ROLE = {"explorer": "explore", "worker": "vault-worker", "reviewer": "vault-reviewer"}
@@ -76,7 +76,7 @@ def _clean_goal(goal: Any) -> tuple[Optional[str], Optional[str]]:
 
 
 def _clean_runtime(runtime: Any) -> str:
-    name = runtime.strip().lower() if isinstance(runtime, str) else ""
+    name = client_name(runtime) if isinstance(runtime, str) else ""
     return name if _RUNTIME_RE.fullmatch(name) else "unknown"
 
 
@@ -110,12 +110,11 @@ def _load_registry(root: Path) -> tuple[Optional[RouteRegistry], Optional[str]]:
 
 def native_model(root: Path, runtime: str, alias: str) -> tuple[Optional[str], Optional[str]]:
     """(model name of the calling runtime, None), or (None, rule) when its catalogue cannot be used."""
-    family = _CATALOGUE_BY_RUNTIME.get(runtime)
-    if family is None:
+    if runtime not in _WITH_CATALOGUE:
         return None, None
     try:
         path = root / "04_CONFIG" / "provider_native_catalogues.json"
-        entry = json.loads(path.read_text(encoding="utf-8"))["runtimes"][family]
+        entry = json.loads(path.read_text(encoding="utf-8"))["runtimes"][runtime]
         native = entry["tier_map"][alias]
         if isinstance(native, str) and native in entry["native_models"]:
             return native, None
@@ -158,8 +157,8 @@ def _helper(root: Path, runtime: str, name: Optional[str]) -> Optional[str]:
 
 def _specialist(root: Path, goal: str, task_class: str, runtime: str,
                 local: bool) -> Optional[dict[str, str]]:
-    """{id, path} of the matching specialist, with `agent` when it is a helper agent itself and `runs` when it runs
-    what it works on, or None."""
+    """{id, path, tier} of the matching specialist, with `agent` when it is a helper agent itself and `runs` when it
+    runs what it works on, or None. `tier` is the lightest model its registry entry allows."""
     try:
         module = _specialists_module()
         # a checkout holds no compiled registry: without a path the selector compiles the shipped entries itself
@@ -176,8 +175,8 @@ def _specialist(root: Path, goal: str, task_class: str, runtime: str,
         if agent:  # the file that was found names the helper; Claude Code is addressed by its registry spelling
             agent = _helper(root, runtime, agent if runtime == "claude_code" else Path(path).stem)
         runs = bool((entries[chosen["id"]].get("authority") or {}).get("execute"))
-        return {"id": chosen["id"], "path": path, **({"agent": agent} if agent else {}),
-                **({"runs": True} if runs else {})}
+        return {"id": chosen["id"], "path": path, "tier": (chosen.get("tier") or [None])[0],
+                **({"agent": agent} if agent else {}), **({"runs": True} if runs else {})}
     except Exception:  # noqa: BLE001 - a specialist is optional; the route does not depend on it
         return None
 
@@ -204,7 +203,7 @@ def _vault_agent(registry: RouteRegistry, policy: ClaudeModelPolicy, goal: str, 
     request = TaskRequest(goal=goal, risk=RiskLevel[risk.upper()],
                           privacy=PrivacyMode.LOCAL_ONLY if local else PrivacyMode.STANDARD)
     decision = None
-    if runtime in _AGENT_FILES or runtime in _CATALOGUE_BY_RUNTIME:
+    if runtime in _AGENT_FILES or runtime in _WITH_CATALOGUE:
         decision = router.route(dataclasses.replace(request, requested_runtime=runtime), available)
     if decision is None or decision.status.value == "BLOCKED":
         decision = router.route(request, available)
@@ -274,9 +273,10 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
         return _answer(name, reason=problem)
     registry, registry_problem = _load_registry(root)
     try:
-        given = "medium"
+        given, security = "medium", False
         if registry is not None:
-            given = AgentRouter(registry, policy=policy).normalize(TaskRequest(goal=text))["risk"].name.lower()
+            profile = AgentRouter(registry, policy=policy).profile(TaskRequest(goal=text))
+            given, security = profile.risk.name.lower(), profile.security
         decision = route(policy, text, risk=given)  # raises the risk itself, and records the words it matched
         risk = max(given, detect_risk(policy, text)[0], key=RISK_LEVELS.index)
     except Exception:  # noqa: BLE001 - a policy that parses but cannot route is an unusable policy
@@ -308,15 +308,9 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
     run_in = "subagent" if (judged or decision.subagent) and role != "main" else "main"
     if run_in == "main":  # the class subagent was withdrawn (risk floor): the main session does the work
         role = "main"
-    elif name not in _AGENT_FILES and name not in _CATALOGUE_BY_RUNTIME:
+    elif name not in _AGENT_FILES and name not in _WITH_CATALOGUE:
         run_in = "main"  # a chat app, a local worker or a caller we do not know: no helper agents to count on
         rules.append("runtime:no_subagents")
-
-    native = None
-    if not local:
-        native, note = native_model(root, name, decision.model)
-        if note:
-            rules.append(note)
 
     why = None
     if decision.verifier_model or RISK_LEVELS.index(risk) >= RISK_LEVELS.index("high"):
@@ -325,12 +319,24 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
     skill = _specialist(root, goal, decision.task_class, name, local)
     specialist_agent = skill.pop("agent", None) if skill else None
     runs = skill.pop("runs", False) if skill else False
+    lightest = skill.pop("tier", None) if skill else None
     reviews = role == "reviewer"
-    # A skill without a helper agent of its own is followed by the session itself. A review keeps its reviewer when
-    # the skill works on something that runs (code); a skill that only reads and writes text, a legal one, does not.
-    if skill and not specialist_agent and role != "main" and not (reviews and runs):
+    # A skill without a helper agent of its own is followed by the session itself, on a model that is at least the
+    # lightest one of that skill. A review of a program keeps its reviewer, who only reads the skill: when the skill runs
+    # what it works on, or when the goal names code, a change or security. A review of a text does not.
+    program = runs or security or policy.intent.names_work(fold_text(text))
+    if skill and not specialist_agent and role != "main" and not (reviews and program):
         role, run_in = "main", "main"
         rules.append("skill:main_session")
+        if lightest in policy.models and lightest != "fable" and policy.rank(lightest) > policy.rank(decision.model):
+            decision = dataclasses.replace(decision, model=lightest, model_id=policy.models[lightest].model_id,
+                                           effort="medium" if decision.effort == "low" else decision.effort)
+            rules.append(f"skill_floor:{lightest}")
+    native = None
+    if not local:
+        native, note = native_model(root, name, decision.model)
+        if note:
+            rules.append(note)
     agent = None
     if run_in == "subagent" and not local:  # a hosted helper is not local work
         if specialist_agent:

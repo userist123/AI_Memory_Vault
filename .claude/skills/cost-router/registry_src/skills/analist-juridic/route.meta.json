@@ -83,6 +83,13 @@
  "not_for": [
   "legal advice to third parties"
  ],
+ "except": [
+  "analizeaza contractul de interfata",
+  "analizeaza contractul api",
+  "analizeaza contractul modulului",
+  "analizeaza contractul functiei",
+  "analizeaza contractul dintre module"
+ ],
  "stems": [
   "legislati",
   "contraventi",

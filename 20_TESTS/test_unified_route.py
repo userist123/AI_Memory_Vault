@@ -405,3 +405,44 @@ def test_a_review_of_code_keeps_its_reviewer_beside_a_skill(runtime):
     got = unified_route("fa un audit de securitate pe aplicatia mea", runtime=runtime)
     assert got["skill"]["id"] == "security-lockdown"
     assert (got["run_in"], got["role"], got["agent"], got["effort"]) == ("subagent", "reviewer", "vault-reviewer", "high")
+
+
+@pytest.mark.parametrize("goal, skill", [
+    ("review the GDPR consent code in src/consent.py", "analist-juridic"),
+    ("audit the encryption of the gdpr data store", "analist-juridic"),
+    ("list the threats in the gdpr export module", "analist-juridic"),
+    ("audit the gdpr data for leaks", "analist-juridic"),  # names no code: a matter of security all the same
+    ("verifica implementarea gdpr din modulul de clienti", "analist-juridic"),
+    ("review the code that builds the system prompt for the agent", "prompt-director"),
+    ("review the web research module for bugs", "surse-web"),
+])
+def test_a_review_of_a_program_is_no_work_for_a_skill_that_reads_texts(goal, skill):
+    got = unified_route(goal, runtime="codex")
+    assert (got["run_in"], got["role"], got["agent"], got["tier"]) == ("subagent", "reviewer", "vault-reviewer", "heavy")
+    assert got["skill"]["id"] == skill and set(got["skill"]) == {"id", "path"}
+
+
+@pytest.mark.parametrize("goal, runtime, model", [
+    ("gaseste ce prevede legea pentru chirii", "codex", "gpt-6.2-sol"),
+    ("rezuma ce spune legea despre concediu", "claude_code", None),
+])
+def test_a_skill_raises_the_model_of_a_look_up_to_its_lightest_one(goal, runtime, model):
+    got = unified_route(goal, runtime=runtime)
+    assert (got["run_in"], got["tier"], got["claude_model"], got["effort"]) == ("main", "standard", "sonnet", "medium")
+    assert got["native_model"] == model and "skill_floor:sonnet" in got["applied_rules"]
+    plain = unified_route("search the web for the new tax rules", runtime=runtime)
+    assert (plain["skill"]["id"], plain["claude_model"], plain["effort"]) == ("surse-web", "haiku", "low")
+
+
+@pytest.mark.parametrize("goal", ["search the web app for unused css", "search the web client code for the login handler"])
+def test_a_search_in_the_web_part_of_a_project_opens_no_page_reader(goal):
+    got = unified_route(goal, runtime="codex")
+    assert (got["skill"], got["run_in"], got["agent"]) == (None, "subagent", "explore")
+
+
+@pytest.mark.parametrize("short, name", [("gemini", "gemini_cli"), ("Gemini-CLI", "gemini_cli"), ("claude", "claude_code")])
+def test_the_other_names_of_a_client_give_the_same_answer(short, name):
+    goal = "repara functia de export si adauga un test"
+    got = unified_route(goal, runtime=short)
+    assert got == unified_route(goal, runtime=name) and got["runtime"] == name
+    assert "@" not in render_line(got), "the work belongs to the client that asks"

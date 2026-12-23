@@ -1146,7 +1146,18 @@
         "method",
         "metoda",
         "component",
-        "componenta"
+        "componenta",
+        "codului",
+        "modulului",
+        "modulelor",
+        "scriptului",
+        "functiei",
+        "functiilor",
+        "fisierului",
+        "fisierelor",
+        "clasei",
+        "testelor",
+        "componentei"
       ],
       "interface_objects": [
         "title",
@@ -1377,7 +1388,15 @@
         "architecture",
         "arhitectura",
         "readme",
-        "documentatia"
+        "documentatia",
+        "encryption",
+        "criptarea",
+        "criptarii",
+        "endpoint",
+        "endpoints",
+        "endpointul",
+        "endpointului",
+        "data store"
       ]
     },
     "risk_stems": {

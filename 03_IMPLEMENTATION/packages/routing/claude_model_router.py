@@ -234,7 +234,11 @@ class _IntentRules:
 
     def only_asks_for_a_view(self, order: str, text: str) -> bool:
         """"What do you think about this idea": there is no piece of work to review."""
-        return order in self.opinions and not any(_has(o, text) for o in self.reviewed)
+        return order in self.opinions and not self.names_work(text)
+
+    def names_work(self, text: str) -> bool:
+        """The text names a part of a program or a change of one: code, a module, a diff, a pull request."""
+        return any(_has(o, text) for o in self.reviewed)
 
 
 class _RiskWords:

@@ -32,8 +32,8 @@ def _phrases(words: tuple[str,...]) -> re.Pattern[str]|None:
     return re.compile(rf"(?<![^\W\d_])(?:{body})(?![^\W\d_])")
 
 
-# "Search the web app for the old logo" searches the project, not the web.
-_WEB_PART=re.compile(r"\bweb/|\bweb[\s_-]+(?:apps?|application|client|site|pages?|folder|director\w+|code|project|server|service|frontend|ui|module|package"
+# "Search the web app for the old logo" searches the project, not the web; "the web pages of the ministry" are not one.
+_WEB_PART=re.compile(r"\bweb/|\bweb[\s_-]+(?:apps?|application|client|folder|director\w+|code|project|server|frontend|ui|module|package"
                      r"|repo\w*|version|interface|components?|templates?|routes?|views?|bundle|part)\b")
 _HUMP="\ue000"  # stands where a camelCase name is taken apart: it is no letter, and fold() keeps it
 

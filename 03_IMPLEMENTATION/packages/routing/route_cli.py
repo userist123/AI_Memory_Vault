@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .agent_router import AgentRouter, RoutingError
 from .models import PrivacyMode,QualityTier,RiskLevel,TaskRequest
-from .registry import RegistryError, RouteRegistry, Unavailable, runtime_available
+from .registry import RegistryError, RouteRegistry, Unavailable, client_name, runtime_available
 
 ROOT=Path(__file__).resolve().parents[3]
 REGISTRY=ROOT/"04_CONFIG"/"agent_router.json"
@@ -134,6 +134,7 @@ def _main()->int:
         requested_runtime=_requested_runtime(reg,a),requested_agent=a.agent,external_research_required=a.research,
         code_execution_required=a.code_exec,visual_debug_required=a.visual,write_required=a.write,
         tool_use_required=a.tool_use,require_independent_verifier=a.verify)
+    if a.host: a.host=client_name(a.host)
     if a.host and a.host not in reg.runtimes: raise RoutingError(f"unknown host {a.host}; valid: {', '.join(reg.runtimes)}")
     decision=AgentRouter(reg).route(req,_availability(reg,a.host))
     print(json.dumps(decision.to_dict(),ensure_ascii=False,indent=2))

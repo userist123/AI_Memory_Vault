@@ -238,6 +238,14 @@ def local_model_ready(endpoint: str, model: str|None, timeout: float=0.3) -> boo
     except Exception: return foreign  # noqa: BLE001 - whatever the service answers, it is not a ready local model
 
 
+CLIENT_NAMES = {"gemini": "gemini_cli", "gemini-cli": "gemini_cli", "claude": "claude_code", "claude-code": "claude_code"}
+
+def client_name(name: str) -> str:
+    """The id of 04_CONFIG/agent_router.json for the other spellings of a client: AGENTS.md says `--client gemini`."""
+    name=name.strip().lower()
+    return CLIENT_NAMES.get(name,name)
+
+
 def runtime_available(rt: RuntimeDescriptor, in_claude_code: bool=False, probe: Callable[[str,str|None],bool|Unavailable]=None) -> bool|Unavailable:
     """Can this runtime be started from here? A program on PATH counts, although its login is unknown (the
     route says so); the local model must really answer; a subagent exists only inside Claude Code; a chat app

@@ -86,6 +86,8 @@ def test_client_is_another_name_of_host(tmp_path, command):
     goal = ("--goal", "add a test")
     by_host = _run(tmp_path, bindir, command, *goal, "--host", "codex")
     by_client = _run(tmp_path, bindir, command, *goal, "--client", "codex")
+    short = _run(tmp_path, bindir, command, *goal, "--client", "gemini")
+    assert "unknown host" not in short.stdout + short.stderr, "AGENTS.md names this client `gemini`"
     assert by_client.returncode == by_host.returncode == 0, by_client.stderr
     a, b = json.loads(by_host.stdout), json.loads(by_client.stdout)
     for key in ("runtime", "line", "status"):

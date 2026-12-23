@@ -1049,8 +1049,10 @@ def prompt_context(runtime: str, call: Call) -> str:
     if (not (local or cloud or skill) and answer.get("status") == "ok" and answer.get("run_in") == "main"
             and not (answer.get("verify") or {}).get("required")):
         return ""
-    # rule 7 of AGENTS.md, repeated where work starts that changes something
-    ask = "; end with USED, SEEN, LOST, PROVEN" if answer.get("task_class") in ("implement", "design", "frontier") else ""
+    # rule 7 of AGENTS.md, repeated where work starts that changes something: also a deploy or a delete without a class
+    ask = answer.get("task_class")
+    ask = ask == "implement" or ask not in ("explore", "summarize", "review") and (answer.get("verify") or {}).get("required")
+    ask = "; end with USED, SEEN, LOST, PROVEN" if ask else ""
     return render_line(answer) + (f" (read {skill['path']})" if skill.get("path") else "") + ask
 
 

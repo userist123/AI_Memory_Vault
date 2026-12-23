@@ -2,7 +2,8 @@ name: Git history secret scan
 
 # Every branch and tag, once a day. The required check (r001-enforcement.yml) reads only the history that a pull request
 # would put on main; the scan on push skips commits that arrive through a merged side branch. A finding turns this run
-# red and stops no pull request.
+# red and stops no pull request. Neither scan reads text typed while a merge conflict was being resolved: Git shows no
+# diff for a merge commit. The working tree that the required check also scans holds that text, as long as it stays there.
 on:
   schedule:
     - cron: '23 5 * * *'

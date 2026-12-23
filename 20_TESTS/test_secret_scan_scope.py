@@ -127,6 +127,10 @@ def test_both_scans_use_one_image_and_one_rule_file_and_the_daily_one_reports_on
     images = [re.findall(r"ghcr\.io/gitleaks/gitleaks@sha256:[0-9a-f]{64}", s) for s in scripts]
     assert images[0] == images[1] and len(images[0]) == 1
     assert all("--config=/repo/.gitleaks.toml" in s and "--redact" in s for s in scripts)
+    for name in (REQUIRED[0], DAILY[0]):  # with one commit fetched every scan would be green
+        jobs = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))["jobs"].values()
+        fetched = [s["with"]["fetch-depth"] for j in jobs for s in j["steps"] if str(s.get("uses")).startswith("actions/checkout@")]
+        assert fetched and set(fetched) == {0}
     daily = yaml.safe_load((WORKFLOWS / DAILY[0]).read_text(encoding="utf-8"))
     assert set(daily.get("on", daily.get(True))) == {"schedule", "workflow_dispatch"}
     assert daily["permissions"] == {"contents": "read"}

@@ -685,6 +685,7 @@ def test_the_verifier_decides_and_the_verdict_is_recorded(finished, verdict):
     (packet,) = verifier.packets
     assert packet.write_required is False and packet.acceptance_criteria == ("the tests pass",)
     assert packet.metadata["tier"] == "heavy" and GOAL in packet.goal and "looks fine" in packet.goal
+    assert packet.metadata["effort"] == stored["effort"] == "high", "the receipt says how hard the verifier thought"
     assert GOAL not in json.dumps({k: v for k, v in stored.items() if k != "answer"})
 
 

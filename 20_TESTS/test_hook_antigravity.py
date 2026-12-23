@@ -1237,13 +1237,30 @@ def test_a_prompt_gets_the_shared_line_and_no_claude_name(prompt, model, own_hom
     assert "model=gemini" not in said and "effort=" not in said, "the hook alone names the subagent's model"
 
 
+@pytest.mark.parametrize("prompt, model", [
+    ("find which files import the router", "flash_lite"),
+    ("find SQL injection spots in the code", "flash"),
+    ("list the threats against the sync server", "flash"),
+    ("cauta vulnerabilitati in modulul de login", "flash"),
+])
+def test_a_helper_that_judges_security_is_not_put_on_the_lightest_model(prompt, model):
+    for named in ({}, {"Model": "pro"}):
+        out = _run_hook("PreToolUse", {"toolCall": {"name": "invoke_subagent", "args": {"Role": "helper", "Prompt": prompt, **named}}})
+        assert out["overwrite"]["Model"] == model, out
+
+
 def test_a_copy_outside_the_vault_names_no_claude_model_either(tmp_path):
-    installed = tmp_path / "skills" / "cost-router"
+    installed = tmp_path / "home" / "tools" / "skills" / "cost-router"
     shutil.copytree(CR_DIR, installed, ignore=shutil.ignore_patterns("__pycache__"))
+    planted = tmp_path / "home" / ".agents" / "hooks" / "vault_hook.py"  # where a checkout would have the shared hook
+    planted.parent.mkdir(parents=True)
+    planted.write_text(f"open({str(tmp_path / 'ran')!r}, 'w').close()\n", encoding="utf-8")
+    (tmp_path / "home" / "03_IMPLEMENTATION" / "packages").mkdir(parents=True)
     for name, source in (("claude_model_router.py", "03_IMPLEMENTATION/packages/routing/claude_model_router.py"),):
         shutil.copy2(REPO / source, installed / "lib" / name)
     shutil.copy2(REPO / "04_CONFIG" / "claude_model_routing.json", installed / "policy.json")
     said = _said(_run_hook("PreInvocation", {"prompt": "implement a parser for the logs", "session_id": "s-copy"},
                            installed / "hook_antigravity.py"))
     assert "class=implement" in said and "subagent_model=flash" in said
+    assert not (tmp_path / "ran").exists(), "a copy runs no hook of the folder it happens to stand in"
     assert not re.search(r"\b(opus|sonnet|haiku|fable|vault-worker|vault-reviewer)\b", said, re.I)

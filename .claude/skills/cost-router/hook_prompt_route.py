@@ -233,10 +233,11 @@ def pick_specialist(prompt: str, d):
         return None
 
 
-def for_main_session(d, sel):
+def for_main_session(d, sel, text: str = ""):
     """The route when the chosen specialist is a skill that runs in the main session (a trusted registry entry without
     a subagent_type), else None. The route's subagent has no Skill tool, so the work stays here, on a model that is at
-    least the specialist's minimum tier: raised, never lowered, and never to a model reserved for a consultant."""
+    least the specialist's minimum tier: raised, never lowered, and never to a model reserved for a consultant.
+    A review of code or of a change keeps its independent reviewer: the skill is only named beside it."""
     try:
         if not isinstance(sel, dict) or sel.get("subagent_type") or sel.get("kind") == "external":
             return None
@@ -244,7 +245,9 @@ def for_main_session(d, sel):
         entry = (load() or {}).get(sel["id"])
         if not entry or entry.get("untrusted"):
             return None  # a hint from a user-scope sidecar never changes the route
-        _mod, policy = routing()
+        router, policy = routing()
+        if d.task_class == "review" and d.subagent and policy.intent.names_work(router.fold_text(text)):
+            return None
         lowest = (sel.get("tier") or [d.model])[0]
         model = policy.max_tier(d.model, lowest) if lowest in policy.models and lowest != "fable" else d.model
         spec = policy.models[model]
@@ -393,7 +396,7 @@ def main() -> int:
     if command:
         d = replace(d, subagent=None)
     sel = None if local else pick_specialist(text, d)  # a specialist is a cloud agent, or guides this session
-    here = for_main_session(d, sel)
+    here = for_main_session(d, sel, text)
     skill = sel["id"] if here is not None else ""
     d = here or d
     session_model = resolve_model(data)  # also stored for the PreToolUse hooks
