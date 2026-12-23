@@ -204,6 +204,19 @@ def test_a_skill_raises_the_model_to_its_lowest_tier_and_never_lowers_it(ask):
                 assert here.model != "fable" and here.model_id == policy.models[here.model].model_id
 
 
+@pytest.mark.parametrize("goal, reviewer", [
+    ("audit the gdpr data for leaks", True), ("fa un audit de securitate pe aplicatia mea", True),
+    ("review the GDPR consent code in src/consent.py", True), ("review the web research module for bugs", True),
+    ("analizeaza contractul din fisierul contract.pdf", False), ("analizeaza conformitatea formularului cu GDPR", False),
+])
+def test_who_reviews_is_the_same_here_and_in_the_shared_router(ask, goal, reviewer):
+    from routing.unified_route import unified_route
+    _, state = ask(goal)
+    assert state["spec"], "a skill is named in each of them"
+    assert (state["subagent"] == "vault-reviewer") is reviewer
+    assert (unified_route(goal, runtime="claude_code")["agent"] == "vault-reviewer") is reviewer
+
+
 def test_no_line_is_longer_than_its_limit(ask):
     spec = importlib.util.spec_from_file_location("cr_prompt_route_3", HOOK)
     hook = importlib.util.module_from_spec(spec)

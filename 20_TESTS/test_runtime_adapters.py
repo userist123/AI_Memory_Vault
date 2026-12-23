@@ -753,6 +753,7 @@ def test_whoever_changes_something_is_told_which_answers_end_the_work(runtime):
     assert said("implement a parser for the log files in module X").endswith(ask)
     for live in ("fa deploy pe productie cu versiunea noua", "sterge baza de date de pe server", "rotate the api keys of the shop"):
         assert "class=unclassified" in said(live) and said(live).endswith(ask), "what can be lost matters most here"
+    assert "risk=critical" in said("format my usb stick") and said("format my usb stick").endswith(ask), "it is no summary"
     assert not said("review the security of the login code").endswith(ask)
     assert said("find which files import the router module").startswith("vault-route: class=explore")
     assert not said("find which files import the router module").endswith(ask)

@@ -149,7 +149,7 @@ def renew_epoch(data: dict, prompt: str, esc: bool, local_only: bool = False, cl
     prompt: route_state.reset() gives it a fresh epoch and call budget, and the check/spawn failure ladder of the
     previous prompt no longer counts for the fable-executor gate. The local_only scan of the prompt is merged into
     `spec`, an order to keep the work on this machine takes the subagent away, #cloud lifts such an order. So does
-    `new_work` after a look-up: "repara-le" is no work for the agent that found the buttons. No state yet: an unrouted
+    `new_work` after a look-up: "fa asta" is no work for the agent that found the buttons. No state yet: an unrouted
     one is written so the scan is still recorded. True when all of it is on disk. Never raises."""
     try:
         import route_state  # noqa: E402
@@ -176,14 +176,18 @@ def renew_epoch(data: dict, prompt: str, esc: bool, local_only: bool = False, cl
         return False
 
 
-def _is_an_order(word: str) -> bool:
-    """One word that orders a change ("repara-le", "sterge-le"), read by the classifier; "super" and "next" are none."""
-    from route import decide  # noqa: E402
-    try:
-        d = decide(word, using=routing())
-        return d.task_class == "implement" or bool(_risk_of(d))
-    except Exception:
-        return False
+# After a look-up a short message made of these words alone, or one that begins with a look-up verb, goes on with it. Any
+# other one ("fa asta", "do it", "da", "commit si push", "repara-le") starts the work that it was for, which is nothing for
+# the agent that only looks: to insist on that agent would refuse the owner's own order.
+GOES_ON = frozenset("ok okay bine super perfect bravo multumesc mersi merci mult frumos thanks thank you very much nice great "
+                    "next continua continue mai departe more go on inca again restul rest urmatorul si and the nu no".split())
+LOOKS = frozenset("vezi cauta uita arata citeste listeaza explica detaliaza look check find show read search list explain".split())
+
+
+def starts_work(text: str) -> bool:
+    from privacy_signals import fold  # noqa: E402
+    words = re.findall(r"[^\W_]+", fold(text))
+    return "?" not in text and not GOES_ON.issuperset(words) and words[0] not in LOOKS
 
 
 def persist(data: dict, prompt: str, d=None, direct: bool = False, same_tier: bool = False, spec=(),
@@ -237,7 +241,8 @@ def for_main_session(d, sel, text: str = ""):
     """The route when the chosen specialist is a skill that runs in the main session (a trusted registry entry without
     a subagent_type), else None. The route's subagent has no Skill tool, so the work stays here, on a model that is at
     least the specialist's minimum tier: raised, never lowered, and never to a model reserved for a consultant.
-    A review of code or of a change keeps its independent reviewer: the skill is only named beside it."""
+    A review of a program, a change or their security keeps its independent reviewer, who reads the skill named beside
+    it: the same rule as in routing/unified_route.py."""
     try:
         if not isinstance(sel, dict) or sel.get("subagent_type") or sel.get("kind") == "external":
             return None
@@ -246,7 +251,8 @@ def for_main_session(d, sel, text: str = ""):
         if not entry or entry.get("untrusted"):
             return None  # a hint from a user-scope sidecar never changes the route
         router, policy = routing()
-        if d.task_class == "review" and d.subagent and policy.intent.names_work(router.fold_text(text)):
+        runs = (entry.get("authority") or {}).get("execute")
+        if d.task_class == "review" and d.subagent and (runs or policy.intent.names_work(router.fold_text(text))):
             return None
         lowest = (sel.get("tier") or [d.model])[0]
         model = policy.max_tier(d.model, lowest) if lowest in policy.models and lowest != "fable" else d.model
@@ -384,7 +390,7 @@ def main() -> int:
             saved = persist(data, prompt, direct=True, spec=_local_only(prompt), esc=esc, followup=True,
                             local_only=local or kept, cloud_ok=cloud_ok or before.get("cloud_ok") is True, local_mark=local_mark)
         else:  # route kept; new prompt epoch + local_only scan (M12)
-            saved = renew_epoch(data, prompt, esc, local, cloud_ok, local_mark, typed and not command and _is_an_order(text))
+            saved = renew_epoch(data, prompt, esc, local, cloud_ok, local_mark, typed and not command and starts_work(text))
         # the size reminder applies to a follow-up too
         return say(local_line("this work", local_mark, saved) if local
                    else "cost-router: #cloud: agents may do this work" if cloud_ok else "")

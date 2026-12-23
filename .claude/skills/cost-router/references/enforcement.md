@@ -14,8 +14,8 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   definition, an unexpected error and a malformed payload are refused as well.
 - **Every other agent**: a Fable model it names, also with a provider prefix, becomes Opus. In a Fable session so do `inherit` (in the
   call or the frontmatter) and no model at all (general-purpose, built-ins, project agents without `model:`). These starts
-  count as Fable-sensitive even with `COST_ROUTER_OFF=1`. Without an override the model ID of the frontmatter stays; an explicit
-  model other than Fable is respected.
+  count as Fable-sensitive even with `COST_ROUTER_OFF=1`. Without an override the model ID of the frontmatter stays. What section 4C
+  says about the work then holds for that Opus and for any other model the call names: it may still become Sonnet.
 - **`CLAUDE_CODE_SUBAGENT_MODEL`** resolving to Fable is refused for every start except those two agents, because the variable may
   win over any `model` in the call, so a rewritten one would not hold.
 - **Pins**: `fable-consultant`, `fable-executor` and `vault-reviewer` must match the sha256 in `agents.pinned.json` (written at
@@ -75,8 +75,8 @@ USED, SEEN, LOST and PROVEN stand word for word in one constant, and a test keep
   them; the shipped matcher does not.
   A reviewer/verifier `subagent_type` is never below Opus.
   A look-up may end in a change: when the route is explore or summarize, the first Edit, Write or NotebookEdit goes through and
-  ends that route, and so does a short prompt that orders one ("repara-le", "fix them"). The next words the owner types bring
-  a route of their own.
+  ends that route, and so does a short prompt that starts the work ("repara-le", "do it", "da", "commit si push"). Thanks,
+  "continua", "next" and a further look-up ("vezi si docs") keep it. The next words the owner types bring a route of their own.
 - **Vault router in-hook**: inside the AI Memory Vault, an Agent spawn for an implement/review/design/
   frontier route first runs `routing.route_cli route --goal-stdin --subagent=<type> --host=claude_code` itself
   (`python -I`, package path from the vault root pinned at install time, 5 s timeout). The whole brief goes to standard

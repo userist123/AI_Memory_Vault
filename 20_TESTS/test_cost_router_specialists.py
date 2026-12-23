@@ -275,6 +275,8 @@ GOLDEN = [
     ("check compliance with the law for this data retention policy", "analist-juridic"),
     ("scrie o contestatie la procesul verbal de contraventie", "analist-juridic"),
     ("ce termen am pentru contestarea amenzii", "analist-juridic"),
+    ("redacteaza o contestatie la amenda de parcare", "analist-juridic"),
+    ("am primit o amenda, cum o contest", "analist-juridic"),
     # security
     ("construiește o aplicație securizată pentru stocarea facturilor", "aplicatie-securizata"),
     ("build a secure app that stores customer passwords", "aplicatie-securizata"),
@@ -332,6 +334,10 @@ GOLDEN = [
     ("redenumeste functia load_cfg in load_config peste tot", "vault-worker"),
     ("refactor the date parsing module into smaller functions", "vault-worker"),
     ("scrie un script care redenumeste fisierele din folder", "vault-worker"),
+    ("amenzile din baza de date nu se afiseaza, repara", None),
+    ("adauga un camp contestatie in formular", None),
+    ("implementeaza calculul amenzilor in modulul de plati", "vault-worker"),
+    ("the contestation rate column is wrong, fix it", None),
     # review -> vault-reviewer
     ("review this diff before I push the branch", "vault-reviewer"),
     ("revizuieste diff-ul din ultimul commit si spune ce e gresit", "vault-reviewer"),

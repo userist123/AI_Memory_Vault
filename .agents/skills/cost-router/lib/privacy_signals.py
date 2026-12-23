@@ -558,7 +558,8 @@ def _papers_here(t: _Text, i: int) -> bool:
         return False
     if t.has(i, "machine"):  # "sorteaza pozele pe laptop"
         prep = _on_own(t, i)
-        return prep >= 0 and any(t.has(j, "handle", "process") and not _makes_a_folder(t, j) for j in t.behind(prep, 5))
+        more = any(t.has(j, "handle", "process") for j in t.ahead(i, 4))  # "... si sorteaza pozele din el"
+        return prep >= 0 and any(t.has(j, "handle", "process") and (more or not _makes_a_folder(t, j)) for j in t.behind(prep, 5))
     named = (t.word(i) in ("locally", "offline")
              or t.has(i, "localish") and any(t.has(j, "work") for j in t.behind(i, 2))
              or t.word(i) == "local" and t.ends(i + 1)
@@ -591,7 +592,7 @@ def _kept_here(t: _Text, verb: int) -> bool:
                 and not (t.word(j + 1) == "in" and t.building):  # "tine cheia local in .env"
             return True
         if named and t.has(j, "machine") and t.word(j + 1) not in ("storage", "memory", "id", "list", "settings") \
-                and not (t.has(j - 1, "user") or t.has(j + 1, "user")):  # "all data stays on the user's device"
+                and (t.material or not (t.has(j - 1, "user") or t.has(j + 1, "user"))):  # "all data stays on the user's device"
             return True
         if (t.material or t.sealed) and named and t.word(j) in ("there", "acolo") and t.ends(j + 1):
             return True

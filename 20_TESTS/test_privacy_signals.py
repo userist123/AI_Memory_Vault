@@ -826,6 +826,8 @@ def test_ordinary_development_work_is_not_private(goal):
     "refactor the module; nothing may leave this machine",
     "Repara parserul, nu da push. Fa un tabel cu cheltuielile casei, totul sa ramana pe pc.",
     "fa un folder pe pc cu pozele si rezuma scrisorile pe laptop",
+    "fa un folder pe pc si sorteaza pozele din el",
+    "the patient files must stay on the user's computer",
     "the user's data stays on this machine, do not send it",
     *BESIDE_ORDINARY_WORK,
 ])

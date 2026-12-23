@@ -640,14 +640,27 @@ def test_a_worker_is_not_sent_to_the_cheapest_model_by_an_order_alone():
     ("create a merge commit for this PR", "high"),
     ("merge the branch into main", "high"),
     ("uneste ramura cu main", "high"),
+    ("merge feature/login into main", "high"),
+    ("fa merge in main", "high"),
+    ("vreau merge la pull requestul 12, nu merge cum trebuie altfel", "high"),
     ("format the usb stick", "critical"),
     ("formateaza stick-ul", "critical"),
     ("format the sd card", "critical"),
     ("formateaza cardul de memorie", "critical"),
+    ("formateaza cardul", "critical"),
     ("formateaza telefonul", "critical"),
+    ("format c:", "critical"),
+    ("formateaza D: si pune windows", "critical"),
+    ("format the usb drive, report when done", "critical"),
+    ("formateaza stickul, tabelul e salvat", "critical"),
+    ("do a full format of the drive", "critical"),
     ("pune site-ul pe server", "high"),
     ("inlocuieste fisierele de pe server", "high"),
     ("update the packages on the server", "high"),
+    ("urca fisierele pe server", "high"),
+    ("copiaza fisierele noi pe hosting", "high"),
+    ("upload the build to the server", "high"),
+    ("replace the certificate on the server, name it after the date", "high"),
     ("schimba pagina de pe hosting", "high"),
 ])
 def test_an_action_and_its_object_are_a_live_operation(goal, level):
@@ -683,7 +696,15 @@ def test_a_token_is_a_secret_unless_the_word_names_an_amount(goal):
     "reduce the token cost of the router", "compare the token limits of both models", "change the token budget", "the token window is too small",
     "schimba limita de token", "show the price per token", "arata costul pe token",
     "fix the merge conflicts in the PR", "review the PR and merge the two tables in the report", "nu merge pull to refresh pe mobil",
-    "merge main into my branch and fix the conflicts", "fa merge din main in ramura mea",
+    "merge main into my branch and fix the conflicts", "fa merge din main in ramura mea", "fa merge cu main in ramura mea",
+    "merge the two lists into the main page", "merge the styles into main.css", "nu merge pr-ul", "cum merge pr-ul 12?",
+    "de ce nu mai merge branch-ul", "verifica daca merge pr-ul", "merge bine pr-ul meu?",
+    "format the sd values with two decimals", "formateaza cardul clientului", "change the text on the server error page",
+    "editeaza sectiunea despre instalare pe server din readme", "add an upload button to the server page",
+    "write a function that uploads the file to the server", "cum se urca fisierele pe server",
+    "format the drive report", "format the usb drive size column", "formateaza numele telefonului in lista",
+    "formateaza textul despre pc", "salveaza clipul in format sd", "which format does the usb drive need", "ce format are stickul",
+    "change the sort order on the server side", "update the docs on server setup", "change the title on the server card",
     "nu pune fisierul pe niciun server, doar numara randurile", "formateaza cardul de produs din pagina", "formateaza numarul de telefon",
     "formateaza documentul din google drive", "format the note about the usb stick", "replace the mock server in the tests",
     "instaleaza serverul local de test", "schimba textul din pagina de server", "make the sticky header smaller",
@@ -712,6 +733,9 @@ def test_only_a_piece_of_work_is_reviewed(goal, expected):
     ("cum e organizat proiectul asta?", "explore"), ("how is this project organized?", "explore"),
     ("ce contine folderul de rapoarte", "explore"), ("how is the project going?", "unclassified"),
     ("cum ar trebui organizat proiectul?", "design"), ("cum e organizat proiectul si muta testele la un loc", "implement"),
+    ("cum e organizat codul si cum l-ai reorganiza", "unclassified"), ("ce contine folderul src si ce ai schimba", "unclassified"),
+    ("list the modules and tell me what would you change", "unclassified"), ("arata-mi structura si spune ce recomanzi", "unclassified"),
+    ("would you find the file that builds the menu", "explore"),
 ])
 def test_how_a_project_is_laid_out_is_a_lookup(goal, expected):
     assert _cls(goal) == expected
@@ -723,6 +747,16 @@ def test_how_a_project_is_laid_out_is_a_lookup(goal, expected):
 ])
 def test_a_spreadsheet_is_written_by_an_agent_that_can_write(goal, expected):
     assert _cls(goal) == expected
+
+
+@pytest.mark.parametrize("goal,named", [
+    ("review the parser", True), ("verifica diff-ul", True), ("audit the customer data for leaks", True),
+    ("fa un audit de securitate pe aplicatia mea", True), ("review the parser and the file notes.pdf", True),
+    ("analizeaza contractul din fisierul contract.pdf", False), ("analizeaza contractul din oferta.docx", False),
+    ("review the lease contract", False), ("check the file reports/2026/lease-v2.final.pdf", False),
+])
+def test_what_counts_as_a_part_of_a_program(goal, named):
+    assert POLICY.intent.names_work(fold_text(goal)) is named
 
 
 def test_a_policy_without_the_vocabulary_still_loads_and_routes():

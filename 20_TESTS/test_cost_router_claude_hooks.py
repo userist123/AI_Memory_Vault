@@ -376,7 +376,7 @@ def test_denied_spawn_unlocks_direct_work_with_a_context_line(tmp_path):
     assert denied(run(AGENT, agent_spawn(proj), tmp_path))
     outs = [run(ENFORCE, read_call(f"r{i}"), tmp_path) for i in range(4)]
     assert not any(denied(o) for o in outs)
-    assert all(o.stdout == "" for o in outs[:3])
+    assert "USED" in outs[0].stdout and all(o.stdout == "" for o in outs[1:3])  # the four questions come with the first edit
     ctx = json.loads(outs[3].stdout)["hookSpecificOutput"]["additionalContext"]
     assert ctx == ("cost-router: delegation was refused by the Agent gate; direct work allowed for this prompt"
                    " (run the Vault router to delegate)")
@@ -1121,7 +1121,8 @@ def test_same_tier_route_line_says_direct_work_ok_and_never_denies(tmp_path):
     assert state["subagent"] == "vault-worker" and state["same_tier"] is True  # telemetry keeps the subagent
     outs = [run(ENFORCE, read_call(f"e{i}"), tmp_path) for i in range(9)]
     assert not any(denied(o) for o in outs)
-    assert sum("additionalContext" in o.stdout for o in outs) == 1  # one note
+    notes = [i for i, o in enumerate(outs) if "additionalContext" in o.stdout]
+    assert notes == [0, 3] and "USED" in outs[0].stdout and "same tier" in outs[3].stdout  # the four questions, one note
 
 
 def test_advisory_note_honours_state_same_tier_without_a_session_model(tmp_path):

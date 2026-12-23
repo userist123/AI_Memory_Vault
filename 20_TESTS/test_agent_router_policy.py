@@ -530,6 +530,13 @@ def test_what_is_already_gone_is_no_order_to_remove_something(goal):
     assert route(f"{goal} and delete the originals", HOST).classification["risk"] == "high"
 
 
+@pytest.mark.parametrize("goal", [
+    "get rid of the deleted files for good", "empty the folder of deleted messages", "clean up the deleted photos on the phone",
+    "overwrite the deleted data so nobody can recover it", "goleste cosul cu fisiere sterse", "vreau toate datele sterse din tabel"])
+def test_only_a_recovery_makes_what_was_deleted_harmless(goal):
+    assert route(goal, HOST).classification["risk"] == "high"
+
+
 def test_a_harmless_word_does_not_join_its_neighbours_into_a_risk():
     assert route("rotate secretary keys", HOST).classification["risk"] != "critical", "read as `rotate keys`"
 

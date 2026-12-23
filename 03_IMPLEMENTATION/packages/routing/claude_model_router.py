@@ -30,7 +30,7 @@ from dataclasses import asdict, dataclass, field
 from functools import cached_property
 from itertools import islice
 from pathlib import Path
-from typing import Any, Iterable, Iterator, Mapping, Optional
+from typing import Any, Iterable, Iterator, Mapping, NamedTuple, Optional
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_POLICY_PATH = ROOT / "04_CONFIG" / "claude_model_routing.json"
@@ -220,6 +220,7 @@ class _IntentRules:
         self.interface_objects = words("interface_objects")
         self.light_verbs = frozenset(words("light_verbs"))
         self.judgement = words("judgement")
+        self.advice = words("advice")
         self.own_checks = frozenset(f for v in raw.get("own_checks", ()) for f in _order_forms(v))
         self.products = words("products")
         self.subsystems = words("subsystems")
@@ -237,8 +238,24 @@ class _IntentRules:
         return order in self.opinions and not self.names_work(text)
 
     def names_work(self, text: str) -> bool:
-        """The text names a part of a program or a change of one: code, a module, a diff, a pull request."""
+        """The text names a part of a program, a change of one or its security. "The file contract.pdf" is a document."""
+        text = _DOCUMENT.sub(" ", text)
         return any(_has(o, text) for o in self.reviewed)
+
+
+_DOCUMENT = re.compile(r"\b(?:(?:fisier\w*|files?|document\w*) )?[\w./-]{0,80}\w\.(?:pdf|docx?|odt|rtf|txt|xlsx?|pptx?|jpe?g|png)\b")
+
+
+class _Pair(NamedTuple):
+    """One entry of policy `rules.risk_pairs`: an action and an object that are a risk together."""
+    level: str
+    max_words_between: int
+    action_first: bool
+    not_across: frozenset  # words that keep the action from reaching the object ("drop the border from the table")
+    only_across: frozenset  # one of these stands between ("replace the files on the server", not "the mock server")
+    not_after: frozenset  # right before the object they make it something else ("push to force a refresh")
+    not_before: frozenset  # right after the object they make it a description ("format the drive report")
+    action_not_after: frozenset  # right before the action they make it another word ("in format sd", "nu merge pr-ul")
 
 
 class _RiskWords:
@@ -248,10 +265,7 @@ class _RiskWords:
     def __init__(self, rules: Mapping[str, Any]) -> None:
         self.words: dict[str, list[Any]] = {}
         self.stems: dict[str, list[Any]] = {}
-        # level, words allowed between, action first, words that keep the action from reaching the object, words that
-        # right before the object make it something else ("to force a refresh"), words of which one has to stand between
-        # ("replace the files on the server", not "replace the mock server")
-        self.pairs: list[tuple[str, int, bool, frozenset[str], frozenset[str], frozenset[str]]] = []
+        self.pairs: list[_Pair] = []
         for level, stems in rules.get("risk_stems", {}).items():
             for stem in stems:
                 self._add(level, stem + "*", level)
@@ -259,9 +273,8 @@ class _RiskWords:
             level = pair.get("level")
             if not pair.get("actions") or not pair.get("objects"):
                 raise ModelRoutingPolicyError(f"risk pair {i} needs actions and objects")
-            self.pairs.append((level, int(pair.get("max_words_between", 3)), bool(pair.get("action_first")),
-                               *(frozenset(fold_text(w) for w in pair.get(key, ()))
-                                 for key in ("not_across", "not_after", "only_across"))))
+            self.pairs.append(_Pair(level, int(pair.get("max_words_between", 3)), bool(pair.get("action_first")),
+                                    *(frozenset(fold_text(w) for w in pair.get(key, ())) for key in _Pair._fields[3:])))
             for role, key in enumerate(("actions", "objects")):
                 for word in pair[key]:
                     self._add(level, word, (i, role))
@@ -603,8 +616,8 @@ def _decide_window(policy: "ClaudeModelPolicy", goal: str) -> tuple[Optional[str
             and any(_has(w, text) for w in policy.intent.judgement):
         orders = []  # "which hook is safer to remove?" asks for a judgement, "search in it is broken" reports a fault
     lead, form, at = orders[0] if orders else (counted, "", 0)
-    if lead is None:
-        return None, (), None
+    if lead is None or lead in _READ_ONLY_CLASSES and any(_has(w, text) for w in policy.intent.advice):
+        return None, (), None  # "cum e organizat codul si ce ai schimba" looks something up, and then asks for a view
 
     intent, final = policy.intent, lead
     if lead in _READ_ONLY_CLASSES:
@@ -878,17 +891,27 @@ def _scan_words(words: _RiskWords, text: str, found: dict[str, dict[str, None]])
                 found[tag][word] = None
                 continue
             pair, role = tag
-            level, between, action_first, not_across, not_after, only_across = words.pairs[pair]
-            if role == 1 and not_after.intersection(tokens[at - 1:at]):
+            rule = words.pairs[pair]
+            if (rule.not_after if role else rule.action_not_after).intersection(tokens[at - 1:at]):
                 continue
             other = last.get((pair, 1 - role))
-            if other and at - other[0] <= between + 1 and (role == 1 or not action_first) \
-                    and not (not_across and _is_cut_off(tokens[other[0] + 1:at], not_across)) \
-                    and not (only_across and only_across.isdisjoint(tokens[other[0] + 1:at])):
-                found[level][f"{other[1]} {word}"] = None
+            if other and at - other[0] <= rule.max_words_between + 1 and (role == 1 or not rule.action_first) \
+                    and not (rule.not_across and _is_cut_off(tokens[other[0] + 1:at], rule.not_across)) \
+                    and not (rule.only_across and rule.only_across.isdisjoint(tokens[other[0] + 1:at])) \
+                    and not (rule.not_before and _only_describes(tokens, tagged, text, at, tag, rule.not_before)):
+                found[rule.level][f"{other[1]} {word}"] = None
                 paired = True
             last[tag] = (at, word)
     return paired
+
+
+def _only_describes(tokens: list[str], tagged: Mapping[str, Any], text: str, at: int, tag: Any, not_before: frozenset) -> bool:
+    """True when the object at `at`, with the objects of the same pair that follow it, only describes the next word: "the
+    usb drive report", "the server side". A comma between them ends that ("format the drive, report when done")."""
+    while at + 1 < len(tokens) and tag in tagged.get(tokens[at + 1], ()):
+        at += 1
+    following = tokens[at + 1:at + 2]
+    return bool(not_before.intersection(following)) and any(f"{tokens[at]}{joint}{following[0]}" in text for joint in " -./_")
 
 
 _DETERMINERS = frozenset("the all our your every any toate toata tot orice".split())

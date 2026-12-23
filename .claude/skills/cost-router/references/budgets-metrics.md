@@ -2,9 +2,9 @@
 
 Status: guidance, not hook-enforced, except the items marked (hook).
 
-The saving is not proven in general. In the one finished comparison (24 runs, Sonnet sessions, 2026-10-21) handing the
-implementation to a subagent on the same model cost 9 to 74% more, which is why equal tiers only get a note. An Opus session
-with a Sonnet worker has not been measured against direct work.
+The saving is not proven in general. In the one finished comparison (Sonnet sessions, 2026-10-21, two runs per task and arm)
+the three tasks that were handed to a subagent on the same model cost 28, 65 and 74% more; no interval excludes zero. That is
+why equal tiers only get a note. An Opus session with a Sonnet worker has not been measured against direct work.
 
 ## Per-task envelopes
 

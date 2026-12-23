@@ -1050,8 +1050,9 @@ def prompt_context(runtime: str, call: Call) -> str:
             and not (answer.get("verify") or {}).get("required")):
         return ""
     # rule 7 of AGENTS.md, repeated where work starts that changes something: also a deploy or a delete without a class
-    ask = answer.get("task_class")
-    ask = ask == "implement" or ask not in ("explore", "summarize", "review") and (answer.get("verify") or {}).get("required")
+    kind, risk = answer.get("task_class"), answer.get("risk")
+    ask = kind == "implement" or (answer.get("verify") or {}).get("required") and (
+        kind not in ("explore", "summarize", "review") or kind == "summarize" and risk == "critical")  # "format my usb stick"
     ask = "; end with USED, SEEN, LOST, PROVEN" if ask else ""
     return render_line(answer) + (f" (read {skill['path']})" if skill.get("path") else "") + ask
 

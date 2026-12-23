@@ -1344,9 +1344,14 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
     return target, d
 
 
-# the reason stands in the same line, and neither the placeholder of the note nor "why opus is not needed" is one
-WHY_OPUS = re.compile(r"(?im)^[ \t*#-]*(?:why opus|opus because|de ce opus|opus pentru c[aă])\b[ \t:,*-]*"
-                      r"(?!(?:is|was|not|isn't|nu)\b)[^\s:,*<>\[-].{19}")
+WHY_OPUS = re.compile(r"(?im)^[ \t*#-]*(?:why opus|opus because|de ce opus|opus pentru c[aă])\b[ \t:,*-]*([^\s:,*<>\[-].{19,})")
+# neither "none", nor the placeholder of the note, nor "why opus is not needed" is a reason; "nu merge pe sonnet" is one
+NO_REASON = re.compile(r"(?i)(?:none|n/?a|no (?:\w+ )?reason|niciun motiv|f[aă]r[aă] motiv|tbd|todo|what \w+ cannot do here)\b"
+                       r"|.{0,30}\b(?:not|isn.?t|wasn.?t|nu(?: mai)? (?:e|este|era)) (?:\w+ )?(?:needed|necessary|required|nevoie|necesar\w*)\b")
+
+
+def _gives_a_reason(brief: str) -> bool:
+    return any(not NO_REASON.match(m[1]) for m in WHY_OPUS.finditer(brief))
 
 
 def _opus_without_reason(policy, d, stype: str, target, tool_input: dict, sid, state: dict) -> bool:
@@ -1359,7 +1364,7 @@ def _opus_without_reason(policy, d, stype: str, target, tool_input: dict, sid, s
         return False
     if _opus_floor_type(stype):
         return False
-    if _risk_label(d) or _review_brief(d) or state.get("escalation_authorized") is True or WHY_OPUS.search(_brief(tool_input)):
+    if _risk_label(d) or _review_brief(d) or state.get("escalation_authorized") is True or _gives_a_reason(_brief(tool_input)):
         return False
     return _failed_ladder(sid, state.get("epoch"), {policy.task_classes["implement"].model}) is None
 

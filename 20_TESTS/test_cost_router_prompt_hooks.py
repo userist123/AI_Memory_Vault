@@ -59,11 +59,15 @@ def _cache(home):
     return home / ".claude" / "cache" / "cost-router"
 
 
-def _write_state(home, **over):
-    state = {"task_class": "implement", "model": "sonnet", "subagent": "vault-worker", "main_calls": 0,
+def _write_state(home, asked=True, **over):
+    """The route of a job that had its four questions before (test_cost_router_questions.py is about these), and so had
+    the subagent a1. asked=False: nobody had them yet."""
+    state = {"task_class": "implement", "model": "sonnet", "subagent": "vault-worker", "prompt_hash": "h1", "main_calls": 0,
              "delegated": False, "vault_routed": False, "direct": False, "epoch": "e1", **over}
     _cache(home).mkdir(parents=True, exist_ok=True)
     (_cache(home) / f"route-{SID}.json").write_text(json.dumps(state), encoding="utf-8")
+    seen = {"ask:h1": True, "ask:a1": True} if asked else {}
+    (_cache(home) / f"route-{SID}.seen").write_text(json.dumps(seen), encoding="utf-8")
 
 
 def _state(home):
@@ -171,8 +175,14 @@ def test_calls_without_a_decision_import_no_router(home):
     ({}, {"agent_type": "Test-Author", "agent_id": "a1"}, False),
     ({}, {"agent_id": "a1"}, True),
     ({}, {"agent_type": "vault-worker"}, False),
-    ({}, {"transcript_path": "/h/p/s1/subagents/agent-a.jsonl"}, True),
-    ({}, {"transcript_path": "C:\\h\\p\\s1\\subagents\\agent-a.jsonl"}, True),  # hygiene: intentional-absolute-path
+    ({"asked": False, "subagent": None}, {}, False),  # the four questions are due with the first edit of the job
+    ({"asked": False, "delegated": True}, {}, False),
+    ({"asked": False, "subagent": None}, {"tool_name": "Read"}, True),
+    ({"asked": False}, {"agent_id": "a1"}, False),
+    ({"asked": False}, {"agent_id": "a1", "agent_type": "vault-worker"}, True),  # its definition holds them
+    ({}, {"tool_name": "Read", "transcript_path": "/h/p/s1/subagents/agent-a.jsonl"}, True),
+    ({}, {"tool_name": "Read", "transcript_path": "C:\\h\\p\\s1\\subagents\\agent-a.jsonl"}, True),  # hygiene: intentional-absolute-path
+    ({}, {"transcript_path": "/h/p/s1/subagents/agent-a.jsonl"}, False),  # an edit of an agent without an id: ask in full
     ({}, {"transcript_path": "/h/p/subagents.jsonl"}, False),
     ({}, {"session_id": "../../evil"}, True),
     ({}, {"session_id": "unknown"}, True),

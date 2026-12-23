@@ -187,7 +187,9 @@ def test_an_edit_on_the_route_of_a_change_is_still_refused(home):
 
 @pytest.mark.parametrize("first,then", [(LOOK_UP, "repara"), ("cauta toate butoanele care nu merg", "repara-le"),
                                         ("cauta de unde vine textul din subsol", "schimba-l"),
-                                        (LOOK_UP, "sterge-le")])
+                                        (LOOK_UP, "sterge-le"), (LOOK_UP, "fa asta"), (LOOK_UP, "da fa-o"), (LOOK_UP, "go for it"), (LOOK_UP, "do it"),
+                                        (LOOK_UP, "go ahead"), (LOOK_UP, "commit"), (LOOK_UP, "commit si push"),
+                                        (LOOK_UP, "ok push"), (LOOK_UP, "da"), (LOOK_UP, "Yes."), (LOOK_UP, "varianta 1")])
 def test_a_short_order_after_a_look_up_is_new_work(home, first, then):
     _owner(home, first)
     assert _state(home)["subagent"] == "Explore"
@@ -196,9 +198,9 @@ def test_a_short_order_after_a_look_up_is_new_work(home, first, then):
     assert not any(_call(home, "Bash") for _ in range(6))
 
 
-@pytest.mark.parametrize("then", ["continua", "ok", "da", "Continua.", "si restul?", "/clear", "ok continua", "go on", "super",
-                                  "next", "mai departe", "detaliaza", "1", "vezi si docs", "multumesc mult", "stai"])
-def test_other_short_words_after_a_look_up_keep_its_route(home, then):
+@pytest.mark.parametrize("then", ["continua", "ok", "Continua.", "si restul?", "/clear", "ok continua", "go on", "super",
+                                  "next", "mai departe", "detaliaza", "vezi si docs", "multumesc mult", "Mul\u021bumesc!"])
+def test_a_short_message_that_goes_on_with_a_look_up_keeps_its_route(home, then):
     _owner(home, LOOK_UP)
     _owner(home, then)
     assert _state(home)["subagent"] == "Explore"
