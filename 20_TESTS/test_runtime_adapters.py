@@ -846,6 +846,20 @@ def test_the_session_text_names_the_router_and_the_vault_tools(runtime):
         assert needle in text
 
 
+@pytest.mark.parametrize("runtime", RUNTIMES)
+def test_the_commands_that_the_rules_print_are_not_refused(runtime):
+    """An agent without the tools has only these: a refusal would leave it without a route."""
+    rules = (REPO / "AGENTS.md").read_text(encoding="utf-8")
+    guide = (REPO / "10_DOCUMENTATION" / "procedures" / "INSTALL_FOR_AGENTS.md").read_text(encoding="utf-8")
+    plain = re.search(r"^python -m cognitive_core\.route_cli advise .+$", rules, re.M).group(0)
+    from_a_folder = re.search(r'python "<VAULT>/cognitive_core/route_cli\.py" advise .+', guide).group(0).replace("codex", runtime)
+    assert "`--client <your runtime>`" in rules and "`--local-only`" in rules
+    for command in (plain, f"{plain} --client {runtime}", f"{plain} --client {runtime} --local-only", from_a_folder):
+        for goal in ("repara functia de export si adauga un test", "deploy the site and rotate the api keys"):
+            asked = command.replace("<task>", goal).replace("<VAULT>", REPO.as_posix())
+            assert ask_hook(runtime, shell(runtime, asked)) == ("allow", ""), asked
+
+
 def test_wrong_arguments_stop_with_code_2():
     for args in (["--runtime", "codex", "--event", "Nope"], ["--runtime", "nope", "--event", "PreToolUse"], []):
         assert run([sys.executable, "-I", str(HOOK), *args], b"{}").returncode == 2
