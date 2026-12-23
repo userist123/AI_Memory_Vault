@@ -84,7 +84,7 @@ namespace LogAnalyzer.UI.ViewModels
                         () => { key.Write(password); return files; })) is { } notAudited)
                     return None + $"jurnalul de audit nu poate fi scris ({notAudited.Replace(ExportAudit.RefusedPrefix, "", StringComparison.Ordinal).TrimEnd('.')}). Anunțați administratorul, apoi încercați din nou.";
             }
-            catch (Exception ex) when (IsKeyProblem(ex)) { return None + ErrorText.Of(ex) + " Alegeți alt folder sau încercați din nou."; }
+            catch (Exception ex) when (IsKeyProblem(ex)) { return None + ErrorText.Of(ex) + KeyAdvice(ex); }
             AuthApp.Record("report.signing_key_new", $"amprenta={key.KeyId}; protejată cu parolă; drepturi numai pentru proprietar={(key.OwnerOnly ? "da" : "nu")}");
             Investigation.SigningKeyPath = key.PrivatePath;
             var trusted = Investigation.TrustedKeysText.TrimEnd();
@@ -93,6 +93,11 @@ namespace LogAnalyzer.UI.ViewModels
             SaveSigning();
             return null;
         }
+
+        /// <summary>What to do: another folder helps only when the folder was the trouble, not when the system could not encrypt.</summary>
+        internal static string KeyAdvice(Exception ex) => ex is IOException or UnauthorizedAccessException or SecurityException
+            ? " Alegeți alt folder sau încercați din nou."
+            : " Eroarea este a criptării din Windows, nu a folderului: închideți aplicația, reporniți calculatorul și încercați din nou. Dacă se repetă, anunțați administratorul stației.";
 
         private static bool IsKeyProblem(Exception ex) =>
             ex is IOException or UnauthorizedAccessException or CryptographicException or ArgumentException or NotSupportedException or SecurityException;
