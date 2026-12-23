@@ -8,7 +8,7 @@ Explicațiile și comenzile sunt în alte pagini; cifra de după nume este secț
 
 - [ ] Juristul a răspuns, iar data de sfârșit a suportului și licența QuestPDF sunt hotărâte (Hotărâri, 1 și 3).
 - [ ] Lista „Înainte de prima vânzare” din [procedura pentru vulnerabilități](PROCEDURA_VULNERABILITATI.md) este bifată.
-- [ ] Ați citit constatările deschise din `release-gate/findings-register.json`. Poarta oprește lansarea numai pentru una `critical`; pentru cele `high` hotărâți dumneavoastră.
+- [ ] Ați citit constatările deschise din `release-gate/findings-register.json`. Poarta oprește lansarea numai pentru una `critical`; pentru cele `high` hotărâți dumneavoastră. Alertele CodeQL din GitHub (Security → Code scanning) poarta nu le citește: uitați-vă și acolo.
 
 ## 2. Depozitul GitHub
 
@@ -21,7 +21,8 @@ Variabilele și secretele se pun la Settings → Secrets and variables → Actio
 
 ## 3. Eticheta și poarta de lansare
 
-- [ ] Pe `main`, ultimele rulări „LogAnalyzer DFIR Build & Package” și „LogAnalyzer customer run” sunt verzi.
+- [ ] Pe `main`, ultimele rulări „LogAnalyzer DFIR Build & Package” și „LogAnalyzer customer run” sunt verzi; la fel ultima rulare „LogAnalyzer engine”, care pornește numai când se schimbă motorul.
+- [ ] Versiunea scrisă în program este cea pe care o puneți în etichetă (Ghid, 4). Altfel poarta oprește lansarea.
 - [ ] Derogarea `release-gate/waivers/1.0.0.json` este semnată de dumneavoastră și pusă în depozit (Ghid, 4; regulile: Poartă, 3). Fără ea, eticheta nu produce niciun pachet. Motivul scris în ea este public.
 - [ ] Eticheta `loganalyzer-v1.0.0` este pusă după derogare și trimisă (Ghid, 4).
 - [ ] Rularea etichetei este verde, iar pasul „Release gate (enforce)” scrie `RELEASE READY`.
@@ -47,5 +48,6 @@ GitHub le șterge după **30 de zile** și pune fiecare artefact într-o arhivă
 - [ ] Clientul a instalat și v-a adus cererea de licență. Anexa de comandă este completată și semnată de amândoi (Hotărâri, 2).
 - [ ] Licența este emisă din cerere (Ghid, 6), iar clientul a primit `license.lic`.
 - [ ] Numai la Continent, dacă folosește rețeaua: clientul a primit și politica de stație, `LogAnalyzer.policy` (Ghid, 8).
+- [ ] Clientul a importat licența, programul pornește și administratorul principal este creat ([ghidul de instalare](../utilizare/GHID_DE_INSTALARE_SI_ACTIVARE.md), 5 și 6).
 - [ ] Registrul de licențe emise are o copie (Ghid, 6).
 - [ ] Nimic altceva nu a plecat: demonstrația, paginile interne, cheile și uneltele de licență rămân la dumneavoastră (Ghid, 10).
