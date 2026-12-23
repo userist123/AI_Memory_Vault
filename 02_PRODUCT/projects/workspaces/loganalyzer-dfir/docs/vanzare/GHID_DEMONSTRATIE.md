@@ -57,8 +57,8 @@ Spuneți: „Ce vedeți acum este calculatorul de demonstrație, nu povestea inv
 Clientul vede: stickul apare în listă; există coloana „Nr. de înregistrare”.
 Spuneți: „Fiecare mediu conectat se vede pe loc și poate primi numărul de înregistrare al organizației.”
 
-**Minutul 7–12. Cazul pregătit.** Pe „Acasă”: „Deschide un control anterior”. În fereastra „Folderul unui caz existent (conține case.json)” alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`. Apoi, în meniu, „Investigație completă (caz)”.
-Clientul vede: mesajul „Caz deschis: DEMONSTRATIE-STATIE-DEMO-20261112”, atenție ridicată, 19 constatări, dintre care 6 de severitate ridicată.
+**Minutul 7–12. Cazul pregătit.** Pe „Acasă”: „Deschide un control anterior”. În fereastra „Folderul unui caz existent (conține case.json)” alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`. Așteptați, pe „Acasă”, mesajul „Caz deschis: DEMONSTRAȚIE – date sintetice — stick necunoscut pe STATIE-DEMO (DEMONSTRATIE-STATIE-DEMO-20261112)”. Apoi, în meniu, „Investigație completă (caz)”.
+Clientul vede: atenție ridicată, 19 constatări, dintre care 6 de severitate ridicată.
 Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv` (doar coloanele lui), iar detecțiile și regulile sunt citite din caz. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”, deși pagina „Jurnale Windows (EVTX)” are 13 rânduri: cazul nu conține fișiere de jurnal Windows (.evtx), iar cele 13 rânduri sunt evenimente inventate. Spuneți asta înainte să fiți întrebat.
 Arătați, pe rând:
 
@@ -106,7 +106,7 @@ Apăsați „Pornește analiza”.
 Clientul vede: lista fișierelor primite, ce surse lipsesc, apoi constatările. La acest set, ecranul spune că se vor importa 21 de fișiere și enumeră ce lipsește (jurnale Windows, SRUM, captură de rețea, Coș de reciclare, politica de audit și conturile locale).
 Spuneți: „Aplicația spune ce lipsește din ce i-ați dat.”
 
-Acest import dă **mai puține rezultate** decât cazul pregătit, pentru că folderul `probe` nu conține jurnale Windows: 17 constatări, față de 19. Nu apar golul din jurnal și presupunerea despre primul stick. Activitatea planificată apare, dar numai din definiția ei, iar contul lipsește („probele nu arată contul”).
+Acest import dă **mai puține rezultate** decât cazul pregătit, pentru că folderul `probe` nu conține jurnale Windows: 17 constatări, față de 19. Nu apare, de exemplu, golul din jurnal. Activitatea planificată apare, dar numai din definiția ei, iar contul lipsește („probele nu arată contul”).
 
 **Minutul 5–11. Cazul complet.** Pe „Acasă”: „Deschide un control anterior”, alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`, apoi „Investigație completă (caz)”. (Notele de la redeschidere sunt explicate în secțiunea 2.)
 Spuneți înainte: „În acest caz, evenimentele de jurnal sunt scrise direct ca date sintetice (fișiere JSON), nu citite din jurnale Windows.”
@@ -128,7 +128,8 @@ Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentr
 
 - Pe prima pagină a PDF-ului scrie verdictul verificării automate: **4 coroborate, 12 susținute, 3 nedemonstrate**; niciuna contrazisă și niciuna nedeterminată. „Susținută” înseamnă că probele sunt bune, dar nu vin din două surse independente sau constatarea este o asociere.
   - „Coroborată” înseamnă cel puțin două surse independente care arată același fapt despre același obiect; registrul, definiția unei activități și starea live a aceleiași setări sunt o singură sursă.
-  - „Nedemonstrate” sunt golul din jurnal și cele două presupuneri despre cine a folosit stickurile (titlul lor spune „doar o presupunere”). Sunt deducții, nu observații: nu le prezentați ca fapte.
+  - „Nedemonstrate” sunt deducțiile, nu observațiile, de exemplu golul din jurnal. Nu le prezentați ca fapte, mai ales dacă titlul spune „doar o presupunere”.
+- **Cine a folosit stickurile?** Raportul spune ce profil Windows le-a montat („operator.demo”). Profilul arată contul, nu omul de la tastatură, iar registrul nu arată ora conectării.
 - Suporturile apar ca „NEDETERMINAT”: în demonstrație nu există un registru de medii cu care să fie comparate. Aplicația nu afirmă că un stick este autorizat sau neautorizat. Pagina „Registrul de medii” este dezactivată în versiunea curentă; nu o promiteți.
 - Evenimentele din cazul pregătit au în raport mențiuni care par de jurnal Windows (de exemplu „EVTX TimeCreated”). Sunt date sintetice; nu există fișiere EVTX și nu se pot verifica cu uneltele Windows.
 
