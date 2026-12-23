@@ -48,11 +48,14 @@ Din 1 iunie 2023, regulile CA/Browser Forum cer ca cheia privată a unui certifi
 
 **A. Autoritate publică.** În depozit nu există integrare cu un serviciu de semnare în cloud sau cu un token. Fie adăugați integrarea în workflow, cu uneltele furnizorului de semnare (o modificare de cod, de revizuit), fie construiți și semnați pachetele pe calculatorul la care este tokenul. Pentru a doua variantă depozitul nu are un script care să refacă toți pașii din CI, iar ea nu a fost încercată.
 
-**B. Autoritate proprie.** Certificatul trebuie să aibă utilizarea „code signing” și cheie privată; PFX-ul trebuie să conțină exact un certificat cu cheie privată. În depozit adăugați:
+**B. Autoritate proprie.** Certificatul trebuie să aibă utilizarea „code signing” și cheie privată; PFX-ul trebuie să conțină exact un certificat cu cheie privată. CI ia secretele de semnare numai la o etichetă `loganalyzer-v*`, din mediul protejat `loganalyzer-release`. Pregătiți-l o singură dată, la Settings → Environments → New environment:
 
-- secretul `LOGANALYZER_SIGN_PFX_BASE64` (PFX codificat Base64);
-- secretul `LOGANALYZER_SIGN_PFX_PASSWORD`;
-- variabila `LOGANALYZER_TIMESTAMP_URL` (un serviciu de marcare temporală RFC 3161).
+1. Numele: `loganalyzer-release`. Bifați „Required reviewers” și treceți contul dumneavoastră: fără aprobarea dumneavoastră nicio rulare nu ajunge la secrete.
+2. La „Deployment branches and tags” alegeți „Selected branches and tags” și adăugați regula de etichetă `loganalyzer-v*`.
+3. În acest mediu, nu la secretele depozitului, puneți `LOGANALYZER_SIGN_PFX_BASE64` (PFX codificat Base64) și `LOGANALYZER_SIGN_PFX_PASSWORD`.
+4. Variabila `LOGANALYZER_TIMESTAMP_URL` (un serviciu de marcare temporală RFC 3161) se pune la variabilele depozitului.
+
+Dacă nu semnați, creați mediul la fel, fără secrete, sau lăsați GitHub să îl creeze gol la prima etichetă; pachetul iese nesemnat.
 
 CI semnează numai dacă există secretele. Cu secrete, dar fără variabila de marcare temporală, construirea eșuează. Fără secrete, pachetul este nesemnat. După semnare, CI cere pentru fiecare fișier semnat exact amprenta certificatului, marca temporală și un conținut nemodificat; un lanț care nu este de încredere pe mașina de construire este acceptat și apare ca avertisment.
 

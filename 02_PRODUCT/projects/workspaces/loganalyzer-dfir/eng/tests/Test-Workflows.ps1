@@ -21,10 +21,13 @@ foreach ($file in $files) {
     Assert-That ((Count $code '^    runs-on: ') -gt 0 -and (Count $code '^    runs-on: ') -eq (Count $code '^    timeout-minutes: \d+')) "$($name): every job has a time limit"
     Assert-That ($code -notmatch 'continue-on-error|\|\| *true\b') "$($name): no step is allowed to fail in silence"
     Assert-That ((Count $code 'actions/upload-artifact@') -eq (Count $code '^\s+retention-days: \d+')) "$($name): every artifact has a date to disappear"
-    # The secrets belong to steps that a pull request cannot start.
-    foreach ($step in [regex]::Split($code, '(?m)^      - ') | Where-Object { $_ -match '\bsecrets\.' }) {
-        $title = $step.Split("`n")[0]
-        Assert-That ($step -match "(?m)^        if: github\.event_name != 'pull_request'$") "$($name): not in a pull request, because it has secrets: $title"
+    # The secrets belong to steps that only a release tag starts, in a job whose environment the owner can protect.
+    foreach ($job in [regex]::Split($code, '(?m)^  (?=[\w-]+:$)') | Where-Object { $_ -match '\bsecrets\.' }) {
+        Assert-That ($job -match "(?m)^    environment: \$\{\{ startsWith\(github\.ref, 'refs/tags/loganalyzer-v'\) && 'loganalyzer-release' \|\| '' \}\}$") "$($name): the job with secrets has the protected environment: $($job.Split(':')[0])"
+        foreach ($step in [regex]::Split($job, '(?m)^      - ') | Where-Object { $_ -match '\bsecrets\.' }) {
+            $title = $step.Split("`n")[0]
+            Assert-That ($step -match "(?m)^        if: github\.event_name != 'pull_request' && startsWith\(github\.ref, 'refs/tags/loganalyzer-v'\)$") "$($name): only at a release tag, because it has secrets: $title"
+        }
     }
     foreach ($m in [regex]::Matches($code, '(?m)^\s+E2E_PRINT_\w+: (.+)$')) {
         Assert-That ($m.Groups[1].Value -ceq '${{ github.event_name == ''workflow_dispatch'' && inputs.print_pictures }}') "$($name): pictures reach the log only when a person asks for them ($($m.Value.Trim()))"

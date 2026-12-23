@@ -281,6 +281,9 @@ jobs:
     needs: build-test
     runs-on: windows-latest
     timeout-minutes: 40
+    # The signing secrets are kept in the environment "loganalyzer-release", which the owner protects (his approval, only tags loganalyzer-v*), so a run that
+    # another collaborator starts cannot use them. An empty name is no environment.
+    environment: ${{ startsWith(github.ref, 'refs/tags/loganalyzer-v') && 'loganalyzer-release' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -372,7 +375,7 @@ jobs:
       # compiled into the executable (LaExpectedSignerThumbprints) before publish. Without them the package is unsigned.
       - name: Signing certificate (optional)
         id: signing
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/loganalyzer-v')
         shell: pwsh
         env:
           PFX_BASE64: ${{ secrets.LOGANALYZER_SIGN_PFX_BASE64 }}

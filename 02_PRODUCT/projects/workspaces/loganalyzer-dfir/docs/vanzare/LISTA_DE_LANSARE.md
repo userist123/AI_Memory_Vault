@@ -17,7 +17,8 @@ Variabilele și secretele se pun la Settings → Secrets and variables → Actio
 - [ ] Cheia publică de licență din depozit este perechea cheii private pe care o aveți (Ghid, 2).
 - [ ] Variabila `LOGANALYZER_SUPPORT_CONTACT` are contactul de suport (Ghid, 2).
 - [ ] Numai pentru politica de stație (rețea în Continent): variabila `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` (Ghid, 8).
-- [ ] Numai dacă semnați: secretele `LOGANALYZER_SIGN_PFX_BASE64` și `LOGANALYZER_SIGN_PFX_PASSWORD`, variabila `LOGANALYZER_TIMESTAMP_URL` (Ghid, 3).
+- [ ] Numai dacă semnați: mediul protejat `loganalyzer-release` există, cere aprobarea dumneavoastră, primește numai etichete `loganalyzer-v*` și are secretele `LOGANALYZER_SIGN_PFX_BASE64` și `LOGANALYZER_SIGN_PFX_PASSWORD`; variabila `LOGANALYZER_TIMESTAMP_URL` este pusă (Ghid, 3).
+- [ ] La secretele depozitului nu a rămas nicio copie a certificatului sau a parolei lui.
 
 ## 3. Eticheta și poarta de lansare
 
@@ -25,6 +26,7 @@ Variabilele și secretele se pun la Settings → Secrets and variables → Actio
 - [ ] Versiunea scrisă în program este cea pe care o puneți în etichetă (Ghid, 4). Altfel poarta oprește lansarea.
 - [ ] Derogarea `release-gate/waivers/1.0.0.json` este semnată de dumneavoastră și pusă în depozit (Ghid, 4; regulile: Poartă, 3). Fără ea, eticheta nu produce niciun pachet. Motivul scris în ea este public.
 - [ ] Eticheta `loganalyzer-v1.0.0` este pusă după derogare și trimisă (Ghid, 4).
+- [ ] Dacă ați cerut aprobarea la mediul `loganalyzer-release`: ați aprobat cele trei pachete în pagina rulării („Review deployments”).
 - [ ] Rularea etichetei este verde, iar pasul „Release gate (enforce)” scrie `RELEASE READY`.
 - [ ] La pachete nu apar avertismentele „pachetul nu are contactul de suport” și, dacă semnați, „pachetul este NESEMNAT”.
 
