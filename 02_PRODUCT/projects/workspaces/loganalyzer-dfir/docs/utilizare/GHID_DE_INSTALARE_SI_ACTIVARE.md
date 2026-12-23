@@ -12,7 +12,7 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 | „Arhipelag — Rețea izolată” | Rețea air-gap (`Retea`) | `LogAnalyzer.Retea.exe` | rețea închisă, fără internet |
 | „Continent — Rețea conectată” | Internet | `LogAnalyzer.Internet.exe` | stații conectate |
 
-În arhivă: aplicația (programul din tabel, `LogAnalyzer.Motor.exe` și fișierele lor), `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM, fișierul `.cdx.json`), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html` (contractul), `THIRD_PARTY_NOTICES.md` și folderul `third-party-licenses/` (componentele altora și licențele lor) și folderul `docs/`. În `docs/` sunt: ghidul de utilizare (`GHID_DE_UTILIZARE.html`), acest ghid (`GHID_DE_INSTALARE_SI_ACTIVARE.html`), notele de lansare (`NOTE_DE_LANSARE.html`), anexa verificărilor și a codurilor (`ANEXA_VERIFICARI_SI_CODURI.html`), anexa regulilor de detecție (`ANEXA_REGULI_DE_DETECTIE.html`), pagina „Raportarea unei vulnerabilități” (`RAPORTAREA_UNEI_VULNERABILITATI.html`) și declarația de accesibilitate (`DECLARATIE_DE_ACCESIBILITATE.html`). Fișierele `.html` se deschid cu dublu clic, în browser, și se citesc fără rețea.
+În arhivă: aplicația (programul din tabel, `LogAnalyzer.Motor.exe` și fișierele lor), `VERSIUNE.txt` (versiunea pachetului), `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM, fișierul `.cdx.json`), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html` (contractul), `THIRD_PARTY_NOTICES.md` și folderul `third-party-licenses/` (componentele altora și licențele lor) și folderul `docs/`. În `docs/` sunt: ghidul de utilizare (`GHID_DE_UTILIZARE.html`), acest ghid (`GHID_DE_INSTALARE_SI_ACTIVARE.html`), notele de lansare (`NOTE_DE_LANSARE.html`), anexa verificărilor și a codurilor (`ANEXA_VERIFICARI_SI_CODURI.html`), anexa regulilor de detecție (`ANEXA_REGULI_DE_DETECTIE.html`), pagina „Raportarea unei vulnerabilități” (`RAPORTAREA_UNEI_VULNERABILITATI.html`) și declarația de accesibilitate (`DECLARATIE_DE_ACCESIBILITATE.html`). Fișierele `.html` se deschid cu dublu clic, în browser, și se citesc fără rețea.
 
 **Ce este `LogAnalyzer.Motor.exe`.** Este partea aplicației care citește, la o investigație, jurnalele de evenimente Windows ale cazului; o pornește numai aplicația, nu dumneavoastră. Un jurnal poate veni de pe o stație compromisă, de aceea este citit într-un proces separat, cu drepturi reduse (fără drepturile de administrator), care nu poate porni alte programe. Protecția nu este completă: procesul poate citi fișierele pe care le poate citi contul, iar unele înregistrări, sau tot jurnalul când motorul nu îl poate citi, sunt citite de componenta Windows, în aplicație.
 
@@ -46,7 +46,7 @@ cd "E:\livrare"
 (Get-FileHash -Algorithm SHA256 .\LogAnalyzer-Standalone-1.0.0-win-x64.zip).Hash -eq "LIPIȚI-AMPRENTA-PRIMITĂ"
 ```
 
-2. Extrageți arhiva într-un folder gol (clic dreapta, „Extract All…” / „Extragere completă…”). În PowerShell intrați în folderul extras, cu `cd`.
+2. Extrageți arhiva într-un folder gol (clic dreapta, „Extract All…” / „Extragere totală…”). În PowerShell intrați în folderul extras, cu `cd`.
 3. Numai la versiunile semnate: verificați semnătura scripturilor de instalare și a programului **înainte** de a rula ceva din pachet.
 
 ```powershell
@@ -84,7 +84,7 @@ Ca să vedeți ce s-ar întâmpla, fără nicio modificare: `Instaleaza.cmd -Wha
 Instalatorul:
 
 1. verifică fiecare fișier după `SHA256SUMS` și, dacă există, semnătura `SHA256SUMS.p7s`;
-2. copiază în `%ProgramFiles%\LogAnalyzer\<Ediție>` și verifică din nou copia;
+2. copiază în `%ProgramFiles%\LogAnalyzer\LogAnalyzer.<Ediție>` (de exemplu `LogAnalyzer.Standalone`) și verifică din nou copia;
 3. **probează versiunea nouă pe această stație** (`--self-test`, fără ferestre, cel mult 5 minute). Dacă proba nu reușește, nu instalează nimic, iar versiunea existentă rămâne;
 4. la prima instalare creează `%ProgramData%\LogAnalyzer`, la care au acces numai Administratorii și SYSTEM (conturile standard nu îl pot nici citi, vedeți secțiunea 11).
 
@@ -94,7 +94,7 @@ Nu rulați aplicația dintr-un folder în care orice utilizator poate scrie (Des
 
 ### Actualizare
 
-Faceți întâi copia de siguranță (secțiunea 10). Închideți aplicația și rulați `Instaleaza.cmd` din pachetul nou, la fel ca la instalare. Fișierul `license.lic` se păstrează. Fișierele modificate de dumneavoastră care nu se reiau sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`. Aplicația nu se actualizează singură și nu anunță singură o versiune nouă.
+Faceți întâi copia de siguranță (secțiunea 10). Închideți aplicația și rulați `Instaleaza.cmd` din pachetul nou, la fel ca la instalare. Fișierul `license.lic` se păstrează. Fișierele modificate de dumneavoastră care nu se reiau sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\LogAnalyzer.<Ediție>\`, într-un folder cu data și ora. Aplicația nu se actualizează singură și nu anunță singură o versiune nouă.
 
 **Până când primiți corecții.** Corecțiile pentru versiunea 1.0.0 se dau până la data de sfârșit a suportului, scrisă în Anexa de comandă a contractului (`LICENTA.html`, clauza 11), dar nu mai puțin decât ține licența cumpărată. După această dată programul nu se oprește: merge cât este valabilă licența, apoi în mod doar citire, dar o problemă de securitate găsită mai târziu poate rămâne necorectată. O licență de probă nu cuprinde suport. Dacă găsiți o problemă de securitate: [raportarea unei vulnerabilități](RAPORTAREA_UNEI_VULNERABILITATI.md).
 
@@ -152,13 +152,13 @@ După `EROARE:` apare motivul. La un refuz versiunea instalată rămâne cum era
 
 ### Dezinstalare
 
-Clic dreapta pe `Dezinstaleaza.cmd` (din folderul programului sau din pachet), „Executare ca administrator”; sau din „Aplicații instalate” din Windows. Cazurile, registrele și jurnalul sigilat **nu se șterg**. `license.lic` și fișierele care nu vin din pachet sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\<Ediție>\`.
+Clic dreapta pe `Dezinstaleaza.cmd` (din folderul programului sau din pachet), „Executare ca administrator”; sau din „Aplicații instalate” din Windows. Cazurile, registrele și jurnalul sigilat **nu se șterg**. `license.lic` și fișierele care nu vin din pachet sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\LogAnalyzer.<Ediție>\`, într-un folder cu data și ora.
 
 După o instalare întreruptă, folderul programului poate lipsi. Rulați atunci `Dezinstaleaza.cmd` din pachet: resturile lăsate de instalator (`.old-…`, `.staging-…`, `.removing-…`) sunt numite și șterse, după ce `license.lic` este copiat în `_Pastrate`. Un rest care este o joncțiune sau poate fi modificat de alte conturi nu este șters; mesajul îl arată.
 
 | Date | Unde sunt |
 |---|---|
-| Cazuri | `%LOCALAPPDATA%\LogAnalyzer\Cases` (pentru fiecare cont Windows) |
+| Cazuri | `%LOCALAPPDATA%\LogAnalyzer\Cases`, pentru fiecare cont Windows. Pe un cont standard, este folderul administratorului a cărui parolă s-a scris la pornirea programului |
 | Baza de lucru criptată, politicile importate, preferințele | `%LOCALAPPDATA%\LogAnalyzer` |
 | Politica stației (dacă există) | `%ProgramData%\LogAnalyzer\LogAnalyzer.policy` |
 | Conturile aplicației și jurnalul sigilat de autentificare | `%ProgramData%\LogAnalyzer\auth` (citibil numai de Administratori și SYSTEM) |
@@ -176,6 +176,8 @@ Get-Content "$env:TEMP\autotest.txt"
 La final trebuie să apară `SELF-TEST PASSED`.
 
 ## 5. Activarea licenței (fără internet)
+
+Porniți programul din meniul Start: „LogAnalyzer Standalone” (Insula), „LogAnalyzer Retea” (Arhipelag) sau „LogAnalyzer Internet” (Continent). Windows cere drepturi de administrator: apăsați „Da” (pe un cont standard se cere parola unui administrator Windows).
 
 La prima pornire apare fereastra „Activarea licenței”, cu textul „Programul pornește numai cu o licență semnată pentru această stație.” În stânga, la „Cum se activează”, scrie:
 
@@ -206,7 +208,7 @@ Dacă o licență salvată nu este acceptată la pornire, fereastra de activare 
 
 ### Numai pentru „Continent”: politica stației
 
-În modulul Continent, funcțiile de rețea (Active Directory, monitorizare) rămân blocate până când stația primește o **politică semnată** de la furnizor. Administratorul copiază fișierul `LogAnalyzer.policy` în `%ProgramData%\LogAnalyzer\` și repornește aplicația. Fără politică validă, ecranul arată „Mod: izolat (fără rețea)”.
+În modulul Continent, funcțiile de rețea (Active Directory, monitorizare) rămân blocate până când stația primește o **politică semnată** de la furnizor. Administratorul copiază fișierul `LogAnalyzer.policy` în `%ProgramData%\LogAnalyzer\`, cu comanda din [secțiunea 10](#copie-de-siguranta-si-restaurare) (nu din Explorer), și repornește aplicația. Fără politică validă, ecranul arată „Mod: izolat (fără rețea)”.
 
 În Arhipelag funcțiile de rețea internă merg fără politică. Insula nu are funcții de rețea.
 
@@ -220,6 +222,7 @@ Dacă o licență salvată nu este acceptată la pornire, fereastra de activare 
 
 - **Puteți:** deschide cazurile, citi rapoartele și registrele, ridica o izolare pusă de aplicație, dezactiva un cont sau un card, importa o listă de revocare.
 - **Nu puteți:** colecta, rula controlul, salva registre, exporta rapoarte noi, izola.
+- **Monitorul dispozitivelor merge mai departe:** notează ce se conectează la stație, pentru că o protejează. Numerele de înregistrare ale mediilor nu se mai pot schimba.
 - Sus apare „Licență expirată — mod doar citire” cu data și butonul „Reînnoiește licența”.
 - Dacă dați ceasul înapoi, expirarea se măsoară față de ultima oră înregistrată de aplicație.
 - **Dacă ceasul a fost cândva dat înainte din greșeală**, licența folosită până atunci poate fi refuzată ca expirată, deși data ei nu a trecut. Mesajul arată data stației și data înregistrată. Corectați ceasul și cereți vânzătorului o licență nouă: o licență care nu a mai fost folosită pe stație se măsoară de la data emiterii ei.
@@ -263,14 +266,41 @@ Mesajele de mai jos sunt textul exact al aplicației.
 
 ## 10. Copie de siguranță și restaurare
 
-Aplicația nu are o funcție de copie de siguranță a întregului folder de date. O faceți cu uneltele unității, cu aplicația închisă.
+Aplicația nu are o funcție de copie de siguranță a întregului folder de date. O faceți cu uneltele unității sau cu comenzile de mai jos, cu aplicația închisă.
 
-1. Copiați `%LOCALAPPDATA%\LogAnalyzer` (pentru fiecare cont Windows care a lucrat) și `%ProgramData%\LogAnalyzer`. Folderul `auth` se copiază numai cu drepturi de administrator.
-2. Păstrați copia criptată și înregistrată: cazurile nu sunt criptate de aplicație.
-3. Pentru un singur caz închis sau predat, folosiți „Exportă arhiva cazului…” (pagina „Investigație completă (caz)”).
+**Puneți fișiere în `%ProgramData%\LogAnalyzer` numai din „Command Prompt” pornit cu „Executare ca administrator”, nu din Explorer.** Cele puse din Explorer rămân ale contului dumneavoastră, iar aplicația le socotește nesigure și se oprește la pornire sau la autentificare.
 
-**Restaurare.** Puneți folderele la loc, în același cont Windows, pe același calculator.
-- Baza de lucru este legată de contul Windows, iar cheia jurnalului de autentificare este legată de calculator. Pe alt calculator ele **nu se pot decripta**. Acolo copiați numai folderele de caz (`Cases`) și creați din nou conturile.
+### Copia
+
+1. În contul Windows din care se lucrează cu aplicația, deschideți „Command Prompt” cu „Executare ca administrator” și dați comenzile de mai jos (`F:\copie` este un exemplu). A doua copiază cazurile acelui cont: repetați-o din fiecare cont Windows care a lucrat. Pe un cont standard, folosiți parola aceluiași administrator ca la pornirea aplicației.
+
+```bat
+robocopy "%ProgramData%\LogAnalyzer" "F:\copie\ProgramData" /E /COPY:DAT /R:1 /W:1 /XJ
+robocopy "%LOCALAPPDATA%\LogAnalyzer" "F:\copie\%USERNAME%" /E /COPY:DAT /R:1 /W:1 /XJ
+```
+
+2. Păstrați și fișierul licenței primit de la vânzător (sau `license.lic` din folderul programului). După reinstalare importați-l din fereastra de activare. Dacă semnați rapoartele, păstrați și cheia de semnare (fișierul `.key`).
+3. Păstrați copia criptată și înregistrată: cazurile nu sunt criptate de aplicație.
+
+**Un singur caz** închis sau predat: „Investigație completă (caz)” → „Semnătură, arhivă, partajare” → „Exportă arhiva cazului…” (la nivelul „Simplu” bifați întâi „Arată toate secțiunile”). La export notați „SHA-256 manifest” (este și în fișierul `.zip.sha256` de lângă arhivă). Ca să aduceți cazul înapoi, scrieți amprenta în câmpul de deasupra butonului „Importă arhivă de caz…” și alegeți arhiva; fără amprentă se poate importa numai ca „neverificată”.
+
+### Restaurarea
+
+Instalați întâi programul. Apoi, cu aplicația închisă, pe același calculator și din același cont Windows, în „Command Prompt” pornit cu „Executare ca administrator”:
+
+```bat
+robocopy "F:\copie\ProgramData" "%ProgramData%\LogAnalyzer" /E /COPY:DAT /R:1 /W:1 /XJ
+robocopy "F:\copie\%USERNAME%" "%LOCALAPPDATA%\LogAnalyzer" /E /COPY:DAT /R:1 /W:1 /XJ
+```
+
+Dacă puneți la loc numai lista conturilor sau numai politica semnată a stației (`E:` este un exemplu), dați comanda potrivită și, dacă se cere, confirmați înlocuirea:
+
+```bat
+copy "F:\copie\ProgramData\auth\accounts.json" "%ProgramData%\LogAnalyzer\auth\"
+copy "E:\LogAnalyzer.policy" "%ProgramData%\LogAnalyzer\"
+```
+
+- Baza de lucru este legată de contul Windows, iar cheia jurnalului de autentificare este legată de instalarea Windows. Pe alt calculator sau după reinstalarea Windows ele **nu se pot decripta**. Acolo copiați numai folderele de caz (`Cases`) și creați din nou conturile.
 - O copie mai veche a folderului `auth` pusă peste cea curentă poate fi semnalată de martorul anti-revenire.
 - Încercați restaurarea pe un calculator de probă înainte să vă bazați pe ea. Restaurarea nu este testată automat.
 
@@ -280,10 +310,12 @@ Conturile se administrează în pagina „Autentificare și conturi”, de un ad
 
 ### Un utilizator nou
 
-1. **Autoritatea de certificare, o singură dată.** „Setări avansate” → „Adu certificatul autorității de certificare (CA)…”. Aduceți certificatul autorității care a emis cardurile: rădăcina și, dacă există, autoritatea intermediară. Magazinul de certificate al Windows nu este folosit.
+1. **Autoritatea de certificare, o singură dată.** La „Simplu” deschideți „Setări avansate”; la „Expert” butonul este direct pe pagină: „Adu certificatul autorității de certificare (CA)…”. Aduceți certificatul autorității care a emis cardurile: rădăcina și, dacă există, autoritatea intermediară. Magazinul de certificate al Windows nu este folosit.
 2. **Lista cardurilor retrase.** „Adu lista certificatelor revocate (CRL)…”. Aplicația nu o descarcă; aduceți una nouă înainte să expire. La instalare, în Insula autentificarea cu card este refuzată fără o listă la zi, iar în Arhipelag și Continent apare doar un avertisment. Administratorul global schimbă regula în „Setări” → „Securitate”; schimbarea intră în jurnalul de audit.
 3. **Contul.** La „Cont nou” scrieți contul și numele persoanei, bifați „administrator global” dacă este cazul, apoi „Adaugă persoana (creează contul)”.
 4. **Cardul.** Introduceți cardul, apăsați „Detectează cardul”, alegeți certificatul, selectați persoana, apoi „Înregistrează cardul ales (secțiunea de sus) pentru persoana selectată”. Persoana introduce PIN-ul în fereastra Windows / SafeNet.
+
+Un nume scris greșit se corectează în aceeași pagină: alegeți contul, scrieți numele corect și apăsați „Corectează numele”; jurnalul păstrează ambele nume.
 
 Dezactivarea unui cont sau a unui card încheie în câteva secunde sesiunea deschisă cu el.
 
@@ -304,7 +336,7 @@ Nu există o parolă de rezervă, nici la furnizor. Este nevoie de un administra
 Aplicația se închide și nu scrie nimic peste listă.
 
 - Dacă alt program ținea fișierul deschis, porniți din nou aplicația.
-- Dacă fișierul este deteriorat, puneți la loc `accounts.json` din copia de siguranță (secțiunea 10). Dacă lista se schimbase între timp, cardurile sunt refuzate până când administratorul principal apasă „Acceptă starea curentă a conturilor (administrator principal)”.
+- Dacă fișierul este deteriorat, puneți la loc `accounts.json` din copia de siguranță, cu comanda din [secțiunea 10](#copie-de-siguranta-si-restaurare). Dacă lista se schimbase între timp, cardurile sunt refuzate până când administratorul principal apasă „Acceptă starea curentă a conturilor (administrator principal)”.
 - Fără copie de siguranță: mutați `accounts.json` și `primary_password.json` în afara folderului și lăsați restul fișierelor. La pornire se creează din nou administratorul principal; celelalte conturi și cardurile se înregistrează din nou. Operația rămâne în jurnalul de audit.
 
 ### Drepturile folderului de date
