@@ -122,18 +122,18 @@ public class StationChecksStigTests
     [InlineData("3", "STIG cere 5")]
     [InlineData("4", "STIG cere 5")]
     [InlineData(Absent, "implicitul Windows este 3")]
-    public void P41_level_below_5_is_Neconform(string level, string text)
+    public void P41_level_below_5_is_a_recommendation(string level, string text)
     {
         var c = Check(Station(true, ("Stig.NoLMHash", "1"), ("Stig.LmCompatibilityLevel", level)), "P41");
-        Assert.Equal(ControlStatus.Neconform, c.Status);
+        Assert.Equal(ControlStatus.DeVerificat, c.Status);   // only the American STIG stands behind it (T7-15)
         Assert.Contains(text, c.Detail);
     }
 
     [Fact]
-    public void P41_stored_LM_hash_is_Neconform_and_an_unreadable_half_is_Nedeterminat()
+    public void P41_stored_LM_hash_is_a_recommendation_and_an_unreadable_half_is_Nedeterminat()
     {
         var c = Check(Station(true, ("Stig.NoLMHash", "0"), ("Stig.LmCompatibilityLevel", "5")), "P41");
-        Assert.Equal(ControlStatus.Neconform, c.Status);
+        Assert.Equal(ControlStatus.DeVerificat, c.Status);
         Assert.Contains("LAN Manager", c.Detail);
         Assert.Equal(ControlStatus.Nedeterminat, Check(Station(true, ("Stig.NoLMHash", ""), ("Stig.LmCompatibilityLevel", "5")), "P41").Status);
     }
@@ -297,12 +297,12 @@ public class StationChecksStigTests
     [Theory]
     [InlineData("1")]
     [InlineData(Absent)]
-    public void P46_enabled_or_absent_is_DeVerificat_and_Neconform_on_an_isolated_station(string v)
+    public void P46_enabled_or_absent_is_DeVerificat_on_every_station(string v)
     {
         var open = Check(Station(false, ("Stig.LlmnrEnableMulticast", v)), "P46");
         Assert.Equal(ControlStatus.DeVerificat, open.Status);
         Assert.Contains("fără regulă STIG", open.Detail);
-        Assert.Equal(ControlStatus.Neconform, Check(Station(true, ("Stig.LlmnrEnableMulticast", v)), "P46").Status);
+        Assert.Equal(ControlStatus.DeVerificat, Check(Station(true, ("Stig.LlmnrEnableMulticast", v)), "P46").Status);
     }
 
     // ---- P47 ----------------------------------------------------------------------------------------------------------------

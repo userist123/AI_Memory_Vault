@@ -19,7 +19,7 @@ public static partial class ControlEvaluator
     private static void UsersRegisterCheck(StationFacts f, ControlReport r)
     {
         const string id = "U07", area = "Utilizatori", title = "Conturile locale active sunt în Registrul utilizatori, cu abilitare în termen, instruire și angajament";
-        const string rec = "Treceți în Registrul utilizatori (pagina Control stație) fiecare persoană care are un cont activ pe stație, cu abilitarea ei, data ultimei instruiri și data angajamentului de confidențialitate semnat. Rândurile vechi rămân în registru (sunt necesare pentru folosirile din trecut); la reînnoirea unei abilitări se adaugă un rând nou. Dezactivați conturile persoanelor care nu mai lucrează pe stație.";
+        const string rec = "Treceți în registrul de pe pagina „Registru utilizatori” (din meniu) fiecare persoană care are un cont activ pe stație, cu abilitarea ei, data ultimei instruiri și data angajamentului de confidențialitate semnat. Rândurile vechi rămân în registru (sunt necesare pentru folosirile din trecut); la reînnoirea unei abilitări se adaugă un rând nou. Dezactivați conturile persoanelor care nu mai lucrează pe stație.";
         const string limit = " Registrul arată ce a fost scris în el; aplicația nu poate verifica dacă instruirea sau angajamentul au avut loc.";
         if (f.UsersRegister is not { } reg)
         {

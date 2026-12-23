@@ -84,6 +84,15 @@ public static partial class ControlEvaluator
         var ownText = f.OwnActivity.Count == 0
             ? "Activitate proprie a aplicației: nicio comandă a aplicației în jurnalele citite."
             : $"Activitate proprie a aplicației: {Ro.CountFem(f.OwnActivity.Count, "comandă", "comenzi")}, toate consemnate în jurnalul sigilat al aplicației (programul, linia de comandă și amprenta lui); nu sunt constatări.";
+        // „no command in the logs read” says nothing when the logs that record commands were not read (T7-5)
+        var unreadLogs = new[] { "Security", PowerShellChannel }.Where(c => !ChannelReadable(f, c)).ToList();
+        if (f.ClaimedActivity.Count == 0 && execs.Unreadable.Count == 0 && unreadLogs.Count > 0)
+        {
+            Add(r, "A17", "Audit", title, ControlStatus.Nedeterminat,
+                $"Nu se poate spune ce comenzi ale aplicației sunt în jurnalele stației: {(unreadLogs.Count == 1 ? "jurnalul " + unreadLogs[0] + " nu a putut fi citit" : "jurnalele " + string.Join(" și ", unreadLogs) + " nu au putut fi citite")}."
+                + (f.OwnActivity.Count > 0 ? " " + ownText : ""), own);
+            return;
+        }
         if (f.ClaimedActivity.Count == 0 && execs.Unreadable.Count == 0)
         {
             Add(r, "A17", "Audit", title, ControlStatus.Conform, ownText, own);
