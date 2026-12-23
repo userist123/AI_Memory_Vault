@@ -102,7 +102,7 @@ public static class HiveLogReplay
                 // a copy that was written but not registered is a derived file nobody can cite: remove it (never the original) so a rerun does not pile up .replayedN files
                 if (written && item is null && dest is not null) TryDelete(dest);
                 superseded.Remove(hive.EvidenceId);
-                Gap(r, ws, hive, $"{ErrorText.Of(ex)}");
+                Gap(r, ws, hive, $"{ErrorText.Of(ex).TrimEnd('.')} ({ex.GetType().Name})");
             }
         }
         return superseded;
