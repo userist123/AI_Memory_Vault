@@ -75,8 +75,11 @@ namespace LogAnalyzer.UI.ViewModels
                     if (e.PropertyName is nameof(ManualCheckItem.Answer) or nameof(ManualCheckItem.Note)) TypedChanged();   // both are printed
                     if (e.PropertyName == nameof(ManualCheckItem.Answer)) {
                         ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList());
+                        // an answer that has become „NU” also undoes the officer's closing kept for the control that is repeated (R19C-1)
+                        var nowNo = m.Answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? m.Check.Id : null;
+                        if (nowNo is not null && _unsavedMeasures.TryGetValue(nowNo, out var kept)) CorrectiveActions.ReopenForNewNo(kept);
                         // a „NU” of the controller asks for its measure like a NECONFORM check (T7-2, T7-3)
-                        if (_report is not null) { SyncManualMeasures(_report.Facts.CollectedUtc); RefreshCorrectiveActionsMissing(); BuildResult(); Summary = SummaryText(); }
+                        if (_report is not null) { SyncManualMeasures(_report.Facts.CollectedUtc, nowNo); RefreshCorrectiveActionsMissing(); BuildResult(); Summary = SummaryText(); }
                     }
                 };
         }

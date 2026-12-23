@@ -32,9 +32,16 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Who said „Nu se aplică” or last changed its reason: printed with it.</summary>
         private string? _by;
 
-        partial void OnAnswerChanged(ManualAnswer value)
+        /// <summary>The text of the other kind: the remark while „Nu se aplică” is chosen, the reason otherwise. The remark of a „NU” is never taken as the reason (R19C-4).</summary>
+        private string _other = "";
+
+        /// <summary>Back to unanswered, with nothing kept for later.</summary>
+        public void Clear() { Answer = ManualAnswer.NotAnswered; Note = ""; _other = ""; }
+
+        partial void OnAnswerChanged(ManualAnswer oldValue, ManualAnswer value)
         {
             _by = value == ManualAnswer.NotApplicable ? OperatorIdentity.WhoNamed : null;
+            if (oldValue == ManualAnswer.NotApplicable != (value == ManualAnswer.NotApplicable)) (Note, _other) = (_other, Note);
             OnPropertyChanged(nameof(IsYes)); OnPropertyChanged(nameof(IsNo)); OnPropertyChanged(nameof(IsCannot)); OnPropertyChanged(nameof(IsNotApplicable));
             OnPropertyChanged(nameof(NoteLabel)); OnPropertyChanged(nameof(NoteName)); OnPropertyChanged(nameof(ReasonMissing));
         }

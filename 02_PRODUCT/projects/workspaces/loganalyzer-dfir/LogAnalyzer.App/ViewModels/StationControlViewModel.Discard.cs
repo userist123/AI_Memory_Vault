@@ -101,7 +101,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (_answersKept) foreach (var a in TypedMeasures) _unsavedMeasures[a.CheckId] = a;   // the rows themselves are emptied below
                 if (_answersDropped)
                 {
-                    foreach (var m in ManualItems) { m.Answer = ManualAnswer.NotAnswered; m.Note = ""; }
+                    foreach (var m in ManualItems) m.Clear();
                     Notes = "";
                     RegistrationNumber = "";
                     ForgetMarking();
