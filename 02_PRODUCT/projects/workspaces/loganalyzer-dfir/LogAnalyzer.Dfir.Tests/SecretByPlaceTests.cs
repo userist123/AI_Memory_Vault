@@ -63,6 +63,13 @@ public sealed class SecretByPlaceTests
     [InlineData("openssl", "enc -k Parola1 -in a", "enc -k " + M + " -in a")]
     public void The_arguments_kept_apart_are_read_with_their_program(string program, string arguments, string expected) => Assert.Equal(expected, SecretMask.Arguments(program, arguments));
 
+    /// <summary>The quote of a task or a shortcut writes the program and its arguments as two fields; so does the XML of a task.</summary>
+    [Theory]
+    [InlineData("Command=C:\\oracle\\bin\\sqlplus.exe; UserId=SYSTEM; Arguments=-S ana/Parola1@orcl @C:\\x\\copie.sql", "Command=C:\\oracle\\bin\\sqlplus.exe; UserId=SYSTEM; Arguments=-S ana/" + M + "@orcl @C:\\x\\copie.sql")]
+    [InlineData("<Command>\"C:\\Tools\\openssl.exe\"</Command><Arguments>enc -aes-256-cbc -k Parola1 -in a.zip</Arguments>", "<Command>\"C:\\Tools\\openssl.exe\"</Command><Arguments>enc -aes-256-cbc -k " + M + " -in a.zip</Arguments>")]
+    [InlineData("Command=C:\\x\\alt.exe; Arguments=enc -k Parola1x -in a.zip", "Command=C:\\x\\alt.exe; Arguments=enc -k Parola1x -in a.zip")]
+    public void The_two_fields_of_a_task_are_read_together(string input, string expected) => Hides(input, expected);
+
     /// <summary>Ordinary commands and sentences that look like the ones above: nothing in them is a password.</summary>
     [Theory]
     [InlineData("autologon.exe /accepteula")]

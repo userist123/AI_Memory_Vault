@@ -65,6 +65,10 @@ public static partial class SecretMask
         // what is sent through „|” to a program that waits for a password; „echo y | net use … /delete” is an answer
         Make(@"(?:(?<![\w-])(?:echo[.:(]?|Write-Output|Write-Host)[ \t]{1,8}(?:(?<v>" + Quoted + @")|(?<v>(?![•""']|(?:y|n|yes|no|d|da|nu)[ \t]{0,8}\|)[^\s|&<>][^|&<>\r\n]{0,255}?))|(?<v>" + Quoted + @"))[ \t]{0,8}\|"
             + @"(?=[^|&\r\n]{0,400}?(?:--?set-password\b|--password-stdin\b|\bnet1?(?:\.exe)?[""']?[ \t]{1,8}use\b|\bsudo[ \t]{1,8}-S\b|\bchpasswd\b))"),
+    ];
+
+    private static readonly Regex[] FormsByPlace =
+    [
         // autologon.exe NAME DOMAIN PASSWORD (Sysinternals); without „.exe” or „64” the word is also a setting of Windows
         Make(@"\bautologon(?:64a?(?:\.exe)?|\.exe)[\\`]?[""'”]?(?>(?:\s{1,8}[-/]accepteula)?)\s{1,8}" + OneWord + @"\s{1,8}" + OneWord + @"\s{1,8}" + ByPlace),
         Make(@"\bvncpasswd" + AfterName + @"\s{1,8}" + ByPlace),
@@ -124,17 +128,18 @@ public static partial class SecretMask
     internal static List<(int Start, int End)> Find(string text, int depth)
     {
         var searched = new SearchedText(text);
-        void Add(Capture v)
+        void Add(Capture v) => HideAt(v.Value, v.Index);
+        void HideAt(string value, int at)
         {
-            if (IsPathOrAddress(v.Value)) return;
-            int end = v.Index + v.Length;
+            if (IsPathOrAddress(value)) return;
+            int end = at + value.Length;
             bool quoted = SecretWords.IsQuote(text[end - 1]);
             // cmd knows only „"” as a quotation mark, and „""” opens nothing there: an operator between others can start a second command
-            bool doubled = v.Length > 4 && text[v.Index] == '"' && text[v.Index + 1] == '"';
-            if (text[end - 1] == '"' && !doubled && searched.CommandEnd(v.Index, end) < 0) searched.HideText(v.Index, end);
-            else if (SecretWords.HidePieces(searched, v.Index, end) == end && !quoted) SecretWords.Rest(searched, end, text.Length, inBlock: true);
+            bool doubled = value.Length > 4 && text[at] == '"' && text[at + 1] == '"';
+            if (text[end - 1] == '"' && !doubled && searched.CommandEnd(at, end) < 0) searched.HideText(at, end);
+            else if (SecretWords.HidePieces(searched, at, end) == end && !quoted) SecretWords.Rest(searched, end, text.Length, inBlock: true);
         }
-        foreach (var form in Forms)
+        foreach (var form in Forms.Concat(FormsByPlace))
             foreach (Match m in form.Matches(text))
                 foreach (Capture v in m.Groups["v"].Captures) Add(v);
         int read = 0;
@@ -146,7 +151,7 @@ public static partial class SecretMask
             foreach (Match used in UsedAsSecret.Matches(text)) names.Add(used.Groups["n"].Value);
             foreach (Match m in Assigned.Matches(text)) if (names.Contains(m.Groups["n"].Value)) Add(m.Groups["v"]);
         }
-        FieldsApart(searched, depth);
+        FieldsApart(searched, depth, HideAt);
         new SecretWords(searched, depth).Read(0, text.Length);
         for (int i = 0; i < searched.Runs.Count; i++) new SecretWords(searched, depth + 1).Read(searched.Runs[i].Start, searched.Runs[i].End);   // reading one can add another
         return searched.Hide;
@@ -155,7 +160,7 @@ public static partial class SecretMask
     // „Command=…net.exe; …; Arguments=user ana …”, as a quote writes the fields of a task or a shortcut, and the same two in the XML of a task
     private static readonly Regex ProgramField = Make(@"(?:(?:^|[;„(]\s{0,2}|\s)(?:Command|LnkTarget|Target)=|<Command>\s{0,8})(?<v>""[^""\r\n]{1,300}""|[^;<>\r\n]{1,300})");
     private static readonly Regex ArgumentsField = Make(@"(?:(?:^|[;„(]\s{0,2})Arguments=|<Arguments>)(?<v>[^<\r\n]*?)(?=;\s[A-Za-z]\w{1,40}=|<|[\r\n]|$)");
-    private static void FieldsApart(SearchedText searched, int depth)
+    private static void FieldsApart(SearchedText searched, int depth, Action<string, int> hideAt)
     {
         if (!searched.Text.Contains("Arguments", StringComparison.OrdinalIgnoreCase)) return;
         var programs = ProgramField.Matches(searched.Text).Select(m => m.Groups["v"]).ToList();
@@ -165,7 +170,11 @@ public static partial class SecretMask
         {
             var v = m.Groups["v"];
             while (next < programs.Count && programs[next].Index < v.Index) next++;
-            new SecretWords(searched, depth + 1).ReadAfter(programs[Math.Max(0, next - 1)].Value, v.Index, v.Index + v.Length);   // the program before it, else the first one after
+            var program = programs[Math.Max(0, next - 1)].Value;                         // the program before it, else the first one after
+            new SecretWords(searched, depth + 1).ReadAfter(program, v.Index, v.Index + v.Length);
+            foreach (var form in FormsByPlace)
+                foreach (Match found in form.Matches(program + " " + v.Value))
+                    if (found.Groups["v"] is { } value && value.Index > program.Length) hideAt(value.Value, v.Index + value.Index - program.Length - 1);
         }
     }
 
