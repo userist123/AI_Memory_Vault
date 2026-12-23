@@ -153,6 +153,13 @@ public sealed class VolatilityRunnerTests : IDisposable
         Assert.Contains(r2.Refused, x => x.Contains("Plugin nepermis"));
         var r3 = Run(["windows.pslist"], null, fake.Launch);
         Assert.Contains(r3.Refused, x => x.Contains("nu este configurat"));
+        // T11-12: the customer never receives LogAnalyzer.KeyGen; the text names who gives the profile and the way that works until then
+        var unconfigured = Assert.Single(r3.Refused);
+        Assert.DoesNotContain("KeyGen", unconfigured);
+        Assert.Contains("îl dă furnizorul aplicației, la cerere", unconfigured);
+        Assert.Contains("pslist.json", unconfigured);
+        Assert.All(new[] { "pslist.json", "netscan.json" }, name => Assert.Contains(new VolatilityJsonParser().Descriptor.FileNames,
+            pattern => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, name)));       // the way it names is one the application has
         var r4 = Run(["windows.pslist"], Profile(), fake.Launch, "EV-999999");
         Assert.Contains(r4.Refused, x => x.Contains("nu este în caz"));
         Assert.Empty(fake.Calls);
