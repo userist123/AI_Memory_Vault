@@ -232,12 +232,14 @@ Dacă o acțiune nu este disponibilă pe stația dumneavoastră, la clic aplica�
 
 ### 4.1 Pașii controlului
 
+Înainte de primul control, administratorul aplicației completează [„Profil de proceduri”](#profil-de-proceduri-regulile-unitatii) și [registrele](#registrele); altfel multe verificări ies NEDETERMINAT.
+
 Deschideți **„Control stație”** din meniu sau apăsați „Schimbă perioada” pe „Acasă”. Pe ecran apare o singură întrebare odată; mergeți cu **„Înainte”**, reveniți cu **„Înapoi”** sau renunțați cu **„Oprește”**.
 
 1. **„Ce stație?”**: numele stației, ce înseamnă (de exemplu cod unitate, compartiment, număr de înregistrare) și dacă rulează fără rețea. Regulile aplicate depind de ediție; nu se aleg aici. La „Înainte”, o dată la fiecare pornire a programului, se deschide fereastra „Scopul cazului stației” ([secțiunea 4.5](#raportul-pentru-procesul-verbal)).
 2. **„Procesul-verbal anterior (opțional)”**: scrieți codul de ancorare de pe procesul-verbal anterior. Puteți lăsa gol, de exemplu la primul control.
 3. **„Ce perioadă?”**: „De la ultimul control”, „Ultimele 30 de zile”, „Ultimele 90 de zile” sau „Interval ales de mine”. Fără un control anterior, aplicația verifică 90 de zile și vă spune asta.
-4. **„Ce proceduri?”**: secțiunile profilului de proceduri după care se judecă stația. O secțiune nedefinită nu poate da CONFORM. Tot aici completați cine controlează, funcția, numărul de înregistrare și „Marcaj (nivel)”, marcajul raportului ([secțiunea 4.5](#raportul-pentru-procesul-verbal)).
+4. **„Ce proceduri?”**: secțiunile profilului de proceduri după care se judecă stația. O secțiune nedefinită nu poate da CONFORM ([cum se completează](#profil-de-proceduri-regulile-unitatii)). Tot aici completați cine controlează, funcția, numărul de înregistrare și „Marcaj (nivel)”, marcajul raportului ([secțiunea 4.5](#raportul-pentru-procesul-verbal)).
 
 La ultimul pas butonul devine **„Pornește controlul”**. Controlul durează de la câteva secunde la câteva minute.
 
@@ -474,6 +476,27 @@ S08, S09 și U07 sunt NEDETERMINAT dacă registrul lipsește, este gol sau nu po
 
 Registrul arată numai ce s-a scris în el. Lipsa unui rând nu dovedește că o intervenție nu a avut loc, iar un rând nu dovedește că instruirea sau copia s-a făcut.
 
+### 7.1 „Profil de proceduri”: regulile unității
+
+Stația se judecă după regulile scrise în această pagină. **Completați-o înainte de primul control.** O secțiune goală înseamnă „nedefinit”: verificările care depind de ea nu pot ieși CONFORM. Nimic de aici nu se aplică pe Windows. Salvează numai administratorul aplicației.
+
+1. La „Nivelul stației” alegeți nivelul de secretizare. De el depind verificarea A18 (cât timp se păstrează jurnalele de acces) și, în modulul Continent, N14 (dacă stația poate avea internet). El este și marcajul propus pe rapoarte.
+2. Completați filele:
+
+| Fila | Ce scrieți |
+|---|---|
+| „Program de lucru” | zilele și orele în care se lucrează |
+| „Conturi aprobate pentru golirea jurnalelor”, „Ferestre de mentenanță” | cine are voie să golească jurnalele Windows și când se face mentenanța |
+| „Software aprobat” | programele aprobate: numele, editorul, calea; dacă scrieți și amprenta SHA-256, se verifică și dacă programul a fost schimbat |
+| „Politică GPO așteptată” | politica importată în „Politici” pe care trebuie să o aibă stația |
+| „Zone” | zonele organizației |
+| „Foldere clasificate” | calea completă a fiecărui folder cu documente clasificate, de exemplu `D:\Clasificat` |
+
+La nivelul „Simplu”, celelalte file (sărbători legale, schimburi, rotirea jurnalelor, canale și destinații de transfer) apar după ce bifați „Mai multe secțiuni”.
+
+3. Apăsați „Salvează”.
+4. Deschideți „Antetul rapoartelor unității (pentru procesul-verbal)”, scrieți unitatea, structura, funcția celui care controlează și etichetele semnăturilor, apoi apăsați „Salvează antetul”.
+
 ## 8. Politicile (import GPO, verificare, aplicare)
 
 Ecranul **„Politici”** spune mereu, sus, **pasul următor** și de ce, cu un singur buton care îl face:
@@ -506,7 +529,7 @@ Elementele pe care aplicația nu le poate citi din politică sunt listate în fi
 | Ce vedeți | Ce înseamnă | Ce faceți |
 |---|---|---|
 | Aplicația nu pornește din cauza licenței | Vedeți mesajul din fereastra de activare. | [Tabelul mesajelor](GHID_DE_INSTALARE_SI_ACTIVARE.md#cand-ceva-nu-merge). |
-| Multe verificări NEDETERMINAT | Lipsesc reguli din „Profil de proceduri”, registre sau surse ale stației. | Citiți cauza fiecărei verificări și completați ce lipsește. |
+| Multe verificări NEDETERMINAT | Lipsesc reguli din „Profil de proceduri”, registre sau surse ale stației. | Citiți cauza fiecărei verificări și completați ce lipsește: [profilul](#profil-de-proceduri-regulile-unitatii) sau [registrele](#registrele). |
 | „Ceasul stației arată o oră dinaintea ultimei activități…” sau „S-a detectat o înregistrare făcută cu ceasul greșit…” | Ceasul este sau a fost greșit; verificarea S05 nu iese CONFORM. | Corectați data și ora Windows, apoi pe „Acasă” scrieți motivul și apăsați „Confirm că ceasul a fost corectat”. Confirmarea intră în jurnalul de audit. |
 | „Nu s-a salvat nimic: … scopul …” | Fereastra „Scopul cazului stației” a fost închisă fără confirmare. | Apăsați din nou butonul, completați fereastra și apăsați „Confirmă scopul”. |
 | Un mesaj începe cu „Ca să faceți acest pas” | Acțiunea are nevoie de un pas anterior. | Faceți pasul spus în mesaj. |
@@ -525,7 +548,7 @@ Pagina se deschide din butonul „Setări” al barei de sus (rotița, la ambele
 | Secțiunea | Ce găsiți |
 |---|---|
 | „Afișare” | Limbajul (același ca în bara de sus), „Mărimea textului” (100, 115 sau 130 %; mărește conținutul paginilor, nu meniul), „Pagina de pornire” și „Ora din tabele”: ora României (implicit) sau UTC. Antetul coloanei spune ceasul folosit, „(România)” sau „(UTC)”; fără această mențiune poate fi ora calculatorului sau ora UTC. Rapoartele și fișierele exportate nu se schimbă. Alegerile se păstrează pentru contul dumneavoastră Windows. |
-| „Rapoarte” | Antetul care se tipărește (se schimbă în „Profil de proceduri”; după aceea porniți din nou aplicația), [semnătura digitală a rapoartelor](#semnatura-digitala-a-rapoartelor) și ce ascunde exportul cu date personale mascate. |
+| „Rapoarte” | Antetul care se tipărește (se schimbă în [„Profil de proceduri”](#profil-de-proceduri-regulile-unitatii); raportul registrului de transferuri îl preia abia după ce porniți din nou aplicația), [semnătura digitală a rapoartelor](#semnatura-digitala-a-rapoartelor) și ce ascunde exportul cu date personale mascate. |
 | „Securitate” | Blocarea după inactivitate, încercările greșite până la blocarea temporară, refuzul fără o listă la zi a cardurilor retrase. Le schimbă numai administratorul global; ceilalți văd valorile și motivul. Fiecare schimbare intră în jurnalul de audit. Administratorul vede aici și dacă jurnalul de audit se verifică și ultimele coduri de ancorare și semnături. |
 | „Date” | Folderul cu date, spațiul liber, câte cazuri sunt și cât ocupă, mărimea bazei de lucru. „Golește baza de lucru…” scoate datele arătate în paginile avansate, după o întrebare; cazurile, probele, rapoartele și registrele nu se ating. |
 | „Liste de detecție” | Ce liste și câte reguli se folosesc; aducerea unui pachet nou, dacă versiunea are cheia cu care se verifică. |
